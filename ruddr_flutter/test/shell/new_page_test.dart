@@ -120,7 +120,7 @@ List<Uri> livePagesIn(WidgetTester tester, ChatId chat) => [
     page.url,
 ];
 
-/// Brief, a chat of herdr's with no page, artifact or live page.
+/// Brief, a chat of kestrel's with no page, artifact or live page.
 final brief = DecisionsPage.brief.id;
 
 /// Google's results for drift, as a new page searches for them.

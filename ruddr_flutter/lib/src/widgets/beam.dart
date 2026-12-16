@@ -35,7 +35,7 @@ abstract final class AvatarPalettes {
   ];
 
   /// Basalt upkeep, blue.
-  static const serverpod = [
+  static const basalt = [
     Color(0xFFCFE1F8),
     Color(0xFF1C3D78),
     Color(0xFF2F6FCF),
@@ -43,8 +43,8 @@ abstract final class AvatarPalettes {
     Color(0xFF9FC6F3),
   ];
 
-  /// herdr, teal.
-  static const herdr = [
+  /// kestrel, teal.
+  static const kestrel = [
     Color(0xFFC5EBE4),
     Color(0xFF174F4C),
     Color(0xFF24898A),
@@ -92,8 +92,8 @@ abstract final class AvatarPalettes {
     NamedPalette.warm => larch,
     NamedPalette.green => fieldNotebook,
     NamedPalette.purple => pebbleSync,
-    NamedPalette.blue => serverpod,
-    NamedPalette.teal => herdr,
+    NamedPalette.blue => basalt,
+    NamedPalette.teal => kestrel,
     PickedPalette(:final colour) => familyOf(colour),
     NoProjectPalette() => noProject,
   };

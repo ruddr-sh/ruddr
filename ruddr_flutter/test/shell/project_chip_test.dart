@@ -41,8 +41,8 @@ void main() {
   );
 
   testWidgets('Given a new chat opened from Search, in Larch, '
-      'when you choose herdr from its project menu, '
-      "then its avatar takes herdr's colours.", (tester) async {
+      'when you choose kestrel from its project menu, '
+      "then its avatar takes kestrel's colours.", (tester) async {
     await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
     await showChat(tester, ChatState.search.id);
     await tapPlus(tester);
@@ -51,17 +51,17 @@ void main() {
     await tester.pump();
     await tester.pump(motionLimit);
 
-    await tester.tap(find.widgetWithText(MenuItem, 'herdr'));
+    await tester.tap(find.widgetWithText(MenuItem, 'kestrel'));
     await tester.pump();
     await tester.pump(motionLimit);
 
-    expect(headerColours(tester), AvatarPalettes.herdr);
+    expect(headerColours(tester), AvatarPalettes.kestrel);
   });
 
   testWidgets(
     'Given a new chat opened from Search, in Larch, '
     'when you type the path of a folder no project holds, '
-    "then its chip names the folder, and its avatar is in teal, herdr's colours.",
+    "then its chip names the folder, and its avatar is in teal, kestrel's colours.",
     (tester) async {
       await pumpApp(
         tester,
@@ -92,7 +92,7 @@ void main() {
       await tester.pump(motionLimit);
 
       expect(find.widgetWithText(HeaderChip, 'ruddr_site'), findsOneWidget);
-      expect(headerColours(tester), AvatarPalettes.herdr);
+      expect(headerColours(tester), AvatarPalettes.kestrel);
     },
   );
 }

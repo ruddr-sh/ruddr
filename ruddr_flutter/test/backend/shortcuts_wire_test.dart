@@ -108,7 +108,7 @@ void main() {
 
     await ServerBackend(api).launch(
       kind: AgentKind.claude,
-      folder: '~/code/herdr',
+      folder: '~/code/kestrel',
       task: 'Read #docs/features/terminal.md',
       seed: 'as56',
       chips: const [
@@ -133,29 +133,27 @@ void main() {
   });
 
   test(
-    'Given a server whose ~/code/serverpod/ holds README.md, '
+    'Given a server whose ~/code/basalt/ holds README.md, '
     r'when # asks what it holds, '
     'then README.md comes with its path as # wrote the folder and its whole path on the machine.',
     () async {
       final api = FakeApi()
-        ..machineFolders['~/code/serverpod/'] = [
+        ..machineFolders['~/code/basalt/'] = [
           wire.FilesEntry(
             name: 'README.md',
-            path: '~/code/serverpod/README.md',
-            full: '/home/you/code/serverpod/README.md',
+            path: '~/code/basalt/README.md',
+            full: '/home/you/code/basalt/README.md',
             folder: false,
           ),
         ];
 
-      final entries = await ServerBackend(
-        api,
-      ).machineFolder('~/code/serverpod/');
+      final entries = await ServerBackend(api).machineFolder('~/code/basalt/');
 
       expect(entries, [
         (
           name: 'README.md',
-          path: '~/code/serverpod/README.md',
-          full: '/home/you/code/serverpod/README.md',
+          path: '~/code/basalt/README.md',
+          full: '/home/you/code/basalt/README.md',
           folder: false,
         ),
       ]);

@@ -72,7 +72,7 @@ void main() {
       semantics.dispose();
       expect(
         labels,
-        containsAll(['pebble_sync', 'herdr', 'Larch', 'Another folder…']),
+        containsAll(['pebble_sync', 'kestrel', 'Larch', 'Another folder…']),
       );
       expect(behind, contains('New chat'));
       expect(labels.toSet().intersection(behind), isEmpty);
@@ -396,8 +396,8 @@ void main() {
       expect(tester.widget<AgentValue>(agentValue).agent.kind, AgentKind.codex);
     });
 
-    testWidgets('when you open its project menu and choose herdr, '
-        'then the next frame shows herdr checked as the menu goes down.', (
+    testWidgets('when you open its project menu and choose kestrel, '
+        'then the next frame shows kestrel checked as the menu goes down.', (
       tester,
     ) async {
       setPhoneDrawingSize(tester);
@@ -419,11 +419,11 @@ void main() {
       await tester.tap(chip('Larch'));
       await settle(tester);
 
-      await tester.tap(item('herdr'));
+      await tester.tap(item('kestrel'));
       await tester.pump();
 
       expect(
-        find.descendant(of: item('herdr'), matching: findGlyph(Glyphs.check)),
+        find.descendant(of: item('kestrel'), matching: findGlyph(Glyphs.check)),
         findsOneWidget,
       );
     });

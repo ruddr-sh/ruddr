@@ -14,7 +14,7 @@ import '../support/system.dart';
 // Captures of design page 40's section 14, In place (polish.md, *14*;
 // L250): the desktop's rail with Archived the list's last row, closed and
 // open in the list's scroll; the phone's Home with it open, as it was; and
-// herdr's Overview, its Archived folded and open.
+// kestrel's Overview, its Archived folded and open.
 
 void main() {
   testWidgets(
@@ -69,13 +69,13 @@ void main() {
   });
 
   testWidgets(
-    "Given design page 17's chats, herdr's Overview open, in the light theme, "
+    "Given design page 17's chats, kestrel's Overview open, in the light theme, "
     'when the window is captured, '
     'then the capture is the size of a desktop drawing.',
     (tester) async {
       setSystemBrightness(tester, Brightness.light);
       await showAgentsPage(tester, AgentsPage.backend());
-      await showProject(tester, Projects.herdr.id);
+      await showProject(tester, Projects.kestrel.id);
 
       final size = await captureWindow(
         tester,
@@ -87,13 +87,13 @@ void main() {
   );
 
   testWidgets(
-    "Given design page 17's chats, herdr's Overview open, in the light theme, "
+    "Given design page 17's chats, kestrel's Overview open, in the light theme, "
     'when you click its Archived and the window is captured, '
     'then the capture is the size of a desktop drawing.',
     (tester) async {
       setSystemBrightness(tester, Brightness.light);
       await showAgentsPage(tester, AgentsPage.backend());
-      await showProject(tester, Projects.herdr.id);
+      await showProject(tester, Projects.kestrel.id);
       await tester.tap(overviewArchivedFoot);
       await settle(tester);
 
@@ -104,7 +104,7 @@ void main() {
   );
 
   testWidgets(
-    "Given design page 17's chats with Ruddr Coordinator's team in herdr too, herdr's Overview open in a window 960 by 500 px, in the light theme, "
+    "Given design page 17's chats with Ruddr Coordinator's team in kestrel too, kestrel's Overview open in a window 960 by 500 px, in the light theme, "
     'when you click its Archived and the window is captured, '
     'then the capture is the size of the window (L362).',
     (tester) async {
@@ -116,7 +116,7 @@ void main() {
         ),
         window: const Size(960, 500),
       );
-      await showProject(tester, Projects.herdr.id);
+      await showProject(tester, Projects.kestrel.id);
       await tester.tap(overviewArchivedFoot);
       await settle(tester);
 
@@ -130,7 +130,7 @@ void main() {
   );
 
   testWidgets(
-    "Given design page 17's chats with Ruddr Coordinator's team in herdr too, herdr's Overview open in a window 960 by 500 px, in the dark theme, "
+    "Given design page 17's chats with Ruddr Coordinator's team in kestrel too, kestrel's Overview open in a window 960 by 500 px, in the dark theme, "
     'when you click its Archived and the window is captured, '
     'then the capture is the size of the window (L362).',
     (tester) async {
@@ -142,7 +142,7 @@ void main() {
         ),
         window: const Size(960, 500),
       );
-      await showProject(tester, Projects.herdr.id);
+      await showProject(tester, Projects.kestrel.id);
       await tester.tap(overviewArchivedFoot);
       await settle(tester);
 

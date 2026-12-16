@@ -20,7 +20,7 @@ Future<void> openDesignPagesThreadsOnPhone(
   WidgetTester tester,
   FakeBackend backend,
 ) async {
-  await startOnHerdrPhone(tester, backend);
+  await startOnKestrelPhone(tester, backend);
   await showChat(tester, CodeWork.designPages.id);
   await letPageSettle(tester);
   await tester.tap(doorTo(PanelKind.threads));

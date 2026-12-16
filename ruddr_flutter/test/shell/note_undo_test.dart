@@ -22,7 +22,7 @@ import '../support/system.dart';
 import 'note_images_test.dart'
     show notesWithPicture, openNotes, picture, shotsIn;
 import 'notes_test.dart'
-    show clickAway, herdrsNotes, noteCard, textField, titleField, titles;
+    show clickAway, kestrelsNotes, noteCard, textField, titleField, titles;
 import 'projects_rail_test.dart' show projectView, viewLink;
 
 // A deleted note comes back with Undo, and no note is kept empty (L133): a
@@ -31,7 +31,7 @@ import 'projects_rail_test.dart' show projectView, viewLink;
 // it once the toast goes, or as the app closes. A note is never saved
 // empty, and one you empty goes as you leave it, as a delete does.
 
-/// The first of herdr's notes.
+/// The first of kestrel's notes.
 final emulator = noteCard('Native fidelity through the emulator');
 
 /// The toast of a note deleted.
@@ -48,12 +48,12 @@ List<String> toastWords(WidgetTester tester) => [
 /// The toast's Undo.
 Finder get undo => find.descendant(of: noteToast, matching: find.text('Undo'));
 
-/// Opens herdr's Notes on [backend] in a desktop window as large as a
+/// Opens kestrel's Notes on [backend] in a desktop window as large as a
 /// drawing.
-Future<void> openHerdrsNotes(WidgetTester tester, FakeBackend backend) async {
+Future<void> openKestrelsNotes(WidgetTester tester, FakeBackend backend) async {
   setDesktopDrawingSize(tester);
   await pumpApp(tester, backend: backend);
-  await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
+  await showProject(tester, Projects.kestrel.id, page: ProjectPage.notes);
 }
 
 /// The Delete of the note [card] finds, on either device.
@@ -81,13 +81,13 @@ Future<void> emptyNote(WidgetTester tester, Finder card) async {
   await tester.pump();
 }
 
-/// herdr's three notes on a server that never answers a delete.
+/// kestrel's three notes on a server that never answers a delete.
 class _DeleteNeverLands extends FakeBackend {
   _DeleteNeverLands()
     : super(
         chats: ChatState.atRest,
         projects: ProjectState.projects,
-        notes: {Projects.herdr.id: NotesState.notes},
+        notes: {Projects.kestrel.id: NotesState.notes},
       );
 
   @override
@@ -95,12 +95,12 @@ class _DeleteNeverLands extends FakeBackend {
 }
 
 void main() {
-  group("Given herdr's three notes, open on its Notes,", () {
+  group("Given kestrel's three notes, open on its Notes,", () {
     testWidgets('when you delete the first, '
         'then its toast reads Note deleted, its title and Undo.', (
       tester,
     ) async {
-      await openHerdrsNotes(tester, herdrsNotes());
+      await openKestrelsNotes(tester, kestrelsNotes());
 
       await deleteNote(tester, emulator);
 
@@ -113,7 +113,7 @@ void main() {
 
     testWidgets('when you delete the first and click Undo, '
         'then the three show again, the first where it stood.', (tester) async {
-      await openHerdrsNotes(tester, herdrsNotes());
+      await openKestrelsNotes(tester, kestrelsNotes());
 
       await deleteNote(tester, emulator);
       await tester.tap(undo);
@@ -129,8 +129,8 @@ void main() {
     testWidgets('when you delete the first and click Undo, '
         'and the toast\'s time passes, '
         'then the server forgets nothing.', (tester) async {
-      final backend = herdrsNotes();
-      await openHerdrsNotes(tester, backend);
+      final backend = kestrelsNotes();
+      await openKestrelsNotes(tester, backend);
 
       await deleteNote(tester, emulator);
       await tester.tap(undo);
@@ -143,8 +143,8 @@ void main() {
 
     testWidgets('when you delete the first and half its toast\'s time passes, '
         'then the server still keeps it.', (tester) async {
-      final backend = herdrsNotes();
-      await openHerdrsNotes(tester, backend);
+      final backend = kestrelsNotes();
+      await openKestrelsNotes(tester, backend);
 
       await deleteNote(tester, emulator);
       await tester.pump(toastStays ~/ 2);
@@ -154,7 +154,7 @@ void main() {
 
     testWidgets('when you delete the first and its toast\'s time passes, '
         'then Undo is gone, and so is the note.', (tester) async {
-      await openHerdrsNotes(tester, herdrsNotes());
+      await openKestrelsNotes(tester, kestrelsNotes());
 
       await deleteNote(tester, emulator);
       await tester.pump(toastStays);
@@ -171,8 +171,8 @@ void main() {
       'when you delete the first, then the second as its toast shows, '
       'then the server forgets the first at once.',
       (tester) async {
-        final backend = herdrsNotes();
-        await openHerdrsNotes(tester, backend);
+        final backend = kestrelsNotes();
+        await openKestrelsNotes(tester, backend);
 
         await deleteNote(tester, emulator);
         await deleteNote(tester, noteCard('Where the reviews page goes'));
@@ -183,8 +183,8 @@ void main() {
 
     testWidgets('when you delete the first and the app is asked to exit, '
         'then the server forgets it before it exits.', (tester) async {
-      final backend = herdrsNotes();
-      await openHerdrsNotes(tester, backend);
+      final backend = kestrelsNotes();
+      await openKestrelsNotes(tester, backend);
 
       await deleteNote(tester, emulator);
       await tester.binding.handleRequestAppExit();
@@ -194,7 +194,7 @@ void main() {
 
     testWidgets('when you delete the first and the app is asked to exit, '
         'then it exits.', (tester) async {
-      await openHerdrsNotes(tester, herdrsNotes());
+      await openKestrelsNotes(tester, kestrelsNotes());
 
       await deleteNote(tester, emulator);
       final exit = await tester.binding.handleRequestAppExit();
@@ -204,11 +204,11 @@ void main() {
   });
 
   testWidgets(
-    "Given herdr's three notes on a server that never answers a delete, the first deleted, "
+    "Given kestrel's three notes on a server that never answers a delete, the first deleted, "
     'when the app is asked to exit and two seconds pass, '
     'then it exits.',
     (tester) async {
-      await openHerdrsNotes(tester, _DeleteNeverLands());
+      await openKestrelsNotes(tester, _DeleteNeverLands());
       await deleteNote(tester, emulator);
 
       AppExitResponse? exit;
@@ -219,7 +219,7 @@ void main() {
     },
   );
 
-  testWidgets("Given herdr's notes, one carrying a picture, "
+  testWidgets("Given kestrel's notes, one carrying a picture, "
       'when you delete it and click Undo, '
       'then it shows the picture under its words again.', (tester) async {
     await openNotes(tester, notesWithPicture());
@@ -232,10 +232,10 @@ void main() {
     expect(imageOf(picture, within: shotsIn(card)), findsOneWidget);
   });
 
-  group("Given herdr's first note open, its title and words erased,", () {
+  group("Given kestrel's first note open, its title and words erased,", () {
     testWidgets('when you click away, '
         'then it goes, its toast showing Undo.', (tester) async {
-      await openHerdrsNotes(tester, herdrsNotes());
+      await openKestrelsNotes(tester, kestrelsNotes());
       await emptyNote(tester, emulator);
 
       await clickAway(tester);
@@ -247,7 +247,7 @@ void main() {
         'then it shows again, its title and words as the server kept them.', (
       tester,
     ) async {
-      await openHerdrsNotes(tester, herdrsNotes());
+      await openKestrelsNotes(tester, kestrelsNotes());
       await emptyNote(tester, emulator);
 
       await clickAway(tester);
@@ -262,8 +262,8 @@ void main() {
 
     testWidgets('when you click away and its toast\'s time passes, '
         'then the server forgets it.', (tester) async {
-      final backend = herdrsNotes();
-      await openHerdrsNotes(tester, backend);
+      final backend = kestrelsNotes();
+      await openKestrelsNotes(tester, backend);
       await emptyNote(tester, emulator);
 
       await clickAway(tester);
@@ -275,8 +275,8 @@ void main() {
 
     testWidgets('when you stop and a moment passes, '
         'then nothing is saved.', (tester) async {
-      final backend = herdrsNotes();
-      await openHerdrsNotes(tester, backend);
+      final backend = kestrelsNotes();
+      await openKestrelsNotes(tester, backend);
       await emptyNote(tester, emulator);
 
       await tester.pump(NotesNotifier.saveAfter);
@@ -286,11 +286,11 @@ void main() {
     });
   });
 
-  group("Given herdr's Notes open, Notes' + clicked,", () {
+  group("Given kestrel's Notes open, Notes' + clicked,", () {
     testWidgets('when you write a title, erase it and stop, '
         'then a moment later nothing is saved.', (tester) async {
-      final backend = herdrsNotes();
-      await openHerdrsNotes(tester, backend);
+      final backend = kestrelsNotes();
+      await openKestrelsNotes(tester, backend);
       await tester.tap(notesPlus);
       await settle(tester);
       final note = find.byType(NoteCard).first;
@@ -305,7 +305,7 @@ void main() {
 
     testWidgets('when you click away, '
         'then no toast shows.', (tester) async {
-      await openHerdrsNotes(tester, herdrsNotes());
+      await openKestrelsNotes(tester, kestrelsNotes());
       await tester.tap(notesPlus);
       await settle(tester);
 
@@ -318,14 +318,14 @@ void main() {
     });
   });
 
-  group("Given herdr's Notes open on the phone,", () {
-    /// Opens herdr's Notes from Projects on the phone, with its three notes.
+  group("Given kestrel's Notes open on the phone,", () {
+    /// Opens kestrel's Notes from Projects on the phone, with its three notes.
     Future<FakeBackend> openOnPhone(WidgetTester tester) async {
       setPhoneDrawingSize(tester);
       final backend = FakeBackend(
         chats: [ChatState.designPages],
-        projects: [Projects.herdr],
-        notes: {Projects.herdr.id: NotesState.notes},
+        projects: [Projects.kestrel],
+        notes: {Projects.kestrel.id: NotesState.notes},
       );
       await pumpApp(tester, backend: backend);
       await tapAndSettle(tester, viewLink('Projects'));
@@ -400,23 +400,32 @@ void main() {
     );
   });
 
-  group("Given herdr's three notes, open on its Notes, the first deleted,", () {
-    testWidgets('when it is captured in the light theme, '
-        'then the capture is the size of a desktop drawing.', (tester) async {
-      setSystemBrightness(tester, Brightness.light);
-      await openHerdrsNotes(tester, herdrsNotes());
-      await deleteNote(tester, emulator);
+  group(
+    "Given kestrel's three notes, open on its Notes, the first deleted,",
+    () {
+      testWidgets('when it is captured in the light theme, '
+          'then the capture is the size of a desktop drawing.', (tester) async {
+        setSystemBrightness(tester, Brightness.light);
+        await openKestrelsNotes(tester, kestrelsNotes());
+        await deleteNote(tester, emulator);
 
-      expect(await captureWindow(tester, 'l133/desktop.light'), desktopDrawing);
-    });
+        expect(
+          await captureWindow(tester, 'l133/desktop.light'),
+          desktopDrawing,
+        );
+      });
 
-    testWidgets('when it is captured in the dark theme, '
-        'then the capture is the size of a desktop drawing.', (tester) async {
-      setSystemBrightness(tester, Brightness.dark);
-      await openHerdrsNotes(tester, herdrsNotes());
-      await deleteNote(tester, emulator);
+      testWidgets('when it is captured in the dark theme, '
+          'then the capture is the size of a desktop drawing.', (tester) async {
+        setSystemBrightness(tester, Brightness.dark);
+        await openKestrelsNotes(tester, kestrelsNotes());
+        await deleteNote(tester, emulator);
 
-      expect(await captureWindow(tester, 'l133/desktop.dark'), desktopDrawing);
-    });
-  });
+        expect(
+          await captureWindow(tester, 'l133/desktop.dark'),
+          desktopDrawing,
+        );
+      });
+    },
+  );
 }

@@ -134,7 +134,7 @@ void main() {
       await openOn(
         tester,
         ChatState.designPages.id,
-        row: 'Design pages · herdr',
+        row: 'Design pages · kestrel',
       );
       await pressSend(tester, 'And the same in dark theme.');
 
@@ -155,7 +155,7 @@ void main() {
       await openOn(
         tester,
         ChatState.designPages.id,
-        row: 'Design pages · herdr',
+        row: 'Design pages · kestrel',
       );
       await pressSend(tester, 'And the same in dark theme.');
 

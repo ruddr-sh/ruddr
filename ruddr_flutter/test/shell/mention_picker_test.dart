@@ -91,7 +91,7 @@ void main() {
             'Idle',
             'EVERY CHAT',
             'Brief',
-            'herdr · coordinator · its app round',
+            'kestrel · coordinator · its app round',
             '14:31',
             'Retry fix',
             'pebble_sync · coordinator · the app retry',
@@ -144,7 +144,7 @@ void main() {
           expect(
             [
               boldListed(tester, 'app-reviewer'),
-              boldListed(tester, 'herdr · coordinator · its app round'),
+              boldListed(tester, 'kestrel · coordinator · its app round'),
             ],
             [
               ['app-r'],
@@ -417,7 +417,7 @@ void main() {
   );
 
   group(
-    "Given Design pages open in herdr with its team, Retry fix's team, tester and implementer, in pebble_sync, and a chat not titled yet in Basalt upkeep,",
+    "Given Design pages open in kestrel with its team, Retry fix's team, tester and implementer, in pebble_sync, and a chat not titled yet in Basalt upkeep,",
     () {
       late FakeBackend backend;
 
@@ -444,7 +444,7 @@ void main() {
             'Idle',
             'EVERY CHAT',
             'Brief',
-            'herdr · coordinator · its app round',
+            'kestrel · coordinator · its app round',
             '14:31',
             'Retry fix',
             'pebble_sync · coordinator · the app retry',
@@ -821,7 +821,7 @@ void main() {
           expect(linesListed(tester).take(13), [
             "THIS CHAT'S TEAM",
             'coordinator',
-            'herdr · coordinator',
+            'kestrel · coordinator',
             'Idle',
             'app-implementer',
             'member · Opus · max',
@@ -871,7 +871,7 @@ void main() {
       expect(linesListed(tester).take(5), [
         'THIS CHAT',
         'Design pages',
-        'herdr',
+        'kestrel',
         'Idle',
         'EVERY CHAT',
       ]);

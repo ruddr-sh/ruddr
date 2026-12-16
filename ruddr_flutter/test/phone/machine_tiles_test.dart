@@ -166,7 +166,7 @@ void main() {
           expect(machineWordsBetween(tester, 'PROJECTS', 'RUDDR'), [
             'PROJECTS',
             '96.6 GB',
-            'herdr',
+            'kestrel',
             '5 worktrees',
             '47.9 GB',
             'Basalt upkeep',
@@ -180,30 +180,30 @@ void main() {
         },
       );
 
-      testWidgets("when you tap Home's foot, Disk and then herdr, "
-          'then herdr opens in place, from its folder.', (tester) async {
+      testWidgets("when you tap Home's foot, Disk and then kestrel, "
+          'then kestrel opens in place, from its folder.', (tester) async {
         await showPhone(tester, backend);
         await openMachineSheet(tester);
         await tapInMachine(tester, find.text('Disk'));
 
-        await tapInMachine(tester, find.text('herdr'));
+        await tapInMachine(tester, find.text('kestrel'));
 
-        expect(machineWordsBetween(tester, 'herdr', 'Worktrees'), [
-          'herdr',
+        expect(machineWordsBetween(tester, 'kestrel', 'Worktrees'), [
+          'kestrel',
           '47.9 GB',
           'measured 14 min ago',
           'Its folder',
-          '~/code/herdr',
+          '~/code/kestrel',
           '1.7 GB',
         ]);
       });
 
-      testWidgets("when you tap Home's foot, Disk, herdr and then ‹, "
-          'then its projects show again, and herdr closes.', (tester) async {
+      testWidgets("when you tap Home's foot, Disk, kestrel and then ‹, "
+          'then its projects show again, and kestrel closes.', (tester) async {
         await showPhone(tester, backend);
         await openMachineSheet(tester);
         await tapInMachine(tester, find.text('Disk'));
-        await tapInMachine(tester, find.text('herdr'));
+        await tapInMachine(tester, find.text('kestrel'));
 
         await tapInMachine(tester, findGlyph(Glyphs.back));
 
@@ -212,22 +212,24 @@ void main() {
       });
 
       testWidgets(
-        "when you tap Home's foot, Disk, herdr and then Android's Back, "
-        'then the sheet stays, its projects showing again, and herdr closes (A225).',
+        "when you tap Home's foot, Disk, kestrel and then Android's Back, "
+        'then the sheet stays, its projects showing again, and kestrel closes (A225).',
         (tester) async {
           await showPhone(tester, backend);
           await openMachineSheet(tester);
           await tapInMachine(tester, find.text('Disk'));
-          await tapInMachine(tester, find.text('herdr'));
+          await tapInMachine(tester, find.text('kestrel'));
 
           await pressBack(tester);
 
           expect(
             (
               projects: inMachinePanel(find.text('PROJECTS')).evaluate().length,
-              herdr: inMachinePanel(find.text('Its folder')).evaluate().length,
+              kestrel: inMachinePanel(
+                find.text('Its folder'),
+              ).evaluate().length,
             ),
-            (projects: 1, herdr: 0),
+            (projects: 1, kestrel: 0),
           );
         },
       );

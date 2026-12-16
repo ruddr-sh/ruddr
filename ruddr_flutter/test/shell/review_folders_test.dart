@@ -64,7 +64,7 @@ List<String> notesWritten(FakeBackend backend) => [
 
 void main() {
   group(
-    "Given Design pages' work in two folders: herdr, where it started, its line in SAVINGS.md not committed, and herdr-optimizer, a worktree it made, its measure, the measure's test and the measure's use in two commits,",
+    "Given Design pages' work in two folders: kestrel, where it started, its line in SAVINGS.md not committed, and kestrel-optimizer, a worktree it made, its measure, the measure's test and the measure's use in two commits,",
     () {
       late List<ReviewFolder> folders;
       late List<ReviewFile> files;
@@ -74,16 +74,16 @@ void main() {
         folders = const [
           ReviewFolder(
             key: '',
-            name: 'herdr',
+            name: 'kestrel',
             branch: 'projects',
             base: FoldersReview.base,
-            head: FoldersReview.herdrHead,
-            uncommitted: FoldersReview.herdrNow,
+            head: FoldersReview.kestrelHead,
+            uncommitted: FoldersReview.kestrelNow,
             started: true,
           ),
           ReviewFolder(
             key: FoldersReview.worktree,
-            name: 'herdr-optimizer',
+            name: 'kestrel-optimizer',
             branch: 'measure-tokens',
             base: FoldersReview.base,
             head: FoldersReview.tested,
@@ -97,7 +97,7 @@ void main() {
             changes: [
               FoldersReview.added('s1', [
                 '- Each turn of a member, in tokens.',
-              ], FoldersReview.herdrNow),
+              ], FoldersReview.kestrelNow),
             ],
           ),
           ReviewFile(
@@ -135,7 +135,7 @@ void main() {
         ];
         commits = [
           ReviewCommit(
-            sha: FoldersReview.herdrNow,
+            sha: FoldersReview.kestrelNow,
             subject: 'Not committed',
             author: '',
             at: DateTime.utc(2026, 11, 6, 17, 10),
@@ -246,7 +246,7 @@ void main() {
 
         testWidgets(
           "when its line in the chat and then the list's button are clicked, "
-          "then its tree stands by folder: herdr's, where it started and not committed, before herdr-optimizer's, a worktree it made with 2 commits.",
+          "then its tree stands by folder: kestrel's, where it started and not committed, before kestrel-optimizer's, a worktree it made with 2 commits.",
           (tester) async {
             await startWithReview(tester, backend);
 
@@ -260,13 +260,13 @@ void main() {
               'Commits',
               'In the review',
               '4 files · +4 −0',
-              'herdr · projects',
+              'kestrel · projects',
               '· where it started · not committed',
               'docs',
               '1',
               'SAVINGS.md',
               '1',
-              'herdr-optimizer · measure-tokens',
+              'kestrel-optimizer · measure-tokens',
               '· a worktree it made · 2 commits',
               'ruddr_server',
               '3',
@@ -288,7 +288,7 @@ void main() {
 
         testWidgets(
           "when its line in the chat, the list's button and then Commits are clicked, "
-          "then its commits stand by folder, herdr's not committed before herdr-optimizer's two.",
+          "then its commits stand by folder, kestrel's not committed before kestrel-optimizer's two.",
           (tester) async {
             await startWithReview(tester, backend);
             await clickWorkLine(tester);
@@ -298,12 +298,12 @@ void main() {
             await letPageSettle(tester);
 
             expect(reviewListed(tester).skip(9), [
-              'herdr · projects',
+              'kestrel · projects',
               '· where it started · not committed',
               'Not committed',
               '1',
               'Branched from b8b8b8b',
-              'herdr-optimizer · measure-tokens',
+              'kestrel-optimizer · measure-tokens',
               '· a worktree it made · 2 commits',
               'test',
               'The measure',
@@ -322,7 +322,7 @@ void main() {
 
         testWidgets(
           "when a note on the measure's line is written and sent, "
-          "then it names herdr-optimizer's head, where its lines were drawn.",
+          "then it names kestrel-optimizer's head, where its lines were drawn.",
           (tester) async {
             await startWithReview(tester, backend);
             await openPageExpanded(tester, id: FoldersReview.id);
@@ -339,7 +339,7 @@ void main() {
         );
       });
 
-      group('with the use of the measure not committed yet in herdr-optimizer,', () {
+      group('with the use of the measure not committed yet in kestrel-optimizer,', () {
         late FakeBackend backend;
 
         setUp(
@@ -349,7 +349,7 @@ void main() {
                 folders.first,
                 const ReviewFolder(
                   key: FoldersReview.worktree,
-                  name: 'herdr-optimizer',
+                  name: 'kestrel-optimizer',
                   branch: 'measure-tokens',
                   base: FoldersReview.base,
                   head: FoldersReview.tested,
@@ -401,7 +401,7 @@ void main() {
 
         testWidgets(
           "when its line in the chat and then the list's button are clicked, "
-          "then usage.dart's row says it isn't committed, and herdr-optimizer's head that it holds what isn't.",
+          "then usage.dart's row says it isn't committed, and kestrel-optimizer's head that it holds what isn't.",
           (tester) async {
             await startWithReview(tester, backend);
 
@@ -409,7 +409,7 @@ void main() {
             await showReviewList(tester);
 
             expect(reviewListed(tester).skip(12), [
-              'herdr-optimizer · measure-tokens',
+              'kestrel-optimizer · measure-tokens',
               '· a worktree it made · 2 commits · not committed',
               'ruddr_server',
               '3',
@@ -456,7 +456,7 @@ void main() {
 
         testWidgets(
           "when a note on usage.dart's line is written and sent, "
-          "then it names what herdr-optimizer hasn't committed, where its lines were drawn.",
+          "then it names what kestrel-optimizer hasn't committed, where its lines were drawn.",
           (tester) async {
             await startWithReview(tester, backend);
             await openPageExpanded(tester, id: FoldersReview.id);
@@ -489,7 +489,7 @@ void main() {
 
         testWidgets(
           "when its line in the chat, the list's button and then Commits are clicked, "
-          "then the test's commit stands checked on herdr-optimizer's line, over the measure with its 2 changes left.",
+          "then the test's commit stands checked on kestrel-optimizer's line, over the measure with its 2 changes left.",
           (tester) async {
             await startWithReview(tester, backend);
             await clickWorkLine(tester);
@@ -515,7 +515,7 @@ void main() {
       });
 
       group(
-        "with the measure's test come since your review in herdr-optimizer,",
+        "with the measure's test come since your review in kestrel-optimizer,",
         () {
           late FakeBackend backend;
 
@@ -577,7 +577,7 @@ void main() {
                   words: 'Per member, or per turn?',
                   path: '${FoldersReview.savings}:1',
                   text: '- Each turn of a member, in tokens.',
-                  address: FoldersReview.herdrNow,
+                  address: FoldersReview.kestrelNow,
                 ),
               ],
             ),
@@ -599,7 +599,7 @@ void main() {
       });
 
       group(
-        "with measureTokens, a name in usage.dart as its language reads it, defined in herdr-optimizer's measure, and usage.dart shown given the window,",
+        "with measureTokens, a name in usage.dart as its language reads it, defined in kestrel-optimizer's measure, and usage.dart shown given the window,",
         () {
           late FakeBackend backend;
 
@@ -645,7 +645,7 @@ void main() {
           );
 
           testWidgets(
-            "when measureTokens is Ctrl+clicked there and what herdr hasn't committed then changes, "
+            "when measureTokens is Ctrl+clicked there and what kestrel hasn't committed then changes, "
             "then its definition's peek stays open, as usage.dart's folder didn't move.",
             (tester) async {
               await startWithReview(tester, backend);
@@ -665,10 +665,10 @@ void main() {
                   folders: [
                     const ReviewFolder(
                       key: '',
-                      name: 'herdr',
+                      name: 'kestrel',
                       branch: 'projects',
                       base: FoldersReview.base,
-                      head: FoldersReview.herdrHead,
+                      head: FoldersReview.kestrelHead,
                       uncommitted: moved,
                       started: true,
                     ),
@@ -722,7 +722,7 @@ void main() {
   );
 
   group(
-    'Given two folders holding the same commit, seen in herdr, where the chat started, and come since your review only in herdr-optimizer,',
+    'Given two folders holding the same commit, seen in kestrel, where the chat started, and come since your review only in kestrel-optimizer,',
     () {
       late FakeBackend backend;
 
@@ -733,7 +733,7 @@ void main() {
             folders: const [
               ReviewFolder(
                 key: '',
-                name: 'herdr',
+                name: 'kestrel',
                 branch: 'projects',
                 base: FoldersReview.base,
                 head: shared,
@@ -741,7 +741,7 @@ void main() {
               ),
               ReviewFolder(
                 key: FoldersReview.worktree,
-                name: 'herdr-optimizer',
+                name: 'kestrel-optimizer',
                 branch: 'measure-tokens',
                 base: FoldersReview.base,
                 head: shared,
@@ -752,7 +752,7 @@ void main() {
                 path: 'ruddr_server/lib/seen.dart',
                 folderPath: 'ruddr_server/lib/seen.dart',
                 changes: [
-                  FoldersReview.added('h1', ['// seen in herdr'], shared),
+                  FoldersReview.added('h1', ['// seen in kestrel'], shared),
                 ],
               ),
               ReviewFile(
@@ -793,7 +793,7 @@ void main() {
 
       testWidgets(
         'when the review opens given the window and Since your review is clicked, '
-        "then the code shows herdr-optimizer's change alone.",
+        "then the code shows kestrel-optimizer's change alone.",
         (tester) async {
           await startWithReview(tester, backend);
           await openPageExpanded(tester, id: FoldersReview.id);
@@ -811,7 +811,7 @@ void main() {
   );
 
   group(
-    "Given the picker in herdr-optimizer, whose 26 lines between its changes are folded, beside herdr's SAVINGS.md, given a full-HD window,",
+    "Given the picker in kestrel-optimizer, whose 26 lines between its changes are folded, beside kestrel's SAVINGS.md, given a full-HD window,",
     () {
       const picker = '${FoldersReview.worktree}/lib/src/shell/picker.dart';
       late FakeBackend backend;
@@ -822,16 +822,16 @@ void main() {
             folders: const [
               ReviewFolder(
                 key: '',
-                name: 'herdr',
+                name: 'kestrel',
                 branch: 'projects',
                 base: FoldersReview.base,
-                head: FoldersReview.herdrHead,
-                uncommitted: FoldersReview.herdrNow,
+                head: FoldersReview.kestrelHead,
+                uncommitted: FoldersReview.kestrelNow,
                 started: true,
               ),
               ReviewFolder(
                 key: FoldersReview.worktree,
-                name: 'herdr-optimizer',
+                name: 'kestrel-optimizer',
                 branch: 'measure-tokens',
                 base: ReviewPage.base,
                 head: ReviewPage.second,
@@ -845,7 +845,7 @@ void main() {
                 changes: [
                   FoldersReview.added('s1', [
                     '- Each turn of a member, in tokens.',
-                  ], FoldersReview.herdrNow),
+                  ], FoldersReview.kestrelNow),
                 ],
               ),
               const ReviewFile(
@@ -857,7 +857,7 @@ void main() {
             ],
             commits: [
               ReviewCommit(
-                sha: FoldersReview.herdrNow,
+                sha: FoldersReview.kestrelNow,
                 subject: 'Not committed',
                 author: '',
                 at: DateTime.utc(2026, 11, 6, 17, 10),
@@ -895,7 +895,7 @@ void main() {
 
       testWidgets(
         "when the review opens given the window and the picker's row and then its fold's All 26 lines are clicked, "
-        "then the fold's lines, read at herdr-optimizer's head, stand in its place.",
+        "then the fold's lines, read at kestrel-optimizer's head, stand in its place.",
         (tester) async {
           await startWithReview(tester, backend, size: wideWindow);
           await openPageExpanded(tester, id: FoldersReview.id);

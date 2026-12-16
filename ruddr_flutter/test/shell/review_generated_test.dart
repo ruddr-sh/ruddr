@@ -25,16 +25,15 @@ import '../support/system.dart';
 import 'review_language_test.dart' show paletteOf;
 import 'team_review_test.dart' show codeHeadOf, openTeamReview;
 
-// Generated code in a review (S160; review-speed/p1, the first design's way): its
-// files stand apart under Generated at the list's foot, folded, as do the
+// Generated code in a review (S160; review-speed/p1, the first design's way):
+// its files stand apart under Generated at the list's foot, folded, as do the
 // commits and units of generated code alone until each of their changes is
-// marked, saying so in their count's place; no count holds it, nor does
-// Space's next; a generated file has one change, whose lines the review
-// carries none of: they're asked of the server as it opens, from its row
-// or its divider, and read by its grammar then; nothing generated opens by
-// itself; in a lens over several files, a generated file stands after the
-// others folded into one divider, which a click grows open; and
-// Generated's heading marks all of them.
+// marked, saying so in their count's place; no count holds it, nor does Space's
+// next; a generated file has one change, whose lines the review carries none
+// of: they're asked of the server as it opens, from its row or its divider, and
+// read by its grammar then; nothing generated opens by itself; in a lens over
+// several files, a generated file stands after the others folded into one
+// divider, which a click grows open; and Generated's heading marks all of them.
 
 /// Generated's heading in the review's list.
 Finder get generatedHead =>

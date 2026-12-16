@@ -10,7 +10,7 @@ import 'picker_fixtures.dart';
 /// The limits page's `#pin` (design/subscriptions/limits.html; S221,
 /// A166): an agent's card at 11:12 on Friday 27 November 2026, with
 /// Claude's two subscriptions, Main, the stored login, and Second, a token.
-/// Design pages, herdr's coordinator on Claude running Opus · max (design
+/// Design pages, kestrel's coordinator on Claude running Opus · max (design
 /// page 12), stands in the page's app-implementer's place.
 abstract final class LimitsPin {
   /// When the page's lines were drawn.

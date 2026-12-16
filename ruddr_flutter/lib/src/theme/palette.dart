@@ -396,7 +396,7 @@ BoxShadow _cssShadow(double x, double y, double blur, Color color) {
 }
 
 /// Code's inks, as VS Code's Dark+ and Light+ themes draw code (A129; as
-/// knot does): its plain text, then each kind's colour
+/// the review's first design does): its plain text, then each kind's colour
 /// (theme/highlight.dart), and a link's, as Ctrl+hover shows a name.
 @immutable
 class CodeInks {

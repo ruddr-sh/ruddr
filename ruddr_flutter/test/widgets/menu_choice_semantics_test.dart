@@ -63,7 +63,7 @@ void main() {
         await tester.tap(find.widgetWithText(HeaderChip, 'Larch'));
         await settle(tester);
         final chosen = readItem(tester, 'Larch');
-        final other = readItem(tester, 'herdr');
+        final other = readItem(tester, 'kestrel');
         final another = readItem(tester, 'Another folder…');
         final reachable = tester.semantics
             .simulatedAccessibilityTraversal()
@@ -84,7 +84,7 @@ void main() {
         expect(
           other,
           isSemantics(
-            label: 'herdr',
+            label: 'kestrel',
             isSelected: false,
             hasSelectedState: false,
             hasTapAction: true,
@@ -230,7 +230,7 @@ void main() {
         await tester.tap(find.widgetWithText(HeaderChip, 'Larch'));
         await settle(tester);
         final chosen = readItem(tester, 'Larch');
-        final other = readItem(tester, 'herdr');
+        final other = readItem(tester, 'kestrel');
         final another = readItem(tester, 'Another folder…');
         final reachable = tester.semantics
             .simulatedAccessibilityTraversal()
@@ -251,7 +251,7 @@ void main() {
         expect(
           other,
           isSemantics(
-            label: 'herdr',
+            label: 'kestrel',
             isSelected: false,
             hasSelectedState: false,
             hasTapAction: true,
@@ -373,8 +373,8 @@ void main() {
 
   testWidgets(
     'Given a new chat opened from Search on the phone with its project menu open, '
-    'when a screen reader chooses herdr and reopens the menu, '
-    'then herdr replaces Larch as the selected folder.',
+    'when a screen reader chooses kestrel and reopens the menu, '
+    'then kestrel replaces Larch as the selected folder.',
     (tester) async {
       final semantics = tester.ensureSemantics();
       setPhoneDrawingSize(tester);
@@ -396,15 +396,15 @@ void main() {
       await tester.tap(find.widgetWithText(HeaderChip, 'Larch'));
       await settle(tester);
 
-      tester.semantics.tap(find.semantics.byLabel('herdr'));
+      tester.semantics.tap(find.semantics.byLabel('kestrel'));
       await tester.pump();
-      final chosenWhileClosing = readItem(tester, 'herdr').getSemanticsData();
+      final chosenWhileClosing = readItem(tester, 'kestrel').getSemanticsData();
       final previousWhileClosing = readItem(tester, 'Larch').getSemanticsData();
       await settle(tester);
       final closed = floatingMenus.evaluate().isEmpty;
-      await tester.tap(find.widgetWithText(HeaderChip, 'herdr'));
+      await tester.tap(find.widgetWithText(HeaderChip, 'kestrel'));
       await settle(tester);
-      final chosen = readItem(tester, 'herdr');
+      final chosen = readItem(tester, 'kestrel');
       final previous = readItem(tester, 'Larch');
       semantics.dispose();
 
@@ -414,7 +414,7 @@ void main() {
       expect(
         chosen,
         isSemantics(
-          label: 'herdr',
+          label: 'kestrel',
           isSelected: true,
           hasSelectedState: true,
           hasTapAction: true,
@@ -469,8 +469,8 @@ void main() {
 
   testWidgets(
     'Given a new chat opened from Search on the desktop with its project menu open, '
-    'when a screen reader chooses herdr and reopens the menu, '
-    'then herdr replaces Larch as the selected folder.',
+    'when a screen reader chooses kestrel and reopens the menu, '
+    'then kestrel replaces Larch as the selected folder.',
     (tester) async {
       final semantics = tester.ensureSemantics();
       setDesktopDrawingSize(tester);
@@ -492,15 +492,15 @@ void main() {
       await tester.tap(find.widgetWithText(HeaderChip, 'Larch'));
       await settle(tester);
 
-      tester.semantics.tap(find.semantics.byLabel('herdr'));
+      tester.semantics.tap(find.semantics.byLabel('kestrel'));
       await tester.pump();
-      final chosenWhileClosing = readItem(tester, 'herdr').getSemanticsData();
+      final chosenWhileClosing = readItem(tester, 'kestrel').getSemanticsData();
       final previousWhileClosing = readItem(tester, 'Larch').getSemanticsData();
       await settle(tester);
       final closed = floatingMenus.evaluate().isEmpty;
-      await tester.tap(find.widgetWithText(HeaderChip, 'herdr'));
+      await tester.tap(find.widgetWithText(HeaderChip, 'kestrel'));
       await settle(tester);
-      final chosen = readItem(tester, 'herdr');
+      final chosen = readItem(tester, 'kestrel');
       final previous = readItem(tester, 'Larch');
       semantics.dispose();
 
@@ -510,7 +510,7 @@ void main() {
       expect(
         chosen,
         isSemantics(
-          label: 'herdr',
+          label: 'kestrel',
           isSelected: true,
           hasSelectedState: true,
           hasTapAction: true,

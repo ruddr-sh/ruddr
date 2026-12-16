@@ -40,7 +40,7 @@ void main() {
             'all shown',
             'Larch',
             'field_notebook',
-            'herdr',
+            'kestrel',
             'Basalt upkeep',
             'pebble_sync',
             'Group by project',
@@ -49,7 +49,7 @@ void main() {
       );
 
       testWidgets('when you untick Larch, Basalt upkeep and pebble_sync, '
-          "then the list holds field_notebook's and herdr's chats alone.", (
+          "then the list holds field_notebook's and kestrel's chats alone.", (
         tester,
       ) async {
         await showDesktopKept(tester, backend, kept);
@@ -60,7 +60,7 @@ void main() {
         await tickInFilter(tester, 'pebble_sync');
 
         expect(listLines(tester), [
-          'Design pages · herdr',
+          'Design pages · kestrel',
           'Observações · field_notebook',
           'Contagens · field_notebook',
           'Cadernos · field_notebook',
@@ -115,7 +115,7 @@ void main() {
             'Larch',
             'Search',
             'Home',
-            'herdr',
+            'kestrel',
             'Design pages',
             'field_notebook',
             'Observações',
@@ -168,7 +168,7 @@ void main() {
           expect(listLines(tester), [
             'pebble_sync',
             'Retry fix',
-            'herdr',
+            'kestrel',
             'Design pages',
             'field_notebook',
             'Observações',
@@ -235,7 +235,7 @@ void main() {
         expect(moved, lessThanOrEqualTo(motionLimit));
         expect(listLines(tester), [
           'Retry fix · pebble_sync',
-          'Design pages · herdr',
+          'Design pages · kestrel',
           'Observações · field_notebook',
           'Contagens · field_notebook',
           'Triage · Basalt upkeep',

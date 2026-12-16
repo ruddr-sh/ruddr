@@ -16,7 +16,7 @@ import '../support/pages.dart';
 /// which you saw.
 AgentPage pageOf(String file, {required String topic}) => AgentPage(
   id: PagesPage.id,
-  project: Projects.herdr.id,
+  project: Projects.kestrel.id,
   topic: topic,
   chat: PagesPage.chat.id,
   file: file,

@@ -16,7 +16,7 @@ import 'phone.dart';
 
 /// Design page 17's first start and Bringing in (`design/agents/index.html`
 /// v4) in its own words: four sessions running in three repositories, beside
-/// 27 that aren't, five of herdr's, nine of pebble_sync's and thirteen of
+/// 27 that aren't, five of kestrel's, nine of pebble_sync's and thirteen of
 /// Basalt upkeep's. Its projects are the shell page's.
 abstract final class BringInPage {
   /// When the page was drawn: 01:10 on 14 November 2026, as its phone's
@@ -27,7 +27,7 @@ abstract final class BringInPage {
   static final designPages = FoundAgent(
     kind: AgentKind.claude,
     session: 'design-pages',
-    folder: '~/code/herdr',
+    folder: '~/code/kestrel',
     title: 'Design pages',
     lastActivityAt: DateTime(2026, 11, 14, 1, 2),
     state: FoundState.idle,
@@ -36,7 +36,7 @@ abstract final class BringInPage {
     seed: 'aa53',
   );
 
-  /// Codex in Orca's worktree review-pages of herdr, open there.
+  /// Codex in Orca's worktree review-pages of kestrel, open there.
   static final reviewPages = FoundAgent(
     kind: AgentKind.codex,
     session: 'review-pages',
@@ -64,11 +64,11 @@ abstract final class BringInPage {
     seed: 'a5y2',
   );
 
-  /// Claude in a terminal of your own, in a clone of Serverpod's, idle.
+  /// Claude in a terminal of your own, in a clone of basalt's, idle.
   static final poolTest = FoundAgent(
     kind: AgentKind.claude,
     session: 'pool-test',
-    folder: '~/scratch/serverpod',
+    folder: '~/scratch/basalt',
     via: FoundVia.clone,
     title: 'Why the pool test flakes',
     lastActivityAt: DateTime(2026, 11, 14, 0, 40),
@@ -77,12 +77,12 @@ abstract final class BringInPage {
     seed: 'a9fl',
   );
 
-  /// Claude in a terminal of your own in herdr, idle, started after the
+  /// Claude in a terminal of your own in kestrel, idle, started after the
   /// page was drawn: what a newer read finds (S174).
   static final flakyTest = FoundAgent(
     kind: AgentKind.claude,
     session: 'flaky-test',
-    folder: '~/code/herdr',
+    folder: '~/code/kestrel',
     title: 'Fix the flaky test',
     lastActivityAt: DateTime(2026, 11, 14, 1, 12),
     state: FoundState.idle,
@@ -105,14 +105,14 @@ abstract final class BringInPage {
       ),
   ];
 
-  static final herdr = FoundRepository(
-    name: Projects.herdr.name,
-    folder: Projects.herdr.folder,
-    projectId: Projects.herdr.id,
+  static final kestrel = FoundRepository(
+    name: Projects.kestrel.name,
+    folder: Projects.kestrel.folder,
+    projectId: Projects.kestrel.id,
     agents: [
       designPages,
       reviewPages,
-      ...resting('herdr', Projects.herdr.folder, 5),
+      ...resting('kestrel', Projects.kestrel.folder, 5),
     ],
   );
 
@@ -120,29 +120,26 @@ abstract final class BringInPage {
     name: Projects.pebbleSync.name,
     folder: Projects.pebbleSync.folder,
     projectId: Projects.pebbleSync.id,
-    agents: [
-      syncV2,
-      ...resting('pebble_sync', Projects.pebbleSync.folder, 9),
-    ],
+    agents: [syncV2, ...resting('pebble_sync', Projects.pebbleSync.folder, 9)],
   );
 
-  static final serverpod = FoundRepository(
-    name: Projects.serverpod.name,
-    folder: Projects.serverpod.folder,
-    projectId: Projects.serverpod.id,
-    agents: [poolTest, ...resting('serverpod', Projects.serverpod.folder, 13)],
+  static final basalt = FoundRepository(
+    name: Projects.basalt.name,
+    folder: Projects.basalt.folder,
+    projectId: Projects.basalt.id,
+    agents: [poolTest, ...resting('basalt', Projects.basalt.folder, 13)],
   );
 
   /// Every repository, as Bring in lists them.
-  static final found = [herdr, pebbleSync, serverpod];
+  static final found = [kestrel, pebbleSync, basalt];
 
-  /// Two repositories with no session at rest: herdr's Design pages and
+  /// Two repositories with no session at rest: kestrel's Design pages and
   /// Review the server's pages, and pebble_sync's Sync v2.
   static final twoRepositories = [
     FoundRepository(
-      name: Projects.herdr.name,
-      folder: Projects.herdr.folder,
-      projectId: Projects.herdr.id,
+      name: Projects.kestrel.name,
+      folder: Projects.kestrel.folder,
+      projectId: Projects.kestrel.id,
       agents: [designPages, reviewPages],
     ),
     FoundRepository(

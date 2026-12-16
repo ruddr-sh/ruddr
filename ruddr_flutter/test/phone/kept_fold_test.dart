@@ -42,7 +42,7 @@ void main() {
           expect(footNames(tester), [
             'Larch',
             'field_notebook',
-            'herdr',
+            'kestrel',
             'Basalt upkeep',
             'pebble_sync',
           ]);

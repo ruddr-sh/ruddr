@@ -47,7 +47,7 @@ Future<void> pickNoProject(WidgetTester tester) async {
 
 void main() {
   testWidgets(
-    "Given a new chat from Design pages in herdr, among the shell's chats, in the light theme, "
+    "Given a new chat from Design pages in kestrel, among the shell's chats, in the light theme, "
     'when its project chip opens its menu and the window is captured, '
     'then the capture is the size of a desktop drawing.',
     (tester) async {
@@ -63,7 +63,7 @@ void main() {
       await openNewChatsProjects(
         tester,
         from: ChatState.designPages.id,
-        project: 'herdr',
+        project: 'kestrel',
       );
 
       expect(
@@ -74,7 +74,7 @@ void main() {
   );
 
   testWidgets(
-    "Given a new chat from Design pages in herdr, among the shell's chats, in the dark theme, "
+    "Given a new chat from Design pages in kestrel, among the shell's chats, in the dark theme, "
     'when its project chip opens its menu and the window is captured, '
     'then the capture is the size of a desktop drawing.',
     (tester) async {
@@ -90,7 +90,7 @@ void main() {
       await openNewChatsProjects(
         tester,
         from: ChatState.designPages.id,
-        project: 'herdr',
+        project: 'kestrel',
       );
 
       expect(
@@ -101,7 +101,7 @@ void main() {
   );
 
   testWidgets(
-    "Given a new chat from Design pages in herdr, among the shell's chats, in the light theme, "
+    "Given a new chat from Design pages in kestrel, among the shell's chats, in the light theme, "
     'when No project is picked on its project chip and the window is captured, '
     'then the capture is the size of a desktop drawing.',
     (tester) async {
@@ -116,7 +116,7 @@ void main() {
       await openNewChatsProjects(
         tester,
         from: ChatState.designPages.id,
-        project: 'herdr',
+        project: 'kestrel',
       );
 
       await pickNoProject(tester);
@@ -129,7 +129,7 @@ void main() {
   );
 
   testWidgets(
-    "Given a new chat from Design pages in herdr, among the shell's chats, in the dark theme, "
+    "Given a new chat from Design pages in kestrel, among the shell's chats, in the dark theme, "
     'when No project is picked on its project chip and the window is captured, '
     'then the capture is the size of a desktop drawing.',
     (tester) async {
@@ -144,7 +144,7 @@ void main() {
       await openNewChatsProjects(
         tester,
         from: ChatState.designPages.id,
-        project: 'herdr',
+        project: 'kestrel',
       );
 
       await pickNoProject(tester);

@@ -119,7 +119,7 @@ void main() {
 
       testWidgets(
         "when chat 9 opens in a window narrow enough for the phone's layout, "
-        'then the title bar reads server-reviewer · herdr (L232).',
+        'then the title bar reads server-reviewer · kestrel (L232).',
         (tester) async {
           setWindowSize(tester, narrowWindow);
           await pumpApp(
@@ -129,7 +129,7 @@ void main() {
           );
           await showChat(tester, const ChatId(9));
 
-          expect(titleBarOf(tester), 'server-reviewer · herdr');
+          expect(titleBarOf(tester), 'server-reviewer · kestrel');
         },
       );
 
@@ -236,7 +236,7 @@ void main() {
 
       testWidgets(
         "when chat 30 opens in a window narrow enough for the phone's layout, "
-        'then the title bar reads server-implementer-2 · herdr (L232).',
+        'then the title bar reads server-implementer-2 · kestrel (L232).',
         (tester) async {
           setWindowSize(tester, narrowWindow);
           await pumpApp(
@@ -246,7 +246,7 @@ void main() {
           );
           await showChat(tester, const ChatId(30));
 
-          expect(titleBarOf(tester), 'server-implementer-2 · herdr');
+          expect(titleBarOf(tester), 'server-implementer-2 · kestrel');
         },
       );
     },
@@ -290,7 +290,7 @@ void main() {
 
     testWidgets(
       "when chat 26 opens in a window narrow enough for the phone's layout, "
-      'then the title bar reads Payments · herdr (L232).',
+      'then the title bar reads Payments · kestrel (L232).',
       (tester) async {
         setWindowSize(tester, narrowWindow);
         await pumpApp(
@@ -300,7 +300,7 @@ void main() {
         );
         await showChat(tester, const ChatId(26));
 
-        expect(titleBarOf(tester), 'Payments · herdr');
+        expect(titleBarOf(tester), 'Payments · kestrel');
       },
     );
 

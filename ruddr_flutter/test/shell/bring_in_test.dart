@@ -100,7 +100,7 @@ void main() {
 
     testWidgets(
       'when the app starts, '
-      "then its list holds herdr's two, pebble_sync's one and Basalt upkeep's one, each repository's running ones alone.",
+      "then its list holds kestrel's two, pebble_sync's one and Basalt upkeep's one, each repository's running ones alone.",
       (tester) async {
         await showBringInPage(tester, backend);
 
@@ -556,8 +556,8 @@ void main() {
     );
 
     testWidgets(
-      "when you click herdr's 5 more, "
-      "then herdr's five not running show under its running ones, each saying when it was last written.",
+      "when you click kestrel's 5 more, "
+      "then kestrel's five not running show under its running ones, each saying when it was last written.",
       (tester) async {
         await showBringInPage(tester, backend);
 
@@ -567,17 +567,17 @@ void main() {
         expect(
           (
             rows: foundRows(tester).take(7).join(', '),
-            line: foundLineOf(tester, "herdr's session 2"),
+            line: foundLineOf(tester, "kestrel's session 2"),
           ),
           (
             rows: [
               'Design pages',
               "Review the server's pages",
-              "herdr's session 1",
-              "herdr's session 2",
-              "herdr's session 3",
-              "herdr's session 4",
-              "herdr's session 5",
+              "kestrel's session 1",
+              "kestrel's session 2",
+              "kestrel's session 3",
+              "kestrel's session 4",
+              "kestrel's session 5",
             ].join(', '),
             line: 'Claude · 2 days ago',
           ),
@@ -659,7 +659,7 @@ void main() {
     );
 
     testWidgets(
-      "when you drop Sync v2, pebble_sync's, onto Design pages, herdr's, "
+      "when you drop Sync v2, pebble_sync's, onto Design pages, kestrel's, "
       'then it stays alone under pebble_sync.',
       (tester) async {
         await showBringInPage(tester, backend);
@@ -862,7 +862,7 @@ void main() {
   });
 
   testWidgets(
-    "Given a first start, herdr's sessions in a repository with no project yet, "
+    "Given a first start, kestrel's sessions in a repository with no project yet, "
     'when the app starts, '
     "then Design pages' face is drawn in slate's greys.",
     (tester) async {
@@ -871,8 +871,8 @@ void main() {
         BringInPage.backend(
           found: [
             FoundRepository(
-              name: 'herdr',
-              folder: '~/code/herdr-fresh',
+              name: 'kestrel',
+              folder: '~/code/kestrel-fresh',
               agents: [BringInPage.designPages],
             ),
           ],
@@ -887,23 +887,23 @@ void main() {
   );
 
   testWidgets(
-    "Given a first start, a session with no title running in herdr's folder, "
+    "Given a first start, a session with no title running in kestrel's folder, "
     'when the app starts, '
-    "then its row is named after its folder, herdr.",
+    "then its row is named after its folder, kestrel.",
     (tester) async {
       await showBringInPage(
         tester,
         BringInPage.backend(
           found: [
             FoundRepository(
-              name: 'herdr',
-              folder: '~/code/herdr',
-              projectId: Projects.herdr.id,
+              name: 'kestrel',
+              folder: '~/code/kestrel',
+              projectId: Projects.kestrel.id,
               agents: [
                 FoundAgent(
                   kind: AgentKind.claude,
                   session: 'untitled',
-                  folder: '~/code/herdr',
+                  folder: '~/code/kestrel',
                   lastActivityAt: BringInPage.drawnAt,
                   state: FoundState.idle,
                   seed: 'u1',
@@ -917,7 +917,7 @@ void main() {
       expect(
         find.descendant(
           of: find.byType(FoundRow),
-          matching: find.text('herdr'),
+          matching: find.text('kestrel'),
         ),
         findsOneWidget,
       );
@@ -940,10 +940,10 @@ void main() {
       BringInPage.backend(
         found: [
           FoundRepository(
-            name: 'herdr',
-            folder: '~/code/herdr',
-            projectId: Projects.herdr.id,
-            agents: BringInPage.resting('herdr', '~/code/herdr', 2),
+            name: 'kestrel',
+            folder: '~/code/kestrel',
+            projectId: Projects.kestrel.id,
+            agents: BringInPage.resting('kestrel', '~/code/kestrel', 2),
           ),
         ],
       ),
@@ -978,9 +978,9 @@ void main() {
       final backend = BringInPage.backend(
         found: [
           FoundRepository(
-            name: BringInPage.herdr.name,
-            folder: BringInPage.herdr.folder,
-            projectId: BringInPage.herdr.projectId,
+            name: BringInPage.kestrel.name,
+            folder: BringInPage.kestrel.folder,
+            projectId: BringInPage.kestrel.projectId,
             agents: [BringInPage.designPages],
           ),
         ],
@@ -989,9 +989,9 @@ void main() {
 
       backend.found = [
         FoundRepository(
-          name: BringInPage.herdr.name,
-          folder: BringInPage.herdr.folder,
-          projectId: BringInPage.herdr.projectId,
+          name: BringInPage.kestrel.name,
+          folder: BringInPage.kestrel.folder,
+          projectId: BringInPage.kestrel.projectId,
           agents: [
             FoundAgent(
               kind: AgentKind.claude,
@@ -1221,28 +1221,29 @@ void main() {
       },
     );
 
-    testWidgets("when you click herdr's 5 more and half a short motion passes, "
-        'then pebble_sync is gliding down as they open in.', (tester) async {
-      await showBringInPage(tester, backend);
-      final before = topOf(tester, 'Sync v2: conflict resolution');
+    testWidgets(
+      "when you click kestrel's 5 more and half a short motion passes, "
+      'then pebble_sync is gliding down as they open in.',
+      (tester) async {
+        await showBringInPage(tester, backend);
+        final before = topOf(tester, 'Sync v2: conflict resolution');
 
-      await tester.tap(find.text('5 more'));
-      await tester.pump();
-      await tester.pump(midMotion);
-      final midway = topOf(tester, 'Sync v2: conflict resolution');
-      await letBringInCome(tester);
-      final after = topOf(tester, 'Sync v2: conflict resolution');
+        await tester.tap(find.text('5 more'));
+        await tester.pump();
+        await tester.pump(midMotion);
+        final midway = topOf(tester, 'Sync v2: conflict resolution');
+        await letBringInCome(tester);
+        final after = topOf(tester, 'Sync v2: conflict resolution');
 
-      expect(
-        (moves: after > before, between: midway > before && midway < after),
-        (moves: true, between: true),
-      );
-    });
+        expect(
+          (moves: after > before, between: midway > before && midway < after),
+          (moves: true, between: true),
+        );
+      },
+    );
 
-    testWidgets("when you click herdr's 5 more and motion.md's limit passes, "
-        'then pebble_sync stands under them, gliding no more.', (
-      tester,
-    ) async {
+    testWidgets("when you click kestrel's 5 more and motion.md's limit passes, "
+        'then pebble_sync stands under them, gliding no more.', (tester) async {
       await showBringInPage(tester, backend);
       final before = topOf(tester, 'Sync v2: conflict resolution');
 
@@ -1302,8 +1303,8 @@ void main() {
     );
 
     testWidgets(
-      "when you click herdr's 5 more twice and half a short motion passes, "
-      "then herdr's sessions are folding away where they stood.",
+      "when you click kestrel's 5 more twice and half a short motion passes, "
+      "then kestrel's sessions are folding away where they stood.",
       (tester) async {
         await showBringInPage(tester, backend);
         await tester.tap(find.text('5 more'));
@@ -1312,15 +1313,15 @@ void main() {
         await tester.tap(find.text('5 more'));
         await tester.pump();
         await tester.pump(midMotion);
-        final shown = shownOf(tester, "herdr's session 1");
+        final shown = shownOf(tester, "kestrel's session 1");
 
         expect(shown > 0 && shown < 1, isTrue);
       },
     );
 
     testWidgets(
-      "when you click herdr's 5 more twice and motion.md's limit passes, "
-      "then herdr's sessions are gone, the running ones staying.",
+      "when you click kestrel's 5 more twice and motion.md's limit passes, "
+      "then kestrel's sessions are gone, the running ones staying.",
       (tester) async {
         await showBringInPage(tester, backend);
         await tester.tap(find.text('5 more'));
@@ -1336,20 +1337,20 @@ void main() {
     );
 
     testWidgets(
-      'when a newer read finds Fix the flaky test, started since in herdr, idle in a terminal of yours, '
-      'then its row shows first under herdr, with no second look.',
+      'when a newer read finds Fix the flaky test, started since in kestrel, idle in a terminal of yours, '
+      'then its row shows first under kestrel, with no second look.',
       (tester) async {
         await showBringInPage(tester, backend);
 
         backend.found = [
           FoundRepository(
-            name: BringInPage.herdr.name,
-            folder: BringInPage.herdr.folder,
-            projectId: BringInPage.herdr.projectId,
-            agents: [BringInPage.flakyTest, ...BringInPage.herdr.agents],
+            name: BringInPage.kestrel.name,
+            folder: BringInPage.kestrel.folder,
+            projectId: BringInPage.kestrel.projectId,
+            agents: [BringInPage.flakyTest, ...BringInPage.kestrel.agents],
           ),
           BringInPage.pebbleSync,
-          BringInPage.serverpod,
+          BringInPage.basalt,
         ];
         await letBringInCome(tester);
 
@@ -1361,7 +1362,7 @@ void main() {
     );
 
     testWidgets(
-      'when a newer read finds Fix the flaky test, started since in herdr, and half a short motion passes, '
+      'when a newer read finds Fix the flaky test, started since in kestrel, and half a short motion passes, '
       'then its row is opening in at its place as Design pages glides down.',
       (tester) async {
         await showBringInPage(tester, backend);
@@ -1369,13 +1370,13 @@ void main() {
 
         backend.found = [
           FoundRepository(
-            name: BringInPage.herdr.name,
-            folder: BringInPage.herdr.folder,
-            projectId: BringInPage.herdr.projectId,
-            agents: [BringInPage.flakyTest, ...BringInPage.herdr.agents],
+            name: BringInPage.kestrel.name,
+            folder: BringInPage.kestrel.folder,
+            projectId: BringInPage.kestrel.projectId,
+            agents: [BringInPage.flakyTest, ...BringInPage.kestrel.agents],
           ),
           BringInPage.pebbleSync,
-          BringInPage.serverpod,
+          BringInPage.basalt,
         ];
         await tester.pump();
         await tester.pump();
@@ -1445,8 +1446,8 @@ void main() {
       },
     );
 
-    testWidgets("when you click herdr's 5 more twice and a frame passes, "
-        "then herdr's sessions are gone at once.", (tester) async {
+    testWidgets("when you click kestrel's 5 more twice and a frame passes, "
+        "then kestrel's sessions are gone at once.", (tester) async {
       setReducedMotion(tester);
       await showBringInPage(tester, backend);
       await tester.tap(find.text('5 more'));
@@ -1507,7 +1508,7 @@ void main() {
       },
     );
 
-    testWidgets("when you click herdr's 5 more and a frame passes, "
+    testWidgets("when you click kestrel's 5 more and a frame passes, "
         'then pebble_sync stands under them at once.', (tester) async {
       setReducedMotion(tester);
       await showBringInPage(tester, backend);
@@ -1527,7 +1528,7 @@ void main() {
     });
 
     testWidgets(
-      'when a newer read finds Fix the flaky test, started since in herdr, and a frame passes, '
+      'when a newer read finds Fix the flaky test, started since in kestrel, and a frame passes, '
       'then its row stands whole at its place at once.',
       (tester) async {
         setReducedMotion(tester);
@@ -1535,13 +1536,13 @@ void main() {
 
         backend.found = [
           FoundRepository(
-            name: BringInPage.herdr.name,
-            folder: BringInPage.herdr.folder,
-            projectId: BringInPage.herdr.projectId,
-            agents: [BringInPage.flakyTest, ...BringInPage.herdr.agents],
+            name: BringInPage.kestrel.name,
+            folder: BringInPage.kestrel.folder,
+            projectId: BringInPage.kestrel.projectId,
+            agents: [BringInPage.flakyTest, ...BringInPage.kestrel.agents],
           ),
           BringInPage.pebbleSync,
-          BringInPage.serverpod,
+          BringInPage.basalt,
         ];
         await tester.pump();
         await tester.pump();
@@ -1618,7 +1619,7 @@ void main() {
   );
 
   group(
-    "Given Bring in with two repositories found, herdr's Design pages and Review the server's pages, and pebble_sync's Sync v2, none at rest,",
+    "Given Bring in with two repositories found, kestrel's Design pages and Review the server's pages, and pebble_sync's Sync v2, none at rest,",
     () {
       late FakeBackend backend;
 
@@ -1628,20 +1629,20 @@ void main() {
 
       testWidgets(
         'when the app starts, '
-        "then its Find stands first in its list, over herdr's heading (doors/p1 A).",
+        "then its Find stands first in its list, over kestrel's heading (doors/p1 A).",
         (tester) async {
           await showBringInPage(tester, backend);
 
           expect(
             tester.getRect(findIn(bringInShown)).bottom,
-            lessThanOrEqualTo(tester.getRect(heading('herdr')).top),
+            lessThanOrEqualTo(tester.getRect(heading('kestrel')).top),
           );
         },
       );
 
       testWidgets(
         'when pebble_sync is typed in its Find, '
-        "then its list holds pebble_sync's Sync v2 alone, herdr's heading gone (doors/p1 A).",
+        "then its list holds pebble_sync's Sync v2 alone, kestrel's heading gone (doors/p1 A).",
         (tester) async {
           await showBringInPage(tester, backend);
 
@@ -1650,9 +1651,9 @@ void main() {
           expect(
             (
               rows: foundRows(tester).join(', '),
-              herdr: heading('herdr').evaluate().length,
+              kestrel: heading('kestrel').evaluate().length,
             ),
-            (rows: 'Sync v2: conflict resolution', herdr: 0),
+            (rows: 'Sync v2: conflict resolution', kestrel: 0),
           );
         },
       );
@@ -1668,7 +1669,7 @@ void main() {
 
       testWidgets(
         'when server is typed in its Find, '
-        "then its list holds herdr's Review the server's pages alone, under herdr's heading.",
+        "then its list holds kestrel's Review the server's pages alone, under kestrel's heading.",
         (tester) async {
           await showBringInPage(tester, backend);
 
@@ -1677,9 +1678,9 @@ void main() {
           expect(
             (
               rows: foundRows(tester).join(', '),
-              herdr: heading('herdr').evaluate().length,
+              kestrel: heading('kestrel').evaluate().length,
             ),
-            (rows: "Review the server's pages", herdr: 1),
+            (rows: "Review the server's pages", kestrel: 1),
           );
         },
       );
@@ -1687,28 +1688,28 @@ void main() {
   );
 
   group(
-    "Given a first start, page 17's sessions found, herdr's five at rest folded under its heading,",
+    "Given a first start, page 17's sessions found, kestrel's five at rest folded under its heading,",
     () {
       late FakeBackend backend;
 
       setUp(() => backend = BringInPage.backend());
 
       testWidgets(
-        "when herdr's session 2 is typed in its Find, "
-        'then its list holds that session alone, unfolded under herdr, as Find opens what it finds.',
+        "when kestrel's session 2 is typed in its Find, "
+        'then its list holds that session alone, unfolded under kestrel, as Find opens what it finds.',
         (tester) async {
           await showBringInPage(tester, backend);
 
-          await typeInFind(tester, bringInShown, "herdr's session 2");
+          await typeInFind(tester, bringInShown, "kestrel's session 2");
 
-          expect(foundRows(tester).join(', '), "herdr's session 2");
+          expect(foundRows(tester).join(', '), "kestrel's session 2");
         },
       );
     },
   );
 
   group(
-    "Given Bring in with herdr's Design pages, Review the server's pages and Fix the flaky test found, the last two dropped onto Design pages as its members,",
+    "Given Bring in with kestrel's Design pages, Review the server's pages and Fix the flaky test found, the last two dropped onto Design pages as its members,",
     () {
       late FakeBackend backend;
 
@@ -1716,9 +1717,9 @@ void main() {
         () => backend = BringInPage.backend(
           found: [
             FoundRepository(
-              name: BringInPage.herdr.name,
-              folder: BringInPage.herdr.folder,
-              projectId: BringInPage.herdr.projectId,
+              name: BringInPage.kestrel.name,
+              folder: BringInPage.kestrel.folder,
+              projectId: BringInPage.kestrel.projectId,
               agents: [
                 BringInPage.designPages,
                 BringInPage.reviewPages,

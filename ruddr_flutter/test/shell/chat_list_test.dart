@@ -121,7 +121,7 @@ void main() {
     final newChat = Chat(
       id: const ChatId(9),
       name: 'New chat',
-      project: 'herdr',
+      project: 'kestrel',
       latestAt: ChatState.drawnAt,
     );
     final backend = FakeBackend(chats: [ChatState.search]);

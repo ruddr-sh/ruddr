@@ -58,7 +58,7 @@ Finder get ruddrFace => find.descendant(
 Finder faceSays(String words) =>
     find.descendant(of: find.byType(OnItsWayFace), matching: find.text(words));
 
-/// Holds herdr's work on its way, for as long as the test runs, made in its
+/// Holds kestrel's work on its way, for as long as the test runs, made in its
 /// own zone, where its frames run.
 Completer<void> holdWork(FakeBackend backend) {
   final held = Completer<void>();
@@ -67,7 +67,7 @@ Completer<void> holdWork(FakeBackend backend) {
   return held;
 }
 
-/// Clicks Code in herdr's views, and lets [time] pass.
+/// Clicks Code in kestrel's views, and lets [time] pass.
 Future<void> clickCode(WidgetTester tester, Duration time) async {
   await tester.tap(projectView('Code'));
   await tester.pump();
@@ -99,13 +99,13 @@ Future<void> openPageHeld(
 
 void main() {
   group(
-    "Given Projects open on herdr's Overview on the desktop, the server holding herdr's work,",
+    "Given Projects open on kestrel's Overview on the desktop, the server holding kestrel's work,",
     () {
       testWidgets('when Code is clicked and 400 ms pass, '
           'then no face shows.', (tester) async {
         final backend = CodeWork.backend();
         holdWork(backend);
-        await startOnHerdr(tester, backend);
+        await startOnKestrel(tester, backend);
 
         await clickCode(tester, const Duration(milliseconds: 400));
 
@@ -114,17 +114,17 @@ void main() {
 
       testWidgets(
         'when Code is clicked and 600 ms pass, '
-        "then Ruddr's face stands in its middle, working, over \"Reading herdr's work…\".",
+        "then Ruddr's face stands in its middle, working, over \"Reading kestrel's work…\".",
         (tester) async {
           final backend = CodeWork.backend();
           holdWork(backend);
-          await startOnHerdr(tester, backend);
+          await startOnKestrel(tester, backend);
 
           await clickCode(tester, const Duration(milliseconds: 600));
 
           expect(
             (
-              says: faceSays("Reading herdr's work…").evaluate().length,
+              says: faceSays("Reading kestrel's work…").evaluate().length,
               working: tester.widget<Avatar>(ruddrFace).working,
               middle:
                   (tester.getCenter(ruddrFace).dx -
@@ -143,7 +143,7 @@ void main() {
         (tester) async {
           final backend = CodeWork.backend();
           final held = holdWork(backend);
-          await startOnHerdr(tester, backend);
+          await startOnKestrel(tester, backend);
           await clickCode(tester, const Duration(milliseconds: 600));
           await tester.pump(motionLimit);
           final stood = tester.getCenter(ruddrFace);
@@ -186,13 +186,13 @@ void main() {
   );
 
   testWidgets(
-    "Given Projects open on herdr's Overview on the desktop, the server holding herdr's work, and the server lost, "
+    "Given Projects open on kestrel's Overview on the desktop, the server holding kestrel's work, and the server lost, "
     'when Code is clicked and 600 ms pass, '
     "then Ruddr's face stands still over \"Waiting for the server\".",
     (tester) async {
       final backend = CodeWork.backend();
       holdWork(backend);
-      await startOnHerdr(tester, backend);
+      await startOnKestrel(tester, backend);
       backend.loseServer(after: const Duration(seconds: 3));
       await deliver(tester);
 
@@ -211,14 +211,14 @@ void main() {
   );
 
   testWidgets(
-    "Given Projects open on herdr's Overview on the desktop under reduced motion, the server holding herdr's work, "
+    "Given Projects open on kestrel's Overview on the desktop under reduced motion, the server holding kestrel's work, "
     'when Code is clicked and 600 ms pass, '
     "then Ruddr's face holds still in its ring.",
     (tester) async {
       setReducedMotion(tester);
       final backend = CodeWork.backend();
       holdWork(backend);
-      await startOnHerdr(tester, backend);
+      await startOnKestrel(tester, backend);
 
       await clickCode(tester, const Duration(milliseconds: 600));
       final rises = await risesOver(tester, ruddrFace);
@@ -231,14 +231,14 @@ void main() {
   );
 
   testWidgets(
-    "Given Projects open on herdr's Overview on the desktop, its window out of focus, the server holding herdr's work, "
+    "Given Projects open on kestrel's Overview on the desktop, its window out of focus, the server holding kestrel's work, "
     'when Code is clicked and 600 ms pass, '
     "then Ruddr's face holds still in its ring.",
     (tester) async {
       addTearDown(() => moveAppTo(tester, AppLifecycleState.resumed));
       final backend = CodeWork.backend();
       holdWork(backend);
-      await startOnHerdr(tester, backend);
+      await startOnKestrel(tester, backend);
       await moveAppTo(tester, AppLifecycleState.inactive);
 
       await clickCode(tester, const Duration(milliseconds: 600));
@@ -252,7 +252,7 @@ void main() {
   );
 
   group(
-    "Given Projects open on herdr's Overview on the desktop, the server's read of herdr's work failing for no answer in 20 s,",
+    "Given Projects open on kestrel's Overview on the desktop, the server's read of kestrel's work failing for no answer in 20 s,",
     () {
       late FakeBackend backend;
 
@@ -266,15 +266,17 @@ void main() {
 
       testWidgets(
         'when Code is clicked, '
-        "then it says \"Couldn't read herdr's work\" and that the server didn't answer in 20 s.",
+        "then it says \"Couldn't read kestrel's work\" and that the server didn't answer in 20 s.",
         (tester) async {
-          await startOnHerdr(tester, backend);
+          await startOnKestrel(tester, backend);
 
           await clickCode(tester, motionLimit);
 
           expect(
             (
-              failed: faceSays("Couldn't read herdr's work").evaluate().length,
+              failed: faceSays(
+                "Couldn't read kestrel's work",
+              ).evaluate().length,
               why: faceSays(
                 "The server didn't answer in 20 s",
               ).evaluate().length,
@@ -285,14 +287,14 @@ void main() {
       );
 
       testWidgets(
-        "when Code is clicked, the server answers again, and \"Couldn't read herdr's work\" is clicked, "
+        "when Code is clicked, the server answers again, and \"Couldn't read kestrel's work\" is clicked, "
         "then Optimizer's row shows.",
         (tester) async {
-          await startOnHerdr(tester, backend);
+          await startOnKestrel(tester, backend);
           await clickCode(tester, motionLimit);
 
           backend.workFailure = null;
-          await tester.tap(faceSays("Couldn't read herdr's work"));
+          await tester.tap(faceSays("Couldn't read kestrel's work"));
           await deliver(tester);
           await settle(tester);
 
@@ -309,13 +311,13 @@ void main() {
   );
 
   testWidgets(
-    "Given Projects open on herdr's Overview on the desktop, the server refusing herdr's work for a project it doesn't have, "
+    "Given Projects open on kestrel's Overview on the desktop, the server refusing kestrel's work for a project it doesn't have, "
     'when Code is clicked, '
     'then it says why, with no Try again.',
     (tester) async {
       final backend = CodeWork.backend()
         ..workFailure = const Refused('no project 7');
-      await startOnHerdr(tester, backend);
+      await startOnKestrel(tester, backend);
 
       await clickCode(tester, motionLimit);
 
@@ -330,22 +332,22 @@ void main() {
   );
 
   testWidgets(
-    "Given Projects open on herdr's Overview on the desktop, herdr a folder in no git repository, with no work, "
+    "Given Projects open on kestrel's Overview on the desktop, kestrel a folder in no git repository, with no work, "
     'when Code is clicked, '
-    'then its Work says herdr has no changes to show, being no repository, with no Try again (S212).',
+    'then its Work says kestrel has no changes to show, being no repository, with no Try again (S212).',
     (tester) async {
       final backend = CodeWork.backend(
         work: const [],
-        projects: Projects.allHerdrInNoRepository,
+        projects: Projects.allKestrelInNoRepository,
       );
-      await startOnHerdr(tester, backend);
+      await startOnKestrel(tester, backend);
 
       await clickCode(tester, motionLimit);
 
       expect(
         (
           why: faceSays(
-            "herdr isn't a git repository, so Work has no changes to show",
+            "kestrel isn't a git repository, so Work has no changes to show",
           ).evaluate().length,
           again: find.byTooltip('Try again').evaluate().length,
         ),
@@ -355,8 +357,8 @@ void main() {
   );
 
   testWidgets(
-    "Given Projects open on herdr's Overview on the desktop, herdr a folder in no git repository, "
-    "and its work Optimizer's review of the branch pebble-sync of serverpod, another repository, "
+    "Given Projects open on kestrel's Overview on the desktop, kestrel a folder in no git repository, "
+    "and its work Optimizer's review of the branch pebble-sync of basalt, another repository, "
     'when Code is clicked, '
     'then its Work shows that row, and says nothing of having no changes to show (S283).',
     (tester) async {
@@ -368,9 +370,7 @@ void main() {
             chat: CodeWork.optimizer.id,
             page: const PageId(44),
             faces: [CodeWork.optimizer.id],
-            folders: const [
-              WorkFolder(name: 'serverpod', branch: 'pebble-sync'),
-            ],
+            folders: const [WorkFolder(name: 'basalt', branch: 'pebble-sync')],
             files: 3,
             added: 120,
             removed: 8,
@@ -378,17 +378,17 @@ void main() {
             group: ReviewGroup.toReview,
           ),
         ],
-        projects: Projects.allHerdrInNoRepository,
+        projects: Projects.allKestrelInNoRepository,
       );
-      await startOnHerdr(tester, backend);
+      await startOnKestrel(tester, backend);
 
       await clickCode(tester, motionLimit);
 
       expect(
         (
-          row: find.text('serverpod · pebble-sync').evaluate().length,
+          row: find.text('basalt · pebble-sync').evaluate().length,
           why: faceSays(
-            "herdr isn't a git repository, so Work has no changes to show",
+            "kestrel isn't a git repository, so Work has no changes to show",
           ).evaluate().length,
         ),
         (row: 1, why: 0),
@@ -404,7 +404,7 @@ void main() {
         "then the status bar is painted, and at its start says it can't reach the server since 15:42, trying again in 3 s.",
         (tester) async {
           final backend = CodeWork.backend();
-          await startOnHerdr(tester, backend);
+          await startOnKestrel(tester, backend);
 
           backend.loseServer(after: const Duration(seconds: 3));
           await deliver(tester);
@@ -442,7 +442,7 @@ void main() {
         tester,
       ) async {
         final backend = CodeWork.backend();
-        await startOnHerdr(tester, backend);
+        await startOnKestrel(tester, backend);
         backend.loseServer(after: const Duration(seconds: 3));
         await deliver(tester);
 
@@ -457,7 +457,7 @@ void main() {
         tester,
       ) async {
         final backend = CodeWork.backend();
-        await startOnHerdr(tester, backend);
+        await startOnKestrel(tester, backend);
         backend.loseServer(after: const Duration(seconds: 3));
         await deliver(tester);
 
@@ -566,7 +566,7 @@ void main() {
   );
 
   testWidgets(
-    "Given herdr's Decisions view on the desktop, the server holding the decisions, "
+    "Given kestrel's Decisions view on the desktop, the server holding the decisions, "
     'when 2 s pass, '
     'then no frame says nothing waits on you.',
     (tester) async {
@@ -574,7 +574,7 @@ void main() {
       addTearDown(() => held.isCompleted ? null : held.complete());
       final backend = DecisionsView.backend(decisions: const [])
         ..decisionsHeld = held.future;
-      await showDecisionsView(tester, backend, Projects.herdr.id);
+      await showDecisionsView(tester, backend, Projects.kestrel.id);
 
       final said = await eachFrame(
         tester,
@@ -587,19 +587,19 @@ void main() {
   );
 
   testWidgets(
-    "Given Projects open on herdr on the phone, the server holding herdr's work, "
+    "Given Projects open on kestrel on the phone, the server holding kestrel's work, "
     'when Code is tapped and 600 ms pass, '
-    "then Ruddr's face stands under Code's switch, working, over \"Reading herdr's work…\".",
+    "then Ruddr's face stands under Code's switch, working, over \"Reading kestrel's work…\".",
     (tester) async {
       final backend = CodeWork.backend();
       holdWork(backend);
-      await startOnHerdrPhone(tester, backend);
+      await startOnKestrelPhone(tester, backend);
 
       await clickCode(tester, const Duration(milliseconds: 600));
 
       expect(
         (
-          says: faceSays("Reading herdr's work…").evaluate().length,
+          says: faceSays("Reading kestrel's work…").evaluate().length,
           working: tester.widget<Avatar>(ruddrFace).working,
           under:
               tester.getRect(find.byType(CodeSwitch)).bottom <=
@@ -611,13 +611,13 @@ void main() {
   );
 
   testWidgets(
-    "Given Projects open on herdr on the phone, the server holding herdr's work, and the server lost, "
+    "Given Projects open on kestrel on the phone, the server holding kestrel's work, and the server lost, "
     'when Code is tapped and 600 ms pass, '
     "then Ruddr's face stands still over \"Waiting for the server\".",
     (tester) async {
       final backend = CodeWork.backend();
       holdWork(backend);
-      await startOnHerdrPhone(tester, backend);
+      await startOnKestrelPhone(tester, backend);
       backend.loseServer(after: const Duration(seconds: 3));
       await deliver(tester);
 
@@ -636,8 +636,8 @@ void main() {
   );
 
   testWidgets(
-    "Given Projects open on herdr on the phone, the server's read of herdr's work failing for no answer in 20 s, "
-    "when Code is tapped, the server answers again, and \"Couldn't read herdr's work\" is tapped, "
+    "Given Projects open on kestrel on the phone, the server's read of kestrel's work failing for no answer in 20 s, "
+    "when Code is tapped, the server answers again, and \"Couldn't read kestrel's work\" is tapped, "
     "then Optimizer's row shows.",
     (tester) async {
       final backend = CodeWork.backend()
@@ -645,11 +645,11 @@ void main() {
           'reviews.work',
           const Duration(seconds: 20),
         );
-      await startOnHerdrPhone(tester, backend);
+      await startOnKestrelPhone(tester, backend);
 
       await clickCode(tester, motionLimit);
       backend.workFailure = null;
-      await tester.tap(faceSays("Couldn't read herdr's work"));
+      await tester.tap(faceSays("Couldn't read kestrel's work"));
       await deliver(tester);
       await settle(tester);
 
@@ -664,14 +664,14 @@ void main() {
   );
 
   testWidgets(
-    "Given Projects open on herdr on the phone, the server holding the decisions, "
+    "Given Projects open on kestrel on the phone, the server holding the decisions, "
     'when Decisions is tapped and 2 s pass, '
     'then no frame says nothing waits on you.',
     (tester) async {
       final held = Completer<void>();
       addTearDown(() => held.isCompleted ? null : held.complete());
       final backend = CodeWork.backend()..decisionsHeld = held.future;
-      await startOnHerdrPhone(tester, backend);
+      await startOnKestrelPhone(tester, backend);
 
       await tester.tap(projectView('Decisions'));
       final said = await eachFrame(
@@ -685,13 +685,13 @@ void main() {
   );
 
   testWidgets(
-    "Given Projects open on herdr's Overview on the desktop, the pages' style read, the server holding herdr's kept list, "
+    "Given Projects open on kestrel's Overview on the desktop, the pages' style read, the server holding kestrel's kept list, "
     'when Pages is clicked and 600 ms pass, '
     "then Ruddr's face stands in its list over \"Reading the pages…\".",
     (tester) async {
       final held = Completer<void>();
       addTearDown(() => held.isCompleted ? null : held.complete());
-      await startOnHerdr(tester, CodeWork.backend()..keptHeld = held.future);
+      await startOnKestrel(tester, CodeWork.backend()..keptHeld = held.future);
       containerOf(tester).read(pagesStyleProvider(false));
       await deliver(tester);
 
@@ -715,14 +715,14 @@ void main() {
   // A page of an archived chat, which no chat's model holds, waits for
   // its own view (A132); one a model holds opens from it (A138).
   group(
-    "Given Brief, archived, holding herdr's Projects page, which no chat's model holds, and the server holding the page's view,",
+    "Given Brief, archived, holding kestrel's Projects page, which no chat's model holds, and the server holding the page's view,",
     () {
       late FakeBackend backend;
 
       setUp(() {
         final held = Completer<void>();
         addTearDown(() => held.isCompleted ? null : held.complete());
-        backend = HerdrPages.backend()
+        backend = KestrelPages.backend()
           ..chats = [
             for (final chat in DecisionsPage.chats)
               chat.id == DecisionsPage.brief.id
@@ -738,7 +738,7 @@ void main() {
 
         await openPageHeld(
           tester,
-          HerdrPages.projects.id,
+          KestrelPages.projects.id,
           const Duration(milliseconds: 400),
         );
 
@@ -753,7 +753,7 @@ void main() {
 
           await openPageHeld(
             tester,
-            HerdrPages.projects.id,
+            KestrelPages.projects.id,
             const Duration(milliseconds: 600),
           );
 
@@ -802,7 +802,7 @@ void main() {
           );
           await openPageHeld(
             tester,
-            HerdrPages.projects.id,
+            KestrelPages.projects.id,
             const Duration(milliseconds: 600),
           );
 

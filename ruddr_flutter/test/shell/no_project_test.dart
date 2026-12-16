@@ -70,7 +70,7 @@ List<String> listedProjects(WidgetTester tester) => [
 ];
 
 void main() {
-  group('Given Design pages open, in herdr, and a new chat from it,', () {
+  group('Given Design pages open, in kestrel, and a new chat from it,', () {
     late FakeBackend backend;
 
     setUp(() => backend = FakeBackend(chats: ChatState.atRest));
@@ -88,12 +88,12 @@ void main() {
       (tester) async {
         await openNew(tester);
 
-        await openProjectChip(tester, 'herdr');
+        await openProjectChip(tester, 'kestrel');
 
         expect(menuLabels(tester), [
           'Larch',
           'field_notebook',
-          'herdr',
+          'kestrel',
           'Basalt upkeep',
           'pebble_sync',
           'No project',
@@ -107,7 +107,7 @@ void main() {
       tester,
     ) async {
       await openNew(tester);
-      await openProjectChip(tester, 'herdr');
+      await openProjectChip(tester, 'kestrel');
 
       await choose(tester, 'No project');
 
@@ -123,7 +123,7 @@ void main() {
     testWidgets('when you pick No project on its project chip, '
         "then its face is drawn in no project's greys.", (tester) async {
       await openNew(tester);
-      await openProjectChip(tester, 'herdr');
+      await openProjectChip(tester, 'kestrel');
 
       await choose(tester, 'No project');
 
@@ -135,7 +135,7 @@ void main() {
       "then its agent starts in No project's own folder.",
       (tester) async {
         await openNew(tester);
-        await openProjectChip(tester, 'herdr');
+        await openProjectChip(tester, 'kestrel');
         await choose(tester, 'No project');
 
         await sendFromComposer(tester, 'Plan three days in Porto by train.');
@@ -157,14 +157,14 @@ void main() {
     );
 
     testWidgets(
-      'when you pick No project, then herdr again, on its project chip, and send its first message, '
-      "then its agent starts in herdr's folder.",
+      'when you pick No project, then kestrel again, on its project chip, and send its first message, '
+      "then its agent starts in kestrel's folder.",
       (tester) async {
         await openNew(tester);
-        await openProjectChip(tester, 'herdr');
+        await openProjectChip(tester, 'kestrel');
         await choose(tester, 'No project');
         await openProjectChip(tester, 'No project');
-        await choose(tester, 'herdr');
+        await choose(tester, 'kestrel');
 
         await sendFromComposer(tester, 'Plan three days in Porto by train.');
         await tester.pump();
@@ -174,7 +174,7 @@ void main() {
             for (final (_, folder, task, _, _) in backend.launched)
               (folder, task),
           ],
-          [('~/code/herdr', 'Plan three days in Porto by train.')],
+          [('~/code/kestrel', 'Plan three days in Porto by train.')],
         );
       },
     );
@@ -184,22 +184,22 @@ void main() {
       tester,
     ) async {
       await openNew(tester);
-      await openProjectChip(tester, 'herdr');
+      await openProjectChip(tester, 'kestrel');
       await choose(tester, 'No project');
 
       await sendFromComposer(tester, 'Plan three days in Porto by train.');
       await tester.pump();
       await tester.pump(motionLimit);
-      await showProject(tester, Projects.herdr.id);
+      await showProject(tester, Projects.kestrel.id);
       // A click on the open project's row unfolds the rest.
-      await tester.tap(find.widgetWithText(ProjectRow, 'herdr'));
+      await tester.tap(find.widgetWithText(ProjectRow, 'kestrel'));
       await tester.pump();
       await tester.pump(motionLimit);
 
       expect(listedProjects(tester), [
         'Larch',
         'field_notebook',
-        'herdr',
+        'kestrel',
         'Basalt upkeep',
         'pebble_sync',
       ]);
@@ -207,7 +207,7 @@ void main() {
   });
 
   group(
-    "Given Design pages open, in herdr, whose own role is Planner, and a new chat from it in Planner,",
+    "Given Design pages open, in kestrel, whose own role is Planner, and a new chat from it in Planner,",
     () {
       late FakeBackend backend;
 
@@ -215,7 +215,7 @@ void main() {
         () => backend = FakeBackend(
           chats: ChatState.atRest,
           projectRoles: {
-            Projects.herdr.id: const [
+            Projects.kestrel.id: const [
               Role(
                 name: 'planner',
                 agent: AgentKind.claude,
@@ -242,7 +242,7 @@ void main() {
       ) async {
         await openInPlanner(tester);
 
-        await openProjectChip(tester, 'herdr');
+        await openProjectChip(tester, 'kestrel');
         await choose(tester, 'No project');
         await settle(tester);
         await sendFromComposer(tester, 'Plan three days in Porto by train.');
@@ -266,7 +266,7 @@ void main() {
           final read = Completer<void>();
 
           backend.rolesWait.add(read.future);
-          await openProjectChip(tester, 'herdr');
+          await openProjectChip(tester, 'kestrel');
           await choose(tester, 'No project');
           await ctrlEnter(tester);
           await tester.pump();
@@ -358,9 +358,9 @@ void main() {
   });
 
   testWidgets(
-    'Given Trip plans in no project, its news at 14:30, and Design pages in herdr, its news at 14:20, the list grouped by project with herdr hidden, and Trip plans open, '
-    'when you tick herdr back on, then leave Trip plans for Roles and teams, '
-    'then No project stands last again, under herdr.',
+    'Given Trip plans in no project, its news at 14:30, and Design pages in kestrel, its news at 14:20, the list grouped by project with kestrel hidden, and Trip plans open, '
+    'when you tick kestrel back on, then leave Trip plans for Roles and teams, '
+    'then No project stands last again, under kestrel.',
     (tester) async {
       await pumpApp(
         tester,
@@ -376,19 +376,19 @@ void main() {
       );
       await openFilter(tester);
       await turnGrouping(tester);
-      await tickInFilter(tester, 'herdr');
+      await tickInFilter(tester, 'kestrel');
       await tester.tap(filterButton);
       await settle(tester);
       await showChat(tester, NoProject.tripPlans.id);
       await openFilter(tester);
-      await tickInFilter(tester, 'herdr');
+      await tickInFilter(tester, 'kestrel');
       await tester.tap(filterButton);
       await settle(tester);
 
       await openRolesAndTeams(tester);
 
       expect(listLines(tester), [
-        'herdr',
+        'kestrel',
         'Design pages',
         'No project',
         'Trip plans',
@@ -423,7 +423,7 @@ void main() {
       expect(menuLabels(tester), [
         'Larch',
         'field_notebook',
-        'herdr',
+        'kestrel',
         'Basalt upkeep',
         'pebble_sync',
         'No project',

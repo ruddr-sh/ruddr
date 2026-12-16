@@ -45,13 +45,13 @@ Future<void> pushOnPhone(WidgetTester tester, List<ThreadItem> thread) async {
       threads: {FileState.designPages.id: thread},
     ),
   );
-  await tester.tap(find.text('Design pages · herdr'));
+  await tester.tap(find.text('Design pages · kestrel'));
   await settle(tester);
 }
 
 void main() {
-  group("Given Design pages' folder, /home/you/code/herdr,", () {
-    const chat = '/home/you/code/herdr';
+  group("Given Design pages' folder, /home/you/code/kestrel,", () {
+    const chat = '/home/you/code/kestrel';
 
     test('when a file under it is placed, '
         'then its line shows the name, then the folder from the chat\'s.', () {
@@ -76,7 +76,7 @@ void main() {
         'then its line shows the name, then scratchpad.', () {
       expect(
         filePlaceOf(
-          '/tmp/claude-1000/-home-you-code-herdr/'
+          '/tmp/claude-1000/-home-you-code-kestrel/'
           '5e2b9c7a-3d41-4f86-b0a9-c8e1d7f42a63/scratchpad/chat_p4.py',
           chatFolder: chat,
         ),
@@ -88,7 +88,7 @@ void main() {
         'then its line shows the name, then the folder from scratchpad.', () {
       expect(
         filePlaceOf(
-          '/tmp/claude-1000/-home-you-code-herdr/'
+          '/tmp/claude-1000/-home-you-code-kestrel/'
           '5e2b9c7a-3d41-4f86-b0a9-c8e1d7f42a63/scratchpad/l12/shot.png',
           chatFolder: chat,
         ),
@@ -435,7 +435,7 @@ void main() {
         id: 'status',
         at: DateTime(2026, 11, 6, 14, 12),
         name: 'Bash',
-        summary: "Show herdr's working tree status",
+        summary: "Show kestrel's working tree status",
       ),
       callOn(
         'Read',
@@ -462,13 +462,13 @@ void main() {
         id: 'call',
         at: DateTime(2026, 11, 6, 14, 12),
         name: 'Bash',
-        summary: "Show herdr's working tree status",
+        summary: "Show kestrel's working tree status",
       ),
     ], chats: FileState.chats);
 
     expect(wordsOf(tester, 'Bash'), [
       'Bash',
-      "Show herdr's working tree status",
+      "Show kestrel's working tree status",
     ]);
   });
 }

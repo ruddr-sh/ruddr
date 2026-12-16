@@ -101,7 +101,7 @@ void main() {
         );
 
         expect(sheetRows(tester), [
-          'Design pages · herdr | trying again at 14:36',
+          'Design pages · kestrel | trying again at 14:36',
           'Search · Larch | 2.1.300 · updates when it rests',
           'implementer · Larch | 0.168.0 · updates when it rests',
         ]);
@@ -206,7 +206,7 @@ void main() {
         await deliver(tester);
 
         expect(sheetRows(tester), [
-          'Design pages · herdr | trying again at 14:36',
+          'Design pages · kestrel | trying again at 14:36',
         ]);
       },
     );
@@ -237,7 +237,7 @@ void main() {
       );
 
       expect(sheetRows(tester), [
-        'Design pages · herdr | trying again at 14:36',
+        'Design pages · kestrel | trying again at 14:36',
       ]);
       expect(inPanel('On an older version'), findsNothing);
     },

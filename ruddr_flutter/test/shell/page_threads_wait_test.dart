@@ -20,9 +20,9 @@ import 'waits_for_test.dart' show faceSays;
 // in the margin on the desktop and in the sheet on the phone, once the
 // wait has held 500 ms.
 
-/// Herdr's Projects page, whose chat, Brief, is archived, so that no
+/// Kestrel's Projects page, whose chat, Brief, is archived, so that no
 /// chat's model holds its view.
-FakeBackend projectsPageUnheld() => HerdrPages.backend()
+FakeBackend projectsPageUnheld() => KestrelPages.backend()
   ..chats = [
     for (final chat in DecisionsPage.chats)
       chat.id == DecisionsPage.brief.id
@@ -40,12 +40,12 @@ Completer<void> holdPageViews(FakeBackend backend) {
   return held;
 }
 
-/// Opens herdr's Projects page, then its Threads once it stands, and lets
+/// Opens kestrel's Projects page, then its Threads once it stands, and lets
 /// [time] pass.
 Future<void> openProjectsThreads(WidgetTester tester, Duration time) async {
   containerOf(
     tester,
-  ).read(sidePanelProvider.notifier).openPage(HerdrPages.projects.id);
+  ).read(sidePanelProvider.notifier).openPage(KestrelPages.projects.id);
   await letPageSettle(tester);
   await tester.tap(threadsButton);
   await tester.pump();
@@ -83,7 +83,7 @@ const sheetNone = 'Long-press anything on the page to pin a note to it.';
 
 void main() {
   group(
-    "Given Design pages on the desktop, herdr's Projects page, which no chat's model holds,",
+    "Given Design pages on the desktop, kestrel's Projects page, which no chat's model holds,",
     () {
       late FakeBackend backend;
 
@@ -134,7 +134,7 @@ void main() {
     },
   );
 
-  group("Given the phone, herdr's Projects page, which no chat's model holds,", () {
+  group("Given the phone, kestrel's Projects page, which no chat's model holds,", () {
     late FakeBackend backend;
 
     setUp(() => backend = projectsPageUnheld());

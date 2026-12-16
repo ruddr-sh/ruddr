@@ -86,7 +86,7 @@ Future<void> startUnderThreads(
   setSystemBrightness(tester, brightness);
   await pumpApp(
     tester,
-    backend: HerdrPages.backend(),
+    backend: KestrelPages.backend(),
     frame: FakeFrame(),
     overrides: [
       pageWebProvider.overrideWithValue(FakePageWeb()),
@@ -94,7 +94,7 @@ Future<void> startUnderThreads(
       ...startedWith([
         '--chat=${PagesPage.chat.id.value}',
         '--panel=pages',
-        '--page=${HerdrPages.decisions.id.value}',
+        '--page=${KestrelPages.decisions.id.value}',
         '--page-question=${PagesPage.p9.id.value}',
         '--page-threads',
       ]),

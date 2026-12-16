@@ -20,8 +20,8 @@ List<Chat> twentyStopped() => [
     Chat(
       id: ChatId(index),
       name: 'Check $index',
-      project: 'herdr',
-      folder: '~/code/herdr',
+      project: 'kestrel',
+      folder: '~/code/kestrel',
       seed: 'check-$index',
       state: AgentState.stopped,
       stop: AgentStop.error,

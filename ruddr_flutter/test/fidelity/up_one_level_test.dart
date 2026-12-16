@@ -56,7 +56,7 @@ Future<void> openFromNeedsYou(WidgetTester tester) async {
   await showChat(tester, ChatState.triage.id);
   await tester.tap(
     find.ancestor(
-      of: find.text('Design pages · herdr'),
+      of: find.text('Design pages · kestrel'),
       matching: find.byType(ChatRow),
     ),
   );
@@ -79,7 +79,8 @@ Future<void> upToThePage(WidgetTester tester) async {
 }
 
 /// Design pages with P8's card under the decisions page's.
-FakeBackend cardBackend() => HerdrPages.backend(lines: [DecisionsPage.p8Card]);
+FakeBackend cardBackend() =>
+    KestrelPages.backend(lines: [DecisionsPage.p8Card]);
 
 /// P8 the one decision waiting on you, in Design pages.
 FakeBackend needsBackend() => DecisionsPage.backend(
@@ -135,7 +136,7 @@ void main() {
   testWidgets('Given Design pages in the light theme, '
       'when P9 opens on its page from Decisions, Escape goes up to the page and the window is captured, '
       "then the capture is the size of page 14's drawing.", (tester) async {
-    await showOn(tester, HerdrPages.backend(), Brightness.light);
+    await showOn(tester, KestrelPages.backend(), Brightness.light);
     await upToThePage(tester);
 
     final size = await captureWindow(tester, 'up-page.light');
@@ -146,7 +147,7 @@ void main() {
   testWidgets('Given Design pages in the dark theme, '
       'when P9 opens on its page from Decisions, Escape goes up to the page and the window is captured, '
       "then the capture is the size of page 14's drawing.", (tester) async {
-    await showOn(tester, HerdrPages.backend(), Brightness.dark);
+    await showOn(tester, KestrelPages.backend(), Brightness.dark);
     await upToThePage(tester);
 
     final size = await captureWindow(tester, 'up-page.dark');

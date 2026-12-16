@@ -24,7 +24,7 @@ import '../support/threads.dart';
 import '../support/work_fixtures.dart';
 import 'box_lists_test.dart' show clickSend;
 import 'chat_threads_test.dart' show fieldIn;
-import 'files_test.dart' show ctrlClickLine, showHerdrFiles, socketPathRows;
+import 'files_test.dart' show ctrlClickLine, showKestrelFiles, socketPathRows;
 import 'page_answers_test.dart' show editBox;
 import 'page_note_images_test.dart' show n5Edit, n5Words, showN4;
 
@@ -76,7 +76,7 @@ Future<void> showWithDoorOn(
   await pumpApp(tester, backend: backend);
   containerOf(tester)
       .read(
-        filesPlaceProvider((project: Projects.herdr.id, chat: chat)).notifier,
+        filesPlaceProvider((project: Projects.kestrel.id, chat: chat)).notifier,
       )
       .pick(worktree);
   await showChat(tester, chat);
@@ -84,7 +84,7 @@ Future<void> showWithDoorOn(
 
 void main() {
   group(
-    "Given herdr's Files on the desktop with socket_path.dart open, Design pages answering there on Claude Code, which lists simplify, and the Optimizer on Codex, which lists review-agent, skill-creator and test,",
+    "Given kestrel's Files on the desktop with socket_path.dart open, Design pages answering there on Claude Code, which lists simplify, and the Optimizer on Codex, which lists review-agent, skill-creator and test,",
     () {
       late FakeBackend backend;
 
@@ -108,7 +108,7 @@ void main() {
         r'when a note is opened on line 4, the Optimizer picked to answer it, and $ written in it, '
         "then its list shows Codex's skills, review-agent, skill-creator and test.",
         (tester) async {
-          await showHerdrFiles(tester, backend);
+          await showKestrelFiles(tester, backend);
           await openInTree(tester, socketPathRows);
           await ctrlClickLine(
             tester,
@@ -130,7 +130,7 @@ void main() {
         r'when a note is opened on line 4, the simplify chip picked in it from $sim, and the Optimizer then picked to answer it, '
         'then the simplify chip is drawn muted, Codex listing no simplify.',
         (tester) async {
-          await showHerdrFiles(tester, backend);
+          await showKestrelFiles(tester, backend);
           await openInTree(tester, socketPathRows);
           await ctrlClickLine(
             tester,
@@ -150,7 +150,7 @@ void main() {
         r'when a note is opened on line 4, the simplify chip picked in it from $sim, first written after it, and the note sent with Send, '
         r'then Design pages gets the note as you would type it, Check this with $simplify first, and the simplify chip where $simplify stands.',
         (tester) async {
-          await showHerdrFiles(tester, backend);
+          await showKestrelFiles(tester, backend);
           await openInTree(tester, socketPathRows);
           await ctrlClickLine(
             tester,
@@ -191,9 +191,9 @@ void main() {
 
       testWidgets(
         'when a note is opened on line 4, the Optimizer picked to answer it, socket_path.dart picked in it from Compare #socket_path, and the note sent with Send, '
-        "then the Optimizer, which works in its own worktree, gets its chip as its absolute path in herdr's main worktree.",
+        "then the Optimizer, which works in its own worktree, gets its chip as its absolute path in kestrel's main worktree.",
         (tester) async {
-          await showHerdrFiles(tester, backend);
+          await showKestrelFiles(tester, backend);
           await openInTree(tester, socketPathRows);
           await ctrlClickLine(
             tester,
@@ -217,7 +217,10 @@ void main() {
               backend.chipsSent.single.$1,
               backend.chipsSent.single.$2.single.value,
             ],
-            [optimizerOnCodex.id, '${CodeFiles.herdr}/${CodeFiles.socketPath}'],
+            [
+              optimizerOnCodex.id,
+              '${CodeFiles.kestrel}/${CodeFiles.socketPath}',
+            ],
           );
         },
       );
@@ -225,7 +228,7 @@ void main() {
   );
 
   group(
-    "Given herdr's Files on the desktop with socket_path.dart open, the Optimizer on Codex, which lists review-agent, and Design pages on Claude Code, whose lists haven't come yet,",
+    "Given kestrel's Files on the desktop with socket_path.dart open, the Optimizer on Codex, which lists review-agent, and Design pages on Claude Code, whose lists haven't come yet,",
     () {
       late FakeBackend backend;
 
@@ -244,7 +247,7 @@ void main() {
         r'when a note is opened on line 4, the Optimizer picked to answer it, review-agent picked in it from $rev, Design pages then picked, and Send clicked, '
         'then nothing goes yet, Claude Code not having said whether it lists review-agent.',
         (tester) async {
-          await showHerdrFiles(tester, backend);
+          await showKestrelFiles(tester, backend);
           await openInTree(tester, socketPathRows);
           await ctrlClickLine(
             tester,
@@ -272,7 +275,7 @@ void main() {
         r'when a note is opened on line 4, the Optimizer picked to answer it, review-agent picked in it from $rev, first written after it, Design pages then picked, its lists come, and Send clicked, '
         r'then Design pages gets review-agent as your words, Check this with $review-agent first, with no chip, Claude Code listing none.',
         (tester) async {
-          await showHerdrFiles(tester, backend);
+          await showKestrelFiles(tester, backend);
           await openInTree(tester, socketPathRows);
           await ctrlClickLine(
             tester,
@@ -350,7 +353,7 @@ void main() {
   );
 
   testWidgets(
-    "Given herdr's Files on the desktop with Ruddr's review of A117 picked, where no chat works, and its socket_path.dart open, "
+    "Given kestrel's Files on the desktop with Ruddr's review of A117 picked, where no chat works, and its socket_path.dart open, "
     r'when a note is opened on line 4 and $ written in it, '
     'then its list says the skills come with the chat that answers, # and @ working now.',
     (tester) async {
@@ -365,11 +368,11 @@ void main() {
           ),
         ],
       );
-      await showHerdrFiles(tester, backend);
+      await showKestrelFiles(tester, backend);
       containerOf(tester)
           .read(
             filesPlaceProvider((
-              project: Projects.herdr.id,
+              project: Projects.kestrel.id,
               chat: null,
             )).notifier,
           )
@@ -393,7 +396,7 @@ void main() {
   );
 
   testWidgets(
-    "Given herdr's Files on the desktop with Ruddr's review of A117 picked, where no chat works, and its socket_path.dart open, "
+    "Given kestrel's Files on the desktop with Ruddr's review of A117 picked, where no chat works, and its socket_path.dart open, "
     r'when a note is opened on line 4, $ written in it and Escape pressed, '
     'then the line saying the skills come with the chat that answers closes, and the note stays with its words.',
     (tester) async {
@@ -408,11 +411,11 @@ void main() {
           ),
         ],
       );
-      await showHerdrFiles(tester, backend);
+      await showKestrelFiles(tester, backend);
       containerOf(tester)
           .read(
             filesPlaceProvider((
-              project: Projects.herdr.id,
+              project: Projects.kestrel.id,
               chat: null,
             )).notifier,
           )
@@ -439,7 +442,7 @@ void main() {
   );
 
   group(
-    "Given Design pages open on the desktop, which works in herdr, and its Files door on Ruddr's review of A117, which holds socket_wait.dart,",
+    "Given Design pages open on the desktop, which works in kestrel, and its Files door on Ruddr's review of A117, which holds socket_wait.dart,",
     () {
       late FakeBackend backend;
 
@@ -460,7 +463,7 @@ void main() {
 
       testWidgets(
         'when #socket is written in its composer, '
-        "then the list shows the review's socket_wait.dart, as the door reads it, not herdr's socket_path.dart.",
+        "then the list shows the review's socket_wait.dart, as the door reads it, not kestrel's socket_path.dart.",
         (tester) async {
           await showWithDoorOn(
             tester,
@@ -480,7 +483,7 @@ void main() {
 
       testWidgets(
         'when socket_wait.dart is picked from Read #socket_wait and the message sent, '
-        "then the server gets its chip as the file's whole path in the review, since its agent reads a path from herdr.",
+        "then the server gets its chip as the file's whole path in the review, since its agent reads a path from kestrel.",
         (tester) async {
           await showWithDoorOn(
             tester,
@@ -504,7 +507,7 @@ void main() {
 
       testWidgets(
         'when socket_wait.dart is picked from Read #socket_wait, '
-        "then the composer's chip shows its path in the review, which herdr's worktree holds too.",
+        "then the composer's chip shows its path in the review, which kestrel's worktree holds too.",
         (tester) async {
           await showWithDoorOn(
             tester,
@@ -527,7 +530,7 @@ void main() {
   );
 
   testWidgets(
-    "Given Design pages open on the desktop, which works in herdr, its message sent with herdr's socket_path.dart picked from Read #socket_path, "
+    "Given Design pages open on the desktop, which works in kestrel, its message sent with kestrel's socket_path.dart picked from Read #socket_path, "
     "when its Files door is switched to Ruddr's review of A117, which doesn't hold socket_path.dart, "
     'then your bubble still draws socket_path.dart as its chip.',
     (tester) async {
@@ -554,7 +557,7 @@ void main() {
       containerOf(tester)
           .read(
             filesPlaceProvider((
-              project: Projects.herdr.id,
+              project: Projects.kestrel.id,
               chat: CodeWork.designPages.id,
             )).notifier,
           )

@@ -287,13 +287,13 @@ void main() {
     Future<void> startUnderThreads(WidgetTester tester) => startWith(
       tester,
       PageChanges.afterReopen,
-      backend: HerdrPages.backend(),
+      backend: KestrelPages.backend(),
       overrides: [
         pageWebProvider.overrideWithValue(FakePageWeb()),
         ...startedWith([
           '--chat=${PagesPage.chat.id.value}',
           '--panel=pages',
-          '--page=${HerdrPages.decisions.id.value}',
+          '--page=${KestrelPages.decisions.id.value}',
           '--page-question=${PagesPage.p9.id.value}',
           '--page-threads',
         ]),

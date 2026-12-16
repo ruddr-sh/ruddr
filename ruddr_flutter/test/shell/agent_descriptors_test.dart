@@ -40,7 +40,7 @@ final _searchAtItsDialog = Chat(
 
 void main() {
   testWidgets(
-    "Given Design pages, herdr's coordinator on Plover running plover-1 · high, the fake describing Plover, at rest on the desktop, "
+    "Given Design pages, kestrel's coordinator on Plover running plover-1 · high, the fake describing Plover, at rest on the desktop, "
     'when the pointer rests on its avatar, '
     'then its tip says coordinator · Plover · plover-1 · high.',
     (tester) async {

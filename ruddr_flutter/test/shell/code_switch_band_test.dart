@@ -36,11 +36,11 @@ import 'code_door_test.dart' show openCodeDoor, showDoorsFiles;
 
 void main() {
   testWidgets(
-    "Given herdr's work and its worktrees, on the desktop, "
+    "Given kestrel's work and its worktrees, on the desktop, "
     "when Optimizer's Code door and its Files are clicked, "
     "then Code's switch stands as far over Files' column as under the door's title.",
     (tester) async {
-      await startOnHerdr(
+      await startOnKestrel(
         tester,
         CodeWork.backend(
           worktrees: CodeFiles.worktrees,
@@ -60,7 +60,7 @@ void main() {
   );
 
   testWidgets(
-    "Given herdr's work and its worktrees on the phone, Brief open, "
+    "Given kestrel's work and its worktrees on the phone, Brief open, "
     "when its doors row's Code and then its Files are tapped, "
     "then Code's switch stands as far over Files' column as under the screen's head.",
     (tester) async {

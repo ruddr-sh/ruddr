@@ -14,7 +14,7 @@ import '../support/decisions_view_fixtures.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
 
-/// The questions of what Find finds for `thread` in herdr, newest first.
+/// The questions of what Find finds for `thread` in kestrel, newest first.
 const threadQuestions = [
   'Where do your notes go?',
   'Do notes get threads?',
@@ -22,7 +22,7 @@ const threadQuestions = [
   'What should a decision be?',
 ];
 
-/// What Find finds for `brief` in herdr: Brief's two by their codes, as
+/// What Find finds for `brief` in kestrel: Brief's two by their codes, as
 /// the server finds a topic by its name (L164), and Prototypes' P1 in its
 /// context, which names the brief.
 final briefFound = [
@@ -44,24 +44,24 @@ void main() {
 
       setUp(
         () => backend = DecisionsView.backend(
-          finds: {('brief', Projects.herdr.id): briefFound},
+          finds: {('brief', Projects.kestrel.id): briefFound},
         ),
       );
 
       testWidgets(
-        "when you type 'brief' in herdr's Find, "
+        "when you type 'brief' in kestrel's Find, "
         "then the list holds Brief's two first, the newest first, then Prototypes' P1.",
         (tester) async {
-          await showDecisionsView(tester, backend, Projects.herdr.id);
+          await showDecisionsView(tester, backend, Projects.kestrel.id);
 
           await typeInFind(tester, 'brief');
 
           expect(
             rowsShown(tester, [
-              for (final decision in DecisionsView.herdr) decision.question,
+              for (final decision in DecisionsView.kestrel) decision.question,
             ]),
             [
-              "Where does the first design's analysis run?",
+              "Where does knot's analysis run?",
               'Does the review screen edit code?',
               'Which kinds does Larch prototype with?',
             ],
@@ -72,41 +72,41 @@ void main() {
   );
 
   group(
-    "Given the view state's decisions, Find finding four of herdr's for 'thread',",
+    "Given the view state's decisions, Find finding four of kestrel's for 'thread',",
     () {
       late FakeBackend backend;
 
       setUp(
         () => backend = DecisionsView.backend(
-          finds: {('thread', Projects.herdr.id): DecisionsView.threadFound},
+          finds: {('thread', Projects.kestrel.id): DecisionsView.threadFound},
         ),
       );
 
-      testWidgets("when you type 'thread' in herdr's Find, "
-          "then it looks for 'thread' among herdr's decisions.", (
+      testWidgets("when you type 'thread' in kestrel's Find, "
+          "then it looks for 'thread' among kestrel's decisions.", (
         tester,
       ) async {
-        await showDecisionsView(tester, backend, Projects.herdr.id);
+        await showDecisionsView(tester, backend, Projects.kestrel.id);
 
         await typeInFind(tester, 'thread');
 
-        expect(backend.finds, [('thread', Projects.herdr.id)]);
+        expect(backend.finds, [('thread', Projects.kestrel.id)]);
       });
 
-      testWidgets("when you type 'thread' in herdr's Find, "
+      testWidgets("when you type 'thread' in kestrel's Find, "
           'then it says it found 4.', (tester) async {
-        await showDecisionsView(tester, backend, Projects.herdr.id);
+        await showDecisionsView(tester, backend, Projects.kestrel.id);
 
         await typeInFind(tester, 'thread');
 
         expect(inFind(find.text('4 found')), findsOneWidget);
       });
 
-      testWidgets("when you type 'thread' in herdr's Find, "
+      testWidgets("when you type 'thread' in kestrel's Find, "
           'then the list holds the four under Settled, newest first.', (
         tester,
       ) async {
-        await showDecisionsView(tester, backend, Projects.herdr.id);
+        await showDecisionsView(tester, backend, Projects.kestrel.id);
 
         await typeInFind(tester, 'thread');
 
@@ -124,17 +124,17 @@ void main() {
         );
         expect(
           rowsShown(tester, [
-            for (final decision in DecisionsView.herdr) decision.question,
+            for (final decision in DecisionsView.kestrel) decision.question,
           ]),
           threadQuestions,
         );
       });
 
-      testWidgets("when you type 'thread' in herdr's Find, "
+      testWidgets("when you type 'thread' in kestrel's Find, "
           'then each row says where it matched, and on what line.', (
         tester,
       ) async {
-        await showDecisionsView(tester, backend, Projects.herdr.id);
+        await showDecisionsView(tester, backend, Projects.kestrel.id);
 
         await typeInFind(tester, 'thread');
 
@@ -171,9 +171,9 @@ void main() {
         );
       });
 
-      testWidgets("when you type 'thread' in herdr's Find, "
+      testWidgets("when you type 'thread' in kestrel's Find, "
           "then it marks each 'thread' to its word's end.", (tester) async {
-        await showDecisionsView(tester, backend, Projects.herdr.id);
+        await showDecisionsView(tester, backend, Projects.kestrel.id);
 
         await typeInFind(tester, 'thread');
 
@@ -185,24 +185,25 @@ void main() {
         ]);
       });
 
-      testWidgets("when you type 'thread' in herdr's Find, "
-          'then the tabs give way to where it looks, herdr or all projects.', (
-        tester,
-      ) async {
-        await showDecisionsView(tester, backend, Projects.herdr.id);
+      testWidgets(
+        "when you type 'thread' in kestrel's Find, "
+        'then the tabs give way to where it looks, kestrel or all projects.',
+        (tester) async {
+          await showDecisionsView(tester, backend, Projects.kestrel.id);
 
-        await typeInFind(tester, 'thread');
+          await typeInFind(tester, 'thread');
 
-        expect(inView(find.text('herdr')), findsOneWidget);
-        expect(inView(find.text('All projects')), findsOneWidget);
-        expect(inView(find.text('Open')), findsNothing);
-      });
+          expect(inView(find.text('kestrel')), findsOneWidget);
+          expect(inView(find.text('All projects')), findsOneWidget);
+          expect(inView(find.text('Open')), findsNothing);
+        },
+      );
 
-      testWidgets("when you type 'thread' in herdr's Find, "
+      testWidgets("when you type 'thread' in kestrel's Find, "
           'then midway the list is cross-fading to what it found.', (
         tester,
       ) async {
-        await showDecisionsView(tester, backend, Projects.herdr.id);
+        await showDecisionsView(tester, backend, Projects.kestrel.id);
 
         await tester.enterText(findField, 'thread');
         await tester.pump();
@@ -225,7 +226,7 @@ void main() {
           "then it looks for 'thread' among every project's decisions.", (
         tester,
       ) async {
-        await showDecisionsView(tester, backend, Projects.herdr.id);
+        await showDecisionsView(tester, backend, Projects.kestrel.id);
 
         await typeInFind(tester, 'thread');
         await clickInView(tester, 'All projects');
@@ -235,7 +236,7 @@ void main() {
 
       testWidgets("when you press Escape after typing 'thread' in Find, "
           'then Find is empty again.', (tester) async {
-        await showDecisionsView(tester, backend, Projects.herdr.id);
+        await showDecisionsView(tester, backend, Projects.kestrel.id);
 
         await typeInFind(tester, 'thread');
         await tester.sendKeyEvent(LogicalKeyboardKey.escape);
@@ -246,10 +247,10 @@ void main() {
       });
 
       testWidgets("when you press Escape after typing 'thread' in Find, "
-          "then the list is herdr's decisions again, by where they stand.", (
+          "then the list is kestrel's decisions again, by where they stand.", (
         tester,
       ) async {
-        await showDecisionsView(tester, backend, Projects.herdr.id);
+        await showDecisionsView(tester, backend, Projects.kestrel.id);
 
         await typeInFind(tester, 'thread');
         await tester.sendKeyEvent(LogicalKeyboardKey.escape);
@@ -268,8 +269,8 @@ void main() {
   );
 
   testWidgets(
-    "Given Find finding Larch's Search P3 for 'search' in every project, and nothing in herdr, "
-    "when you look for 'search' in all projects from herdr's view, "
+    "Given Find finding Larch's Search P3 for 'search' in every project, and nothing in kestrel, "
+    "when you look for 'search' in all projects from kestrel's view, "
     'then its row names its topic and its project.',
     (tester) async {
       final backend = DecisionsView.backend(
@@ -283,7 +284,7 @@ void main() {
           ],
         },
       );
-      await showDecisionsView(tester, backend, Projects.herdr.id);
+      await showDecisionsView(tester, backend, Projects.kestrel.id);
 
       await typeInFind(tester, 'search');
       await clickInView(tester, 'All projects');
@@ -295,12 +296,16 @@ void main() {
     },
   );
 
-  testWidgets("Given Find finding nothing in herdr for 'xyz', "
-      "when you type 'xyz' in herdr's Find, "
+  testWidgets("Given Find finding nothing in kestrel for 'xyz', "
+      "when you type 'xyz' in kestrel's Find, "
       'then the list says no decision holds it, and Find found none.', (
     tester,
   ) async {
-    await showDecisionsView(tester, DecisionsView.backend(), Projects.herdr.id);
+    await showDecisionsView(
+      tester,
+      DecisionsView.backend(),
+      Projects.kestrel.id,
+    );
 
     await typeInFind(tester, 'xyz');
 
@@ -309,24 +314,24 @@ void main() {
   });
 
   testWidgets(
-    "Given Find's answer for 'th' held back, and four of herdr's found for 'thread', "
+    "Given Find's answer for 'th' held back, and four of kestrel's found for 'thread', "
     "when you type 'th', then 'thread', and the answer for 'th' comes last, "
     "then the list holds what 'thread' found.",
     (tester) async {
       final th = Completer<void>();
       final backend = DecisionsView.backend(
         finds: {
-          ('th', Projects.herdr.id): [
+          ('th', Projects.kestrel.id): [
             DecisionMatch(
               decision: DecisionsView.githubPage.first.id,
               where: MatchedIn.question,
               line: "The GitHub page's question 1",
             ),
           ],
-          ('thread', Projects.herdr.id): DecisionsView.threadFound,
+          ('thread', Projects.kestrel.id): DecisionsView.threadFound,
         },
       )..findsAfter['th'] = th.future;
-      await showDecisionsView(tester, backend, Projects.herdr.id);
+      await showDecisionsView(tester, backend, Projects.kestrel.id);
 
       await typeInFind(tester, 'th');
       await typeInFind(tester, 'thread');
@@ -339,18 +344,18 @@ void main() {
   );
 
   testWidgets(
-    "Given four of herdr's found for 'thread', and Find's answer for 'threads', P9 alone, held back, "
+    "Given four of kestrel's found for 'thread', and Find's answer for 'threads', P9 alone, held back, "
     "when you type 'thread', then 'threads', "
     "then the list keeps what 'thread' found while Find waits.",
     (tester) async {
       final threads = Completer<void>();
       final backend = DecisionsView.backend(
         finds: {
-          ('thread', Projects.herdr.id): DecisionsView.threadFound,
-          ('threads', Projects.herdr.id): [DecisionsView.threadFound[1]],
+          ('thread', Projects.kestrel.id): DecisionsView.threadFound,
+          ('threads', Projects.kestrel.id): [DecisionsView.threadFound[1]],
         },
       )..findsAfter['threads'] = threads.future;
-      await showDecisionsView(tester, backend, Projects.herdr.id);
+      await showDecisionsView(tester, backend, Projects.kestrel.id);
 
       await typeInFind(tester, 'thread');
       await typeInFind(tester, 'threads');
@@ -361,18 +366,18 @@ void main() {
   );
 
   testWidgets(
-    "Given four of herdr's found for 'thread', and Find's answer for 'threads', P9 alone, held back, "
+    "Given four of kestrel's found for 'thread', and Find's answer for 'threads', P9 alone, held back, "
     "when you type 'thread', then 'threads', and its answer comes, "
     "then the list holds P9 alone, as 'threads' found.",
     (tester) async {
       final threads = Completer<void>();
       final backend = DecisionsView.backend(
         finds: {
-          ('thread', Projects.herdr.id): DecisionsView.threadFound,
-          ('threads', Projects.herdr.id): [DecisionsView.threadFound[1]],
+          ('thread', Projects.kestrel.id): DecisionsView.threadFound,
+          ('threads', Projects.kestrel.id): [DecisionsView.threadFound[1]],
         },
       )..findsAfter['threads'] = threads.future;
-      await showDecisionsView(tester, backend, Projects.herdr.id);
+      await showDecisionsView(tester, backend, Projects.kestrel.id);
 
       await typeInFind(tester, 'thread');
       await typeInFind(tester, 'threads');
@@ -386,7 +391,7 @@ void main() {
 
   testWidgets(
     "Given Find finding the Decisions page's P2 and the shell's P9 for 'notes', both settled at 01:31, P2 the later opened and first, as the server gives them, "
-    "when you type 'notes' in herdr's Find, "
+    "when you type 'notes' in kestrel's Find, "
     'then P2 comes first, the one opened later.',
     (tester) async {
       final p9 = DecisionsView.shell[8].copyWith(
@@ -394,11 +399,11 @@ void main() {
       );
       final backend = DecisionsView.backend(
         decisions: [
-          for (final decision in DecisionsView.herdr)
+          for (final decision in DecisionsView.kestrel)
             decision.id == p9.id ? p9 : decision,
         ],
         finds: {
-          ('notes', Projects.herdr.id): [
+          ('notes', Projects.kestrel.id): [
             DecisionMatch(
               decision: DecisionsView.decisionsPage[1].id,
               where: MatchedIn.question,
@@ -412,7 +417,7 @@ void main() {
           ],
         },
       );
-      await showDecisionsView(tester, backend, Projects.herdr.id);
+      await showDecisionsView(tester, backend, Projects.kestrel.id);
 
       await typeInFind(tester, 'notes');
 
@@ -424,13 +429,13 @@ void main() {
   );
 
   testWidgets("Given Find finding the shell's P9 by its code, "
-      "when you type 'p9' in herdr's Find, "
+      "when you type 'p9' in kestrel's Find, "
       'then its row reads as the list has it, with no line under it.', (
     tester,
   ) async {
     final backend = DecisionsView.backend(
       finds: {
-        ('p9', Projects.herdr.id): [
+        ('p9', Projects.kestrel.id): [
           DecisionMatch(
             decision: DecisionsView.shell[8].id,
             where: MatchedIn.code,
@@ -438,7 +443,7 @@ void main() {
         ],
       },
     );
-    await showDecisionsView(tester, backend, Projects.herdr.id);
+    await showDecisionsView(tester, backend, Projects.kestrel.id);
 
     await typeInFind(tester, 'p9');
 
@@ -453,12 +458,12 @@ void main() {
 
   testWidgets(
     "Given Find finding the Decisions page's P2 for 'pin' where the app doesn't know, as a newer server might, "
-    "when you type 'pin' in herdr's Find, "
+    "when you type 'pin' in kestrel's Find, "
     'then its row reads as the list has it, with no line under it.',
     (tester) async {
       final backend = DecisionsView.backend(
         finds: {
-          ('pin', Projects.herdr.id): [
+          ('pin', Projects.kestrel.id): [
             DecisionMatch(
               decision: DecisionsView.decisionsPage[1].id,
               where: null,
@@ -467,7 +472,7 @@ void main() {
           ],
         },
       );
-      await showDecisionsView(tester, backend, Projects.herdr.id);
+      await showDecisionsView(tester, backend, Projects.kestrel.id);
 
       await typeInFind(tester, 'pin');
 
@@ -503,7 +508,7 @@ void main() {
           ],
         },
       );
-      await showDecisionsView(tester, backend, Projects.herdr.id);
+      await showDecisionsView(tester, backend, Projects.kestrel.id);
 
       await typeInFind(tester, 'rows');
       await clickInView(tester, 'All projects');

@@ -20,7 +20,7 @@ import '../support/work_fixtures.dart';
 import 'box_lists_notes_test.dart'
     show optimizerOnCodex, pickToAnswer, typeInNote;
 import 'chat_threads_test.dart' show fieldIn;
-import 'files_test.dart' show ctrlClickLine, showHerdrFiles, socketPathRows;
+import 'files_test.dart' show ctrlClickLine, showKestrelFiles, socketPathRows;
 import 'mention_picker_test.dart' show showDesignPages, writeAndSettle;
 import 'page_pane_test.dart' show pageWords, ruleClicked;
 
@@ -108,7 +108,7 @@ String boxBefore(WidgetTester tester, Finder field, Finder box) =>
 
 void main() {
   group(
-    "Given herdr's Files on the desktop with socket_path.dart open, a note opened on its line 4, the Optimizer on Codex answering it, which lists review-agent, skill-creator and test,",
+    "Given kestrel's Files on the desktop with socket_path.dart open, a note opened on its line 4, the Optimizer on Codex answering it, which lists review-agent, skill-creator and test,",
     () {
       late FakeBackend backend;
 
@@ -126,7 +126,7 @@ void main() {
       /// Opens the note on socket_path.dart's line 4, the Optimizer
       /// answering it.
       Future<void> openNote(WidgetTester tester) async {
-        await showHerdrFiles(tester, backend);
+        await showKestrelFiles(tester, backend);
         await openInTree(tester, socketPathRows);
         await ctrlClickLine(
           tester,

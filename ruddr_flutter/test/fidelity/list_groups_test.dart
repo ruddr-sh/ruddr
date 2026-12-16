@@ -14,7 +14,7 @@ import 'doors_test.dart' show navigationDrawing;
 // Every list in three groups (A77), beside design page 14's v9: Design
 // pages' decisions in the panel, Waiting on you with the decisions page's
 // questions under it, Answered and Settled by topic; its pages, Waiting on
-// you, Answered and Settled, herdr's other pages folded; and the same two
+// you, Answered and Settled, kestrel's other pages folded; and the same two
 // lists on the phone.
 
 /// Design pages open in [brightness] on [ListedState]'s lists, in a

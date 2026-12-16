@@ -35,30 +35,30 @@ final picture = searchScreen();
 /// The id the server keeps [picture] by.
 const pictureId = '20261106T143200.000Z-pasted-1432.png';
 
-/// herdr's note on Search's empty state, its text naming [picture] by its
+/// kestrel's note on Search's empty state, its text naming [picture] by its
 /// token.
 final withPicture = Note(
   id: 'e1a2b3c4-5d6e-4f70-8a9b-0c1d2e3f4a10',
-  project: Projects.herdr.id,
+  project: Projects.kestrel.id,
   title: "Search's empty state",
   text: 'Its empty state [image 1] needs a hint.',
   images: const [NoteImage.kept(pictureId)],
   updatedAt: DateTime(2026, 11, 6, 14, 40),
 );
 
-/// A backend with every chat at rest, and herdr's three notes with
+/// A backend with every chat at rest, and kestrel's three notes with
 /// [withPicture], the server keeping [picture] for it.
 FakeBackend notesWithPicture() => FakeBackend(
   chats: ChatState.atRest,
   projects: ProjectState.projects,
   notes: {
-    Projects.herdr.id: [...NotesState.notes, withPicture],
+    Projects.kestrel.id: [...NotesState.notes, withPicture],
   },
   noteImages: {(withPicture.id, pictureId): picture},
 );
 
 /// Starts the app on [backend] in a desktop window as large as a drawing,
-/// its images coming from [images], and opens herdr's Notes.
+/// its images coming from [images], and opens kestrel's Notes.
 Future<void> openNotes(
   WidgetTester tester,
   FakeBackend backend, {
@@ -72,7 +72,7 @@ Future<void> openNotes(
     overrides: [(images ?? GivenImages()).override],
   );
   await deliver(tester);
-  await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
+  await showProject(tester, Projects.kestrel.id, page: ProjectPage.notes);
   await settle(tester);
 }
 
@@ -96,14 +96,14 @@ Future<void> letItSave(WidgetTester tester) async {
   await settle(tester);
 }
 
-/// herdr's three notes on a server that holds the first save of a note
+/// kestrel's three notes on a server that holds the first save of a note
 /// until it is [release]d.
 class _HeldNotes extends FakeBackend {
   _HeldNotes()
     : super(
         chats: ChatState.atRest,
         projects: ProjectState.projects,
-        notes: {Projects.herdr.id: NotesState.notes},
+        notes: {Projects.kestrel.id: NotesState.notes},
       );
 
   final release = Completer<void>();
@@ -145,7 +145,7 @@ Future<List<(String, int)>> textsOn(
 ];
 
 void main() {
-  group("Given herdr's notes, one carrying a picture,", () {
+  group("Given kestrel's notes, one carrying a picture,", () {
     final card = noteCard("Search's empty state");
 
     testWidgets('when its Notes opens, '
@@ -228,7 +228,7 @@ void main() {
         await letItSave(tester);
 
         expect(
-          await textsOn(backend, Projects.herdr),
+          await textsOn(backend, Projects.kestrel),
           contains(('Its empty state needs a hint.', 0)),
         );
         expect(backend.noteImagesOf(withPicture.id), isEmpty);
@@ -236,7 +236,7 @@ void main() {
     );
   });
 
-  group("Given herdr's notes, open on its Notes, and a picture on the clipboard,", () {
+  group("Given kestrel's notes, open on its Notes, and a picture on the clipboard,", () {
     final card = noteCard('Where the reviews page goes');
     const words =
         'Once chats and Needs you exist, see whether running reviews still '
@@ -258,7 +258,7 @@ void main() {
         await letItSave(tester);
 
         expect(
-          await textsOn(backend, Projects.herdr),
+          await textsOn(backend, Projects.kestrel),
           contains(('$words [image 1]', 1)),
         );
         expect(await keptFor(backend, NotesState.reviews.id), [picture]);
@@ -279,9 +279,9 @@ void main() {
         await pasteWithCtrlV(tester);
         await letItSave(tester);
 
-        await showProject(tester, Projects.herdr.id);
+        await showProject(tester, Projects.kestrel.id);
         await settle(tester);
-        await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
+        await showProject(tester, Projects.kestrel.id, page: ProjectPage.notes);
         await settle(tester);
 
         expect(imageOf(picture, within: shotsIn(card)), findsOneWidget);
@@ -377,7 +377,7 @@ void main() {
       expect(await keptFor(backend, NotesState.reviews.id), [replacement]);
       expect(
         (await backend.notes(
-          Projects.herdr.id,
+          Projects.kestrel.id,
         )).singleWhere((n) => n.id == NotesState.reviews.id).text,
         'Use the darker picture. [image 1]',
       );
@@ -416,41 +416,33 @@ void main() {
     },
   );
 
-  group(
-    "Given herdr's notes on a server the app can't reach, and a picture on the clipboard,",
-    () {
+  testWidgets(
+    "Given kestrel's notes on a server the app can't reach, and a picture on the clipboard, "
+    'when its pasted picture fails to save and you write again after reaching the server, '
+    'then the save that lands carries the picture.',
+    (tester) async {
       final card = noteCard('Where the reviews page goes');
 
-      testWidgets(
-        'when its pasted picture fails to save and you write again after reaching the server, '
-        'then the save that lands carries the picture.',
-        (tester) async {
-          final backend = UnreachableNotes();
-          await openNotes(
-            tester,
-            backend,
-            images: GivenImages(clipboard: picture),
-          );
-          await openAtEnd(tester, card);
-          final failures = await reportedWhile(() async {
-            await pasteWithCtrlV(tester);
-            await letItSave(tester);
-          });
+      final backend = UnreachableNotes();
+      await openNotes(tester, backend, images: GivenImages(clipboard: picture));
+      await openAtEnd(tester, card);
+      final failures = await reportedWhile(() async {
+        await pasteWithCtrlV(tester);
+        await letItSave(tester);
+      });
 
-          backend.reaches = true;
-          await typeInField(tester, textField(card), ' Soon.');
-          await letItSave(tester);
+      backend.reaches = true;
+      await typeInField(tester, textField(card), ' Soon.');
+      await letItSave(tester);
 
-          expect(failures, [
-            isA<StateError>().having(
-              (e) => e.message,
-              'reason',
-              "the server can't be reached",
-            ),
-          ]);
-          expect(await keptFor(backend, NotesState.reviews.id), [picture]);
-        },
-      );
+      expect(failures, [
+        isA<StateError>().having(
+          (e) => e.message,
+          'reason',
+          "the server can't be reached",
+        ),
+      ]);
+      expect(await keptFor(backend, NotesState.reviews.id), [picture]);
     },
   );
 

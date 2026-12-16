@@ -89,7 +89,7 @@ void main() {
     'then the capture is the size of a desktop drawing.',
     (tester) async {
       setSystemBrightness(tester, Brightness.light);
-      await startOnHerdr(
+      await startOnKestrel(
         tester,
         CodeWork.backend(
           worktrees: CodeFiles.worktrees,
@@ -111,7 +111,7 @@ void main() {
     'then the capture is the size of a desktop drawing.',
     (tester) async {
       setSystemBrightness(tester, Brightness.dark);
-      await startOnHerdr(
+      await startOnKestrel(
         tester,
         CodeWork.backend(
           worktrees: CodeFiles.worktrees,

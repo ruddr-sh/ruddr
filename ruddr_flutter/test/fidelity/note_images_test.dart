@@ -17,12 +17,12 @@ import '../support/phone.dart';
 import '../support/system.dart';
 import 'decisions_test.dart' show decodeCaptures;
 
-// A project's notes holding images (L114): herdr's Notes with a note
+// A project's notes holding images (L114): kestrel's Notes with a note
 // carrying a made-up picture of Search's empty state, at rest and open; the
 // note dialog with a picked picture waiting over its words, its clip at its
 // foot; and Larch's Notes on the phone.
 
-/// Draws herdr's Notes in [brightness], with the note carrying the picture,
+/// Draws kestrel's Notes in [brightness], with the note carrying the picture,
 /// open when [opened].
 Future<void> drawNotes(
   WidgetTester tester,
@@ -65,7 +65,7 @@ Future<void> drawDialog(WidgetTester tester, Brightness brightness) async {
 
 void main() {
   testWidgets(
-    "Given herdr's Notes, a note carrying a picture, in the light theme, "
+    "Given kestrel's Notes, a note carrying a picture, in the light theme, "
     'when the window is captured, '
     'then the capture is the size of a desktop drawing.',
     (tester) async {
@@ -76,7 +76,7 @@ void main() {
   );
 
   testWidgets(
-    "Given herdr's Notes, a note carrying a picture, in the dark theme, "
+    "Given kestrel's Notes, a note carrying a picture, in the dark theme, "
     'when the window is captured, '
     'then the capture is the size of a desktop drawing.',
     (tester) async {
@@ -87,7 +87,7 @@ void main() {
   );
 
   testWidgets(
-    "Given herdr's Notes, the note carrying a picture open, in the light theme, "
+    "Given kestrel's Notes, the note carrying a picture open, in the light theme, "
     'when the window is captured, '
     'then the capture is the size of a desktop drawing.',
     (tester) async {
@@ -98,7 +98,7 @@ void main() {
   );
 
   testWidgets(
-    "Given herdr's Notes, the note carrying a picture open, in the dark theme, "
+    "Given kestrel's Notes, the note carrying a picture open, in the dark theme, "
     'when the window is captured, '
     'then the capture is the size of a desktop drawing.',
     (tester) async {

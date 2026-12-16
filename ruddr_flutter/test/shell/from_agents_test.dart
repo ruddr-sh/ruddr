@@ -187,7 +187,7 @@ void main() {
         final face = faceOf(tester, 'From Design pages');
         expect(
           (face.seed, face.colors),
-          (ChatState.designPages.avatarSeed, AvatarPalettes.herdr),
+          (ChatState.designPages.avatarSeed, AvatarPalettes.kestrel),
         );
       },
     );

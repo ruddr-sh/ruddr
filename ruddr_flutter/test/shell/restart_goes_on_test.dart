@@ -100,7 +100,7 @@ void main() {
           );
           await deliver(tester);
 
-          expect(listedOrder(tester).last, 'Design pages · herdr');
+          expect(listedOrder(tester).last, 'Design pages · kestrel');
         },
       );
 
@@ -137,7 +137,7 @@ void main() {
 
           expect(panelHead('Stopped by a restart'), findsOneWidget);
           expect(sheetRows(tester), [
-            'Design pages · herdr | goes on at 14:36',
+            'Design pages · kestrel | goes on at 14:36',
           ]);
         },
       );
@@ -293,7 +293,7 @@ void main() {
           );
           await deliver(tester);
 
-          expect(listedOrder(tester).last, 'Design pages · herdr');
+          expect(listedOrder(tester).last, 'Design pages · kestrel');
         },
       );
 
@@ -389,7 +389,7 @@ void main() {
           );
           expect(sheetRows(tester), [
             'Search · Larch | trying again at 14:40',
-            'Design pages · herdr | goes on at 14:36',
+            'Design pages · kestrel | goes on at 14:36',
           ]);
         },
       );
@@ -617,7 +617,7 @@ void main() {
       await tester.pump(const Duration(minutes: 1, seconds: 1));
       await tester.pump();
 
-      expect(sheetRows(tester), ['Design pages · herdr | goes on at 00:01']);
+      expect(sheetRows(tester), ['Design pages · kestrel | goes on at 00:01']);
     },
   );
 

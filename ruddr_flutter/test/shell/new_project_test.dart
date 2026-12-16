@@ -317,7 +317,7 @@ void main() {
       expect(swatchesIn(tester).held, [
         "Larch's rose",
         "field_notebook's green",
-        "herdr's teal",
+        "kestrel's teal",
         "Basalt upkeep's blue",
         "pebble_sync's purple",
       ]);
@@ -404,7 +404,7 @@ void main() {
           for (final face in facesOf(tester)) face.seed,
         ].join(' ');
 
-        await restMouseOn(tester, swatchOf("herdr's teal"));
+        await restMouseOn(tester, swatchOf("kestrel's teal"));
         await settle(tester);
 
         final faces = facesOf(tester);
@@ -427,7 +427,7 @@ void main() {
 
         await moveMouseOnto(
           tester,
-          swatchOf("herdr's teal"),
+          swatchOf("kestrel's teal"),
           inNewProject('Faces'),
         );
 
@@ -442,13 +442,13 @@ void main() {
 
     testWidgets(
       'when you click the teal swatch, '
-      'then teal is picked, though herdr holds it, and six new faces are drawn in it.',
+      'then teal is picked, though kestrel holds it, and six new faces are drawn in it.',
       (tester) async {
         await showAgentsPage(tester, backend);
         await openNewProject(tester);
         final before = {for (final face in facesOf(tester)) face.seed};
 
-        await tester.tap(swatchOf("herdr's teal"));
+        await tester.tap(swatchOf("kestrel's teal"));
         await settle(tester);
 
         final faces = facesOf(tester);
@@ -459,7 +459,7 @@ void main() {
             faces.any((face) => before.contains(face.seed)),
             faces.every((face) => face.colors == AvatarPalettes.familyOf(teal)),
           ),
-          ("herdr's teal", 6, false, true),
+          ("kestrel's teal", 6, false, true),
         );
       },
     );
@@ -824,12 +824,12 @@ void main() {
     );
 
     testWidgets(
-      'when you type ~/code/herdr, herdr\'s folder, and create the project, '
-      'then herdr opens as it is, and no project is added.',
+      'when you type ~/code/kestrel, kestrel\'s folder, and create the project, '
+      'then kestrel opens as it is, and no project is added.',
       (tester) async {
         await showAgentsPage(tester, backend);
         await openNewProject(tester);
-        await typePath(tester, '~/code/herdr');
+        await typePath(tester, '~/code/kestrel');
 
         await tester.tap(buttonSaying('Create the project'));
         await settle(tester);
@@ -840,7 +840,7 @@ void main() {
             .single;
         expect(
           (open.project, backend.projects.length),
-          (Projects.herdr, Projects.all.length),
+          (Projects.kestrel, Projects.all.length),
         );
       },
     );
@@ -1111,19 +1111,19 @@ void main() {
     );
   });
 
-  group('Given the rail in Projects on herdr,', () {
+  group('Given the rail in Projects on kestrel,', () {
     late FakeBackend backend;
 
     setUp(() => backend = ProjectOfYourOwn.backend());
 
     testWidgets(
-      'when you click herdr at the foot, unfolding the projects, '
+      'when you click kestrel at the foot, unfolding the projects, '
       'then the list ends at pebble_sync, its last project, with no New project under it.',
       (tester) async {
         await showAgentsPage(tester, backend);
-        await showProject(tester, Projects.herdr.id);
+        await showProject(tester, Projects.kestrel.id);
 
-        await tester.tap(find.widgetWithText(ProjectRow, 'herdr'));
+        await tester.tap(find.widgetWithText(ProjectRow, 'kestrel'));
         await settle(tester);
 
         expect(
@@ -1250,7 +1250,7 @@ void main() {
         await showAgentsPage(tester, backend);
         await openNewProject(tester);
 
-        await tester.tap(swatchOf("herdr's teal"));
+        await tester.tap(swatchOf("kestrel's teal"));
         await tester.pump();
         await tester.pump(midMotion);
 
@@ -1263,7 +1263,7 @@ void main() {
       await showAgentsPage(tester, backend);
       await openNewProject(tester);
 
-      await tester.tap(swatchOf("herdr's teal"));
+      await tester.tap(swatchOf("kestrel's teal"));
       await tester.pump();
       await tester.pump(motionLimit);
       await tester.pump();
@@ -1282,7 +1282,7 @@ void main() {
         await showAgentsPage(tester, backend);
         await openNewProject(tester);
 
-        await tester.tap(swatchOf("herdr's teal"));
+        await tester.tap(swatchOf("kestrel's teal"));
         await tester.pump();
         await tester.pump();
 

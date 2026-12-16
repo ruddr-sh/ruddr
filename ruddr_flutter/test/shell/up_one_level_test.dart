@@ -111,7 +111,7 @@ void main() {
       late FakeBackend backend;
 
       setUp(() {
-        backend = HerdrPages.backend(lines: [DecisionsPage.p8Card]);
+        backend = KestrelPages.backend(lines: [DecisionsPage.p8Card]);
       });
 
       testWidgets(
@@ -294,7 +294,7 @@ void main() {
           await startWithPage(tester, backend, FakePageWeb());
           await openPageIn(
             tester,
-            id: HerdrPages.state.id,
+            id: KestrelPages.state.id,
             shows: const PageNoteShows('n1'),
           );
 
@@ -326,7 +326,7 @@ void main() {
         "then the panel lists Design pages' pages in the page's place.",
         (tester) async {
           await startWithPage(tester, backend, FakePageWeb());
-          await openPageIn(tester, id: HerdrPages.state.id);
+          await openPageIn(tester, id: KestrelPages.state.id);
 
           await pressEscape(tester);
 
@@ -533,7 +533,7 @@ void main() {
     'when Escape is pressed, '
     "then the Machine panel closes, and the panel still lists Design pages' decisions.",
     (tester) async {
-      final backend = HerdrPages.backend()..machine = MachinePage.drawn;
+      final backend = KestrelPages.backend()..machine = MachinePage.drawn;
       await startWithPage(tester, backend, FakePageWeb(), frame: FakeFrame());
       await goThrough(tester, PanelKind.decisions);
       await openMachinePanel(tester, findGlyph(Glyphs.cpu));
@@ -551,7 +551,7 @@ void main() {
       late FakeBackend backend;
 
       setUp(() {
-        backend = HerdrPages.backend(
+        backend = KestrelPages.backend(
           states: {PagesPage.chat.id: QuietPage.atRest},
         );
       });
@@ -653,7 +653,7 @@ void main() {
     "then one frame shows the list in P8's place.",
     (tester) async {
       setReducedMotion(tester);
-      await startWithPage(tester, HerdrPages.backend(), FakePageWeb());
+      await startWithPage(tester, KestrelPages.backend(), FakePageWeb());
       await goThrough(tester, PanelKind.decisions);
       await tester.tap(
         find.descendant(of: decisionsList, matching: find.text('P8')),
@@ -709,13 +709,13 @@ void main() {
     },
   );
 
-  testWidgets("Given P8 in the side panel of herdr's Decisions, in Projects, "
+  testWidgets("Given P8 in the side panel of kestrel's Decisions, in Projects, "
       'when Escape is pressed, '
-      "then the panel closes, herdr's Decisions showing.", (tester) async {
+      "then the panel closes, kestrel's Decisions showing.", (tester) async {
     setDesktopDrawingSize(tester);
     await pumpApp(tester, backend: DecisionsPage.backend());
     await readDecisions(tester);
-    await showProject(tester, Projects.herdr.id, page: ProjectPage.decisions);
+    await showProject(tester, Projects.kestrel.id, page: ProjectPage.decisions);
     openDecision(tester, DecisionsPage.p8.id);
     await letPageSettle(tester);
 

@@ -637,7 +637,7 @@ final class PageService {
       _addToThread(row, {'kind': 'commit', 'address': sha, 'text': subject});
 
   /// Adds a folder that joined review [row] (S130) to its thread, its
-  /// name and branch, as `herdr-optimizer · measure-tokens`, its line in
+  /// name and branch, as `kestrel-optimizer · measure-tokens`, its line in
   /// the chat `Folder <text>`.
   Future<PageEntry> _addFolder(Page row, String text) =>
       _addToThread(row, {'kind': 'folder', 'text': text});

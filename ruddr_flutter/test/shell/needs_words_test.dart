@@ -19,7 +19,7 @@ import '../support/page_fixtures.dart';
 /// [openedAt].
 Decision designPages(int id, {required DateTime openedAt}) => Decision(
   id: DecisionId(id),
-  project: Projects.herdr.id,
+  project: Projects.kestrel.id,
   topic: 'shell',
   code: 'p$id',
   chat: DecisionsPage.designPages.id,
@@ -47,7 +47,7 @@ DateTime? sinceOf(List<ListedDecision> decisions, [List<AgentPage>? pages]) =>
 AgentPage designPagesReview(WorkWaits? waits, {DateTime? droppedAt}) =>
     AgentPage(
       id: const PageId(90),
-      project: Projects.herdr.id,
+      project: Projects.kestrel.id,
       topic: 'review-shell',
       chat: DecisionsPage.designPages.id,
       file: '',

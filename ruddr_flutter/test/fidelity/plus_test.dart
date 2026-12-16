@@ -12,7 +12,7 @@ import '../support/threads.dart' show restOn;
 
 // Captures of design page 63's desktop (navigation.md, *One + per page*;
 // A233): Chats' head, Design pages open, the pointer on + for New chat,
-// Bring in beside it; and Projects' head, herdr's Overview open and its
+// Bring in beside it; and Projects' head, kestrel's Overview open and its
 // projects unfolded, the pointer on + for New project, the list ending at
 // its last project.
 
@@ -35,12 +35,12 @@ Future<void> showChatsPlus(WidgetTester tester) async {
   await restOn(tester, plusButton);
 }
 
-/// The page's Projects: herdr's Overview, its projects unfolded, the pointer
+/// The page's Projects: kestrel's Overview, its projects unfolded, the pointer
 /// resting on +.
 Future<void> showProjectsPlus(WidgetTester tester) async {
   await showDesignPages(tester);
-  await showProject(tester, Projects.herdr.id);
-  await tester.tap(find.widgetWithText(ProjectRow, 'herdr'));
+  await showProject(tester, Projects.kestrel.id);
+  await tester.tap(find.widgetWithText(ProjectRow, 'kestrel'));
   await settle(tester);
   await restOn(tester, plusButton);
 }
@@ -65,7 +65,7 @@ void main() {
   });
 
   testWidgets(
-    "Given herdr's Overview open in Projects, its projects unfolded, in the light theme, "
+    "Given kestrel's Overview open in Projects, its projects unfolded, in the light theme, "
     "when the pointer rests on Projects' + and the window is captured, "
     'then the capture is the size of a desktop drawing.',
     (tester) async {
@@ -80,7 +80,7 @@ void main() {
   );
 
   testWidgets(
-    "Given herdr's Overview open in Projects, its projects unfolded, in the dark theme, "
+    "Given kestrel's Overview open in Projects, its projects unfolded, in the dark theme, "
     "when the pointer rests on Projects' + and the window is captured, "
     'then the capture is the size of a desktop drawing.',
     (tester) async {

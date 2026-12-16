@@ -37,7 +37,7 @@ Finder treeRow(String name) => find.widgetWithText(FilesRow, name);
 
 void main() {
   group(
-    "Given herdr's worktrees, herdr-optimizer holding notes/manual.txt, 180 lines long, and docs/OPTIMIZER.md beside its socket_path.dart, herdr its own notes/manual.txt, in a desktop window with another build installed,",
+    "Given kestrel's worktrees, kestrel-optimizer holding notes/manual.txt, 180 lines long, and docs/OPTIMIZER.md beside its socket_path.dart, kestrel its own notes/manual.txt, in a desktop window with another build installed,",
     () {
       late FakeBackend backend;
       late FakeInstall install;
@@ -56,7 +56,7 @@ void main() {
               ].join('\n'),
               worktree: CodeFiles.optimizer,
             ),
-            CodeFiles.inLanguage('', 'notes/manual.txt', 'herdr manual\n'),
+            CodeFiles.inLanguage('', 'notes/manual.txt', 'kestrel manual\n'),
             CodeFiles.dart(
               'docs/OPTIMIZER.md',
               '# Optimizer\n',
@@ -67,8 +67,8 @@ void main() {
         install = FakeInstall(build: 'b2');
       });
 
-      /// Starts the app on herdr, in a window running build b1.
-      Future<void> startIt(WidgetTester tester) => startOnHerdr(
+      /// Starts the app on kestrel, in a window running build b1.
+      Future<void> startIt(WidgetTester tester) => startOnKestrel(
         tester,
         backend,
         frame: FakeFrame(),
@@ -98,13 +98,13 @@ void main() {
       }
 
       testWidgets(
-        "when herdr's Code shows its Files, herdr-optimizer is picked, docs, notes, manual.txt and its line 180 are clicked, Reopen is clicked and the app it starts comes up, "
-        "then herdr's Files read herdr-optimizer's manual.txt with its line 180 in view and in front of you, docs open in the tree (A278).",
+        "when kestrel's Code shows its Files, kestrel-optimizer is picked, docs, notes, manual.txt and its line 180 are clicked, Reopen is clicked and the app it starts comes up, "
+        "then kestrel's Files read kestrel-optimizer's manual.txt with its line 180 in view and in front of you, docs open in the tree (A278).",
         (tester) async {
           await startIt(tester);
           await openCode(tester);
           await showFiles(tester);
-          await pickWorktree(tester, 'herdr-optimizer');
+          await pickWorktree(tester, 'kestrel-optimizer');
           await openInTree(tester, ['docs']);
           await openInTree(tester, ['notes', 'manual.txt']);
           await clickLineAtFoot(tester, 'Optimizer manual line 180');
@@ -120,7 +120,7 @@ void main() {
               line: containerOf(tester)
                   .read(
                     filesPlaceProvider((
-                      project: Projects.herdr.id,
+                      project: Projects.kestrel.id,
                       chat: null,
                     )),
                   )
@@ -128,7 +128,7 @@ void main() {
               docs: treeRow('OPTIMIZER.md').evaluate().length,
             ),
             (
-              picker: 'herdr-optimizer · measure-tokens',
+              picker: 'kestrel-optimizer · measure-tokens',
               inView: 1,
               line: 180,
               docs: 1,
@@ -138,8 +138,8 @@ void main() {
       );
 
       testWidgets(
-        "when Optimizer's Code door shows its Files, on herdr-optimizer, docs, notes, manual.txt and its line 180 are clicked, Reopen is clicked and the app it starts comes up, "
-        "then Optimizer's door reads herdr-optimizer's manual.txt with its line 180 in view and in front of you, docs open in the tree (A278).",
+        "when Optimizer's Code door shows its Files, on kestrel-optimizer, docs, notes, manual.txt and its line 180 are clicked, Reopen is clicked and the app it starts comes up, "
+        "then Optimizer's door reads kestrel-optimizer's manual.txt with its line 180 in view and in front of you, docs open in the tree (A278).",
         (tester) async {
           await startIt(tester);
           await openCodeDoor(tester, CodeWork.optimizer.id);
@@ -158,7 +158,7 @@ void main() {
               line: containerOf(tester)
                   .read(
                     filesPlaceProvider((
-                      project: Projects.herdr.id,
+                      project: Projects.kestrel.id,
                       chat: CodeWork.optimizer.id,
                     )),
                   )
@@ -171,13 +171,13 @@ void main() {
       );
 
       testWidgets(
-        "when herdr's Code shows its Files, herdr-optimizer is picked and notes and manual.txt clicked, Reopen is clicked and the app it starts comes up on herdr's files without herdr-optimizer's manual.txt, "
-        "then herdr's Files read herdr-optimizer with no file open, and nothing says a file couldn't be read (A278).",
+        "when kestrel's Code shows its Files, kestrel-optimizer is picked and notes and manual.txt clicked, Reopen is clicked and the app it starts comes up on kestrel's files without kestrel-optimizer's manual.txt, "
+        "then kestrel's Files read kestrel-optimizer with no file open, and nothing says a file couldn't be read (A278).",
         (tester) async {
           await startIt(tester);
           await openCode(tester);
           await showFiles(tester);
-          await pickWorktree(tester, 'herdr-optimizer');
+          await pickWorktree(tester, 'kestrel-optimizer');
           await openInTree(tester, ['notes', 'manual.txt']);
           backend.tellFileGone(CodeFiles.optimizer, 'notes/manual.txt');
 
@@ -189,13 +189,13 @@ void main() {
               file: filesCode.evaluate().length,
               failed: find.textContaining("Couldn't read").evaluate().length,
             ),
-            (picker: 'herdr-optimizer · measure-tokens', file: 0, failed: 0),
+            (picker: 'kestrel-optimizer · measure-tokens', file: 0, failed: 0),
           );
         },
       );
 
       testWidgets(
-        "when herdr's Code shows its Files, herdr-optimizer is picked and notes and manual.txt clicked, Reopen is clicked and the app it starts comes up on herdr's files without herdr-optimizer's manual.txt, herdr-optimizer's tree still on its way, "
+        "when kestrel's Code shows its Files, kestrel-optimizer is picked and notes and manual.txt clicked, Reopen is clicked and the app it starts comes up on kestrel's files without kestrel-optimizer's manual.txt, kestrel-optimizer's tree still on its way, "
         "then no file is open, and nothing says a file couldn't be read (A278).",
         (tester) async {
           final tree = Completer<void>();
@@ -203,7 +203,7 @@ void main() {
           await startIt(tester);
           await openCode(tester);
           await showFiles(tester);
-          await pickWorktree(tester, 'herdr-optimizer');
+          await pickWorktree(tester, 'kestrel-optimizer');
           await openInTree(tester, ['notes', 'manual.txt']);
           backend.tellFileGone(CodeFiles.optimizer, 'notes/manual.txt');
           backend.filesTreesHeld[CodeFiles.optimizer] = tree.future;
@@ -221,14 +221,14 @@ void main() {
       );
 
       testWidgets(
-        "when herdr's Code shows its Files, herdr-optimizer is picked and notes and manual.txt clicked, Reopen is clicked, the app it starts comes up on herdr's files still listing herdr-optimizer's manual.txt, its read slow, and the listing drops it before its read ends, "
-        "then herdr's Files read herdr-optimizer with no file open, and nothing says a file couldn't be read (A278).",
+        "when kestrel's Code shows its Files, kestrel-optimizer is picked and notes and manual.txt clicked, Reopen is clicked, the app it starts comes up on kestrel's files still listing kestrel-optimizer's manual.txt, its read slow, and the listing drops it before its read ends, "
+        "then kestrel's Files read kestrel-optimizer with no file open, and nothing says a file couldn't be read (A278).",
         (tester) async {
           final read = Completer<void>();
           await startIt(tester);
           await openCode(tester);
           await showFiles(tester);
-          await pickWorktree(tester, 'herdr-optimizer');
+          await pickWorktree(tester, 'kestrel-optimizer');
           await openInTree(tester, ['notes', 'manual.txt']);
           backend.filesHeld[(CodeFiles.optimizer, 'notes/manual.txt')] =
               read.future;
@@ -245,31 +245,31 @@ void main() {
               file: filesCode.evaluate().length,
               failed: find.textContaining("Couldn't read").evaluate().length,
             ),
-            (picker: 'herdr-optimizer · measure-tokens', file: 0, failed: 0),
+            (picker: 'kestrel-optimizer · measure-tokens', file: 0, failed: 0),
           );
         },
       );
 
       testWidgets(
-        "when herdr's Code shows its Files, herdr-optimizer is picked and notes and manual.txt clicked, Reopen is clicked, the app it starts comes up on herdr's files without herdr-optimizer's manual.txt, herdr-optimizer's tree still on its way, herdr is picked, notes and its own manual.txt clicked, and herdr-optimizer's tree comes, "
-        "then herdr's manual.txt stays open (A278).",
+        "when kestrel's Code shows its Files, kestrel-optimizer is picked and notes and manual.txt clicked, Reopen is clicked, the app it starts comes up on kestrel's files without kestrel-optimizer's manual.txt, kestrel-optimizer's tree still on its way, kestrel is picked, notes and its own manual.txt clicked, and kestrel-optimizer's tree comes, "
+        "then kestrel's manual.txt stays open (A278).",
         (tester) async {
           final tree = Completer<void>();
           await startIt(tester);
           await openCode(tester);
           await showFiles(tester);
-          await pickWorktree(tester, 'herdr-optimizer');
+          await pickWorktree(tester, 'kestrel-optimizer');
           await openInTree(tester, ['notes', 'manual.txt']);
           backend.tellFileGone(CodeFiles.optimizer, 'notes/manual.txt');
           backend.filesTreesHeld[CodeFiles.optimizer] = tree.future;
 
           await reopenOn(tester, backend);
-          await pickWorktree(tester, 'herdr');
+          await pickWorktree(tester, 'kestrel');
           await openInTree(tester, ['notes', 'manual.txt']);
           tree.complete();
           await letPageSettle(tester);
 
-          expect(filesLineText('herdr manual'), findsOneWidget);
+          expect(filesLineText('kestrel manual'), findsOneWidget);
         },
       );
     },

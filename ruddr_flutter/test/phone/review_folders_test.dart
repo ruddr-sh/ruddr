@@ -25,7 +25,7 @@ Future<void> showDesignPagesOnPhone(
 
 void main() {
   group(
-    "Given Design pages' work in two folders on the phone: herdr, where it started, its line in SAVINGS.md not committed, and herdr-optimizer, a worktree it made, its measure, the measure's test and the measure's use in two commits,",
+    "Given Design pages' work in two folders on the phone: kestrel, where it started, its line in SAVINGS.md not committed, and kestrel-optimizer, a worktree it made, its measure, the measure's test and the measure's use in two commits,",
     () {
       late Review review;
 
@@ -34,16 +34,16 @@ void main() {
           folders: const [
             ReviewFolder(
               key: '',
-              name: 'herdr',
+              name: 'kestrel',
               branch: 'projects',
               base: FoldersReview.base,
-              head: FoldersReview.herdrHead,
-              uncommitted: FoldersReview.herdrNow,
+              head: FoldersReview.kestrelHead,
+              uncommitted: FoldersReview.kestrelNow,
               started: true,
             ),
             ReviewFolder(
               key: FoldersReview.worktree,
-              name: 'herdr-optimizer',
+              name: 'kestrel-optimizer',
               branch: 'measure-tokens',
               base: FoldersReview.base,
               head: FoldersReview.tested,
@@ -57,7 +57,7 @@ void main() {
               changes: [
                 FoldersReview.added('s1', [
                   '- Each turn of a member, in tokens.',
-                ], FoldersReview.herdrNow),
+                ], FoldersReview.kestrelNow),
               ],
             ),
             ReviewFile(
@@ -95,7 +95,7 @@ void main() {
           ],
           commits: [
             ReviewCommit(
-              sha: FoldersReview.herdrNow,
+              sha: FoldersReview.kestrelNow,
               subject: 'Not committed',
               author: '',
               at: DateTime.utc(2026, 11, 6, 17, 10),
@@ -135,7 +135,7 @@ void main() {
         );
 
         testWidgets("when Review its work is chosen in Design pages' ⋮, "
-            "then the phone's review comes over the chat, its list in herdr's group and herdr-optimizer's.", (
+            "then the phone's review comes over the chat, its list in kestrel's group and kestrel-optimizer's.", (
           tester,
         ) async {
           await showDesignPagesOnPhone(tester, backend);
@@ -152,9 +152,9 @@ void main() {
               screen: 1,
               listed:
                   '4 changes to review / Files / Threads / Commits / In the review / 4 files · +4 −0 / '
-                  'herdr · projects / · where it started · not committed / '
+                  'kestrel · projects / · where it started · not committed / '
                   'docs / 1 / SAVINGS.md / 1 / '
-                  'herdr-optimizer · measure-tokens / · a worktree it made · 2 commits / '
+                  'kestrel-optimizer · measure-tokens / · a worktree it made · 2 commits / '
                   'ruddr_server / 3 / lib/src/team / 1 / usage.dart / 1 / '
                   'test/tool / 1 / measure_tokens_test.dart / 1 / '
                   'tool / 1 / measure_tokens.dart / 1',

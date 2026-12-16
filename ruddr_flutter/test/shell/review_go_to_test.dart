@@ -576,7 +576,7 @@ void main() {
   );
 
   group(
-    "Given the picker's review given the window, its code on disk in herdr's worktree, and the picker's line 12 clicked,",
+    "Given the picker's review given the window, its code on disk in kestrel's worktree, and the picker's line 12 clicked,",
     () {
       late FakeBackend backend;
 

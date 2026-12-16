@@ -34,7 +34,7 @@ Future<void> showCodesFiles(WidgetTester tester) async {
 
 /// Opens Brief on the phone, on [backend].
 Future<void> openBrief(WidgetTester tester, FakeBackend backend) async {
-  await startOnHerdrPhone(tester, backend);
+  await startOnKestrelPhone(tester, backend);
   await showChat(tester, CodeWork.brief.id);
   await settle(tester);
 }
@@ -47,7 +47,7 @@ Future<void> openBriefsCode(WidgetTester tester, FakeBackend backend) async {
 }
 
 void main() {
-  group("Given herdr's work on the phone, Brief's to review, Brief open,", () {
+  group("Given kestrel's work on the phone, Brief's to review, Brief open,", () {
     late FakeBackend backend;
 
     setUp(() => backend = CodeWork.backend());
@@ -65,7 +65,7 @@ void main() {
         ),
         (
           screen: 1,
-          work: 'TO REVIEW 1 | Brief / Claude / herdr · not committed',
+          work: 'TO REVIEW 1 | Brief / Claude / kestrel · not committed',
         ),
       );
     });
@@ -123,7 +123,7 @@ void main() {
   });
 
   group(
-    "Given herdr's work on the phone, Brief's to review, herdr's worktrees and their files, Brief open,",
+    "Given kestrel's work on the phone, Brief's to review, kestrel's worktrees and their files, Brief open,",
     () {
       late FakeBackend backend;
 
@@ -157,7 +157,7 @@ void main() {
 
       testWidgets(
         "when its doors row's Code, Files, and the tree's way to SPEC.md are tapped, "
-        "then SPEC.md comes over the tree on its own screen, reading herdr's # Ruddr.",
+        "then SPEC.md comes over the tree on its own screen, reading kestrel's # Ruddr.",
         (tester) async {
           await openBriefsCode(tester, backend);
           await showCodesFiles(tester);
@@ -192,7 +192,7 @@ void main() {
   );
 
   group(
-    "Given Design pages' work in herdr, its own in herdr-pages, its team's and its review of PR #77, Picker keeps its place, on the phone, Design pages open,",
+    "Given Design pages' work in kestrel, its own in kestrel-pages, its team's and its review of PR #77, Picker keeps its place, on the phone, Design pages open,",
     () {
       late FakeBackend backend;
 
@@ -210,7 +210,7 @@ void main() {
         "when its doors row's Code is tapped and Picker keeps its place typed in its Find, "
         "then its work holds the PR's row alone, under To review (doors/p2 A).",
         (tester) async {
-          await startOnHerdrPhone(tester, backend);
+          await startOnKestrelPhone(tester, backend);
           await showChat(tester, CodeWork.designPages.id);
           await settle(tester);
           await tester.tap(onScreen(doorTo(PanelKind.code)));
@@ -230,20 +230,24 @@ void main() {
       );
 
       testWidgets(
-        "when its doors row's Code is tapped and herdr-pages, its own work's folder, typed in its Find, "
+        "when its doors row's Code is tapped and kestrel-pages, its own work's folder, typed in its Find, "
         'then its work holds its own row alone, under To review (doors/p2 A).',
         (tester) async {
-          await startOnHerdrPhone(tester, backend);
+          await startOnKestrelPhone(tester, backend);
           await showChat(tester, CodeWork.designPages.id);
           await settle(tester);
           await tester.tap(onScreen(doorTo(PanelKind.code)));
           await letPageSettle(tester);
 
-          await typeInFind(tester, find.byType(ChatCodeScreen), 'herdr-pages');
+          await typeInFind(
+            tester,
+            find.byType(ChatCodeScreen),
+            'kestrel-pages',
+          );
 
           expect(workListed(tester), [
             'TO REVIEW 1',
-            'Design pages / Claude / herdr-pages · pages',
+            'Design pages / Claude / kestrel-pages · pages',
           ]);
         },
       );
@@ -252,7 +256,7 @@ void main() {
         "when its doors row's Code is tapped and Picker keeps its place typed in its Find, "
         'then its Find says 1 found.',
         (tester) async {
-          await startOnHerdrPhone(tester, backend);
+          await startOnKestrelPhone(tester, backend);
           await showChat(tester, CodeWork.designPages.id);
           await settle(tester);
           await tester.tap(onScreen(doorTo(PanelKind.code)));

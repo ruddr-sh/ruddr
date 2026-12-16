@@ -29,7 +29,7 @@ Future<FakePageWeb> showBarState(
 ) async {
   setSystemBrightness(tester, brightness);
   final web = FakePageWeb();
-  await startWithPage(tester, HerdrPages.backend(), web, frame: FakeFrame());
+  await startWithPage(tester, KestrelPages.backend(), web, frame: FakeFrame());
   await openPageIn(tester);
   return web;
 }
@@ -47,7 +47,7 @@ Future<void> showNoteState(WidgetTester tester, Brightness brightness) async {
 Future<void> showSheetState(WidgetTester tester, Brightness brightness) async {
   setSystemBrightness(tester, brightness);
   final web = FakePageWeb();
-  await startPhoneWithPage(tester, HerdrPages.backend(), web);
+  await startPhoneWithPage(tester, KestrelPages.backend(), web);
   await openPageIn(tester, id: PagesPage.id);
   web.shown.tell(firstRulePressed(web.shown.sizes.last));
   await letPageSettle(tester);
@@ -57,11 +57,11 @@ Future<void> showSheetState(WidgetTester tester, Brightness brightness) async {
 /// page at 14:22, which moved it to Brief.
 Future<void> showMovedState(WidgetTester tester, Brightness brightness) async {
   setSystemBrightness(tester, brightness);
-  final backend = HerdrPages.backend();
+  final backend = KestrelPages.backend();
   await startWithPage(tester, backend, FakePageWeb(), frame: FakeFrame());
   anotherAgentOpens(
     backend,
-    HerdrPages.decisions,
+    KestrelPages.decisions,
     to: DecisionsPage.brief.id,
     at: at1422,
     held: at1358,

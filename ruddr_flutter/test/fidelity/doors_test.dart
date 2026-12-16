@@ -29,7 +29,7 @@ Future<FakePageWeb> showDesignPages(
   final web = FakePageWeb()..still = pageStill(2, width: 472);
   await startWithPage(
     tester,
-    HerdrPages.backend(),
+    KestrelPages.backend(),
     web,
     frame: FakeFrame(),
     size: navigationDrawing,
@@ -40,7 +40,7 @@ Future<FakePageWeb> showDesignPages(
 /// Design pages open on the phone in [brightness].
 Future<void> showOnPhone(WidgetTester tester, Brightness brightness) async {
   setSystemBrightness(tester, brightness);
-  await startPhoneWithPage(tester, HerdrPages.backend(), FakePageWeb());
+  await startPhoneWithPage(tester, KestrelPages.backend(), FakePageWeb());
   await showChat(tester, PagesPage.chat.id);
 }
 

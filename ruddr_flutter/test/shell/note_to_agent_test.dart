@@ -22,7 +22,8 @@ import '../support/motion.dart';
 import '../support/system.dart';
 import 'copy_test.dart' show aMouse, click;
 import 'note_images_test.dart' show notesWithPicture, openNotes, picture;
-import 'note_undo_test.dart' show deleteNote, openHerdrsNotes, toastWords, undo;
+import 'note_undo_test.dart'
+    show deleteNote, openKestrelsNotes, toastWords, undo;
 import 'notes_test.dart' show noteCard, reportedWhile, textField, titles;
 
 // A note goes to an agent (shell.md, *A note goes to an agent*; L153): Send
@@ -31,7 +32,7 @@ import 'notes_test.dart' show noteCard, reportedWhile, textField, titles;
 // one sends the note there as your message, with its images, and the note
 // goes as Delete takes it, its toast naming where it went.
 
-/// herdr's member of Design pages' team, writing the Notes view.
+/// kestrel's member of Design pages' team, writing the Notes view.
 final implementer = TeamState.member(
   id: 40,
   name: 'app-implementer',
@@ -40,49 +41,49 @@ final implementer = TeamState.member(
   seed: 'a3k1',
 );
 
-/// herdr's Design pages, the coordinator of [implementer], at rest.
+/// kestrel's Design pages, the coordinator of [implementer], at rest.
 final designPages = TeamState.teamOf(ChatState.designPages, [implementer]);
 
-/// herdr's chat on its own, last heard from at 14:10.
+/// kestrel's chat on its own, last heard from at 14:10.
 final releaseNotes = Chat(
   id: const ChatId(41),
   name: 'Release notes',
-  project: Projects.herdr.name,
-  projectId: Projects.herdr.id,
-  palette: Projects.herdr.palette,
-  folder: '~/code/herdr',
+  project: Projects.kestrel.name,
+  projectId: Projects.kestrel.id,
+  palette: Projects.kestrel.palette,
+  folder: '~/code/kestrel',
   latest: 'The entries for 0.4 are in.',
   latestAt: DateTime(2026, 11, 6, 14, 10),
   seed: 'a5r2',
 );
 
-/// herdr's chat archived the day before.
+/// kestrel's chat archived the day before.
 final oldSpike = Chat(
   id: const ChatId(42),
   name: 'Old spike',
-  project: Projects.herdr.name,
-  projectId: Projects.herdr.id,
-  palette: Projects.herdr.palette,
-  folder: '~/code/herdr',
+  project: Projects.kestrel.name,
+  projectId: Projects.kestrel.id,
+  palette: Projects.kestrel.palette,
+  folder: '~/code/kestrel',
   latest: 'The spike is done.',
   latestAt: DateTime(2026, 11, 6, 14, 25),
   archivedAt: DateTime(2026, 11, 5, 18),
   seed: 'a7s4',
 );
 
-/// herdr's three notes, with herdr's chats [chats], Design pages holding
+/// kestrel's three notes, with kestrel's chats [chats], Design pages holding
 /// [drafts] in its box.
-FakeBackend herdrsNotesWith(
+FakeBackend kestrelsNotesWith(
   List<Chat> chats, {
   Map<ChatId, ChatDraft> drafts = const {},
 }) => FakeBackend(
   chats: chats,
   projects: ProjectState.projects,
-  notes: {Projects.herdr.id: NotesState.notes},
+  notes: {Projects.kestrel.id: NotesState.notes},
   drafts: drafts,
 );
 
-/// The first of herdr's notes.
+/// The first of kestrel's notes.
 final emulator = noteCard('Native fidelity through the emulator');
 
 /// The Copy, the Send to an agent, then the Delete, of the note [card]
@@ -121,14 +122,14 @@ Finder rowOf(String name) => find.descendant(
   ),
 );
 
-/// A backend with every chat at rest and herdr's three notes, whose
+/// A backend with every chat at rest and kestrel's three notes, whose
 /// messages each wait for the test's answer, as a slow connection's do.
 class AnswersLater extends FakeBackend {
   AnswersLater()
     : super(
         chats: ChatState.atRest,
         projects: ProjectState.projects,
-        notes: {Projects.herdr.id: NotesState.notes},
+        notes: {Projects.kestrel.id: NotesState.notes},
       );
 
   final _answers = <Completer<void>>[];
@@ -172,7 +173,7 @@ class LosesFirstAnswer extends FakeBackend {
     : super(
         chats: ChatState.atRest,
         projects: ProjectState.projects,
-        notes: {Projects.herdr.id: NotesState.notes},
+        notes: {Projects.kestrel.id: NotesState.notes},
       );
 
   final bool typesIt;
@@ -205,7 +206,7 @@ class LosesFirstAnswer extends FakeBackend {
   }
 }
 
-/// Sends the first of herdr's notes, open on its Notes, to Design pages.
+/// Sends the first of kestrel's notes, open on its Notes, to Design pages.
 Future<void> sendFirstToDesignPages(WidgetTester tester) async {
   await openSendTo(tester, emulator);
   await tester.tap(rowOf('Design pages'));
@@ -220,17 +221,17 @@ final after = searchScreen(dark: true);
 const beforeId = '20261106T143200.000Z-pasted-before.png';
 const afterId = '20261106T143300.000Z-pasted-after.png';
 
-/// herdr's note comparing [before] with [after], each by its token.
+/// kestrel's note comparing [before] with [after], each by its token.
 final comparing = Note(
   id: 'c0a1b2c3-4d5e-4f60-8a7b-9c0d1e2f3a40',
-  project: Projects.herdr.id,
+  project: Projects.kestrel.id,
   title: 'Search before and after',
   text: 'Compare before [image 1] with after [image 2].',
   images: const [NoteImage.kept(beforeId), NoteImage.kept(afterId)],
   updatedAt: DateTime(2026, 11, 6, 14, 50),
 );
 
-/// A backend with every chat at rest and herdr's note [comparing], which
+/// A backend with every chat at rest and kestrel's note [comparing], which
 /// gives [before] only once it has refused it [times] times, as a
 /// connection that drops does.
 class RefusesBefore extends FakeBackend {
@@ -239,7 +240,7 @@ class RefusesBefore extends FakeBackend {
         chats: ChatState.atRest,
         projects: ProjectState.projects,
         notes: {
-          Projects.herdr.id: [comparing],
+          Projects.kestrel.id: [comparing],
         },
         noteImages: {
           (comparing.id, beforeId): before,
@@ -280,10 +281,10 @@ class HoldsBefore extends RefusesBefore {
   void arrive() => _arrives.complete();
 }
 
-/// Sends the first of herdr's notes to Design pages, on [backend], which
+/// Sends the first of kestrel's notes to Design pages, on [backend], which
 /// holds its answer.
 Future<void> sendHeld(WidgetTester tester, AnswersLater backend) async {
-  await openHerdrsNotes(tester, backend);
+  await openKestrelsNotes(tester, backend);
   await openSendTo(tester, emulator);
   await tester.tap(rowOf('Design pages'));
   await settle(tester);
@@ -305,16 +306,21 @@ Future<void> openSendTo(
 
 void main() {
   group(
-    "Given herdr's chats Design pages and its member, Release notes, and Old spike archived, "
-    'its three notes open on its Notes,',
+    "Given kestrel's chats Design pages and its member, Release notes, and Old spike archived, "
+    'and its three notes open on its Notes,',
     () {
       testWidgets(
         'when the pointer rests on the first note, '
         'then Send to an agent shows between Copy and Delete, with its tip.',
         (tester) async {
-          await openHerdrsNotes(
+          await openKestrelsNotes(
             tester,
-            herdrsNotesWith([designPages, implementer, releaseNotes, oldSpike]),
+            kestrelsNotesWith([
+              designPages,
+              implementer,
+              releaseNotes,
+              oldSpike,
+            ]),
           );
           final mouse = await aMouse(tester);
 
@@ -344,9 +350,14 @@ void main() {
         'when you click the first note\'s Send to an agent, '
         'then its sheet lists Design pages and Release notes as the rail does, with neither the member nor the archived chat.',
         (tester) async {
-          await openHerdrsNotes(
+          await openKestrelsNotes(
             tester,
-            herdrsNotesWith([designPages, implementer, releaseNotes, oldSpike]),
+            kestrelsNotesWith([
+              designPages,
+              implementer,
+              releaseNotes,
+              oldSpike,
+            ]),
           );
 
           await openSendTo(tester, emulator);
@@ -359,13 +370,13 @@ void main() {
           'then Release notes gets its title and its text as your message.', (
         tester,
       ) async {
-        final backend = herdrsNotesWith([
+        final backend = kestrelsNotesWith([
           designPages,
           implementer,
           releaseNotes,
           oldSpike,
         ]);
-        await openHerdrsNotes(tester, backend);
+        await openKestrelsNotes(tester, backend);
 
         await openSendTo(tester, emulator);
         await tester.tap(rowOf('Release notes'));
@@ -384,9 +395,9 @@ void main() {
 
       testWidgets('when you send the first note to Release notes, '
           'then the note goes from Notes.', (tester) async {
-        await openHerdrsNotes(
+        await openKestrelsNotes(
           tester,
-          herdrsNotesWith([designPages, implementer, releaseNotes, oldSpike]),
+          kestrelsNotesWith([designPages, implementer, releaseNotes, oldSpike]),
         );
 
         await openSendTo(tester, emulator);
@@ -401,9 +412,9 @@ void main() {
 
       testWidgets('when you send the first note to Release notes, '
           'then the sheet closes.', (tester) async {
-        await openHerdrsNotes(
+        await openKestrelsNotes(
           tester,
-          herdrsNotesWith([designPages, implementer, releaseNotes, oldSpike]),
+          kestrelsNotesWith([designPages, implementer, releaseNotes, oldSpike]),
         );
 
         await openSendTo(tester, emulator);
@@ -417,9 +428,9 @@ void main() {
           'then its toast reads Sent to Release notes, its title and Undo.', (
         tester,
       ) async {
-        await openHerdrsNotes(
+        await openKestrelsNotes(
           tester,
-          herdrsNotesWith([designPages, implementer, releaseNotes, oldSpike]),
+          kestrelsNotesWith([designPages, implementer, releaseNotes, oldSpike]),
         );
 
         await openSendTo(tester, emulator);
@@ -437,9 +448,14 @@ void main() {
         'when you send the first note to Release notes and click Undo, '
         'then the note shows again where it stood.',
         (tester) async {
-          await openHerdrsNotes(
+          await openKestrelsNotes(
             tester,
-            herdrsNotesWith([designPages, implementer, releaseNotes, oldSpike]),
+            kestrelsNotesWith([
+              designPages,
+              implementer,
+              releaseNotes,
+              oldSpike,
+            ]),
           );
 
           await openSendTo(tester, emulator);
@@ -460,13 +476,13 @@ void main() {
         'when you send the first note to Release notes and click Undo, '
         'then its message stays sent.',
         (tester) async {
-          final backend = herdrsNotesWith([
+          final backend = kestrelsNotesWith([
             designPages,
             implementer,
             releaseNotes,
             oldSpike,
           ]);
-          await openHerdrsNotes(tester, backend);
+          await openKestrelsNotes(tester, backend);
 
           await openSendTo(tester, emulator);
           await tester.tap(rowOf('Release notes'));
@@ -483,13 +499,13 @@ void main() {
 
       testWidgets('when you open the first note\'s sheet and press Escape, '
           'then the sheet closes, sending nothing.', (tester) async {
-        final backend = herdrsNotesWith([
+        final backend = kestrelsNotesWith([
           designPages,
           implementer,
           releaseNotes,
           oldSpike,
         ]);
-        await openHerdrsNotes(tester, backend);
+        await openKestrelsNotes(tester, backend);
 
         await openSendTo(tester, emulator);
         await tester.sendKeyEvent(LogicalKeyboardKey.escape);
@@ -501,13 +517,13 @@ void main() {
 
       testWidgets('when you open the first note\'s sheet and click outside it, '
           'then the sheet closes, sending nothing.', (tester) async {
-        final backend = herdrsNotesWith([
+        final backend = kestrelsNotesWith([
           designPages,
           implementer,
           releaseNotes,
           oldSpike,
         ]);
-        await openHerdrsNotes(tester, backend);
+        await openKestrelsNotes(tester, backend);
 
         await openSendTo(tester, emulator);
         await tester.tapAt(const Offset(640, 40));
@@ -519,17 +535,17 @@ void main() {
     },
   );
 
-  testWidgets("Given herdr's three notes, open on its Notes, "
-      'Design pages holding Half a thought in its box, '
+  testWidgets("Given kestrel's three notes, open on its Notes, "
+      'and Design pages holding Half a thought in its box, '
       'when you send the first note to Design pages, '
       "then Design pages' box still holds Half a thought.", (tester) async {
-    final backend = herdrsNotesWith(
+    final backend = kestrelsNotesWith(
       [designPages, implementer],
       drafts: {
         designPages.id: const ChatDraft(text: 'Half a thought', version: 3),
       },
     );
-    await openHerdrsNotes(tester, backend);
+    await openKestrelsNotes(tester, backend);
 
     await openSendTo(tester, emulator);
     await tester.tap(rowOf('Design pages'));
@@ -539,8 +555,8 @@ void main() {
   });
 
   testWidgets(
-    "Given herdr's notes with Search's empty state, whose text names its picture, "
-    'open on its Notes, '
+    "Given kestrel's notes with Search's empty state, whose text names its picture, "
+    'and open on its Notes, '
     "when you send Search's empty state to Design pages, "
     'then its picture goes with the message, its token in the words.',
     (tester) async {
@@ -558,36 +574,36 @@ void main() {
     },
   );
 
-  testWidgets("Given herdr's three notes, open on its Notes, "
-      'herdr with no chat, '
+  testWidgets("Given kestrel's three notes, open on its Notes, "
+      'and kestrel with no chat, '
       "when you click the first note's Send to an agent, "
-      'then its sheet says there is no chat in herdr to send it to.', (
+      'then its sheet says there is no chat in kestrel to send it to.', (
     tester,
   ) async {
-    await openHerdrsNotes(tester, herdrsNotesWith([ChatState.search]));
+    await openKestrelsNotes(tester, kestrelsNotesWith([ChatState.search]));
 
     await openSendTo(tester, emulator);
 
     expect(
       find.descendant(
         of: sheet,
-        matching: find.text('No chat in herdr to send it to.'),
+        matching: find.text('No chat in kestrel to send it to.'),
       ),
       findsOneWidget,
     );
   });
 
   testWidgets(
-    "Given herdr's three notes, open on its Notes, and the first sent to Design pages, which its agent got, its answer lost on its way back, as to a restart, "
-    "when you open Search, come back to herdr's Notes, and 10 s pass, "
+    "Given kestrel's three notes, open on its Notes, and the first sent to Design pages, which its agent got, its answer lost on its way back, as to a restart, "
+    "when you open Search, come back to kestrel's Notes, and 10 s pass, "
     "then Design pages' agent got it once, and the note stays gone.",
     (tester) async {
       final backend = LosesFirstAnswer(typesIt: true);
-      await openHerdrsNotes(tester, backend);
+      await openKestrelsNotes(tester, backend);
       await sendFirstToDesignPages(tester);
 
       await showChat(tester, ChatState.search.id);
-      await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
+      await showProject(tester, Projects.kestrel.id, page: ProjectPage.notes);
       await tester.pump(const Duration(seconds: 10));
       await settle(tester);
 
@@ -604,7 +620,7 @@ void main() {
   );
 
   group(
-    "Given herdr's three notes, open on its Notes, and the first sent to Design pages, its answer lost on its way, the server never having got it,",
+    "Given kestrel's three notes, open on its Notes, and the first sent to Design pages, its answer lost on its way, the server never having got it,",
     () {
       late LosesFirstAnswer backend;
 
@@ -614,7 +630,7 @@ void main() {
           'then its message there says Not sent, with Send again.', (
         tester,
       ) async {
-        await openHerdrsNotes(tester, backend);
+        await openKestrelsNotes(tester, backend);
         await sendFirstToDesignPages(tester);
 
         await tester.pump(const Duration(seconds: 10));
@@ -627,7 +643,7 @@ void main() {
         'when 10 s pass, you open Design pages, and press its Send again, '
         "then its agent gets it, under the id it first went with.",
         (tester) async {
-          await openHerdrsNotes(tester, backend);
+          await openKestrelsNotes(tester, backend);
           await sendFirstToDesignPages(tester);
 
           await tester.pump(const Duration(seconds: 10));
@@ -651,7 +667,7 @@ void main() {
   );
 
   testWidgets(
-    "Given herdr's three notes, open on its Notes, Design pages holding Half a thought in its box, and the first note sent to Design pages, its answer lost on its way, the server never having got it, "
+    "Given kestrel's three notes, open on its Notes, Design pages holding Half a thought in its box, and the first note sent to Design pages, its answer lost on its way, the server never having got it, "
     'when 10 s pass, you open Design pages, and press its Send again, '
     "then Design pages' box still holds Half a thought.",
     (tester) async {
@@ -664,7 +680,7 @@ void main() {
           ),
         },
       );
-      await openHerdrsNotes(tester, backend);
+      await openKestrelsNotes(tester, backend);
       await sendFirstToDesignPages(tester);
 
       await tester.pump(const Duration(seconds: 10));
@@ -676,8 +692,8 @@ void main() {
     },
   );
 
-  group("Given herdr's three notes, open on its Notes, "
-      'the first sent to Design pages, the server holding its answer,', () {
+  group("Given kestrel's three notes, open on its Notes, "
+      'and the first sent to Design pages, the server holding its answer,', () {
     testWidgets('when the server refuses it, '
         'then the note shows again, and the refusal is reported.', (
       tester,
@@ -836,14 +852,14 @@ void main() {
     });
   });
 
-  testWidgets("Given herdr's note comparing two pictures, open on its Notes, "
-      'the picture before refused once as Notes read it, '
+  testWidgets("Given kestrel's note comparing two pictures, open on its Notes, "
+      'and the picture before refused once as Notes read it, '
       'when you send the note to Design pages, '
       'then both pictures go with the message, before then after.', (
     tester,
   ) async {
     final backend = RefusesBefore(times: 1);
-    await reportedWhile(() => openHerdrsNotes(tester, backend));
+    await reportedWhile(() => openKestrelsNotes(tester, backend));
 
     await openSendTo(tester, noteCard(comparing.title));
     await tester.tap(rowOf('Design pages'));
@@ -856,13 +872,13 @@ void main() {
   });
 
   testWidgets(
-    "Given herdr's note comparing two pictures, open on its Notes, "
-    'the picture before refused once as Notes read it, then slow to come, '
+    "Given kestrel's note comparing two pictures, open on its Notes, "
+    'and the picture before refused once as Notes read it, then slow to come, '
     'when you send the note to Design pages and open Design pages before the picture comes, '
     'then the message still reaches Design pages with both pictures.',
     (tester) async {
       final backend = HoldsBefore();
-      await reportedWhile(() => openHerdrsNotes(tester, backend));
+      await reportedWhile(() => openKestrelsNotes(tester, backend));
       await openSendTo(tester, noteCard(comparing.title));
       await tester.tap(rowOf('Design pages'));
       await settle(tester);
@@ -878,12 +894,12 @@ void main() {
     },
   );
 
-  group("Given herdr's note comparing two pictures, open on its Notes, "
-      'the picture before refused every time,', () {
+  group("Given kestrel's note comparing two pictures, open on its Notes, "
+      'and the picture before refused every time,', () {
     testWidgets('when you send the note to Design pages, '
         'then no message goes, and the refusal is reported.', (tester) async {
       final backend = RefusesBefore(times: 100);
-      await reportedWhile(() => openHerdrsNotes(tester, backend));
+      await reportedWhile(() => openKestrelsNotes(tester, backend));
       await openSendTo(tester, noteCard(comparing.title));
 
       final reported = await reportedWhile(() async {
@@ -898,7 +914,7 @@ void main() {
     testWidgets('when you send the note to Design pages, '
         'then the note stays in Notes.', (tester) async {
       final backend = RefusesBefore(times: 100);
-      await reportedWhile(() => openHerdrsNotes(tester, backend));
+      await reportedWhile(() => openKestrelsNotes(tester, backend));
       await openSendTo(tester, noteCard(comparing.title));
 
       await reportedWhile(() async {
@@ -911,16 +927,16 @@ void main() {
   });
 
   group(
-    "Given herdr's chats Design pages and its member, Release notes, and Old spike archived, "
-    'its three notes open on its Notes, '
-    "the pointer resting on the first note's Send to an agent,",
+    "Given kestrel's chats Design pages and its member, Release notes, and Old spike archived, "
+    'and its three notes open on its Notes, '
+    "and the pointer resting on the first note's Send to an agent,",
     () {
       testWidgets('when it is captured in the light theme, '
           'then the capture is the size of a desktop drawing.', (tester) async {
         setSystemBrightness(tester, Brightness.light);
-        await openHerdrsNotes(
+        await openKestrelsNotes(
           tester,
-          herdrsNotesWith([designPages, implementer, releaseNotes, oldSpike]),
+          kestrelsNotesWith([designPages, implementer, releaseNotes, oldSpike]),
         );
         final mouse = await aMouse(tester);
         await mouse.moveTo(tester.getCenter(emulator));
@@ -938,9 +954,9 @@ void main() {
       testWidgets('when it is captured in the dark theme, '
           'then the capture is the size of a desktop drawing.', (tester) async {
         setSystemBrightness(tester, Brightness.dark);
-        await openHerdrsNotes(
+        await openKestrelsNotes(
           tester,
-          herdrsNotesWith([designPages, implementer, releaseNotes, oldSpike]),
+          kestrelsNotesWith([designPages, implementer, releaseNotes, oldSpike]),
         );
         final mouse = await aMouse(tester);
         await mouse.moveTo(tester.getCenter(emulator));
@@ -958,16 +974,16 @@ void main() {
   );
 
   group(
-    "Given herdr's chats Design pages and its member, Release notes, and Old spike archived, "
-    'its three notes open on its Notes, '
-    "the first note's sheet open,",
+    "Given kestrel's chats Design pages and its member, Release notes, and Old spike archived, "
+    'and its three notes open on its Notes, '
+    "and the first note's sheet open,",
     () {
       testWidgets('when it is captured in the light theme, '
           'then the capture is the size of a desktop drawing.', (tester) async {
         setSystemBrightness(tester, Brightness.light);
-        await openHerdrsNotes(
+        await openKestrelsNotes(
           tester,
-          herdrsNotesWith([designPages, implementer, releaseNotes, oldSpike]),
+          kestrelsNotesWith([designPages, implementer, releaseNotes, oldSpike]),
         );
         await openSendTo(tester, emulator);
 
@@ -977,9 +993,9 @@ void main() {
       testWidgets('when it is captured in the dark theme, '
           'then the capture is the size of a desktop drawing.', (tester) async {
         setSystemBrightness(tester, Brightness.dark);
-        await openHerdrsNotes(
+        await openKestrelsNotes(
           tester,
-          herdrsNotesWith([designPages, implementer, releaseNotes, oldSpike]),
+          kestrelsNotesWith([designPages, implementer, releaseNotes, oldSpike]),
         );
         await openSendTo(tester, emulator);
 
@@ -988,15 +1004,15 @@ void main() {
     },
   );
 
-  group("Given herdr's chats Design pages and its member, "
-      'its three notes open on its Notes, '
-      'the first sent to Design pages,', () {
+  group("Given kestrel's chats Design pages and its member, "
+      'and its three notes open on its Notes, '
+      'and the first sent to Design pages,', () {
     testWidgets('when it is captured in the light theme, '
         'then the capture is the size of a desktop drawing.', (tester) async {
       setSystemBrightness(tester, Brightness.light);
-      await openHerdrsNotes(
+      await openKestrelsNotes(
         tester,
-        herdrsNotesWith([designPages, implementer]),
+        kestrelsNotesWith([designPages, implementer]),
       );
       await openSendTo(tester, emulator);
       await tester.tap(rowOf('Design pages'));
@@ -1008,9 +1024,9 @@ void main() {
     testWidgets('when it is captured in the dark theme, '
         'then the capture is the size of a desktop drawing.', (tester) async {
       setSystemBrightness(tester, Brightness.dark);
-      await openHerdrsNotes(
+      await openKestrelsNotes(
         tester,
-        herdrsNotesWith([designPages, implementer]),
+        kestrelsNotesWith([designPages, implementer]),
       );
       await openSendTo(tester, emulator);
       await tester.tap(rowOf('Design pages'));

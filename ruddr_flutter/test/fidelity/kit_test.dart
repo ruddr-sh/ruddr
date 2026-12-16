@@ -30,7 +30,7 @@ import 'chat_menu_test.dart' show showMenu;
 import 'decisions_test.dart' show drawDecision;
 import 'machine_test.dart' show showHomeWithMachine, showSearchWithMachine;
 import 'pause_all_test.dart' show showPausing;
-import 'projects_test.dart' show openFieldNotebook, openHerdrsNotes;
+import 'projects_test.dart' show openFieldNotebook, openKestrelsNotes;
 import 'shell_test.dart' show showEmergency, showFailed;
 import 'team_test.dart' show openTeam;
 
@@ -278,7 +278,7 @@ void main() {
   );
 
   testWidgets(
-    "Given the notes drawing, herdr's Notes with its first open, in the light theme, "
+    "Given the notes drawing, kestrel's Notes with its first open, in the light theme, "
     'when each of its kit surfaces is captured alone, '
     'then each capture is as big as its surface.',
     (tester) async {
@@ -294,7 +294,7 @@ void main() {
         frame: FakeFrame(),
         clock: drawingClock(ProjectState.drawnAt),
       );
-      await openHerdrsNotes(tester);
+      await openKestrelsNotes(tester);
 
       final captured = await _captureSurfaces(tester, _notesSurfaces, 'light');
 
@@ -303,7 +303,7 @@ void main() {
   );
 
   testWidgets(
-    "Given the notes drawing, herdr's Notes with its first open, in the dark theme, "
+    "Given the notes drawing, kestrel's Notes with its first open, in the dark theme, "
     'when each of its kit surfaces is captured alone, '
     'then each capture is as big as its surface.',
     (tester) async {
@@ -319,7 +319,7 @@ void main() {
         frame: FakeFrame(),
         clock: drawingClock(ProjectState.drawnAt),
       );
-      await openHerdrsNotes(tester);
+      await openKestrelsNotes(tester);
 
       final captured = await _captureSurfaces(tester, _notesSurfaces, 'dark');
 

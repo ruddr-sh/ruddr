@@ -139,11 +139,11 @@ void main() {
   });
 
   group(
-    "Given the app serving herdr's docs/features/threads.md for Files over 127.0.0.1, its version 1 drawn, which names thread.png beside it, the server drawing the file otherwise now,",
+    "Given the app serving kestrel's docs/features/threads.md for Files over 127.0.0.1, its version 1 drawn, which names thread.png beside it, the server drawing the file otherwise now,",
     () {
       late WebPageWeb web;
       late FilePageRoot threads;
-      const herdr = '/home/you/code/herdr';
+      const kestrel = '/home/you/code/kestrel';
       const drawnAsV1 = "<!doctype html>\n<title>A chat's threads</title>\n";
       const drawnNow =
           "<!doctype html>\n<title>A chat's threads, renamed</title>\n";
@@ -151,14 +151,13 @@ void main() {
       setUp(() {
         web = WebPageWeb(
           FakeBackend()
-            ..filesPages[(herdr, 'docs/features/threads.md')] = drawnNow
-            ..filesPageFiles[(herdr, 'docs/features/thread.png')] = utf8.encode(
-              'a picture of a thread',
-            ),
+            ..filesPages[(kestrel, 'docs/features/threads.md')] = drawnNow
+            ..filesPageFiles[(kestrel, 'docs/features/thread.png')] = utf8
+                .encode('a picture of a thread'),
         );
         threads = web.fileRoot(
           const ProjectId(3),
-          herdr,
+          kestrel,
           'docs/features/threads.md',
           drawn: (version) => version == 1 ? drawnAsV1 : null,
         );
@@ -206,7 +205,7 @@ void main() {
         expect(fetched, (200, 'image/png', 'a picture of a thread'));
       });
 
-      test('when a file herdr hasn\'t is fetched from the page, '
+      test('when a file kestrel hasn\'t is fetched from the page, '
           'then none is found (A269).', () async {
         final page = await threads.urlOf(1, 'docs/features/threads.md.html');
 

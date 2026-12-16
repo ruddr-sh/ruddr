@@ -13,14 +13,14 @@ import '../support/templates.dart';
 /// too.
 void main() {
   group(
-    "Given Design pages open in herdr, whose reviewer's file starts its agents fresh between units,",
+    "Given Design pages open in kestrel, whose reviewer's file starts its agents fresh between units,",
     () {
       late FakeBackend backend;
 
       setUp(() {
         backend = TemplatesPage.backend();
         final reviewer = TemplatesPage.reviewer;
-        backend.projectRoles[Projects.herdr.id] = [
+        backend.projectRoles[Projects.kestrel.id] = [
           Role(
             name: reviewer.name,
             agent: reviewer.agent,

@@ -13,7 +13,7 @@ import '../support/captures.dart';
 import '../support/decision_fixtures.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
-import '../support/page_fixtures.dart' show HerdrPages;
+import '../support/page_fixtures.dart' show KestrelPages;
 import '../support/pages.dart' show pagesButton;
 import '../support/system.dart';
 import 'side_panel_test.dart' show showP8;
@@ -223,7 +223,7 @@ void main() {
         tester,
         backend: FakeBackend(
           chats: ChatState.atRest,
-          pages: [HerdrPages.offline],
+          pages: [KestrelPages.offline],
         ),
         frame: FakeFrame(),
         overrides: runningBuild('b1', install: install),

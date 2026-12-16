@@ -25,7 +25,7 @@ Future<void> showOver(WidgetTester tester, FakeApi api) async {
 wire.FoundAgent designPagesOnTheWire() => wire.FoundAgent(
   kind: wire.AgentKind.claude,
   session: 'design-pages',
-  folder: '~/code/herdr',
+  folder: '~/code/kestrel',
   via: wire.FoundVia.main,
   title: 'Design pages',
   lastActivityAt: DateTime.utc(2026, 11, 14, 1, 2),
@@ -37,14 +37,14 @@ wire.FoundAgent designPagesOnTheWire() => wire.FoundAgent(
 
 void main() {
   test(
-    "Given herdr's repository on the wire, Design pages in it, "
+    "Given kestrel's repository on the wire, Design pages in it, "
     'when the app maps it, '
     "then it lists Design pages, idle in herdr's terminal 4, with its face, in project 3.",
     () {
       final repository = foundRepositoryOf(
         wire.FoundRepository(
-          name: 'herdr',
-          folder: '~/code/herdr',
+          name: 'kestrel',
+          folder: '~/code/kestrel',
           projectId: 3,
           agents: [designPagesOnTheWire()],
         ),
@@ -153,7 +153,7 @@ void main() {
             ),
             (
               kind: wire.AgentKind.claude,
-              cwd: '~/code/herdr',
+              cwd: '~/code/kestrel',
               session: 'design-pages',
               seed: 'aa53',
               name: 'Design',
@@ -175,15 +175,15 @@ void main() {
     },
   );
 
-  group("Given the server finding herdr's Design pages, and no chat,", () {
+  group("Given the server finding kestrel's Design pages, and no chat,", () {
     late FakeApi api;
 
     setUp(
       () => api = FakeApi()
         ..foundRepositories = [
           wire.FoundRepository(
-            name: 'herdr',
-            folder: '~/code/herdr',
+            name: 'kestrel',
+            folder: '~/code/kestrel',
             agents: [designPagesOnTheWire()],
           ),
         ],
@@ -245,27 +245,27 @@ void main() {
   });
 
   test(
-    "Given the server finding herdr's Design pages, "
+    "Given the server finding kestrel's Design pages, "
     "when the app follows Bring in's list, "
-    'then its first list is herdr with Design pages, its read not ended yet.',
+    'then its first list is kestrel with Design pages, its read not ended yet.',
     () async {
       final api = FakeApi()
         ..foundRepositories = [
           wire.FoundRepository(
-            name: 'herdr',
-            folder: '~/code/herdr',
+            name: 'kestrel',
+            folder: '~/code/kestrel',
             agents: [designPagesOnTheWire()],
           ),
         ];
 
       final found = await backendOver(api).watchFound().first;
 
-      expect(_said(found), 'herdr: Design pages');
+      expect(_said(found), 'kestrel: Design pages');
     },
   );
 
   group(
-    "Given Bring in's list followed, the server finding herdr's Design pages, the read the watch started under way,",
+    "Given Bring in's list followed, the server finding kestrel's Design pages, the read the watch started under way,",
     () {
       late FakeApi api;
       late List<FoundList> told;
@@ -275,8 +275,8 @@ void main() {
           ..foundReadAtOnce = false
           ..foundRepositories = [
             wire.FoundRepository(
-              name: 'herdr',
-              folder: '~/code/herdr',
+              name: 'kestrel',
+              folder: '~/code/kestrel',
               agents: [designPagesOnTheWire()],
             ),
           ];
@@ -304,13 +304,13 @@ void main() {
 
         expect(
           [for (final found in told) _said(found)],
-          ['herdr: Design pages', 'pebble_sync: Design pages'],
+          ['kestrel: Design pages', 'pebble_sync: Design pages'],
         );
       });
 
       test(
         'when the server tells that the read the watch started ended, '
-        'then the next list is herdr with Design pages again, read.',
+        'then the next list is kestrel with Design pages again, read.',
         () async {
           api.foundStreams.single.add(
             wire.FoundEvent(kind: wire.FoundEventKind.read),
@@ -319,7 +319,7 @@ void main() {
 
           expect(
             [for (final found in told) _said(found)],
-            ['herdr: Design pages', 'herdr: Design pages, read'],
+            ['kestrel: Design pages', 'kestrel: Design pages, read'],
           );
         },
       );
@@ -344,7 +344,7 @@ void main() {
 
           expect(
             [for (final found in told) _said(found)],
-            ['herdr: Design pages'],
+            ['kestrel: Design pages'],
           );
         },
       );

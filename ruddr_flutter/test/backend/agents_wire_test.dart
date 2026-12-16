@@ -245,7 +245,7 @@ void main() {
   );
 
   test(
-    "Given herdr's disk on the wire, Claude's sessions 6 GB and Codex's 2 GB as each agent's, "
+    "Given kestrel's disk on the wire, Claude's sessions 6 GB and Codex's 2 GB as each agent's, "
     'when the app maps it, '
     'then its sessions take 8 GB.',
     () {
@@ -320,7 +320,7 @@ void main() {
   );
 
   group(
-    "Given the server's registry, Claude first, which hasn't answered yet, and a new chat opened in /home/you/herdr,",
+    "Given the server's registry, Claude first, which hasn't answered yet, and a new chat opened in /home/you/kestrel,",
     () {
       late FakeApi api;
       late Completer<void> answer;
@@ -337,7 +337,7 @@ void main() {
         app.listen(agentsProvider, (_, _) {});
         newChat = app.read(newChatProvider.notifier)
           ..open()
-          ..moveToFolder('/home/you/herdr');
+          ..moveToFolder('/home/you/kestrel');
       });
 
       test('when the registry answers and its first message is sent, '

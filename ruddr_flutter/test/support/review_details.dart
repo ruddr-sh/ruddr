@@ -182,7 +182,7 @@ Future<void> tapPeekWord(WidgetTester tester, int number, String word) async {
 
 /// Where the review's code lives on this fixture's machine (S184), as a
 /// chat's folder in WSL's Ubuntu.
-const reviewFolder = '/home/you/code/herdr';
+const reviewFolder = '/home/you/code/kestrel';
 
 /// The picker's review as [ReviewPage.reviewOf] makes it, of [files]
 /// when given, read in [reviewFolder] through WSL's Ubuntu.

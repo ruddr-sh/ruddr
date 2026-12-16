@@ -64,7 +64,7 @@ void main() {
 
     test("when the mark of a repository's .git/config is picked, "
         "then it is the config's, by a pattern on its path.", () {
-      expect(setiIdOf('herdr/.git/config'), '_config');
+      expect(setiIdOf('kestrel/.git/config'), '_config');
     });
 
     test('when the mark of LIB/PICKER.DART is picked, '

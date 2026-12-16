@@ -32,7 +32,7 @@ FakeBackend markdownBackend({
 }) => PagesPage.backend(
   row: AgentPage(
     id: PagesPage.id,
-    project: Projects.herdr.id,
+    project: Projects.kestrel.id,
     topic: 'threads',
     chat: PagesPage.chat.id,
     file: file,

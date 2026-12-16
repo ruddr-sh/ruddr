@@ -134,7 +134,7 @@ void main() {
           'roles.shipped': 'abc  coordinator.md\n',
           'teams/review.yaml': 'a team',
           'team.yaml': 'stall: 15m\n',
-          'after-land/herdr.sh': '#!/bin/sh\n',
+          'after-land/kestrel.sh': '#!/bin/sh\n',
           'settings.yaml': 'port: 8741\n',
           'config/models.yaml': 'models',
           'reviews/bases/1/base.json': '{}',
@@ -170,7 +170,7 @@ void main() {
           'then it holds the database and the folders and files only Ruddr holds, none git or a build brings back.',
           () {
             expect(files, [
-              'after-land/herdr.sh',
+              'after-land/kestrel.sh',
               'artifacts/artifact/a1/1.png',
               'config/models.yaml',
               'decisions/3/1/decision.md',

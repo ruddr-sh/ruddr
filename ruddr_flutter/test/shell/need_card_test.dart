@@ -64,7 +64,7 @@ Future<TestGesture> restOn(WidgetTester tester, String line) async {
 }
 
 /// Design pages' row.
-const designPagesRow = 'Design pages · herdr';
+const designPagesRow = 'Design pages · kestrel';
 
 void main() {
   group(
@@ -427,7 +427,7 @@ void main() {
       await pumpApp(tester, backend: backend);
       await readDecisions(tester);
 
-      await restOn(tester, '$name · herdr');
+      await restOn(tester, '$name · kestrel');
       await settle(tester);
 
       expect(

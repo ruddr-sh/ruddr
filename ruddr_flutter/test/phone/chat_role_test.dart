@@ -18,7 +18,7 @@ import 'compaction_test.dart' show openOnPhone;
 
 void main() {
   group(
-    "Given Design pages on the phone at rest, herdr's coordinator, with your roles coordinator, implementer and reviewer,",
+    "Given Design pages on the phone at rest, kestrel's coordinator, with your roles coordinator, implementer and reviewer,",
     () {
       late FakeBackend backend;
 
@@ -36,7 +36,7 @@ void main() {
             tester,
             backend,
             now: PickerPage.now,
-            row: 'Design pages · herdr',
+            row: 'Design pages · kestrel',
           );
           await openSheet(tester);
 
@@ -65,7 +65,7 @@ void main() {
             tester,
             backend,
             now: PickerPage.now,
-            row: 'Design pages · herdr',
+            row: 'Design pages · kestrel',
           );
           await openSheet(tester);
 

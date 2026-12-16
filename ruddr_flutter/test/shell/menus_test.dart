@@ -186,14 +186,14 @@ void main() {
   });
 
   group(
-    "Given herdr's Overview, its Archived open, listing the archived chat Brief, round 3,",
+    "Given kestrel's Overview, its Archived open, listing the archived chat Brief, round 3,",
     () {
       testWidgets('when its row is right-clicked, '
           'then its menu holds Reopen, a line and Delete…, as its ⋯ does.', (
         tester,
       ) async {
         await showAgentsPage(tester, AgentsPage.backend());
-        await showProject(tester, Projects.herdr.id);
+        await showProject(tester, Projects.kestrel.id);
         await tester.tap(overviewArchivedFoot);
         await settle(tester);
 
@@ -206,7 +206,7 @@ void main() {
       testWidgets('when its ⋯ is clicked, '
           'then its menu holds Reopen, a line and Delete….', (tester) async {
         await showAgentsPage(tester, AgentsPage.backend());
-        await showProject(tester, Projects.herdr.id);
+        await showProject(tester, Projects.kestrel.id);
         await tester.tap(overviewArchivedFoot);
         await settle(tester);
 

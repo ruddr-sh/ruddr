@@ -165,7 +165,7 @@ void main() {
       await pumpList(tester);
 
       expect(
-        tester.getRect(rowOf('Design pages · herdr')).top -
+        tester.getRect(rowOf('Design pages · kestrel')).top -
             tester.getRect(rowOf('Search · Larch')).bottom,
         phone.rowsGap,
       );

@@ -31,12 +31,12 @@ Future<void> showChats(
 
 void main() {
   group(
-    'Given Design pages in herdr, its latest at 14:20, open on the desktop, '
+    'Given Design pages in kestrel, its latest at 14:20, open on the desktop, '
     'and Retry fix in pebble_sync, its latest at 14:30, the latest chat,',
     () {
       testWidgets(
         "when Chats' + is clicked, "
-        "then a new chat opens in herdr, the open chat's project, with no menu.",
+        "then a new chat opens in kestrel, the open chat's project, with no menu.",
         (tester) async {
           await showChats(tester, [
             ChatState.retryFix.copyWith(
@@ -52,17 +52,17 @@ void main() {
 
           expect(
             (
-              herdr: chipSaying('herdr').evaluate().length,
+              kestrel: chipSaying('kestrel').evaluate().length,
               pebbleSync: chipSaying('pebble_sync').evaluate().length,
               menus: floatingMenus.evaluate().length,
             ),
-            (herdr: 1, pebbleSync: 0, menus: 0),
+            (kestrel: 1, pebbleSync: 0, menus: 0),
           );
         },
       );
 
       testWidgets('when Ctrl+N is pressed, '
-          "then a new chat opens in herdr, the open chat's project.", (
+          "then a new chat opens in kestrel, the open chat's project.", (
         tester,
       ) async {
         await showChats(tester, [
@@ -77,16 +77,16 @@ void main() {
 
         expect(
           (
-            herdr: chipSaying('herdr').evaluate().length,
+            kestrel: chipSaying('kestrel').evaluate().length,
             pebbleSync: chipSaying('pebble_sync').evaluate().length,
           ),
-          (herdr: 1, pebbleSync: 0),
+          (kestrel: 1, pebbleSync: 0),
         );
       });
     },
   );
 
-  group('Given Design pages in herdr open on the desktop,', () {
+  group('Given Design pages in kestrel open on the desktop,', () {
     testWidgets("when Bring in beside Chats' + is clicked, "
         'then Bring in shows.', (tester) async {
       await showChats(tester, [
@@ -163,7 +163,7 @@ void main() {
   });
 
   testWidgets(
-    'Given reduced motion, and Design pages in herdr open on the desktop, its agent at rest, '
+    'Given reduced motion, and Design pages in kestrel open on the desktop, its agent at rest, '
     'when Projects is clicked and one frame passes, '
     'then Bring in has folded away to no width, and + stands where it stood.',
     (tester) async {

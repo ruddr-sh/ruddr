@@ -80,8 +80,9 @@ dependencies:
   # #18, the owner's); a caret takes its updates as they come (L331).
   xterm2: ^5.6.0
   # Code's colours (A129): VS Code's TextMate grammars through Shiki's
-  # tokenizer, ported to pure Dart with an Oniguruma engine, as knot
-  # colours code with Shiki. Pinned, as it reads every file you see.
+  # tokenizer, ported to pure Dart with an Oniguruma engine, as the review's
+  # first design colours code with Shiki. Pinned, as it reads every file you
+  # see.
   shiki_flutter: 1.1.0
   # Pair a phone's QR (phone.md, *On your own Wi-Fi*; A308): its modules
   # from what it carries, pure Dart, BSD-3. Pinned, as a phone reads it.

@@ -70,7 +70,7 @@ Future<void> pickTeam(WidgetTester tester, String team) async {
 
 void main() {
   group(
-    "Given Design pages open in herdr, with page 17's roles and team templates,",
+    "Given Design pages open in kestrel, with page 17's roles and team templates,",
     () {
       late FakeBackend backend;
 
@@ -81,7 +81,7 @@ void main() {
 
       testWidgets(
         "when the roles on a new chat's card open, "
-        "then they list No role, checked, herdr's Reviewer and your roles, herdr's Build team, your Small team and Empty under them, and Roles and teams… at their foot.",
+        "then they list No role, checked, kestrel's Reviewer and your roles, kestrel's Build team, your Small team and Empty under them, and Roles and teams… at their foot.",
         (tester) async {
           await show(tester);
 
@@ -126,7 +126,7 @@ void main() {
 
       testWidgets(
         "when Design pages is saved as a team template from its row with a new chat open, and the roles on its card open, "
-        "then they list Design pages among herdr's templates, before your Small team.",
+        "then they list Design pages among kestrel's templates, before your Small team.",
         (tester) async {
           await show(tester);
           await openNewChat(tester);
@@ -145,7 +145,7 @@ void main() {
 
       testWidgets(
         "when the roles on its agent's card open, "
-        "then they list No role, checked, herdr's Reviewer and your roles, and Roles and teams… at their foot, with no team template, which a new chat alone offers.",
+        "then they list No role, checked, kestrel's Reviewer and your roles, and Roles and teams… at their foot, with no team template, which a new chat alone offers.",
         (tester) async {
           await show(tester);
 
@@ -161,7 +161,7 @@ void main() {
       );
 
       testWidgets(
-        "when Small team, under herdr's Build team, is picked in the roles on a new chat's card, "
+        "when Small team, under kestrel's Build team, is picked in the roles on a new chat's card, "
         "then New team's sheet opens on Small team, as yours.",
         (tester) async {
           await show(tester);
@@ -179,8 +179,8 @@ void main() {
       );
 
       testWidgets(
-        "when Small team, under herdr's Build team, is picked in the roles on a new chat's card, "
-        "then New team's rows are Small team's three agents, each in its role, on what it runs on in herdr.",
+        "when Small team, under kestrel's Build team, is picked in the roles on a new chat's card, "
+        "then New team's rows are Small team's three agents, each in its role, on what it runs on in kestrel.",
         (tester) async {
           await show(tester);
           await openNewChatsRoles(tester);
@@ -291,7 +291,7 @@ void main() {
   );
 
   group(
-    "Given Design pages open in herdr, with page 17's roles and no team template,",
+    "Given Design pages open in kestrel, with page 17's roles and no team template,",
     () {
       late FakeBackend backend;
 
@@ -340,7 +340,7 @@ void main() {
 
       testWidgets(
         "when Empty is picked in the roles on a new chat's card and Start the team is clicked, "
-        "then the server starts its coordinator alone in herdr's folder.",
+        "then the server starts its coordinator alone in kestrel's folder.",
         (tester) async {
           await show(tester);
           await openNewChatsRoles(tester);
@@ -355,7 +355,7 @@ void main() {
               agents: startedOf(backend).join(' | '),
             ),
             (
-              folder: Projects.herdr.folder,
+              folder: Projects.kestrel.folder,
               agents: 'coordinator · coordinator · claude',
             ),
           );
@@ -365,7 +365,7 @@ void main() {
   );
 
   group(
-    "Given Design pages open in herdr, with page 17's roles and team templates, and a new chat from it moved to Basalt upkeep by its project chip,",
+    "Given Design pages open in kestrel, with page 17's roles and team templates, and a new chat from it moved to Basalt upkeep by its project chip,",
     () {
       late FakeBackend backend;
 
@@ -376,8 +376,8 @@ void main() {
         await openNewChat(tester);
         await moveNewChat(
           tester,
-          from: Projects.herdr.name,
-          project: Projects.serverpod.name,
+          from: Projects.kestrel.name,
+          project: Projects.basalt.name,
         );
       }
 
@@ -414,7 +414,7 @@ void main() {
               agents: startedOf(backend).join(' | '),
             ),
             (
-              folder: Projects.serverpod.folder,
+              folder: Projects.basalt.folder,
               agents:
                   'coordinator · coordinator · claude | '
                   'implementer · implementer · claude | '
@@ -427,12 +427,12 @@ void main() {
   );
 
   testWidgets(
-    "Given Design pages open in herdr, with page 17's roles and team templates, Basalt upkeep's own reviewer on Claude, and a new chat from Design pages moved to Basalt upkeep, its roles there yet to come, "
+    "Given Design pages open in kestrel, with page 17's roles and team templates, Basalt upkeep's own reviewer on Claude, and a new chat from Design pages moved to Basalt upkeep, its roles there yet to come, "
     'when Small team is picked in the roles on its card, its roles come, and Start the team is clicked, '
     "then the server starts Small team's reviewer on Claude, as Basalt upkeep's reviewer names it.",
     (tester) async {
       final backend = TemplatesPage.backend(
-        serverpodRoles: const [
+        basaltRoles: const [
           Role(
             name: 'reviewer',
             agent: AgentKind.claude,
@@ -446,8 +446,8 @@ void main() {
       backend.rolesWait.add(roles.future);
       await moveNewChat(
         tester,
-        from: Projects.herdr.name,
-        project: Projects.serverpod.name,
+        from: Projects.kestrel.name,
+        project: Projects.basalt.name,
       );
 
       await openRoles(tester);
@@ -467,7 +467,7 @@ void main() {
   );
 
   group(
-    "Given Design pages open in herdr, with page 17's roles and team templates, a new chat's Role open, and the roles New team reads yet to come,",
+    "Given Design pages open in kestrel, with page 17's roles and team templates, a new chat's Role open, and the roles New team reads yet to come,",
     () {
       // Each test holds the roles in its own zone, the test's, whose frames
       // let them come.
@@ -604,7 +604,7 @@ void main() {
 
       testWidgets(
         'when Small team is picked and the roles come, '
-        "then New team's rows are Small team's three agents, each on its role's agent in herdr.",
+        "then New team's rows are Small team's three agents, each on its role's agent in kestrel.",
         (tester) async {
           final backend = TemplatesPage.backend();
           await showAgentsPage(tester, backend, chat: ChatState.designPages.id);
@@ -626,7 +626,7 @@ void main() {
 
       testWidgets(
         'when Small team is picked, the roles come and Start the team is clicked, '
-        "then the server starts Small team's reviewer on Codex, as herdr's reviewer names it.",
+        "then the server starts Small team's reviewer on Codex, as kestrel's reviewer names it.",
         (tester) async {
           final backend = TemplatesPage.backend();
           await showAgentsPage(tester, backend, chat: ChatState.designPages.id);
@@ -679,7 +679,7 @@ void main() {
   );
 
   group(
-    "Given Design pages open in herdr, with page 17's roles, and its team templates yet to come,",
+    "Given Design pages open in kestrel, with page 17's roles, and its team templates yet to come,",
     () {
       // Each test holds its templates in its own zone, the test's, whose
       // frames let them come.

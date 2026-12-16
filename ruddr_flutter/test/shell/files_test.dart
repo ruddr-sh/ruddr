@@ -43,18 +43,18 @@ import 'project_code_test.dart' show openCode;
 // or by words in all; a file in the review's code view, a hover and F12's
 // peek; and a note on any lines, a thread of the chat that answers it.
 
-/// The file the drawing reads, and the rows of herdr's tree on its way.
+/// The file the drawing reads, and the rows of kestrel's tree on its way.
 const socketPathRows = ['ruddr_server', 'lib', 'hc', 'socket_path.dart'];
 
-/// Opens herdr's Code on its Files, on [backend], in a window of [frame]
+/// Opens kestrel's Code on its Files, on [backend], in a window of [frame]
 /// when given, as where the desktop's keys are, Up's.
-Future<void> showHerdrFiles(
+Future<void> showKestrelFiles(
   WidgetTester tester,
   FakeBackend backend, {
   OpenedLinks? links,
   WindowFrame? frame,
 }) async {
-  await startOnHerdr(
+  await startOnKestrel(
     tester,
     backend,
     frame: frame,
@@ -64,7 +64,7 @@ Future<void> showHerdrFiles(
   await showFiles(tester);
 }
 
-/// [label], Work or Files, in herdr's Code's switch.
+/// [label], Work or Files, in kestrel's Code's switch.
 Finder codeSwitchTo(String label) =>
     find.descendant(of: find.byType(CodeSwitch), matching: find.text(label));
 
@@ -93,7 +93,7 @@ Future<TestGesture> restOn(
 
 void main() {
   group(
-    "Given herdr's Files on the desktop: herdr on projects, where Design pages works, the Optimizer's worktree, Ruddr's review of A117 and a member's check folded under herdr, and your note on socket_path.dart 7–13,",
+    "Given kestrel's Files on the desktop: kestrel on projects, where Design pages works, the Optimizer's worktree, Ruddr's review of A117 and a member's check folded under kestrel, and your note on socket_path.dart 7–13,",
     () {
       late FakeBackend backend;
 
@@ -108,7 +108,7 @@ void main() {
           },
           hovers: {
             (
-              worktree: CodeFiles.herdr,
+              worktree: CodeFiles.kestrel,
               path: CodeFiles.socketPath,
               line: 9,
               start: 10,
@@ -117,7 +117,7 @@ void main() {
           },
           definitions: {
             (
-              worktree: CodeFiles.herdr,
+              worktree: CodeFiles.kestrel,
               path: CodeFiles.gateway,
               line: 3,
               start: 15,
@@ -139,7 +139,7 @@ void main() {
         'when socket_path.dart is opened, '
         "then its code is drawn by the review's own code view, the one a review's changes are drawn by (A273; review.md, *Round 5*: one code view).",
         (tester) async {
-          await showHerdrFiles(tester, backend);
+          await showKestrelFiles(tester, backend);
 
           await openFileInFiles(tester, CodeFiles.socketPath);
 
@@ -149,9 +149,9 @@ void main() {
 
       testWidgets(
         'when Files shows, '
-        "then Code's head picks herdr on projects, and its tree lists herdr's top folders.",
+        "then Code's head picks kestrel on projects, and its tree lists kestrel's top folders.",
         (tester) async {
-          await showHerdrFiles(tester, backend);
+          await showKestrelFiles(tester, backend);
 
           expect(
             (
@@ -159,7 +159,7 @@ void main() {
               rows: filesRows(tester).join(' / '),
             ),
             (
-              picked: 'herdr · projects',
+              picked: 'kestrel · projects',
               rows:
                   'design / docs / ruddr_client / ruddr_flutter / ruddr_server',
             ),
@@ -169,25 +169,25 @@ void main() {
 
       testWidgets(
         'when its picker opens, '
-        "then it lists herdr with its 2 more folded under it, and the Optimizer's worktree after them.",
+        "then it lists kestrel with its 2 more folded under it, and the Optimizer's worktree after them.",
         (tester) async {
-          await showHerdrFiles(tester, backend);
+          await showKestrelFiles(tester, backend);
 
           await tester.tap(worktreeChip);
           await letPageSettle(tester);
 
           expect(
             menuItems(tester).join(' / '),
-            'herdr projects / 2 more / herdr-optimizer measure-tokens',
+            'kestrel projects / 2 more / kestrel-optimizer measure-tokens',
           );
         },
       );
 
       testWidgets(
         "when its picker's 2 more is clicked, "
-        "then Ruddr's review of A117 and the member's check show under herdr, detached.",
+        "then Ruddr's review of A117 and the member's check show under kestrel, detached.",
         (tester) async {
-          await showHerdrFiles(tester, backend);
+          await showKestrelFiles(tester, backend);
           await tester.tap(worktreeChip);
           await letPageSettle(tester);
 
@@ -196,21 +196,21 @@ void main() {
 
           expect(
             menuItems(tester).join(' / '),
-            'herdr projects / 2 more / review-a117 detached / '
-            'a117-check detached / herdr-optimizer measure-tokens',
+            'kestrel projects / 2 more / review-a117 detached / '
+            'a117-check detached / kestrel-optimizer measure-tokens',
           );
         },
       );
 
       testWidgets(
-        'when herdr-optimizer is picked, '
+        'when kestrel-optimizer is picked, '
         "then the chip says it, and the tree reads the Optimizer's worktree.",
         (tester) async {
-          await showHerdrFiles(tester, backend);
+          await showKestrelFiles(tester, backend);
           await tester.tap(worktreeChip);
           await letPageSettle(tester);
 
-          await tester.tap(find.text('herdr-optimizer'));
+          await tester.tap(find.text('kestrel-optimizer'));
           await letPageSettle(tester);
 
           expect(
@@ -218,7 +218,10 @@ void main() {
               picked: tester.widget<HeaderChip>(worktreeChip).label,
               rows: filesRows(tester).join(' / '),
             ),
-            (picked: 'herdr-optimizer · measure-tokens', rows: 'ruddr_server'),
+            (
+              picked: 'kestrel-optimizer · measure-tokens',
+              rows: 'ruddr_server',
+            ),
           );
         },
       );
@@ -227,7 +230,7 @@ void main() {
           'then lib/src stands as one row, its folders under it.', (
         tester,
       ) async {
-        await showHerdrFiles(tester, backend);
+        await showKestrelFiles(tester, backend);
 
         await openInTree(tester, ['ruddr_server', 'lib']);
 
@@ -242,7 +245,7 @@ void main() {
           "then ruddr_server's line closes on test, and lib/src's on units.", (
         tester,
       ) async {
-        await showHerdrFiles(tester, backend);
+        await showKestrelFiles(tester, backend);
 
         await openInTree(tester, ['ruddr_server', 'lib']);
 
@@ -267,7 +270,7 @@ void main() {
         'when socket_path.dart is opened from the tree, '
         "then the code's head reads its path alone, with no count of its lines and no language, over its lines (A298).",
         (tester) async {
-          await showHerdrFiles(tester, backend);
+          await showKestrelFiles(tester, backend);
 
           await openInTree(tester, socketPathRows);
 
@@ -291,7 +294,7 @@ void main() {
         'when socket_path.dart is opened from the tree, '
         "then your note's card stands level with line 7, where its lines start.",
         (tester) async {
-          await showHerdrFiles(tester, backend);
+          await showKestrelFiles(tester, backend);
 
           await openInTree(tester, socketPathRows);
 
@@ -312,7 +315,7 @@ void main() {
         "when socket_path.dart is opened, its note's card clicked, your reply Check both platforms first. queued in its thread, and Up pressed in the card's empty box, "
         'then the box holds your reply.',
         (tester) async {
-          await showHerdrFiles(tester, backend, frame: FakeFrame());
+          await showKestrelFiles(tester, backend, frame: FakeFrame());
           await openInTree(tester, socketPathRows);
           await tester.tap(find.text('No XDG_RUNTIME_DIR on a Mac'));
           await letPageSettle(tester);
@@ -338,7 +341,7 @@ void main() {
         "when socket_path.dart is opened and its note's card clicked, "
         'then lines 7 to 13 are ringed.',
         (tester) async {
-          await showHerdrFiles(tester, backend);
+          await showKestrelFiles(tester, backend);
           await openInTree(tester, socketPathRows);
 
           await tester.tap(find.text('No XDG_RUNTIME_DIR on a Mac'));
@@ -360,7 +363,7 @@ void main() {
         "when socket_path.dart is opened and its note's card clicked, "
         'then the card reads its topic, its lines, your words and that Design pages answers, as it works here.',
         (tester) async {
-          await showHerdrFiles(tester, backend);
+          await showKestrelFiles(tester, backend);
           await openInTree(tester, socketPathRows);
 
           await tester.tap(find.text('No XDG_RUNTIME_DIR on a Mac'));
@@ -393,7 +396,7 @@ void main() {
           'then it lists gateway.dart by its name, in its folder.', (
         tester,
       ) async {
-        await showHerdrFiles(tester, backend);
+        await showKestrelFiles(tester, backend);
 
         await findInFiles(tester, 'gate');
 
@@ -407,7 +410,7 @@ void main() {
         'when XDG_RUNTIME_DIR is typed in Find, '
         'then it lists the lines of socket_path.dart that hold it, under the file.',
         (tester) async {
-          await showHerdrFiles(tester, backend);
+          await showKestrelFiles(tester, backend);
 
           await findInFiles(tester, 'XDG_RUNTIME_DIR');
 
@@ -426,7 +429,7 @@ void main() {
           "then the file opens, Open in VS Code's tip saying line 10.", (
         tester,
       ) async {
-        await showHerdrFiles(tester, backend);
+        await showKestrelFiles(tester, backend);
         await findInFiles(tester, 'XDG_RUNTIME_DIR');
 
         await tester.tap(find.textContaining('is not set', findRichText: true));
@@ -436,7 +439,10 @@ void main() {
           (
             open: containerOf(tester)
                 .read(
-                  filesPlaceProvider((project: Projects.herdr.id, chat: null)),
+                  filesPlaceProvider((
+                    project: Projects.kestrel.id,
+                    chat: null,
+                  )),
                 )
                 .file,
             tip: find
@@ -452,7 +458,7 @@ void main() {
         'when the pointer rests on StateError on line 9 for the hover delay, '
         'then what Dart says of it shows under it.',
         (tester) async {
-          await showHerdrFiles(tester, backend);
+          await showKestrelFiles(tester, backend);
           await openInTree(tester, socketPathRows);
 
           final mouse = await restOn(
@@ -482,7 +488,7 @@ void main() {
         'when F12 is pressed resting on hcSocketPath in gateway.dart, '
         'then its definition opens in place, socket_path.dart around its line 4.',
         (tester) async {
-          await showHerdrFiles(tester, backend);
+          await showKestrelFiles(tester, backend);
           await openInTree(tester, [
             'ruddr_server',
             'lib',
@@ -519,7 +525,7 @@ void main() {
   );
 
   group(
-    "Given herdr's Files on the desktop with socket_path.dart open, no note on it, Design pages working in herdr,",
+    "Given kestrel's Files on the desktop with socket_path.dart open, no note on it, Design pages working in kestrel,",
     () {
       late FakeBackend backend;
 
@@ -535,7 +541,7 @@ void main() {
         'when line 4 is clicked with Ctrl held, '
         "then a new note's card opens on socket_path.dart 4, Design pages answering, as it works here.",
         (tester) async {
-          await showHerdrFiles(tester, backend);
+          await showKestrelFiles(tester, backend);
           await openInTree(tester, socketPathRows);
 
           await ctrlClickLine(
@@ -568,7 +574,7 @@ void main() {
           'then midway the margin is sliding in from the window’s end.', (
         tester,
       ) async {
-        await showHerdrFiles(tester, backend);
+        await showKestrelFiles(tester, backend);
         await openInTree(tester, socketPathRows);
         final code = tester.getRect(filesCode);
 
@@ -592,9 +598,9 @@ void main() {
 
       testWidgets(
         'when a note on line 4 is written and sent with Send, '
-        "then it goes to Design pages, herdr's chat that answers there, as a thread on socket_path.dart 4, its card in the margin.",
+        "then it goes to Design pages, kestrel's chat that answers there, as a thread on socket_path.dart 4, its card in the margin.",
         (tester) async {
-          await showHerdrFiles(tester, backend);
+          await showKestrelFiles(tester, backend);
           await openInTree(tester, socketPathRows);
           await ctrlClickLine(
             tester,
@@ -644,7 +650,7 @@ void main() {
         (tester) async {
           final taken = Completer<void>();
           backend.filesNotedAfter = taken.future;
-          await showHerdrFiles(tester, backend);
+          await showKestrelFiles(tester, backend);
           await openInTree(tester, socketPathRows);
           await ctrlClickLine(
             tester,
@@ -687,7 +693,7 @@ void main() {
         'when Optimizer is picked to answer a note on line 4 and it is sent with Send, '
         'then it goes to Optimizer.',
         (tester) async {
-          await showHerdrFiles(tester, backend);
+          await showKestrelFiles(tester, backend);
           await openInTree(tester, socketPathRows);
           await ctrlClickLine(
             tester,
@@ -723,7 +729,7 @@ void main() {
   );
 
   group(
-    "Given herdr's Files on the desktop with socket_path.dart open, Design pages answering in herdr, app-implementer in its team,",
+    "Given kestrel's Files on the desktop with socket_path.dart open, Design pages answering in kestrel, app-implementer in its team,",
     () {
       late FakeBackend backend;
 
@@ -747,7 +753,7 @@ void main() {
         'when @ is typed in a new note on line 4, '
         "then its list offers Design pages first, as coordinator, under This chat's team (L372).",
         (tester) async {
-          await showHerdrFiles(tester, backend);
+          await showKestrelFiles(tester, backend);
           await openFileInFiles(tester, CodeFiles.socketPath);
           await ctrlClickLine(
             tester,
@@ -767,7 +773,7 @@ void main() {
   );
 
   group(
-    "Given herdr's Files on the desktop, its main worktree herdr at a detached HEAD, which the server holds as its own check,",
+    "Given kestrel's Files on the desktop, its main worktree kestrel at a detached HEAD, which the server holds as its own check,",
     () {
       late FakeBackend backend;
 
@@ -776,11 +782,11 @@ void main() {
           chats: CodeWork.chats,
           worktrees: [
             const FilesWorktree(
-              path: CodeFiles.herdr,
-              name: 'herdr',
+              path: CodeFiles.kestrel,
+              name: 'kestrel',
               main: true,
               kind: FilesWorktreeKind.check,
-              within: CodeFiles.herdr,
+              within: CodeFiles.kestrel,
             ),
           ],
           files: CodeFiles.files,
@@ -788,19 +794,19 @@ void main() {
       );
 
       testWidgets('when its picker opens, '
-          'then it lists herdr, detached, to pick.', (tester) async {
-        await showHerdrFiles(tester, backend);
+          'then it lists kestrel, detached, to pick.', (tester) async {
+        await showKestrelFiles(tester, backend);
 
         await tester.tap(worktreeChip);
         await letPageSettle(tester);
 
-        expect(menuItems(tester).join(' / '), 'herdr detached');
+        expect(menuItems(tester).join(' / '), 'kestrel detached');
       });
     },
   );
 
   group(
-    "Given herdr's Files on the desktop, herdr on projects, Ruddr's review of A117 folded under it, and a member's check sitting in that review,",
+    "Given kestrel's Files on the desktop, kestrel on projects, Ruddr's review of A117 folded under it, and a member's check sitting in that review,",
     () {
       late FakeBackend backend;
 
@@ -809,8 +815,8 @@ void main() {
           chats: CodeWork.chats,
           worktrees: [
             FilesWorktree(
-              path: CodeFiles.herdr,
-              name: 'herdr',
+              path: CodeFiles.kestrel,
+              name: 'kestrel',
               branch: 'projects',
               main: true,
               chats: [CodeWork.designPages.id],
@@ -820,7 +826,7 @@ void main() {
               path: CodeFiles.review,
               name: 'review-a117',
               kind: FilesWorktreeKind.ruddr,
-              within: CodeFiles.herdr,
+              within: CodeFiles.kestrel,
             ),
             const FilesWorktree(
               path: '${CodeFiles.review}/.ruddr/scratch/a117-check',
@@ -834,10 +840,10 @@ void main() {
       );
 
       testWidgets("when its picker's 2 more is clicked, "
-          "then the review and the member's check both show under herdr.", (
+          "then the review and the member's check both show under kestrel.", (
         tester,
       ) async {
-        await showHerdrFiles(tester, backend);
+        await showKestrelFiles(tester, backend);
         await tester.tap(worktreeChip);
         await letPageSettle(tester);
 
@@ -846,7 +852,7 @@ void main() {
 
         expect(
           menuItems(tester).join(' / '),
-          'herdr projects / 2 more / review-a117 detached / '
+          'kestrel projects / 2 more / review-a117 detached / '
           'a117-check detached',
         );
       });
@@ -854,7 +860,7 @@ void main() {
   );
 
   group(
-    "Given herdr's Code on the desktop, Work showing: herdr on projects, docs holding SPEC.md, and Ruddr's review of A117 and a member's check folded under herdr,",
+    "Given kestrel's Code on the desktop, Work showing: kestrel on projects, docs holding SPEC.md, and Ruddr's review of A117 and a member's check folded under kestrel,",
     () {
       late FakeBackend backend;
 
@@ -868,7 +874,7 @@ void main() {
 
       testWidgets("when Files is clicked in Code's switch, "
           'then midway Files is fading in, and it ends whole.', (tester) async {
-        await startOnHerdr(tester, backend);
+        await startOnKestrel(tester, backend);
         await openCode(tester);
 
         await tester.tap(codeSwitchTo('Files'));
@@ -890,7 +896,7 @@ void main() {
         "when Files shows and its picker's 2 more is clicked, "
         "then midway review-a117's row is partly open, and whole by motion.md's limit.",
         (tester) async {
-          await startOnHerdr(tester, backend);
+          await startOnKestrel(tester, backend);
           await openCode(tester);
           await showFiles(tester);
           await tester.tap(worktreeChip);
@@ -916,7 +922,7 @@ void main() {
         'when Files shows and docs is clicked in its tree, '
         "then midway, once docs' rows come, ruddr_client's row is gliding down as SPEC.md opens in above it.",
         (tester) async {
-          await startOnHerdr(tester, backend);
+          await startOnKestrel(tester, backend);
           await openCode(tester);
           await showFiles(tester);
           final from = tester
@@ -941,7 +947,7 @@ void main() {
   );
 
   group(
-    "Given reduced motion, and herdr's Code on the desktop, Work showing: herdr on projects, docs holding SPEC.md, and Ruddr's review of A117 and a member's check folded under herdr,",
+    "Given reduced motion, and kestrel's Code on the desktop, Work showing: kestrel on projects, docs holding SPEC.md, and Ruddr's review of A117 and a member's check folded under kestrel,",
     () {
       late FakeBackend backend;
 
@@ -958,7 +964,7 @@ void main() {
         'then the next frame shows Files whole, Work gone, and nothing moves.',
         (tester) async {
           setReducedMotion(tester);
-          await startOnHerdr(tester, backend);
+          await startOnKestrel(tester, backend);
           await openCode(tester);
 
           await tester.tap(codeSwitchTo('Files'));
@@ -980,7 +986,7 @@ void main() {
         "then the next frame shows review-a117's row whole, and nothing moves.",
         (tester) async {
           setReducedMotion(tester);
-          await startOnHerdr(tester, backend);
+          await startOnKestrel(tester, backend);
           await openCode(tester);
           await showFiles(tester);
           await tester.tap(worktreeChip);
@@ -1001,7 +1007,7 @@ void main() {
         "then the frame that brings docs' rows shows SPEC.md under docs, ruddr_client's row where it stays, and nothing moves.",
         (tester) async {
           setReducedMotion(tester);
-          await startOnHerdr(tester, backend);
+          await startOnKestrel(tester, backend);
           await openCode(tester);
           await showFiles(tester);
 
@@ -1031,7 +1037,7 @@ void main() {
   );
 
   group(
-    "Given herdr's Files on the desktop with Ruddr's review of A117 picked, where no chat works, and its socket_path.dart open,",
+    "Given kestrel's Files on the desktop with Ruddr's review of A117 picked, where no chat works, and its socket_path.dart open,",
     () {
       late FakeBackend backend;
 
@@ -1053,11 +1059,11 @@ void main() {
         'when a note on line 4 is written and sent with Send, '
         'then nothing goes, its card asking you to pick the chat that answers.',
         (tester) async {
-          await showHerdrFiles(tester, backend);
+          await showKestrelFiles(tester, backend);
           containerOf(tester)
               .read(
                 filesPlaceProvider((
-                  project: Projects.herdr.id,
+                  project: Projects.kestrel.id,
                   chat: null,
                 )).notifier,
               )
@@ -1098,7 +1104,7 @@ void main() {
   );
 
   group(
-    "Given herdr's Files on the desktop, its socket_path.dart served from WSL's Ubuntu and open,",
+    "Given kestrel's Files on the desktop, its socket_path.dart served from WSL's Ubuntu and open,",
     () {
       late FakeBackend backend;
       late OpenedLinks links;
@@ -1120,7 +1126,7 @@ void main() {
 
       testWidgets('when its line 7 is clicked and Open in VS Code is pressed, '
           'then VS Code opens it through WSL at line 7.', (tester) async {
-        await showHerdrFiles(tester, backend, links: links);
+        await showKestrelFiles(tester, backend, links: links);
         await openFileInFiles(tester, CodeFiles.socketPath);
 
         await tester.tap(
@@ -1134,7 +1140,7 @@ void main() {
           (
             Uri.parse(
               'vscode://vscode-remote/wsl+Ubuntu/home/you/code/'
-              'herdr/ruddr_server/lib/src/hc/socket_path.dart:7',
+              'kestrel/ruddr_server/lib/src/hc/socket_path.dart:7',
             ),
             LaunchMode.externalApplication,
           ),
@@ -1144,7 +1150,7 @@ void main() {
   );
 
   group(
-    "Given herdr's Files on the desktop, its socket_path.dart served on this machine and open,",
+    "Given kestrel's Files on the desktop, its socket_path.dart served on this machine and open,",
     () {
       late FakeBackend backend;
       late OpenedLinks links;
@@ -1162,7 +1168,7 @@ void main() {
 
       testWidgets('when Open in VS Code is pressed, '
           'then VS Code opens its file at line 1.', (tester) async {
-        await showHerdrFiles(tester, backend, links: links);
+        await showKestrelFiles(tester, backend, links: links);
         await openFileInFiles(tester, CodeFiles.socketPath);
 
         await tester.tap(find.bySemanticsLabel('Open in VS Code'));
@@ -1171,7 +1177,7 @@ void main() {
         expect(links.opened, [
           (
             Uri.parse(
-              'vscode://file/home/you/code/herdr/ruddr_server/lib/'
+              'vscode://file/home/you/code/kestrel/ruddr_server/lib/'
               'src/hc/socket_path.dart:1',
             ),
             LaunchMode.externalApplication,
@@ -1182,20 +1188,20 @@ void main() {
   );
 
   testWidgets(
-    "Given herdr's Files on the desktop, herdr a folder in no git repository, listed as its folder alone, of no branch, "
+    "Given kestrel's Files on the desktop, kestrel a folder in no git repository, listed as its folder alone, of no branch, "
     'when Files shows, '
-    "then Code's head has no worktree picker, and its tree lists herdr's top folders (S212).",
+    "then Code's head has no worktree picker, and its tree lists kestrel's top folders (S212).",
     (tester) async {
       final backend = CodeFiles.backend(
         chats: CodeWork.chats,
-        projects: Projects.allHerdrInNoRepository,
+        projects: Projects.allKestrelInNoRepository,
         worktrees: const [
-          FilesWorktree(path: CodeFiles.herdr, name: 'herdr', main: true),
+          FilesWorktree(path: CodeFiles.kestrel, name: 'kestrel', main: true),
         ],
         files: CodeFiles.files,
       );
 
-      await showHerdrFiles(tester, backend);
+      await showKestrelFiles(tester, backend);
 
       expect(
         (
@@ -1211,7 +1217,7 @@ void main() {
   );
 
   testWidgets(
-    "Given herdr's Files on the desktop, the server holding its read of gateway.dart, "
+    "Given kestrel's Files on the desktop, the server holding its read of gateway.dart, "
     'when gateway.dart opens and its read has held a while, '
     "then Ruddr's face stands at its size across the middle of where its code will come, over \"Reading gateway.dart…\", and no line of what's on its way stands.",
     (tester) async {
@@ -1222,13 +1228,13 @@ void main() {
       );
       final held = Completer<void>();
       addTearDown(() => held.isCompleted ? null : held.complete());
-      backend.filesHeld[(CodeFiles.herdr, CodeFiles.gateway)] = held.future;
-      await showHerdrFiles(tester, backend);
+      backend.filesHeld[(CodeFiles.kestrel, CodeFiles.gateway)] = held.future;
+      await showKestrelFiles(tester, backend);
 
       containerOf(tester)
           .read(
             filesPlaceProvider((
-              project: Projects.herdr.id,
+              project: Projects.kestrel.id,
               chat: null,
             )).notifier,
           )

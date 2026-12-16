@@ -16,13 +16,13 @@ import '../support/work_fixtures.dart';
 // names its file and lines, and a click on them opens Code's Files there,
 // its card focused, as Expand gives a chat's Files the window.
 
-/// Starts the app on herdr with [backend], opens Design pages and its
+/// Starts the app on kestrel with [backend], opens Design pages and its
 /// Threads.
 Future<void> openDesignPagesThreads(
   WidgetTester tester,
   FakeBackend backend,
 ) async {
-  await startOnHerdr(tester, backend);
+  await startOnKestrel(tester, backend);
   await showChat(tester, CodeWork.designPages.id);
   await tester.tap(doorTo(PanelKind.threads));
   await letPageSettle(tester);

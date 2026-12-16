@@ -12,15 +12,15 @@ import 'server_backend_test.dart' show backendOver;
 // with its own commits, each file and commit in its folder; and a file's
 // code kept at its own folder's ends, left out at another's.
 
-/// The commits the folders stand at: where both start; herdr's head, and
-/// what herdr hasn't committed over it; herdr-optimizer's head.
+/// The commits the folders stand at: where both start; kestrel's head, and
+/// what kestrel hasn't committed over it; kestrel-optimizer's head.
 const base = 'b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0';
-const herdrHead = 'b9b9b9b9b9b9b9b9b9b9b9b9b9b9b9b9b9b9b9b9';
-const herdrNow = 'f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0';
+const kestrelHead = 'b9b9b9b9b9b9b9b9b9b9b9b9b9b9b9b9b9b9b9b9';
+const kestrelNow = 'f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0';
 const worktreeHead = 'e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2';
 
-/// The picker, in herdr-optimizer.
-const picker = '../herdr-optimizer/lib/picker.dart';
+/// The picker, in kestrel-optimizer.
+const picker = '../kestrel-optimizer/lib/picker.dart';
 
 /// The code of the file at [path] as its language's server read it between
 /// [base] and [head], its changes' [symbols].
@@ -43,7 +43,7 @@ wire.ReviewEvent codeOf({
 
 void main() {
   group(
-    "Given the server watching the review of a chat's work: herdr, where it started, at its head with what it hasn't committed over it, and herdr-optimizer, the worktree it made, at its own head, the picker changed there by that head's commit,",
+    "Given the server watching the review of a chat's work: kestrel, where it started, at its head with what it hasn't committed over it, and kestrel-optimizer, the worktree it made, at its own head, the picker changed there by that head's commit,",
     () {
       late FakeApi api;
       late Heard<Review> reviews;
@@ -56,23 +56,23 @@ void main() {
           branch: 'projects',
           baseBranch: 'main',
           base: base,
-          head: herdrNow,
+          head: kestrelNow,
           folders: [
             wire.ReviewFolderView(
               key: '',
-              path: '/scratch/herdr',
-              name: 'herdr',
+              path: '/scratch/kestrel',
+              name: 'kestrel',
               branch: 'projects',
               baseBranch: 'main',
               base: base,
-              head: herdrHead,
-              uncommitted: herdrNow,
+              head: kestrelHead,
+              uncommitted: kestrelNow,
               started: true,
             ),
             wire.ReviewFolderView(
-              key: '../herdr-optimizer',
-              path: '/scratch/herdr-optimizer',
-              name: 'herdr-optimizer',
+              key: '../kestrel-optimizer',
+              path: '/scratch/kestrel-optimizer',
+              name: 'kestrel-optimizer',
               branch: 'measure-tokens',
               baseBranch: 'main',
               base: base,
@@ -82,7 +82,7 @@ void main() {
           files: [
             wire.ReviewFile(
               path: picker,
-              folder: '../herdr-optimizer',
+              folder: '../kestrel-optimizer',
               folderPath: 'lib/picker.dart',
               uncommitted: false,
               status: wire.ReviewFileStatus.changed,
@@ -94,8 +94,8 @@ void main() {
           commits: [
             wire.ReviewCommit(
               sha: worktreeHead,
-              key: '../herdr-optimizer@$worktreeHead',
-              folder: '../herdr-optimizer',
+              key: '../kestrel-optimizer@$worktreeHead',
+              folder: '../kestrel-optimizer',
               subject: 'feat: Pick a model by its name',
               author: 'app-implementer',
               at: DateTime.utc(2026, 11, 6, 16, 10),
@@ -111,13 +111,13 @@ void main() {
 
       test(
         'when its snapshot comes, '
-        'then the app has each folder at its own commits, and the picker and its commit in herdr-optimizer.',
+        'then the app has each folder at its own commits, and the picker and its commit in kestrel-optimizer.',
         () async {
           api.reviewStreams[reviewPage]!.last.add(
             wire.ReviewEvent(
               kind: wire.ReviewEventKind.snapshot,
               view: work,
-              state: stateAt(herdrNow),
+              state: stateAt(kestrelNow),
             ),
           );
           final review = await reviews.next;
@@ -142,12 +142,12 @@ void main() {
             ),
             (
               folders:
-                  ' herdr projects $base $herdrHead $herdrNow true, '
-                  '../herdr-optimizer herdr-optimizer measure-tokens $base '
+                  ' kestrel projects $base $kestrelHead $kestrelNow true, '
+                  '../kestrel-optimizer kestrel-optimizer measure-tokens $base '
                   '$worktreeHead null false',
-              files: '$picker ../herdr-optimizer lib/picker.dart false',
+              files: '$picker ../kestrel-optimizer lib/picker.dart false',
               commits:
-                  '../herdr-optimizer@$worktreeHead ../herdr-optimizer false',
+                  '../kestrel-optimizer@$worktreeHead ../kestrel-optimizer false',
             ),
           );
         },
@@ -161,26 +161,26 @@ void main() {
             wire.ReviewEvent(
               kind: wire.ReviewEventKind.snapshot,
               view: work,
-              state: stateAt(herdrNow),
+              state: stateAt(kestrelNow),
             ),
           );
           final review = await reviews.next;
 
           expect(
             [for (final folder in review.folders) folder.path],
-            ['/scratch/herdr', '/scratch/herdr-optimizer'],
+            ['/scratch/kestrel', '/scratch/kestrel-optimizer'],
           );
         },
       );
 
-      test("when the picker's code comes at herdr-optimizer's commits, "
+      test("when the picker's code comes at kestrel-optimizer's commits, "
           'then the app keeps it.', () async {
         api.reviewStreams[reviewPage]!.last
           ..add(
             wire.ReviewEvent(
               kind: wire.ReviewEventKind.snapshot,
               view: work,
-              state: stateAt(herdrNow),
+              state: stateAt(kestrelNow),
             ),
           )
           ..add(
@@ -197,28 +197,28 @@ void main() {
         expect(review.code[picker]?.symbols, {'c1': 'PickerView.build'});
       });
 
-      test("when the picker's code comes at herdr's commits, "
+      test("when the picker's code comes at kestrel's commits, "
           'then the app leaves it out.', () async {
         api.reviewStreams[reviewPage]!.last
           ..add(
             wire.ReviewEvent(
               kind: wire.ReviewEventKind.snapshot,
               view: work,
-              state: stateAt(herdrNow),
+              state: stateAt(kestrelNow),
             ),
           )
           ..add(
             codeOf(
               path: picker,
               base: base,
-              head: herdrNow,
+              head: kestrelNow,
               symbols: {'c1': 'PickerView.build'},
             ),
           )
           ..add(
             wire.ReviewEvent(
               kind: wire.ReviewEventKind.state,
-              state: stateAt(herdrNow),
+              state: stateAt(kestrelNow),
             ),
           );
         await reviews.next;

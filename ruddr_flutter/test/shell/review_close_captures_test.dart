@@ -24,7 +24,7 @@ import 'project_code_test.dart' show dotsOn, openCode, openReviewed;
 // dot, beside app-implementer-2's work, on the desktop in both themes and
 // on the phone; and the line its close gave Design pages' chat.
 
-/// herdr's work: app-implementer-2's, reviewed, and Design pages' review
+/// kestrel's work: app-implementer-2's, reviewed, and Design pages' review
 /// of PR #212, Pick a model from the list, closed as the PR merged, its
 /// agent's answer to your note on the picker's lines 42 to 43 unread.
 FakeBackend _closed() => CodeWork.backend(
@@ -46,12 +46,12 @@ FakeBackend _closed() => CodeWork.backend(
 
 void main() {
   testWidgets(
-    "Given herdr's work with Design pages' review of PR #212 closed as the PR merged, its agent's answer to your note unread, in the light theme, "
+    "Given kestrel's work with Design pages' review of PR #212 closed as the PR merged, its agent's answer to your note unread, in the light theme, "
     "when Code is clicked in its views, then Reviewed's heading, and the window is captured, "
     "then the capture holds the PR's row with the dot.",
     (tester) async {
       setSystemBrightness(tester, Brightness.light);
-      await startOnHerdr(tester, _closed());
+      await startOnKestrel(tester, _closed());
       await openCode(tester);
       await openReviewed(tester);
 
@@ -62,12 +62,12 @@ void main() {
   );
 
   testWidgets(
-    "Given herdr's work with Design pages' review of PR #212 closed as the PR merged, its agent's answer to your note unread, in the dark theme, "
+    "Given kestrel's work with Design pages' review of PR #212 closed as the PR merged, its agent's answer to your note unread, in the dark theme, "
     "when Code is clicked in its views, then Reviewed's heading, and the window is captured, "
     "then the capture holds the PR's row with the dot.",
     (tester) async {
       setSystemBrightness(tester, Brightness.dark);
-      await startOnHerdr(tester, _closed());
+      await startOnKestrel(tester, _closed());
       await openCode(tester);
       await openReviewed(tester);
 
@@ -78,12 +78,12 @@ void main() {
   );
 
   testWidgets(
-    "Given herdr's work with Design pages' review of PR #212 closed as the PR merged, its agent's answer to your note unread, in the light theme, on the phone, "
+    "Given kestrel's work with Design pages' review of PR #212 closed as the PR merged, its agent's answer to your note unread, in the light theme, on the phone, "
     "when you tap Code, then Reviewed's heading, and the window is captured, "
     "then the capture holds the PR's row with the dot.",
     (tester) async {
       setSystemBrightness(tester, Brightness.light);
-      await startOnHerdrPhone(tester, _closed());
+      await startOnKestrelPhone(tester, _closed());
       await tester.tap(projectView('Code'));
       await letPageSettle(tester);
       await openReviewed(tester);

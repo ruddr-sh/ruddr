@@ -16,12 +16,12 @@ import 'review_code_test.dart'
     show firstWrote, pickAccepted, pickBox, pickFirst, pickerAbove, pickerShown;
 import 'review_folded_test.dart' show benchReview;
 
-// A checked change, as the first design's (review.md, round 4's *A check on each
-// change*; A150): its removed lines fold away and its final code stays,
-// its text faded on a soft gray band, a green check in its box's place;
-// show diff, at its first line's end, brings its diff back, faded too,
-// until hide diff. One that only removes lines folds them into one row,
-// `3 removed lines, reviewed`.
+// A checked change, as the first design's (review.md, round 4's *A check on
+// each change*; A150): its removed lines fold away and its final code stays,
+// its text faded on a soft gray band, a green check in its box's place; show
+// diff, at its first line's end, brings its diff back, faded too, until hide
+// diff. One that only removes lines folds them into one row, `3 removed lines,
+// reviewed`.
 
 /// The picker's first change's second added line, and the line above its
 /// change, which it leaves as it was.

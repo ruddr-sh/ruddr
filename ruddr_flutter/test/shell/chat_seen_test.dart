@@ -155,7 +155,7 @@ void main() {
     await deliver(tester);
     await settle(tester);
 
-    expect(avatarOf(tester, 'Brief · herdr').mark, AvatarMark.need);
+    expect(avatarOf(tester, 'Brief · kestrel').mark, AvatarMark.need);
   });
 
   group('Given Brief open on the phone,', () {
@@ -319,7 +319,7 @@ void main() {
       await showChat(tester, DecisionsPage.designPages.id);
       await settle(tester);
 
-      expect(avatarOf(tester, 'Brief · herdr').mark, AvatarMark.need);
+      expect(avatarOf(tester, 'Brief · kestrel').mark, AvatarMark.need);
     },
   );
 
@@ -441,7 +441,7 @@ void main() {
         await showChat(tester, DecisionsPage.designPages.id);
         await settle(tester);
 
-        expect(avatarOf(tester, 'Brief · herdr').mark, isNull);
+        expect(avatarOf(tester, 'Brief · kestrel').mark, isNull);
       });
 
       testWidgets('when you open Brief, and then Design pages, '
@@ -485,7 +485,7 @@ void main() {
         await showChat(tester, ChatState.triage.id);
         await settle(tester);
 
-        expect(avatarOf(tester, 'Design pages · herdr').mark, isNull);
+        expect(avatarOf(tester, 'Design pages · kestrel').mark, isNull);
       });
 
       testWidgets('when you open Design pages at 15:30, and then Triage, '

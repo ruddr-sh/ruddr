@@ -161,7 +161,7 @@ void main() {
 
     await ServerBackend(api).launch(
       kind: AgentKind.codex,
-      folder: '~/code/herdr',
+      folder: '~/code/kestrel',
       task: 'Review the change named below.',
       seed: 'as56',
       role: 'reviewer',
@@ -171,7 +171,7 @@ void main() {
       [
         'launch',
         wire.AgentKind.codex,
-        '~/code/herdr',
+        '~/code/kestrel',
         'Review the change named below.',
         'as56',
         'reviewer',

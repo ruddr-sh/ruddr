@@ -27,7 +27,7 @@ import '../support/side_lines.dart' show mouseCursor;
 import '../phone/files_test.dart' show fileScreen, showFilesOnPhone;
 import '../support/work_fixtures.dart';
 import 'files_editor_test.dart' show gatewayCall, openUntilDrawn;
-import 'files_test.dart' show showHerdrFiles;
+import 'files_test.dart' show showKestrelFiles;
 
 // The code's long lines wrap as an editor's word wrap does, or stand in one
 // row each, the code scrolling sideways (review-speed/p4 n3; A134): Wrap in
@@ -39,14 +39,14 @@ import 'files_test.dart' show showHerdrFiles;
 CodeWrap wrappedAt(int columns) =>
     CodeWrap(wraps: true, width: columns * 7.5, advance: 7.5);
 
-/// herdr's wide_rows.dart, made up: 120 lines, each a list of 40 words,
+/// kestrel's wide_rows.dart, made up: 120 lines, each a list of 40 words,
 /// longer than the code is wide, and its line [n].
 const widePath = 'ruddr_server/lib/src/hc/wide_rows.dart';
 String wideLine(int n) =>
     '  final row$n = [${[for (var k = 1; k <= 40; k++) "'w${n}_$k'"].join(', ')}];';
 final wideText = [for (var n = 1; n <= 120; n++) wideLine(n)].join('\n');
 
-/// herdr's Files, wide_rows.dart among its files, gateway.dart reading
+/// kestrel's Files, wide_rows.dart among its files, gateway.dart reading
 /// [gateway], and where the names on their lines are defined,
 /// [definitions].
 FakeBackend wideBackend({
@@ -60,9 +60,9 @@ FakeBackend wideBackend({
     ...CodeFiles.files.where((file) => file.path != CodeFiles.gateway),
     CodeFiles.dart(CodeFiles.gateway, gateway),
     FilesFile(
-      worktree: CodeFiles.herdr,
+      worktree: CodeFiles.kestrel,
       path: widePath,
-      full: '${CodeFiles.herdr}/$widePath',
+      full: '${CodeFiles.kestrel}/$widePath',
       size: wideText.length,
       text: wideText,
       hash: CodeFiles.hashOf(wideText),
@@ -115,7 +115,7 @@ Finder get wrapButton => find.bySemanticsLabel(CodeWrapButton.label);
 /// wide_rows.dart's line 5, whose definition's card shows its lines 1 to
 /// 11, each wider than the code.
 final hcSocketPathInWideRows = {
-  (worktree: CodeFiles.herdr, path: CodeFiles.gateway, line: 3, start: 15): [
+  (worktree: CodeFiles.kestrel, path: CodeFiles.gateway, line: 3, start: 15): [
     (
       path: widePath,
       side: CodeSide.head,
@@ -253,7 +253,7 @@ void main() {
   });
 
   group(
-    "Given herdr's Files on the desktop, its wide_rows.dart among its files,",
+    "Given kestrel's Files on the desktop, its wide_rows.dart among its files,",
     () {
       late FakeBackend backend;
 
@@ -262,7 +262,7 @@ void main() {
       testWidgets('when wide_rows.dart opens, '
           'then its line 1 stands in the rows its text wraps into, '
           'and its line 2 starts under the last of them.', (tester) async {
-        await showHerdrFiles(tester, backend);
+        await showKestrelFiles(tester, backend);
 
         await openUntilDrawn(tester, widePath, wideLine(1).substring(0, 20));
         await letPageSettle(tester);
@@ -289,7 +289,7 @@ void main() {
           'then line 60 stands where it stood, each line in one row.', (
         tester,
       ) async {
-        await showHerdrFiles(tester, backend);
+        await showKestrelFiles(tester, backend);
         await openUntilDrawn(tester, widePath, wideLine(1).substring(0, 20));
         await letPageSettle(tester);
         final view = tester.getRect(
@@ -345,7 +345,7 @@ void main() {
           'and its text stands 300 further left, its gutter where it stood.', (
         tester,
       ) async {
-        await showHerdrFiles(tester, backend);
+        await showKestrelFiles(tester, backend);
         await openUntilDrawn(tester, widePath, wideLine(1).substring(0, 20));
         await letPageSettle(tester);
         await tester.tap(wrapButton);
@@ -385,7 +385,7 @@ void main() {
         'when wide_rows.dart opens, its line 2 is clicked, and Alt+Z is pressed, '
         'then its line 1 stands in one row.',
         (tester) async {
-          await showHerdrFiles(tester, backend);
+          await showKestrelFiles(tester, backend);
           await openUntilDrawn(tester, widePath, wideLine(1).substring(0, 20));
           await letPageSettle(tester);
 
@@ -405,7 +405,7 @@ void main() {
   );
 
   group(
-    "Given herdr's Files on the desktop, its gateway.dart's line 3 calling hcSocketPath above a line 4, "
+    "Given kestrel's Files on the desktop, its gateway.dart's line 3 calling hcSocketPath above a line 4, "
     "and hcSocketPath defined on wide_rows.dart's line 5, its lines wider than the code,",
     () {
       const under = 'final under = socket;';
@@ -424,7 +424,7 @@ void main() {
         "then the definition's line 5 stands in the rows its text wraps into, its line 6 under the last of them, "
         "and gateway.dart's line 4 under the definition's card.",
         (tester) async {
-          await showHerdrFiles(tester, backend);
+          await showKestrelFiles(tester, backend);
           await openFileInFiles(tester, CodeFiles.gateway);
 
           await openHcSocketPath(tester);
@@ -474,7 +474,7 @@ void main() {
         'then its line 5 stands in one row, '
         'and its text stands 300 further left, its number where it stood.',
         (tester) async {
-          await showHerdrFiles(tester, backend);
+          await showKestrelFiles(tester, backend);
           await openFileInFiles(tester, CodeFiles.gateway);
           await tester.tap(wrapButton);
           await letPageSettle(tester);
@@ -507,7 +507,7 @@ void main() {
         'and Alt+Z is pressed, '
         "then the definition's line 5 stands in the rows its text wraps into.",
         (tester) async {
-          await showHerdrFiles(tester, backend);
+          await showKestrelFiles(tester, backend);
           await openFileInFiles(tester, CodeFiles.gateway);
           await tester.tap(wrapButton);
           await letPageSettle(tester);
@@ -526,7 +526,7 @@ void main() {
   );
 
   group(
-    "Given herdr's Files on the phone, its wide_rows.dart among its files,",
+    "Given kestrel's Files on the phone, its wide_rows.dart among its files,",
     () {
       late FakeBackend backend;
 
@@ -608,7 +608,7 @@ void main() {
   );
 
   testWidgets(
-    'Given herdr\'s Files on the desktop, its arabic.md a paragraph of 80 Arabic phrases, '
+    'Given kestrel\'s Files on the desktop, its arabic.md a paragraph of 80 Arabic phrases, '
     'when arabic.md opens in Markdown, its lines, '
     'then the paragraph stands in more rows than one, all of its words in them in order (A269).',
     (tester) async {
@@ -619,7 +619,7 @@ void main() {
         worktrees: CodeFiles.worktrees,
         files: [...CodeFiles.files, CodeFiles.dart(path, paragraph)],
       );
-      await showHerdrFiles(tester, backend);
+      await showKestrelFiles(tester, backend);
 
       await openFileInFiles(tester, path);
       await tester.tap(inFilesCode(find.text('Markdown')));
@@ -634,7 +634,7 @@ void main() {
   );
 
   testWidgets(
-    'Given herdr\'s Files on the desktop, its gateway.dart calling hcSocketPath on a line wider than the code, '
+    'Given kestrel\'s Files on the desktop, its gateway.dart calling hcSocketPath on a line wider than the code, '
     'when gateway.dart opens, Wrap is clicked, the code is scrolled until hcSocketPath stands under the gutter, '
     'and Ctrl is held with the pointer on the gutter there, '
     'then the gutter keeps the pointer\'s own arrow, not a link\'s hand.',
@@ -648,7 +648,7 @@ void main() {
           CodeFiles.dart(CodeFiles.gateway, '// init\n\n$call'),
         ],
       );
-      await showHerdrFiles(tester, backend);
+      await showKestrelFiles(tester, backend);
       await openUntilDrawn(tester, CodeFiles.gateway, gatewayCall);
       await letPageSettle(tester);
       await tester.tap(wrapButton);

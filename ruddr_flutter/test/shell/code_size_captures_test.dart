@@ -70,7 +70,7 @@ void main() {
   );
 
   testWidgets(
-    "Given herdr's Files in a desktop window at its 1.1, gateway.dart open, hcSocketPath defined on wide_rows.dart's line 5, its lines wider than the code, in the light theme, "
+    "Given kestrel's Files in a desktop window at its 1.1, gateway.dart open, hcSocketPath defined on wide_rows.dart's line 5, its lines wider than the code, in the light theme, "
     'when hcSocketPath is clicked with Ctrl held and the window is captured, '
     'then the capture is the size of a desktop drawing.',
     (tester) async {
@@ -89,7 +89,7 @@ void main() {
   );
 
   testWidgets(
-    "Given herdr's Files in a desktop window at its 1.1, gateway.dart open, hcSocketPath defined on wide_rows.dart's line 5, its lines wider than the code, in the light theme, "
+    "Given kestrel's Files in a desktop window at its 1.1, gateway.dart open, hcSocketPath defined on wide_rows.dart's line 5, its lines wider than the code, in the light theme, "
     "when Wrap is clicked, hcSocketPath is clicked with Ctrl held, the definition's line 5 is scrolled 300 across, and the window is captured, "
     'then the capture is the size of a desktop drawing.',
     (tester) async {
@@ -116,7 +116,7 @@ void main() {
   );
 
   testWidgets(
-    "Given herdr's Files in a desktop window at its 1.1, long.dart open, 300 lines, in the light theme, "
+    "Given kestrel's Files in a desktop window at its 1.1, long.dart open, 300 lines, in the light theme, "
     'when the window is captured, '
     'then the capture is the size of a desktop drawing.',
     (tester) async {

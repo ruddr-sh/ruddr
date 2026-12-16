@@ -56,14 +56,14 @@ const paragraph = 'A thread starts from a message, or from nothing.';
 const yourParagraph =
     'A thread starts from a message, or from nothing, its title optional.';
 
-/// threads.md, as herdr holds it.
+/// threads.md, as kestrel holds it.
 final threadsDoc = CodeFiles.markdown(
   CodeFiles.threadsDoc,
   CodeFiles.threadsDocText,
 );
 
-/// threads.md as herdr-optimizer holds it: titled apart, its paragraph
-/// at line 3 as in herdr.
+/// threads.md as kestrel-optimizer holds it: titled apart, its paragraph
+/// at line 3 as in kestrel.
 const optimizerDocText =
     "# A chat's threads, measured\n"
     '\n'
@@ -88,10 +88,10 @@ final writtenDraftDoc = CodeFiles.markdown(
 /// The server's drawing of [file] as its page, as the stand-in draws it.
 Future<String> drawingOf(FilesFile file) => FakeBackend(
   files: [file],
-).filesPage(Projects.herdr.id, file.worktree, file.path);
+).filesPage(Projects.kestrel.id, file.worktree, file.path);
 
 /// Your note on threads.md's line 3, a thread of Design pages', which
-/// works in herdr.
+/// works in kestrel.
 final docNote = ChatThread(
   id: const ChatThreadId(61),
   chat: CodeWork.designPages.id,
@@ -101,7 +101,7 @@ final docNote = ChatThread(
   lastAt: DateTime(2026, 11, 19, 15, 41),
   yoursIn: true,
   lines: (
-    folder: CodeFiles.herdr,
+    folder: CodeFiles.kestrel,
     path: CodeFiles.threadsDoc,
     first: 3,
     last: 3,
@@ -119,7 +119,7 @@ final itemNote = ChatThread(
   lastAt: DateTime(2026, 11, 19, 15, 52),
   yoursIn: true,
   lines: (
-    folder: CodeFiles.herdr,
+    folder: CodeFiles.kestrel,
     path: CodeFiles.threadsDoc,
     first: 6,
     last: 6,
@@ -157,19 +157,19 @@ double pageTopIn(WidgetTester tester) => tester
 /// Threads in Files' head, over a Markdown file and its margin.
 Finder get threadsToggle => inFilesCode(find.byType(ThreadsToggle));
 
-/// herdr's Code's Files' place.
-FilesPlaces herdrFilesPlace(WidgetTester tester) => containerOf(
+/// kestrel's Code's Files' place.
+FilesPlaces kestrelFilesPlace(WidgetTester tester) => containerOf(
   tester,
-).read(filesPlaceProvider((project: Projects.herdr.id, chat: null)).notifier);
+).read(filesPlaceProvider((project: Projects.kestrel.id, chat: null)).notifier);
 
 /// The card of the thread [note] in Files' margin.
 Finder cardOf(ChatThread note) => find.byWidgetPredicate(
   (widget) => widget is ThreadCard && widget.thread.id == note.id,
 );
 
-/// Brief's Code door's Files' place, in herdr, where Brief works.
+/// Brief's Code door's Files' place, in kestrel, where Brief works.
 final doorsFilesPlace = filesPlaceProvider((
-  project: Projects.herdr.id,
+  project: Projects.kestrel.id,
   chat: CodeWork.brief.id,
 ));
 
@@ -182,7 +182,7 @@ Future<void> openInDocked(
   required Size window,
   required double panel,
 }) async {
-  await startOnHerdr(
+  await startOnKestrel(
     tester,
     backend,
     web: web,
@@ -297,7 +297,7 @@ Future<void> saveUntilToast(WidgetTester tester) async {
   }
 }
 
-/// herdr's Files holding [files] beside its code, with [notes] on their
+/// kestrel's Files holding [files] beside its code, with [notes] on their
 /// lines.
 FakeBackend filesBackend(
   List<FilesFile> files, {
@@ -310,7 +310,7 @@ FakeBackend filesBackend(
 );
 
 void main() {
-  group('Given herdr\'s Files holding docs/features/threads.md, a Markdown file,', () {
+  group('Given kestrel\'s Files holding docs/features/threads.md, a Markdown file,', () {
     late FakeBackend backend;
     late FakePageWeb web;
 
@@ -383,7 +383,7 @@ void main() {
 
     testWidgets(
       'when its paragraph is changed in Edit and Save pressed, '
-      "then a toast says Saved, and that Design pages' agent, the one working in herdr, is told what changed (A269's answer 1).",
+      "then a toast says Saved, and that Design pages' agent, the one working in kestrel, is told what changed (A269's answer 1).",
       (tester) async {
         await showFilesOn(tester, backend, web);
         await openFileInFiles(tester, CodeFiles.threadsDoc);
@@ -458,7 +458,7 @@ void main() {
   });
 
   group(
-    "Given threads.md in herdr's Files, its agent having changed its line 3 since you opened it,",
+    "Given threads.md in kestrel's Files, its agent having changed its line 3 since you opened it,",
     () {
       late FakeBackend backend;
       late FakePageWeb web;
@@ -520,9 +520,9 @@ void main() {
   );
 
   testWidgets(
-    "Given threads.md in herdr and in herdr-optimizer, titled apart, in herdr's Files, "
-    'when herdr-optimizer is picked, its threads.md opened, its paragraph changed in Edit and Save pressed, '
-    "then herdr-optimizer's file is saved, the folder picked, on its text as it opened, with your line 3 (A269; round 1's finding 4).",
+    "Given threads.md in kestrel and in kestrel-optimizer, titled apart, in kestrel's Files, "
+    'when kestrel-optimizer is picked, its threads.md opened, its paragraph changed in Edit and Save pressed, '
+    "then kestrel-optimizer's file is saved, the folder picked, on its text as it opened, with your line 3 (A269; round 1's finding 4).",
     (tester) async {
       final web = FakePageWeb();
       final backend = filesBackend([threadsDoc, optimizerDoc]);
@@ -530,7 +530,7 @@ void main() {
 
       await tester.tap(worktreeChip);
       await letPageSettle(tester);
-      await tester.tap(find.text('herdr-optimizer'));
+      await tester.tap(find.text('kestrel-optimizer'));
       await letPageSettle(tester);
       await openFileInFiles(tester, CodeFiles.threadsDoc);
       await changeBlock(tester, web, 3, 3, yourParagraph);
@@ -557,8 +557,8 @@ void main() {
   );
 
   testWidgets(
-    "Given threads.md in herdr's Files, Design pages working in herdr as it opens, "
-    'when Brief writes in herdr, then its paragraph is changed in Edit and Save pressed, '
+    "Given threads.md in kestrel's Files, Design pages working in kestrel as it opens, "
+    'when Brief writes in kestrel, then its paragraph is changed in Edit and Save pressed, '
     "then the toast names Brief's agent, the one working there as the save writes it, which the server tells (A269's answer 1; round 1's finding 3).",
     (tester) async {
       final web = FakePageWeb();
@@ -566,9 +566,9 @@ void main() {
       await showFilesOn(tester, backend, web);
       await openFileInFiles(tester, CodeFiles.threadsDoc);
 
-      backend.tellWorktrees(Projects.herdr.id, [
+      backend.tellWorktrees(Projects.kestrel.id, [
         for (final worktree in CodeFiles.worktrees)
-          worktree.path == CodeFiles.herdr
+          worktree.path == CodeFiles.kestrel
               ? FilesWorktree(
                   path: worktree.path,
                   name: worktree.name,
@@ -588,7 +588,7 @@ void main() {
   );
 
   testWidgets(
-    "Given threads.md in herdr's Files, in a worktree no chat works in, "
+    "Given threads.md in kestrel's Files, in a worktree no chat works in, "
     'when its paragraph is changed in Edit and Save pressed, '
     "then the toast says Saved alone (A269's answer 1).",
     (tester) async {
@@ -597,7 +597,7 @@ void main() {
         chats: CodeWork.chats,
         worktrees: [
           for (final worktree in CodeFiles.worktrees)
-            worktree.path == CodeFiles.herdr
+            worktree.path == CodeFiles.kestrel
                 ? FilesWorktree(
                     path: worktree.path,
                     name: worktree.name,
@@ -619,7 +619,7 @@ void main() {
   );
 
   group(
-    "Given threads.md in herdr's Files with your note on its line 3, a thread of Design pages',",
+    "Given threads.md in kestrel's Files with your note on its line 3, a thread of Design pages',",
     () {
       late FakeBackend backend;
       late FakePageWeb web;
@@ -851,7 +851,7 @@ void main() {
       late FakePageWeb web;
 
       setUp(() {
-        // herdr's work, Brief's among it, for its Code door.
+        // kestrel's work, Brief's among it, for its Code door.
         backend = CodeFiles.backend(
           chats: CodeWork.chats,
           worktrees: CodeFiles.worktrees,
@@ -1059,7 +1059,7 @@ void main() {
       late FakePageWeb web;
 
       setUp(() {
-        // herdr's work, Brief's among it, for its Code door.
+        // kestrel's work, Brief's among it, for its Code door.
         backend = CodeFiles.backend(
           chats: CodeWork.chats,
           worktrees: CodeFiles.worktrees,
@@ -1072,9 +1072,9 @@ void main() {
 
       testWidgets(
         "when the panel's Expand is clicked, "
-        "then herdr's Code's Files reads it, its page taken to the block of lines 3 to 3, the thread's card focused (A301's answer 2).",
+        "then kestrel's Code's Files reads it, its page taken to the block of lines 3 to 3, the thread's card focused (A301's answer 2).",
         (tester) async {
-          await startOnHerdr(tester, backend, web: web);
+          await startOnKestrel(tester, backend, web: web);
           await openCodeDoor(tester, CodeWork.brief.id);
           await showDoorsFiles(tester);
           containerOf(tester).read(doorsFilesPlace.notifier)
@@ -1105,7 +1105,7 @@ void main() {
   );
 
   group(
-    "Given threads.md in herdr's Files, as it reads, its paragraph's block on line 3 at the page's top,",
+    "Given threads.md in kestrel's Files, as it reads, its paragraph's block on line 3 at the page's top,",
     () {
       late FakeBackend backend;
       late FakePageWeb web;
@@ -1195,7 +1195,7 @@ void main() {
   );
 
   group(
-    "Given threads.md in herdr's Files, as it reads, its paragraph, line 3, at the page's top, Ctrl-clicked for a new note,",
+    "Given threads.md in kestrel's Files, as it reads, its paragraph, line 3, at the page's top, Ctrl-clicked for a new note,",
     () {
       late FakeBackend backend;
       late FakePageWeb web;
@@ -1231,7 +1231,7 @@ void main() {
   );
 
   group(
-    "Given threads.md in herdr's Files, its paragraph, line 3, made two lines in Edit and not saved, its list's first item, line 5 of the file, standing at line 6 of its page,",
+    "Given threads.md in kestrel's Files, its paragraph, line 3, made two lines in Edit and not saved, its list's first item, line 5 of the file, standing at line 6 of its page,",
     () {
       late FakeBackend backend;
       late FakePageWeb web;
@@ -1271,7 +1271,7 @@ void main() {
   );
 
   group(
-    "Given threads.md in herdr's Files with your note on its line 6, its list's second item, which its page names line 7 once its paragraph, line 3, is two lines,",
+    "Given threads.md in kestrel's Files with your note on its line 6, its list's second item, which its page names line 7 once its paragraph, line 3, is two lines,",
     () {
       late FakeBackend backend;
       late FakePageWeb web;
@@ -1308,7 +1308,7 @@ void main() {
   );
 
   group(
-    "Given threads.md in herdr's Files, as it reads, your note on its line 3 focused,",
+    "Given threads.md in kestrel's Files, as it reads, your note on its line 3 focused,",
     () {
       late FakeBackend backend;
       late FakePageWeb web;
@@ -1324,7 +1324,7 @@ void main() {
         (tester) async {
           await showFilesOn(tester, backend, web);
           await openFileInFiles(tester, CodeFiles.threadsDoc);
-          herdrFilesPlace(tester).focus(docNote.id);
+          kestrelFilesPlace(tester).focus(docNote.id);
           await letPageSettle(tester);
           await findInFiles(tester, 'lands in the thread');
 
@@ -1340,7 +1340,7 @@ void main() {
   );
 
   group(
-    "Given threads.md in herdr's Files, as it reads, your note on its line 3 holding Design pages' answer, longer than its card, and its paragraph by the foot of the page's window,",
+    "Given threads.md in kestrel's Files, as it reads, your note on its line 3 holding Design pages' answer, longer than its card, and its paragraph by the foot of the page's window,",
     () {
       const paragraphLines = (first: 3, last: 3);
       late FakeBackend backend;
@@ -1386,7 +1386,7 @@ void main() {
   );
 
   group(
-    "Given threads.md in herdr's Files, as it reads, with your note on its line 3, Threads pressed to put its margin away,",
+    "Given threads.md in kestrel's Files, as it reads, with your note on its line 3, Threads pressed to put its margin away,",
     () {
       late FakeBackend backend;
       late FakePageWeb web;
@@ -1405,7 +1405,7 @@ void main() {
           await tester.tap(threadsToggle);
           await letPageSettle(tester);
 
-          herdrFilesPlace(tester)
+          kestrelFilesPlace(tester)
             ..openFile(CodeFiles.threadsDoc, line: 3)
             ..focus(docNote.id);
           await letPageSettle(tester);
@@ -1423,7 +1423,7 @@ void main() {
   );
 
   group(
-    "Given threads.md in herdr's Files, in the desktop's window at its zoom, as it reads, with your notes on its paragraph, line 3, and its list's second item, line 6, the item's card pushed down under the paragraph's,",
+    "Given threads.md in kestrel's Files, in the desktop's window at its zoom, as it reads, with your notes on its paragraph, line 3, and its list's second item, line 6, the item's card pushed down under the paragraph's,",
     () {
       late FakeBackend backend;
       late FakePageWeb web;
@@ -1495,7 +1495,7 @@ void main() {
   );
 
   group(
-    "Given threads.md in herdr's Files with your note on its line 6, its list's second item, as made in Markdown, that item's block down its page,",
+    "Given threads.md in kestrel's Files with your note on its line 6, its list's second item, as made in Markdown, that item's block down its page,",
     () {
       late FakeBackend backend;
       late FakePageWeb web;
@@ -1525,7 +1525,7 @@ void main() {
   );
 
   group(
-    "Given threads.md in herdr's Files, its First and Second paragraphs at lines 3 and 5,",
+    "Given threads.md in kestrel's Files, its First and Second paragraphs at lines 3 and 5,",
     () {
       late FakeBackend backend;
       late FakePageWeb web;
@@ -1570,7 +1570,10 @@ void main() {
         (tester) async {
           await showFilesOn(tester, backend, web);
 
-          backend.filesWrittenAsDrawn[(CodeFiles.herdr, CodeFiles.threadsDoc)] =
+          backend.filesWrittenAsDrawn[(
+                CodeFiles.kestrel,
+                CodeFiles.threadsDoc,
+              )] =
               writtenDraftDoc;
           await openFileInFiles(tester, CodeFiles.threadsDoc);
           await chooseMode(tester, 'Edit');
@@ -1590,13 +1593,13 @@ void main() {
   );
 
   testWidgets(
-    "Given threads.md in herdr's Files, its First and Second paragraphs at lines 3 and 5, its agent writing a New paragraph before its First as the server draws it, "
+    "Given threads.md in kestrel's Files, its First and Second paragraphs at lines 3 and 5, its agent writing a New paragraph before its First as the server draws it, "
     'when it opens and Markdown is chosen, '
     "then the code view shows the New paragraph, the text its page draws (round 2's flag).",
     (tester) async {
       final web = FakePageWeb();
       final backend = filesBackend([draftDoc]);
-      backend.filesWrittenAsDrawn[(CodeFiles.herdr, CodeFiles.threadsDoc)] =
+      backend.filesWrittenAsDrawn[(CodeFiles.kestrel, CodeFiles.threadsDoc)] =
           writtenDraftDoc;
       await showFilesOn(tester, backend, web);
 
@@ -1608,7 +1611,7 @@ void main() {
   );
 
   group(
-    "Given threads.md in herdr's Files, its First paragraph at line 3, which a save of yours there is refused,",
+    "Given threads.md in kestrel's Files, its First paragraph at line 3, which a save of yours there is refused,",
     () {
       late FakeBackend backend;
       late FakePageWeb web;
@@ -1643,7 +1646,7 @@ void main() {
     },
   );
 
-  testWidgets("Given herdr's Files, "
+  testWidgets("Given kestrel's Files, "
       'when socket_path.dart, its code, opens, '
       'then its head shows none of Read, Edit and Markdown (A269; BRIEF §3).', (
     tester,

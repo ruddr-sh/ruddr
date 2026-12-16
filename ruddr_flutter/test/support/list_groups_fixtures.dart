@@ -13,13 +13,13 @@ import 'page_fixtures.dart';
 /// answered, waiting on its agent, and the Review page's and the GitHub
 /// page's settled; its pages, the decisions page waiting on you, Where
 /// things stand answered, The team through Ruddr settled, and Brief's
-/// Projects page among herdr's other pages. The titles and notes are made
+/// Projects page among kestrel's other pages. The titles and notes are made
 /// up, the pages this repository's own.
 abstract final class ListedState {
   /// The team page, at v2 since Tuesday, with nothing open on it.
   static final team = AgentPage(
     id: const PageId(5),
-    project: Projects.herdr.id,
+    project: Projects.kestrel.id,
     topic: 'team',
     chat: PagesPage.chat.id,
     file: 'design/team/index.html',
@@ -42,7 +42,7 @@ abstract final class ListedState {
 
   /// A backend with the card state's chats and decisions, P8 answered, P9
   /// and P10 on the decisions page, the Review page's and the GitHub
-  /// page's settled, and herdr's pages with the team page among Design
+  /// page's settled, and kestrel's pages with the team page among Design
   /// pages', the decisions page's card in Design pages' chat.
   static FakeBackend backend() => FakeBackend(
     chats: DecisionsPage.chats,
@@ -63,12 +63,17 @@ abstract final class ListedState {
       PagesPage.p9.id: PagesPage.p9View,
       PagesPage.p10.id: PagesPage.p10View,
     },
-    pages: [HerdrPages.decisions, HerdrPages.state, team, HerdrPages.projects],
+    pages: [
+      KestrelPages.decisions,
+      KestrelPages.state,
+      team,
+      KestrelPages.projects,
+    ],
     pageViews: {
-      HerdrPages.decisions.id: PagesPage.v2,
-      HerdrPages.state.id: HerdrPages.stateView,
+      KestrelPages.decisions.id: PagesPage.v2,
+      KestrelPages.state.id: KestrelPages.stateView,
       team.id: teamView,
-      HerdrPages.projects.id: HerdrPages.projectsView,
+      KestrelPages.projects.id: KestrelPages.projectsView,
     },
     pageFiles: PagesPage.files,
   );

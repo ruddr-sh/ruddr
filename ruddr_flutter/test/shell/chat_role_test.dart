@@ -41,7 +41,7 @@ const yourRoles = [
 
 void main() {
   group(
-    "Given Design pages open at rest, herdr's coordinator, with your roles coordinator, implementer and reviewer, on the desktop,",
+    "Given Design pages open at rest, kestrel's coordinator, with your roles coordinator, implementer and reviewer, on the desktop,",
     () {
       late FakeBackend backend;
 
@@ -171,7 +171,7 @@ void main() {
   );
 
   group(
-    "Given Design pages at work, herdr's coordinator, with your roles coordinator, implementer and reviewer, on the desktop,",
+    "Given Design pages at work, kestrel's coordinator, with your roles coordinator, implementer and reviewer, on the desktop,",
     () {
       late FakeBackend backend;
 

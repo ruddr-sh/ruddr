@@ -58,7 +58,7 @@ void main() {
   group('Given Design pages open on the phone, P8 waiting on you,', () {
     late FakeBackend backend;
 
-    setUp(() => backend = HerdrPages.backend());
+    setUp(() => backend = KestrelPages.backend());
 
     Future<void> pickP8(WidgetTester tester) async {
       await startPhoneWithPage(tester, backend, FakePageWeb());
@@ -103,13 +103,13 @@ void main() {
     });
   });
 
-  testWidgets("Given herdr's Decisions open on the phone, "
+  testWidgets("Given kestrel's Decisions open on the phone, "
       "when P8's row is tapped and then Android's Back, "
-      "then herdr's Decisions shows in P8's place.", (tester) async {
+      "then kestrel's Decisions shows in P8's place.", (tester) async {
     setPhoneDrawingSize(tester);
     await pumpApp(tester, backend: DecisionsPage.backend());
     await readDecisions(tester);
-    await showProject(tester, Projects.herdr.id, page: ProjectPage.decisions);
+    await showProject(tester, Projects.kestrel.id, page: ProjectPage.decisions);
     await tapAndSettle(
       tester,
       find.descendant(

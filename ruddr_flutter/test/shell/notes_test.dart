@@ -18,21 +18,21 @@ import 'copy_test.dart' show aMouse, click;
 import 'formatted_composer_test.dart' show Look, charsOfSpan, looksOf;
 import 'team_lines_test.dart' show clipboardOf;
 
-/// A backend with every chat at rest and herdr's three notes.
-FakeBackend herdrsNotes() => FakeBackend(
+/// A backend with every chat at rest and kestrel's three notes.
+FakeBackend kestrelsNotes() => FakeBackend(
   chats: ChatState.atRest,
   projects: ProjectState.projects,
-  notes: {Projects.herdr.id: NotesState.notes},
+  notes: {Projects.kestrel.id: NotesState.notes},
 );
 
-/// herdr's three notes on a server the app can't reach to save them, until
+/// kestrel's three notes on a server the app can't reach to save them, until
 /// it [reaches] it again.
 class UnreachableNotes extends FakeBackend {
   UnreachableNotes()
     : super(
         chats: ChatState.atRest,
         projects: ProjectState.projects,
-        notes: {Projects.herdr.id: NotesState.notes},
+        notes: {Projects.kestrel.id: NotesState.notes},
       );
 
   /// Whether a save reaches the server.
@@ -125,13 +125,13 @@ Future<void> clickAway(WidgetTester tester) async {
 }
 
 void main() {
-  group("Given herdr's three notes,", () {
+  group("Given kestrel's three notes,", () {
     testWidgets('when its Notes opens, '
         'then they read the last updated first.', (tester) async {
       setDesktopDrawingSize(tester);
-      await pumpApp(tester, backend: herdrsNotes());
+      await pumpApp(tester, backend: kestrelsNotes());
 
-      await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
+      await showProject(tester, Projects.kestrel.id, page: ProjectPage.notes);
 
       expect(titles(tester), [
         'Native fidelity through the emulator',
@@ -143,9 +143,9 @@ void main() {
     testWidgets('when its Notes opens, '
         'then each shows the day it was last updated.', (tester) async {
       setDesktopDrawingSize(tester);
-      await pumpApp(tester, backend: herdrsNotes());
+      await pumpApp(tester, backend: kestrelsNotes());
 
-      await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
+      await showProject(tester, Projects.kestrel.id, page: ProjectPage.notes);
 
       expect(
         find.descendant(
@@ -159,9 +159,9 @@ void main() {
     testWidgets('when its Notes opens, '
         'then no note shows its Copy or Delete.', (tester) async {
       setDesktopDrawingSize(tester);
-      await pumpApp(tester, backend: herdrsNotes());
+      await pumpApp(tester, backend: kestrelsNotes());
 
-      await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
+      await showProject(tester, Projects.kestrel.id, page: ProjectPage.notes);
 
       expect([
         for (final note in NotesState.notes) ...[
@@ -172,14 +172,14 @@ void main() {
     });
   });
 
-  group("Given herdr's three notes, open on its Notes,", () {
+  group("Given kestrel's three notes, open on its Notes,", () {
     testWidgets(
       "when Where the reviews page goes's text is written with a word between **, "
       'then its text draws the word bold, as every message box does.',
       (tester) async {
         setDesktopDrawingSize(tester);
-        await pumpApp(tester, backend: herdrsNotes());
-        await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
+        await pumpApp(tester, backend: kestrelsNotes());
+        await showProject(tester, Projects.kestrel.id, page: ProjectPage.notes);
         final card = noteCard('Where the reviews page goes');
 
         await tester.tap(textField(card));
@@ -204,8 +204,8 @@ void main() {
       tester,
     ) async {
       setDesktopDrawingSize(tester);
-      await pumpApp(tester, backend: herdrsNotes());
-      await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
+      await pumpApp(tester, backend: kestrelsNotes());
+      await showProject(tester, Projects.kestrel.id, page: ProjectPage.notes);
 
       await tester.tap(notesPlus);
       await settle(tester);
@@ -221,8 +221,8 @@ void main() {
     testWidgets("when you click Notes' +, "
         'then midway it is opening in at the top.', (tester) async {
       setDesktopDrawingSize(tester);
-      await pumpApp(tester, backend: herdrsNotes());
-      await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
+      await pumpApp(tester, backend: kestrelsNotes());
+      await showProject(tester, Projects.kestrel.id, page: ProjectPage.notes);
 
       await tester.tap(notesPlus);
       await tester.pump();
@@ -239,9 +239,9 @@ void main() {
     testWidgets("when you click Notes' + and write its title, "
         'then nothing is saved while you write.', (tester) async {
       setDesktopDrawingSize(tester);
-      final backend = herdrsNotes();
+      final backend = kestrelsNotes();
       await pumpApp(tester, backend: backend);
-      await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
+      await showProject(tester, Projects.kestrel.id, page: ProjectPage.notes);
 
       await tester.tap(notesPlus);
       await settle(tester);
@@ -257,9 +257,9 @@ void main() {
     testWidgets("when you click Notes' +, write its title and stop, "
         'then a moment later it is saved, with its title.', (tester) async {
       setDesktopDrawingSize(tester);
-      final backend = herdrsNotes();
+      final backend = kestrelsNotes();
       await pumpApp(tester, backend: backend);
-      await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
+      await showProject(tester, Projects.kestrel.id, page: ProjectPage.notes);
 
       await tester.tap(notesPlus);
       await settle(tester);
@@ -275,7 +275,7 @@ void main() {
           for (final note in backend.savedNotes)
             (note.project, note.title, note.text),
         ],
-        [(Projects.herdr.id, 'Archive old chats', '')],
+        [(Projects.kestrel.id, 'Archive old chats', '')],
       );
     });
 
@@ -284,8 +284,8 @@ void main() {
       tester,
     ) async {
       setDesktopDrawingSize(tester);
-      await pumpApp(tester, backend: herdrsNotes());
-      await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
+      await pumpApp(tester, backend: kestrelsNotes());
+      await showProject(tester, Projects.kestrel.id, page: ProjectPage.notes);
 
       await tester.tap(notesPlus);
       await settle(tester);
@@ -302,9 +302,9 @@ void main() {
     testWidgets("when you click Notes' + and then away from it, "
         'then it goes, unsaved.', (tester) async {
       setDesktopDrawingSize(tester);
-      final backend = herdrsNotes();
+      final backend = kestrelsNotes();
       await pumpApp(tester, backend: backend);
-      await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
+      await showProject(tester, Projects.kestrel.id, page: ProjectPage.notes);
 
       await tester.tap(notesPlus);
       await settle(tester);
@@ -317,8 +317,8 @@ void main() {
     testWidgets('when the pointer rests over the second note, '
         'then its Copy and Delete show in its day\'s place.', (tester) async {
       setDesktopDrawingSize(tester);
-      await pumpApp(tester, backend: herdrsNotes());
-      await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
+      await pumpApp(tester, backend: kestrelsNotes());
+      await showProject(tester, Projects.kestrel.id, page: ProjectPage.notes);
       final note = noteCard('Where the reviews page goes');
       final mouse = await aMouse(tester);
 
@@ -331,8 +331,8 @@ void main() {
     testWidgets('when the pointer rests over the second note, '
         'then its title and day stay where they were.', (tester) async {
       setDesktopDrawingSize(tester);
-      await pumpApp(tester, backend: herdrsNotes());
-      await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
+      await pumpApp(tester, backend: kestrelsNotes());
+      await showProject(tester, Projects.kestrel.id, page: ProjectPage.notes);
       final note = noteCard('Where the reviews page goes');
       final mouse = await aMouse(tester);
       final before = [
@@ -354,8 +354,8 @@ void main() {
       tester,
     ) async {
       setDesktopDrawingSize(tester);
-      await pumpApp(tester, backend: herdrsNotes());
-      await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
+      await pumpApp(tester, backend: kestrelsNotes());
+      await showProject(tester, Projects.kestrel.id, page: ProjectPage.notes);
       final note = noteCard('Where the reviews page goes');
       final mouse = await aMouse(tester);
 
@@ -370,8 +370,8 @@ void main() {
     testWidgets('when the pointer comes over the second note, '
         'then midway its Copy and Delete are fading in.', (tester) async {
       setDesktopDrawingSize(tester);
-      await pumpApp(tester, backend: herdrsNotes());
-      await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
+      await pumpApp(tester, backend: kestrelsNotes());
+      await showProject(tester, Projects.kestrel.id, page: ProjectPage.notes);
       final note = noteCard('Where the reviews page goes');
       final mouse = await aMouse(tester);
 
@@ -390,8 +390,8 @@ void main() {
       tester,
     ) async {
       setDesktopDrawingSize(tester);
-      await pumpApp(tester, backend: herdrsNotes());
-      await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
+      await pumpApp(tester, backend: kestrelsNotes());
+      await showProject(tester, Projects.kestrel.id, page: ProjectPage.notes);
       final note = noteCard('Where the reviews page goes');
       final mouse = await aMouse(tester);
 
@@ -408,8 +408,8 @@ void main() {
       'then the note opens, its title taking the focus.',
       (tester) async {
         setDesktopDrawingSize(tester);
-        await pumpApp(tester, backend: herdrsNotes());
-        await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
+        await pumpApp(tester, backend: kestrelsNotes());
+        await showProject(tester, Projects.kestrel.id, page: ProjectPage.notes);
         final note = noteCard('Where the reviews page goes');
 
         await tester.tapAt(tester.getCenter(deleteIn(note)));
@@ -427,8 +427,8 @@ void main() {
       'then the clipboard holds its title, a blank line and its text.',
       (tester) async {
         setDesktopDrawingSize(tester);
-        await pumpApp(tester, backend: herdrsNotes());
-        await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
+        await pumpApp(tester, backend: kestrelsNotes());
+        await showProject(tester, Projects.kestrel.id, page: ProjectPage.notes);
         final note = noteCard('Native fidelity through the emulator');
         final copied = clipboardOf(tester);
         final mouse = await aMouse(tester);
@@ -453,8 +453,8 @@ void main() {
       'then the note stays closed, its title without the focus.',
       (tester) async {
         setDesktopDrawingSize(tester);
-        await pumpApp(tester, backend: herdrsNotes());
-        await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
+        await pumpApp(tester, backend: kestrelsNotes());
+        await showProject(tester, Projects.kestrel.id, page: ProjectPage.notes);
         final note = noteCard('Where the reviews page goes');
         clipboardOf(tester);
         final mouse = await aMouse(tester);
@@ -476,9 +476,9 @@ void main() {
       'then the server forgets it.',
       (tester) async {
         setDesktopDrawingSize(tester);
-        final backend = herdrsNotes();
+        final backend = kestrelsNotes();
         await pumpApp(tester, backend: backend);
-        await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
+        await showProject(tester, Projects.kestrel.id, page: ProjectPage.notes);
         final note = noteCard('Where the reviews page goes');
         final mouse = await aMouse(tester);
 
@@ -496,8 +496,8 @@ void main() {
     testWidgets("when you click Notes' +, write its title and click its Copy, "
         'then the clipboard holds its title alone.', (tester) async {
       setDesktopDrawingSize(tester);
-      await pumpApp(tester, backend: herdrsNotes());
-      await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
+      await pumpApp(tester, backend: kestrelsNotes());
+      await showProject(tester, Projects.kestrel.id, page: ProjectPage.notes);
       final copied = clipboardOf(tester);
 
       await tester.tap(notesPlus);
@@ -514,8 +514,8 @@ void main() {
     testWidgets('when you open the first note, '
         'then its Copy and Delete show in its day\'s place.', (tester) async {
       setDesktopDrawingSize(tester);
-      await pumpApp(tester, backend: herdrsNotes());
-      await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
+      await pumpApp(tester, backend: kestrelsNotes());
+      await showProject(tester, Projects.kestrel.id, page: ProjectPage.notes);
       final note = noteCard('Native fidelity through the emulator');
 
       await tester.tap(textField(note));
@@ -529,8 +529,8 @@ void main() {
       tester,
     ) async {
       setDesktopDrawingSize(tester);
-      await pumpApp(tester, backend: herdrsNotes());
-      await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
+      await pumpApp(tester, backend: kestrelsNotes());
+      await showProject(tester, Projects.kestrel.id, page: ProjectPage.notes);
       final note = noteCard('Native fidelity through the emulator');
 
       await tester.tap(textField(note));
@@ -544,9 +544,9 @@ void main() {
     testWidgets('when you change the first note\'s text and click away, '
         'then it is saved at once, with its new text.', (tester) async {
       setDesktopDrawingSize(tester);
-      final backend = herdrsNotes();
+      final backend = kestrelsNotes();
       await pumpApp(tester, backend: backend);
-      await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
+      await showProject(tester, Projects.kestrel.id, page: ProjectPage.notes);
       final note = noteCard('Native fidelity through the emulator');
 
       await tester.tap(textField(note));
@@ -565,9 +565,9 @@ void main() {
       'then it is saved without the blank lines at its start and end, its paragraphs as written.',
       (tester) async {
         setDesktopDrawingSize(tester);
-        final backend = herdrsNotes();
+        final backend = kestrelsNotes();
         await pumpApp(tester, backend: backend);
-        await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
+        await showProject(tester, Projects.kestrel.id, page: ProjectPage.notes);
         final note = noteCard('Native fidelity through the emulator');
 
         await tester.tap(textField(note));
@@ -595,8 +595,8 @@ void main() {
       'then its box holds them without the blank lines at its start and end.',
       (tester) async {
         setDesktopDrawingSize(tester);
-        await pumpApp(tester, backend: herdrsNotes());
-        await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
+        await pumpApp(tester, backend: kestrelsNotes());
+        await showProject(tester, Projects.kestrel.id, page: ProjectPage.notes);
         final note = noteCard('Native fidelity through the emulator');
 
         await tester.tap(textField(note));
@@ -619,9 +619,9 @@ void main() {
       tester,
     ) async {
       setDesktopDrawingSize(tester);
-      final backend = herdrsNotes();
+      final backend = kestrelsNotes();
       await pumpApp(tester, backend: backend);
-      await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
+      await showProject(tester, Projects.kestrel.id, page: ProjectPage.notes);
       final note = noteCard('Where the reviews page goes');
 
       await tester.tap(textField(note));
@@ -637,8 +637,8 @@ void main() {
     testWidgets('when you change the second note\'s text and click away, '
         'then it moves to the top, updated last.', (tester) async {
       setDesktopDrawingSize(tester);
-      await pumpApp(tester, backend: herdrsNotes());
-      await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
+      await pumpApp(tester, backend: kestrelsNotes());
+      await showProject(tester, Projects.kestrel.id, page: ProjectPage.notes);
       final note = noteCard('Where the reviews page goes');
 
       await tester.tap(textField(note));
@@ -656,8 +656,8 @@ void main() {
     testWidgets('when you open the first note and click Delete, '
         'then midway it is folding away.', (tester) async {
       setDesktopDrawingSize(tester);
-      await pumpApp(tester, backend: herdrsNotes());
-      await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
+      await pumpApp(tester, backend: kestrelsNotes());
+      await showProject(tester, Projects.kestrel.id, page: ProjectPage.notes);
       final note = noteCard('Native fidelity through the emulator');
 
       await tester.tap(textField(note));
@@ -677,9 +677,9 @@ void main() {
         'and its toast goes, '
         'then the server forgets it.', (tester) async {
       setDesktopDrawingSize(tester);
-      final backend = herdrsNotes();
+      final backend = kestrelsNotes();
       await pumpApp(tester, backend: backend);
-      await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
+      await showProject(tester, Projects.kestrel.id, page: ProjectPage.notes);
       final note = noteCard('Native fidelity through the emulator');
 
       await tester.tap(textField(note));
@@ -697,8 +697,8 @@ void main() {
       'then Notes still counts none, nothing in it waiting on you.',
       (tester) async {
         setDesktopDrawingSize(tester);
-        await pumpApp(tester, backend: herdrsNotes());
-        await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
+        await pumpApp(tester, backend: kestrelsNotes());
+        await showProject(tester, Projects.kestrel.id, page: ProjectPage.notes);
         final note = noteCard('Native fidelity through the emulator');
 
         await tester.tap(textField(note));
@@ -714,13 +714,13 @@ void main() {
   });
 
   testWidgets(
-    "Given herdr's first note changed while the server can't be reached, its save refused, "
+    "Given kestrel's first note changed while the server can't be reached, its save refused, "
     'when you leave Notes, its save refused again as it goes, and come back, '
     'then the note shows your text.',
     (tester) async {
       setDesktopDrawingSize(tester);
       await pumpApp(tester, backend: UnreachableNotes());
-      await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
+      await showProject(tester, Projects.kestrel.id, page: ProjectPage.notes);
       final note = noteCard('Native fidelity through the emulator');
       await tester.enterText(textField(note), 'Try the emulator first.');
       final refused = await reportedWhile(() async {
@@ -731,7 +731,7 @@ void main() {
       final refusedAgain = await reportedWhile(
         () => showChat(tester, ChatState.search.id),
       );
-      await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
+      await showProject(tester, Projects.kestrel.id, page: ProjectPage.notes);
 
       expect(refused, [refusal]);
       expect(refusedAgain, allOf(isNotEmpty, everyElement(refusal)));
@@ -743,14 +743,14 @@ void main() {
   );
 
   testWidgets(
-    "Given herdr's first note changed and closed while the server can't be reached, its save refused, "
+    "Given kestrel's first note changed and closed while the server can't be reached, its save refused, "
     'when you leave Notes once the server can be reached, '
     'then the server has your text.',
     (tester) async {
       setDesktopDrawingSize(tester);
       final backend = UnreachableNotes();
       await pumpApp(tester, backend: backend);
-      await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
+      await showProject(tester, Projects.kestrel.id, page: ProjectPage.notes);
       final note = noteCard('Native fidelity through the emulator');
       await tester.tap(textField(note));
       await settle(tester);
@@ -769,14 +769,14 @@ void main() {
   );
 
   testWidgets(
-    "Given herdr's Overview open, and a note saved on herdr from another device meanwhile, "
+    "Given kestrel's Overview open, and a note saved on kestrel from another device meanwhile, "
     'when you open its Notes, '
     'then the note shows first.',
     (tester) async {
       setDesktopDrawingSize(tester);
-      final backend = herdrsNotes();
+      final backend = kestrelsNotes();
       await pumpApp(tester, backend: backend);
-      await showProject(tester, Projects.herdr.id);
+      await showProject(tester, Projects.kestrel.id);
       await backend.saveNote(
         const Note(
           id: '9d3e1f2a-4b5c-4d6e-8f70-a1b2c3d4e5f6',
@@ -786,20 +786,20 @@ void main() {
         ),
       );
 
-      await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
+      await showProject(tester, Projects.kestrel.id, page: ProjectPage.notes);
 
       expect(titles(tester).first, 'From the phone');
     },
   );
 
-  testWidgets("Given herdr's three notes, and its Overview open in Projects, "
+  testWidgets("Given kestrel's three notes, and its Overview open in Projects, "
       'when you click Notes, '
       'then the frame its notes come in shows them whole, none opening in.', (
     tester,
   ) async {
     setDesktopDrawingSize(tester);
-    await pumpApp(tester, backend: herdrsNotes());
-    await showProject(tester, Projects.herdr.id);
+    await pumpApp(tester, backend: kestrelsNotes());
+    await showProject(tester, Projects.kestrel.id);
 
     await tester.tap(
       find.descendant(

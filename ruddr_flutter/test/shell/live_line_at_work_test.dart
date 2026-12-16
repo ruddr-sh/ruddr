@@ -104,7 +104,7 @@ void main() {
         // The command is cut short where the rail leaves it no room, its
         // time kept whole (L386).
         expect(
-          rowTexts(tester, 'Design pages · herdr').last,
+          rowTexts(tester, 'Design pages · kestrel').last,
           allOf(startsWith('flutter build'), endsWith(' · since 14:25')),
         );
       });

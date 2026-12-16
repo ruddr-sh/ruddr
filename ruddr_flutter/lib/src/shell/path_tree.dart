@@ -9,10 +9,10 @@ import '../widgets/whole_pixels.dart' show lineRatioOf;
 import 'list_groups.dart' show ListRowGround;
 import 'project_view.dart' show HangLine;
 
-// A tree of paths as the first design draws it (review.md, *Files, as knot
-// draws them*; round 4's `.tr` and `.tgd`, the owner's n30 and n41): the
-// review's files and Files' worktree walk it alike, and their rows stand
-// and are lined alike; each list fills its rows its own way.
+// A tree of paths as the review's first design draws it (review.md, *Files*;
+// round 4's `.tr` and `.tgd`, the owner's n30 and n41): the review's files and
+// Files' worktree walk it alike, and their rows stand and are lined alike; each
+// list fills its rows its own way.
 
 /// What a folder's line does on a row under it: it [runs] past the row,
 /// more of the folder following; it [closes] on it with a corner, the row

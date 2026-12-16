@@ -16,7 +16,7 @@ import 'review_waits_test.dart' show focusPartOf, startOnChats;
 // Brief's ring, listed in the card a rest shows, and under Focus's Not
 // blocking.
 
-/// Herdr's chats, Brief's review waiting on you for its answers since 15:41.
+/// Kestrel's chats, Brief's review waiting on you for its answers since 15:41.
 FakeBackend _answered() => CodeWork.backend(
   work: [CodeWork.briefAnswered],
   pages: [

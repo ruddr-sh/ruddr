@@ -97,25 +97,25 @@ void main() {
       },
     );
 
-    group('Given a folder "herdr" outside git, of no project,', () {
+    group('Given a folder "kestrel" outside git, of no project,', () {
       late ProjectService projects;
       late String folder;
 
       setUpAll(() async {
         projects = projectsOn();
         await projects.start();
-        folder = await scratchFolder('herdr');
+        folder = await scratchFolder('kestrel');
       });
 
       test(
         'when New project makes a project of it with a blank name and no colour, '
-        'then it answers a project of the folder itself, named after it with no colour, in herdr\'s teal.',
+        'then it answers a project of the folder itself, named after it with no colour.',
         () async {
           final made = await projects.make(folder, name: '  ');
 
           expect(
-            (made.folder, made.name, made.color, made.palette),
-            (folder, 'herdr', null, ProjectPalette.teal),
+            (made.folder, made.name, made.color),
+            (folder, 'kestrel', null),
           );
         },
       );

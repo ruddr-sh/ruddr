@@ -52,31 +52,31 @@ Future<void> showArchived(WidgetTester tester) async {
   await settle(tester);
 }
 
-/// The parchived drawing: herdr's Overview, its archived open under it
+/// The parchived drawing: kestrel's Overview, its archived open under it
 /// (polish.md, *14*), Probe Claude's resume's menu open.
 Future<void> showProjectArchived(WidgetTester tester) async {
   await showAgentsPage(tester, AgentsPage.backend());
-  await showProject(tester, Projects.herdr.id);
+  await showProject(tester, Projects.kestrel.id);
   await tester.tap(overviewArchivedFoot);
   await settle(tester);
   await tester.tap(overviewMenuOf("Probe Claude's resume"));
   await settle(tester);
 }
 
-/// herdr open in Projects, the archived at the foot of its chats open
+/// kestrel open in Projects, the archived at the foot of its chats open
 /// (L143).
 Future<void> showProjectsArchived(WidgetTester tester) async {
   await showAgentsPage(tester, AgentsPage.backend());
-  await showProject(tester, Projects.herdr.id, page: null);
+  await showProject(tester, Projects.kestrel.id, page: null);
   await tester.tap(archivedFoot);
   await settle(tester);
 }
 
-/// herdr open in Projects on the phone, the archived at the foot of its
+/// kestrel open in Projects on the phone, the archived at the foot of its
 /// chats open (L143).
 Future<void> showPhoneProjectsArchived(WidgetTester tester) async {
   await showAgentsPageOnPhone(tester, AgentsPage.backend());
-  await showProject(tester, Projects.herdr.id, page: null);
+  await showProject(tester, Projects.kestrel.id, page: null);
   await tester.tap(archivedFoot);
   await settle(tester);
 }

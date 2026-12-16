@@ -17,10 +17,10 @@ import 'project_code_test.dart' show openCode;
 import 'review_code_test.dart' show keepBox, marksAsked, pickBox;
 import 'review_language_test.dart' show line42;
 
-// The code in the review and in Files at the first design's size, at real size in
-// the window's 1.1 (L204; the review's speed page, p2 A): JetBrains Mono
-// at 12.5 px on 20.625 px lines, folds 26 px and the gutter as drawn, what
-// isn't code at the window's size, and the pointer on the line under it.
+// The code in the review and in Files at the first design's size, at real size
+// in the window's 1.1 (L204; the review's speed page, p2 A): JetBrains Mono at
+// 12.5 px on 20.625 px lines, folds 26 px and the gutter as drawn, what isn't
+// code at the window's size, and the pointer on the line under it.
 
 /// Starts the app in a desktop window, at its 1.1, on [backend], and gives
 /// the review the window, the picker picked.
@@ -35,13 +35,13 @@ Future<void> openPickerInWindow(
 }
 
 /// Starts the app in a desktop window, at its 1.1, on [backend], on
-/// herdr's Files, with [rows] opened in its tree.
+/// kestrel's Files, with [rows] opened in its tree.
 Future<void> openInFilesInWindow(
   WidgetTester tester,
   FakeBackend backend,
   List<String> rows,
 ) async {
-  await startOnHerdr(tester, backend, frame: FakeFrame());
+  await startOnKestrel(tester, backend, frame: FakeFrame());
   await openCode(tester);
   await showFiles(tester);
   await openInTree(tester, rows);
@@ -113,7 +113,7 @@ Future<void> dragFilesGutter(
 /// A long file's line [number], as it reads.
 String longLine(int number) => 'final line$number = $number;';
 
-/// herdr's hc folder with long.dart, 300 lines, beside the drawing's files.
+/// kestrel's hc folder with long.dart, 300 lines, beside the drawing's files.
 FakeBackend longFileBackend() => CodeFiles.backend(
   chats: CodeWork.chats,
   worktrees: CodeFiles.worktrees,
@@ -288,7 +288,7 @@ void main() {
   );
 
   group(
-    "Given herdr's Files in a desktop window at its 1.1, long.dart open, 300 lines,",
+    "Given kestrel's Files in a desktop window at its 1.1, long.dart open, 300 lines,",
     () {
       late FakeBackend backend;
 

@@ -37,7 +37,7 @@ abstract class WorkFolder
     );
   }
 
-  /// Its own name, as `herdr-optimizer`, and its branch.
+  /// Its own name, as `kestrel-optimizer`, and its branch.
   String name;
 
   String branch;

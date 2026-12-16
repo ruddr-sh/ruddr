@@ -58,7 +58,7 @@ Future<void> saveWhileRead(
 
 /// Chooses Everywhere by the place's chip of Save as a template's sheet.
 Future<void> chooseEverywhere(WidgetTester tester) async {
-  await tester.tap(inSaveTemplateSheet(chipSaying('herdr')));
+  await tester.tap(inSaveTemplateSheet(chipSaying('kestrel')));
   await settle(tester);
   await tester.tap(itemSaying('Everywhere'));
   await settle(tester);
@@ -66,7 +66,7 @@ Future<void> chooseEverywhere(WidgetTester tester) async {
 
 void main() {
   group(
-    "Given Design pages open in herdr, with its two reviewers and page 17's roles and team templates,",
+    "Given Design pages open in kestrel, with its two reviewers and page 17's roles and team templates,",
     () {
       late FakeBackend backend;
 
@@ -104,7 +104,7 @@ void main() {
 
       testWidgets(
         "when you choose Save as a template… in Design pages' row's menu, "
-        "then its sheet asks for herdr's own, the team's name in its field, selected.",
+        "then its sheet asks for kestrel's own, the team's name in its field, selected.",
         (tester) async {
           await show(tester);
 
@@ -113,7 +113,9 @@ void main() {
           final field = tester.widget<EditableText>(templateNameField);
           expect(
             (
-              place: inSaveTemplateSheet(chipSaying('herdr')).evaluate().length,
+              place: inSaveTemplateSheet(
+                chipSaying('kestrel'),
+              ).evaluate().length,
               name: field.controller.text,
               selected: field.controller.selection,
             ),
@@ -128,7 +130,7 @@ void main() {
 
       testWidgets(
         "when you choose Save as a template… in Design pages' row's menu and Save, "
-        "then its team is written as herdr's design-pages, and the sheet closes.",
+        "then its team is written as kestrel's design-pages, and the sheet closes.",
         (tester) async {
           await show(tester);
           await openSaveFromRow(tester, 'Design pages');
@@ -154,7 +156,7 @@ void main() {
 
       testWidgets(
         "when you choose Save as a template… in its header's menu and press Enter, "
-        "then its team is written as herdr's design-pages.",
+        "then its team is written as kestrel's design-pages.",
         (tester) async {
           await show(tester);
           await chooseInChatMenu(tester, 'Save as a template…');
@@ -177,7 +179,7 @@ void main() {
           await show(tester);
           await chooseInChatMenu(tester, 'Save as a template…');
 
-          await tester.tap(inSaveTemplateSheet(chipSaying('herdr')));
+          await tester.tap(inSaveTemplateSheet(chipSaying('kestrel')));
           await settle(tester);
           await tester.tap(itemSaying('Everywhere'));
           await settle(tester);
@@ -193,7 +195,7 @@ void main() {
 
       testWidgets(
         "when you open Roles and teams from a new chat's Role, choose Save as a template… in Design pages' row's menu and Save, "
-        "then Roles and teams lists Design pages among herdr's teams.",
+        "then Roles and teams lists Design pages among kestrel's teams.",
         (tester) async {
           await show(tester);
           await openRolesAndTeams(tester);
@@ -205,7 +207,7 @@ void main() {
             rolesListOf(
               tester,
             ).skipWhile((words) => words != 'TEAMS').join(' | '),
-            'TEAMS | herdr | Build team | 7 | Design pages | 3 | '
+            'TEAMS | kestrel | Build team | 7 | Design pages | 3 | '
             'Everywhere | Small team | 3',
           );
         },
@@ -213,7 +215,7 @@ void main() {
 
       testWidgets(
         "when you save Design pages as a template from its row's menu and then pick Build team in a new chat's Role and New team's From chip, "
-        "then its menu offers Design pages beside herdr's Build team.",
+        "then its menu offers Design pages beside kestrel's Build team.",
         (tester) async {
           await show(tester);
           await openSaveFromRow(tester, 'Design pages');
@@ -422,17 +424,17 @@ void main() {
   );
 
   group(
-    "Given Design pages open in herdr, whose own team templates hold design-pages already,",
+    "Given Design pages open in kestrel, whose own team templates hold design-pages already,",
     () {
       late FakeBackend backend;
 
       setUp(() {
         backend = TemplatesPage.backend();
-        backend.projectTeams[Projects.herdr.id]!.add(
+        backend.projectTeams[Projects.kestrel.id]!.add(
           TemplatesPage.smallTeam.copyWith(
             name: 'design-pages',
             place: TemplatePlace.project,
-            path: '${Projects.herdr.folder}/.agents/teams/design-pages.md',
+            path: '${Projects.kestrel.folder}/.agents/teams/design-pages.md',
           ),
         );
       });
@@ -442,7 +444,7 @@ void main() {
 
       testWidgets(
         "when you choose Save as a template… in Design pages' row's menu and Save, "
-        'then the sheet stays, saying herdr has a team template by that name, with nothing written.',
+        'then the sheet stays, saying kestrel has a team template by that name, with nothing written.',
         (tester) async {
           await show(tester);
           await openSaveFromRow(tester, 'Design pages');
@@ -452,7 +454,7 @@ void main() {
           expect(
             (
               words: inSaveTemplateSheet(
-                find.text('herdr has a team template by that name'),
+                find.text('kestrel has a team template by that name'),
               ).evaluate().length,
               saved: backend.teamsSavedFrom.length,
             ),
@@ -474,7 +476,7 @@ void main() {
 
           expect(
             inSaveTemplateSheet(
-              find.text('herdr has a team template by that name'),
+              find.text('kestrel has a team template by that name'),
             ),
             findsNothing,
           );
@@ -483,12 +485,12 @@ void main() {
 
       testWidgets(
         "when you choose Save as a template… in Design pages' row's menu, Everywhere by its place's chip, and Save, "
-        'then its team is written as yours, design-pages, which only herdr had.',
+        'then its team is written as yours, design-pages, which only kestrel had.',
         (tester) async {
           await show(tester);
           await openSaveFromRow(tester, 'Design pages');
 
-          await tester.tap(inSaveTemplateSheet(chipSaying('herdr')));
+          await tester.tap(inSaveTemplateSheet(chipSaying('kestrel')));
           await settle(tester);
           await tester.tap(itemSaying('Everywhere'));
           await settle(tester);
@@ -505,7 +507,7 @@ void main() {
   );
 
   testWidgets(
-    "Given Design pages open in herdr, both its reviewers' chats ended, "
+    "Given Design pages open in kestrel, both its reviewers' chats ended, "
     "when you right-click Design pages' row, "
     'then its menu holds no Save as a template….',
     (tester) async {
@@ -526,7 +528,7 @@ void main() {
   );
 
   testWidgets(
-    "Given reduced motion, and Design pages open in herdr with its two reviewers, "
+    "Given reduced motion, and Design pages open in kestrel with its two reviewers, "
     "when you choose Save as a template… in its row's menu, "
     'then the frame its sheet opens in shows it whole.',
     (tester) async {
@@ -551,7 +553,7 @@ void main() {
 
   testWidgets('Given Design pages open on the phone, with its two reviewers, '
       'when you tap ⋮, Save as a template… and Save, '
-      "then its team is written as herdr's design-pages.", (tester) async {
+      "then its team is written as kestrel's design-pages.", (tester) async {
     final backend = TemplatesPage.backend();
     await showAgentsPageOnPhone(
       tester,

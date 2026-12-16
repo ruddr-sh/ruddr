@@ -84,7 +84,7 @@ Future<void> showDoorsFiles(WidgetTester tester) async {
 
 void main() {
   group(
-    "Given herdr's work: Optimizer's waiting on you, Brief's to review, and app-implementer with none, herdr's worktrees and their files, on the desktop,",
+    "Given kestrel's work: Optimizer's waiting on you, Brief's to review, and app-implementer with none, kestrel's worktrees and their files, on the desktop,",
     () {
       late FakeBackend backend;
 
@@ -97,7 +97,7 @@ void main() {
 
       testWidgets('when Optimizer shows, '
           'then its Code door reads Code, 1 waits on you.', (tester) async {
-        await startOnHerdr(tester, backend);
+        await startOnKestrel(tester, backend);
 
         await showChat(tester, CodeWork.optimizer.id);
 
@@ -108,7 +108,7 @@ void main() {
         'when Brief shows, '
         'then its Code door reads Code, nothing of its work waiting on you.',
         (tester) async {
-          await startOnHerdr(tester, backend);
+          await startOnKestrel(tester, backend);
 
           await showChat(tester, CodeWork.brief.id);
 
@@ -118,7 +118,7 @@ void main() {
 
       testWidgets('when app-implementer shows, '
           'then it has no Code door.', (tester) async {
-        await startOnHerdr(tester, backend);
+        await startOnKestrel(tester, backend);
 
         await showChat(tester, CodeWork.implementer.id);
 
@@ -126,13 +126,13 @@ void main() {
       });
 
       testWidgets(
-        "when app-implementer shows and its first change comes to herdr's Work, "
+        "when app-implementer shows and its first change comes to kestrel's Work, "
         'then its Code door stands, reading Code, nothing of it waiting on you.',
         (tester) async {
-          await startOnHerdr(tester, backend);
+          await startOnKestrel(tester, backend);
           await showChat(tester, CodeWork.implementer.id);
 
-          backend.tellWork(Projects.herdr.id, [
+          backend.tellWork(Projects.kestrel.id, [
             ...CodeWork.rows,
             WorkRow(
               key: 'chat:${CodeWork.implementer.id.value}',
@@ -141,7 +141,7 @@ void main() {
               faces: [CodeWork.implementer.id],
               folders: const [
                 WorkFolder(
-                  name: 'herdr',
+                  name: 'kestrel',
                   branch: 'projects',
                   uncommitted: true,
                 ),
@@ -165,7 +165,7 @@ void main() {
           "then the side panel's Code lists Optimizer's work alone.", (
         tester,
       ) async {
-        await startOnHerdr(tester, backend);
+        await startOnKestrel(tester, backend);
 
         await openCodeDoor(tester, CodeWork.optimizer.id);
 
@@ -174,7 +174,7 @@ void main() {
           allOf(
             startsWith('Optimizer / '),
             endsWith(
-              ' · asks you to check its work / herdr-optimizer · measure-tokens / herdr · not committed / 4 files · +219 −1 / 15:40',
+              ' · asks you to check its work / kestrel-optimizer · measure-tokens / kestrel · not committed / 4 files · +219 −1 / 15:40',
             ),
           ),
         ]);
@@ -184,7 +184,7 @@ void main() {
           "then the side panel's Code lists Brief's work alone.", (
         tester,
       ) async {
-        await startOnHerdr(tester, backend);
+        await startOnKestrel(tester, backend);
         await showChat(tester, CodeWork.brief.id);
 
         await pressKey(tester, LogicalKeyboardKey.digit4, ctrl: true);
@@ -192,15 +192,15 @@ void main() {
 
         expect(workListed(tester), [
           'TO REVIEW 1',
-          'Brief / Claude / herdr · not committed / 2 files · +14 −3 / 14:20',
+          'Brief / Claude / kestrel · not committed / 2 files · +14 −3 / 14:20',
         ]);
       });
 
       testWidgets(
         "when Optimizer's Code door and then Files are clicked, "
-        "then the door's tree lists herdr-optimizer's files, the worktree Optimizer works in.",
+        "then the door's tree lists kestrel-optimizer's files, the worktree Optimizer works in.",
         (tester) async {
-          await startOnHerdr(tester, backend);
+          await startOnKestrel(tester, backend);
           await openCodeDoor(tester, CodeWork.optimizer.id);
 
           await showDoorsFiles(tester);
@@ -211,9 +211,9 @@ void main() {
 
       testWidgets(
         "when Optimizer's Code door, Files, and the tree's way to socket_path.dart are clicked, "
-        "then the door's code reads herdr-optimizer's socket_path.dart.",
+        "then the door's code reads kestrel-optimizer's socket_path.dart.",
         (tester) async {
-          await startOnHerdr(tester, backend);
+          await startOnKestrel(tester, backend);
           await openCodeDoor(tester, CodeWork.optimizer.id);
           await showDoorsFiles(tester);
 
@@ -227,21 +227,29 @@ void main() {
       );
 
       testWidgets(
-        "when herdr's Code shows its Files, Optimizer's Code door shows its own, and herdr's Code shows again, "
-        "then herdr's Files still read herdr on projects, its main worktree.",
+        "when kestrel's Code shows its Files, Optimizer's Code door shows its own, and kestrel's Code shows again, "
+        "then kestrel's Files still read kestrel on projects, its main worktree.",
         (tester) async {
-          await startOnHerdr(tester, backend);
+          await startOnKestrel(tester, backend);
 
-          await showProject(tester, Projects.herdr.id, page: ProjectPage.code);
+          await showProject(
+            tester,
+            Projects.kestrel.id,
+            page: ProjectPage.code,
+          );
           await showFiles(tester);
           await openCodeDoor(tester, CodeWork.optimizer.id);
           await showDoorsFiles(tester);
-          await showProject(tester, Projects.herdr.id, page: ProjectPage.code);
+          await showProject(
+            tester,
+            Projects.kestrel.id,
+            page: ProjectPage.code,
+          );
           await letPageSettle(tester);
 
           expect(
             tester.widget<HeaderChip>(worktreeChip).label,
-            'herdr · projects',
+            'kestrel · projects',
           );
         },
       );
@@ -250,7 +258,7 @@ void main() {
         "when Brief's Code door shows its Files, Review its work is chosen in Brief's ⋮, and the review's ‹ is clicked, "
         "then the door lists Brief's work, not its files.",
         (tester) async {
-          await startOnHerdr(tester, backend);
+          await startOnKestrel(tester, backend);
           await openCodeDoor(tester, CodeWork.brief.id);
           await showDoorsFiles(tester);
 
@@ -267,7 +275,7 @@ void main() {
             (
               work:
                   'TO REVIEW 1 | '
-                  'Brief / Claude / herdr · not committed / 2 files · +14 −3 / 14:20',
+                  'Brief / Claude / kestrel · not committed / 2 files · +14 −3 / 14:20',
               tree: 0,
             ),
           );
@@ -278,7 +286,7 @@ void main() {
         "when Brief's Code door and then its work's row are clicked, "
         "then the review of Brief's work stands in the door beside the chat, its ‹ back to the chat's work.",
         (tester) async {
-          await startOnHerdr(tester, backend);
+          await startOnKestrel(tester, backend);
           await openCodeDoor(tester, CodeWork.brief.id);
 
           await tester.tap(workRow('Brief'));
@@ -306,7 +314,7 @@ void main() {
         "when Brief's Code door, its work's row and the review's ‹ are clicked, "
         "then the door lists Brief's work again, the review gone.",
         (tester) async {
-          await startOnHerdr(tester, backend);
+          await startOnKestrel(tester, backend);
           await openCodeDoor(tester, CodeWork.brief.id);
           await tester.tap(workRow('Brief'));
           await letPageSettle(tester);
@@ -322,7 +330,7 @@ void main() {
             (
               work:
                   'TO REVIEW 1 | '
-                  'Brief / Claude / herdr · not committed / 2 files · +14 −3 / 14:20',
+                  'Brief / Claude / kestrel · not committed / 2 files · +14 −3 / 14:20',
               review: 0,
             ),
           );
@@ -331,9 +339,9 @@ void main() {
 
       testWidgets(
         "when Brief's Code door, its work's row and the panel's Expand are clicked, "
-        "then the same review stands given the window in herdr's Code.",
+        "then the same review stands given the window in kestrel's Code.",
         (tester) async {
-          await startOnHerdr(tester, backend);
+          await startOnKestrel(tester, backend);
           await openCodeDoor(tester, CodeWork.brief.id);
           await tester.tap(workRow('Brief'));
           await letPageSettle(tester);
@@ -362,7 +370,7 @@ void main() {
         "when Brief's Code door, its work's row, the panel's Expand and then its Collapse are clicked, "
         "then Brief shows again, the review docked in its Code door beside it.",
         (tester) async {
-          await startOnHerdr(tester, backend);
+          await startOnKestrel(tester, backend);
           await openCodeDoor(tester, CodeWork.brief.id);
           await tester.tap(workRow('Brief'));
           await letPageSettle(tester);
@@ -399,7 +407,7 @@ void main() {
         "when Brief's Code door, its work's row, the panel's Expand and the review's ‹ twice are clicked, "
         "then Brief shows again, its door listing its work.",
         (tester) async {
-          await startOnHerdr(tester, backend);
+          await startOnKestrel(tester, backend);
           await openCodeDoor(tester, CodeWork.brief.id);
           await tester.tap(workRow('Brief'));
           await letPageSettle(tester);
@@ -420,7 +428,7 @@ void main() {
               view: null,
               work:
                   'TO REVIEW 1 | '
-                  'Brief / Claude / herdr · not committed / 2 files · +14 −3 / 14:20',
+                  'Brief / Claude / kestrel · not committed / 2 files · +14 −3 / 14:20',
             ),
           );
         },
@@ -428,9 +436,9 @@ void main() {
 
       testWidgets(
         "when Optimizer's Code door, Files, the tree's way to socket_path.dart and the panel's Expand are clicked, "
-        "then herdr's Code reads herdr-optimizer's socket_path.dart given the window, its picker on herdr-optimizer.",
+        "then kestrel's Code reads kestrel-optimizer's socket_path.dart given the window, its picker on kestrel-optimizer.",
         (tester) async {
-          await startOnHerdr(tester, backend);
+          await startOnKestrel(tester, backend);
           await openCodeDoor(tester, CodeWork.optimizer.id);
           await showDoorsFiles(tester);
           await openInTree(tester, ['ruddr_server', 'socket_path.dart']);
@@ -448,7 +456,7 @@ void main() {
             ),
             (
               view: ProjectPage.code,
-              picker: 'herdr-optimizer · measure-tokens',
+              picker: 'kestrel-optimizer · measure-tokens',
               line: 1,
             ),
           );
@@ -457,9 +465,9 @@ void main() {
 
       testWidgets(
         "when Brief's Code door and then its panel's Expand are clicked, "
-        "then herdr's Code shows its Work given the window.",
+        "then kestrel's Code shows its Work given the window.",
         (tester) async {
-          await startOnHerdr(tester, backend);
+          await startOnKestrel(tester, backend);
           await openCodeDoor(tester, CodeWork.brief.id);
 
           await tester.tap(find.bySemanticsLabel('Expand'));
@@ -479,7 +487,7 @@ void main() {
         "when Review its work is chosen in Brief's ⋮, "
         'then its review stands in its Code door, and no page in its place.',
         (tester) async {
-          await startOnHerdr(tester, backend);
+          await startOnKestrel(tester, backend);
           await showChat(tester, CodeWork.brief.id);
 
           await chooseInChatMenu(tester, 'Review its work');
@@ -500,16 +508,16 @@ void main() {
   );
 
   testWidgets(
-    "Given herdr's work and its worktrees, whose first read fails, on the desktop, "
+    "Given kestrel's work and its worktrees, whose first read fails, on the desktop, "
     "when Optimizer's Code door and Files are clicked, and the failure's words clicked to try again, "
-    "then the door's tree lists herdr-optimizer's files.",
+    "then the door's tree lists kestrel-optimizer's files.",
     (tester) async {
       var reads = 0;
-      await startOnHerdr(
+      await startOnKestrel(
         tester,
         CodeWork.backend(files: CodeFiles.files),
         overrides: [
-          filesWorktreesProvider(Projects.herdr.id).overrideWith((ref) async {
+          filesWorktreesProvider(Projects.kestrel.id).overrideWith((ref) async {
             if (reads++ == 0) throw StateError('No worktrees');
             return CodeFiles.worktrees;
           }),
@@ -518,7 +526,7 @@ void main() {
       await openCodeDoor(tester, CodeWork.optimizer.id);
 
       await showDoorsFiles(tester);
-      await tester.tap(find.text("Couldn't read herdr's files"));
+      await tester.tap(find.text("Couldn't read kestrel's files"));
       await letPageSettle(tester);
 
       expect(filesRows(tester), ['ruddr_server']);
@@ -526,17 +534,17 @@ void main() {
   );
 
   testWidgets(
-    "Given herdr's work and its worktrees, read only once let through, on the desktop, "
+    "Given kestrel's work and its worktrees, read only once let through, on the desktop, "
     "when Optimizer's Code door, Files and the panel's Expand are clicked, and then the worktrees are read, "
-    "then herdr's Code lists herdr-optimizer's tree given the window, its picker on herdr-optimizer.",
+    "then kestrel's Code lists kestrel-optimizer's tree given the window, its picker on kestrel-optimizer.",
     (tester) async {
       final worktrees = Completer<List<FilesWorktree>>();
-      await startOnHerdr(
+      await startOnKestrel(
         tester,
         CodeWork.backend(files: CodeFiles.files),
         overrides: [
           filesWorktreesProvider(
-            Projects.herdr.id,
+            Projects.kestrel.id,
           ).overrideWith((ref) => worktrees.future),
         ],
       );
@@ -556,7 +564,7 @@ void main() {
         ),
         (
           view: ProjectPage.code,
-          picker: 'herdr-optimizer · measure-tokens',
+          picker: 'kestrel-optimizer · measure-tokens',
           tree: 'ruddr_server',
         ),
       );
@@ -732,7 +740,7 @@ void main() {
   );
 
   group(
-    "Given Design pages' work in herdr, its own in herdr-pages, its team's and its review of PR #77, Picker keeps its place, on the desktop,",
+    "Given Design pages' work in kestrel, its own in kestrel-pages, its team's and its review of PR #77, Picker keeps its place, on the desktop,",
     () {
       late FakeBackend backend;
 
@@ -750,7 +758,7 @@ void main() {
         'when its Code door opens, '
         'then its Find stands first, over To review and its three rows (doors/p1 A).',
         (tester) async {
-          await startOnHerdr(tester, backend);
+          await startOnKestrel(tester, backend);
 
           await openCodeDoor(tester, CodeWork.designPages.id);
 
@@ -777,7 +785,7 @@ void main() {
         "when Picker keeps its place is typed in its Code door's Find, "
         "then its work holds the PR's row alone, under To review (doors/p1 A).",
         (tester) async {
-          await startOnHerdr(tester, backend);
+          await startOnKestrel(tester, backend);
           await openCodeDoor(tester, CodeWork.designPages.id);
 
           await typeInFind(tester, inPanel(codeWork), 'Picker keeps its place');
@@ -790,17 +798,17 @@ void main() {
       );
 
       testWidgets(
-        "when herdr-pages, its own work's folder, is typed in its Code door's Find, "
+        "when kestrel-pages, its own work's folder, is typed in its Code door's Find, "
         'then its work holds its own row alone, under To review (doors/p1 A).',
         (tester) async {
-          await startOnHerdr(tester, backend);
+          await startOnKestrel(tester, backend);
           await openCodeDoor(tester, CodeWork.designPages.id);
 
-          await typeInFind(tester, inPanel(codeWork), 'herdr-pages');
+          await typeInFind(tester, inPanel(codeWork), 'kestrel-pages');
 
           expect(workListed(tester), [
             'TO REVIEW 1',
-            'Design pages / Claude / herdr-pages · pages / 3 files · +40 −2 / 15:30',
+            'Design pages / Claude / kestrel-pages · pages / 3 files · +40 −2 / 15:30',
           ]);
         },
       );
@@ -809,7 +817,7 @@ void main() {
         "when Picker keeps its place is typed in its Code door's Find, "
         'then its Find says 1 found.',
         (tester) async {
-          await startOnHerdr(tester, backend);
+          await startOnKestrel(tester, backend);
           await openCodeDoor(tester, CodeWork.designPages.id);
 
           await typeInFind(tester, inPanel(codeWork), 'Picker keeps its place');
@@ -821,7 +829,7 @@ void main() {
   );
 
   group(
-    "Given Optimizer's work in herdr, 24 PRs to review, its Code door open on the desktop, scrolled down past its Find,",
+    "Given Optimizer's work in kestrel, 24 PRs to review, its Code door open on the desktop, scrolled down past its Find,",
     () {
       late FakeBackend backend;
 
@@ -831,7 +839,7 @@ void main() {
         'when the composer is clicked and Ctrl+F pressed, '
         'then its Find takes the keys, as Ctrl+F finds in the list showing (doors/p1 A).',
         (tester) async {
-          await startOnHerdr(tester, backend);
+          await startOnKestrel(tester, backend);
           await openCodeDoor(tester, CodeWork.optimizer.id);
           await scrollWork(tester, const Offset(0, -1600));
 
@@ -845,7 +853,7 @@ void main() {
 
       testWidgets('when the composer is clicked and Ctrl+F pressed, '
           'then its Find scrolls back into sight.', (tester) async {
-        await startOnHerdr(tester, backend);
+        await startOnKestrel(tester, backend);
         await openCodeDoor(tester, CodeWork.optimizer.id);
         await scrollWork(tester, const Offset(0, -1600));
 

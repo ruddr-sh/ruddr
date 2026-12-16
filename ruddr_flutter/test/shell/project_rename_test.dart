@@ -412,9 +412,7 @@ void main() {
                   .text('nothing moved: ~/code/sync_engine is there already')
                   .evaluate()
                   .length,
-              row: inPebbleSyncRow(
-                find.text('pebble_sync'),
-              ).evaluate().length,
+              row: inPebbleSyncRow(find.text('pebble_sync')).evaluate().length,
             ),
             (field: 'sync_engine', words: 1, row: 1),
           );

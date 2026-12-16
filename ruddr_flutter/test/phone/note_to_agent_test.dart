@@ -28,15 +28,15 @@ import '../support/system.dart';
 // lists the project's chats as the phone's sheet, and Notes' Find stands in
 // the app bar, as Decisions' does.
 
-/// herdr's three notes, with Design pages and its member, and Release
+/// kestrel's three notes, with Design pages and its member, and Release
 /// notes.
-FakeBackend herdrsNotes() => FakeBackend(
+FakeBackend kestrelsNotes() => FakeBackend(
   chats: [designPages, implementer, releaseNotes],
-  projects: [Projects.herdr],
-  notes: {Projects.herdr.id: NotesState.notes},
+  projects: [Projects.kestrel],
+  notes: {Projects.kestrel.id: NotesState.notes},
 );
 
-/// Opens herdr's Notes from Projects on the phone, on [backend].
+/// Opens kestrel's Notes from Projects on the phone, on [backend].
 Future<void> openNotesOnThePhone(
   WidgetTester tester,
   FakeBackend backend,
@@ -48,13 +48,13 @@ Future<void> openNotesOnThePhone(
 }
 
 void main() {
-  group("Given herdr's chats Design pages and its member, and Release notes, "
-      'its Notes open from Projects on the phone,', () {
+  group("Given kestrel's chats Design pages and its member, and Release notes, "
+      'and its Notes open from Projects on the phone,', () {
     testWidgets('when you open the first note and tap its Send to an agent, '
         "then the phone's sheet lists Design pages and Release notes.", (
       tester,
     ) async {
-      await openNotesOnThePhone(tester, herdrsNotes());
+      await openNotesOnThePhone(tester, kestrelsNotes());
 
       await tapAndSettle(tester, textField(emulator));
       await tapAndSettle(tester, sendIn(emulator));
@@ -69,7 +69,7 @@ void main() {
 
     testWidgets('when you send the first note to Release notes, '
         'then Release notes gets it as your message.', (tester) async {
-      final backend = herdrsNotes();
+      final backend = kestrelsNotes();
       await openNotesOnThePhone(tester, backend);
 
       await tapAndSettle(tester, textField(emulator));
@@ -81,7 +81,7 @@ void main() {
 
     testWidgets('when you type reviews in the app bar\'s Find, '
         'then only the note whose title holds it shows.', (tester) async {
-      await openNotesOnThePhone(tester, herdrsNotes());
+      await openNotesOnThePhone(tester, kestrelsNotes());
 
       await tester.enterText(
         find.descendant(
@@ -96,13 +96,13 @@ void main() {
     });
   });
 
-  group("Given herdr's chats Design pages and its member, and Release notes, "
-      'its Notes open from Projects on the phone, '
-      "the first note's sheet up,", () {
+  group("Given kestrel's chats Design pages and its member, and Release notes, "
+      'and its Notes open from Projects on the phone, '
+      "and the first note's sheet up,", () {
     testWidgets('when it is captured in the light theme, '
         "then the capture is the phone's drawing's size.", (tester) async {
       setSystemBrightness(tester, Brightness.light);
-      await openNotesOnThePhone(tester, herdrsNotes());
+      await openNotesOnThePhone(tester, kestrelsNotes());
       await tapAndSettle(tester, textField(emulator));
       await tapAndSettle(tester, sendIn(emulator));
 
@@ -115,7 +115,7 @@ void main() {
     testWidgets('when it is captured in the dark theme, '
         "then the capture is the phone's drawing's size.", (tester) async {
       setSystemBrightness(tester, Brightness.dark);
-      await openNotesOnThePhone(tester, herdrsNotes());
+      await openNotesOnThePhone(tester, kestrelsNotes());
       await tapAndSettle(tester, textField(emulator));
       await tapAndSettle(tester, sendIn(emulator));
 
@@ -126,12 +126,12 @@ void main() {
     });
   });
 
-  group("Given herdr's Notes open from Projects on the phone, "
-      'Find looking for need,', () {
+  group("Given kestrel's Notes open from Projects on the phone, "
+      'and Find looking for need,', () {
     testWidgets('when it is captured in the light theme, '
         "then the capture is the phone's drawing's size.", (tester) async {
       setSystemBrightness(tester, Brightness.light);
-      await openNotesOnThePhone(tester, herdrsNotes());
+      await openNotesOnThePhone(tester, kestrelsNotes());
       await tester.enterText(
         find.descendant(
           of: find.byType(NotesFind),
@@ -150,7 +150,7 @@ void main() {
     testWidgets('when it is captured in the dark theme, '
         "then the capture is the phone's drawing's size.", (tester) async {
       setSystemBrightness(tester, Brightness.dark);
-      await openNotesOnThePhone(tester, herdrsNotes());
+      await openNotesOnThePhone(tester, kestrelsNotes());
       await tester.enterText(
         find.descendant(
           of: find.byType(NotesFind),

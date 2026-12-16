@@ -14,7 +14,7 @@ import 'files_markdown_test.dart'
 
 // Captures of a Markdown file in Files (A269), for the coordinator to hold
 // beside design page 73's #files-b, #files-c and #files-d, as A129's
-// a129/dart stands beside #files-a: herdr's threads.md read as its page,
+// a129/dart stands beside #files-a: kestrel's threads.md read as its page,
 // its lines in Markdown, and its paragraph changed in Edit, open again, the
 // head counting 1 change. The page itself is the stand-in's, which draws
 // none of it, as A268's captures have it.
@@ -23,7 +23,7 @@ import 'files_markdown_test.dart'
 const yourParagraph =
     'A thread starts from a message, or from nothing, its title optional.';
 
-/// herdr's Files holding threads.md beside its code.
+/// kestrel's Files holding threads.md beside its code.
 FakeBackend docBackend() => CodeFiles.backend(
   chats: CodeWork.chats,
   worktrees: CodeFiles.worktrees,
@@ -33,7 +33,7 @@ FakeBackend docBackend() => CodeFiles.backend(
   ],
 );
 
-/// herdr's Files holding threads.md with your notes on its paragraph, line
+/// kestrel's Files holding threads.md with your notes on its paragraph, line
 /// 3, and its list's second item, line 6 (A301).
 FakeBackend notedDocBackend() => CodeFiles.backend(
   chats: CodeWork.chats,
@@ -75,7 +75,7 @@ Future<void> changedAndOpen(WidgetTester tester, FakePageWeb web) async {
 
 void main() {
   testWidgets(
-    "Given herdr's Files on the desktop, threads.md open as it reads, in the light theme, "
+    "Given kestrel's Files on the desktop, threads.md open as it reads, in the light theme, "
     'when the window is captured, '
     "then the capture is a desktop drawing's size (#files-b).",
     (tester) async {
@@ -90,7 +90,7 @@ void main() {
   );
 
   testWidgets(
-    "Given herdr's Files on the desktop, threads.md open as it reads, in the dark theme, "
+    "Given kestrel's Files on the desktop, threads.md open as it reads, in the dark theme, "
     'when the window is captured, '
     "then the capture is a desktop drawing's size (#files-b).",
     (tester) async {
@@ -105,7 +105,7 @@ void main() {
   );
 
   testWidgets(
-    "Given herdr's Files on the desktop, threads.md open in Markdown, in the light theme, "
+    "Given kestrel's Files on the desktop, threads.md open in Markdown, in the light theme, "
     'when the window is captured, '
     "then the capture is a desktop drawing's size (#files-c).",
     (tester) async {
@@ -121,7 +121,7 @@ void main() {
   );
 
   testWidgets(
-    "Given herdr's Files on the desktop, threads.md open in Markdown, in the dark theme, "
+    "Given kestrel's Files on the desktop, threads.md open in Markdown, in the dark theme, "
     'when the window is captured, '
     "then the capture is a desktop drawing's size (#files-c).",
     (tester) async {
@@ -137,7 +137,7 @@ void main() {
   );
 
   testWidgets(
-    "Given herdr's Files on the desktop, threads.md's paragraph changed in Edit and open again, in the light theme, "
+    "Given kestrel's Files on the desktop, threads.md's paragraph changed in Edit and open again, in the light theme, "
     'when the window is captured, '
     "then the capture, a desktop drawing's size, shows the head counting 1 change (#files-d).",
     (tester) async {
@@ -157,7 +157,7 @@ void main() {
   );
 
   testWidgets(
-    "Given herdr's Files on the desktop, threads.md's paragraph changed in Edit and open again, in the dark theme, "
+    "Given kestrel's Files on the desktop, threads.md's paragraph changed in Edit and open again, in the dark theme, "
     'when the window is captured, '
     "then the capture, a desktop drawing's size, shows the head counting 1 change (#files-d).",
     (tester) async {
@@ -177,7 +177,7 @@ void main() {
   );
 
   testWidgets(
-    "Given herdr's Files on the desktop, threads.md open as it reads with your notes on its paragraph and its list's second item, in the light theme, "
+    "Given kestrel's Files on the desktop, threads.md open as it reads with your notes on its paragraph and its list's second item, in the light theme, "
     'when the window is captured, '
     "then the capture, a desktop drawing's size, shows both cards in the margin beside its page (A301; #doc-a's margin).",
     (tester) async {
@@ -192,7 +192,7 @@ void main() {
   );
 
   testWidgets(
-    "Given herdr's Files on the desktop, threads.md open as it reads with your notes on its paragraph and its list's second item, in the dark theme, "
+    "Given kestrel's Files on the desktop, threads.md open as it reads with your notes on its paragraph and its list's second item, in the dark theme, "
     'when the window is captured, '
     "then the capture, a desktop drawing's size, shows both cards in the margin beside its page (A301; #doc-a's margin).",
     (tester) async {
@@ -207,7 +207,7 @@ void main() {
   );
 
   testWidgets(
-    "Given herdr's Files in the owner's window, threads.md with your notes, its paragraph changed in Edit, in the light theme, "
+    "Given kestrel's Files in the owner's window, threads.md with your notes, its paragraph changed in Edit, in the light theme, "
     'when the window is captured, '
     "then the capture is the owner's window's size, the head over its page and its margin (A301's answer 3).",
     (tester) async {
@@ -225,7 +225,7 @@ void main() {
   );
 
   testWidgets(
-    "Given herdr's Files in the owner's window, threads.md with your notes, its paragraph changed in Edit, in the dark theme, "
+    "Given kestrel's Files in the owner's window, threads.md with your notes, its paragraph changed in Edit, in the dark theme, "
     'when the window is captured, '
     "then the capture is the owner's window's size, the head over its page and its margin (A301's answer 3).",
     (tester) async {

@@ -51,13 +51,13 @@ void main() {
   );
 
   test("Given the five projects, "
-      "when a chat starts in herdr's folder, "
-      'then its chat is in herdr, in its colours.', () async {
+      "when a chat starts in kestrel's folder, "
+      'then its chat is in kestrel, in its colours.', () async {
     final backend = FakeBackend(chats: ChatState.atRest);
 
     final id = await backend.launch(
       kind: AgentKind.claude,
-      folder: Projects.herdr.folder,
+      folder: Projects.kestrel.folder,
       task: 'Draw the next page.',
       seed: 'as56',
     );
@@ -67,39 +67,39 @@ void main() {
     );
     expect(
       (chat.project, chat.projectId, chat.palette),
-      ('herdr', Projects.herdr.id, ProjectPalette.teal),
+      ('kestrel', Projects.kestrel.id, ProjectPalette.teal),
     );
   });
 
-  group("Given herdr's three notes,", () {
+  group("Given kestrel's three notes,", () {
     late FakeBackend backend;
 
     setUp(() {
       backend = FakeBackend(
         chats: ChatState.atRest,
         projects: ProjectState.projects,
-        notes: {Projects.herdr.id: NotesState.notes},
+        notes: {Projects.kestrel.id: NotesState.notes},
       );
     });
 
-    test('when a new note is saved on herdr, '
-        'then herdr counts four.', () async {
+    test('when a new note is saved on kestrel, '
+        'then kestrel counts four.', () async {
       await backend.saveNote(
-        Note.newOn(Projects.herdr.id).copyWith(title: 'Archive'),
+        Note.newOn(Projects.kestrel.id).copyWith(title: 'Archive'),
       );
 
       expect(
-        backend.projects.singleWhere((p) => p.id == Projects.herdr.id).notes,
+        backend.projects.singleWhere((p) => p.id == Projects.kestrel.id).notes,
         4,
       );
     });
 
     test('when one is deleted, '
-        'then herdr counts two.', () async {
+        'then kestrel counts two.', () async {
       await backend.deleteNote(NotesState.forks.id);
 
       expect(
-        backend.projects.singleWhere((p) => p.id == Projects.herdr.id).notes,
+        backend.projects.singleWhere((p) => p.id == Projects.kestrel.id).notes,
         2,
       );
     });

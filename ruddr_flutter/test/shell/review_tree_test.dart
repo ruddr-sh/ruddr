@@ -13,13 +13,12 @@ import '../support/review_lists.dart';
 import '../support/reviews.dart';
 import 'review_code_test.dart' show keepBox, pickBox;
 
-// The review's files as the first design draws them (review.md, round 4's *Files,
-// as the first design draws them*; A149): a tree built from the review's flat list,
-// a folder holding one folder alone joined to it, each folder's line
-// closing on its last row; a file's dot until it's reviewed, then its
-// green check; each row's changes left, and a file's lines added and
-// removed while the pointer rests on it; your open threads' count beside
-// a file's name.
+// The review's files as the review's first design draws them (review.md, round
+// 4's *Files*; A149): a tree built from the review's flat list, a folder
+// holding one folder alone joined to it, each folder's line closing on its last
+// row; a file's dot until it's reviewed, then its green check; each row's
+// changes left, and a file's lines added and removed while the pointer rests on
+// it; your open threads' count beside a file's name.
 
 void main() {
   group("Given the picker's review given the window, none of its 3 changes marked,", () {

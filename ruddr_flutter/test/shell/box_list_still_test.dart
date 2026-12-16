@@ -13,7 +13,7 @@ import '../support/work_fixtures.dart';
 import 'box_list_place_test.dart' show fillingLineBefore;
 import 'box_lists_notes_test.dart'
     show optimizerOnCodex, pickToAnswer, typeInNote;
-import 'files_test.dart' show ctrlClickLine, showHerdrFiles, socketPathRows;
+import 'files_test.dart' show ctrlClickLine, showKestrelFiles, socketPathRows;
 import 'mention_picker_test.dart' show showDesignPages, writeAndSettle;
 
 // The list a box opens at its mark stands still (A326): it moves only as
@@ -126,12 +126,12 @@ void main() {
   );
 
   testWidgets(
-    "Given herdr's Files on a screen of 1.25 pixels a point, socket_path.dart open, a note on its line 4 answered by the Optimizer, Ask @Optim written in the note's box, the list open over it, "
+    "Given kestrel's Files on a screen of 1.25 pixels a point, socket_path.dart open, a note on its line 4 answered by the Optimizer, Ask @Optim written in the note's box, the list open over it, "
     'when its words are laid out again on every other frame for three seconds while its caret blinks, '
     'then the list stands in one place in every frame, on whole pixels of the screen.',
     (tester) async {
       windowAt(tester, 1.25);
-      await showHerdrFiles(
+      await showKestrelFiles(
         tester,
         CodeFiles.backend(
           chats: [

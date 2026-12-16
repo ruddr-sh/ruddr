@@ -30,14 +30,14 @@ final githubQuestions = [
   for (final decision in DecisionsView.githubPage.reversed) decision.question,
 ];
 
-/// The questions of every herdr decision of the view state.
-final herdrQuestions = [
-  for (final decision in DecisionsView.herdr) decision.question,
+/// The questions of every kestrel decision of the view state.
+final kestrelQuestions = [
+  for (final decision in DecisionsView.kestrel) decision.question,
 ];
 
 void main() {
   group(
-    "Given Projects open on herdr's Overview, the view state's decisions,",
+    "Given Projects open on kestrel's Overview, the view state's decisions,",
     () {
       late FakeBackend backend;
 
@@ -45,7 +45,7 @@ void main() {
 
       testWidgets(
         'when you click Decisions in its views, '
-        "then the chat area shows herdr's Decisions, 4 waiting on you and 73 settled.",
+        "then the chat area shows kestrel's Decisions, 4 waiting on you and 73 settled.",
         (tester) async {
           setDesktopDrawingSize(tester);
           await pumpApp(
@@ -54,7 +54,7 @@ void main() {
             clock: drawingClock(DecisionsView.drawnAt),
           );
           await readDecisions(tester);
-          await showProject(tester, Projects.herdr.id);
+          await showProject(tester, Projects.kestrel.id);
 
           await tester.tap(projectView('Decisions'));
           await settle(tester);
@@ -62,7 +62,7 @@ void main() {
           expect(
             find.descendant(
               of: find.byType(ProjectPageView),
-              matching: find.text('herdr · 4 wait on you · 73 settled'),
+              matching: find.text('kestrel · 4 wait on you · 73 settled'),
             ),
             findsOneWidget,
           );
@@ -80,7 +80,7 @@ void main() {
           clock: drawingClock(DecisionsView.drawnAt),
         );
         await readDecisions(tester);
-        await showProject(tester, Projects.herdr.id);
+        await showProject(tester, Projects.kestrel.id);
 
         await tester.tap(projectView('Decisions'));
         await tester.pump();
@@ -122,15 +122,15 @@ void main() {
   );
 
   testWidgets(
-    'Given herdr, none of its decisions waiting on you but the four its agents go on without, '
-    'when Projects opens on herdr, '
+    'Given kestrel, none of its decisions waiting on you but the four its agents go on without, '
+    'when Projects opens on kestrel, '
     "then its Decisions view counts the four, as a chat's door counts.",
     (tester) async {
       setDesktopDrawingSize(tester);
       await pumpApp(tester, backend: DecisionsView.backend());
       await readDecisions(tester);
 
-      await showProject(tester, Projects.herdr.id);
+      await showProject(tester, Projects.kestrel.id);
 
       expect(
         tester.getSemantics(
@@ -176,10 +176,10 @@ void main() {
     setUp(() => backend = DecisionsView.backend());
 
     testWidgets(
-      "when herdr's Decisions view shows, "
+      "when kestrel's Decisions view shows, "
       'then it shows Waiting on you and Settled alone, with no Not blocking, Built or line saying nothing waits.',
       (tester) async {
-        await showDecisionsView(tester, backend, Projects.herdr.id);
+        await showDecisionsView(tester, backend, Projects.kestrel.id);
 
         expect(
           [
@@ -199,10 +199,10 @@ void main() {
     );
 
     testWidgets(
-      "when herdr's Decisions view shows, "
+      "when kestrel's Decisions view shows, "
       'then Waiting on you lists its four not blocking ones, the newest first.',
       (tester) async {
-        await showDecisionsView(tester, backend, Projects.herdr.id);
+        await showDecisionsView(tester, backend, Projects.kestrel.id);
 
         expect(
           rowsShown(tester, [
@@ -210,14 +210,14 @@ void main() {
               DecisionsView.reviewScreen,
               DecisionsView.knot,
               DecisionsView.kinds,
-              DecisionsView.herdrKind,
+              DecisionsView.kestrelKind,
             ])
               decision.question,
           ]),
           [
-            "Where does the first design's analysis run?",
+            "Where does knot's analysis run?",
             'Does the review screen edit code?',
-            'Which kind does herdr prototype with?',
+            'Which kind does kestrel prototype with?',
             'Which kinds does Larch prototype with?',
           ],
         );
@@ -225,10 +225,10 @@ void main() {
     );
 
     testWidgets(
-      "when herdr's Decisions view shows, "
+      "when kestrel's Decisions view shows, "
       "then Brief's P1 says what its agent goes on with, its topic and its day.",
       (tester) async {
-        await showDecisionsView(tester, backend, Projects.herdr.id);
+        await showDecisionsView(tester, backend, Projects.kestrel.id);
 
         const row = 'P1. Does the review screen edit code?';
         expect(
@@ -244,10 +244,10 @@ void main() {
     );
 
     testWidgets(
-      "when herdr's Decisions view shows, "
+      "when kestrel's Decisions view shows, "
       "then Settled's topics all show closed, the Review page's too, each with how many settled and when.",
       (tester) async {
-        await showDecisionsView(tester, backend, Projects.herdr.id);
+        await showDecisionsView(tester, backend, Projects.kestrel.id);
 
         expect(
           [
@@ -264,10 +264,10 @@ void main() {
     );
 
     testWidgets(
-      "when herdr's Decisions view shows, "
+      "when kestrel's Decisions view shows, "
       "then Settled's topics stand the latest first, the Review page, the Github page, the Decisions page and the Shell.",
       (tester) async {
-        await showDecisionsView(tester, backend, Projects.herdr.id);
+        await showDecisionsView(tester, backend, Projects.kestrel.id);
 
         const topics = [
           'Shell',
@@ -287,9 +287,9 @@ void main() {
       },
     );
 
-    testWidgets("when you click herdr's Review page topic, "
+    testWidgets("when you click kestrel's Review page topic, "
         'then it opens with its three newest rows.', (tester) async {
-      await showDecisionsView(tester, backend, Projects.herdr.id);
+      await showDecisionsView(tester, backend, Projects.kestrel.id);
 
       await clickRow(tester, 'Review page');
 
@@ -300,20 +300,20 @@ void main() {
       ]);
     });
 
-    testWidgets("when you click herdr's Review page topic, "
+    testWidgets("when you click kestrel's Review page topic, "
         'then its other four are a click away.', (tester) async {
-      await showDecisionsView(tester, backend, Projects.herdr.id);
+      await showDecisionsView(tester, backend, Projects.kestrel.id);
 
       await clickRow(tester, 'Review page');
 
       expect(inView(find.text('4 more in Review page')), findsOneWidget);
     });
 
-    testWidgets("when herdr's Decisions view shows, "
+    testWidgets("when kestrel's Decisions view shows, "
         'then no row of topics stands over its list: its tabs alone.', (
       tester,
     ) async {
-      await showDecisionsView(tester, backend, Projects.herdr.id);
+      await showDecisionsView(tester, backend, Projects.kestrel.id);
 
       expect(
         (
@@ -329,10 +329,10 @@ void main() {
     });
 
     testWidgets(
-      "when herdr's Decisions view shows, "
+      "when kestrel's Decisions view shows, "
       "then Settled goes by topic, each topic's row closed, the topic with the newest first.",
       (tester) async {
-        await showDecisionsView(tester, backend, Projects.herdr.id);
+        await showDecisionsView(tester, backend, Projects.kestrel.id);
 
         expect(
           [
@@ -354,10 +354,10 @@ void main() {
     );
 
     testWidgets(
-      "when you open herdr's Review page topic and click 4 more in it, "
+      "when you open kestrel's Review page topic and click 4 more in it, "
       'then its other four rows show too.',
       (tester) async {
-        await showDecisionsView(tester, backend, Projects.herdr.id);
+        await showDecisionsView(tester, backend, Projects.kestrel.id);
         await clickRow(tester, 'Review page');
 
         await clickInView(tester, '4 more in Review page');
@@ -366,9 +366,9 @@ void main() {
       },
     );
 
-    testWidgets("when you click herdr's Github page topic, "
+    testWidgets("when you click kestrel's Github page topic, "
         'then it opens with its three newest rows.', (tester) async {
-      await showDecisionsView(tester, backend, Projects.herdr.id);
+      await showDecisionsView(tester, backend, Projects.kestrel.id);
 
       await clickRow(tester, 'Github page');
 
@@ -379,10 +379,10 @@ void main() {
     });
 
     testWidgets(
-      "when you click herdr's Github page topic, "
+      "when you click kestrel's Github page topic, "
       "then its rows open in under it, partly midway and whole by motion.md's limit.",
       (tester) async {
-        await showDecisionsView(tester, backend, Projects.herdr.id);
+        await showDecisionsView(tester, backend, Projects.kestrel.id);
 
         await tester.tap(rowOf('Github page'));
         await tester.pump();
@@ -398,9 +398,9 @@ void main() {
       },
     );
 
-    testWidgets("when you click herdr's Review page topic, opened, again, "
+    testWidgets("when you click kestrel's Review page topic, opened, again, "
         'then it closes, its rows gone.', (tester) async {
-      await showDecisionsView(tester, backend, Projects.herdr.id);
+      await showDecisionsView(tester, backend, Projects.kestrel.id);
       await clickRow(tester, 'Review page');
 
       await clickRow(tester, 'Review page');
@@ -409,10 +409,10 @@ void main() {
     });
 
     testWidgets(
-      "when you click herdr's Review page topic, opened, again, "
+      "when you click kestrel's Review page topic, opened, again, "
       "then its rows fold away, partly midway and gone by motion.md's limit.",
       (tester) async {
-        await showDecisionsView(tester, backend, Projects.herdr.id);
+        await showDecisionsView(tester, backend, Projects.kestrel.id);
         await clickRow(tester, 'Review page');
         final row = inView(find.text('Notes on the phone'));
         final open = foldShown(tester, row);
@@ -428,11 +428,11 @@ void main() {
       },
     );
 
-    testWidgets("when you click Open in herdr's Decisions view, "
+    testWidgets("when you click Open in kestrel's Decisions view, "
         'then only Waiting on you shows, as nothing waits on its agent.', (
       tester,
     ) async {
-      await showDecisionsView(tester, backend, Projects.herdr.id);
+      await showDecisionsView(tester, backend, Projects.kestrel.id);
 
       await clickInView(tester, 'Open');
 
@@ -445,9 +445,9 @@ void main() {
       );
     });
 
-    testWidgets("when you click Settled in herdr's Decisions view, "
+    testWidgets("when you click Settled in kestrel's Decisions view, "
         'then only Settled shows.', (tester) async {
-      await showDecisionsView(tester, backend, Projects.herdr.id);
+      await showDecisionsView(tester, backend, Projects.kestrel.id);
 
       await clickInView(tester, 'Settled');
 
@@ -460,11 +460,11 @@ void main() {
       );
     });
 
-    testWidgets("when you click Built in herdr's Decisions view, "
+    testWidgets("when you click Built in kestrel's Decisions view, "
         'then the list says nothing is built yet, and nothing else.', (
       tester,
     ) async {
-      await showDecisionsView(tester, backend, Projects.herdr.id);
+      await showDecisionsView(tester, backend, Projects.kestrel.id);
 
       await clickInView(tester, 'Built');
 
@@ -483,11 +483,11 @@ void main() {
       );
     });
 
-    testWidgets("when you click Open in herdr's Decisions view, "
+    testWidgets("when you click Open in kestrel's Decisions view, "
         'then midway the list is cross-fading to the open decisions.', (
       tester,
     ) async {
-      await showDecisionsView(tester, backend, Projects.herdr.id);
+      await showDecisionsView(tester, backend, Projects.kestrel.id);
 
       await tester.tap(inView(find.text('Open')));
       await tester.pump();
@@ -504,16 +504,16 @@ void main() {
     });
 
     testWidgets(
-      "when Brief's agent opens P3 in herdr's Decisions view, waiting on you, "
+      "when Brief's agent opens P3 in kestrel's Decisions view, waiting on you, "
       'then midway its row is opening in under Waiting.',
       (tester) async {
-        await showDecisionsView(tester, backend, Projects.herdr.id);
+        await showDecisionsView(tester, backend, Projects.kestrel.id);
 
         backend.decisions = [
           ...backend.decisions,
           Decision(
             id: const DecisionId(300),
-            project: Projects.herdr.id,
+            project: Projects.kestrel.id,
             topic: 'brief',
             code: 'p3',
             chat: DecisionsView.brief.id,
@@ -536,13 +536,13 @@ void main() {
   });
 
   testWidgets(
-    "Given herdr's Shell P30 built, from a server before S46, which says neither what it was settled on nor how many commits built it, "
-    "when herdr's Decisions view lists it and its Shell topic is opened under Settled, "
+    "Given kestrel's Shell P30 built, from a server before S46, which says neither what it was settled on nor how many commits built it, "
+    "when kestrel's Decisions view lists it and its Shell topic is opened under Settled, "
     'then its row says nothing of either.',
     (tester) async {
       final built = Decision(
         id: const DecisionId(300),
-        project: Projects.herdr.id,
+        project: Projects.kestrel.id,
         topic: 'shell',
         code: 'p30',
         chat: DecisionsView.designPages.id,
@@ -554,7 +554,7 @@ void main() {
       );
       final backend = DecisionsView.backend(decisions: [built]);
 
-      await showDecisionsView(tester, backend, Projects.herdr.id);
+      await showDecisionsView(tester, backend, Projects.kestrel.id);
 
       await clickRow(tester, 'Shell');
 
@@ -568,13 +568,13 @@ void main() {
   );
 
   testWidgets(
-    "Given herdr's Shell P30 settled, from a server before S46, which doesn't say what it was settled on, "
-    "when herdr's Decisions view lists it and its Shell topic is opened under Settled, "
+    "Given kestrel's Shell P30 settled, from a server before S46, which doesn't say what it was settled on, "
+    "when kestrel's Decisions view lists it and its Shell topic is opened under Settled, "
     'then its row says nothing of it.',
     (tester) async {
       final settled = Decision(
         id: const DecisionId(300),
-        project: Projects.herdr.id,
+        project: Projects.kestrel.id,
         topic: 'shell',
         code: 'p30',
         chat: DecisionsView.designPages.id,
@@ -586,7 +586,7 @@ void main() {
       );
       final backend = DecisionsView.backend(decisions: [settled]);
 
-      await showDecisionsView(tester, backend, Projects.herdr.id);
+      await showDecisionsView(tester, backend, Projects.kestrel.id);
 
       await clickRow(tester, 'Shell');
 
@@ -600,13 +600,13 @@ void main() {
   );
 
   testWidgets(
-    "Given herdr holding Shell's P30 alone, settled, "
-    "when herdr's Decisions view shows, "
+    "Given kestrel holding Shell's P30 alone, settled, "
+    "when kestrel's Decisions view shows, "
     'then it shows Settled alone, with no Waiting on you, no line saying nothing waits and no Built.',
     (tester) async {
       final settled = Decision(
         id: const DecisionId(300),
-        project: Projects.herdr.id,
+        project: Projects.kestrel.id,
         topic: 'shell',
         code: 'p30',
         chat: DecisionsView.designPages.id,
@@ -618,7 +618,7 @@ void main() {
       );
       final backend = DecisionsView.backend(decisions: [settled]);
 
-      await showDecisionsView(tester, backend, Projects.herdr.id);
+      await showDecisionsView(tester, backend, Projects.kestrel.id);
 
       expect(
         [
@@ -636,14 +636,14 @@ void main() {
     },
   );
 
-  testWidgets("Given herdr holding Shell's P30 alone, built, "
-      "when herdr's Decisions view shows, "
+  testWidgets("Given kestrel holding Shell's P30 alone, built, "
+      "when kestrel's Decisions view shows, "
       'then Settled holds it under its Shell topic, with no Built.', (
     tester,
   ) async {
     final built = Decision(
       id: const DecisionId(300),
-      project: Projects.herdr.id,
+      project: Projects.kestrel.id,
       topic: 'shell',
       code: 'p30',
       chat: DecisionsView.designPages.id,
@@ -655,7 +655,7 @@ void main() {
     );
     final backend = DecisionsView.backend(decisions: [built]);
 
-    await showDecisionsView(tester, backend, Projects.herdr.id);
+    await showDecisionsView(tester, backend, Projects.kestrel.id);
 
     expect(
       [
@@ -667,13 +667,13 @@ void main() {
     );
   });
 
-  testWidgets('Given herdr with no decision, '
-      "when herdr's Decisions view shows, "
+  testWidgets('Given kestrel with no decision, '
+      "when kestrel's Decisions view shows, "
       'then it says nothing waits on you, and nothing else.', (tester) async {
     await showDecisionsView(
       tester,
       DecisionsView.backend(decisions: const []),
-      Projects.herdr.id,
+      Projects.kestrel.id,
     );
 
     expect(
@@ -688,33 +688,37 @@ void main() {
   });
 
   testWidgets(
-    'Given herdr holding "Does the review screen edit code?" alone, not blocking and waiting on you, '
-    "when herdr's Decisions view shows, "
+    'Given kestrel holding "Does the review screen edit code?" alone, not blocking and waiting on you, '
+    "when kestrel's Decisions view shows, "
     'then its header counts it as waiting on you, as Waiting on you lists it.',
     (tester) async {
       await showDecisionsView(
         tester,
         DecisionsView.backend(decisions: [DecisionsView.reviewScreen]),
-        Projects.herdr.id,
+        Projects.kestrel.id,
       );
 
       expect(
         find.descendant(
           of: find.byType(ProjectPageView),
-          matching: find.text('herdr · 1 wait on you'),
+          matching: find.text('kestrel · 1 wait on you'),
         ),
         findsOneWidget,
       );
     },
   );
 
-  testWidgets("Given reduced motion, herdr's Decisions view, "
+  testWidgets("Given reduced motion, kestrel's Decisions view, "
       'when you click Open, '
       'then one frame shows the open decisions alone, and nothing moves.', (
     tester,
   ) async {
     setReducedMotion(tester);
-    await showDecisionsView(tester, DecisionsView.backend(), Projects.herdr.id);
+    await showDecisionsView(
+      tester,
+      DecisionsView.backend(),
+      Projects.kestrel.id,
+    );
 
     await tester.tap(inView(find.text('Open')));
     await tester.pump();

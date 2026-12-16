@@ -170,7 +170,7 @@ bool partHas(List<String> paths, String path) => paths.any((each) {
 /// How one coordinator's team's units land in its project (S134;
 /// team/p12 A), each null where it names none: the branch it lands on, the
 /// project's when none; the worktree that branch is checked out in, its
-/// path from the repository's parent, as `herdr-cloud`, the project's own
+/// path from the repository's parent, as `kestrel-cloud`, the project's own
 /// folder when none; the branches its remote takes the landed commit as;
 /// its check, the project's when none; and its after-land script, run in
 /// its worktree. A team on a branch of its own pushes and runs after its
@@ -268,7 +268,7 @@ final class TeamWorkflow {
 ///   implementer: before its next, over 250k
 /// stall: 15m
 /// projects:
-///   herdr:
+///   kestrel:
 ///     branch: projects
 ///     push: [projects, main]
 ///     check: …
@@ -282,7 +282,7 @@ final class TeamWorkflow {
 ///       here-2: { cores: 6, jobs: 8, parts: [server, client] }
 ///       mac: { host: ruddr-mac, folder: ruddr-checker, load: 3, jobs: 2, guard: …, prepare: … }
 ///     teams: # by the coordinator's chat's name
-///       Payments: { branch: cloud, worktree: herdr-cloud }
+///       Payments: { branch: cloud, worktree: kestrel-cloud }
 /// ```
 ///
 /// A file it can't read is refused, logged with its line, and the last
@@ -887,7 +887,7 @@ TeamLand _team(YamlNode node, String name) {
   if (worktree != null && worktree.startsWith('/')) {
     throw TeamSettingsException(
       '${_at(fields.nodes['worktree']!)}: team $name\'s worktree is its path '
-      'from the repository\'s parent, as herdr-cloud, not $worktree',
+      'from the repository\'s parent, as kestrel-cloud, not $worktree',
     );
   }
   return (

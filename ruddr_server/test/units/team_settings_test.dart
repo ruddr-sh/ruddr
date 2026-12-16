@@ -74,17 +74,17 @@ void main() {
     );
 
     test(
-      'then herdr lands on projects, pushed as projects and main, under our guard, with the changelog\'s check and its after-land script.',
+      'then kestrel lands on projects, pushed as projects and main, under our guard, with the changelog\'s check and its after-land script.',
       () {
-        final herdr = workflow.projects['herdr'];
+        final kestrel = workflow.projects['kestrel'];
 
         expect(
           (
-            herdr?.branch,
-            herdr?.push.join(' '),
-            herdr?.guard,
-            herdr?.check,
-            herdr?.after,
+            kestrel?.branch,
+            kestrel?.push.join(' '),
+            kestrel?.guard,
+            kestrel?.check,
+            kestrel?.after,
           ),
           (
             'projects',
@@ -92,7 +92,7 @@ void main() {
             'GUARD_PROFILE=small '
                 '.agents/skills/design-qa-coordinator/scripts/guarded-test.sh',
             'dart run tool/changelog.dart check',
-            '~/.local/share/ruddr/after-land/herdr.sh',
+            '~/.local/share/ruddr/after-land/kestrel.sh',
           ),
         );
       },
@@ -100,17 +100,17 @@ void main() {
   });
 
   test(
-    'Given a team.yaml whose project herdr lands on projects, pushed as projects and main, under our guard, with its check and its after-land script, when the server reads it, then herdr lands as it says.',
+    'Given a team.yaml whose project kestrel lands on projects, pushed as projects and main, under our guard, with its check and its after-land script, when the server reads it, then kestrel lands as it says.',
     () async {
       final path = '${await scratchFolder('team')}/team.yaml';
       await File(path).writeAsString('''
 projects:
-  herdr:
+  kestrel:
     branch: projects
     push: [projects, main] # main follows projects
     guard: GUARD_PROFILE=small .agents/skills/design-qa-coordinator/scripts/guarded-test.sh
     check: dart run tool/changelog.dart check
-    after: ~/.local/share/ruddr/after-land/herdr.sh
+    after: ~/.local/share/ruddr/after-land/kestrel.sh
 ''');
 
       final projects = TeamSettings(path: path).current.projects;
@@ -129,13 +129,13 @@ projects:
         ],
         [
           (
-            'herdr',
+            'kestrel',
             'projects',
             'projects main',
             'GUARD_PROFILE=small '
                 '.agents/skills/design-qa-coordinator/scripts/guarded-test.sh',
             'dart run tool/changelog.dart check',
-            '~/.local/share/ruddr/after-land/herdr.sh',
+            '~/.local/share/ruddr/after-land/kestrel.sh',
           ),
         ],
       );
@@ -143,47 +143,47 @@ projects:
   );
 
   test(
-    'Given a team.yaml whose project herdr lands on fix/ação, when the server reads it, then herdr lands on fix/ação.',
+    'Given a team.yaml whose project kestrel lands on fix/ação, when the server reads it, then kestrel lands on fix/ação.',
     () async {
       final path = '${await scratchFolder('team')}/team.yaml';
       await File(
         path,
-      ).writeAsString('projects:\n  herdr:\n    branch: fix/ação\n');
+      ).writeAsString('projects:\n  kestrel:\n    branch: fix/ação\n');
 
       final settings = TeamSettings(path: path);
 
       expect(
-        (settings.current.projects['herdr']?.branch, settings.refusal),
+        (settings.current.projects['kestrel']?.branch, settings.refusal),
         ('fix/ação', null),
       );
     },
   );
 
   test(
-    'Given a team.yaml whose project herdr lands on projects, pushed as projects and main, and names team Payments landing on cloud in herdr-cloud, pushed as cloud, with its own check and after-land script, '
-    'when the server reads it, then Payments lands as it says, herdr as it did.',
+    'Given a team.yaml whose project kestrel lands on projects, pushed as projects and main, and names team Payments landing on cloud in kestrel-cloud, pushed as cloud, with its own check and after-land script, '
+    'when the server reads it, then Payments lands as it says, kestrel as it did.',
     () async {
       final path = '${await scratchFolder('team')}/team.yaml';
       await File(path).writeAsString('''
 projects:
-  herdr:
+  kestrel:
     branch: projects
     push: [projects, main]
     teams:
       Payments:
         branch: cloud
-        worktree: herdr-cloud
+        worktree: kestrel-cloud
         push: [cloud]
         check: dart analyze
         after: ~/after-cloud.sh
 ''');
 
-      final herdr = TeamSettings(path: path).current.projects['herdr'];
-      final payments = herdr?.teams['Payments'];
+      final kestrel = TeamSettings(path: path).current.projects['kestrel'];
+      final payments = kestrel?.teams['Payments'];
 
       expect(
         [
-          [herdr?.branch, herdr?.push],
+          [kestrel?.branch, kestrel?.push],
           [
             payments?.branch,
             payments?.worktree,
@@ -199,7 +199,7 @@ projects:
           ],
           [
             'cloud',
-            'herdr-cloud',
+            'kestrel-cloud',
             ['cloud'],
             'dart analyze',
             '~/after-cloud.sh',
@@ -210,13 +210,13 @@ projects:
   );
 
   test(
-    'Given a team.yaml whose project herdr lands on projects by pull request, prs: true, and project heron names no prs, '
-    'when the server reads it, then herdr lands by pull request, and heron as before (S425).',
+    'Given a team.yaml whose project kestrel lands on projects by pull request, prs: true, and project heron names no prs, '
+    'when the server reads it, then kestrel lands by pull request, and heron as before (S425).',
     () async {
       final path = '${await scratchFolder('team')}/team.yaml';
       await File(path).writeAsString('''
 projects:
-  herdr:
+  kestrel:
     branch: projects
     prs: true
   heron:
@@ -225,60 +225,60 @@ projects:
 
       final projects = TeamSettings(path: path).current.projects;
 
-      expect([projects['herdr']?.prs, projects['heron']?.prs], [true, false]);
+      expect([projects['kestrel']?.prs, projects['heron']?.prs], [true, false]);
     },
   );
 
   test(
-    'Given a team.yaml whose project herdr says prs: often, '
+    'Given a team.yaml whose project kestrel says prs: often, '
     'when the server reads it, then it is refused on that line: prs is true or false (S425).',
     () async {
       final path = '${await scratchFolder('team')}/team.yaml';
       await File(path).writeAsString('''
 projects:
-  herdr:
+  kestrel:
     branch: projects
     prs: often
 ''');
 
       expect(
         TeamSettings(path: path).refusal,
-        'line 4: project herdr\'s prs is true or false',
+        'line 4: project kestrel\'s prs is true or false',
       );
     },
   );
 
   test(
-    'Given a team.yaml whose team Payments gives its worktree in full, /work/herdr-cloud, '
+    'Given a team.yaml whose team Payments gives its worktree in full, /work/kestrel-cloud, '
     'when the server reads it, then it is refused on that line: a worktree is its path from the repository\'s parent.',
     () async {
       final path = '${await scratchFolder('team')}/team.yaml';
       await File(path).writeAsString('''
 projects:
-  herdr:
+  kestrel:
     branch: projects
     teams:
       Payments:
         branch: cloud
-        worktree: /work/herdr-cloud
+        worktree: /work/kestrel-cloud
 ''');
 
       expect(
         TeamSettings(path: path).refusal,
         'line 7: team Payments\'s worktree is its path from the repository\'s '
-        'parent, as herdr-cloud, not /work/herdr-cloud',
+        'parent, as kestrel-cloud, not /work/kestrel-cloud',
       );
     },
   );
 
   test(
-    'Given a team.yaml whose project herdr has parts server, client and app, app reading client, and checkers here-1, with 6 cores and 8 test jobs, and here-2, taking server and client lands, '
-    'when the server reads it, then herdr is checked by here-1, then here-2, as it says, and app reads client.',
+    'Given a team.yaml whose project kestrel has parts server, client and app, app reading client, and checkers here-1, with 6 cores and 8 test jobs, and here-2, taking server and client lands, '
+    'when the server reads it, then kestrel is checked by here-1, then here-2, as it says, and app reads client.',
     () async {
       final path = '${await scratchFolder('team')}/team.yaml';
       await File(path).writeAsString('''
 projects:
-  herdr:
+  kestrel:
     branch: projects
     parts:
       server: { paths: [ruddr_server/] }
@@ -289,13 +289,13 @@ projects:
       here-2: { parts: [server, client] }
 ''');
 
-      final herdr = TeamSettings(path: path).current.projects['herdr'];
+      final kestrel = TeamSettings(path: path).current.projects['kestrel'];
 
       expect(
         [
-          for (final checker in herdr?.checkers ?? const [])
+          for (final checker in kestrel?.checkers ?? const [])
             [checker.name, checker.cores, checker.jobs, checker.parts],
-          [for (final part in herdr?.parts ?? const []) part.reads],
+          [for (final part in kestrel?.parts ?? const []) part.reads],
         ],
         [
           ['here-1', 6, 8, null],
@@ -316,13 +316,13 @@ projects:
   );
 
   test(
-    'Given a team.yaml whose checker here-2 takes part web, which herdr hasn\'t, '
-    'when the server reads it, then it is refused on that line, naming herdr\'s parts.',
+    'Given a team.yaml whose checker here-2 takes part web, which kestrel hasn\'t, '
+    'when the server reads it, then it is refused on that line, naming kestrel\'s parts.',
     () async {
       final path = '${await scratchFolder('team')}/team.yaml';
       await File(path).writeAsString('''
 projects:
-  herdr:
+  kestrel:
     branch: projects
     parts:
       server: { paths: [ruddr_server/] }
@@ -339,13 +339,13 @@ projects:
   );
 
   test(
-    'Given a team.yaml whose project herdr has parts server and app, and checkers server-only, taking server lands, and app-only, taking app lands, '
+    'Given a team.yaml whose project kestrel has parts server and app, and checkers server-only, taking server lands, and app-only, taking app lands, '
     'when the server reads it, then it is refused on the checkers\' line: none takes a land of server and app.',
     () async {
       final path = '${await scratchFolder('team')}/team.yaml';
       await File(path).writeAsString('''
 projects:
-  herdr:
+  kestrel:
     branch: projects
     parts:
       server: { paths: [ruddr_server/] }
@@ -357,7 +357,7 @@ projects:
 
       expect(
         TeamSettings(path: path).refusal,
-        'line 8: project herdr\'s checkers leave a land of server and app to '
+        'line 8: project kestrel\'s checkers leave a land of server and app to '
         'none: one takes all its parts',
       );
     },
@@ -370,7 +370,7 @@ projects:
       final path = '${await scratchFolder('team')}/team.yaml';
       await File(path).writeAsString('''
 projects:
-  herdr:
+  kestrel:
     branch: projects
     checkers:
       here_1: {}
@@ -391,7 +391,7 @@ projects:
       final path = '${await scratchFolder('team')}/team.yaml';
       await File(path).writeAsString('''
 projects:
-  herdr:
+  kestrel:
     branch: projects
     checkers:
       here-1:
@@ -406,13 +406,13 @@ projects:
   );
 
   test(
-    'Given a team.yaml whose part app reads part web, which herdr hasn\'t, '
-    'when the server reads it, then it is refused on app\'s line, naming herdr\'s other parts.',
+    'Given a team.yaml whose part app reads part web, which kestrel hasn\'t, '
+    'when the server reads it, then it is refused on app\'s line, naming kestrel\'s other parts.',
     () async {
       final path = '${await scratchFolder('team')}/team.yaml';
       await File(path).writeAsString('''
 projects:
-  herdr:
+  kestrel:
     branch: projects
     parts:
       client: { paths: [ruddr_client/] }
@@ -421,7 +421,7 @@ projects:
 
       expect(
         TeamSettings(path: path).refusal,
-        'line 6: part app reads another of project herdr\'s parts, client, '
+        'line 6: part app reads another of project kestrel\'s parts, client, '
         'not web',
       );
     },
@@ -434,7 +434,7 @@ projects:
       final path = '${await scratchFolder('team')}/team.yaml';
       await File(path).writeAsString('''
 projects:
-  herdr:
+  kestrel:
     branch: projects
     guard: GUARD_PROFILE=suite guard.sh
     checkers:
@@ -442,11 +442,11 @@ projects:
       mac: { host: you@mac.local, folder: ~/ruddr-checker, load: 3, jobs: 2, guard: 'GUARD_PROFILE=small guard.sh' }
 ''');
 
-      final herdr = TeamSettings(path: path).current.projects['herdr'];
+      final kestrel = TeamSettings(path: path).current.projects['kestrel'];
 
       expect(
         [
-          for (final checker in herdr?.checkers ?? const [])
+          for (final checker in kestrel?.checkers ?? const [])
             [checker.name, checker.host, checker.guard],
         ],
         [
@@ -468,7 +468,7 @@ projects:
       final path = '${await scratchFolder('team')}/team.yaml';
       await File(path).writeAsString('''
 projects:
-  herdr:
+  kestrel:
     branch: projects
     guard: guard.sh
     checkers:
@@ -476,11 +476,11 @@ projects:
       mac-2: { host: ruddr-mac, folder: checker, load: 3 }
 ''');
 
-      final herdr = TeamSettings(path: path).current.projects['herdr'];
+      final kestrel = TeamSettings(path: path).current.projects['kestrel'];
 
       expect(
         [
-          for (final checker in herdr?.checkers ?? const [])
+          for (final checker in kestrel?.checkers ?? const [])
             checker.host?.folder,
         ],
         ['checker', 'checker'],
@@ -495,7 +495,7 @@ projects:
       final path = '${await scratchFolder('team')}/team.yaml';
       await File(path).writeAsString('''
 projects:
-  herdr:
+  kestrel:
     branch: projects
     checkers:
       mac:
@@ -518,7 +518,7 @@ projects:
       final path = '${await scratchFolder('team')}/team.yaml';
       await File(path).writeAsString('''
 projects:
-  herdr:
+  kestrel:
     branch: projects
     checkers:
       mac:
@@ -539,7 +539,7 @@ projects:
       final path = '${await scratchFolder('team')}/team.yaml';
       await File(path).writeAsString('''
 projects:
-  herdr:
+  kestrel:
     branch: projects
     checkers:
       here:
@@ -561,7 +561,7 @@ projects:
       final path = '${await scratchFolder('team')}/team.yaml';
       await File(path).writeAsString('''
 projects:
-  herdr:
+  kestrel:
     branch: projects
     checkers:
       here:
@@ -583,7 +583,7 @@ projects:
       final path = '${await scratchFolder('team')}/team.yaml';
       await File(path).writeAsString('''
 projects:
-  herdr:
+  kestrel:
     branch: projects
     checkers:
       mac: { host: ruddr-mac, folder: ruddr-checker, load: 3, guard: 'GUARD_PROFILE=small guard.sh', prepare: 'tool/ci/fetch.sh ruddr_client ruddr_server' }
@@ -591,7 +591,7 @@ projects:
 
       final mac = TeamSettings(
         path: path,
-      ).current.projects['herdr']?.checkers.single;
+      ).current.projects['kestrel']?.checkers.single;
 
       expect(mac?.prepare, 'tool/ci/fetch.sh ruddr_client ruddr_server');
     },
@@ -604,7 +604,7 @@ projects:
       final path = '${await scratchFolder('team')}/team.yaml';
       await File(path).writeAsString('''
 projects:
-  herdr:
+  kestrel:
     branch: projects
     checkers:
       mac:
@@ -627,7 +627,7 @@ projects:
       final path = '${await scratchFolder('team')}/team.yaml';
       await File(path).writeAsString('''
 projects:
-  herdr:
+  kestrel:
     branch: projects
     guard: guard.sh
     checkers:
@@ -651,7 +651,7 @@ projects:
       final path = '${await scratchFolder('team')}/team.yaml';
       await File(path).writeAsString('''
 projects:
-  herdr:
+  kestrel:
     branch: projects
     checkers:
       mac:
@@ -675,7 +675,7 @@ projects:
       final path = '${await scratchFolder('team')}/team.yaml';
       await File(path).writeAsString('''
 projects:
-  herdr:
+  kestrel:
     branch: projects
     checkers:
       mac:
@@ -701,7 +701,7 @@ projects:
       final path = '${await scratchFolder('team')}/team.yaml';
       await File(path).writeAsString(r'''
 projects:
-  herdr:
+  kestrel:
     branch: projects
     guard: GUARD_STATE=$HOME/guard GUARD_PROFILE=small guard.sh
     checkers:
@@ -726,7 +726,7 @@ projects:
       final path = '${await scratchFolder('team')}/team.yaml';
       await File(path).writeAsString('''
 projects:
-  herdr:
+  kestrel:
     branch: projects
     checkers:
       mac:
@@ -751,7 +751,7 @@ projects:
       final path = '${await scratchFolder('team')}/team.yaml';
       await File(path).writeAsString('''
 projects:
-  herdr:
+  kestrel:
     branch: projects
     guard: guard.sh
     checkers:
@@ -873,11 +873,13 @@ projects:
       () async {
         await File(
           path,
-        ).writeAsString('stall: 10m\nprojects:\n  herdr:\n    push: [main]\n');
+        ).writeAsString(
+          'stall: 10m\nprojects:\n  kestrel:\n    push: [main]\n',
+        );
 
         expect(
           settings.refusal,
-          'line 4: project herdr names the branch it lands on: branch: '
+          'line 4: project kestrel names the branch it lands on: branch: '
           'projects',
         );
       },
@@ -887,7 +889,7 @@ projects:
       'when it\'s rewritten with a project that pushes a branch no git names, then the file is refused with its line.',
       () async {
         await File(path).writeAsString(
-          'projects:\n  herdr:\n    branch: projects\n    push: [main, "-f"]\n',
+          'projects:\n  kestrel:\n    branch: projects\n    push: [main, "-f"]\n',
         );
 
         expect(settings.refusal, 'line 4: -f is no branch\'s name');
@@ -898,7 +900,7 @@ projects:
       'when it\'s rewritten with a project that pushes main.lock, a name git keeps for its locks, then the file is refused with its line.',
       () async {
         await File(path).writeAsString(
-          'projects:\n  herdr:\n    branch: projects\n    push: [main.lock]\n',
+          'projects:\n  kestrel:\n    branch: projects\n    push: [main.lock]\n',
         );
 
         expect(settings.refusal, 'line 4: main.lock is no branch\'s name');

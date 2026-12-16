@@ -19,7 +19,7 @@ Future<void> openWithState(WidgetTester tester, Brightness brightness) async {
   setSystemBrightness(tester, brightness);
   await startWithPage(
     tester,
-    HerdrPages.backend(states: {PagesPage.chat.id: QuietPage.atRest}),
+    KestrelPages.backend(states: {PagesPage.chat.id: QuietPage.atRest}),
     FakePageWeb()..still = pageStill(1, width: 472),
     frame: FakeFrame(),
   );
@@ -31,7 +31,7 @@ void main() {
       'when the window is captured, '
       'then the capture is the size of a desktop drawing.', (tester) async {
     await openWithState(tester, Brightness.light);
-    await openPageIn(tester, id: HerdrPages.state.id);
+    await openPageIn(tester, id: KestrelPages.state.id);
 
     final size = await captureWindow(tester, 'panel-bars.pages.light');
 
@@ -43,7 +43,7 @@ void main() {
       'when the window is captured, '
       'then the capture is the size of a desktop drawing.', (tester) async {
     await openWithState(tester, Brightness.dark);
-    await openPageIn(tester, id: HerdrPages.state.id);
+    await openPageIn(tester, id: KestrelPages.state.id);
 
     final size = await captureWindow(tester, 'panel-bars.pages.dark');
 

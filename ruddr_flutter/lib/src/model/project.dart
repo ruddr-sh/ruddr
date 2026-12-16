@@ -32,7 +32,7 @@ sealed class ProjectPalette {
   /// Basalt upkeep's.
   static const blue = NamedPalette.blue;
 
-  /// herdr's, and that of a project the server hasn't named yet.
+  /// kestrel's, and that of a project the server hasn't named yet.
   static const teal = NamedPalette.teal;
 
   /// No project's greys (agents.md, *Chats with no project*; design page

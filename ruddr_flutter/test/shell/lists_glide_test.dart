@@ -60,19 +60,19 @@ double upFromFoot(WidgetTester tester, Finder list) {
   return position.maxScrollExtent - position.pixels;
 }
 
-/// herdr's twelve notes, each updated a minute after the one before.
+/// kestrel's twelve notes, each updated a minute after the one before.
 final twelveNotes = [
   for (var n = 1; n <= 12; n++)
     Note(
       id: 'note-$n',
-      project: Projects.herdr.id,
+      project: Projects.kestrel.id,
       title: 'Note $n',
       text: 'What note $n says.',
       updatedAt: DateTime(2026, 11, 6, 9, n),
     ),
 ];
 
-/// Opens herdr's Notes, holding [twelveNotes], in a [shortWindow].
+/// Opens kestrel's Notes, holding [twelveNotes], in a [shortWindow].
 Future<void> openTwelveNotes(WidgetTester tester) async {
   setWindowSize(tester, shortWindow);
   await pumpApp(
@@ -80,20 +80,20 @@ Future<void> openTwelveNotes(WidgetTester tester) async {
     backend: FakeBackend(
       chats: ChatState.atRest,
       projects: ProjectState.projects,
-      notes: {Projects.herdr.id: twelveNotes},
+      notes: {Projects.kestrel.id: twelveNotes},
     ),
   );
-  await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
+  await showProject(tester, Projects.kestrel.id, page: ProjectPage.notes);
 }
 
-/// Opens herdr's Decisions in a [shortWindow], its Review page topic open
+/// Opens kestrel's Decisions in a [shortWindow], its Review page topic open
 /// under Settled, so that the list runs past the window's foot: with no
 /// row of topics over it (L164), it fits within 5 px otherwise.
-Future<void> openHerdrsDecisions(WidgetTester tester) async {
+Future<void> openKestrelsDecisions(WidgetTester tester) async {
   setWindowSize(tester, shortWindow);
   await pumpApp(tester, backend: DecisionsView.backend());
   await readDecisions(tester);
-  await showProject(tester, Projects.herdr.id, page: ProjectPage.decisions);
+  await showProject(tester, Projects.kestrel.id, page: ProjectPage.decisions);
   await clickRow(tester, 'Review page');
 }
 
@@ -102,7 +102,7 @@ final twentyPages = [
   for (var n = 1; n <= 20; n++)
     AgentPage(
       id: PageId(100 + n),
-      project: Projects.herdr.id,
+      project: Projects.kestrel.id,
       topic: 'topic-$n',
       chat: PagesPage.chat.id,
       file: 'design/topic-$n/index.html',
@@ -168,48 +168,51 @@ Future<void> openShortRail(WidgetTester tester) async {
 }
 
 void main() {
-  group("Given herdr's Notes holding twelve notes, in a window 480 high,", () {
-    testWidgets('when a notch of the wheel scrolls them 100 down, '
-        'then midway they have glided part of the way.', (tester) async {
-      await openTwelveNotes(tester);
-      final notes = find.byType(ProjectNotes);
+  group(
+    "Given kestrel's Notes holding twelve notes, in a window 480 high,",
+    () {
+      testWidgets('when a notch of the wheel scrolls them 100 down, '
+          'then midway they have glided part of the way.', (tester) async {
+        await openTwelveNotes(tester);
+        final notes = find.byType(ProjectNotes);
 
-      await turnWheel(tester, tester.getCenter(notes), 100);
-      await tester.pump(midMotion);
+        await turnWheel(tester, tester.getCenter(notes), 100);
+        await tester.pump(midMotion);
 
-      expect(scrolledIn(tester, notes), inExclusiveRange(0, 100));
-    });
+        expect(scrolledIn(tester, notes), inExclusiveRange(0, 100));
+      });
 
-    testWidgets('when a notch of the wheel scrolls them 100 down, '
-        'then within the limit they rest 100 down.', (tester) async {
-      await openTwelveNotes(tester);
-      final notes = find.byType(ProjectNotes);
+      testWidgets('when a notch of the wheel scrolls them 100 down, '
+          'then within the limit they rest 100 down.', (tester) async {
+        await openTwelveNotes(tester);
+        final notes = find.byType(ProjectNotes);
 
-      await turnWheel(tester, tester.getCenter(notes), 100);
-      await tester.pump(motionLimit);
+        await turnWheel(tester, tester.getCenter(notes), 100);
+        await tester.pump(motionLimit);
 
-      expect(scrolledIn(tester, notes), 100);
-    });
+        expect(scrolledIn(tester, notes), 100);
+      });
 
-    testWidgets("the system's animations off, "
-        'when a notch of the wheel scrolls them 100 down, '
-        'then at the next frame they rest 100 down.', (tester) async {
-      setReducedMotion(tester);
-      await openTwelveNotes(tester);
-      final notes = find.byType(ProjectNotes);
+      testWidgets("the system's animations off, "
+          'when a notch of the wheel scrolls them 100 down, '
+          'then at the next frame they rest 100 down.', (tester) async {
+        setReducedMotion(tester);
+        await openTwelveNotes(tester);
+        final notes = find.byType(ProjectNotes);
 
-      await turnWheel(tester, tester.getCenter(notes), 100);
+        await turnWheel(tester, tester.getCenter(notes), 100);
 
-      expect(scrolledIn(tester, notes), 100);
-    });
-  });
+        expect(scrolledIn(tester, notes), 100);
+      });
+    },
+  );
 
   group(
-    "Given herdr's Decisions, its Review page topic open, in a window 480 high,",
+    "Given kestrel's Decisions, its Review page topic open, in a window 480 high,",
     () {
       testWidgets('when a notch of the wheel scrolls them 30 down, '
           'then midway they have glided part of the way.', (tester) async {
-        await openHerdrsDecisions(tester);
+        await openKestrelsDecisions(tester);
         final decisions = find.byType(ProjectDecisions);
 
         await turnWheel(tester, tester.getCenter(decisions), 30);
@@ -220,7 +223,7 @@ void main() {
 
       testWidgets('when a notch of the wheel scrolls them 30 down, '
           'then within the limit they rest 30 down.', (tester) async {
-        await openHerdrsDecisions(tester);
+        await openKestrelsDecisions(tester);
         final decisions = find.byType(ProjectDecisions);
 
         await turnWheel(tester, tester.getCenter(decisions), 30);
@@ -233,7 +236,7 @@ void main() {
           'when a notch of the wheel scrolls them 30 down, '
           'then at the next frame they rest 30 down.', (tester) async {
         setReducedMotion(tester);
-        await openHerdrsDecisions(tester);
+        await openKestrelsDecisions(tester);
         final decisions = find.byType(ProjectDecisions);
 
         await turnWheel(tester, tester.getCenter(decisions), 30);

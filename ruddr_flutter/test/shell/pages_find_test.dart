@@ -61,12 +61,12 @@ bool listsPage(WidgetTester tester, AgentPage page) => find
 
 void main() {
   group(
-    "Given Design pages holding the decisions page, at v2 with P9 open, and Where things stand, its notes waiting on its agent, and Brief holding herdr's untitled Projects page, Design pages' Pages open on the desktop,",
+    "Given Design pages holding the decisions page, at v2 with P9 open, and Where things stand, its notes waiting on its agent, and Brief holding kestrel's untitled Projects page, Design pages' Pages open on the desktop,",
     () {
       late FakeBackend backend;
 
       setUp(() {
-        backend = HerdrPages.backend();
+        backend = KestrelPages.backend();
       });
 
       testWidgets('when Pages opens, '
@@ -127,7 +127,7 @@ void main() {
       });
 
       testWidgets('when you type design/projects in Find, '
-          "then herdr's other pages show open on Brief's Projects page.", (
+          "then kestrel's other pages show open on Brief's Projects page.", (
         tester,
       ) async {
         await startWithPage(tester, backend, FakePageWeb());
@@ -136,13 +136,13 @@ void main() {
         await typeInFind(tester, 'design/projects');
 
         expect(headingsAndRows(tester), [
-          "herdr's other pages",
+          "kestrel's other pages",
           'Projects · v1',
         ]);
       });
 
       testWidgets('when you type STAND in Find and click its ×, '
-          "then the list shows as it was, herdr's other pages folded.", (
+          "then the list shows as it was, kestrel's other pages folded.", (
         tester,
       ) async {
         await startWithPage(tester, backend, FakePageWeb());
@@ -157,12 +157,12 @@ void main() {
           'Decisions page · v2 · 1 question',
           'ANSWERED',
           'Where things stand · v2 · 2 threads wait on Design pages',
-          "herdr's other pages",
+          "kestrel's other pages",
         ]);
       });
 
       testWidgets('when you type STAND in Find and press Escape, '
-          "then the list shows as it was, herdr's other pages folded.", (
+          "then the list shows as it was, kestrel's other pages folded.", (
         tester,
       ) async {
         await startWithPage(tester, backend, FakePageWeb());
@@ -177,7 +177,7 @@ void main() {
           'Decisions page · v2 · 1 question',
           'ANSWERED',
           'Where things stand · v2 · 2 threads wait on Design pages',
-          "herdr's other pages",
+          "kestrel's other pages",
         ]);
       });
 
@@ -210,7 +210,7 @@ void main() {
     'then one frame after, only Where things stand shows, and nothing moves.',
     (tester) async {
       setReducedMotion(tester);
-      await startWithPage(tester, HerdrPages.backend(), FakePageWeb());
+      await startWithPage(tester, KestrelPages.backend(), FakePageWeb());
       await openPages(tester);
 
       await tester.enterText(findField, 'STAND');
@@ -225,12 +225,12 @@ void main() {
   );
 
   group(
-    "Given Design pages holding the decisions page and Where things stand, Brief herdr's Projects page, the server keeping the pictured rows as the desktop's style,",
+    "Given Design pages holding the decisions page and Where things stand, Brief kestrel's Projects page, the server keeping the pictured rows as the desktop's style,",
     () {
       late FakeBackend backend;
 
       setUp(() {
-        backend = HerdrPages.backend();
+        backend = KestrelPages.backend();
         backend.pagesStyles[false] = PagesStyle.pictures;
       });
 
@@ -244,9 +244,9 @@ void main() {
         expect(
           [
             for (final page in [
-              HerdrPages.decisions,
-              HerdrPages.state,
-              HerdrPages.projects,
+              KestrelPages.decisions,
+              KestrelPages.state,
+              KestrelPages.projects,
             ])
               listsPage(tester, page),
           ],
@@ -257,12 +257,12 @@ void main() {
   );
 
   group(
-    "Given Design pages holding the decisions page and Where things stand, Brief herdr's Projects page, the server keeping the gallery as the desktop's style,",
+    "Given Design pages holding the decisions page and Where things stand, Brief kestrel's Projects page, the server keeping the gallery as the desktop's style,",
     () {
       late FakeBackend backend;
 
       setUp(() {
-        backend = HerdrPages.backend();
+        backend = KestrelPages.backend();
         backend.pagesStyles[false] = PagesStyle.gallery;
       });
 
@@ -276,9 +276,9 @@ void main() {
         expect(
           [
             for (final page in [
-              HerdrPages.decisions,
-              HerdrPages.state,
-              HerdrPages.projects,
+              KestrelPages.decisions,
+              KestrelPages.state,
+              KestrelPages.projects,
             ])
               tileOf(page).evaluate().isNotEmpty,
           ],
@@ -342,12 +342,12 @@ void main() {
   );
 
   testWidgets(
-    "Given herdr's Pages view, its pages the decisions page, Where things stand and Brief's Projects page, "
+    "Given kestrel's Pages view, its pages the decisions page, Where things stand and Brief's Projects page, "
     'when you type brief in the header\'s Find, '
     'then only the Projects page shows, by the chat its why line names.',
     (tester) async {
-      await startWithPage(tester, HerdrPages.backend(), FakePageWeb());
-      await showProject(tester, Projects.herdr.id, page: ProjectPage.pages);
+      await startWithPage(tester, KestrelPages.backend(), FakePageWeb());
+      await showProject(tester, Projects.kestrel.id, page: ProjectPage.pages);
       await letPageSettle(tester);
 
       await typeInFind(tester, 'brief');
@@ -355,9 +355,9 @@ void main() {
       expect(
         [
           for (final page in [
-            HerdrPages.decisions,
-            HerdrPages.state,
-            HerdrPages.projects,
+            KestrelPages.decisions,
+            KestrelPages.state,
+            KestrelPages.projects,
           ])
             listsPage(tester, page),
         ],
@@ -371,7 +371,7 @@ void main() {
     "when you type STAND in the app bar's Find, "
     'then only Where things stand shows.',
     (tester) async {
-      await startPhoneWithPage(tester, HerdrPages.backend(), FakePageWeb());
+      await startPhoneWithPage(tester, KestrelPages.backend(), FakePageWeb());
       await showChat(tester, PagesPage.chat.id);
       await goThrough(tester, PanelKind.pages);
 
@@ -379,7 +379,7 @@ void main() {
 
       expect(
         [
-          for (final page in [HerdrPages.decisions, HerdrPages.state])
+          for (final page in [KestrelPages.decisions, KestrelPages.state])
             listsPage(tester, page),
         ],
         [false, true],
@@ -428,12 +428,12 @@ void main() {
     },
   );
 
-  group("Given herdr's Pages view, Find looking for state,", () {
+  group("Given kestrel's Pages view, Find looking for state,", () {
     testWidgets('when it is captured in the light theme, '
         'then the capture is the size of a desktop drawing.', (tester) async {
       setSystemBrightness(tester, Brightness.light);
-      await startWithPage(tester, HerdrPages.backend(), FakePageWeb());
-      await showProject(tester, Projects.herdr.id, page: ProjectPage.pages);
+      await startWithPage(tester, KestrelPages.backend(), FakePageWeb());
+      await showProject(tester, Projects.kestrel.id, page: ProjectPage.pages);
       await letPageSettle(tester);
       await typeInFind(tester, 'state');
 
@@ -443,8 +443,8 @@ void main() {
     testWidgets('when it is captured in the dark theme, '
         'then the capture is the size of a desktop drawing.', (tester) async {
       setSystemBrightness(tester, Brightness.dark);
-      await startWithPage(tester, HerdrPages.backend(), FakePageWeb());
-      await showProject(tester, Projects.herdr.id, page: ProjectPage.pages);
+      await startWithPage(tester, KestrelPages.backend(), FakePageWeb());
+      await showProject(tester, Projects.kestrel.id, page: ProjectPage.pages);
       await letPageSettle(tester);
       await typeInFind(tester, 'state');
 
@@ -458,7 +458,7 @@ void main() {
       testWidgets('when it is captured in the light theme, '
           "then the capture is the phone's drawing's size.", (tester) async {
         setSystemBrightness(tester, Brightness.light);
-        await startPhoneWithPage(tester, HerdrPages.backend(), FakePageWeb());
+        await startPhoneWithPage(tester, KestrelPages.backend(), FakePageWeb());
         await showChat(tester, PagesPage.chat.id);
         await goThrough(tester, PanelKind.pages);
         await typeInFind(tester, 'stand');
@@ -470,7 +470,7 @@ void main() {
       testWidgets('when it is captured in the dark theme, '
           "then the capture is the phone's drawing's size.", (tester) async {
         setSystemBrightness(tester, Brightness.dark);
-        await startPhoneWithPage(tester, HerdrPages.backend(), FakePageWeb());
+        await startPhoneWithPage(tester, KestrelPages.backend(), FakePageWeb());
         await showChat(tester, PagesPage.chat.id);
         await goThrough(tester, PanelKind.pages);
         await typeInFind(tester, 'stand');

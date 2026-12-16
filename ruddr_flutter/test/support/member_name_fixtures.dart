@@ -7,19 +7,19 @@ import 'package:ruddr_flutter/src/model/thread.dart';
 import 'fixtures.dart';
 
 /// Chats as the server lists them, each through the wire's mapping (L232):
-/// herdr's Design pages and its team, whose chats the server keeps titled
+/// kestrel's Design pages and its team, whose chats the server keeps titled
 /// by a member's first prompt or by its transcript's title, and Payments,
 /// a chat in no team. Their lines are made up.
 abstract final class MemberNames {
   /// When the chats were made.
   static final at = DateTime(2026, 11, 6, 19, 20);
 
-  /// [row] as the app takes it from the server, in herdr.
+  /// [row] as the app takes it from the server, in kestrel.
   static Chat chatOf(wire.ChatListRow row) =>
-      mapping.chatOf(row, project: Projects.herdr);
+      mapping.chatOf(row, project: Projects.kestrel);
 
   /// A row of the server's for chat [id], named [name], its folder
-  /// herdr's.
+  /// kestrel's.
   static wire.ChatListRow row({
     required int id,
     required String name,
@@ -31,8 +31,8 @@ abstract final class MemberNames {
     chatId: id,
     name: name,
     avatarSeed: seed,
-    cwd: Projects.herdr.folder,
-    projectId: Projects.herdr.id.value,
+    cwd: Projects.kestrel.folder,
+    projectId: Projects.kestrel.id.value,
     agentKind: wire.AgentKind.claude,
     agentId: 't$id',
     pendingApprovals: [],

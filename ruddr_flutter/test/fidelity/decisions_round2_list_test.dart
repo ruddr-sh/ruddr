@@ -157,7 +157,7 @@ Future<void> drawList(WidgetTester tester, Brightness brightness) async {
   await mouse.moveTo(
     tester.getCenter(
       find.ancestor(
-        of: find.text('Design pages · herdr'),
+        of: find.text('Design pages · kestrel'),
         matching: find.byType(ChatRow),
       ),
     ),

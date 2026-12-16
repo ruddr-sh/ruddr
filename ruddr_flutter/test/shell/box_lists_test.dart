@@ -360,7 +360,7 @@ void main() {
   );
 
   group(
-    "Given Ruddr Coordinator open on the desktop, ruddr's files and serverpod's folder on the machine,",
+    "Given Ruddr Coordinator open on the desktop, ruddr's files and basalt's folder on the machine,",
     () {
       late FakeBackend backend;
 
@@ -390,65 +390,65 @@ void main() {
       );
 
       testWidgets(
-        'when Compare with #~/code/serverpod/CON is written in its composer, '
+        'when Compare with #~/code/basalt/CON is written in its composer, '
         'then the list shows CODE_OF_CONDUCT.md and CONTRIBUTING.md of that folder, under Files on this machine.',
         (tester) async {
           await showCoordinator(tester, backend);
 
-          await typeInComposer(tester, 'Compare with #~/code/serverpod/CON');
+          await typeInComposer(tester, 'Compare with #~/code/basalt/CON');
 
           expect(linesListed(tester), [
             'FILES',
             'on this machine',
-            '~/code/serverpod/CODE_OF_CONDUCT.md',
+            '~/code/basalt/CODE_OF_CONDUCT.md',
             'md',
-            '~/code/serverpod/CONTRIBUTING.md',
+            '~/code/basalt/CONTRIBUTING.md',
             'md',
           ]);
         },
       );
 
       testWidgets(
-        'when #~/code/serverpod/do is written in its composer and Enter pressed on its docs folder, '
+        'when #~/code/basalt/do is written in its composer and Enter pressed on its docs folder, '
         'then the composer holds that folder, and the list shows what it holds, getting-started.md and upgrading.md.',
         (tester) async {
           await showCoordinator(tester, backend);
-          await typeInComposer(tester, '#~/code/serverpod/do');
+          await typeInComposer(tester, '#~/code/basalt/do');
 
           await press(tester, LogicalKeyboardKey.enter);
 
           expect(
             [fieldHolds(tester), ...namesListed(tester)],
             [
-              '#~/code/serverpod/docs/',
-              '~/code/serverpod/docs/getting-started.md',
-              '~/code/serverpod/docs/upgrading.md',
+              '#~/code/basalt/docs/',
+              '~/code/basalt/docs/getting-started.md',
+              '~/code/basalt/docs/upgrading.md',
             ],
           );
         },
       );
 
       testWidgets(
-        "when serverpod's README.md is picked from Compare with #~/code/serverpod/REA, "
+        "when basalt's README.md is picked from Compare with #~/code/basalt/REA, "
         "then the composer's chip shows its whole path, as no project's worktree holds it.",
         (tester) async {
           await showCoordinator(tester, backend);
-          await typeInComposer(tester, 'Compare with #~/code/serverpod/REA');
+          await typeInComposer(tester, 'Compare with #~/code/basalt/REA');
 
           await press(tester, LogicalKeyboardKey.enter);
 
           expect(picksIn(tester, composerField), [
-            '#/home/you/code/serverpod/README.md',
+            '#/home/you/code/basalt/README.md',
           ]);
         },
       );
 
       testWidgets(
-        "when serverpod's README.md is picked from Compare with #~/code/serverpod/REA, first written after it, and the message sent, "
-        'then the server gets its chip as its whole path on the machine, /home/you/code/serverpod/README.md.',
+        "when basalt's README.md is picked from Compare with #~/code/basalt/REA, first written after it, and the message sent, "
+        'then the server gets its chip as its whole path on the machine, /home/you/code/basalt/README.md.',
         (tester) async {
           await showCoordinator(tester, backend);
-          await typeInComposer(tester, 'Compare with #~/code/serverpod/REA');
+          await typeInComposer(tester, 'Compare with #~/code/basalt/REA');
           await press(tester, LogicalKeyboardKey.enter);
           await typeOn(tester, 'first');
 
@@ -456,7 +456,7 @@ void main() {
 
           expect(
             backend.chipsSent.single.$2.single.value,
-            '/home/you/code/serverpod/README.md',
+            '/home/you/code/basalt/README.md',
           );
         },
       );

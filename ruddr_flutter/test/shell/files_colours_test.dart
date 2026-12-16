@@ -19,13 +19,13 @@ import '../support/work_fixtures.dart';
 String longDart(int lines) =>
     [for (var n = 1; n <= lines; n++) 'final value$n = $n;'].join('\n');
 
-/// herdr's [path] in its own worktree.
-FilesAt herdrAt(String path) =>
-    (project: Projects.herdr.id, worktree: CodeFiles.herdr, path: path);
+/// kestrel's [path] in its own worktree.
+FilesAt kestrelAt(String path) =>
+    (project: Projects.kestrel.id, worktree: CodeFiles.kestrel, path: path);
 
 void main() {
   group(
-    'Given herdr with a long Dart file shown in Files, its text before its colours,',
+    'Given kestrel with a long Dart file shown in Files, its text before its colours,',
     () {
       const path = 'lib/long.dart';
       late ProviderContainer container;
@@ -42,15 +42,19 @@ void main() {
           overrides: [backendProvider.overrideWithValue(backend)],
         );
         showing = container.listen(
-          filesShownProvider(herdrAt(path)),
+          filesShownProvider(kestrelAt(path)),
           (_, _) {},
         );
-        shown = await container.read(filesShownProvider(herdrAt(path)).future);
+        shown = await container.read(
+          filesShownProvider(kestrelAt(path)).future,
+        );
       });
 
       test('when all of its colours come, '
           "then it shows them, its last line's final a keyword.", () async {
-        await container.read(filesKeptProvider).coloured(herdrAt(path), shown);
+        await container
+            .read(filesKeptProvider)
+            .coloured(kestrelAt(path), shown);
         await container.pump();
 
         final now = showing.read().value!;
@@ -66,7 +70,7 @@ void main() {
         () async {
           final colours = container
               .read(filesKeptProvider)
-              .coloured(herdrAt(path), shown);
+              .coloured(kestrelAt(path), shown);
 
           showing.close();
           await container.pump();
@@ -77,7 +81,7 @@ void main() {
     },
   );
 
-  test('Given two texts of a long Dart file at one place in herdr, '
+  test('Given two texts of a long Dart file at one place in kestrel, '
       'when the newer is kept as the older is coloured, '
       'then the newer is kept with its own colours whole.', () async {
     const path = 'lib/changing.dart';
@@ -92,31 +96,31 @@ void main() {
       files: [older],
     );
     final kept = FilesKept();
-    final first = await kept.read(backend, herdrAt(path));
+    final first = await kept.read(backend, kestrelAt(path));
     final second = FilesShown(newer, coloured: false);
 
-    final olderColours = kept.coloured(herdrAt(path), first);
-    kept.keep(herdrAt(path), second);
-    final newerColours = kept.coloured(herdrAt(path), second);
+    final olderColours = kept.coloured(kestrelAt(path), first);
+    kept.keep(kestrelAt(path), second);
+    final newerColours = kept.coloured(kestrelAt(path), second);
     await olderColours;
     final coloured = await newerColours;
 
     expect(
       (
         text: coloured.file.hash,
-        kept: kept.of(herdrAt(path))?.coloured,
-        comment: kept.of(herdrAt(path))?.colours[1]?.first.kind,
+        kept: kept.of(kestrelAt(path))?.coloured,
+        comment: kept.of(kestrelAt(path))?.colours[1]?.first.kind,
       ),
       (text: newer.hash, kept: true, comment: CodeKind.comment),
     );
   });
 
   test(
-    "Given herdr's socket_path.dart shown in Files while Dart's language server reads it, "
+    "Given kestrel's socket_path.dart shown in Files while Dart's language server reads it, "
     'when its view closes before the tokens come, '
     'then the tokens are kept for the next, nothing failing for the closed view.',
     () async {
-      final at = herdrAt(CodeFiles.socketPath);
+      final at = kestrelAt(CodeFiles.socketPath);
       final reply = Completer<void>();
       final backend = CodeFiles.backend(
         chats: CodeWork.chats,

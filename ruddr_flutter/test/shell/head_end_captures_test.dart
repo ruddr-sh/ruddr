@@ -32,11 +32,11 @@ void main() {
     },
   );
 
-  testWidgets("Given herdr's Code on the desktop, in the light theme, "
+  testWidgets("Given kestrel's Code on the desktop, in the light theme, "
       'when it shows its Files and the window is captured, '
       'then the capture is the size of a desktop drawing.', (tester) async {
     setSystemBrightness(tester, Brightness.light);
-    await startOnHerdr(
+    await startOnKestrel(
       tester,
       CodeFiles.backend(
         chats: CodeWork.chats,

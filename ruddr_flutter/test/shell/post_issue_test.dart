@@ -20,41 +20,41 @@ import 'notes_test.dart' show noteCard, textField, titles;
 // *A note as an issue*; design page 25's post state), where its project has
 // a repository on GitHub.
 
-/// herdr, its repository on GitHub `ruddr-sh/ruddr`.
-final herdrOnGitHub = Project(
-  id: Projects.herdr.id,
-  name: Projects.herdr.name,
-  folder: Projects.herdr.folder,
-  palette: Projects.herdr.palette,
+/// kestrel, its repository on GitHub `ruddr-sh/ruddr`.
+final kestrelOnGitHub = Project(
+  id: Projects.kestrel.id,
+  name: Projects.kestrel.name,
+  folder: Projects.kestrel.folder,
+  palette: Projects.kestrel.palette,
   gitHub: 'ruddr-sh/ruddr',
 );
 
-/// herdr with no repository on GitHub.
-final herdrOffGitHub = Project(
-  id: Projects.herdr.id,
-  name: Projects.herdr.name,
-  folder: Projects.herdr.folder,
-  palette: Projects.herdr.palette,
+/// kestrel with no repository on GitHub.
+final kestrelOffGitHub = Project(
+  id: Projects.kestrel.id,
+  name: Projects.kestrel.name,
+  folder: Projects.kestrel.folder,
+  palette: Projects.kestrel.palette,
 );
 
-/// Your first note in herdr.
+/// Your first note in kestrel.
 final fidelity = NotesState.notes.first;
 
-/// The chats at rest, herdr as [project], with your three notes.
-FakeBackend herdrsNotes(Project project) => FakeBackend(
+/// The chats at rest, kestrel as [project], with your three notes.
+FakeBackend kestrelsNotes(Project project) => FakeBackend(
   chats: ChatState.atRest,
   projects: [
     for (final each in ProjectState.projects)
       each.id == project.id ? project : each,
   ],
-  notes: {Projects.herdr.id: NotesState.notes},
+  notes: {Projects.kestrel.id: NotesState.notes},
 );
 
-/// Starts the app on [backend] in a desktop window and shows herdr's Notes.
+/// Starts the app on [backend] in a desktop window and shows kestrel's Notes.
 Future<void> openNotes(WidgetTester tester, FakeBackend backend) async {
   setDesktopDrawingSize(tester);
   await pumpApp(tester, backend: backend);
-  await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
+  await showProject(tester, Projects.kestrel.id, page: ProjectPage.notes);
   await settle(tester);
 }
 
@@ -103,12 +103,12 @@ Future<void> openPost(WidgetTester tester, Finder card) async {
 }
 
 void main() {
-  group('Given herdr on GitHub, with your three notes,', () {
+  group('Given kestrel on GitHub, with your three notes,', () {
     testWidgets(
       'when the pointer rests on your first note, '
       'then Copy, Send to an agent, Post as an issue and Delete show in that order.',
       (tester) async {
-        await openNotes(tester, herdrsNotes(herdrOnGitHub));
+        await openNotes(tester, kestrelsNotes(kestrelOnGitHub));
         final mouse = await aMouse(tester);
 
         await mouse.moveTo(tester.getCenter(fidelityCard));
@@ -127,7 +127,7 @@ void main() {
         "then its sheet's Post stands on the ink with round ends, as Send.", (
       tester,
     ) async {
-      await openNotes(tester, herdrsNotes(herdrOnGitHub));
+      await openNotes(tester, kestrelsNotes(kestrelOnGitHub));
 
       await openPost(tester, fidelityCard);
 
@@ -136,7 +136,7 @@ void main() {
 
     testWidgets("when you click your first note's Post as an issue, "
         'then its sheet says where it goes, as you.', (tester) async {
-      await openNotes(tester, herdrsNotes(herdrOnGitHub));
+      await openNotes(tester, kestrelsNotes(kestrelOnGitHub));
 
       await openPost(tester, fidelityCard);
 
@@ -156,7 +156,7 @@ void main() {
         "then its Title is the note's, and its Text its words.", (
       tester,
     ) async {
-      await openNotes(tester, herdrsNotes(herdrOnGitHub));
+      await openNotes(tester, kestrelsNotes(kestrelOnGitHub));
 
       await openPost(tester, fidelityCard);
 
@@ -171,7 +171,7 @@ void main() {
 
     testWidgets('when you change its title and click Post, '
         'then the server posts the issue as you wrote it.', (tester) async {
-      final backend = herdrsNotes(herdrOnGitHub);
+      final backend = kestrelsNotes(kestrelOnGitHub);
       await openNotes(tester, backend);
 
       await openPost(tester, fidelityCard);
@@ -186,7 +186,7 @@ void main() {
 
     testWidgets('when you click Post, '
         'then the sheet closes and the note goes from Notes.', (tester) async {
-      await openNotes(tester, herdrsNotes(herdrOnGitHub));
+      await openNotes(tester, kestrelsNotes(kestrelOnGitHub));
 
       await openPost(tester, fidelityCard);
       await tester.tap(post);
@@ -197,7 +197,7 @@ void main() {
 
     testWidgets('when you click Post, '
         'then its toast names issue #41, its title, and Open.', (tester) async {
-      await openNotes(tester, herdrsNotes(herdrOnGitHub));
+      await openNotes(tester, kestrelsNotes(kestrelOnGitHub));
 
       await openPost(tester, fidelityCard);
       await tester.tap(post);
@@ -214,7 +214,7 @@ void main() {
         'then the sheet stays open, saying why, and the note stays.', (
       tester,
     ) async {
-      final backend = herdrsNotes(herdrOnGitHub)
+      final backend = kestrelsNotes(kestrelOnGitHub)
         ..issueRefusal = 'Issues are disabled for this repository.';
       await openNotes(tester, backend);
 
@@ -239,11 +239,11 @@ void main() {
   });
 
   testWidgets(
-    'Given herdr with no repository on GitHub, with your three notes, '
+    'Given kestrel with no repository on GitHub, with your three notes, '
     'when the pointer rests on your first note, '
     'then Copy, Send to an agent and Delete show, and no Post as an issue.',
     (tester) async {
-      await openNotes(tester, herdrsNotes(herdrOffGitHub));
+      await openNotes(tester, kestrelsNotes(kestrelOffGitHub));
       final mouse = await aMouse(tester);
 
       await mouse.moveTo(tester.getCenter(fidelityCard));

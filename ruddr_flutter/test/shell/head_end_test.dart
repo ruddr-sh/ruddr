@@ -100,12 +100,12 @@ void main() {
     },
   );
 
-  testWidgets("Given herdr's Code on the desktop, "
+  testWidgets("Given kestrel's Code on the desktop, "
       'when it shows its Files, '
       'then its worktree and VS Code stand at the end of its head.', (
     tester,
   ) async {
-    await startOnHerdr(
+    await startOnKestrel(
       tester,
       CodeFiles.backend(
         chats: CodeWork.chats,

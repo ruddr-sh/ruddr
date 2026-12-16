@@ -17,12 +17,12 @@ import 'project_code_test.dart' show workRow;
 
 void main() {
   testWidgets(
-    "Given Optimizer's chat in herdr, its work waiting on you, in the light theme, "
+    "Given Optimizer's chat in kestrel, its work waiting on you, in the light theme, "
     'when the window is captured, '
     'then the capture is the size of a desktop drawing.',
     (tester) async {
       setSystemBrightness(tester, Brightness.light);
-      await startOnHerdr(tester, CodeWork.backend());
+      await startOnKestrel(tester, CodeWork.backend());
       await showChat(tester, CodeWork.optimizer.id);
 
       final size = await captureWindow(tester, 'code-door-count.light');
@@ -35,7 +35,7 @@ void main() {
       'when the window is captured, '
       'then the capture is the size of a desktop drawing.', (tester) async {
     setSystemBrightness(tester, Brightness.light);
-    await startOnHerdr(tester, CodeWork.backend());
+    await startOnKestrel(tester, CodeWork.backend());
     await openCodeDoor(tester, CodeWork.brief.id);
 
     final size = await captureWindow(tester, 'code-door-work.light');
@@ -49,7 +49,7 @@ void main() {
     'then the capture is the size of a desktop drawing.',
     (tester) async {
       setSystemBrightness(tester, Brightness.light);
-      await startOnHerdr(tester, CodeWork.backend());
+      await startOnKestrel(tester, CodeWork.backend());
       await openCodeDoor(tester, CodeWork.brief.id);
       await tester.tap(workRow('Brief'));
       await letPageSettle(tester);
@@ -66,7 +66,7 @@ void main() {
     'then the capture is the size of a desktop drawing.',
     (tester) async {
       setSystemBrightness(tester, Brightness.dark);
-      await startOnHerdr(tester, CodeWork.backend());
+      await startOnKestrel(tester, CodeWork.backend());
       await openCodeDoor(tester, CodeWork.brief.id);
       await tester.tap(workRow('Brief'));
       await letPageSettle(tester);

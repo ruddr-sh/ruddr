@@ -21,7 +21,7 @@ import '../support/system.dart' show setReducedMotion;
 import '../support/thread_fixtures.dart';
 import '../support/threads.dart';
 import 'icon_tips_test.dart' show inPanel, openContextWhole;
-import 'notes_test.dart' show herdrsNotes;
+import 'notes_test.dart' show kestrelsNotes;
 import 'window_keys_test.dart'
     show openDesignPages, threadsBoxHasKeys, withAllDoors;
 
@@ -401,12 +401,12 @@ void main() {
     },
   );
 
-  group("Given herdr's Notes open on the desktop,", () {
+  group("Given kestrel's Notes open on the desktop,", () {
     testWidgets("when the pointer rests on the +, in the Notes' head, "
         'then its tip says New note.', (tester) async {
       setDesktopDrawingSize(tester);
-      await pumpApp(tester, backend: herdrsNotes());
-      await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
+      await pumpApp(tester, backend: kestrelsNotes());
+      await showProject(tester, Projects.kestrel.id, page: ProjectPage.notes);
 
       await restOn(tester, notesPlus);
 
@@ -416,8 +416,8 @@ void main() {
     testWidgets("when the + in the Notes' head is clicked, "
         'then a new note opens over the three, at the top.', (tester) async {
       setDesktopDrawingSize(tester);
-      await pumpApp(tester, backend: herdrsNotes());
-      await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
+      await pumpApp(tester, backend: kestrelsNotes());
+      await showProject(tester, Projects.kestrel.id, page: ProjectPage.notes);
 
       await tapThenSettle(tester, notesPlus);
 

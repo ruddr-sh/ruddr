@@ -567,7 +567,7 @@ void main() {
           'implementer | Ending its turn, then pausing | 3h 5m',
           'reviewer | Ending its turn, then pausing | 25m',
           'Cadernos · field_notebook | ✓ Stopped | 5h 30m',
-          'Design pages · herdr | ✓ Stopped | 6h 15m',
+          'Design pages · kestrel | ✓ Stopped | 6h 15m',
           'Triage · Basalt upkeep | ✓ Stopped | 7h 40m',
           'triager | Ending its turn, then pausing | 3h 20m',
           'Retry fix · pebble_sync | ✓ Stopped | 3h 30m',

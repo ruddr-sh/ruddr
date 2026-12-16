@@ -371,7 +371,7 @@ class ReviewFile {
 
   /// Its path at the head; a removed file's at the base. In a chat's work,
   /// from the folder the chat started in, carrying its own folder's, as
-  /// `../herdr-optimizer/lib/x.dart`.
+  /// `../kestrel-optimizer/lib/x.dart`.
   final String path;
   final ReviewFileStatus status;
 
@@ -609,11 +609,10 @@ class ReviewCommit {
     landed: landed,
   );
 
-  /// Its subject as its row reads it, and its type: a conventional
-  /// commit's words after its `type(scope):`, their first letter
-  /// capitalised, and that type alone, as page 4 writes them
-  /// (`index.html:515`) and knot reads them; else the subject whole,
-  /// with no type.
+  /// Its subject as its row reads it, and its type: a conventional commit's
+  /// words after its `type(scope):`, their first letter capitalised, and that
+  /// type alone, as page 4 writes them (`index.html:515`) and the review's
+  /// first design reads them; else the subject whole, with no type.
   ({String words, String? type}) get kind {
     final match = _conventional.firstMatch(subject.trim());
     final words = match?.group(2) ?? '';
@@ -795,7 +794,7 @@ class ReviewFolder {
 
   /// What its files' and commits' keys name it by: empty for the folder
   /// the chat started in, else its path from there, as
-  /// `../herdr-optimizer`; a team's unit's, its name (S131).
+  /// `../kestrel-optimizer`; a team's unit's, its name (S131).
   final String key;
 
   /// Its full path on disk, which Open in VS Code opens its files in
@@ -803,7 +802,7 @@ class ReviewFolder {
   /// read (S131). Null where the server doesn't say.
   final String? path;
 
-  /// Its own name, as `herdr-optimizer`, and the branch it has checked out.
+  /// Its own name, as `kestrel-optimizer`, and the branch it has checked out.
   final String name;
   final String branch;
 

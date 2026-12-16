@@ -504,7 +504,7 @@ void main() {
     expect(midway.opacity, inExclusiveRange(0, 1));
   });
 
-  testWidgets('Given herdr with three notes, '
+  testWidgets('Given kestrel with three notes, '
       'when it opens in Projects, '
       'then its Notes counts none, nothing in it waiting on you.', (
     tester,
@@ -518,7 +518,7 @@ void main() {
       ),
     );
 
-    await showProject(tester, Projects.herdr.id);
+    await showProject(tester, Projects.kestrel.id);
 
     expect(
       tester.getSemantics(
@@ -562,7 +562,7 @@ void main() {
         expect(footNames(tester), [
           'Larch',
           'field_notebook',
-          'herdr',
+          'kestrel',
           'Basalt upkeep',
           'pebble_sync',
         ]);
@@ -596,10 +596,10 @@ void main() {
         await tester.tap(footRow('Larch'));
         await tester.pump();
         await tester.pump(midMotion);
-        final opening = footRowShown(tester, 'herdr');
+        final opening = footRowShown(tester, 'kestrel');
         await settle(tester);
 
-        expect(opening, inExclusiveRange(0, footRowShown(tester, 'herdr')));
+        expect(opening, inExclusiveRange(0, footRowShown(tester, 'kestrel')));
       });
 
       testWidgets('when you click Larch at the foot twice, '

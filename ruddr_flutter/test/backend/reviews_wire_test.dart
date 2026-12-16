@@ -192,7 +192,7 @@ void main() {
     });
 
     test(
-      "when its snapshot comes, read in herdr's folder through WSL's Ubuntu, "
+      "when its snapshot comes, read in kestrel's folder through WSL's Ubuntu, "
       'then the app has where its code lives, that folder through that distro (S184).',
       () async {
         api.reviewStreams[reviewPage]!.last.add(
@@ -200,7 +200,7 @@ void main() {
             kind: wire.ReviewEventKind.snapshot,
             view: viewAt(
               first,
-              path: '/home/you/code/herdr',
+              path: '/home/you/code/kestrel',
               wslDistro: 'Ubuntu',
             ),
             state: stateAt(first),
@@ -210,7 +210,7 @@ void main() {
 
         expect(
           (path: review.path, distro: review.wslDistro),
-          (path: '/home/you/code/herdr', distro: 'Ubuntu'),
+          (path: '/home/you/code/kestrel', distro: 'Ubuntu'),
         );
       },
     );

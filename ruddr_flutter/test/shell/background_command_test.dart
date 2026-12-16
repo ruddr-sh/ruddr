@@ -440,7 +440,7 @@ void main() {
           ),
         );
 
-        final line = rowTexts(tester, 'Design pages · herdr').last;
+        final line = rowTexts(tester, 'Design pages · kestrel').last;
         expect(line, endsWith('… · since 14:25'));
         expect(command, startsWith(line.substring(0, line.indexOf('…'))));
       });
@@ -452,7 +452,7 @@ void main() {
 
         await pumpApp(tester, backend: FakeBackend(chats: chats));
 
-        final line = rowTexts(tester, 'Design pages · herdr').last;
+        final line = rowTexts(tester, 'Design pages · kestrel').last;
         expect(line, endsWith('… · since 14:25'));
         expect(command, startsWith(line.substring(0, line.indexOf('…'))));
       });
@@ -481,7 +481,7 @@ void main() {
       );
 
       expect(
-        rowTexts(tester, 'Design pages · herdr').last,
+        rowTexts(tester, 'Design pages · kestrel').last,
         'make web · since 14:25',
       );
     },

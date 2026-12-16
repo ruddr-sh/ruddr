@@ -101,7 +101,7 @@ void main() {
           'amber',
           'olive',
           "field_notebook's green",
-          "herdr's teal",
+          "kestrel's teal",
           'cyan',
           "Basalt upkeep's blue",
           'indigo',

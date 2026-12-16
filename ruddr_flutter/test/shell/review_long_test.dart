@@ -34,7 +34,7 @@ import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
 import '../support/work_fixtures.dart';
 import 'code_wrap_test.dart' show wrapButton;
-import 'files_test.dart' show showHerdrFiles;
+import 'files_test.dart' show showKestrelFiles;
 import 'project_code_test.dart' show openCode;
 import 'review_long_captures_test.dart' show showDiffIn, thousandRemoved;
 import 'review_folded_test.dart' show benchReview, linesOf;
@@ -55,7 +55,7 @@ import 'review_folded_test.dart' show benchReview, linesOf;
 // as far as its lines do, and the cursor, Go to and the scopes kept over
 // the code read its far lines as its near ones.
 
-/// Where the bench's results stand in the review and in herdr's Files.
+/// Where the bench's results stand in the review and in kestrel's Files.
 const _path = 'benchmark/results/sync.json';
 
 /// The bench's results' one change, its lines of [kind].
@@ -446,7 +446,7 @@ void main() {
   );
 
   group(
-    "Given herdr's Files on the desktop, its worktree holding benchmark/results/sync.json, the bench's 80,781 lines, and its colours read by its grammar,",
+    "Given kestrel's Files on the desktop, its worktree holding benchmark/results/sync.json, the bench's 80,781 lines, and its colours read by its grammar,",
     () {
       late FakeBackend backend;
 
@@ -545,7 +545,7 @@ void main() {
   );
 
   group(
-    "Given herdr's Files on the desktop, its worktree holding a file whose 1,001st line, past a thousand short ones, is a comment of 500 accents, each an e and its combining accent,",
+    "Given kestrel's Files on the desktop, its worktree holding a file whose 1,001st line, past a thousand short ones, is a comment of 500 accents, each an e and its combining accent,",
     () {
       const path = 'ruddr_server/lib/src/hc/accented.dart';
       final accents = '// ${'e\u0301' * 500}';
@@ -568,7 +568,7 @@ void main() {
         'when the file opens and Wrap is turned off, '
         "then its code doesn't scroll sideways, the short lines near its view whole in it.",
         (tester) async {
-          await showHerdrFiles(tester, backend);
+          await showKestrelFiles(tester, backend);
           await openFileInFiles(tester, path);
 
           await tester.tap(wrapButton);
@@ -582,7 +582,7 @@ void main() {
         'when the file opens, Wrap is turned off and its code is taken to its foot, '
         'then its code scrolls sideways as far as that line stands measured.',
         (tester) async {
-          await showHerdrFiles(tester, backend);
+          await showKestrelFiles(tester, backend);
           await openFileInFiles(tester, path);
           await tester.tap(wrapButton);
           await letPageSettle(tester);
@@ -597,7 +597,7 @@ void main() {
   );
 
   group(
-    "Given herdr's Files on the desktop, its worktree holding a file whose last line, past a thousand short ones, follows 35 lines indented 40 spaces, each of twelve long names, which wrap earlier than their length says,",
+    "Given kestrel's Files on the desktop, its worktree holding a file whose last line, past a thousand short ones, follows 35 lines indented 40 spaces, each of twelve long names, which wrap earlier than their length says,",
     () {
       const path = 'ruddr_server/lib/src/hc/indented.dart';
       const last = '// Last line';
@@ -622,13 +622,13 @@ void main() {
         'when the file opens and Files goes to its last line, as a symbol there does, '
         'then that line is in view.',
         (tester) async {
-          await showHerdrFiles(tester, backend);
+          await showKestrelFiles(tester, backend);
           await openFileInFiles(tester, path);
 
           containerOf(tester)
               .read(
                 filesPlaceProvider((
-                  project: Projects.herdr.id,
+                  project: Projects.kestrel.id,
                   chat: null,
                 )).notifier,
               )
@@ -866,11 +866,11 @@ ScrollPosition _sideways(WidgetTester tester) => tester
   );
 }
 
-/// Starts the app on herdr's Files, on [backend], the bench's colours read
+/// Starts the app on kestrel's Files, on [backend], the bench's colours read
 /// by its grammar first.
 Future<void> _showFiles(WidgetTester tester, FakeBackend backend) async {
   await readJsonColours(tester, BenchJson.text);
-  await startOnHerdr(tester, backend);
+  await startOnKestrel(tester, backend);
   await openCode(tester);
   await showFiles(tester);
 }

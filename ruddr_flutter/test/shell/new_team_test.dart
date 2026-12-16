@@ -56,7 +56,7 @@ List<String> startedOf(FakeBackend backend) {
 
 void main() {
   group(
-    "Given Design pages open in herdr, with page 17's roles and team templates,",
+    "Given Design pages open in kestrel, with page 17's roles and team templates,",
     () {
       late FakeBackend backend;
 
@@ -67,7 +67,7 @@ void main() {
 
       testWidgets(
         "when you pick Build team in a new chat's Role, "
-        "then its sheet starts from herdr's Build team, its seven agents each in its role, on what it runs on.",
+        "then its sheet starts from kestrel's Build team, its seven agents each in its role, on what it runs on.",
         (tester) async {
           await show(tester);
 
@@ -86,7 +86,7 @@ void main() {
       );
 
       testWidgets("when you pick Build team in a new chat's Role, "
-          "then its From chip names Build team as herdr's.", (tester) async {
+          "then its From chip names Build team as kestrel's.", (tester) async {
         await show(tester);
 
         await openNewTeam(tester, 'Build team');
@@ -95,7 +95,7 @@ void main() {
           tester
               .widget<HeaderChip>(inTeamSheet(chipSaying('Build team')))
               .detail,
-          "herdr's",
+          "kestrel's",
         );
       });
 
@@ -149,7 +149,7 @@ void main() {
 
       testWidgets(
         "when you pick Build team in a new chat's Role and Start the team, "
-        "then the server starts herdr's seven in herdr's folder, each in its role.",
+        "then the server starts kestrel's seven in kestrel's folder, each in its role.",
         (tester) async {
           await show(tester);
           await openNewTeam(tester, 'Build team');
@@ -163,7 +163,7 @@ void main() {
               agents: startedOf(backend).join(' | '),
             ),
             (
-              folder: Projects.herdr.folder,
+              folder: Projects.kestrel.folder,
               agents:
                   'coordinator · coordinator · claude | '
                   'app-implementer · implementer · claude · Opus · max | '
@@ -473,7 +473,7 @@ void main() {
   );
 
   group(
-    "Given Design pages open in herdr with page 17's roles and team templates, in a window 480 high,",
+    "Given Design pages open in kestrel with page 17's roles and team templates, in a window 480 high,",
     () {
       late FakeBackend backend;
 
@@ -525,7 +525,7 @@ void main() {
   );
 
   testWidgets(
-    "Given reduced motion, and Design pages open in herdr with page 17's roles and team templates, in a window 480 high, "
+    "Given reduced motion, and Design pages open in kestrel with page 17's roles and team templates, in a window 480 high, "
     "when you pick Build team in a new chat's Role and a notch of the wheel scrolls its rows 50 down, "
     'then at the next frame they rest 50 down.',
     (tester) async {
@@ -545,7 +545,7 @@ void main() {
   );
 
   testWidgets(
-    "Given reduced motion, and Design pages open in herdr with page 17's roles and team templates, "
+    "Given reduced motion, and Design pages open in kestrel with page 17's roles and team templates, "
     "when you pick Build team in a new chat's Role and app-reviewer's ✕, "
     'then the next frame shows its row gone, the six others standing once each, in order.',
     (tester) async {
@@ -572,7 +572,7 @@ void main() {
   );
 
   group(
-    "Given Design pages open in herdr, with page 17's roles and team templates, a new chat's Role open, and the server then refusing to read the roles while hc is unavailable,",
+    "Given Design pages open in kestrel, with page 17's roles and team templates, a new chat's Role open, and the server then refusing to read the roles while hc is unavailable,",
     () {
       late FakeBackend backend;
 
@@ -618,7 +618,7 @@ void main() {
 
       testWidgets(
         'when you pick Build team there, the server reads the roles again, and "Couldn\'t read the roles" is clicked, '
-        "then New team's rows are herdr's Build team's seven agents, and no face stands in its sheet.",
+        "then New team's rows are kestrel's Build team's seven agents, and no face stands in its sheet.",
         (tester) async {
           await showRoleThenFail(tester);
           await pickInRole(tester, 'Build team');
@@ -640,7 +640,7 @@ void main() {
   );
 
   group(
-    "Given Design pages open in herdr, with page 17's roles and team templates, Claude listing Haiku 4.5 at none beyond its tabs,",
+    "Given Design pages open in kestrel, with page 17's roles and team templates, Claude listing Haiku 4.5 at none beyond its tabs,",
     () {
       late FakeBackend backend;
 

@@ -1467,8 +1467,8 @@ void main() {
   );
 
   testWidgets(
-    "Given herdr's pages, P9 open on the decisions page from your note, "
-    'its state named longer than the margin, '
+    "Given kestrel's pages, P9 open on the decisions page from your note, "
+    'and its state named longer than the margin, '
     'and the panel docked beside Design pages at its least, '
     'when P9 opens at its page, '
     "then the line its thread starts with fits, the state's name cut short.",
@@ -1479,7 +1479,7 @@ void main() {
           "Try it runs the project's harness";
       await startWithPage(
         tester,
-        HerdrPages.backend(),
+        KestrelPages.backend(),
         web,
         frame: FakeFrame(
           sideWidths: const SideWidths(panel: SideWidths.panelLeast),
@@ -1488,7 +1488,7 @@ void main() {
 
       await openPageIn(
         tester,
-        id: HerdrPages.decisions.id,
+        id: KestrelPages.decisions.id,
         shows: const PageQuestionShows(DecisionId(9)),
       );
 

@@ -7,7 +7,7 @@ import 'package:ruddr_flutter/src/shell/thread_view.dart';
 
 import '../shell/box_lists_notes_test.dart'
     show optimizerOnCodex, pickToAnswer, typeInNote;
-import '../shell/files_test.dart' show ctrlClickLine, showHerdrFiles;
+import '../shell/files_test.dart' show ctrlClickLine, showKestrelFiles;
 import '../shell/mention_picker_test.dart' show fieldHolds;
 import '../support/calls.dart' show containerOf;
 import '../support/captures.dart';
@@ -75,7 +75,7 @@ Future<void> sendThePicks(WidgetTester tester) async {
   await settle(tester);
 }
 
-/// herdr's Files with socket_path.dart open and a new note on its line 4,
+/// kestrel's Files with socket_path.dart open and a new note on its line 4,
 /// Design pages answering on Claude Code, the Optimizer on Codex.
 Future<void> showNote(WidgetTester tester) async {
   setDesktopDrawingSize(tester);
@@ -92,7 +92,7 @@ Future<void> showNote(WidgetTester tester) async {
           CodeWork.designPages.id: ShortcutsPage.claudeLists,
           optimizerOnCodex.id: ShortcutsPage.codexLists,
         };
-  await showHerdrFiles(tester, backend);
+  await showKestrelFiles(tester, backend);
   await openInTree(tester, ['ruddr_server', 'lib', 'hc', 'socket_path.dart']);
   await ctrlClickLine(
     tester,
@@ -181,22 +181,21 @@ void main() {
     },
   );
 
-  testWidgets(
-    'Given Ruddr Coordinator in the light theme, '
-    'when Compare with #~/code/serverpod/CON is typed and the window captured, '
-    "then the capture shows serverpod's two files on this machine.",
-    (tester) async {
-      await showPage(tester, Brightness.light);
-      await typeInComposer(tester, 'Compare with #~/code/serverpod/CON');
+  testWidgets('Given Ruddr Coordinator in the light theme, '
+      'when Compare with #~/code/basalt/CON is typed and the window captured, '
+      "then the capture shows basalt's two files on this machine.", (
+    tester,
+  ) async {
+    await showPage(tester, Brightness.light);
+    await typeInComposer(tester, 'Compare with #~/code/basalt/CON');
 
-      await captureWindow(tester, 'shortcuts-fa.light');
+    await captureWindow(tester, 'shortcuts-fa.light');
 
-      expect(namesListed(tester), [
-        '~/code/serverpod/CODE_OF_CONDUCT.md',
-        '~/code/serverpod/CONTRIBUTING.md',
-      ]);
-    },
-  );
+    expect(namesListed(tester), [
+      '~/code/basalt/CODE_OF_CONDUCT.md',
+      '~/code/basalt/CONTRIBUTING.md',
+    ]);
+  });
 
   testWidgets(
     'Given Ruddr Coordinator in the light theme, '
@@ -247,7 +246,7 @@ void main() {
   );
 
   testWidgets(
-    "Given herdr's Files in the light theme, a new note on socket_path.dart 4 that Design pages answers on Claude Code, "
+    "Given kestrel's Files in the light theme, a new note on socket_path.dart 4 that Design pages answers on Claude Code, "
     r'when $ is typed in it and the window captured, '
     "then the capture shows Claude Code's skills over the note's box.",
     (tester) async {
@@ -267,7 +266,7 @@ void main() {
   );
 
   testWidgets(
-    "Given herdr's Files in the light theme, a new note on socket_path.dart 4, "
+    "Given kestrel's Files in the light theme, a new note on socket_path.dart 4, "
     r'when the simplify chip is picked in it, the Optimizer on Codex picked to answer, $ typed after the chip, and the window captured, '
     "then the capture shows Codex's skills, the simplify chip muted.",
     (tester) async {
@@ -293,7 +292,7 @@ void main() {
   );
 
   testWidgets(
-    "Given herdr's Files in the light theme on Ruddr's review of A117, which no chat answers, "
+    "Given kestrel's Files in the light theme on Ruddr's review of A117, which no chat answers, "
     r'when $ is typed in a new note on socket_path.dart 4 and the window captured, '
     'then the capture shows the skills waiting for the chat that answers.',
     (tester) async {
@@ -310,11 +309,11 @@ void main() {
           ),
         ],
       );
-      await showHerdrFiles(tester, backend);
+      await showKestrelFiles(tester, backend);
       containerOf(tester)
           .read(
             filesPlaceProvider((
-              project: Projects.herdr.id,
+              project: Projects.kestrel.id,
               chat: null,
             )).notifier,
           )

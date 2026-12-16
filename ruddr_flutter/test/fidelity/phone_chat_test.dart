@@ -621,7 +621,7 @@ void main() {
         threads: {FileState.designPages.id: FileState.thread},
       ),
     );
-    await tester.tap(rowOf('Design pages · herdr'));
+    await tester.tap(rowOf('Design pages · kestrel'));
     await settle(tester);
     // The page's B draws the run's five lines, opened from its Write's file.
     await tester.tap(inThread('chat_p4.py'));
@@ -647,7 +647,7 @@ void main() {
         threads: {FileState.designPages.id: FileState.thread},
       ),
     );
-    await tester.tap(rowOf('Design pages · herdr'));
+    await tester.tap(rowOf('Design pages · kestrel'));
     await settle(tester);
     // The page's B draws the run's five lines, opened from its Write's file.
     await tester.tap(inThread('chat_p4.py'));

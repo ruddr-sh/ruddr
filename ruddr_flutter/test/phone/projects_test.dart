@@ -367,7 +367,7 @@ void main() {
         expect(footNames(tester), [
           'Larch',
           'field_notebook',
-          'herdr',
+          'kestrel',
           'Basalt upkeep',
           'pebble_sync',
         ]);
@@ -483,14 +483,14 @@ void main() {
   );
 
   testWidgets(
-    "Given herdr's Notes open from Projects on the phone, a new note's text holding the keyboard, "
+    "Given kestrel's Notes open from Projects on the phone, a new note's text holding the keyboard, "
     'when you write a line between blank lines and a moment passes, '
     'then the note is saved as the line alone.',
     (tester) async {
       setPhoneDrawingSize(tester);
       final backend = FakeBackend(
         chats: [ChatState.designPages],
-        projects: [Projects.herdr],
+        projects: [Projects.kestrel],
       );
       await pumpApp(tester, backend: backend);
       await tapAndSettle(tester, viewLink('Projects'));
@@ -515,7 +515,7 @@ void main() {
   );
 
   testWidgets(
-    "Given herdr's Notes open from Projects on the phone, a new note's text holding the keyboard, "
+    "Given kestrel's Notes open from Projects on the phone, a new note's text holding the keyboard, "
     'when you write a note of 40 lines and scroll the notes to their end, '
     'then its caret stands above the keyboard.',
     (tester) async {
@@ -524,7 +524,7 @@ void main() {
         tester,
         backend: FakeBackend(
           chats: [ChatState.designPages],
-          projects: [Projects.herdr],
+          projects: [Projects.kestrel],
         ),
       );
       await tapAndSettle(tester, viewLink('Projects'));

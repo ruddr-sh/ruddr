@@ -14,7 +14,7 @@ import '../support/phone.dart';
 import '../support/system.dart';
 
 // L258's captures (loading.md): a definition's peek opened at once in the
-// review, still bars where its lines will come, on the desktop; and herdr's
+// review, still bars where its lines will come, on the desktop; and kestrel's
 // Projects page's Threads while its view is on its way, Brief's face where
 // they will stand, in the margin on the desktop and in the sheet on the
 // phone; each in the light theme and the dark.
@@ -32,7 +32,7 @@ Future<void> showPeekBars(WidgetTester tester, Brightness brightness) async {
   await tester.pump(motionLimit);
 }
 
-/// Herdr's Projects page and its Threads on the desktop, [brightness] the
+/// Kestrel's Projects page and its Threads on the desktop, [brightness] the
 /// system's, its view on its way for 600 ms, and its face come.
 Future<void> showThreadsWaiting(
   WidgetTester tester,
@@ -47,7 +47,7 @@ Future<void> showThreadsWaiting(
   await tester.pump(motionLimit);
 }
 
-/// Herdr's Projects page and its Threads on the phone, [brightness] the
+/// Kestrel's Projects page and its Threads on the phone, [brightness] the
 /// system's, its view on its way for 600 ms, and its face come.
 Future<void> showThreadsWaitingOnPhone(
   WidgetTester tester,
@@ -94,7 +94,7 @@ void main() {
   );
 
   testWidgets(
-    "Given herdr's Projects page's Threads in its margin while its view is on its way, in the light theme, "
+    "Given kestrel's Projects page's Threads in its margin while its view is on its way, in the light theme, "
     'when the window is captured, '
     "then the capture is the size of the design pages' drawings.",
     (tester) async {
@@ -108,7 +108,7 @@ void main() {
   );
 
   testWidgets(
-    "Given herdr's Projects page's Threads in its margin while its view is on its way, in the dark theme, "
+    "Given kestrel's Projects page's Threads in its margin while its view is on its way, in the dark theme, "
     'when the window is captured, '
     "then the capture is the size of the design pages' drawings.",
     (tester) async {
@@ -122,7 +122,7 @@ void main() {
   );
 
   testWidgets(
-    "Given herdr's Projects page's Threads in its sheet on the phone while its view is on its way, in the light theme, "
+    "Given kestrel's Projects page's Threads in its sheet on the phone while its view is on its way, in the light theme, "
     'when the window is captured, '
     "then the capture is the size of the phone's drawings.",
     (tester) async {
@@ -136,7 +136,7 @@ void main() {
   );
 
   testWidgets(
-    "Given herdr's Projects page's Threads in its sheet on the phone while its view is on its way, in the dark theme, "
+    "Given kestrel's Projects page's Threads in its sheet on the phone while its view is on its way, in the dark theme, "
     'when the window is captured, '
     "then the capture is the size of the phone's drawings.",
     (tester) async {

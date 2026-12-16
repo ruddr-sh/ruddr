@@ -186,9 +186,9 @@ void main() {
   });
 
   test(
-    "Given a note of herdr's as the server sends it, updated on 6 November, "
+    "Given a note of kestrel's as the server sends it, updated on 6 November, "
     'when the app reads it, '
-    'then it is that note, of herdr, with its title, its text and its date.',
+    'then it is that note, of kestrel, with its title, its text and its date.',
     () {
       final view = wire.NoteView(
         id: '6f1c2a4e-1b7d-4c39-9a51-0d2e8b7f3c10',
@@ -214,9 +214,9 @@ void main() {
   );
 
   test(
-    "Given a flag of herdr's as the server sends it, left by chat 7 with L186, "
+    "Given a flag of kestrel's as the server sends it, left by chat 7 with L186, "
     'when the app reads it, '
-    'then it is a note of herdr that chat 7 flagged with L186.',
+    'then it is a note of kestrel that chat 7 flagged with L186.',
     () {
       final view = wire.NoteView(
         id: '9a1c2a4e-1b7d-4c39-9a51-0d2e8b7f3c10',
@@ -234,27 +234,27 @@ void main() {
   );
 
   test(
-    "Given herdr as the server lists it, its repository acme/herdr on GitHub, "
+    "Given kestrel as the server lists it, its repository acme/kestrel on GitHub, "
     'when the app reads it, '
-    'then herdr has that repository.',
+    'then kestrel has that repository.',
     () {
       final view = wire.ProjectView(
         id: 3,
-        name: 'herdr',
-        folder: '/home/you/code/herdr',
+        name: 'kestrel',
+        folder: '/home/you/code/kestrel',
         palette: wire.ProjectPalette.teal,
         notes: 0,
-        gitHub: 'acme/herdr',
+        gitHub: 'acme/kestrel',
       );
 
       final project = projectOfView(view);
 
-      expect(project.gitHub, 'acme/herdr');
+      expect(project.gitHub, 'acme/kestrel');
     },
   );
 
   test(
-    'Given a note of herdr\'s written in the app, last saved on 6 November, '
+    'Given a note of kestrel\'s written in the app, last saved on 6 November, '
     'when it goes to the server, '
     'then it carries its id, project, title and text, and no date, as the server dates it.',
     () {

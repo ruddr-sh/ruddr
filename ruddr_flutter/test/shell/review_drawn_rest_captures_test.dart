@@ -20,7 +20,7 @@ import 'project_code_test.dart' show openCode;
 // Captures of round 4's review details on S374's data (L364), for the
 // coordinator to hold to their drawings: a force push in PR #212's
 // Conversation naming the commits it replaced (round 4's `.ev.sm`, `#r-conv`);
-// Design pages' team's row in herdr's Work with its two counts (round 3's
+// Design pages' team's row in kestrel's Work with its two counts (round 3's
 // `.wr`, `#d-code`); and a landed line's blame card in Files, with its
 // member's face, its unit's title, by you, and Open in History (round 4's
 // `.bcard`, `#f-file`).
@@ -55,10 +55,10 @@ Future<void> showForcePush(WidgetTester tester) async {
   await openConversation(tester);
 }
 
-/// herdr's Code, Design pages' team with 4 units in flight and 3 landed
+/// kestrel's Code, Design pages' team with 4 units in flight and 3 landed
 /// today.
 Future<void> showTeamCounts(WidgetTester tester) async {
-  await startOnHerdr(
+  await startOnKestrel(
     tester,
     CodeWork.backend(
       work: [
@@ -72,7 +72,7 @@ Future<void> showTeamCounts(WidgetTester tester) async {
   await openCode(tester);
 }
 
-/// herdr's Files with the nested picker open, its line 3's blame card
+/// kestrel's Files with the nested picker open, its line 3's blame card
 /// shown: A152, "The picker keeps its scopes", which you landed for Design
 /// pages' team, whose app-implementer is chat 32, and whose review holds
 /// its commit.
@@ -134,7 +134,7 @@ void main() {
   );
 
   testWidgets(
-    "Given herdr's Work, Design pages' team with 4 units in flight and 3 landed today, in the light theme, "
+    "Given kestrel's Work, Design pages' team with 4 units in flight and 3 landed today, in the light theme, "
     'when the window is captured, '
     'then the capture is the size of a desktop drawing.',
     (tester) async {
@@ -151,7 +151,7 @@ void main() {
   );
 
   testWidgets(
-    "Given herdr's Work, Design pages' team with 4 units in flight and 3 landed today, in the dark theme, "
+    "Given kestrel's Work, Design pages' team with 4 units in flight and 3 landed today, in the dark theme, "
     'when the window is captured, '
     'then the capture is the size of a desktop drawing.',
     (tester) async {
@@ -165,7 +165,7 @@ void main() {
   );
 
   testWidgets(
-    "Given herdr's Files, the nested picker's line 3 blame card shown for A152, which you landed for Design pages' team, its review holding the commit, in the light theme, "
+    "Given kestrel's Files, the nested picker's line 3 blame card shown for A152, which you landed for Design pages' team, its review holding the commit, in the light theme, "
     'when the window is captured, '
     'then the capture is the size of a desktop drawing.',
     (tester) async {
@@ -179,7 +179,7 @@ void main() {
   );
 
   testWidgets(
-    "Given herdr's Files, the nested picker's line 3 blame card shown for A152, which you landed for Design pages' team, its review holding the commit, in the dark theme, "
+    "Given kestrel's Files, the nested picker's line 3 blame card shown for A152, which you landed for Design pages' team, its review holding the commit, in the dark theme, "
     'when the window is captured, '
     'then the capture is the size of a desktop drawing.',
     (tester) async {

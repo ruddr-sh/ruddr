@@ -26,7 +26,7 @@ enum WorkKind {
 enum WorkWaits { ask, answer }
 
 /// A folder a row's work is in, as its chip names it: its own name, as
-/// `herdr-optimizer`, its branch, and whether it holds changes not
+/// `kestrel-optimizer`, its branch, and whether it holds changes not
 /// committed yet.
 @immutable
 class WorkFolder {

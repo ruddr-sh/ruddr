@@ -40,8 +40,8 @@ final twentyChats = [
     Chat(
       id: ChatId(index),
       name: 'Check $index',
-      project: 'herdr',
-      folder: '~/code/herdr',
+      project: 'kestrel',
+      folder: '~/code/kestrel',
       seed: 'check-$index',
       latest: 'Round $index of the review is up.',
       latestAt: ChatState.drawnAt.subtract(Duration(minutes: index)),

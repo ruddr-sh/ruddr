@@ -166,7 +166,7 @@ void main() {
   );
 
   group(
-    "Given herdr's Files with the nested picker open, git blaming it, the cursor on line 3,",
+    "Given kestrel's Files with the nested picker open, git blaming it, the cursor on line 3,",
     () {
       testWidgets(
         "when the pointer moves along line 3's blame for longer than the wait, 16 px a move every 100 ms, "

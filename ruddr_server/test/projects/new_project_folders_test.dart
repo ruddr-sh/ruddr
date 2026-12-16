@@ -18,7 +18,7 @@ import '../team/support/team_support.dart';
 void main() {
   withServerpod('New project\'s folders', (sessionBuilder, _) {
     group(
-      'Given sessions found in the repository "weather_app" and, written last, in a worktree of it; in the repository "sketchbook"; in the repository "herdr", of a project, and in a clone of it; and in the folder "dotfiles", in no repository,',
+      'Given sessions found in the repository "weather_app" and, written last, in a worktree of it; in the repository "sketchbook"; in the repository "kestrel", of a project, and in a clone of it; and in the folder "dotfiles", in no repository,',
       () {
         late String weather;
         late String sketchbook;
@@ -49,18 +49,18 @@ void main() {
             environment: scratchGit,
           ).add(weather, 'forecast');
           sketchbook = await gitRepository(name: 'sketchbook');
-          final herdr = await gitRepository(name: 'herdr');
-          await gitOrigin(herdr, 'https://github.com/example/herdr.git');
-          await projects.projectFor(herdr);
-          final clone = await gitClone(herdr, name: 'herdr-copy');
-          await gitOrigin(clone, 'git@github.com:example/herdr.git');
+          final kestrel = await gitRepository(name: 'kestrel');
+          await gitOrigin(kestrel, 'https://github.com/example/kestrel.git');
+          await projects.projectFor(kestrel);
+          final clone = await gitClone(kestrel, name: 'kestrel-copy');
+          await gitOrigin(clone, 'git@github.com:example/kestrel.git');
           final dotfiles = await homes.folder('dotfiles');
 
           for (final (id, cwd, hour) in [
             ('5106a000-0000-4a1a-8a1a-000000000001', weather, 8),
             ('5106a000-0000-4a1a-8a1a-000000000002', worktree, 12),
             ('5106a000-0000-4a1a-8a1a-000000000003', sketchbook, 10),
-            ('5106a000-0000-4a1a-8a1a-000000000004', herdr, 11),
+            ('5106a000-0000-4a1a-8a1a-000000000004', kestrel, 11),
             ('5106a000-0000-4a1a-8a1a-000000000005', clone, 11),
             ('5106a000-0000-4a1a-8a1a-000000000006', dotfiles, 11),
           ]) {

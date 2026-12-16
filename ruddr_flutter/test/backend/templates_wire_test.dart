@@ -24,7 +24,7 @@ void main() {
             model: 'astra',
             effort: 'xhigh',
             place: wire.TemplatePlace.project,
-            path: '/home/you/herdr/.agents/roles/reviewer.md',
+            path: '/home/you/kestrel/.agents/roles/reviewer.md',
           ),
           wire.AgentRole(
             name: 'reviewer',
@@ -45,7 +45,7 @@ void main() {
           model: 'astra',
           effort: 'xhigh',
           place: TemplatePlace.project,
-          path: '/home/you/herdr/.agents/roles/reviewer.md',
+          path: '/home/you/kestrel/.agents/roles/reviewer.md',
         ),
         Role(
           name: 'reviewer',
@@ -104,7 +104,7 @@ void main() {
   );
 
   test(
-    "Given a server that writes chat 5's team as herdr's design-pages, "
+    "Given a server that writes chat 5's team as kestrel's design-pages, "
     "when the app saves chat 5's team as the project's own template design-pages, "
     'then it asks for chat 5, the name and the project, and gets the template with its place and its path.',
     () async {
@@ -116,7 +116,7 @@ void main() {
             members: [],
             about: '',
             place: wire.TemplatePlace.project,
-            path: '/home/you/herdr/.agents/teams/design-pages.md',
+            path: '/home/you/kestrel/.agents/teams/design-pages.md',
           ),
         ];
 
@@ -131,14 +131,14 @@ void main() {
           name: 'design-pages',
           coordinator: TeamAgent(role: 'coordinator'),
           place: TemplatePlace.project,
-          path: '/home/you/herdr/.agents/teams/design-pages.md',
+          path: '/home/you/kestrel/.agents/teams/design-pages.md',
         ),
       );
     },
   );
 
   test(
-    "Given the server's team templates, herdr's Build team with its coordinator and a reviewer on Codex, "
+    "Given the server's team templates, kestrel's Build team with its coordinator and a reviewer on Codex, "
     'when the app reads them, '
     'then each comes with its agents, its place and its path.',
     () async {
@@ -156,7 +156,7 @@ void main() {
             ],
             about: 'Build and review.',
             place: wire.TemplatePlace.project,
-            path: '/home/you/herdr/.agents/teams/build-team.md',
+            path: '/home/you/kestrel/.agents/teams/build-team.md',
           ),
         ];
 
@@ -175,7 +175,7 @@ void main() {
           ],
           about: 'Build and review.',
           place: TemplatePlace.project,
-          path: '/home/you/herdr/.agents/teams/build-team.md',
+          path: '/home/you/kestrel/.agents/teams/build-team.md',
         ),
       ]);
     },
@@ -183,13 +183,13 @@ void main() {
 
   test(
     'Given a team of a lead coordinator with face s1 and an app-reviewer on Codex at high with face s2, '
-    'when the app starts it in herdr, '
+    'when the app starts it in kestrel, '
     "then the server starts it there, each agent in its role, on what it runs on, with its face, the coordinator's chat named lead, and that chat is the one it answers.",
     () async {
       final api = FakeApi();
 
       final chat = await ServerBackend(api).startTeam(
-        '~/code/herdr',
+        '~/code/kestrel',
         const TeamTemplate(
           name: 'build-team',
           coordinator: TeamAgent(
@@ -231,7 +231,7 @@ void main() {
           chat: chat,
         ),
         (
-          folder: '~/code/herdr',
+          folder: '~/code/kestrel',
           agents:
               'lead · coordinator · claude · s1 | '
               'app-reviewer · reviewer · codex · high · s2',

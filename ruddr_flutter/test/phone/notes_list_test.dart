@@ -3,7 +3,7 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/shell/rail_state.dart';
 
 import '../shell/notes_list_test.dart'
-    show builtCards, herdrsMany, newNoteAtTop, scrollToFoot;
+    show builtCards, kestrelsMany, newNoteAtTop, scrollToFoot;
 import '../shell/notes_test.dart' show noteCard, titles;
 import '../support/app.dart';
 import '../support/fixtures.dart';
@@ -12,19 +12,19 @@ import '../support/phone.dart';
 
 // Notes on the phone builds only what shows, as the desktop's does (A161).
 
-/// Starts the app on the phone over [backend] and shows herdr's Notes.
+/// Starts the app on the phone over [backend] and shows kestrel's Notes.
 Future<void> openNotesOnPhone(WidgetTester tester, FakeBackend backend) async {
   setPhoneDrawingSize(tester);
   await pumpApp(tester, backend: backend);
-  await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
+  await showProject(tester, Projects.kestrel.id, page: ProjectPage.notes);
   await settle(tester);
 }
 
 void main() {
-  group("Given herdr's 167 notes on the phone,", () {
+  group("Given kestrel's 167 notes on the phone,", () {
     late FakeBackend backend;
 
-    setUp(() => backend = herdrsMany(167));
+    setUp(() => backend = kestrelsMany(167));
 
     testWidgets('when its Notes opens, '
         'then it builds only the cards on screen and a little past it.', (

@@ -298,24 +298,64 @@ void main() {
       },
     );
 
-    group('Given no project of a folder "herdr",', () {
-      late ChatWorld world;
-      late ProjectService projects;
+    group(
+      'Given no project of a folder "pebble_sync_server", and the palettes the projects already there hold,',
+      () {
+        late ChatWorld world;
+        late ProjectService projects;
+        late List<ProjectPalette> held;
+
+        setUpAll(() async {
+          projects = projectsOn();
+          world = await ChatWorld.start(builder, projects: projects);
+          held = [for (final project in await projects.list()) project.palette];
+        });
+
+        test(
+          'when a chat launches in it, '
+          'then its project takes the palette next in turn, as a project of any name does (go-to-market/p1 A).',
+          () async {
+            final agent = await launchIn(
+              world,
+              await scratchFolder('pebble_sync_server'),
+            );
+
+            expect(
+              (await projectOf(world, projects, agent.chatId)).palette,
+              ProjectService.paletteFor(held),
+            );
+          },
+        );
+      },
+    );
+
+    group('Given a project "pebble_sync" kept in blue,', () {
+      late Project kept;
 
       setUpAll(() async {
-        projects = projectsOn();
-        world = await ChatWorld.start(builder, projects: projects);
+        kept = await Project.db.insertRow(
+          builder.build(),
+          Project(
+            name: 'pebble_sync',
+            folder: await scratchFolder('pebble_sync'),
+            palette: ProjectPalette.blue,
+            createdAt: DateTime.now().toUtc(),
+          ),
+        );
       });
 
       test(
-        'when a chat launches in it, '
-        'then its project takes herdr\'s teal.',
+        'when the server starts and lists its projects, '
+        'then it is still blue.',
         () async {
-          final agent = await launchIn(world, await scratchFolder('herdr'));
+          final projects = projectsOn();
+          await projects.start();
+
+          final listed = await projects.list();
 
           expect(
-            (await projectOf(world, projects, agent.chatId)).palette,
-            ProjectPalette.teal,
+            listed.singleWhere((project) => project.id == kept.id).palette,
+            ProjectPalette.blue,
           );
         },
       );
@@ -463,52 +503,31 @@ void main() {
     });
   }, rollbackDatabase: RollbackDatabase.disabled);
 
-  group('Given projects holding herdr\'s teal and atlas\'s warm,', () {
-    const held = [ProjectPalette.teal, ProjectPalette.warm];
+  test(
+    'Given projects holding teal and warm, '
+    'when one is made, '
+    'then it takes green, the earliest no project holds.',
+    () {
+      const held = [ProjectPalette.teal, ProjectPalette.warm];
 
-    test(
-      'when one named "HERDR" is made, '
-      'then it takes teal too, as herdr does by its name.',
-      () {
-        expect(ProjectService.paletteFor('HERDR', held), ProjectPalette.teal);
-      },
-    );
+      expect(ProjectService.paletteFor(held), ProjectPalette.green);
+    },
+  );
 
-    test(
-      'when one named "pebble_sync_server" is made, '
-      'then it takes purple.',
-      () {
-        expect(
-          ProjectService.paletteFor('pebble_sync_server', held),
-          ProjectPalette.purple,
-        );
-      },
-    );
+  test(
+    'Given projects holding every palette once, '
+    'when one is made, '
+    'then it takes warm, the first.',
+    () {
+      const held = [
+        ProjectPalette.teal,
+        ProjectPalette.blue,
+        ProjectPalette.purple,
+        ProjectPalette.green,
+        ProjectPalette.warm,
+      ];
 
-    test(
-      'when one named "app" is made, '
-      'then it takes green, the earliest no project holds.',
-      () {
-        expect(ProjectService.paletteFor('app', held), ProjectPalette.green);
-      },
-    );
-  });
-
-  group('Given projects holding every palette once,', () {
-    const held = [
-      ProjectPalette.teal,
-      ProjectPalette.blue,
-      ProjectPalette.purple,
-      ProjectPalette.green,
-      ProjectPalette.warm,
-    ];
-
-    test(
-      'when one named "app" is made, '
-      'then it takes warm, the first.',
-      () {
-        expect(ProjectService.paletteFor('app', held), ProjectPalette.warm);
-      },
-    );
-  });
+      expect(ProjectService.paletteFor(held), ProjectPalette.warm);
+    },
+  );
 }

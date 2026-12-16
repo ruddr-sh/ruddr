@@ -5,7 +5,7 @@ import 'package:ruddr_flutter/src/model/seti.dart';
 import 'package:ruddr_flutter/src/shell/page_pane.dart' show PagePhoneBar;
 
 import '../shell/file_marks_test.dart'
-    show herdrHolding, markIn, reviewAdding, treeRow;
+    show kestrelHolding, markIn, reviewAdding, treeRow;
 import '../support/pages.dart' show letPageSettle;
 import '../support/review_lists.dart' show treeRowOf;
 import '../support/reviews.dart';
@@ -18,12 +18,12 @@ import 'files_test.dart' show showFilesOnPhone;
 
 void main() {
   group(
-    "Given herdr's Files on the phone, its worktree holding picker.dart, pubspec.yaml and picker.orig at its root,",
+    "Given kestrel's Files on the phone, its worktree holding picker.dart, pubspec.yaml and picker.orig at its root,",
     () {
       late FakeBackend backend;
 
       setUp(
-        () => backend = herdrHolding([
+        () => backend = kestrelHolding([
           'picker.dart',
           'pubspec.yaml',
           'picker.orig',

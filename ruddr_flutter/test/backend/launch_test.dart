@@ -39,7 +39,7 @@ final dropped = wire.ChatListEvent(
 /// Starts Claude in a new chat, as the first message does.
 Future<ChatId> launch(ServerBackend backend) => backend.launch(
   kind: AgentKind.claude,
-  folder: '/scratch/herdr',
+  folder: '/scratch/kestrel',
   task: 'Hello.',
   seed: 'as56',
 );
@@ -113,7 +113,7 @@ void main() {
 
     await ServerBackend(api).launch(
       kind: AgentKind.claude,
-      folder: '/scratch/herdr',
+      folder: '/scratch/kestrel',
       task: 'Hello.',
       seed: 'as56',
       name: 'Plan the release',

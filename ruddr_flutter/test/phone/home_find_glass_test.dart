@@ -155,7 +155,7 @@ void main() {
   ) async {
     await startPhoneWithPage(
       tester,
-      HerdrPages.backend(),
+      KestrelPages.backend(),
       FakePageWeb(),
       size: const Size(360, 800),
     );

@@ -65,7 +65,7 @@ void main() {
       late FakeBackend backend;
 
       setUp(() {
-        backend = HerdrPages.backend();
+        backend = KestrelPages.backend();
       });
 
       Future<void> openThePageExpanded(WidgetTester tester) async {
@@ -142,7 +142,7 @@ void main() {
       late FakeBackend backend;
 
       setUp(() {
-        backend = HerdrPages.backend(lines: [DecisionsPage.p8Card]);
+        backend = KestrelPages.backend(lines: [DecisionsPage.p8Card]);
       });
 
       Future<void> openP8Expanded(WidgetTester tester) async {
@@ -209,7 +209,7 @@ void main() {
     (tester) async {
       await startWithPage(
         tester,
-        HerdrPages.backend(),
+        KestrelPages.backend(),
         FakePageWeb(),
         frame: FakeFrame(sideWidths: const SideWidths(panel: 700, margin: 400)),
         size: const Size(1920, 1080),

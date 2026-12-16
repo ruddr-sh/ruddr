@@ -178,55 +178,55 @@ abstract final class ShortcutsPage {
   /// The home folder on the machine the server runs on.
   static const home = '/home/you';
 
-  /// What serverpod's folder on the machine holds, as `#~/` lists it.
-  static const serverpodFolder = '~/code/serverpod/';
-  static const serverpod = <FilesEntry>[
+  /// What basalt's folder on the machine holds, as `#~/` lists it.
+  static const basaltFolder = '~/code/basalt/';
+  static const basalt = <FilesEntry>[
     (
       name: 'docs',
-      path: '~/code/serverpod/docs',
-      full: '$home/code/serverpod/docs',
+      path: '~/code/basalt/docs',
+      full: '$home/code/basalt/docs',
       folder: true,
     ),
     (
       name: 'CODE_OF_CONDUCT.md',
-      path: '~/code/serverpod/CODE_OF_CONDUCT.md',
-      full: '$home/code/serverpod/CODE_OF_CONDUCT.md',
+      path: '~/code/basalt/CODE_OF_CONDUCT.md',
+      full: '$home/code/basalt/CODE_OF_CONDUCT.md',
       folder: false,
     ),
     (
       name: 'CONTRIBUTING.md',
-      path: '~/code/serverpod/CONTRIBUTING.md',
-      full: '$home/code/serverpod/CONTRIBUTING.md',
+      path: '~/code/basalt/CONTRIBUTING.md',
+      full: '$home/code/basalt/CONTRIBUTING.md',
       folder: false,
     ),
     (
       name: 'README.md',
-      path: '~/code/serverpod/README.md',
-      full: '$home/code/serverpod/README.md',
+      path: '~/code/basalt/README.md',
+      full: '$home/code/basalt/README.md',
       folder: false,
     ),
   ];
 
-  /// What serverpod's docs folder holds, as `#~/` lists it once its row
+  /// What basalt's docs folder holds, as `#~/` lists it once its row
   /// goes into it.
-  static const serverpodDocsFolder = '~/code/serverpod/docs/';
-  static const serverpodDocs = <FilesEntry>[
+  static const basaltDocsFolder = '~/code/basalt/docs/';
+  static const basaltDocs = <FilesEntry>[
     (
       name: 'getting-started.md',
-      path: '~/code/serverpod/docs/getting-started.md',
-      full: '$home/code/serverpod/docs/getting-started.md',
+      path: '~/code/basalt/docs/getting-started.md',
+      full: '$home/code/basalt/docs/getting-started.md',
       folder: false,
     ),
     (
       name: 'upgrading.md',
-      path: '~/code/serverpod/docs/upgrading.md',
-      full: '$home/code/serverpod/docs/upgrading.md',
+      path: '~/code/basalt/docs/upgrading.md',
+      full: '$home/code/basalt/docs/upgrading.md',
       folder: false,
     ),
   ];
 
   /// The page's world: ruddr's coordinator and its reviewer, each with
-  /// what its agent lists, ruddr's files, and serverpod's folder with its
+  /// what its agent lists, ruddr's files, and basalt's folder with its
   /// docs.
   static FakeBackend backend() =>
       FakeBackend(
@@ -255,8 +255,8 @@ abstract final class ShortcutsPage {
           ],
         )
         ..shortcuts = {coordinator.id: claudeLists, appReviewer.id: codexLists}
-        ..machineFolders[serverpodFolder] = serverpod
-        ..machineFolders[serverpodDocsFolder] = serverpodDocs;
+        ..machineFolders[basaltFolder] = basalt
+        ..machineFolders[basaltDocsFolder] = basaltDocs;
 }
 
 /// Starts the app on [backend] at the page's time, and opens Ruddr's

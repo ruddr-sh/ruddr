@@ -121,25 +121,25 @@ void main() {
       );
 
       testWidgets(
-        "when the machine's sheet opens and you tap Disk, herdr, Worktrees and then herdr-cloud, "
+        "when the machine's sheet opens and you tap Disk, kestrel, Worktrees and then kestrel-cloud, "
         'then its parts stand under it, each with the folders found.',
         (tester) async {
           await showPhone(tester, backend);
           await openMachineSheet(tester);
           await tapInMachine(tester, find.text('Disk'));
-          await tapInMachine(tester, find.text('herdr'));
+          await tapInMachine(tester, find.text('kestrel'));
           await tapInMachine(tester, find.text('Worktrees'));
 
-          await tapInMachine(tester, find.text('herdr-cloud  cloud'));
+          await tapInMachine(tester, find.text('kestrel-cloud  cloud'));
 
           expect(
             machineWordsBetween(
               tester,
-              'herdr-cloud  cloud',
+              'kestrel-cloud  cloud',
               'command-phone  phone',
             ),
             [
-              'herdr-cloud  cloud',
+              'kestrel-cloud  cloud',
               'used today',
               '34.1 GB',
               'Scratch',

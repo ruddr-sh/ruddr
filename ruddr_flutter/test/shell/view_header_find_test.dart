@@ -31,7 +31,7 @@ Finder clearIn(Finder field) => find.descendant(
 Finder wordsIn(Finder field) =>
     find.descendant(of: field, matching: find.byType(EditableText));
 
-/// Opens herdr's [page] in a desktop window [width] wide, with the window's
+/// Opens kestrel's [page] in a desktop window [width] wide, with the window's
 /// own buttons at the end of its header.
 Future<void> openViewIn(
   WidgetTester tester,
@@ -40,17 +40,17 @@ Future<void> openViewIn(
 }) async {
   await startWithPage(
     tester,
-    HerdrPages.backend(),
+    KestrelPages.backend(),
     FakePageWeb(),
     size: Size(width, 800),
     frame: FakeFrame(),
   );
-  await showProject(tester, Projects.herdr.id, page: page);
+  await showProject(tester, Projects.kestrel.id, page: page);
   await letPageSettle(tester);
 }
 
 void main() {
-  testWidgets("Given herdr's Pages view in a desktop window 1280 px wide, "
+  testWidgets("Given kestrel's Pages view in a desktop window 1280 px wide, "
       'when it opens, '
       "then its Find is Find's own width.", (tester) async {
     await openViewIn(tester, ProjectPage.pages, width: 1280);
@@ -59,7 +59,7 @@ void main() {
   });
 
   group(
-    "Given herdr's Pages view in a desktop window 700 px wide, the window's own buttons at its header's end,",
+    "Given kestrel's Pages view in a desktop window 700 px wide, the window's own buttons at its header's end,",
     () {
       testWidgets(
         'when it opens, '
@@ -91,7 +91,7 @@ void main() {
   );
 
   group(
-    "Given herdr's Pages view in a desktop window 670 px wide, where its Find shows × in its glass's place once it holds words,",
+    "Given kestrel's Pages view in a desktop window 670 px wide, where its Find shows × in its glass's place once it holds words,",
     () {
       testWidgets('when you type s in its Find, '
           'then Find keeps the keys for the letters after it.', (tester) async {
@@ -120,7 +120,7 @@ void main() {
   );
 
   testWidgets(
-    "Given herdr's Pages view in a desktop window 600 px wide, the narrowest the desktop takes, "
+    "Given kestrel's Pages view in a desktop window 600 px wide, the narrowest the desktop takes, "
     'when you type state in its Find, '
     'then nothing runs past the header.',
     (tester) async {
@@ -134,7 +134,7 @@ void main() {
   );
 
   testWidgets(
-    "Given herdr's Notes view in a desktop window 700 px wide, the window's own buttons at its header's end, "
+    "Given kestrel's Notes view in a desktop window 700 px wide, the window's own buttons at its header's end, "
     'when it opens, '
     'then nothing runs past the header.',
     (tester) async {
@@ -146,7 +146,7 @@ void main() {
   );
 
   testWidgets(
-    "Given herdr's Decisions view in a desktop window 700 px wide, the window's own buttons at its header's end, "
+    "Given kestrel's Decisions view in a desktop window 700 px wide, the window's own buttons at its header's end, "
     'when it opens, '
     'then nothing runs past the header.',
     (tester) async {

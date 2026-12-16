@@ -49,7 +49,7 @@ void main() {
       late FakePageWeb web;
 
       setUp(() {
-        backend = HerdrPages.backend();
+        backend = KestrelPages.backend();
         install = FakeInstall(build: 'b2');
         web = FakePageWeb();
       });
@@ -129,7 +129,7 @@ void main() {
     'when Reopen is clicked and the app it starts comes up, '
     'then its margin stands beside the page, given the window.',
     (tester) async {
-      final backend = HerdrPages.backend();
+      final backend = KestrelPages.backend();
       final install = FakeInstall(build: 'b2');
       await startWithPage(
         tester,
@@ -163,7 +163,7 @@ void main() {
     'when Reopen is clicked and the app it starts comes up, '
     'then the panel stands docked, as wide as it was, the margin beside the page.',
     (tester) async {
-      final backend = HerdrPages.backend();
+      final backend = KestrelPages.backend();
       final install = FakeInstall(build: 'b2');
       await startWithPage(
         tester,
@@ -242,7 +242,7 @@ void main() {
     'when Reopen is clicked and the app it starts comes up, '
     'then its panel shows P8, given the window.',
     (tester) async {
-      final backend = HerdrPages.backend();
+      final backend = KestrelPages.backend();
       final install = FakeInstall(build: 'b2');
       await startWithPage(
         tester,
@@ -273,7 +273,7 @@ void main() {
     'when Reopen is clicked, the page closes, and the app it starts comes up, '
     "then its panel lists Design pages' pages in the page's place, as one picked from them does (L62).",
     (tester) async {
-      final backend = HerdrPages.backend();
+      final backend = KestrelPages.backend();
       final install = FakeInstall(build: 'b2');
       await startWithPage(
         tester,
@@ -304,7 +304,7 @@ void main() {
     'when Reopen is clicked, the page closes, and the app it starts comes up, '
     "then its panel lists Design pages' pages in the page's place.",
     (tester) async {
-      final backend = HerdrPages.backend();
+      final backend = KestrelPages.backend();
       final install = FakeInstall(build: 'b2');
       await startWithPage(
         tester,
@@ -373,7 +373,7 @@ void main() {
     'when Reopen is clicked and the app it starts comes up, '
     "then its panel lists Design pages' decisions again, under Decisions.",
     (tester) async {
-      final backend = HerdrPages.backend();
+      final backend = KestrelPages.backend();
       final install = FakeInstall(build: 'b2');
       await startWithPage(
         tester,
@@ -405,7 +405,7 @@ void main() {
     (tester) async {
       await startWithPage(
         tester,
-        HerdrPages.backend(),
+        KestrelPages.backend(),
         FakePageWeb(),
         overrides: startedWith([
           '--chat=${PagesPage.chat.id.value}',

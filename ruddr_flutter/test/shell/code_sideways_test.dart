@@ -13,7 +13,7 @@ import '../support/reviews.dart';
 import '../support/work_fixtures.dart';
 import '../widgets/quiet_scrollbar_test.dart' show bandOf;
 import 'code_wrap_test.dart' show wrapButton;
-import 'files_test.dart' show showHerdrFiles;
+import 'files_test.dart' show showKestrelFiles;
 
 // The bar along the code's foot tells how far it scrolls sideways, and
 // never how far down (L294): scrolling the code down leaves it where it
@@ -48,7 +48,7 @@ Future<void> swipe(WidgetTester tester, Finder code, Offset by) async {
   await letPageSettle(tester);
 }
 
-/// Herdr's Files holding [path], reading [text].
+/// Kestrel's Files holding [path], reading [text].
 FakeBackend filesWith(String path, String text) => CodeFiles.backend(
   chats: CodeWork.chats,
   worktrees: CodeFiles.worktrees,
@@ -85,13 +85,13 @@ FakeBackend reviewOfAdded(String path, List<String> lines) =>
       ),
     );
 
-/// Opens [path] in herdr's Files, on [backend], and turns Wrap off.
+/// Opens [path] in kestrel's Files, on [backend], and turns Wrap off.
 Future<void> openUnwrappedInFiles(
   WidgetTester tester,
   FakeBackend backend,
   String path,
 ) async {
-  await showHerdrFiles(tester, backend);
+  await showKestrelFiles(tester, backend);
   await openFileInFiles(tester, path);
   await tester.tap(wrapButton);
   await letPageSettle(tester);
@@ -112,7 +112,7 @@ void main() {
   const path = 'ruddr_server/lib/src/hc/rows.dart';
 
   group(
-    "Given herdr's Files on the desktop, Wrap off, on a file of 120 lines each wider than the code's view,",
+    "Given kestrel's Files on the desktop, Wrap off, on a file of 120 lines each wider than the code's view,",
     () {
       late FakeBackend backend;
 
@@ -139,7 +139,7 @@ void main() {
   );
 
   testWidgets(
-    "Given herdr's Files on the desktop, Wrap off, on a file of 120 lines each narrower than the code's view, "
+    "Given kestrel's Files on the desktop, Wrap off, on a file of 120 lines each narrower than the code's view, "
     'when the code is scrolled 600 down, '
     'then the bar across its foot has nothing to scroll.',
     (tester) async {

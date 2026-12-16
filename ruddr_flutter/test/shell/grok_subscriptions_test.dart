@@ -113,10 +113,10 @@ Machine grokMainAndSecond({
 Chat grokChatOn(String subscription) => Chat(
   id: PickerPage.designPages.id,
   name: 'Design pages',
-  project: Projects.herdr.name,
-  projectId: Projects.herdr.id,
-  palette: Projects.herdr.palette,
-  folder: Projects.herdr.folder,
+  project: Projects.kestrel.name,
+  projectId: Projects.kestrel.id,
+  palette: Projects.kestrel.palette,
+  folder: Projects.kestrel.folder,
   agentId: 't3',
   kind: grok,
   word: 'idle',
@@ -533,7 +533,7 @@ void main() {
             tester,
             backend,
             now: LimitsPin.now,
-            row: 'Design pages · herdr',
+            row: 'Design pages · kestrel',
           );
 
           await openSheet(tester);
@@ -556,7 +556,7 @@ void main() {
             tester,
             backend,
             now: LimitsPin.now,
-            row: 'Design pages · herdr',
+            row: 'Design pages · kestrel',
           );
           await openSheet(tester);
 
@@ -627,7 +627,7 @@ void main() {
             tester,
             backend,
             now: LimitsPin.now,
-            row: 'Design pages · herdr',
+            row: 'Design pages · kestrel',
           );
 
           await openSheet(tester);
@@ -694,7 +694,7 @@ void main() {
             tester,
             backend,
             now: LimitsPin.now,
-            row: 'Design pages · herdr',
+            row: 'Design pages · kestrel',
           );
 
           await openSheet(tester);

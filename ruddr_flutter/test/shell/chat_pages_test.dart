@@ -50,19 +50,21 @@ List<String> headingsAndRows(WidgetTester tester) => [
       text,
 ];
 
-/// The row herdr's other pages fold under, in the chat's list.
-Finder get herdrsOtherPages =>
-    find.descendant(of: pagesList, matching: find.text("herdr's other pages"));
+/// The row kestrel's other pages fold under, in the chat's list.
+Finder get kestrelsOtherPages => find.descendant(
+  of: pagesList,
+  matching: find.text("kestrel's other pages"),
+);
 
 void main() {
   group(
-    "Given Design pages holding the decisions page, at v2 with P9 open, and Where things stand, opened after it, its v2 earlier, with two notes open, and Brief holding herdr's untitled Projects page,",
+    "Given Design pages holding the decisions page, at v2 with P9 open, and Where things stand, opened after it, its v2 earlier, with two notes open, and Brief holding kestrel's untitled Projects page,",
     () {
       late FakeBackend backend;
       late FakePageWeb web;
 
       setUp(() {
-        backend = HerdrPages.backend();
+        backend = KestrelPages.backend();
         web = FakePageWeb();
       });
 
@@ -91,7 +93,7 @@ void main() {
 
       testWidgets(
         'when Pages is clicked, '
-        "then the side panel's Pages lists the decisions page under Waiting on you, Where things stand under Answered, and herdr's other pages folded after them.",
+        "then the side panel's Pages lists the decisions page under Waiting on you, Where things stand under Answered, and kestrel's other pages folded after them.",
         (tester) async {
           await startWithPage(tester, backend, web);
 
@@ -102,7 +104,7 @@ void main() {
             'Decisions page · v2 · 1 question',
             'ANSWERED',
             'Where things stand · v2 · 2 threads wait on Design pages',
-            "herdr's other pages",
+            "kestrel's other pages",
           ]);
           expect(panelNamed('Pages'), findsOneWidget);
         },
@@ -135,52 +137,52 @@ void main() {
           expect(pagesListed(tester).skip(7).take(3), [
             'Where things stand · v2 · 2 threads wait on Design pages',
             '14:12',
-            HerdrPages.state.file,
+            KestrelPages.state.file,
           ]);
         },
       );
 
       testWidgets('when Pages is clicked, '
-          "then herdr's other pages fold under one row, which counts them.", (
+          "then kestrel's other pages fold under one row, which counts them.", (
         tester,
       ) async {
         await startWithPage(tester, backend, web);
 
         await openPages(tester);
 
-        expect(pagesListed(tester).skip(10), ["herdr's other pages", '1']);
+        expect(pagesListed(tester).skip(10), ["kestrel's other pages", '1']);
       });
 
       testWidgets(
-        "when Pages is clicked and herdr's other pages opened, "
+        "when Pages is clicked and kestrel's other pages opened, "
         "then the Projects page's row comes under its chat's name, Brief, with no title, its topic, and opened yesterday.",
         (tester) async {
           await startWithPage(tester, backend, web);
           await openPages(tester);
 
-          await tester.tap(herdrsOtherPages);
+          await tester.tap(kestrelsOtherPages);
           await letPageSettle(tester);
 
           expect(pagesListed(tester).skip(10), [
-            "herdr's other pages",
+            "kestrel's other pages",
             '1',
             'Brief',
             '1',
             'Projects · v1',
             'Yesterday',
-            HerdrPages.projects.file,
+            KestrelPages.projects.file,
           ]);
         },
       );
 
       testWidgets(
-        "when Pages is clicked and herdr's other pages opened, "
+        "when Pages is clicked and kestrel's other pages opened, "
         "then the Projects page's row opens in under their row, partly midway and whole by motion.md's limit.",
         (tester) async {
           await startWithPage(tester, backend, web);
           await openPages(tester);
 
-          await tester.tap(herdrsOtherPages);
+          await tester.tap(kestrelsOtherPages);
           await tester.pump();
           await tester.pump(midMotion);
           final row = find.text('Projects · v1');
@@ -194,12 +196,12 @@ void main() {
         },
       );
 
-      testWidgets("when Pages is clicked and herdr's other pages opened, "
+      testWidgets("when Pages is clicked and kestrel's other pages opened, "
           "then it lists no page of another project's.", (tester) async {
         await startWithPage(tester, backend, web);
         await openPages(tester);
 
-        await tester.tap(herdrsOtherPages);
+        await tester.tap(kestrelsOtherPages);
         await letPageSettle(tester);
 
         expect(
@@ -229,7 +231,7 @@ void main() {
             await pick(tester);
 
             final pane = tester.widget<PagePane>(find.byType(PagePane));
-            expect((pane.page, pane.expanded), (HerdrPages.state.id, false));
+            expect((pane.page, pane.expanded), (KestrelPages.state.id, false));
             expect(pagesList, findsNothing);
           },
         );
@@ -390,7 +392,7 @@ void main() {
 
       group("and the decisions page's v2 line in Design pages' chat,", () {
         setUp(() {
-          backend = HerdrPages.backend(
+          backend = KestrelPages.backend(
             lines: [
               PageLine(
                 id: 'page:1:v2:0',
@@ -463,13 +465,13 @@ void main() {
       });
 
       testWidgets(
-        "when herdr's Decisions view shows, P9's row is clicked and then Escape is pressed past the margin to the page, and once more, "
-        "then Design pages' list takes the page's place, the panel's head naming herdr · Design pages (L62).",
+        "when kestrel's Decisions view shows, P9's row is clicked and then Escape is pressed past the margin to the page, and once more, "
+        "then Design pages' list takes the page's place, the panel's head naming kestrel · Design pages (L62).",
         (tester) async {
           await startWithPage(tester, backend, web);
           await showProject(
             tester,
-            Projects.herdr.id,
+            Projects.kestrel.id,
             page: ProjectPage.decisions,
           );
           await tester.tap(inView(find.text('Decisions page P9')));
@@ -489,7 +491,7 @@ void main() {
           expect(
             find.descendant(
               of: find.byType(SidePanelView),
-              matching: find.text('herdr · Design pages'),
+              matching: find.text('kestrel · Design pages'),
             ),
             findsOneWidget,
           );
@@ -520,7 +522,7 @@ void main() {
     'then the list shows whole at once.',
     (tester) async {
       setReducedMotion(tester);
-      await startWithPage(tester, HerdrPages.backend(), FakePageWeb());
+      await startWithPage(tester, KestrelPages.backend(), FakePageWeb());
       await openPages(tester);
       await tester.tap(
         find.text('Where things stand · v2 · 2 threads wait on Design pages'),
@@ -540,7 +542,7 @@ void main() {
       late FakeBackend backend;
 
       setUp(() {
-        backend = HerdrPages.backend(stateThread: HerdrPages.stateReplied);
+        backend = KestrelPages.backend(stateThread: KestrelPages.stateReplied);
       });
 
       testWidgets(
@@ -555,7 +557,7 @@ void main() {
             'WAITING ON YOU',
             'Decisions page · v2 · 1 question',
             'Where things stand · v2 · 1 thread',
-            "herdr's other pages",
+            "kestrel's other pages",
           ]);
         },
       );
@@ -577,7 +579,7 @@ void main() {
     "when its agent's reply comes in Where things stand's n1, "
     "then its row glides up into Waiting on you, under the decisions page, on its way midway and there by motion.md's limit.",
     (tester) async {
-      final backend = HerdrPages.backend();
+      final backend = KestrelPages.backend();
       await startWithPage(tester, backend, FakePageWeb());
       await openPages(tester);
       final from = tester
@@ -588,7 +590,7 @@ void main() {
           )
           .dy;
 
-      backend.tellPage(HerdrPages.state.id, HerdrPages.stateReplied);
+      backend.tellPage(KestrelPages.state.id, KestrelPages.stateReplied);
       await deliver(tester);
       await tester.pump(midMotion);
       final row = find.text('Where things stand · v2 · 1 thread');
@@ -608,11 +610,11 @@ void main() {
     'then one frame takes its row into Waiting on you, and nothing moves.',
     (tester) async {
       setReducedMotion(tester);
-      final backend = HerdrPages.backend();
+      final backend = KestrelPages.backend();
       await startWithPage(tester, backend, FakePageWeb());
       await openPages(tester);
 
-      backend.tellPage(HerdrPages.state.id, HerdrPages.stateReplied);
+      backend.tellPage(KestrelPages.state.id, KestrelPages.stateReplied);
       await deliver(tester);
       await tester.pump();
 
@@ -620,22 +622,22 @@ void main() {
         'WAITING ON YOU',
         'Decisions page · v2 · 1 question',
         'Where things stand · v2 · 1 thread',
-        "herdr's other pages",
+        "kestrel's other pages",
       ]);
       expect(tester.hasRunningAnimations, isFalse);
     },
   );
 
   testWidgets(
-    "Given Design pages' Pages listed, herdr's other pages folded, and reduced motion, "
-    "when herdr's other pages is clicked, "
+    "Given Design pages' Pages listed, kestrel's other pages folded, and reduced motion, "
+    "when kestrel's other pages is clicked, "
     "then one frame shows the Projects page's row, and nothing moves.",
     (tester) async {
       setReducedMotion(tester);
-      await startWithPage(tester, HerdrPages.backend(), FakePageWeb());
+      await startWithPage(tester, KestrelPages.backend(), FakePageWeb());
       await openPages(tester);
 
-      await tester.tap(herdrsOtherPages);
+      await tester.tap(kestrelsOtherPages);
       await tester.pump();
 
       expect(
@@ -722,7 +724,7 @@ void main() {
       setUp(() {
         final held = Completer<void>();
         addTearDown(() => held.isCompleted ? null : held.complete());
-        backend = HerdrPages.backend(stateThread: HerdrPages.stateReplied)
+        backend = KestrelPages.backend(stateThread: KestrelPages.stateReplied)
           ..pageViewHeld = held.future;
       });
 
@@ -741,7 +743,7 @@ void main() {
             'WAITING ON YOU',
             'Decisions page · v2 · 1 question',
             'Where things stand · v2 · 1 thread',
-            "herdr's other pages",
+            "kestrel's other pages",
           ]);
         },
       );
@@ -785,7 +787,7 @@ void main() {
       setUp(() {
         final held = Completer<void>();
         addTearDown(() => held.isCompleted ? null : held.complete());
-        backend = HerdrPages.backend()..pageViewHeld = held.future;
+        backend = KestrelPages.backend()..pageViewHeld = held.future;
       });
 
       testWidgets(
@@ -795,7 +797,7 @@ void main() {
           await startWithPage(tester, backend, FakePageWeb());
           await openPages(tester);
 
-          backend.tellPage(HerdrPages.state.id, HerdrPages.stateReplied);
+          backend.tellPage(KestrelPages.state.id, KestrelPages.stateReplied);
           await deliver(tester);
           await letPageSettle(tester);
 
@@ -803,7 +805,7 @@ void main() {
             'WAITING ON YOU',
             'Decisions page · v2 · 1 question',
             'Where things stand · v2 · 1 thread',
-            "herdr's other pages",
+            "kestrel's other pages",
           ]);
         },
       );
@@ -816,11 +818,11 @@ void main() {
         await openPages(tester);
         final row = find.descendant(
           of: pagesList,
-          matching: find.text(HerdrPages.state.file),
+          matching: find.text(KestrelPages.state.file),
         );
         final from = tester.getTopLeft(row);
 
-        backend.tellPage(HerdrPages.state.id, HerdrPages.stateReplied);
+        backend.tellPage(KestrelPages.state.id, KestrelPages.stateReplied);
         await deliver(tester);
         final started = tester.getTopLeft(row);
         await letPageSettle(tester);
@@ -837,7 +839,7 @@ void main() {
         await startWithPage(tester, backend, FakePageWeb());
         await openPages(tester);
 
-        backend.tellPage(HerdrPages.state.id, HerdrPages.stateReplied);
+        backend.tellPage(KestrelPages.state.id, KestrelPages.stateReplied);
         await deliver(tester);
         await letPageSettle(tester);
 
@@ -854,12 +856,12 @@ void main() {
       setUp(() {
         final held = Completer<void>();
         addTearDown(() => held.isCompleted ? null : held.complete());
-        backend = HerdrPages.backend()..pagesHeld = held.future;
+        backend = KestrelPages.backend()..pagesHeld = held.future;
       });
 
       testWidgets(
         'when Pages is clicked and 600 ms pass, '
-        "then the side panel's Pages lists the decisions page under Waiting on you and Where things stand under Answered, from the chat's model, and herdr's other pages after them, from its kept list.",
+        "then the side panel's Pages lists the decisions page under Waiting on you and Where things stand under Answered, from the chat's model, and kestrel's other pages after them, from its kept list.",
         (tester) async {
           await startWithPage(tester, backend, FakePageWeb());
 
@@ -872,7 +874,7 @@ void main() {
             'Decisions page · v2 · 1 question',
             'ANSWERED',
             'Where things stand · v2 · 2 threads wait on Design pages',
-            "herdr's other pages",
+            "kestrel's other pages",
           ]);
         },
       );
@@ -922,30 +924,30 @@ void main() {
   // it (A138's round 4).
   testWidgets(
     "Given Design pages holding the decisions page, Brief holding Where things stand and its Projects page, and the Projects page moving to Design pages, whose model has it as its own while Brief's and the server's list still have it as Brief's, "
-    "when Design pages' Pages is opened and herdr's other pages opened, "
+    "when Design pages' Pages is opened and kestrel's other pages opened, "
     'then the Projects page is listed once.',
     (tester) async {
-      final backend = HerdrPages.backend()
+      final backend = KestrelPages.backend()
         ..agentPages = [
-          HerdrPages.decisions,
-          HerdrPages.state.copyWith(chat: DecisionsPage.brief.id),
-          HerdrPages.projects,
-          HerdrPages.offline,
+          KestrelPages.decisions,
+          KestrelPages.state.copyWith(chat: DecisionsPage.brief.id),
+          KestrelPages.projects,
+          KestrelPages.offline,
         ];
       await startWithPage(tester, backend, FakePageWeb());
       backend.tellModels(
         ChatPageChanged(
           PagesPage.chat.id,
           ChatPageState(
-            HerdrPages.projects.copyWith(chat: PagesPage.chat.id),
-            view: HerdrPages.projectsView,
+            KestrelPages.projects.copyWith(chat: PagesPage.chat.id),
+            view: KestrelPages.projectsView,
           ),
         ),
       );
       await letPageSettle(tester);
 
       await openPages(tester);
-      await tester.tap(herdrsOtherPages);
+      await tester.tap(kestrelsOtherPages);
       await letPageSettle(tester);
 
       expect(
@@ -957,12 +959,12 @@ void main() {
 
   testWidgets(
     "Given the decisions page, at v2 with P9 open, moved from Design pages to Brief, archived, its card still in Design pages' chat, and the decisions slow to come, "
-    "when Design pages' Pages is opened and herdr's other pages opened, "
+    "when Design pages' Pages is opened and kestrel's other pages opened, "
     "then the decisions page is listed under Brief as Design pages' model has it, its question waiting on you.",
     (tester) async {
       final decisions = Completer<void>();
       addTearDown(() => decisions.isCompleted ? null : decisions.complete());
-      final backend = HerdrPages.backend()
+      final backend = KestrelPages.backend()
         ..chats = [
           for (final chat in DecisionsPage.chats)
             chat.id == DecisionsPage.brief.id
@@ -970,24 +972,24 @@ void main() {
                 : chat,
         ]
         ..agentPages = [
-          HerdrPages.decisions.copyWith(chat: DecisionsPage.brief.id),
-          HerdrPages.state,
-          HerdrPages.projects,
-          HerdrPages.offline,
+          KestrelPages.decisions.copyWith(chat: DecisionsPage.brief.id),
+          KestrelPages.state,
+          KestrelPages.projects,
+          KestrelPages.offline,
         ]
         ..decisionsHeld = decisions.future;
       await startWithPage(tester, backend, FakePageWeb());
 
       await openPages(tester);
-      await tester.tap(herdrsOtherPages);
+      await tester.tap(kestrelsOtherPages);
       await letPageSettle(tester);
 
       expect(
         pagesListed(
           tester,
-        ).skip(pagesListed(tester).indexOf("herdr's other pages")),
+        ).skip(pagesListed(tester).indexOf("kestrel's other pages")),
         containsAllInOrder([
-          "herdr's other pages",
+          "kestrel's other pages",
           'Brief',
           'Decisions page · v2 · 1 question',
         ]),
@@ -1002,7 +1004,7 @@ void main() {
     (tester) async {
       await startWithPage(
         tester,
-        HerdrPages.backend(
+        KestrelPages.backend(
           p9: PagesPage.p9.copyWith(openedAt: DateTime(2026, 11, 6, 14, 40)),
         ),
         FakePageWeb(),

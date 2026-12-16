@@ -56,22 +56,20 @@ const _phoneFile = 13.5;
 /// views under it, History and All changes with how many changes it holds
 /// (page 4's `.pmenu`).
 ///
-/// Its Files as the first design draws them (round 4, *Files, as the first design draws
-/// them*; A149): Waiting on you's first, each on its row; then In the
-/// review, how many files it holds and the lines they add and remove, over
-/// the tree of every file but generated code's, built from the review's
-/// flat list as every tree of paths is ([walkTree]): folders first, a
-/// folder holding one folder alone joined to it, each folder's line
-/// closing on its last row; every folder open as the review opens, a click
-/// folding it as long as the review stays open. Then, at its foot,
-/// Generated, folded until a click opens it (S160): generated files, its
-/// heading marking every change of them left ([onMark]). A file's row leads
-/// with its dot while it has changes to review, a green check once
-/// reviewed ([ReviewFileMark]); then its name, how many of your open
-/// threads stand on its lines ([ReviewThreads]), and how many of its
-/// changes are left, the lines it adds and removes in their place while the
-/// pointer rests on it ([ReviewFileCounts]); a folder's, how many changes
-/// are left in it.
+/// Its Files as the review's first design draws them (round 4, *Files*; A149):
+/// Waiting on you's first, each on its row; then In the review, how many files
+/// it holds and the lines they add and remove, over the tree of every file but
+/// generated code's, built from the review's flat list as every tree of paths
+/// is ([walkTree]): folders first, a folder holding one folder alone joined to
+/// it, each folder's line closing on its last row; every folder open as the
+/// review opens, a click folding it as long as the review stays open. Then, at
+/// its foot, Generated, folded until a click opens it (S160): generated files,
+/// its heading marking every change of them left ([onMark]). A file's row leads
+/// with its dot while it has changes to review, a green check once reviewed
+/// ([ReviewFileMark]); then its name, how many of your open threads stand on
+/// its lines ([ReviewThreads]), and how many of its changes are left, the lines
+/// it adds and removes in their place while the pointer rests on it
+/// ([ReviewFileCounts]); a folder's, how many changes are left in it.
 ///
 /// Its Threads (round 4's *Threads*; A151), the threads on its lines,
 /// yours with its chat's agent and a unit's reviewer's findings, and those
@@ -87,7 +85,7 @@ const _phoneFile = 13.5;
 /// review itself, [newNote], stands first while it's written. The key says
 /// how many wait on you after its name.
 ///
-/// Its Commits, as the first design's History (round 4; A154): History's head
+/// Its Commits (round 4; A154): History's head
 /// ([onHistory]), All changes or Since your review ([onAll], [onSince]),
 /// then the commits on one line, newest first ([historyListRows]), a click
 /// on one opening it in History ([onCommit]). Generated code is in no count

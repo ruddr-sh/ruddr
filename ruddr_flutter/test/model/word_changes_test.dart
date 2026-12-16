@@ -2,10 +2,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/model/review.dart';
 import 'package:ruddr_flutter/src/model/word_changes.dart';
 
-// The words a change's lines change (A136), as the first design compares a run of
-// removed and added lines: past the diff's reach, which of them match
-// isn't known, and none is marked. Each run's are read as a line of it is
-// drawn (A164), and a run that only adds or only removes lines has none.
+// The words a change's lines change (A136), as the review's first design
+// compares a run of removed and added lines: past the diff's reach, which of
+// them match isn't known, and none is marked. Each run's are read as a line of
+// it is drawn (A164), and a run that only adds or only removes lines has none.
 
 void main() {
   test(

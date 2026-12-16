@@ -541,7 +541,7 @@ ProjectFolder projectFolderOf(wire.ProjectFolder folder) =>
     ProjectFolder(name: folder.name, folder: folder.folder);
 
 /// The colours [palette] names; one the app doesn't know yet is teal, as
-/// herdr's and any project's the page doesn't name.
+/// kestrel's and any project's the page doesn't name.
 ProjectPalette paletteOf(wire.ProjectPalette palette) => switch (palette) {
   wire.ProjectPalette.warm => ProjectPalette.warm,
   wire.ProjectPalette.green => ProjectPalette.green,

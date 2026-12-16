@@ -4,7 +4,7 @@
 class: FilesWorktree
 fields:
   ### Its full path, which Files' calls name it by, and its own name, as
-  ### `herdr-optimizer`.
+  ### `kestrel-optimizer`.
   path: String
   name: String
   ### The branch it has checked out; null for a detached HEAD.

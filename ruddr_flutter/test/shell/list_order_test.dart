@@ -491,7 +491,7 @@ void main() {
 
         expect(listedOrder(tester), [
           'Search · Larch',
-          'Design pages · herdr',
+          'Design pages · kestrel',
           'Observações · field_notebook',
         ]);
       });
@@ -504,8 +504,8 @@ void main() {
 
         // The command is cut short where the rail leaves it no room, its
         // time kept whole (L386).
-        final texts = rowTexts(tester, 'Design pages · herdr');
-        expect(texts.take(2), ['Design pages · herdr', '14:20']);
+        final texts = rowTexts(tester, 'Design pages · kestrel');
+        expect(texts.take(2), ['Design pages · kestrel', '14:20']);
         expect(
           texts.last,
           allOf(startsWith('flutter build'), endsWith(' · since 14:25')),
@@ -540,7 +540,7 @@ void main() {
       );
 
       expect(
-        rowTexts(tester, 'Design pages · herdr').last,
+        rowTexts(tester, 'Design pages · kestrel').last,
         'The build runs on; the page is drawn.',
       );
     },
@@ -626,7 +626,7 @@ void main() {
     ];
     await deliver(tester);
 
-    expect(timeOf(tester, 'Design pages · herdr'), '13:30');
+    expect(timeOf(tester, 'Design pages · kestrel'), '13:30');
   });
 
   testWidgets(

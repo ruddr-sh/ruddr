@@ -24,7 +24,7 @@ import '../support/pages.dart';
 import '../support/phone.dart';
 import '../support/pictured_fixtures.dart';
 import '../support/system.dart';
-import 'chat_pages_test.dart' show herdrsOtherPages;
+import 'chat_pages_test.dart' show kestrelsOtherPages;
 import 'reopen_view_test.dart' show clickReopen;
 
 // A list of pages in three styles, pictured (design page 15, v2; pages.md,
@@ -214,12 +214,12 @@ void main() {
     });
 
     testWidgets(
-      "when Pages is clicked, herdr's other pages opened and its style button clicked twice, "
-      "then each group shows as a gallery, herdr's six other pages two pictures a line.",
+      "when Pages is clicked, kestrel's other pages opened and its style button clicked twice, "
+      "then each group shows as a gallery, kestrel's six other pages two pictures a line.",
       (tester) async {
         await startWithPage(tester, backend, web);
         await openPages(tester);
-        await tester.tap(herdrsOtherPages);
+        await tester.tap(kestrelsOtherPages);
         await letPageSettle(tester);
 
         await turnStyle(tester);
@@ -457,7 +457,7 @@ void main() {
     ) async {
       final threads = AgentPage(
         id: const PageId(30),
-        project: Projects.herdr.id,
+        project: Projects.kestrel.id,
         topic: 'threads-doc',
         chat: PagesPage.chat.id,
         file: 'docs/features/threads.md',
@@ -496,8 +496,8 @@ void main() {
       setUp(() => backend = Pictured.backend());
 
       testWidgets(
-        "when Pages is turned to a gallery, given the window and herdr's other pages opened, "
-        "then herdr's six other pages show five pictures a line.",
+        "when Pages is turned to a gallery, given the window and kestrel's other pages opened, "
+        "then kestrel's six other pages show five pictures a line.",
         (tester) async {
           await startWithPage(
             tester,
@@ -511,9 +511,9 @@ void main() {
 
           containerOf(tester).read(sidePanelProvider.notifier).expand();
           await letPageSettle(tester);
-          await tester.ensureVisible(herdrsOtherPages);
+          await tester.ensureVisible(kestrelsOtherPages);
           await letPageSettle(tester);
-          await tester.tap(herdrsOtherPages);
+          await tester.tap(kestrelsOtherPages);
           await letPageSettle(tester);
 
           expect(picturesALine(tester), [1, 1, 1, 5, 1]);
@@ -633,10 +633,10 @@ void main() {
         (tester) async {
           await startWithPage(tester, backend, FakePageWeb());
           await openPages(tester);
-          final tile = tileOf(HerdrPages.state);
+          final tile = tileOf(KestrelPages.state);
           final from = tester.getTopLeft(tile);
 
-          backend.tellPage(HerdrPages.state.id, HerdrPages.stateReplied);
+          backend.tellPage(KestrelPages.state.id, KestrelPages.stateReplied);
           await deliver(tester);
           await tester.pump(midMotion);
           final midway = tester.getTopLeft(tile);
@@ -863,33 +863,29 @@ void main() {
     },
   );
 
-  group(
-    "Given the system turns animations off, and the server keeps the gallery as the desktop's style,",
-    () {
-      testWidgets(
-        "when Pages is clicked and its agent's reply comes in Where things stand's n1, "
-        "then one frame takes its tile beside the decisions page's, and nothing moves.",
-        (tester) async {
-          setReducedMotion(tester);
-          final backend = Pictured.backend();
-          backend.pagesStyles[false] = PagesStyle.gallery;
-          await startWithPage(tester, backend, FakePageWeb());
-          await openPages(tester);
+  testWidgets(
+    "Given the system turns animations off, and the server keeps the gallery as the desktop's style, "
+    "when Pages is clicked and its agent's reply comes in Where things stand's n1, "
+    "then one frame takes its tile beside the decisions page's, and nothing moves.",
+    (tester) async {
+      setReducedMotion(tester);
+      final backend = Pictured.backend();
+      backend.pagesStyles[false] = PagesStyle.gallery;
+      await startWithPage(tester, backend, FakePageWeb());
+      await openPages(tester);
 
-          backend.tellPage(HerdrPages.state.id, HerdrPages.stateReplied);
-          await deliver(tester);
-          await tester.pump();
+      backend.tellPage(KestrelPages.state.id, KestrelPages.stateReplied);
+      await deliver(tester);
+      await tester.pump();
 
-          expect(
-            (
-              beside:
-                  tester.getTopLeft(tileOf(HerdrPages.state)).dy ==
-                  tester.getTopLeft(tileOf(HerdrPages.decisions)).dy,
-              moving: tester.hasRunningAnimations,
-            ),
-            (beside: true, moving: false),
-          );
-        },
+      expect(
+        (
+          beside:
+              tester.getTopLeft(tileOf(KestrelPages.state)).dy ==
+              tester.getTopLeft(tileOf(KestrelPages.decisions)).dy,
+          moving: tester.hasRunningAnimations,
+        ),
+        (beside: true, moving: false),
       );
     },
   );

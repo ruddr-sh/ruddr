@@ -7,26 +7,26 @@ import 'app.dart';
 import 'fixtures.dart';
 
 /// Design page 17's roles and team templates (agents.md, *Templates*; A
-/// team, Roles and teams): herdr's own reviewer, on Codex astra at xhigh,
+/// team, Roles and teams): kestrel's own reviewer, on Codex astra at xhigh,
 /// in place of yours; yours everywhere, coordinator, implementer, reviewer
-/// and navigator; herdr's Build team of seven and your Small team of
-/// three; and Design pages' two reviewers, who run in herdr's reviewer.
+/// and navigator; kestrel's Build team of seven and your Small team of
+/// three; and Design pages' two reviewers, who run in kestrel's reviewer.
 /// The names and what each runs on are the page's.
 abstract final class TemplatesPage {
-  /// herdr's own roles' folder, in its repository.
-  static final herdrRoles = '${Projects.herdr.folder}/.agents/roles';
+  /// kestrel's own roles' folder, in its repository.
+  static final kestrelRoles = '${Projects.kestrel.folder}/.agents/roles';
 
   /// Your roles' folder, in Ruddr's.
   static const yourRoles = '${FakeBackend.ruddrFolder}/roles';
 
-  /// herdr's own reviewer, as the page draws it.
+  /// kestrel's own reviewer, as the page draws it.
   static final reviewer = Role(
     name: 'reviewer',
     agent: AgentKind.codex,
     model: 'astra',
     effort: 'xhigh',
     place: TemplatePlace.project,
-    path: '$herdrRoles/reviewer.md',
+    path: '$kestrelRoles/reviewer.md',
   );
 
   /// Its instructions, the page's.
@@ -79,7 +79,7 @@ abstract final class TemplatesPage {
     ),
   ];
 
-  /// herdr's Build team: its coordinator and six members, each in its
+  /// kestrel's Build team: its coordinator and six members, each in its
   /// role, the implementers on what the page draws them on.
   static const buildTeam = TeamTemplate(
     name: 'build-team',
@@ -115,7 +115,7 @@ abstract final class TemplatesPage {
     ],
   );
 
-  /// Design pages' reviewers, who run in herdr's reviewer.
+  /// Design pages' reviewers, who run in kestrel's reviewer.
   static final appReviewer = _reviewer(
     id: 40,
     name: 'app-reviewer',
@@ -134,10 +134,10 @@ abstract final class TemplatesPage {
   }) => Chat(
     id: ChatId(id),
     name: name,
-    project: Projects.herdr.name,
-    projectId: Projects.herdr.id,
-    palette: Projects.herdr.palette,
-    folder: Projects.herdr.folder,
+    project: Projects.kestrel.name,
+    projectId: Projects.kestrel.id,
+    palette: Projects.kestrel.palette,
+    folder: Projects.kestrel.folder,
     kind: AgentKind.codex,
     seed: seed,
     latestAt: DateTime(2026, 11, 6, 14, 20),
@@ -163,21 +163,21 @@ abstract final class TemplatesPage {
   ];
 
   /// The page's backend: its chats, or [chats] when given, its roles and
-  /// their instructions, and its team templates, herdr's with [herdrRoles]
-  /// and [herdrTeams] after its own, Basalt upkeep's [serverpodRoles]
+  /// their instructions, and its team templates, kestrel's with [kestrelRoles]
+  /// and [kestrelTeams] after its own, Basalt upkeep's [basaltRoles]
   /// and [bodies] for any of them, on the page's clock.
   static FakeBackend backend({
     List<Chat>? chats,
-    List<Role> herdrRoles = const [],
-    List<TeamTemplate> herdrTeams = const [],
-    List<Role> serverpodRoles = const [],
+    List<Role> kestrelRoles = const [],
+    List<TeamTemplate> kestrelTeams = const [],
+    List<Role> basaltRoles = const [],
     Map<String, String> bodies = const {},
   }) => FakeBackend(
     chats: chats ?? TemplatesPage.chats,
     roleFiles: yours,
     projectRoles: {
-      Projects.herdr.id: [reviewer, ...herdrRoles],
-      if (serverpodRoles.isNotEmpty) Projects.serverpod.id: serverpodRoles,
+      Projects.kestrel.id: [reviewer, ...kestrelRoles],
+      if (basaltRoles.isNotEmpty) Projects.basalt.id: basaltRoles,
     },
     roleBodies: {reviewer.path!: reviewerBody, ...bodies},
     teamFiles: [
@@ -187,12 +187,12 @@ abstract final class TemplatesPage {
       ),
     ],
     projectTeams: {
-      Projects.herdr.id: [
+      Projects.kestrel.id: [
         buildTeam.copyWith(
           place: TemplatePlace.project,
-          path: '${Projects.herdr.folder}/.agents/teams/build-team.md',
+          path: '${Projects.kestrel.folder}/.agents/teams/build-team.md',
         ),
-        ...herdrTeams,
+        ...kestrelTeams,
       ],
     },
     clock: drawingClock(AgentsPage.drawnAt),
@@ -294,10 +294,10 @@ abstract final class AgentsPage {
   static final probe = Chat(
     id: const ChatId(31),
     name: "Probe Claude's resume",
-    project: Projects.herdr.name,
-    projectId: Projects.herdr.id,
-    palette: Projects.herdr.palette,
-    folder: Projects.herdr.folder,
+    project: Projects.kestrel.name,
+    projectId: Projects.kestrel.id,
+    palette: Projects.kestrel.palette,
+    folder: Projects.kestrel.folder,
     hadTerminal: true,
     pausedAt: DateTime(2026, 11, 5, 16, 10),
     archivedAt: DateTime(2026, 11, 5, 16, 10),
@@ -316,10 +316,10 @@ abstract final class AgentsPage {
   static Chat briefWith(List<Member> members) => Chat(
     id: const ChatId(32),
     name: 'Brief, round 3',
-    project: Projects.herdr.name,
-    projectId: Projects.herdr.id,
-    palette: Projects.herdr.palette,
-    folder: Projects.herdr.folder,
+    project: Projects.kestrel.name,
+    projectId: Projects.kestrel.id,
+    palette: Projects.kestrel.palette,
+    folder: Projects.kestrel.folder,
     hadTerminal: true,
     pausedAt: DateTime(2026, 11, 1, 11),
     archivedAt: DateTime(2026, 11, 1, 11),

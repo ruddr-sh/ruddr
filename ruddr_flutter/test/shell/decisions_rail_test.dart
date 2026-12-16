@@ -319,8 +319,8 @@ void main() {
       expect(moved, lessThanOrEqualTo(motionLimit));
       expect(
         (
-          rowOf('Design pages · herdr').evaluate().length,
-          rowOf('Brief · herdr').evaluate().length,
+          rowOf('Design pages · kestrel').evaluate().length,
+          rowOf('Brief · kestrel').evaluate().length,
         ),
         (0, 1),
       );
@@ -337,7 +337,7 @@ void main() {
     await pumpApp(tester, backend: backend);
     await readDecisions(tester);
     await lookThrough(tester, 'Focus');
-    final open = shownOf(tester, 'Design pages · herdr');
+    final open = shownOf(tester, 'Design pages · kestrel');
 
     backend.decisions = [
       DecisionsPage.p3,
@@ -346,7 +346,10 @@ void main() {
     await deliver(tester);
     await tester.pump(midMotion);
 
-    expect(shownOf(tester, 'Design pages · herdr'), inExclusiveRange(0, open));
+    expect(
+      shownOf(tester, 'Design pages · kestrel'),
+      inExclusiveRange(0, open),
+    );
   });
 
   testWidgets('Given P3 waiting, in Focus, '
@@ -364,12 +367,12 @@ void main() {
     await deliver(tester);
     await tester.pump();
     await tester.pump(midMotion);
-    final opening = shownOf(tester, 'Design pages · herdr');
+    final opening = shownOf(tester, 'Design pages · kestrel');
     await settle(tester);
 
     expect(
       opening,
-      inExclusiveRange(0, shownOf(tester, 'Design pages · herdr')),
+      inExclusiveRange(0, shownOf(tester, 'Design pages · kestrel')),
     );
   });
 
@@ -382,7 +385,7 @@ void main() {
     await pumpApp(tester, backend: withDecisions([DecisionsPage.p3]));
     await readDecisions(tester);
 
-    expect(avatarOf(tester, 'Brief · herdr').mark, AvatarMark.need);
+    expect(avatarOf(tester, 'Brief · kestrel').mark, AvatarMark.need);
   });
 
   testWidgets('Given P3 not blocking Brief, '
@@ -400,13 +403,13 @@ void main() {
     );
     await readDecisions(tester);
 
-    expect(avatarOf(tester, 'Brief · herdr').mark, isNull);
+    expect(avatarOf(tester, 'Brief · kestrel').mark, isNull);
   });
 
   testWidgets(
-    "Given P3 waiting for Brief, herdr's chat, and nothing else waiting on you, with Larch the open project, "
+    "Given P3 waiting for Brief, kestrel's chat, and nothing else waiting on you, with Larch the open project, "
     'when Projects shows, '
-    "then Larch's row at the foot counts herdr, folded, as needing you.",
+    "then Larch's row at the foot counts kestrel, folded, as needing you.",
     (tester) async {
       setDesktopDrawingSize(tester);
       final backend = withDecisions([DecisionsPage.p3])..chats = askingNothing;
@@ -479,7 +482,7 @@ void main() {
     await pumpApp(tester, backend: DecisionsPage.backend());
     await readDecisions(tester);
 
-    await tester.tap(rowOf('Design pages · herdr'));
+    await tester.tap(rowOf('Design pages · kestrel'));
     await settle(tester);
 
     expect(

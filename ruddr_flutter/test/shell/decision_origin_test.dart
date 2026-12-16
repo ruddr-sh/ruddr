@@ -75,7 +75,7 @@ void main() {
       late FakeBackend backend;
 
       setUp(() {
-        backend = HerdrPages.backend(lines: [DecisionsPage.p8Card]);
+        backend = KestrelPages.backend(lines: [DecisionsPage.p8Card]);
       });
 
       testWidgets(
@@ -284,7 +284,7 @@ void main() {
     });
   });
 
-  group("Given herdr's Decisions in Projects,", () {
+  group("Given kestrel's Decisions in Projects,", () {
     late FakeBackend backend;
 
     setUp(() => backend = DecisionsPage.backend());
@@ -293,7 +293,11 @@ void main() {
       setDesktopDrawingSize(tester);
       await pumpApp(tester, backend: backend);
       await readDecisions(tester);
-      await showProject(tester, Projects.herdr.id, page: ProjectPage.decisions);
+      await showProject(
+        tester,
+        Projects.kestrel.id,
+        page: ProjectPage.decisions,
+      );
       await tester.tap(
         find.descendant(
           of: find.byType(ProjectDecisions),
@@ -304,7 +308,7 @@ void main() {
     }
 
     testWidgets("when P8's row is clicked and then P8's back arrow, "
-        "then the panel closes, herdr's Decisions showing.", (tester) async {
+        "then the panel closes, kestrel's Decisions showing.", (tester) async {
       await pickP8(tester);
 
       await tester.tap(decisionBack);

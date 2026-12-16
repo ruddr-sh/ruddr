@@ -62,7 +62,7 @@ abstract class FilesWorktree
   }
 
   /// Its full path, which Files' calls name it by, and its own name, as
-  /// `herdr-optimizer`.
+  /// `kestrel-optimizer`.
   String path;
 
   String name;

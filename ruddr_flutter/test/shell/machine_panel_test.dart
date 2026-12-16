@@ -41,13 +41,13 @@ Machine agentsHolding({required int retryFix, required int? search}) => Machine(
   ],
 );
 
-/// herdr alone on Disk, with a worktree for each of [names], each 4 GB,
+/// kestrel alone on Disk, with a worktree for each of [names], each 4 GB,
 /// and its lands and reviews.
-DiskReading herdrWorktrees(List<String> names) => DiskReading(
+DiskReading kestrelWorktrees(List<String> names) => DiskReading(
   at: MachineDrawn.measuredAt,
   projects: [
     ProjectDisk(
-      project: Projects.herdr.id,
+      project: Projects.kestrel.id,
       folder: 2 * MachineDrawn.gb,
       worktrees: [
         for (final name in names)
@@ -353,7 +353,7 @@ void main() {
             "WSL's disk holds 496 GB",
             'PROJECTS',
             '96.6 GB',
-            'herdr',
+            'kestrel',
             '47.9 GB',
             '5 worktrees',
             'Basalt upkeep',
@@ -387,21 +387,21 @@ void main() {
       );
 
       testWidgets(
-        'when you click Disk and then herdr, '
-        'then herdr opens in place: all it holds, and its folder, its worktrees, its lands and reviews, its scratchpads and its sessions.',
+        'when you click Disk and then kestrel, '
+        'then kestrel opens in place: all it holds, and its folder, its worktrees, its lands and reviews, its scratchpads and its sessions.',
         (tester) async {
           await showDesktop(tester, backend);
           await openMachinePanel(tester, findGlyph(Glyphs.disk));
 
-          await tapInMachine(tester, find.text('herdr'));
+          await tapInMachine(tester, find.text('kestrel'));
 
-          expect(machineWordsFrom(tester, 'herdr'), [
-            'herdr',
+          expect(machineWordsFrom(tester, 'kestrel'), [
+            'kestrel',
             '47.9 GB',
             'measured 14 min ago',
             'Its folder',
             '1.7 GB',
-            '~/code/herdr',
+            '~/code/kestrel',
             'Worktrees',
             '29.2 GB',
             '5 worktrees',
@@ -419,29 +419,29 @@ void main() {
       );
 
       testWidgets(
-        'when you click Disk, herdr and then Worktrees, '
+        'when you click Disk, kestrel and then Worktrees, '
         'then each worktree opens under it with its branch, the largest first, s136-wt detached.',
         (tester) async {
           await showDesktop(tester, backend);
           await openMachinePanel(tester, findGlyph(Glyphs.disk));
-          await tapInMachine(tester, find.text('herdr'));
+          await tapInMachine(tester, find.text('kestrel'));
 
           await tapInMachine(tester, find.text('Worktrees'));
 
           expect(
             machineWordsBetween(
               tester,
-              'herdr-cloud  cloud',
+              'kestrel-cloud  cloud',
               'Lands and reviews',
             ),
             [
-              'herdr-cloud  cloud',
+              'kestrel-cloud  cloud',
               '14.8 GB',
               'command-phone  phone',
               '7.3 GB',
               'command-light  light',
               '6.0 GB',
-              'herdr-platform  platform',
+              'kestrel-platform  platform',
               '900 MB',
               's136-wt  detached',
               '260 MB',
@@ -450,11 +450,11 @@ void main() {
         },
       );
 
-      testWidgets('when you click Disk, herdr and then ‹, '
-          'then its projects show again, and herdr closes.', (tester) async {
+      testWidgets('when you click Disk, kestrel and then ‹, '
+          'then its projects show again, and kestrel closes.', (tester) async {
         await showDesktop(tester, backend);
         await openMachinePanel(tester, findGlyph(Glyphs.disk));
-        await tapInMachine(tester, find.text('herdr'));
+        await tapInMachine(tester, find.text('kestrel'));
 
         await tapInMachine(tester, findGlyph(Glyphs.back));
 
@@ -520,13 +520,13 @@ void main() {
       );
 
       testWidgets(
-        'when you click Disk and then herdr, '
-        "then herdr's view starts rising into place as its projects fade out.",
+        'when you click Disk and then kestrel, '
+        "then kestrel's view starts rising into place as its projects fade out.",
         (tester) async {
           await showDesktop(tester, backend);
           await openMachinePanel(tester, findGlyph(Glyphs.disk));
 
-          await tester.tap(inMachinePanel(find.text('herdr')));
+          await tester.tap(inMachinePanel(find.text('kestrel')));
           await tester.pump();
           await tester.pump(midMotion);
           final rising = belowTiles(tester, find.text('Its folder'));
@@ -541,14 +541,14 @@ void main() {
         },
       );
 
-      testWidgets('when you click Disk and then herdr, '
-          "then herdr's view alone shows within motion.md's limit.", (
+      testWidgets('when you click Disk and then kestrel, '
+          "then kestrel's view alone shows within motion.md's limit.", (
         tester,
       ) async {
         await showDesktop(tester, backend);
         await openMachinePanel(tester, findGlyph(Glyphs.disk));
 
-        await tester.tap(inMachinePanel(find.text('herdr')));
+        await tester.tap(inMachinePanel(find.text('kestrel')));
         await tester.pump();
         await tester.pump(motionLimit);
 
@@ -557,12 +557,12 @@ void main() {
       });
 
       testWidgets(
-        'when you click Disk, herdr and then ‹, '
-        'then its projects start coming down into place as herdr fades out.',
+        'when you click Disk, kestrel and then ‹, '
+        'then its projects start coming down into place as kestrel fades out.',
         (tester) async {
           await showDesktop(tester, backend);
           await openMachinePanel(tester, findGlyph(Glyphs.disk));
-          await tapInMachine(tester, find.text('herdr'));
+          await tapInMachine(tester, find.text('kestrel'));
 
           await tester.tap(inMachinePanel(findGlyph(Glyphs.back)));
           await tester.pump();
@@ -602,8 +602,8 @@ void main() {
 
   testWidgets(
     "Given reduced motion and This PC on design page 24, its disk measured 14 minutes before, "
-    'when you click Disk and then herdr, '
-    "then one frame shows herdr's view alone.",
+    'when you click Disk and then kestrel, '
+    "then one frame shows kestrel's view alone.",
     (tester) async {
       setReducedMotion(tester);
       await showDesktop(
@@ -616,7 +616,7 @@ void main() {
       );
       await openMachinePanel(tester, findGlyph(Glyphs.disk));
 
-      await tester.tap(inMachinePanel(find.text('herdr')));
+      await tester.tap(inMachinePanel(find.text('kestrel')));
       await tester.pump();
 
       expect(inMachinePanel(find.text('PROJECTS')), findsNothing);
@@ -1025,22 +1025,22 @@ void main() {
   );
 
   testWidgets(
-    "Given herdr's Worktrees open on Disk, its one worktree herdr-cloud, "
+    "Given kestrel's Worktrees open on Disk, its one worktree kestrel-cloud, "
     "when the next reading has command-phone's worktree too, "
     "then command-phone's row starts opening in place as Lands and reviews glides down.",
     (tester) async {
       final backend = FakeBackend(
         projects: Projects.all,
         machine: MachineDrawn.pc,
-        disk: herdrWorktrees(['herdr-cloud']),
+        disk: kestrelWorktrees(['kestrel-cloud']),
       );
       await showDesktop(tester, backend);
       await openMachinePanel(tester, findGlyph(Glyphs.disk));
-      await tapInMachine(tester, find.text('herdr'));
+      await tapInMachine(tester, find.text('kestrel'));
       await tapInMachine(tester, find.text('Worktrees'));
       final stood = belowTiles(tester, find.text('Lands and reviews'));
 
-      backend.disk = herdrWorktrees(['herdr-cloud', 'command-phone']);
+      backend.disk = kestrelWorktrees(['kestrel-cloud', 'command-phone']);
       await deliver(tester);
       await tester.pump(midMotion);
       final gliding = belowTiles(tester, find.text('Lands and reviews'));

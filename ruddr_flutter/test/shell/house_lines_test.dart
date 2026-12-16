@@ -22,7 +22,7 @@ final asked = YourMessage(
   text: 'Tidy up, please.',
 );
 
-/// Opens Design pages, in herdr, its thread your ask and then [change].
+/// Opens Design pages, in kestrel, its thread your ask and then [change].
 Future<void> showChange(WidgetTester tester, HouseChange change) => openThread(
   tester,
   ChatState.designPages.id,
@@ -225,9 +225,9 @@ void main() {
   );
 
   testWidgets(
-    "Given Design pages' thread ending in its agent's rename of the project herdr to Payments, "
+    "Given Design pages' thread ending in its agent's rename of the project kestrel to Payments, "
     'when the chat opens, '
-    'then the line reads Renamed project herdr to “Payments” · on your ask, under the pen of Rename….',
+    'then the line reads Renamed project kestrel to “Payments” · on your ask, under the pen of Rename….',
     (tester) async {
       await showChange(
         tester,
@@ -235,26 +235,26 @@ void main() {
           id: 'renamed',
           at: DateTime(2026, 12, 6, 14, 11),
           kind: HouseKind.renamedProject,
-          toName: 'herdr',
+          toName: 'kestrel',
           text: 'Payments',
         ),
       );
 
-      expect(wordsOf(tester, 'Renamed project herdr to “Payments”'), [
-        'Renamed project herdr to “Payments”',
+      expect(wordsOf(tester, 'Renamed project kestrel to “Payments”'), [
+        'Renamed project kestrel to “Payments”',
         '· on your ask',
       ]);
       expect(
-        iconOf(tester, 'Renamed project herdr to “Payments”'),
+        iconOf(tester, 'Renamed project kestrel to “Payments”'),
         Glyphs.rename,
       );
     },
   );
 
   testWidgets(
-    "Given Design pages' thread ending in its agent's new colour for the project herdr, indigo, "
+    "Given Design pages' thread ending in its agent's new colour for the project kestrel, indigo, "
     'when the chat opens, '
-    'then the line reads Recoloured project herdr · on your ask, after a swatch of indigo.',
+    'then the line reads Recoloured project kestrel · on your ask, after a swatch of indigo.',
     (tester) async {
       await showChange(
         tester,
@@ -262,20 +262,20 @@ void main() {
           id: 'recoloured',
           at: DateTime(2026, 12, 6, 14, 11),
           kind: HouseKind.recolouredProject,
-          toName: 'herdr',
+          toName: 'kestrel',
           text: '#5160c8',
         ),
       );
 
-      expect(wordsOf(tester, 'Recoloured project herdr'), [
-        'Recoloured project herdr',
+      expect(wordsOf(tester, 'Recoloured project kestrel'), [
+        'Recoloured project kestrel',
         '· on your ask',
       ]);
       expect(
         [
           for (final swatch in tester.widgetList<ProjectSwatch>(
             find.descendant(
-              of: lineOf('Recoloured project herdr'),
+              of: lineOf('Recoloured project kestrel'),
               matching: find.byType(ProjectSwatch),
             ),
           ))
@@ -307,9 +307,9 @@ void main() {
   );
 
   testWidgets(
-    "Given Design pages' thread ending in its agent's note Release plan on the project herdr, "
+    "Given Design pages' thread ending in its agent's note Release plan on the project kestrel, "
     'when the chat opens, '
-    "then the line reads Wrote “Release plan” in herdr's notes · on your ask, under a note's icon.",
+    "then the line reads Wrote “Release plan” in kestrel's notes · on your ask, under a note's icon.",
     (tester) async {
       await showChange(
         tester,
@@ -317,17 +317,17 @@ void main() {
           id: 'noted',
           at: DateTime(2026, 12, 6, 14, 11),
           kind: HouseKind.wroteNote,
-          toName: 'herdr',
+          toName: 'kestrel',
           text: 'Release plan',
         ),
       );
 
-      expect(wordsOf(tester, "Wrote “Release plan” in herdr's notes"), [
-        "Wrote “Release plan” in herdr's notes",
+      expect(wordsOf(tester, "Wrote “Release plan” in kestrel's notes"), [
+        "Wrote “Release plan” in kestrel's notes",
         '· on your ask',
       ]);
       expect(
-        iconOf(tester, "Wrote “Release plan” in herdr's notes"),
+        iconOf(tester, "Wrote “Release plan” in kestrel's notes"),
         Glyphs.note,
       );
     },

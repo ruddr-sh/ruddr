@@ -83,7 +83,7 @@ void main() {
     late FakePageWeb web;
 
     setUp(() {
-      backend = HerdrPages.backend();
+      backend = KestrelPages.backend();
       web = FakePageWeb();
     });
 
@@ -145,18 +145,18 @@ void main() {
   });
 
   group(
-    "Given Design pages holding the decisions page, its card in Design pages' thread since 13:58, and Brief among herdr's chats, on the desktop,",
+    "Given Design pages holding the decisions page, its card in Design pages' thread since 13:58, and Brief among kestrel's chats, on the desktop,",
     () {
       late FakeBackend backend;
 
-      setUp(() => backend = HerdrPages.backend());
+      setUp(() => backend = KestrelPages.backend());
 
       /// Has Brief's agent open the decisions page at 14:22, which moves it
       /// there, and lets that reach the window, where it starts to show.
       Future<void> briefOpensIt(WidgetTester tester) async {
         anotherAgentOpens(
           backend,
-          HerdrPages.decisions,
+          KestrelPages.decisions,
           to: DecisionsPage.brief.id,
           at: at1422,
           held: at1358,
@@ -267,12 +267,12 @@ void main() {
     'then the line saying it moved to Brief stands whole in its card\'s place in the next frame.',
     (tester) async {
       setReducedMotion(tester);
-      final backend = HerdrPages.backend();
+      final backend = KestrelPages.backend();
       await startWithPage(tester, backend, FakePageWeb());
 
       anotherAgentOpens(
         backend,
-        HerdrPages.decisions,
+        KestrelPages.decisions,
         to: DecisionsPage.brief.id,
         at: at1422,
         held: at1358,

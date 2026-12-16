@@ -87,7 +87,7 @@ void main() {
 
   test(
     "Given a folder it runs in, "
-    "when review open is called with --branch pebble-sync, --repo ../serverpod and --base upstream/main, "
+    "when review open is called with --branch pebble-sync, --repo ../basalt and --base upstream/main, "
     "then its request carries them, the path in full, with the folder, and the server's line is printed.",
     () async {
       final folder = await Directory(
@@ -102,7 +102,7 @@ void main() {
           "--branch",
           "pebble-sync",
           "--repo",
-          "../serverpod",
+          "../basalt",
           "--base",
           "upstream/main",
         ],
@@ -122,7 +122,7 @@ void main() {
               "url": null,
               "cwd": here,
               "branch": "pebble-sync",
-              "repo": "$here/../serverpod",
+              "repo": "$here/../basalt",
               "base": "upstream/main",
             },
           },

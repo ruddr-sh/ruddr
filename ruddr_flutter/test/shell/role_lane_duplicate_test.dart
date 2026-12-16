@@ -13,14 +13,14 @@ import '../support/templates.dart';
 /// it writes, a duplicate's too.
 void main() {
   group(
-    "Given Design pages open in herdr, whose reviewer's file names the light lane and the app-reviewer,",
+    "Given Design pages open in kestrel, whose reviewer's file names the light lane and the app-reviewer,",
     () {
       late FakeBackend backend;
 
       setUp(() {
         backend = TemplatesPage.backend();
         final reviewer = TemplatesPage.reviewer;
-        backend.projectRoles[Projects.herdr.id] = [
+        backend.projectRoles[Projects.kestrel.id] = [
           Role(
             name: reviewer.name,
             agent: reviewer.agent,

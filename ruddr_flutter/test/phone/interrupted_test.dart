@@ -104,7 +104,7 @@ void main() {
       await opens(tester);
 
       expect(sheetRows(tester), [
-        'Design pages · herdr | trying again at 14:36',
+        'Design pages · kestrel | trying again at 14:36',
       ]);
     });
   });

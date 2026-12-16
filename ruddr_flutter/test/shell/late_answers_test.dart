@@ -20,7 +20,7 @@ import '../support/agents_page_fixtures.dart';
 import '../support/bring_in.dart';
 import '../support/fixtures.dart';
 import '../support/new_project_fixtures.dart';
-import 'roles_view_test.dart' show serverpodReviewer;
+import 'roles_view_test.dart' show basaltReviewer;
 
 // Late answers never land where you've moved on (A144; SPEC §12.5): the
 // reads and asks found beside the guarded ones, each on the one keyed read,
@@ -149,12 +149,12 @@ void main() {
   });
 
   test(
-    "Given the app starting with no chat, herdr's agent running, the server slow to say what it finds at launch, "
+    "Given the app starting with no chat, kestrel's agent running, the server slow to say what it finds at launch, "
     'when Bring in is opened from + and left before that answer, and the answer then comes, '
     'then Bring in stays closed.',
     () async {
       final launch = Completer<void>();
-      final backend = FakeBackend(found: [BringInPage.herdr])
+      final backend = FakeBackend(found: [BringInPage.kestrel])
         ..foundWait.add(launch.future);
       final container = containerOver(backend);
       container.listen(bringInProvider, (_, _) {});
@@ -195,7 +195,7 @@ void main() {
   });
 
   test(
-    "Given New team open on Empty in herdr, as a new chat's Role opens it, the server slow to list the roles, "
+    "Given New team open on Empty in kestrel, as a new chat's Role opens it, the server slow to list the roles, "
     'when it is cancelled and opened again, the second lists come, and the first then fail, '
     "then it stands open with the roles it read, saying nothing of those it couldn't.",
     () async {
@@ -204,12 +204,20 @@ void main() {
         ..rolesWait.add(first.future);
       final container = containerOver(backend);
       final newTeam = container.read(newTeamProvider.notifier)
-        ..openOn(null, project: Projects.herdr, folder: Projects.herdr.folder);
+        ..openOn(
+          null,
+          project: Projects.kestrel,
+          folder: Projects.kestrel.folder,
+        );
       await pumpEventQueue();
 
       newTeam
         ..leave()
-        ..openOn(null, project: Projects.herdr, folder: Projects.herdr.folder);
+        ..openOn(
+          null,
+          project: Projects.kestrel,
+          folder: Projects.kestrel.folder,
+        );
       await pumpEventQueue();
       first.completeError(StateError('the connection dropped'));
       await pumpEventQueue();
@@ -226,7 +234,7 @@ void main() {
     },
   );
 
-  test('Given herdr renamed herd, the server slow to answer, '
+  test('Given kestrel renamed herd, the server slow to answer, '
       'when it is renamed kestrel-app before that answers, and the first answer then comes, '
       'then kestrel-app still shows as asked.', () async {
     final first = Completer<void>();
@@ -236,16 +244,16 @@ void main() {
     addTearDown(second.complete);
     final container = containerOver(backend);
     final renames = container.read(projectRenamesProvider.notifier);
-    unawaited(renames.rename(Projects.herdr.id, 'herd'));
+    unawaited(renames.rename(Projects.kestrel.id, 'herd'));
     await pumpEventQueue();
 
-    unawaited(renames.rename(Projects.herdr.id, 'kestrel-app'));
+    unawaited(renames.rename(Projects.kestrel.id, 'kestrel-app'));
     await pumpEventQueue();
     first.complete();
     await pumpEventQueue();
 
     expect(
-      container.read(projectRenamesProvider)[Projects.herdr.id],
+      container.read(projectRenamesProvider)[Projects.kestrel.id],
       const RenameAsked.asked('kestrel-app'),
     );
   });
@@ -272,30 +280,30 @@ void main() {
     expect(container.read(keptPausesProvider)[ChatState.search.id], isFalse);
   });
 
-  test("Given a new chat in herdr, its roles' listing held, "
-      "when it moves to Basalt upkeep, Basalt upkeep's roles come, and herdr's then come, "
+  test("Given a new chat in kestrel, its roles' listing held, "
+      "when it moves to Basalt upkeep, Basalt upkeep's roles come, and kestrel's then come, "
       "then it offers Basalt upkeep's reviewer.", () async {
-    final herdrs = Completer<void>();
-    final serverpods = Completer<void>();
-    final backend = TemplatesPage.backend(serverpodRoles: [serverpodReviewer])
-      ..rolesWait.addAll([Future.value(), herdrs.future, serverpods.future]);
+    final kestrels = Completer<void>();
+    final basalts = Completer<void>();
+    final backend = TemplatesPage.backend(basaltRoles: [basaltReviewer])
+      ..rolesWait.addAll([Future.value(), kestrels.future, basalts.future]);
     final container = containerOver(backend);
     final newChat = container.read(newChatProvider.notifier);
     newChat
       ..open()
-      ..moveTo(Projects.herdr);
+      ..moveTo(Projects.kestrel);
     await pumpEventQueue();
 
-    newChat.moveTo(Projects.serverpod);
+    newChat.moveTo(Projects.basalt);
     await pumpEventQueue();
-    serverpods.complete();
+    basalts.complete();
     await pumpEventQueue();
-    herdrs.complete();
+    kestrels.complete();
     await pumpEventQueue();
 
     expect([
       for (final role in container.read(newChatProvider)?.roles ?? <Role>[])
         role.path,
-    ], contains(serverpodReviewer.path));
+    ], contains(basaltReviewer.path));
   });
 }

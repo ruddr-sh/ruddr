@@ -85,10 +85,10 @@ final class GeneratedCode {
     '**/*.freezed.dart',
   ];
 
-  /// the first design's adapters, by name: each on when a repository holds a file
-  /// [detect] matches, and the patterns it sets apart then. Serverpod's
-  /// with a model, build_runner's with a part it generated, protobuf's
-  /// with a `.proto`.
+  /// the first design's adapters, by name: each on when a repository holds a
+  /// file [detect] matches, and the patterns it sets apart then. Serverpod's
+  /// with a model, build_runner's with a part it generated, protobuf's with a
+  /// `.proto`.
   static final _adapters = {
     'serverpod': (
       detect: RegExp(r'\.spy(\.ya?ml)?$'),
@@ -148,8 +148,8 @@ final class GeneratedCode {
   }
 }
 
-/// [glob] as a regular expression of a whole path, as the first design reads one:
-/// `**/` any folders or none, `**` anything, `*` anything within a
+/// [glob] as a regular expression of a whole path, as the review's first design
+/// reads one: `**/` any folders or none, `**` anything, `*` anything within a
 /// folder's name, the rest as written.
 RegExp globToRegExp(String glob) {
   final pattern = StringBuffer('^');

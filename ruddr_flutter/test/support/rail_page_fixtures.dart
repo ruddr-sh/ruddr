@@ -13,7 +13,7 @@ import 'fixtures.dart';
 abstract final class RailPage {
   static final page = AgentPage(
     id: const PageId(7),
-    project: Projects.herdr.id,
+    project: Projects.kestrel.id,
     topic: 'rail-page',
     chat: DecisionsPage.designPages.id,
     file: 'design/rail/index.html',
@@ -52,7 +52,7 @@ abstract final class RailPage {
   static Decision question(int n, String asked, String option, String title) =>
       Decision(
         id: DecisionId(300 + n),
-        project: Projects.herdr.id,
+        project: Projects.kestrel.id,
         topic: 'rail-page',
         code: 'p$n',
         chat: DecisionsPage.designPages.id,

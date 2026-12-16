@@ -17,8 +17,7 @@ import 'review_phone_test.dart' show line10, phoneBoxOn, removed12;
 // The review's list on the phone as page 4 drew it (A135): its progress,
 // a commit on two lines, History and All changes under Commits; and each
 // file's changes left, its lines added and removed never in their place,
-// the phone having no pointer to rest on its row (A149; round 4's *Files,
-// as the first design draws them*).
+// the phone having no pointer to rest on its row (A149; round 4's *Files*).
 
 void main() {
   group(

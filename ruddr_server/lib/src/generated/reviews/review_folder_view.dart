@@ -58,10 +58,10 @@ abstract class ReviewFolderView
 
   /// What its files' paths start with ([ReviewFile.path]): empty for the
   /// folder the chat started in, else this folder's path from there, as
-  /// `../herdr-optimizer` or `.claude/worktrees/x`.
+  /// `../kestrel-optimizer` or `.claude/worktrees/x`.
   String key;
 
-  /// Its full path, and its own name, as `herdr-optimizer`.
+  /// Its full path, and its own name, as `kestrel-optimizer`.
   String path;
 
   String name;

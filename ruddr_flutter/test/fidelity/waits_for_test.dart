@@ -34,9 +34,9 @@ Future<void> drawCode(
 }) async {
   setSystemBrightness(tester, brightness);
   if (phone) {
-    await startOnHerdrPhone(tester, backend);
+    await startOnKestrelPhone(tester, backend);
   } else {
-    await startOnHerdr(tester, backend);
+    await startOnKestrel(tester, backend);
   }
   if (lost) {
     backend.loseServer(after: const Duration(seconds: 3));
@@ -48,14 +48,14 @@ Future<void> drawCode(
   await tester.pump(motionLimit);
 }
 
-/// The backend with herdr's work held on its way.
+/// The backend with kestrel's work held on its way.
 FakeBackend heldWork() {
   final backend = CodeWork.backend();
   holdWork(backend);
   return backend;
 }
 
-/// The backend whose read of herdr's work fails for no answer in 20 s.
+/// The backend whose read of kestrel's work fails for no answer in 20 s.
 FakeBackend failingWork() => CodeWork.backend()
   ..workFailure = TimeoutException('reviews.work', const Duration(seconds: 20));
 

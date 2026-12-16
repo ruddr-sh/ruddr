@@ -23,7 +23,7 @@ Uri vsCodeLink(String full, int line, {String? distro}) => switch (distro) {
 };
 
 /// [path] in full, from the folder at [top]: its `.` and `..` gone, as
-/// `../herdr-optimizer/lib/x.dart` from a chat's folder; as it is when it's
+/// `../kestrel-optimizer/lib/x.dart` from a chat's folder; as it is when it's
 /// full already, as one of the SDK's.
 String fullPathOf(String top, String path) {
   if (path.startsWith('/')) return path;

@@ -203,7 +203,7 @@ void main() {
   );
 
   testWidgets(
-    "Given herdr's Code, Design pages' work under Waiting on you, its review waiting for its agent's answer to your note n1 on the picker's lines 42 to 43, which you haven't read, "
+    "Given kestrel's Code, Design pages' work under Waiting on you, its review waiting for its agent's answer to your note n1 on the picker's lines 42 to 43, which you haven't read, "
     "when Design pages' row is clicked in Code, "
     "then the review opens at n1's lines, its card open in the code's view.",
     (tester) async {
@@ -230,7 +230,7 @@ void main() {
           {'n1'},
         ),
       );
-      await startOnHerdr(tester, backend);
+      await startOnKestrel(tester, backend);
       await openCode(tester);
 
       await tester.tap(workRow('Design pages'));

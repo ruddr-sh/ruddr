@@ -325,7 +325,7 @@ void main() {
         await tester.drag(
           find.descendant(
             of: find.byType(SidePanelView),
-            matching: find.text('herdr · Design pages'),
+            matching: find.text('kestrel · Design pages'),
           ),
           const Offset(-120, 40),
         );

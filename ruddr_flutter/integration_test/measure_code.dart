@@ -4,7 +4,7 @@
 // The review of the test fixtures' picker, on the fake backend, with three
 // files made up for it: one whose 21 changes have 20 folds between them, one
 // whose 6 changes have 5 folds of 300 lines between them, and a long added
-// one of 3000 lines; and Files, on herdr's worktree, with three made-up Dart
+// one of 3000 lines; and Files, on kestrel's worktree, with three made-up Dart
 // files of 7,963 lines. Every word is made up. The app is driven from inside,
 // through the framework's own bindings, never through the system's input,
 // and its window is never shown. It reports, for 20 folds opening, a
@@ -274,14 +274,14 @@ FakeBackend _backend() {
     },
     reviewDefinitions: ReviewPage.definitions,
     reviewHovers: ReviewPage.hovers,
-    worktrees: {Projects.herdr.id: CodeFiles.worktrees},
+    worktrees: {Projects.kestrel.id: CodeFiles.worktrees},
     files: [
       ...CodeFiles.files,
       for (final (at, path) in _longFiles.indexed)
         FilesFile(
-          worktree: CodeFiles.herdr,
+          worktree: CodeFiles.kestrel,
           path: path,
-          full: '${CodeFiles.herdr}/$path',
+          full: '${CodeFiles.kestrel}/$path',
           size: _filesText(at).length,
           text: _filesText(at),
           hash: CodeFiles.hashOf(_filesText(at)),
@@ -820,11 +820,11 @@ Future<void> main() async {
   // frame that draws its first line's text.
   panel.close();
   container.read(railProvider.notifier)
-    ..openProject(Projects.herdr.id)
+    ..openProject(Projects.kestrel.id)
     ..openPage(ProjectPage.code);
   await _frames(60);
   container
-      .read(codeShowsProvider(Projects.herdr.id).notifier)
+      .read(codeShowsProvider(Projects.kestrel.id).notifier)
       .show(CodeShows.files);
   await _frames(90);
   final firstPaints = <(int, int)>[];
@@ -837,7 +837,7 @@ Future<void> main() async {
         container
             .read(
               filesPlaceProvider((
-                project: Projects.herdr.id,
+                project: Projects.kestrel.id,
                 chat: null,
               )).notifier,
             )

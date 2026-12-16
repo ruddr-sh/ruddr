@@ -774,7 +774,7 @@ class NewTeamSheet extends ConsumerWidget {
   }
 
   /// Whose [template] is, after its name on its chip: the project's, as
-  /// `herdr's`, or yours.
+  /// `kestrel's`, or yours.
   static String _whose(TeamTemplate template, Project? project) =>
       switch (template.placed) {
         TemplatePlace.project => "${project?.name ?? 'the project'}'s",

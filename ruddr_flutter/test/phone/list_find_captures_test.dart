@@ -31,7 +31,7 @@ Future<void> openDesignPagesCode(
   Brightness brightness,
 ) async {
   setSystemBrightness(tester, brightness);
-  await startOnHerdrPhone(
+  await startOnKestrelPhone(
     tester,
     CodeWork.backend(
       work: [

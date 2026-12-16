@@ -252,7 +252,7 @@ void main() {
     () {
       late FakeBackend backend;
 
-      setUp(() => backend = HerdrPages.backend());
+      setUp(() => backend = KestrelPages.backend());
 
       testWidgets(
         "when a drag runs from Waiting on you's head across the decisions page's title, "

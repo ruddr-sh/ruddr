@@ -5,7 +5,7 @@ import 'package:ruddr_flutter/src/model/thread.dart';
 import 'fixtures.dart';
 
 /// Mentions' page's states (`design/mentions/index.html`, v2), in its own
-/// words: Design pages, herdr's coordinator, with its team, its thread and
+/// words: Design pages, kestrel's coordinator, with its team, its thread and
 /// the rail's other chats, at 19:31 on the day the shell page draws. Its
 /// lines are this repository's units, made up, as the page's are.
 abstract final class MentionsPage {
@@ -20,10 +20,10 @@ abstract final class MentionsPage {
   static final _designPages = Chat(
     id: const ChatId(3),
     name: 'Design pages',
-    project: Projects.herdr.name,
-    projectId: Projects.herdr.id,
-    palette: Projects.herdr.palette,
-    folder: Projects.herdr.folder,
+    project: Projects.kestrel.name,
+    projectId: Projects.kestrel.id,
+    palette: Projects.kestrel.palette,
+    folder: Projects.kestrel.folder,
     seed: 'aa53',
     role: 'coordinator',
   );
@@ -80,14 +80,14 @@ abstract final class MentionsPage {
     ],
   );
 
-  /// Brief, herdr's other coordinator, planning its app round.
+  /// Brief, kestrel's other coordinator, planning its app round.
   static final brief = Chat(
     id: const ChatId(10),
     name: 'Brief',
-    project: Projects.herdr.name,
-    projectId: Projects.herdr.id,
-    palette: Projects.herdr.palette,
-    folder: Projects.herdr.folder,
+    project: Projects.kestrel.name,
+    projectId: Projects.kestrel.id,
+    palette: Projects.kestrel.palette,
+    folder: Projects.kestrel.folder,
     seed: 'a7q3',
     role: 'coordinator',
     status: 'its app round',
@@ -161,17 +161,17 @@ abstract final class MentionsPage {
     id: const ChatId(11),
     name: 'New chat',
     titled: false,
-    project: Projects.serverpod.name,
-    projectId: Projects.serverpod.id,
-    palette: Projects.serverpod.palette,
-    folder: '~/code/serverpod',
+    project: Projects.basalt.name,
+    projectId: Projects.basalt.id,
+    palette: Projects.basalt.palette,
+    folder: '~/code/basalt',
     seed: 'a2nc',
     latest: 'Reading the issue tracker.',
     latestAt: at(13, 40),
   );
 
   /// Every chat the page draws, as [chats] has them, but Retry fix with its
-  /// team in pebble_sync, and one chat not titled yet in Serverpod
+  /// team in pebble_sync, and one chat not titled yet in Basalt
   /// upkeep.
   static final twoTeams = [
     designPages,

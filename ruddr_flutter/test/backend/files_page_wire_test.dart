@@ -16,8 +16,8 @@ import '../support/fake_api.dart';
 // on the text as you opened it, and what the server says saved and didn't
 // (S408's files.save).
 
-/// herdr's main worktree, and its doc.
-const herdr = '/scratch/herdr';
+/// kestrel's main worktree, and its doc.
+const kestrel = '/scratch/kestrel';
 const doc = 'docs/notes.md';
 
 /// The doc as you opened it, and your lines 3 and 5 of it.
@@ -34,16 +34,15 @@ void main() {
 
       setUp(() {
         final api = FakeApi()
-          ..filesPages[(3, herdr, doc)] = drawn
-          ..filesPageFiles[(3, herdr, 'docs/sled.png')] = ByteData.sublistView(
-            utf8.encode('a picture of a sled'),
-          );
+          ..filesPages[(3, kestrel, doc)] = drawn
+          ..filesPageFiles[(3, kestrel, 'docs/sled.png')] =
+              ByteData.sublistView(utf8.encode('a picture of a sled'));
         backend = ServerBackend(api, wait: (_) => Duration.zero);
       });
 
       test('when its page is read, '
           "then it is the server's drawing of it (A269; S433).", () async {
-        final page = await backend.filesPage(const ProjectId(3), herdr, doc);
+        final page = await backend.filesPage(const ProjectId(3), kestrel, doc);
 
         expect(page, drawn);
       });
@@ -52,7 +51,7 @@ void main() {
           'then its bytes are the server\'s (A269; S433).', () async {
         final bytes = await backend.filesPageFile(
           const ProjectId(3),
-          herdr,
+          kestrel,
           'docs/sled.png',
         );
 
@@ -63,7 +62,7 @@ void main() {
           'then the read is refused in its words (A269; S433).', () async {
         final read = backend.filesPageFile(
           const ProjectId(3),
-          herdr,
+          kestrel,
           'docs/ice.png',
         );
 
@@ -73,7 +72,7 @@ void main() {
             isA<Refused>().having(
               (refused) => refused.reason,
               'reason',
-              'no docs/ice.png in $herdr',
+              'no docs/ice.png in $kestrel',
             ),
           ),
         );
@@ -111,7 +110,7 @@ void main() {
             saved = await ServerBackend(api, wait: (_) => Duration.zero)
                 .filesSave(
                   const ProjectId(3),
-                  herdr,
+                  kestrel,
                   doc,
                   opened: opened,
                   changes: const [line3, line5],
@@ -136,7 +135,7 @@ void main() {
                 [
                   'filesSave',
                   3,
-                  herdr,
+                  kestrel,
                   doc,
                   opened,
                   [
@@ -187,7 +186,7 @@ void main() {
 
       final save = ServerBackend(api, wait: (_) => Duration.zero).filesSave(
         const ProjectId(3),
-        herdr,
+        kestrel,
         doc,
         opened: opened,
         changes: const [line3],

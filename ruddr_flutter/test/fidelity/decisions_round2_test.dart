@@ -26,7 +26,7 @@ import 'pages_test.dart' show drawPage, thirdRule;
 
 // Round 2 of design page 2 (design/decisions/round2.html): P8 through its
 // states in the side panel and its card, the next one after you answer,
-// herdr's Decisions view, a page's next question, and the phone's screens.
+// kestrel's Decisions view, a page's next question, and the phone's screens.
 
 /// When you answer, as the round's drawing has it.
 final answeredAt = DateTime(2026, 11, 6, 14, 41);
@@ -154,7 +154,7 @@ Future<FakeBackend> drawBack(WidgetTester tester, Brightness brightness) async {
   return backend;
 }
 
-/// herdr's Decisions view as the round draws it: what waits on you, the
+/// kestrel's Decisions view as the round draws it: what waits on you, the
 /// newest first (L280), Rail page's questions under it, then P8, answered A, then
 /// Not blocking and Settled.
 Future<void> drawView(WidgetTester tester, Brightness brightness) async {
@@ -164,7 +164,7 @@ Future<void> drawView(WidgetTester tester, Brightness brightness) async {
     tester,
     backend: DecisionsView.backend(
       decisions: [
-        ...DecisionsView.herdr,
+        ...DecisionsView.kestrel,
         p10.copyWith(question: DecisionsPage.p10Question),
         DecisionsPage.p3.copyWith(question: DecisionsPage.p3Question),
         ...RailPage.questions,
@@ -180,7 +180,7 @@ Future<void> drawView(WidgetTester tester, Brightness brightness) async {
     clock: drawingClock(DecisionsView.drawnAt),
   );
   await readDecisions(tester);
-  await showProject(tester, Projects.herdr.id, page: ProjectPage.decisions);
+  await showProject(tester, Projects.kestrel.id, page: ProjectPage.decisions);
 }
 
 /// The decisions page at v2, P9 and P10 waiting on you on it, given the

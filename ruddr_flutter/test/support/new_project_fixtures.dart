@@ -89,7 +89,7 @@ Finder inNewProject(String text) => find.byElementPredicate(
   description: 'New project drawing "$text"',
 );
 
-/// The swatch that says [tip] on hover, as "teal" or "herdr's teal".
+/// The swatch that says [tip] on hover, as "teal" or "kestrel's teal".
 Finder swatchOf(String tip) =>
     find.byWidgetPredicate((widget) => widget is Swatch && widget.tip == tip);
 

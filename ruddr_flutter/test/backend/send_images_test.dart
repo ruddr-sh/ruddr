@@ -51,7 +51,7 @@ void main() {
 
       await ServerBackend(api).launch(
         kind: AgentKind.claude,
-        folder: '~/code/herdr',
+        folder: '~/code/kestrel',
         task: 'Make the empty state match B.',
         seed: 'as56',
         images: [YourImage(name: 'search-today.png', bytes: screen)],
@@ -61,7 +61,7 @@ void main() {
         [
           'launch',
           wire.AgentKind.claude,
-          '~/code/herdr',
+          '~/code/kestrel',
           'Make the empty state match B.',
           'as56',
           null,

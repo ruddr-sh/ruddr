@@ -45,7 +45,7 @@ Finder panelButton(String label) => find.descendant(
 
 /// Design pages' row in the list, by its first line.
 Finder get designPagesRow => find.ancestor(
-  of: find.text('Design pages · herdr'),
+  of: find.text('Design pages · kestrel'),
   matching: find.byType(ChatRow),
 );
 
@@ -66,7 +66,7 @@ bool designPagesBold(WidgetTester tester) {
           matching: find.byWidgetPredicate(
             (widget) =>
                 widget is RichText &&
-                widget.text.toPlainText() == 'Design pages · herdr',
+                widget.text.toPlainText() == 'Design pages · kestrel',
           ),
         ),
       )
@@ -491,7 +491,7 @@ void main() {
 
       expect(sheetRows(tester), [
         'Search · Larch | trying again at 14:33 (2nd)',
-        'Design pages · herdr | trying again at 14:36',
+        'Design pages · kestrel | trying again at 14:36',
       ]);
     });
 
@@ -591,7 +591,7 @@ void main() {
 
       expect(sheetRows(tester), [
         'implementer · Larch | trying again at 14:33 (2nd)',
-        'Design pages · herdr | trying again at 14:36',
+        'Design pages · kestrel | trying again at 14:36',
       ]);
     });
 
@@ -628,7 +628,7 @@ void main() {
         await deliver(tester);
 
         expect(sheetRows(tester), [
-          'Design pages · herdr | trying again at 14:36',
+          'Design pages · kestrel | trying again at 14:36',
         ]);
       },
     );
@@ -665,7 +665,7 @@ void main() {
 
       expect(sheetRows(tester), [
         'implementer · Larch | trying again at 14:33 (2nd)',
-        'Design pages · herdr | trying again at 14:36',
+        'Design pages · kestrel | trying again at 14:36',
       ]);
     });
   });
@@ -737,7 +737,7 @@ void main() {
 
         expect(sheetRows(tester), [
           'Search · Larch | resumes 15:10',
-          'Design pages · herdr | resumes 15:10',
+          'Design pages · kestrel | resumes 15:10',
         ]);
       });
 

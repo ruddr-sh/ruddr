@@ -141,13 +141,17 @@ void main() {
   });
 
   testWidgets(
-    "Given the review docked beside Design pages, and Herdr's Decisions shown with p8 docked, "
+    "Given the review docked beside Design pages, and Kestrel's Decisions shown with p8 docked, "
     'when p8 expands, '
     'then the review, kept out of sight, builds, lays out and paints nothing.',
     (tester) async {
       await startWithReview(tester, ReviewPage.backend());
       await openReviewDocked(tester);
-      await showProject(tester, Projects.herdr.id, page: ProjectPage.decisions);
+      await showProject(
+        tester,
+        Projects.kestrel.id,
+        page: ProjectPage.decisions,
+      );
       openDecision(tester, DecisionsPage.p8.id);
       await letPageSettle(tester);
 
@@ -232,7 +236,11 @@ void main() {
     'when you click Chats, '
     'then midway the page stands whole, with no fade (L194).',
     (tester) async {
-      await pageBesideDesignPages(tester, HerdrPages.backend(), FakePageWeb());
+      await pageBesideDesignPages(
+        tester,
+        KestrelPages.backend(),
+        FakePageWeb(),
+      );
       await showView(tester, 'Projects');
 
       await tester.tap(viewLink('Chats'));
@@ -249,7 +257,7 @@ void main() {
     'then in the first frame what the window drew of the page stands over its view, which draws nothing yet (L195).',
     (tester) async {
       final web = FakePageWeb()..paintsLate = true;
-      await pageBesideDesignPages(tester, HerdrPages.backend(), web);
+      await pageBesideDesignPages(tester, KestrelPages.backend(), web);
       await showView(tester, 'Projects');
 
       await tester.tap(viewLink('Chats'));
@@ -272,7 +280,7 @@ void main() {
     'then its preview shows, and one view of the page runs.',
     (tester) async {
       final web = FakePageWeb();
-      await pageBesideDesignPages(tester, HerdrPages.backend(), web);
+      await pageBesideDesignPages(tester, KestrelPages.backend(), web);
       await showView(tester, 'Projects');
       final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
       await mouse.addPointer(location: tester.getCenter(viewLink('Projects')));
@@ -299,7 +307,7 @@ void main() {
     'then the page shows in the view it showed before Projects, loaded once and awake (A283).',
     (tester) async {
       final web = FakePageWeb();
-      await pageBesideDesignPages(tester, HerdrPages.backend(), web);
+      await pageBesideDesignPages(tester, KestrelPages.backend(), web);
       await showView(tester, 'Projects');
 
       await showView(tester, 'Chats');
@@ -327,7 +335,7 @@ void main() {
     /// The decisions page beside Design pages on [web], Projects shown, and
     /// a mouse on Projects.
     Future<void> pageThenProjects(WidgetTester tester) async {
-      await pageBesideDesignPages(tester, HerdrPages.backend(), web);
+      await pageBesideDesignPages(tester, KestrelPages.backend(), web);
       await showView(tester, 'Projects');
       mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
       await mouse.addPointer(location: tester.getCenter(viewLink('Projects')));
@@ -455,7 +463,7 @@ void main() {
     'then the first frame draws the picture the preview left, the view not painted yet (L195; A283).',
     (tester) async {
       final web = FakePageWeb()..paintsLate = true;
-      await pageBesideDesignPages(tester, HerdrPages.backend(), web);
+      await pageBesideDesignPages(tester, KestrelPages.backend(), web);
       await showView(tester, 'Projects');
       final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
       await mouse.addPointer(location: tester.getCenter(viewLink('Projects')));

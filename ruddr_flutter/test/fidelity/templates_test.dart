@@ -9,11 +9,11 @@ import '../support/system.dart';
 import '../support/templates.dart';
 
 // Design page 17's states for starting from templates (A90): A team, New
-// team's sheet from herdr's Build team, and Roles and teams, herdr's
+// team's sheet from kestrel's Build team, and Roles and teams, kestrel's
 // reviewer picked, each on the desktop in both themes, beside the page's
 // drawings.
 
-/// The team drawing: Design pages open, New team's sheet on herdr's Build
+/// The team drawing: Design pages open, New team's sheet on kestrel's Build
 /// team, picked in a new chat's Role.
 Future<void> showTeam(WidgetTester tester) async {
   await showAgentsPage(
@@ -25,7 +25,7 @@ Future<void> showTeam(WidgetTester tester) async {
 }
 
 /// The roles drawing: Design pages open, Roles and teams from a new chat's
-/// Role's foot, herdr's reviewer picked as it opens.
+/// Role's foot, kestrel's reviewer picked as it opens.
 Future<void> showRoles(WidgetTester tester) async {
   await showAgentsPage(
     tester,

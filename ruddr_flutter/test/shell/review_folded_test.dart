@@ -21,7 +21,7 @@ import 'review_language_test.dart' show line42, modelAt, openPicker;
 // too many to show at once, its box on the fold; a click on the fold asks
 // the server for its lines and opens them, and nothing opens it by
 // itself. It counts as any change: its file sits in the review's tree as
-// any does (round 4's *Files, as the first design draws them*), its dot until its
+// any does (round 4's *Files*), its dot until its
 // change is marked, its change left counted and its lines on hover, and
 // its box marks it, checking the file.
 

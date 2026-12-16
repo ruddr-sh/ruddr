@@ -275,24 +275,24 @@ void main() {
       );
 
       testWidgets(
-        'when you click Disk, herdr, Worktrees and then herdr-cloud, '
+        'when you click Disk, kestrel, Worktrees and then kestrel-cloud, '
         'then its parts stand under it, each with the folders found.',
         (tester) async {
           await showDesktop(tester, backend);
           await openMachinePanel(tester, findGlyph(Glyphs.disk));
-          await tapInMachine(tester, find.text('herdr'));
+          await tapInMachine(tester, find.text('kestrel'));
           await tapInMachine(tester, find.text('Worktrees'));
 
-          await tapInMachine(tester, find.text('herdr-cloud  cloud'));
+          await tapInMachine(tester, find.text('kestrel-cloud  cloud'));
 
           expect(
             machineWordsBetween(
               tester,
-              'herdr-cloud  cloud',
+              'kestrel-cloud  cloud',
               'command-phone  phone',
             ),
             [
-              'herdr-cloud  cloud',
+              'kestrel-cloud  cloud',
               '34.1 GB',
               'used today',
               'Scratch',
@@ -312,11 +312,11 @@ void main() {
         },
       );
 
-      testWidgets('when you click Disk, herdr and then Worktrees, '
+      testWidgets('when you click Disk, kestrel and then Worktrees, '
           'then each worktree says when it was last used.', (tester) async {
         await showDesktop(tester, backend);
         await openMachinePanel(tester, findGlyph(Glyphs.disk));
-        await tapInMachine(tester, find.text('herdr'));
+        await tapInMachine(tester, find.text('kestrel'));
 
         await tapInMachine(tester, find.text('Worktrees'));
 
@@ -324,7 +324,7 @@ void main() {
           machineWordsBetween(
             tester,
             'command-phone  phone',
-            'herdr-platform  platform',
+            'kestrel-platform  platform',
           ),
           [
             'command-phone  phone',
@@ -338,12 +338,12 @@ void main() {
       });
 
       testWidgets(
-        'when you click Disk, herdr, Worktrees and then its folder, '
+        'when you click Disk, kestrel, Worktrees and then its folder, '
         'then its folder opens to its parts, its git history among them, and the worktrees close.',
         (tester) async {
           await showDesktop(tester, backend);
           await openMachinePanel(tester, findGlyph(Glyphs.disk));
-          await tapInMachine(tester, find.text('herdr'));
+          await tapInMachine(tester, find.text('kestrel'));
           await tapInMachine(tester, find.text('Worktrees'));
 
           await tapInMachine(tester, find.text('Its folder'));
@@ -353,7 +353,7 @@ void main() {
             [
               'Its folder',
               '1.7 GB',
-              '~/code/herdr',
+              '~/code/kestrel',
               'Tool caches',
               '410 MB',
               '.dart_tool',

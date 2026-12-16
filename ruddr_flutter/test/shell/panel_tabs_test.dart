@@ -180,7 +180,7 @@ void main() {
     },
   );
 
-  group("Given herdr's work and its worktrees' files, on the desktop,", () {
+  group("Given kestrel's work and its worktrees' files, on the desktop,", () {
     late FakeBackend backend;
 
     setUp(
@@ -194,7 +194,7 @@ void main() {
         "then the door's switch's Files stands as the rail's tabs do.", (
       tester,
     ) async {
-      await startOnHerdr(tester, backend);
+      await startOnKestrel(tester, backend);
       await openCodeDoor(tester, CodeWork.optimizer.id);
 
       await showDoorsFiles(tester);
@@ -207,7 +207,7 @@ void main() {
       "when Optimizer's Code door opens on its Files, "
       "then the door's switch stands on a row of its own under the door's title and over Find, from Find's left edge.",
       (tester) async {
-        await startOnHerdr(tester, backend);
+        await startOnKestrel(tester, backend);
         await openCodeDoor(tester, CodeWork.optimizer.id);
 
         await showDoorsFiles(tester);
@@ -232,7 +232,7 @@ void main() {
       "when Optimizer's Code door opens on its Work, "
       "then the door's switch stands on a row of its own under the door's title and over Optimizer's row, from the row's left edge.",
       (tester) async {
-        await startOnHerdr(tester, backend);
+        await startOnKestrel(tester, backend);
 
         await openCodeDoor(tester, CodeWork.optimizer.id);
 
@@ -252,9 +252,9 @@ void main() {
       },
     );
 
-    testWidgets("when herdr's Code opens, "
+    testWidgets("when kestrel's Code opens, "
         "then its switch's Work stands as the rail's tabs do.", (tester) async {
-      await startOnHerdr(tester, backend);
+      await startOnKestrel(tester, backend);
 
       await openCode(tester);
 

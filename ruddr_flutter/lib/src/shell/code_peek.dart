@@ -1056,11 +1056,10 @@ mixin CodePeeks<W extends StatefulWidget, A> on State<W>, TickerProvider {
 
   void _revealHere() => revealPeek(peekLayout, peekScroll, peekList);
 
-  /// What the peek shows of [name], at [start] of line [line] of the file
-  /// at [path], at [side]: its definition, or, where it's declared, its
-  /// usages, as the first design does, the line of what's on its way saying so as
-  /// soon as it's known; none for no definition, or once [ask] says no
-  /// longer.
+  /// What the peek shows of [name], at [start] of line [line] of the file at
+  /// [path], at [side]: its definition, or, where it's declared, its usages, as
+  /// the review's first design does, the line of what's on its way saying so as
+  /// soon as it's known; none for no definition, or once [ask] says no longer.
   Future<CodePeekRead?> peekReadAt(
     String path,
     CodeSide side,

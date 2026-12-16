@@ -19,7 +19,7 @@ abstract final class PhoneDecisionPage {
   /// 14:31.
   static final p13 = Decision(
     id: const DecisionId(13),
-    project: Projects.herdr.id,
+    project: Projects.kestrel.id,
     topic: 'shell',
     code: 'p13',
     chat: DecisionsPage.designPages.id,

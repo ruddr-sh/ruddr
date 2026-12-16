@@ -187,7 +187,7 @@ Future<void> drawView(
   await pumpApp(
     tester,
     backend: DecisionsView.backend(
-      finds: {('thread', Projects.herdr.id): DecisionsView.threadFound},
+      finds: {('thread', Projects.kestrel.id): DecisionsView.threadFound},
     ),
     frame: FakeFrame(),
     clock: drawingClock(at ?? DecisionsView.drawnAt),
@@ -1130,20 +1130,20 @@ void main() {
     expect(size, desktopDrawing);
   });
 
-  testWidgets("Given herdr's Decisions view drawing in the light theme, "
+  testWidgets("Given kestrel's Decisions view drawing in the light theme, "
       'when the window is captured, '
       'then the capture is the size of a desktop drawing.', (tester) async {
-    await drawView(tester, Brightness.light, project: Projects.herdr.id);
+    await drawView(tester, Brightness.light, project: Projects.kestrel.id);
 
     final size = await captureWindow(tester, 'view.light');
 
     expect(size, desktopDrawing);
   });
 
-  testWidgets("Given herdr's Decisions view drawing in the dark theme, "
+  testWidgets("Given kestrel's Decisions view drawing in the dark theme, "
       'when the window is captured, '
       'then the capture is the size of a desktop drawing.', (tester) async {
-    await drawView(tester, Brightness.dark, project: Projects.herdr.id);
+    await drawView(tester, Brightness.dark, project: Projects.kestrel.id);
 
     final size = await captureWindow(tester, 'view.dark');
 
@@ -1153,7 +1153,7 @@ void main() {
   testWidgets('Given the find drawing in the light theme, '
       'when the window is captured, '
       'then the capture is the size of a desktop drawing.', (tester) async {
-    await drawView(tester, Brightness.light, project: Projects.herdr.id);
+    await drawView(tester, Brightness.light, project: Projects.kestrel.id);
     await findThread(tester);
 
     final size = await captureWindow(tester, 'find.light');
@@ -1164,7 +1164,7 @@ void main() {
   testWidgets('Given the find drawing in the dark theme, '
       'when the window is captured, '
       'then the capture is the size of a desktop drawing.', (tester) async {
-    await drawView(tester, Brightness.dark, project: Projects.herdr.id);
+    await drawView(tester, Brightness.dark, project: Projects.kestrel.id);
     await findThread(tester);
 
     final size = await captureWindow(tester, 'find.dark');

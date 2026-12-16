@@ -436,7 +436,7 @@ void main() {
     late FakeBackend backend;
 
     Future<void> openNew(WidgetTester tester) async {
-      backend = FakeBackend(folders: {'~/code/herdr'});
+      backend = FakeBackend(folders: {'~/code/kestrel'});
       await pumpApp(tester, backend: backend, seeds: () => 'as56');
       await tapPlus(tester);
       await tester.pump(motionLimit);
@@ -469,9 +469,9 @@ void main() {
       await tester.pump(motionLimit);
       await tester.tap(item('Another folder…'));
       await tester.pump();
-      await typePath(tester, '~/code/herdr');
+      await typePath(tester, '~/code/kestrel');
 
-      expect(chip('herdr'), findsOneWidget);
+      expect(chip('kestrel'), findsOneWidget);
       expect(floatingMenus, findsNothing);
     });
 
@@ -483,7 +483,7 @@ void main() {
       await tester.pump(motionLimit);
       await tester.tap(item('Another folder…'));
       await tester.pump();
-      await typePath(tester, '~/code/herdr');
+      await typePath(tester, '~/code/kestrel');
 
       await sendFromComposer(tester, 'Next: the empty state for Search.');
       await tester.pump();
@@ -491,7 +491,7 @@ void main() {
       expect(backend.launched, [
         (
           AgentKind.claude,
-          '~/code/herdr',
+          '~/code/kestrel',
           'Next: the empty state for Search.',
           'as56',
           null,
@@ -567,7 +567,7 @@ void main() {
           [
             'Larch',
             'field_notebook',
-            'herdr',
+            'kestrel',
             'Basalt upkeep',
             'pebble_sync',
             'No project',
@@ -722,8 +722,8 @@ void main() {
       expect(tester.getRect(floatingMenus).width, menu.width);
     });
 
-    testWidgets('when you choose herdr from its project menu, '
-        'then the chat and its row move to herdr.', (tester) async {
+    testWidgets('when you choose kestrel from its project menu, '
+        'then the chat and its row move to kestrel.', (tester) async {
       final backend = FakeBackend(chats: ChatState.atRest);
       await pumpApp(tester, backend: backend, seeds: () => 'as56');
       await showChat(tester, ChatState.search.id);
@@ -734,15 +734,15 @@ void main() {
       await tester.pump();
       await tester.pump(motionLimit);
 
-      await tester.tap(item('herdr'));
+      await tester.tap(item('kestrel'));
       await tester.pump();
       await tester.pump(motionLimit);
 
-      expect(chip('herdr'), findsOneWidget);
-      expect(rowOf('New chat · herdr'), findsOneWidget);
+      expect(chip('kestrel'), findsOneWidget);
+      expect(rowOf('New chat · kestrel'), findsOneWidget);
     });
 
-    testWidgets('when you choose herdr from its project menu, '
+    testWidgets('when you choose kestrel from its project menu, '
         'then the menu folds back into the chip within motion.md\'s limit.', (
       tester,
     ) async {
@@ -756,7 +756,7 @@ void main() {
       await tester.pump();
       await tester.pump(motionLimit);
 
-      await tester.tap(item('herdr'));
+      await tester.tap(item('kestrel'));
       await tester.pump();
       await tester.pump(midMotion);
       final folding = menuGrowth(tester);
@@ -767,8 +767,8 @@ void main() {
     });
 
     testWidgets(
-      'when you choose herdr from its project menu and send its first message, '
-      'then its agent starts in herdr.',
+      'when you choose kestrel from its project menu and send its first message, '
+      'then its agent starts in kestrel.',
       (tester) async {
         final backend = FakeBackend(chats: ChatState.atRest);
         await pumpApp(tester, backend: backend, seeds: () => 'as56');
@@ -779,13 +779,13 @@ void main() {
         await tester.tap(chip('Larch'));
         await tester.pump();
         await tester.pump(motionLimit);
-        await tester.tap(item('herdr'));
+        await tester.tap(item('kestrel'));
         await tester.pump();
 
         await sendFromComposer(tester, 'Next: the empty state for Search.');
         await tester.pump();
 
-        expect(backend.launched.single.$2, '~/code/herdr');
+        expect(backend.launched.single.$2, '~/code/kestrel');
       },
     );
 

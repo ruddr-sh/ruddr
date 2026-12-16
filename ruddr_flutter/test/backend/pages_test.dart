@@ -16,7 +16,7 @@ import '../support/images.dart';
 import 'server_backend_test.dart' show backendOver;
 
 /// The decisions page's row as the server lists it: Design pages' page in
-/// herdr, opened at 13:58 UTC, at [latestVersion], seen up to v1, with a
+/// kestrel, opened at 13:58 UTC, at [latestVersion], seen up to v1, with a
 /// reply you haven't seen.
 wire.Page decisionsPageRow({int latestVersion = 2}) => wire.Page(
   id: 1,
@@ -153,7 +153,7 @@ void main() {
 
       test(
         'when their snapshot comes, '
-        'then the decisions page is as its row has it: in herdr, from Design pages, its file, at v2, opened at 13:58 UTC, seen up to v1, with a reply unseen and its title.',
+        'then the decisions page is as its row has it: in kestrel, from Design pages, its file, at v2, opened at 13:58 UTC, seen up to v1, with a reply unseen and its title.',
         () async {
           api.pageLists.last.add(pagesOf([decisionsPageRow(), shellPageRow()]));
           final listed = await lists.next;

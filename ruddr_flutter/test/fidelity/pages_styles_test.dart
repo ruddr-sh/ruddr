@@ -11,12 +11,12 @@ import '../support/pages.dart';
 import '../support/phone.dart';
 import '../support/pictured_fixtures.dart';
 import '../support/system.dart';
-import '../shell/chat_pages_test.dart' show herdrsOtherPages;
+import '../shell/chat_pages_test.dart' show kestrelsOtherPages;
 import 'doors_test.dart' show navigationDrawing;
 
 // A list of pages in its three styles, beside design page 15's v2: Design
 // pages' pages docked, as a list, pictures on the rows and a gallery; given
-// the window, herdr's other pages open; and the phone's three.
+// the window, kestrel's other pages open; and the phone's three.
 
 /// Design pages open in [brightness] in a desktop window as wide as page 15
 /// draws it, its Pages open in [style], the server's.
@@ -39,7 +39,7 @@ Future<void> showDocked(
   await decodePictures(tester);
 }
 
-/// [showDocked], then Pages given the window and herdr's other pages open,
+/// [showDocked], then Pages given the window and kestrel's other pages open,
 /// as page 15 draws it.
 Future<void> showGiven(
   WidgetTester tester,
@@ -49,7 +49,7 @@ Future<void> showGiven(
   await showDocked(tester, brightness, style);
   containerOf(tester).read(sidePanelProvider.notifier).expand();
   await letPageSettle(tester);
-  await tester.tap(herdrsOtherPages);
+  await tester.tap(kestrelsOtherPages);
   await letPageSettle(tester);
   await decodePictures(tester);
 }

@@ -1024,7 +1024,7 @@ void main() {
                   folder: 2 * gb,
                   worktrees: [
                     wire.WorktreeDisk(
-                      path: '/home/you/code/herdr-cloud',
+                      path: '/home/you/code/kestrel-cloud',
                       branch: 'cloud',
                       size: 15 * gb,
                     ),
@@ -1067,7 +1067,7 @@ void main() {
               (worktree.path, worktree.branch, worktree.size),
           ],
           [
-            ('/home/you/code/herdr-cloud', 'cloud', 15 * gb),
+            ('/home/you/code/kestrel-cloud', 'cloud', 15 * gb),
             ('/home/you/code/s136-wt', null, null),
           ],
         );
@@ -1104,7 +1104,7 @@ void main() {
                   folderUsedAt: folderUsed,
                   worktrees: [
                     wire.WorktreeDisk(
-                      path: '/home/you/code/herdr-cloud',
+                      path: '/home/you/code/kestrel-cloud',
                       branch: 'cloud',
                       size: 15 * gb,
                       parts: [

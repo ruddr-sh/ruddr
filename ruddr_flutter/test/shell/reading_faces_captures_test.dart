@@ -119,7 +119,7 @@ void main() {
   );
 
   testWidgets(
-    "Given Design pages open in herdr, with page 17's roles and team templates, a new chat's Role open, and the roles New team reads yet to come, in the light theme, "
+    "Given Design pages open in kestrel, with page 17's roles and team templates, a new chat's Role open, and the roles New team reads yet to come, in the light theme, "
     'when Small team is picked, the roles have been on their way a while and the window is captured, '
     'then the capture holds Ruddr\'s face over "Reading the roles…" where its rows will come.',
     (tester) async {

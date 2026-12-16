@@ -32,17 +32,17 @@ ToolCall callOf(
 
 void main() {
   testWidgets(
-    "Given Design pages' thread ending in its Bash call, which Claude describes as Show herdr's working tree status, words as its adapter marks them, "
+    "Given Design pages' thread ending in its Bash call, which Claude describes as Show kestrel's working tree status, words as its adapter marks them, "
     'when the chat opens, '
     "then the description is set in Geist, as the line's words are.",
     (tester) async {
       await openThread(tester, FileState.designPages.id, [
         asked,
-        callOf('Bash', "Show herdr's working tree status", code: false),
+        callOf('Bash', "Show kestrel's working tree status", code: false),
       ], chats: FileState.chats);
 
       expect(
-        styleOf(tester, "Show herdr's working tree status").fontFamily,
+        styleOf(tester, "Show kestrel's working tree status").fontFamily,
         Fonts.ui,
       );
     },
@@ -198,17 +198,17 @@ void main() {
   );
 
   testWidgets(
-    "Given Design pages' thread ending in its Bash call, Show herdr's working tree status, from a server before S426, unmarked, "
+    "Given Design pages' thread ending in its Bash call, Show kestrel's working tree status, from a server before S426, unmarked, "
     'when the chat opens, '
     'then the description is set in Geist, as before (chat.md, One machine decides it, 3).',
     (tester) async {
       await openThread(tester, FileState.designPages.id, [
         asked,
-        callOf('Bash', "Show herdr's working tree status", code: null),
+        callOf('Bash', "Show kestrel's working tree status", code: null),
       ], chats: FileState.chats);
 
       expect(
-        styleOf(tester, "Show herdr's working tree status").fontFamily,
+        styleOf(tester, "Show kestrel's working tree status").fontFamily,
         Fonts.ui,
       );
     },

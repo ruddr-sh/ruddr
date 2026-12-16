@@ -23,7 +23,7 @@ import 'team_test.dart' show stoppedReviewer, withMember;
 // and a mere update, or what goes on without you, has none. While a row
 // carries its dot, whatever marks it, its chat's name is bold.
 
-const briefRow = 'Brief · herdr';
+const briefRow = 'Brief · kestrel';
 
 /// The card state's chats with Brief as [brief] has it.
 List<Chat> chatsWith(Chat brief) => [
@@ -243,13 +243,13 @@ void main() {
       expect(nameWeightOf(tester, 'Brief'), before);
     });
 
-    testWidgets('when Projects opens on herdr, '
+    testWidgets('when Projects opens on kestrel, '
         'and its agent answers a message of yours at 14:10, '
-        "then Brief's name is drawn bolder than before in herdr's chats.", (
+        "then Brief's name is drawn bolder than before in kestrel's chats.", (
       tester,
     ) async {
       await startOn(tester, backend);
-      await showProject(tester, Projects.herdr.id);
+      await showProject(tester, Projects.kestrel.id);
       final before = nameWeightOf(tester, 'Brief');
 
       backend.chats = chatsWith(briefAnswered);

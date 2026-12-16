@@ -85,7 +85,7 @@ void main() {
       });
 
       Future<void> standAtTryIt(WidgetTester tester) async {
-        await pageBesideDesignPages(tester, HerdrPages.backend(), web);
+        await pageBesideDesignPages(tester, KestrelPages.backend(), web);
         web.shown
           ..tell(const PageAt(address: '#d-tryit', name: 'Try it'))
           ..scrollBy(300);
@@ -143,7 +143,7 @@ void main() {
       Future<void> openFromCard(WidgetTester tester) async {
         await pageBesideDesignPages(
           tester,
-          HerdrPages.backend(),
+          KestrelPages.backend(),
           FakePageWeb(),
         );
         await restOnRow(tester, 'Search');
@@ -179,28 +179,36 @@ void main() {
   );
 
   group('Given the decisions page docked beside Design pages,', () {
-    testWidgets("when herdr's Decisions view opens, "
+    testWidgets("when kestrel's Decisions view opens, "
         'then no side panel shows beside it.', (tester) async {
-      await pageBesideDesignPages(tester, HerdrPages.backend(), FakePageWeb());
+      await pageBesideDesignPages(
+        tester,
+        KestrelPages.backend(),
+        FakePageWeb(),
+      );
 
-      await showProject(tester, Projects.herdr.id, page: ProjectPage.decisions);
+      await showProject(
+        tester,
+        Projects.kestrel.id,
+        page: ProjectPage.decisions,
+      );
 
       expect(find.byType(SidePanelView), findsNothing);
     });
 
     testWidgets(
-      "when P8 opens beside herdr's Decisions view, then Design pages, then the view again, "
+      "when P8 opens beside kestrel's Decisions view, then Design pages, then the view again, "
       'then P8 shows beside the view, alone.',
       (tester) async {
         await pageBesideDesignPages(
           tester,
-          HerdrPages.backend(),
+          KestrelPages.backend(),
           FakePageWeb(),
         );
 
         await showProject(
           tester,
-          Projects.herdr.id,
+          Projects.kestrel.id,
           page: ProjectPage.decisions,
         );
         openDecision(tester, DecisionsPage.p8.id);
@@ -209,7 +217,7 @@ void main() {
         await letPageSettle(tester);
         await showProject(
           tester,
-          Projects.herdr.id,
+          Projects.kestrel.id,
           page: ProjectPage.decisions,
         );
         await letPageSettle(tester);
@@ -223,7 +231,11 @@ void main() {
         'then midway the page stands where it stood, fading out.', (
       tester,
     ) async {
-      await pageBesideDesignPages(tester, HerdrPages.backend(), FakePageWeb());
+      await pageBesideDesignPages(
+        tester,
+        KestrelPages.backend(),
+        FakePageWeb(),
+      );
       final stood = tester.getRect(find.byType(PagePane));
 
       openChat(tester, ChatState.search.id);
@@ -242,7 +254,7 @@ void main() {
     (tester) async {
       await decisionThenPage(
         tester,
-        HerdrPages.backend(),
+        KestrelPages.backend(),
         FakePageWeb(),
         frame: FakeFrame(),
       );
@@ -265,7 +277,7 @@ void main() {
       late FakeInstall install;
 
       setUp(() {
-        backend = HerdrPages.backend();
+        backend = KestrelPages.backend();
         install = FakeInstall(build: 'b2');
       });
 
@@ -319,7 +331,7 @@ void main() {
     'when Search opens, '
     "then midway the panel stands where it stood, the page fading out as Search's decision fades in.",
     (tester) async {
-      await decisionThenPage(tester, HerdrPages.backend(), FakePageWeb());
+      await decisionThenPage(tester, KestrelPages.backend(), FakePageWeb());
       final stood = tester.getRect(find.byType(SidePanelView));
 
       openChat(tester, ChatState.search.id);
@@ -341,13 +353,13 @@ void main() {
       Future<void> pagesBesideBoth(WidgetTester tester) async {
         await startWithPage(
           tester,
-          HerdrPages.backend(),
+          KestrelPages.backend(),
           FakePageWeb(),
           frame: FakeFrame(),
           size: wideWindow,
         );
         await showChat(tester, ChatState.retryFix.id);
-        await openPageIn(tester, id: HerdrPages.offline.id);
+        await openPageIn(tester, id: KestrelPages.offline.id);
         await showChat(tester, PagesPage.chat.id);
         await openPageIn(tester);
         await openThreads(tester);

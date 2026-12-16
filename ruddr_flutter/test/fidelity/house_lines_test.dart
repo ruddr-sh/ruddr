@@ -15,7 +15,7 @@ import 'background_command_test.dart' show waitOutMotion;
 // a chat whose agent renamed it Payments, then archived Payments review, on
 // your ask, each change its line, its reply after it.
 
-/// Design pages, in herdr, renamed Payments by its agent.
+/// Design pages, in kestrel, renamed Payments by its agent.
 final payments = ChatState.designPages.copyWith(
   name: 'Payments',
   state: AgentState.idle,

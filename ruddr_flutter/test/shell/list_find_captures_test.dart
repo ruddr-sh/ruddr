@@ -20,12 +20,12 @@ import 'project_code_test.dart' show codeWork;
 
 void main() {
   testWidgets(
-    "Given Design pages' work in herdr, its own, its team's and its review of PR #77, in the light theme, "
+    "Given Design pages' work in kestrel, its own, its team's and its review of PR #77, in the light theme, "
     'when its Code door opens and the window is captured, '
     'then the capture holds its Find over To review and its three rows.',
     (tester) async {
       setSystemBrightness(tester, Brightness.light);
-      await startOnHerdr(
+      await startOnKestrel(
         tester,
         CodeWork.backend(
           work: [
@@ -44,12 +44,12 @@ void main() {
   );
 
   testWidgets(
-    "Given Design pages' work in herdr, its own, its team's and its review of PR #77, in the dark theme, "
+    "Given Design pages' work in kestrel, its own, its team's and its review of PR #77, in the dark theme, "
     'when its Code door opens and the window is captured, '
     'then the capture holds its Find over To review and its three rows.',
     (tester) async {
       setSystemBrightness(tester, Brightness.dark);
-      await startOnHerdr(
+      await startOnKestrel(
         tester,
         CodeWork.backend(
           work: [
@@ -70,7 +70,7 @@ void main() {
   testWidgets(
     "Given a first start, no chat and page 17's sessions found, in the light theme, "
     'when Bring in shows and the window is captured, '
-    "then the capture holds its Find over herdr's heading.",
+    "then the capture holds its Find over kestrel's heading.",
     (tester) async {
       setSystemBrightness(tester, Brightness.light);
 
@@ -84,7 +84,7 @@ void main() {
   testWidgets(
     "Given a first start, no chat and page 17's sessions found, in the dark theme, "
     'when Bring in shows and the window is captured, '
-    "then the capture holds its Find over herdr's heading.",
+    "then the capture holds its Find over kestrel's heading.",
     (tester) async {
       setSystemBrightness(tester, Brightness.dark);
 

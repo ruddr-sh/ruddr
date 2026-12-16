@@ -29,7 +29,7 @@ void main() {
       late FakeBackend backend;
 
       setUp(() {
-        backend = HerdrPages.backend();
+        backend = KestrelPages.backend();
       });
 
       Future<void> show(WidgetTester tester) async {

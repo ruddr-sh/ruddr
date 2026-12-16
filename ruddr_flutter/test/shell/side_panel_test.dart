@@ -220,14 +220,14 @@ void main() {
 
   testWidgets('Given P8 in the side panel, '
       'when it shows, '
-      "then its head names herdr and Design pages, P8's project and chat.", (
+      "then its head names kestrel and Design pages, P8's project and chat.", (
     tester,
   ) async {
     await openDesignPages(tester);
 
     await showP8(tester);
 
-    expect(find.text('herdr · Design pages'), findsOneWidget);
+    expect(find.text('kestrel · Design pages'), findsOneWidget);
   });
 
   testWidgets(

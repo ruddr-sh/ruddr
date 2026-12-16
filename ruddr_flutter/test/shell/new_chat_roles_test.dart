@@ -1062,15 +1062,15 @@ void main() {
   });
 
   testWidgets(
-    "Given a server with its shipped roles and herdr's own planner, "
-    'when you open a new chat from Search, move it to herdr by its project chip and open the roles on its card, '
-    "then it offers herdr's planner before yours, and Empty for a team after them.",
+    "Given a server with its shipped roles and kestrel's own planner, "
+    'when you open a new chat from Search, move it to kestrel by its project chip and open the roles on its card, '
+    "then it offers kestrel's planner before yours, and Empty for a team after them.",
     (tester) async {
       final backend = FakeBackend(
         chats: ChatState.atRest,
         roleFiles: FakeBackend.shippedRoles,
         projectRoles: {
-          Projects.herdr.id: const [
+          Projects.kestrel.id: const [
             Role(
               name: 'planner',
               agent: AgentKind.claude,
@@ -1088,7 +1088,7 @@ void main() {
       await tester.tap(fresh.chip('Larch'));
       await tester.pump();
       await tester.pump(motionLimit);
-      await tester.tap(fresh.item('herdr'));
+      await tester.tap(fresh.item('kestrel'));
       await settle(tester);
       await openRoles(tester);
 
@@ -1105,15 +1105,15 @@ void main() {
   );
 
   testWidgets(
-    "Given a server with its shipped roles and herdr's own planner, "
-    'when you open a new chat from Search, move it to herdr by its project chip and click Roles and teams… in the roles on its card, '
-    "then Roles and teams opens at herdr, its planner among the roles.",
+    "Given a server with its shipped roles and kestrel's own planner, "
+    'when you open a new chat from Search, move it to kestrel by its project chip and click Roles and teams… in the roles on its card, '
+    "then Roles and teams opens at kestrel, its planner among the roles.",
     (tester) async {
       final backend = FakeBackend(
         chats: ChatState.atRest,
         roleFiles: FakeBackend.shippedRoles,
         projectRoles: {
-          Projects.herdr.id: const [
+          Projects.kestrel.id: const [
             Role(
               name: 'planner',
               agent: AgentKind.claude,
@@ -1130,7 +1130,7 @@ void main() {
       await tester.tap(fresh.chip('Larch'));
       await tester.pump();
       await tester.pump(motionLimit);
-      await tester.tap(fresh.item('herdr'));
+      await tester.tap(fresh.item('kestrel'));
       await settle(tester);
 
       await openRoles(tester);

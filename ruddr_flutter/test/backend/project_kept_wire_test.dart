@@ -77,9 +77,9 @@ wire.ChatDecision p9Held(wire.DecisionState state) => wire.ChatDecision(
 );
 
 void main() {
-  /// The snapshot of herdr's kept list: the decisions page, with your note
+  /// The snapshot of kestrel's kept list: the decisions page, with your note
   /// and v2 and asking P9, waiting, and the shell page.
-  wire.ArtifactsEvent herdrsSnapshot() => wire.ArtifactsEvent(
+  wire.ArtifactsEvent kestrelsSnapshot() => wire.ArtifactsEvent(
     kind: wire.ArtifactsEventKind.snapshot,
     artifacts: [],
     pages: [
@@ -89,7 +89,7 @@ void main() {
     questions: [p9Held(wire.DecisionState.waiting)],
   );
 
-  group("Given the server watching herdr's kept list,", () {
+  group("Given the server watching kestrel's kept list,", () {
     late FakeApi api;
     late Heard<ProjectKept> kept;
 
@@ -103,7 +103,7 @@ void main() {
       'when its snapshot comes, holding the decisions page, with your note and v2 and asking P9, waiting, and the shell page, '
       'then the app holds the decisions page and the shell page, in that order, and P9, waiting.',
       () async {
-        api.artifactsStreams[3]!.last.add(herdrsSnapshot());
+        api.artifactsStreams[3]!.last.add(kestrelsSnapshot());
         final now = await kept.next;
 
         expect(
@@ -124,7 +124,7 @@ void main() {
   });
 
   group(
-    "Given the server watching herdr's kept list, its snapshot come, holding the decisions page, with your note and v2 and asking P9, waiting, and the shell page,",
+    "Given the server watching kestrel's kept list, its snapshot come, holding the decisions page, with your note and v2 and asking P9, waiting, and the shell page,",
     () {
       late FakeApi api;
       late Heard<ProjectKept> kept;
@@ -133,7 +133,7 @@ void main() {
         api = FakeApi();
         kept = Heard(backendOver(api).watchProjectKept(const ProjectId(3)));
         await pumpEventQueue();
-        api.artifactsStreams[3]!.last.add(herdrsSnapshot());
+        api.artifactsStreams[3]!.last.add(kestrelsSnapshot());
         await kept.next;
       });
 

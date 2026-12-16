@@ -13,7 +13,7 @@ import '../support/pages.dart';
 import '../support/reviews.dart' show wordIn;
 import '../support/work_fixtures.dart';
 import 'files_editor_test.dart' show gatewayCall, hcSocketPathDefined;
-import 'files_test.dart' show showHerdrFiles;
+import 'files_test.dart' show showKestrelFiles;
 
 // Files' definition takes the review's peek's actions (A136): Open in VS
 // Code, and a click on a name inside it following it, at its declaration
@@ -21,7 +21,7 @@ import 'files_test.dart' show showHerdrFiles;
 
 /// Where hcSocketPath is declared, on socket_path.dart's line 4.
 const socketPathDeclared = (
-  worktree: CodeFiles.herdr,
+  worktree: CodeFiles.kestrel,
   path: CodeFiles.socketPath,
   line: 4,
   start: 7,
@@ -45,7 +45,7 @@ Future<void> ctrlClickGatewayCall(WidgetTester tester) async {
 
 void main() {
   group(
-    "Given herdr's Files on the desktop, gateway.dart open, its hcSocketPath defined in socket_path.dart and used in gateway.dart alone,",
+    "Given kestrel's Files on the desktop, gateway.dart open, its hcSocketPath defined in socket_path.dart and used in gateway.dart alone,",
     () {
       late FakeBackend backend;
       late OpenedLinks links;
@@ -83,7 +83,7 @@ void main() {
         'when hcSocketPath is clicked with Ctrl held, then Open in VS Code in its definition, '
         'then VS Code opens socket_path.dart at line 4, where hcSocketPath is declared.',
         (tester) async {
-          await showHerdrFiles(tester, backend, links: links);
+          await showKestrelFiles(tester, backend, links: links);
           await openFileInFiles(tester, CodeFiles.gateway);
           await ctrlClickGatewayCall(tester);
 
@@ -93,7 +93,7 @@ void main() {
           expect(links.opened, [
             (
               Uri.parse(
-                'vscode://file${CodeFiles.herdr}/${CodeFiles.socketPath}:4',
+                'vscode://file${CodeFiles.kestrel}/${CodeFiles.socketPath}:4',
               ),
               LaunchMode.externalApplication,
             ),
@@ -105,7 +105,7 @@ void main() {
         "when hcSocketPath is clicked with Ctrl held, then hcSocketPath where it's declared in its definition, "
         "then the peek lists hcSocketPath's one usage, in gateway.dart.",
         (tester) async {
-          await showHerdrFiles(tester, backend, links: links);
+          await showKestrelFiles(tester, backend, links: links);
           await openFileInFiles(tester, CodeFiles.gateway);
           await ctrlClickGatewayCall(tester);
 
@@ -135,7 +135,7 @@ void main() {
   );
 
   testWidgets(
-    "Given herdr's Files on the desktop, gateway.dart open, its language finding no definition of hcSocketPath, "
+    "Given kestrel's Files on the desktop, gateway.dart open, its language finding no definition of hcSocketPath, "
     'when hcSocketPath is clicked with Ctrl held, '
     "then Files' peek says hcSocketPath has no definition (A251).",
     (tester) async {
@@ -145,7 +145,7 @@ void main() {
         files: CodeFiles.files,
         definitions: {hcSocketPathDefined.keys.single: const []},
       );
-      await showHerdrFiles(tester, backend, links: OpenedLinks());
+      await showKestrelFiles(tester, backend, links: OpenedLinks());
       await openFileInFiles(tester, CodeFiles.gateway);
 
       await ctrlClickGatewayCall(tester);
@@ -158,7 +158,7 @@ void main() {
   );
 
   group(
-    "Given herdr's Files on the desktop, gateway.dart open, its hcSocketPath defined in socket_path.dart, and its language knowing no usage and no implementation of it,",
+    "Given kestrel's Files on the desktop, gateway.dart open, its hcSocketPath defined in socket_path.dart, and its language knowing no usage and no implementation of it,",
     () {
       late FakeBackend backend;
 
@@ -182,7 +182,7 @@ void main() {
         "when hcSocketPath is clicked with Ctrl held, then hcSocketPath where it's declared in its definition, "
         "then Files' peek says hcSocketPath has no usages (A251).",
         (tester) async {
-          await showHerdrFiles(tester, backend, links: OpenedLinks());
+          await showKestrelFiles(tester, backend, links: OpenedLinks());
           await openFileInFiles(tester, CodeFiles.gateway);
           await ctrlClickGatewayCall(tester);
 
@@ -208,7 +208,7 @@ void main() {
         "when hcSocketPath is clicked with Ctrl held, then Implementations in its definition, "
         "then Files' peek says hcSocketPath has no implementations (A251).",
         (tester) async {
-          await showHerdrFiles(tester, backend, links: OpenedLinks());
+          await showKestrelFiles(tester, backend, links: OpenedLinks());
           await openFileInFiles(tester, CodeFiles.gateway);
           await ctrlClickGatewayCall(tester);
 

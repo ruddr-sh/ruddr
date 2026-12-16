@@ -35,18 +35,18 @@ Finder get instructions => inRolesView(find.byType(TextField));
 /// The server unable to reach hc, as a read it refuses.
 const _hcAway = Refused('hc is unavailable', passes: true);
 
-/// herdr's twelve helpers, roles of its own, each on Claude.
+/// kestrel's twelve helpers, roles of its own, each on Claude.
 final twelveHelpers = [
   for (var n = 1; n <= 12; n++)
     Role(
       name: 'helper-$n',
       agent: AgentKind.claude,
       place: TemplatePlace.project,
-      path: '${TemplatesPage.herdrRoles}/helper-$n.md',
+      path: '${TemplatesPage.kestrelRoles}/helper-$n.md',
     ),
 ];
 
-/// herdr's Crew: its coordinator and twelve implementers, crew-1 to
+/// kestrel's Crew: its coordinator and twelve implementers, crew-1 to
 /// crew-12.
 final crewOfTwelve = TeamTemplate(
   name: 'crew',
@@ -56,29 +56,29 @@ final crewOfTwelve = TeamTemplate(
       TeamAgent(name: 'crew-$n', role: 'implementer'),
   ],
   place: TemplatePlace.project,
-  path: '${Projects.herdr.folder}/.agents/teams/crew.md',
+  path: '${Projects.kestrel.folder}/.agents/teams/crew.md',
 );
 
-/// Basalt upkeep's own reviewer, of the same name as herdr's, on what
-/// herdr's isn't.
-final serverpodReviewer = Role(
+/// Basalt upkeep's own reviewer, of the same name as kestrel's, on what
+/// kestrel's isn't.
+final basaltReviewer = Role(
   name: 'reviewer',
   agent: AgentKind.claude,
   model: 'Opus',
   effort: 'high',
   place: TemplatePlace.project,
-  path: '${Projects.serverpod.folder}/.agents/roles/reviewer.md',
+  path: '${Projects.basalt.folder}/.agents/roles/reviewer.md',
 );
 
 /// Its instructions.
-const serverpodReviewerBody =
+const basaltReviewerBody =
     '# Reviewer\n'
     '\n'
-    'You review the pull requests on Serverpod.';
+    'You review the pull requests on basalt.';
 
 void main() {
   group(
-    "Given Design pages open in herdr, with page 17's roles and team templates,",
+    "Given Design pages open in kestrel, with page 17's roles and team templates,",
     () {
       late FakeBackend backend;
 
@@ -89,7 +89,7 @@ void main() {
 
       testWidgets(
         "when you open Roles and teams from a new chat's Role, "
-        "then its list holds herdr's own first and yours everywhere after, yours replaced in herdr struck, roles above teams.",
+        "then its list holds kestrel's own first and yours everywhere after, yours replaced in kestrel struck, roles above teams.",
         (tester) async {
           await show(tester);
 
@@ -97,7 +97,7 @@ void main() {
 
           expect(rolesListOf(tester), [
             'ROLES',
-            'herdr',
+            'kestrel',
             'reviewer',
             'astra · xhigh',
             'Everywhere',
@@ -108,9 +108,9 @@ void main() {
             'navigator',
             'terra · high',
             'reviewer',
-            'replaced in herdr',
+            'replaced in kestrel',
             'TEAMS',
-            'herdr',
+            'kestrel',
             'Build team',
             '7',
             'Everywhere',
@@ -121,7 +121,7 @@ void main() {
       );
 
       testWidgets(
-        "when you open Roles and teams from a new chat's Role while herdr's reviewer's file can't be read, "
+        "when you open Roles and teams from a new chat's Role while kestrel's reviewer's file can't be read, "
         'then its pane says "Couldn\'t read its file" where its instructions would be, which reports it.',
         (tester) async {
           final reading = Completer<void>();
@@ -149,8 +149,8 @@ void main() {
       );
 
       testWidgets(
-        "when you open Roles and teams from a new chat's Role while herdr's reviewer's file can't be read, and \"Couldn't read its file\" is clicked once it can, "
-        "then its pane shows herdr's reviewer's instructions.",
+        "when you open Roles and teams from a new chat's Role while kestrel's reviewer's file can't be read, and \"Couldn't read its file\" is clicked once it can, "
+        "then its pane shows kestrel's reviewer's instructions.",
         (tester) async {
           final reading = Completer<void>();
           await show(tester);
@@ -173,7 +173,9 @@ void main() {
       );
 
       testWidgets("when you open Roles and teams from a new chat's Role, "
-          'then yours replaced in herdr has its name struck.', (tester) async {
+          'then yours replaced in kestrel has its name struck.', (
+        tester,
+      ) async {
         await show(tester);
 
         await openRolesAndTeams(tester);
@@ -194,7 +196,7 @@ void main() {
 
       testWidgets(
         "when you open Roles and teams from a new chat's Role, "
-        "then herdr's reviewer shows: its place, its path, its name, what it runs on and its instructions.",
+        "then kestrel's reviewer shows: its place, its path, its name, what it runs on and its instructions.",
         (tester) async {
           await show(tester);
 
@@ -206,7 +208,7 @@ void main() {
                   .widget<HeaderChip>(inRolesView(find.byType(HeaderChip)))
                   .label,
               path: inRolesView(
-                find.text('~/code/herdr/.agents/roles/reviewer.md'),
+                find.text('~/code/kestrel/.agents/roles/reviewer.md'),
               ).evaluate().length,
               runsOn: inRolesView(
                 find.text('Codex · astra · xhigh'),
@@ -217,7 +219,7 @@ void main() {
                   .text,
             ),
             (
-              place: 'herdr',
+              place: 'kestrel',
               path: 1,
               runsOn: 1,
               instructions: TemplatesPage.reviewerBody,
@@ -227,7 +229,7 @@ void main() {
       );
 
       testWidgets("when you open Roles and teams from a new chat's Role, "
-          "then herdr's reviewer is in use by Design pages' two reviewers.", (
+          "then kestrel's reviewer is in use by Design pages' two reviewers.", (
         tester,
       ) async {
         await show(tester);
@@ -244,7 +246,9 @@ void main() {
       });
 
       testWidgets('when you write in its instructions and a second passes, '
-          "then herdr's reviewer's file holds what you wrote.", (tester) async {
+          "then kestrel's reviewer's file holds what you wrote.", (
+        tester,
+      ) async {
         await show(tester);
         await openRolesAndTeams(tester);
 
@@ -263,7 +267,7 @@ void main() {
           (
             name: 'reviewer',
             place: TemplatePlace.project,
-            project: Projects.herdr.id,
+            project: Projects.kestrel.id,
             body: '# Reviewer\n\nBe brief.',
           ),
         );
@@ -284,7 +288,7 @@ void main() {
       );
 
       testWidgets('when you click what it runs on and pick high, '
-          "then herdr's reviewer's file runs it on astra at high.", (
+          "then kestrel's reviewer's file runs it on astra at high.", (
         tester,
       ) async {
         await show(tester);
@@ -313,15 +317,15 @@ void main() {
       });
 
       testWidgets(
-        "when you pick navigator and move it to herdr by its place's chip, "
-        'then it moves, and the list shows it under herdr.',
+        "when you pick navigator and move it to kestrel by its place's chip, "
+        'then it moves, and the list shows it under kestrel.',
         (tester) async {
           await show(tester);
           await openRolesAndTeams(tester);
           await tester.tap(inRolesView(find.text('navigator')));
           await settle(tester);
 
-          await chooseInChip(tester, 'Everywhere', 'herdr');
+          await chooseInChip(tester, 'Everywhere', 'kestrel');
 
           expect(
             (
@@ -336,7 +340,7 @@ void main() {
                 TemplatePlace.project,
               ),
               list:
-                  'ROLES | herdr | navigator | terra · high | reviewer | '
+                  'ROLES | kestrel | navigator | terra · high | reviewer | '
                   'astra · xhigh',
             ),
           );
@@ -344,7 +348,7 @@ void main() {
       );
 
       testWidgets('when you click + by Roles and give the name planner, '
-          'then a role planner, on Claude, is written in herdr and shows.', (
+          'then a role planner, on Claude, is written in kestrel and shows.', (
         tester,
       ) async {
         await show(tester);
@@ -372,7 +376,7 @@ void main() {
             name: 'planner',
             agent: AgentKind.claude,
             place: TemplatePlace.project,
-            project: Projects.herdr.id,
+            project: Projects.kestrel.id,
             heading: 2,
           ),
         );
@@ -380,7 +384,7 @@ void main() {
 
       testWidgets(
         'when you click Duplicate and keep the name it offers, '
-        "then reviewer-copy is written in herdr with reviewer's instructions.",
+        "then reviewer-copy is written in kestrel with reviewer's instructions.",
         (tester) async {
           await show(tester);
           await openRolesAndTeams(tester);
@@ -433,7 +437,7 @@ void main() {
 
       testWidgets(
         'when you write in its instructions, pick high while their save is held, and the save then lands, '
-        "then herdr's reviewer's file holds what you wrote, at high.",
+        "then kestrel's reviewer's file holds what you wrote, at high.",
         (tester) async {
           final held = Completer<void>();
           await show(tester);
@@ -451,7 +455,7 @@ void main() {
           final file = await backend.roleFile(
             'reviewer',
             TemplatePlace.project,
-            project: Projects.herdr.id,
+            project: Projects.kestrel.id,
           );
 
           expect(
@@ -462,8 +466,8 @@ void main() {
       );
 
       testWidgets(
-        "when you pick navigator, write in its instructions and at once move it to herdr by its place's chip, its save landing after, "
-        "then herdr's navigator holds what you wrote, and none is left everywhere.",
+        "when you pick navigator, write in its instructions and at once move it to kestrel by its place's chip, its save landing after, "
+        "then kestrel's navigator holds what you wrote, and none is left everywhere.",
         (tester) async {
           final held = Completer<void>();
           await show(tester);
@@ -473,13 +477,13 @@ void main() {
 
           backend.roleSavesWait.add(held.future);
           await tester.enterText(instructions, 'Walk the code first.');
-          await chooseInChip(tester, 'Everywhere', 'herdr');
+          await chooseInChip(tester, 'Everywhere', 'kestrel');
           held.complete();
           await settle(tester);
           final file = await backend.roleFile(
             'navigator',
             TemplatePlace.project,
-            project: Projects.herdr.id,
+            project: Projects.kestrel.id,
           );
 
           expect(
@@ -495,8 +499,8 @@ void main() {
       );
 
       testWidgets(
-        "when you pick navigator and move it to herdr by its place's chip, "
-        "then its row glides up to herdr's group, partway there half a short motion in.",
+        "when you pick navigator and move it to kestrel by its place's chip, "
+        "then its row glides up to kestrel's group, partway there half a short motion in.",
         (tester) async {
           await show(tester);
           await openRolesAndTeams(tester);
@@ -506,7 +510,7 @@ void main() {
           await tester.tap(chipSaying('Everywhere'));
           await settle(tester);
 
-          await tester.tap(itemSaying('herdr'));
+          await tester.tap(itemSaying('kestrel'));
           await tester.pump();
           await tester.pump(midMotion);
           final middle = tester.getRect(listRowSaying('navigator')).top;
@@ -521,8 +525,8 @@ void main() {
       );
 
       testWidgets(
-        "when you pick navigator, move it to herdr by its place's chip and motion.md's limit passes, "
-        "then its row stands in herdr's group, where it rests.",
+        "when you pick navigator, move it to kestrel by its place's chip and motion.md's limit passes, "
+        "then its row stands in kestrel's group, where it rests.",
         (tester) async {
           await show(tester);
           await openRolesAndTeams(tester);
@@ -531,7 +535,7 @@ void main() {
           await tester.tap(chipSaying('Everywhere'));
           await settle(tester);
 
-          await tester.tap(itemSaying('herdr'));
+          await tester.tap(itemSaying('kestrel'));
           await tester.pump();
           await tester.pump(motionLimit);
           await tester.pump();
@@ -621,7 +625,7 @@ void main() {
 
       testWidgets(
         "when you give a new role planner by + by Roles and then click Chats' + and the roles on its card, "
-        "then they offer herdr's planner and reviewer before yours herdr's don't replace, the team templates and Empty under them.",
+        "then they offer kestrel's planner and reviewer before yours kestrel's don't replace, the team templates and Empty under them.",
         (tester) async {
           await show(tester);
           await openRolesAndTeams(tester);
@@ -655,7 +659,7 @@ void main() {
 
       testWidgets(
         "when you write in its instructions and click Chats' + before a second passes, "
-        "then herdr's reviewer's file holds what you wrote.",
+        "then kestrel's reviewer's file holds what you wrote.",
         (tester) async {
           await show(tester);
           await openRolesAndTeams(tester);
@@ -666,7 +670,7 @@ void main() {
           final file = await backend.roleFile(
             'reviewer',
             TemplatePlace.project,
-            project: Projects.herdr.id,
+            project: Projects.kestrel.id,
           );
 
           expect(file.body, '# Reviewer\n\nBe brief.');
@@ -675,7 +679,7 @@ void main() {
 
       testWidgets(
         "when you write in its instructions, open Design pages and open Roles and teams from a new chat's Role again with that save held, and let it land, "
-        "then herdr's reviewer shows picked, holding what you wrote.",
+        "then kestrel's reviewer shows picked, holding what you wrote.",
         (tester) async {
           final save = Completer<void>();
           await show(tester);
@@ -698,7 +702,7 @@ void main() {
 
       testWidgets(
         'when you pick Build team, leave server-reviewer and navigator out with their saves held, let the first land, leave app-reviewer out and let every save land, '
-        "then herdr's Build team is written without the three.",
+        "then kestrel's Build team is written without the three.",
         (tester) async {
           final first = Completer<void>();
           final second = Completer<void>();
@@ -719,7 +723,7 @@ void main() {
           second.complete();
           await settle(tester);
           final saved = (await backend.teams(
-            project: Projects.herdr.id,
+            project: Projects.kestrel.id,
           )).firstWhere((team) => team.name == 'build-team');
 
           expect(
@@ -760,7 +764,7 @@ void main() {
 
       testWidgets(
         "when you pick Build team, leave server-reviewer and navigator out with their saves held, let both land, the first one's reading of the teams coming after the second's, and leave app-reviewer out, "
-        "then herdr's Build team is written without the three.",
+        "then kestrel's Build team is written without the three.",
         (tester) async {
           final first = Completer<void>();
           final second = Completer<void>();
@@ -785,7 +789,7 @@ void main() {
           await tester.tap(iconButtonSaying('Leave app-reviewer out'));
           await settle(tester);
           final saved = (await backend.teams(
-            project: Projects.herdr.id,
+            project: Projects.kestrel.id,
           )).firstWhere((team) => team.name == 'build-team');
 
           expect(
@@ -796,8 +800,8 @@ void main() {
       );
 
       testWidgets(
-        "when you pick navigator and herdr's reviewer again, its first reading of its file held, write in its instructions and let them save, let that reading come and pick high, "
-        "then herdr's reviewer's file holds what you wrote, at high.",
+        "when you pick navigator and kestrel's reviewer again, its first reading of its file held, write in its instructions and let them save, let that reading come and pick high, "
+        "then kestrel's reviewer's file holds what you wrote, at high.",
         (tester) async {
           final older = Completer<void>();
           await show(tester);
@@ -820,7 +824,7 @@ void main() {
           final file = await backend.roleFile(
             'reviewer',
             TemplatePlace.project,
-            project: Projects.herdr.id,
+            project: Projects.kestrel.id,
           );
 
           expect(
@@ -831,7 +835,7 @@ void main() {
       );
 
       testWidgets(
-        "when you write in its instructions, pick navigator and herdr's reviewer again with their save held, and let it land, "
+        "when you write in its instructions, pick navigator and kestrel's reviewer again with their save held, and let it land, "
         'then its instructions hold what you wrote.',
         (tester) async {
           final held = Completer<void>();
@@ -886,7 +890,7 @@ void main() {
 
       testWidgets(
         "when you give a new role planner by + by Roles with its save held, click Chats' +, let the save land and open the roles on its card, "
-        "then they offer herdr's planner and reviewer before yours herdr's don't replace, the team templates and Empty under them.",
+        "then they offer kestrel's planner and reviewer before yours kestrel's don't replace, the team templates and Empty under them.",
         (tester) async {
           final held = Completer<void>();
           await show(tester);
@@ -923,13 +927,13 @@ void main() {
       );
 
       testWidgets(
-        "when you move herdr's reviewer to Everywhere by its place's chip, where yours stands, its refusal coming a moment later, "
+        "when you move kestrel's reviewer to Everywhere by its place's chip, where yours stands, its refusal coming a moment later, "
         'then the refusal is reported and the list still holds both reviewers.',
         (tester) async {
           final refusal = Completer<void>();
           await show(tester);
           await openRolesAndTeams(tester);
-          await tester.tap(chipSaying('herdr'));
+          await tester.tap(chipSaying('kestrel'));
           await settle(tester);
 
           backend.movesWait.add(refusal.future);
@@ -958,7 +962,7 @@ void main() {
       );
 
       testWidgets("when you pick Build team and leave server-reviewer out, "
-          "then herdr's Build team is written without it.", (tester) async {
+          "then kestrel's Build team is written without it.", (tester) async {
         await show(tester);
         await openRolesAndTeams(tester);
         await tester.tap(inRolesView(find.text('Build team')));
@@ -1014,14 +1018,14 @@ void main() {
   );
 
   group(
-    "Given Design pages open in herdr, with page 17's roles and team templates, and Basalt upkeep's own reviewer,",
+    "Given Design pages open in kestrel, with page 17's roles and team templates, and Basalt upkeep's own reviewer,",
     () {
       late FakeBackend backend;
 
       setUp(
         () => backend = TemplatesPage.backend(
-          serverpodRoles: [serverpodReviewer],
-          bodies: {serverpodReviewer.path!: serverpodReviewerBody},
+          basaltRoles: [basaltReviewer],
+          bodies: {basaltReviewer.path!: basaltReviewerBody},
         ),
       );
 
@@ -1029,20 +1033,20 @@ void main() {
           showAgentsPage(tester, backend, chat: ChatState.designPages.id);
 
       testWidgets(
-        "when you open Roles and teams from a new chat's Role, open Triage and open it there again, both projects' team templates held, and let herdr's come after Basalt upkeep's, "
-        "then its list holds no Build team, herdr's own.",
+        "when you open Roles and teams from a new chat's Role, open Triage and open it there again, both projects' team templates held, and let kestrel's come after Basalt upkeep's, "
+        "then its list holds no Build team, kestrel's own.",
         (tester) async {
-          final herdrs = Completer<void>();
-          final serverpods = Completer<void>();
+          final kestrels = Completer<void>();
+          final basalts = Completer<void>();
           await show(tester);
-          backend.teamListsWait.addAll([herdrs.future, serverpods.future]);
+          backend.teamListsWait.addAll([kestrels.future, basalts.future]);
 
           await openRolesAndTeams(tester);
           await showChat(tester, ChatState.triage.id);
           await openRolesAndTeams(tester);
-          serverpods.complete();
+          basalts.complete();
           await settle(tester);
-          herdrs.complete();
+          kestrels.complete();
           await settle(tester);
 
           expect(listRowSaying('Build team'), findsNothing);
@@ -1050,44 +1054,44 @@ void main() {
       );
 
       testWidgets(
-        "when you open Roles and teams from a new chat's Role, open Triage and open it there again, both reviewers' files held, and let herdr's come before Basalt upkeep's, "
+        "when you open Roles and teams from a new chat's Role, open Triage and open it there again, both reviewers' files held, and let kestrel's come before Basalt upkeep's, "
         "then its instructions hold Basalt upkeep's reviewer's.",
         (tester) async {
-          final herdrs = Completer<void>();
-          final serverpods = Completer<void>();
+          final kestrels = Completer<void>();
+          final basalts = Completer<void>();
           await show(tester);
-          backend.roleFilesWait.addAll([herdrs.future, serverpods.future]);
+          backend.roleFilesWait.addAll([kestrels.future, basalts.future]);
 
           await openRolesAndTeams(tester);
           await showChat(tester, ChatState.triage.id);
           await openRolesAndTeams(tester);
-          herdrs.complete();
+          kestrels.complete();
           await settle(tester);
-          serverpods.complete();
+          basalts.complete();
           await settle(tester);
 
           expect(
             tester.widget<TextField>(instructions).controller?.text,
-            serverpodReviewerBody,
+            basaltReviewerBody,
           );
         },
       );
 
       testWidgets(
-        "when you open Roles and teams from a new chat's Role, open Triage and open it there again, both reviewers' files held, let herdr's come before Basalt upkeep's, and add a line at the end of its instructions, "
+        "when you open Roles and teams from a new chat's Role, open Triage and open it there again, both reviewers' files held, let kestrel's come before Basalt upkeep's, and add a line at the end of its instructions, "
         "then Basalt upkeep's reviewer's file holds its own with that line.",
         (tester) async {
-          final herdrs = Completer<void>();
-          final serverpods = Completer<void>();
+          final kestrels = Completer<void>();
+          final basalts = Completer<void>();
           await show(tester);
-          backend.roleFilesWait.addAll([herdrs.future, serverpods.future]);
+          backend.roleFilesWait.addAll([kestrels.future, basalts.future]);
 
           await openRolesAndTeams(tester);
           await showChat(tester, ChatState.triage.id);
           await openRolesAndTeams(tester);
-          herdrs.complete();
+          kestrels.complete();
           await settle(tester);
-          serverpods.complete();
+          basalts.complete();
           await settle(tester);
           final shown = tester.widget<TextField>(instructions).controller!.text;
           await tester.enterText(instructions, '$shown\n\nBe brief.');
@@ -1096,21 +1100,21 @@ void main() {
           final file = await backend.roleFile(
             'reviewer',
             TemplatePlace.project,
-            project: Projects.serverpod.id,
+            project: Projects.basalt.id,
           );
 
-          expect(file.body, '$serverpodReviewerBody\n\nBe brief.');
+          expect(file.body, '$basaltReviewerBody\n\nBe brief.');
         },
       );
     },
   );
 
   group(
-    "Given Design pages open in herdr, with page 17's roles and team templates and herdr's twelve helpers, in a window 480 high,",
+    "Given Design pages open in kestrel, with page 17's roles and team templates and kestrel's twelve helpers, in a window 480 high,",
     () {
       late FakeBackend backend;
 
-      setUp(() => backend = TemplatesPage.backend(herdrRoles: twelveHelpers));
+      setUp(() => backend = TemplatesPage.backend(kestrelRoles: twelveHelpers));
 
       Future<void> show(WidgetTester tester) => showAgentsPage(
         tester,
@@ -1150,14 +1154,14 @@ void main() {
   );
 
   testWidgets(
-    "Given reduced motion, and Design pages open in herdr with page 17's roles and team templates and herdr's twelve helpers, in a window 480 high, "
+    "Given reduced motion, and Design pages open in kestrel with page 17's roles and team templates and kestrel's twelve helpers, in a window 480 high, "
     "when you open Roles and teams from a new chat's Role and a notch of the wheel scrolls its list 100 down, "
     'then at the next frame the list rests 100 down.',
     (tester) async {
       setReducedMotion(tester);
       await showAgentsPage(
         tester,
-        TemplatesPage.backend(herdrRoles: twelveHelpers),
+        TemplatesPage.backend(kestrelRoles: twelveHelpers),
         chat: ChatState.designPages.id,
         window: shortWindow,
       );
@@ -1170,11 +1174,13 @@ void main() {
   );
 
   group(
-    "Given Design pages open in herdr, with page 17's roles and team templates and herdr's Crew of twelve, in a window 480 high,",
+    "Given Design pages open in kestrel, with page 17's roles and team templates and kestrel's Crew of twelve, in a window 480 high,",
     () {
       late FakeBackend backend;
 
-      setUp(() => backend = TemplatesPage.backend(herdrTeams: [crewOfTwelve]));
+      setUp(
+        () => backend = TemplatesPage.backend(kestrelTeams: [crewOfTwelve]),
+      );
 
       Future<void> show(WidgetTester tester) => showAgentsPage(
         tester,
@@ -1229,14 +1235,14 @@ void main() {
   );
 
   testWidgets(
-    "Given reduced motion, and Design pages open in herdr with page 17's roles and team templates and herdr's Crew of twelve, in a window 480 high, "
+    "Given reduced motion, and Design pages open in kestrel with page 17's roles and team templates and kestrel's Crew of twelve, in a window 480 high, "
     'when you pick Crew in Roles and teams and a notch of the wheel scrolls its rows 100 down, '
     'then at the next frame the rows rest 100 down.',
     (tester) async {
       setReducedMotion(tester);
       await showAgentsPage(
         tester,
-        TemplatesPage.backend(herdrTeams: [crewOfTwelve]),
+        TemplatesPage.backend(kestrelTeams: [crewOfTwelve]),
         chat: ChatState.designPages.id,
         window: shortWindow,
       );
@@ -1252,7 +1258,7 @@ void main() {
   );
 
   group(
-    "Given reduced motion, and Design pages open in herdr with page 17's roles and team templates,",
+    "Given reduced motion, and Design pages open in kestrel with page 17's roles and team templates,",
     () {
       late FakeBackend backend;
 
@@ -1288,8 +1294,8 @@ void main() {
       });
 
       testWidgets(
-        "when you pick navigator and move it to herdr by its place's chip, "
-        "then the next frame shows its row in herdr's group, where it rests.",
+        "when you pick navigator and move it to kestrel by its place's chip, "
+        "then the next frame shows its row in kestrel's group, where it rests.",
         (tester) async {
           await show(tester);
           await openRolesAndTeams(tester);
@@ -1298,7 +1304,7 @@ void main() {
           await tester.tap(chipSaying('Everywhere'));
           await settle(tester);
 
-          await tester.tap(itemSaying('herdr'));
+          await tester.tap(itemSaying('kestrel'));
           await tester.pump();
           final next = tester.getRect(listRowSaying('navigator')).top;
           await settle(tester);
@@ -1311,7 +1317,7 @@ void main() {
   );
 
   group(
-    "Given Design pages open in herdr, with page 17's roles and team templates, Claude listing Opus 4.8 at low, medium and high and Haiku 4.5 at none beyond its tabs,",
+    "Given Design pages open in kestrel, with page 17's roles and team templates, Claude listing Opus 4.8 at low, medium and high and Haiku 4.5 at none beyond its tabs,",
     () {
       late FakeBackend backend;
 
@@ -1323,7 +1329,7 @@ void main() {
 
       testWidgets(
         "when you pick Build team, click app-implementer's Claude · Opus · max, search its models for 4.8 and pick Opus 4.8, "
-        "then herdr's Build team is written with app-implementer on Opus 4.8 at high, the highest it takes below max.",
+        "then kestrel's Build team is written with app-implementer on Opus 4.8 at high, the highest it takes below max.",
         (tester) async {
           await showAgentsPage(tester, backend, chat: ChatState.designPages.id);
           await openRolesAndTeams(tester);
@@ -1432,7 +1438,7 @@ void main() {
   );
 
   testWidgets(
-    "Given Design pages open in herdr, with page 17's roles and team templates, Claude listing Opus 4.8 and Haiku 4.5 beyond its tabs, its own Opus · high, and your implementer on Haiku 4.5 picked from its card, its effort unwritten, "
+    "Given Design pages open in kestrel, with page 17's roles and team templates, Claude listing Opus 4.8 and Haiku 4.5 beyond its tabs, its own Opus · high, and your implementer on Haiku 4.5 picked from its card, its effort unwritten, "
     'when its card is opened again and Opus picked, '
     "then your implementer's file runs it on Opus at low, the lowest it takes, as Haiku 4.5 took none.",
     (tester) async {
@@ -1470,12 +1476,12 @@ void main() {
   );
 
   testWidgets(
-    "Given Design pages open in herdr, with page 17's roles and herdr's Pair team, its builder an implementer on Haiku 4.5, at the high your implementer's file names, Claude listing Opus 4.8 and Haiku 4.5 beyond its tabs, "
+    "Given Design pages open in kestrel, with page 17's roles and kestrel's Pair team, its builder an implementer on Haiku 4.5, at the high your implementer's file names, Claude listing Opus 4.8 and Haiku 4.5 beyond its tabs, "
     "when you pick Pair, click builder's Claude · Haiku 4.5 and pick Opus, "
-    'then herdr\'s Pair is written with builder on Opus at low, its lowest, as Haiku 4.5 takes none.',
+    'then kestrel\'s Pair is written with builder on Opus at low, its lowest, as Haiku 4.5 takes none.',
     (tester) async {
       final backend = TemplatesPage.backend(
-        herdrTeams: [
+        kestrelTeams: [
           TeamTemplate(
             name: 'pair',
             coordinator: const TeamAgent(role: 'coordinator'),
@@ -1487,7 +1493,7 @@ void main() {
               ),
             ],
             place: TemplatePlace.project,
-            path: '${Projects.herdr.folder}/.agents/teams/pair.md',
+            path: '${Projects.kestrel.folder}/.agents/teams/pair.md',
           ),
         ],
       )..models = const [claudeBeyondItsTabs];
@@ -1510,7 +1516,7 @@ void main() {
   );
 
   testWidgets(
-    "Given Design pages open in herdr, with page 17's roles and team templates, Claude listing Opus 4.8 and Haiku 4.5 beyond its tabs, its own not known yet, and your implementer on Haiku 4.5 picked from its card, its effort unwritten, "
+    "Given Design pages open in kestrel, with page 17's roles and team templates, Claude listing Opus 4.8 and Haiku 4.5 beyond its tabs, its own not known yet, and your implementer on Haiku 4.5 picked from its card, its effort unwritten, "
     'when its card is opened again and Opus picked, '
     "then your implementer's file runs it on Opus at low, the lowest it takes, as Haiku 4.5 took none.",
     (tester) async {

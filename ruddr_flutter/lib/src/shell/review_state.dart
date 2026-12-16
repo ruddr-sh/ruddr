@@ -701,10 +701,9 @@ final class ReviewAllShows extends ReviewShows {
   int get hashCode => (ReviewAllShows).hashCode;
 }
 
-/// History in the code's place (round 4's *Commits, as the first design's
-/// History*; A154): the review's commits on one line, newest first, the
-/// one [commit] names open in place, by its id ([ReviewCommit.id]), the
-/// newest for none.
+/// History in the code's place (round 4's *Commits*; A154): the review's
+/// commits on one line, newest first, the one [commit] names open in place, by
+/// its id ([ReviewCommit.id]), the newest for none.
 final class ReviewHistoryShows extends ReviewShows {
   const ReviewHistoryShows({this.commit});
 

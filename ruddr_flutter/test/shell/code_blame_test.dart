@@ -381,7 +381,7 @@ void main() {
     },
   );
 
-  group("Given herdr's Files with the nested picker open, git blaming it,", () {
+  group("Given kestrel's Files with the nested picker open, git blaming it,", () {
     testWidgets(
       'when a click puts the cursor on line 3, which A152 landed, '
       'then its line ends with its member, when it landed and its subject (review-r5 v2).',
@@ -444,7 +444,7 @@ void main() {
   // Fixed in A153's second round: a land names its member by its name
   // alone, and its face was found by that name in any team of the project.
   testWidgets(
-    "Given herdr's Files with the nested picker open, git blaming it, Design pages' team and Brief's each with an app-implementer, "
+    "Given kestrel's Files with the nested picker open, git blaming it, Design pages' team and Brief's each with an app-implementer, "
     "when the pointer rests on line 3's blame, which one of them landed, "
     'then neither its line nor its card shows a face, its card naming app-implementer.',
     (tester) async {
@@ -628,7 +628,7 @@ void main() {
   );
 
   testWidgets(
-    "Given herdr's Files with the nested picker open, git blaming its line 3 to A152 of Design pages' team, whose app-implementer is chat 32, and Brief's team with an app-implementer of its own, chat 34, "
+    "Given kestrel's Files with the nested picker open, git blaming its line 3 to A152 of Design pages' team, whose app-implementer is chat 32, and Brief's team with an app-implementer of its own, chat 34, "
     "when the pointer rests on line 3's blame, "
     "then its card shows the face of Design pages' app-implementer, chat 32 (L364).",
     (tester) async {
@@ -668,7 +668,7 @@ void main() {
   );
 
   testWidgets(
-    "Given herdr's Files with the nested picker open, git blaming its line 3 to A152 of Design pages' team, which names no app-implementer now, "
+    "Given kestrel's Files with the nested picker open, git blaming its line 3 to A152 of Design pages' team, which names no app-implementer now, "
     "when the pointer rests on line 3's blame, "
     'then its card shows no face, naming app-implementer (L364).',
     (tester) async {
@@ -698,7 +698,7 @@ void main() {
   );
 
   testWidgets(
-    "Given herdr's Files with the nested picker open, git blaming its line 3 to A152 of a team whose coordinator's chat, 77, is gone, "
+    "Given kestrel's Files with the nested picker open, git blaming its line 3 to A152 of a team whose coordinator's chat, 77, is gone, "
     "when the pointer rests on line 3's blame, "
     'then its card shows no face, naming app-implementer (L364).',
     (tester) async {
@@ -720,7 +720,7 @@ void main() {
   );
 
   testWidgets(
-    "Given herdr's Files with the nested picker open, git blaming its line 3 to A152 of Design pages' team, whose review holds its commit, the review's second, "
+    "Given kestrel's Files with the nested picker open, git blaming its line 3 to A152 of Design pages' team, whose review holds its commit, the review's second, "
     "when the pointer rests on line 3's blame and its card's button is clicked, "
     "then Design pages' review shows that commit in its History (L364).",
     (tester) async {
@@ -757,7 +757,7 @@ void main() {
   );
 
   testWidgets(
-    "Given herdr's Files with the nested picker open, git blaming its line 3 to A152 of Design pages' team, whose review doesn't hold its commit, "
+    "Given kestrel's Files with the nested picker open, git blaming its line 3 to A152 of Design pages' team, whose review doesn't hold its commit, "
     "when the pointer rests on line 3's blame, "
     'then its card has no button (L364).',
     (tester) async {

@@ -9,7 +9,7 @@ import '../support/decisions_view.dart';
 import '../support/decisions_view_fixtures.dart';
 import '../support/fixtures.dart';
 
-// herdr's Decisions view in round 2 of design page 2 (round2.html, rview),
+// kestrel's Decisions view in round 2 of design page 2 (round2.html, rview),
 // in the three groups of design page 14 (navigation.md, Every list in three
 // groups): what waits on you, the newest first, then what you answered,
 // waiting on its agent, with your option and the agent's name, then
@@ -28,13 +28,13 @@ final p8Answered = DecisionsPage.p8.copyWith(
   answered: () => const [TitledOption('A', 'Docked, with Pop out')],
 );
 
-/// The view state's decisions, with [more] of herdr's, Find finding
+/// The view state's decisions, with [more] of kestrel's, Find finding
 /// [finds].
 FakeBackend backendWith(
   List<Decision> more, {
   Map<(String, ProjectId?), List<DecisionMatch>> finds = const {},
 }) => DecisionsView.backend(
-  decisions: [...DecisionsView.herdr, ...more, ...DecisionsView.larch],
+  decisions: [...DecisionsView.kestrel, ...more, ...DecisionsView.larch],
   finds: finds,
 );
 
@@ -47,23 +47,23 @@ List<double> headingTops(WidgetTester tester, List<String> headings) => [
 
 void main() {
   group(
-    "Given herdr's decisions as the view state has them, with P10 and P3 waiting on you, and P8 answered A,",
+    "Given kestrel's decisions as the view state has them, with P10 and P3 waiting on you, and P8 answered A,",
     () {
       late FakeBackend backend;
 
       setUp(() => backend = backendWith([p10, p8Answered, p3]));
 
       testWidgets(
-        "when herdr's Decisions view shows, "
+        "when kestrel's Decisions view shows, "
         'then its header counts 6 waiting on you, its four not blocking ones among them, 1 answered and 73 settled.',
         (tester) async {
-          await showDecisionsView(tester, backend, Projects.herdr.id);
+          await showDecisionsView(tester, backend, Projects.kestrel.id);
 
           expect(
             find.descendant(
               of: find.byType(ProjectPageView),
               matching: find.text(
-                'herdr · 6 wait on you · 1 answered · 73 settled',
+                'kestrel · 6 wait on you · 1 answered · 73 settled',
               ),
             ),
             findsOneWidget,
@@ -71,11 +71,11 @@ void main() {
         },
       );
 
-      testWidgets("when herdr's Decisions view shows, "
+      testWidgets("when kestrel's Decisions view shows, "
           'then Answered comes between Waiting on you and Settled.', (
         tester,
       ) async {
-        await showDecisionsView(tester, backend, Projects.herdr.id);
+        await showDecisionsView(tester, backend, Projects.kestrel.id);
 
         final tops = headingTops(tester, [
           'WAITING ON YOU',
@@ -85,11 +85,11 @@ void main() {
         expect(tops, orderedEquals([...tops]..sort()));
       });
 
-      testWidgets("when you click Open in herdr's Decisions view, "
+      testWidgets("when you click Open in kestrel's Decisions view, "
           'then Waiting on you and Answered show, and no Settled.', (
         tester,
       ) async {
-        await showDecisionsView(tester, backend, Projects.herdr.id);
+        await showDecisionsView(tester, backend, Projects.kestrel.id);
 
         await clickInView(tester, 'Open');
 
@@ -102,11 +102,11 @@ void main() {
         );
       });
 
-      testWidgets("when herdr's Decisions view shows, "
+      testWidgets("when kestrel's Decisions view shows, "
           'then Waiting on you lists P10, then P3, the newest first.', (
         tester,
       ) async {
-        await showDecisionsView(tester, backend, Projects.herdr.id);
+        await showDecisionsView(tester, backend, Projects.kestrel.id);
 
         expect(
           rowsShown(tester, [
@@ -117,11 +117,11 @@ void main() {
         );
       });
 
-      testWidgets("when herdr's Decisions view shows, "
+      testWidgets("when kestrel's Decisions view shows, "
           "then P8's row says you answered A and it waits on Design pages.", (
         tester,
       ) async {
-        await showDecisionsView(tester, backend, Projects.herdr.id);
+        await showDecisionsView(tester, backend, Projects.kestrel.id);
 
         expect(
           inRow(
@@ -132,9 +132,9 @@ void main() {
         );
       });
 
-      testWidgets("when herdr's Decisions view shows, "
+      testWidgets("when kestrel's Decisions view shows, "
           'then P8 is under Answered, before Settled.', (tester) async {
-        await showDecisionsView(tester, backend, Projects.herdr.id);
+        await showDecisionsView(tester, backend, Projects.kestrel.id);
 
         final answered = tester.getTopLeft(inView(find.text('ANSWERED'))).dy;
         final settled = tester.getTopLeft(inView(find.text('SETTLED'))).dy;
@@ -147,20 +147,20 @@ void main() {
   );
 
   testWidgets(
-    "Given herdr's decisions as the view state has them, with P10 and P3 waiting on you, Find finding both for 'next', "
-    "when you type 'next' in herdr's Find, "
+    "Given kestrel's decisions as the view state has them, with P10 and P3 waiting on you, Find finding both for 'next', "
+    "when you type 'next' in kestrel's Find, "
     'then Waiting on you lists P3, then P10, the newest first, as the view does without Find.',
     (tester) async {
       final backend = backendWith(
         [p10, p3],
         finds: {
-          ('next', Projects.herdr.id): [
+          ('next', Projects.kestrel.id): [
             DecisionMatch(decision: p10.id, where: MatchedIn.question),
             DecisionMatch(decision: p3.id, where: MatchedIn.question),
           ],
         },
       );
-      await showDecisionsView(tester, backend, Projects.herdr.id);
+      await showDecisionsView(tester, backend, Projects.kestrel.id);
 
       await typeInFind(tester, 'next');
 
@@ -175,8 +175,8 @@ void main() {
   );
 
   testWidgets(
-    "Given herdr's decisions as the view state has them, with P8 waiting on Design pages for a note of yours, "
-    "when herdr's Decisions view shows, "
+    "Given kestrel's decisions as the view state has them, with P8 waiting on Design pages for a note of yours, "
+    "when kestrel's Decisions view shows, "
     "then P8's row says you wrote a note and it waits on Design pages.",
     (tester) async {
       final backend = backendWith([
@@ -186,7 +186,7 @@ void main() {
         ),
       ]);
 
-      await showDecisionsView(tester, backend, Projects.herdr.id);
+      await showDecisionsView(tester, backend, Projects.kestrel.id);
 
       expect(
         inRow(

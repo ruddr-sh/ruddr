@@ -89,7 +89,7 @@ void main() {
   test('Given a seed whose hash runs past 32 bits, '
       'when its beam is drawn, '
       'then its parts sit where the page\'s script puts them.', () {
-    const colors = AvatarPalettes.herdr;
+    const colors = AvatarPalettes.kestrel;
 
     final parts = partsOf(Beam('chat 1', colors), colors);
 
@@ -120,10 +120,10 @@ void main() {
 
   test('Given a project the server gives the teal palette, '
       'when its avatars\' colours are looked up, '
-      'then they are herdr\'s.', () {
+      'then they are kestrel\'s.', () {
     final colors = AvatarPalettes.of(ProjectPalette.teal);
 
-    expect(colors, AvatarPalettes.herdr);
+    expect(colors, AvatarPalettes.kestrel);
   });
 
   test('Given a project named Larch that the server gives the blue palette, '
@@ -138,7 +138,7 @@ void main() {
 
     final colors = AvatarPalettes.of(project.palette);
 
-    expect(colors, AvatarPalettes.serverpod);
+    expect(colors, AvatarPalettes.basalt);
   });
 
   // A colour's five shades, as design page 17's round 2's family() makes

@@ -438,8 +438,8 @@ void main() {
       final api = FakeApi()
         ..foundRepositories = [
           wire.FoundRepository(
-            name: 'herdr',
-            folder: '~/code/herdr',
+            name: 'kestrel',
+            folder: '~/code/kestrel',
             agents: [designPagesOnTheWire()],
           ),
         ];

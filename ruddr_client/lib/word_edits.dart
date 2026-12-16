@@ -1,10 +1,9 @@
-/// The edits a change's words make (A136, S201): what a run of its removed
-/// and added lines removes and adds between the words that match, as
-/// knot finds them (`core.js`'s `diffBlock`), the one way the app
-/// marks a change's changed words and the server reads the same change in
-/// several places; with the diff two lists take, as a page's versions
-/// compare too. Apart from the client's main library, as it holds no
-/// protocol.
+/// The edits a change's words make (A136, S201): what a run of its removed and
+/// added lines removes and adds between the words that match, as the review's
+/// first design finds them (`core.js`'s `diffBlock`), the one way the app marks
+/// a change's changed words and the server reads the same change in several
+/// places; with the diff two lists take, as a page's versions compare too.
+/// Apart from the client's main library, as it holds no protocol.
 library;
 
 import 'dart:math' as math;

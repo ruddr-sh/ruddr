@@ -25,7 +25,7 @@ import 'support/outside_homes.dart';
 void main() {
   withServerpod('Your sessions, found', (sessionBuilder, _) {
     group(
-      'Given herdr with its main, worktree and clone sessions, another repository outside every project, a held session and a missing folder,',
+      'Given kestrel with its main, worktree and clone sessions, another repository outside every project, a held session and a missing folder,',
       () {
         const designPages = '5100a000-0000-4a1a-8a1a-000000000001';
         const reviewPages = '5100a000-0000-4a1a-8a1a-000000000002';
@@ -33,11 +33,11 @@ void main() {
         const syncV2 = '5100a000-0000-4a1a-8a1a-000000000004';
         const held = '5100a000-0000-4a1a-8a1a-000000000005';
         const gone = '5100a000-0000-4a1a-8a1a-000000000006';
-        late String herdr;
+        late String kestrel;
         late String worktree;
         late String clone;
         late String offline;
-        late int herdrProject;
+        late int kestrelProject;
         late FoundAgents found;
 
         setUpAll(() async {
@@ -50,13 +50,13 @@ void main() {
             },
             system: proc.reader,
           );
-          herdr = await gitRepository(name: 'herdr');
-          await gitOrigin(herdr, 'https://github.com/example/herdr.git');
+          kestrel = await gitRepository(name: 'kestrel');
+          await gitOrigin(kestrel, 'https://github.com/example/kestrel.git');
           worktree = await Worktrees(
             environment: scratchGit,
-          ).add(herdr, 'review-pages');
-          clone = await gitClone(herdr, name: 'herdr-copy');
-          await gitOrigin(clone, 'git@github.com:example/herdr.git');
+          ).add(kestrel, 'review-pages');
+          clone = await gitClone(kestrel, name: 'kestrel-copy');
+          await gitOrigin(clone, 'git@github.com:example/kestrel.git');
           offline = await gitRepository(name: 'pebble_sync');
           final projects = ProjectService(
             withSession: <T>(action) => action(sessionBuilder.build()),
@@ -74,11 +74,11 @@ void main() {
               },
             ],
           );
-          herdrProject = (await projects.projectFor(herdr))!;
+          kestrelProject = (await projects.projectFor(kestrel))!;
 
           await homes.claudeSession(
             designPages,
-            cwd: herdr,
+            cwd: kestrel,
             firstMessage: 'Draw the design pages',
             aiTitle: 'Design pages',
             at: DateTime.utc(2026, 11, 14, 10),
@@ -130,7 +130,7 @@ void main() {
             status: 'busy',
           );
 
-          final transcript = await homes.claudeSession(held, cwd: herdr);
+          final transcript = await homes.claudeSession(held, cwd: kestrel);
           final agent = await world.launch();
           await world.labelSession(agent.id, sessionId: held, path: transcript);
 
@@ -171,7 +171,7 @@ void main() {
           });
 
           test(
-            'then herdr stands first, under its project\'s folder, and pebble_sync under its own, of no project.',
+            'then kestrel stands first, under its project\'s folder, and pebble_sync under its own, of no project.',
             () {
               expect(
                 [
@@ -179,7 +179,7 @@ void main() {
                     (repository.name, repository.folder, repository.projectId),
                 ],
                 [
-                  ('herdr', herdr, herdrProject),
+                  ('kestrel', kestrel, kestrelProject),
                   ('pebble_sync', offline, null),
                 ],
               );
@@ -187,7 +187,7 @@ void main() {
           );
 
           test(
-            'then herdr\'s are its main worktree\'s, its worktree\'s and its clone\'s, the running first.',
+            'then kestrel\'s are its main worktree\'s, its worktree\'s and its clone\'s, the running first.',
             () {
               expect(
                 [
@@ -195,7 +195,7 @@ void main() {
                     (agent.session, agent.via, agent.folder),
                 ],
                 [
-                  (designPages, FoundVia.main, herdr),
+                  (designPages, FoundVia.main, kestrel),
                   (reviewPages, FoundVia.worktree, worktree),
                   (poolTest, FoundVia.clone, clone),
                 ],
@@ -204,7 +204,7 @@ void main() {
           );
 
           test(
-            'then each says how it stands and where it runs: idle in herdr\'s terminal 4, open in Codex Desktop, busy in Orca\'s sync-v2, and the clone\'s not running.',
+            'then each says how it stands and where it runs: idle in kestrel\'s terminal 4, open in Codex Desktop, busy in Orca\'s sync-v2, and the clone\'s not running.',
             () {
               expect(
                 {
@@ -235,7 +235,7 @@ void main() {
           );
 
           test(
-            'then each says where it runs as any agent\'s place names it: herdr\'s terminal, its own agent\'s app for Codex Desktop, and Orca, and the clone\'s nowhere.',
+            'then each says where it runs as any agent\'s place names it: kestrel\'s terminal, its own agent\'s app for Codex Desktop, and Orca, and the clone\'s nowhere.',
             () {
               expect(
                 {

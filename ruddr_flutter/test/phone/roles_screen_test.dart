@@ -61,11 +61,7 @@ Future<void> openNewChatsRoleIn(
   await chooseNewChat(tester);
   await settle(tester);
   if (project != Projects.pebbleSync.name) {
-    await moveNewChat(
-      tester,
-      from: Projects.pebbleSync.name,
-      project: project,
-    );
+    await moveNewChat(tester, from: Projects.pebbleSync.name, project: project);
   }
   await openRoles(tester);
 }
@@ -115,30 +111,30 @@ Future<List<Object>> withAWriteRefused(
 
 void main() {
   testWidgets(
-    "Given the phone at Home, with page 17's roles and team templates, and a new chat from Chats' + moved to herdr, its card's Role open, "
+    "Given the phone at Home, with page 17's roles and team templates, and a new chat from Chats' + moved to kestrel, its card's Role open, "
     'when Roles and teams… is picked in it, '
-    "then its screen lists Roles then Teams, each herdr's then yours, each row what it runs on or how many agents it starts, yours' reviewer, which herdr's replaces, struck through (plus/p1 B, doors/p2 A).",
+    "then its screen lists Roles then Teams, each kestrel's then yours, each row what it runs on or how many agents it starts, yours' reviewer, which kestrel's replaces, struck through (plus/p1 B, doors/p2 A).",
     (tester) async {
       await openNewChatsRoleIn(
         tester,
         TemplatesPage.backend(),
-        project: Projects.herdr.name,
+        project: Projects.kestrel.name,
       );
 
       await pickInRole(tester, 'Roles and teams…');
 
       expect(
         listedOf(tester),
-        'ROLES · herdr · reviewer · astra · xhigh · '
+        'ROLES · kestrel · reviewer · astra · xhigh · '
         'Everywhere · coordinator · Opus · max · implementer · Opus · high · '
-        'navigator · terra · high · ~reviewer~ · replaced in herdr · '
-        'TEAMS · herdr · Build team · 7 · Everywhere · Small team · 3',
+        'navigator · terra · high · ~reviewer~ · replaced in kestrel · '
+        'TEAMS · kestrel · Build team · 7 · Everywhere · Small team · 3',
       );
     },
   );
 
   testWidgets(
-    "Given the phone at Home, with page 17's roles and team templates, and herdr's app-reviewer open, in herdr's reviewer, "
+    "Given the phone at Home, with page 17's roles and team templates, and kestrel's app-reviewer open, in kestrel's reviewer, "
     "when its card's Role is opened, "
     'then it lists the roles alone, with no Roles and teams…, which a new chat offers.',
     (tester) async {
@@ -741,12 +737,11 @@ void main() {
   );
 
   testWidgets(
-    "Given the phone at Home, with page 17's roles and team templates, pebble_sync's own reviewer, and herdr's reviewer open from Roles and teams in a new chat's Role in herdr, "
+    "Given the phone at Home, with page 17's roles and team templates, pebble_sync's own reviewer, and kestrel's reviewer open from Roles and teams in a new chat's Role in kestrel, "
     'when "Be brief." is written in its instructions and Done tapped while hc is unavailable, Back pressed twice while it still is, and pebble_sync\'s reviewer opened from Roles and teams once the new chat moves there, '
-    "then nothing is written in pebble_sync, herdr's reviewer's writes going to herdr alone.",
+    "then nothing is written in pebble_sync, kestrel's reviewer's writes going to kestrel alone.",
     (tester) async {
-      final ownPath =
-          '${Projects.pebbleSync.folder}/.agents/roles/reviewer.md';
+      final ownPath = '${Projects.pebbleSync.folder}/.agents/roles/reviewer.md';
       final backend = TemplatesPage.backend(
         bodies: {ownPath: 'Check data migrations before approving.'},
       );
@@ -758,7 +753,7 @@ void main() {
           path: ownPath,
         ),
       ];
-      await openNewChatsRoleIn(tester, backend, project: Projects.herdr.name);
+      await openNewChatsRoleIn(tester, backend, project: Projects.kestrel.name);
       await pickInRole(tester, 'Roles and teams…');
       await tester.tap(on(rolesScreen, find.text('reviewer')).first);
       await settle(tester);
@@ -781,7 +776,7 @@ void main() {
       await withAWriteRefused(tester, backend, () => back(tester, rolesScreen));
       await moveNewChat(
         tester,
-        from: Projects.herdr.name,
+        from: Projects.kestrel.name,
         project: Projects.pebbleSync.name,
       );
       await openRoles(tester);
@@ -791,7 +786,7 @@ void main() {
 
       expect(
         {for (final (_, project) in backend.rolesSaved) project},
-        {Projects.herdr.id},
+        {Projects.kestrel.id},
       );
     },
   );

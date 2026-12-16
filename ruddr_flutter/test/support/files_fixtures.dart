@@ -31,25 +31,25 @@ import 'reviews.dart' show lineTextReading;
 import 'work_fixtures.dart';
 
 // Code's Files as round 3 of design page 4 draws it (`#d-files`, `#p-file`;
-// A118): herdr's own repository and its worktrees, a file of its server
+// A118): kestrel's own repository and its worktrees, a file of its server
 // that reaches hc's socket, and your note on its lines, which Design pages
 // answers.
 
 /// The mechanics of Files' tests: what Code shows switched to Files, and
 /// the backend's files built from their paths and texts.
 abstract final class CodeFiles {
-  /// herdr's worktrees: herdr itself, on projects, where Design pages
+  /// kestrel's worktrees: kestrel itself, on projects, where Design pages
   /// works; the Optimizer's own; and Ruddr's review of A117 and a member's
-  /// check, folded under herdr.
-  static const herdr = '/home/you/code/herdr';
-  static const optimizer = '/home/you/code/herdr-optimizer';
-  static const review = '/home/you/code/herdr/.ruddr/review-a117';
-  static const check = '/home/you/code/herdr/.ruddr/scratch/a117-check';
+  /// check, folded under kestrel.
+  static const kestrel = '/home/you/code/kestrel';
+  static const optimizer = '/home/you/code/kestrel-optimizer';
+  static const review = '/home/you/code/kestrel/.ruddr/review-a117';
+  static const check = '/home/you/code/kestrel/.ruddr/scratch/a117-check';
 
   static final worktrees = [
     FilesWorktree(
-      path: herdr,
-      name: 'herdr',
+      path: kestrel,
+      name: 'kestrel',
       branch: 'projects',
       main: true,
       chats: [CodeWork.designPages.id, CodeWork.brief.id],
@@ -57,7 +57,7 @@ abstract final class CodeFiles {
     ),
     FilesWorktree(
       path: optimizer,
-      name: 'herdr-optimizer',
+      name: 'kestrel-optimizer',
       branch: 'measure-tokens',
       chats: [CodeWork.optimizer.id],
       answers: CodeWork.optimizer.id,
@@ -66,13 +66,13 @@ abstract final class CodeFiles {
       path: review,
       name: 'review-a117',
       kind: FilesWorktreeKind.ruddr,
-      within: herdr,
+      within: kestrel,
     ),
     const FilesWorktree(
       path: check,
       name: 'a117-check',
       kind: FilesWorktreeKind.check,
-      within: herdr,
+      within: kestrel,
     ),
   ];
 
@@ -109,7 +109,7 @@ abstract final class CodeFiles {
   static FilesFile dart(
     String path,
     String text, {
-    String worktree = herdr,
+    String worktree = kestrel,
     String? wslDistro,
   }) =>
       inLanguage('dart', path, text, worktree: worktree, wslDistro: wslDistro);
@@ -120,7 +120,7 @@ abstract final class CodeFiles {
     String language,
     String path,
     String text, {
-    String worktree = herdr,
+    String worktree = kestrel,
     String? wslDistro,
   }) => FilesFile(
     worktree: worktree,
@@ -151,7 +151,7 @@ abstract final class CodeFiles {
     3: [CodeToken(0, 5, CodeKind.keyword), CodeToken(15, 12, CodeKind.method)],
   };
 
-  /// A doc of herdr's, as design page 73's #files-b reads one (A269),
+  /// A doc of kestrel's, as design page 73's #files-b reads one (A269),
   /// its words made up: its title, a paragraph and a list of two items.
   static const threadsDoc = 'docs/features/threads.md';
   static const threadsDocText =
@@ -167,7 +167,7 @@ abstract final class CodeFiles {
   static FilesFile markdown(
     String path,
     String text, {
-    String worktree = herdr,
+    String worktree = kestrel,
   }) => FilesFile(
     worktree: worktree,
     path: path,
@@ -177,7 +177,7 @@ abstract final class CodeFiles {
     hash: hashOf(text),
   );
 
-  /// Where hc's files sit in herdr, each folder of the drawing's tree
+  /// Where hc's files sit in kestrel, each folder of the drawing's tree
   /// holding a file so that it lists, made up past socket_path.dart and
   /// gateway.dart.
   static final files = [
@@ -202,14 +202,14 @@ abstract final class CodeFiles {
     ),
   ];
 
-  /// What Dart's server reads of herdr's socket_path.dart and gateway.dart.
+  /// What Dart's server reads of kestrel's socket_path.dart and gateway.dart.
   static const tokens = {
-    (herdr, socketPath): socketPathTokens,
-    (herdr, gateway): gatewayTokens,
+    (kestrel, socketPath): socketPathTokens,
+    (kestrel, gateway): gatewayTokens,
   };
 
   /// Your note on socket_path.dart 7–13, a thread of Design pages', which
-  /// works in herdr, with your words as its first message.
+  /// works in kestrel, with your words as its first message.
   static final macNote = ChatThread(
     id: const ChatThreadId(51),
     chat: CodeWork.designPages.id,
@@ -218,7 +218,7 @@ abstract final class CodeFiles {
     openedAt: DateTime(2026, 11, 19, 15, 41),
     lastAt: DateTime(2026, 11, 19, 15, 41),
     yoursIn: true,
-    lines: (folder: herdr, path: socketPath, first: 7, last: 13),
+    lines: (folder: kestrel, path: socketPath, first: 7, last: 13),
   );
   static final macNoteWords = YourMessage(
     id: 'thread:51:y1',
@@ -228,12 +228,12 @@ abstract final class CodeFiles {
         'where its socket is?',
   );
 
-  /// herdr's Code on [chats], its [worktrees] and their [files], with what
+  /// kestrel's Code on [chats], its [worktrees] and their [files], with what
   /// Dart's server reads of them, [tokens], [notes] on their lines and each
   /// note's messages, [said], what Dart's server says of names, [hovers],
   /// where they're defined, [definitions], the files' [symbols] and the
   /// places of their symbols, [places]; the [projects], as the server
-  /// tells them; and herdr's [work], which its chats' Code doors show.
+  /// tells them; and kestrel's [work], which its chats' Code doors show.
   static FakeBackend backend({
     required List<Chat> chats,
     List<Project> projects = Projects.all,
@@ -261,8 +261,8 @@ abstract final class CodeFiles {
       pageViews: pageViews,
       reviews: reviews,
       reviewOpens: reviewOpens,
-      work: {Projects.herdr.id: work},
-      worktrees: {Projects.herdr.id: worktrees},
+      work: {Projects.kestrel.id: work},
+      worktrees: {Projects.kestrel.id: worktrees},
       files: files,
       filesTokens: tokens,
       filesHovers: hovers,
@@ -285,16 +285,16 @@ abstract final class CodeFiles {
   }
 }
 
-/// Switches herdr's Code to its Files, as a click on Files in its switch
+/// Switches kestrel's Code to its Files, as a click on Files in its switch
 /// does, and lets it settle.
 Future<void> showFiles(WidgetTester tester) async {
   containerOf(
     tester,
-  ).read(codeShowsProvider(Projects.herdr.id).notifier).show(CodeShows.files);
+  ).read(codeShowsProvider(Projects.kestrel.id).notifier).show(CodeShows.files);
   await letPageSettle(tester);
 }
 
-/// Starts the app on herdr's Files on the desktop, on [backend], its pages
+/// Starts the app on kestrel's Files on the desktop, on [backend], its pages
 /// on [web], as Code's switch shows them; in a window with its [frame],
 /// the app at its zoom, when given one.
 Future<void> showFilesOn(
@@ -303,8 +303,8 @@ Future<void> showFilesOn(
   FakePageWeb web, {
   WindowFrame? frame,
 }) async {
-  await startOnHerdr(tester, backend, web: web, frame: frame);
-  await showProject(tester, Projects.herdr.id, page: ProjectPage.code);
+  await startOnKestrel(tester, backend, web: web, frame: frame);
+  await showProject(tester, Projects.kestrel.id, page: ProjectPage.code);
   await showFiles(tester);
 }
 
@@ -390,18 +390,18 @@ List<String> filesDefinitionLines(WidgetTester tester) => [
     '${line.defined ? '@' : ''}${line.number} ${line.text.trim()}',
 ];
 
-/// Opens the file at [path] in herdr's Files, as its row in the tree does,
+/// Opens the file at [path] in kestrel's Files, as its row in the tree does,
 /// and waits out what that moves.
 Future<void> openFileInFiles(WidgetTester tester, String path) async {
   containerOf(tester)
       .read(
-        filesPlaceProvider((project: Projects.herdr.id, chat: null)).notifier,
+        filesPlaceProvider((project: Projects.kestrel.id, chat: null)).notifier,
       )
       .openFile(path);
   await letPageSettle(tester);
 }
 
-/// Opens [path] in herdr's Files at its [line], as a found line or a
+/// Opens [path] in kestrel's Files at its [line], as a found line or a
 /// thread's lines take it there, and lets it settle.
 Future<void> openFileInFilesAt(
   WidgetTester tester,
@@ -410,7 +410,7 @@ Future<void> openFileInFilesAt(
 ) async {
   containerOf(tester)
       .read(
-        filesPlaceProvider((project: Projects.herdr.id, chat: null)).notifier,
+        filesPlaceProvider((project: Projects.kestrel.id, chat: null)).notifier,
       )
       .openFile(path, line: line);
   await letPageSettle(tester);

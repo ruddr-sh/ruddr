@@ -48,7 +48,7 @@ Finder historyRowIn(Finder list) => find.descendant(
 );
 
 void main() {
-  group("Given herdr's 310 decisions waiting on you,", () {
+  group("Given kestrel's 310 decisions waiting on you,", () {
     late FakeBackend backend;
 
     setUp(
@@ -112,12 +112,15 @@ void main() {
     });
   });
 
-  testWidgets("Given herdr's 150 rows of work to review, "
+  testWidgets("Given kestrel's 150 rows of work to review, "
       'when its Code opens, '
       'then it builds only the rows on screen and a little past it.', (
     tester,
   ) async {
-    await startOnHerdr(tester, CodeWork.backend(work: ManyWork.toReview(150)));
+    await startOnKestrel(
+      tester,
+      CodeWork.backend(work: ManyWork.toReview(150)),
+    );
 
     await openCode(tester);
 

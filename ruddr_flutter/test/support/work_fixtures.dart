@@ -21,10 +21,10 @@ import 'pull_review_fixtures.dart';
 import 'review_fixtures.dart';
 
 /// Starts the app as a desktop drawing on [backend], telling the time by
-/// Code's drawing ([CodeWork.now]), with herdr open in Projects on its
+/// Code's drawing ([CodeWork.now]), with kestrel open in Projects on its
 /// Overview, in a window of [frame] when given, its pages on [web], else
 /// on a stand-in's, with any other [overrides].
-Future<void> startOnHerdr(
+Future<void> startOnKestrel(
   WidgetTester tester,
   FakeBackend backend, {
   WindowFrame? frame,
@@ -45,12 +45,15 @@ Future<void> startOnHerdr(
       ...overrides,
     ],
   );
-  await showProject(tester, Projects.herdr.id);
+  await showProject(tester, Projects.kestrel.id);
 }
 
 /// Starts the app on the phone, at its drawing's size, on [backend],
-/// telling the time by Code's drawing, with Home in Projects on herdr.
-Future<void> startOnHerdrPhone(WidgetTester tester, FakeBackend backend) async {
+/// telling the time by Code's drawing, with Home in Projects on kestrel.
+Future<void> startOnKestrelPhone(
+  WidgetTester tester,
+  FakeBackend backend,
+) async {
   setPhoneDrawingSize(tester);
   await pumpApp(
     tester,
@@ -58,14 +61,14 @@ Future<void> startOnHerdrPhone(WidgetTester tester, FakeBackend backend) async {
     clock: drawingClock(CodeWork.now),
     overrides: [pageWebProvider.overrideWithValue(FakePageWeb())],
   );
-  await showProject(tester, Projects.herdr.id, page: null);
+  await showProject(tester, Projects.kestrel.id, page: null);
 }
 
-/// herdr's Code as round 3 of design page 4 draws it (`#d-code`): this
+/// kestrel's Code as round 3 of design page 4 draws it (`#d-code`): this
 /// repository's own work, the Optimizer chat made up. Optimizer asks you to
 /// check its work in two folders; Design pages' team, its coordinator and
 /// app-implementer, holds four units, its review open; Brief has written in
-/// herdr, not committed, with no review yet; and app-implementer-2, which
+/// kestrel, not committed, with no review yet; and app-implementer-2, which
 /// ended, has nothing left beyond main. Each but app-implementer-2 runs.
 abstract final class CodeWork {
   /// When the page draws it: the phone's 15:42.
@@ -77,10 +80,10 @@ abstract final class CodeWork {
   static final optimizer = Chat(
     id: const ChatId(31),
     name: 'Optimizer',
-    project: Projects.herdr.name,
-    projectId: Projects.herdr.id,
-    palette: Projects.herdr.palette,
-    folder: '~/code/herdr-optimizer',
+    project: Projects.kestrel.name,
+    projectId: Projects.kestrel.id,
+    palette: Projects.kestrel.palette,
+    folder: '~/code/kestrel-optimizer',
     latest: 'Could you look before I merge it?',
     latestAt: DateTime(2026, 11, 19, 15, 40),
     seed: 'a4k2',
@@ -91,10 +94,10 @@ abstract final class CodeWork {
   static final implementer = Chat(
     id: const ChatId(32),
     name: 'app-implementer',
-    project: Projects.herdr.name,
-    projectId: Projects.herdr.id,
-    palette: Projects.herdr.palette,
-    folder: '~/code/herdr',
+    project: Projects.kestrel.name,
+    projectId: Projects.kestrel.id,
+    palette: Projects.kestrel.palette,
+    folder: '~/code/kestrel',
     coordinator: designPages.id,
     memberName: 'app-implementer',
     seed: 'a8pp',
@@ -104,9 +107,9 @@ abstract final class CodeWork {
   static final implementer2 = Chat(
     id: const ChatId(33),
     name: 'app-implementer-2',
-    project: Projects.herdr.name,
-    projectId: Projects.herdr.id,
-    palette: Projects.herdr.palette,
+    project: Projects.kestrel.name,
+    projectId: Projects.kestrel.id,
+    palette: Projects.kestrel.palette,
     folder: '~/code/kestrel-app2',
     latest: 'A106 landed; nothing left.',
     latestAt: DateTime(2026, 11, 17, 18, 5),
@@ -115,7 +118,7 @@ abstract final class CodeWork {
   );
 
   /// Optimizer's work, which it asked you to check: its worktree's branch
-  /// and what herdr holds of it, not committed.
+  /// and what kestrel holds of it, not committed.
   static final optimizerWork = WorkRow(
     key: 'chat:31',
     kind: WorkKind.chat,
@@ -123,8 +126,8 @@ abstract final class CodeWork {
     page: const PageId(41),
     faces: [optimizer.id],
     folders: const [
-      WorkFolder(name: 'herdr-optimizer', branch: 'measure-tokens'),
-      WorkFolder(name: 'herdr', branch: 'projects', uncommitted: true),
+      WorkFolder(name: 'kestrel-optimizer', branch: 'measure-tokens'),
+      WorkFolder(name: 'kestrel', branch: 'projects', uncommitted: true),
     ],
     files: 4,
     added: 219,
@@ -209,7 +212,7 @@ abstract final class CodeWork {
     chat: designPages.id,
     page: ReviewPage.id,
     faces: [designPages.id, implementer.id],
-    folders: const [WorkFolder(name: 'herdr', branch: 'projects')],
+    folders: const [WorkFolder(name: 'kestrel', branch: 'projects')],
     units: const ['A110', 'S125', 'S128', 'L167'],
     files: 61,
     added: 3100,
@@ -218,14 +221,14 @@ abstract final class CodeWork {
     group: ReviewGroup.toReview,
   );
 
-  /// Brief's work, in herdr, not committed, with no review yet.
+  /// Brief's work, in kestrel, not committed, with no review yet.
   static final briefWork = WorkRow(
     key: 'chat:9',
     kind: WorkKind.chat,
     chat: brief.id,
     faces: [brief.id],
     folders: const [
-      WorkFolder(name: 'herdr', branch: 'projects', uncommitted: true),
+      WorkFolder(name: 'kestrel', branch: 'projects', uncommitted: true),
     ],
     files: 2,
     added: 14,
@@ -249,13 +252,13 @@ abstract final class CodeWork {
   static final rows = [implementer2Work, briefWork, optimizerWork, teamWork];
 
   /// Design pages' own work, beside its team's, in its worktree
-  /// herdr-pages on branch pages, to review, written at 15:30.
+  /// kestrel-pages on branch pages, to review, written at 15:30.
   static final designPagesWork = WorkRow(
     key: 'chat:${designPages.id.value}',
     kind: WorkKind.chat,
     chat: designPages.id,
     faces: [designPages.id],
-    folders: const [WorkFolder(name: 'herdr-pages', branch: 'pages')],
+    folders: const [WorkFolder(name: 'kestrel-pages', branch: 'pages')],
     files: 3,
     added: 40,
     removed: 2,
@@ -307,7 +310,7 @@ abstract final class CodeWork {
   static const briefReview = PageId(42);
   static final briefRow = AgentPage(
     id: briefReview,
-    project: Projects.herdr.id,
+    project: Projects.kestrel.id,
     topic: 'review-brief',
     chat: brief.id,
     file: '',
@@ -316,7 +319,7 @@ abstract final class CodeWork {
     openedAt: DateTime(2026, 11, 19, 15, 41),
   );
 
-  /// The chats herdr's work names, with the others of the card state.
+  /// The chats kestrel's work names, with the others of the card state.
   static final chats = [
     for (final chat in DecisionsPage.chats)
       chat.id == designPages.id
@@ -329,10 +332,10 @@ abstract final class CodeWork {
     implementer2,
   ];
 
-  /// The backend with herdr's [work] and the chats it names, Design pages'
+  /// The backend with kestrel's [work] and the chats it names, Design pages'
   /// review listed, its code the team's unless [review] gives it, its
   /// thread empty unless [view] gives it, and Brief's opening, with any
-  /// other [pages] listed; herdr's [worktrees] and their [files] for Files;
+  /// other [pages] listed; kestrel's [worktrees] and their [files] for Files;
   /// the [projects], as the server tells them.
   static FakeBackend backend({
     List<WorkRow>? work,
@@ -363,8 +366,8 @@ abstract final class CodeWork {
         ),
       },
       reviewOpens: {brief.id: briefRow},
-      work: {Projects.herdr.id: work ?? rows},
-      worktrees: {Projects.herdr.id: worktrees},
+      work: {Projects.kestrel.id: work ?? rows},
+      worktrees: {Projects.kestrel.id: worktrees},
       files: files,
       clock: drawingClock(now),
     );

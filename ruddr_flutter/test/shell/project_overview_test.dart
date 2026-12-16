@@ -479,9 +479,9 @@ void main() {
   test('Given a folder in your home, '
       'when the Overview writes it, '
       'then your home reads ~.', () {
-    final folder = homeShortened('/home/you/code/herdr');
+    final folder = homeShortened('/home/you/code/kestrel');
 
-    expect(folder, '~/code/herdr');
+    expect(folder, '~/code/kestrel');
   });
 
   test('Given your home itself, '
@@ -495,9 +495,9 @@ void main() {
   test('Given a folder outside any home, '
       'when the Overview writes it, '
       'then it reads as it is.', () {
-    final folder = homeShortened('/srv/homework/herdr');
+    final folder = homeShortened('/srv/homework/kestrel');
 
-    expect(folder, '/srv/homework/herdr');
+    expect(folder, '/srv/homework/kestrel');
   });
 
   test('Given a project with one chat of one agent, '
@@ -506,9 +506,9 @@ void main() {
     final summary = overviewSummary(
       chats: 1,
       agents: 1,
-      folder: '/home/you/code/herdr',
+      folder: '/home/you/code/kestrel',
     );
 
-    expect(summary, '1 chat · 1 agent · ~/code/herdr');
+    expect(summary, '1 chat · 1 agent · ~/code/kestrel');
   });
 }

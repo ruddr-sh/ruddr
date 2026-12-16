@@ -8,7 +8,7 @@ import 'decision_fixtures.dart';
 import 'fixtures.dart';
 
 /// The decisions page's view, find and built states
-/// (`design/decisions/index.html`), in its own words: herdr's decisions as
+/// (`design/decisions/index.html`), in its own words: kestrel's decisions as
 /// the page draws them, every design page settled, so nothing waits, and
 /// Larch's made up, titles only, as the page's are. The rows carry what the
 /// view shows of each (decisions-app.md, A38's question on S46).
@@ -17,7 +17,7 @@ abstract final class DecisionsView {
   /// the Review page, at 02:20.
   static final drawnAt = DateTime(2026, 11, 7, 2, 30);
 
-  /// Design pages and Brief, as the view state's rail lists herdr's chats.
+  /// Design pages and Brief, as the view state's rail lists kestrel's chats.
   static final designPages = DecisionsPage.designPages.copyWith(
     latest: 'Decisions, GitHub and Review are settled.',
     latestAt: DateTime(2026, 11, 7, 2, 20),
@@ -38,7 +38,7 @@ abstract final class DecisionsView {
           : chat,
   ];
 
-  /// herdr's decision [id], [topic]'s [code], settled at [at] on [chosen]
+  /// kestrel's decision [id], [topic]'s [code], settled at [at] on [chosen]
   /// by Design pages' agent, which asked [question].
   static Decision settled(
     int id,
@@ -50,7 +50,7 @@ abstract final class DecisionsView {
     ChatId? chat,
   }) => Decision(
     id: DecisionId(id),
-    project: Projects.herdr.id,
+    project: Projects.kestrel.id,
     topic: topic,
     code: code,
     chat: chat ?? designPages.id,
@@ -66,7 +66,7 @@ abstract final class DecisionsView {
   /// Brief's P1, which its agent goes on without, with A, since 14:07.
   static final reviewScreen = Decision(
     id: const DecisionId(101),
-    project: Projects.herdr.id,
+    project: Projects.kestrel.id,
     topic: 'brief',
     code: 'p1',
     chat: brief.id,
@@ -83,7 +83,7 @@ abstract final class DecisionsView {
   /// Brief's P2, which its agent goes on without, with A, since 14:07.
   static final knot = Decision(
     id: const DecisionId(102),
-    project: Projects.herdr.id,
+    project: Projects.kestrel.id,
     topic: 'brief',
     code: 'p2',
     chat: brief.id,
@@ -92,7 +92,7 @@ abstract final class DecisionsView {
     latestVersion: 1,
     goesOnWith: 'A',
     openedAt: DateTime(2026, 11, 6, 14, 7),
-    question: "Where does the first design's analysis run?",
+    question: "Where does knot's analysis run?",
     recommended: const [
       TitledOption('A', 'On the server, under the native page'),
     ],
@@ -102,7 +102,7 @@ abstract final class DecisionsView {
   /// Prototypes' P1 and P2, which their agent goes on without since 10:24.
   static final kinds = Decision(
     id: const DecisionId(103),
-    project: Projects.herdr.id,
+    project: Projects.kestrel.id,
     topic: 'prototypes',
     code: 'p1',
     chat: brief.id,
@@ -114,9 +114,9 @@ abstract final class DecisionsView {
     question: 'Which kinds does Larch prototype with?',
     goesOnTitle: 'The harness',
   );
-  static final herdrKind = Decision(
+  static final kestrelKind = Decision(
     id: const DecisionId(104),
-    project: Projects.herdr.id,
+    project: Projects.kestrel.id,
     topic: 'prototypes',
     code: 'p2',
     chat: brief.id,
@@ -125,7 +125,7 @@ abstract final class DecisionsView {
     latestVersion: 1,
     goesOnWith: 'C',
     openedAt: DateTime(2026, 11, 6, 10, 24),
-    question: 'Which kind does herdr prototype with?',
+    question: 'Which kind does kestrel prototype with?',
     goesOnTitle: 'rfw on the harness',
   );
 
@@ -134,7 +134,7 @@ abstract final class DecisionsView {
   static final reviewPage = [
     Decision(
       id: const DecisionId(110),
-      project: Projects.herdr.id,
+      project: Projects.kestrel.id,
       topic: 'review-page',
       code: 'c1',
       chat: designPages.id,
@@ -272,13 +272,13 @@ abstract final class DecisionsView {
     chat: brief.id,
   );
 
-  /// herdr's decisions as the view state draws them, in the order they
+  /// kestrel's decisions as the view state draws them, in the order they
   /// were opened: four not blocking and 73 settled.
-  static final herdr = [
+  static final kestrel = [
     ...interview,
     nextSteps,
     kinds,
-    herdrKind,
+    kestrelKind,
     reviewScreen,
     knot,
     ...shell,
@@ -287,7 +287,7 @@ abstract final class DecisionsView {
     ...reviewPage,
   ];
 
-  /// What Find finds for `thread` in herdr (the find state): four settled
+  /// What Find finds for `thread` in kestrel (the find state): four settled
   /// decisions, each where it matched first and that line.
   static final threadFound = [
     DecisionMatch(
@@ -370,7 +370,7 @@ abstract final class DecisionsView {
   /// were opened.
   static final larch = [field, rows, spacing, search];
 
-  /// A backend with the view state's chats and [decisions], herdr's and
+  /// A backend with the view state's chats and [decisions], kestrel's and
   /// Larch's unless given, with P2's view for the side panel, finding
   /// [finds], telling the time of what it takes by [clock] when given.
   static FakeBackend backend({
@@ -380,7 +380,7 @@ abstract final class DecisionsView {
   }) => FakeBackend(
     chats: chats,
     projects: Projects.all,
-    decisions: decisions ?? [...herdr, ...larch],
+    decisions: decisions ?? [...kestrel, ...larch],
     decisionViews: {
       DecisionsPage.rows.id: DecisionsPage.rowsView,
       DecisionsPage.search.id: DecisionsPage.searchView,
@@ -397,13 +397,13 @@ abstract final class DecisionsView {
 /// A project's many decisions, as a long list's tests hold them (L236),
 /// every word made up.
 abstract final class ManyDecisions {
-  /// The project that holds them: herdr.
-  static final project = Projects.herdr.id;
+  /// The project that holds them: kestrel.
+  static final project = Projects.kestrel.id;
 
   /// The question of decision [n].
   static String questionOf(int n) => 'Decision $n of the long list?';
 
-  /// [count] decisions of herdr's Brief waiting on you, Brief's p1 to its
+  /// [count] decisions of kestrel's Brief waiting on you, Brief's p1 to its
   /// p[count], each asked a minute after the one before it, from 09:00 on
   /// 6 November.
   static List<Decision> waiting(int count) => [

@@ -261,17 +261,17 @@ abstract final class NestedCode {
     start: 19,
   );
 
-  /// Where `model`, on line 3, stands in herdr's worktree.
+  /// Where `model`, on line 3, stands in kestrel's worktree.
   static const modelInFiles = (
-    worktree: CodeFiles.herdr,
+    worktree: CodeFiles.kestrel,
     path: path,
     line: 3,
     start: 19,
   );
 
-  /// herdr's Code with the nested picker and its keeper among its files,
+  /// kestrel's Code with the nested picker and its keeper among its files,
   /// their names and symbols as Dart's server reads them, and the [places]
-  /// of their symbols, by their positions; its [chats], herdr's work's
+  /// of their symbols, by their positions; its [chats], kestrel's work's
   /// unless given; and Design pages' team's review, [teamReview], which
   /// opens on its chat, where given (L364).
   static FakeBackend filesBackend({
@@ -287,10 +287,10 @@ abstract final class NestedCode {
       CodeFiles.dart(path, '${lines.join('\n')}\n'),
       CodeFiles.dart(keeperPath, '${keeper.join('\n')}\n'),
     ],
-    tokens: {...CodeFiles.tokens, (CodeFiles.herdr, path): tokens},
-    symbols: {(CodeFiles.herdr, path): symbols},
+    tokens: {...CodeFiles.tokens, (CodeFiles.kestrel, path): tokens},
+    symbols: {(CodeFiles.kestrel, path): symbols},
     places: places,
-    blames: {(CodeFiles.herdr, path): ?blame},
+    blames: {(CodeFiles.kestrel, path): ?blame},
     pages: [if (teamReview != null) ReviewPage.row],
     pageViews: {if (teamReview != null) ReviewPage.id: ReviewPage.viewOf()},
     reviews: {ReviewPage.id: ?teamReview},

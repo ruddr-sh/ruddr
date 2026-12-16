@@ -65,11 +65,11 @@ import '../widgets/still_bars.dart';
 // its foot. Until A102 its text has no colours, only its font, its signs
 // and its lines' grounds.
 
-/// How many of the window's points a pixel of the code is: its rows draw
-/// at real size inside the window's zoom ([Shell.zoom]), as the first design draws
-/// its code and as a page is drawn at 100% (L204; the review's speed page,
-/// p2 A). The sizes below the list's own are in the window's points, and a
-/// row's are its own pixels, drawn through [CodeRealSize].
+/// How many of the window's points a pixel of the code is: its rows draw at
+/// real size inside the window's zoom ([Shell.zoom]), as the review's first
+/// design draws its code and as a page is drawn at 100% (L204; the review's
+/// speed page, p2 A). The sizes below the list's own are in the window's
+/// points, and a row's are its own pixels, drawn through [CodeRealSize].
 const codeScale = 1 / Shell.zoom;
 
 /// How tall a line of the code is in its own pixels: the first design's type at
@@ -307,10 +307,10 @@ double openedHeightIn(
   return reached.clamp(0, own);
 }
 
-/// A change you reviewed that only removes lines, its removed lines folded
-/// into one row (round 4's *A check on each change*, as the first design's `.ln.gone`:
-/// `3 removed lines, reviewed`), its check in the boxes' column and show
-/// diff at its end, which opens them again; the lines around it stand.
+/// A change you reviewed that only removes lines, its removed lines folded into
+/// one row (round 4's *A check on each change*, as the first design's
+/// `.ln.gone`: `3 removed lines, reviewed`), its check in the boxes' column and
+/// show diff at its end, which opens them again; the lines around it stand.
 final class CodeReviewed extends CodeRow {
   const CodeReviewed(super.file, this.change, {this.same});
 
@@ -5003,11 +5003,10 @@ InlineSpan withEnds(InlineSpan span, List<Widget> ends) => ends.isEmpty
         ],
       );
 
-/// In how many places of the review the same change stands (S201;
-/// review.md, Round 4: "The same change in several places counts as one,
-/// as the first design's "same change ×3""), at the end of its change's first
-/// line, before show diff: `same change ×3`, a tag in the app's type,
-/// small, in the third ink, past the text, never a button.
+/// In how many places of the review the same change stands (S201; review.md,
+/// Round 4: "The same change in several places counts as one"), at the end of
+/// its change's first line, before show diff: `same change ×3`, a tag in the
+/// app's type, small, in the third ink, past the text, never a button.
 class CodeSameChange extends StatelessWidget {
   const CodeSameChange({super.key, required this.count});
 
@@ -5812,9 +5811,9 @@ const codeMeasureStyle = TextStyle(
   height: codeLinePixels / codeTypeSize,
 );
 
-/// A desktop line's text (`.cl .t`): the code's type at the first design's 12.5, on
-/// a line's height, in code's own ink, as VS Code draws code (A129), in a
-/// line's own pixels ([CodeRealSize]).
+/// A desktop line's text (`.cl .t`): the code's type at the first design's
+/// 12.5, on a line's height, in code's own ink, as VS Code draws code (A129),
+/// in a line's own pixels ([CodeRealSize]).
 TextStyle codeLineStyle(Palette palette) => TextStyle(
   fontFamily: Fonts.code,
   fontSize: codeTypeSize,
@@ -5833,16 +5832,16 @@ const codeTypeSize = 12.5;
 /// A card on the surface, outlined and raised, in from the code's left by
 /// its boxes' column.
 ///
-/// Its actions as page 4 draws them (A136): Open in VS Code, the file at
-/// its line ([onVsCode]), before Open file; Implementations, on a class's
-/// or a method's definition ([onImplementations]); and Back, once it has
-/// followed a name, to what it showed before ([onBack]). A click on a name
-/// in its lines follows it ([onName]): its definition, or, at its own
-/// declaration, its usages. Usages and implementations list their places
-/// ([CodePeekUses]), as the first design lists them, each a click away ([onUse]).
-/// Its lines scroll through their file in the room they open in, read as
-/// they come into sight ([readLines]), and a list longer than a
-/// definition's lines scrolls in their room (L382).
+/// Its actions as page 4 draws them (A136): Open in VS Code, the file at its
+/// line ([onVsCode]), before Open file; Implementations, on a class's or a
+/// method's definition ([onImplementations]); and Back, once it has followed a
+/// name, to what it showed before ([onBack]). A click on a name in its lines
+/// follows it ([onName]): its definition, or, at its own declaration, its
+/// usages. Usages and implementations list their places ([CodePeekUses]), as
+/// the review's first design lists them, each a click away ([onUse]). Its lines
+/// scroll through their file in the room they open in, read as they come into
+/// sight ([readLines]), and a list longer than a definition's lines scrolls in
+/// their room (L382).
 ///
 /// It opens at once (A133): while its definition, [read], is on its way,
 /// Definition and Close, and still bars where its lines will come, as
@@ -6427,11 +6426,11 @@ class _PeekLinesState extends State<_PeekLines> {
   }
 }
 
-/// A peek's list of [uses] (A136; the first design's `.pk-list`): each place a row,
-/// its file's name, as many of its folders as tell it from the others', and
-/// its line, then its line's code; a click on one goes there ([onUse]).
-/// Longer than a definition's lines ([peekLines]), it scrolls in their
-/// room (L382).
+/// A peek's list of [uses] (A136; the first design's `.pk-list`): each place a
+/// row, its file's name, as many of its folders as tell it from the others',
+/// and its line, then its line's code; a click on one goes there ([onUse]).
+/// Longer than a definition's lines ([peekLines]), it scrolls in their room
+/// (L382).
 class _PeekUses extends StatelessWidget {
   const _PeekUses(this.read, this.uses, {this.onUse});
 
@@ -6500,10 +6499,10 @@ Map<String, String> shortPathsOf(List<String> paths) {
   };
 }
 
-/// A place in a peek's list (A136; the first design's `.pk-use`): where it is, as
-/// `picker.dart:42`, `changed` when the review changes its line, then its
-/// line's code, highlighted, cut at the card's end; one line tall. A click
-/// on it goes there ([onTap]).
+/// A place in a peek's list (A136; the first design's `.pk-use`): where it is,
+/// as `picker.dart:42`, `changed` when the review changes its line, then its
+/// line's code, highlighted, cut at the card's end; one line tall. A click on
+/// it goes there ([onTap]).
 class ReviewPeekUse extends StatelessWidget {
   const ReviewPeekUse({
     super.key,

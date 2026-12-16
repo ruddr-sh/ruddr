@@ -146,7 +146,7 @@ void main() {
     });
 
     testWidgets(
-      'when Retry fix, of Offline Sync, writes three lines 600 ms apart, '
+      'when Retry fix, of Pebble Sync, writes three lines 600 ms apart, '
       "then Larch's Overview builds nothing.",
       (tester) async {
         setDesktopDrawingSize(tester);
@@ -411,9 +411,9 @@ void main() {
   );
 
   testWidgets(
-    "Given Design pages' decision P8 docked beside its chat in Chats, and Projects on herdr's Overview, "
+    "Given Design pages' decision P8 docked beside its chat in Chats, and Projects on kestrel's Overview, "
     'when you click Chats, '
-    "then herdr's Overview fades out as it stood, building nothing as the chat takes its room back with P8.",
+    "then kestrel's Overview fades out as it stood, building nothing as the chat takes its room back with P8.",
     (tester) async {
       await openDesignPages(tester, width: 1700);
       await showP8(tester);

@@ -35,9 +35,9 @@ Future<void> showMargin(WidgetTester tester) async {
 Future<void> showChatThreads(WidgetTester tester) =>
     showThreads(tester, Threaded.backend());
 
-/// herdr's Optimizer, its Code door open on its Files.
+/// kestrel's Optimizer, its Code door open on its Files.
 Future<void> showDoorFiles(WidgetTester tester) async {
-  await startOnHerdr(
+  await startOnKestrel(
     tester,
     CodeWork.backend(worktrees: CodeFiles.worktrees, files: CodeFiles.files),
   );
@@ -45,9 +45,9 @@ Future<void> showDoorFiles(WidgetTester tester) async {
   await showDoorsFiles(tester);
 }
 
-/// herdr's Code, on its Work.
-Future<void> showHerdrCode(WidgetTester tester) async {
-  await startOnHerdr(
+/// kestrel's Code, on its Work.
+Future<void> showKestrelCode(WidgetTester tester) async {
+  await startOnKestrel(
     tester,
     CodeWork.backend(worktrees: CodeFiles.worktrees, files: CodeFiles.files),
   );
@@ -135,7 +135,7 @@ void main() {
   );
 
   testWidgets(
-    "Given herdr's Optimizer, its Code door open on its Files, in the light theme, "
+    "Given kestrel's Optimizer, its Code door open on its Files, in the light theme, "
     'when the window is captured, '
     'then the capture is the size of the window.',
     (tester) async {
@@ -149,7 +149,7 @@ void main() {
   );
 
   testWidgets(
-    "Given herdr's Optimizer, its Code door open on its Files, in the dark theme, "
+    "Given kestrel's Optimizer, its Code door open on its Files, in the dark theme, "
     'when the window is captured, '
     'then the capture is the size of the window.',
     (tester) async {
@@ -162,22 +162,22 @@ void main() {
     },
   );
 
-  testWidgets("Given herdr's Code, on its Work, in the light theme, "
+  testWidgets("Given kestrel's Code, on its Work, in the light theme, "
       'when the window is captured, '
       'then the capture is the size of the window.', (tester) async {
     setSystemBrightness(tester, Brightness.light);
-    await showHerdrCode(tester);
+    await showKestrelCode(tester);
 
     final size = await captureWindow(tester, 'tabs-code.light');
 
     expect(size, tester.view.physicalSize / tester.view.devicePixelRatio);
   });
 
-  testWidgets("Given herdr's Code, on its Work, in the dark theme, "
+  testWidgets("Given kestrel's Code, on its Work, in the dark theme, "
       'when the window is captured, '
       'then the capture is the size of the window.', (tester) async {
     setSystemBrightness(tester, Brightness.dark);
-    await showHerdrCode(tester);
+    await showKestrelCode(tester);
 
     final size = await captureWindow(tester, 'tabs-code.dark');
 

@@ -761,10 +761,10 @@ void main() {
       late FakeBackend backend;
 
       setUp(() {
-        backend = HerdrPages.backend();
+        backend = KestrelPages.backend();
         backend.agentPages = [
           for (final page in backend.agentPages)
-            page.id == HerdrPages.decisions.id
+            page.id == KestrelPages.decisions.id
                 ? page.copyWith(notes: PageNotes.together)
                 : page.copyWith(notes: PageNotes.atOnce),
         ];
@@ -786,7 +786,7 @@ void main() {
           'then its switch says its notes go at once.', (tester) async {
         await startWithPage(tester, backend, FakePageWeb());
 
-        await openPageIn(tester, id: HerdrPages.state.id);
+        await openPageIn(tester, id: KestrelPages.state.id);
 
         expect(
           [togetherSwitch, atOnceSwitch].map((each) => each.evaluate().length),

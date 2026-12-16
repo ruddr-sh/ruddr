@@ -224,7 +224,7 @@ class ProjectName extends HookConsumerWidget {
   }
 }
 
-/// What a project's rename asks first (agents.md, *Rename*): Rename herdr
+/// What a project's rename asks first (agents.md, *Rename*): Rename kestrel
 /// to ruddr, the folder's new path, in the same parent, your home as ~, and
 /// that its agents pause while it moves and resume there as they ran, as
 /// many as its Overview counts, none saying nothing; Cancel, or Escape,

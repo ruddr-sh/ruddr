@@ -46,7 +46,7 @@ List<LoadFailed> failuresIn(List<PageEvent> events) => [
 /// Starts the app with Design pages open on the desktop, its pages on
 /// [web], and opens the decisions page in its panel.
 Future<void> openDecisionsOn(WidgetTester tester, FakePageWeb web) async {
-  await startWithPage(tester, HerdrPages.backend(), web);
+  await startWithPage(tester, KestrelPages.backend(), web);
   await openPageIn(tester);
 }
 
@@ -315,7 +315,7 @@ void main() {
             status: 502,
             why: TimeoutException('pages.file', const Duration(seconds: 20)),
           );
-        backend = HerdrPages.backend();
+        backend = KestrelPages.backend();
       });
 
       /// Starts the app on [backend], loses the server, and opens the

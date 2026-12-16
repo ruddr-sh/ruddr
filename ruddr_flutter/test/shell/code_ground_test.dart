@@ -12,7 +12,7 @@ import '../support/pages.dart' show letPageSettle;
 import '../support/reviews.dart';
 import '../support/work_fixtures.dart';
 import 'files_cursor_test.dart' show showNestedFile;
-import 'files_test.dart' show showHerdrFiles;
+import 'files_test.dart' show showKestrelFiles;
 import 'review_cursor_test.dart' show showNested;
 
 // The code's ground (A298; code-ground/p1 A; review.md, *The path, then
@@ -79,7 +79,7 @@ Future<TestGesture> holdDragged(
 String barIn(WidgetTester tester) => pathBarIn(tester).join(' › ');
 
 void main() {
-  group("Given herdr's Files with the nested picker open at its top,", () {
+  group("Given kestrel's Files with the nested picker open at its top,", () {
     testWidgets(
       "when a trackpad drags the code into note's body and holds it there, "
       'then the path bar still names Picker alone, and pick, keep and note already stand kept over the code.',
@@ -207,10 +207,10 @@ void main() {
     );
   });
 
-  testWidgets("Given herdr's Files with a binary image among its files, "
+  testWidgets("Given kestrel's Files with a binary image among its files, "
       'when it opens, '
       'then its path bar still says Binary after its name.', (tester) async {
-    await showHerdrFiles(
+    await showKestrelFiles(
       tester,
       CodeFiles.backend(
         chats: CodeWork.chats,
@@ -218,9 +218,9 @@ void main() {
         files: [
           ...CodeFiles.files,
           const FilesFile(
-            worktree: CodeFiles.herdr,
+            worktree: CodeFiles.kestrel,
             path: 'design/logo.png',
-            full: '${CodeFiles.herdr}/design/logo.png',
+            full: '${CodeFiles.kestrel}/design/logo.png',
             size: 2048,
           ),
         ],

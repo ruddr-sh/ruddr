@@ -24,18 +24,18 @@ import '../support/reviews.dart' show colourOf, decorationOf, wordIn;
 import '../support/side_lines.dart' show mouseCursor;
 import '../support/system.dart' show setReducedMotion;
 import '../support/work_fixtures.dart';
-import 'files_test.dart' show restOn, showHerdrFiles;
+import 'files_test.dart' show restOn, showKestrelFiles;
 
 // Code as an editor shows it (A129; review/p1 A): every file coloured by
 // its grammar in its first frame, names in their kinds' colours once its
 // language's server reads them, Ctrl+hover showing a name as a link and
 // reading its definition ahead, and folders and files at once.
 
-/// herdr's pubspec.yaml, as the fixtures make it up.
+/// kestrel's pubspec.yaml, as the fixtures make it up.
 const pubspecPath = 'ruddr_flutter/pubspec.yaml';
 const pubspecText = 'name: ruddr_flutter\n# The app.\nversion: 1.0.0+1\n';
 
-/// A long Dart file of herdr's, made up (A134): 7,963 lines, longer than
+/// A long Dart file of kestrel's, made up (A134): 7,963 lines, longer than
 /// the window's thread colours at once, and its line [n].
 const longPath = 'lib/src/long_file.dart';
 String longLine(int n) => 'final value$n = $n; // line $n';
@@ -50,7 +50,7 @@ const gatewayCall = 'final socket = hcSocketPath(environment);';
 /// Where hcSocketPath, called on gateway.dart's line 3, is defined: line 4
 /// of socket_path.dart.
 final hcSocketPathDefined = {
-  (worktree: CodeFiles.herdr, path: CodeFiles.gateway, line: 3, start: 15): [
+  (worktree: CodeFiles.kestrel, path: CodeFiles.gateway, line: 3, start: 15): [
     (
       path: CodeFiles.socketPath,
       side: CodeSide.head,
@@ -66,7 +66,7 @@ final hcSocketPathDefined = {
 CodeInks inksOf(WidgetTester tester) =>
     Palette.of(tester.element(filesCode)).codeInks;
 
-/// Opens the file at [path] in herdr's Files, then pumps frame by frame,
+/// Opens the file at [path] in kestrel's Files, then pumps frame by frame,
 /// no more than a second's, until its line reading [line] is drawn.
 Future<void> openUntilDrawn(
   WidgetTester tester,
@@ -75,7 +75,7 @@ Future<void> openUntilDrawn(
 ) async {
   containerOf(tester)
       .read(
-        filesPlaceProvider((project: Projects.herdr.id, chat: null)).notifier,
+        filesPlaceProvider((project: Projects.kestrel.id, chat: null)).notifier,
       )
       .openFile(path);
   for (var frame = 0; frame < 60; frame++) {
@@ -86,7 +86,7 @@ Future<void> openUntilDrawn(
 
 void main() {
   group(
-    "Given herdr's Files on the desktop, its pubspec.yaml among its files,",
+    "Given kestrel's Files on the desktop, its pubspec.yaml among its files,",
     () {
       late FakeBackend backend;
 
@@ -97,9 +97,9 @@ void main() {
           files: [
             ...CodeFiles.files,
             FilesFile(
-              worktree: CodeFiles.herdr,
+              worktree: CodeFiles.kestrel,
               path: pubspecPath,
-              full: '${CodeFiles.herdr}/$pubspecPath',
+              full: '${CodeFiles.kestrel}/$pubspecPath',
               size: pubspecText.length,
               text: pubspecText,
               hash: CodeFiles.hashOf(pubspecText),
@@ -112,7 +112,7 @@ void main() {
         'when pubspec.yaml opens, '
         "then the first frame that draws it draws its key name in the tags' ink and its value in the values'.",
         (tester) async {
-          await showHerdrFiles(tester, backend);
+          await showKestrelFiles(tester, backend);
 
           await openUntilDrawn(tester, pubspecPath, 'name: ruddr_flutter');
 
@@ -134,7 +134,7 @@ void main() {
   );
 
   group(
-    "Given herdr's Files on the desktop, Dart's server reading socket_path.dart's line 5, socket a variable and environment a parameter,",
+    "Given kestrel's Files on the desktop, Dart's server reading socket_path.dart's line 5, socket a variable and environment a parameter,",
     () {
       late FakeBackend backend;
 
@@ -144,7 +144,7 @@ void main() {
           worktrees: CodeFiles.worktrees,
           files: CodeFiles.files,
           tokens: {
-            (CodeFiles.herdr, CodeFiles.socketPath): {
+            (CodeFiles.kestrel, CodeFiles.socketPath): {
               ...CodeFiles.socketPathTokens,
               5: const [
                 CodeToken(2, 5, CodeKind.keyword),
@@ -160,7 +160,7 @@ void main() {
         "when socket_path.dart opens and Dart's server's tokens come, "
         "then line 5 draws socket and environment in the variables' ink, and line 4 hcSocketPath in the functions' and String in the types'.",
         (tester) async {
-          await showHerdrFiles(tester, backend);
+          await showKestrelFiles(tester, backend);
 
           await openFileInFiles(tester, CodeFiles.socketPath);
 
@@ -182,7 +182,7 @@ void main() {
   );
 
   group(
-    "Given herdr's Files on the desktop, Dart's server still reading socket_path.dart,",
+    "Given kestrel's Files on the desktop, Dart's server still reading socket_path.dart,",
     () {
       late FakeBackend backend;
 
@@ -192,7 +192,7 @@ void main() {
           worktrees: CodeFiles.worktrees,
           files: CodeFiles.files,
         );
-        backend.filesTokensHeld[(CodeFiles.herdr, CodeFiles.socketPath)] =
+        backend.filesTokensHeld[(CodeFiles.kestrel, CodeFiles.socketPath)] =
             Completer<void>().future;
       });
 
@@ -200,7 +200,7 @@ void main() {
         'when socket_path.dart opens, '
         "then line 5 draws its keyword final in the keywords' ink as Dart's grammar reads it, and environment in code's own ink.",
         (tester) async {
-          await showHerdrFiles(tester, backend);
+          await showKestrelFiles(tester, backend);
 
           await openFileInFiles(tester, CodeFiles.socketPath);
 
@@ -218,7 +218,7 @@ void main() {
   );
 
   group(
-    "Given herdr's Files on the desktop, where hcSocketPath, called in gateway.dart, is defined in socket_path.dart,",
+    "Given kestrel's Files on the desktop, where hcSocketPath, called in gateway.dart, is defined in socket_path.dart,",
     () {
       late FakeBackend backend;
 
@@ -235,7 +235,7 @@ void main() {
         'when gateway.dart opens, the pointer rests on hcSocketPath and Ctrl goes down, '
         "then hcSocketPath is underlined in the link's ink.",
         (tester) async {
-          await showHerdrFiles(tester, backend);
+          await showKestrelFiles(tester, backend);
           await openFileInFiles(tester, CodeFiles.gateway);
           final mouse = await restOn(tester, gatewayCall, 'hcSocketPath');
           addTearDown(mouse.removePointer);
@@ -266,7 +266,7 @@ void main() {
         'when gateway.dart opens, the pointer rests on hcSocketPath and Ctrl goes down, '
         "then midway through its motion hcSocketPath's colour is neither the functions' ink any more nor the link's yet.",
         (tester) async {
-          await showHerdrFiles(tester, backend);
+          await showKestrelFiles(tester, backend);
           await openFileInFiles(tester, CodeFiles.gateway);
           final mouse = await restOn(tester, gatewayCall, 'hcSocketPath');
           addTearDown(mouse.removePointer);
@@ -288,7 +288,7 @@ void main() {
         'when gateway.dart opens, the pointer rests on hcSocketPath, Ctrl goes down and up, and down again midway through the link fading back, '
         "then hcSocketPath's colour goes on from where the fade had it, back to the link's ink.",
         (tester) async {
-          await showHerdrFiles(tester, backend);
+          await showKestrelFiles(tester, backend);
           await openFileInFiles(tester, CodeFiles.gateway);
           final mouse = await restOn(tester, gatewayCall, 'hcSocketPath');
           addTearDown(mouse.removePointer);
@@ -330,7 +330,7 @@ void main() {
         "then the next frame draws hcSocketPath underlined in the link's ink, and nothing moves.",
         (tester) async {
           setReducedMotion(tester);
-          await showHerdrFiles(tester, backend);
+          await showKestrelFiles(tester, backend);
           await openFileInFiles(tester, CodeFiles.gateway);
           final mouse = await restOn(tester, gatewayCall, 'hcSocketPath');
           addTearDown(mouse.removePointer);
@@ -366,7 +366,7 @@ void main() {
         'when gateway.dart opens, the pointer rests on hcSocketPath and Ctrl goes down, '
         "then the pointer is a link's hand.",
         (tester) async {
-          await showHerdrFiles(tester, backend);
+          await showKestrelFiles(tester, backend);
           await openFileInFiles(tester, CodeFiles.gateway);
           final mouse = await restOn(tester, gatewayCall, 'hcSocketPath');
           addTearDown(mouse.removePointer);
@@ -383,7 +383,7 @@ void main() {
         'when gateway.dart opens, the pointer rests on hcSocketPath and Ctrl goes down, '
         "then hcSocketPath's definition and socket_path.dart are read ahead of a click.",
         (tester) async {
-          await showHerdrFiles(tester, backend);
+          await showKestrelFiles(tester, backend);
           await openFileInFiles(tester, CodeFiles.gateway);
           final mouse = await restOn(tester, gatewayCall, 'hcSocketPath');
           addTearDown(mouse.removePointer);
@@ -396,7 +396,7 @@ void main() {
               definitions: backend.filesDefinitionsAsked.length,
               read: backend.filesAsked.last,
             ),
-            (definitions: 1, read: (CodeFiles.herdr, CodeFiles.socketPath)),
+            (definitions: 1, read: (CodeFiles.kestrel, CodeFiles.socketPath)),
           );
           await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
         },
@@ -406,7 +406,7 @@ void main() {
         'when gateway.dart opens, the pointer rests on hcSocketPath, Ctrl goes down and hcSocketPath is clicked, '
         'then its definition opens with no call more than those read ahead.',
         (tester) async {
-          await showHerdrFiles(tester, backend);
+          await showKestrelFiles(tester, backend);
           await openFileInFiles(tester, CodeFiles.gateway);
           final mouse = await restOn(tester, gatewayCall, 'hcSocketPath');
           addTearDown(mouse.removePointer);
@@ -441,7 +441,7 @@ void main() {
         "when gateway.dart opens, hcSocketPath is clicked with Ctrl held, and the code's head is clicked on its path, "
         'then its definition folds away.',
         (tester) async {
-          await showHerdrFiles(tester, backend);
+          await showKestrelFiles(tester, backend);
           await openFileInFiles(tester, CodeFiles.gateway);
           await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
           await tester.tapAt(
@@ -470,7 +470,7 @@ void main() {
         'when gateway.dart opens, the pointer rests on hcSocketPath, and Ctrl goes down and up again, '
         'then hcSocketPath is no longer underlined.',
         (tester) async {
-          await showHerdrFiles(tester, backend);
+          await showKestrelFiles(tester, backend);
           await openFileInFiles(tester, CodeFiles.gateway);
           final mouse = await restOn(tester, gatewayCall, 'hcSocketPath');
           addTearDown(mouse.removePointer);
@@ -490,7 +490,7 @@ void main() {
   );
 
   group(
-    "Given herdr's Files on the desktop, Dart's server reading gateway.dart's line 3 with socket a variable,",
+    "Given kestrel's Files on the desktop, Dart's server reading gateway.dart's line 3 with socket a variable,",
     () {
       late FakeBackend backend;
 
@@ -500,7 +500,7 @@ void main() {
           worktrees: CodeFiles.worktrees,
           files: CodeFiles.files,
           tokens: {
-            (CodeFiles.herdr, CodeFiles.gateway): const {
+            (CodeFiles.kestrel, CodeFiles.gateway): const {
               3: [
                 CodeToken(0, 5, CodeKind.keyword),
                 CodeToken(6, 6, CodeKind.variable),
@@ -518,9 +518,9 @@ void main() {
           // Made in the test's own time, as its frames are, so that letting
           // it go runs in that time.
           final tokensHeld = Completer<void>();
-          backend.filesTokensHeld[(CodeFiles.herdr, CodeFiles.gateway)] =
+          backend.filesTokensHeld[(CodeFiles.kestrel, CodeFiles.gateway)] =
               tokensHeld.future;
-          await showHerdrFiles(tester, backend);
+          await showKestrelFiles(tester, backend);
           await openFileInFiles(tester, CodeFiles.gateway);
           final mouse = await restOn(tester, gatewayCall, 'socket');
           addTearDown(mouse.removePointer);
@@ -552,7 +552,7 @@ void main() {
     },
   );
 
-  group("Given herdr's Files on the desktop, its tree shown,", () {
+  group("Given kestrel's Files on the desktop, its tree shown,", () {
     late FakeBackend backend;
 
     setUp(
@@ -567,7 +567,7 @@ void main() {
       'when ruddr_server is clicked, '
       'then its folders show in the next frame, with no call to the server.',
       (tester) async {
-        await showHerdrFiles(tester, backend);
+        await showKestrelFiles(tester, backend);
         final watched = backend.filesTreesWatched.length;
 
         await tester.tap(find.widgetWithText(FilesRow, 'ruddr_server'));
@@ -590,11 +590,11 @@ void main() {
       },
     );
 
-    testWidgets("when a file comes at herdr's top, "
+    testWidgets("when a file comes at kestrel's top, "
         'then the tree lists it.', (tester) async {
-      await showHerdrFiles(tester, backend);
+      await showKestrelFiles(tester, backend);
 
-      backend.tellFile(CodeFiles.dart('README.md', '# herdr\n'));
+      backend.tellFile(CodeFiles.dart('README.md', '# kestrel\n'));
       await letPageSettle(tester);
 
       expect(filesRows(tester), contains('README.md'));
@@ -602,7 +602,7 @@ void main() {
   });
 
   group(
-    "Given herdr's Files on the desktop, socket_path.dart read once before gateway.dart opened,",
+    "Given kestrel's Files on the desktop, socket_path.dart read once before gateway.dart opened,",
     () {
       late FakeBackend backend;
 
@@ -618,16 +618,16 @@ void main() {
         "when socket_path.dart opens again, its read held on the server's side, "
         "then it shows at once, its keywords in the keywords' ink.",
         (tester) async {
-          await showHerdrFiles(tester, backend);
+          await showKestrelFiles(tester, backend);
           await openFileInFiles(tester, CodeFiles.socketPath);
           await openFileInFiles(tester, CodeFiles.gateway);
-          backend.filesHeld[(CodeFiles.herdr, CodeFiles.socketPath)] =
+          backend.filesHeld[(CodeFiles.kestrel, CodeFiles.socketPath)] =
               Completer<void>().future;
 
           containerOf(tester)
               .read(
                 filesPlaceProvider((
-                  project: Projects.herdr.id,
+                  project: Projects.kestrel.id,
                   chat: null,
                 )).notifier,
               )
@@ -644,7 +644,7 @@ void main() {
   );
 
   group(
-    "Given herdr's Files on the desktop, its long_file.dart of 7,963 lines among its files,",
+    "Given kestrel's Files on the desktop, its long_file.dart of 7,963 lines among its files,",
     () {
       late FakeBackend backend;
 
@@ -655,9 +655,9 @@ void main() {
           files: [
             ...CodeFiles.files,
             FilesFile(
-              worktree: CodeFiles.herdr,
+              worktree: CodeFiles.kestrel,
               path: longPath,
-              full: '${CodeFiles.herdr}/$longPath',
+              full: '${CodeFiles.kestrel}/$longPath',
               size: longText.length,
               text: longText,
               hash: CodeFiles.hashOf(longText),
@@ -670,7 +670,7 @@ void main() {
         'when long_file.dart opens, '
         "then the first frame that draws it draws its text in code's own ink, before its colours.",
         (tester) async {
-          await showHerdrFiles(tester, backend);
+          await showKestrelFiles(tester, backend);
 
           await openUntilDrawn(tester, longPath, longLine(1));
 
@@ -685,7 +685,7 @@ void main() {
         'when long_file.dart opens and the frame after the first that draws it passes, '
         "then its line 1 draws its keyword final in the keywords' ink.",
         (tester) async {
-          await showHerdrFiles(tester, backend);
+          await showKestrelFiles(tester, backend);
 
           await openUntilDrawn(tester, longPath, longLine(1));
           await tester.pump();
@@ -700,7 +700,7 @@ void main() {
   );
 
   group(
-    "Given herdr's Files on the desktop, where hcSocketPath, called in gateway.dart, is defined on line 4,000 of long_file.dart, not opened yet,",
+    "Given kestrel's Files on the desktop, where hcSocketPath, called in gateway.dart, is defined on line 4,000 of long_file.dart, not opened yet,",
     () {
       late FakeBackend backend;
 
@@ -711,9 +711,9 @@ void main() {
           files: [
             ...CodeFiles.files,
             FilesFile(
-              worktree: CodeFiles.herdr,
+              worktree: CodeFiles.kestrel,
               path: longPath,
-              full: '${CodeFiles.herdr}/$longPath',
+              full: '${CodeFiles.kestrel}/$longPath',
               size: longText.length,
               text: longText,
               hash: CodeFiles.hashOf(longText),
@@ -721,7 +721,7 @@ void main() {
           ],
           definitions: {
             (
-              worktree: CodeFiles.herdr,
+              worktree: CodeFiles.kestrel,
               path: CodeFiles.gateway,
               line: 3,
               start: 15,
@@ -743,7 +743,7 @@ void main() {
         'when gateway.dart opens and hcSocketPath is clicked with Ctrl held, '
         "then the definition's line 4,000 draws its keyword final in the keywords' ink.",
         (tester) async {
-          await showHerdrFiles(tester, backend);
+          await showKestrelFiles(tester, backend);
           await openFileInFiles(tester, CodeFiles.gateway);
           final mouse = await restOn(tester, gatewayCall, 'hcSocketPath');
           addTearDown(mouse.removePointer);

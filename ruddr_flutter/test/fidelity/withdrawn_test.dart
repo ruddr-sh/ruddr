@@ -74,8 +74,8 @@ PageLine dropLine(DateTime at) => PageLine(
 /// and its drop's line.
 FakeBackend pageDropped() {
   final at = DateTime(2026, 11, 6, 14, 22);
-  final backend = HerdrPages.backend(lines: [dropLine(at)]);
-  agentDrops(backend, HerdrPages.decisions, withdrew: const ['p9'], at: at);
+  final backend = KestrelPages.backend(lines: [dropLine(at)]);
+  agentDrops(backend, KestrelPages.decisions, withdrew: const ['p9'], at: at);
   return backend;
 }
 
@@ -84,7 +84,7 @@ FakeBackend pageDropped() {
 FakeBackend pageBack() {
   final dropped = DateTime(2026, 11, 6, 14, 22);
   final back = DateTime(2026, 11, 6, 14, 23);
-  final backend = HerdrPages.backend(
+  final backend = KestrelPages.backend(
     lines: [
       dropLine(dropped),
       PageLine(
@@ -97,11 +97,11 @@ FakeBackend pageBack() {
   );
   agentDrops(
     backend,
-    HerdrPages.decisions,
+    KestrelPages.decisions,
     withdrew: const ['p9'],
     at: dropped,
   );
-  agentBringsBack(backend, HerdrPages.decisions, at: back);
+  agentBringsBack(backend, KestrelPages.decisions, at: back);
   return backend;
 }
 

@@ -15,16 +15,16 @@ import '../support/nested_code.dart';
 import '../support/pages.dart' show letPageSettle;
 import '../support/reviews.dart' show colourOf;
 import '../support/work_fixtures.dart';
-import 'files_test.dart' show showHerdrFiles;
+import 'files_test.dart' show showKestrelFiles;
 
 // Files' code at an editor's ease, as the review's (A152; review.md,
 // *Round 4*): the path bar over it, with the symbols around the cursor; the
 // scopes kept over its top; a cursor that reads; the places of its symbol
 // boxed; and its brackets in their depths' colours.
 
-/// herdr's Files on [backend], the nested picker open.
+/// kestrel's Files on [backend], the nested picker open.
 Future<void> showNestedFile(WidgetTester tester, FakeBackend backend) async {
-  await showHerdrFiles(tester, backend);
+  await showKestrelFiles(tester, backend);
   await openFileInFiles(tester, NestedCode.path);
 }
 
@@ -33,7 +33,7 @@ CodeInks inksOf(WidgetTester tester) =>
     Palette.of(tester.element(filesCode)).codeInks;
 
 void main() {
-  group("Given herdr's Files with the nested picker open,", () {
+  group("Given kestrel's Files with the nested picker open,", () {
     testWidgets(
       "when a click puts the cursor in note's body, "
       'then the path bar reads its folders, its file, then Picker, pick, keep and note.',
@@ -145,7 +145,7 @@ void main() {
   });
 
   testWidgets(
-    "Given herdr's Files with a Markdown file open, Markdown chosen in its switch, its paragraph on line 3 wrapping into three rows, the cursor clicked on its word decision, "
+    "Given kestrel's Files with a Markdown file open, Markdown chosen in its switch, its paragraph on line 3 wrapping into three rows, the cursor clicked on its word decision, "
     'when ↓ is pressed, '
     "then the caret stands on the paragraph's second row, in the column it was clicked in (L390).",
     (tester) async {
@@ -166,7 +166,7 @@ void main() {
           ),
         ],
       );
-      await showHerdrFiles(tester, backend);
+      await showKestrelFiles(tester, backend);
       await openFileInFiles(tester, path);
       await chooseMode(tester, 'Markdown');
       await clickWord(tester, filesCode, paragraph, 'decision');
@@ -185,7 +185,7 @@ void main() {
   );
 
   testWidgets(
-    "Given herdr's Files with a Rust file open, of no grammar, its function declared by its language's server, "
+    "Given kestrel's Files with a Rust file open, of no grammar, its function declared by its language's server, "
     'when the code scrolls into its body, '
     'then its declaration is kept over it.',
     (tester) async {
@@ -198,7 +198,7 @@ void main() {
         worktrees: CodeFiles.worktrees,
         files: [...CodeFiles.files, CodeFiles.inLanguage('rust', path, text)],
         symbols: const {
-          (CodeFiles.herdr, path): [
+          (CodeFiles.kestrel, path): [
             CodeSymbol(
               name: 'work',
               kind: 12,
@@ -212,7 +212,7 @@ void main() {
           ],
         },
       );
-      await showHerdrFiles(tester, backend);
+      await showKestrelFiles(tester, backend);
       await openFileInFiles(tester, path);
 
       await scrollNotches(tester, tester.getCenter(filesCode), 15);
@@ -222,7 +222,7 @@ void main() {
   );
 
   testWidgets(
-    "Given herdr's Files with a Rust file open, of no grammar, its language's server still reading it, "
+    "Given kestrel's Files with a Rust file open, of no grammar, its language's server still reading it, "
     "when the cursor stands on its function's name and the server's tokens come, "
     'then the name and its use are boxed, its declaration darker.',
     (tester) async {
@@ -237,19 +237,19 @@ void main() {
           CodeFiles.inLanguage('rust', path, '$declaration\n    work();\n}\n'),
         ],
         tokens: const {
-          (CodeFiles.herdr, path): {
+          (CodeFiles.kestrel, path): {
             1: [CodeToken(3, 4, CodeKind.method)],
             2: [CodeToken(4, 4, CodeKind.method)],
           },
         },
         places: const {
-          (worktree: CodeFiles.herdr, path: path, line: 1, start: 3): [
+          (worktree: CodeFiles.kestrel, path: path, line: 1, start: 3): [
             (line: 1, start: 3, length: 4, write: true),
             (line: 2, start: 4, length: 4, write: false),
           ],
         },
-      )..filesTokensHeld[(CodeFiles.herdr, path)] = reading.future;
-      await showHerdrFiles(tester, backend);
+      )..filesTokensHeld[(CodeFiles.kestrel, path)] = reading.future;
+      await showKestrelFiles(tester, backend);
       await openFileInFiles(tester, path);
       final inks = inksOf(tester);
 

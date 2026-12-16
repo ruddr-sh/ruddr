@@ -16,7 +16,7 @@ import 'agent_card_test.dart' show chooseAgent, openRoles;
 
 void main() {
   testWidgets(
-    "Given Design pages open at rest, herdr's coordinator on Claude running Opus · max, with your roles coordinator, implementer and reviewer, in the light theme, "
+    "Given Design pages open at rest, kestrel's coordinator on Claude running Opus · max, with your roles coordinator, implementer and reviewer, in the light theme, "
     'when its card opens and the window is captured, '
     'then the capture is the size of a desktop drawing.',
     (tester) async {
@@ -29,7 +29,7 @@ void main() {
   );
 
   testWidgets(
-    "Given Design pages open at rest, herdr's coordinator on Claude running Opus · max, with your roles coordinator, implementer and reviewer, in the dark theme, "
+    "Given Design pages open at rest, kestrel's coordinator on Claude running Opus · max, with your roles coordinator, implementer and reviewer, in the dark theme, "
     'when its card opens and the window is captured, '
     'then the capture is the size of a desktop drawing.',
     (tester) async {
@@ -42,7 +42,7 @@ void main() {
   );
 
   testWidgets(
-    "Given Design pages open at rest, herdr's coordinator on Claude running Opus · max, with your roles coordinator, implementer and reviewer, in the light theme, "
+    "Given Design pages open at rest, kestrel's coordinator on Claude running Opus · max, with your roles coordinator, implementer and reviewer, in the light theme, "
     'when its card opens, its role is clicked and the window is captured, '
     'then the capture is the size of a desktop drawing.',
     (tester) async {
@@ -56,7 +56,7 @@ void main() {
   );
 
   testWidgets(
-    "Given Design pages open at rest, herdr's coordinator on Claude running Opus · max, with your roles coordinator, implementer and reviewer, in the light theme, "
+    "Given Design pages open at rest, kestrel's coordinator on Claude running Opus · max, with your roles coordinator, implementer and reviewer, in the light theme, "
     'when its card opens, ⋯ is clicked and the window is captured, '
     'then the capture is the size of a desktop drawing.',
     (tester) async {
@@ -70,7 +70,7 @@ void main() {
   );
 
   testWidgets(
-    "Given Design pages open at rest, herdr's coordinator on Claude running Opus · max, with your roles coordinator, implementer and reviewer, in the dark theme, "
+    "Given Design pages open at rest, kestrel's coordinator on Claude running Opus · max, with your roles coordinator, implementer and reviewer, in the dark theme, "
     'when its card opens, ⋯ is clicked and the window is captured, '
     'then the capture is the size of a desktop drawing.',
     (tester) async {
@@ -114,7 +114,7 @@ void main() {
   );
 
   testWidgets(
-    "Given Design pages on the phone at rest, herdr's coordinator on Claude running Opus · max, with your roles coordinator, implementer and reviewer, in the light theme, "
+    "Given Design pages on the phone at rest, kestrel's coordinator on Claude running Opus · max, with your roles coordinator, implementer and reviewer, in the light theme, "
     "when the app bar's avatar is tapped and the window is captured, "
     "then the capture is the size of the phone's screen.",
     (tester) async {
@@ -127,7 +127,7 @@ void main() {
   );
 
   testWidgets(
-    "Given Design pages on the phone at rest, herdr's coordinator on Claude running Opus · max, with your roles coordinator, implementer and reviewer, in the light theme, "
+    "Given Design pages on the phone at rest, kestrel's coordinator on Claude running Opus · max, with your roles coordinator, implementer and reviewer, in the light theme, "
     "when the app bar's avatar and ⋯ are tapped and the window is captured, "
     "then the capture is the size of the phone's screen.",
     (tester) async {

@@ -9,42 +9,42 @@ import 'mention_fixtures.dart';
 /// thread on the mentions page's chats, with Payments, chat 26, beside
 /// them, at the page's 19:31. Its lines are made up, as the page's are.
 abstract final class ChatNumbers {
-  /// Payments, herdr's coordinator on the app's plans: chat 26.
+  /// Payments, kestrel's coordinator on the app's plans: chat 26.
   static final payments = Chat(
     id: const ChatId(26),
     name: 'Payments',
-    project: Projects.herdr.name,
-    projectId: Projects.herdr.id,
-    palette: Projects.herdr.palette,
-    folder: Projects.herdr.folder,
+    project: Projects.kestrel.name,
+    projectId: Projects.kestrel.id,
+    palette: Projects.kestrel.palette,
+    folder: Projects.kestrel.folder,
     seed: 'a2p6',
     role: 'coordinator',
     latest: 'The plans show in the app.',
     latestAt: MentionsPage.at(18, 40),
   );
 
-  /// Marketing, herdr's coordinator on the posts: chat 25.
+  /// Marketing, kestrel's coordinator on the posts: chat 25.
   static final marketing = Chat(
     id: const ChatId(25),
     name: 'Marketing',
-    project: Projects.herdr.name,
-    projectId: Projects.herdr.id,
-    palette: Projects.herdr.palette,
-    folder: Projects.herdr.folder,
+    project: Projects.kestrel.name,
+    projectId: Projects.kestrel.id,
+    palette: Projects.kestrel.palette,
+    folder: Projects.kestrel.folder,
     seed: 'm4k2',
     role: 'coordinator',
     latest: 'The posts are drafted.',
     latestAt: MentionsPage.at(18, 20),
   );
 
-  /// Landing, herdr's coordinator on the landing page: chat 27.
+  /// Landing, kestrel's coordinator on the landing page: chat 27.
   static final landing = Chat(
     id: const ChatId(27),
     name: 'Landing',
-    project: Projects.herdr.name,
-    projectId: Projects.herdr.id,
-    palette: Projects.herdr.palette,
-    folder: Projects.herdr.folder,
+    project: Projects.kestrel.name,
+    projectId: Projects.kestrel.id,
+    palette: Projects.kestrel.palette,
+    folder: Projects.kestrel.folder,
     seed: 'l9d5',
     role: 'coordinator',
     latest: 'The headlines are in.',

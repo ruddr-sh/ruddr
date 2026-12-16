@@ -34,7 +34,7 @@ abstract final class PagesPage {
   /// The page as its agent opened it, never seen.
   static final page = AgentPage(
     id: id,
-    project: Projects.herdr.id,
+    project: Projects.kestrel.id,
     topic: 'decisions-page',
     chat: chat.id,
     file: file,
@@ -268,7 +268,7 @@ abstract final class PagesPage {
   /// P9, which v2 opened on the page, at the Try it rule.
   static final p9 = Decision(
     id: const DecisionId(9),
-    project: Projects.herdr.id,
+    project: Projects.kestrel.id,
     topic: 'decisions-page',
     code: 'p9',
     chat: chat.id,
@@ -392,7 +392,7 @@ abstract final class PagesPage {
   /// P10, a second question v2 opened, at the page's Try it state.
   static final p10 = Decision(
     id: const DecisionId(209),
-    project: Projects.herdr.id,
+    project: Projects.kestrel.id,
     topic: 'decisions-page',
     code: 'p10',
     chat: chat.id,
@@ -581,13 +581,13 @@ show();
   );
 }
 
-/// herdr's pages, as design page 9's *The chat's pages* lists them from
+/// kestrel's pages, as design page 9's *The chat's pages* lists them from
 /// Design pages: the decisions page at v2, with P9 open on it; Where things
 /// stand, opened after it but published before its v2, with two notes
 /// open; Brief's Projects page, with no title; and a page of pebble_sync's,
-/// which no herdr chat lists. The titles and notes are made up, the
+/// which no kestrel chat lists. The titles and notes are made up, the
 /// pages this repository's own.
-abstract final class HerdrPages {
+abstract final class KestrelPages {
   /// The decisions page, its title as its file has it, at v2.
   static final decisions = PagesPage.page.copyWith(
     latestVersion: 2,
@@ -597,7 +597,7 @@ abstract final class HerdrPages {
   /// Where things stand, Design pages' too, opened at 14:00.
   static final state = AgentPage(
     id: const PageId(2),
-    project: Projects.herdr.id,
+    project: Projects.kestrel.id,
     topic: 'state',
     chat: PagesPage.chat.id,
     file: 'design/state/index.html',
@@ -663,7 +663,7 @@ abstract final class HerdrPages {
   /// Brief's Projects page, whose file has no title, opened the day before.
   static final projects = AgentPage(
     id: const PageId(3),
-    project: Projects.herdr.id,
+    project: Projects.kestrel.id,
     topic: 'projects',
     chat: DecisionsPage.brief.id,
     file: 'design/projects/index.html',
@@ -696,7 +696,7 @@ abstract final class HerdrPages {
   );
 
   /// A backend with the card state's chats and decisions, P9 open on the
-  /// decisions page, which v2 answered your note on, and herdr's pages and
+  /// decisions page, which v2 answered your note on, and kestrel's pages and
   /// pebble_sync's, Where things stand's thread as [stateThread] has it,
   /// [stateView] unless given, the decisions page's card in Design pages'
   /// chat, then [lines], and each chat's state in [states], none unless
@@ -1057,7 +1057,7 @@ abstract final class MarkdownPage {
 
   static final page = AgentPage(
     id: PagesPage.id,
-    project: Projects.herdr.id,
+    project: Projects.kestrel.id,
     topic: 'decisions',
     chat: PagesPage.chat.id,
     file: file,

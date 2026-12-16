@@ -9,15 +9,15 @@ import 'review.dart' show CodeTokens;
 import 'seti.dart' show languageOf;
 
 // Every file's colours at once (A129; review/p1 A): VS Code's TextMate
-// grammars, read by Shiki's tokenizer as shiki_flutter ports it to Dart,
-// as the first design colours code with Shiki. Each scope takes the kind VS Code's
-// Dark+ and Light+ themes colour it by, through a theme of the kinds
+// grammars, read by Shiki's tokenizer as shiki_flutter ports it to Dart, as the
+// review's first design colours code with Shiki. Each scope takes the kind VS
+// Code's Dark+ and Light+ themes colour it by, through a theme of the kinds
 // themselves ([_kindScopes]), so that one read serves both themes and the
-// palette gives the colours (theme/highlight.dart). A language server's
-// tokens refine them as they come ([refinedBy]).
+// palette gives the colours (theme/highlight.dart). A language server's tokens
+// refine them as they come ([refinedBy]).
 
-/// The grammars the app reads files with, by their ids: those knot
-/// colours, with Serverpod's for its protocol files.
+/// The grammars the app reads files with, by their ids: those the review's
+/// first design colours, with Serverpod's for its protocol files.
 final _grammars = <String, shiki.CodeLanguage>{
   for (final language in [
     shiki.CodeLanguages.css,
@@ -69,9 +69,9 @@ const _serverpod = shiki.CodeLanguage(
   json: serverpodGrammar,
 );
 
-/// The grammar of the file at [path], by its id, as the first design picks one:
-/// Serverpod's for its language's files ([languageOf]); else by its name,
-/// else by its extension; none for plain text.
+/// The grammar of the file at [path], by its id, as the review's first design
+/// picks one: Serverpod's for its language's files ([languageOf]); else by its
+/// name, else by its extension; none for plain text.
 String? grammarOf(String path) {
   final name = path.substring(path.lastIndexOf('/') + 1);
   final lower = name.toLowerCase();
@@ -138,7 +138,7 @@ class CodeGrammar {
   static const readsNow = 16 * 1024;
 
   /// A line this long or longer, as a minified file's, is left plain, as
-  /// knot leaves it.
+  /// the review's first design leaves it.
   static const _longest = 2000;
 
   shiki.TokenizeOptions _loaded(shiki.CodeLanguage language) {

@@ -98,7 +98,7 @@ Future<void> drawPhoneRest(WidgetTester tester, Brightness brightness) async {
     backend: PickerPage.backend(PickerPage.designPages),
     clock: drawingClock(PickerPage.now),
   );
-  await tester.tap(find.text('Design pages · herdr'));
+  await tester.tap(find.text('Design pages · kestrel'));
   await settle(tester);
 }
 
@@ -108,7 +108,7 @@ Future<void> drawPhoneSheet(WidgetTester tester, Brightness brightness) async {
   await openSheet(tester);
 }
 
-/// A new chat opened from Design pages, in herdr, at rest, its card
+/// A new chat opened from Design pages, in kestrel, at rest, its card
 /// standing in its chat area (picker.md, *A new chat*; A262).
 Future<void> drawNew(WidgetTester tester, Brightness brightness) async {
   await drawRest(tester, brightness);
@@ -206,7 +206,7 @@ Future<void> drawPhoneRoles(WidgetTester tester, Brightness brightness) async {
     backend: PickerPage.backend(PickerPage.designPages)..roleFiles = threeRoles,
     clock: drawingClock(PickerPage.now),
   );
-  await tester.tap(find.text('Design pages · herdr'));
+  await tester.tap(find.text('Design pages · kestrel'));
   await settle(tester);
   await openSheet(tester);
 }

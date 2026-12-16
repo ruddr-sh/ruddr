@@ -7,7 +7,7 @@ import 'app.dart';
 import 'fixtures.dart';
 
 /// Design page 12, the agent's card (design/picker/index.html): Design
-/// pages, herdr's coordinator on Claude running Opus · max, with the rail's
+/// pages, kestrel's coordinator on Claude running Opus · max, with the rail's
 /// other rows, as the page draws them at 16:13 on 12 November 2026. The
 /// words are the drawing's.
 abstract final class PickerPage {
@@ -18,10 +18,10 @@ abstract final class PickerPage {
   static final designPages = Chat(
     id: const ChatId(3),
     name: 'Design pages',
-    project: Projects.herdr.name,
-    projectId: Projects.herdr.id,
-    palette: Projects.herdr.palette,
-    folder: Projects.herdr.folder,
+    project: Projects.kestrel.name,
+    projectId: Projects.kestrel.id,
+    palette: Projects.kestrel.palette,
+    folder: Projects.kestrel.folder,
     agentId: 't3',
     word: 'idle',
     role: 'coordinator',
@@ -35,10 +35,10 @@ abstract final class PickerPage {
   static Chat on(AgentKind kind, RunsOn runsOn) => Chat(
     id: designPages.id,
     name: designPages.name,
-    project: Projects.herdr.name,
-    projectId: Projects.herdr.id,
-    palette: Projects.herdr.palette,
-    folder: Projects.herdr.folder,
+    project: Projects.kestrel.name,
+    projectId: Projects.kestrel.id,
+    palette: Projects.kestrel.palette,
+    folder: Projects.kestrel.folder,
     agentId: 't3',
     kind: kind,
     word: 'idle',
@@ -66,10 +66,10 @@ abstract final class PickerPage {
     Chat(
       id: const ChatId(12),
       name: 'Review S73',
-      project: Projects.herdr.name,
-      projectId: Projects.herdr.id,
-      palette: Projects.herdr.palette,
-      folder: Projects.herdr.folder,
+      project: Projects.kestrel.name,
+      projectId: Projects.kestrel.id,
+      palette: Projects.kestrel.palette,
+      folder: Projects.kestrel.folder,
       latest: 'Two findings, both in the retry path',
       latestAt: DateTime(2026, 11, 12, 15, 50),
       seed: 'akq2',

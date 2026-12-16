@@ -1,7 +1,7 @@
 part of 'decision_service.dart';
 
 /// The reviews (S115; SPEC §27, D15; review.md, Built in Ruddr): Ruddr's
-/// own, read from git and gh, no knot run.
+/// own, read from git and gh, no other tool run.
 ///
 /// A review is a page of its chat, of the review kind ([PageKind.review]):
 /// no file and no versions, its thread the page's, so its notes on lines,
@@ -6579,7 +6579,7 @@ final class ReviewService {
   }
 
   /// [folder]'s path from [anchor], the folder the chat started in, as
-  /// `../herdr-optimizer`, `.claude/worktrees/x`, or empty for itself.
+  /// `../kestrel-optimizer`, `.claude/worktrees/x`, or empty for itself.
   static String _keyOf(String anchor, String folder) {
     if (folder == anchor) return '';
     final from = anchor.split('/').where((part) => part.isNotEmpty).toList();

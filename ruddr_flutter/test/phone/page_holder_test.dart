@@ -21,7 +21,7 @@ void main() {
       'when it opens full screen, '
       'then its bar says its title, then its file and its version under it, and no chat.',
       (tester) async {
-        await startPhoneWithPage(tester, HerdrPages.backend(), web);
+        await startPhoneWithPage(tester, KestrelPages.backend(), web);
 
         await openPageIn(tester, id: PagesPage.id);
 
@@ -38,7 +38,7 @@ void main() {
       'when it opens full screen and the page tells a long press noted its first rule, '
       "then the sheet's field for the new note says it is for Design pages' agent.",
       (tester) async {
-        await startPhoneWithPage(tester, HerdrPages.backend(), web);
+        await startPhoneWithPage(tester, KestrelPages.backend(), web);
         await openPageIn(tester, id: PagesPage.id);
 
         web.shown.tell(firstRulePressed(web.shown.sizes.last));

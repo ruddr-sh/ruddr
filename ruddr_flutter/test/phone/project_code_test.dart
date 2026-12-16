@@ -39,7 +39,7 @@ Finder inReviewPane(Finder finder) =>
 
 void main() {
   group(
-    "Given herdr's work: Optimizer's waiting on you, Design pages' team's and Brief's to review, and app-implementer-2's reviewed, Home in Projects on herdr on the phone,",
+    "Given kestrel's work: Optimizer's waiting on you, Design pages' team's and Brief's to review, and app-implementer-2's reviewed, Home in Projects on kestrel on the phone,",
     () {
       late FakeBackend backend;
 
@@ -47,9 +47,9 @@ void main() {
 
       testWidgets(
         'when it shows, '
-        "then herdr's views are Overview, Decisions, Pages, Notes, Code and Terminals.",
+        "then kestrel's views are Overview, Decisions, Pages, Notes, Code and Terminals.",
         (tester) async {
-          await startOnHerdrPhone(tester, backend);
+          await startOnKestrelPhone(tester, backend);
 
           expect(viewNames(tester), [
             'Overview',
@@ -63,30 +63,30 @@ void main() {
       );
 
       testWidgets('when you tap Code, '
-          'then its screen reads Code over herdr.', (tester) async {
-        await startOnHerdrPhone(tester, backend);
+          'then its screen reads Code over kestrel.', (tester) async {
+        await startOnKestrelPhone(tester, backend);
 
         await tester.tap(projectView('Code'));
         await letPageSettle(tester);
 
-        expect(screenTitle(tester), ('Code', 'herdr'));
+        expect(screenTitle(tester), ('Code', 'kestrel'));
       });
 
       testWidgets('when you tap Code, '
           'then it lists Optimizer waiting on you, Design pages and Brief to review, and Reviewed folded, each row its name, what it is and its chips.', (
         tester,
       ) async {
-        await startOnHerdrPhone(tester, backend);
+        await startOnKestrelPhone(tester, backend);
 
         await tester.tap(projectView('Code'));
         await letPageSettle(tester);
 
         expect(workListed(tester), [
           'WAITING ON YOU 1',
-          'Optimizer / asks you to check / herdr-optimizer · measure-tokens / herdr · not committed',
+          'Optimizer / asks you to check / kestrel-optimizer · measure-tokens / kestrel · not committed',
           'TO REVIEW 2',
-          'Design pages / a team · 4 units / A110 / S125 / S128 / L167 / herdr · projects',
-          'Brief / Claude / herdr · not committed',
+          'Design pages / a team · 4 units / A110 / S125 / S128 / L167 / kestrel · projects',
+          'Brief / Claude / kestrel · not committed',
           'REVIEWED 1',
         ]);
       });
@@ -95,7 +95,7 @@ void main() {
           "then its review stands over Code as the phone's review.", (
         tester,
       ) async {
-        await startOnHerdrPhone(tester, backend);
+        await startOnKestrelPhone(tester, backend);
         await tester.tap(projectView('Code'));
         await letPageSettle(tester);
 
@@ -118,7 +118,7 @@ void main() {
 
       testWidgets("when you tap Code, Design pages' row and Android's Back, "
           'then Code shows again, its review gone.', (tester) async {
-        await startOnHerdrPhone(tester, backend);
+        await startOnKestrelPhone(tester, backend);
         await tester.tap(projectView('Code'));
         await letPageSettle(tester);
         await tester.tap(workRow('Design pages'));
@@ -133,14 +133,18 @@ void main() {
             title: screenTitle(tester),
             review: theReview.evaluate().length,
           ),
-          (stack: 'Home / ProjectScreen', title: ('Code', 'herdr'), review: 0),
+          (
+            stack: 'Home / ProjectScreen',
+            title: ('Code', 'kestrel'),
+            review: 0,
+          ),
         );
       });
     },
   );
 
   group(
-    "Given Brief, renamed Implement project Code and review navigation, with its work to review, and Home in Projects on herdr on the phone,",
+    "Given Brief, renamed Implement project Code and review navigation, with its work to review, and Home in Projects on kestrel on the phone,",
     () {
       late FakeBackend backend;
 
@@ -161,7 +165,7 @@ void main() {
           "then Brief's row cuts its name short inside the row.", (
         tester,
       ) async {
-        await startOnHerdrPhone(tester, backend);
+        await startOnKestrelPhone(tester, backend);
 
         await tester.tap(projectView('Code'));
         await letPageSettle(tester);
@@ -179,7 +183,7 @@ void main() {
   );
 
   group(
-    "Given Brief's work to review on branch feature/project-code-review-navigation, and Home in Projects on herdr on the phone,",
+    "Given Brief's work to review on branch feature/project-code-review-navigation, and Home in Projects on kestrel on the phone,",
     () {
       late FakeBackend backend;
 
@@ -193,7 +197,7 @@ void main() {
               faces: [CodeWork.brief.id],
               folders: const [
                 WorkFolder(
-                  name: 'herdr',
+                  name: 'kestrel',
                   branch: 'feature/project-code-review-navigation',
                 ),
               ],
@@ -208,7 +212,7 @@ void main() {
           "then the branch's chip cuts its label short inside Brief's row.", (
         tester,
       ) async {
-        await startOnHerdrPhone(tester, backend);
+        await startOnKestrelPhone(tester, backend);
 
         await tester.tap(projectView('Code'));
         await letPageSettle(tester);
@@ -220,7 +224,7 @@ void main() {
               (widget) =>
                   widget is Text &&
                   widget.data ==
-                      'herdr · feature/project-code-review-navigation',
+                      'kestrel · feature/project-code-review-navigation',
             ),
           ),
         );
@@ -235,14 +239,14 @@ void main() {
   // The server's answer is held inside the tester's zone, where it can
   // come while the test runs.
   group(
-    "Given herdr's Code open on the phone, a server slow to open Brief's review,",
+    "Given kestrel's Code open on the phone, a server slow to open Brief's review,",
     () {
       testWidgets("when Brief's row is tapped and 600 ms pass, "
           "then a screen holds Brief's face over \"Reading the review…\".", (
         tester,
       ) async {
         final (:backend, opens: _) = heldOnce();
-        await startOnHerdrPhone(tester, backend);
+        await startOnKestrelPhone(tester, backend);
         await tester.tap(projectView('Code'));
         await letPageSettle(tester);
 
@@ -279,7 +283,7 @@ void main() {
         'then no review opens over Code.',
         (tester) async {
           final (:backend, :opens) = heldOnce();
-          await startOnHerdrPhone(tester, backend);
+          await startOnKestrelPhone(tester, backend);
           await tester.tap(projectView('Code'));
           await letPageSettle(tester);
           await tester.tap(workRow('Brief'));
@@ -308,14 +312,14 @@ void main() {
   );
 
   testWidgets(
-    "Given herdr's Code open on the phone, the server holding Design pages' review, "
+    "Given kestrel's Code open on the phone, the server holding Design pages' review, "
     "when Design pages' row is tapped and 600 ms pass after its screen opens, "
     "then its review says over Design pages' face that it reads the review.",
     (tester) async {
       final read = Completer<void>();
       addTearDown(() => read.isCompleted ? null : read.complete());
       final backend = CodeWork.backend()..reviewsHeld = read.future;
-      await startOnHerdrPhone(tester, backend);
+      await startOnKestrelPhone(tester, backend);
       await tester.tap(projectView('Code'));
       await letPageSettle(tester);
 
@@ -346,7 +350,7 @@ void main() {
   );
 
   group(
-    "Given herdr's Code open on the phone, the server refusing to read Design pages' review while hc is unavailable,",
+    "Given kestrel's Code open on the phone, the server refusing to read Design pages' review while hc is unavailable,",
     () {
       late FakeBackend backend;
 
@@ -357,7 +361,7 @@ void main() {
 
       testWidgets("when Design pages' row is tapped, "
           "then its review says it couldn't read it, and why.", (tester) async {
-        await startOnHerdrPhone(tester, backend);
+        await startOnKestrelPhone(tester, backend);
         await tester.tap(projectView('Code'));
         await letPageSettle(tester);
 
@@ -379,7 +383,7 @@ void main() {
         "when Design pages' row is tapped, the server reads it again, and \"Couldn't read the review\" is tapped, "
         'then its list shows.',
         (tester) async {
-          await startOnHerdrPhone(tester, backend);
+          await startOnKestrelPhone(tester, backend);
           await tester.tap(projectView('Code'));
           await letPageSettle(tester);
           await tester.tap(workRow('Design pages'));
@@ -396,7 +400,7 @@ void main() {
   );
 
   group(
-    "Given herdr's work: Design pages' review of PR #212, Pick a model from the list, closed as the PR merged, under Reviewed for your note on the picker's lines 42 to 43 in its thread, Home in Projects on herdr on the phone,",
+    "Given kestrel's work: Design pages' review of PR #212, Pick a model from the list, closed as the PR merged, under Reviewed for your note on the picker's lines 42 to 43 in its thread, Home in Projects on kestrel on the phone,",
     () {
       late FakeBackend backend;
 
@@ -417,7 +421,7 @@ void main() {
         "when you tap Code and then Reviewed's heading, "
         "then the PR's row stands under Reviewed, its title marked merged, with no dot.",
         (tester) async {
-          await startOnHerdrPhone(tester, backend);
+          await startOnKestrelPhone(tester, backend);
           await tester.tap(projectView('Code'));
           await letPageSettle(tester);
 
@@ -445,7 +449,7 @@ void main() {
         "when you tap Code, then Reviewed's heading, then the PR's row, "
         "then the PR's review stands over Code as the phone's review.",
         (tester) async {
-          await startOnHerdrPhone(tester, backend);
+          await startOnKestrelPhone(tester, backend);
           await tester.tap(projectView('Code'));
           await letPageSettle(tester);
           await openReviewed(tester);
@@ -473,7 +477,7 @@ void main() {
   );
 
   testWidgets(
-    "Given herdr's work: Design pages' review of PR #212, Pick a model from the list, closed as the PR closed unmerged, under Reviewed for your note on the picker's lines 42 to 43 in its thread, Home in Projects on herdr on the phone, "
+    "Given kestrel's work: Design pages' review of PR #212, Pick a model from the list, closed as the PR closed unmerged, under Reviewed for your note on the picker's lines 42 to 43 in its thread, Home in Projects on kestrel on the phone, "
     "when you tap Code and then Reviewed's heading, "
     "then the PR's row reads its title marked closed.",
     (tester) async {
@@ -487,7 +491,7 @@ void main() {
           PullReview.closeAs(ReviewClose.closed),
         ]),
       );
-      await startOnHerdrPhone(tester, backend);
+      await startOnKestrelPhone(tester, backend);
       await tester.tap(projectView('Code'));
       await letPageSettle(tester);
 
@@ -506,7 +510,7 @@ void main() {
   );
 
   testWidgets(
-    "Given herdr's work: Design pages' review of PR #212, Keep review threads available after the pull request closes, closed as the PR merged, under Reviewed for your note on the picker's lines 42 to 43 in its thread, Home in Projects on herdr on the phone, "
+    "Given kestrel's work: Design pages' review of PR #212, Keep review threads available after the pull request closes, closed as the PR merged, under Reviewed for your note on the picker's lines 42 to 43 in its thread, Home in Projects on kestrel on the phone, "
     "when you tap Code and then Reviewed's heading, "
     "then the PR's row cuts its title short, inside the row, and still reads merged after it.",
     (tester) async {
@@ -520,7 +524,7 @@ void main() {
           PullReview.closeAs(ReviewClose.merged),
         ]),
       );
-      await startOnHerdrPhone(tester, backend);
+      await startOnKestrelPhone(tester, backend);
       await tester.tap(projectView('Code'));
       await letPageSettle(tester);
 
@@ -544,7 +548,7 @@ void main() {
   );
 
   group(
-    "Given herdr's work: Design pages' review of PR #212, Pick a model from the list, closed as the PR merged, under Reviewed for your note on the picker's lines 42 to 43 in its thread, which its agent answered since you last read it, Home in Projects on herdr on the phone,",
+    "Given kestrel's work: Design pages' review of PR #212, Pick a model from the list, closed as the PR merged, under Reviewed for your note on the picker's lines 42 to 43 in its thread, which its agent answered since you last read it, Home in Projects on kestrel on the phone,",
     () {
       late FakeBackend backend;
 
@@ -570,7 +574,7 @@ void main() {
         "when you tap Code and then Reviewed's heading, "
         "then the PR's row reads merged, and that its agent answered your note, with the dot.",
         (tester) async {
-          await startOnHerdrPhone(tester, backend);
+          await startOnKestrelPhone(tester, backend);
           await tester.tap(projectView('Code'));
           await letPageSettle(tester);
 
@@ -590,10 +594,10 @@ void main() {
       );
 
       testWidgets('when it shows, '
-          "then herdr's Code counts the PR's review, which waits on you.", (
+          "then kestrel's Code counts the PR's review, which waits on you.", (
         tester,
       ) async {
-        await startOnHerdrPhone(tester, backend);
+        await startOnKestrelPhone(tester, backend);
 
         expect(
           find

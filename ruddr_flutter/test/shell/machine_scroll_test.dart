@@ -119,16 +119,16 @@ void main() {
     });
 
     testWidgets(
-      'when you click Disk, herdr and Worktrees, and turn the wheel down over its rows, '
-      'then they move up under ‹, herdr and its total, which keep their place.',
+      'when you click Disk, kestrel and Worktrees, and turn the wheel down over its rows, '
+      'then they move up under ‹, kestrel and its total, which keep their place.',
       (tester) async {
         await showDesktop(tester, backend, window: const Size(1280, 480));
         await openMachinePanel(tester, findGlyph(Glyphs.disk));
-        await tapInMachine(tester, find.text('herdr'));
+        await tapInMachine(tester, find.text('kestrel'));
         await tapInMachine(tester, find.text('Worktrees'));
         final still = [
           findGlyph(Glyphs.back),
-          find.text('herdr'),
+          find.text('kestrel'),
           find.text('47.9 GB'),
         ];
         final stood = placesInPanel(tester, still);

@@ -25,10 +25,10 @@ Future<void> openFieldNotebook(WidgetTester tester) async {
   await tapAndWait(tester, 'Projects');
 }
 
-/// Opens Design pages, then Projects, on herdr, then its Notes, and opens
+/// Opens Design pages, then Projects, on kestrel, then its Notes, and opens
 /// its first note with a click past the end of its title, as the page draws
 /// the notes state.
-Future<void> openHerdrsNotes(WidgetTester tester) async {
+Future<void> openKestrelsNotes(WidgetTester tester) async {
   await showChat(tester, ChatState.designPages.id);
   await tapAndWait(tester, 'Projects');
   await tapAndWait(tester, 'Notes');
@@ -100,7 +100,7 @@ void main() {
       frame: FakeFrame(),
       clock: drawingClock(ProjectState.drawnAt),
     );
-    await openHerdrsNotes(tester);
+    await openKestrelsNotes(tester);
 
     final size = await captureWindow(tester, 'notes.light');
 
@@ -122,7 +122,7 @@ void main() {
       frame: FakeFrame(),
       clock: drawingClock(ProjectState.drawnAt),
     );
-    await openHerdrsNotes(tester);
+    await openKestrelsNotes(tester);
 
     final size = await captureWindow(tester, 'notes.dark');
 

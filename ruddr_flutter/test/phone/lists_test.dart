@@ -234,7 +234,7 @@ void main() {
   group('Given Design pages open on the phone, with its pages,', () {
     late FakeBackend backend;
 
-    setUp(() => backend = HerdrPages.backend());
+    setUp(() => backend = KestrelPages.backend());
 
     Future<void> openPages(WidgetTester tester) async {
       await startPhoneWithPage(tester, backend, FakePageWeb());

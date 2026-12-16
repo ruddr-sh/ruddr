@@ -26,7 +26,7 @@ Future<void> tapAndWait(WidgetTester tester, Finder finder) async {
 }
 
 /// Starts the phone on the project drawing's chats and projects, as the
-/// page draws them, and herdr's notes, as the notes state draws them, at
+/// page draws them, and kestrel's notes, as the notes state draws them, at
 /// the drawing's time.
 Future<void> pumpProjects(WidgetTester tester) async {
   setWindowSize(tester, phoneScreen);
@@ -43,7 +43,7 @@ Future<void> pumpProjects(WidgetTester tester) async {
   await tester.pump();
 }
 
-/// Starts the phone on the decisions page's view state: herdr's and Larch's
+/// Starts the phone on the decisions page's view state: kestrel's and Larch's
 /// decisions, at its time.
 Future<void> pumpDecisions(WidgetTester tester) async {
   setWindowSize(tester, phoneScreen);
@@ -70,13 +70,13 @@ Future<void> showFieldNotebook(WidgetTester tester) async {
   await tapAndWait(tester, footRow('field_notebook'));
 }
 
-/// Shows Projects, on Larch, then herdr from the foot, the list folded to
+/// Shows Projects, on Larch, then kestrel from the foot, the list folded to
 /// it.
-Future<void> showHerdr(WidgetTester tester) async {
+Future<void> showKestrel(WidgetTester tester) async {
   await tapAndWait(tester, viewLink('Projects'));
   await tapAndWait(tester, footRow('Larch'));
-  await tapAndWait(tester, footRow('herdr'));
-  await tapAndWait(tester, footRow('herdr'));
+  await tapAndWait(tester, footRow('kestrel'));
+  await tapAndWait(tester, footRow('kestrel'));
 }
 
 void main() {
@@ -170,13 +170,13 @@ void main() {
   );
 
   testWidgets(
-    "Given herdr's Decisions open from the phone's Projects in the light theme, "
+    "Given kestrel's Decisions open from the phone's Projects in the light theme, "
     'when the screen is captured, '
     "then the capture is the size of the phone's screen.",
     (tester) async {
       setSystemBrightness(tester, Brightness.light);
       await pumpDecisions(tester);
-      await showHerdr(tester);
+      await showKestrel(tester);
       await tapAndWait(tester, projectView('Decisions'));
 
       final size = await captureWindow(tester, 'phone-project-decisions.light');
@@ -186,13 +186,13 @@ void main() {
   );
 
   testWidgets(
-    "Given herdr's Decisions open from the phone's Projects in the dark theme, "
+    "Given kestrel's Decisions open from the phone's Projects in the dark theme, "
     'when the screen is captured, '
     "then the capture is the size of the phone's screen.",
     (tester) async {
       setSystemBrightness(tester, Brightness.dark);
       await pumpDecisions(tester);
-      await showHerdr(tester);
+      await showKestrel(tester);
       await tapAndWait(tester, projectView('Decisions'));
 
       final size = await captureWindow(tester, 'phone-project-decisions.dark');
@@ -202,13 +202,13 @@ void main() {
   );
 
   testWidgets(
-    "Given herdr's Notes open from the phone's Projects in the light theme, "
+    "Given kestrel's Notes open from the phone's Projects in the light theme, "
     'when the screen is captured, '
     "then the capture is the size of the phone's screen.",
     (tester) async {
       setSystemBrightness(tester, Brightness.light);
       await pumpProjects(tester);
-      await showHerdr(tester);
+      await showKestrel(tester);
       await tapAndWait(tester, projectView('Notes'));
 
       final size = await captureWindow(tester, 'phone-project-notes.light');
@@ -218,13 +218,13 @@ void main() {
   );
 
   testWidgets(
-    "Given herdr's Notes open from the phone's Projects in the dark theme, "
+    "Given kestrel's Notes open from the phone's Projects in the dark theme, "
     'when the screen is captured, '
     "then the capture is the size of the phone's screen.",
     (tester) async {
       setSystemBrightness(tester, Brightness.dark);
       await pumpProjects(tester);
-      await showHerdr(tester);
+      await showKestrel(tester);
       await tapAndWait(tester, projectView('Notes'));
 
       final size = await captureWindow(tester, 'phone-project-notes.dark');

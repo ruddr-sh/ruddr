@@ -26,7 +26,7 @@ final secondNote = ChatThread(
   lastAt: DateTime(2026, 11, 19, 15, 44),
   yoursIn: true,
   lines: (
-    folder: CodeFiles.herdr,
+    folder: CodeFiles.kestrel,
     path: CodeFiles.socketPath,
     first: 20,
     last: 22,
@@ -39,7 +39,7 @@ bool showsWhole(WidgetTester tester, ChatThread thread) =>
 
 void main() {
   group(
-    "Given socket_path.dart open in herdr's Files on the phone, with your two notes on it, on lines 7–13 and 20–22,",
+    "Given socket_path.dart open in kestrel's Files on the phone, with your two notes on it, on lines 7–13 and 20–22,",
     () {
       late FakeBackend backend;
 

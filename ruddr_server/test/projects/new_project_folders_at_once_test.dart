@@ -117,11 +117,11 @@ void main() {
     );
 
     group(
-      'Given sessions found in the repository "weather_app" and its worktree "forecast", in "sketchbook", and in "herdr" and its clone "herdr-copy", which stand as one, as "herdr-copy", whose folder sorts first, New project\'s folders listed once, and git\'s answers to the next read held,',
+      'Given sessions found in the repository "weather_app" and its worktree "forecast", in "sketchbook", and in "kestrel" and its clone "kestrel-copy", which stand as one, as "kestrel-copy", whose folder sorts first, New project\'s folders listed once, and git\'s answers to the next read held,',
       () {
         late FoundWorld world;
         late String forecast;
-        late String herdr;
+        late String kestrel;
 
         setUp(() async {
           world = await FoundWorld.start(sessionBuilder);
@@ -143,14 +143,14 @@ void main() {
             'sketchbook',
             hour: 9,
           );
-          herdr = await world.session(
+          kestrel = await world.session(
             '5126a000-0000-4a1a-8a1a-000000000024',
-            'herdr',
+            'kestrel',
             hour: 8,
           );
-          await gitOrigin(herdr, 'https://github.com/example/herdr.git');
-          final clone = await gitClone(herdr, name: 'herdr-copy');
-          await gitOrigin(clone, 'git@github.com:example/herdr.git');
+          await gitOrigin(kestrel, 'https://github.com/example/kestrel.git');
+          final clone = await gitClone(kestrel, name: 'kestrel-copy');
+          await gitOrigin(clone, 'git@github.com:example/kestrel.git');
           await world.homes.claudeSession(
             '5126a000-0000-4a1a-8a1a-000000000025',
             cwd: clone,
@@ -168,16 +168,16 @@ void main() {
 
             expect(_names(await world.found.folders()), [
               'sketchbook',
-              'herdr-copy',
+              'kestrel-copy',
             ]);
           },
         );
 
         test(
-          'when a chat\'s start in "herdr" makes its project, '
-          'then the next listing, while git is held, leaves "herdr-copy" out.',
+          'when a chat\'s start in "kestrel" makes its project, '
+          'then the next listing, while git is held, leaves "kestrel-copy" out.',
           () async {
-            await world.projects.projectFor(herdr);
+            await world.projects.projectFor(kestrel);
 
             expect(_names(await world.found.folders()), [
               'weather_app',
@@ -201,7 +201,7 @@ void main() {
 
             expect(_names(await world.found.folders()), [
               'weather_app',
-              'herdr-copy',
+              'kestrel-copy',
             ]);
           },
         );

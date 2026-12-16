@@ -303,8 +303,8 @@ void main() {
       expect(menu, findsNothing);
     });
 
-    testWidgets('when you open its project menu and choose herdr, '
-        'then the chat moves to herdr and the menu goes back down.', (
+    testWidgets('when you open its project menu and choose kestrel, '
+        'then the chat moves to kestrel and the menu goes back down.', (
       tester,
     ) async {
       setPhoneDrawingSize(tester);
@@ -312,11 +312,11 @@ void main() {
 
       await openMenu(tester, 'Larch');
 
-      await tester.tap(item('herdr'));
+      await tester.tap(item('kestrel'));
       await tester.pump();
       final moved = await settle(tester);
 
-      expect(chip('herdr'), findsOneWidget);
+      expect(chip('kestrel'), findsOneWidget);
       expect(moved, lessThanOrEqualTo(motionLimit));
       expect(menu, findsNothing);
     });

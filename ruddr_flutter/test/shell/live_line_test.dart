@@ -2568,7 +2568,7 @@ void main() {
         ),
       );
 
-      await tester.tap(find.text('Design pages · herdr'));
+      await tester.tap(find.text('Design pages · kestrel'));
       await tester.pump();
       await tester.pump(motionLimit);
       await tester.pump();

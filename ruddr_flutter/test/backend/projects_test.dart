@@ -15,16 +15,14 @@ import '../support/wire_fixtures.dart';
 import 'server_backend_test.dart' show backendOver, searchRow, snapshotOf;
 
 /// pebble_sync as the server lists it: project 5, purple, with [notes].
-wire.ProjectView pebbleSyncView({
-  String name = 'pebble_sync',
-  int notes = 0,
-}) => wire.ProjectView(
-  id: 5,
-  name: name,
-  folder: '/home/you/code/pebble_sync',
-  palette: wire.ProjectPalette.purple,
-  notes: notes,
-);
+wire.ProjectView pebbleSyncView({String name = 'pebble_sync', int notes = 0}) =>
+    wire.ProjectView(
+      id: 5,
+      name: name,
+      folder: '/home/you/code/pebble_sync',
+      palette: wire.ProjectPalette.purple,
+      notes: notes,
+    );
 
 /// Larch as the server lists it: project 1, warm.
 wire.ProjectView larchView() => wire.ProjectView(
@@ -36,8 +34,7 @@ wire.ProjectView larchView() => wire.ProjectView(
 );
 
 /// Retry fix's row, in pebble_sync.
-wire.ChatListRow retryFixInPebbleSync() =>
-    retryFixRow().copyWith(projectId: 5);
+wire.ChatListRow retryFixInPebbleSync() => retryFixRow().copyWith(projectId: 5);
 
 /// A note of pebble_sync's, as the app writes it.
 Note retryNote() => const Note(
@@ -240,10 +237,7 @@ void main() {
         'then it has them in the order they were made.', () async {
       final projects = await Heard(backendOver(api).watchProjects()).next;
 
-      expect(projects.map((project) => project.name), [
-        'Larch',
-        'pebble_sync',
-      ]);
+      expect(projects.map((project) => project.name), ['Larch', 'pebble_sync']);
     });
   });
 

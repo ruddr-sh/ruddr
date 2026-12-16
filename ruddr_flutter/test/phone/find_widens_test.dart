@@ -82,19 +82,19 @@ void keyboardUp(WidgetTester tester) =>
 
 /// Opens Design pages' Pages on the phone.
 Future<void> openPagesOnThePhone(WidgetTester tester) async {
-  await startPhoneWithPage(tester, HerdrPages.backend(), FakePageWeb());
+  await startPhoneWithPage(tester, KestrelPages.backend(), FakePageWeb());
   await showChat(tester, PagesPage.chat.id);
   await goThrough(tester, PanelKind.pages);
 }
 
-/// Opens herdr's [view] from Projects on the phone.
+/// Opens kestrel's [view] from Projects on the phone.
 Future<void> openProjectViewOnThePhone(WidgetTester tester, String view) async {
   setPhoneDrawingSize(tester);
   await pumpApp(
     tester,
     backend: FakeBackend(
-      projects: [Projects.herdr],
-      notes: {Projects.herdr.id: NotesState.notes},
+      projects: [Projects.kestrel],
+      notes: {Projects.kestrel.id: NotesState.notes},
     ),
   );
   await tapAndSettle(tester, viewLink('Projects'));
@@ -276,7 +276,7 @@ void main() {
     },
   );
 
-  testWidgets("Given herdr's Notes open from Projects on the phone, "
+  testWidgets("Given kestrel's Notes open from Projects on the phone, "
       'when you type need in Find, '
       'then at the end Find starts where the title started.', (tester) async {
     await openProjectViewOnThePhone(tester, 'Notes');
@@ -288,7 +288,7 @@ void main() {
     expect(findSpan(tester).$1, title);
   });
 
-  testWidgets("Given herdr's Decisions open from Projects on the phone, "
+  testWidgets("Given kestrel's Decisions open from Projects on the phone, "
       'when you type pages in Find, '
       'then at the end Find starts where the title started.', (tester) async {
     await openProjectViewOnThePhone(tester, 'Decisions');

@@ -25,15 +25,15 @@ compact:
   implementer: before its next, over 250k
 stall: 15m # a unit with no step while its member rests
 projects: # how each project's units land (S80), by its name
-  herdr:
+  kestrel:
     branch: projects
     push: [projects, main] # main follows projects
     guard: GUARD_PROFILE=small .agents/skills/design-qa-coordinator/scripts/guarded-test.sh
     check: dart run tool/changelog.dart check # before a land's own --check
-    after: ~/.local/share/ruddr/after-land/herdr.sh # given the commit and its units
+    after: ~/.local/share/ruddr/after-land/kestrel.sh # given the commit and its units
     # teams: # a coordinator's team on a branch of its own (S134), by its chat's name;
     #   # it pushes and runs after its land only what it names
-    #   Payments: { branch: cloud, worktree: herdr-cloud } # its path from the repository's parent
+    #   Payments: { branch: cloud, worktree: kestrel-cloud } # its path from the repository's parent
     # checkers: # the pool that checks its lands (S280), by name; none for one here
     #   # each takes the oldest land it can, cores capping its guard (MAX_CPUS),
     #   # jobs handed to its checks (RUDDR_TEST_JOBS), parts the lands it takes

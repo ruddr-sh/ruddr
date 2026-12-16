@@ -60,13 +60,13 @@ void main() {
           Worktrees(environment: scratchGit).add(repository, branch);
 
       group(
-        'Given a coordinator in the repository herdr, and its member "review" running on claude-opus-5-5 at xhigh in a worktree of serverpod, as a member came before S67,',
+        'Given a coordinator in the repository kestrel, and its member "review" running on claude-opus-5-5 at xhigh in a worktree of basalt, as a member came before S67,',
         () {
           late ProjectService projects;
           late ChatWorld world;
           late Teammate coordinator;
           late AgentView member;
-          late String serverpod;
+          late String basalt;
           late String worktree;
 
           setUpAll(() async {
@@ -74,10 +74,10 @@ void main() {
             world = await worldOn(projects, await OutsideHomes.create());
             coordinator = await coordinatorIn(
               world,
-              cwd: await gitRepository(name: 'herdr'),
+              cwd: await gitRepository(name: 'kestrel'),
             );
-            serverpod = await gitRepository(name: 'serverpod');
-            worktree = await worktreeOf(serverpod, 'general-ux-changes');
+            basalt = await gitRepository(name: 'basalt');
+            worktree = await worktreeOf(basalt, 'general-ux-changes');
             member = await world.agents.launchMember(
               LaunchRequest(
                 kind: AgentKind.claude,
@@ -102,7 +102,7 @@ void main() {
             late Chat chat;
             late AgentColumns state;
             late Chat stored;
-            late int? serverpodProject;
+            late int? basaltProject;
             late ChatListRow row;
             late List<TeamMemberView> team;
             late List<TeamMember>? members;
@@ -123,7 +123,7 @@ void main() {
                 sessionBuilder.build(),
                 member.chatId,
               ))!;
-              serverpodProject = await projects.projectHolding(serverpod);
+              basaltProject = await projects.projectHolding(basalt);
               row = world.list.rowOf(member.chatId)!;
               team = await world.team.list(coordinator.token);
               members = world.list.rowOf(coordinator.chatId)!.members;
@@ -137,7 +137,7 @@ void main() {
             });
 
             test(
-              'then its chat, as kept, has no coordinator and no member name, and is in serverpod\'s project, as a chat started in that worktree is.',
+              'then its chat, as kept, has no coordinator and no member name, and is in basalt\'s project, as a chat started in that worktree is.',
               () {
                 expect(
                   (
@@ -145,10 +145,10 @@ void main() {
                     stored.memberName,
                     stored.projectId,
                   ),
-                  (null, null, serverpodProject),
+                  (null, null, basaltProject),
                 );
                 expect(
-                  serverpodProject,
+                  basaltProject,
                   isNot(world.agents.chat(coordinator.chatId)!.projectId),
                 );
               },
@@ -195,11 +195,11 @@ void main() {
             );
 
             test(
-              'then its row is a chat of its own, in serverpod\'s project.',
+              'then its row is a chat of its own, in basalt\'s project.',
               () {
                 expect(
                   (row.coordinatorChatId, row.memberName, row.projectId),
-                  (null, null, serverpodProject),
+                  (null, null, basaltProject),
                 );
               },
             );
@@ -208,7 +208,7 @@ void main() {
       );
 
       group(
-        'Given a member "review" running on claude-opus-5-5 at xhigh in a worktree of serverpod, which its coordinator in herdr detached, then paused at session "s67-review",',
+        'Given a member "review" running on claude-opus-5-5 at xhigh in a worktree of basalt, which its coordinator in kestrel detached, then paused at session "s67-review",',
         () {
           late ChatWorld world;
           late AgentView member;
@@ -217,13 +217,13 @@ void main() {
             world = await worldOn(projectsOf(), await OutsideHomes.create());
             final coordinator = await coordinatorIn(
               world,
-              cwd: await gitRepository(name: 'herdr'),
+              cwd: await gitRepository(name: 'kestrel'),
             );
             member = await world.agents.launchMember(
               LaunchRequest(
                 kind: AgentKind.claude,
                 cwd: await worktreeOf(
-                  await gitRepository(name: 'serverpod'),
+                  await gitRepository(name: 'basalt'),
                   'general-ux-changes',
                 ),
                 model: 'claude-opus-5-5',
@@ -278,7 +278,7 @@ void main() {
       );
 
       group(
-        'Given a coordinator in herdr whose member "server-implementer", brought in from a Claude session of a worktree of herdr on claude-opus-5-5 at xhigh, was stopped,',
+        'Given a coordinator in kestrel whose member "server-implementer", brought in from a Claude session of a worktree of kestrel on claude-opus-5-5 at xhigh, was stopped,',
         () {
           late ChatWorld world;
           late Teammate coordinator;
@@ -287,12 +287,12 @@ void main() {
           setUpAll(() async {
             final homes = await OutsideHomes.create();
             world = await worldOn(projectsOf(), homes);
-            final herdr = await gitRepository(name: 'herdr');
-            coordinator = await coordinatorIn(world, cwd: herdr);
+            final kestrel = await gitRepository(name: 'kestrel');
+            coordinator = await coordinatorIn(world, cwd: kestrel);
             final session = newSession();
             await homes.claudeSession(
               session,
-              cwd: await worktreeOf(herdr, 'server-work'),
+              cwd: await worktreeOf(kestrel, 'server-work'),
               model: 'claude-opus-5-5',
               requestedModel: 'claude-opus-5-5',
               effort: 'xhigh',
@@ -342,7 +342,7 @@ void main() {
       );
 
       group(
-        'Given a stopped member "server-implementer", brought in from a Claude session of a worktree of herdr on claude-opus-5-5 at xhigh, which its coordinator in herdr detached,',
+        'Given a stopped member "server-implementer", brought in from a Claude session of a worktree of kestrel on claude-opus-5-5 at xhigh, which its coordinator in kestrel detached,',
         () {
           late ChatWorld world;
           late String session;
@@ -351,12 +351,12 @@ void main() {
           setUpAll(() async {
             final homes = await OutsideHomes.create();
             world = await worldOn(projectsOf(), homes);
-            final herdr = await gitRepository(name: 'herdr');
-            final coordinator = await coordinatorIn(world, cwd: herdr);
+            final kestrel = await gitRepository(name: 'kestrel');
+            final coordinator = await coordinatorIn(world, cwd: kestrel);
             session = newSession();
             await homes.claudeSession(
               session,
-              cwd: await worktreeOf(herdr, 'server-work'),
+              cwd: await worktreeOf(kestrel, 'server-work'),
               model: 'claude-opus-5-5',
               requestedModel: 'claude-opus-5-5',
               effort: 'xhigh',
@@ -414,7 +414,7 @@ void main() {
       );
 
       group(
-        'Given a stopped member "review" of a coordinator in herdr, brought in from a Claude session of herdr, which ran on in a second session after /clear,',
+        'Given a stopped member "review" of a coordinator in kestrel, brought in from a Claude session of kestrel, which ran on in a second session after /clear,',
         () {
           late ChatWorld world;
           late Teammate coordinator;
@@ -424,10 +424,10 @@ void main() {
           setUpAll(() async {
             final homes = await OutsideHomes.create();
             world = await worldOn(projectsOf(), homes);
-            final herdr = await gitRepository(name: 'herdr');
-            coordinator = await coordinatorIn(world, cwd: herdr);
+            final kestrel = await gitRepository(name: 'kestrel');
+            coordinator = await coordinatorIn(world, cwd: kestrel);
             final first = newSession();
-            final firstPath = await homes.claudeSession(first, cwd: herdr);
+            final firstPath = await homes.claudeSession(first, cwd: kestrel);
             chatId = (await world.team.bringInMember(
               coordinator.token,
               role: 'reviewer',
@@ -446,7 +446,7 @@ void main() {
             await world.labelSession(
               agent.id,
               sessionId: cleared,
-              path: await homes.claudeSession(cleared, cwd: herdr),
+              path: await homes.claudeSession(cleared, cwd: kestrel),
               source: 'clear',
               at: 1794034800000,
             );
@@ -472,7 +472,7 @@ void main() {
       );
 
       group(
-        'Given a stopped member "review" of a coordinator in herdr, brought in from a Claude session on claude-haiku-5-5 at low, which ran on claude-opus-5-5 at xhigh before it stopped,',
+        'Given a stopped member "review" of a coordinator in kestrel, brought in from a Claude session on claude-haiku-5-5 at low, which ran on claude-opus-5-5 at xhigh before it stopped,',
         () {
           late ChatWorld world;
           late Teammate coordinator;
@@ -481,12 +481,12 @@ void main() {
           setUpAll(() async {
             final homes = await OutsideHomes.create();
             world = await worldOn(projectsOf(), homes);
-            final herdr = await gitRepository(name: 'herdr');
-            coordinator = await coordinatorIn(world, cwd: herdr);
+            final kestrel = await gitRepository(name: 'kestrel');
+            coordinator = await coordinatorIn(world, cwd: kestrel);
             final session = newSession();
             await homes.claudeSession(
               session,
-              cwd: herdr,
+              cwd: kestrel,
               model: 'claude-haiku-5-5',
               requestedModel: 'claude-haiku-5-5',
               effort: 'low',
@@ -504,7 +504,7 @@ void main() {
               sessionId: session,
               path: await homes.claudeSession(
                 session,
-                cwd: herdr,
+                cwd: kestrel,
                 model: 'claude-opus-5-5',
                 requestedModel: 'claude-opus-5-5',
                 effort: 'xhigh',
@@ -538,7 +538,7 @@ void main() {
       );
 
       group(
-        'Given a coordinator in herdr, and a Claude session that ran in a worktree of serverpod,',
+        'Given a coordinator in kestrel, and a Claude session that ran in a worktree of basalt,',
         () {
           late ChatWorld world;
           late Teammate coordinator;
@@ -550,10 +550,10 @@ void main() {
             world = await worldOn(projectsOf(), homes);
             coordinator = await coordinatorIn(
               world,
-              cwd: await gitRepository(name: 'herdr'),
+              cwd: await gitRepository(name: 'kestrel'),
             );
             folder = await worktreeOf(
-              await gitRepository(name: 'serverpod'),
+              await gitRepository(name: 'basalt'),
               'general-ux-changes',
             );
             session = newSession();
@@ -611,7 +611,7 @@ void main() {
       );
 
       group(
-        'Given a coordinator in herdr, and a Claude session that ran in a worktree of herdr,',
+        'Given a coordinator in kestrel, and a Claude session that ran in a worktree of kestrel,',
         () {
           late ChatWorld world;
           late Teammate coordinator;
@@ -620,12 +620,12 @@ void main() {
           setUpAll(() async {
             final homes = await OutsideHomes.create();
             world = await worldOn(projectsOf(), homes);
-            final herdr = await gitRepository(name: 'herdr');
-            coordinator = await coordinatorIn(world, cwd: herdr);
+            final kestrel = await gitRepository(name: 'kestrel');
+            coordinator = await coordinatorIn(world, cwd: kestrel);
             session = newSession();
             await homes.claudeSession(
               session,
-              cwd: await worktreeOf(herdr, 'server-work'),
+              cwd: await worktreeOf(kestrel, 'server-work'),
             );
           });
 

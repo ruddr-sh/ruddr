@@ -172,7 +172,7 @@ final links = [
 /// going together, as [row] has it otherwise.
 AgentPage pageNumbered(int n, {required AgentPage row}) => AgentPage(
   id: PageId(100 + n),
-  project: Projects.herdr.id,
+  project: Projects.kestrel.id,
   topic: 'page-$n',
   chat: PagesPage.chat.id,
   file: 'design/p$n/index.html',

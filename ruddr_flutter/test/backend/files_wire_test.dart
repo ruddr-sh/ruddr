@@ -19,9 +19,9 @@ import 'server_backend_test.dart' show backendOver, heard;
 // at once, a note on lines, and the threads on a worktree's files, each
 // with the lines it's on.
 
-/// herdr's main worktree and Ruddr's review folded under it.
-const herdr = '/scratch/herdr';
-const review = '/scratch/herdr/.ruddr/review-a117';
+/// kestrel's main worktree and Ruddr's review folded under it.
+const kestrel = '/scratch/kestrel';
+const review = '/scratch/kestrel/.ruddr/review-a117';
 
 /// The server's whole tree of [paths], a folder's ending in `/`.
 wire.FilesTreeEvent treeOf(List<String> paths) => wire.FilesTreeEvent(
@@ -43,7 +43,7 @@ String pathsOf(List<FilesEntry> tree) => [
 
 void main() {
   group(
-    "Given the server's Files for project 3: herdr, where chat 5 works, and Ruddr's review of A117 folded under it,",
+    "Given the server's Files for project 3: kestrel, where chat 5 works, and Ruddr's review of A117 folded under it,",
     () {
       late FakeApi api;
 
@@ -51,8 +51,8 @@ void main() {
         api = FakeApi()
           ..filesWorktreesOf[3] = [
             wire.FilesWorktree(
-              path: herdr,
-              name: 'herdr',
+              path: kestrel,
+              name: 'kestrel',
               branch: 'projects',
               head: 'b9b9',
               main: true,
@@ -65,7 +65,7 @@ void main() {
               name: 'review-a117',
               main: false,
               kind: wire.FilesWorktreeKind.ruddr,
-              within: herdr,
+              within: kestrel,
               chats: [],
             ),
           ];
@@ -73,7 +73,7 @@ void main() {
 
       test(
         'when its worktrees are read, '
-        'then herdr is the main one that chat 5 answers in, and the review folds under it, detached.',
+        'then kestrel is the main one that chat 5 answers in, and the review folds under it, detached.',
         () async {
           final worktrees = await backendOver(
             api,
@@ -86,160 +86,170 @@ void main() {
                     '${each.folded} ${each.within} ${each.chats.join(',')} '
                     '${each.answers}',
             ].join(' / '),
-            'herdr projects true worktree false null 5,8 5 / '
-            'review-a117 null false ruddr true $herdr  null',
+            'kestrel projects true worktree false null 5,8 5 / '
+            'review-a117 null false ruddr true $kestrel  null',
           );
         },
       );
     },
   );
 
-  group("Given herdr's socket_path.dart on the server in WSL's Ubuntu, "
-      "its text's hash b41c, and its language's server's type String on line 1 "
-      'for that hash,', () {
-    late FakeApi api;
+  group(
+    "Given kestrel's socket_path.dart on the server in WSL's Ubuntu, "
+    "and its text's hash b41c, and its language's server's type String on line 1 for that hash,",
+    () {
+      late FakeApi api;
 
-    setUp(() {
-      api = FakeApi()
-        ..filesFiles[(3, herdr, 'lib/socket_path.dart')] = wire.FilesFile(
-          worktree: herdr,
-          path: 'lib/socket_path.dart',
-          full: '$herdr/lib/socket_path.dart',
-          size: 52,
-          text: 'String hcSocketPath(Map<String, String> environment) {\n',
-          hash: 'b41c',
-          language: 'dart',
-          wslDistro: 'Ubuntu',
-          // Since S148 a file comes with no tokens: files.code gives them
-          // (S198).
-          tokens: [],
-        )
-        ..filesCodeOf[(
-          3,
-          herdr,
-          'lib/socket_path.dart',
-          'b41c',
-        )] = wire.FilesCode(
-          tokens: [
-            wire.ReviewToken(
-              line: 1,
-              start: 0,
-              length: 6,
-              kind: wire.ReviewTokenKind.type,
-            ),
-          ],
-          symbols: [
-            wire.ReviewSymbol(
-              name: 'hcSocketPath',
-              kind: 12,
-              line: 1,
-              start: 0,
-              endLine: 1,
-              end: 55,
-              nameLine: 1,
-              nameStart: 7,
-              nameLength: 12,
-              children: [],
-            ),
-          ],
-          lacks: [wire.ReviewCodePart.places],
+      setUp(() {
+        api = FakeApi()
+          ..filesFiles[(3, kestrel, 'lib/socket_path.dart')] = wire.FilesFile(
+            worktree: kestrel,
+            path: 'lib/socket_path.dart',
+            full: '$kestrel/lib/socket_path.dart',
+            size: 52,
+            text: 'String hcSocketPath(Map<String, String> environment) {\n',
+            hash: 'b41c',
+            language: 'dart',
+            wslDistro: 'Ubuntu',
+            // Since S148 a file comes with no tokens: files.code gives them
+            // (S198).
+            tokens: [],
+          )
+          ..filesCodeOf[(
+            3,
+            kestrel,
+            'lib/socket_path.dart',
+            'b41c',
+          )] = wire.FilesCode(
+            tokens: [
+              wire.ReviewToken(
+                line: 1,
+                start: 0,
+                length: 6,
+                kind: wire.ReviewTokenKind.type,
+              ),
+            ],
+            symbols: [
+              wire.ReviewSymbol(
+                name: 'hcSocketPath',
+                kind: 12,
+                line: 1,
+                start: 0,
+                endLine: 1,
+                end: 55,
+                nameLine: 1,
+                nameStart: 7,
+                nameLength: 12,
+                children: [],
+              ),
+            ],
+            lacks: [wire.ReviewCodePart.places],
+          );
+      });
+
+      test(
+        'when it is read, '
+        'then the app has its text\'s hash, which its tokens are asked by.',
+        () async {
+          final file = await backendOver(
+            api,
+          ).filesFile(const ProjectId(3), kestrel, 'lib/socket_path.dart');
+
+          expect(file.hash, 'b41c');
+        },
+      );
+
+      group('when its code is asked for by hash b41c,', () {
+        late FilesCodeRead code;
+
+        setUp(() async {
+          code = await backendOver(api).filesCode(
+            const ProjectId(3),
+            kestrel,
+            'lib/socket_path.dart',
+            'b41c',
+          );
+        });
+
+        test('then the app has the type String on line 1.', () {
+          expect(code.tokens, {
+            1: [const CodeToken(0, 6, CodeKind.type)],
+          });
+        });
+
+        test(
+          'then the app has its function hcSocketPath, named on line 1.',
+          () {
+            expect(
+              [
+                for (final symbol in code.symbols)
+                  '${symbol.name} ${symbol.nameLine}:${symbol.nameStart}',
+              ],
+              ['hcSocketPath 1:7'],
+            );
+          },
         );
-    });
 
-    test(
-      'when it is read, '
-      'then the app has its text\'s hash, which its tokens are asked by.',
-      () async {
+        test('then the app knows its server lacks places.', () {
+          expect(code.lacks, {CodePart.places});
+        });
+      });
+
+      test(
+        'when Files shows it, '
+        "then its language's server's type String refines its colours.",
+        () async {
+          final container = ProviderContainer(
+            overrides: [backendProvider.overrideWithValue(backendOver(api))],
+          );
+          addTearDown(container.dispose);
+          const at = (
+            project: ProjectId(3),
+            worktree: kestrel,
+            path: 'lib/socket_path.dart',
+          );
+          container.listen(filesShownProvider(at), (_, _) {});
+          await container.read(filesShownProvider(at).future);
+          await pumpEventQueue();
+
+          expect(container.read(filesShownProvider(at)).value?.tokens, {
+            1: [const CodeToken(0, 6, CodeKind.type)],
+          });
+        },
+      );
+
+      test('when it is read, '
+          'then the app has its text, its language and its distro.', () async {
         final file = await backendOver(
           api,
-        ).filesFile(const ProjectId(3), herdr, 'lib/socket_path.dart');
+        ).filesFile(const ProjectId(3), kestrel, 'lib/socket_path.dart');
 
-        expect(file.hash, 'b41c');
-      },
-    );
-
-    group('when its code is asked for by hash b41c,', () {
-      late FilesCodeRead code;
-
-      setUp(() async {
-        code = await backendOver(
-          api,
-        ).filesCode(const ProjectId(3), herdr, 'lib/socket_path.dart', 'b41c');
-      });
-
-      test('then the app has the type String on line 1.', () {
-        expect(code.tokens, {
-          1: [const CodeToken(0, 6, CodeKind.type)],
-        });
-      });
-
-      test('then the app has its function hcSocketPath, named on line 1.', () {
         expect(
-          [
-            for (final symbol in code.symbols)
-              '${symbol.name} ${symbol.nameLine}:${symbol.nameStart}',
-          ],
-          ['hcSocketPath 1:7'],
+          '${file.full} ${file.language} ${file.lines.join()} '
+              '${file.wslDistro}',
+          '$kestrel/lib/socket_path.dart dart '
+              'String hcSocketPath(Map<String, String> environment) { '
+              'Ubuntu',
         );
       });
+    },
+  );
 
-      test('then the app knows its server lacks places.', () {
-        expect(code.lacks, {CodePart.places});
-      });
-    });
-
-    test(
-      'when Files shows it, '
-      "then its language's server's type String refines its colours.",
-      () async {
-        final container = ProviderContainer(
-          overrides: [backendProvider.overrideWithValue(backendOver(api))],
-        );
-        addTearDown(container.dispose);
-        const at = (
-          project: ProjectId(3),
-          worktree: herdr,
-          path: 'lib/socket_path.dart',
-        );
-        container.listen(filesShownProvider(at), (_, _) {});
-        await container.read(filesShownProvider(at).future);
-        await pumpEventQueue();
-
-        expect(container.read(filesShownProvider(at)).value?.tokens, {
-          1: [const CodeToken(0, 6, CodeKind.type)],
-        });
-      },
-    );
-
-    test('when it is read, '
-        'then the app has its text, its language and its distro.', () async {
-      final file = await backendOver(
-        api,
-      ).filesFile(const ProjectId(3), herdr, 'lib/socket_path.dart');
-
-      expect(
-        '${file.full} ${file.language} ${file.lines.join()} '
-            '${file.wslDistro}',
-        '$herdr/lib/socket_path.dart dart '
-            'String hcSocketPath(Map<String, String> environment) { '
-            'Ubuntu',
-      );
-    });
-  });
-
-  group("Given herdr's tree watched on the server,", () {
+  group("Given kestrel's tree watched on the server,", () {
     late FakeApi api;
     late List<List<FilesEntry>> trees;
 
     setUp(() async {
       api = FakeApi();
-      trees = heard(backendOver(api).watchFilesTree(const ProjectId(3), herdr));
+      trees = heard(
+        backendOver(api).watchFilesTree(const ProjectId(3), kestrel),
+      );
       await pumpEventQueue();
     });
 
     test('when its whole tree comes, lib with socket_path.dart, and README.md, '
         'then the app has the folder and its two files.', () async {
-      api.filesTreeStreams[(3, herdr)]!.last.add(
+      api.filesTreeStreams[(3, kestrel)]!.last.add(
         treeOf(['lib/', 'lib/socket_path.dart', 'README.md']),
       );
       await pumpEventQueue();
@@ -251,7 +261,7 @@ void main() {
       'when its tree comes again whole, lib/paths.dart come and README.md gone, '
       'then the app has the new tree in place of the old.',
       () async {
-        api.filesTreeStreams[(3, herdr)]!.last
+        api.filesTreeStreams[(3, kestrel)]!.last
           ..add(treeOf(['lib/', 'lib/socket_path.dart', 'README.md']))
           ..add(treeOf(['lib/', 'lib/paths.dart', 'lib/socket_path.dart']));
         await pumpEventQueue();
@@ -265,7 +275,7 @@ void main() {
 
     test("when an event of a kind the app doesn't know comes after its tree, "
         'then the tree stands as it was.', () async {
-      api.filesTreeStreams[(3, herdr)]!.last
+      api.filesTreeStreams[(3, kestrel)]!.last
         ..add(treeOf(['lib/', 'lib/socket_path.dart']))
         ..add(wire.FilesTreeEvent(kind: wire.FilesTreeEventKind.unknown));
       await pumpEventQueue();
@@ -275,9 +285,9 @@ void main() {
 
     test('when the stream drops and its next opening sends the tree, '
         'then the app has the tree that opening sent.', () async {
-      await api.filesTreeStreams[(3, herdr)]!.last.close();
+      await api.filesTreeStreams[(3, kestrel)]!.last.close();
       await pumpEventQueue();
-      api.filesTreeStreams[(3, herdr)]!.last.add(
+      api.filesTreeStreams[(3, kestrel)]!.last.add(
         treeOf(['lib/', 'lib/paths.dart']),
       );
       await pumpEventQueue();
@@ -287,17 +297,17 @@ void main() {
   });
 
   group(
-    'Given the server finding socket in herdr:socket_path.dart by its name, and its line 5 by its words, more found,',
+    'Given the server finding socket in kestrel:socket_path.dart by its name, and its line 5 by its words, more found,',
     () {
       late FakeApi api;
 
       setUp(() {
         api = FakeApi()
-          ..filesNames[(3, herdr, 'socket')] = wire.FilesNames(
+          ..filesNames[(3, kestrel, 'socket')] = wire.FilesNames(
             paths: ['lib/socket_path.dart'],
             more: false,
           )
-          ..filesMatches[(3, herdr, 'socket')] = wire.FilesMatches(
+          ..filesMatches[(3, kestrel, 'socket')] = wire.FilesMatches(
             matches: [
               wire.FilesMatch(
                 path: 'lib/socket_path.dart',
@@ -315,7 +325,7 @@ void main() {
         () async {
           final found = await backendOver(
             api,
-          ).filesFind(const ProjectId(3), herdr, 'socket');
+          ).filesFind(const ProjectId(3), kestrel, 'socket');
 
           expect(
             '${found.names.join()} ${found.moreNames} / '
@@ -403,21 +413,21 @@ void main() {
     });
   });
 
-  group("Given the server's threads on herdr's files' lines,", () {
+  group("Given the server's threads on kestrel's files' lines,", () {
     late FakeApi api;
     late List<List<ChatThread>> lists;
 
     setUp(() async {
       api = FakeApi();
       lists = heard(
-        backendOver(api).watchFilesNotes(const ProjectId(3), herdr),
+        backendOver(api).watchFilesNotes(const ProjectId(3), kestrel),
       );
       await pumpEventQueue();
     });
 
     test('when its snapshot comes, chat 5\'s thread on socket_path.dart 7–13, '
         'then the app has the thread on those lines.', () async {
-      api.filesNoteStreams[(3, herdr)]!.last.add(
+      api.filesNoteStreams[(3, kestrel)]!.last.add(
         wire.ThreadEvent(
           kind: wire.ThreadEventKind.snapshot,
           threads: [
@@ -428,7 +438,7 @@ void main() {
               topic: 'No XDG_RUNTIME_DIR on a Mac',
               byAgent: false,
               openedAt: DateTime.utc(2026, 11, 19, 14, 41),
-              folder: herdr,
+              folder: kestrel,
               path: 'lib/socket_path.dart',
               firstLine: 7,
               lastLine: 13,
@@ -447,7 +457,7 @@ void main() {
                   '${thread.lines?.first}–${thread.lines?.last}',
         ].join(),
         'true No XDG_RUNTIME_DIR on a Mac '
-        '$herdr lib/socket_path.dart 7–13',
+        '$kestrel lib/socket_path.dart 7–13',
       );
     });
   });

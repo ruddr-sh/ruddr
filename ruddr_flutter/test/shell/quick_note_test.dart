@@ -30,11 +30,11 @@ import '../support/buttons.dart';
 import '../support/templates.dart' show buttonSaying;
 import 'formatted_composer_test.dart' show Look, charsOfSpan, looksOf;
 
-/// The page's chats at rest, every project, and herdr's three notes.
+/// The page's chats at rest, every project, and kestrel's three notes.
 FakeBackend notesBackend() => FakeBackend(
   chats: ChatState.atRest,
   projects: ProjectState.projects,
-  notes: {Projects.herdr.id: NotesState.notes},
+  notes: {Projects.kestrel.id: NotesState.notes},
 );
 
 /// Starts the app on [backend] in a desktop window as large as a drawing,
@@ -399,19 +399,19 @@ void main() {
       },
     );
 
-    testWidgets("when the dialog's chip picks herdr and the note is kept, "
-        "then herdr's notes hold the note.", (tester) async {
+    testWidgets("when the dialog's chip picks kestrel and the note is kept, "
+        "then kestrel's notes hold the note.", (tester) async {
       await startWith(tester, backend, chat: ChatState.retryFix.id);
       await openNoteDialog(tester);
       await tester.tap(projectChip);
       await settle(tester);
-      await tester.tap(find.widgetWithText(MenuItem, 'herdr'));
+      await tester.tap(find.widgetWithText(MenuItem, 'kestrel'));
       await settle(tester);
       await writeNote(tester, 'Draw the quick note.');
 
       await keepNote(tester);
 
-      expect((await notesOn(backend, Projects.herdr)).first, (
+      expect((await notesOn(backend, Projects.kestrel)).first, (
         '',
         'Draw the quick note.',
       ));
@@ -446,9 +446,7 @@ void main() {
     );
 
     testWidgets("when a note is kept and its notification's Open is clicked, "
-        "then pebble_sync's Notes shows, the note open in it.", (
-      tester,
-    ) async {
+        "then pebble_sync's Notes shows, the note open in it.", (tester) async {
       await startWith(tester, backend, chat: ChatState.retryFix.id);
       await openNoteDialog(tester);
       await writeNote(tester, 'Read the last try.', title: 'Retry chip');
@@ -1105,16 +1103,15 @@ void main() {
     },
   );
 
-  group("Given Projects showing herdr's Notes on the desktop,", () {
-    testWidgets('when the note dialog opens, '
-        'then its chip names herdr.', (tester) async {
-      await startWith(tester, notesBackend());
-      await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
+  testWidgets("Given Projects showing kestrel's Notes on the desktop, "
+      'when the note dialog opens, '
+      'then its chip names kestrel.', (tester) async {
+    await startWith(tester, notesBackend());
+    await showProject(tester, Projects.kestrel.id, page: ProjectPage.notes);
 
-      await openNoteDialog(tester);
+    await openNoteDialog(tester);
 
-      expect(tester.widget<HeaderChip>(projectChip).label, 'herdr');
-    });
+    expect(tester.widget<HeaderChip>(projectChip).label, 'kestrel');
   });
 
   testWidgets(
@@ -1132,19 +1129,18 @@ void main() {
     },
   );
 
-  group('Given the app started on the desktop with no chat open,', () {
-    testWidgets(
-      'when the note dialog opens, '
-      'then its chip names pebble_sync, the project of the chat at the top of the rail.',
-      (tester) async {
-        await startWith(tester, notesBackend());
+  testWidgets(
+    'Given the app started on the desktop with no chat open, '
+    'when the note dialog opens, '
+    'then its chip names pebble_sync, the project of the chat at the top of the rail.',
+    (tester) async {
+      await startWith(tester, notesBackend());
 
-        await openNoteDialog(tester);
+      await openNoteDialog(tester);
 
-        expect(tester.widget<HeaderChip>(projectChip).label, 'pebble_sync');
-      },
-    );
-  });
+      expect(tester.widget<HeaderChip>(projectChip).label, 'pebble_sync');
+    },
+  );
 
   testWidgets(
     "Given Retry fix open in a desktop window as narrow as the phone's frame, "

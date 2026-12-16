@@ -18,14 +18,14 @@ abstract final class DecisionsPage {
   /// When the page draws the card state: the chat state's 14:31.
   static final drawnAt = ChatState.drawnAt;
 
-  /// Brief, herdr's chat whose agent asks which next steps start.
+  /// Brief, kestrel's chat whose agent asks which next steps start.
   static final brief = Chat(
     id: const ChatId(9),
     name: 'Brief',
-    project: Projects.herdr.name,
-    projectId: Projects.herdr.id,
-    palette: Projects.herdr.palette,
-    folder: '~/code/herdr',
+    project: Projects.kestrel.name,
+    projectId: Projects.kestrel.id,
+    palette: Projects.kestrel.palette,
+    folder: '~/code/kestrel',
     latest: 'PROTOTYPES.md is in, with three next steps.',
     latestAt: DateTime(2026, 11, 6, 10, 24),
     seed: 'a7q3',
@@ -48,7 +48,7 @@ abstract final class DecisionsPage {
   /// Shell P8, its agent waiting: where the live app's window goes.
   static final p8 = Decision(
     id: const DecisionId(8),
-    project: Projects.herdr.id,
+    project: Projects.kestrel.id,
     topic: 'shell',
     code: 'p8',
     chat: designPages.id,
@@ -346,7 +346,7 @@ abstract final class DecisionsPage {
   /// reference to PROTOTYPES.md's lines.
   static final p3 = Decision(
     id: const DecisionId(3),
-    project: Projects.herdr.id,
+    project: Projects.kestrel.id,
     topic: 'prototypes',
     code: 'p3',
     chat: brief.id,
@@ -384,7 +384,7 @@ abstract final class DecisionsPage {
         id: '3',
         title: 'A spike before C',
         text:
-            "Redraw three of herdr's rows, 7 frames, in rfw, and "
+            "Redraw three of kestrel's rows, 7 frames, in rfw, and "
             'measure them the same way.',
         recommended: true,
       ),
@@ -545,7 +545,7 @@ abstract final class DecisionsPage {
   /// reference.
   static final p10 = Decision(
     id: const DecisionId(10),
-    project: Projects.herdr.id,
+    project: Projects.kestrel.id,
     topic: 'shell',
     code: 'p10',
     chat: designPages.id,
@@ -611,7 +611,7 @@ abstract final class DecisionsPage {
   /// Shell P17, in Design pages: its agent goes on with A.
   static final p17 = Decision(
     id: const DecisionId(17),
-    project: Projects.herdr.id,
+    project: Projects.kestrel.id,
     topic: 'shell',
     code: 'p17',
     chat: designPages.id,
@@ -632,8 +632,8 @@ abstract final class DecisionsPage {
         id: 'ctx',
         text:
             'Of your 25 unread notifications, one is new and needs your '
-            'move: a mention on serverpod#4514. The 5 review requests are on '
-            'relic PRs that have merged, and 12 open serverpod PRs wait on '
+            'move: a mention on basalt#4514. The 5 review requests are on '
+            'relic PRs that have merged, and 12 open basalt PRs wait on '
             'your review with nothing unread.\n'
             '\n'
             '| Unread now | Count | On open items |\n'
@@ -793,7 +793,7 @@ abstract final class DecisionsPage {
     for (var at = 0; at < count; at++)
       Decision(
         id: DecisionId(1000 + at),
-        project: Projects.herdr.id,
+        project: Projects.kestrel.id,
         topic: 'shell',
         code: 'q${at + 1}',
         chat: designPages.id,

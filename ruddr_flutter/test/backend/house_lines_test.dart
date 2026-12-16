@@ -65,19 +65,19 @@ void main() {
         houseRecord(
           wire.ChatItemKind.renamedProject,
           id: 'h-project',
-          toName: 'herdr',
+          toName: 'kestrel',
           text: 'Payments',
         ),
         houseRecord(
           wire.ChatItemKind.recolouredProject,
           id: 'h-colour',
-          toName: 'herdr',
+          toName: 'kestrel',
           text: '#5160c8',
         ),
         houseRecord(
           wire.ChatItemKind.wroteNote,
           id: 'h-note',
-          toName: 'herdr',
+          toName: 'kestrel',
           text: 'Release plan',
         ),
       ]);
@@ -106,9 +106,9 @@ void main() {
           (HouseKind.archivedChat, 'Payments review', const ChatId(7), ''),
           (HouseKind.deletedChat, 'Old parser', const ChatId(8), ''),
           (HouseKind.madeProject, '~/code/payments', null, 'Payments'),
-          (HouseKind.renamedProject, 'herdr', null, 'Payments'),
-          (HouseKind.recolouredProject, 'herdr', null, '#5160c8'),
-          (HouseKind.wroteNote, 'herdr', null, 'Release plan'),
+          (HouseKind.renamedProject, 'kestrel', null, 'Payments'),
+          (HouseKind.recolouredProject, 'kestrel', null, '#5160c8'),
+          (HouseKind.wroteNote, 'kestrel', null, 'Release plan'),
         ],
       );
     },

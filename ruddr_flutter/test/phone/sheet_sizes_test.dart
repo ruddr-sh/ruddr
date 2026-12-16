@@ -206,21 +206,21 @@ void main() {
   );
 
   group(
-    "Given Design pages on the phone at rest, herdr's coordinator on Claude running Opus · max,",
+    "Given Design pages on the phone at rest, kestrel's coordinator on Claude running Opus · max,",
     () {
       Future<void> openPicker(WidgetTester tester) async {
         await openOnPhone(
           tester,
           PickerPage.backend(PickerPage.designPages),
           now: PickerPage.now,
-          row: 'Design pages · herdr',
+          row: 'Design pages · kestrel',
         );
         await openSheet(tester);
       }
 
       testWidgets(
         "when the app bar's avatar is tapped, "
-        "then its sheet's title is the coordinator's avatar, coordinator at a sheet's title's size, then in herdr.",
+        "then its sheet's title is the coordinator's avatar, coordinator at a sheet's title's size, then in kestrel.",
         (tester) async {
           await openPicker(tester);
 
@@ -233,7 +233,7 @@ void main() {
             matching: find.text('coordinator'),
           );
           final agent = tester.getRect(
-            find.descendant(of: title, matching: find.text('in herdr')),
+            find.descendant(of: title, matching: find.text('in kestrel')),
           );
           expect(
             (
@@ -543,7 +543,7 @@ void main() {
         tester,
         PickerPage.backend(PickerPage.designPages),
         now: PickerPage.now,
-        row: 'Design pages · herdr',
+        row: 'Design pages · kestrel',
       );
       await tester.tap(agentAvatar);
       await settle(tester);

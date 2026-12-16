@@ -21,26 +21,26 @@ import 'projects_test.dart' show screenTitle, viewNames;
 // as from its chat's Pages.
 
 void main() {
-  group("Given Design pages holding the decisions page, P9 open on it, and Where things stand, its notes waiting on its agent, Brief holding herdr's Projects page, and Retry fix holding pebble_sync's page, "
-      'Home in Projects on herdr on the phone,', () {
+  group("Given Design pages holding the decisions page, P9 open on it, and Where things stand, its notes waiting on its agent, Brief holding kestrel's Projects page, and Retry fix holding pebble_sync's page, "
+      'and Home in Projects on kestrel on the phone,', () {
     late FakeBackend backend;
     late FakePageWeb web;
 
     setUp(() {
-      backend = HerdrPages.backend();
+      backend = KestrelPages.backend();
       web = FakePageWeb();
     });
 
-    Future<void> showHerdr(WidgetTester tester) async {
+    Future<void> showKestrel(WidgetTester tester) async {
       await startPhoneWithPage(tester, backend, web);
-      await showProject(tester, Projects.herdr.id, page: null);
+      await showProject(tester, Projects.kestrel.id, page: null);
     }
 
     testWidgets(
       'when it shows, '
-      "then herdr's views are Overview, Decisions, Pages, Notes, Code and Terminals.",
+      "then kestrel's views are Overview, Decisions, Pages, Notes, Code and Terminals.",
       (tester) async {
-        await showHerdr(tester);
+        await showKestrel(tester);
 
         expect(viewNames(tester), [
           'Overview',
@@ -55,14 +55,14 @@ void main() {
 
     testWidgets(
       'when you tap Pages, '
-      "then herdr's Pages opens as a screen, its app bar reading Pages over herdr, with the style button.",
+      "then kestrel's Pages opens as a screen, its app bar reading Pages over kestrel, with the style button.",
       (tester) async {
-        await showHerdr(tester);
+        await showKestrel(tester);
 
         await tester.tap(projectView('Pages'));
         await letPageSettle(tester);
 
-        expect(screenTitle(tester), ('Pages', 'herdr'));
+        expect(screenTitle(tester), ('Pages', 'kestrel'));
         expect(
           find.descendant(
             of: find.byType(PhoneAppBar),
@@ -75,9 +75,9 @@ void main() {
 
     testWidgets(
       'when you tap Pages, '
-      "then its screen lists herdr's pages in their groups, each naming its chat, and none of pebble_sync's.",
+      "then its screen lists kestrel's pages in their groups, each naming its chat, and none of pebble_sync's.",
       (tester) async {
-        await showHerdr(tester);
+        await showKestrel(tester);
 
         await tester.tap(projectView('Pages'));
         await letPageSettle(tester);
@@ -99,7 +99,7 @@ void main() {
 
     testWidgets("when you tap Pages and then Where things stand's row, "
         'then Where things stand opens full screen.', (tester) async {
-      await showHerdr(tester);
+      await showKestrel(tester);
 
       await tester.tap(projectView('Pages'));
       await letPageSettle(tester);
@@ -112,15 +112,15 @@ void main() {
 
       expect(
         tester.widget<PageScreen>(find.byType(PageScreen)).page,
-        HerdrPages.state.id,
+        KestrelPages.state.id,
       );
     });
 
     testWidgets(
       "when you tap Pages, then Where things stand's row, and then Android's Back twice, "
-      "then the stack holds the page over herdr's Pages, then herdr's Pages, then Home, never a chat's Pages between.",
+      "then the stack holds the page over kestrel's Pages, then kestrel's Pages, then Home, never a chat's Pages between.",
       (tester) async {
-        await showHerdr(tester);
+        await showKestrel(tester);
         await tester.tap(projectView('Pages'));
         await letPageSettle(tester);
 
@@ -151,9 +151,9 @@ void main() {
 
     testWidgets(
       "when you tap Pages, then the decisions page's row, at P9, and then Android's Back twice, "
-      "then the stack holds the page over herdr's Pages, then herdr's Pages, then Home, never a chat's Pages between.",
+      "then the stack holds the page over kestrel's Pages, then kestrel's Pages, then Home, never a chat's Pages between.",
       (tester) async {
-        await showHerdr(tester);
+        await showKestrel(tester);
         await tester.tap(projectView('Pages'));
         await letPageSettle(tester);
 

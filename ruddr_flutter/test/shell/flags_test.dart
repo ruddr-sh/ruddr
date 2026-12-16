@@ -9,7 +9,7 @@ import '../support/captures.dart' show setDesktopDrawingSize;
 import '../support/phone.dart' show setPhoneDrawingSize;
 import '../support/fixtures.dart';
 import '../support/motion.dart';
-import 'note_undo_test.dart' show openHerdrsNotes;
+import 'note_undo_test.dart' show openKestrelsNotes;
 import 'notes_find_test.dart' show inFind, typeInFind;
 import 'notes_test.dart' show titles;
 
@@ -19,7 +19,7 @@ import 'notes_test.dart' show titles;
 /// Design pages' flag of 16:12, from L186, filed before the flags retired.
 final busyFlag = Note(
   id: 'f1',
-  project: Projects.herdr.id,
+  project: Projects.kestrel.id,
   title: 'A busy chat redraws as it opens',
   text:
       'A chat that wrote more than a page while it was closed opens on the '
@@ -28,13 +28,13 @@ final busyFlag = Note(
   by: NoteBy(ChatState.designPages.id, unit: 'L186'),
 );
 
-/// The chats at rest, with herdr's three notes and Design pages' flag, as
+/// The chats at rest, with kestrel's three notes and Design pages' flag, as
 /// a server that still had it would give it, filed in its state.
-FakeBackend herdrsNotesAndAFlag() => FakeBackend(
+FakeBackend kestrelsNotesAndAFlag() => FakeBackend(
   chats: ChatState.atRest,
   projects: ProjectState.projects,
   notes: {
-    Projects.herdr.id: [...NotesState.notes, busyFlag],
+    Projects.kestrel.id: [...NotesState.notes, busyFlag],
   },
   states: {
     ChatState.designPages.id: StateView(
@@ -54,41 +54,15 @@ FakeBackend herdrsNotesAndAFlag() => FakeBackend(
 );
 
 void main() {
-  testWidgets("Given herdr's three notes and Design pages' flag, "
+  testWidgets("Given kestrel's three notes and Design pages' flag, "
       'when its Notes opens, '
       'then your three notes show alone, with no Flags fold (state-r3/p4 A).', (
     tester,
   ) async {
     setDesktopDrawingSize(tester);
-    await pumpApp(tester, backend: herdrsNotesAndAFlag());
+    await pumpApp(tester, backend: kestrelsNotesAndAFlag());
 
-    await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
-    await settle(tester);
-
-    expect(
-      (
-        titles: titles(tester).join(' · '),
-        flags: find.text('FLAGS').evaluate().length,
-      ),
-      (
-        titles:
-            'Native fidelity through the emulator · '
-            'Where the reviews page goes · '
-            'Threads that fork and fold back',
-        flags: 0,
-      ),
-    );
-  });
-
-  testWidgets("Given herdr's three notes and Design pages' flag, on the phone, "
-      'when its Notes opens, '
-      'then your three notes show alone, with no Flags fold (state-r3/p4 A).', (
-    tester,
-  ) async {
-    setPhoneDrawingSize(tester);
-    await pumpApp(tester, backend: herdrsNotesAndAFlag());
-
-    await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
+    await showProject(tester, Projects.kestrel.id, page: ProjectPage.notes);
     await settle(tester);
 
     expect(
@@ -107,11 +81,38 @@ void main() {
   });
 
   testWidgets(
-    "Given herdr's three notes and Design pages' flag, open on its Notes, "
+    "Given kestrel's three notes and Design pages' flag, on the phone, "
+    'when its Notes opens, '
+    'then your three notes show alone, with no Flags fold (state-r3/p4 A).',
+    (tester) async {
+      setPhoneDrawingSize(tester);
+      await pumpApp(tester, backend: kestrelsNotesAndAFlag());
+
+      await showProject(tester, Projects.kestrel.id, page: ProjectPage.notes);
+      await settle(tester);
+
+      expect(
+        (
+          titles: titles(tester).join(' · '),
+          flags: find.text('FLAGS').evaluate().length,
+        ),
+        (
+          titles:
+              'Native fidelity through the emulator · '
+              'Where the reviews page goes · '
+              'Threads that fork and fold back',
+          flags: 0,
+        ),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given kestrel's three notes and Design pages' flag, open on its Notes, "
     "when Find looks for the flag's title, "
     'then no note shows, and Find counts 0 found (state-r3/p4 A).',
     (tester) async {
-      await openHerdrsNotes(tester, herdrsNotesAndAFlag());
+      await openKestrelsNotes(tester, kestrelsNotesAndAFlag());
 
       await typeInFind(tester, busyFlag.title);
 

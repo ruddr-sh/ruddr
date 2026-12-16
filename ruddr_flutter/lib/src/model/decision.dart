@@ -209,7 +209,7 @@ class Decision {
   final String? pageAt;
 
   /// A page's question: the element it decides, by its selector, as
-  /// `#dvHerdr`; null for a decision on no page.
+  /// `#dvKestrel`; null for a decision on no page.
   final String? pageOn;
 
   /// A page's question: the note of yours that started its thread, as

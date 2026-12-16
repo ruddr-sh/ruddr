@@ -21,17 +21,17 @@ abstract final class Projects {
     palette: ProjectPalette.green,
   );
 
-  static const herdr = Project(
+  static const kestrel = Project(
     id: ProjectId(3),
-    name: 'herdr',
-    folder: '~/code/herdr',
+    name: 'kestrel',
+    folder: '~/code/kestrel',
     palette: ProjectPalette.teal,
   );
 
-  static const serverpod = Project(
+  static const basalt = Project(
     id: ProjectId(4),
     name: 'Basalt upkeep',
-    folder: '~/code/serverpod',
+    folder: '~/code/basalt',
     palette: ProjectPalette.blue,
   );
 
@@ -43,23 +43,23 @@ abstract final class Projects {
   );
 
   /// Every project, in the order they were made.
-  static const all = [larch, fieldNotebook, herdr, serverpod, pebbleSync];
+  static const all = [larch, fieldNotebook, kestrel, basalt, pebbleSync];
 
-  /// herdr, its folder in no git repository (S212).
-  static const herdrInNoRepository = Project(
+  /// kestrel, its folder in no git repository (S212).
+  static const kestrelInNoRepository = Project(
     id: ProjectId(3),
-    name: 'herdr',
-    folder: '~/code/herdr',
+    name: 'kestrel',
+    folder: '~/code/kestrel',
     palette: ProjectPalette.teal,
     repository: false,
   );
 
-  /// [all], herdr's folder in no git repository (S212).
-  static const allHerdrInNoRepository = [
+  /// [all], kestrel's folder in no git repository (S212).
+  static const allKestrelInNoRepository = [
     larch,
     fieldNotebook,
-    herdrInNoRepository,
-    serverpod,
+    kestrelInNoRepository,
+    basalt,
     pebbleSync,
   ];
 }
@@ -189,10 +189,10 @@ abstract final class ChatState {
   static final designPages = Chat(
     id: const ChatId(3),
     name: 'Design pages',
-    project: Projects.herdr.name,
-    projectId: Projects.herdr.id,
-    palette: Projects.herdr.palette,
-    folder: '~/code/herdr',
+    project: Projects.kestrel.name,
+    projectId: Projects.kestrel.id,
+    palette: Projects.kestrel.palette,
+    folder: '~/code/kestrel',
     state: AgentState.working,
     running: true,
     latest: 'Drawing the Projects view.',
@@ -227,10 +227,10 @@ abstract final class ChatState {
   static final triage = Chat(
     id: const ChatId(6),
     name: 'Triage',
-    project: Projects.serverpod.name,
-    projectId: Projects.serverpod.id,
-    palette: Projects.serverpod.palette,
-    folder: '~/code/serverpod',
+    project: Projects.basalt.name,
+    projectId: Projects.basalt.id,
+    palette: Projects.basalt.palette,
+    folder: '~/code/basalt',
     latest: 'Batch 3 of 4: 12 issues carded.',
     latestAt: DateTime(2026, 11, 6, 13, 52),
     seed: 'acag',
@@ -632,11 +632,11 @@ abstract final class FormattedState {
 /// made up.
 abstract final class FileState {
   /// Design pages' folder, as the server sends a chat's.
-  static const folder = '/home/you/code/herdr';
+  static const folder = '/home/you/code/kestrel';
 
   /// Its agent's scratchpad.
   static const scratchpad =
-      '/tmp/claude-1000/-home-you-code-herdr/'
+      '/tmp/claude-1000/-home-you-code-kestrel/'
       '5e2b9c7a-3d41-4f86-b0a9-c8e1d7f42a63/scratchpad';
 
   /// Design pages, done, in [folder].
@@ -1511,7 +1511,7 @@ abstract final class ProjectState {
     cadernosImplementer,
   ];
 
-  /// The projects, field_notebook counting two notes and herdr three, as
+  /// The projects, field_notebook counting two notes and kestrel three, as
   /// the project and notes states draw them.
   static final projects = [
     for (final project in Projects.all)
@@ -1523,12 +1523,12 @@ abstract final class ProjectState {
   ];
 }
 
-/// The shell page's notes state (`design/shell/index.html#d-notes`): herdr's
+/// The shell page's notes state (`design/shell/index.html#d-notes`): kestrel's
 /// three notes, in this repository's own words, the last updated first.
 abstract final class NotesState {
   static final emulator = Note(
     id: '3f2b6c1d-9a4e-4b7f-8c2d-5e6f7a8b9c01',
-    project: Projects.herdr.id,
+    project: Projects.kestrel.id,
     title: 'Native fidelity through the emulator',
     text:
         'If Flutter web falls short on a real Larch screen, show the Android '
@@ -1538,7 +1538,7 @@ abstract final class NotesState {
 
   static final reviews = Note(
     id: '7a1c9e3b-2d4f-4e6a-b8c0-1f2e3d4c5b02',
-    project: Projects.herdr.id,
+    project: Projects.kestrel.id,
     title: 'Where the reviews page goes',
     text:
         'Once chats and Needs you exist, see whether running reviews still '
@@ -1548,7 +1548,7 @@ abstract final class NotesState {
 
   static final forks = Note(
     id: 'c5d8e2f1-6b3a-4c9d-a7e0-2b4c6d8e0f03',
-    project: Projects.herdr.id,
+    project: Projects.kestrel.id,
     title: 'Threads that fork and fold back',
     text:
         'A thread that becomes its own agent and comes back as an answer. '
@@ -1556,6 +1556,6 @@ abstract final class NotesState {
     updatedAt: DateTime(2026, 11, 3, 11, 5),
   );
 
-  /// herdr's notes, the last updated first.
+  /// kestrel's notes, the last updated first.
   static final notes = [emulator, reviews, forks];
 }

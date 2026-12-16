@@ -265,7 +265,7 @@ void main() {
         await deliver(tester);
 
         expect(
-          rowDotOf(tester, 'Design pages · herdr'),
+          rowDotOf(tester, 'Design pages · kestrel'),
           AvatarMark.interrupted,
         );
       });

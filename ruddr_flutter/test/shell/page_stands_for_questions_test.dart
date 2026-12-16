@@ -432,7 +432,7 @@ void main() {
   );
 
   group(
-    "Given herdr's Decisions view, P3 waiting on you in Brief from 10:24, the decisions page's P9 from 14:20 and P10 from 14:21, P10 standing before P9 on the page, and P8 in Design pages from 14:31,",
+    "Given kestrel's Decisions view, P3 waiting on you in Brief from 10:24, the decisions page's P9 from 14:20 and P10 from 14:21, P10 standing before P9 on the page, and P8 in Design pages from 14:31,",
     () {
       late FakeBackend backend;
 
@@ -447,7 +447,7 @@ void main() {
         placeP10BeforeP9(tester);
         await showProject(
           tester,
-          Projects.herdr.id,
+          Projects.kestrel.id,
           page: ProjectPage.decisions,
         );
       }
@@ -593,7 +593,7 @@ void main() {
   );
 
   testWidgets(
-    "Given herdr's Decisions view, the decisions page's P9 and P10 waiting on you under its row, and reduced motion, "
+    "Given kestrel's Decisions view, the decisions page's P9 and P10 waiting on you under its row, and reduced motion, "
     'when P9 comes to wait on its agent with your answer A, '
     'then one frame takes its row under Answered, and nothing moves.',
     (tester) async {
@@ -602,7 +602,11 @@ void main() {
         questions: [PagesPage.p9, PagesPage.p10],
       );
       await startWithPage(tester, backend, FakePageWeb());
-      await showProject(tester, Projects.herdr.id, page: ProjectPage.decisions);
+      await showProject(
+        tester,
+        Projects.kestrel.id,
+        page: ProjectPage.decisions,
+      );
 
       backend.decisions = [
         ...DecisionsPage.decisions,
@@ -621,7 +625,7 @@ void main() {
   );
 
   group(
-    "Given herdr's Decisions view, the decisions page's P9 waiting on you under its row and its P10 settled, the decisions page's topic open under Settled,",
+    "Given kestrel's Decisions view, the decisions page's P9 waiting on you under its row and its P10 settled, the decisions page's topic open under Settled,",
     () {
       late FakeBackend backend;
 
@@ -641,7 +645,7 @@ void main() {
         await startWithPage(tester, backend, FakePageWeb());
         await showProject(
           tester,
-          Projects.herdr.id,
+          Projects.kestrel.id,
           page: ProjectPage.decisions,
         );
         // The decisions page's topic under Settled, below its page's row.
@@ -717,7 +721,7 @@ void main() {
   );
 
   testWidgets(
-    "Given herdr's Decisions view, the decisions page's P9 waiting on you under its row and its P10 settled, the decisions page's topic open under Settled, and reduced motion, "
+    "Given kestrel's Decisions view, the decisions page's P9 waiting on you under its row and its P10 settled, the decisions page's topic open under Settled, and reduced motion, "
     'when P9 is settled, '
     "then one frame shows it once, at Settled's edge, and nothing moves.",
     (tester) async {
@@ -725,7 +729,11 @@ void main() {
       final p10 = PagesPage.p10.copyWith(state: DecisionState.settled);
       final backend = PagesPage.backend(questions: [PagesPage.p9, p10]);
       await startWithPage(tester, backend, FakePageWeb());
-      await showProject(tester, Projects.herdr.id, page: ProjectPage.decisions);
+      await showProject(
+        tester,
+        Projects.kestrel.id,
+        page: ProjectPage.decisions,
+      );
       await tester.tap(inView(find.bySemanticsLabel('Decisions page')).last);
       await tester.pump();
       await settle(tester);

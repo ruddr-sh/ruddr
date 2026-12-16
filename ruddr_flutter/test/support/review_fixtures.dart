@@ -471,7 +471,7 @@ abstract final class ReviewPage {
   // the folder its code is in on disk, every word made up.
 
   /// Where the review's code is on disk, the worktree Files' find looks in.
-  static const folder = '/home/you/code/herdr';
+  static const folder = '/home/you/code/kestrel';
 
   /// A file of the repository the review doesn't change, and its text at
   /// the head.
@@ -522,7 +522,7 @@ abstract final class ReviewPage {
     ),
   );
 
-  // History (A154; review.md, *Round 4*, Commits, as the first design's History):
+  // History (A154; review.md, *Round 4*, Commits):
   // your last review on the picker's line, a force push onto its first
   // commit, and the second commit's own diff, every word made up.
 
@@ -1262,8 +1262,8 @@ abstract final class FoldersReview {
   /// Design pages, whose work it is.
   static final chat = ReviewPage.chat;
 
-  /// herdr-optimizer's key: its path from herdr, where the chat started.
-  static const worktree = '../herdr-optimizer';
+  /// kestrel-optimizer's key: its path from kestrel, where the chat started.
+  static const worktree = '../kestrel-optimizer';
 
   static const savings = 'docs/SAVINGS.md';
   static const measure = '$worktree/ruddr_server/tool/measure_tokens.dart';
@@ -1271,16 +1271,16 @@ abstract final class FoldersReview {
       '$worktree/ruddr_server/test/tool/measure_tokens_test.dart';
   static const usage = '$worktree/ruddr_server/lib/src/team/usage.dart';
 
-  /// Where both folders' changes start, and herdr's head.
+  /// Where both folders' changes start, and kestrel's head.
   static const base = 'b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8';
-  static const herdrHead = 'b9b9b9b9b9b9b9b9b9b9b9b9b9b9b9b9b9b9b9b9';
+  static const kestrelHead = 'b9b9b9b9b9b9b9b9b9b9b9b9b9b9b9b9b9b9b9b9';
 
-  /// herdr-optimizer's two commits: its measure, then the measure's test.
+  /// kestrel-optimizer's two commits: its measure, then the measure's test.
   static const measured = 'e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1';
   static const tested = 'e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2';
 
-  /// What isn't committed yet, in herdr and in herdr-optimizer.
-  static const herdrNow = 'f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0';
+  /// What isn't committed yet, in kestrel and in kestrel-optimizer.
+  static const kestrelNow = 'f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0';
   static const worktreeNow = 'f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1';
 
   /// The review's row on Design pages' chat.

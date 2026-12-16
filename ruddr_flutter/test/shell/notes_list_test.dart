@@ -16,13 +16,13 @@ import '../support/long_lists.dart' show builtNear, positionIn, takeListToFoot;
 import '../support/motion.dart';
 import '../support/notes_fixtures.dart';
 import '../support/system.dart';
-import 'note_undo_test.dart' show openHerdrsNotes;
+import 'note_undo_test.dart' show openKestrelsNotes;
 import 'notes_find_test.dart' show inFind, typeInFind;
 import 'notes_test.dart'
     show
         cardShown,
         clickAway,
-        herdrsNotes,
+        kestrelsNotes,
         noteCard,
         textField,
         titleField,
@@ -33,18 +33,18 @@ import 'notes_test.dart'
 // changes place glides there, and the selection glides to the note you
 // open.
 
-/// A backend with every chat at rest and herdr's [notes] notes
+/// A backend with every chat at rest and kestrel's [notes] notes
 /// ([manyNotes]).
-FakeBackend herdrsMany(int notes) => FakeBackend(
+FakeBackend kestrelsMany(int notes) => FakeBackend(
   chats: ChatState.atRest,
   projects: ProjectState.projects,
-  notes: {Projects.herdr.id: manyNotes(notes)},
+  notes: {Projects.kestrel.id: manyNotes(notes)},
 );
 
-/// Starts the app on [backend] in a desktop window and shows herdr's Notes,
+/// Starts the app on [backend] in a desktop window and shows kestrel's Notes,
 /// letting them come.
 Future<void> openManyNotes(WidgetTester tester, FakeBackend backend) async {
-  await openHerdrsNotes(tester, backend);
+  await openKestrelsNotes(tester, backend);
   await settle(tester);
 }
 
@@ -118,14 +118,14 @@ bool between(Color colour, Color one, Color other) {
       colour != other;
 }
 
-/// herdr's three notes on a server that holds each save it's asked for
+/// kestrel's three notes on a server that holds each save it's asked for
 /// until it [land]s them.
 class HeldSaves extends FakeBackend {
   HeldSaves()
     : super(
         chats: ChatState.atRest,
         projects: ProjectState.projects,
-        notes: {Projects.herdr.id: NotesState.notes},
+        notes: {Projects.kestrel.id: NotesState.notes},
       );
 
   final _held = <Completer<void>>[];
@@ -150,7 +150,7 @@ class HeldSaves extends FakeBackend {
   }
 }
 
-/// Opens herdr's Notes over [backend] halfway down its list, opens the note
+/// Opens kestrel's Notes over [backend] halfway down its list, opens the note
 /// titled [title] there and writes [text] in it, and returns where its card
 /// stands.
 Future<Offset> writeHalfway(
@@ -172,10 +172,10 @@ Future<Offset> writeHalfway(
 }
 
 void main() {
-  group("Given herdr's 167 notes,", () {
+  group("Given kestrel's 167 notes,", () {
     late FakeBackend backend;
 
-    setUp(() => backend = herdrsMany(167));
+    setUp(() => backend = kestrelsMany(167));
 
     testWidgets('when its Notes opens, '
         'then it builds only the cards on screen and a little past it.', (
@@ -286,10 +286,10 @@ void main() {
     );
   });
 
-  group("Given herdr's 23 notes,", () {
+  group("Given kestrel's 23 notes,", () {
     late FakeBackend backend;
 
-    setUp(() => backend = herdrsMany(23));
+    setUp(() => backend = kestrelsMany(23));
 
     testWidgets('when you write in Note 12 halfway down and press Escape, '
         'then on the frame after, it stands where it stood.', (tester) async {
@@ -349,12 +349,12 @@ void main() {
     });
   });
 
-  group("Given herdr's three notes, open on its Notes,", () {
+  group("Given kestrel's three notes, open on its Notes,", () {
     testWidgets("when you change the second note's text and click away, "
         'then midway it is gliding to the top, over the first.', (
       tester,
     ) async {
-      await openHerdrsNotes(tester, herdrsNotes());
+      await openKestrelsNotes(tester, kestrelsNotes());
       final note = noteCard('Where the reviews page goes');
       final first = tester.getTopLeft(
         noteCard('Native fidelity through the emulator'),
@@ -381,7 +381,7 @@ void main() {
 
     testWidgets("when you change the second note's text and click away, "
         "then it reaches the top within motion.md's limit.", (tester) async {
-      await openHerdrsNotes(tester, herdrsNotes());
+      await openKestrelsNotes(tester, kestrelsNotes());
       final note = noteCard('Where the reviews page goes');
       await tester.tap(textField(note));
       await settle(tester);
@@ -402,7 +402,7 @@ void main() {
       'then the first stands where it stood, taking what you write.',
       (tester) async {
         final backend = HeldSaves();
-        await openHerdrsNotes(tester, backend);
+        await openKestrelsNotes(tester, backend);
         final second = noteCard('Where the reviews page goes');
         final first = noteCard('Native fidelity through the emulator');
         await tester.tap(textField(second));
@@ -442,7 +442,7 @@ void main() {
         'then midway the selection is gliding down to the third.', (
       tester,
     ) async {
-      await openHerdrsNotes(tester, herdrsNotes());
+      await openKestrelsNotes(tester, kestrelsNotes());
       final third = noteCard('Threads that fork and fold back');
       await tester.tap(
         textField(noteCard('Native fidelity through the emulator')),
@@ -462,12 +462,12 @@ void main() {
   });
 
   testWidgets(
-    "Given herdr's 167 notes, "
+    "Given kestrel's 167 notes, "
     'and Find holding a phrase no card holds, '
     'when you clear Find, '
     'then from its first frame Notes builds some of the cards, only those on screen and a little past it.',
     (tester) async {
-      await openManyNotes(tester, herdrsMany(167));
+      await openManyNotes(tester, kestrelsMany(167));
       await typeInFind(tester, 'a phrase no card holds');
 
       await tester.tap(inFind(find.byTooltip('Clear')));
@@ -482,7 +482,7 @@ void main() {
   );
 
   testWidgets(
-    "Given herdr's 167 notes, "
+    "Given kestrel's 167 notes, "
     'and the first note long, Find showing only it, '
     'when you clear Find, '
     "then once motion.md's limit has passed, the notes under it stand whole.",
@@ -500,7 +500,7 @@ void main() {
           chats: ChatState.atRest,
           projects: ProjectState.projects,
           notes: {
-            Projects.herdr.id: [long, ...rest],
+            Projects.kestrel.id: [long, ...rest],
           },
         ),
       );
@@ -516,13 +516,13 @@ void main() {
     },
   );
 
-  testWidgets("Given herdr's 167 notes, "
+  testWidgets("Given kestrel's 167 notes, "
       'and the system asking for no animations, '
       "when you click Notes' + at its foot, "
       'then one frame after, an empty note stands at the top, '
       'and its title has the focus.', (tester) async {
     setReducedMotion(tester);
-    await openManyNotes(tester, herdrsMany(167));
+    await openManyNotes(tester, kestrelsMany(167));
     await scrollToFoot(tester);
 
     await tester.tap(notesPlus);
@@ -531,14 +531,14 @@ void main() {
     expect(newNoteAtTop(tester), (atTop: true, empty: true, focused: true));
   });
 
-  testWidgets("Given herdr's three notes, open on its Notes, "
+  testWidgets("Given kestrel's three notes, open on its Notes, "
       'and the system asking for no animations, '
       "when you change the second note's text and click away, "
       'then one frame after, it stands at the top, and nothing moves.', (
     tester,
   ) async {
     setReducedMotion(tester);
-    await openHerdrsNotes(tester, herdrsNotes());
+    await openKestrelsNotes(tester, kestrelsNotes());
     final note = noteCard('Where the reviews page goes');
     final first = tester.getTopLeft(
       noteCard('Native fidelity through the emulator'),
@@ -556,10 +556,10 @@ void main() {
     );
   });
 
-  testWidgets("Given herdr's three notes, open on its Notes, the first open, "
+  testWidgets("Given kestrel's three notes, open on its Notes, the first open, "
       'when you click away from it, '
       'then midway the selection under it is fading out.', (tester) async {
-    await openHerdrsNotes(tester, herdrsNotes());
+    await openKestrelsNotes(tester, kestrelsNotes());
     final card = noteCard('Native fidelity through the emulator');
     await tester.tap(textField(card));
     await settle(tester);
@@ -578,12 +578,12 @@ void main() {
     expect(between(midway, selected, none), isTrue);
   });
 
-  testWidgets("Given herdr's three notes, open on its Notes, the first open, "
+  testWidgets("Given kestrel's three notes, open on its Notes, the first open, "
       'when you click away from it, '
       'then the selection fades out from under it, leaving none.', (
     tester,
   ) async {
-    await openHerdrsNotes(tester, herdrsNotes());
+    await openKestrelsNotes(tester, kestrelsNotes());
     await tester.tap(
       textField(noteCard('Native fidelity through the emulator')),
     );

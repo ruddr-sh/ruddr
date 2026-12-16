@@ -231,7 +231,7 @@ void main() {
           subscriptions: [LimitsPin.mainOut, LimitsPin.second],
         ),
         now: LimitsPin.now,
-        row: 'Design pages · herdr',
+        row: 'Design pages · kestrel',
       );
 
       await openSheet(tester);
@@ -259,7 +259,7 @@ void main() {
           subscriptions: [LimitsPin.mainOut, LimitsPin.second],
         ),
         now: LimitsPin.now,
-        row: 'Design pages · herdr',
+        row: 'Design pages · kestrel',
       );
       await openSheet(tester);
 

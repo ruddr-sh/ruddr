@@ -207,9 +207,7 @@ void main() {
       final keys = storeOf(tester).read(chatKeysProvider.notifier);
       // The key its new chat had, which its chat keeps once it starts.
       keys.keep(ChatState.retryFix.id, Object());
-      await tester.tap(
-        find.widgetWithText(ChatRow, 'Retry fix · pebble_sync'),
-      );
+      await tester.tap(find.widgetWithText(ChatRow, 'Retry fix · pebble_sync'));
       await emergency.pumpThrough(tester);
       await tester.tap(find.text('Open screen'));
       await emergency.pumpThrough(tester);
@@ -231,9 +229,7 @@ void main() {
         threads: {ChatState.retryFix.id: FailedState.thread},
       )..screens[ChatState.retryFix.id] = FailedState.screen;
       await pumpApp(tester, backend: backend);
-      await tester.tap(
-        find.widgetWithText(ChatRow, 'Retry fix · pebble_sync'),
-      );
+      await tester.tap(find.widgetWithText(ChatRow, 'Retry fix · pebble_sync'));
       await emergency.pumpThrough(tester);
       final composer = leaving.composerOf('Message Retry fix…');
       await tester.showKeyboard(composer);

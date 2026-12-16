@@ -16,7 +16,7 @@ import 'pngs.dart';
 /// Design pages' lists as design page 14 draws them ([ListedState]), with
 /// each page's latest version pictured light and dark (design page 15),
 /// and, for a gallery that fills a line given the window, [Pictured.more]:
-/// five more of herdr's pages, Brief's, among herdr's other pages. The
+/// five more of kestrel's pages, Brief's, among kestrel's other pages. The
 /// titles are made up, the pages this repository's own.
 abstract final class Pictured {
   /// Brief's other pages, settled, each a design page's.
@@ -30,7 +30,7 @@ abstract final class Pictured {
     ].indexed)
       AgentPage(
         id: PageId(20 + index),
-        project: Projects.herdr.id,
+        project: Projects.kestrel.id,
         topic: topic,
         chat: DecisionsPage.brief.id,
         file: 'design/$topic/index.html',
@@ -40,12 +40,12 @@ abstract final class Pictured {
       ),
   ];
 
-  /// Every page the lists show, Design pages' and herdr's others.
+  /// Every page the lists show, Design pages' and kestrel's others.
   static final pages = [
-    HerdrPages.decisions,
-    HerdrPages.state,
+    KestrelPages.decisions,
+    KestrelPages.state,
     ListedState.team,
-    HerdrPages.projects,
+    KestrelPages.projects,
     ...more,
   ];
 

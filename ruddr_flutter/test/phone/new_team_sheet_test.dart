@@ -39,7 +39,7 @@ double raisedOf(WidgetTester tester, String name) {
 }
 
 /// Opens Home on the phone at [size] with page 17's roles and team
-/// templates, then a new chat from Chats' +, moved to herdr by its project
+/// templates, then a new chat from Chats' +, moved to kestrel by its project
 /// chip, and the Role of its card, standing in its chat area (A262),
 /// letting each come.
 Future<void> showBuildTeamsChat(WidgetTester tester, Size size) async {
@@ -51,7 +51,7 @@ Future<void> showBuildTeamsChat(WidgetTester tester, Size size) async {
   await moveNewChat(
     tester,
     from: Projects.pebbleSync.name,
-    project: Projects.herdr.name,
+    project: Projects.kestrel.name,
   );
   await openRoles(tester);
 }
@@ -469,8 +469,8 @@ void main() {
   );
 
   testWidgets(
-    "Given the phone at Home, 360 wide and 800 tall, with no system's bar, with page 17's roles and team templates, and a new chat from Chats' + moved to herdr by its project chip, its card open, "
-    "when herdr's Build team is picked in its Role, "
+    "Given the phone at Home, 360 wide and 800 tall, with no system's bar, with page 17's roles and team templates, and a new chat from Chats' + moved to kestrel by its project chip, its card open, "
+    "when kestrel's Build team is picked in its Role, "
     "then its sheet stands as tall as its seven rows need, short of the screen's top, with nothing to scroll.",
     (tester) async {
       await showBuildTeamsChat(tester, const Size(360, 800));
@@ -493,8 +493,8 @@ void main() {
   );
 
   testWidgets(
-    "Given the phone at Home, 360 wide and 640 tall, with page 17's roles and team templates, and a new chat from Chats' + moved to herdr by its project chip, its card open, "
-    "when herdr's Build team is picked in its Role, "
+    "Given the phone at Home, 360 wide and 640 tall, with page 17's roles and team templates, and a new chat from Chats' + moved to kestrel by its project chip, its card open, "
+    "when kestrel's Build team is picked in its Role, "
     "then its sheet has grown to the screen's top, its seven rows in it, the last below their foot.",
     (tester) async {
       await showBuildTeamsChat(tester, const Size(360, 640));
@@ -519,8 +519,8 @@ void main() {
   );
 
   testWidgets(
-    "Given the phone at Home, 360 wide and 640 tall, with page 17's roles and team templates, and a new chat from Chats' + moved to herdr by its project chip, its card open, "
-    "when herdr's Build team is picked in its Role and its rows are swiped up, "
+    "Given the phone at Home, 360 wide and 640 tall, with page 17's roles and team templates, and a new chat from Chats' + moved to kestrel by its project chip, its card open, "
+    "when kestrel's Build team is picked in its Role and its rows are swiped up, "
     "then its navigator's row comes whole into their view, and Start the team stands where it stood.",
     (tester) async {
       await showBuildTeamsChat(tester, const Size(360, 640));
@@ -547,10 +547,10 @@ void main() {
   );
 
   group(
-    "Given the phone at Home, 360 wide and 640 tall, with page 17's roles and team templates, and New team's sheet opened on Empty from the Role of a new chat from Chats' + moved to herdr by its project chip,",
+    "Given the phone at Home, 360 wide and 640 tall, with page 17's roles and team templates, and New team's sheet opened on Empty from the Role of a new chat from Chats' + moved to kestrel by its project chip,",
     () {
       testWidgets(
-        "when From is changed to herdr's Build team, which grows it to the screen's top, then back to Empty, "
+        "when From is changed to kestrel's Build team, which grows it to the screen's top, then back to Empty, "
         'then its sheet stands where it stood on Empty before, as tall as its one row needs.',
         (tester) async {
           await showBuildTeamsChat(tester, const Size(360, 640));
@@ -565,7 +565,7 @@ void main() {
       );
 
       testWidgets(
-        "when From is changed to herdr's Build team, then back to Empty, and the phone is turned on its side, "
+        "when From is changed to kestrel's Build team, then back to Empty, and the phone is turned on its side, "
         "then its sheet has grown to the screen's top, as Empty's rows need there.",
         (tester) async {
           await showBuildTeamsChat(tester, const Size(360, 640));
@@ -584,7 +584,7 @@ void main() {
       );
 
       testWidgets(
-        "when From is changed to herdr's Build team, then back to Empty, and half its rows' motion passes from its top's first move, "
+        "when From is changed to kestrel's Build team, then back to Empty, and half its rows' motion passes from its top's first move, "
         "then its sheet stands partway down, under the screen's top and above where it stood on Empty before.",
         (tester) async {
           await showBuildTeamsChat(tester, const Size(360, 640));
@@ -612,7 +612,7 @@ void main() {
       );
 
       testWidgets(
-        "when From is changed to herdr's Build team, then back to Empty, and its rows' motion passes from its top's first move, "
+        "when From is changed to kestrel's Build team, then back to Empty, and its rows' motion passes from its top's first move, "
         'then its sheet stands where it stood on Empty before, its top moved within the motion of what it holds, with none of its own after.',
         (tester) async {
           await showBuildTeamsChat(tester, const Size(360, 640));
@@ -641,7 +641,7 @@ void main() {
   );
 
   testWidgets(
-    "Given the phone at Home turned on its side, 640 wide and 360 tall, with page 17's roles and team templates, and a new chat from Chats' + moved to herdr by its project chip, its card open, "
+    "Given the phone at Home turned on its side, 640 wide and 360 tall, with page 17's roles and team templates, and a new chat from Chats' + moved to kestrel by its project chip, its card open, "
     'when its Role is opened, '
     "then its sheet, longer than the room it has, rests short of the screen's top, more of it below its foot, as a sheet that pulls up does (L183).",
     (tester) async {
@@ -653,7 +653,7 @@ void main() {
       await moveNewChat(
         tester,
         from: Projects.pebbleSync.name,
-        project: Projects.herdr.name,
+        project: Projects.kestrel.name,
       );
 
       await openRoles(tester);
@@ -677,7 +677,7 @@ void main() {
   );
 
   group(
-    "Given the phone at Home, as page 68 draws it, with page 17's roles and team templates, and New team's sheet open on herdr's Build team from the Role of a new chat from Chats' + moved to herdr by its project chip,",
+    "Given the phone at Home, as page 68 draws it, with page 17's roles and team templates, and New team's sheet open on kestrel's Build team from the Role of a new chat from Chats' + moved to kestrel by its project chip,",
     () {
       testWidgets(
         'when the phone is turned on its side, '
@@ -724,8 +724,8 @@ void main() {
   );
 
   testWidgets(
-    "Given the phone at Home, as page 68 draws it, with page 17's roles and team templates, and a new chat from Chats' + moved to herdr by its project chip, its card open, "
-    "when herdr's Build team is picked in its Role, "
+    "Given the phone at Home, as page 68 draws it, with page 17's roles and team templates, and a new chat from Chats' + moved to kestrel by its project chip, its card open, "
+    "when kestrel's Build team is picked in its Role, "
     "then its sheet stands short of the screen's top, its seven rows whole in it, with nothing to scroll.",
     (tester) async {
       await showBuildTeamsChat(tester, phoneDrawing);

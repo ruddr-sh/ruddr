@@ -104,7 +104,7 @@ abstract class ReviewChange
 
   /// The same change it makes, which another change of the review makes
   /// too (S201; review.md, Round 4: "The same change in several places
-  /// counts as one, as the first design's "same change ×3""): the key every one
+  /// counts as one"): the key every one
   /// of them shares, their edits' words changed the same way, by the same
   /// tokens, in a file of the same language. Marking one marks them all,
   /// and what's left counts them once. Null for a change made once, and

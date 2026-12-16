@@ -14,25 +14,25 @@ import 'support/files_world.dart';
 void main() {
   withServerpod('A folder on the machine', (sessionBuilder, _) {
     group(
-      'Given the server\'s home holding Codes/serverpod, with its folder tools, and its files CONTRIBUTING.md and .env,',
+      'Given the server\'s home holding Codes/basalt, with its folder tools, and its files CONTRIBUTING.md and .env,',
       () {
         late FilesWorld world;
         late String home;
 
         setUpAll(() async {
           home = (await scratchFolder()).path;
-          final folder = '$home/Codes/serverpod';
+          final folder = '$home/Codes/basalt';
           await Directory('$folder/tools').create(recursive: true);
           await File('$folder/CONTRIBUTING.md').writeAsString('# Contribute');
           await File('$folder/.env').writeAsString('');
           world = await FilesWorld.start(sessionBuilder, home: home);
         });
 
-        group('when Files lists ~/Codes/serverpod/,', () {
+        group('when Files lists ~/Codes/basalt/,', () {
           late List<FilesEntry> listed;
 
           setUpAll(() async {
-            listed = await world.files.machineFolder('~/Codes/serverpod/');
+            listed = await world.files.machineFolder('~/Codes/basalt/');
           });
 
           test(
@@ -41,9 +41,9 @@ void main() {
               expect(
                 [for (final entry in listed) (entry.path, entry.folder)],
                 [
-                  ('~/Codes/serverpod/tools', true),
-                  ('~/Codes/serverpod/.env', false),
-                  ('~/Codes/serverpod/CONTRIBUTING.md', false),
+                  ('~/Codes/basalt/tools', true),
+                  ('~/Codes/basalt/.env', false),
+                  ('~/Codes/basalt/CONTRIBUTING.md', false),
                 ],
               );
             },
@@ -55,9 +55,9 @@ void main() {
               expect(
                 [for (final entry in listed) entry.full],
                 [
-                  '$home/Codes/serverpod/tools',
-                  '$home/Codes/serverpod/.env',
-                  '$home/Codes/serverpod/CONTRIBUTING.md',
+                  '$home/Codes/basalt/tools',
+                  '$home/Codes/basalt/.env',
+                  '$home/Codes/basalt/CONTRIBUTING.md',
                 ],
               );
             },
@@ -68,16 +68,16 @@ void main() {
           late List<FilesEntry> listed;
 
           setUpAll(() async {
-            listed = await world.files.machineFolder('$home/Codes/serverpod');
+            listed = await world.files.machineFolder('$home/Codes/basalt');
           });
 
           test('then each entry\'s path is whole too.', () {
             expect(
               [for (final entry in listed) entry.path],
               [
-                '$home/Codes/serverpod/tools',
-                '$home/Codes/serverpod/.env',
-                '$home/Codes/serverpod/CONTRIBUTING.md',
+                '$home/Codes/basalt/tools',
+                '$home/Codes/basalt/.env',
+                '$home/Codes/basalt/CONTRIBUTING.md',
               ],
             );
           });
@@ -86,9 +86,9 @@ void main() {
             expect(
               [for (final entry in listed) entry.full],
               [
-                '$home/Codes/serverpod/tools',
-                '$home/Codes/serverpod/.env',
-                '$home/Codes/serverpod/CONTRIBUTING.md',
+                '$home/Codes/basalt/tools',
+                '$home/Codes/basalt/.env',
+                '$home/Codes/basalt/CONTRIBUTING.md',
               ],
             );
           });
@@ -108,11 +108,11 @@ void main() {
         );
 
         test(
-          'when Files is asked for Codes/serverpod/, a path from neither ~/ nor /, '
+          'when Files is asked for Codes/basalt/, a path from neither ~/ nor /, '
           'then it refuses it as invalid.',
           () async {
             await expectLater(
-              world.files.machineFolder('Codes/serverpod/'),
+              world.files.machineFolder('Codes/basalt/'),
               throwsA(
                 isA<AgentException>().having(
                   (error) => error.kind,

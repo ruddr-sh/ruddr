@@ -699,8 +699,8 @@ abstract final class MachineDrawn {
     ],
   );
 
-  /// Where the PC's disk goes: herdr's 49.2 GB, its folder, five worktrees,
-  /// its lands and reviews, its scratchpads and its sessions; Serverpod
+  /// Where the PC's disk goes: kestrel's 49.2 GB, its folder, five worktrees,
+  /// its lands and reviews, its scratchpads and its sessions; Basalt
   /// upkeep's 23.6, Larch's 14.2, field_notebook's 6.8 and pebble_sync's
   /// 4.1; Ruddr's 210 MB; Windows' 398 GB and the rest of WSL's 184; and
   /// 213 GB free in WSL's disk.
@@ -710,11 +710,11 @@ abstract final class MachineDrawn {
       ProjectDisk(project: Projects.larch.id, folder: gbOf(14.2)),
       ProjectDisk(project: Projects.fieldNotebook.id, folder: gbOf(6.8)),
       ProjectDisk(
-        project: Projects.herdr.id,
+        project: Projects.kestrel.id,
         folder: gbOf(1.7),
         worktrees: [
           WorktreeDisk(
-            path: '/home/you/code/herdr-cloud',
+            path: '/home/you/code/kestrel-cloud',
             branch: 'cloud',
             size: gbOf(14.8),
           ),
@@ -729,7 +729,7 @@ abstract final class MachineDrawn {
             size: gbOf(6.0),
           ),
           WorktreeDisk(
-            path: '/home/you/code/herdr-platform',
+            path: '/home/you/code/kestrel-platform',
             branch: 'platform',
             size: 900 * mb,
           ),
@@ -741,7 +741,7 @@ abstract final class MachineDrawn {
         scratchpadFolders: 3,
         sessions: gbOf(6.0) + gbOf(1.5),
       ),
-      ProjectDisk(project: Projects.serverpod.id, folder: gbOf(23.6)),
+      ProjectDisk(project: Projects.basalt.id, folder: gbOf(23.6)),
       ProjectDisk(project: Projects.pebbleSync.id, folder: gbOf(4.1)),
     ],
     ruddr: 210 * mb,
@@ -814,14 +814,14 @@ abstract final class MachineDrawn {
     ],
   );
 
-  /// Where the Mac's disk goes: herdr's 18.2 GB, field_notebook's 9.4 and
+  /// Where the Mac's disk goes: kestrel's 18.2 GB, field_notebook's 9.4 and
   /// Larch's 4.2, Ruddr's 120 MB, and 532 GB of the rest.
   static final macDisk = DiskReading(
     at: measuredAt,
     projects: [
       ProjectDisk(project: Projects.larch.id, folder: gbOf(4.2)),
       ProjectDisk(project: Projects.fieldNotebook.id, folder: gbOf(9.4)),
-      ProjectDisk(project: Projects.herdr.id, folder: gbOf(18.2)),
+      ProjectDisk(project: Projects.kestrel.id, folder: gbOf(18.2)),
     ],
     ruddr: 120 * mb,
     other: 532 * gb,
@@ -831,7 +831,7 @@ abstract final class MachineDrawn {
 /// Design page 24's round 2 (design/machine/detail.html, `#d-agent` to
 /// `#d-wt`): This PC as [MachineDrawn.pc] is, but read as the round's
 /// drawing reads it, with Ruddr's own team as its agents, each with its
-/// parts, Server and hc with its own, and herdr's worktrees on the disk,
+/// parts, Server and hc with its own, and kestrel's worktrees on the disk,
 /// each with its parts and when it was last used.
 abstract final class MachineDetail {
   static const gb = MachinePage.gb;
@@ -843,16 +843,16 @@ abstract final class MachineDetail {
   /// When the figures were read, as the shell page's were.
   static final readAt = MachinePage.readAt;
 
-  /// Ruddr's coordinator, in herdr, with its eight members.
+  /// Ruddr's coordinator, in kestrel, with its eight members.
   static final coordinator = Chat(
     id: const ChatId(70),
     name: 'Ruddr Coordinator',
-    project: Projects.herdr.name,
-    projectId: Projects.herdr.id,
-    palette: Projects.herdr.palette,
-    folder: Projects.herdr.folder,
+    project: Projects.kestrel.name,
+    projectId: Projects.kestrel.id,
+    palette: Projects.kestrel.palette,
+    folder: Projects.kestrel.folder,
     seed: 'aa53',
-    latest: 'herdr-cloud holds 34.1 GB, most of it the team scratch.',
+    latest: 'kestrel-cloud holds 34.1 GB, most of it the team scratch.',
     latestAt: DateTime(2026, 11, 6, 14, 30),
     runsOn: const RunsOn('Opus', 'max'),
   );
@@ -1192,7 +1192,7 @@ abstract final class MachineDetail {
   static DateTime usedDaysAgo(int days) =>
       readAt.subtract(Duration(days: days, hours: 1));
 
-  /// One of herdr's worktrees, in `~/code`, named [name], on
+  /// One of kestrel's worktrees, in `~/code`, named [name], on
   /// [branch], with its [parts], last used [days] days before.
   static WorktreeDisk worktree(
     String name,
@@ -1215,11 +1215,11 @@ abstract final class MachineDetail {
     int count = 0,
   }) => DiskPart(kind: kind, size: gbOf(gigabytes), names: names, count: count);
 
-  /// herdr-cloud: its scratch's 33.6 GB in `.fidelity`'s 104 folders, its
+  /// kestrel-cloud: its scratch's 33.6 GB in `.fidelity`'s 104 folders, its
   /// tool caches' 100 MB in `.dart_tool`, its source's 380 MB, and 20 MB
   /// untracked in `notes.md`; used today.
-  static final herdrCloud = worktree(
-    'herdr-cloud',
+  static final kestrelCloud = worktree(
+    'kestrel-cloud',
     'cloud',
     days: 0,
     parts: [
@@ -1237,7 +1237,7 @@ abstract final class MachineDetail {
     disk(DiskPartKind.source, source),
   ];
 
-  /// Where the PC's disk goes: herdr's 68.7 GB, its folder, nine
+  /// Where the PC's disk goes: kestrel's 68.7 GB, its folder, nine
   /// worktrees, its lands and reviews, its scratchpads and its sessions;
   /// the shell page's other projects; Ruddr's data; Windows' and the rest
   /// of WSL's; and what WSL's disk holds free.
@@ -1245,9 +1245,9 @@ abstract final class MachineDetail {
     at: MachineDrawn.measuredAt,
     projects: [
       for (final project in MachineDrawn.pcDisk.projects)
-        if (project.project == Projects.herdr.id)
+        if (project.project == Projects.kestrel.id)
           ProjectDisk(
-            project: Projects.herdr.id,
+            project: Projects.kestrel.id,
             folder: gbOf(1.7),
             folderParts: [
               disk(DiskPartKind.toolCaches, .4, names: ['.dart_tool']),
@@ -1256,7 +1256,7 @@ abstract final class MachineDetail {
             ],
             folderUsedAt: usedDaysAgo(0),
             worktrees: [
-              herdrCloud,
+              kestrelCloud,
               worktree(
                 'command-phone',
                 'phone',
@@ -1278,7 +1278,7 @@ abstract final class MachineDetail {
                 parts: cachesAndSource(6.1, .4),
               ),
               worktree(
-                'herdr-platform',
+                'kestrel-platform',
                 'platform',
                 days: 0,
                 parts: cachesAndSource(.5, .4),
@@ -1302,13 +1302,13 @@ abstract final class MachineDetail {
                 parts: cachesAndSource(.04, .2),
               ),
               worktree(
-                'herdr-cli',
+                'kestrel-cli',
                 'cli',
                 days: 4,
                 parts: [disk(DiskPartKind.source, .2)],
               ),
               worktree(
-                'herdr-cloud-deploy',
+                'kestrel-cloud-deploy',
                 null,
                 days: 0,
                 parts: [disk(DiskPartKind.source, .05)],

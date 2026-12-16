@@ -465,7 +465,7 @@ Future<void> drawWideNote(WidgetTester tester, Brightness brightness) async {
   await tester.pump();
 }
 
-/// Design pages' Pages, listing herdr's pages in the side panel (design
+/// Design pages' Pages, listing kestrel's pages in the side panel (design
 /// page 9, *The chat's pages*): the decisions page and Where things stand,
 /// then Brief's Projects page.
 Future<void> drawChatPages(WidgetTester tester, Brightness brightness) async {
@@ -474,7 +474,7 @@ Future<void> drawChatPages(WidgetTester tester, Brightness brightness) async {
   setSystemBrightness(tester, brightness);
   await pumpApp(
     tester,
-    backend: HerdrPages.backend(),
+    backend: KestrelPages.backend(),
     frame: FakeFrame(),
     clock: drawingClock(PagesPage.v2Entry.at.add(const Duration(minutes: 4))),
     overrides: [pageWebProvider.overrideWithValue(web)],
@@ -528,7 +528,7 @@ Future<void> drawPickedPage(WidgetTester tester, Brightness brightness) async {
   await decodeStill(tester);
 }
 
-/// The decisions page opened from P9's row in herdr's Decisions view
+/// The decisions page opened from P9's row in kestrel's Decisions view
 /// (L62): docked beside the view, P9's card in its margin; or, once [back]
 /// has gone up past the margin and the page by Escape (A79), Design pages'
 /// list in its place, the panel's head naming Design pages.
@@ -542,13 +542,13 @@ Future<void> drawProjectPage(
   setSystemBrightness(tester, brightness);
   await pumpApp(
     tester,
-    backend: HerdrPages.backend(),
+    backend: KestrelPages.backend(),
     frame: FakeFrame(),
     clock: drawingClock(PagesPage.v2Entry.at.add(const Duration(minutes: 4))),
     overrides: [pageWebProvider.overrideWithValue(web)],
   );
   await readDecisions(tester);
-  await showProject(tester, Projects.herdr.id, page: ProjectPage.decisions);
+  await showProject(tester, Projects.kestrel.id, page: ProjectPage.decisions);
   await tester.tap(inView(find.text('Decisions page P9')));
   await letPageSettle(tester);
   if (back) {
@@ -1188,7 +1188,7 @@ void main() {
   });
 
   testWidgets(
-    "Given the decisions page opened from herdr's Decisions view in the light theme, "
+    "Given the decisions page opened from kestrel's Decisions view in the light theme, "
     'when the window is captured, '
     'then the capture is the size of a desktop drawing.',
     (tester) async {
@@ -1201,7 +1201,7 @@ void main() {
   );
 
   testWidgets(
-    "Given the decisions page opened from herdr's Decisions view in the dark theme, "
+    "Given the decisions page opened from kestrel's Decisions view in the dark theme, "
     'when the window is captured, '
     'then the capture is the size of a desktop drawing.',
     (tester) async {
@@ -1214,7 +1214,7 @@ void main() {
   );
 
   testWidgets(
-    "Given Design pages' list, gone back to from the decisions page in herdr's Decisions view, in the light theme, "
+    "Given Design pages' list, gone back to from the decisions page in kestrel's Decisions view, in the light theme, "
     'when the window is captured, '
     'then the capture is the size of a desktop drawing.',
     (tester) async {
@@ -1227,7 +1227,7 @@ void main() {
   );
 
   testWidgets(
-    "Given Design pages' list, gone back to from the decisions page in herdr's Decisions view, in the dark theme, "
+    "Given Design pages' list, gone back to from the decisions page in kestrel's Decisions view, in the dark theme, "
     'when the window is captured, '
     'then the capture is the size of a desktop drawing.',
     (tester) async {

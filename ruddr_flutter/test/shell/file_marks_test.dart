@@ -25,7 +25,7 @@ import '../support/review_lists.dart';
 import '../support/reviews.dart';
 import '../support/system.dart';
 import '../support/work_fixtures.dart';
-import 'files_test.dart' show showHerdrFiles;
+import 'files_test.dart' show showKestrelFiles;
 import 'review_outdated_test.dart' show showThreads;
 
 // Seti marks a file wherever it shows (A276; review.md, *File icons*;
@@ -58,8 +58,8 @@ Finder fileRow(String path) => find.byWidgetPredicate(
   (widget) => widget is FilesRow && widget.file == path,
 );
 
-/// herdr's Files, its worktree holding [files].
-FakeBackend herdrHolding(List<String> files) => CodeFiles.backend(
+/// kestrel's Files, its worktree holding [files].
+FakeBackend kestrelHolding(List<String> files) => CodeFiles.backend(
   chats: CodeWork.chats,
   worktrees: CodeFiles.worktrees,
   files: [for (final path in files) CodeFiles.dart(path, 'x\n')],
@@ -67,7 +67,7 @@ FakeBackend herdrHolding(List<String> files) => CodeFiles.backend(
 
 /// The review of [paths], each added by one commit, sixty lines long, git
 /// reading them from it, with your note on each one's line 1; its code on
-/// disk in herdr's worktree, each file there holding pick.
+/// disk in kestrel's worktree, each file there holding pick.
 FakeBackend reviewAdding(List<String> paths) {
   final files = [for (final path in paths) ReviewPage.sixtyLines(path)];
   return ReviewPage.backend(
@@ -116,12 +116,12 @@ FakeBackend reviewAdding(List<String> paths) {
 
 void main() {
   group(
-    "Given herdr's Files on the desktop, its worktree holding picker.dart, pubspec.yaml, protocol.spy.yaml and picker.orig at its root,",
+    "Given kestrel's Files on the desktop, its worktree holding picker.dart, pubspec.yaml, protocol.spy.yaml and picker.orig at its root,",
     () {
       late FakeBackend backend;
 
       setUp(
-        () => backend = herdrHolding([
+        () => backend = kestrelHolding([
           'picker.dart',
           'pubspec.yaml',
           'protocol.spy.yaml',
@@ -133,7 +133,7 @@ void main() {
         'when it shows, '
         "then its tree leads picker.dart with Seti's Dart mark, pubspec.yaml with its YAML mark, and picker.orig with its plain mark (review-r5/p1 A).",
         (tester) async {
-          await showHerdrFiles(tester, backend);
+          await showKestrelFiles(tester, backend);
 
           expect(
             [
@@ -147,7 +147,7 @@ void main() {
 
       testWidgets('when it shows, '
           "then its four files' names line up.", (tester) async {
-        await showHerdrFiles(tester, backend);
+        await showKestrelFiles(tester, backend);
 
         expect({
           for (final name in [
@@ -168,7 +168,7 @@ void main() {
         'when it shows, '
         "then its Dart mark and its YAML mark take the light theme's blue and purple (review-r5/p1 A).",
         (tester) async {
-          await showHerdrFiles(tester, backend);
+          await showKestrelFiles(tester, backend);
 
           expect(
             (
@@ -187,7 +187,7 @@ void main() {
         'when picker.dart is opened, '
         "then the path bar leads its file with Seti's Dart mark (review-r5/p1 A).",
         (tester) async {
-          await showHerdrFiles(tester, backend);
+          await showKestrelFiles(tester, backend);
 
           await openFileInFiles(tester, 'picker.dart');
 
@@ -199,7 +199,7 @@ void main() {
         'when pubspec.yaml is opened, '
         "then the path bar leads its file with Seti's YAML mark (review-r5/p1 A).",
         (tester) async {
-          await showHerdrFiles(tester, backend);
+          await showKestrelFiles(tester, backend);
 
           await openFileInFiles(tester, 'pubspec.yaml');
 
@@ -211,7 +211,7 @@ void main() {
         'when picker.orig is opened, '
         "then the path bar leads its file with Seti's plain mark (review-r5/p1 A).",
         (tester) async {
-          await showHerdrFiles(tester, backend);
+          await showKestrelFiles(tester, backend);
 
           await openFileInFiles(tester, 'picker.orig');
 
@@ -223,7 +223,7 @@ void main() {
         'when p is found in its Find, '
         "then the files found lead picker.dart with Seti's Dart mark, pubspec.yaml with its YAML mark, and picker.orig with its plain mark (review-r5/p1 A).",
         (tester) async {
-          await showHerdrFiles(tester, backend);
+          await showKestrelFiles(tester, backend);
 
           await findInFiles(tester, 'p');
 
@@ -240,12 +240,12 @@ void main() {
   );
 
   group(
-    "Given herdr's Files on the desktop, its worktree's lib holding picker.dart, pubspec.yaml and picker.orig,",
+    "Given kestrel's Files on the desktop, its worktree's lib holding picker.dart, pubspec.yaml and picker.orig,",
     () {
       late FakeBackend backend;
 
       setUp(
-        () => backend = herdrHolding([
+        () => backend = kestrelHolding([
           'lib/picker.dart',
           'lib/pubspec.yaml',
           'lib/picker.orig',
@@ -256,7 +256,7 @@ void main() {
           'then its tree shows the lib folder with no mark (review-r5/p1 A).', (
         tester,
       ) async {
-        await showHerdrFiles(tester, backend);
+        await showKestrelFiles(tester, backend);
 
         expect(
           (
@@ -274,7 +274,7 @@ void main() {
         "when picker.dart is opened and its segment is clicked in the path bar, "
         "then its menu of lib's files leads picker.dart with Seti's Dart mark, pubspec.yaml with its YAML mark, and picker.orig with its plain mark (review-r5/p1 A).",
         (tester) async {
-          await showHerdrFiles(tester, backend);
+          await showKestrelFiles(tester, backend);
 
           await openFileInFiles(tester, 'lib/picker.dart');
           await tester.tap(
@@ -295,15 +295,15 @@ void main() {
   );
 
   testWidgets(
-    "Given herdr's Files on the desktop in the dark theme, its worktree holding picker.dart and pubspec.yaml at its root, "
+    "Given kestrel's Files on the desktop in the dark theme, its worktree holding picker.dart and pubspec.yaml at its root, "
     'when it shows, '
     "then its Dart mark and its YAML mark take the dark theme's blue and purple (review-r5/p1 A).",
     (tester) async {
       setSystemBrightness(tester, Brightness.dark);
 
-      await showHerdrFiles(
+      await showKestrelFiles(
         tester,
-        herdrHolding(['picker.dart', 'pubspec.yaml']),
+        kestrelHolding(['picker.dart', 'pubspec.yaml']),
       );
 
       expect(

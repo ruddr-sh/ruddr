@@ -251,7 +251,7 @@ void main() {
         backend: FakeBackend(chats: [ChatState.designPages]),
       );
       final painter = find.descendant(
-        of: rowAvatar('Design pages · herdr'),
+        of: rowAvatar('Design pages · kestrel'),
         matching: find.byType(CustomPaint),
       );
       final canvas = TestRecordingCanvas();
@@ -364,11 +364,11 @@ void main() {
 
     final row = tester.getRect(
       find.ancestor(
-        of: find.text('Design pages · herdr'),
+        of: find.text('Design pages · kestrel'),
         matching: find.byType(ChatRow),
       ),
     );
-    final avatarHeight = avatarOf(tester, 'Design pages · herdr').size;
+    final avatarHeight = avatarOf(tester, 'Design pages · kestrel').size;
 
     await tester.pump(const Duration(seconds: 10));
     // Over more than a whole beat, as it starts at a point of it.
@@ -376,7 +376,7 @@ void main() {
     for (var passed = Duration.zero; passed <= Motion.full.bob * 2;) {
       await tester.pump(const Duration(milliseconds: 500));
       passed += const Duration(milliseconds: 500);
-      tops.add(beamTopOf(tester, 'Design pages · herdr'));
+      tops.add(beamTopOf(tester, 'Design pages · kestrel'));
     }
     final changes = [
       for (var i = 1; i < tops.length; i++) tops[i] - tops[i - 1],
@@ -401,7 +401,7 @@ void main() {
         backend: FakeBackend(chats: [ChatState.designPages]),
         frame: FakeFrame(),
       );
-      final avatar = rowAvatar('Design pages · herdr');
+      final avatar = rowAvatar('Design pages · kestrel');
 
       // Over more than a whole beat, as it starts at a point of it.
       final layers = <Offset>{};
@@ -410,7 +410,7 @@ void main() {
         await tester.pump(const Duration(milliseconds: 100));
         passed += const Duration(milliseconds: 100);
         layers.add(beamLayerOf(tester, avatar));
-        tops.add(beamTopOf(tester, 'Design pages · herdr'));
+        tops.add(beamTopOf(tester, 'Design pages · kestrel'));
       }
 
       expect(tops, hasLength(greaterThan(1)));
@@ -434,7 +434,7 @@ void main() {
       await pumpApp(tester, backend: FakeBackend(chats: chats));
 
       expect(
-        faceOf(tester, rowAvatar('Design pages · herdr')).look,
+        faceOf(tester, rowAvatar('Design pages · kestrel')).look,
         lessThan(0),
       );
       expect(faceOf(tester, rowAvatar('Search · Larch')).look, greaterThan(0));
@@ -447,7 +447,7 @@ void main() {
       await pumpApp(tester, backend: FakeBackend(chats: chats));
 
       expect(
-        riseOf(tester, rowAvatar('Design pages · herdr')),
+        riseOf(tester, rowAvatar('Design pages · kestrel')),
         isNot(riseOf(tester, rowAvatar('Search · Larch'))),
       );
     });
@@ -467,7 +467,7 @@ void main() {
       openChat(tester, ChatState.designPages.id);
       await tester.pump();
       await tester.pump(motionLimit);
-      final row = rowAvatar('Design pages · herdr');
+      final row = rowAvatar('Design pages · kestrel');
       final inChat = find.descendant(
         of: find.byType(ChatArea),
         matching: find.byWidgetPredicate(
@@ -497,7 +497,7 @@ void main() {
 
       final faces = await facesOver(
         tester,
-        rowAvatar('Design pages · herdr'),
+        rowAvatar('Design pages · kestrel'),
         Motion.full.look,
       );
 
@@ -514,7 +514,7 @@ void main() {
 
       final faces = await facesOver(
         tester,
-        rowAvatar('Design pages · herdr'),
+        rowAvatar('Design pages · kestrel'),
         Motion.full.look,
       );
       final right = faces.reduce((a, b) => b.look > a.look ? b : a);
@@ -533,7 +533,7 @@ void main() {
 
       final faces = await facesOver(
         tester,
-        rowAvatar('Design pages · herdr'),
+        rowAvatar('Design pages · kestrel'),
         Motion.full.look,
       );
       final open = faces.map((face) => face.eyes).reduce(math.max);
@@ -556,7 +556,7 @@ void main() {
 
       final faces = await facesOver(
         tester,
-        rowAvatar('Design pages · herdr'),
+        rowAvatar('Design pages · kestrel'),
         Motion.full.look,
       );
       final open = faces.map((face) => face.eyes).reduce(math.max);
@@ -602,7 +602,10 @@ void main() {
       await tester.pump(motionLimit);
 
       expect(
-        opacityOf(tester, inkRingOn(tester, rowAvatar('Design pages · herdr'))),
+        opacityOf(
+          tester,
+          inkRingOn(tester, rowAvatar('Design pages · kestrel')),
+        ),
         1,
       );
     });
@@ -643,7 +646,10 @@ void main() {
       await tester.pump(motionLimit);
 
       expect(
-        opacityOf(tester, inkRingOn(tester, rowAvatar('Design pages · herdr'))),
+        opacityOf(
+          tester,
+          inkRingOn(tester, rowAvatar('Design pages · kestrel')),
+        ),
         0,
       );
     });
@@ -656,7 +662,7 @@ void main() {
         backend: FakeBackend(chats: [ChatState.designPages]),
         frame: frame,
       );
-      final avatar = rowAvatar('Design pages · herdr');
+      final avatar = rowAvatar('Design pages · kestrel');
 
       frame.focused.value = false;
       await tester.pump();
@@ -683,7 +689,7 @@ void main() {
         backend: FakeBackend(chats: [ChatState.designPages]),
         frame: FakeFrame(focused: false),
       );
-      final avatar = rowAvatar('Design pages · herdr');
+      final avatar = rowAvatar('Design pages · kestrel');
       final before = pointOf(tester, avatar);
 
       await tester.pump(Motion.loopStep);
@@ -704,7 +710,7 @@ void main() {
     await tester.pump(motionLimit);
 
     expect(
-      opacityOf(tester, inkRingOn(tester, rowAvatar('Design pages · herdr'))),
+      opacityOf(tester, inkRingOn(tester, rowAvatar('Design pages · kestrel'))),
       1,
     );
   });
@@ -735,7 +741,7 @@ void main() {
     ) async {
       setPhoneDrawingSize(tester);
       await pumpApp(tester, backend: FakeBackend(chats: chats));
-      final avatar = rowAvatar('Design pages · herdr');
+      final avatar = rowAvatar('Design pages · kestrel');
 
       await showChat(tester, ChatState.search.id);
       await framesAskedOver(tester, Motion.loopStep * 2);
@@ -805,7 +811,7 @@ void main() {
 
     final avatar = find.descendant(
       of: find.ancestor(
-        of: find.text('Design pages · herdr'),
+        of: find.text('Design pages · kestrel'),
         matching: find.byType(ChatRow),
       ),
       matching: find.byType(Avatar),
@@ -833,7 +839,7 @@ void main() {
         backend: FakeBackend(chats: [workingFor(const Duration(minutes: 9))]),
       );
 
-      expect(avatarOf(tester, 'Design pages · herdr').quiet, isFalse);
+      expect(avatarOf(tester, 'Design pages · kestrel').quiet, isFalse);
     });
 
     testWidgets('when a minute passes, '
@@ -845,7 +851,7 @@ void main() {
 
       await tester.pump(const Duration(minutes: 1));
 
-      expect(avatarOf(tester, 'Design pages · herdr').quiet, isTrue);
+      expect(avatarOf(tester, 'Design pages · kestrel').quiet, isTrue);
     });
 
     testWidgets('when a minute passes, '
@@ -881,7 +887,7 @@ void main() {
         ),
       );
 
-      expect(avatarOf(tester, 'Design pages · herdr').quiet, isFalse);
+      expect(avatarOf(tester, 'Design pages · kestrel').quiet, isFalse);
     },
   );
 
@@ -897,7 +903,7 @@ void main() {
       ),
     );
 
-    expect(avatarOf(tester, 'Design pages · herdr').quiet, isFalse);
+    expect(avatarOf(tester, 'Design pages · kestrel').quiet, isFalse);
   });
 
   testWidgets('Given a quiet agent, '
@@ -907,8 +913,8 @@ void main() {
       chats: [workingFor(const Duration(minutes: 15))],
     );
     await pumpApp(tester, backend: backend);
-    final quiet = avatarOf(tester, 'Design pages · herdr').quiet;
-    final avatar = rowAvatar('Design pages · herdr');
+    final quiet = avatarOf(tester, 'Design pages · kestrel').quiet;
+    final avatar = rowAvatar('Design pages · kestrel');
 
     backend.chats = [workingFor(Duration.zero)];
     await deliver(tester);
@@ -916,7 +922,7 @@ void main() {
     await tester.pump(Motion.loopStep);
 
     expect(quiet, isTrue);
-    expect(avatarOf(tester, 'Design pages · herdr').quiet, isFalse);
+    expect(avatarOf(tester, 'Design pages · kestrel').quiet, isFalse);
     expect(pointOf(tester, avatar), isNot(before));
   });
 

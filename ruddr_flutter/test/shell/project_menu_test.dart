@@ -23,15 +23,15 @@ import 'project_rename_test.dart' show nameFieldHolds, pebbleSyncRow;
 // a chat's menu holds its own, New chat having left it for Chats' +
 // (navigation.md, *One + per page*).
 
-/// herdr's row at the rail's foot.
-Finder get herdrRow => find.byWidgetPredicate(
-  (widget) => widget is ProjectRow && widget.project.id == Projects.herdr.id,
+/// kestrel's row at the rail's foot.
+Finder get kestrelRow => find.byWidgetPredicate(
+  (widget) => widget is ProjectRow && widget.project.id == Projects.kestrel.id,
 );
 
-/// ⋯ on herdr's row, while it shows.
+/// ⋯ on kestrel's row, while it shows.
 Finder get rowMore => find
     .descendant(
-      of: herdrRow,
+      of: kestrelRow,
       matching: find.byWidgetPredicate(
         (widget) => widget is IconButtonGhost && widget.label == 'More',
       ),
@@ -60,35 +60,35 @@ void main() {
         await settle(tester);
       }
 
-      testWidgets("when herdr's row is right-clicked, "
+      testWidgets("when kestrel's row is right-clicked, "
           'then its menu holds Rename… and Colour…, with no New chat.', (
         tester,
       ) async {
         await showProjects(tester);
 
-        await rightClick(tester, herdrRow);
+        await rightClick(tester, kestrelRow);
         await settle(tester);
 
         expect(menuShown(tester), 'Rename…, Colour…');
       });
 
-      testWidgets("when herdr's row is right-clicked, "
+      testWidgets("when kestrel's row is right-clicked, "
           'then its Rename… names F2.', (tester) async {
         await showProjects(tester);
 
-        await rightClick(tester, herdrRow);
+        await rightClick(tester, kestrelRow);
         await settle(tester);
 
         expect(keyBeside(tester, 'Rename…'), 'F2');
       });
 
-      testWidgets("when herdr's row is right-clicked, "
-          "then its Colour…'s swatch is a circle in herdr's teal.", (
+      testWidgets("when kestrel's row is right-clicked, "
+          "then its Colour…'s swatch is a circle in kestrel's teal.", (
         tester,
       ) async {
         await showProjects(tester);
 
-        await rightClick(tester, herdrRow);
+        await rightClick(tester, kestrelRow);
         await settle(tester);
 
         expect(
@@ -100,58 +100,59 @@ void main() {
                 ),
               )
               .colour,
-          AvatarPalettes.dotOf(Projects.herdr.palette),
+          AvatarPalettes.dotOf(Projects.kestrel.palette),
         );
       });
 
       testWidgets('when the window shows them, '
-          "then herdr's row shows no ⋯.", (tester) async {
+          "then kestrel's row shows no ⋯.", (tester) async {
         await showProjects(tester);
 
         expect(rowMore.evaluate().length, 0);
       });
 
-      testWidgets("when the pointer rests on herdr's row, "
+      testWidgets("when the pointer rests on kestrel's row, "
           'then ⋯ shows at its end.', (tester) async {
         await showProjects(tester);
 
-        await restMouseOn(tester, herdrRow);
+        await restMouseOn(tester, kestrelRow);
 
         expect(rowMore.evaluate().length, 1);
       });
 
-      testWidgets("when the pointer rests on herdr's row and its ⋯ is clicked, "
-          'then its menu holds Rename… and Colour…, with no New chat.', (
+      testWidgets(
+        "when the pointer rests on kestrel's row and its ⋯ is clicked, "
+        'then its menu holds Rename… and Colour…, with no New chat.',
+        (tester) async {
+          await showProjects(tester);
+          await restMouseOn(tester, kestrelRow);
+
+          await tester.tap(rowMore);
+          await settle(tester);
+
+          expect(menuShown(tester), 'Rename…, Colour…');
+        },
+      );
+
+      testWidgets("when Rename… is chosen in kestrel's row's menu, "
+          'then kestrel\'s Overview shows, its name a field holding kestrel.', (
         tester,
       ) async {
         await showProjects(tester);
-        await restMouseOn(tester, herdrRow);
-
-        await tester.tap(rowMore);
-        await settle(tester);
-
-        expect(menuShown(tester), 'Rename…, Colour…');
-      });
-
-      testWidgets("when Rename… is chosen in herdr's row's menu, "
-          'then herdr\'s Overview shows, its name a field holding herdr.', (
-        tester,
-      ) async {
-        await showProjects(tester);
-        await rightClick(tester, herdrRow);
+        await rightClick(tester, kestrelRow);
         await settle(tester);
 
         await choose(tester, 'Rename…');
 
-        expect(nameFieldHolds(tester), 'herdr');
+        expect(nameFieldHolds(tester), 'kestrel');
       });
 
       testWidgets(
-        "when Colour… is chosen in herdr's row's menu, "
-        "then herdr's Overview shows with its colour open, headed herdr's colour.",
+        "when Colour… is chosen in kestrel's row's menu, "
+        "then kestrel's Overview shows with its colour open, headed kestrel's colour.",
         (tester) async {
           await showProjects(tester);
-          await rightClick(tester, herdrRow);
+          await rightClick(tester, kestrelRow);
           await settle(tester);
 
           await choose(tester, 'Colour…');
@@ -159,7 +160,7 @@ void main() {
           expect(
             (
               dot: find.byType(ProjectColourDot).evaluate().length,
-              colour: find.text("herdr's colour").evaluate().length,
+              colour: find.text("kestrel's colour").evaluate().length,
             ),
             (dot: 1, colour: 1),
           );

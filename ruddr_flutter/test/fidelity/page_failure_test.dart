@@ -37,7 +37,7 @@ Future<void> showFailedDocked(
 ) async {
   setSystemBrightness(tester, Brightness.light);
   final web = FakePageWeb()..failing = failing;
-  await startWithPage(tester, HerdrPages.backend(), web, frame: FakeFrame());
+  await startWithPage(tester, KestrelPages.backend(), web, frame: FakeFrame());
   await openPageIn(tester);
 }
 
@@ -49,7 +49,7 @@ Future<void> showFailedOnPhone(
 ) async {
   setSystemBrightness(tester, Brightness.light);
   final web = FakePageWeb()..failing = failing;
-  await startPhoneWithPage(tester, HerdrPages.backend(), web);
+  await startPhoneWithPage(tester, KestrelPages.backend(), web);
   await openPageIn(tester, id: PagesPage.id);
 }
 

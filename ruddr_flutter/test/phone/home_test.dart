@@ -68,8 +68,8 @@ void main() {
         Chat(
           id: ChatId(index),
           name: 'Check $index',
-          project: 'herdr',
-          folder: '~/code/herdr',
+          project: 'kestrel',
+          folder: '~/code/kestrel',
           seed: 'check-$index',
           latest: 'Round $index of the review is up.',
           latestAt: ChatState.drawnAt.subtract(Duration(minutes: index)),
@@ -78,12 +78,12 @@ void main() {
     await pumpApp(tester, backend: FakeBackend(chats: chats));
     final appBar = tester.getRect(find.byType(PhoneAppBar));
 
-    await tester.drag(rowOf('Check 5 · herdr'), const Offset(0, -300));
+    await tester.drag(rowOf('Check 5 · kestrel'), const Offset(0, -300));
     await tester.pumpAndSettle();
 
     expect(tester.getRect(find.byType(PhoneAppBar)), appBar);
     expect(
-      tester.getRect(rowOf('Check 1 · herdr')).top,
+      tester.getRect(rowOf('Check 1 · kestrel')).top,
       lessThan(appBar.bottom),
     );
   });

@@ -22,12 +22,12 @@ Future<void> showMemory(WidgetTester tester) async {
   await openMachinePanel(tester, findGlyph(Glyphs.ram));
 }
 
-/// Starts the app on the round's PC and opens Machine on Disk, at herdr,
+/// Starts the app on the round's PC and opens Machine on Disk, at kestrel,
 /// its worktrees open.
 Future<void> showWorktrees(WidgetTester tester) async {
   await showDesktop(tester, detailBackend());
   await openMachinePanel(tester, findGlyph(Glyphs.disk));
-  await tapInMachine(tester, find.text('herdr'));
+  await tapInMachine(tester, find.text('kestrel'));
   await tapInMachine(tester, find.text('Worktrees'));
 }
 
@@ -127,13 +127,13 @@ void main() {
   );
 
   testWidgets(
-    "Given This PC's Machine on herdr, its worktrees and herdr-cloud opened, as design page 24's round 2 #d-wt draws it, in the light theme, "
+    "Given This PC's Machine on kestrel, its worktrees and kestrel-cloud opened, as design page 24's round 2 #d-wt draws it, in the light theme, "
     'when the window is captured, '
     'then the capture is the size of a desktop drawing.',
     (tester) async {
       setSystemBrightness(tester, Brightness.light);
       await showWorktrees(tester);
-      await tapInMachine(tester, find.text('herdr-cloud  cloud'));
+      await tapInMachine(tester, find.text('kestrel-cloud  cloud'));
 
       final size = await captureWindow(tester, 'machine-detail-wt.light');
 
@@ -142,13 +142,13 @@ void main() {
   );
 
   testWidgets(
-    "Given This PC's Machine on herdr, its worktrees and herdr-cloud opened, as design page 24's round 2 #d-wt draws it, in the dark theme, "
+    "Given This PC's Machine on kestrel, its worktrees and kestrel-cloud opened, as design page 24's round 2 #d-wt draws it, in the dark theme, "
     'when the window is captured, '
     'then the capture is the size of a desktop drawing.',
     (tester) async {
       setSystemBrightness(tester, Brightness.dark);
       await showWorktrees(tester);
-      await tapInMachine(tester, find.text('herdr-cloud  cloud'));
+      await tapInMachine(tester, find.text('kestrel-cloud  cloud'));
 
       final size = await captureWindow(tester, 'machine-detail-wt.dark');
 

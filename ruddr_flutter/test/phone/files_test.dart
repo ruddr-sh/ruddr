@@ -40,10 +40,10 @@ Finder inFileSheet(Finder finder) => find.descendant(
   matching: finder,
 );
 
-/// Opens herdr's Code on the phone, on [backend], and taps Files in its
+/// Opens kestrel's Code on the phone, on [backend], and taps Files in its
 /// switch.
 Future<void> showFilesOnPhone(WidgetTester tester, FakeBackend backend) async {
-  await startOnHerdrPhone(tester, backend);
+  await startOnKestrelPhone(tester, backend);
   await tester.tap(projectView('Code'));
   await letPageSettle(tester);
   await tester.tap(find.text('Files'));
@@ -52,7 +52,7 @@ Future<void> showFilesOnPhone(WidgetTester tester, FakeBackend backend) async {
 
 void main() {
   group(
-    "Given herdr's Files on the phone: herdr on projects, where Design pages works, and your note on socket_path.dart 7–13,",
+    "Given kestrel's Files on the phone: kestrel on projects, where Design pages works, and your note on socket_path.dart 7–13,",
     () {
       late FakeBackend backend;
 
@@ -69,10 +69,10 @@ void main() {
       );
 
       testWidgets("when Files is tapped in Code's switch, "
-          "then the picker says herdr on projects, over herdr's tree.", (
+          "then the picker says kestrel on projects, over kestrel's tree.", (
         tester,
       ) async {
-        await startOnHerdrPhone(tester, backend);
+        await startOnKestrelPhone(tester, backend);
         await tester.tap(projectView('Code'));
         await letPageSettle(tester);
 
@@ -85,7 +85,7 @@ void main() {
             rows: filesRows(tester).join(' / '),
           ),
           (
-            picked: 'herdr · projects',
+            picked: 'kestrel · projects',
             rows: 'design / docs / ruddr_client / ruddr_flutter / ruddr_server',
           ),
         );
@@ -93,7 +93,7 @@ void main() {
 
       testWidgets(
         'when socket_path.dart is tapped in the tree, '
-        'then its screen names it over herdr on projects and its folder, Threads counting its one note.',
+        'then its screen names it over kestrel on projects and its folder, Threads counting its one note.',
         (tester) async {
           await showFilesOnPhone(tester, backend);
 
@@ -109,7 +109,7 @@ void main() {
             [
               for (final text in [
                 'socket_path.dart',
-                'herdr · projects · ruddr_server/lib/src/hc',
+                'kestrel · projects · ruddr_server/lib/src/hc',
                 '1',
               ])
                 find
@@ -161,7 +161,7 @@ void main() {
 
       testWidgets(
         "when a note on socket_path.dart's line 4 is written and sent, "
-        "then it goes to Design pages, the chat that answers in herdr, on socket_path.dart 4.",
+        "then it goes to Design pages, the chat that answers in kestrel, on socket_path.dart 4.",
         (tester) async {
           await showFilesOnPhone(tester, backend);
           await openInTree(tester, [
@@ -281,7 +281,7 @@ void main() {
   );
 
   group(
-    "Given herdr's Files on the phone, its lib/long.dart of 100 lines, needle alone on line 90,",
+    "Given kestrel's Files on the phone, its lib/long.dart of 100 lines, needle alone on line 90,",
     () {
       late FakeBackend backend;
 
@@ -322,7 +322,7 @@ void main() {
   );
 
   group(
-    "Given herdr's Files on the phone, its long_file.dart of 7,963 lines among its files,",
+    "Given kestrel's Files on the phone, its long_file.dart of 7,963 lines among its files,",
     () {
       late FakeBackend backend;
 
@@ -333,9 +333,9 @@ void main() {
           files: [
             ...CodeFiles.files,
             FilesFile(
-              worktree: CodeFiles.herdr,
+              worktree: CodeFiles.kestrel,
               path: longPath,
-              full: '${CodeFiles.herdr}/$longPath',
+              full: '${CodeFiles.kestrel}/$longPath',
               size: longText.length,
               text: longText,
               hash: CodeFiles.hashOf(longText),
@@ -354,7 +354,7 @@ void main() {
           containerOf(tester)
               .read(
                 filesPlaceProvider((
-                  project: Projects.herdr.id,
+                  project: Projects.kestrel.id,
                   chat: null,
                 )).notifier,
               )

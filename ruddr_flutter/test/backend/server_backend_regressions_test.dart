@@ -173,7 +173,7 @@ void main() {
     );
     final chat = await backend.launch(
       kind: AgentKind.claude,
-      folder: '/scratch/herdr',
+      folder: '/scratch/kestrel',
       task: 'Hello.',
       seed: 'as56',
     );

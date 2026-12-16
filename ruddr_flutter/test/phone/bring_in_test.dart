@@ -290,7 +290,7 @@ void main() {
   );
 
   group(
-    "Given Bring in on the phone with two repositories found, herdr's Design pages and Review the server's pages, and pebble_sync's Sync v2,",
+    "Given Bring in on the phone with two repositories found, kestrel's Design pages and Review the server's pages, and pebble_sync's Sync v2,",
     () {
       late FakeBackend backend;
 
@@ -321,7 +321,7 @@ void main() {
 
       testWidgets(
         'when pebble_sync is typed in its Find, '
-        "then its list holds pebble_sync's Sync v2 alone, herdr's heading gone (doors/p2 A).",
+        "then its list holds pebble_sync's Sync v2 alone, kestrel's heading gone (doors/p2 A).",
         (tester) async {
           await showBringInPageOnPhone(tester, backend);
 
@@ -330,9 +330,9 @@ void main() {
           expect(
             (
               rows: foundRows(tester).join(', '),
-              herdr: heading('herdr').evaluate().length,
+              kestrel: heading('kestrel').evaluate().length,
             ),
-            (rows: 'Sync v2: conflict resolution', herdr: 0),
+            (rows: 'Sync v2: conflict resolution', kestrel: 0),
           );
         },
       );
@@ -349,7 +349,7 @@ void main() {
   );
 
   group(
-    "Given chats on the phone, and the server holding back Bring in's first list, herdr's Design pages and Review the server's pages and pebble_sync's Sync v2,",
+    "Given chats on the phone, and the server holding back Bring in's first list, kestrel's Design pages and Review the server's pages and pebble_sync's Sync v2,",
     () {
       late FakeBackend backend;
 

@@ -170,7 +170,7 @@ CodeUse useOn(int line, int start, String text, {bool changed = false}) => (
   generated: false,
 );
 
-/// The picker's review read in herdr's folder in WSL, its picker as
+/// The picker's review read in kestrel's folder in WSL, its picker as
 /// [pickerLines] has it, its test with a second change,
 /// [fakeModelChange]; its language knowing where `model`, `Model` and
 /// `ModelList` are defined, `model`'s usages, `Model`'s on the picker's
@@ -525,7 +525,7 @@ void main() {
   );
 
   group(
-    "Given the picker's review given the window, read in herdr's folder in WSL,",
+    "Given the picker's review given the window, read in kestrel's folder in WSL,",
     () {
       late FakeBackend backend;
       late OpenedLinks links;

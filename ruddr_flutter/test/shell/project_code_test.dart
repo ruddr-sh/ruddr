@@ -96,13 +96,13 @@ Future<void> openReviewed(WidgetTester tester) async {
   await letPageSettle(tester);
 }
 
-/// Opens herdr's Code from its views, and lets it settle.
+/// Opens kestrel's Code from its views, and lets it settle.
 Future<void> openCode(WidgetTester tester) async {
   await tester.tap(projectView('Code'));
   await letPageSettle(tester);
 }
 
-/// herdr's work, its server holding its next opening of a review until
+/// kestrel's work, its server holding its next opening of a review until
 /// [opens] completes, made in the tester's zone, where it can come while
 /// the test runs.
 ({FakeBackend backend, Completer<void> opens}) heldOnce() {
@@ -114,7 +114,7 @@ Future<void> openCode(WidgetTester tester) async {
   );
 }
 
-/// herdr's work, its server holding its next two openings of reviews, the
+/// kestrel's work, its server holding its next two openings of reviews, the
 /// first until [first] completes, the second until [second] does, made in
 /// the tester's zone.
 ({FakeBackend backend, Completer<void> first, Completer<void> second})
@@ -135,7 +135,7 @@ heldTwice() {
 
 void main() {
   group(
-    "Given herdr's work: Optimizer's waiting on you, Design pages' team's and Brief's to review, and app-implementer-2's reviewed, Projects open on herdr's Overview on the desktop,",
+    "Given kestrel's work: Optimizer's waiting on you, Design pages' team's and Brief's to review, and app-implementer-2's reviewed, Projects open on kestrel's Overview on the desktop,",
     () {
       late FakeBackend backend;
 
@@ -143,9 +143,9 @@ void main() {
 
       testWidgets(
         'when it shows, '
-        "then herdr's views have Code after Notes, counting Optimizer's work, which waits on you.",
+        "then kestrel's views have Code after Notes, counting Optimizer's work, which waits on you.",
         (tester) async {
-          await startOnHerdr(tester, backend);
+          await startOnKestrel(tester, backend);
 
           expect(
             (
@@ -164,9 +164,9 @@ void main() {
 
       testWidgets("when Optimizer's work comes to stand to review, "
           'then Code counts none.', (tester) async {
-        await startOnHerdr(tester, backend);
+        await startOnKestrel(tester, backend);
 
-        backend.tellWork(Projects.herdr.id, [
+        backend.tellWork(Projects.kestrel.id, [
           CodeWork.optimizerToReview,
           CodeWork.teamWork,
           CodeWork.briefWork,
@@ -190,10 +190,10 @@ void main() {
       });
 
       testWidgets('when Code is clicked in its views, '
-          "then its head reads Code, with herdr and its folder, and Work.", (
+          "then its head reads Code, with kestrel and its folder, and Work.", (
         tester,
       ) async {
-        await startOnHerdr(tester, backend);
+        await startOnKestrel(tester, backend);
 
         await openCode(tester);
 
@@ -213,15 +213,15 @@ void main() {
                 final text => text.data ?? text.textSpan!.toPlainText(),
               },
           ],
-          ['Code', 'herdr · ~/code/herdr', 'Work'],
+          ['Code', 'kestrel · ~/code/kestrel', 'Work'],
         );
       });
 
       testWidgets(
         'when Code is clicked in its views, '
-        "then Work stands right after herdr's folder in its head, not at its end.",
+        "then Work stands right after kestrel's folder in its head, not at its end.",
         (tester) async {
-          await startOnHerdr(tester, backend);
+          await startOnKestrel(tester, backend);
 
           await openCode(tester);
 
@@ -229,7 +229,7 @@ void main() {
           final folder = tester.getRect(
             find.descendant(
               of: head,
-              matching: find.text('herdr · ~/code/herdr'),
+              matching: find.text('kestrel · ~/code/kestrel'),
             ),
           );
           final work = tester.getRect(
@@ -249,16 +249,16 @@ void main() {
           'then its Work lists Optimizer waiting on you, Design pages and Brief to review, the latest first, and Reviewed folded.', (
         tester,
       ) async {
-        await startOnHerdr(tester, backend);
+        await startOnKestrel(tester, backend);
 
         await openCode(tester);
 
         expect(workListed(tester), [
           'WAITING ON YOU 1',
-          'Optimizer / Claude · asks you to check its work / herdr-optimizer · measure-tokens / herdr · not committed / 4 files · +219 −1 / 15:40',
+          'Optimizer / Claude · asks you to check its work / kestrel-optimizer · measure-tokens / kestrel · not committed / 4 files · +219 −1 / 15:40',
           'TO REVIEW 2',
-          'Design pages / a team · 4 units / A110 / S125 / S128 / L167 / herdr · projects / 61 files · +3.1k −240 / now',
-          'Brief / Claude / herdr · not committed / 2 files · +14 −3 / 14:20',
+          'Design pages / a team · 4 units / A110 / S125 / S128 / L167 / kestrel · projects / 61 files · +3.1k −240 / now',
+          'Brief / Claude / kestrel · not committed / 2 files · +14 −3 / 14:20',
           'REVIEWED 1',
         ]);
       });
@@ -267,7 +267,7 @@ void main() {
         "when Code is clicked in its views and then Reviewed's heading, "
         'then app-implementer-2 opens under it, with no changes.',
         (tester) async {
-          await startOnHerdr(tester, backend);
+          await startOnKestrel(tester, backend);
           await openCode(tester);
 
           await tester.tap(
@@ -289,7 +289,7 @@ void main() {
         "when Code is clicked in its views and then Reviewed's heading, "
         "then app-implementer-2's row opens in under it, partly midway and whole by motion.md's limit.",
         (tester) async {
-          await startOnHerdr(tester, backend);
+          await startOnKestrel(tester, backend);
           await openCode(tester);
 
           await tester.tap(
@@ -318,10 +318,10 @@ void main() {
         "when Code is clicked in its views and Brief's agent then answers your note on its work, "
         "then Brief's row stands first under Waiting on you, saying its agent answered your note.",
         (tester) async {
-          await startOnHerdr(tester, backend);
+          await startOnKestrel(tester, backend);
           await openCode(tester);
 
-          backend.tellWork(Projects.herdr.id, [
+          backend.tellWork(Projects.kestrel.id, [
             CodeWork.optimizerWork,
             CodeWork.teamWork,
             CodeWork.briefAnswered,
@@ -331,10 +331,10 @@ void main() {
 
           expect(workListed(tester), [
             'WAITING ON YOU 2',
-            'Brief / Claude · answered your note / herdr · not committed / 2 files · +14 −3 / 15:41',
-            'Optimizer / Claude · asks you to check its work / herdr-optimizer · measure-tokens / herdr · not committed / 4 files · +219 −1 / 15:40',
+            'Brief / Claude · answered your note / kestrel · not committed / 2 files · +14 −3 / 15:41',
+            'Optimizer / Claude · asks you to check its work / kestrel-optimizer · measure-tokens / kestrel · not committed / 4 files · +219 −1 / 15:40',
             'TO REVIEW 1',
-            'Design pages / a team · 4 units / A110 / S125 / S128 / L167 / herdr · projects / 61 files · +3.1k −240 / now',
+            'Design pages / a team · 4 units / A110 / S125 / S128 / L167 / kestrel · projects / 61 files · +3.1k −240 / now',
             'REVIEWED 1',
           ]);
         },
@@ -344,11 +344,11 @@ void main() {
         "when Code is clicked in its views and Optimizer's work then comes to stand to review, "
         "then midway Optimizer's row is gliding from where it stood to where it goes.",
         (tester) async {
-          await startOnHerdr(tester, backend);
+          await startOnKestrel(tester, backend);
           await openCode(tester);
           final from = tester.getTopLeft(workRow('Optimizer')).dy;
 
-          backend.tellWork(Projects.herdr.id, [
+          backend.tellWork(Projects.kestrel.id, [
             CodeWork.optimizerToReview,
             CodeWork.teamWork,
             CodeWork.briefWork,
@@ -368,7 +368,7 @@ void main() {
         'when Code is clicked in its views and two minutes pass, '
         "then Design pages' row, whose work came at 15:42, says 15:42 rather than now.",
         (tester) async {
-          await startOnHerdr(tester, backend);
+          await startOnKestrel(tester, backend);
           await openCode(tester);
 
           await tester.pump(const Duration(minutes: 2));
@@ -394,7 +394,7 @@ void main() {
         'when Code is clicked in its views and then a chat with no work gets a message, '
         "then Brief's row isn't built again.",
         (tester) async {
-          await startOnHerdr(tester, backend);
+          await startOnKestrel(tester, backend);
           await openCode(tester);
           final brief = tester.element(workRow('Brief'));
           final before = debugOnRebuildDirtyWidget;
@@ -423,10 +423,10 @@ void main() {
         "when every unit of Design pages' team has landed and Reviewed's heading is clicked in Code, "
         "then the team's row stands under Reviewed, saying its units landed.",
         (tester) async {
-          await startOnHerdr(tester, backend);
+          await startOnKestrel(tester, backend);
           await openCode(tester);
 
-          backend.tellWork(Projects.herdr.id, [
+          backend.tellWork(Projects.kestrel.id, [
             CodeWork.optimizerWork,
             CodeWork.teamLanded,
             CodeWork.briefWork,
@@ -443,7 +443,7 @@ void main() {
 
           expect(workListed(tester).skip(4), [
             'REVIEWED 2',
-            'Design pages / a team · its units landed / A110 / S125 / S128 / L167 / herdr · projects / no changes / now',
+            'Design pages / a team · its units landed / A110 / S125 / S128 / L167 / kestrel · projects / no changes / now',
             'app-implementer-2 / Claude · ended / kestrel-app2 · app2 / no changes / Nov 17',
           ]);
         },
@@ -453,7 +453,7 @@ void main() {
           'then its Work holds app-implementer-2 alone, under Reviewed, open.', (
         tester,
       ) async {
-        await startOnHerdr(tester, backend);
+        await startOnKestrel(tester, backend);
         await openCode(tester);
 
         await tester.enterText(
@@ -475,7 +475,7 @@ void main() {
           "then its Work holds Design pages' team's alone, under To review.", (
         tester,
       ) async {
-        await startOnHerdr(tester, backend);
+        await startOnKestrel(tester, backend);
         await openCode(tester);
 
         await tester.enterText(
@@ -489,7 +489,7 @@ void main() {
 
         expect(workListed(tester), [
           'TO REVIEW 1',
-          'Design pages / a team · 4 units / A110 / S125 / S128 / L167 / herdr · projects / 61 files · +3.1k −240 / now',
+          'Design pages / a team · 4 units / A110 / S125 / S128 / L167 / kestrel · projects / 61 files · +3.1k −240 / now',
         ]);
       });
 
@@ -497,7 +497,7 @@ void main() {
           "then its review stands given the window, in Code's panel.", (
         tester,
       ) async {
-        await startOnHerdr(tester, backend);
+        await startOnKestrel(tester, backend);
         await openCode(tester);
 
         await tester.tap(workRow('Design pages'));
@@ -524,7 +524,7 @@ void main() {
         "when Design pages' row is clicked in Code and then the review's ‹, "
         'then the review stands docked beside Code.',
         (tester) async {
-          await startOnHerdr(tester, backend);
+          await startOnKestrel(tester, backend);
           await openCode(tester);
           await tester.tap(workRow('Design pages'));
           await letPageSettle(tester);
@@ -548,7 +548,7 @@ void main() {
         "when Design pages' row is clicked in Code and then the review's ‹ twice, "
         'then Code stands alone, its panel closed.',
         (tester) async {
-          await startOnHerdr(tester, backend);
+          await startOnKestrel(tester, backend);
           await openCode(tester);
           await tester.tap(workRow('Design pages'));
           await letPageSettle(tester);
@@ -573,7 +573,7 @@ void main() {
         "when Brief's row, with no review yet, is clicked in Code, "
         "then the server opens Brief's review, which stands given the window.",
         (tester) async {
-          await startOnHerdr(tester, backend);
+          await startOnKestrel(tester, backend);
           await openCode(tester);
 
           await tester.tap(workRow('Brief'));
@@ -600,21 +600,21 @@ void main() {
   );
 
   group(
-    "Given herdr with no work read yet, the server's reading of it going on, Projects open on herdr's Overview on the desktop,",
+    "Given kestrel with no work read yet, the server's reading of it going on, Projects open on kestrel's Overview on the desktop,",
     () {
       late FakeBackend backend;
 
       setUp(
         () =>
             backend = CodeWork.backend()
-              ..tellWork(Projects.herdr.id, const [], read: false),
+              ..tellWork(Projects.kestrel.id, const [], read: false),
       );
 
       testWidgets('when Code is clicked in its views, '
           'then its Work stands blank, with no Find and no row.', (
         tester,
       ) async {
-        await startOnHerdr(tester, backend);
+        await startOnKestrel(tester, backend);
 
         await openCode(tester);
 
@@ -635,10 +635,10 @@ void main() {
         'when Code is clicked in its views and the reading then ends with no work, '
         'then its Work shows its Find alone.',
         (tester) async {
-          await startOnHerdr(tester, backend);
+          await startOnKestrel(tester, backend);
           await openCode(tester);
 
-          backend.tellWork(Projects.herdr.id, const []);
+          backend.tellWork(Projects.kestrel.id, const []);
           await letPageSettle(tester);
 
           expect(
@@ -659,8 +659,8 @@ void main() {
   // The server's snapshot is held inside the tester's zone, where it can
   // come while the test runs.
   testWidgets(
-    "Given herdr's work: Optimizer's waiting on you, Design pages' team's and Brief's to review, and app-implementer-2's reviewed, Code open on it on the desktop, "
-    "when the rail shows Chats, then Projects again, the server holding herdr's work, and Code is clicked, "
+    "Given kestrel's work: Optimizer's waiting on you, Design pages' team's and Brief's to review, and app-implementer-2's reviewed, Code open on it on the desktop, "
+    "when the rail shows Chats, then Projects again, the server holding kestrel's work, and Code is clicked, "
     'then its Work lists the rows it last told, before the server answers, on a watch of its own.',
     (tester) async {
       final held = Completer<void>();
@@ -668,7 +668,7 @@ void main() {
         if (!held.isCompleted) held.complete();
       });
       final backend = CodeWork.backend();
-      await startOnHerdr(tester, backend);
+      await startOnKestrel(tester, backend);
       await openCode(tester);
 
       await showView(tester, 'Chats');
@@ -679,15 +679,17 @@ void main() {
       expect(
         [
           workListed(tester),
-          backend.watchedWork.where((each) => each == Projects.herdr.id).length,
+          backend.watchedWork
+              .where((each) => each == Projects.kestrel.id)
+              .length,
         ],
         [
           [
             'WAITING ON YOU 1',
-            'Optimizer / Claude · asks you to check its work / herdr-optimizer · measure-tokens / herdr · not committed / 4 files · +219 −1 / 15:40',
+            'Optimizer / Claude · asks you to check its work / kestrel-optimizer · measure-tokens / kestrel · not committed / 4 files · +219 −1 / 15:40',
             'TO REVIEW 2',
-            'Design pages / a team · 4 units / A110 / S125 / S128 / L167 / herdr · projects / 61 files · +3.1k −240 / now',
-            'Brief / Claude / herdr · not committed / 2 files · +14 −3 / 14:20',
+            'Design pages / a team · 4 units / A110 / S125 / S128 / L167 / kestrel · projects / 61 files · +3.1k −240 / now',
+            'Brief / Claude / kestrel · not committed / 2 files · +14 −3 / 14:20',
             'REVIEWED 1',
           ],
           2,
@@ -697,7 +699,7 @@ void main() {
   );
 
   group(
-    "Given reduced motion, and herdr's work: Optimizer's waiting on you, Design pages' team's and Brief's to review, and app-implementer-2's reviewed, Projects open on herdr's Overview on the desktop,",
+    "Given reduced motion, and kestrel's work: Optimizer's waiting on you, Design pages' team's and Brief's to review, and app-implementer-2's reviewed, Projects open on kestrel's Overview on the desktop,",
     () {
       late FakeBackend backend;
 
@@ -708,10 +710,10 @@ void main() {
         "then the frame that brings it has Optimizer's row under To review, after Design pages, where it stays, and nothing moves.",
         (tester) async {
           setReducedMotion(tester);
-          await startOnHerdr(tester, backend);
+          await startOnKestrel(tester, backend);
           await openCode(tester);
 
-          backend.tellWork(Projects.herdr.id, [
+          backend.tellWork(Projects.kestrel.id, [
             CodeWork.optimizerToReview,
             CodeWork.teamWork,
             CodeWork.briefWork,
@@ -741,7 +743,7 @@ void main() {
         "then the next frame shows app-implementer-2's row under it, Work as tall as it stays, and nothing moves.",
         (tester) async {
           setReducedMotion(tester);
-          await startOnHerdr(tester, backend);
+          await startOnKestrel(tester, backend);
           await openCode(tester);
           double tall() => listExtentIn(tester, codeWork);
           final folded = tall();
@@ -771,13 +773,13 @@ void main() {
   // The server's answer is held inside the tester's zone, where it can
   // come while the test runs.
   testWidgets(
-    "Given herdr's work: Optimizer's waiting on you, Design pages' team's and Brief's to review, and app-implementer-2's reviewed, a server slow to open Brief's review, and Projects open on herdr's Overview on the desktop, "
+    "Given kestrel's work: Optimizer's waiting on you, Design pages' team's and Brief's to review, and app-implementer-2's reviewed, a server slow to open Brief's review, and Projects open on kestrel's Overview on the desktop, "
     "when Brief's row and Design pages' row are clicked in Code before the server opens Brief's review, "
     "then Design pages' review, the later, stays in Code's panel once Brief's opens.",
     (tester) async {
       final opens = Completer<void>();
       final backend = CodeWork.backend()..reviewOpensWait.add(opens.future);
-      await startOnHerdr(tester, backend);
+      await startOnKestrel(tester, backend);
       await openCode(tester);
 
       await tester.tap(workRow('Brief'));
@@ -800,14 +802,14 @@ void main() {
   // The server's answer is held inside the tester's zone, where it can
   // come while the test runs.
   testWidgets(
-    "Given herdr's work: Optimizer's waiting on you, Design pages' team's and Brief's to review, and app-implementer-2's reviewed, a server slow to open Brief's review, and Code open on it on the desktop, "
+    "Given kestrel's work: Optimizer's waiting on you, Design pages' team's and Brief's to review, and app-implementer-2's reviewed, a server slow to open Brief's review, and Code open on it on the desktop, "
     "when Brief's row is clicked and 600 ms pass, "
     "then Code's panel holds Brief's face over \"Reading the review…\".",
     (tester) async {
       final opens = Completer<void>();
       addTearDown(() => opens.isCompleted ? null : opens.complete());
       final backend = CodeWork.backend()..reviewOpensWait.add(opens.future);
-      await startOnHerdr(tester, backend);
+      await startOnKestrel(tester, backend);
       await openCode(tester);
 
       await tester.tap(workRow('Brief'));
@@ -837,14 +839,14 @@ void main() {
   );
 
   testWidgets(
-    "Given herdr's work: Optimizer's waiting on you, Design pages' team's and Brief's to review, and app-implementer-2's reviewed, with no review open, a server slow to refuse app-implementer-2's, and Code open on it on the desktop, Reviewed unfolded, "
+    "Given kestrel's work: Optimizer's waiting on you, Design pages' team's and Brief's to review, and app-implementer-2's reviewed, with no review open, a server slow to refuse app-implementer-2's, and Code open on it on the desktop, Reviewed unfolded, "
     "when app-implementer-2's row is clicked and the server refuses its review, "
     "then Code's panel closes on nothing.",
     (tester) async {
       final opens = Completer<void>();
       addTearDown(() => opens.isCompleted ? null : opens.complete());
       final backend = CodeWork.backend()..reviewOpensWait.add(opens.future);
-      await startOnHerdr(tester, backend);
+      await startOnKestrel(tester, backend);
       await openCode(tester);
       await tester.tap(
         find.descendant(of: codeWork, matching: find.byType(FoldingSection)),
@@ -861,14 +863,14 @@ void main() {
   );
 
   testWidgets(
-    "Given herdr's work: Optimizer's waiting on you, Design pages' team's and Brief's to review, and app-implementer-2's reviewed, a server slow to open Brief's review, and Code open on it on the desktop, "
+    "Given kestrel's work: Optimizer's waiting on you, Design pages' team's and Brief's to review, and app-implementer-2's reviewed, a server slow to open Brief's review, and Code open on it on the desktop, "
     "when Brief's row is clicked, its panel closed as the review is on its way, and the server opens it, "
     "then Code's panel stays closed.",
     (tester) async {
       final opens = Completer<void>();
       addTearDown(() => opens.isCompleted ? null : opens.complete());
       final backend = CodeWork.backend()..reviewOpensWait.add(opens.future);
-      await startOnHerdr(tester, backend);
+      await startOnKestrel(tester, backend);
       await openCode(tester);
       await tester.tap(workRow('Brief'));
       await tester.pump();
@@ -888,14 +890,14 @@ void main() {
   // round 4's rule 1). The server's answers are held inside the tester's
   // zone, where they can come while the test runs.
   group(
-    "Given herdr's work: Optimizer's waiting on you, Design pages' team's and Brief's to review, and app-implementer-2's reviewed, a server slow to answer two openings of reviews, and Code open on it on the desktop,",
+    "Given kestrel's work: Optimizer's waiting on you, Design pages' team's and Brief's to review, and app-implementer-2's reviewed, a server slow to answer two openings of reviews, and Code open on it on the desktop,",
     () {
       testWidgets(
         "when Brief's row is clicked, its panel closed, the row clicked again, and the first answer comes before the second, "
         "then Brief's review stands in Code's panel.",
         (tester) async {
           final (:backend, :first, :second) = heldTwice();
-          await startOnHerdr(tester, backend);
+          await startOnKestrel(tester, backend);
           await openCode(tester);
           await tester.tap(workRow('Brief'));
           await tester.pump();
@@ -923,7 +925,7 @@ void main() {
         "then Brief's review stands in Code's panel.",
         (tester) async {
           final (:backend, :first, :second) = heldTwice();
-          await startOnHerdr(tester, backend);
+          await startOnKestrel(tester, backend);
           await openCode(tester);
           await tester.tap(workRow('Brief'));
           await tester.pump();
@@ -951,7 +953,7 @@ void main() {
         "then no toast says Brief has no review, and Brief's review stands in Code's panel.",
         (tester) async {
           final (:backend, :first, :second) = heldTwice();
-          await startOnHerdr(tester, backend);
+          await startOnKestrel(tester, backend);
           await openCode(tester);
           await tester.tap(workRow('Brief'));
           await tester.pump();
@@ -983,7 +985,7 @@ void main() {
         "then no toast says app-implementer-2 has no review, and Brief's review stands in Code's panel.",
         (tester) async {
           final (:backend, :first, :second) = heldTwice();
-          await startOnHerdr(tester, backend);
+          await startOnKestrel(tester, backend);
           await openCode(tester);
           await tester.tap(
             find.descendant(
@@ -1018,14 +1020,14 @@ void main() {
   );
 
   group(
-    "Given herdr's work: Optimizer's waiting on you, Design pages' team's and Brief's to review, and app-implementer-2's reviewed, a server slow to open Brief's review, and Code open on it on the desktop,",
+    "Given kestrel's work: Optimizer's waiting on you, Design pages' team's and Brief's to review, and app-implementer-2's reviewed, a server slow to open Brief's review, and Code open on it on the desktop,",
     () {
       testWidgets(
         "when Brief's row is clicked, Escape docks its panel as the review is on its way, and the server opens it, "
         "then Brief's review stands in the panel, docked.",
         (tester) async {
           final (:backend, :opens) = heldOnce();
-          await startOnHerdr(tester, backend);
+          await startOnKestrel(tester, backend);
           await openCode(tester);
           await tester.tap(workRow('Brief'));
           await tester.pump();
@@ -1049,7 +1051,7 @@ void main() {
         "then Design pages' review stays in Code's panel.",
         (tester) async {
           final (:backend, :opens) = heldOnce();
-          await startOnHerdr(tester, backend);
+          await startOnKestrel(tester, backend);
           await openCode(tester);
           await tester.tap(workRow('Brief'));
           await tester.pump();
@@ -1071,7 +1073,7 @@ void main() {
         "then Brief's review stands in Code's panel.",
         (tester) async {
           final (:backend, :opens) = heldOnce();
-          await startOnHerdr(tester, backend);
+          await startOnKestrel(tester, backend);
           await openCode(tester);
           await tester.tap(workRow('Brief'));
           await tester.pump();
@@ -1101,7 +1103,7 @@ void main() {
   );
 
   group(
-    "Given herdr's work: Design pages' review of PR #212, Pick a model from the list, closed as the PR merged, under Reviewed for your note on the picker's lines 42 to 43 in its thread, Projects open on herdr's Overview on the desktop,",
+    "Given kestrel's work: Design pages' review of PR #212, Pick a model from the list, closed as the PR merged, under Reviewed for your note on the picker's lines 42 to 43 in its thread, Projects open on kestrel's Overview on the desktop,",
     () {
       late FakeBackend backend;
 
@@ -1122,7 +1124,7 @@ void main() {
         "when Code is clicked in its views and then Reviewed's heading, "
         "then the PR's row stands under Reviewed, its title marked merged, with no changes and no dot.",
         (tester) async {
-          await startOnHerdr(tester, backend);
+          await startOnKestrel(tester, backend);
           await openCode(tester);
 
           await openReviewed(tester);
@@ -1144,7 +1146,7 @@ void main() {
         "when Code is clicked in its views, then Reviewed's heading, then the PR's row, "
         "then the PR's review stands given the window, in Code's panel.",
         (tester) async {
-          await startOnHerdr(tester, backend);
+          await startOnKestrel(tester, backend);
           await openCode(tester);
           await openReviewed(tester);
 
@@ -1166,7 +1168,7 @@ void main() {
   );
 
   group(
-    "Given herdr's work: Design pages' review of PR #212, Pick a model from the list, closed as the PR merged, under Reviewed for your note on the picker's lines 42 to 43 in its thread, which its agent answered since you last read it, Projects open on herdr's Overview on the desktop,",
+    "Given kestrel's work: Design pages' review of PR #212, Pick a model from the list, closed as the PR merged, under Reviewed for your note on the picker's lines 42 to 43 in its thread, which its agent answered since you last read it, Projects open on kestrel's Overview on the desktop,",
     () {
       late FakeBackend backend;
 
@@ -1192,7 +1194,7 @@ void main() {
         "when Code is clicked in its views and then Reviewed's heading, "
         "then the PR's row reads its title, merged, and that its agent answered your note, with the dot.",
         (tester) async {
-          await startOnHerdr(tester, backend);
+          await startOnKestrel(tester, backend);
           await openCode(tester);
 
           await openReviewed(tester);
@@ -1211,10 +1213,10 @@ void main() {
       );
 
       testWidgets('when it shows, '
-          "then herdr's Code counts the PR's review, which waits on you.", (
+          "then kestrel's Code counts the PR's review, which waits on you.", (
         tester,
       ) async {
-        await startOnHerdr(tester, backend);
+        await startOnKestrel(tester, backend);
 
         expect(
           find
@@ -1231,7 +1233,7 @@ void main() {
 
       testWidgets('when Design pages shows, '
           'then its Code door reads Code, 1 waits on you.', (tester) async {
-        await startOnHerdr(tester, backend);
+        await startOnKestrel(tester, backend);
 
         await showChat(tester, CodeWork.designPages.id);
 
@@ -1240,7 +1242,7 @@ void main() {
     },
   );
   testWidgets(
-    "Given herdr's work, Design pages' team with 4 units in flight and 3 landed today, Projects open on herdr's Overview on the desktop, "
+    "Given kestrel's work, Design pages' team with 4 units in flight and 3 landed today, Projects open on kestrel's Overview on the desktop, "
     'when Code is clicked in its views, '
     "then Design pages' row says it's a team, with 4 units in flight and 3 landed today (S374).",
     (tester) async {
@@ -1252,18 +1254,18 @@ void main() {
           CodeWork.teamCounting(inFlight: 4, landedToday: 3),
         ],
       );
-      await startOnHerdr(tester, backend);
+      await startOnKestrel(tester, backend);
 
       await openCode(tester);
 
       expect(workListed(tester).where((row) => row.startsWith('Design pages')), [
-        'Design pages / a team · 4 units in flight, 3 landed today / A110 / S125 / S128 / L167 / herdr · projects / 61 files · +3.1k −240 / now',
+        'Design pages / a team · 4 units in flight, 3 landed today / A110 / S125 / S128 / L167 / kestrel · projects / 61 files · +3.1k −240 / now',
       ]);
     },
   );
 
   testWidgets(
-    "Given herdr's work, Design pages' team with 1 unit in flight and none landed today, Projects open on herdr's Overview on the desktop, "
+    "Given kestrel's work, Design pages' team with 1 unit in flight and none landed today, Projects open on kestrel's Overview on the desktop, "
     'when Code is clicked in its views, '
     "then Design pages' row says it's a team, with 1 unit in flight alone (S374).",
     (tester) async {
@@ -1275,12 +1277,12 @@ void main() {
           CodeWork.teamCounting(inFlight: 1, landedToday: 0),
         ],
       );
-      await startOnHerdr(tester, backend);
+      await startOnKestrel(tester, backend);
 
       await openCode(tester);
 
       expect(workListed(tester).where((row) => row.startsWith('Design pages')), [
-        'Design pages / a team · 1 unit in flight / A110 / S125 / S128 / L167 / herdr · projects / 61 files · +3.1k −240 / now',
+        'Design pages / a team · 1 unit in flight / A110 / S125 / S128 / L167 / kestrel · projects / 61 files · +3.1k −240 / now',
       ]);
     },
   );

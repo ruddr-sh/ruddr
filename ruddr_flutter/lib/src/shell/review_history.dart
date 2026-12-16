@@ -36,14 +36,14 @@ import 'review_code.dart'
 import 'review_state.dart';
 import 'time.dart';
 
-// History, as the first design's (A154; review.md, *Round 4*, Commits, as
-// the first design's History; round 4's `.tl`, `.hv` and `.htl`): the review's
-// commits on one line, newest first, each with its dot while it has changes
-// to review, green with its check once reviewed; a flag where your last
-// review stood; a dashed ring where a force push replaced commits, the
-// replaced ones under it. In the list, under the Commits key, All changes or
-// Since your review over it; in the code's place, the open commit on its
-// own ground, its facts, its message and its files, a file's diff under it.
+// History, as the first design's (A154; review.md, *Round 4*, Commits; round
+// 4's `.tl`, `.hv` and `.htl`): the review's commits on one line, newest first,
+// each with its dot while it has changes to review, green with its check once
+// reviewed; a flag where your last review stood; a dashed ring where a force
+// push replaced commits, the replaced ones under it. In the list, under the
+// Commits key, All changes or Since your review over it; in the code's place,
+// the open commit on its own ground, its facts, its message and its files, a
+// file's diff under it.
 
 /// An entry of a folder's line in History, newest first: a commit, a force
 /// push, or where your last review stood.

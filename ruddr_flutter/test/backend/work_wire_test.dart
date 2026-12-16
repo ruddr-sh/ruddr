@@ -15,8 +15,8 @@ import 'server_backend_test.dart' show backendOver;
 // goes, and a kind of row the app doesn't know yet; read once the server's
 // reading ends (S159).
 
-/// herdr's id on the server.
-const herdr = 3;
+/// kestrel's id on the server.
+const kestrel = 3;
 
 /// [rows] as Code reads them: each row's key, kind, chat, page, faces,
 /// folders, units, files and lines, and group.
@@ -37,19 +37,19 @@ List<String> rowsOf(List<WorkRow> rows) => [
 ];
 
 void main() {
-  group("Given the server watching herdr's work,", () {
+  group("Given the server watching kestrel's work,", () {
     late FakeApi api;
     late Heard<WorkRows> work;
 
     setUp(() async {
       api = FakeApi();
-      work = Heard(backendOver(api).watchWork(const ProjectId(herdr)));
+      work = Heard(backendOver(api).watchWork(const ProjectId(kestrel)));
       await pumpEventQueue();
     });
 
     test('when its snapshot comes, '
         'then the app has each row as Code draws it.', () async {
-      api.workStreams[herdr]!.last.add(
+      api.workStreams[kestrel]!.last.add(
         wire.WorkEvent(
           kind: wire.WorkEventKind.snapshot,
           rows: [
@@ -61,12 +61,12 @@ void main() {
               faces: [31],
               folders: [
                 wire.WorkFolder(
-                  name: 'herdr-optimizer',
+                  name: 'kestrel-optimizer',
                   branch: 'measure-tokens',
                   uncommitted: false,
                 ),
                 wire.WorkFolder(
-                  name: 'herdr',
+                  name: 'kestrel',
                   branch: 'projects',
                   uncommitted: true,
                 ),
@@ -84,7 +84,7 @@ void main() {
               faces: [3, 32],
               folders: [
                 wire.WorkFolder(
-                  name: 'herdr',
+                  name: 'kestrel',
                   branch: 'projects',
                   uncommitted: false,
                 ),
@@ -101,8 +101,8 @@ void main() {
       final rows = (await work.next).rows;
 
       expect(rowsOf(rows), [
-        'chat:31, chat, chat 31, page 41, faces 31, herdr-optimizer measure-tokens, herdr projects uncommitted, 4 +219 -1, waitingOnYou',
-        'team:3, team, chat 3, page null, faces 3 32, herdr projects, A110, S125, 61 +3100 -240, toReview',
+        'chat:31, chat, chat 31, page 41, faces 31, kestrel-optimizer measure-tokens, kestrel projects uncommitted, 4 +219 -1, waitingOnYou',
+        'team:3, team, chat 3, page null, faces 3 32, kestrel projects, A110, S125, 61 +3100 -240, toReview',
       ]);
     });
 
@@ -110,7 +110,7 @@ void main() {
       "when its snapshot comes with Optimizer's row waiting on you for its agent's answer to your note, "
       'then the app has the row waiting on you for that answer.',
       () async {
-        api.workStreams[herdr]!.last.add(
+        api.workStreams[kestrel]!.last.add(
           wire.WorkEvent(
             kind: wire.WorkEventKind.snapshot,
             rows: [
@@ -144,7 +144,7 @@ void main() {
       "when its snapshot comes with Design pages' review of PR #212 closed as the PR merged, and Brief's of PR #213 as the PR closed unmerged, both under Reviewed, "
       'then the app has them under Reviewed, one merged, the other closed.',
       () async {
-        api.workStreams[herdr]!.last.add(
+        api.workStreams[kestrel]!.last.add(
           wire.WorkEvent(
             kind: wire.WorkEventKind.snapshot,
             rows: [
@@ -195,7 +195,7 @@ void main() {
 
     test('when its snapshot comes, empty, '
         'then the app has no row, not read yet.', () async {
-      api.workStreams[herdr]!.last.add(
+      api.workStreams[kestrel]!.last.add(
         wire.WorkEvent(kind: wire.WorkEventKind.snapshot, rows: []),
       );
       final told = await work.next;
@@ -205,7 +205,7 @@ void main() {
 
     test('when its snapshot comes, empty, then its reading ends, '
         'then the app has no row, read.', () async {
-      api.workStreams[herdr]!.last
+      api.workStreams[kestrel]!.last
         ..add(wire.WorkEvent(kind: wire.WorkEventKind.snapshot, rows: []))
         ..add(wire.WorkEvent(kind: wire.WorkEventKind.read));
       await work.next;
@@ -216,7 +216,7 @@ void main() {
 
     test('when a row changes after its snapshot, '
         'then the app has it in its place, as it is now.', () async {
-      api.workStreams[herdr]!.last
+      api.workStreams[kestrel]!.last
         ..add(
           wire.WorkEvent(
             kind: wire.WorkEventKind.snapshot,
@@ -229,12 +229,12 @@ void main() {
                 faces: [31],
                 folders: [
                   wire.WorkFolder(
-                    name: 'herdr-optimizer',
+                    name: 'kestrel-optimizer',
                     branch: 'measure-tokens',
                     uncommitted: false,
                   ),
                   wire.WorkFolder(
-                    name: 'herdr',
+                    name: 'kestrel',
                     branch: 'projects',
                     uncommitted: true,
                   ),
@@ -252,7 +252,7 @@ void main() {
                 faces: [3, 32],
                 folders: [
                   wire.WorkFolder(
-                    name: 'herdr',
+                    name: 'kestrel',
                     branch: 'projects',
                     uncommitted: false,
                   ),
@@ -277,12 +277,12 @@ void main() {
               faces: [31],
               folders: [
                 wire.WorkFolder(
-                  name: 'herdr-optimizer',
+                  name: 'kestrel-optimizer',
                   branch: 'measure-tokens',
                   uncommitted: false,
                 ),
                 wire.WorkFolder(
-                  name: 'herdr',
+                  name: 'kestrel',
                   branch: 'projects',
                   uncommitted: true,
                 ),
@@ -299,14 +299,14 @@ void main() {
       final rows = (await work.next).rows;
 
       expect(rowsOf(rows), [
-        'chat:31, chat, chat 31, page 41, faces 31, herdr-optimizer measure-tokens, herdr projects uncommitted, 5 +230 -1, reviewed',
-        'team:3, team, chat 3, page null, faces 3 32, herdr projects, A110, S125, 61 +3100 -240, toReview',
+        'chat:31, chat, chat 31, page 41, faces 31, kestrel-optimizer measure-tokens, kestrel projects uncommitted, 5 +230 -1, reviewed',
+        'team:3, team, chat 3, page null, faces 3 32, kestrel projects, A110, S125, 61 +3100 -240, toReview',
       ]);
     });
 
     test('when a row goes after its snapshot, '
         'then the app has the others alone.', () async {
-      api.workStreams[herdr]!.last
+      api.workStreams[kestrel]!.last
         ..add(
           wire.WorkEvent(
             kind: wire.WorkEventKind.snapshot,
@@ -347,7 +347,7 @@ void main() {
 
     test('when its snapshot holds a row of a kind the app doesn\'t know yet, '
         'then the app has the others alone.', () async {
-      api.workStreams[herdr]!.last.add(
+      api.workStreams[kestrel]!.last.add(
         wire.WorkEvent(
           kind: wire.WorkEventKind.snapshot,
           rows: [
@@ -387,7 +387,7 @@ void main() {
       'when its snapshot holds a local branch\'s review, '
       'then the app has it as a chat\'s work, its repository\'s folder and its branch.',
       () async {
-        api.workStreams[herdr]!.last.add(
+        api.workStreams[kestrel]!.last.add(
           wire.WorkEvent(
             kind: wire.WorkEventKind.snapshot,
             rows: [
@@ -399,7 +399,7 @@ void main() {
                 faces: [31],
                 folders: [
                   wire.WorkFolder(
-                    name: 'serverpod',
+                    name: 'basalt',
                     branch: 'pebble-sync',
                     uncommitted: false,
                   ),
@@ -416,31 +416,31 @@ void main() {
         final rows = (await work.next).rows;
 
         expect(rowsOf(rows), [
-          'branch:44, chat, chat 31, page 44, faces 31, serverpod pebble-sync, 3 +120 -8, toReview',
+          'branch:44, chat, chat 31, page 44, faces 31, basalt pebble-sync, 3 +120 -8, toReview',
         ]);
       },
     );
   });
 
   test(
-    "Given the server watching herdr's work, "
+    "Given the server watching kestrel's work, "
     "when it refuses the watch, as for a project it doesn't have, "
     'then the watch fails with its words, a refusal trying again cannot change.',
     () async {
       final api = FakeApi();
       final failed = backendOver(api)
-          .watchWork(const ProjectId(herdr))
+          .watchWork(const ProjectId(kestrel))
           .first
           .then<Object?>((_) => null, onError: (Object error) => error);
       await pumpEventQueue();
 
-      api.workStreams[herdr]!.last.addError(
+      api.workStreams[kestrel]!.last.addError(
         wire.AgentException(
           kind: wire.AgentErrorKind.notFound,
           message: 'no project 3',
         ),
       );
-      final error = await failed;
+      final error = await failed.timeout(const Duration(seconds: 5));
 
       expect(
         switch (error) {
@@ -453,24 +453,24 @@ void main() {
   );
 
   test(
-    "Given the server watching herdr's work, "
+    "Given the server watching kestrel's work, "
     'when it refuses the watch while hc is unavailable, '
     'then the watch fails with its words, a refusal trying again can change.',
     () async {
       final api = FakeApi();
       final failed = backendOver(api)
-          .watchWork(const ProjectId(herdr))
+          .watchWork(const ProjectId(kestrel))
           .first
           .then<Object?>((_) => null, onError: (Object error) => error);
       await pumpEventQueue();
 
-      api.workStreams[herdr]!.last.addError(
+      api.workStreams[kestrel]!.last.addError(
         wire.AgentException(
           kind: wire.AgentErrorKind.unavailable,
           message: 'hc is unavailable',
         ),
       );
-      final error = await failed;
+      final error = await failed.timeout(const Duration(seconds: 5));
 
       expect(
         switch (error) {

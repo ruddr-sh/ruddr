@@ -21,7 +21,12 @@ import 'pages_test.dart' show decodeStill;
 Future<void> bothPanels(WidgetTester tester, Brightness brightness) async {
   setSystemBrightness(tester, brightness);
   final web = FakePageWeb()..still = pageStill(2, width: 472);
-  await decisionThenPage(tester, HerdrPages.backend(), web, frame: FakeFrame());
+  await decisionThenPage(
+    tester,
+    KestrelPages.backend(),
+    web,
+    frame: FakeFrame(),
+  );
   await decodeStill(tester);
 }
 

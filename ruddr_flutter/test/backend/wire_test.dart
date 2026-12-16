@@ -930,8 +930,8 @@ void main() {
         itemOfKind(
           wire.ChatItemKind.toolCall,
           toolName: 'Artifact',
-          toolSummary: '/home/you/code/herdr/reports/weekly.html',
-          toolFiles: ['/home/you/code/herdr/reports/weekly.html'],
+          toolSummary: '/home/you/code/kestrel/reports/weekly.html',
+          toolFiles: ['/home/you/code/kestrel/reports/weekly.html'],
         ),
       );
 
@@ -939,7 +939,7 @@ void main() {
       item as ToolCall;
       expect(
         (item.name, item.files?.join(', ')),
-        ('Artifact', '/home/you/code/herdr/reports/weekly.html'),
+        ('Artifact', '/home/you/code/kestrel/reports/weekly.html'),
       );
     });
 

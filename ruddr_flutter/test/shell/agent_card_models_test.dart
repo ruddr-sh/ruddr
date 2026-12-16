@@ -850,7 +850,7 @@ void main() {
         tester,
         backend,
         now: PickerPage.now,
-        row: 'Design pages · herdr',
+        row: 'Design pages · kestrel',
       );
       await openSheet(tester);
 

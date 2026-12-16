@@ -12,7 +12,7 @@ import '../support/motion.dart' show midMotion;
 import '../support/pages.dart' show letPageSettle;
 import '../support/reviews.dart';
 import '../support/work_fixtures.dart';
-import 'files_test.dart' show showHerdrFiles;
+import 'files_test.dart' show showKestrelFiles;
 
 // The path rolls under the wheel (A272; review.md, *Round 5*, *The path*):
 // where it's wider than its bar, it stands at its end, the file in sight
@@ -44,9 +44,9 @@ Future<void> showReviewOfOne(WidgetTester tester, String path) async {
   await openReviewExpanded(tester);
 }
 
-/// herdr's Files given the window, a file of its at [path] open.
+/// kestrel's Files given the window, a file of its at [path] open.
 Future<void> showFileAt(WidgetTester tester, String path) async {
-  await showHerdrFiles(
+  await showKestrelFiles(
     tester,
     CodeFiles.backend(
       chats: CodeWork.chats,
@@ -166,7 +166,7 @@ void main() {
   );
 
   group(
-    "Given herdr's Files given the window, a file open at a path wider than its path bar,",
+    "Given kestrel's Files given the window, a file open at a path wider than its path bar,",
     () {
       testWidgets(
         'when it opens, '
@@ -219,11 +219,11 @@ void main() {
   );
 
   testWidgets(
-    "Given herdr's Files with a binary image open at a path wider than its path bar, "
+    "Given kestrel's Files with a binary image open at a path wider than its path bar, "
     'when the wheel turns up over the path, '
     'then Binary stands where it stood.',
     (tester) async {
-      await showHerdrFiles(
+      await showKestrelFiles(
         tester,
         CodeFiles.backend(
           chats: CodeWork.chats,
@@ -231,9 +231,9 @@ void main() {
           files: [
             ...CodeFiles.files,
             const FilesFile(
-              worktree: CodeFiles.herdr,
+              worktree: CodeFiles.kestrel,
               path: longImagePath,
-              full: '${CodeFiles.herdr}/$longImagePath',
+              full: '${CodeFiles.kestrel}/$longImagePath',
               size: 2048,
             ),
           ],

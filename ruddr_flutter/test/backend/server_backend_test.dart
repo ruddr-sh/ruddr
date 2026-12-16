@@ -610,7 +610,7 @@ void main() {
 
       final chat = await backendOver(api).launch(
         kind: AgentKind.codex,
-        folder: '~/code/herdr',
+        folder: '~/code/kestrel',
         task: 'Next: the empty state for Search.',
         seed: 'as56',
       );
@@ -620,7 +620,7 @@ void main() {
         [
           'launch',
           wire.AgentKind.codex,
-          '~/code/herdr',
+          '~/code/kestrel',
           'Next: the empty state for Search.',
           'as56',
           null,

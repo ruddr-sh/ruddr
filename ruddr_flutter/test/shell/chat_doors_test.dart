@@ -112,7 +112,7 @@ void main() {
       late FakeBackend backend;
 
       setUp(() {
-        backend = HerdrPages.backend();
+        backend = KestrelPages.backend();
       });
 
       testWidgets('when Design pages shows, '
@@ -150,21 +150,21 @@ void main() {
             expect(inDecisions(find.text('P8')), findsOneWidget);
             expect(inDecisions(find.text('P9')), findsOneWidget);
             expect(
-              inDecisions(find.text(HerdrPages.decisions.topicLabel)),
+              inDecisions(find.text(KestrelPages.decisions.topicLabel)),
               findsOneWidget,
             );
           },
         );
 
         testWidgets(
-          "then the panel's head names Decisions, with no tabs, and where they come from, herdr · Design pages.",
+          "then the panel's head names Decisions, with no tabs, and where they come from, kestrel · Design pages.",
           (tester) async {
             await startWithPage(tester, backend, FakePageWeb());
 
             await goThrough(tester, PanelKind.decisions);
 
             expect(panelNamed('Decisions'), findsOneWidget);
-            expect(panelNamed('herdr · Design pages'), findsOneWidget);
+            expect(panelNamed('kestrel · Design pages'), findsOneWidget);
             expect(
               find.descendant(
                 of: find.byType(SidePanelView),
@@ -346,7 +346,7 @@ void main() {
 
           expect(
             tester.widget<PagePane>(find.byType(PagePane)).page,
-            HerdrPages.state.id,
+            KestrelPages.state.id,
           );
         },
       );
@@ -380,13 +380,13 @@ void main() {
           await startWithPage(tester, backend, FakePageWeb(), size: wideWindow);
           await openPageIn(
             tester,
-            id: HerdrPages.state.id,
+            id: KestrelPages.state.id,
             shows: const PageNoteShows('n1'),
           );
           await goThrough(tester, PanelKind.decisions);
           backend.tellPage(
-            HerdrPages.state.id,
-            HerdrPages.stateView.gained(
+            KestrelPages.state.id,
+            KestrelPages.stateView.gained(
               PageEntry(
                 kind: PageEntryKind.resolve,
                 at: DateTime(2026, 11, 6, 15),
@@ -427,7 +427,7 @@ void main() {
     'when Design pages shows, '
     'then its Decisions has no count, nothing waiting on you.',
     (tester) async {
-      final backend = HerdrPages.backend()
+      final backend = KestrelPages.backend()
         ..decisions = [
           for (final decision in DecisionsPage.decisions)
             decision.id == DecisionsPage.p8.id
@@ -456,7 +456,7 @@ void main() {
       late FakeBackend backend;
 
       setUp(() {
-        backend = HerdrPages.backend()
+        backend = KestrelPages.backend()
           ..decisions = [
             for (final decision in DecisionsPage.decisions)
               decision.id == DecisionsPage.p8.id
@@ -574,7 +574,7 @@ void main() {
       late FakeBackend backend;
 
       setUp(() {
-        backend = HerdrPages.backend()
+        backend = KestrelPages.backend()
           ..chats = [
             for (final chat in DecisionsPage.chats)
               chat.id == DecisionsPage.designPages.id
@@ -640,7 +640,7 @@ void main() {
       'when Decisions is clicked, '
       'then one frame raises its ground whole.', (tester) async {
     setReducedMotion(tester);
-    await startWithPage(tester, HerdrPages.backend(), FakePageWeb());
+    await startWithPage(tester, KestrelPages.backend(), FakePageWeb());
 
     await tester.tap(doorTo(PanelKind.decisions));
     await tester.pump();
@@ -654,7 +654,7 @@ void main() {
     "then one frame names Pages in the panel's head, whole.",
     (tester) async {
       setReducedMotion(tester);
-      await startWithPage(tester, HerdrPages.backend(), FakePageWeb());
+      await startWithPage(tester, KestrelPages.backend(), FakePageWeb());
       await pickP8(tester);
 
       await tester.tap(pagesButton);

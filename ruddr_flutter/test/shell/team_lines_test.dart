@@ -379,8 +379,7 @@ void main() {
   );
 
   testWidgets(
-    "Given Search's thread ending in its message to Design pages' session, "
-    'which the server names herdr-k3, '
+    "Given Search's thread ending in its message to Design pages' session, which the server names kestrel-k3, "
     'when the chat opens, '
     'then the line reads To Design pages, as the rail names that chat.',
     (tester) async {
@@ -391,7 +390,7 @@ void main() {
           at: DateTime(2026, 11, 6, 14, 14),
           kind: TeamCallKind.sent,
           text: 'Is the Projects view drawn yet?',
-          toName: 'herdr-k3',
+          toName: 'kestrel-k3',
           toChat: ChatState.designPages.id,
         ),
       ], chats: TeamState.atRest);
@@ -404,10 +403,9 @@ void main() {
   );
 
   testWidgets(
-    "Given Search's thread ending in its message to a session no chat of the app's runs, "
-    'which the server names herdr-k3, '
+    "Given Search's thread ending in its message to a session no chat of the app's runs, which the server names kestrel-k3, "
     'when the chat opens, '
-    'then the line reads To herdr-k3 and draws its face from that name.',
+    'then the line reads To kestrel-k3 and draws its face from that name.',
     (tester) async {
       await openThread(tester, TeamState.search.id, [
         asked,
@@ -416,12 +414,12 @@ void main() {
           at: DateTime(2026, 11, 6, 14, 14),
           kind: TeamCallKind.sent,
           text: 'Is the Projects view drawn yet?',
-          toName: 'herdr-k3',
+          toName: 'kestrel-k3',
         ),
       ], chats: TeamState.atRest);
 
-      expect(queue.inThread('To herdr-k3'), findsOneWidget);
-      expect(faceOf(tester, 'To herdr-k3').seed, 'herdr-k3');
+      expect(queue.inThread('To kestrel-k3'), findsOneWidget);
+      expect(faceOf(tester, 'To kestrel-k3').seed, 'kestrel-k3');
     },
   );
 
@@ -447,8 +445,7 @@ void main() {
   );
 
   testWidgets(
-    "Given Search's thread ending in its message to the reviewer's session, "
-    'which the server names herdr-k3, '
+    "Given Search's thread ending in its message to the reviewer's session, which the server names kestrel-k3, "
     'when the chat opens, '
     'then the line reads To reviewer, its name in the team.',
     (tester) async {
@@ -459,7 +456,7 @@ void main() {
           at: DateTime(2026, 11, 6, 14, 14),
           kind: TeamCallKind.sent,
           text: 'Compare A and B for one-handed use.',
-          toName: 'herdr-k3',
+          toName: 'kestrel-k3',
           toChat: TeamState.reviewer.id,
         ),
       ], chats: TeamState.atRest);
@@ -469,8 +466,7 @@ void main() {
   );
 
   testWidgets(
-    "Given the reviewer's thread ending in its message to its coordinator's session, "
-    'which the server names herdr-k3, '
+    "Given the reviewer's thread ending in its message to its coordinator's session, which the server names kestrel-k3, "
     'when its chat opens, '
     'then the line reads To coordinator.',
     (tester) async {
@@ -481,7 +477,7 @@ void main() {
           at: DateTime(2026, 11, 6, 14, 14),
           kind: TeamCallKind.sent,
           text: 'B: recent searches sit under the thumb.',
-          toName: 'herdr-k3',
+          toName: 'kestrel-k3',
           toChat: TeamState.search.id,
         ),
       ], chats: TeamState.atRest);

@@ -49,7 +49,7 @@ StateView toldOf(StateView view) {
 }
 
 /// The quiet page's states (`design/quiet/index.html`), in its own words, as
-/// far as A40 draws them: Round 2, herdr's coordinator, with its team, its
+/// far as A40 draws them: Round 2, kestrel's coordinator, with its team, its
 /// thread and its state, at rest, open, since you looked and with its run
 /// open, on the desktop and the phone. Its lines are this repository's
 /// units, made up, as the page's are; the rail's other chats are the shell
@@ -82,10 +82,10 @@ abstract final class QuietPage {
   static final _round2 = Chat(
     id: const ChatId(80),
     name: 'Round 2',
-    project: Projects.herdr.name,
-    projectId: Projects.herdr.id,
-    palette: Projects.herdr.palette,
-    folder: Projects.herdr.folder,
+    project: Projects.kestrel.name,
+    projectId: Projects.kestrel.id,
+    palette: Projects.kestrel.palette,
+    folder: Projects.kestrel.folder,
     seed: 'a24a',
   );
 
@@ -171,10 +171,10 @@ abstract final class QuietPage {
   static final prReview = Chat(
     id: const ChatId(86),
     name: 'PR review',
-    project: Projects.serverpod.name,
-    projectId: Projects.serverpod.id,
-    palette: Projects.serverpod.palette,
-    folder: Projects.serverpod.folder,
+    project: Projects.basalt.name,
+    projectId: Projects.basalt.id,
+    palette: Projects.basalt.palette,
+    folder: Projects.basalt.folder,
     seed: 'acag',
     agentId: 't70',
     state: AgentState.working,
@@ -284,7 +284,7 @@ abstract final class QuietPage {
   /// rail's rows were drawn.
   static final closeRuddr = Decision(
     id: const DecisionId(80),
-    project: Projects.herdr.id,
+    project: Projects.kestrel.id,
     topic: 'round2',
     code: 'c1',
     chat: round2.id,

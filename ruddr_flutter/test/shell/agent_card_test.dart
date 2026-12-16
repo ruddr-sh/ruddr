@@ -204,7 +204,7 @@ void endTurn(FakeBackend backend) {
 
 void main() {
   group(
-    "Given Design pages open at rest, herdr's coordinator on Claude running Opus · max, on the desktop,",
+    "Given Design pages open at rest, kestrel's coordinator on Claude running Opus · max, on the desktop,",
     () {
       testWidgets('when it is open, '
           'then nothing on the screen names its model.', (tester) async {
@@ -232,7 +232,7 @@ void main() {
 
       testWidgets(
         'when its avatar is clicked, '
-        "then its card's title reads coordinator in herdr, clear above its rows.",
+        "then its card's title reads coordinator in kestrel, clear above its rows.",
         (tester) async {
           await openDesignPages(
             tester,
@@ -242,7 +242,7 @@ void main() {
           await openCard(tester);
 
           final role = tester.getRect(inCard(find.text('coordinator')));
-          final project = tester.getRect(inCard(find.text('in herdr')));
+          final project = tester.getRect(inCard(find.text('in kestrel')));
           final rows = tester.getRect(inCard(find.text('Agent')));
           expect(
             (
@@ -654,12 +654,12 @@ void main() {
   );
 
   testWidgets(
-    'Given Design pages open at rest, in a project named Offline Synchronization Performance and Compatibility Improvements for Desktop and Mobile, on the desktop, '
+    'Given Design pages open at rest, in a project named Pebble Synchronization Performance and Compatibility Improvements for Desktop and Mobile, on the desktop, '
     'when its avatar is clicked, '
     "then its title's role and project stand in one line inside its card.",
     (tester) async {
       const project =
-          'Offline Synchronization Performance and Compatibility '
+          'Pebble Synchronization Performance and Compatibility '
           'Improvements for Desktop and Mobile';
       await openDesignPages(
         tester,
@@ -683,15 +683,15 @@ void main() {
   );
 
   testWidgets(
-    "Given Design pages open at rest in herdr's coordinator, herdr's own reviewer and your coordinator to choose from, on the desktop, "
+    "Given Design pages open at rest in kestrel's coordinator, kestrel's own reviewer and your coordinator to choose from, on the desktop, "
     'when its avatar is clicked and its roles drop down, '
-    "then they read No role, herdr's Reviewer, then your Coordinator, checked, then Roles and teams….",
+    "then they read No role, kestrel's Reviewer, then your Coordinator, checked, then Roles and teams….",
     (tester) async {
       final backend = PickerPage.backend(PickerPage.designPages)
         ..roleFiles = const [
           Role(name: Role.coordinator, agent: AgentKind.claude),
         ];
-      backend.projectRoles[Projects.herdr.id] = const [
+      backend.projectRoles[Projects.kestrel.id] = const [
         Role(
           name: 'reviewer',
           agent: AgentKind.claude,

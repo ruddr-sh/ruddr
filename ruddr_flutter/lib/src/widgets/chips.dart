@@ -71,7 +71,7 @@ class HeaderChip extends StatefulWidget {
   /// icon button's (design page 66; the owner's words: "No border here").
   final bool bare;
 
-  /// What stands after its choice, muted, as `herdr's` after a template's
+  /// What stands after its choice, muted, as `kestrel's` after a template's
   /// name: outlined only.
   final String? detail;
 

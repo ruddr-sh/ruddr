@@ -2613,7 +2613,7 @@ class _PanelHead extends ConsumerWidget {
 }
 
 /// Where decision [id] comes from, as the panel's head says it: its
-/// project and the chat that lists its agent's, as `herdr · Design pages`.
+/// project and the chat that lists its agent's, as `kestrel · Design pages`.
 final _fromProvider = Provider.autoDispose.family<String, DecisionId>((
   ref,
   id,

@@ -303,20 +303,20 @@ void main() {
 
       group(
         'Given a coordinator in the repository "app", '
-        'and the repository "serverpod" beside it, whose origin\'s HEAD names its own main, where upstream\'s main holds "feat: Upstream grip" beyond it, upstream\'s HEAD naming develop, which holds "feat: Upstream develop" beyond upstream\'s main, '
+        'and the repository "basalt" beside it, whose origin\'s HEAD names its own main, where upstream\'s main holds "feat: Upstream grip" beyond it, upstream\'s HEAD naming develop, which holds "feat: Upstream develop" beyond upstream\'s main, '
         'and its branch "pebble-sync", made from upstream\'s develop, holding "feat: Sync offline", checked out nowhere,',
         () {
           late DecisionWorld world;
           late ({String path, String upstreamMain, String upstreamDevelop})
-          serverpod;
+          basalt;
           late Teammate coordinator;
           late String repository;
 
           setUpAll(() async {
             world = await DecisionWorld.start(sessionBuilder);
             repository = await gitRepository(name: 'app');
-            serverpod = await forkWithUpstream(
-              name: 'serverpod',
+            basalt = await forkWithUpstream(
+              name: 'basalt',
               branch: 'pebble-sync',
               upstreamMain: ('feat: Upstream grip', 'lib/grip.sled'),
               upstreamDevelop: ('feat: Upstream develop', 'lib/develop.sled'),
@@ -326,25 +326,25 @@ void main() {
           });
 
           group(
-            'when its agent runs `ruddr review open --branch pebble-sync --base upstream/main` with serverpod\'s path,',
+            'when its agent runs `ruddr review open --branch pebble-sync --base upstream/main` with basalt\'s path,',
             () {
               late List<String> before;
               late ReviewView view;
               late List<String> after;
 
               setUpAll(() async {
-                before = await writtenIn(serverpod.path);
+                before = await writtenIn(basalt.path);
                 await world.reviews.openFor(
                   coordinator.token,
                   null,
                   cwd: repository,
                   branch: 'pebble-sync',
-                  repo: serverpod.path,
+                  repo: basalt.path,
                   base: 'upstream/main',
                 );
                 final pageId = (await world.pageRowsOf(coordinator)).single.id!;
                 view = (await world.reviewViewing(pageId)).first.view!;
-                after = await writtenIn(serverpod.path);
+                after = await writtenIn(basalt.path);
               });
 
               test(
@@ -352,7 +352,7 @@ void main() {
                 () {
                   expect(
                     (view.branch, view.baseBranch, view.base),
-                    ('pebble-sync', 'upstream/main', serverpod.upstreamMain),
+                    ('pebble-sync', 'upstream/main', basalt.upstreamMain),
                   );
                 },
               );
@@ -374,12 +374,11 @@ void main() {
               );
 
               test(
-                'then its code is read outside serverpod, and serverpod\'s worktrees, refs and files are as they were.',
+                'then its code is read outside basalt, and basalt\'s worktrees, refs and files are as they were.',
                 () {
                   expect(
                     [
-                      view.path != null &&
-                          !view.path!.startsWith(serverpod.path),
+                      view.path != null && !view.path!.startsWith(basalt.path),
                       after,
                     ],
                     [true, before],
@@ -393,20 +392,20 @@ void main() {
 
       group(
         'Given a coordinator "first" in the repository "app", '
-        'and the repository "serverpod" beside it, its branch "pebble-sync" made from upstream\'s develop, beyond upstream\'s main, checked out nowhere, '
+        'and the repository "basalt" beside it, its branch "pebble-sync" made from upstream\'s develop, beyond upstream\'s main, checked out nowhere, '
         'and the review of pebble-sync against upstream/main open on its chat,',
         () {
           late DecisionWorld world;
           late ({String path, String upstreamMain, String upstreamDevelop})
-          serverpod;
+          basalt;
           late String repository;
           late Teammate first;
 
           setUp(() async {
             world = await DecisionWorld.start(sessionBuilder);
             repository = await gitRepository(name: 'app');
-            serverpod = await forkWithUpstream(
-              name: 'serverpod',
+            basalt = await forkWithUpstream(
+              name: 'basalt',
               branch: 'pebble-sync',
               upstreamMain: ('feat: Upstream grip', 'lib/grip.sled'),
               upstreamDevelop: ('feat: Upstream develop', 'lib/develop.sled'),
@@ -418,7 +417,7 @@ void main() {
               null,
               cwd: repository,
               branch: 'pebble-sync',
-              repo: serverpod.path,
+              repo: basalt.path,
               base: 'upstream/main',
             );
           });
@@ -432,7 +431,7 @@ void main() {
                 null,
                 cwd: repository,
                 branch: 'pebble-sync',
-                repo: serverpod.path,
+                repo: basalt.path,
                 base: 'upstream/main',
               );
               final pages = await world.pageRowsOf(first);
@@ -460,7 +459,7 @@ void main() {
                 null,
                 cwd: repository,
                 branch: 'pebble-sync',
-                repo: serverpod.path,
+                repo: basalt.path,
                 base: 'upstream/main',
               );
               final pages = await world.pageRowsOf(first);
@@ -487,14 +486,14 @@ void main() {
                 null,
                 cwd: repository,
                 branch: 'pebble-sync',
-                repo: serverpod.path,
+                repo: basalt.path,
               );
               final pageId = (await world.pageRowsOf(first)).single.id!;
               final view = (await world.reviewViewing(pageId)).first.view!;
 
               expect(
                 (view.baseBranch, view.base),
-                ('upstream/main', serverpod.upstreamMain),
+                ('upstream/main', basalt.upstreamMain),
               );
             },
           );
@@ -508,15 +507,16 @@ void main() {
                 null,
                 cwd: repository,
                 branch: 'pebble-sync',
-                repo: serverpod.path,
+                repo: basalt.path,
                 base: 'upstream/develop',
               );
               final pageId = (await world.pageRowsOf(first)).single.id!;
               final viewing = await world.reviewViewing(pageId);
               await until(
                 () => viewing.any(
-                  (event) => event.view?.base == serverpod.upstreamDevelop,
+                  (event) => event.view?.base == basalt.upstreamDevelop,
                 ),
+                what: "the review's view on upstream/develop",
               );
               final view = viewing
                   .lastWhere((event) => event.view != null)
@@ -780,47 +780,47 @@ void main() {
 
       group(
         'Given a coordinator in the repository "app", '
-        'and the repository "serverpod" beside it, whose own main and upstream\'s main are at its first commit, '
+        'and the repository "basalt" beside it, whose own main and upstream\'s main are at its first commit, '
         'and its branch "pebble-sync", made from "feat: Upstream grip" beyond them, holding "feat: Sync offline", checked out nowhere, '
         'and its review against its default branch open on the chat and read,',
         () {
           late DecisionWorld world;
-          late String serverpod;
+          late String basalt;
           late String grip;
           late List<ReviewEvent> told;
 
           setUpAll(() async {
             world = await DecisionWorld.start(sessionBuilder);
             final repository = await gitRepository(name: 'app');
-            serverpod = await gitRepository(name: 'serverpod');
-            await gitIn(serverpod, [
+            basalt = await gitRepository(name: 'basalt');
+            await gitIn(basalt, [
               'update-ref',
               'refs/remotes/upstream/main',
               'main',
             ]);
             grip = await commitChanges(
-              serverpod,
+              basalt,
               'feat: Upstream grip',
               branch: 'grip',
               at: '2026-11-30T08:00:00Z',
               files: {'lib/grip.sled': 'fn grip() {\n  return 1\n}\n'},
             );
             await commitChanges(
-              serverpod,
+              basalt,
               'feat: Sync offline',
               branch: 'pebble-sync',
               at: '2026-11-30T09:00:00Z',
               files: {'lib/offline.sled': 'fn offline() {\n  return 2\n}\n'},
             );
-            await gitIn(serverpod, ['checkout', '-q', 'main']);
-            await gitIn(serverpod, ['branch', '-q', '-D', 'grip']);
+            await gitIn(basalt, ['checkout', '-q', 'main']);
+            await gitIn(basalt, ['branch', '-q', '-D', 'grip']);
             final coordinator = await world.coordinatorInRepository(repository);
             await world.reviews.openFor(
               coordinator.token,
               null,
               cwd: repository,
               branch: 'pebble-sync',
-              repo: serverpod,
+              repo: basalt,
             );
             final pageId = (await world.pageRowsOf(coordinator)).single.id!;
             told = await world.reviewViewing(pageId);
@@ -832,7 +832,7 @@ void main() {
               late ReviewView view;
 
               setUpAll(() async {
-                await gitIn(serverpod, [
+                await gitIn(basalt, [
                   'update-ref',
                   'refs/remotes/upstream/main',
                   grip,

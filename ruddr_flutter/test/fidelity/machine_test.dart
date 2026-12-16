@@ -485,7 +485,7 @@ void main() {
   );
 
   testWidgets(
-    "Given This PC's Machine on herdr, its worktrees open, as design page 24's #d-proj draws it, in the light theme, "
+    "Given This PC's Machine on kestrel, its worktrees open, as design page 24's #d-proj draws it, in the light theme, "
     'when the window is captured, '
     "then the capture is the size of a desktop drawing.",
     (tester) async {
@@ -495,7 +495,7 @@ void main() {
         page24Backend(MachineDrawn.pc, MachineDrawn.pcDisk),
       );
       await openMachinePanel(tester, findGlyph(Glyphs.disk));
-      await tapInMachine(tester, find.text('herdr'));
+      await tapInMachine(tester, find.text('kestrel'));
       await tapInMachine(tester, find.text('Worktrees'));
 
       final size = await captureWindow(tester, 'machine-page24-proj.light');

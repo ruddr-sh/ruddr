@@ -33,7 +33,7 @@ import 'review_code_test.dart' show lensHeads;
 // review given the window included, beside each chat's panel.
 
 void main() {
-  group("Given herdr's work, in a desktop window with another build installed,", () {
+  group("Given kestrel's work, in a desktop window with another build installed,", () {
     late FakeBackend backend;
     late FakeInstall install;
 
@@ -42,8 +42,8 @@ void main() {
       install = FakeInstall(build: 'b2');
     });
 
-    /// Starts the app on herdr's Overview, in a window running build b1.
-    Future<void> startIt(WidgetTester tester) => startOnHerdr(
+    /// Starts the app on kestrel's Overview, in a window running build b1.
+    Future<void> startIt(WidgetTester tester) => startOnKestrel(
       tester,
       backend,
       frame: FakeFrame(),
@@ -63,8 +63,8 @@ void main() {
     }
 
     testWidgets(
-      "when Design pages' row is clicked in herdr's Code, Reopen is clicked and the app it starts comes up, "
-      "then herdr's Code shows, Design pages' review given the window over it (A255).",
+      "when Design pages' row is clicked in kestrel's Code, Reopen is clicked and the app it starts comes up, "
+      "then kestrel's Code shows, Design pages' review given the window over it (A255).",
       (tester) async {
         await startIt(tester);
         await openCode(tester);
@@ -84,7 +84,7 @@ void main() {
             shown: theReview.evaluate().length,
           ),
           (
-            project: Projects.herdr.id,
+            project: Projects.kestrel.id,
             view: ProjectPage.code,
             review: ReviewPage.id,
             expanded: true,
@@ -133,8 +133,8 @@ void main() {
     );
 
     testWidgets(
-      "when herdr's Code is switched to its Files, Reopen is clicked and the app it starts comes up, "
-      "then herdr's Code shows its Files (A255).",
+      "when kestrel's Code is switched to its Files, Reopen is clicked and the app it starts comes up, "
+      "then kestrel's Code shows its Files (A255).",
       (tester) async {
         await startIt(tester);
         await openCode(tester);
@@ -146,7 +146,7 @@ void main() {
         expect(
           (
             view: container.read(openPageProvider)?.$2,
-            shows: container.read(codeShowsProvider(Projects.herdr.id)),
+            shows: container.read(codeShowsProvider(Projects.kestrel.id)),
           ),
           (view: ProjectPage.code, shows: CodeShows.files),
         );
@@ -155,7 +155,7 @@ void main() {
   });
 
   group(
-    "Given herdr's work, its second commit landed since your review of Design pages' work, in a desktop window with another build installed,",
+    "Given kestrel's work, its second commit landed since your review of Design pages' work, in a desktop window with another build installed,",
     () {
       late FakeBackend backend;
       late FakeInstall install;
@@ -173,10 +173,10 @@ void main() {
       });
 
       testWidgets(
-        "when Design pages' row is clicked in herdr's Code, Since your review is clicked on its review's bar, Reopen is clicked and the app it starts comes up, "
+        "when Design pages' row is clicked in kestrel's Code, Since your review is clicked on its review's bar, Reopen is clicked and the app it starts comes up, "
         'then the code shows the changes the commit since touched, in both files (A255).',
         (tester) async {
-          await startOnHerdr(
+          await startOnKestrel(
             tester,
             backend,
             frame: FakeFrame(),
@@ -240,13 +240,13 @@ void main() {
       }
 
       testWidgets(
-        "when P8's row is clicked in herdr's Decisions, Reopen is clicked and the app it starts comes up, "
-        "then herdr's Decisions shows, P8 in its panel (A255).",
+        "when P8's row is clicked in kestrel's Decisions, Reopen is clicked and the app it starts comes up, "
+        "then kestrel's Decisions shows, P8 in its panel (A255).",
         (tester) async {
           await startIt(tester);
           await showProject(
             tester,
-            Projects.herdr.id,
+            Projects.kestrel.id,
             page: ProjectPage.decisions,
           );
           await tester.tap(
@@ -268,7 +268,7 @@ void main() {
               decision: container.read(sidePanelProvider).decision,
             ),
             (
-              project: Projects.herdr.id,
+              project: Projects.kestrel.id,
               view: ProjectPage.decisions,
               shown: 1,
               decision: DecisionsPage.p8.id,
@@ -278,7 +278,7 @@ void main() {
       );
 
       testWidgets(
-        "when P8 is opened beside Design pages, herdr's Decisions is opened in Projects, Reopen is clicked, the app it starts comes up, and Design pages is opened, "
+        "when P8 is opened beside Design pages, kestrel's Decisions is opened in Projects, Reopen is clicked, the app it starts comes up, and Design pages is opened, "
         "then P8 stands in Design pages' panel again (A60).",
         (tester) async {
           await startIt(tester);
@@ -286,7 +286,7 @@ void main() {
           await letPageSettle(tester);
           await showProject(
             tester,
-            Projects.herdr.id,
+            Projects.kestrel.id,
             page: ProjectPage.decisions,
           );
           await reopenIt(tester);
@@ -302,11 +302,11 @@ void main() {
       );
 
       testWidgets(
-        "when herdr is opened in Projects and Brief from its chats, Reopen is clicked and the app it starts comes up, "
-        'then the rail stands in Projects on herdr, Brief open (A255).',
+        "when kestrel is opened in Projects and Brief from its chats, Reopen is clicked and the app it starts comes up, "
+        'then the rail stands in Projects on kestrel, Brief open (A255).',
         (tester) async {
           await startIt(tester);
-          await showProject(tester, Projects.herdr.id, page: null);
+          await showProject(tester, Projects.kestrel.id, page: null);
           await showChat(tester, DecisionsPage.brief.id);
 
           await reopenIt(tester);
@@ -320,7 +320,7 @@ void main() {
             ),
             (
               rail: RailView.projects,
-              project: Projects.herdr.id,
+              project: Projects.kestrel.id,
               chat: DecisionsPage.brief.id,
             ),
           );
@@ -341,8 +341,8 @@ void main() {
       });
 
       testWidgets(
-        "when P8's row is clicked in herdr's Decisions, Reopen is clicked and the app it starts comes up, "
-        "then P8 shows on its own screen over herdr's Decisions (A255).",
+        "when P8's row is clicked in kestrel's Decisions, Reopen is clicked and the app it starts comes up, "
+        "then P8 shows on its own screen over kestrel's Decisions (A255).",
         (tester) async {
           setWindowSize(tester, const Size(590, 900));
           await pumpApp(
@@ -355,7 +355,7 @@ void main() {
           await readDecisions(tester);
           await showProject(
             tester,
-            Projects.herdr.id,
+            Projects.kestrel.id,
             page: ProjectPage.decisions,
           );
           await tester.tap(
@@ -420,7 +420,7 @@ void main() {
       });
 
       /// Starts the app in a window 590 wide, the phone's frame, running
-      /// build b1, and opens P8 from herdr's Decisions, on its own screen.
+      /// build b1, and opens P8 from kestrel's Decisions, on its own screen.
       Future<void> openP8(WidgetTester tester) async {
         setWindowSize(tester, const Size(590, 900));
         await pumpApp(
@@ -433,7 +433,7 @@ void main() {
         await readDecisions(tester);
         await showProject(
           tester,
-          Projects.herdr.id,
+          Projects.kestrel.id,
           page: ProjectPage.decisions,
         );
         await tester.tap(
@@ -460,7 +460,7 @@ void main() {
       }
 
       testWidgets(
-        "when P8's row is clicked in herdr's Decisions, History is chosen in its ⋮, Reopen is clicked and the app it starts comes up, "
+        "when P8's row is clicked in kestrel's Decisions, History is chosen in its ⋮, Reopen is clicked and the app it starts comes up, "
         "then P8's history shows over P8 (A255).",
         (tester) async {
           await openP8(tester);
@@ -494,7 +494,7 @@ void main() {
       );
 
       testWidgets(
-        "when P8's row is clicked in herdr's Decisions, History is chosen in its ⋮, v1's Show is clicked, Reopen is clicked and the app it starts comes up, "
+        "when P8's row is clicked in kestrel's Decisions, History is chosen in its ⋮, v1's Show is clicked, Reopen is clicked and the app it starts comes up, "
         "then v1 shows over P8's history (A255).",
         (tester) async {
           await openP8(tester);

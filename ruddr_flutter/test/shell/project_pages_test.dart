@@ -17,26 +17,26 @@ import 'projects_rail_test.dart' show projectView;
 // chat; a pick opens the page as from its chat's Pages.
 
 void main() {
-  group("Given Design pages holding the decisions page, P9 open on it, and Where things stand, its notes waiting on its agent, Brief holding herdr's Projects page, and Retry fix holding pebble_sync's page, "
-      "Projects open on herdr's Overview on the desktop,", () {
+  group("Given Design pages holding the decisions page, P9 open on it, and Where things stand, its notes waiting on its agent, Brief holding kestrel's Projects page, and Retry fix holding pebble_sync's page, "
+      "and Projects open on kestrel's Overview on the desktop,", () {
     late FakeBackend backend;
     late FakePageWeb web;
 
     setUp(() {
-      backend = HerdrPages.backend();
+      backend = KestrelPages.backend();
       web = FakePageWeb();
     });
 
-    Future<void> showHerdr(WidgetTester tester) async {
+    Future<void> showKestrel(WidgetTester tester) async {
       await startWithPage(tester, backend, web);
-      await showProject(tester, Projects.herdr.id);
+      await showProject(tester, Projects.kestrel.id);
     }
 
     testWidgets(
       'when it shows, '
-      "then herdr's views have Pages after Decisions, counting the decisions page, which waits on you.",
+      "then kestrel's views have Pages after Decisions, counting the decisions page, which waits on you.",
       (tester) async {
-        await showHerdr(tester);
+        await showKestrel(tester);
 
         expect(
           tester.getRect(projectView('Pages')).top,
@@ -51,9 +51,9 @@ void main() {
 
     testWidgets(
       'when Pages is clicked in its views, '
-      "then the chat area lists herdr's pages in their groups, each naming its chat, and none of pebble_sync's.",
+      "then the chat area lists kestrel's pages in their groups, each naming its chat, and none of pebble_sync's.",
       (tester) async {
-        await showHerdr(tester);
+        await showKestrel(tester);
 
         await tester.tap(projectView('Pages'));
         await letPageSettle(tester);
@@ -80,7 +80,7 @@ void main() {
       "when Pages is clicked in its views and then Where things stand's row, "
       'then Where things stand opens in the side panel.',
       (tester) async {
-        await showHerdr(tester);
+        await showKestrel(tester);
 
         await tester.tap(projectView('Pages'));
         await letPageSettle(tester);
@@ -93,7 +93,7 @@ void main() {
 
         expect(
           tester.widget<PagePane>(find.byType(PagePane)).page,
-          HerdrPages.state.id,
+          KestrelPages.state.id,
         );
       },
     );

@@ -6,14 +6,14 @@ import 'package:ruddr_client/word_edits.dart';
 import '../generated/protocol.dart';
 import '../languages/languages.dart';
 
-// The same change in several places (S201; review.md, Round 4: "The same
-// change in several places counts as one, as the first design's "same change
-// ×3""), at the first design's token level, the one for any language: each edit
-// of a change ([wordEditsOf]) is keyed `language|tokens|from→to`, as
-// knot keys an edit of a language it has no grammar for
-// (`analyze.js`'s edits), and changes whose edits are the same edits are
-// one. Punctuation alone is never a same change. A language's own depth,
-// by its syntax tree, waits for the contract each language plugs into.
+// The same change in several places (S201; review.md, Round 4: "The same change
+// in several places counts as one"), at the token level of the review's first
+// design, the one for any language: each edit of a change ([wordEditsOf]) is
+// keyed `language|tokens|from→to`, as the review's first design keys an edit of
+// a language it has no grammar for (`analyze.js`'s edits), and changes whose
+// edits are the same edits are one. Punctuation alone is never a same change. A
+// language's own depth, by its syntax tree, waits for the contract each
+// language plugs into.
 
 /// [files], a review's, with each change that makes the same change as
 /// another of them keyed by it ([ReviewChange.same]): their edits the same
@@ -80,8 +80,8 @@ String? sameChangeKeyOf(String path, List<ReviewLine> lines) {
 }
 
 /// The language of the file at [path], as a same change's key names it:
-/// as the first design names it, by its ending (`core.js`'s `langOf`): `dart`,
-/// `yaml`, `md`, `sql` or `json`; else as Ruddr's languages name it
+/// as the review's first design names it, by its ending (`core.js`'s `langOf`):
+/// `dart`, `yaml`, `md`, `sql` or `json`; else as Ruddr's languages name it
 /// ([Languages.usual]), as `typescript`; else its ending, as `txt`; else
 /// `text`, for a name with none.
 String sameChangeLanguageOf(String path) {
@@ -103,10 +103,10 @@ String sameChangeLanguageOf(String path) {
 /// doesn't.
 final _wordy = RegExp(r'\w');
 
-/// [words] as written on their lines, [texts]: on each line, from the
-/// first of them to the last, taken out to whole words, up to the spaces
-/// around them, as the first design reads them (`analyze.js`'s `runText`); each
-/// line's after the last's, a space between them.
+/// [words] as written on their lines, [texts]: on each line, from the first of
+/// them to the last, taken out to whole words, up to the spaces around them, as
+/// the review's first design reads them (`analyze.js`'s `runText`); each line's
+/// after the last's, a space between them.
 String _textOf(List<String> texts, List<EditWord> words) {
   final byLine = <int, List<EditWord>>{};
   for (final word in words) {

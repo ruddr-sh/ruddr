@@ -30,7 +30,7 @@ Future<void> openDesignPagesWith(
   required Map<ChatId, StateView> states,
 }) => startWithPage(
   tester,
-  HerdrPages.backend(states: states),
+  KestrelPages.backend(states: states),
   FakePageWeb(),
   frame: FakeFrame(),
   size: desktopWithCodeRoom,
@@ -57,7 +57,7 @@ void main() {
         "when Design pages' state comes, "
         "then midway the decision's head stands between where it stood and where it comes to rest.",
         (tester) async {
-          final backend = HerdrPages.backend(states: const {});
+          final backend = KestrelPages.backend(states: const {});
           await startWithPage(
             tester,
             backend,
@@ -82,7 +82,7 @@ void main() {
           "then the decision's head comes to rest within motion.md's limit.", (
         tester,
       ) async {
-        final backend = HerdrPages.backend(states: const {});
+        final backend = KestrelPages.backend(states: const {});
         await startWithPage(tester, backend, FakePageWeb(), frame: FakeFrame());
         await showP8(tester);
 
@@ -106,7 +106,7 @@ void main() {
         states: {PagesPage.chat.id: QuietPage.atRest},
       );
 
-      await openPageIn(tester, id: HerdrPages.state.id);
+      await openPageIn(tester, id: KestrelPages.state.id);
 
       expect(panelHeadOf(tester).bottom, headerRowOf(tester).bottom);
     });
@@ -120,7 +120,7 @@ void main() {
           states: {PagesPage.chat.id: QuietPage.atRest},
         );
 
-        await openPageIn(tester, id: HerdrPages.state.id);
+        await openPageIn(tester, id: KestrelPages.state.id);
 
         expect(
           find.descendant(
@@ -168,7 +168,7 @@ void main() {
     ) async {
       await openDesignPagesWith(tester, states: const {});
 
-      await openPageIn(tester, id: HerdrPages.state.id);
+      await openPageIn(tester, id: KestrelPages.state.id);
 
       expect(panelHeadOf(tester).bottom, headerRowOf(tester).bottom);
     });

@@ -25,7 +25,7 @@ import '../support/phone_decision.dart' show tapAndSettle;
 import '../support/thread_fixtures.dart';
 import '../support/threads.dart';
 import 'new_chat_face_test.dart' show appBarFace, openNewChatDrawing;
-import 'note_to_agent_test.dart' show herdrsNotes, openNotesOnThePhone;
+import 'note_to_agent_test.dart' show kestrelsNotes, openNotesOnThePhone;
 
 // Every icon has its tip on the phone too, shown by a long press anywhere
 // in the touch room it takes, past what it draws, as its press is
@@ -151,11 +151,11 @@ void main() {
   });
 
   testWidgets(
-    "Given herdr's Notes open from Projects on the phone, its first note open, "
+    "Given kestrel's Notes open from Projects on the phone, its first note open, "
     'when its Copy is pressed long just above it, '
     'then its tip says Copy.',
     (tester) async {
-      await openNotesOnThePhone(tester, herdrsNotes());
+      await openNotesOnThePhone(tester, kestrelsNotes());
       await tapAndSettle(tester, textField(emulator));
       final copy = find.descendant(
         of: emulator,

@@ -25,8 +25,8 @@ typedef MadeProject = ({Project project, Set<String> clonesName});
 /// worktree's top, so each worktree of it does too; a chat outside git, to
 /// the project whose folder holds its own. The first chat in a folder
 /// outside every project makes one, named after the folder, its palette by
-/// shell.md's Avatars: the owner's projects by name, any other the one the
-/// fewest projects have, earliest in the list. A chat in no project, in its
+/// shell.md's Avatars: the one the fewest projects have, earliest in the
+/// list, whatever its name (L408), which it keeps. A chat in no project, in its
 /// own folder in the home's `.ruddr/agents/no_project/`
 /// (RuddrFolder.noProjectIn; S353), is in none, and makes none.
 ///
@@ -111,16 +111,7 @@ final class ProjectService {
   /// How many folders [complete] answers at most.
   static const completions = 30;
 
-  /// The palettes the owner's projects take, by their folders' names in
-  /// lower case (shell.md, Avatars).
-  static const named = {
-    'pebble_sync_server': ProjectPalette.purple,
-    'pebble_sync': ProjectPalette.purple,
-    'serverpod': ProjectPalette.blue,
-    'herdr': ProjectPalette.teal,
-  };
-
-  /// The palettes any other project takes, in this order.
+  /// The palettes a new project takes, in this order.
   static const palettes = [
     ProjectPalette.warm,
     ProjectPalette.green,
@@ -673,7 +664,7 @@ final class ProjectService {
           name: named,
           folder: folder,
           gitDir: gitDir,
-          palette: paletteFor(named, [
+          palette: paletteFor([
             for (final project in _projects) project.palette,
           ]),
           color: color,
@@ -696,14 +687,10 @@ final class ProjectService {
     return project.id!;
   }
 
-  /// The palette a new project named [name] takes, the projects there are
-  /// holding [held] (shell.md, Avatars): one of the owner's by its name in
-  /// any case, else the one the fewest hold, earliest in [palettes].
-  static ProjectPalette paletteFor(
-    String name,
-    Iterable<ProjectPalette> held,
-  ) {
-    if (named[name.toLowerCase()] case final palette?) return palette;
+  /// The palette a new project takes, the projects there are holding
+  /// [held] (shell.md, Avatars): the one the fewest hold, earliest in
+  /// [palettes], whatever its name (L408).
+  static ProjectPalette paletteFor(Iterable<ProjectPalette> held) {
     ProjectPalette? fewest;
     var least = 0;
     for (final palette in palettes) {

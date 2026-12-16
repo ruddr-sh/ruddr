@@ -79,7 +79,7 @@ abstract class ReviewFile
 
   /// Its path at the head; a removed file's at the base. In a chat's
   /// work, from the folder the chat started in, carrying its folder's
-  /// ([ReviewFolderView.key]), as `../herdr-optimizer/lib/x.dart`: what
+  /// ([ReviewFolderView.key]), as `../kestrel-optimizer/lib/x.dart`: what
   /// its marks, notes and lines name it by.
   String path;
 

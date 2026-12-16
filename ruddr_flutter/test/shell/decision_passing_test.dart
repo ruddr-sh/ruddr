@@ -492,7 +492,7 @@ void main() {
   );
 
   group(
-    "Given P8 and P10 waiting on you in herdr's Decisions view, opened in that order, P10 in its side panel,",
+    "Given P8 and P10 waiting on you in kestrel's Decisions view, opened in that order, P10 in its side panel,",
     () {
       late FakeBackend backend;
 
@@ -501,7 +501,7 @@ void main() {
       );
 
       testWidgets('when you answer A, '
-          "then P8 shows beside herdr's Decisions view.", (tester) async {
+          "then P8 shows beside kestrel's Decisions view.", (tester) async {
         await showInDecisionsView(tester, backend, DecisionsPage.p10);
 
         await answerWith(tester, title: p10A, option: 'A');
@@ -542,7 +542,7 @@ void main() {
   );
 
   group(
-    "Given P8 in herdr's Decisions view's side panel, P3 waiting on you in herdr's Brief, and Search's waiting on you in Larch,",
+    "Given P8 in kestrel's Decisions view's side panel, P3 waiting on you in kestrel's Brief, and Search's waiting on you in Larch,",
     () {
       late FakeBackend backend;
 
@@ -555,7 +555,7 @@ void main() {
       );
 
       testWidgets('when you answer A, '
-          "then P3 shows beside herdr's Decisions view.", (tester) async {
+          "then P3 shows beside kestrel's Decisions view.", (tester) async {
         await showInDecisionsView(tester, backend, DecisionsPage.p8);
 
         await answerWith(tester, title: p8A, option: 'A');
@@ -565,7 +565,7 @@ void main() {
       });
 
       testWidgets('when you answer A, and then click Open P8, '
-          "then P8 shows beside herdr's Decisions view.", (tester) async {
+          "then P8 shows beside kestrel's Decisions view.", (tester) async {
         await showInDecisionsView(tester, backend, DecisionsPage.p8);
         await answerWith(tester, title: p8A, option: 'A');
 
@@ -579,9 +579,9 @@ void main() {
   );
 
   testWidgets(
-    "Given P8 in herdr's Decisions view's side panel, P3 from 10:24 in Brief and P10 from 14:31 in Design pages waiting on you in herdr, "
+    "Given P8 in kestrel's Decisions view's side panel, P3 from 10:24 in Brief and P10 from 14:31 in Design pages waiting on you in kestrel, "
     'when you answer A, '
-    "then P10, the newest left, shows beside herdr's Decisions view.",
+    "then P10, the newest left, shows beside kestrel's Decisions view.",
     (tester) async {
       await showInDecisionsView(
         tester,
@@ -597,7 +597,7 @@ void main() {
   );
 
   group(
-    "Given P8 the one decision on you in herdr, in its Decisions view's side panel, and Search's waiting on you in Larch,",
+    "Given P8 the one decision on you in kestrel, in its Decisions view's side panel, and Search's waiting on you in Larch,",
     () {
       late FakeBackend backend;
 
@@ -607,7 +607,7 @@ void main() {
       );
 
       testWidgets('when you answer A, '
-          "then the panel closes, herdr's Decisions view showing.", (
+          "then the panel closes, kestrel's Decisions view showing.", (
         tester,
       ) async {
         await showInDecisionsView(tester, backend, DecisionsPage.p8);

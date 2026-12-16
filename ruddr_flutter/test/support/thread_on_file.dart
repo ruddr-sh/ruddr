@@ -13,7 +13,7 @@ import 'work_fixtures.dart';
 // lines 92–93, a file long enough that they stand past its first screen,
 // and its thread on no file's lines.
 
-/// picker.dart in herdr, 160 lines long.
+/// picker.dart in kestrel, 160 lines long.
 const pickerPath = 'lib/src/picker.dart';
 
 /// picker.dart's line [n].
@@ -23,7 +23,7 @@ final pickerText =
     '${[for (var n = 1; n <= 160; n++) pickerLine(n)].join('\n')}\n';
 
 /// Your note on picker.dart 92–93, a thread of Design pages', which works
-/// in herdr.
+/// in kestrel.
 final pickerNote = ChatThread(
   id: const ChatThreadId(61),
   chat: CodeWork.designPages.id,
@@ -32,7 +32,7 @@ final pickerNote = ChatThread(
   openedAt: DateTime(2026, 11, 19, 15, 41),
   lastAt: DateTime(2026, 11, 19, 15, 41),
   yoursIn: true,
-  lines: (folder: CodeFiles.herdr, path: pickerPath, first: 92, last: 93),
+  lines: (folder: CodeFiles.kestrel, path: pickerPath, first: 92, last: 93),
 );
 
 /// Design pages' thread on no file's lines.
@@ -46,7 +46,7 @@ final plainThread = ChatThread(
   yoursIn: true,
 );
 
-/// herdr's Code with picker.dart among its files, and Design pages'
+/// kestrel's Code with picker.dart among its files, and Design pages'
 /// [pickerNote] and [plainThread], each with your words.
 FakeBackend pickerNoteBackend() => CodeFiles.backend(
   chats: CodeWork.chats,

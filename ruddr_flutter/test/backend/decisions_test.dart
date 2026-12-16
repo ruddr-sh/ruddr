@@ -172,7 +172,7 @@ void main() {
 
     test(
       'when their snapshot comes, '
-      'then P8 is as its row has it: in herdr, from Design pages, waiting, of one option, at v1, opened at 17:31 UTC.',
+      'then P8 is as its row has it: in kestrel, from Design pages, waiting, of one option, at v1, opened at 17:31 UTC.',
       () async {
         api.decisionLists.last.add(decisionsOf([p3Row(), p8Row()]));
         final listed = await lists.next;
@@ -534,7 +534,7 @@ void main() {
   });
 
   group(
-    "Given the server finding 'thread' in herdr: P9 in its question, P5 in a reply, and P2 somewhere the app doesn't know,",
+    "Given the server finding 'thread' in kestrel: P9 in its question, P5 in a reply, and P2 somewhere the app doesn't know,",
     () {
       late FakeApi api;
 
@@ -559,17 +559,20 @@ void main() {
           ];
       });
 
-      test("when the app finds 'thread' in herdr, "
-          "then it asks the server's search for 'thread' in herdr.", () async {
-        await backendOver(
-          api,
-        ).findDecisions('thread', project: const ProjectId(3));
+      test(
+        "when the app finds 'thread' in kestrel, "
+        "then it asks the server's search for 'thread' in kestrel.",
+        () async {
+          await backendOver(
+            api,
+          ).findDecisions('thread', project: const ProjectId(3));
 
-        expect(api.calls.last, ['searchDecisions', 'thread', 3, null]);
-      });
+          expect(api.calls.last, ['searchDecisions', 'thread', 3, null]);
+        },
+      );
 
       test(
-        "when the app finds 'thread' in herdr, "
+        "when the app finds 'thread' in kestrel, "
         "then it has the three in the server's order, each where it matched and on what line, P2 with no place.",
         () async {
           final found = await backendOver(

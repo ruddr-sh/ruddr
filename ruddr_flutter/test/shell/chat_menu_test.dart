@@ -1257,7 +1257,7 @@ void main() {
     },
   );
 
-  group("Given design page 17's chats, herdr's Overview open,", () {
+  group("Given design page 17's chats, kestrel's Overview open,", () {
     late FakeBackend backend;
 
     setUp(() => backend = AgentsPage.backend());
@@ -1267,7 +1267,7 @@ void main() {
       'then its archived wait folded under its chats, Archived and 2, none of their rows showing.',
       (tester) async {
         await showAgentsPage(tester, backend);
-        await showProject(tester, Projects.herdr.id);
+        await showProject(tester, Projects.kestrel.id);
 
         expect(
           (
@@ -1294,7 +1294,7 @@ void main() {
       "then under it stand Probe Claude's resume, archived yesterday, and Brief, round 3, its coordinator and 2 members, archived 5 days ago.",
       (tester) async {
         await showAgentsPage(tester, backend);
-        await showProject(tester, Projects.herdr.id);
+        await showProject(tester, Projects.kestrel.id);
 
         await tester.tap(overviewArchivedFoot);
         await settle(tester);
@@ -1329,7 +1329,7 @@ void main() {
       'then its header counts one chat and one agent, leaving the archived out.',
       (tester) async {
         await showAgentsPage(tester, backend);
-        await showProject(tester, Projects.herdr.id);
+        await showProject(tester, Projects.kestrel.id);
 
         expect(find.textContaining('1 chat · 1 agent').evaluate().length, 1);
       },
@@ -1340,7 +1340,7 @@ void main() {
       'then the server is asked to reopen it.',
       (tester) async {
         await showAgentsPage(tester, backend);
-        await showProject(tester, Projects.herdr.id);
+        await showProject(tester, Projects.kestrel.id);
         await tester.tap(overviewArchivedFoot);
         await settle(tester);
 
@@ -1361,7 +1361,7 @@ void main() {
       "then its sheet says Ruddr forgets it and its 2 members, their sessions staying Claude's and Codex's.",
       (tester) async {
         await showAgentsPage(tester, backend);
-        await showProject(tester, Projects.herdr.id);
+        await showProject(tester, Projects.kestrel.id);
         await tester.tap(overviewArchivedFoot);
         await settle(tester);
 
@@ -1376,7 +1376,7 @@ void main() {
               find.text(
                 'Ruddr forgets the chat and its 2 members: their messages '
                 'here, their names and their avatars. Their pages and '
-                'decisions stay with herdr.',
+                'decisions stay with kestrel.',
               ),
             ).evaluate().length,
             stays: inDeleteSheet(
@@ -1393,7 +1393,7 @@ void main() {
   });
 
   group(
-    "Given design page 17's chats with Ruddr Coordinator's team in herdr too, herdr's Overview open in a window 960 by 500 px,",
+    "Given design page 17's chats with Ruddr Coordinator's team in kestrel too, kestrel's Overview open in a window 960 by 500 px,",
     () {
       late FakeBackend backend;
 
@@ -1408,7 +1408,7 @@ void main() {
         "then Archived's count stands beside its word, nearer it than the foot's end (L362).",
         (tester) async {
           await showAgentsPage(tester, backend, window: const Size(960, 500));
-          await showProject(tester, Projects.herdr.id);
+          await showProject(tester, Projects.kestrel.id);
 
           final foot = tester.getRect(overviewArchivedFoot);
           final word = tester.getRect(
@@ -1430,7 +1430,7 @@ void main() {
         "then Brief, round 3's row, its last, stands whole in the Overview's view, and Archived still does (L362).",
         (tester) async {
           await showAgentsPage(tester, backend, window: const Size(960, 500));
-          await showProject(tester, Projects.herdr.id);
+          await showProject(tester, Projects.kestrel.id);
 
           await tester.tap(overviewArchivedFoot);
           await settle(tester);
@@ -1453,7 +1453,7 @@ void main() {
         'then Archived starts gliding up as its rows open, toward where it ends (L362).',
         (tester) async {
           await showAgentsPage(tester, backend, window: const Size(960, 500));
-          await showProject(tester, Projects.herdr.id);
+          await showProject(tester, Projects.kestrel.id);
           final stood = tester.getRect(overviewArchivedFoot).top;
 
           await tester.tap(overviewArchivedFoot);
@@ -1470,7 +1470,7 @@ void main() {
   );
 
   testWidgets(
-    "Given Brief, round 3 archived with its implementer alone, herdr's Overview open, "
+    "Given Brief, round 3 archived with its implementer alone, kestrel's Overview open, "
     "when you open its Archived and choose Delete… in Brief, round 3's menu, "
     'then its sheet says Ruddr forgets it and its member.',
     (tester) async {
@@ -1489,7 +1489,7 @@ void main() {
           ],
         ),
       );
-      await showProject(tester, Projects.herdr.id);
+      await showProject(tester, Projects.kestrel.id);
       await tester.tap(overviewArchivedFoot);
       await settle(tester);
 
@@ -1503,7 +1503,7 @@ void main() {
           find.text(
             'Ruddr forgets the chat and its member: their messages here, '
             'their names and their avatars. Their pages and decisions stay '
-            'with herdr.',
+            'with kestrel.',
           ),
         ),
         findsOneWidget,
@@ -1511,18 +1511,18 @@ void main() {
     },
   );
 
-  group("Given design page 17's chats, herdr open in Projects,", () {
+  group("Given design page 17's chats, kestrel open in Projects,", () {
     late FakeBackend backend;
 
     setUp(() => backend = AgentsPage.backend());
 
     testWidgets(
       'when it shows, '
-      "then herdr's chats end with Archived and 2, none of their rows showing.",
+      "then kestrel's chats end with Archived and 2, none of their rows showing.",
       (tester) async {
         await showAgentsPage(tester, backend);
 
-        await showProject(tester, Projects.herdr.id, page: null);
+        await showProject(tester, Projects.kestrel.id, page: null);
 
         expect(
           (
@@ -1546,7 +1546,7 @@ void main() {
       "then Probe Claude's resume and Brief, round 3 show under it, the latest archived first.",
       (tester) async {
         await showAgentsPage(tester, backend);
-        await showProject(tester, Projects.herdr.id, page: null);
+        await showProject(tester, Projects.kestrel.id, page: null);
 
         await tester.tap(archivedFoot);
         await settle(tester);
@@ -1559,11 +1559,11 @@ void main() {
     );
 
     testWidgets('when you click the archived foot, '
-        "then its two rows don't name herdr, as its chats' rows don't.", (
+        "then its two rows don't name kestrel, as its chats' rows don't.", (
       tester,
     ) async {
       await showAgentsPage(tester, backend);
-      await showProject(tester, Projects.herdr.id, page: null);
+      await showProject(tester, Projects.kestrel.id, page: null);
 
       await tester.tap(archivedFoot);
       await settle(tester);
@@ -1574,7 +1574,7 @@ void main() {
           naming: find
               .descendant(
                 of: find.byType(ArchivedChats),
-                matching: find.textContaining('herdr', findRichText: true),
+                matching: find.textContaining('kestrel', findRichText: true),
               )
               .evaluate()
               .length,
@@ -1588,7 +1588,7 @@ void main() {
       "then the server is asked to reopen Probe Claude's resume.",
       (tester) async {
         await showAgentsPage(tester, backend);
-        await showProject(tester, Projects.herdr.id, page: null);
+        await showProject(tester, Projects.kestrel.id, page: null);
 
         await tester.tap(archivedFoot);
         await settle(tester);
@@ -1608,7 +1608,7 @@ void main() {
       tester,
     ) async {
       await showAgentsPage(tester, backend);
-      await showProject(tester, Projects.herdr.id, page: null);
+      await showProject(tester, Projects.kestrel.id, page: null);
 
       await tester.tap(archivedFoot);
       await settle(tester);
@@ -1628,52 +1628,55 @@ void main() {
     });
   });
 
-  group("Given design page 17's chats on the phone, herdr open in Projects,", () {
-    late FakeBackend backend;
+  group(
+    "Given design page 17's chats on the phone, kestrel open in Projects,",
+    () {
+      late FakeBackend backend;
 
-    setUp(() => backend = AgentsPage.backend());
+      setUp(() => backend = AgentsPage.backend());
 
-    testWidgets('when Home shows, '
-        "then herdr's chats end with Archived and 2.", (tester) async {
-      await showAgentsPageOnPhone(tester, backend);
-
-      await showProject(tester, Projects.herdr.id, page: null);
-
-      expect(
-        (
-          words: find
-              .descendant(of: archivedFoot, matching: find.text('Archived'))
-              .evaluate()
-              .length,
-          count: find
-              .descendant(of: archivedFoot, matching: find.text('2'))
-              .evaluate()
-              .length,
-        ),
-        (words: 1, count: 1),
-      );
-    });
-
-    testWidgets(
-      "when you tap the archived at the foot of herdr's chats, Probe Claude's resume under it and Reopen at its foot, "
-      "then the server is asked to reopen Probe Claude's resume.",
-      (tester) async {
+      testWidgets('when Home shows, '
+          "then kestrel's chats end with Archived and 2.", (tester) async {
         await showAgentsPageOnPhone(tester, backend);
-        await showProject(tester, Projects.herdr.id, page: null);
 
-        await tester.tap(archivedFoot);
-        await settle(tester);
-        await tester.tap(archivedRowOf("Probe Claude's resume"));
-        await settle(tester);
-        await tester.tap(
-          find.descendant(of: archivedBar, matching: find.text('Reopen')),
+        await showProject(tester, Projects.kestrel.id, page: null);
+
+        expect(
+          (
+            words: find
+                .descendant(of: archivedFoot, matching: find.text('Archived'))
+                .evaluate()
+                .length,
+            count: find
+                .descendant(of: archivedFoot, matching: find.text('2'))
+                .evaluate()
+                .length,
+          ),
+          (words: 1, count: 1),
         );
-        await settle(tester);
+      });
 
-        expect(backend.reopens, [AgentsPage.probe.id]);
-      },
-    );
-  });
+      testWidgets(
+        "when you tap the archived at the foot of kestrel's chats, Probe Claude's resume under it and Reopen at its foot, "
+        "then the server is asked to reopen Probe Claude's resume.",
+        (tester) async {
+          await showAgentsPageOnPhone(tester, backend);
+          await showProject(tester, Projects.kestrel.id, page: null);
+
+          await tester.tap(archivedFoot);
+          await settle(tester);
+          await tester.tap(archivedRowOf("Probe Claude's resume"));
+          await settle(tester);
+          await tester.tap(
+            find.descendant(of: archivedBar, matching: find.text('Reopen')),
+          );
+          await settle(tester);
+
+          expect(backend.reopens, [AgentsPage.probe.id]);
+        },
+      );
+    },
+  );
 
   group("Given design page 17's chats on the phone,", () {
     late FakeBackend backend;
@@ -1741,13 +1744,13 @@ void main() {
       },
     );
 
-    testWidgets("when you open herdr's Overview and its Archived, "
+    testWidgets("when you open kestrel's Overview and its Archived, "
         'then each archived row holds its Reopen and its ⋯ inside it.', (
       tester,
     ) async {
       await showAgentsPageOnPhone(tester, backend);
 
-      await showProject(tester, Projects.herdr.id);
+      await showProject(tester, Projects.kestrel.id);
       await tester.tap(overviewArchivedFoot);
       await settle(tester);
 
@@ -1783,13 +1786,13 @@ void main() {
       );
     });
 
-    testWidgets("when you open herdr's Overview and its Archived, "
+    testWidgets("when you open kestrel's Overview and its Archived, "
         'then each archived row says when it was archived, under its name.', (
       tester,
     ) async {
       await showAgentsPageOnPhone(tester, backend);
 
-      await showProject(tester, Projects.herdr.id);
+      await showProject(tester, Projects.kestrel.id);
       await tester.tap(overviewArchivedFoot);
       await settle(tester);
 

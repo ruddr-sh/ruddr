@@ -29,7 +29,7 @@ Future<void> openSheet(WidgetTester tester) async {
 
 void main() {
   group(
-    "Given Design pages on the phone at rest, herdr's coordinator on Claude running Opus · max,",
+    "Given Design pages on the phone at rest, kestrel's coordinator on Claude running Opus · max,",
     () {
       testWidgets(
         "when the app bar's avatar is tapped, "
@@ -39,7 +39,7 @@ void main() {
             tester,
             PickerPage.backend(PickerPage.designPages),
             now: PickerPage.now,
-            row: 'Design pages · herdr',
+            row: 'Design pages · kestrel',
           );
 
           await openSheet(tester);
@@ -70,7 +70,7 @@ void main() {
             tester,
             PickerPage.backend(PickerPage.designPages),
             now: PickerPage.now,
-            row: 'Design pages · herdr',
+            row: 'Design pages · kestrel',
           );
 
           await openSheet(tester);
@@ -93,7 +93,7 @@ void main() {
           tester,
           backend,
           now: PickerPage.now,
-          row: 'Design pages · herdr',
+          row: 'Design pages · kestrel',
         );
         await openSheet(tester);
 
@@ -110,7 +110,7 @@ void main() {
           tester,
           PickerPage.backend(PickerPage.designPages),
           now: PickerPage.now,
-          row: 'Design pages · herdr',
+          row: 'Design pages · kestrel',
         );
         await openSheet(tester);
 
@@ -128,7 +128,7 @@ void main() {
       tester,
       PickerPage.backend(PickerPage.working),
       now: PickerPage.now,
-      row: 'Design pages · herdr',
+      row: 'Design pages · kestrel',
     );
     await openSheet(tester);
 
@@ -207,12 +207,12 @@ void main() {
   );
 
   testWidgets(
-    'Given Design pages on the phone at rest, in a project named Offline Synchronization Performance and Compatibility Improvements for Desktop and Mobile, '
+    'Given Design pages on the phone at rest, in a project named Pebble Synchronization Performance and Compatibility Improvements for Desktop and Mobile, '
     "when the app bar's avatar is tapped, "
     "then its sheet's title keeps its role and project in one line inside the sheet.",
     (tester) async {
       const project =
-          'Offline Synchronization Performance and Compatibility '
+          'Pebble Synchronization Performance and Compatibility '
           'Improvements for Desktop and Mobile';
       await openOnPhone(
         tester,

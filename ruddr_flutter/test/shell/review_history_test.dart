@@ -21,8 +21,8 @@ import '../support/reviews.dart';
 import '../support/system.dart';
 import 'review_code_test.dart' show firstWrote, lensHeads, pickBox, secondWrote;
 
-// History as the first design's (A154; review.md, *Round 4*, Commits, as the first design's
-// History): the review's commits on one line, newest first, a dot on each
+// History as the first design's (A154; review.md, *Round 4*, Commits): the
+// review's commits on one line, newest first, a dot on each
 // while it has changes to review, green with its check once reviewed; a
 // flag where your last review stood; a dashed ring where a force push
 // replaced commits, the replaced ones under it; the open commit on its own

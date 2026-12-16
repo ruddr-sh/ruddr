@@ -141,7 +141,7 @@ void main() {
         tester,
         PickerPage.backend(PickerPage.designPages),
         now: PickerPage.now,
-        row: 'Design pages · herdr',
+        row: 'Design pages · kestrel',
       );
 
       await openSheet(tester);
@@ -165,7 +165,7 @@ void main() {
         tester,
         toXhigh(),
         now: PickerPage.now,
-        row: 'Design pages · herdr',
+        row: 'Design pages · kestrel',
       );
 
       await openSheet(tester);

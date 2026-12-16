@@ -50,7 +50,7 @@ void main() {
       );
       await deliver(tester);
       await openFilter(tester);
-      await tickInFilter(tester, 'herdr');
+      await tickInFilter(tester, 'kestrel');
       await turnGrouping(tester);
       final grouped = await captureWindow(tester, 'filter.phone.light');
       await tester.tapAt(const Offset(200, 120));
