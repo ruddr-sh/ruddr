@@ -531,7 +531,7 @@ void main() {
       );
 
       group(
-        'Given an idle chat on Claude in the implementer role, which leaves out dataviz, launched by a server with its own hooks whose looks at its chats in a role come as told, hc\'s gateway subscribing again only after an hour with nothing from hc, as hc\'s heartbeats keep it subscribed, reporting session "s474-kept", its role\'s file then edited by hand to leave out pdf too, and a look at it held at its background task,',
+        'Given an idle chat on Claude in the implementer role, which leaves out dataviz, launched by a server with its own hooks whose looks at its chats in a role come as told, reporting session "s474-kept", its role\'s file then edited by hand to leave out pdf too, and a look at it held at its background task,',
         () {
           late PauseWorld world;
           late StreamController<Object?> looks;
@@ -553,7 +553,6 @@ void main() {
               relaunching: true,
               roleLooks: looks.stream,
               backgroundRunning: held.call,
-              heartbeatTimeout: const Duration(hours: 1),
             );
             old = await claudeIn(
               world,

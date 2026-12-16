@@ -137,8 +137,8 @@ final class ChatWorld {
   /// holds one (S461); each live chat's tail waits for
   /// [tailPace] before it opens, when given. hc's gateway subscribes
   /// again, a snapshot squaring every record, each time nothing comes for
-  /// [heartbeatTimeout], as the fake core sends no heartbeat: hc's own
-  /// wait unless given. With [keepsScans], each transcript's scan is kept
+  /// [heartbeatTimeout], hc's own wait unless given. With [keepsScans],
+  /// each transcript's scan is kept
   /// in the database as it moves, and a start reads on from what was kept
   /// (S354), as `run` has it, its whole reads and why logged to [log];
   /// [close] keeps what moved, as the server's stop does. A session brought

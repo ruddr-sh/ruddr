@@ -14,8 +14,10 @@ dependencies:
   # hc's client (SPEC §5.3, §7): the framed connection, the gateway and its
   # mirror, open source in its own package (S135), from pub.dev since 0.2.0,
   # which watches a terminal (S142), and finds hc's socket with no runtime
-  # folder, as on macOS, since 0.4.1 (S277).
-  hc_client: ^0.5.1
+  # folder, as on macOS, since 0.4.1 (S277), and whose fake core sends hc's
+  # heartbeat, as hc does, since 0.5.2, its socket in a short folder when
+  # the tests' TMPDIR is long since 0.5.3 (S484).
+  hc_client: ^0.5.3
   http: ^1.6.0
   # A checker's guard words split as a POSIX shell splits them, never run
   # (S281; guardSettingsOf), the version the server's packages bring.

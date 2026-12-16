@@ -119,8 +119,8 @@ final class PauseWorld {
   /// a scratch folder of the world's. [home] is the server's home, where a
   /// chat in no project has its folder (S353), the user's unless given.
   /// hc's gateway subscribes again, a snapshot squaring every record, each
-  /// time nothing comes for [heartbeatTimeout], as the fake core sends no
-  /// heartbeat: hc's own wait unless given (S474).
+  /// time nothing comes for [heartbeatTimeout], hc's own wait unless given
+  /// (S474).
   static Future<PauseWorld> start(
     TestSessionBuilder sessionBuilder, {
     FakeHcCore? core,

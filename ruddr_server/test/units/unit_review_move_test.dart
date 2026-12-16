@@ -865,7 +865,6 @@ projects:
           setUp(() async {
             world = await UnitWorld.start(
               sessionBuilder,
-              heartbeatTimeout: const Duration(hours: 1),
               team: quietTeam
                   .replaceFirst(
                     '  standard:',

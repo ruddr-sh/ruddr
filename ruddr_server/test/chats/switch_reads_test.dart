@@ -418,16 +418,13 @@ void main() {
       );
 
       group(
-        'Given a Claude chat whose row reads "Drafted." from its first transcript, hc\'s gateway subscribing again only after an hour with nothing from hc, as hc\'s heartbeats keep it subscribed,',
+        'Given a Claude chat whose row reads "Drafted." from its first transcript,',
         () {
           late ChatWorld world;
           late AgentView agent;
 
           setUpAll(() async {
-            world = await ChatWorld.start(
-              sessionBuilder,
-              heartbeatTimeout: const Duration(hours: 1),
-            );
+            world = await ChatWorld.start(sessionBuilder);
             agent = await world.launch();
             final first = '${(await scratchFolder()).path}/first.jsonl';
             await writeLines(first, [

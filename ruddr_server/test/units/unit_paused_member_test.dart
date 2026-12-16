@@ -183,14 +183,7 @@ void main() {
           late Teammate implementer;
 
           setUpAll(() async {
-            // Nothing but the answer looks at the paused implementer: hc's
-            // gateway never subscribes again meanwhile, whose snapshot
-            // would look at every chat.
-            world = await UnitWorld.start(
-              sessionBuilder,
-              team: quietTeam,
-              heartbeatTimeout: const Duration(hours: 1),
-            );
+            world = await UnitWorld.start(sessionBuilder, team: quietTeam);
             coordinator = await world.coordinator();
             implementer = await world.member(
               coordinator,
