@@ -17,8 +17,10 @@
         android:fullBackupContent="@xml/backup_rules"
         android:dataExtractionRules="@xml/data_extraction_rules"
         tools:targetApi="31">
+        <!-- Named in full, apart from the namespace (A329), so the launcher
+             and Android keep the one Ruddr has always had. -->
         <activity
-            android:name=".MainActivity"
+            android:name="io.github.marcelomendoncasoares.ruddr.MainActivity"
             android:exported="true"
             android:launchMode="singleTop"
             android:taskAffinity=""
