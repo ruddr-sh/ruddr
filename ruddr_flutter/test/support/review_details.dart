@@ -52,16 +52,29 @@ List<String> phoneWordsMarkedOn(WidgetTester tester, String text) =>
 /// How strong the flash over the code's one line reading [text] stands
 /// now, from 0, none, to its colour's own; null while the code doesn't
 /// show the line. A line it shows twice fails.
-double? flashOn(WidgetTester tester, String text) {
-  if (codeLine(text).evaluate().isEmpty) return null;
-  tester.element(codeLine(text));
-  final flash = find.ancestor(
-    of: codeLine(text),
-    matching: find.byType(FlashFade),
-  );
+double? flashOn(WidgetTester tester, String text) =>
+    _flashOver(tester, codeLine(text));
+
+/// The same over the phone's one line reading [text], past its spaces.
+double? phoneFlashOn(WidgetTester tester, String text) =>
+    _flashOver(tester, phoneLine(text));
+
+double? _flashOver(WidgetTester tester, Finder line) {
+  if (line.evaluate().isEmpty) return null;
+  tester.element(line);
+  final flash = find.ancestor(of: line, matching: find.byType(FlashFade));
   if (flash.evaluate().isEmpty) return 0;
   final box = tester.widget<DecoratedBox>(
-    find.descendant(of: flash, matching: find.byType(DecoratedBox)).first,
+    find
+        .descendant(
+          of: flash,
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is DecoratedBox &&
+                widget.position == DecorationPosition.foreground,
+          ),
+        )
+        .first,
   );
   return (box.decoration as BoxDecoration).color?.a ?? 0;
 }

@@ -362,8 +362,10 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
 
   /// What the code went to last, whose lines flash as [_pulse] goes,
   /// settled at rest (motion.md, *The review*: going to a change pulses
-  /// it; A136): the changes it crossed, or lines around the changes.
-  ({Set<String> changes, CodeLines? lines})? _pulsed;
+  /// it; A136): the changes it crossed, or lines around the changes. The
+  /// code hears it itself, so that the pane builds nothing as they flash
+  /// (A320).
+  final _pulsed = ValueNotifier<CodePulse?>(null);
   late final _pulse = AnimationController(vsync: this, value: 1);
   late final _pulseCurved = Motion.curved(_pulse);
 
@@ -2022,6 +2024,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     _rested.dispose();
     _pulseCurved.dispose();
     _pulse.dispose();
+    _pulsed.dispose();
     _foldInCurved.dispose();
     disposePeek();
     _foldIn.dispose();
@@ -2591,22 +2594,12 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     if (mounted) landed?.call();
   }
 
-  /// What the code went to last and its flash, for the code to draw.
-  CodePulse? get _pulseOfCode => switch (_pulsed) {
-    (:final changes, :final lines) => (
-      changes: changes,
-      lines: lines,
-      settle: _pulseCurved,
-    ),
-    null => null,
-  };
-
   /// Flashes the lines of [changes] once, or [lines] around the changes,
   /// and lets them settle, as the code lands on them; nothing moves under
   /// reduced motion.
   void _pulseOn({Set<String> changes = const {}, CodeLines? lines}) {
     if (!mounted || Motion.of(context).long == Duration.zero) return;
-    setState(() => _pulsed = (changes: changes, lines: lines));
+    _pulsed.value = (changes: changes, lines: lines, settle: _pulseCurved);
     unawaited(_pulse.forward(from: 0));
   }
 
@@ -4143,7 +4136,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
             // One ground for the code, Files' and a review's
             // (code-ground/p1 A).
             ground: palette.surface,
-            pulse: _pulseOfCode,
+            pulse: _pulsed,
             wraps: ref.watch(codeWrapsProvider),
             popups: popups,
             lightOf: _lightOf,
@@ -4754,7 +4747,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                         riseOf: _riseOf,
                         textOf: _textOf,
                         layout: _layout,
-                        pulse: _pulseOfCode,
+                        pulse: _pulsed,
                         wraps: ref.watch(codeWrapsProvider),
                         across: _phoneAcross,
                         scroll: _scroll,

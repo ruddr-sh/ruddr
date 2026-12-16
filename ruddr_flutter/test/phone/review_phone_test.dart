@@ -8,16 +8,19 @@ import 'package:ruddr_flutter/src/model/review.dart';
 import 'package:ruddr_flutter/src/shell/page_pane.dart'
     show PageThreadList, SheetThread;
 import 'package:ruddr_flutter/src/shell/review_code.dart';
+import 'package:ruddr_flutter/src/shell/review_pane.dart' show ReviewPane;
 import 'package:ruddr_flutter/src/theme/highlight.dart';
 import 'package:ruddr_flutter/src/theme/motion.dart';
 import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:ruddr_flutter/src/widgets/touch_target.dart';
 
+import '../support/builds.dart';
 import '../support/motion.dart';
 import '../support/pages.dart';
 import '../support/pull_review_fixtures.dart';
 import '../support/review_fixtures.dart';
+import '../support/review_details.dart' show flashesOnce, phoneFlashOn;
 import '../support/reviews.dart';
 import '../support/system.dart';
 
@@ -961,6 +964,115 @@ void main() {
     },
   );
 
+  // motion.md, *The review*: going to a change pulses it (review/p4 A;
+  // L315), the lines it lands on alone building for their flash (A320).
+  group(
+    'Given Design pages open on the phone, the picker 100 lines long, and your note on its line 60,',
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = pickerNotedOn(
+          [
+            for (var number = 1; number <= 100; number++)
+              number == 60 ? _sixty : 'step$number();',
+          ],
+          noteOn: 60,
+          words: 'Why sixty?',
+        ),
+      );
+
+      testWidgets(
+        "when Open review, the picker's row, Threads and your note's row are tapped, and the frames pass as the code goes there, "
+        'then line 60 flashes once as the code lands and settles to no flash.',
+        (tester) async {
+          await _openThreadsOf(tester, backend);
+
+          await tester.tap(inReviewSheet(find.textContaining('Why sixty?')));
+          final flashes = <double?>[];
+          for (var frame = 0; frame < 40; frame++) {
+            await tester.pump(Motion.full.short ~/ 4);
+            flashes.add(phoneFlashOn(tester, _sixty));
+          }
+
+          expect(
+            (once: flashesOnce(flashes), last: flashes.last),
+            (once: true, last: 0.0),
+          );
+        },
+      );
+
+      testWidgets(
+        "when Open review, the picker's row, Threads and your note's row are tapped, and the frames pass as the code goes there, "
+        'then neither the review nor its code builds in any of the frames line 60 flashes in.',
+        (tester) async {
+          await _openThreadsOf(tester, backend);
+
+          await tester.tap(inReviewSheet(find.textContaining('Why sixty?')));
+          final frames = <({int pane, int code, double? flash})>[];
+          for (var frame = 0; frame < 40; frame++) {
+            var code = 0;
+            final pane = await buildsOf<ReviewPane>(() async {
+              code = await buildsOf<ReviewPhoneCode>(
+                () => tester.pump(Motion.full.short ~/ 4),
+              );
+            });
+            frames.add((
+              pane: pane,
+              code: code,
+              flash: phoneFlashOn(tester, _sixty),
+            ));
+          }
+
+          final flashing = frames.where((frame) => (frame.flash ?? 0) > 0);
+          expect(
+            (
+              flashed: flashing.isNotEmpty,
+              pane: flashing.fold(0, (all, frame) => all + frame.pane),
+              code: flashing.fold(0, (all, frame) => all + frame.code),
+            ),
+            (flashed: true, pane: 0, code: 0),
+          );
+        },
+      );
+    },
+  );
+
+  testWidgets(
+    "Given Design pages open on the phone, the picker 100 lines long, your note on its line 60, and the system's animations off, "
+    "when Open review, the picker's row, Threads and your note's row are tapped, and the frames pass, "
+    'then line 60 comes in sight, with no flash in any frame.',
+    (tester) async {
+      setReducedMotion(tester);
+      await _openThreadsOf(
+        tester,
+        pickerNotedOn(
+          [
+            for (var number = 1; number <= 100; number++)
+              number == 60 ? _sixty : 'step$number();',
+          ],
+          noteOn: 60,
+          words: 'Why sixty?',
+        ),
+      );
+
+      await tester.tap(inReviewSheet(find.textContaining('Why sixty?')));
+      final flashes = <double?>[];
+      for (var frame = 0; frame < 20; frame++) {
+        await tester.pump(Motion.full.short ~/ 4);
+        flashes.add(phoneFlashOn(tester, _sixty));
+      }
+
+      expect(
+        (
+          inSight: flashes.last != null,
+          flashed: flashes.any((flash) => (flash ?? 0) > 0),
+        ),
+        (inSight: true, flashed: false),
+      );
+    },
+  );
+
   group(
     'Given Design pages open on the phone, the review of its picker in its chat, its code not read yet by its language, the picker open,',
     () {
@@ -1210,4 +1322,16 @@ void main() {
       );
     },
   );
+}
+
+/// The picker's line 60 where your note stands, past its spaces.
+const _sixty = 'pickSixty();';
+
+/// Opens [backend]'s review on the phone, its picker, and its threads in
+/// the sheet, as a tap on each does, and waits out what each moves.
+Future<void> _openThreadsOf(WidgetTester tester, FakeBackend backend) async {
+  await openReviewOnPhone(tester, backend);
+  await openOnPhone(tester, 'picker.dart');
+  await tester.tap(phoneThreads);
+  await letPageSettle(tester);
 }

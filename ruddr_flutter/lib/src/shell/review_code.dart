@@ -2251,8 +2251,9 @@ class ReviewCode extends StatefulWidget {
   final Animation<double>? Function(String path)? riseOf;
 
   /// The change the code went to last, whose lines flash as [CodePulse]
-  /// goes; none for none.
-  final CodePulse? pulse;
+  /// goes; none for none. Each line hears it itself ([PulsedLine]), so
+  /// that the lines it names build alone as they flash (A320).
+  final ValueListenable<CodePulse?>? pulse;
 
   /// Each row's file's path as the row is built, shown (S161): a review
   /// asks its code then, as the server reads it only for files shown.
@@ -3432,8 +3433,10 @@ class _ReviewCodeState extends State<ReviewCode>
             builder: (context, _) => drawn(_spanOf(row, palette, links: true)),
           )
         : drawn(_spanOf(row, palette));
-    return switch (pulseOf(widget.pulse, row)) {
-      final settle? => FlashFade(settle: settle, child: line),
+    // Heard by the line where a Go to can flash it; a view no Go to lands
+    // in, as Files or a page's Markdown, draws it alone.
+    return switch (widget.pulse) {
+      final pulse? => PulsedLine(pulse: pulse, row: row, child: line),
       null => line,
     };
   }
@@ -3464,7 +3467,6 @@ class _ReviewCodeState extends State<ReviewCode>
           palette,
           widget.layout.rowsAt(row),
           widget.wraps,
-          pulseOf(widget.pulse, row),
           switch (widget.layout.indexOf(row.id)) {
             final index? => _marksOf(row, index, palette),
             null => null,
@@ -6916,6 +6918,35 @@ Animation<double>? pulseOf(CodePulse? pulse, CodeLine row) =>
     ? pulse.settle
     : null;
 
+/// [child], [row]'s line, under the flash a Go to puts on it while
+/// [pulse] names it ([pulseOf]): heard by the line itself, built again
+/// only as it comes to be named or stops being, so that a Go to builds the
+/// lines it lands on and nothing around them (A320).
+class PulsedLine extends HookWidget {
+  const PulsedLine({
+    super.key,
+    required this.pulse,
+    required this.row,
+    required this.child,
+  });
+
+  final ValueListenable<CodePulse?> pulse;
+  final CodeLine row;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final settle = useListenableSelector(
+      pulse,
+      () => pulseOf(pulse.value, row),
+    );
+    return switch (settle) {
+      final settle? => FlashFade(settle: settle, child: child),
+      null => child,
+    };
+  }
+}
+
 /// An added line's ground and a removed one's (round 2's `--add` and
 /// `--del`): the positive's and the negative's colours, faint.
 Color addedGround(Palette palette) => palette.positive.withValues(alpha: .11);
@@ -7239,9 +7270,9 @@ class ReviewPhoneCode extends StatefulWidget {
   /// ([ReviewCode.riseOf]).
   final Animation<double>? Function(String path)? riseOf;
 
-  /// The change the code went to last, whose lines flash, as the
-  /// desktop's ([ReviewCode.pulse]).
-  final CodePulse? pulse;
+  /// The change the code went to last, whose lines flash, heard by each
+  /// line as the desktop's are ([ReviewCode.pulse]).
+  final ValueListenable<CodePulse?>? pulse;
 
   /// A file's whole text at an end, once read, as the desktop's
   /// ([ReviewCode.textOf]): its brackets, each line's in its depth's
@@ -7443,8 +7474,9 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
 
   Widget _lineOf(CodeLine row, double column, Palette palette) {
     final line = _phoneLineOf(row, column, palette);
-    return switch (pulseOf(widget.pulse, row)) {
-      final settle? => FlashFade(settle: settle, child: line),
+    // As the desktop's: heard where a Go to can flash it.
+    return switch (widget.pulse) {
+      final pulse? => PulsedLine(pulse: pulse, row: row, child: line),
       null => line,
     };
   }

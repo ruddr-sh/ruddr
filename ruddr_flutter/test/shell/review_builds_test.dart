@@ -9,11 +9,13 @@ import 'package:ruddr_flutter/src/shell/page_pane.dart' show PageBar;
 import 'package:ruddr_flutter/src/shell/review_code.dart';
 import 'package:ruddr_flutter/src/shell/review_list.dart' show ReviewList;
 import 'package:ruddr_flutter/src/shell/review_pane.dart';
+import 'package:ruddr_flutter/src/theme/motion.dart' show Motion;
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 
 import '../support/builds.dart';
 import '../support/code_cursor.dart' show scrollNotches;
 import '../support/motion.dart' show settle;
+import '../support/review_details.dart' show flashOn;
 import '../support/system.dart' show setReducedMotion;
 import '../support/pages.dart';
 import '../support/review_fixtures.dart';
@@ -24,7 +26,8 @@ import 'review_code_test.dart' show pickBox;
 import 'review_fold_test.dart' show allOfTheFold;
 import 'review_language_test.dart' show line42, openPicker;
 import 'review_notes_test.dart' show line43, n1Card, noteBackend;
-import 'review_outdated_test.dart' show clickRowInThreads, short;
+import 'review_outdated_test.dart'
+    show clickRowInThreads, line41, short, showThreads;
 
 // The review's code builds for a change, never for a frame of its motion
 // (A133; the review's speed page, causes 3, 7 and 8): a fold growing open,
@@ -294,6 +297,48 @@ void main() {
           bar: built.whereType<PageBar>().length,
         ),
         (commits: 1, list: true, review: 0, bar: 0),
+      );
+    },
+  );
+
+  // motion.md, *The review*: going to a change pulses it (review/p4 A;
+  // L315), the lines it lands on alone building for their flash (A320).
+  testWidgets(
+    "Given the review given the window, a file of sixty lines before the picker, your note on the picker's line 40 as its first commit left it, which the second pushed down to 41, and Threads shown, "
+    'when its row is clicked in the list, and the frames pass as the code goes there, '
+    'then neither the review nor its code builds in any of the frames line 41 flashes in.',
+    (tester) async {
+      await startWithReview(
+        tester,
+        ReviewPage.placedBackend(
+          ReviewPage.movedNote,
+          path: '${ReviewPage.picker}:41',
+          files: [ReviewPage.helpersFile, ...ReviewPage.reviewOf().files],
+        ),
+      );
+      await openReviewExpanded(tester);
+      await showThreads(tester);
+
+      await tester.tap(inReviewList(findWords('Line 41  picker.dart')));
+      final frames = <({int pane, int code, double? flash})>[];
+      for (var frame = 0; frame < 24; frame++) {
+        var code = 0;
+        final pane = await buildsOf<ReviewPane>(() async {
+          code = await buildsOf<ReviewCode>(
+            () => tester.pump(Motion.full.short ~/ 4),
+          );
+        });
+        frames.add((pane: pane, code: code, flash: flashOn(tester, line41)));
+      }
+
+      final flashing = frames.where((frame) => (frame.flash ?? 0) > 0);
+      expect(
+        (
+          flashed: flashing.isNotEmpty,
+          pane: flashing.fold(0, (all, frame) => all + frame.pane),
+          code: flashing.fold(0, (all, frame) => all + frame.code),
+        ),
+        (flashed: true, pane: 0, code: 0),
       );
     },
   );
