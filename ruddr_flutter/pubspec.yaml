@@ -90,6 +90,12 @@ dependencies:
   # Android's camera through CameraX and ML Kit's bundled barcode reader,
   # BSD-3. Pinned, as it reads what pairs the phone.
   mobile_scanner: 7.5.1
+  # Anywhere (anywhere.md, *The binding*; A330): iroh's QUIC to your server
+  # through our relays, Apache-2.0. Its Rust core built from this version's
+  # source on Android, through cargokit, with no portmapper, metrics or
+  # fast-apple-datapath; the xcframework fixed by its SHA-256 on iOS and
+  # the Mac. Pinned to the server's own iroh_quic, never forked.
+  iroh_flutter: 1.6.0
 
 dependency_overrides:
   # The Windows part as the app forks it (L45; its FORK.md): the page drawn
