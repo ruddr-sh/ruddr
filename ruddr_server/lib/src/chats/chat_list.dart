@@ -226,6 +226,14 @@ final class ChatList {
   /// one doesn't put back an older title.
   final _titles = <int, int>{};
 
+  /// How many summaries of each chat began ([_summarize]), and the one of
+  /// them, by that count, that landed last: one that ends after a summary
+  /// begun after it landed puts back none of what it read, older than what
+  /// that one read, as the title of a session resumed before another
+  /// (S474).
+  final _summariesBegun = <int, int>{};
+  final _summaryLanded = <int, int>{};
+
   /// How many windows each chat's tail has told (S348), so a summary read
   /// across one doesn't put back an older window.
   final _windows = <int, int>{};
@@ -1659,7 +1667,7 @@ final class ChatList {
         );
         _answersRead(chatId, readTo: at, answeredAt: answered ? at : null);
         _setRunning(chatId);
-      case TailSwitched(:final key):
+      case TailSwitched(:final key, :final fromEnd):
         // Its first transcript named, as its terminal names it late: the
         // server follows it from here (S301; [caughtUp]).
         _tellTailMoved(chatId);
@@ -1684,6 +1692,12 @@ final class ChatList {
         // holds them (S113).
         unawaited(_readSessionSince(chatId));
         _readArtifactsOf(chatId);
+        // What the new transcript held before the tail took it, when the
+        // tail reads it from its end, as a resumed session's: only the
+        // transcripts' end tells it, as at the tail's start (S96, S474).
+        if (agents.chat(chatId) case final chat? when fromEnd) {
+          unawaited(_summarize(chat, unlessUnchanged: true));
+        }
       case TailContext(:final reading):
         (_context[chatId] ??= _Context()).take(
           tokens: reading.tokens,
@@ -1992,9 +2006,12 @@ final class ChatList {
   }
 
   /// Fills [chat]'s row from its transcripts' end, where the live tail has
-  /// not told newer; [unlessUnchanged], only when they changed since the
-  /// last read.
+  /// not told newer, unless a summary begun after it landed first
+  /// ([_summaryLanded]); [unlessUnchanged], only when they changed since
+  /// the last read.
   Future<void> _summarize(Chat chat, {bool unlessUnchanged = false}) async {
+    final begun = _summariesBegun[chat.id!] =
+        (_summariesBegun[chat.id!] ?? 0) + 1;
     // Its session's start is read from the files it takes, a read begun as
     // it takes them: one switched to another transcript meanwhile, as a
     // `/clear` switches it, writes none (S185; [_sessionReads]).
@@ -2071,6 +2088,10 @@ final class ChatList {
           : null;
       final row = _rows[chat.id];
       if (row == null || _closed) return;
+      // None of it, when a summary begun after it landed, as a later
+      // resume's: that one read newer (S474).
+      if ((_summaryLanded[chat.id] ?? 0) > begun) return;
+      _summaryLanded[chat.id!] = begun;
       _readFrom[chat.id!] = mark;
       // Where it reached, only with words it found (S380, S401): one that
       // found none, as one its budget stopped short of them, keeps where
@@ -2528,6 +2549,8 @@ final class ChatList {
       _kept.remove(chatId);
       _keeping.remove(chatId)?.cancel();
       _titles.remove(chatId);
+      _summariesBegun.remove(chatId);
+      _summaryLanded.remove(chatId);
       _windows.remove(chatId);
       _title.remove(chatId);
       _sessions.remove(chatId);

@@ -30,29 +30,47 @@ final class ServerGateway {
 
   /// Follows the core at [socketPath]: the terminals [ServerHc.filter]
   /// names, from a core with [ServerHc.requiredFeatures], retrying after
-  /// [backoff]'s `min`, doubled up to its `max`, else the package's; its
-  /// sessions stamped by [now]. [log] tells what the gateway says, and
+  /// [backoff]'s `min`, doubled up to its `max`, and subscribing again
+  /// after [heartbeatTimeout] with nothing from hc, else the package's;
+  /// its sessions stamped by [now]. [log] tells what the gateway says, and
   /// [sessionsLog] what its sessions' writes do.
   factory ServerGateway.follow(
     String socketPath, {
     ({Duration min, Duration max})? backoff,
+    Duration? heartbeatTimeout,
     DateTime Function()? now,
     void Function(String message)? log,
     void Function(String message)? sessionsLog,
   }) {
-    final gateway = switch (backoff) {
-      null => HcGateway(
+    final gateway = switch ((backoff, heartbeatTimeout)) {
+      (null, null) => HcGateway(
         socketPath: socketPath,
         filter: ServerHc.filter,
         requiredFeatures: ServerHc.requiredFeatures,
         log: log,
       ),
-      (:final min, :final max) => HcGateway(
+      (null, final heartbeat?) => HcGateway(
+        socketPath: socketPath,
+        filter: ServerHc.filter,
+        requiredFeatures: ServerHc.requiredFeatures,
+        heartbeatTimeout: heartbeat,
+        log: log,
+      ),
+      ((:final min, :final max), null) => HcGateway(
         socketPath: socketPath,
         filter: ServerHc.filter,
         requiredFeatures: ServerHc.requiredFeatures,
         minBackoff: min,
         maxBackoff: max,
+        log: log,
+      ),
+      ((:final min, :final max), final heartbeat?) => HcGateway(
+        socketPath: socketPath,
+        filter: ServerHc.filter,
+        requiredFeatures: ServerHc.requiredFeatures,
+        minBackoff: min,
+        maxBackoff: max,
+        heartbeatTimeout: heartbeat,
         log: log,
       ),
     };

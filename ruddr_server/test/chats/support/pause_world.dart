@@ -118,6 +118,9 @@ final class PauseWorld {
   /// in a folder of its chat's own (S337) has it in [rulesFolders], else in
   /// a scratch folder of the world's. [home] is the server's home, where a
   /// chat in no project has its folder (S353), the user's unless given.
+  /// hc's gateway subscribes again, a snapshot squaring every record, each
+  /// time nothing comes for [heartbeatTimeout], as the fake core sends no
+  /// heartbeat: hc's own wait unless given (S474).
   static Future<PauseWorld> start(
     TestSessionBuilder sessionBuilder, {
     FakeHcCore? core,
@@ -154,6 +157,7 @@ final class PauseWorld {
     LateStart? lateStart,
     String? rulesFolders,
     String? home,
+    Duration? heartbeatTimeout,
   }) async {
     final hc = core ?? await FakeHcCore.start();
     if (core == null) addTearDown(hc.stop);
@@ -166,6 +170,7 @@ final class PauseWorld {
         min: const Duration(milliseconds: 10),
         max: const Duration(milliseconds: 40),
       ),
+      heartbeatTimeout: heartbeatTimeout,
       now: now,
     );
     addTearDown(serverGateway.close);

@@ -321,10 +321,19 @@ final class TailVersion extends TailEvent {
 
 /// The tail moved to another transcript: a `/clear`, a resume.
 final class TailSwitched extends TailEvent {
-  const TailSwitched({required this.key, required this.path});
+  const TailSwitched({
+    required this.key,
+    required this.path,
+    required this.fromEnd,
+  });
 
   final String key;
   final String path;
+
+  /// Whether the tail reads it from its end, as a resumed session's or any
+  /// after the first: what it held before is no line the tail tells
+  /// (S474). A session's first is read from its start.
+  final bool fromEnd;
 }
 
 /// The live tail of one chat: its current transcript's new lines as chat
@@ -708,7 +717,9 @@ final class ChatTail {
     // reading begins after it, so nothing read there comes before it.
     final ready = Completer<void>();
     _ready = ready.future;
-    if (announce) _tell(TailSwitched(key: key, path: path));
+    if (announce) {
+      _tell(TailSwitched(key: key, path: path, fromEnd: !fromStart));
+    }
     ready.complete(_begin(path, fromStart: fromStart, announce: announce));
   }
 

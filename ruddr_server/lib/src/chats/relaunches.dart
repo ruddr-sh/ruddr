@@ -92,9 +92,10 @@ final class Relaunches {
   final SkillLines? skills;
   final void Function(String message) _logLine;
 
-  /// The chats looked at now: one look at a time each; and those that
-  /// started to wait for their fresh start meanwhile, looked at again
-  /// once it ends.
+  /// The chats looked at now: one look at a time each; and those woken
+  /// meanwhile, as by a role's change or a look, or that started to wait
+  /// for their fresh start, looked at again once it ends: a wake is never
+  /// lost to a look that read the chat before it (S474).
   final _looking = <int>{};
   final _again = <int>{};
 
@@ -244,7 +245,8 @@ final class Relaunches {
   /// is read only at an idle moment. One waiting for its fresh start
   /// (S125) starts fresh then instead ([_startFresh]), its wait logged
   /// once. One with nothing to relaunch has its skills looked at then
-  /// ([_lookAtSkills], S289).
+  /// ([_lookAtSkills], S289). One woken while it's looked at is looked at
+  /// again once that look ends ([_again], S474).
   Future<void> _consider(int chatId) async {
     if (agents.rowOf(chatId)?.inPauseAll ?? false) return;
     if (agents.recordOf(chatId)?.choices.relaunch != null) return;
@@ -257,7 +259,10 @@ final class Relaunches {
       }
       return;
     }
-    if (!_looking.add(chatId)) return;
+    if (!_looking.add(chatId)) {
+      _again.add(chatId);
+      return;
+    }
     try {
       // A fresh start takes the launch now too.
       if (fresh) return await _startFresh(chatId);

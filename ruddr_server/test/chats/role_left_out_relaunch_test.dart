@@ -531,6 +531,83 @@ void main() {
       );
 
       group(
+        'Given an idle chat on Claude in the implementer role, which leaves out dataviz, launched by a server with its own hooks whose looks at its chats in a role come as told, hc\'s gateway subscribing again only after an hour with nothing from hc, as hc\'s heartbeats keep it subscribed, reporting session "s474-kept", its role\'s file then edited by hand to leave out pdf too, and a look at it held at its background task,',
+        () {
+          late PauseWorld world;
+          late StreamController<Object?> looks;
+          late _Held held;
+          late AgentView old;
+
+          setUpAll(() async {
+            final role = await _roleFile(
+              skillsOff: 'dataviz',
+              body: 'You implement.',
+            );
+            looks = StreamController<Object?>.broadcast();
+            addTearDown(looks.close);
+            held = _Held();
+            world = await PauseWorld.start(
+              builder,
+              hooksDirectory: hooks,
+              roles: Roles(directory: File(role).parent.path),
+              relaunching: true,
+              roleLooks: looks.stream,
+              backgroundRunning: held.call,
+              heartbeatTimeout: const Duration(hours: 1),
+            );
+            old = await claudeIn(
+              world,
+              session: 's474-kept',
+              role: 'implementer',
+              state: 'done',
+            );
+            await File(role).writeAsString(
+              _text(skillsOff: 'dataviz, pdf', body: 'You implement.'),
+            );
+            await held.hold(() => looks.add(null));
+          });
+
+          group(
+            'when a look comes while it is held, and the held look then goes, told its task ran,',
+            () {
+              late List<String> resumed;
+
+              setUpAll(() async {
+                looks.add(null);
+                await pumpEventQueue();
+                held.letGo();
+                await until(
+                  () =>
+                      world.resumedAgentOf(old) != null &&
+                      world.stateOf(old.chatId).hcAddress ==
+                          world.resumedAgentOf(old)!.id,
+                  what: 'its agent back, its chat at the new terminal',
+                );
+                resumed = world.runsOf(old.chatId).last;
+              });
+
+              test(
+                'then the look that came meanwhile relaunches its agent on its session, with dataviz and pdf off (S474).',
+                () {
+                  expect(
+                    [
+                      resumed.sublist(resumed.length - 2),
+                      (jsonDecode(resumed[resumed.indexOf('--settings') + 1])
+                          as Map)['skillOverrides'],
+                    ],
+                    [
+                      ['--resume', 's474-kept'],
+                      {'dataviz': 'off', 'pdf': 'off'},
+                    ],
+                  );
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
         'Given a chat on Claude in the implementer role, which leaves out dataviz, launched by a server with its own hooks, its turn ended,',
         () {
           late PauseWorld world;
@@ -883,12 +960,12 @@ String _codexText({
     '${toolsOff == null ? '' : 'tools-off: $toolsOff\n'}---\n$body\n';
 
 /// A resting agent's background task, as Relaunches asks of it
-/// (backgroundRunning), which orders a test's wakes: [spend] holds the
+/// (backgroundRunning), which orders a test's wakes: [hold] holds the
 /// first look that reaches it, and Relaunches looks at a chat once at a
-/// time, so while it holds, every other wake of the chat finds it being
-/// looked at and goes. Once the event queue is drained and the look let
-/// go, still told its task ran, no wake from before is left; each look
-/// after is told none runs.
+/// time, so while it holds, every other wake of the chat is kept for one
+/// look more once it ends (S474). [spend] lets the held look go, still
+/// told its task ran, and the kept look then told so too: no wake from
+/// before is left, and each look after is told none runs.
 final class _Held {
   final _first = Completer<bool>();
   var _calls = 0;
@@ -900,13 +977,30 @@ final class _Held {
     return Future.value(!_spent);
   }
 
-  /// Spends the wakes from before: [look] makes the first look that
-  /// reaches the task, a wake from before or the look itself, which is
-  /// held while the event queue drains, then let go.
-  Future<void> spend(void Function() look) async {
+  /// Holds the first look that reaches the task, which [look] makes, or a
+  /// wake from before, while the event queue drains.
+  Future<void> hold(void Function() look) async {
     look();
-    await until(() => _calls > 0);
+    await until(() => _calls > 0, what: 'a look at its task');
     await pumpEventQueue();
+  }
+
+  /// Spends the wakes from before: holds the first look ([hold]); [look]
+  /// makes one more while it holds, so one is always kept, with every
+  /// wake that came meanwhile; then the held look goes, told its task ran,
+  /// and the kept one, once it reaches the task, is told so too.
+  Future<void> spend(void Function() look) async {
+    await hold(look);
+    look();
+    await pumpEventQueue();
+    _first.complete(true);
+    await until(() => _calls > 1, what: 'the kept look at its task');
+    _spent = true;
+  }
+
+  /// Lets the held look go, told its task ran; each look after is told
+  /// none runs.
+  void letGo() {
     _spent = true;
     _first.complete(true);
   }

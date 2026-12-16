@@ -15,7 +15,11 @@ import 'support/compaction_world.dart' show claudePrompt, claudeReply;
 /// another, as a `/clear` switches it (S185; SPEC §12.5): what its agent
 /// left running in the background (S58), and when its session began
 /// (S95), are the new transcript's on its row, never the old one's read
-/// late.
+/// late. A transcript that holds lines already as the switch comes, as a
+/// resumed session's, which the tail reads from its end, has its newest
+/// message on the row then, with no snapshot of hc's to bring it (S474),
+/// and a summary of the session before it, read late, puts back none of
+/// it.
 void main() {
   withServerpod(
     'A chat\'s reads across a switch of its transcript',
@@ -292,6 +296,205 @@ void main() {
                     [since, shown.contains(DateTime.utc(2026, 11, 14, 8))],
                     [DateTime.utc(2026, 11, 14, 9), false],
                   );
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a Claude chat whose session "older" is titled "Older title", its row read, and a second rail starting, its summary of that session\'s transcript held as it reads when it was written,',
+        () {
+          late ChatWorld world;
+          late AgentView agent;
+          late HeldWrittenAt held;
+          late ChatList rail;
+
+          setUpAll(() async {
+            world = await ChatWorld.start(sessionBuilder);
+            agent = await world.launch();
+            final older = '${(await scratchFolder()).path}/older.jsonl';
+            await writeLines(older, [
+              claudePrompt(
+                'older-p',
+                'Plan the docs.',
+                DateTime.utc(2026, 12, 15, 9),
+              ),
+              claudeReply(
+                'older-r',
+                'Drafted.',
+                DateTime.utc(2026, 12, 15, 9, 1),
+                tokens: 100,
+              ),
+              jsonEncode({
+                'type': 'ai-title',
+                'aiTitle': 'Older title',
+                'sessionId': 'older',
+              }),
+            ]);
+            await world.labelSession(
+              agent.id,
+              sessionId: 'older',
+              path: older,
+              at: DateTime.utc(2026, 12, 15, 9).millisecondsSinceEpoch,
+            );
+            await until(
+              () => world.list.rowOf(agent.chatId)?.name == 'Older title',
+              what: 'its row to be named "Older title"',
+            );
+            held = HeldWrittenAt(older)..hold();
+            rail = ChatList(
+              agents: world.agents,
+              transcripts: world.transcripts,
+            );
+            addTearDown(rail.close);
+            addTearDown(held.release);
+            held.run(rail.start);
+            await untilDone(
+              held.looked,
+              'the second rail\'s summary reading the transcript of "older"',
+            );
+          });
+
+          group(
+            'when its agent resumes the session "newest", titled "Newest title", which the second rail shows, and the held summary then returns,',
+            () {
+              final shown = <String?>[];
+              late String? name;
+
+              setUpAll(() async {
+                final newest = '${(await scratchFolder()).path}/newest.jsonl';
+                await writeLines(newest, [
+                  claudePrompt(
+                    'newest-p',
+                    'Plan the tests.',
+                    DateTime.utc(2026, 12, 15, 10),
+                  ),
+                  claudeReply(
+                    'newest-r',
+                    'Tested.',
+                    DateTime.utc(2026, 12, 15, 10, 1),
+                    tokens: 100,
+                  ),
+                  jsonEncode({
+                    'type': 'ai-title',
+                    'aiTitle': 'Newest title',
+                    'sessionId': 'newest',
+                  }),
+                ]);
+                await world.labelSession(
+                  agent.id,
+                  sessionId: 'newest',
+                  path: newest,
+                  source: 'resume',
+                  at: DateTime.utc(2026, 12, 15, 10).millisecondsSinceEpoch,
+                );
+                await until(
+                  () => rail.rowOf(agent.chatId)?.name == 'Newest title',
+                  what: 'the second rail\'s row to be named "Newest title"',
+                );
+                final told = rail.changes
+                    .where((event) => event.row?.chatId == agent.chatId)
+                    .listen((event) => shown.add(event.row!.name));
+                addTearDown(told.cancel);
+                held.release();
+                await untilDone(rail.summarized, 'the held summary returning');
+                name = rail.rowOf(agent.chatId)?.name;
+              });
+
+              test(
+                'then its row on the second rail is named "Newest title", never "Older title" again: the held summary read the session before (S474).',
+                () {
+                  expect(
+                    [name, shown.contains('Older title')],
+                    ['Newest title', false],
+                  );
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a Claude chat whose row reads "Drafted." from its first transcript, hc\'s gateway subscribing again only after an hour with nothing from hc, as hc\'s heartbeats keep it subscribed,',
+        () {
+          late ChatWorld world;
+          late AgentView agent;
+
+          setUpAll(() async {
+            world = await ChatWorld.start(
+              sessionBuilder,
+              heartbeatTimeout: const Duration(hours: 1),
+            );
+            agent = await world.launch();
+            final first = '${(await scratchFolder()).path}/first.jsonl';
+            await writeLines(first, [
+              claudePrompt(
+                'first-p',
+                'Plan the docs.',
+                DateTime.utc(2026, 12, 15, 9),
+              ),
+              claudeReply(
+                'first-r',
+                'Drafted.',
+                DateTime.utc(2026, 12, 15, 9, 1),
+                tokens: 100,
+              ),
+            ]);
+            await world.labelSession(
+              agent.id,
+              sessionId: 'first',
+              path: first,
+              at: DateTime.utc(2026, 12, 15, 9).millisecondsSinceEpoch,
+            );
+            await until(
+              () => world.list.rowOf(agent.chatId)?.latestMessage == 'Drafted.',
+              what: 'its row to read "Drafted."',
+            );
+          });
+
+          group(
+            'when its agent resumes a session whose transcript holds "Plan the tests." at 10:00 and "Tested." at 10:01 already,',
+            () {
+              late String? message;
+
+              setUpAll(() async {
+                final resumed = '${(await scratchFolder()).path}/resumed.jsonl';
+                await writeLines(resumed, [
+                  claudePrompt(
+                    'resumed-p',
+                    'Plan the tests.',
+                    DateTime.utc(2026, 12, 15, 10),
+                  ),
+                  claudeReply(
+                    'resumed-r',
+                    'Tested.',
+                    DateTime.utc(2026, 12, 15, 10, 1),
+                    tokens: 100,
+                  ),
+                ]);
+                await world.labelSession(
+                  agent.id,
+                  sessionId: 'resumed',
+                  path: resumed,
+                  source: 'resume',
+                  at: DateTime.utc(2026, 12, 15, 10).millisecondsSinceEpoch,
+                );
+                await until(
+                  () =>
+                      world.list.rowOf(agent.chatId)?.latestMessage !=
+                      'Drafted.',
+                  what: 'its row to read past "Drafted."',
+                );
+                message = world.list.rowOf(agent.chatId)?.latestMessage;
+              });
+
+              test(
+                'then its row reads "Tested.", the resumed transcript\'s newest message (S474).',
+                () {
+                  expect(message, 'Tested.');
                 },
               );
             },
