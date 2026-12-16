@@ -1,10 +1,10 @@
 import 'dart:async';
-import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:ruddr_client/paired_key.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 
+import 'phone_ways.dart' show PinnedHttps;
 import 'server_address.dart';
 
 /// The server's endpoints the app calls (SPEC §12.3), as one interface, so
@@ -2307,13 +2307,14 @@ class ClientApi implements ServerApi {
 /// through a client of the generated kind on a thread of its own, with
 /// [key] as its `Authorization`, as [ClientApi]'s client asks it there:
 /// its answer decoded there, its failures raised as the client raises
-/// them.
+/// them, over the https this thread's calls take, the paired PC's key
+/// alone on the phone ([PinnedHttps.run]).
 Future<wire.ReviewCode?> _codeOffThread(
   String host,
   String? key,
   int pageId,
   String path,
-) => Isolate.run(() async {
+) => PinnedHttps.run(() async {
   final client = wire.Client(host)..authKeyProvider = _HeaderKey(key);
   try {
     return await client.reviews.code(pageId, path);

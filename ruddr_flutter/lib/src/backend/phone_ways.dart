@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:isolate' show Isolate;
 
 import 'package:crypto/crypto.dart' show sha256;
 import 'package:flutter/foundation.dart' show ValueListenable, ValueNotifier;
@@ -33,6 +34,28 @@ final class PinnedHttps extends HttpOverrides {
 
   /// This isolate's.
   static final here = PinnedHttps._();
+
+  /// Makes [here] this isolate's https ([HttpOverrides.global]), pinned to
+  /// [pc]: that of each HttpClient made on it from now on.
+  static PinnedHttps standFor(PairedPc? pc) =>
+      HttpOverrides.global = here..pc = pc;
+
+  /// Runs [call] on an isolate of its own ([Isolate.run]), over the https
+  /// it would take here: one pinned there to the PC that
+  /// [HttpOverrides.current] is pinned to ([standFor]), as a new isolate
+  /// takes none of this one's ([here]); the platform's where none is
+  /// pinned, as off the phone (A327). The phone's call and the desktop's
+  /// take the one way there; only the pin stands for the phone's.
+  static Future<R> run<R>(Future<R> Function() call, {String? debugName}) {
+    final pinned = switch (HttpOverrides.current) {
+      PinnedHttps(:final pc) => (pc: pc),
+      _ => null,
+    };
+    return Isolate.run(() {
+      if (pinned case (:final pc)) standFor(pc);
+      return call();
+    }, debugName: debugName);
+  }
 
   /// The PC whose key it takes; none before the phone paired on the
   /// Wi-Fi.
@@ -149,8 +172,7 @@ final class PhoneWays {
     } catch (_) {
       // A keychain it can't read holds none it may go to.
     }
-    final pins = PinnedHttps.here..pc = pc;
-    HttpOverrides.global = pins;
+    final pins = PinnedHttps.standFor(pc);
     final ways = PhoneWays._(keep, pins, built, pc, within);
     ways.server = await LocalServer.start(
       find: ways._find,

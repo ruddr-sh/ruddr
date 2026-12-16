@@ -16,6 +16,7 @@ import '../support/pc_tls.dart';
 import 'package:ruddr_flutter/src/model/pairing.dart';
 import '../support/fake_api.dart';
 import '../support/keychains.dart';
+import 'review_code_off_thread_test.dart' show pickerCode;
 import 'server_backend_test.dart' show backendOver;
 
 /// The phone's ways to its PC (A309; phone.md, *On your own Wi-Fi*): the
@@ -49,6 +50,7 @@ void main() {
         final build = await onPhone(
           kept,
           (api) async => (await api.changes()).build,
+          token: 'phone-token',
         );
 
         expect(build, 'b1');
@@ -59,6 +61,7 @@ void main() {
         final kind = await onPhone(
           kept,
           (api) async => (await api.watchMachine().first).kind,
+          token: 'phone-token',
         );
 
         expect(kind, wire.MachineEventKind.reading);
@@ -84,7 +87,11 @@ void main() {
 
       test('when the phone asks for its changes, '
           'then the call fails.', () async {
-        final asked = onPhone(kept, (api) async => (await api.changes()).build);
+        final asked = onPhone(
+          kept,
+          (api) async => (await api.changes()).build,
+          token: 'phone-token',
+        );
 
         await expectLater(asked, throwsA(anything));
       });
@@ -94,10 +101,78 @@ void main() {
         final watched = onPhone(
           kept,
           (api) async => (await api.watchMachine().first).kind,
+          token: 'phone-token',
         );
 
         await expectLater(watched, throwsA(anything));
       });
+    },
+  );
+
+  group(
+    "Given the test PC over https at 127.0.0.1, which holds review 42's lib/picker.dart and answers only calls with the token \"phone-token\", and the phone keeping it with its key and that token,",
+    () {
+      late PairedPc kept;
+
+      setUp(() async {
+        final [port] = await freePorts(1);
+        await fakeRuddr(
+          port,
+          secure: testPcSecurity(),
+          taking: 'phone-token',
+          calls: {'/reviews/code': (_) => pickerCode.toJson()},
+        );
+        kept = PairedPc(
+          addresses: const ['127.0.0.1'],
+          port: port,
+          key: testPcKey,
+          name: 'Studio-PC',
+        );
+      });
+
+      test(
+        "when the phone asks for its code, which it reads on a thread of its own, "
+        'then the PC answers with that code, decoded (A327).',
+        () async {
+          final code = await onPhone(
+            kept,
+            (api) async =>
+                (await api.reviewCode(42, 'lib/picker.dart'))?.toJson(),
+            token: 'phone-token',
+          );
+
+          expect(code, pickerCode.toJson());
+        },
+      );
+    },
+  );
+
+  test(
+    "Given the test PC over https at 127.0.0.1, which holds review 42's lib/picker.dart and answers only calls with the token \"phone-token\", and the phone keeping it with another key and that token, "
+    "when the phone asks for its code, which it reads on a thread of its own, "
+    "then the read fails, as the phone's calls on its own thread do (A327).",
+    () async {
+      final [port] = await freePorts(1);
+      await fakeRuddr(
+        port,
+        secure: testPcSecurity(),
+        taking: 'phone-token',
+        calls: {'/reviews/code': (_) => pickerCode.toJson()},
+      );
+      final kept = PairedPc(
+        addresses: const ['127.0.0.1'],
+        port: port,
+        key: otherPcKey,
+        name: 'Studio-PC',
+      );
+
+      final asked = onPhone(
+        kept,
+        (api) async => (await api.reviewCode(42, 'lib/picker.dart'))?.path,
+        token: 'phone-token',
+      );
+
+      await expectLater(asked, throwsA(anything));
     },
   );
 
@@ -1207,21 +1282,27 @@ Future<String> afterItsWatchIsLost(PairedPc kept, {required SendPort heard}) =>
       }
     });
 
-/// What [read] reads through the API of a phone that keeps the PC [kept],
-/// in an isolate of its own, as the phone's main isolate and its push
-/// handler's are: there, the phone's https stands before the isolate's
-/// first WebSocket, which keeps the https that stood then ([PinnedHttps]),
-/// where a test's isolate opened one first, the test runner's own.
-Future<T> onPhone<T>(PairedPc kept, Future<T> Function(ClientApi api) read) =>
-    Isolate.run(() async {
-      final ways = await PhoneWays.start(
-        keep: MemoryTokens('phone-token', kept),
-        built: Uri.parse('http://127.0.0.1:1/'),
-      );
-      final api = ClientApi.local(ways.server);
-      try {
-        return await read(api);
-      } finally {
-        api.client.close();
-      }
-    });
+/// What [read] reads through the API of a phone that keeps the PC [kept]
+/// and [token], each call carrying that token as the app's do
+/// ([ServerApi.pairedTokenLoading]), in an isolate of its own, as the
+/// phone's main isolate and its push handler's are: there, the phone's
+/// https stands before the isolate's first WebSocket, which keeps the https
+/// that stood then ([PinnedHttps]), where a test's isolate opened one
+/// first, the test runner's own.
+Future<T> onPhone<T>(
+  PairedPc kept,
+  Future<T> Function(ClientApi api) read, {
+  required String token,
+}) => Isolate.run(() async {
+  final keep = MemoryTokens(token, kept);
+  final ways = await PhoneWays.start(
+    keep: keep,
+    built: Uri.parse('http://127.0.0.1:1/'),
+  );
+  final api = ClientApi.local(ways.server)..pairedTokenLoading = keep.read();
+  try {
+    return await read(api);
+  } finally {
+    api.client.close();
+  }
+});

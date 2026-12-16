@@ -59,9 +59,11 @@ typedef MadeCall = ({String path, String? key});
 /// [refusing], by `endpoint.method`, it refuses for its token, as
 /// Serverpod's dispatch does a call that carries none (S446); each of
 /// [revoking] it closes with an error after its first event, as Serverpod
-/// closes a stream whose token a pairing reset revoked (S446). Each call
-/// the app makes is told to [made], and each stream it opens to [opened],
-/// when given. It listens at [address], 127.0.0.1 unless given, over https
+/// closes a stream whose token a pairing reset revoked (S446). With
+/// [taking], it answers only a call that carries that token, and refuses
+/// every other as unauthenticated, as the Wi-Fi's gate refuses one without
+/// a paired app's token. Each call the app makes is told to [made], and
+/// each stream it opens to [opened], when given. It listens at [address], 127.0.0.1 unless given, over https
 /// with [secure]'s certificate when given, as a PC the phone paired with on
 /// the Wi-Fi (A309). Its stop, which closes its WebSockets and itself, as a
 /// server that goes away does.
@@ -71,6 +73,7 @@ Future<Future<void> Function()> fakeRuddr(
   wire.PairingStand? pairing,
   Set<String> refusing = const {},
   Set<String> revoking = const {},
+  String? taking,
   Sink<OpenedStream>? opened,
   Sink<MadeCall>? made,
   Map<String, FutureOr<Object?> Function(Map<String, Object?> arguments)>
@@ -109,10 +112,13 @@ Future<Future<void> Function()> fakeRuddr(
       return;
     }
     final body = await utf8.decoder.bind(request).join();
-    made?.add((
-      path: request.uri.path,
-      key: request.headers.value(HttpHeaders.authorizationHeader),
-    ));
+    final key = request.headers.value(HttpHeaders.authorizationHeader);
+    made?.add((path: request.uri.path, key: key));
+    if (taking != null && key != 'Bearer $taking') {
+      request.response.statusCode = HttpStatus.unauthorized;
+      await request.response.close();
+      return;
+    }
     final answer = switch (request.uri.path) {
       final path when calls.containsKey(path) => await calls[path]!(
         body.isEmpty ? const {} : jsonDecode(body) as Map<String, Object?>,
