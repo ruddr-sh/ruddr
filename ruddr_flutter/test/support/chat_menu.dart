@@ -94,6 +94,18 @@ Future<void> rightClick(
   Finder finder, {
   Offset? at,
 }) async {
+  await rightClickAlone(tester, finder, at: at);
+  await tester.pump();
+  await tester.pump();
+}
+
+/// Right-clicks what [finder] finds at [at] in it, as [rightClick] does,
+/// with no frame after it.
+Future<void> rightClickAlone(
+  WidgetTester tester,
+  Finder finder, {
+  Offset? at,
+}) async {
   final where = at == null
       ? tester.getCenter(finder)
       : tester.getTopLeft(finder) + at;
@@ -104,8 +116,6 @@ Future<void> rightClick(
   );
   await mouse.up();
   await mouse.removePointer();
-  await tester.pump();
-  await tester.pump();
 }
 
 /// The open chat's ⋯, at its header's end.

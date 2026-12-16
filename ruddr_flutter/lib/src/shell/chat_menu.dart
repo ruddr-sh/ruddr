@@ -659,23 +659,30 @@ class ChatMenu extends HookWidget {
         onSaveAsTemplate: () => saving.value++,
       ),
     );
+    // Its sheets, built once their item is chosen (A318).
     final parts = [
       chatMenu,
-      DeleteSheetPopover(
-        chat: chat,
+      AskedFor(
         asked: deleting.value,
-        onOpen: (open) {
-          sheet.value = open;
-          told();
-        },
+        builder: (context, asked) => DeleteSheetPopover(
+          chat: chat,
+          asked: asked,
+          onOpen: (open) {
+            sheet.value = open;
+            told();
+          },
+        ),
       ),
-      SaveTemplatePopover(
-        chat: chat,
+      AskedFor(
         asked: saving.value,
-        onOpen: (open) {
-          template.value = open;
-          told();
-        },
+        builder: (context, asked) => SaveTemplatePopover(
+          chat: chat,
+          asked: asked,
+          onOpen: (open) {
+            template.value = open;
+            told();
+          },
+        ),
       ),
     ];
     return anchor != null

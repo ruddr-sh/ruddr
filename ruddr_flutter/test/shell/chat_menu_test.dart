@@ -12,6 +12,8 @@ import 'package:ruddr_flutter/src/shell/chat_name.dart';
 import 'package:ruddr_flutter/src/shell/composer.dart';
 import 'package:ruddr_flutter/src/shell/pause.dart';
 import 'package:ruddr_flutter/src/shell/project_view.dart';
+import 'package:ruddr_flutter/src/shell/save_template.dart'
+    show SaveTemplatePopover;
 import 'package:ruddr_flutter/src/shell/screen_view.dart';
 import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:ruddr_flutter/src/widgets/popover.dart';
@@ -67,6 +69,10 @@ Future<void> chooseOnTriagesRowUntilShows(
   }
 }
 
+/// What Triage's row in the rail builds of [type].
+Finder inTriagesRow(Type type) =>
+    find.descendant(of: railRowOf('Triage'), matching: find.byType(type));
+
 /// The scrim the sheet over the window stands on.
 Finder scrimUnder(WidgetTester tester) {
   final scrim = Palette.of(tester.element(deleteSheet)).scrim;
@@ -102,6 +108,74 @@ void main() {
           menuOf(tester),
           'New thread, New page, New terminal, Rename, Start fresh, Review its work, Terminal, Pause, —, Archive, Delete…',
         );
+      },
+    );
+
+    testWidgets('when it shows, '
+        "then Triage's row builds no menu before it is asked for (A318).", (
+      tester,
+    ) async {
+      await showAgentsPage(tester, backend, chat: ChatState.designPages.id);
+
+      expect(
+        (
+          row: railRowOf('Triage').evaluate().length,
+          menu: find
+              .descendant(
+                of: railRowOf('Triage'),
+                matching: find.byType(ChatMenu),
+              )
+              .evaluate()
+              .length,
+        ),
+        (row: 1, menu: 0),
+      );
+    });
+
+    testWidgets("when you right-click Triage's row and one frame comes, "
+        'then its menu shows in that frame (A318).', (tester) async {
+      await showAgentsPage(tester, backend, chat: ChatState.designPages.id);
+
+      await rightClickAlone(tester, railRowOf('Triage'));
+      await tester.pump();
+
+      expect(chatMenu, findsOneWidget);
+    });
+
+    testWidgets(
+      "when you right-click Triage's row, "
+      "then its menu builds neither Delete's sheet nor Save as a template's before its item is chosen (A318).",
+      (tester) async {
+        await showAgentsPage(tester, backend, chat: ChatState.designPages.id);
+
+        await rightClick(tester, railRowOf('Triage'));
+        await settle(tester);
+
+        expect(
+          (
+            menu: chatMenu.evaluate().length,
+            delete: inTriagesRow(DeleteSheetPopover).evaluate().length,
+            template: inTriagesRow(SaveTemplatePopover).evaluate().length,
+          ),
+          (menu: 1, delete: 0, template: 0),
+        );
+      },
+    );
+
+    testWidgets(
+      "when you right-click Triage's row, close its menu with Esc and right-click the row again, "
+      'then its menu shows again (A318).',
+      (tester) async {
+        await showAgentsPage(tester, backend, chat: ChatState.designPages.id);
+        await rightClick(tester, railRowOf('Triage'));
+        await settle(tester);
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await settle(tester);
+
+        await rightClick(tester, railRowOf('Triage'));
+        await settle(tester);
+
+        expect(chatMenu, findsOneWidget);
       },
     );
 

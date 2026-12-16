@@ -7,7 +7,9 @@ import 'package:ruddr_flutter/src/shell/message_frame.dart';
 import 'package:ruddr_flutter/src/shell/page_web.dart' show pageWebProvider;
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
+import 'package:ruddr_flutter/src/widgets/tip.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -18,6 +20,7 @@ import '../support/motion.dart';
 import '../support/pages.dart' show FakePageWeb;
 import '../support/phone.dart';
 import '../support/system.dart';
+import '../support/threads.dart' show replyInThread;
 import 'formatted_bubble_test.dart' show rangeOf;
 import 'team_lines_test.dart' show clipboardOf;
 import 'thread_view_test.dart' show messages;
@@ -59,13 +62,51 @@ Finder codeCopyOf(String text) => find.descendant(
 Finder glyphIn(Finder copy, GlyphData glyph) =>
     find.descendant(of: copy, matching: findGlyph(glyph));
 
-/// How opaque [copy] draws its copy glyph, through its fade and its swap.
+/// How opaque [copy] draws its copy glyph, through its fade and its swap:
+/// not at all while it builds no button, hidden at rest (A318).
 double copyShown(WidgetTester tester, Finder copy) =>
-    opacityOf(tester, glyphIn(copy, Glyphs.copy));
+    _drawn(tester, copy, Glyphs.copy);
 
 /// How opaque [copy] draws its check, through its fade and its swap.
 double checkShown(WidgetTester tester, Finder copy) =>
-    opacityOf(tester, glyphIn(copy, Glyphs.check));
+    _drawn(tester, copy, Glyphs.check);
+
+double _drawn(WidgetTester tester, Finder copy, GlyphData glyph) {
+  // The Copy itself is there, its button built or not.
+  tester.element(copy);
+  final drawn = glyphIn(copy, glyph);
+  return drawn.evaluate().isEmpty ? 0 : opacityOf(tester, drawn);
+}
+
+/// The Reply in thread of the message that holds [text], beside its Copy.
+Finder replyOf(String text) =>
+    find.descendant(of: frameOf(text), matching: replyInThread);
+
+/// The button [copy] builds while it shows or fades: its glyphs, and its
+/// tip over them.
+Finder buttonOf(Finder copy) => find.descendant(
+  of: copy,
+  matching: find.byWidgetPredicate(
+    (widget) => widget is Tip || widget is Glyph,
+  ),
+);
+
+/// What a screen reader finds of [copy], which says [label], shown or not.
+SemanticsNode readOf(WidgetTester tester, Finder copy, String label) =>
+    tester.getSemantics(
+      find.descendant(of: copy, matching: find.bySemanticsLabel(label)),
+    );
+
+/// [copy], which says [label], as it stands: how many of its button's parts
+/// it builds, and what a screen reader finds of it.
+({int button, SemanticsData read}) standing(
+  WidgetTester tester,
+  Finder copy,
+  String label,
+) => (
+  button: buttonOf(copy).evaluate().length,
+  read: readOf(tester, copy, label).getSemanticsData(),
+);
 
 /// The time over the message that holds [text], which reads [time].
 Finder timeOf(String text, String time) =>
@@ -172,6 +213,101 @@ void main() {
       await openFormatted(tester, backend);
 
       expect(copyShown(tester, codeCopyOf(answerOpens)), 0);
+    });
+
+    testWidgets('when it opens, '
+        "then the agent's Copy builds no button, "
+        'and a screen reader finds it, a button it can tap (A318).', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+
+      await openFormatted(tester, backend);
+      final copy = standing(tester, copyOf(answerOpens), 'Copy');
+      semantics.dispose();
+
+      expect(copy.button, 0);
+      expect(
+        copy.read,
+        isSemantics(label: 'Copy', isButton: true, hasTapAction: true),
+      );
+    });
+
+    testWidgets('when it opens, '
+        "then its code block's Copy builds no button, "
+        'and a screen reader finds it, a button it can tap (A318).', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+
+      await openFormatted(tester, backend);
+      final copy = standing(tester, codeCopyOf(answerOpens), 'Copy the code');
+      semantics.dispose();
+
+      expect(copy.button, 0);
+      expect(
+        copy.read,
+        isSemantics(label: 'Copy the code', isButton: true, hasTapAction: true),
+      );
+    });
+
+    testWidgets('when it opens, '
+        "then the agent's Reply in thread builds no button, "
+        'and a screen reader finds it, a button it can tap (A318).', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+
+      await openFormatted(tester, backend);
+      final reply = standing(tester, replyOf(answerOpens), 'Reply in thread');
+      semantics.dispose();
+
+      expect(reply.button, 0);
+      expect(
+        reply.read,
+        isSemantics(
+          label: 'Reply in thread',
+          isButton: true,
+          hasTapAction: true,
+        ),
+      );
+    });
+
+    testWidgets(
+      "when the pointer rests over the agent's message, "
+      "then its Copy shows, on the node a screen reader found it on at rest (A318).",
+      (tester) async {
+        final semantics = tester.ensureSemantics();
+        await openFormatted(tester, backend);
+        final mouse = await aMouse(tester);
+        final atRest = readOf(tester, copyOf(answerOpens), 'Copy').id;
+
+        await mouse.moveTo(tester.getCenter(find.text(answerOpens)));
+        await settle(tester);
+        final shown = (
+          copy: copyShown(tester, copyOf(answerOpens)),
+          node: readOf(tester, copyOf(answerOpens), 'Copy').id,
+        );
+        semantics.dispose();
+
+        expect(shown, (copy: 1.0, node: atRest));
+      },
+    );
+
+    testWidgets("when a screen reader taps the agent's Copy, "
+        'then the clipboard holds the message as written (A318).', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      await openFormatted(tester, backend);
+      final copied = clipboardOf(tester);
+      final copy = readOf(tester, copyOf(answerOpens), 'Copy');
+
+      copy.owner!.performAction(copy.id, SemanticsAction.tap);
+      await settle(tester);
+      semantics.dispose();
+
+      expect(copied, [FormattedState.answer.text]);
     });
 
     testWidgets('when the pointer rests over the agent\'s message, '
@@ -501,6 +637,64 @@ void main() {
       ),
     );
 
+    testWidgets('when it opens, '
+        "then the agent's Copy builds no chip, "
+        'and a screen reader finds it, a button it can tap (A318).', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+
+      await openFormattedOnPhone(tester, backend);
+      final copy = standing(tester, copyOf(answerOpens), 'Copy');
+      semantics.dispose();
+
+      expect(copy.button, 0);
+      expect(
+        copy.read,
+        isSemantics(label: 'Copy', isButton: true, hasTapAction: true),
+      );
+    });
+
+    testWidgets('when it opens, '
+        "then its code block's Copy builds no button, "
+        'and a screen reader finds it, a button it can tap (A318).', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+
+      await openFormattedOnPhone(tester, backend);
+      final copy = standing(tester, codeCopyOf(answerOpens), 'Copy the code');
+      semantics.dispose();
+
+      expect(copy.button, 0);
+      expect(
+        copy.read,
+        isSemantics(label: 'Copy the code', isButton: true, hasTapAction: true),
+      );
+    });
+
+    testWidgets('when it opens, '
+        "then the agent's Reply in thread builds no chip, "
+        'and a screen reader finds it, a button it can tap (A318).', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+
+      await openFormattedOnPhone(tester, backend);
+      final reply = standing(tester, replyOf(answerOpens), 'Reply in thread');
+      semantics.dispose();
+
+      expect(reply.button, 0);
+      expect(
+        reply.read,
+        isSemantics(
+          label: 'Reply in thread',
+          isButton: true,
+          hasTapAction: true,
+        ),
+      );
+    });
+
     testWidgets('when you tap the agent\'s message, '
         'then its Copy shows beside its time.', (tester) async {
       await openFormattedOnPhone(tester, backend);
@@ -689,6 +883,46 @@ void main() {
       expect(copyShown(tester, copyOf(answerOpens)), 1);
     });
 
+    testWidgets('when the pointer leaves the agent\'s message, '
+        'then its Copy starts fading out.', (tester) async {
+      await openFormatted(tester, backend);
+      final mouse = await aMouse(tester);
+      await mouse.moveTo(tester.getCenter(find.text(answerOpens)));
+      await settle(tester);
+
+      await mouse.moveTo(Offset.zero);
+      await tester.pump();
+      await tester.pump(midMotion);
+
+      expect(copyShown(tester, copyOf(answerOpens)), inExclusiveRange(0, 1));
+    });
+
+    testWidgets(
+      'when the pointer leaves the agent\'s message, '
+      'then its Copy is gone within the limit, its button built no more (A318).',
+      (tester) async {
+        await openFormatted(tester, backend);
+        final mouse = await aMouse(tester);
+        await mouse.moveTo(tester.getCenter(find.text(answerOpens)));
+        await settle(tester);
+        final over = copyShown(tester, copyOf(answerOpens));
+
+        await mouse.moveTo(Offset.zero);
+        await tester.pump();
+        final moved = await settle(tester);
+
+        expect(moved, lessThanOrEqualTo(motionLimit));
+        expect(
+          (
+            over: over,
+            copy: copyOf(answerOpens).evaluate().length,
+            button: buttonOf(copyOf(answerOpens)).evaluate().length,
+          ),
+          (over: 1.0, copy: 1, button: 0),
+        );
+      },
+    );
+
     testWidgets('when you click the agent\'s Copy, '
         'then its check starts fading in.', (tester) async {
       await openFormatted(tester, backend);
@@ -781,6 +1015,32 @@ void main() {
         (1, false),
       );
     });
+
+    testWidgets(
+      'when the pointer comes over the agent\'s message and leaves, '
+      'then the next frame shows its Copy no more, its button built no more (A318).',
+      (tester) async {
+        setReducedMotion(tester);
+        await openFormatted(tester, backend);
+        final mouse = await aMouse(tester);
+        await mouse.moveTo(tester.getCenter(find.text(answerOpens)));
+        await tester.pump();
+        final over = copyShown(tester, copyOf(answerOpens));
+
+        await mouse.moveTo(Offset.zero);
+        await tester.pump();
+
+        expect(
+          (
+            over: over,
+            copy: copyOf(answerOpens).evaluate().length,
+            button: buttonOf(copyOf(answerOpens)).evaluate().length,
+            running: tester.hasRunningAnimations,
+          ),
+          (over: 1.0, copy: 1, button: 0, running: false),
+        );
+      },
+    );
 
     testWidgets('when you click the agent\'s Copy, '
         'then the next frame shows its check whole, with nothing running.', (

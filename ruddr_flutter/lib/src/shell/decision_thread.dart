@@ -810,6 +810,23 @@ class WaitingToSend extends HookConsumerWidget {
                               ShownFade(
                                 shown:
                                     !edits && (hovered.value || tapped.value),
+                                // Built while they show (A318): hidden, they
+                                // are what screen readers find alone.
+                                rest: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  spacing: 2,
+                                  children: [
+                                    if (edit != null)
+                                      IconButtonAtRest(
+                                        label: 'Edit',
+                                        onPressed: () => unawaited(open(edit)),
+                                      ),
+                                    IconButtonAtRest(
+                                      label: 'Delete',
+                                      onPressed: onDelete,
+                                    ),
+                                  ],
+                                ),
                                 child: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   spacing: 2,

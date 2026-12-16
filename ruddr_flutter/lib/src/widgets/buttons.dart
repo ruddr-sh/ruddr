@@ -112,6 +112,35 @@ class _InkIconButtonState extends State<InkIconButton> {
   }
 }
 
+/// What screen readers find of an [IconButtonGhost] that is hidden and
+/// isn't built, as a waiting note's Edit and Delete at rest (A318): its
+/// [label], a button they can press, where it stands at its side, with
+/// nothing drawn.
+class IconButtonAtRest extends StatelessWidget {
+  const IconButtonAtRest({
+    super.key,
+    required this.label,
+    this.onPressed,
+    this.small = true,
+  });
+
+  final String label;
+  final VoidCallback? onPressed;
+
+  /// [IconButtonGhost.small].
+  final bool small;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    container: true,
+    button: true,
+    enabled: onPressed != null,
+    label: label,
+    onTap: onPressed,
+    child: SizedBox.square(dimension: IconButtonGhost.sideOf(small: small)),
+  );
+}
+
 /// A button that is its icon alone, on no ground until hovered (app.css's
 /// `.btn.icon.ghost`, small as `.btn.sm.icon.ghost`), [on] on the accent's
 /// soft ground. With nothing to do it is drawn faded (`.btn.off`). Another

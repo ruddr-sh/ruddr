@@ -299,6 +299,20 @@ class _PopoverState extends State<Popover> implements TickerProvider {
         (_) => _windowSheet?.markNeedsBuild(),
       );
     }
+    // Built by the ask it opens on, as a row's menu on its first
+    // right-click ([AskedFor]): it opens in the frame it's built in, as it
+    // grows from there; a sheet's route, which can't be pushed while the
+    // tree is built, after that frame.
+    if (!_started && _BuiltByAsk.take(context, widget.openOn)) {
+      _started = true;
+      if (_asSheet) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && !_open) _show();
+        });
+      } else {
+        _show();
+      }
+    }
     if (widget.openAtStart && !_started) {
       _started = true;
       if (_asSheet) {
@@ -2601,8 +2615,9 @@ List<Widget> menuGroups(List<List<Widget>> groups) => [
 /// pointer, and on the phone a long press, its sheet (navigation.md, *Doors,
 /// menus and keys*, rule 2), the menu its ⋯ opens: [menu], given how many
 /// times it was asked for, which it opens on as that changes
-/// ([Popover.openOn]), stands where the pointer was, there before it is
-/// asked for. With [enabled] false, neither does anything.
+/// ([Popover.openOn]), stands where the pointer was. It is built on its
+/// first ask, opening in that frame, and stays built for the next
+/// ([AskedFor]; A318). With [enabled] false, neither does anything.
 class RightClickMenu extends HookWidget {
   const RightClickMenu({
     super.key,
@@ -2641,11 +2656,75 @@ class RightClickMenu extends HookWidget {
           Positioned(
             left: at.value?.dx ?? 0,
             top: at.value?.dy ?? 0,
-            child: menu(context, asked.value),
+            child: AskedFor(asked: asked.value, builder: menu),
           ),
       ],
     );
   }
+}
+
+/// What [builder] builds, given [asked], once [asked] has changed from what
+/// it came with: nothing before, so that a menu or a sheet that waits for
+/// its ask costs nothing to build at rest (A318). Built by that ask, a
+/// [Popover] in it that opens on it ([Popover.openOn]) opens as it would
+/// have had it been built before, in that frame; built, it stays.
+class AskedFor extends StatefulWidget {
+  const AskedFor({super.key, required this.asked, required this.builder});
+
+  /// How many times it was asked for.
+  final int asked;
+
+  final Widget Function(BuildContext context, int asked) builder;
+
+  @override
+  State<AskedFor> createState() => _AskedForState();
+}
+
+class _AskedForState extends State<AskedFor> {
+  /// The ask that built it, for the popover it opens to take in the frame it
+  /// came in, and none from then on.
+  final _ask = _Ask();
+
+  var _built = false;
+
+  @override
+  void didUpdateWidget(AskedFor oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_built || widget.asked == oldWidget.asked) return;
+    _built = true;
+    _ask.asked = widget.asked;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _ask.asked = null);
+  }
+
+  @override
+  Widget build(BuildContext context) => _built
+      ? _BuiltByAsk(ask: _ask, child: widget.builder(context, widget.asked))
+      : const SizedBox.shrink();
+}
+
+/// The ask an [AskedFor] was built by, while it lasts.
+class _Ask {
+  int? asked;
+}
+
+/// Where an [AskedFor] was built by its ask, which the first popover built
+/// under it that opens on that ask takes.
+class _BuiltByAsk extends InheritedWidget {
+  const _BuiltByAsk({required this.ask, required super.child});
+
+  final _Ask ask;
+
+  /// Whether [openOn] is the ask that built what [context] is in, in the
+  /// frame it came, which it takes, so that no other popover opens on it.
+  static bool take(BuildContext context, Object? openOn) {
+    final ask = context.getInheritedWidgetOfExactType<_BuiltByAsk>()?.ask;
+    if (ask == null || ask.asked == null || ask.asked != openOn) return false;
+    ask.asked = null;
+    return true;
+  }
+
+  @override
+  bool updateShouldNotify(_BuiltByAsk oldWidget) => false;
 }
 
 /// The line between a menu's groups (app.css's `.menu hr`).

@@ -105,6 +105,28 @@ void main() {
       );
 
       testWidgets(
+        'when its row on Home is long-pressed and Delete… chosen in its sheet, '
+        "then Delete's sheet asks to delete Conflict resolution v2 (A318).",
+        (tester) async {
+          setPhoneDrawingSize(tester);
+          await pumpApp(
+            tester,
+            backend: backend,
+            clock: drawingClock(PhoneHead.drawnAt),
+          );
+          await tester.longPress(homeRowOf('Conflict resolution v2'));
+          await settle(tester);
+
+          await chooseInSheet(tester, 'Delete…');
+
+          expect(
+            inDeleteSheet(find.text('Delete Conflict resolution v2?')),
+            findsOneWidget,
+          );
+        },
+      );
+
+      testWidgets(
         "when New page is chosen in its ⋮, "
         "then a new page's screen comes over the chat, its field holding the keys.",
         (tester) async {

@@ -1,5 +1,6 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
+import 'package:flutter/semantics.dart' show SemanticsAction, SemanticsData;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
@@ -96,20 +97,30 @@ Future<void> restOn(WidgetTester tester, Finder finder) async {
   await tester.pump(motionLimit);
 }
 
-/// The Delete beside [words]'s line, where it can be clicked.
+/// The Delete beside [words]'s line, where it can be clicked: of the note
+/// that holds them alone, and none while it isn't built, at rest (A318).
 Finder deleteOf(String words) => find
     .descendant(
-      of: find.ancestor(
-        of: wordsIn(words),
-        matching: find.byWidgetPredicate((widget) => widget is MouseRegion),
-      ),
+      of: waitingNoteOf(words),
       // Its tip on the desktop alone: by the button it is.
       matching: find.byWidgetPredicate(
         (widget) => widget is IconButtonGhost && widget.label == 'Delete',
       ),
     )
-    .first
     .hitTestable();
+
+/// The note that holds [words], waiting for Send notes, with its Edit and
+/// Delete.
+Finder waitingNoteOf(String words) =>
+    find.ancestor(of: wordsIn(words), matching: find.byType(WaitingToSend));
+
+/// [note]'s action [label] as a screen reader finds it, shown or not.
+SemanticsData actionReadIn(WidgetTester tester, Finder note, String label) =>
+    tester
+        .getSemantics(
+          find.descendant(of: note, matching: find.bySemanticsLabel(label)),
+        )
+        .getSemanticsData();
 
 /// [glyph] where it is drawn.
 Finder glyphOf(GlyphData glyph) =>
@@ -333,6 +344,53 @@ void main() {
           );
         },
       );
+
+      testWidgets('when n4 shows whole given the window, '
+          'then its Edit and Delete build no buttons, '
+          'and a screen reader finds them, buttons it can tap (A318).', (
+        tester,
+      ) async {
+        final semantics = tester.ensureSemantics();
+        await startWithPage(tester, backend, webWith());
+
+        await openPageExpanded(tester, shows: const PageNoteShows('n4'));
+        final note = waitingNoteOf(PagesPage.n4.words!);
+        final built = find
+            .descendant(of: note, matching: find.byType(IconButtonGhost))
+            .evaluate()
+            .length;
+        final edit = actionReadIn(tester, note, 'Edit');
+        final delete = actionReadIn(tester, note, 'Delete');
+        semantics.dispose();
+
+        expect(built, 0);
+        expect(
+          [edit, delete],
+          [
+            isSemantics(label: 'Edit', isButton: true, hasTapAction: true),
+            isSemantics(label: 'Delete', isButton: true, hasTapAction: true),
+          ],
+        );
+      });
+
+      testWidgets("when a screen reader taps n4's Delete, hidden, "
+          'then the server deletes n4 (A318).', (tester) async {
+        final semantics = tester.ensureSemantics();
+        await startWithPage(tester, backend, webWith());
+        await openPageExpanded(tester, shows: const PageNoteShows('n4'));
+        final delete = tester.getSemantics(
+          find.descendant(
+            of: waitingNoteOf(PagesPage.n4.words!),
+            matching: find.bySemanticsLabel('Delete'),
+          ),
+        );
+
+        delete.owner!.performAction(delete.id, SemanticsAction.tap);
+        await letPageSettle(tester);
+        semantics.dispose();
+
+        expect(backend.pageNotesDeleted, [(PagesPage.id, 'n4')]);
+      });
 
       testWidgets("when n4's Delete is clicked given the window, "
           'then the server deletes n4.', (tester) async {

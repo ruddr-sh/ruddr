@@ -25,8 +25,9 @@ const copiedFor = Duration(milliseconds: 1500);
 /// word on the raised ground, as the phone shows it beside a message's time;
 /// or, as a [ghost], `.btn.sm.icon.ghost`, its glyph in ink-2 on the raised
 /// ground under the pointer, as an item's actions are (shell.md). It fades in
-/// while [shown] and out while not, taking no taps then, and screen readers
-/// find it either way, by its [label]. [CopyButton.action] is another of a
+/// while [shown] and out while not, taking no taps then, and is built only
+/// while it shows or fades (A318); screen readers find it either way, by its
+/// [label], and take its press. [CopyButton.action] is another of a
 /// message's actions drawn as Copy is, as Reply in thread (threads.md).
 class CopyButton extends StatefulWidget {
   const CopyButton({
@@ -259,23 +260,28 @@ class _CopyButtonState extends State<CopyButton>
     }
     return TouchTarget(
       active: widget.shown,
-      // Its tip inside its touch room, which a touch beside it reaches, as
-      // its press is.
-      child: Tip(
-        tip: widget.label,
-        onPhone: !widget.chip,
-        excludeFromSemantics: true,
-        child: Semantics(
-          container: true,
-          button: true,
-          label: widget.label,
-          onTap: _copy,
-          // Its words are no part of what you select around it.
-          child: ExcludeSemantics(
-            child: Unselected(
-              child: ShownFade(shown: widget.shown, child: button),
-            ),
+      // What screen readers find of it, shown or not, the one node as it
+      // comes to show and goes, which their focus stays on.
+      child: Semantics(
+        container: true,
+        button: true,
+        label: widget.label,
+        onTap: _copy,
+        // Built while it shows and fades (A318): hidden, it is that node
+        // alone, where it stands.
+        child: ShownFade(
+          shown: widget.shown,
+          rest: SizedBox.square(dimension: side),
+          // Its tip inside its touch room, which a touch beside it reaches,
+          // as its press is.
+          around: (faded) => Tip(
+            tip: widget.label,
+            onPhone: !widget.chip,
+            excludeFromSemantics: true,
+            // Its words are no part of what you select around it.
+            child: ExcludeSemantics(child: Unselected(child: faded)),
           ),
+          child: button,
         ),
       ),
     );
