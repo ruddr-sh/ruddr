@@ -3676,7 +3676,7 @@ final class ServerBackend implements Backend {
     if (keep == null || _claiming) return;
     _claiming = true;
     try {
-      final token = await _api.claimPairing(_platform, null);
+      final token = (await _api.claimPairing(_platform, null)).token;
       await keep.write(token);
       // The desktop says nothing of it (the pairing page, 9).
       await keep.tell();
@@ -3699,8 +3699,15 @@ final class ServerBackend implements Backend {
     _useToken(null);
   }
 
+  /// The EndpointId this app's claim names (anywhere.md, *How the two
+  /// meet*; A331): a phone's own, its key made on the first claim that
+  /// needs it and kept from then on; none for a desktop.
+  Future<String?> _claimedAs() async =>
+      _phone ? (await _keep?.phoneKey())?.endpointId : null;
+
   /// Claims with [code], the one its server pushed to the phone, where
-  /// the app's calls go: its token is used at once, and kept after.
+  /// the app's calls go, naming the phone's EndpointId: its token is used
+  /// at once, and kept after.
   @override
   Future<void> pairWith(String code) async {
     // While it claims, what the watch says is its own claim's doing: it
@@ -3708,7 +3715,12 @@ final class ServerBackend implements Backend {
     _claiming = true;
     final String token;
     try {
-      token = await _api.claimPairing(_platform, code);
+      final endpointId = await _claimedAs();
+      token = (await _api.claimPairing(
+        _platform,
+        code,
+        endpointId: endpointId,
+      )).token;
       // Its calls carry the token at once; the keychain keeps it after.
       _useToken(token);
     } on wire.AgentException catch (error) {
@@ -3725,13 +3737,17 @@ final class ServerBackend implements Backend {
   /// Finds the first of the PC's ways in that answers, and claims there,
   /// over an https of their own that takes its key alone, and a client of
   /// its own with no token ([PhoneWays.pairingWith],
-  /// [ServerApi.claimPairingAt]): the PC before it, where the calls and
-  /// streams still go, over an https that takes its key alone, gives none
-  /// of its token to it, nor takes the new PC's key. Paired, the PC and its
-  /// token are kept as one, then the calls and streams go to that way in
-  /// with that token; else nothing changed. Of two claims, as Scan's
-  /// reopened while its first still claims, the newest wins: one that ends
-  /// after a newer one started keeps nothing (A315).
+  /// [ServerApi.claimPairingAt]), naming the phone's EndpointId: the PC
+  /// before it, where the calls and streams still go, over an https that
+  /// takes its key alone, gives none of its token to it, nor takes the new
+  /// PC's key. The answer names the server's EndpointId, which must be the
+  /// QR's; a QR that names none, as Type it's, takes the answer's, which
+  /// came over the https its typed key pinned (anywhere.md, *How the two
+  /// meet*; A331). Paired, the PC, with that EndpointId, and its token are
+  /// kept as one, then the calls and streams go to that way in with that
+  /// token; else nothing changed. Of two claims, as Scan's reopened while
+  /// its first still claims, the newest wins: one that ends after a newer
+  /// one started keeps nothing (A315).
   @override
   Future<void> pairOnWiFi(PairingQr qr) async {
     final ways = _ways;
@@ -3741,16 +3757,32 @@ final class ServerBackend implements Backend {
     final pc = PairedPc.of(qr);
     final claim = ++_claimsOnWiFi;
     bool newer() => claim != _claimsOnWiFi;
-    final ({Uri address, String claimed}) paired;
+    final ({Uri address, wire.PairingToken claimed}) paired;
+    final PairedPc kept;
     // What the watch says meanwhile, of the PC before, isn't a reset.
     _claiming = true;
     try {
+      final endpointId = await _claimedAs();
       paired = await ways.pairingWith(
         pc,
-        (address) => _api.claimPairingAt(address, _platform, qr.code),
+        (address) => _api.claimPairingAt(
+          address,
+          _platform,
+          qr.code,
+          endpointId: endpointId,
+        ),
       );
       if (newer()) return;
-      await _keep?.writePaired(paired.claimed, pc);
+      // The claim's answer names the server's EndpointId, which a QR naming
+      // one must match (A331). A typed code, or an older QR that names none,
+      // keeps the answer's: that answer comes over the https the QR's
+      // certificate key pins, so it's as trusted as the QR.
+      final answered = paired.claimed.endpointId;
+      if (qr.endpointId != null && answered != qr.endpointId) {
+        throw NotFromThisPc(pc);
+      }
+      kept = pc.reaching(answered);
+      await _keep?.writePaired(paired.claimed.token, kept);
     } on wire.AgentException catch (error) {
       throw refusedOf(error);
     } finally {
@@ -3758,8 +3790,8 @@ final class ServerBackend implements Backend {
     }
     // Nothing waits between these: no call goes out to either PC with the
     // other's token.
-    ways.paired(pc, address: paired.address);
-    _useToken(paired.claimed);
+    ways.paired(kept, address: paired.address);
+    _useToken(paired.claimed.token);
     await _watchPairing();
   }
 

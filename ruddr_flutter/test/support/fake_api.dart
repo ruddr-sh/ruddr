@@ -2892,22 +2892,32 @@ class FakeApi implements ServerApi {
         })
       >[];
 
-  /// What each `pairing.claim` answers, in order: a token, a future of one
-  /// the test answers later, or the [wire.AgentException] it's refused
-  /// with.
+  /// What each `pairing.claimWithKeys` answers, in order: a token, as a
+  /// server that holds no EndpointId gives it, a [wire.PairingToken], a
+  /// future of a token the test answers later, or the
+  /// [wire.AgentException] it's refused with.
   final claimAnswers = <Object>[];
 
   @override
-  Future<String> claimPairing(
+  Future<wire.PairingToken> claimPairing(
     wire.DevicePlatform platform,
-    String? code,
-  ) async {
-    calls.add(['claimPairing', platform, code]);
+    String? code, {
+    String? endpointId,
+  }) async {
+    calls.add(['claimPairing', platform, code, endpointId]);
+    return _claimAnswer();
+  }
+
+  /// The next of [claimAnswers], as a claim answers it.
+  Future<wire.PairingToken> _claimAnswer() async {
     final answer = claimAnswers.removeAt(0);
-    if (answer is wire.AgentException) throw answer;
-    // One the test answers later, as a server slow to.
-    if (answer is Future<String>) return answer;
-    return answer as String;
+    return switch (answer) {
+      wire.AgentException() => throw answer,
+      // One the test answers later, as a server slow to.
+      Future<String>() => wire.PairingToken(token: await answer),
+      String() => wire.PairingToken(token: answer),
+      _ => answer as wire.PairingToken,
+    };
   }
 
   /// Each opening of `pairing.pairPhone()`, in order.
@@ -2927,16 +2937,14 @@ class FakeApi implements ServerApi {
   }
 
   @override
-  Future<String> claimPairingAt(
+  Future<wire.PairingToken> claimPairingAt(
     Uri address,
     wire.DevicePlatform platform,
-    String code,
-  ) async {
-    calls.add(['claimPairingAt', address, platform, code]);
-    final answer = claimAnswers.removeAt(0);
-    if (answer is wire.AgentException) throw answer;
-    if (answer is Future<String>) return answer;
-    return answer as String;
+    String code, {
+    String? endpointId,
+  }) async {
+    calls.add(['claimPairingAt', address, platform, code, endpointId]);
+    return _claimAnswer();
   }
 
   @override

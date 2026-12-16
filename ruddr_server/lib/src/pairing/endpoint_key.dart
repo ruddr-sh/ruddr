@@ -1,7 +1,7 @@
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:cryptography/cryptography.dart';
+import 'package:ruddr_client/endpoint_id.dart';
 
 import '../whole_file.dart';
 
@@ -59,15 +59,10 @@ final class EndpointKey {
       final public = await (await Ed25519().newKeyPairFromSeed(
         secret,
       )).extractPublicKey();
-      return EndpointKey._(_idOf(public.bytes));
+      return EndpointKey._(endpointIdOf(public.bytes));
     } on Object catch (error) {
       log?.call('the endpoint\'s key in ${file.path} can\'t be read: $error');
       return null;
     }
   }
-
-  /// [publicKey], an Ed25519 public key, as an EndpointId is written:
-  /// base64url, with no padding.
-  static String _idOf(List<int> publicKey) =>
-      base64Url.encode(publicKey).replaceAll('=', '');
 }

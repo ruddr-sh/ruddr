@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:ruddr_client/push_note.dart';
+import 'package:ruddr_flutter/src/backend/phone_key.dart';
 import 'package:ruddr_flutter/src/backend/token_keep.dart';
 import 'package:ruddr_flutter/src/model/phone_pairing.dart';
 
@@ -76,4 +77,14 @@ final class SlowKeychain implements TokenKeep {
 
   @override
   Future<NoteKeyPair?> keptNoteKey() => _kept.keptNoteKey();
+
+  @override
+  Future<PhoneKey> phoneKey() => _kept.phoneKey();
 }
+
+/// The phone's key whose 32 bytes [seed] names in hex, as RFC 8032's test
+/// keys are written (A331).
+Future<PhoneKey> phoneKeyOf(String seed) => PhoneKey.of([
+  for (var at = 0; at < seed.length; at += 2)
+    int.parse(seed.substring(at, at + 2), radix: 16),
+]);

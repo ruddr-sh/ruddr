@@ -246,6 +246,32 @@ void main() {
   );
 
   testWidgets(
+    "Given a phone that keeps nothing, and Studio-PC's claim answering with another EndpointId, _FHNjmIY…, than its QR's, 11qYAYKx…, "
+    'when Scan the code is tapped and the camera reads Studio-PC\'s QR, '
+    "then the line under the square says the code didn't come from this PC (A331).",
+    (tester) async {
+      final scanner = StillScanner();
+      await showPairingPhone(
+        tester,
+        phoneKeepingNothing()
+          ..endpointIdAnswered = '_FHNjmIYoaONpH7QAjDwWAgW7RO6MwOsXeuRFUiQgCU',
+        scanner: scanner,
+      );
+
+      await tapAndSlide(tester, find.text('Scan the code'));
+      await cameraReads(
+        tester,
+        scanner,
+        studioQr(
+          endpointId: '11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo',
+        ).payload,
+      );
+
+      expect(onScan("This code didn't come from this PC."), findsOneWidget);
+    },
+  );
+
+  testWidgets(
     'Given a phone that keeps nothing, and Studio-PC refusing its code as ended, '
     'when Scan the code is tapped and the camera reads Studio-PC\'s QR, '
     "then the line under the square gives the PC's words (A315, 1).",

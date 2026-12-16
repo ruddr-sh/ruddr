@@ -11,6 +11,7 @@ import 'package:serverpod_client/serverpod_client.dart'
 import '../support/calls.dart';
 import '../support/decision_fixtures.dart';
 import '../support/fixtures.dart';
+import '../support/keychains.dart';
 import '../support/local_servers.dart';
 import '../support/pc_tls.dart';
 
@@ -121,8 +122,9 @@ void main() {
         port,
         secure: testPcSecurity(),
         calls: {
-          '/pairing/claim': (arguments) =>
-              arguments['code'] == 'C1' ? 'new-token' : null,
+          '/pairing/claimWithKeys': (arguments) => arguments['code'] == 'C1'
+              ? wire.PairingToken(token: 'new-token').toJson()
+              : null,
         },
       );
       final pc = PairedPc(
@@ -139,6 +141,45 @@ void main() {
       await pairBehind('C1', api: api, keep: keep);
 
       expect((await keep.read(), keep.pc), ('new-token', pc));
+    },
+  );
+
+  test(
+    "Given a build that names no server, the phone keeping the test PC at 127.0.0.1, whose token a reset forgot, and its key, RFC 8032's second, whose EndpointId is PUAXw-hD…, "
+    'when its push brings the code C1 behind the app, '
+    "then its claim names the phone's EndpointId (A331).",
+    () async {
+      final [port] = await freePorts(1);
+      final named = <Object?>[];
+      await fakeRuddr(
+        port,
+        secure: testPcSecurity(),
+        calls: {
+          '/pairing/claimWithKeys': (arguments) {
+            named.add(arguments['endpointId']);
+            return wire.PairingToken(token: 'new-token').toJson();
+          },
+        },
+      );
+      final keep = MemoryTokens(
+        'old-token',
+        PairedPc(
+          addresses: const ['127.0.0.1'],
+          port: port,
+          key: testPcKey,
+          name: 'Studio-PC',
+        ),
+        await phoneKeyOf(
+          '4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb',
+        ),
+      );
+      await keep.clear();
+
+      final api = await apiBehind(keep: keep, built: null);
+      addTearDown(() => api.client.close());
+      await pairBehind('C1', api: api, keep: keep);
+
+      expect(named, ['PUAXw-hDiVqStwqnTRt-vJyYLM8uxJaMwM1V8Sr0Zgw']);
     },
   );
 

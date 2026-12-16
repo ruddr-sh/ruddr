@@ -38,13 +38,15 @@ final class AskedNetwork implements LocalNetwork {
 }
 
 /// Studio-PC's QR, as Pair a phone shows it: its Wi-Fi's way in, then its
-/// tailnet's, the port, [code] and its key, the fake's.
-PairingQr studioQr({String code = 'KTF4QX'}) => PairingQr(
+/// tailnet's, the port, [code] and its key, the fake's, and its server's
+/// [endpointId], none unless given.
+PairingQr studioQr({String code = 'KTF4QX', String? endpointId}) => PairingQr(
   addresses: const ['192.168.1.23', '100.101.102.103'],
   port: FakeBackend.phonePort,
   code: code,
   key: FakeBackend.phoneKey,
   name: 'Studio-PC',
+  endpointId: endpointId,
 );
 
 /// Office-PC's QR: another PC, at its Wi-Fi's 192.168.1.40 and its

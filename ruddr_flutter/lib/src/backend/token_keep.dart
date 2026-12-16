@@ -7,6 +7,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:ruddr_client/push_note.dart';
 
 import '../model/phone_pairing.dart';
+import 'phone_key.dart';
 
 /// Where this app keeps the token it was given at pairing (S269;
 /// platform.md, *Answering as you*), whether you were told it paired, and
@@ -51,6 +52,12 @@ abstract interface class TokenKeep {
   /// The note key pair kept; none before [noteKey] first made one, or when
   /// what's kept isn't one.
   Future<NoteKeyPair?> keptNoteKey();
+
+  /// The phone's own key (anywhere.md, *How the two meet*; A331): the one
+  /// kept, or, the first time, one made now and kept. Nothing forgets it,
+  /// neither a token forgotten nor a new pairing: it's the phone's, not a
+  /// pairing's.
+  Future<PhoneKey> phoneKey();
 }
 
 /// The token in this device's own keychain, through flutter_secure_storage:
@@ -78,6 +85,13 @@ final class KeychainTokens implements TokenKeep {
   /// A PC paired with on the Wi-Fi with its token, as one entry: the PC
   /// alone once its token is forgotten.
   static const _paired = 'ruddr.pairing.pc';
+
+  /// The phone's own key, an entry of its own.
+  static const _phoneKey = 'ruddr.phone.key';
+
+  /// The phone's key as this keychain read or made it: two claims that ask
+  /// at once, as Scan reopened while its first claims, are given the same.
+  Future<PhoneKey>? _key;
 
   Future<_Paired?> _readPaired() async =>
       _Paired.read(await _storage.read(key: _paired));
@@ -149,6 +163,28 @@ final class KeychainTokens implements TokenKeep {
     final text = await _storage.read(key: _noteKey);
     return text == null ? null : NoteKeyPair.fromText(text);
   }
+
+  @override
+  Future<PhoneKey> phoneKey() {
+    if (_key case final known?) return known;
+    final reading = _key = _keptOrMade();
+    // One the keychain failed is asked for again next time.
+    reading.then<void>(
+      (_) {},
+      onError: (Object _) {
+        if (identical(_key, reading)) _key = null;
+      },
+    );
+    return reading;
+  }
+
+  Future<PhoneKey> _keptOrMade() async {
+    final kept = await PhoneKey.read(await _storage.read(key: _phoneKey));
+    if (kept != null) return kept;
+    final made = await PhoneKey.make();
+    await _storage.write(key: _phoneKey, value: made.kept);
+    return made;
+  }
 }
 
 /// A PC paired with on the Wi-Fi and the token it gave, as the keychain
@@ -183,7 +219,7 @@ final class _Paired {
 /// Wi-Fi, [pc], kept with it, and kept once its token is forgotten; and a
 /// note key, made as it's first asked for.
 final class MemoryTokens implements TokenKeep {
-  MemoryTokens([this._token, this.pc]);
+  MemoryTokens([this._token, this.pc, this.key]);
 
   String? _token;
   var _told = false;
@@ -233,6 +269,15 @@ final class MemoryTokens implements TokenKeep {
 
   @override
   Future<NoteKeyPair?> keptNoteKey() async => _noteKey;
+
+  /// The phone's key kept.
+  PhoneKey? key;
+
+  Future<PhoneKey>? _making;
+
+  @override
+  Future<PhoneKey> phoneKey() async =>
+      key ??= await (_making ??= PhoneKey.make());
 }
 
 /// A token kept behind the app in front (S269), as the phone's push handler

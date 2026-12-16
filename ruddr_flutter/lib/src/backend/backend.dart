@@ -1502,9 +1502,12 @@ abstract interface class Backend {
   /// your own Wi-Fi*; A309): with its code, at the first of its ways in
   /// that answers, over an https that takes its key alone; then it keeps
   /// its ways in, its key and its name with the token it got, and goes
-  /// there from then on. A PC none of whose ways in answers is
-  /// [NoWayIn], or [KeyChanged] when one answered with another key; a code
-  /// the server refuses is [Refused].
+  /// there from then on, and the server's EndpointId its claim's answer
+  /// named (anywhere.md, *How the two meet*; A331). A PC none of whose
+  /// ways in answers is [NoWayIn], or [KeyChanged] when one answered with
+  /// another key; a code the server refuses is [Refused]; an answer that
+  /// names another EndpointId than the QR's is [NotFromThisPc]. A QR that
+  /// names none, as Type it's, keeps the answer's.
   Future<void> pairOnWiFi(PairingQr qr);
 
   /// The PC the phone pairs with on the Wi-Fi, as it keeps it (A315): its
@@ -1591,6 +1594,20 @@ class KeyChanged implements Exception {
 
   @override
   String toString() => 'Another key answers: ${pc.addresses.join(', ')}';
+}
+
+/// A PC whose claim's answer names another EndpointId than its QR's, as
+/// the phone pairs on the Wi-Fi ([Backend.pairOnWiFi]; anywhere.md, *How
+/// the two meet*; A331): the server that answered isn't the one whose QR
+/// was scanned. Nothing was kept.
+class NotFromThisPc implements Exception {
+  const NotFromThisPc(this.pc);
+
+  /// The PC it tried, with the EndpointId its QR named.
+  final PairedPc pc;
+
+  @override
+  String toString() => 'Another EndpointId answers: ${pc.addresses.join(', ')}';
 }
 
 /// The backend the app runs on, which `main` sets.

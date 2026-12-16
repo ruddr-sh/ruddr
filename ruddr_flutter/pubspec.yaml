@@ -66,6 +66,10 @@ dependencies:
   # alone there (phone.md, *On your own Wi-Fi*; A309). Pinned, as it says
   # whom the phone talks to.
   crypto: 3.0.8
+  # The phone's own Ed25519 key, its EndpointId the public key (anywhere.md,
+  # *How the two meet*; A331), made in pure Dart as the server makes its
+  # own (S477), Apache-2.0. Pinned, as it says who the phone is.
+  cryptography: 2.9.0
   # A project's colour (agents.md, *A project of your own*; A94): the last
   # swatch's colour area and hue slider, pure Dart. Pinned, as it draws
   # what you pick.

@@ -101,17 +101,24 @@ class _CameraView extends HookWidget {
 
 /// What a pairing that failed says, in the words its screen gives it
 /// (the coordinator's answer on A315, 1): none of the PC's ways in
-/// answered, with [noWayIn]'s; another key answered; or the server refused
-/// the code, in its own words. Anything else is as none answering.
+/// answered, with [noWayIn]'s; another key answered; the server refused
+/// the code, in its own words; or another server than the QR's answered
+/// (A331). Anything else is as none answering.
 String pairingFailed(Object error, {required String noWayIn}) =>
     switch (error) {
       KeyChanged() => keyChangedWords,
       Refused(:final reason) => reason,
+      NotFromThisPc() => notFromThisPcWords,
       _ => noWayIn,
     };
 
 /// What a pairing says when its PC answers with another key (A315).
 const keyChangedWords = 'Its key changed. Check the address on your PC.';
+
+/// What a pairing says when the server that answers its claim names
+/// another EndpointId than its QR's (anywhere.md, *How the two meet*;
+/// A331).
+const notFromThisPcWords = "This code didn't come from this PC.";
 
 /// What Scan and the moved foot say when none of a PC's ways in answers:
 /// [name] isn't at its Wi-Fi's [address] (design page 84, #phone-moved).

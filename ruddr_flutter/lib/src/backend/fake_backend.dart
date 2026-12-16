@@ -8878,14 +8878,20 @@ class FakeBackend implements Backend {
   /// Why the PC refuses a pairing's code, in its words, while it's set.
   String? codeRefusal;
 
+  /// The server's EndpointId the PC's claim answers with (S477; A331):
+  /// none, as a server that holds none, unless a test sets one.
+  String? endpointIdAnswered;
+
   /// What a pairing on the Wi-Fi waits for before the PC answers, as its
   /// claim; none to answer at once.
   Future<void>? claiming;
 
   /// Pairs the phone with the PC [qr] names, as the PC answers: none of
   /// its ways in answers while [keyOffered] is none, another key answers
-  /// while it's another than the QR's, and [codeRefusal] refuses the code.
-  /// Paired, it keeps the PC, and the server is heard again there.
+  /// while it's another than the QR's, [codeRefusal] refuses the code, and
+  /// another server answers when [endpointIdAnswered] isn't the QR's
+  /// EndpointId. Paired, it keeps the PC, with the EndpointId answered, and
+  /// the server is heard again there.
   @override
   Future<void> pairOnWiFi(PairingQr qr) async {
     pairedOnWiFi.add(qr);
@@ -8898,7 +8904,10 @@ class FakeBackend implements Backend {
         throw KeyChanged(pc);
     }
     if (codeRefusal case final reason?) throw Refused(reason);
-    pairedPc.value = pc;
+    if (qr.endpointId != null && endpointIdAnswered != qr.endpointId) {
+      throw NotFromThisPc(pc);
+    }
+    pairedPc.value = pc.reaching(endpointIdAnswered);
     pcAnswers.value = true;
     toldPaired = false;
     pairing.value = AppPairing.paired;

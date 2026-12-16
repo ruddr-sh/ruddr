@@ -74,7 +74,7 @@ void main() {
 
     test(
       'when the server offers the open claim and gives it "token-1", '
-      'then it claims on macOS with no code, as the device it registers.',
+      'then it claims on macOS with no code and no EndpointId, as the device it registers.',
       () async {
         api.claimAnswers.add('token-1');
         await serverSays(wire.PairingStand.open);
@@ -85,7 +85,7 @@ void main() {
               if (call.first == 'claimPairing') call,
           ],
           [
-            ['claimPairing', wire.DevicePlatform.macOS, null],
+            ['claimPairing', wire.DevicePlatform.macOS, null, null],
           ],
         );
       },
@@ -111,14 +111,14 @@ void main() {
         untold = await backend.pairedUntold();
       });
 
-      test('then it claims on Windows with no code.', () {
+      test('then it claims on Windows with no code and no EndpointId.', () {
         expect(
           [
             for (final call in api.calls)
               if (call.first == 'claimPairing') call,
           ],
           [
-            ['claimPairing', wire.DevicePlatform.windows, null],
+            ['claimPairing', wire.DevicePlatform.windows, null, null],
           ],
         );
       });
@@ -287,6 +287,7 @@ void main() {
       group('when it pairs with the code "C1" its server pushed it,', () {
         late String? kept;
         late bool untold;
+        late String? ownId;
 
         setUp(() async {
           api.claimAnswers.add('token-1');
@@ -294,15 +295,21 @@ void main() {
           await pumpEventQueue();
           kept = await keep.read();
           untold = await backend.pairedUntold();
+          ownId = keep.key?.endpointId;
         });
 
-        test('then it claims on Android with "C1".', () {
-          expect(api.calls.last, [
-            'claimPairing',
-            wire.DevicePlatform.android,
-            'C1',
-          ]);
-        });
+        test(
+          'then it claims on Android with "C1" and its key\'s EndpointId.',
+          () {
+            expect(ownId, isNotNull);
+            expect(api.calls.last, [
+              'claimPairing',
+              wire.DevicePlatform.android,
+              'C1',
+              ownId,
+            ]);
+          },
+        );
 
         test('then it keeps the token, and its calls carry it.', () {
           expect((kept, api.pairedToken), ('token-1', 'token-1'));
@@ -396,39 +403,48 @@ void main() {
     },
   );
 
-  group('Given the app in front hearing of a token kept behind it,', () {
-    late Future<void> told;
+  group(
+    'Given the app in front hearing of a token kept behind it and the phone keeping no token or key,',
+    () {
+      late Future<void> told;
+      late MemoryTokens keep;
 
-    setUp(() {
-      told = KeptBehind.heard().first;
-    });
+      setUp(() {
+        told = KeptBehind.heard().first;
+        keep = MemoryTokens();
+      });
 
-    group(
-      'when the push handler pairs the phone behind it with the code "C1", its server giving "token-1",',
-      () {
-        late MemoryTokens keep;
-        late String? kept;
+      group(
+        'when the push handler pairs the phone behind it with the code "C1", its server giving "token-1",',
+        () {
+          late String? kept;
+          late String? ownId;
 
-        setUp(() async {
-          keep = MemoryTokens();
-          api.claimAnswers.add('token-1');
-          await pairBehind('C1', api: api, keep: keep);
-          await told;
-          kept = await keep.read();
-        });
+          setUp(() async {
+            api.claimAnswers.add('token-1');
+            await pairBehind('C1', api: api, keep: keep);
+            await told.timeout(const Duration(seconds: 5));
+            kept = await keep.read();
+            ownId = keep.key?.endpointId;
+          });
 
-        test('then it claims on Android with "C1".', () {
-          expect(api.calls, [
-            ['claimPairing', wire.DevicePlatform.android, 'C1'],
-          ]);
-        });
+          test(
+            'then it claims on Android with "C1" and its key\'s EndpointId.',
+            () {
+              expect(ownId, isNotNull);
+              expect(api.calls, [
+                ['claimPairing', wire.DevicePlatform.android, 'C1', ownId],
+              ]);
+            },
+          );
 
-        test('then the phone\'s keychain holds "token-1".', () {
-          expect(kept, 'token-1');
-        });
-      },
-    );
-  });
+          test('then the phone\'s keychain holds "token-1".', () {
+            expect(kept, 'token-1');
+          });
+        },
+      );
+    },
+  );
 
   group(
     'Given the phone started, its push target "fcm-1", its keychain slow to write, and its server saying its code is on its way,',

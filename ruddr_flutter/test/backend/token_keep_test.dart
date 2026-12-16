@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/token_keep.dart';
@@ -103,6 +105,88 @@ void main() {
 
     expect(kept, ('new-token', studio));
   });
+
+  test(
+    'Given the keychain keeping "old-token" with Studio-PC as A314 wrote it, with no EndpointId, '
+    'when the phone starts, '
+    'then it reads "old-token" with Studio-PC, and no EndpointId.',
+    () async {
+      final entries = {
+        'ruddr.pairing.pc': jsonEncode({
+          'token': 'old-token',
+          'pc': {
+            'addresses': ['192.168.1.23', '100.101.102.103'],
+            'port': 8744,
+            'key':
+                '3f9ac21e7b04d5a8e61f2c93b8d047ae5c19f6b2a83d40e7c5b91f28d6a4e03b',
+            'name': 'Studio-PC',
+          },
+        }),
+      };
+
+      final keep = KeychainTokens(_Entries(entries));
+      final kept = (await keep.read(), await keep.readPc());
+
+      expect(kept, ('old-token', studio));
+    },
+  );
+
+  test(
+    'Given the phone paired with Studio-PC as "new-token", its server\'s EndpointId 11qYAYKx… with it, '
+    'when the phone restarts, '
+    'then it reads Studio-PC with that EndpointId.',
+    () async {
+      final entries = <String, String>{};
+      await KeychainTokens(_Entries(entries)).writePaired(
+        'new-token',
+        studio.reaching('11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo'),
+      );
+
+      final pc = await KeychainTokens(_Entries(entries)).readPc();
+
+      expect(pc?.endpointId, '11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo');
+    },
+  );
+
+  test('Given a keychain that keeps no key of the phone\'s, '
+      'when the phone asks for its key, and again after a restart, '
+      'then it is given the same key both times.', () async {
+    final entries = <String, String>{};
+
+    final first = await KeychainTokens(_Entries(entries)).phoneKey();
+    final restarted = await KeychainTokens(_Entries(entries)).phoneKey();
+
+    expect(restarted, first);
+  });
+
+  test('Given a keychain that keeps no key of the phone\'s, '
+      'when two claims ask for the phone\'s key at once, '
+      'then both are given the key a restart reads.', () async {
+    final entries = <String, String>{};
+    final keep = KeychainTokens(_Entries(entries));
+
+    final both = await Future.wait([keep.phoneKey(), keep.phoneKey()]);
+    final restarted = await KeychainTokens(_Entries(entries)).phoneKey();
+
+    expect(both, [restarted, restarted]);
+  });
+
+  test(
+    'Given the keychain keeping the phone\'s key, and "old-token" with Studio-PC, '
+    'when the server no longer takes its token, and the phone pairs with Office-PC as "new-token", '
+    'then after a restart it is given the same key.',
+    () async {
+      final entries = <String, String>{};
+      final kept = await KeychainTokens(_Entries(entries)).phoneKey();
+      await KeychainTokens(_Entries(entries)).writePaired('old-token', studio);
+
+      await KeychainTokens(_Entries(entries)).clear();
+      await KeychainTokens(_Entries(entries)).writePaired('new-token', office);
+      final restarted = await KeychainTokens(_Entries(entries)).phoneKey();
+
+      expect(restarted, kept);
+    },
+  );
 }
 
 /// A keychain whose [entries] the test holds: each write and delete is

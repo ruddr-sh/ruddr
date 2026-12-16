@@ -72,6 +72,48 @@ void main() {
       },
     );
 
+    test(
+      "when the server gives the code 8Q3-M7T with its EndpointId 11qYAYKx…, "
+      "then Pair a phone's offer carries both keys for its QR (A331).",
+      () async {
+        await api.tellPhonePairing(
+          wire.PhonePairingEvent(
+            kind: wire.PhonePairingEventKind.code,
+            code: wire.PairingQr(
+              code: '8Q3-M7T',
+              endsAt: DateTime.utc(2026, 12, 13, 10, 5),
+              port: 8744,
+              key: key,
+              name: 'Studio-PC',
+              endpointId: '11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo',
+            ),
+          ),
+        );
+        final offer = pairings.said.single as PairingOffer;
+        final qr = PairingQr.of(
+          offer,
+          addresses: const ['192.168.1.23'],
+          name: 'Studio-PC',
+        );
+        final scanned = PairingQr.read(qr.payload);
+
+        expect(
+          offer,
+          PairingOffer(
+            code: '8Q3M7T',
+            endsAt: DateTime.utc(2026, 12, 13, 10, 5),
+            port: 8744,
+            key: key,
+            endpointId: '11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo',
+          ),
+        );
+        expect(
+          (scanned?.key, scanned?.endpointId),
+          (key, '11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo'),
+        );
+      },
+    );
+
     test('when the server gives the code 8Q3-M7T, then H2W-Z9C as it ends, '
         'then Pair a phone shows 8Q3M7T, then H2WZ9C.', () async {
       await api.tellPhonePairing(

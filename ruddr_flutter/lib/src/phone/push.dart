@@ -330,16 +330,22 @@ Future<Call?> readCallBehind(
 }
 
 /// Pairs the phone behind the app with [code], the one its server pushed
-/// it (S269): its token kept in [keep], then the app in front, while it
-/// runs, told ([KeptBehind]), as its watch may have said its push target
-/// held before the token was kept.
+/// it (S269), naming the phone's EndpointId, its key [keep] holds
+/// (anywhere.md, *How the two meet*; A331): its token kept in [keep], then
+/// the app in front, while it runs, told ([KeptBehind]), as its watch may
+/// have said its push target held before the token was kept.
 Future<void> pairBehind(
   String code, {
   required ServerApi api,
   required TokenKeep keep,
 }) async {
-  final token = await api.claimPairing(wire.DevicePlatform.android, code);
-  await keep.write(token);
+  final key = await keep.phoneKey();
+  final claimed = await api.claimPairing(
+    wire.DevicePlatform.android,
+    code,
+    endpointId: key.endpointId,
+  );
+  await keep.write(claimed.token);
   KeptBehind.tell();
 }
 

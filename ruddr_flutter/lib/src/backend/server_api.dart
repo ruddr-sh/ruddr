@@ -922,18 +922,26 @@ abstract interface class ServerApi {
     String? noteKey,
   });
 
-  /// `pairing.claim(platform, code)` (S269): this app's token, this once,
-  /// with [code], or with none as the open claim.
-  Future<String> claimPairing(wire.DevicePlatform platform, String? code);
+  /// `pairing.claimWithKeys(platform, code, endpointId)` (S269; S477):
+  /// this app's token, this once, with [code], or with none as the open
+  /// claim, and the server's EndpointId, none from a server that holds
+  /// none. A phone names [endpointId], its own (anywhere.md, *How the two
+  /// meet*; A331); a desktop names none.
+  Future<wire.PairingToken> claimPairing(
+    wire.DevicePlatform platform,
+    String? code, {
+    String? endpointId,
+  });
 
-  /// `pairing.claim(platform, code)` at [address], a PC the phone pairs
-  /// with on the Wi-Fi (A314), over a client of its own that carries no
-  /// token: the token of the PC before it never reaches it.
-  Future<String> claimPairingAt(
+  /// [claimPairing] at [address], a PC the phone pairs with on the Wi-Fi
+  /// (A314), over a client of its own that carries no token: the token of
+  /// the PC before it never reaches it.
+  Future<wire.PairingToken> claimPairingAt(
     Uri address,
     wire.DevicePlatform platform,
-    String code,
-  );
+    String code, {
+    String? endpointId,
+  });
 
   /// `pairing.watch(pushTarget)` (S269): where this app stands with the
   /// pairing, then each change; a phone names [pushTarget], its FCM token.
@@ -2274,18 +2282,26 @@ class ClientApi implements ServerApi {
   }) => client.devices.register(platform, fcmToken);
 
   @override
-  Future<String> claimPairing(wire.DevicePlatform platform, String? code) =>
-      streams.pairing.claim(platform, code);
+  Future<wire.PairingToken> claimPairing(
+    wire.DevicePlatform platform,
+    String? code, {
+    String? endpointId,
+  }) => streams.pairing.claimWithKeys(platform, code, endpointId: endpointId);
 
   @override
-  Future<String> claimPairingAt(
+  Future<wire.PairingToken> claimPairingAt(
     Uri address,
     wire.DevicePlatform platform,
-    String code,
-  ) async {
+    String code, {
+    String? endpointId,
+  }) async {
     final bare = wire.Client('$address');
     try {
-      return await bare.pairing.claim(platform, code);
+      return await bare.pairing.claimWithKeys(
+        platform,
+        code,
+        endpointId: endpointId,
+      );
     } finally {
       bare.close();
     }

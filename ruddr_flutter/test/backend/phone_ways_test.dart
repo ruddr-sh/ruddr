@@ -515,6 +515,35 @@ void main() {
     });
   });
 
+  test(
+    "Given the phone keeping the PC Studio-PC, its server's EndpointId 11qYAYKx… with it, "
+    "when the machine's info names it Office-PC, "
+    'then the keychain keeps Office-PC with that EndpointId.',
+    () async {
+      final keep = MemoryTokens(
+        'phone-token',
+        const PairedPc(
+          addresses: ['192.168.1.23', '100.101.102.103'],
+          port: 8744,
+          key: testPcKey,
+          name: 'Studio-PC',
+          endpointId: '11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo',
+        ),
+      );
+      final ways = await PhoneWays.start(
+        keep: keep,
+        built: Uri.parse('http://127.0.0.1:9/'),
+      );
+
+      await ways.named('Office-PC');
+
+      expect(
+        (keep.pc?.name, keep.pc?.endpointId),
+        ('Office-PC', '11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo'),
+      );
+    },
+  );
+
   group(
     'Given the test PC over https at 127.0.0.1, which gives the token "phone-token" for the code KTF4QX, and a phone that keeps nothing,',
     () {
@@ -531,9 +560,11 @@ void main() {
           port,
           secure: testPcSecurity(),
           calls: {
-            '/pairing/claim': (arguments) {
+            '/pairing/claimWithKeys': (arguments) {
               codes.add(arguments['code']);
-              return arguments['code'] == 'KTF4QX' ? 'phone-token' : null;
+              return arguments['code'] == 'KTF4QX'
+                  ? wire.PairingToken(token: 'phone-token').toJson()
+                  : null;
             },
           },
         );
@@ -632,9 +663,196 @@ void main() {
   );
 
   group(
+    "Given the test PC over https at 127.0.0.1, its server's EndpointId 11qYAYKx…, which gives the token \"phone-token\" for the code KTF4QX, "
+    "and a phone that keeps nothing but its key, RFC 8032's second, whose EndpointId is PUAXw-hD…,",
+    () {
+      late int port;
+      late List<(Object?, Object?)> claims;
+      late MemoryTokens keep;
+      late ServerBackend backend;
+
+      setUp(() async {
+        final [pc, nowhere] = await freePorts(2);
+        port = pc;
+        claims = [];
+        await fakeRuddr(
+          port,
+          secure: testPcSecurity(),
+          calls: {
+            '/pairing/claimWithKeys': (arguments) {
+              claims.add((arguments['code'], arguments['endpointId']));
+              return arguments['code'] == 'KTF4QX'
+                  ? wire.PairingToken(
+                      token: 'phone-token',
+                      endpointId: '11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo',
+                    ).toJson()
+                  : null;
+            },
+          },
+        );
+        keep = MemoryTokens(
+          null,
+          null,
+          await phoneKeyOf(
+            '4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb',
+          ),
+        );
+        final ways = await PhoneWays.start(
+          keep: keep,
+          built: Uri.parse('http://127.0.0.1:$nowhere/'),
+        );
+        final api = ClientApi.local(ways.server);
+        addTearDown(() => api.client.close());
+        backend = ServerBackend(api);
+        await backend.startPairing(
+          keep: keep,
+          platform: TargetPlatform.android,
+          phone: true,
+          ways: ways,
+        );
+      });
+
+      group(
+        "when the phone scans the PC's QR, of 127.0.0.1, its port, KTF4QX, its key, Studio-PC and the EndpointId 11qYAYKx…,",
+        () {
+          setUp(() async {
+            await backend.pairOnWiFi(
+              PairingQr(
+                addresses: const ['127.0.0.1'],
+                port: port,
+                code: 'KTF4QX',
+                key: testPcKey,
+                name: 'Studio-PC',
+                endpointId: '11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo',
+              ),
+            );
+          });
+
+          test("then its claim names the phone's EndpointId, PUAXw-hD….", () {
+            expect(claims, [
+              ('KTF4QX', 'PUAXw-hDiVqStwqnTRt-vJyYLM8uxJaMwM1V8Sr0Zgw'),
+            ]);
+          });
+
+          test(
+            'then the keychain keeps "phone-token" with Studio-PC, its server\'s EndpointId 11qYAYKx… with it.',
+            () async {
+              expect(
+                (await keep.read(), keep.pc),
+                (
+                  'phone-token',
+                  PairedPc(
+                    addresses: const ['127.0.0.1'],
+                    port: port,
+                    key: testPcKey,
+                    name: 'Studio-PC',
+                    endpointId: '11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo',
+                  ),
+                ),
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'when the phone scans a QR of 127.0.0.1, its port, KTF4QX, its key and Studio-PC that names another EndpointId, _FHNjmIY…,',
+        () {
+          late Object? failure;
+
+          setUp(() async {
+            failure = null;
+            try {
+              await backend.pairOnWiFi(
+                PairingQr(
+                  addresses: const ['127.0.0.1'],
+                  port: port,
+                  code: 'KTF4QX',
+                  key: testPcKey,
+                  name: 'Studio-PC',
+                  endpointId: '_FHNjmIYoaONpH7QAjDwWAgW7RO6MwOsXeuRFUiQgCU',
+                ),
+              );
+            } catch (error) {
+              failure = error;
+            }
+          });
+
+          test(
+            "then it's refused as a code that didn't come from this PC.",
+            () {
+              expect(failure, isA<NotFromThisPc>());
+            },
+          );
+
+          test('then the keychain keeps no token and no PC.', () async {
+            expect((await keep.read(), keep.pc), (null, null));
+          });
+
+          test('then its calls carry no token.', () {
+            expect(backend.pairedToken, isNull);
+          });
+        },
+      );
+
+      group(
+        'when the phone pairs by what Type it reads, 127.0.0.1, its port, KTF4QX and its key, which name no EndpointId,',
+        () {
+          setUp(() async {
+            await backend.pairOnWiFi(
+              PairingQr(
+                addresses: const ['127.0.0.1'],
+                port: port,
+                code: 'KTF4QX',
+                key: testPcKey,
+                name: '',
+              ),
+            );
+          });
+
+          test(
+            "then the keychain keeps the PC with the EndpointId the claim's answer named, 11qYAYKx….",
+            () {
+              expect(
+                keep.pc?.endpointId,
+                '11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo',
+              );
+            },
+          );
+        },
+      );
+
+      group('when the phone scans an older QR, which names no EndpointId,', () {
+        setUp(() async {
+          await backend.pairOnWiFi(
+            PairingQr(
+              addresses: const ['127.0.0.1'],
+              port: port,
+              code: 'KTF4QX',
+              key: testPcKey,
+              name: 'Studio-PC',
+            ),
+          );
+        });
+
+        test(
+          'then it keeps "phone-token" and the answer\'s EndpointId (A331).',
+          () async {
+            expect(
+              (await keep.read(), keep.pc?.endpointId),
+              ('phone-token', '11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo'),
+            );
+          },
+        );
+      });
+    },
+  );
+
+  group(
     'Given the phone paired with PC A at 127.0.0.2 by the token "old-token", and PC B at 127.0.0.1, which gives "new-token" for the code KTF4QX,',
     () {
       late int b;
+      late PairedPc studio;
       late Future<void> aIdentifies;
       late List<MadeCall> madeAtB;
       late MemoryTokens keep;
@@ -673,19 +891,19 @@ void main() {
           secure: testPcSecurity(),
           made: made.sink,
           calls: {
-            '/pairing/claim': (arguments) =>
-                arguments['code'] == 'KTF4QX' ? 'new-token' : null,
+            '/pairing/claimWithKeys': (arguments) =>
+                arguments['code'] == 'KTF4QX'
+                ? wire.PairingToken(token: 'new-token').toJson()
+                : null,
           },
         );
-        keep = MemoryTokens(
-          'old-token',
-          PairedPc(
-            addresses: const ['127.0.0.2'],
-            port: a,
-            key: testPcKey,
-            name: 'Studio-PC',
-          ),
+        studio = PairedPc(
+          addresses: const ['127.0.0.2'],
+          port: a,
+          key: testPcKey,
+          name: 'Studio-PC',
         );
+        keep = MemoryTokens('old-token', studio);
         ways = await PhoneWays.start(
           keep: keep,
           built: Uri.parse('http://127.0.0.1:$nowhere/'),
@@ -710,7 +928,7 @@ void main() {
           expect(
             [
               for (final call in madeAtB)
-                if (call.path == '/pairing/claim') call.key,
+                if (call.path == '/pairing/claimWithKeys') call.key,
             ],
             [null],
           );
@@ -743,6 +961,46 @@ void main() {
       });
 
       group(
+        "when B's scanned QR names an EndpointId and B's claim answer names none,",
+        () {
+          late Object? failure;
+          late String? keptToken;
+          late PairedPc? keptPc;
+
+          setUp(() async {
+            final qr = PairingQr(
+              addresses: const ['127.0.0.1'],
+              port: b,
+              code: 'KTF4QX',
+              key: testPcKey,
+              name: 'Office-PC',
+              endpointId: '11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo',
+            );
+            failure = await backend
+                .pairOnWiFi(qr)
+                .then<Object?>((_) => null, onError: (Object error) => error);
+            keptToken = await keep.read();
+            keptPc = await keep.readPc();
+          });
+
+          test("then the phone refuses B's code.", () {
+            expect(failure, isA<NotFromThisPc>());
+          });
+
+          test('then the phone still keeps PC A and "old-token".', () {
+            expect((keptPc, keptToken), (studio, 'old-token'));
+          });
+
+          test('then its calls still go to A with "old-token".', () {
+            expect(
+              (ways.server.address, backend.pairedToken),
+              (studio.ways.single, 'old-token'),
+            );
+          });
+        },
+      );
+
+      group(
         'when a look for PC A is under way as the phone pairs with B, and ends after,',
         () {
           setUp(() async {
@@ -758,9 +1016,9 @@ void main() {
             expect(
               [
                 for (final call in madeAtB)
-                  if (call.path == '/pairing/claim') call.path,
+                  if (call.path == '/pairing/claimWithKeys') call.path,
               ],
-              ['/pairing/claim'],
+              ['/pairing/claimWithKeys'],
             );
           });
 
@@ -796,10 +1054,12 @@ void main() {
           secure: testPcSecurity(),
           made: calls.sink,
           calls: {
-            '/pairing/claim': (arguments) async {
+            '/pairing/claimWithKeys': (arguments) async {
               claimReached.complete();
               await claimAnswers.future;
-              return arguments['code'] == 'KTF4QX' ? 'new-token' : null;
+              return arguments['code'] == 'KTF4QX'
+                  ? wire.PairingToken(token: 'new-token').toJson()
+                  : null;
             },
           },
         );
@@ -872,9 +1132,9 @@ void main() {
           port,
           secure: testPcSecurity(),
           calls: {
-            '/pairing/claim': (arguments) {
+            '/pairing/claimWithKeys': (arguments) {
               codes.add(arguments['code']);
-              return 'new-token';
+              return wire.PairingToken(token: 'new-token').toJson();
             },
           },
         );
@@ -1181,10 +1441,10 @@ void main() {
           office,
           secure: testPcSecurity(),
           calls: {
-            '/pairing/claim': (_) async {
+            '/pairing/claimWithKeys': (_) async {
               officeClaimed.complete();
               await officeAnswers.future;
-              return 'office-token';
+              return wire.PairingToken(token: 'office-token').toJson();
             },
           },
         );
@@ -1192,7 +1452,10 @@ void main() {
           home,
           address: InternetAddress('127.0.0.3'),
           secure: testPcSecurity(),
-          calls: {'/pairing/claim': (_) => 'home-token'},
+          calls: {
+            '/pairing/claimWithKeys': (_) =>
+                wire.PairingToken(token: 'home-token').toJson(),
+          },
         );
         keep = MemoryTokens();
         ways = await PhoneWays.start(

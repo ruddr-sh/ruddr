@@ -190,7 +190,10 @@ final class StartedServer {
 /// watch of where the app stands, so nothing of it outlives the test's
 /// client.
 Future<void> pairAsDesktop(ServerApi api) async {
-  api.pairedToken = await api.claimPairing(wire.DevicePlatform.linux, null);
+  api.pairedToken = (await api.claimPairing(
+    wire.DevicePlatform.linux,
+    null,
+  )).token;
 }
 
 /// The TCP ports the process [pid] listens on, lowest first, as the kernel

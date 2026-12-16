@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:ruddr_client/endpoint_id.dart';
 
 /// What the server tells of a phone pairing on your Wi-Fi while Pair a
 /// phone shows (phone.md, *On your own Wi-Fi*; A308, S448): a code for
@@ -11,16 +12,18 @@ sealed class PhonePairing {
 }
 
 /// A code a phone pairs with once, until [endsAt], with what the QR carries
-/// of the server beside it: the [port] its Wi-Fi listener answers on and
-/// the SHA-256 of its certificate, its [key], in hex. The name the phone
-/// calls this machine is the machine's info's (`Machine.name`), which a
-/// rename changes as the code stands.
+/// of the server beside it: the [port] its Wi-Fi listener answers on, the
+/// SHA-256 of its certificate, its [key], in hex, and the server's
+/// [endpointId] (S477; A331), none from a server that holds none. The name
+/// the phone calls this machine is the machine's info's (`Machine.name`),
+/// which a rename changes as the code stands.
 final class PairingOffer extends PhonePairing {
   const PairingOffer({
     required this.code,
     required this.endsAt,
     required this.port,
     required this.key,
+    this.endpointId,
   });
 
   /// Its six letters, as you type them, with no dash or space.
@@ -29,6 +32,7 @@ final class PairingOffer extends PhonePairing {
   final DateTime endsAt;
   final int port;
   final String key;
+  final String? endpointId;
 
   @override
   bool operator ==(Object other) =>
@@ -36,10 +40,11 @@ final class PairingOffer extends PhonePairing {
       other.code == code &&
       other.endsAt == endsAt &&
       other.port == port &&
-      other.key == key;
+      other.key == key &&
+      other.endpointId == endpointId;
 
   @override
-  int get hashCode => Object.hash(code, endsAt, port, key);
+  int get hashCode => Object.hash(code, endsAt, port, key, endpointId);
 }
 
 /// A phone paired with the code given last, on the [system] its claim
@@ -62,7 +67,9 @@ final class PhonePaired extends PhonePairing {
 /// network to choose, [addresses] in the order the phone tries them, this
 /// PC's Wi-Fi first, then its tailnet's; the [port]; the one-time [code];
 /// the SHA-256 of the server's certificate, its [key], in hex, which the
-/// phone talks to alone; and the [name] it calls this PC.
+/// phone talks to alone; the [name] it calls this PC; and the server's
+/// [endpointId] (anywhere.md, *How the two meet*; A331), which its claim's
+/// answer must name. Type it, which reads no QR, has none.
 ///
 /// The QR holds its [payload], which [read] reads back, as the phone's scan
 /// does (A309).
@@ -74,6 +81,7 @@ final class PairingQr {
     required this.code,
     required this.key,
     required this.name,
+    this.endpointId,
   });
 
   /// The QR of [offer], for a phone that reaches this PC at [addresses] and
@@ -84,17 +92,19 @@ final class PairingQr {
     required this.name,
   }) : port = offer.port,
        code = offer.code,
-       key = offer.key;
+       key = offer.key,
+       endpointId = offer.endpointId;
 
   final List<String> addresses;
   final int port;
   final String code;
   final String key;
   final String name;
+  final String? endpointId;
 
   /// What the QR holds, as
-  /// `ruddr://pair?a=192.168.1.23&a=100.101.102.103&p=8744&c=KTF4QX&k=…&n=Studio-PC`:
-  /// one `a` for each address, in order.
+  /// `ruddr://pair?a=192.168.1.23&a=100.101.102.103&p=8744&c=KTF4QX&k=…&n=Studio-PC&e=…`:
+  /// one `a` for each address, in order, and `e` with an [endpointId].
   String get payload => Uri(
     scheme: _scheme,
     host: _host,
@@ -104,11 +114,13 @@ final class PairingQr {
       'c': code,
       'k': key,
       'n': name,
+      'e': ?endpointId,
     },
   ).toString();
 
   /// [payload] read back: none for anything else, or for one that lacks an
-  /// address, its port, its code or its key.
+  /// address, its port, its code or its key, or whose `e` names no
+  /// EndpointId ([isEndpointId]).
   static PairingQr? read(String payload) {
     final uri = Uri.tryParse(payload);
     if (uri == null || !uri.isScheme(_scheme) || uri.host != _host) {
@@ -123,12 +135,14 @@ final class PairingQr {
     final port = int.tryParse(one('p') ?? '');
     final code = one('c');
     final key = one('k');
+    final endpointId = all['e']?.first;
     if (addresses.isEmpty ||
         port == null ||
         port < 1 ||
         port > 65535 ||
         code == null ||
-        key == null) {
+        key == null ||
+        (endpointId != null && !isEndpointId(endpointId))) {
       return null;
     }
     return PairingQr(
@@ -137,6 +151,7 @@ final class PairingQr {
       code: code,
       key: key,
       name: one('n') ?? '',
+      endpointId: endpointId,
     );
   }
 
@@ -150,11 +165,12 @@ final class PairingQr {
       other.port == port &&
       other.code == code &&
       other.key == key &&
-      other.name == name;
+      other.name == name &&
+      other.endpointId == endpointId;
 
   @override
   int get hashCode =>
-      Object.hash(Object.hashAll(addresses), port, code, key, name);
+      Object.hash(Object.hashAll(addresses), port, code, key, name, endpointId);
 
   @override
   String toString() => payload;
@@ -164,8 +180,11 @@ final class PairingQr {
 /// token (phone.md, *On your own Wi-Fi*; A309): its [addresses], in the
 /// order the phone tries them, the Wi-Fi's first, then the tailnet's; the
 /// [port] they answer on; the SHA-256 of its certificate, its [key], in
-/// hex, the one the phone's https takes there; and the [name] the phone
-/// calls it, the QR's, or the machine's info's since.
+/// hex, the one the phone's https takes there; the [name] the phone calls
+/// it, the QR's, or the machine's info's since; and its server's
+/// [endpointId] (anywhere.md, *How the two meet*; A331), which Anywhere
+/// dials (A332): none for a PC kept before A331, or one whose server holds
+/// none.
 @immutable
 final class PairedPc {
   const PairedPc({
@@ -173,6 +192,7 @@ final class PairedPc {
     required this.port,
     required this.key,
     required this.name,
+    this.endpointId,
   });
 
   /// The PC [qr] pairs with.
@@ -180,12 +200,14 @@ final class PairedPc {
     : addresses = qr.addresses,
       port = qr.port,
       key = qr.key,
-      name = qr.name;
+      name = qr.name,
+      endpointId = qr.endpointId;
 
   final List<String> addresses;
   final int port;
   final String key;
   final String name;
+  final String? endpointId;
 
   /// Its ways in, over https, in order, as
   /// `https://192.168.1.23:8744/`.
@@ -195,8 +217,22 @@ final class PairedPc {
   ];
 
   /// This, but named [name].
-  PairedPc named(String name) =>
-      PairedPc(addresses: addresses, port: port, key: key, name: name);
+  PairedPc named(String name) => PairedPc(
+    addresses: addresses,
+    port: port,
+    key: key,
+    name: name,
+    endpointId: endpointId,
+  );
+
+  /// This, its server's EndpointId [endpointId].
+  PairedPc reaching(String? endpointId) => PairedPc(
+    addresses: addresses,
+    port: port,
+    key: key,
+    name: name,
+    endpointId: endpointId,
+  );
 
   /// It as the keychain keeps it, beside the token it gave.
   Map<String, Object?> get json => {
@@ -204,9 +240,11 @@ final class PairedPc {
     'port': port,
     'key': key,
     'name': name,
+    'endpointId': ?endpointId,
   };
 
-  /// What [json] gave, read back: none for anything else.
+  /// What [json] gave, read back, with no EndpointId as one kept before
+  /// A331 wrote it: none for anything else.
   static PairedPc? fromJson(Object? json) => switch (json) {
     {
       'addresses': final List<Object?> addresses,
@@ -220,6 +258,10 @@ final class PairedPc {
         port: port,
         key: key,
         name: name,
+        endpointId: switch (json['endpointId']) {
+          final String endpointId => endpointId,
+          _ => null,
+        },
       ),
     _ => null,
   };
@@ -230,10 +272,12 @@ final class PairedPc {
       listEquals(other.addresses, addresses) &&
       other.port == port &&
       other.key == key &&
-      other.name == name;
+      other.name == name &&
+      other.endpointId == endpointId;
 
   @override
-  int get hashCode => Object.hash(Object.hashAll(addresses), port, key, name);
+  int get hashCode =>
+      Object.hash(Object.hashAll(addresses), port, key, name, endpointId);
 
   @override
   String toString() => jsonEncode(json);
