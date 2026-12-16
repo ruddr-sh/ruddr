@@ -769,10 +769,10 @@ void main() {
                   ]),
                 }),
               );
-              await until(() => events.whereType<TailSwitched>().isNotEmpty);
-              // The new line comes once the tail found where it starts in
-              // that transcript, which it does after telling the switch.
-              await tail.ready;
+              await until(
+                () => events.whereType<TailSwitched>().isNotEmpty,
+                what: 'the switch to that transcript',
+              );
               await appendLines(path, [
                 lines[lines.lastIndexWhere((l) => l.contains('"assistant"'))],
               ]);

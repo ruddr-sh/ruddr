@@ -537,6 +537,67 @@ void main() {
   );
 
   group(
+    'Given a tail at the end of the main Claude transcript, '
+    'and a listener writing a turn into the transcript /clear starts the moment a switch is told to it,',
+    () {
+      late String folder;
+      late List<TailEvent> events;
+      late ChatTail tail;
+
+      setUpAll(() async {
+        folder = (await scratchFolder()).path;
+        await File(fixture('claude/main.jsonl')).copy('$folder/main.jsonl');
+        tail = ChatTail(
+          adapter: claude,
+          key: 'main',
+          path: '$folder/main.jsonl',
+          typedByRuddr: typedThroughHc,
+        );
+        events = collect(
+          tail,
+          hearing: (event) {
+            if (event is TailSwitched) {
+              File('$folder/cleared.jsonl').writeAsStringSync(
+                [
+                  for (final line in fixtureLines('claude/cleared.jsonl'))
+                    '$line\n',
+                ].join(),
+              );
+            }
+          },
+        );
+        await tail.ready;
+        // What its start told, as what its open turn runs (S279), is before
+        // the switch.
+        events.clear();
+      });
+
+      test(
+        'when /clear starts that transcript and the tail switches to it, '
+        'then the turn\'s items come after the switch, each once (S493).',
+        () async {
+          await tail.switchTo(key: 'cleared', path: '$folder/cleared.jsonl');
+          await until(
+            () => events.whereType<TailTurnFinished>().isNotEmpty,
+            what: 'the end of the turn written at the switch',
+          );
+
+          expect(
+            [
+              for (final event in events)
+                if (event is TailSwitched)
+                  'switched'
+                else if (event is TailItems)
+                  for (final item in event.items) item.text,
+            ],
+            ['switched', 'Reply with one word: cleared.', 'cleared.'],
+          );
+        },
+      );
+    },
+  );
+
+  group(
     'Given a tail with no transcript yet, whose read of the commands left running fails at once,',
     () {
       late String folder;
@@ -608,6 +669,72 @@ void main() {
       },
     );
   });
+
+  group(
+    'Given a tail at the end of the transcript /clear started, '
+    'and the earlier transcript holding the main Claude transcript up to its last reply, '
+    'and a listener appending that reply there the moment a switch is told to it,',
+    () {
+      late String folder;
+      late List<TailEvent> events;
+      late ChatTail tail;
+
+      setUpAll(() async {
+        folder = (await scratchFolder()).path;
+        await File(
+          fixture('claude/cleared.jsonl'),
+        ).copy('$folder/cleared.jsonl');
+        final lines = fixtureLines('claude/main.jsonl');
+        final last = lines.lastIndexWhere(
+          (line) => line.contains('"assistant"'),
+        );
+        await writeLines('$folder/main.jsonl', lines.take(last));
+        tail = ChatTail(
+          adapter: claude,
+          key: 'cleared',
+          path: '$folder/cleared.jsonl',
+          typedByRuddr: typedThroughHc,
+        );
+        events = collect(
+          tail,
+          hearing: (event) {
+            if (event is TailSwitched) {
+              File(
+                '$folder/main.jsonl',
+              ).writeAsStringSync('${lines[last]}\n', mode: FileMode.append);
+            }
+          },
+        );
+        await tail.ready;
+        // What its start told, as what its open turn runs (S279), is before
+        // the switch.
+        events.clear();
+      });
+
+      test(
+        'when a resume switches the tail to the earlier transcript, '
+        'then that reply comes after the switch, and alone (S493).',
+        () async {
+          await tail.switchTo(key: 'main', path: '$folder/main.jsonl');
+          await until(
+            () => tailItems(events).isNotEmpty,
+            what: 'the reply appended at the switch',
+          );
+
+          expect(
+            [
+              for (final event in events)
+                if (event is TailSwitched)
+                  'switched'
+                else if (event is TailItems)
+                  for (final item in event.items) item.text,
+            ],
+            ['switched', 'after'],
+          );
+        },
+      );
+    },
+  );
 
   group(
     'Given half of the main Claude transcript and a tail started at its end,',

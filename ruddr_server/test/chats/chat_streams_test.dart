@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/services.dart';
@@ -14,10 +15,17 @@ import '../support/sessions.dart';
 
 void main() {
   withServerpod('Chat pages and streams', (sessionBuilder, endpoints) {
-    /// [stream]'s events as they come, cancelled after the test or group.
-    List<ChatEvent> collect(Stream<ChatEvent> stream) {
+    /// [stream]'s events as they come, each given to [hearing] first when
+    /// given, as it comes; cancelled after the test or group.
+    List<ChatEvent> collect(
+      Stream<ChatEvent> stream, {
+      void Function(ChatEvent event)? hearing,
+    }) {
       final events = <ChatEvent>[];
-      final subscription = stream.listen(events.add);
+      final subscription = stream.listen((event) {
+        hearing?.call(event);
+        events.add(event);
+      });
       addTearDown(subscription.cancel);
       return events;
     }
@@ -215,7 +223,8 @@ void main() {
     );
 
     group(
-      'Given a watched chat with its first transcript path labelled,',
+      'Given a watched chat with its first transcript path labelled, '
+      'and a listener writing its agent\'s turn into the transcript /clear starts the moment the stream announces a switch,',
       () {
         late ChatWorld world;
         late AgentView agent;
@@ -231,13 +240,25 @@ void main() {
             sessionId: 's-1',
             path: '$folder/s-1.jsonl',
           );
-          events = collect(world.streams.watch(agent.chatId));
-          await until(() => events.isNotEmpty);
+          events = collect(
+            world.streams.watch(agent.chatId),
+            hearing: (event) {
+              if (event.kind == ChatEventKind.transcriptSwitched) {
+                File('$folder/s-2.jsonl').writeAsStringSync(
+                  [
+                    for (final line in fixtureLines('claude/cleared.jsonl'))
+                      '$line\n',
+                  ].join(),
+                );
+              }
+            },
+          );
+          await until(() => events.isNotEmpty, what: 'the stream\'s resync');
         });
 
         test(
-          'when /clear starts a new transcript and the agent writes it, '
-          'then the stream announces the switch before the new transcript\'s items.',
+          'when /clear starts a new transcript, '
+          'then the stream announces the switch before the new transcript\'s items, each once (S493).',
           () async {
             await world.labelSession(
               agent.id,
@@ -246,11 +267,12 @@ void main() {
               source: 'clear',
               at: 1794034800000,
             );
-            await writeLines(
-              '$folder/s-2.jsonl',
-              fixtureLines('claude/cleared.jsonl'),
+            await until(
+              () => events.any(
+                (event) => event.kind == ChatEventKind.turnFinished,
+              ),
+              what: 'the end of the turn written at the switch',
             );
-            await until(() => itemsIn(events).length == 2);
 
             expect(
               [

@@ -695,9 +695,11 @@ final class ChatTail {
 
   /// Follows [path], rebuilding its queue and its turn first unless it reads
   /// it [fromStart]. With [announce], a switch from another transcript: told
-  /// once it follows [path], so whatever its telling sets going finds it
-  /// there, and before anything it reads there (S427); its rebuilt queue
-  /// then comes as items, as the watchers had the old transcript's.
+  /// once it follows [path] and where it starts there is fixed, so whatever
+  /// its telling sets going finds it there, a reread then holding what
+  /// came before that start and the tail what comes after it (S493), and
+  /// before anything it reads there (S427); its rebuilt queue then comes as
+  /// items, as the watchers had the old transcript's.
   void _follow(
     String key,
     String path, {
@@ -712,26 +714,39 @@ final class ChatTail {
     _routing = ThreadRouting();
     _calls = RunningCalls();
     _startedAt = 0;
-    // [ready] is the new transcript's as the switch is told, so whatever
-    // the telling sets going waits for where the tail starts there; the
-    // reading begins after it, so nothing read there comes before it.
+    // [ready] is the new transcript's before the switch is told, so
+    // whatever the telling sets going waits for where the tail starts
+    // there; the reading begins after it, so nothing read there comes
+    // before it.
     final ready = Completer<void>();
     _ready = ready.future;
-    if (announce) {
-      _tell(TailSwitched(key: key, path: path, fromEnd: !fromStart));
-    }
-    ready.complete(_begin(path, fromStart: fromStart, announce: announce));
+    ready.complete(
+      _begin(
+        path,
+        fromStart: fromStart,
+        switched: announce
+            ? TailSwitched(key: key, path: path, fromEnd: !fromStart)
+            : null,
+      ),
+    );
   }
 
-  /// Begins reading [path], as [_follow] has it.
+  /// Begins reading [path], as [_follow] has it, telling [switched] once
+  /// where it starts there is fixed.
   Future<void> _begin(
     String path, {
     required bool fromStart,
-    required bool announce,
+    TailSwitched? switched,
   }) async {
     var start = 0;
     try {
-      if (!fromStart) start = await _startOffset(path);
+      try {
+        if (!fromStart) start = await _startOffset(path);
+      } finally {
+        // Told once its start is fixed, found or not: a line written there
+        // from then on is past it, for the tail to tell (S493).
+        if (switched != null) _tell(switched);
+      }
       if (_closed) return;
       // The transcript's record of the commands left running, read from
       // its start to where the tail starts, or past it (S336).
@@ -751,7 +766,7 @@ final class ChatTail {
     _startedAt = start;
     // What its open turn runs, before any line it reads on (S279).
     _tell(TailCallsRunning(_calls.commands));
-    if (announce && queued.isNotEmpty) {
+    if (switched != null && queued.isNotEmpty) {
       _tell(TailItems(queued, const []));
     }
     // What names its open turn's line, or nothing: another transcript's
