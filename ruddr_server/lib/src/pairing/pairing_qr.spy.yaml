@@ -17,3 +17,8 @@ fields:
   key: String?
   ### The machine's name, as the phone calls this PC (Machine.name).
   name: String
+  ### The server's EndpointId (S477; anywhere.md, How the two meet): its
+  ### Anywhere endpoint's Ed25519 public key, as base64url, 43 characters,
+  ### which a phone dials through Anywhere and checks a claim's answer by.
+  ### Null where the server holds no such key, as one it couldn't make.
+  endpointId: String?

@@ -1,0 +1,11 @@
+### What a claim answers (S269; S477): the token it pairs the app with,
+### this once, for the app to keep in its own keychain and send with each
+### call, and the server's EndpointId, which a phone checks against the
+### one its pairing's QR names (anywhere.md, How the two meet).
+class: PairingToken
+fields:
+  ### The app's token, which the server keeps only the SHA-256 of.
+  token: String
+  ### The server's EndpointId, as its pairing's QR names it
+  ### (PairingQr.endpointId); null where the server holds no such key.
+  endpointId: String?

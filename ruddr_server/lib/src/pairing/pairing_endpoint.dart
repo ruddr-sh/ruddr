@@ -24,7 +24,40 @@ class PairingEndpoint extends Endpoint {
     Session session,
     DevicePlatform platform,
     String? code,
-  ) async {
+  ) => _claim(session, platform, code);
+
+  /// Pairs the app on [platform] that calls as [claim] does, with
+  /// Anywhere's keys both ways (S477; anywhere.md, How the two meet): a
+  /// phone names [endpointId], its own EndpointId, which its pairing
+  /// keeps; a desktop names none. Returns its token, as [claim] does, and
+  /// the server's EndpointId, which a phone checks against its QR's; none
+  /// where the server holds no key. [claim] stays as it was, for an app
+  /// from before, which reads its answer as the token alone.
+  ///
+  /// Throws [AgentException] `unauthorized` for a claim with no code from
+  /// elsewhere, the tailnet's included.
+  Future<PairingToken> claimWithKeys(
+    Session session,
+    DevicePlatform platform,
+    String? code, {
+    String? endpointId,
+  }) async {
+    final pairing = RuddrServices.pairing;
+    return PairingToken(
+      token: await _claim(session, platform, code, endpointId: endpointId),
+      endpointId: pairing.endpointId,
+    );
+  }
+
+  /// [claim]'s and [claimWithKeys]': the token of the app on [platform]
+  /// that calls, paired with [code], or with the open claim, and keeping
+  /// [endpointId], the phone's.
+  Future<String> _claim(
+    Session session,
+    DevicePlatform platform,
+    String? code, {
+    String? endpointId,
+  }) async {
     if (code == null && !fromThisMachine(session)) {
       throw AgentException(
         kind: AgentErrorKind.unauthorized,
@@ -37,14 +70,15 @@ class PairingEndpoint extends Endpoint {
       platform,
       code: code,
       source: RuddrServices.wifi?.sourceOf(session),
+      deviceEndpointId: endpointId,
     );
   }
 
   /// A code that pairs another device once within 5 minutes, as `8Q3-M7T`,
   /// for a paired app to show, with what its QR carries besides the
   /// addresses (S448): when the code ends, the Wi-Fi listener's port and
-  /// key, and the machine's name. Yours alone: only a paired app's call
-  /// makes one.
+  /// key, the machine's name, and the server's EndpointId (S477). Yours
+  /// alone: only a paired app's call makes one.
   Future<PairingQr> code(Session session) => RuddrServices.ownerVoice.speak(
     session,
     RuddrServices.pairing.makeCode,

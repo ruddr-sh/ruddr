@@ -4616,6 +4616,37 @@ class Endpoints extends _is.EndpointDispatch {
                     params['code'],
                   ),
         ),
+        'claimWithKeys': _is.MethodConnector(
+          name: 'claimWithKeys',
+          params: {
+            'platform': _is.ParameterDescription(
+              name: 'platform',
+              type: _is.getType<_i1330vsi.DevicePlatform>(),
+              nullable: false,
+            ),
+            'code': _is.ParameterDescription(
+              name: 'code',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+            'endpointId': _is.ParameterDescription(
+              name: 'endpointId',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['pairing'] as _iku2870h.PairingEndpoint)
+                  .claimWithKeys(
+                    session,
+                    params['platform'],
+                    params['code'],
+                    endpointId: params['endpointId'],
+                  ),
+        ),
         'code': _is.MethodConnector(
           name: 'code',
           params: {},

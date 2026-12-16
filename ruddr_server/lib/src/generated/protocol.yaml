@@ -176,6 +176,7 @@ pages:
   - read:
 pairing:
   - claim:
+  - claimWithKeys:
   - code:
   - pairPhone:
   - reset:

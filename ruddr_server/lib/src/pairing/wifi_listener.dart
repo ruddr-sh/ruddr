@@ -14,9 +14,10 @@ import 'pairing.dart';
 /// second one: Serverpod's TLS takes all of a server's ports or none.
 ///
 /// Its gate is its own, whatever the API's port takes: no call or stream
-/// without a paired app's token but `ruddr.identify`, `pairing.watch` and
-/// `pairing.claim` with a code; never what SPEC §15 takes from loopback
-/// alone, the open claim, `pairing.reset` and `ruddr savings`.
+/// without a paired app's token but `ruddr.identify`, `pairing.watch`, and
+/// `pairing.claim` and `pairing.claimWithKeys` (S477) with a code; never
+/// what SPEC §15 takes from loopback alone, the open claim,
+/// `pairing.reset` and `ruddr savings`.
 /// Its calls come from 127.0.0.1, through the forwarder, yet none is
 /// loopback: [carries] tells them. What it refuses, Serverpod refuses as
 /// it does a call its endpoint's login refuses: 401 for no paired token,
@@ -171,10 +172,12 @@ final class _Gated extends EndpointDispatch {
     switch ((endpoint, method)) {
       case ('ruddr', 'identify') || ('pairing', 'watch'):
         return;
-      case ('pairing', 'claim') when arguments['code'] != null:
+      case ('pairing', 'claim' || 'claimWithKeys')
+          when arguments['code'] != null:
         return;
       // From loopback alone (SPEC §15), which a call here never is.
-      case ('pairing', 'claim') || ('pairing', 'reset') || ('ruddr', 'savings'):
+      case ('pairing', 'claim' || 'claimWithKeys' || 'reset') ||
+          ('ruddr', 'savings'):
         throw NotAuthorizedException(
           reason: AuthenticationFailureReason.insufficientAccess,
           message: 'never taken on your Wi-Fi: only on this PC itself',

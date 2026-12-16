@@ -38,6 +38,7 @@ import 'src/backups/backups.dart';
 import 'src/calls/call_service.dart';
 import 'src/calls/devices.dart';
 import 'src/calls/fcm_sender.dart';
+import 'src/pairing/endpoint_key.dart';
 import 'src/pairing/pairing.dart';
 import 'src/pairing/wifi_certificate.dart';
 import 'src/pairing/wifi_listener.dart';
@@ -1070,6 +1071,13 @@ Future<Serverpod> run(List<String> args) async {
     pushCode: sender?.pushPairing,
     log: (message) => stderr.writeln('pairing: $message'),
   )..machineName = (() => machine.name ?? 'Ruddr');
+  // The key of the server's Anywhere endpoint (S477; anywhere.md, How the
+  // two meet), made once in the data folder: its EndpointId goes in each
+  // pairing's QR and each claim's answer.
+  pairing.endpointId = (await EndpointKey.inFolder(
+    thisMachine.dataFolder,
+    log: (message) => stderr.writeln('anywhere: $message'),
+  ))?.id;
   // This machine's Ruddr account (S418; payments.md, Signing in and the
   // pass): its sign-in through your browser, and the pass it keeps and
   // renews, read back as the server starts. Nothing on the machine is gated

@@ -26,8 +26,9 @@ import '../team/tokens.dart' show newTokenSecret, tokenHashOf;
 ///   before; and so is a phone's that waits as it watches ([watch]).
 /// - **Another device** claims with a code a paired app made
 ///   ([makeCode], [pairPhone]), good for [codeLife], with what its QR
-///   carries ([PairingQr]): the Wi-Fi listener's port and key ([wifi])
-///   and the machine's name ([machineName]).
+///   carries ([PairingQr]): the Wi-Fi listener's port and key ([wifi]),
+///   the machine's name ([machineName]) and the server's EndpointId
+///   ([endpointId]; S477).
 /// - **Claims through the Wi-Fi listener are limited** (S448; SPEC §15):
 ///   each wrong one counts against every code a paired app made that
 ///   pairs still, which pairs no more at its [wrongTriesPerCode]th, and
@@ -87,6 +88,11 @@ final class Pairing {
   /// QR.
   String Function() machineName = () => 'Ruddr';
 
+  /// This server's EndpointId (S477; EndpointKey.id), once its key is
+  /// read: what a code's QR names, and a claim's answer. Null while it
+  /// holds none.
+  String? endpointId;
+
   final Random _random;
   final DateTime Function() _now;
   final void Function(String message) _log;
@@ -142,7 +148,8 @@ final class Pairing {
   /// Pairs the app on [platform] that claims: with [code], the app the code
   /// pairs, which uses it up; with none, the first to claim while no app
   /// holds the open claim. Returns its token, this once: the server keeps
-  /// only its hash. One through the Wi-Fi listener names its [source],
+  /// only its hash, with the [deviceEndpointId] it names, a phone's own
+  /// EndpointId (S477). One through the Wi-Fi listener names its [source],
   /// the address the listener sees, and is limited (S448): refused untried
   /// while its source is held off, and when wrong, counted against the
   /// source and every code a paired app made that pairs still.
@@ -154,6 +161,7 @@ final class Pairing {
     DevicePlatform platform, {
     String? code,
     String? source,
+    String? deviceEndpointId,
   }) => _serial.run(() async {
     final token = newTokenSecret(_random);
     final hash = tokenHashOf(token);
@@ -162,8 +170,11 @@ final class Pairing {
     final ({PairedDevice paired, int? code}) claimed;
     try {
       claimed = code == null
-          ? (paired: await _claimOpen(platform, hash, now), code: null)
-          : await _claimWith(code, platform, hash, now);
+          ? (
+              paired: await _claimOpen(platform, hash, now, deviceEndpointId),
+              code: null,
+            )
+          : await _claimWith(code, platform, hash, now, deviceEndpointId);
     } on AgentException {
       if (source != null && code != null) await _wrongTry(source, now);
       rethrow;
@@ -237,6 +248,7 @@ final class Pairing {
     DevicePlatform platform,
     String hash,
     DateTime now,
+    String? endpointId,
   ) => withSession((session) async {
     if (await _holdsOpen(session)) {
       throw AgentException(
@@ -253,6 +265,7 @@ final class Pairing {
         way: PairingWay.open,
         platform: platform,
         pairedAt: now,
+        endpointId: endpointId,
       ),
     );
   });
@@ -262,6 +275,7 @@ final class Pairing {
     DevicePlatform platform,
     String hash,
     DateTime now,
+    String? endpointId,
   ) => withSession((session) async {
     final row = await PairingCode.db.findFirstRow(
       session,
@@ -284,6 +298,7 @@ final class Pairing {
           way: row.deviceId == null ? PairingWay.code : PairingWay.pushed,
           platform: platform,
           pairedAt: now,
+          endpointId: endpointId,
         ),
         transaction: transaction,
       );
@@ -328,6 +343,7 @@ final class Pairing {
         port: wifi?.port,
         key: wifi?.key,
         name: machineName(),
+        endpointId: endpointId,
       ),
     );
   });

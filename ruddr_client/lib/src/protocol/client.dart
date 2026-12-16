@@ -103,6 +103,8 @@ import 'package:ruddr_client/src/protocol/pages/pages_style.dart' as _i2mgvgpu;
 import 'package:ruddr_client/src/protocol/pairing/pairing_qr.dart' as _irz095i3;
 import 'package:ruddr_client/src/protocol/pairing/pairing_state.dart'
     as _iqrc1nbe;
+import 'package:ruddr_client/src/protocol/pairing/pairing_token.dart'
+    as _iblvfvhk;
 import 'package:ruddr_client/src/protocol/pairing/phone_pairing_event.dart'
     as _idxo8lgz;
 import 'package:ruddr_client/src/protocol/projects/artifacts_event.dart'
@@ -3102,11 +3104,35 @@ class EndpointPairing extends _isc.EndpointRef {
     },
   );
 
+  /// Pairs the app on [platform] that calls as [claim] does, with
+  /// Anywhere's keys both ways (S477; anywhere.md, How the two meet): a
+  /// phone names [endpointId], its own EndpointId, which its pairing
+  /// keeps; a desktop names none. Returns its token, as [claim] does, and
+  /// the server's EndpointId, which a phone checks against its QR's; none
+  /// where the server holds no key. [claim] stays as it was, for an app
+  /// from before, which reads its answer as the token alone.
+  ///
+  /// Throws [AgentException] `unauthorized` for a claim with no code from
+  /// elsewhere, the tailnet's included.
+  _ida.Future<_iblvfvhk.PairingToken> claimWithKeys(
+    _iqu4gab7.DevicePlatform platform,
+    String? code, {
+    String? endpointId,
+  }) => caller.callServerEndpoint<_iblvfvhk.PairingToken>(
+    'pairing',
+    'claimWithKeys',
+    {
+      'platform': platform,
+      'code': code,
+      'endpointId': endpointId,
+    },
+  );
+
   /// A code that pairs another device once within 5 minutes, as `8Q3-M7T`,
   /// for a paired app to show, with what its QR carries besides the
   /// addresses (S448): when the code ends, the Wi-Fi listener's port and
-  /// key, and the machine's name. Yours alone: only a paired app's call
-  /// makes one.
+  /// key, the machine's name, and the server's EndpointId (S477). Yours
+  /// alone: only a paired app's call makes one.
   _ida.Future<_irz095i3.PairingQr> code() =>
       caller.callServerEndpoint<_irz095i3.PairingQr>(
         'pairing',

@@ -116,6 +116,8 @@ import 'package:ruddr_server/src/generated/pairing/pairing_qr.dart'
     as _i0kf3oat;
 import 'package:ruddr_server/src/generated/pairing/pairing_state.dart'
     as _ispte4hx;
+import 'package:ruddr_server/src/generated/pairing/pairing_token.dart'
+    as _i4e4o6kx;
 import 'package:ruddr_server/src/generated/pairing/phone_pairing_event.dart'
     as _ilmc9sj0;
 import 'package:ruddr_server/src/generated/projects/artifacts_event.dart'
@@ -6374,6 +6376,43 @@ class _PairingEndpoint {
                   _localCallContext.arguments,
                 )
                 as _ida.Future<String>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_i4e4o6kx.PairingToken> claimWithKeys(
+    _ist.TestSessionBuilder sessionBuilder,
+    _i1330vsi.DevicePlatform platform,
+    String? code, {
+    String? endpointId,
+  }) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'pairing',
+            method: 'claimWithKeys',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'pairing',
+          methodName: 'claimWithKeys',
+          parameters: _ist.testObjectToJson({
+            'platform': platform,
+            'code': code,
+            'endpointId': endpointId,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_i4e4o6kx.PairingToken>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();

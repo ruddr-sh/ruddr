@@ -8,6 +8,10 @@ environment:
 dependencies:
   # SHA-256, for the team's tokens, which the database keeps as a hash only.
   crypto: ^3.0.8
+  # Anywhere's endpoint key (S477; anywhere.md, How the two meet): Ed25519,
+  # whose public key is the server's EndpointId, with the library iroh_quic
+  # itself depends on.
+  cryptography: ^2.9.0
   # The calls' pushes (S51): FCM's token from the service account, and the
   # send through FCM's HTTP v1 API.
   googleapis_auth: ^2.3.7

@@ -13,6 +13,30 @@ Future<void> writeFileWhole(
   String path,
   String text, {
   bool yoursAlone = false,
+}) => _writeWhole(
+  path,
+  (part) => part.writeAsString(text, flush: true),
+  yoursAlone: yoursAlone,
+);
+
+/// Writes [bytes] to [path] whole, as [writeFileWhole] writes a text, for
+/// a key kept as its bytes (S477; EndpointKey).
+///
+/// Throws [FileSystemException] for what failed.
+Future<void> writeBytesWhole(
+  String path,
+  List<int> bytes, {
+  bool yoursAlone = false,
+}) => _writeWhole(
+  path,
+  (part) => part.writeAsBytes(bytes, flush: true),
+  yoursAlone: yoursAlone,
+);
+
+Future<void> _writeWhole(
+  String path,
+  Future<void> Function(File part) write, {
+  required bool yoursAlone,
 }) async {
   final file = File(path);
   await file.parent.create(recursive: true);
@@ -22,6 +46,6 @@ Future<void> writeFileWhole(
     await part.writeAsString('');
     await onlyYours('600', part.path);
   }
-  await part.writeAsString(text, flush: true);
+  await write(part);
   await part.rename(path);
 }

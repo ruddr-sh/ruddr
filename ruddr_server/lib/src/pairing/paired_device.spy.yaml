@@ -12,6 +12,11 @@ fields:
   ### What its app runs on, as it said when it claimed.
   platform: DevicePlatform
   pairedAt: DateTime
+  ### Its EndpointId, as it said when it claimed (S477; anywhere.md, How
+  ### the two meet): its own Anywhere key's Ed25519 public key, as
+  ### base64url, which a phone has and a desktop doesn't. Null for one
+  ### that named none.
+  endpointId: String?
 indexes:
   paired_device_token_idx:
     fields: tokenHash

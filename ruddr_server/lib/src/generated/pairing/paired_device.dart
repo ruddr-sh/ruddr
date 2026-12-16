@@ -27,6 +27,7 @@ abstract class PairedDevice
     required this.way,
     required this.platform,
     required this.pairedAt,
+    this.endpointId,
   });
 
   factory PairedDevice({
@@ -35,6 +36,7 @@ abstract class PairedDevice
     required _irc0ls7y.PairingWay way,
     required _i8jthai3.DevicePlatform platform,
     required DateTime pairedAt,
+    String? endpointId,
   }) = _PairedDeviceImpl;
 
   factory PairedDevice.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -48,6 +50,7 @@ abstract class PairedDevice
       pairedAt: _is.DateTimeJsonExtension.fromJson(
         jsonSerialization['pairedAt'],
       ),
+      endpointId: jsonSerialization['endpointId'] as String?,
     );
   }
 
@@ -69,6 +72,12 @@ abstract class PairedDevice
 
   DateTime pairedAt;
 
+  /// Its EndpointId, as it said when it claimed (S477; anywhere.md, How
+  /// the two meet): its own Anywhere key's Ed25519 public key, as
+  /// base64url, which a phone has and a desktop doesn't. Null for one
+  /// that named none.
+  String? endpointId;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -81,6 +90,7 @@ abstract class PairedDevice
     _irc0ls7y.PairingWay? way,
     _i8jthai3.DevicePlatform? platform,
     DateTime? pairedAt,
+    String? endpointId,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -91,6 +101,7 @@ abstract class PairedDevice
       'way': way.toJson(),
       'platform': platform.toJson(),
       'pairedAt': pairedAt.toJson(),
+      if (endpointId != null) 'endpointId': endpointId,
     };
   }
 
@@ -103,6 +114,7 @@ abstract class PairedDevice
       'way': way.toJson(),
       'platform': platform.toJson(),
       'pairedAt': pairedAt.toJson(),
+      if (endpointId != null) 'endpointId': endpointId,
     };
   }
 
@@ -143,12 +155,14 @@ class _PairedDeviceImpl extends PairedDevice {
     required _irc0ls7y.PairingWay way,
     required _i8jthai3.DevicePlatform platform,
     required DateTime pairedAt,
+    String? endpointId,
   }) : super._(
          id: id,
          tokenHash: tokenHash,
          way: way,
          platform: platform,
          pairedAt: pairedAt,
+         endpointId: endpointId,
        );
 
   /// Returns a shallow copy of this [PairedDevice]
@@ -161,6 +175,7 @@ class _PairedDeviceImpl extends PairedDevice {
     _irc0ls7y.PairingWay? way,
     _i8jthai3.DevicePlatform? platform,
     DateTime? pairedAt,
+    Object? endpointId = _Undefined,
   }) {
     return PairedDevice(
       id: id is int? ? id : this.id,
@@ -168,6 +183,7 @@ class _PairedDeviceImpl extends PairedDevice {
       way: way ?? this.way,
       platform: platform ?? this.platform,
       pairedAt: pairedAt ?? this.pairedAt,
+      endpointId: endpointId is String? ? endpointId : this.endpointId,
     );
   }
 }
@@ -199,6 +215,11 @@ class PairedDeviceUpdateTable extends _is.UpdateTable<PairedDeviceTable> {
         table.pairedAt,
         value,
       );
+
+  _is.ColumnValue<String, String> endpointId(String? value) => _is.ColumnValue(
+    table.endpointId,
+    value,
+  );
 }
 
 class PairedDeviceTable extends _is.Table<int?> {
@@ -222,6 +243,10 @@ class PairedDeviceTable extends _is.Table<int?> {
       'pairedAt',
       this,
     );
+    endpointId = _is.ColumnString(
+      'endpointId',
+      this,
+    );
   }
 
   late final PairedDeviceUpdateTable updateTable;
@@ -237,6 +262,12 @@ class PairedDeviceTable extends _is.Table<int?> {
 
   late final _is.ColumnDateTime pairedAt;
 
+  /// Its EndpointId, as it said when it claimed (S477; anywhere.md, How
+  /// the two meet): its own Anywhere key's Ed25519 public key, as
+  /// base64url, which a phone has and a desktop doesn't. Null for one
+  /// that named none.
+  late final _is.ColumnString endpointId;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -244,6 +275,7 @@ class PairedDeviceTable extends _is.Table<int?> {
     way,
     platform,
     pairedAt,
+    endpointId,
   ];
 }
 

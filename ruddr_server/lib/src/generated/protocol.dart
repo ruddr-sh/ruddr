@@ -237,6 +237,7 @@ import 'pairing/pairing_code.dart' as _iohucy14;
 import 'pairing/pairing_qr.dart' as _i5xdnp6w;
 import 'pairing/pairing_stand.dart' as _i9k9qys9;
 import 'pairing/pairing_state.dart' as _iyyqlhox;
+import 'pairing/pairing_token.dart' as _iv9l6959;
 import 'pairing/pairing_way.dart' as _i0skrqit;
 import 'pairing/phone_pairing_event.dart' as _i59hgc8h;
 import 'pairing/phone_pairing_event_kind.dart' as _iwtsw11s;
@@ -575,6 +576,7 @@ export 'pairing/pairing_code.dart';
 export 'pairing/pairing_qr.dart';
 export 'pairing/pairing_stand.dart';
 export 'pairing/pairing_state.dart';
+export 'pairing/pairing_token.dart';
 export 'pairing/pairing_way.dart';
 export 'pairing/phone_pairing_event.dart';
 export 'pairing/phone_pairing_event_kind.dart';
@@ -927,6 +929,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_i5xdnp6w.PairingQr>,
           _is.getType<_i9k9qys9.PairingStand>,
           _is.getType<_iyyqlhox.PairingState>,
+          _is.getType<_iv9l6959.PairingToken>,
           _is.getType<_i0skrqit.PairingWay>,
           _is.getType<_i59hgc8h.PhonePairingEvent>,
           _is.getType<_iwtsw11s.PhonePairingEventKind>,
@@ -1265,6 +1268,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_i5xdnp6w.PairingQr?>,
           _is.getType<_i9k9qys9.PairingStand?>,
           _is.getType<_iyyqlhox.PairingState?>,
+          _is.getType<_iv9l6959.PairingToken?>,
           _is.getType<_i0skrqit.PairingWay?>,
           _is.getType<_i59hgc8h.PhonePairingEvent?>,
           _is.getType<_iwtsw11s.PhonePairingEventKind?>,
@@ -1797,6 +1801,7 @@ class Protocol extends _is.DatabaseSerializationManager
           'PairingQr',
           'PairingStand',
           'PairingState',
+          'PairingToken',
           'PairingWay',
           'PhonePairingEvent',
           'PhonePairingEventKind',
@@ -4479,6 +4484,12 @@ class Protocol extends _is.DatabaseSerializationManager
           columnType: _isp.ColumnType.timestampWithoutTimeZone,
           isNullable: false,
           dartType: 'DateTime',
+        ),
+        _isp.ColumnDefinition(
+          name: 'endpointId',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
         ),
       ],
       foreignKeys: [],
@@ -7800,6 +7811,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _iyyqlhox.PairingState) {
       return _iyyqlhox.PairingState.fromJson(data) as T;
     }
+    if (t == _iv9l6959.PairingToken) {
+      return _iv9l6959.PairingToken.fromJson(data) as T;
+    }
     if (t == _i0skrqit.PairingWay) {
       return _i0skrqit.PairingWay.fromJson(data) as T;
     }
@@ -8895,6 +8909,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _is.getType<_iyyqlhox.PairingState?>()) {
       return (data != null ? _iyyqlhox.PairingState.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_iv9l6959.PairingToken?>()) {
+      return (data != null ? _iv9l6959.PairingToken.fromJson(data) : null) as T;
     }
     if (t == _is.getType<_i0skrqit.PairingWay?>()) {
       return (data != null ? _i0skrqit.PairingWay.fromJson(data) : null) as T;
@@ -10863,6 +10880,7 @@ class Protocol extends _is.DatabaseSerializationManager
       _i5xdnp6w.PairingQr => 'PairingQr',
       _i9k9qys9.PairingStand => 'PairingStand',
       _iyyqlhox.PairingState => 'PairingState',
+      _iv9l6959.PairingToken => 'PairingToken',
       _i0skrqit.PairingWay => 'PairingWay',
       _i59hgc8h.PhonePairingEvent => 'PhonePairingEvent',
       _iwtsw11s.PhonePairingEventKind => 'PhonePairingEventKind',
@@ -11405,6 +11423,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'PairingStand';
       case _iyyqlhox.PairingState():
         return 'PairingState';
+      case _iv9l6959.PairingToken():
+        return 'PairingToken';
       case _i0skrqit.PairingWay():
         return 'PairingWay';
       case _i59hgc8h.PhonePairingEvent():
@@ -12288,6 +12308,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'PairingState') {
       return deserialize<_iyyqlhox.PairingState>(data['data']);
+    }
+    if (dataClassName == 'PairingToken') {
+      return deserialize<_iv9l6959.PairingToken>(data['data']);
     }
     if (dataClassName == 'PairingWay') {
       return deserialize<_i0skrqit.PairingWay>(data['data']);

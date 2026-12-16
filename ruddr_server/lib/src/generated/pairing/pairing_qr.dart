@@ -24,6 +24,7 @@ abstract class PairingQr
     this.port,
     this.key,
     required this.name,
+    this.endpointId,
   });
 
   factory PairingQr({
@@ -32,6 +33,7 @@ abstract class PairingQr
     int? port,
     String? key,
     required String name,
+    String? endpointId,
   }) = _PairingQrImpl;
 
   factory PairingQr.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -41,6 +43,7 @@ abstract class PairingQr
       port: jsonSerialization['port'] as int?,
       key: jsonSerialization['key'] as String?,
       name: jsonSerialization['name'] as String,
+      endpointId: jsonSerialization['endpointId'] as String?,
     );
   }
 
@@ -62,6 +65,12 @@ abstract class PairingQr
   /// The machine's name, as the phone calls this PC (Machine.name).
   String name;
 
+  /// The server's EndpointId (S477; anywhere.md, How the two meet): its
+  /// Anywhere endpoint's Ed25519 public key, as base64url, 43 characters,
+  /// which a phone dials through Anywhere and checks a claim's answer by.
+  /// Null where the server holds no such key, as one it couldn't make.
+  String? endpointId;
+
   /// Returns a shallow copy of this [PairingQr]
   /// with some or all fields replaced by the given arguments.
   @_is.useResult
@@ -71,6 +80,7 @@ abstract class PairingQr
     int? port,
     String? key,
     String? name,
+    String? endpointId,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -81,6 +91,7 @@ abstract class PairingQr
       if (port != null) 'port': port,
       if (key != null) 'key': key,
       'name': name,
+      if (endpointId != null) 'endpointId': endpointId,
     };
   }
 
@@ -93,6 +104,7 @@ abstract class PairingQr
       if (port != null) 'port': port,
       if (key != null) 'key': key,
       'name': name,
+      if (endpointId != null) 'endpointId': endpointId,
     };
   }
 
@@ -111,12 +123,14 @@ class _PairingQrImpl extends PairingQr {
     int? port,
     String? key,
     required String name,
+    String? endpointId,
   }) : super._(
          code: code,
          endsAt: endsAt,
          port: port,
          key: key,
          name: name,
+         endpointId: endpointId,
        );
 
   /// Returns a shallow copy of this [PairingQr]
@@ -129,6 +143,7 @@ class _PairingQrImpl extends PairingQr {
     Object? port = _Undefined,
     Object? key = _Undefined,
     String? name,
+    Object? endpointId = _Undefined,
   }) {
     return PairingQr(
       code: code ?? this.code,
@@ -136,6 +151,7 @@ class _PairingQrImpl extends PairingQr {
       port: port is int? ? port : this.port,
       key: key is String? ? key : this.key,
       name: name ?? this.name,
+      endpointId: endpointId is String? ? endpointId : this.endpointId,
     );
   }
 }
