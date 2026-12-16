@@ -1424,7 +1424,9 @@ class Glyph extends StatelessWidget {
   final double size;
   final Color? color;
 
-  /// The colour of the marks painted in the ground's colour.
+  /// The colour of the marks painted in the ground's colour, or the page's
+  /// when none is given, as the shell page's symbols stroke the r of the
+  /// app's mark (`var(--page)`).
   final Color? ground;
 
   /// The colour of the marks painted in the accent's colour, or the ground's
@@ -1437,7 +1439,11 @@ class Glyph extends StatelessWidget {
         this.color ??
         DefaultTextStyle.of(context).style.color ??
         Palette.of(context).ink;
-    final ground = this.ground ?? color;
+    final ground =
+        this.ground ??
+        (data.marks.any((mark) => mark.ground || mark.accent)
+            ? Palette.of(context).page
+            : color);
     if (!data.onPixels) {
       return SizedBox.square(
         dimension: size,

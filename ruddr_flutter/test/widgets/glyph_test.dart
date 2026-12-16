@@ -1,7 +1,11 @@
 import 'package:ruddr_flutter/src/theme/palette.dart';
+import 'package:ruddr_flutter/src/theme/theme.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
+import 'package:flutter/material.dart' show Theme;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../support/captures.dart' show paintWindow;
 
 /// The colours the glyph on screen paints its marks in, in their order.
 List<int> paintedColours(WidgetTester tester) {
@@ -70,6 +74,15 @@ Rect paintedBounds(WidgetTester tester) {
   return bounds!;
 }
 
+/// A point on the r of the app's [mark], on screen: along its stem's centre
+/// line, halfway down from the r's middle to its foot.
+Offset stemOf(WidgetTester tester, Finder mark) {
+  final r = Glyphs.mark.marks[1].path.getBounds();
+  final unit = tester.getSize(mark).width / Glyphs.mark.grid;
+  return tester.getTopLeft(mark) +
+      Offset(r.left, (r.center.dy + r.bottom) / 2) * unit;
+}
+
 void main() {
   final palette = Palette.light;
 
@@ -112,6 +125,50 @@ void main() {
       palette.page.toARGB32(),
     ]);
   });
+
+  testWidgets(
+    "Given the app's mark at 44 in the dark theme's ink, its ground not given, as Pair with your PC draws it (L415), "
+    'when it is painted, '
+    "then its r, along its stem's centre line, takes the dark page's colour, not the square's ink.",
+    (tester) async {
+      await tester.pumpWidget(
+        Theme(
+          data: AppTheme.dark,
+          child: Center(
+            child: Glyph(Glyphs.mark, size: 44, color: Palette.dark.ink),
+          ),
+        ),
+      );
+
+      final painted = await paintWindow(tester);
+      expect(
+        painted.at(stemOf(tester, find.byType(Glyph))).toARGB32(),
+        Palette.dark.page.toARGB32(),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given the app's mark at 44 in the light theme's ink, its ground not given, as Pair with your PC draws it (L415), "
+    'when it is painted, '
+    "then its r, along its stem's centre line, takes the light page's colour, not the square's ink.",
+    (tester) async {
+      await tester.pumpWidget(
+        Theme(
+          data: AppTheme.light,
+          child: Center(
+            child: Glyph(Glyphs.mark, size: 44, color: Palette.light.ink),
+          ),
+        ),
+      );
+
+      final painted = await paintWindow(tester);
+      expect(
+        painted.at(stemOf(tester, find.byType(Glyph))).toARGB32(),
+        Palette.light.page.toARGB32(),
+      );
+    },
+  );
 
   testWidgets("Given Claude's own mark, on Simple Icons' 24-unit grid, "
       'when it is painted as the status bar draws it, '
