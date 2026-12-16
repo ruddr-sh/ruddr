@@ -2363,11 +2363,13 @@ class _MarginLayout extends MultiChildLayoutDelegate {
     final clickedAnchor = this.anchor == null ? _clickedAnchor() : null;
     final anchor = this.anchor ?? clickedAnchor;
     // The card that stood whole, anchored open, grows down from its top,
-    // within the room under it, but never shorter than it stood (L310).
-    final grows = switch (anchor) {
-      (:final key, :final opened?, :final tall, top: _, pointer: _)
-          when key == clicked.stood && opened >= _top =>
-        (key: key, room: math.max(foot - opened, tall)),
+    // within the room under it, but never shorter than it stood (L310):
+    // where the margin last laid it, which is above where it opened when
+    // it rose to fit as it grew whole.
+    final grows = switch ((anchor, this.laid[anchor?.key])) {
+      ((:final key, opened: _?, tall: _, top: _, pointer: _), final stood?)
+          when key == clicked.stood && stood.top >= _top =>
+        (key: key, room: math.max(foot - stood.top, stood.height)),
       _ => null,
     };
     final sizes = {

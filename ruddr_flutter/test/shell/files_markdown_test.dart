@@ -7,6 +7,7 @@ import 'package:ruddr_flutter/src/model/chat.dart' show ChatId;
 import 'package:ruddr_flutter/src/model/chat_thread.dart';
 import 'package:ruddr_flutter/src/model/files.dart';
 import 'package:ruddr_flutter/src/model/markdown_edits.dart';
+import 'package:ruddr_flutter/src/model/thread.dart' show AgentMessage;
 import 'package:ruddr_flutter/src/shell/chat_threads.dart' show ThreadCard;
 import 'package:ruddr_flutter/src/shell/decisions_state.dart' show PanelKind;
 import 'package:ruddr_flutter/src/shell/files_state.dart'
@@ -20,7 +21,7 @@ import 'package:ruddr_flutter/src/shell/side_widths.dart' show SideWidths;
 import 'package:ruddr_flutter/src/widgets/chips.dart' show Tabs;
 import 'package:ruddr_flutter/src/widgets/popover.dart' show MenuItem;
 
-import '../support/app.dart' show FakeFrame, mouseIn, showChat;
+import '../support/app.dart' show FakeFrame, deliver, mouseIn, showChat;
 import '../support/calls.dart' show containerOf;
 import '../support/files_fixtures.dart';
 import '../support/fixtures.dart' show Projects;
@@ -123,6 +124,21 @@ final itemNote = ChatThread(
     first: 6,
     last: 6,
   ),
+);
+
+/// Design pages' answer in your note on threads.md's line 3, longer than
+/// its card stands folded, and the one that comes after it.
+final longDocAnswer = AgentMessage(
+  id: 'long-doc-answer',
+  at: DateTime(2026, 11, 19, 15, 42),
+  text: [
+    for (var line = 1; line <= 35; line++) 'Paragraph $line of the answer.',
+  ].join('\n\n'),
+);
+final docAnswer = AgentMessage(
+  id: 'doc-answer',
+  at: DateTime(2026, 11, 19, 15, 43),
+  text: 'I said the title is optional.',
 );
 
 /// Where threads.md's paragraph and its list's second item stand in its
@@ -1318,6 +1334,52 @@ void main() {
           await letPageSettle(tester);
 
           expect(raisedMode(tester), PageMode.markdown);
+        },
+      );
+    },
+  );
+
+  group(
+    "Given threads.md in herdr's Files, as it reads, your note on its line 3 holding Design pages' answer, longer than its card, and its paragraph by the foot of the page's window,",
+    () {
+      const paragraphLines = (first: 3, last: 3);
+      late FakeBackend backend;
+      late FakePageWeb web;
+
+      setUp(() {
+        backend = filesBackend([threadsDoc], notes: [docNote])
+          ..writeToThread(docNote.id, [longDocAnswer]);
+        web = FakePageWeb()
+          ..linePlaces[paragraphLines] = const Rect.fromLTWH(28, 500, 704, 23);
+      });
+
+      testWidgets(
+        "when its card is clicked as the pointer comes on it, the page scrolls as it's asked, and Design pages' next answer comes in, "
+        'then its card stays level with its paragraph, as tall as it stood (A337).',
+        (tester) async {
+          await showFilesOn(tester, backend, web);
+          await openFileInFiles(tester, CodeFiles.threadsDoc);
+          final mouse = await mouseIn(tester);
+          await clickAt(tester, mouse, tester.getCenter(cardOf(docNote)));
+          for (final (:by, glides: _) in [...web.shown.scrolledDown]) {
+            web.shown.scrollBy(by);
+          }
+          await letPageSettle(tester);
+          final stood = tester.getSize(cardOf(docNote)).height;
+
+          backend.writeToThread(docNote.id, [docAnswer]);
+          await deliver(tester);
+          await letPageSettle(tester);
+
+          final card = tester.getRect(cardOf(docNote));
+          expect(
+            card.top,
+            closeTo(
+              pageTopIn(tester) + web.shown.linePlaces[paragraphLines]!.top,
+              1,
+            ),
+          );
+          expect(card.height, greaterThanOrEqualTo(stood));
         },
       );
     },

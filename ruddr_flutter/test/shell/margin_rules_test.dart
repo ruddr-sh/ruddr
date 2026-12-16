@@ -520,16 +520,18 @@ void main() {
   group(
     "Given v1 given the window, its threads beside it, n4's thread longer than its card, and n4's element by the margin's foot, under n1's,",
     () {
+      late FakeBackend backend;
       late FakePageWeb web;
 
-      setUp(
-        () => web = marginWeb()
+      setUp(() {
+        backend = marginBackend(also: [longN4Reply]);
+        web = marginWeb()
           ..notePlaces['n1'] = const Rect.fromLTWH(98, 215, 592, 22)
-          ..notePlaces['n4'] = const Rect.fromLTWH(98, 500, 592, 22),
-      );
+          ..notePlaces['n4'] = const Rect.fromLTWH(98, 500, 592, 22);
+      });
 
       Future<void> show(WidgetTester tester) async {
-        await startWithPage(tester, marginBackend(also: [longN4Reply]), web);
+        await startWithPage(tester, backend, web);
         await openPageExpanded(tester);
         await openThreads(tester);
       }
@@ -565,6 +567,36 @@ void main() {
           expect(
             tester.getTopLeft(n4Card).dy,
             onScreen(tester, web.shown.notePlaces['n4']!).top,
+          );
+        },
+      );
+
+      testWidgets(
+        "when n4's card is clicked as the pointer comes on it, the page scrolls as it's asked, and n4's agent's answer comes in, "
+        "then n4's card stays level with its element, as tall as it stood (A337).",
+        (tester) async {
+          await show(tester);
+          final mouse = await mouseIn(tester);
+          await clickAt(tester, mouse, tester.getCenter(n4Card));
+          for (final (:by, glides: _) in [...web.shown.scrolledDown]) {
+            web.shown.scrollBy(by);
+          }
+          await letPageSettle(tester);
+          final stood = tester.getSize(n4Card).height;
+
+          tellN4(backend, [longN4Reply, n4Answer]);
+          await deliver(tester);
+          await letPageSettle(tester);
+
+          expect(
+            (
+              top: tester.getTopLeft(n4Card).dy,
+              asTall: tester.getSize(n4Card).height >= stood,
+            ),
+            (
+              top: onScreen(tester, web.shown.notePlaces['n4']!).top,
+              asTall: true,
+            ),
           );
         },
       );
