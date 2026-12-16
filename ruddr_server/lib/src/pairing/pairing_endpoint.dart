@@ -12,11 +12,11 @@ import 'pairing.dart' show Pairing;
 /// none either. Errors are [AgentException]s.
 class PairingEndpoint extends Endpoint {
   /// Pairs the app on [platform] that calls: with [code], one a paired app
-  /// made or the server pushed to it; with none, the first on this machine
-  /// to claim while no app holds the open claim. Returns its token, this
-  /// once, for it to keep in its own keychain and send with each call. One
-  /// through the Wi-Fi listener is limited (S448; Pairing.claim), and is
-  /// never the open claim, which the listener refuses.
+  /// made, as Pair a phone's QR carries; with none, the first on this
+  /// machine to claim while no app holds the open claim. Returns its token,
+  /// this once, for it to keep in its own keychain and send with each call.
+  /// One through the Wi-Fi listener is limited (S448; Pairing.claim), and
+  /// is never the open claim, which the listener refuses.
   ///
   /// Throws [AgentException] `unauthorized` for a claim with no code from
   /// elsewhere, the tailnet's included.
@@ -100,8 +100,8 @@ class PairingEndpoint extends Endpoint {
   /// Clears every pairing (`ruddr pairing reset`, in your own terminal):
   /// each app paired is refused in your voice, its streams closed, until it
   /// pairs again; the open claim is free, so your app claims it at once,
-  /// and your phone is pushed a fresh code. Prints the line the command
-  /// prints.
+  /// and your phone pairs again by Pair a phone's QR. Prints the line the
+  /// command prints.
   ///
   /// Throws [AgentException] `unauthorized` for one from elsewhere, the
   /// tailnet's included, that carries no paired app's token.
@@ -123,7 +123,7 @@ class PairingEndpoint extends Endpoint {
     );
     return 'reset · $unpaired paired '
         '${unpaired == 1 ? 'app' : 'apps'} unpaired: your app pairs again '
-        'as it connects, and your phone by a push';
+        'as it connects, and your phone by Pair a phone\'s QR';
   }
 
   /// Where the calling app stands with the pairing, then again each time

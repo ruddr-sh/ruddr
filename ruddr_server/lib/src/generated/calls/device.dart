@@ -24,6 +24,7 @@ abstract class Device implements _is.TableRow<int?>, _is.ProtocolSerialization {
     required this.fcmToken,
     required this.registeredAt,
     this.pairedDeviceId,
+    this.noteKey,
   });
 
   factory Device({
@@ -32,6 +33,7 @@ abstract class Device implements _is.TableRow<int?>, _is.ProtocolSerialization {
     required String fcmToken,
     required DateTime registeredAt,
     int? pairedDeviceId,
+    String? noteKey,
   }) = _DeviceImpl;
 
   factory Device.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -45,6 +47,7 @@ abstract class Device implements _is.TableRow<int?>, _is.ProtocolSerialization {
         jsonSerialization['registeredAt'],
       ),
       pairedDeviceId: jsonSerialization['pairedDeviceId'] as int?,
+      noteKey: jsonSerialization['noteKey'] as String?,
     );
   }
 
@@ -63,9 +66,14 @@ abstract class Device implements _is.TableRow<int?>, _is.ProtocolSerialization {
   DateTime registeredAt;
 
   /// The paired app that registered it (PairedDevice's id, S269); null for
-  /// one registered before any pairing, or before the pairing was reset,
-  /// which the server pushes a pairing code to.
+  /// one registered before any pairing, or before the pairing was reset.
   int? pairedDeviceId;
+
+  /// The public half of its phone's note key (S449; SPEC §24): the key
+  /// each push, through Anywhere's relay, is sealed to, as unpadded
+  /// base64url; null for an app that sends none, which gets no push, and
+  /// once the pairing was reset.
+  String? noteKey;
 
   @override
   _is.Table<int?> get table => t;
@@ -79,6 +87,7 @@ abstract class Device implements _is.TableRow<int?>, _is.ProtocolSerialization {
     String? fcmToken,
     DateTime? registeredAt,
     int? pairedDeviceId,
+    String? noteKey,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -89,6 +98,7 @@ abstract class Device implements _is.TableRow<int?>, _is.ProtocolSerialization {
       'fcmToken': fcmToken,
       'registeredAt': registeredAt.toJson(),
       if (pairedDeviceId != null) 'pairedDeviceId': pairedDeviceId,
+      if (noteKey != null) 'noteKey': noteKey,
     };
   }
 
@@ -101,6 +111,7 @@ abstract class Device implements _is.TableRow<int?>, _is.ProtocolSerialization {
       'fcmToken': fcmToken,
       'registeredAt': registeredAt.toJson(),
       if (pairedDeviceId != null) 'pairedDeviceId': pairedDeviceId,
+      if (noteKey != null) 'noteKey': noteKey,
     };
   }
 
@@ -141,12 +152,14 @@ class _DeviceImpl extends Device {
     required String fcmToken,
     required DateTime registeredAt,
     int? pairedDeviceId,
+    String? noteKey,
   }) : super._(
          id: id,
          platform: platform,
          fcmToken: fcmToken,
          registeredAt: registeredAt,
          pairedDeviceId: pairedDeviceId,
+         noteKey: noteKey,
        );
 
   /// Returns a shallow copy of this [Device]
@@ -159,6 +172,7 @@ class _DeviceImpl extends Device {
     String? fcmToken,
     DateTime? registeredAt,
     Object? pairedDeviceId = _Undefined,
+    Object? noteKey = _Undefined,
   }) {
     return Device(
       id: id is int? ? id : this.id,
@@ -168,6 +182,7 @@ class _DeviceImpl extends Device {
       pairedDeviceId: pairedDeviceId is int?
           ? pairedDeviceId
           : this.pairedDeviceId,
+      noteKey: noteKey is String? ? noteKey : this.noteKey,
     );
   }
 }
@@ -197,6 +212,11 @@ class DeviceUpdateTable extends _is.UpdateTable<DeviceTable> {
     table.pairedDeviceId,
     value,
   );
+
+  _is.ColumnValue<String, String> noteKey(String? value) => _is.ColumnValue(
+    table.noteKey,
+    value,
+  );
 }
 
 class DeviceTable extends _is.Table<int?> {
@@ -219,6 +239,10 @@ class DeviceTable extends _is.Table<int?> {
       'pairedDeviceId',
       this,
     );
+    noteKey = _is.ColumnString(
+      'noteKey',
+      this,
+    );
   }
 
   late final DeviceUpdateTable updateTable;
@@ -231,9 +255,14 @@ class DeviceTable extends _is.Table<int?> {
   late final _is.ColumnDateTime registeredAt;
 
   /// The paired app that registered it (PairedDevice's id, S269); null for
-  /// one registered before any pairing, or before the pairing was reset,
-  /// which the server pushes a pairing code to.
+  /// one registered before any pairing, or before the pairing was reset.
   late final _is.ColumnInt pairedDeviceId;
+
+  /// The public half of its phone's note key (S449; SPEC §24): the key
+  /// each push, through Anywhere's relay, is sealed to, as unpadded
+  /// base64url; null for an app that sends none, which gets no push, and
+  /// once the pairing was reset.
+  late final _is.ColumnString noteKey;
 
   @override
   List<_is.Column> get columns => [
@@ -242,6 +271,7 @@ class DeviceTable extends _is.Table<int?> {
     fcmToken,
     registeredAt,
     pairedDeviceId,
+    noteKey,
   ];
 }
 

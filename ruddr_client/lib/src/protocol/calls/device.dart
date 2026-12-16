@@ -24,6 +24,7 @@ abstract class Device
     required this.fcmToken,
     required this.registeredAt,
     this.pairedDeviceId,
+    this.noteKey,
   });
 
   factory Device({
@@ -32,6 +33,7 @@ abstract class Device
     required String fcmToken,
     required DateTime registeredAt,
     int? pairedDeviceId,
+    String? noteKey,
   }) = _DeviceImpl;
 
   factory Device.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -45,6 +47,7 @@ abstract class Device
         jsonSerialization['registeredAt'],
       ),
       pairedDeviceId: jsonSerialization['pairedDeviceId'] as int?,
+      noteKey: jsonSerialization['noteKey'] as String?,
     );
   }
 
@@ -61,9 +64,14 @@ abstract class Device
   DateTime registeredAt;
 
   /// The paired app that registered it (PairedDevice's id, S269); null for
-  /// one registered before any pairing, or before the pairing was reset,
-  /// which the server pushes a pairing code to.
+  /// one registered before any pairing, or before the pairing was reset.
   int? pairedDeviceId;
+
+  /// The public half of its phone's note key (S449; SPEC §24): the key
+  /// each push, through Anywhere's relay, is sealed to, as unpadded
+  /// base64url; null for an app that sends none, which gets no push, and
+  /// once the pairing was reset.
+  String? noteKey;
 
   /// Returns a shallow copy of this [Device]
   /// with some or all fields replaced by the given arguments.
@@ -74,6 +82,7 @@ abstract class Device
     String? fcmToken,
     DateTime? registeredAt,
     int? pairedDeviceId,
+    String? noteKey,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -84,6 +93,7 @@ abstract class Device
       'fcmToken': fcmToken,
       'registeredAt': registeredAt.toJson(),
       if (pairedDeviceId != null) 'pairedDeviceId': pairedDeviceId,
+      if (noteKey != null) 'noteKey': noteKey,
     };
   }
 
@@ -96,6 +106,7 @@ abstract class Device
       'fcmToken': fcmToken,
       'registeredAt': registeredAt.toJson(),
       if (pairedDeviceId != null) 'pairedDeviceId': pairedDeviceId,
+      if (noteKey != null) 'noteKey': noteKey,
     };
   }
 
@@ -114,12 +125,14 @@ class _DeviceImpl extends Device {
     required String fcmToken,
     required DateTime registeredAt,
     int? pairedDeviceId,
+    String? noteKey,
   }) : super._(
          id: id,
          platform: platform,
          fcmToken: fcmToken,
          registeredAt: registeredAt,
          pairedDeviceId: pairedDeviceId,
+         noteKey: noteKey,
        );
 
   /// Returns a shallow copy of this [Device]
@@ -132,6 +145,7 @@ class _DeviceImpl extends Device {
     String? fcmToken,
     DateTime? registeredAt,
     Object? pairedDeviceId = _Undefined,
+    Object? noteKey = _Undefined,
   }) {
     return Device(
       id: id is int? ? id : this.id,
@@ -141,6 +155,7 @@ class _DeviceImpl extends Device {
       pairedDeviceId: pairedDeviceId is int?
           ? pairedDeviceId
           : this.pairedDeviceId,
+      noteKey: noteKey is String? ? noteKey : this.noteKey,
     );
   }
 }

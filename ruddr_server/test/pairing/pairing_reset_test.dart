@@ -88,7 +88,7 @@ void main() {
             (reset.stdout, reset.exitCode),
             (
               'reset · 1 paired app unpaired: your app pairs again as it '
-                  'connects, and your phone by a push\n',
+                  'connects, and your phone by Pair a phone\'s QR\n',
               0,
             ),
           );

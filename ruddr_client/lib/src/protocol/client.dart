@@ -950,18 +950,21 @@ class EndpointDevices extends _isc.EndpointRef {
   String get name => 'devices';
 
   /// Registers a push target: [fcmToken], the phone app's FCM token, on
-  /// [platform]. Registering a token again keeps one row for it. Yours
-  /// alone (S269): a phone's pairing code is pushed to its target, so only
-  /// a paired app's call registers one.
+  /// [platform], with the public half of its phone's [noteKey] (S449),
+  /// which each push is sealed to and an older app sends none of.
+  /// Registering a token again keeps one row for it, as this call says.
+  /// Yours alone (S269): only a paired app's call registers one.
   _ida.Future<void> register(
     _iqu4gab7.DevicePlatform platform,
-    String fcmToken,
-  ) => caller.callServerEndpoint<void>(
+    String fcmToken, {
+    String? noteKey,
+  }) => caller.callServerEndpoint<void>(
     'devices',
     'register',
     {
       'platform': platform,
       'fcmToken': fcmToken,
+      'noteKey': noteKey,
     },
   );
 }
@@ -3084,11 +3087,11 @@ class EndpointPairing extends _isc.EndpointRef {
   String get name => 'pairing';
 
   /// Pairs the app on [platform] that calls: with [code], one a paired app
-  /// made or the server pushed to it; with none, the first on this machine
-  /// to claim while no app holds the open claim. Returns its token, this
-  /// once, for it to keep in its own keychain and send with each call. One
-  /// through the Wi-Fi listener is limited (S448; Pairing.claim), and is
-  /// never the open claim, which the listener refuses.
+  /// made, as Pair a phone's QR carries; with none, the first on this
+  /// machine to claim while no app holds the open claim. Returns its token,
+  /// this once, for it to keep in its own keychain and send with each call.
+  /// One through the Wi-Fi listener is limited (S448; Pairing.claim), and
+  /// is never the open claim, which the listener refuses.
   ///
   /// Throws [AgentException] `unauthorized` for a claim with no code from
   /// elsewhere, the tailnet's included.
@@ -3162,8 +3165,8 @@ class EndpointPairing extends _isc.EndpointRef {
   /// Clears every pairing (`ruddr pairing reset`, in your own terminal):
   /// each app paired is refused in your voice, its streams closed, until it
   /// pairs again; the open claim is free, so your app claims it at once,
-  /// and your phone is pushed a fresh code. Prints the line the command
-  /// prints.
+  /// and your phone pairs again by Pair a phone's QR. Prints the line the
+  /// command prints.
   ///
   /// Throws [AgentException] `unauthorized` for one from elsewhere, the
   /// tailnet's included, that carries no paired app's token.

@@ -12,16 +12,10 @@ import '../integration/test_tools/serverpod_test_tools.dart';
 void main() {
   withServerpod('Pairing', (sessionBuilder, endpoints) {
     late DateTime now;
-    late List<(Device, String)> pushed;
 
-    /// The pairing on the test's database, at the test's [now], pushing
-    /// into [pushed].
+    /// The pairing on the test's database, at the test's [now].
     Pairing pairingHere() => Pairing(
       withSession: <T>(action) => action(sessionBuilder.build()),
-      pushCode: (device, code) async {
-        pushed.add((device, code));
-        return true;
-      },
       now: () => now,
     );
 
@@ -45,9 +39,19 @@ void main() {
           ),
         );
 
+    /// [code], as the server pushed it to [target] before codes stopped
+    /// being pushed (S449): kept with no time it ends.
+    Future<void> pushedBefore(Device target, String code) =>
+        PairingCode.db.insertRow(
+          sessionBuilder.build(),
+          PairingCode(
+            codeHash: tokenHashOf(Pairing.typedCode(code)),
+            deviceId: target.id,
+          ),
+        );
+
     setUp(() {
       now = DateTime.utc(2026, 12, 1, 9);
-      pushed = [];
     });
 
     group('Given no app paired,', () {
@@ -170,188 +174,73 @@ void main() {
           await targetBefore('desk-1', DevicePlatform.windows);
         });
 
-        group('when the server starts and pushes the codes,', () {
-          late Pairing pairing;
-          late PairingState state;
-
-          setUp(() async {
-            pairing = pairingHere();
-            await pairing.pushCodes();
-            state = await pairing.stateOf(
-              sessionBuilder.build(),
-              pushTarget: 'phone-1',
+        test(
+          'when your phone\'s app watches where it stands, naming "phone-1", then it is told it waits for a code.',
+          () async {
+            final first = await untilDone(
+              pairingHere()
+                  .watch(sessionBuilder.build(), pushTarget: 'phone-1')
+                  .first,
+              'the phone\'s first stand',
             );
-          });
 
-          test('then the phone\'s target alone is pushed a code.', () {
-            expect(
-              [for (final (device, _) in pushed) device.fcmToken],
-              [
-                'phone-1',
-              ],
-            );
-          });
-
-          test('then the phone, unpaired, is told its code is on its way.', () {
-            expect(state.stand, PairingStand.waiting);
-          });
-        });
-
-        group('when the phone claims with the code pushed to it,', () {
-          late bool authorized;
-          late int? targetPairing;
-          late int? tokenPairing;
-
-          setUp(() async {
-            final pairing = pairingHere();
-            await pairing.pushCodes();
-            final (_, code) = pushed.single;
-            final token = await pairing.claim(
-              DevicePlatform.android,
-              code: code,
-            );
-            authorized = await pairs(pairing, token);
-            final target = await Device.db.findById(
-              sessionBuilder.build(),
-              phone.id!,
-            );
-            targetPairing = target?.pairedDeviceId;
-            final paired = await PairedDevice.db.findFirstRow(
-              sessionBuilder.build(),
-              where: (t) => t.tokenHash.equals(tokenHashOf(token)),
-            );
-            tokenPairing = paired?.id;
-          });
-
-          test('then its token is taken as a paired app\'s.', () {
-            expect(authorized, isTrue);
-          });
-
-          test('then its push target is held by its pairing.', () {
-            expect(targetPairing, allOf(isNotNull, tokenPairing));
-          });
-        });
+            expect(first.stand, PairingStand.waiting);
+          },
+        );
 
         group(
-          'when your phone\'s app watches where it stands, naming "phone-1",',
+          'and the code "PUSHEDBEFORE7" pushed to "phone-1" before codes stopped being pushed (S449),',
           () {
-            late PairingState first;
-
             setUp(() async {
-              first = await pairingHere()
-                  .watch(sessionBuilder.build(), pushTarget: 'phone-1')
-                  .first;
+              await pushedBefore(phone, 'PUSHEDBEFORE7');
             });
 
-            test('then the phone\'s target alone is pushed a code.', () {
-              expect(
-                [for (final (device, _) in pushed) device.fcmToken],
-                ['phone-1'],
-              );
+            group('when the phone claims with that code,', () {
+              late bool authorized;
+              late int? targetPairing;
+              late int? tokenPairing;
+
+              setUp(() async {
+                final pairing = pairingHere();
+                final token = await pairing.claim(
+                  DevicePlatform.android,
+                  code: 'PUSHEDBEFORE7',
+                );
+                authorized = await pairs(pairing, token);
+                final target = await Device.db.findById(
+                  sessionBuilder.build(),
+                  phone.id!,
+                );
+                targetPairing = target?.pairedDeviceId;
+                final paired = await PairedDevice.db.findFirstRow(
+                  sessionBuilder.build(),
+                  where: (t) => t.tokenHash.equals(tokenHashOf(token)),
+                );
+                tokenPairing = paired?.id;
+              });
+
+              test('then its token is taken as a paired app\'s.', () {
+                expect(authorized, isTrue);
+              });
+
+              test('then its push target is held by its pairing.', () {
+                expect(targetPairing, allOf(isNotNull, tokenPairing));
+              });
             });
 
-            test('then it is told its code is on its way.', () {
-              expect(first.stand, PairingStand.waiting);
-            });
-          },
-        );
+            test(
+              'when the phone claims with that code, then your desktop app\'s claim with no code still pairs it.',
+              () async {
+                final pairing = pairingHere();
+                await pairing.claim(
+                  DevicePlatform.android,
+                  code: 'PUSHEDBEFORE7',
+                );
 
-        test(
-          'when your phone\'s app, of a build that dropped the code pushed at the server\'s start, is updated and watches where it stands, then the code pushed to it as it watched pairs it.',
-          () async {
-            final pairing = pairingHere();
-            await pairing.pushCodes();
-            pushed.clear();
+                final desktop = await pairing.claim(DevicePlatform.windows);
 
-            await pairing
-                .watch(sessionBuilder.build(), pushTarget: 'phone-1')
-                .first;
-            final (_, code) = pushed.single;
-            final token = await pairing.claim(
-              DevicePlatform.android,
-              code: code,
-            );
-            final authorized = await pairs(pairing, token);
-
-            expect(authorized, isTrue);
-          },
-        );
-
-        test(
-          'when the phone claims with its pushed code and the server starts again, then the phone\'s target is pushed no new code.',
-          () async {
-            final pairing = pairingHere();
-            await pairing.pushCodes();
-            final (_, code) = pushed.single;
-            await pairing.claim(DevicePlatform.android, code: code);
-            pushed.clear();
-
-            await pairingHere().pushCodes();
-
-            expect(pushed, isEmpty);
-          },
-        );
-
-        test(
-          'when the phone claims with its pushed code, then your desktop app\'s claim with no code still pairs it.',
-          () async {
-            final pairing = pairingHere();
-            await pairing.pushCodes();
-            final (_, code) = pushed.single;
-            await pairing.claim(DevicePlatform.android, code: code);
-
-            final desktop = await pairing.claim(DevicePlatform.windows);
-
-            expect(await pairs(pairing, desktop), isTrue);
-          },
-        );
-
-        test(
-          'when the server starts twice before the phone claims, then the first code pairs nothing and the second pairs it.',
-          () async {
-            final pairing = pairingHere();
-            await pairing.pushCodes();
-            await pairing.pushCodes();
-            final [(_, first), (_, second)] = pushed;
-
-            final firstClaim = await failureOf(
-              () => pairing.claim(DevicePlatform.android, code: first),
-            );
-            final token = await pairing.claim(
-              DevicePlatform.android,
-              code: second,
-            );
-
-            expect(
-              (
-                firstClaim is AgentException,
-                await pairs(pairing, token),
-              ),
-              (true, true),
-            );
-          },
-        );
-      },
-    );
-
-    group(
-      'Given the push targets of two phones, "phone-1" and "phone-2", registered before any pairing,',
-      () {
-        setUp(() async {
-          await targetBefore('phone-1', DevicePlatform.android);
-          await targetBefore('phone-2', DevicePlatform.android);
-        });
-
-        test(
-          'when the app on "phone-1" watches where it stands, naming its target, then its target alone is pushed a code.',
-          () async {
-            await pairingHere()
-                .watch(sessionBuilder.build(), pushTarget: 'phone-1')
-                .first;
-
-            expect(
-              [for (final (device, _) in pushed) device.fcmToken],
-              ['phone-1'],
+                expect(await pairs(pairing, desktop), isTrue);
+              },
             );
           },
         );
@@ -377,26 +266,6 @@ void main() {
             phone.copyWith(pairedDeviceId: paired.id),
           );
         });
-
-        test(
-          'when the server starts, then it pushes the target no code.',
-          () async {
-            await pairingHere().pushCodes();
-
-            expect(pushed, isEmpty);
-          },
-        );
-
-        test(
-          'when a phone with no token watches where it stands, naming that target, then it pushes the target no code.',
-          () async {
-            await pairingHere()
-                .watch(sessionBuilder.build(), pushTarget: 'phone-1')
-                .first;
-
-            expect(pushed, isEmpty);
-          },
-        );
 
         test(
           'when a phone with no token naming that target asks where it stands, then it is told its claim is held.',
@@ -475,7 +344,7 @@ void main() {
     });
 
     group(
-      'Given your desktop app paired by the open claim, and your phone by the code pushed to its target "phone-1",',
+      'Given your desktop app paired by the open claim, and your phone by the code "PUSHEDBEFORE7" pushed to its target "phone-1" before codes stopped being pushed (S449),',
       () {
         late Pairing pairing;
         late String desktop;
@@ -484,11 +353,15 @@ void main() {
 
         setUp(() async {
           pairing = pairingHere();
-          await targetBefore('phone-1', DevicePlatform.android);
+          await pushedBefore(
+            await targetBefore('phone-1', DevicePlatform.android),
+            'PUSHEDBEFORE7',
+          );
           desktop = await pairing.claim(DevicePlatform.windows);
-          await pairing.pushCodes();
-          final (_, code) = pushed.single;
-          phone = await pairing.claim(DevicePlatform.android, code: code);
+          phone = await pairing.claim(
+            DevicePlatform.android,
+            code: 'PUSHEDBEFORE7',
+          );
           apps = [
             for (final row in await PairedDevice.db.find(
               sessionBuilder.build(),
@@ -496,7 +369,6 @@ void main() {
             ))
               row.id!,
           ];
-          pushed.clear();
         });
 
         group('when the pairing is reset,', () {
@@ -542,15 +414,6 @@ void main() {
             expect(revoked, apps);
           });
 
-          test('then the phone\'s target alone is pushed a fresh code.', () {
-            expect(
-              [for (final (device, _) in pushed) device.fcmToken],
-              [
-                'phone-1',
-              ],
-            );
-          });
-
           test(
             'then your desktop app, asking where it stands, is told the open claim is free.',
             () {
@@ -560,10 +423,11 @@ void main() {
         });
 
         test(
-          'when the pairing is reset and the phone claims with the code pushed after it, then the phone is paired again.',
+          'when the pairing is reset and the phone claims with a code your paired app made, as Pair a phone\'s QR carries, then the phone is paired again.',
           () async {
             await pairing.reset();
-            final (_, code) = pushed.single;
+            await pairing.claim(DevicePlatform.windows);
+            final code = (await pairing.makeCode()).code;
 
             final token = await pairing.claim(
               DevicePlatform.android,

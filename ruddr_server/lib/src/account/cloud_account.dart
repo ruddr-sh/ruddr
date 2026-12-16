@@ -47,6 +47,8 @@ import '../whole_file.dart';
 ///   last, until the next; one asked before another already shown is
 ///   dropped. It is never kept in the file. [siteLink] gives a link to the
 ///   site signed in, and a sign-in may start for a plan's checkout.
+/// - **A push** through Ruddr's relay ([push], S449) goes with its
+///   credential, as the calls' pushes ask.
 ///
 /// Where the machine stands changes at once, and the app's [watch] tells
 /// it then; nothing waits on the cloud to change it. What the cloud answers
@@ -299,6 +301,34 @@ final class CloudAccount {
       throw _signInAgain();
     } on Object catch (error) {
       _log('a link to the site couldn\'t be made: ${_why(error)}');
+      throw AgentException(
+        kind: AgentErrorKind.unavailable,
+        message: 'Ruddr\'s cloud can\'t be reached: try again',
+      );
+    }
+  }
+
+  /// Pushes [note], sealed to its phone's key, to the phone whose FCM token
+  /// is [token], through Ruddr's relay (S449; SPEC §24), as the calls'
+  /// pushes ask: what the cloud says came of it. Neither the token nor the
+  /// note is logged.
+  ///
+  /// Throws [AgentException]: `invalid` while it isn't signed in, or when
+  /// the cloud refused the credential, signed out; `unavailable` when the
+  /// cloud couldn't be reached.
+  Future<cloud.PushAnswer> push(String token, String note) async {
+    final credential = _credentialNow();
+    try {
+      return await client.machine.push(
+        credential: credential,
+        token: token,
+        note: note,
+      );
+    } on cloud.MachineCredentialRefused {
+      await _forget(credential, _noLongerKnown);
+      throw _signInAgain();
+    } on Object catch (error) {
+      _log('a push couldn\'t go through the relay: ${_why(error)}');
       throw AgentException(
         kind: AgentErrorKind.unavailable,
         message: 'Ruddr\'s cloud can\'t be reached: try again',

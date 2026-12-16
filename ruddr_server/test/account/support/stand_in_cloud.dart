@@ -15,8 +15,10 @@ import 'package:test/test.dart';
 /// ([now]), and signs each pass for 14 days from then, for the account its
 /// browser finished it for, with [key] unless [signer] names another. Its
 /// `machine` calls take the credential its collect gave alone, as the
-/// cloud's do; its plan is [machinePlan]. What it was asked is in [calls],
-/// [starts], [startedFor], [siteLinks] and [credentials].
+/// cloud's do; its plan is [machinePlan]. Each push it relays (S449) is
+/// sent unless [answerPushes] says otherwise. What it was asked is in
+/// [calls], [starts], [startedFor], [siteLinks], [pushes] and
+/// [credentials].
 final class StandInCloud {
   StandInCloud._(this._server, {required this.now, required this.key});
 
@@ -75,6 +77,25 @@ final class StandInCloud {
 
   /// The credential each of the `machine` calls carried, in order.
   final credentials = <String>[];
+
+  /// Each push it took to relay, for the sign-in collected: the
+  /// credential it carried, the phone's token and the note sealed to it, in
+  /// order.
+  final pushes = <({String credential, String token, String note})>[];
+
+  final _pushAnswers = <String, List<Map<String, dynamic>>>{};
+
+  /// Answers the next pushes to [token] with [answers], in order; the ones
+  /// after them are sent.
+  void answerPushes(String token, List<cloud.PushAnswer> answers) =>
+      _pushAnswers[token] = [for (final answer in answers) answer.toJson()];
+
+  /// Answers the next push with an outcome from a newer cloud.
+  void answerPushWithNewOutcome(String token, String outcome) {
+    _pushAnswers[token] = [
+      {'__className__': 'PushAnswer', 'outcome': outcome},
+    ];
+  }
 
   /// The plan the account holds, which its passes name; none while it
   /// holds nothing, and its passes are none.
@@ -210,6 +231,7 @@ final class StandInCloud {
           arguments,
           (_) => _siteLink(arguments),
         ),
+        'machine.push' => _holding(arguments, (_) => _push(arguments)),
         _ => throw StateError('the stand-in has no $call'),
       };
     } on cloud.SerializableException catch (refused) {
@@ -282,6 +304,21 @@ final class StandInCloud {
       cycle: arguments['cycle'] as String?,
     ));
     return 'https://ruddr.sh/$page#$siteToken';
+  }
+
+  /// What a push of the arguments' note to their token comes to: the next
+  /// answer [answerPushes] gave its token, else sent.
+  Object _push(Map<String, dynamic> arguments) {
+    final token = arguments['token'] as String;
+    pushes.add((
+      credential: arguments['credential'] as String,
+      token: token,
+      note: arguments['note'] as String,
+    ));
+    final queued = _pushAnswers[token];
+    return queued == null || queued.isEmpty
+        ? cloud.PushAnswer(outcome: cloud.PushOutcome.sent)
+        : queued.removeAt(0);
   }
 
   /// [answer]'s for the sign-in collected, for a call that carries its

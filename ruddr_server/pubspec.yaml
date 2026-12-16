@@ -12,9 +12,6 @@ dependencies:
   # whose public key is the server's EndpointId, with the library iroh_quic
   # itself depends on.
   cryptography: ^2.9.0
-  # The calls' pushes (S51): FCM's token from the service account, and the
-  # send through FCM's HTTP v1 API.
-  googleapis_auth: ^2.3.7
   # hc's client (SPEC §5.3, §7): the framed connection, the gateway and its
   # mirror, open source in its own package (S135), from pub.dev since 0.2.0,
   # which watches a terminal (S142), and finds hc's socket with no runtime

@@ -1054,30 +1054,6 @@ Future<Serverpod> run(List<String> args) async {
   );
   // A coordinator compacts its member through the team (S165, S175).
   team.compactor = compactor;
-  // What needs you, told once per item where you are (§24): pushed as the
-  // owner's Firebase service account, once its file is there (calls/c1),
-  // and told gone to the phones it reached once it no longer waits (S112).
-  final sender = home == null
-      ? null
-      : FcmSender(
-          devices: devices,
-          accountPath: FcmSender.defaultAccountPath(home),
-          log: (message) => stderr.writeln('calls: $message'),
-        );
-  // The apps that answer as you, each by its own token (S269): a phone's
-  // pairing code goes by the same push.
-  final pairing = RuddrServices.pairing = Pairing(
-    withSession: withSession,
-    pushCode: sender?.pushPairing,
-    log: (message) => stderr.writeln('pairing: $message'),
-  )..machineName = (() => machine.name ?? 'Ruddr');
-  // The key of the server's Anywhere endpoint (S477; anywhere.md, How the
-  // two meet), made once in the data folder: its EndpointId goes in each
-  // pairing's QR and each claim's answer.
-  pairing.endpointId = (await EndpointKey.inFolder(
-    thisMachine.dataFolder,
-    log: (message) => stderr.writeln('anywhere: $message'),
-  ))?.id;
   // This machine's Ruddr account (S418; payments.md, Signing in and the
   // pass): its sign-in through your browser, and the pass it keeps and
   // renews, read back as the server starts. Nothing on the machine is gated
@@ -1095,6 +1071,27 @@ Future<Serverpod> run(List<String> args) async {
   );
   await account.start();
   pod.experimental.shutdownTasks.addTask('Account', account.close);
+  // What needs you, told once per item where you are (§24): pushed through
+  // Anywhere's relay alone while this machine is signed in, sealed to the
+  // phone's key (S449), and told gone to the phones it reached once it no
+  // longer waits (S112).
+  final sender = FcmSender(
+    devices: devices,
+    relay: account.push,
+    log: (message) => stderr.writeln('calls: $message'),
+  );
+  // The apps that answer as you, each by its own token (S269).
+  final pairing = RuddrServices.pairing = Pairing(
+    withSession: withSession,
+    log: (message) => stderr.writeln('pairing: $message'),
+  )..machineName = (() => machine.name ?? 'Ruddr');
+  // The key of the server's Anywhere endpoint (S477; anywhere.md, How the
+  // two meet), made once in the data folder: its EndpointId goes in each
+  // pairing's QR and each claim's answer.
+  pairing.endpointId = (await EndpointKey.inFolder(
+    thisMachine.dataFolder,
+    log: (message) => stderr.writeln('anywhere: $message'),
+  ))?.id;
   final calls = RuddrServices.calls = CallService(
     withSession: withSession,
     agents: agents,
@@ -1103,8 +1100,8 @@ Future<Serverpod> run(List<String> args) async {
     transcripts: transcripts,
     projects: projects,
     asks: asks,
-    push: sender?.push,
-    gone: sender?.gone,
+    push: sender.push,
+    gone: sender.gone,
     log: (message) => stderr.writeln('calls: $message'),
   );
   RuddrServices.pulls = QueuePulls(agents: agents, transcripts: transcripts);
@@ -1462,9 +1459,6 @@ Future<Serverpod> run(List<String> args) async {
   unawaited(wakes.follow());
   unawaited(saves.follow());
   notSeen.follow();
-  // Each phone no paired app registered, as yours from before pairing,
-  // is pushed a fresh code (S269).
-  unawaited(pairing.pushCodes());
   await history.start();
   return pod;
 }

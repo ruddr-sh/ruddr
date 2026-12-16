@@ -2055,8 +2055,9 @@ class _DevicesEndpoint {
   _ida.Future<void> register(
     _ist.TestSessionBuilder sessionBuilder,
     _i1330vsi.DevicePlatform platform,
-    String fcmToken,
-  ) async {
+    String fcmToken, {
+    String? noteKey,
+  }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
           (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
@@ -2071,6 +2072,7 @@ class _DevicesEndpoint {
           parameters: _ist.testObjectToJson({
             'platform': platform,
             'fcmToken': fcmToken,
+            'noteKey': noteKey,
           }),
           serializationManager: _serializationManager,
         );

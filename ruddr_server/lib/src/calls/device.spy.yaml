@@ -9,9 +9,13 @@ fields:
   ### When it last registered.
   registeredAt: DateTime
   ### The paired app that registered it (PairedDevice's id, S269); null for
-  ### one registered before any pairing, or before the pairing was reset,
-  ### which the server pushes a pairing code to.
+  ### one registered before any pairing, or before the pairing was reset.
   pairedDeviceId: int?
+  ### The public half of its phone's note key (S449; SPEC §24): the key
+  ### each push, through Anywhere's relay, is sealed to, as unpadded
+  ### base64url; null for an app that sends none, which gets no push, and
+  ### once the pairing was reset.
+  noteKey: String?
 indexes:
   device_token_idx:
     fields: fcmToken

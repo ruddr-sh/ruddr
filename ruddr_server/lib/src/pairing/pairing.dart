@@ -20,15 +20,13 @@ import '../team/tokens.dart' show newTokenSecret, tokenHashOf;
 ///   you run, at its first connection after the update, or after a
 ///   [reset]. Only an app on this machine takes it (S446): its endpoint
 ///   refuses one from elsewhere, the tailnet's included.
-/// - **A phone** claims with a code pushed to its push target alone
-///   ([pushCodes]): at each start, and at a reset, each phone target no
-///   paired app registered is pushed a fresh code, in place of the one
-///   before; and so is a phone's that waits as it watches ([watch]).
-/// - **Another device** claims with a code a paired app made
+/// - **Another device, a phone too,** claims with a code a paired app made
 ///   ([makeCode], [pairPhone]), good for [codeLife], with what its QR
 ///   carries ([PairingQr]): the Wi-Fi listener's port and key ([wifi]),
 ///   the machine's name ([machineName]) and the server's EndpointId
-///   ([endpointId]; S477).
+///   ([endpointId]; S477). No code is pushed (S449): a push is sealed to a
+///   paired phone's key alone. One the server pushed before still pairs
+///   its phone.
 /// - **Claims through the Wi-Fi listener are limited** (S448; SPEC §15):
 ///   each wrong one counts against every code a paired app made that
 ///   pairs still, which pairs no more at its [wrongTriesPerCode]th, and
@@ -36,14 +34,13 @@ import '../team/tokens.dart' show newTokenSecret, tokenHashOf;
 ///   [heldOff] at its [wrongTriesPerSource]th.
 /// - **A reset** (`ruddr pairing reset`, yours, in your own terminal)
 ///   clears every pairing and code, so the open claim is free again: your
-///   app claims it at once, and your phone is pushed a fresh code.
+///   app claims it at once.
 ///
 /// Claims, codes and resets change it one at a time, and its watchers
 /// ([watch]) are told after each.
 final class Pairing {
   Pairing({
     required this.withSession,
-    this.pushCode,
     Random? random,
     DateTime Function()? now,
     void Function(String message)? log,
@@ -74,10 +71,6 @@ final class Pairing {
   static const codeLetters = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
 
   final WithSession withSession;
-
-  /// Pushes [code] to the phone of [device] (FcmSender.pushPairing);
-  /// whether FCM took it. None where the server pushes nothing.
-  final Future<bool> Function(Device device, String code)? pushCode;
 
   /// The Wi-Fi listener's port and its certificate's key (S448;
   /// WifiListener), once it listens: what a code's QR carries. Null while
@@ -465,8 +458,9 @@ final class Pairing {
 
   /// Clears every pairing and code: each app that was paired is refused in
   /// your voice from now, its streams closed by [revoke], given its id;
-  /// the open claim is free again; and each phone target is pushed a fresh
-  /// code ([pushCodes]). Returns how many apps it unpaired.
+  /// each phone's note key is forgotten (S449), so nothing is sealed to a
+  /// phone no longer yours; and the open claim is free again. Returns how
+  /// many apps it unpaired.
   Future<int> reset({Future<void> Function(int app)? revoke}) async {
     final unpaired = await _serial.run(() async {
       final apps = await withSession(
@@ -483,8 +477,9 @@ final class Pairing {
           );
           await Device.db.updateWhere(
             session,
-            columnValues: (t) => [t.pairedDeviceId(null)],
-            where: (t) => t.pairedDeviceId.notEquals(null),
+            columnValues: (t) => [t.pairedDeviceId(null), t.noteKey(null)],
+            where: (t) =>
+                t.pairedDeviceId.notEquals(null) | t.noteKey.notEquals(null),
             transaction: transaction,
             noReturn: true,
           );
@@ -505,79 +500,10 @@ final class Pairing {
         _log('could not close an unpaired app\'s streams: $error');
       }
     }
-    await pushCodes();
     return unpaired.length;
   }
 
-  /// Pushes a fresh code to each phone target no paired app registered,
-  /// in place of the one pushed to it before: at the server's start, and
-  /// after a [reset]. One FCM didn't take still pairs, as its push may only
-  /// be late; the next start's replaces it.
-  Future<void> pushCodes() async => _send(await _codesFor());
-
-  /// A fresh code for each phone target no paired app registered, or for
-  /// [only] that target, each in place of the one made for it before.
-  Future<List<(Device, String)>> _codesFor({String? only}) async {
-    if (pushCode == null) return const [];
-    try {
-      return await _serial.run(
-        () => withSession((session) async {
-          final targets = [
-            for (final target in await Device.db.find(
-              session,
-              where: (t) => only == null
-                  ? t.pairedDeviceId.equals(null)
-                  : t.pairedDeviceId.equals(null) & t.fcmToken.equals(only),
-            ))
-              if (onPhone(target.platform)) target,
-          ];
-          if (targets.isEmpty) return const <(Device, String)>[];
-          return session.db.transaction((transaction) async {
-            final codes = <(Device, String)>[];
-            for (final target in targets) {
-              // Never typed: as long as a token.
-              final code = _letters(43);
-              await PairingCode.db.deleteWhere(
-                session,
-                where: (t) => t.deviceId.equals(target.id),
-                transaction: transaction,
-              );
-              await PairingCode.db.insertRow(
-                session,
-                PairingCode(codeHash: tokenHashOf(code), deviceId: target.id),
-                transaction: transaction,
-              );
-              codes.add((target, code));
-            }
-            return codes;
-          });
-        }),
-      );
-    } on Object catch (error) {
-      _log('could not make the phones\' pairing codes: $error');
-      return const [];
-    }
-  }
-
-  /// Pushes each of [codes] to its phone.
-  Future<void> _send(List<(Device, String)> codes) async {
-    final push = pushCode;
-    if (push == null) return;
-    for (final (target, code) in codes) {
-      final bool took;
-      try {
-        took = await push(target, code);
-      } on Object catch (error) {
-        _log('could not push a phone\'s pairing code: $error');
-        continue;
-      }
-      if (!took) {
-        _log('a phone\'s pairing code wasn\'t pushed: the next start tries');
-      }
-    }
-  }
-
-  /// Whether an app on [platform] is a phone's, which pairs by a push.
+  /// Whether an app on [platform] is a phone's.
   static bool onPhone(DevicePlatform platform) => switch (platform) {
     DevicePlatform.android || DevicePlatform.iOS => true,
     DevicePlatform.windows ||
@@ -588,7 +514,7 @@ final class Pairing {
 
   /// Where the app whose call [session] is stands: paired, or how it can
   /// pair. One that names [pushTarget], its FCM token, is a phone, which
-  /// waits for its code unless a paired app holds that target; one that
+  /// waits for a code unless a paired app holds that target; one that
   /// names none is a desktop, which takes the open claim unless it's held.
   /// The open claim is this machine's alone (S446; [fromThisMachine]): to
   /// a desktop calling from elsewhere it reads as held, and it pairs with
@@ -619,10 +545,7 @@ final class Pairing {
   }
 
   /// [stateOf] the app whose call [session] is, then again each time it
-  /// changes with a claim or a reset. A phone that waits, naming its
-  /// [pushTarget], is pushed a fresh code as it opens the watch, ahead of
-  /// its first state: an older build of its app drops the one its server
-  /// pushed at its start, and the phone, updated since, waits for this one.
+  /// changes with a claim or a reset.
   Stream<PairingState> watch(Session session, {String? pushTarget}) {
     late final StreamController<PairingState> out;
     StreamSubscription<void>? changes;
@@ -632,11 +555,6 @@ final class Pairing {
       reading = reading.then((_) async {
         try {
           final now = await stateOf(session, pushTarget: pushTarget);
-          if (told == null &&
-              pushTarget != null &&
-              now.stand == PairingStand.waiting) {
-            unawaited(_send(await _codesFor(only: pushTarget)));
-          }
           if (now.stand != told && !out.isClosed) {
             told = now.stand;
             out.add(now);

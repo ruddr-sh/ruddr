@@ -14,8 +14,8 @@ import 'package:serverpod/serverpod.dart' as _is;
 
 /// How an app was paired (S269; platform.md, Answering as you): `open`, the
 /// first app to claim with no code while no app had, a desktop's; `pushed`,
-/// a phone by the code the server pushed to it alone; `code`, by a code a
-/// paired app made.
+/// a phone by the code the server pushed to it alone, before codes stopped
+/// being pushed (S449); `code`, by a code a paired app made.
 enum PairingWay implements _is.SerializableModel {
   open,
   pushed,

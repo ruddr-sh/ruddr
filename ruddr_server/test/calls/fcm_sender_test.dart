@@ -1,209 +1,189 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:ruddr_client/push_note.dart';
+import 'package:ruddr_cloud_client/ruddr_cloud_client.dart' as cloud;
 import 'package:ruddr_server/src/calls/devices.dart';
 import 'package:ruddr_server/src/calls/fcm_sender.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/pairing/pairing.dart';
+import 'package:serverpod/serverpod.dart' show UuidValue;
 import 'package:test/test.dart';
 
+import '../account/support/account_world.dart';
+import '../agents/support/timer_gate.dart';
+import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
-import 'support/fake_fcm.dart';
+import '../support/scratch_files.dart';
+import 'support/pushes.dart';
 
-/// The push (S51; SPEC §24): a data message with no content, at high
-/// priority, to each phone, through FCM's HTTP v1 API as the owner's service
-/// account. Against a local fake of FCM and of Google's token endpoint.
+/// Pushing a call (S51; SPEC §24), through Anywhere's relay alone (S449;
+/// platform.md, *the push relay*): each phone that gave its note key gets
+/// its push's data sealed to that key, which the cloud sends on, while the
+/// machine is signed in; and a call's gone (S112) goes to the phones its
+/// push reached. Against a stand-in for Ruddr's cloud.
 void main() {
   withServerpod('Pushing a call', (sessionBuilder, _) {
-    late FakeFcm fake;
+    final account = UuidValue.fromString(
+      '0b8f6c2e-3d1a-4c5e-9f7a-2e4b6d8c0a13',
+    );
     late Devices devices;
-    late String folder;
+    late AccountWorld world;
 
     setUp(() async {
-      fake = await FakeFcm.start();
       devices = devicesOn(sessionBuilder.build);
-      folder = await accountFolder();
+      world = await AccountWorld.make(
+        machineId: '5d41402abc4b2a76b9719d911017c592',
+      );
+      await world.serverStarts();
+      world.appWatches(world.account.watch());
     });
 
     group(
-      'Given a service account of the project "ruddr-test" at mode 0600, '
-      'and the phones "phone-1" and "phone-2" registered,',
+      'Given the machine signed in to Ruddr\'s cloud as "credential-of-devbox", '
+      'and the phones "phone-1" and "phone-2" registered with their note keys, '
+      'and "phone-keyless" with none,',
       () {
+        late NoteKeyPair key1;
+        late NoteKeyPair key2;
         late List<String> log;
         late FcmSender sender;
 
         setUp(() async {
-          await writeServiceAccount(
-            '$folder/account.json',
-            project: 'ruddr-test',
-            mode: '600',
+          await world.signsIn(
+            world.account.signIn,
+            credential: 'credential-of-devbox',
+            account: account,
           );
-          await devices.register(DevicePlatform.android, 'phone-1');
-          await devices.register(DevicePlatform.android, 'phone-2');
+          key1 = NoteKeyPair.generate();
+          key2 = NoteKeyPair.generate();
+          await devices.register(
+            DevicePlatform.android,
+            'phone-1',
+            noteKey: key1.publicKey,
+          );
+          await devices.register(
+            DevicePlatform.android,
+            'phone-2',
+            noteKey: key2.publicKey,
+          );
+          await devices.register(DevicePlatform.android, 'phone-keyless');
           log = [];
           sender = senderThrough(
-            fake,
+            world.account.push,
             devices: devices,
-            accountPath: '$folder/account.json',
             log: log,
           );
         });
 
         group('when a decision call on chat 12, decision 7, is pushed,', () {
+          late List<int> reached;
+          late Map<String, int> ids;
+
           setUp(() async {
-            await sender.push((
+            reached = await sender.push((
               type: CallType.decision,
               chatId: 12,
               decisionId: 7,
               approvalId: null,
             ));
+            ids = {
+              for (final device in await devices.all())
+                device.fcmToken: device.id!,
+            };
           });
 
           test(
-            'then each phone gets one high-priority data message, '
-            'with the call\'s type and ids as strings.',
+            'then the cloud relays one push each to "phone-1" and "phone-2" with the machine\'s credential, '
+            'and none to "phone-keyless".',
             () {
               expect(
-                [for (final send in fake.sent) send.message],
+                [
+                  for (final push in world.cloud.pushes)
+                    [push.credential, push.token],
+                ],
                 unorderedEquals([
-                  for (final token in ['phone-1', 'phone-2'])
-                    {
-                      'token': token,
-                      'data': {
-                        'type': 'decision',
-                        'chatId': '12',
-                        'decisionId': '7',
-                      },
-                      'android': {'priority': 'high'},
-                    },
+                  ['credential-of-devbox', 'phone-1'],
+                  ['credential-of-devbox', 'phone-2'],
                 ]),
               );
             },
           );
 
           test(
-            'then each goes to "ruddr-test"\'s endpoint with Google\'s token.',
+            'then each note opens with its phone\'s key to the call\'s type and ids.',
             () {
+              final keys = {'phone-1': key1, 'phone-2': key2};
               expect(
                 [
-                  for (final send in fake.sent)
-                    (send.project, send.authorization),
+                  for (final push in world.cloud.pushes)
+                    PushNote.open(push.note, keys[push.token]!),
                 ],
                 [
-                  ('ruddr-test', 'Bearer fake-access-token-1'),
-                  ('ruddr-test', 'Bearer fake-access-token-1'),
+                  for (var i = 0; i < 2; i++)
+                    {'type': 'decision', 'chatId': '12', 'decisionId': '7'},
                 ],
               );
             },
           );
-
-          test('then nothing is logged.', () {
-            expect(log, isEmpty);
-          });
-        });
-
-        group('when a pairing code is pushed to "phone-1" (S269),', () {
-          late bool took;
-
-          setUp(() async {
-            final phone = (await devices.all()).firstWhere(
-              (device) => device.fcmToken == 'phone-1',
-            );
-            took = await sender.pushPairing(phone, 'CODE-FOR-PHONE-1');
-          });
 
           test(
-            'then "phone-1" alone gets one high-priority data message of type pairing, with its code.',
+            'then it gives "phone-1"\'s and "phone-2"\'s devices as reached.',
             () {
               expect(
-                [for (final send in fake.sent) send.message],
-                [
-                  {
-                    'token': 'phone-1',
-                    'data': {'type': 'pairing', 'code': 'CODE-FOR-PHONE-1'},
-                    'android': {'priority': 'high'},
-                  },
-                ],
+                reached,
+                unorderedEquals([ids['phone-1'], ids['phone-2']]),
               );
             },
           );
-
-          test('then it says FCM took it.', () {
-            expect(took, isTrue);
-          });
 
           test('then nothing is logged.', () {
             expect(log, isEmpty);
           });
         });
 
-        test(
-          'when FCM refuses a pairing code pushed to "phone-1" (S269), then the log names a pairing code, never the code.',
-          () async {
-            fake.answer('phone-1', [const FcmAnswer(400, body: '{}')]);
-            final phone = (await devices.all()).firstWhere(
-              (device) => device.fcmToken == 'phone-1',
-            );
-
-            await sender.pushPairing(phone, 'CODE-FOR-PHONE-1');
-
-            expect(log, ['FCM refused a pairing code (400): {}']);
-          },
-        );
-
-        test(
-          'when an approval call on chat 3 is pushed after a stopped one on chat 4, '
-          'then Google is asked for a token once.',
-          () async {
-            await sender.push((
-              type: CallType.stopped,
-              chatId: 4,
-              decisionId: null,
-              approvalId: null,
-            ));
-            await sender.push((
-              type: CallType.approval,
-              chatId: 3,
-              decisionId: null,
-              approvalId: 'approval-1',
-            ));
-
-            expect(fake.tokenRequests, 1);
-          },
-        );
-
         group(
-          'when a call is pushed, '
-          'the account becomes the project "ruddr-other"\'s, '
-          'and a second call is pushed,',
+          'when an approval call on chat 3, Allow? "a1", is pushed, '
+          'and its gone goes to "phone-1"\'s device alone,',
           () {
+            late List<({String credential, String token, String note})> gone;
+
             setUp(() async {
-              await sender.push((
-                type: CallType.stopped,
-                chatId: 4,
+              const data = (
+                type: CallType.approval,
+                chatId: 3,
                 decisionId: null,
-                approvalId: null,
-              ));
-              await writeServiceAccount(
-                '$folder/account.json',
-                project: 'ruddr-other',
-                mode: '600',
+                approvalId: 'a1',
               );
-              await sender.push((
-                type: CallType.finished,
-                chatId: 5,
-                decisionId: null,
-                approvalId: null,
-              ));
+              await sender.push(data);
+              final pushed = world.cloud.pushes.length;
+              final phone1 = (await devices.all()).firstWhere(
+                (device) => device.fcmToken == 'phone-1',
+              );
+              await sender.gone(data, [phone1.id!]);
+              gone = world.cloud.pushes.sublist(pushed);
             });
 
             test(
-              'then the second goes to "ruddr-other"\'s endpoint, '
-              'with a second token from Google.',
+              'then the cloud relays the gone to "phone-1" alone, '
+              'and its note opens to the call\'s type and ids with gone "1".',
               () {
                 expect(
-                  {
-                    for (final send in fake.sent)
-                      if ((send.message['data'] as Map)['type'] == 'finished')
-                        (send.project, send.authorization),
-                  },
-                  {('ruddr-other', 'Bearer fake-access-token-2')},
+                  [
+                    for (final push in gone)
+                      [push.token, PushNote.open(push.note, key1)],
+                  ],
+                  [
+                    [
+                      'phone-1',
+                      {
+                        'type': 'approval',
+                        'chatId': '3',
+                        'approvalId': 'a1',
+                        'gone': '1',
+                      },
+                    ],
+                  ],
                 );
               },
             );
@@ -213,79 +193,86 @@ void main() {
     );
 
     group(
-      'Given no service account file, and the phone "phone-1" registered,',
+      'Given a home of its own holding, at the old path .config/ruddr/fcm-service-account.json and at mode 0600, a service account of the project "ruddr-own", '
+      'and the machine signed in to Ruddr\'s cloud as "credential-of-devbox", '
+      'and the phone "phone-1" registered with its note key,',
       () {
-        late List<String> log;
         late FcmSender sender;
 
         setUp(() async {
-          await devices.register(DevicePlatform.android, 'phone-1');
-          log = [];
-          sender = senderThrough(
-            fake,
-            devices: devices,
-            accountPath: '$folder/account.json',
-            log: log,
+          final home = await newScratch('ruddr-home');
+          await writeFiles(home, {
+            '.config/ruddr/fcm-service-account.json': jsonEncode({
+              'type': 'service_account',
+              'project_id': 'ruddr-own',
+              'client_email': 'ruddr@ruddr-own.iam.gserviceaccount.com',
+            }),
+          });
+          await Process.run('chmod', [
+            '600',
+            '$home/.config/ruddr/fcm-service-account.json',
+          ]);
+          await world.signsIn(
+            world.account.signIn,
+            credential: 'credential-of-devbox',
+            account: account,
           );
-        });
-
-        group('when two calls are pushed,', () {
-          setUp(() async {
-            await sender.push((
-              type: CallType.decision,
-              chatId: 12,
-              decisionId: 7,
-              approvalId: null,
-            ));
-            await sender.push((
-              type: CallType.stopped,
-              chatId: 4,
-              decisionId: null,
-              approvalId: null,
-            ));
-          });
-
-          test('then neither Google nor FCM is asked.', () {
-            expect((fake.tokenRequests, fake.sent.length), (0, 0));
-          });
-
-          test('then the log says once that there is no account.', () {
-            expect(log, [
-              'no FCM service account at $folder/account.json: no push',
-            ]);
-          });
+          await devices.register(
+            DevicePlatform.android,
+            'phone-1',
+            noteKey: NoteKeyPair.generate().publicKey,
+          );
+          sender = senderThrough(world.account.push, devices: devices, log: []);
         });
 
         group(
-          'when a call is pushed, '
-          'the account is put there at mode 0600, '
-          'and a second call is pushed,',
+          'when a call is pushed, every file it opens and every address it reaches watched,',
           () {
+            late ({List<int> result, List<String> files, List<Uri> addresses})
+            push;
+            late int phone;
+
             setUp(() async {
-              await sender.push((
-                type: CallType.decision,
-                chatId: 12,
-                decisionId: 7,
-                approvalId: null,
-              ));
-              await writeServiceAccount(
-                '$folder/account.json',
-                project: 'ruddr-test',
-                mode: '600',
+              push = await watched(
+                () => sender.push((
+                  type: CallType.decision,
+                  chatId: 12,
+                  decisionId: 7,
+                  approvalId: null,
+                )),
               );
-              await sender.push((
-                type: CallType.stopped,
-                chatId: 4,
-                decisionId: null,
-                approvalId: null,
-              ));
+              phone = (await devices.all()).single.id!;
             });
 
-            test('then only the second reaches the phone.', () {
+            test('then no fcm-service-account.json is opened.', () {
               expect(
-                [for (final send in fake.sent) send.message['data']],
                 [
-                  {'type': 'stopped', 'chatId': '4'},
+                  for (final path in push.files)
+                    if (path.endsWith('fcm-service-account.json')) path,
+                ],
+                isEmpty,
+              );
+            });
+
+            test(
+              'then it reaches the cloud\'s address alone: no other, Google\'s or FCM\'s.',
+              () {
+                expect(
+                  {for (final address in push.addresses) address.host},
+                  {'127.0.0.1'},
+                );
+              },
+            );
+
+            test('then the phone is reached through the relay.', () {
+              expect(
+                [
+                  push.result,
+                  [for (final relayed in world.cloud.pushes) relayed.token],
+                ],
+                [
+                  [phone],
+                  ['phone-1'],
                 ],
               );
             });
@@ -295,51 +282,58 @@ void main() {
     );
 
     group(
-      'Given a service account at mode 0644, '
-      'and the phone "phone-1" registered,',
+      'Given the machine signed out, '
+      'and the phone "phone-1" registered with its note key,',
       () {
         late List<String> log;
+        late FcmSender sender;
 
         setUp(() async {
-          await writeServiceAccount(
-            '$folder/account.json',
-            project: 'ruddr-test',
-            mode: '644',
+          await devices.register(
+            DevicePlatform.android,
+            'phone-1',
+            noteKey: NoteKeyPair.generate().publicKey,
           );
-          await devices.register(DevicePlatform.android, 'phone-1');
           log = [];
+          sender = senderThrough(
+            world.account.push,
+            devices: devices,
+            log: log,
+          );
         });
 
         group('when two calls are pushed,', () {
+          late List<List<int>> reached;
+
           setUp(() async {
-            final sender = senderThrough(
-              fake,
-              devices: devices,
-              accountPath: '$folder/account.json',
-              log: log,
-            );
-            await sender.push((
-              type: CallType.decision,
-              chatId: 12,
-              decisionId: 7,
-              approvalId: null,
-            ));
-            await sender.push((
-              type: CallType.stopped,
-              chatId: 4,
-              decisionId: null,
-              approvalId: null,
-            ));
+            reached = [
+              await sender.push((
+                type: CallType.decision,
+                chatId: 12,
+                decisionId: 7,
+                approvalId: null,
+              )),
+              await sender.push((
+                type: CallType.stopped,
+                chatId: 4,
+                decisionId: null,
+                approvalId: null,
+              )),
+            ];
           });
 
-          test('then neither Google nor FCM is asked.', () {
-            expect((fake.tokenRequests, fake.sent.length), (0, 0));
+          test('then the cloud is asked nothing.', () {
+            expect(world.cloud.calls, isEmpty);
           });
 
-          test('then the log says once that others can read it.', () {
+          test('then neither reached the phone.', () {
+            expect(reached, [<int>[], <int>[]]);
+          });
+
+          test('then the log says once that the machine isn\'t signed in.', () {
             expect(log, [
-              '$folder/account.json can be read by others (mode 644), '
-                  'not 0600: no push',
+              'this machine isn\'t signed in to Ruddr\'s cloud: no push '
+                  'through its relay',
             ]);
           });
         });
@@ -347,50 +341,66 @@ void main() {
     );
 
     group(
-      'Given a service account at mode 0600, '
-      'the phones "phone-gone" and "phone-kept" registered, '
-      'and FCM calling "phone-gone" unregistered,',
+      'Given the machine signed in to Ruddr\'s cloud as "credential-of-devbox", '
+      'and the phones "phone-gone" and "phone-kept" registered with their note keys, '
+      'and the cloud answering gone to "phone-gone",',
       () {
         late List<String> log;
         late FcmSender sender;
 
         setUp(() async {
-          await writeServiceAccount(
-            '$folder/account.json',
-            project: 'ruddr-test',
-            mode: '600',
+          await world.signsIn(
+            world.account.signIn,
+            credential: 'credential-of-devbox',
+            account: account,
           );
-          await devices.register(DevicePlatform.android, 'phone-gone');
-          await devices.register(DevicePlatform.android, 'phone-kept');
-          fake.answer('phone-gone', [const FcmAnswer.unregistered()]);
+          for (final token in ['phone-gone', 'phone-kept']) {
+            await devices.register(
+              DevicePlatform.android,
+              token,
+              noteKey: NoteKeyPair.generate().publicKey,
+            );
+          }
+          world.cloud.answerPushes('phone-gone', [
+            cloud.PushAnswer(outcome: cloud.PushOutcome.gone),
+          ]);
           log = [];
           sender = senderThrough(
-            fake,
+            world.account.push,
             devices: devices,
-            accountPath: '$folder/account.json',
             log: log,
           );
         });
 
         group('when a call is pushed,', () {
-          late List<String> kept;
+          late List<int> reached;
+          late List<Device> kept;
 
           setUp(() async {
-            await sender.push((
+            reached = await sender.push((
               type: CallType.decision,
               chatId: 12,
               decisionId: 7,
               approvalId: null,
             ));
-            kept = [for (final device in await devices.all()) device.fcmToken];
+            kept = await devices.all();
           });
 
           test(
             'then "phone-gone"\'s device is forgotten, and "phone-kept"\'s stays.',
             () {
-              expect(kept, ['phone-kept']);
+              expect(
+                [for (final device in kept) device.fcmToken],
+                [
+                  'phone-kept',
+                ],
+              );
             },
           );
+
+          test('then it gives "phone-kept"\'s device alone as reached.', () {
+            expect(reached, [kept.single.id]);
+          });
 
           test('then the log says a device was forgotten.', () {
             expect(log, [
@@ -402,43 +412,72 @@ void main() {
     );
 
     group(
-      'Given a service account at mode 0600, '
-      'the phone "phone-1" registered, '
-      'and FCM answering 503 once to it, with Retry-After 0,',
+      'Given the machine signed in to Ruddr\'s cloud as "credential-of-devbox", '
+      'and the phone "phone-1" registered with its note key, '
+      'and the cloud answering later once to it, waiting 0 seconds, with a backoff of an hour,',
       () {
+        const backoff = Duration(hours: 1);
         late List<String> log;
         late FcmSender sender;
 
         setUp(() async {
-          await writeServiceAccount(
-            '$folder/account.json',
-            project: 'ruddr-test',
-            mode: '600',
+          await world.signsIn(
+            world.account.signIn,
+            credential: 'credential-of-devbox',
+            account: account,
           );
-          await devices.register(DevicePlatform.android, 'phone-1');
-          fake.answer('phone-1', [const FcmAnswer(503, retryAfter: '0')]);
+          await devices.register(
+            DevicePlatform.android,
+            'phone-1',
+            noteKey: NoteKeyPair.generate().publicKey,
+          );
+          world.cloud.answerPushes('phone-1', [
+            cloud.PushAnswer(outcome: cloud.PushOutcome.later, waitSeconds: 0),
+          ]);
           log = [];
           sender = senderThrough(
-            fake,
+            world.account.push,
             devices: devices,
-            accountPath: '$folder/account.json',
             log: log,
-            backoff: (_) => const Duration(hours: 1),
+            backoff: (_) => backoff,
           );
         });
 
         group('when a call is pushed,', () {
+          late List<int> reached;
+          late int phone;
+          late bool usedBackoff;
+
           setUp(() async {
-            await sender.push((
-              type: CallType.decision,
-              chatId: 12,
-              decisionId: 7,
-              approvalId: null,
-            ));
+            final clock = TimerGate(backoff);
+            final sent = clock.run(
+              () => sender.push((
+                type: CallType.decision,
+                chatId: 12,
+                decisionId: 7,
+                approvalId: null,
+              )),
+            );
+            await until(
+              () => clock.pending || world.cloud.pushes.length >= 2,
+              what: 'the retry or the default backoff',
+            );
+            usedBackoff = clock.pending;
+            if (usedBackoff) clock.fire();
+            reached = await untilDone(sent, 'the relay to finish');
+            phone = (await devices.all()).single.id!;
           });
 
-          test('then FCM gets it twice, at once rather than in an hour.', () {
-            expect(fake.sentTo('phone-1'), hasLength(2));
+          test(
+            'then the cloud is asked twice, at once rather than in an hour.',
+            () {
+              expect(world.cloud.pushes, hasLength(2));
+              expect(usedBackoff, isFalse);
+            },
+          );
+
+          test('then it reached the phone.', () {
+            expect(reached, [phone]);
           });
 
           test('then nothing is logged.', () {
@@ -449,29 +488,97 @@ void main() {
     );
 
     group(
-      'Given a service account at mode 0600, '
-      'the phone "phone-1" registered, '
-      'and FCM answering 503 to it four times,',
+      'Given the machine signed in to Ruddr\'s cloud as "credential-of-devbox", '
+      'and the phone "phone-1" registered with its note key, '
+      'and the cloud answering later to it four times, with no wait,',
       () {
         late List<String> log;
         late FcmSender sender;
 
         setUp(() async {
-          await writeServiceAccount(
-            '$folder/account.json',
-            project: 'ruddr-test',
-            mode: '600',
+          await world.signsIn(
+            world.account.signIn,
+            credential: 'credential-of-devbox',
+            account: account,
           );
-          await devices.register(DevicePlatform.android, 'phone-1');
-          fake.answer('phone-1', [
+          await devices.register(
+            DevicePlatform.android,
+            'phone-1',
+            noteKey: NoteKeyPair.generate().publicKey,
+          );
+          world.cloud.answerPushes('phone-1', [
             for (var i = 0; i < 4; i++)
-              const FcmAnswer(503, body: '{"error":{"code":503}}'),
+              cloud.PushAnswer(outcome: cloud.PushOutcome.later),
           ]);
           log = [];
           sender = senderThrough(
-            fake,
+            world.account.push,
             devices: devices,
-            accountPath: '$folder/account.json',
+            log: log,
+          );
+        });
+
+        group('when a call is pushed,', () {
+          late List<int> reached;
+
+          setUp(() async {
+            reached = await sender.push((
+              type: CallType.decision,
+              chatId: 12,
+              decisionId: 7,
+              approvalId: null,
+            ));
+          });
+
+          test(
+            'then the cloud is asked four times, once and three retries.',
+            () {
+              expect(world.cloud.pushes, hasLength(4));
+            },
+          );
+
+          test('then it reached no phone.', () {
+            expect(reached, isEmpty);
+          });
+
+          test(
+            'then the log says the relay couldn\'t push it, by its kind alone.',
+            () {
+              expect(log, [
+                'Ruddr\'s relay couldn\'t push a decision call (later)',
+              ]);
+            },
+          );
+        });
+      },
+    );
+
+    group(
+      'Given the machine signed in to Ruddr\'s cloud as "credential-of-devbox", '
+      'and the phone "phone-1" registered with its note key, '
+      'and the cloud answering failed to it,',
+      () {
+        late List<String> log;
+        late FcmSender sender;
+
+        setUp(() async {
+          await world.signsIn(
+            world.account.signIn,
+            credential: 'credential-of-devbox',
+            account: account,
+          );
+          await devices.register(
+            DevicePlatform.android,
+            'phone-1',
+            noteKey: NoteKeyPair.generate().publicKey,
+          );
+          world.cloud.answerPushes('phone-1', [
+            cloud.PushAnswer(outcome: cloud.PushOutcome.failed),
+          ]);
+          log = [];
+          sender = senderThrough(
+            world.account.push,
+            devices: devices,
             log: log,
           );
         });
@@ -489,15 +596,18 @@ void main() {
             kept = [for (final device in await devices.all()) device.fcmToken];
           });
 
-          test('then FCM gets it four times, once and three retries.', () {
-            expect(fake.sentTo('phone-1'), hasLength(4));
+          test('then the cloud is asked once.', () {
+            expect(world.cloud.pushes, hasLength(1));
           });
 
-          test('then the log says FCM refused it.', () {
-            expect(log, [
-              'FCM refused a decision call (503): {"error":{"code":503}}',
-            ]);
-          });
+          test(
+            'then the log says the relay couldn\'t push it, by its kind alone.',
+            () {
+              expect(log, [
+                'Ruddr\'s relay couldn\'t push a decision call (failed)',
+              ]);
+            },
+          );
 
           test('then the phone\'s device stays.', () {
             expect(kept, ['phone-1']);
@@ -507,34 +617,217 @@ void main() {
     );
 
     group(
-      'Given a service account at mode 0600, '
-      'the phone "phone-1" registered, '
-      'and FCM answering 400 to it,',
+      'Given the machine signed in to Ruddr\'s cloud as "credential-of-devbox", '
+      'and the phone "phone-1" registered with its note key, '
+      'and the cloud answering "newOutcome" to it, which this server doesn\'t know,',
       () {
         late List<String> log;
         late FcmSender sender;
 
         setUp(() async {
-          await writeServiceAccount(
-            '$folder/account.json',
-            project: 'ruddr-test',
-            mode: '600',
+          await world.signsIn(
+            world.account.signIn,
+            credential: 'credential-of-devbox',
+            account: account,
           );
-          await devices.register(DevicePlatform.android, 'phone-1');
-          fake.answer('phone-1', [
-            const FcmAnswer(400, body: '{"error":{"code":400}}'),
-          ]);
+          await devices.register(
+            DevicePlatform.android,
+            'phone-1',
+            noteKey: NoteKeyPair.generate().publicKey,
+          );
+          world.cloud.answerPushWithNewOutcome('phone-1', 'newOutcome');
           log = [];
           sender = senderThrough(
-            fake,
+            world.account.push,
             devices: devices,
-            accountPath: '$folder/account.json',
+            log: log,
+          );
+        });
+
+        test(
+          'when a call is pushed, '
+          'then it is taken as failed: asked once, and logged.',
+          () async {
+            await sender.push((
+              type: CallType.decision,
+              chatId: 12,
+              decisionId: 7,
+              approvalId: null,
+            ));
+
+            expect(
+              [world.cloud.pushes.length, log],
+              [
+                1,
+                ['Ruddr\'s relay couldn\'t push a decision call (unknown)'],
+              ],
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given the machine signed in to Ruddr\'s cloud as "credential-of-devbox", '
+      'and the phones "phone-a" and "phone-b" registered with their note keys, '
+      'and the cloud answering noPlan to each,',
+      () {
+        late List<String> log;
+        late FcmSender sender;
+
+        setUp(() async {
+          await world.signsIn(
+            world.account.signIn,
+            credential: 'credential-of-devbox',
+            account: account,
+          );
+          for (final token in ['phone-a', 'phone-b']) {
+            await devices.register(
+              DevicePlatform.android,
+              token,
+              noteKey: NoteKeyPair.generate().publicKey,
+            );
+            world.cloud.answerPushes(token, [
+              for (var i = 0; i < 2; i++)
+                cloud.PushAnswer(outcome: cloud.PushOutcome.noPlan),
+            ]);
+          }
+          log = [];
+          sender = senderThrough(
+            world.account.push,
+            devices: devices,
+            log: log,
+          );
+        });
+
+        group('when two calls are pushed,', () {
+          late List<List<int>> reached;
+          late int firstPushCount;
+
+          setUp(() async {
+            final first = await sender.push((
+              type: CallType.decision,
+              chatId: 12,
+              decisionId: 7,
+              approvalId: null,
+            ));
+            firstPushCount = world.cloud.pushes.length;
+            final second = await sender.push((
+              type: CallType.stopped,
+              chatId: 4,
+              decisionId: null,
+              approvalId: null,
+            ));
+            reached = [first, second];
+          });
+
+          test(
+            'then the cloud is asked once for each, and nothing more for either.',
+            () {
+              expect(firstPushCount, 1);
+              expect(world.cloud.pushes.length - firstPushCount, 1);
+            },
+          );
+
+          test('then neither reached a phone.', () {
+            expect(reached, [<int>[], <int>[]]);
+          });
+
+          test('then the log says once that the account holds no plan.', () {
+            expect(log, [
+              'Ruddr\'s account holds no plan that pushes now: no push '
+                  'through its relay',
+            ]);
+          });
+        });
+      },
+    );
+
+    group(
+      'Given the machine signed in to Ruddr\'s cloud as "credential-of-devbox", '
+      'and the phones "phone-a" and "phone-b" registered with their note keys, '
+      'and the cloud answering off to each,',
+      () {
+        late List<String> log;
+        late FcmSender sender;
+
+        setUp(() async {
+          await world.signsIn(
+            world.account.signIn,
+            credential: 'credential-of-devbox',
+            account: account,
+          );
+          for (final token in ['phone-a', 'phone-b']) {
+            await devices.register(
+              DevicePlatform.android,
+              token,
+              noteKey: NoteKeyPair.generate().publicKey,
+            );
+            world.cloud.answerPushes(token, [
+              cloud.PushAnswer(outcome: cloud.PushOutcome.off),
+            ]);
+          }
+          log = [];
+          sender = senderThrough(
+            world.account.push,
+            devices: devices,
             log: log,
           );
         });
 
         group('when a call is pushed,', () {
-          late List<String> kept;
+          setUp(() async {
+            await sender.push((
+              type: CallType.decision,
+              chatId: 12,
+              decisionId: 7,
+              approvalId: null,
+            ));
+          });
+
+          test('then the cloud is asked once, and nothing more.', () {
+            expect(world.cloud.pushes, hasLength(1));
+          });
+
+          test('then the log says the cloud pushes nothing now.', () {
+            expect(log, [
+              'Ruddr\'s cloud pushes nothing now: no push through its relay',
+            ]);
+          });
+        });
+      },
+    );
+
+    group(
+      'Given the machine signed in to Ruddr\'s cloud as "credential-of-devbox", '
+      'and the phone "phone-1" registered with its note key, '
+      'and the cloud refusing the credential,',
+      () {
+        late List<String> log;
+        late FcmSender sender;
+
+        setUp(() async {
+          await world.signsIn(
+            world.account.signIn,
+            credential: 'credential-of-devbox',
+            account: account,
+          );
+          await devices.register(
+            DevicePlatform.android,
+            'phone-1',
+            noteKey: NoteKeyPair.generate().publicKey,
+          );
+          world.cloud.refusesCredentials = true;
+          log = [];
+          sender = senderThrough(
+            world.account.push,
+            devices: devices,
+            log: log,
+          );
+        });
+
+        group('when a call is pushed,', () {
+          late RuddrAccount read;
 
           setUp(() async {
             await sender.push((
@@ -543,23 +836,200 @@ void main() {
               decisionId: 7,
               approvalId: null,
             ));
-            kept = [for (final device in await devices.all()) device.fcmToken];
+            read = await world.appReadsNow();
           });
 
-          test('then FCM gets it once.', () {
-            expect(fake.sentTo('phone-1'), hasLength(1));
+          test('then the machine is signed out.', () {
+            expect(read.stage, RuddrAccountStage.signedOut);
           });
 
-          test('then the log says FCM refused it.', () {
+          test('then nothing is relayed.', () {
+            expect(world.cloud.pushes, isEmpty);
+          });
+
+          test('then the log says the machine isn\'t signed in.', () {
             expect(log, [
-              'FCM refused a decision call (400): {"error":{"code":400}}',
+              'this machine isn\'t signed in to Ruddr\'s cloud: no push '
+                  'through its relay',
             ]);
           });
-
-          test('then the phone\'s device stays.', () {
-            expect(kept, ['phone-1']);
-          });
         });
+      },
+    );
+
+    group(
+      'Given the machine signed in to Ruddr\'s cloud as "credential-of-devbox", '
+      'and the phone "phone-1" registered with its note key, '
+      'and the cloud unreachable,',
+      () {
+        late FcmSender sender;
+
+        setUp(() async {
+          await world.signsIn(
+            world.account.signIn,
+            credential: 'credential-of-devbox',
+            account: account,
+          );
+          await devices.register(
+            DevicePlatform.android,
+            'phone-1',
+            noteKey: NoteKeyPair.generate().publicKey,
+          );
+          world.cloud.reachable = false;
+          sender = senderThrough(world.account.push, devices: devices, log: []);
+        });
+
+        test(
+          'when a call is pushed, '
+          'then the account\'s log says the push couldn\'t go, by its kind alone.',
+          () async {
+            await sender.push((
+              type: CallType.decision,
+              chatId: 12,
+              decisionId: 7,
+              approvalId: null,
+            ));
+
+            expect(
+              world.said.last,
+              'a push couldn\'t go through the relay: the cloud couldn\'t be '
+              'reached',
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given the machine signed in to Ruddr\'s cloud as "credential-of-devbox", '
+      'and the phone "phone-1" registered with its note key, '
+      'and the cloud answering later once to it, waiting 30 seconds,',
+      () {
+        const wait = Duration(seconds: 30);
+        late FcmSender sender;
+
+        setUp(() async {
+          await world.signsIn(
+            world.account.signIn,
+            credential: 'credential-of-devbox',
+            account: account,
+          );
+          await devices.register(
+            DevicePlatform.android,
+            'phone-1',
+            noteKey: NoteKeyPair.generate().publicKey,
+          );
+          world.cloud.answerPushes('phone-1', [
+            cloud.PushAnswer(
+              outcome: cloud.PushOutcome.later,
+              waitSeconds: wait.inSeconds,
+            ),
+          ]);
+          sender = senderThrough(world.account.push, devices: devices, log: []);
+        });
+
+        group(
+          'when a call is pushed, and the pairing is reset while it waits to try again (S449),',
+          () {
+            late List<int> reached;
+
+            setUp(() async {
+              final clock = TimerGate(wait);
+              final sent = clock.run(
+                () => sender.push((
+                  type: CallType.decision,
+                  chatId: 12,
+                  decisionId: 7,
+                  approvalId: null,
+                )),
+              );
+              await until(() => clock.pending, what: 'the push to wait');
+              await Pairing(
+                withSession: <T>(action) => action(sessionBuilder.build()),
+              ).reset();
+              clock.fire();
+              reached = await untilDone(sent, 'the push to end');
+            });
+
+            test('then the cloud is asked once, and not again.', () {
+              expect(world.cloud.pushes, hasLength(1));
+            });
+
+            test('then it reached no phone.', () {
+              expect(reached, isEmpty);
+            });
+          },
+        );
+      },
+    );
+
+    group(
+      'Given the machine signed in to Ruddr\'s cloud as "credential-of-devbox", '
+      'and the phones "phone-1" and "phone-2" registered with their note keys, in that order,',
+      () {
+        late FcmSender sender;
+        late Map<String, int> ids;
+
+        setUp(() async {
+          await world.signsIn(
+            world.account.signIn,
+            credential: 'credential-of-devbox',
+            account: account,
+          );
+          await devices.register(
+            DevicePlatform.android,
+            'phone-1',
+            noteKey: NoteKeyPair.generate().publicKey,
+          );
+          await devices.register(
+            DevicePlatform.android,
+            'phone-2',
+            noteKey: NoteKeyPair.generate().publicKey,
+          );
+          ids = {
+            for (final device in await devices.all())
+              device.fcmToken: device.id!,
+          };
+          final pairing = Pairing(
+            withSession: <T>(action) => action(sessionBuilder.build()),
+          );
+          sender = senderThrough(
+            (token, note) async {
+              final answer = await world.account.push(token, note);
+              if (token == 'phone-1') await pairing.reset();
+              return answer;
+            },
+            devices: devices,
+            log: [],
+          );
+        });
+
+        group(
+          'when a call is pushed, and the pairing is reset as the cloud answers its push to "phone-1" (S449),',
+          () {
+            late List<int> reached;
+
+            setUp(() async {
+              reached = await sender.push((
+                type: CallType.decision,
+                chatId: 12,
+                decisionId: 7,
+                approvalId: null,
+              ));
+            });
+
+            test('then the cloud is asked for "phone-1" alone.', () {
+              expect(
+                [for (final push in world.cloud.pushes) push.token],
+                ['phone-1'],
+              );
+            });
+
+            test('then it reached "phone-1" alone.', () {
+              expect(reached, [ids['phone-1']]);
+            });
+          },
+        );
       },
     );
   });

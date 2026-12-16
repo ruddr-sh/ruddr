@@ -13,9 +13,9 @@
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
 
 /// A code that pairs an app once (S269): its SHA-256 alone, never the
-/// code. One the server pushed to a phone's push target, `device`, lasts
-/// until it's claimed or the next push to that target replaces it; one a
-/// paired app made lasts until `expiresAt`.
+/// code. One the server pushed to a phone's push target, `device`, before
+/// codes stopped being pushed (S449), lasts until it's claimed or the
+/// pairing is reset; one a paired app made lasts until `expiresAt`.
 abstract class PairingCode
     implements _isc.SerializableModel, _isc.ProtocolSerialization {
   PairingCode._({

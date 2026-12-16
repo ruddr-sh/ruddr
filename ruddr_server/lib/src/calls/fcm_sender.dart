@@ -1,9 +1,7 @@
 import 'dart:async';
-import 'dart:convert';
-import 'dart:io';
 
-import 'package:googleapis_auth/auth_io.dart';
-import 'package:http/http.dart' as http;
+import 'package:ruddr_client/push_note.dart';
+import 'package:ruddr_cloud_client/ruddr_cloud_client.dart' as cloud;
 
 import '../generated/protocol.dart';
 import 'devices.dart';
@@ -17,58 +15,50 @@ typedef PushData = ({
   String? approvalId,
 });
 
-/// Pushes calls to the phones (S51; SPEC §24): an FCM data message with no
-/// content, at high priority, to each device, through FCM's HTTP v1 API as
-/// the service account in the file at [accountPath].
+/// Pushes calls to the phones (S51; SPEC §24), through Anywhere's relay
+/// alone (S449): to each device that gave its note key, the push's data
+/// sealed to that key ([PushNote]), which the cloud sends on as an FCM data
+/// message, while this machine is signed in to it. Nothing configures it,
+/// and nothing else pushes: a device with no note key gets nothing, as
+/// every device does while the machine is signed out.
 ///
-/// With no such file, or one others may read (its mode not 0600), nothing
-/// is pushed, and the log says so once. The file is read at each push, so
-/// one dropped in needs no restart; the client made from it, and the token
-/// that client holds and refreshes, stay while its content does. A token FCM
-/// calls unregistered loses its device; an answer FCM asks to try again
-/// (429, 500, 503) is tried up to [retries] more times, after its
-/// Retry-After, else [backoff]; anything else is logged. Pushes go one at a
-/// time, and a call's gone (S112), the same message with `gone: "1"`, goes
-/// as they do, to the devices its push reached.
+/// Each try is sealed to the key its device holds as it goes, so one whose
+/// key a reset took meanwhile, or forgotten, gets nothing more.
+///
+/// The relay's answers: sent, the device reached; gone, the device
+/// forgotten; later, tried again up to [retries] more times, after its
+/// wait, else [backoff]; failed, or one this server doesn't know, logged.
+/// One that says nothing goes now (no plan, the cloud's pushes off, or the
+/// machine signed out) is logged once, until a push goes through, and
+/// nothing more is sent for that push. Pushes go one at a time, their
+/// devices one after another, and a call's gone (S112), the same data with
+/// `gone: "1"`, goes as they do, to the devices its push reached.
 final class FcmSender {
   FcmSender({
     required this.devices,
-    required this.accountPath,
-    http.Client? client,
+    required this.relay,
     this.retries = 3,
     Duration Function(int retry)? backoff,
     void Function(String message)? log,
-  }) : _http = client ?? http.Client(),
-       _ownsHttp = client == null,
-       _backoff = backoff ?? ((retry) => Duration(seconds: 1 << retry)),
+  }) : _backoff = backoff ?? ((retry) => Duration(seconds: 1 << retry)),
        _log = log ?? ((_) {});
 
-  /// Where the owner's Firebase service account goes (calls/c1).
-  static String defaultAccountPath(String home) =>
-      '$home/.config/ruddr/fcm-service-account.json';
-
-  /// The scope a send through FCM's HTTP v1 API needs.
-  static const scope = 'https://www.googleapis.com/auth/firebase.messaging';
-
-  /// FCM's answers worth trying again.
-  static const _again = {429, 500, 503};
-
   final Devices devices;
-  final String accountPath;
 
-  /// How many more times an answer worth trying again is tried.
+  /// Pushes a note to the phone of a token through Anywhere's relay
+  /// (CloudAccount.push): what came of it. It throws an [AgentException],
+  /// `invalid` while the machine isn't signed in, `unavailable` when the
+  /// cloud couldn't be reached.
+  final Future<cloud.PushAnswer> Function(String token, String note) relay;
+
+  /// How many more times an answer of later is tried.
   final int retries;
 
-  final http.Client _http;
-  final bool _ownsHttp;
   final Duration Function(int retry) _backoff;
   final void Function(String message) _log;
 
-  /// The client made from the account file's [content], for its project.
-  ({String content, String project, Future<AutoRefreshingAuthClient> client})?
-  _account;
-
-  /// Why the last push couldn't go, as logged once; null once one could.
+  /// Why the last push couldn't go through the relay, as logged once; null
+  /// once one went.
   String? _cannot;
 
   var _pushing = Future<void>.value();
@@ -76,31 +66,16 @@ final class FcmSender {
   final _closing = Completer<void>();
 
   /// Pushes [data] to every device, after the pushes before it. Returns
-  /// the ids of the devices FCM took it for, the call's gone's ([gone]).
+  /// the ids of the devices the relay sent it to, the call's gone's
+  /// ([gone]).
   Future<List<int>> push(PushData data) =>
       _inTurn(() => _sendAll(data, gone: false));
 
   /// Tells the devices of the ids in [reached], those still registered,
   /// that [data]'s call is gone (S112), after the pushes before it: its
-  /// push's message with `gone: "1"`, which takes its notification down.
+  /// push's data with `gone: "1"`, which takes its notification down.
   Future<void> gone(PushData data, List<int> reached) =>
       _inTurn(() => _sendAll(data, gone: true, to: reached.toSet()));
-
-  /// Pushes [code], a pairing code (S269), to [device]'s phone alone, after
-  /// the pushes before it: a data message of type `pairing`, which its app
-  /// claims with. Whether FCM took it.
-  Future<bool> pushPairing(Device device, String code) => _inTurn(() async {
-    if (_closed) return false;
-    final sending = await _clientNow();
-    if (sending == null) return false;
-    return _send(
-      sending.client,
-      sending.project,
-      device.fcmToken,
-      {'type': 'pairing', 'code': code},
-      what: 'a pairing code',
-    );
-  });
 
   /// Runs [send] after the sends before it.
   Future<T> _inTurn<T>(Future<T> Function() send) {
@@ -110,15 +85,14 @@ final class FcmSender {
   }
 
   /// Sends [data], or its [gone], to every device, or to those whose ids
-  /// are [to]; returns the ids of those FCM took it for.
+  /// are [to], one after another; returns the ids of those the relay sent
+  /// it to.
   Future<List<int>> _sendAll(
     PushData data, {
     required bool gone,
     Set<int>? to,
   }) async {
     if (_closed) return const [];
-    final sending = await _clientNow();
-    if (sending == null) return const [];
     final List<Device> targets;
     try {
       targets = [
@@ -129,199 +103,124 @@ final class FcmSender {
       _log('could not read the devices to push to: $error');
       return const [];
     }
-    final took = await Future.wait([
-      for (final device in targets)
-        _send(
-          sending.client,
-          sending.project,
-          device.fcmToken,
-          {
-            'type': data.type.name,
-            'chatId': ?data.chatId?.toString(),
-            'decisionId': ?data.decisionId?.toString(),
-            'approvalId': ?data.approvalId,
-            if (gone) 'gone': '1',
-          },
-          what: gone
-              ? 'a ${data.type.name} call\'s gone'
-              : 'a ${data.type.name} call',
-        ),
-    ]);
-    return [
-      for (final (index, device) in targets.indexed)
-        if (took[index]) device.id!,
-    ];
+    final fields = {
+      'type': data.type.name,
+      'chatId': ?data.chatId?.toString(),
+      'decisionId': ?data.decisionId?.toString(),
+      'approvalId': ?data.approvalId,
+      if (gone) 'gone': '1',
+    };
+    final what = gone
+        ? 'a ${data.type.name} call\'s gone'
+        : 'a ${data.type.name} call';
+    final reached = <int>[];
+    for (final device in targets) {
+      final took = await _relay(device.fcmToken, fields, what);
+      if (took == _Took.stop) return reached;
+      if (took == _Took.sent) reached.add(device.id!);
+    }
+    return reached;
   }
 
-  /// The client FCM's sends go through now, and its project; null when
-  /// there's none, logged.
-  Future<({AutoRefreshingAuthClient client, String project})?>
-  _clientNow() async {
-    final account = await _accountNow();
-    if (account == null) return null;
-    try {
-      return (client: await account.client, project: account.project);
-    } on Object catch (error) {
-      // The next push asks again.
-      if (identical(_account, account)) _account = null;
-      _log('could not get FCM\'s token for $accountPath: $error');
-      return null;
+  /// Sends [fields], a data message's, to the phone of [token] through
+  /// [relay], each try sealed to the note key its device holds then; none
+  /// to a device that holds none. Its log names it as [what], never by its
+  /// token, nor its note.
+  Future<_Took> _relay(
+    String token,
+    Map<String, String> fields,
+    String what,
+  ) async {
+    for (var retry = 0; ; retry++) {
+      if (_closed) return _Took.stop;
+      final String? noteKey;
+      try {
+        noteKey = await devices.noteKeyOf(token);
+      } on Object catch (error) {
+        _log('could not read a device\'s note key: $error');
+        return _Took.not;
+      }
+      if (noteKey == null) return _Took.not;
+      final String note;
+      try {
+        note = PushNote.seal(fields, noteKey);
+      } on FormatException {
+        _log('a device\'s note key isn\'t a key: nothing is sealed to it');
+        return _Took.not;
+      }
+      final cloud.PushAnswer answer;
+      try {
+        answer = await relay(token, note);
+      } on AgentException catch (error) {
+        // Unreachable, the account logged it.
+        if (error.kind != AgentErrorKind.invalid) return _Took.not;
+        return _stop(
+          'this machine isn\'t signed in to Ruddr\'s cloud: no push '
+          'through its relay',
+        );
+      }
+      switch (answer.outcome) {
+        case cloud.PushOutcome.sent:
+          _cannot = null;
+          return _Took.sent;
+        case cloud.PushOutcome.gone:
+          await _forget(token);
+          return _Took.not;
+        case cloud.PushOutcome.later when retry < retries:
+          final wait = answer.waitSeconds;
+          await Future.any([
+            Future<void>.delayed(
+              wait != null && wait >= 0
+                  ? Duration(seconds: wait)
+                  : _backoff(retry),
+            ),
+            _closing.future,
+          ]);
+          continue;
+        case cloud.PushOutcome.noPlan:
+          return _stop(
+            'Ruddr\'s account holds no plan that pushes now: no push '
+            'through its relay',
+          );
+        case cloud.PushOutcome.off:
+          return _stop(
+            'Ruddr\'s cloud pushes nothing now: no push through its relay',
+          );
+        case cloud.PushOutcome.later ||
+            cloud.PushOutcome.failed ||
+            cloud.PushOutcome.unknown:
+          _log('Ruddr\'s relay couldn\'t push $what (${answer.outcome.name})');
+          return _Took.not;
+      }
     }
   }
 
-  /// The account the file at [accountPath] holds now, its client kept while
-  /// its content is; null, logged once, when it can't push.
-  Future<
-    ({String content, String project, Future<AutoRefreshingAuthClient> client})?
-  >
-  _accountNow() async {
-    final file = File(accountPath);
-    final stat = await file.stat();
-    if (stat.type == FileSystemEntityType.notFound) {
-      return _cannotPush('no FCM service account at $accountPath: no push');
-    }
-    if (stat.mode & 0x3f != 0) {
-      return _cannotPush(
-        '$accountPath can be read by others (mode '
-        '${(stat.mode & 0x1ff).toRadixString(8)}), not 0600: no push',
-      );
-    }
-    final String content;
-    try {
-      content = await file.readAsString();
-    } on FileSystemException catch (error) {
-      return _cannotPush('could not read $accountPath: ${error.message}');
-    }
-    if (_account case final kept? when kept.content == content) {
-      _cannot = null;
-      return kept;
-    }
-    final ServiceAccountCredentials credentials;
-    final String project;
-    try {
-      final json = jsonDecode(content) as Map<String, dynamic>;
-      credentials = ServiceAccountCredentials.fromJson(json);
-      project = json['project_id'] as String;
-    } on Object catch (error) {
-      return _cannotPush(
-        '$accountPath isn\'t a service account ($error): no push',
-      );
-    }
-    final before = _account;
-    final client = clientViaServiceAccount(credentials, [
-      scope,
-    ], baseClient: _http);
-    _account = (content: content, project: project, client: client);
-    _cannot = null;
-    if (before != null) unawaited(_closeClient(before.client));
-    return _account;
-  }
-
-  /// Logs [reason] unless it was the last one logged; returns null.
-  Null _cannotPush(String reason) {
+  /// Logs [reason] unless it was the last one logged; stops the push.
+  _Took _stop(String reason) {
     if (_cannot != reason) _log(reason);
     _cannot = reason;
-    return null;
+    return _Took.stop;
   }
 
-  /// Sends [data], a data message's, to the device of [token], as
-  /// [project]'s; returns whether FCM took it. Its log names it as [what],
-  /// never by its data.
-  Future<bool> _send(
-    http.Client client,
-    String project,
-    String token,
-    Map<String, String> data, {
-    required String what,
-  }) async {
-    final body = jsonEncode({
-      'message': {
-        'token': token,
-        // FCM takes only strings in a data message.
-        'data': data,
-        'android': {'priority': 'high'},
-      },
-    });
-    final url = Uri.https(
-      'fcm.googleapis.com',
-      '/v1/projects/$project/messages:send',
-    );
-    for (var retry = 0; ; retry++) {
-      final http.Response response;
-      try {
-        response = await client.post(
-          url,
-          headers: {'content-type': 'application/json'},
-          body: body,
-        );
-      } on Object catch (error) {
-        _log('could not push $what: $error');
-        return false;
-      }
-      if (response.statusCode == 200) return true;
-      if (_unregistered(response)) {
-        try {
-          await devices.forget(token);
-          _log('FCM no longer knows a device\'s token: it is forgotten');
-        } on Object catch (error) {
-          _log('could not forget an unregistered device: $error');
-        }
-        return false;
-      }
-      if (_again.contains(response.statusCode) && retry < retries) {
-        await Future.any([
-          Future<void>.delayed(_retryAfter(response) ?? _backoff(retry)),
-          _closing.future,
-        ]);
-        if (_closed) return false;
-        continue;
-      }
-      _log(
-        'FCM refused $what (${response.statusCode}): '
-        '${response.body.replaceAll(RegExp(r'\s+'), ' ').trim()}',
-      );
-      return false;
-    }
-  }
-
-  /// Whether FCM's [response] says the token is unregistered.
-  static bool _unregistered(http.Response response) {
-    if (response.statusCode != 404) return false;
+  /// Forgets [token]'s device, as FCM no longer knows the token.
+  Future<void> _forget(String token) async {
     try {
-      final error = (jsonDecode(response.body) as Map)['error'] as Map;
-      return (error['details'] as List? ?? const []).any(
-        (detail) => detail is Map && detail['errorCode'] == 'UNREGISTERED',
-      );
-    } on Object {
-      return false;
+      await devices.forget(token);
+      _log('FCM no longer knows a device\'s token: it is forgotten');
+    } on Object catch (error) {
+      _log('could not forget an unregistered device: $error');
     }
   }
 
-  /// The wait [response]'s Retry-After asks, in seconds; null for none.
-  static Duration? _retryAfter(http.Response response) =>
-      switch (int.tryParse(response.headers['retry-after'] ?? '')) {
-        final seconds? when seconds >= 0 => Duration(seconds: seconds),
-        _ => null,
-      };
-
-  static Future<void> _closeClient(
-    Future<AutoRefreshingAuthClient> client,
-  ) async {
-    try {
-      (await client).close();
-    } on Object {
-      // Its token never came: nothing to close.
-    }
-  }
-
-  /// Closes the client, after the pushes going; one waiting to try again
-  /// gives up.
+  /// Stops pushing, after the pushes going; one waiting to try again gives
+  /// up.
   Future<void> close() async {
     _closed = true;
     if (!_closing.isCompleted) _closing.complete();
     await _pushing;
-    if (_account case final account?) await _closeClient(account.client);
-    _account = null;
-    if (_ownsHttp) _http.close();
   }
 }
+
+/// What came of a push to one device: [sent] to it, [not] to it, or
+/// [stop]ped, with nothing more sent for that push.
+enum _Took { sent, not, stop }

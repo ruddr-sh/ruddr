@@ -1248,6 +1248,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<String>(),
               nullable: false,
             ),
+            'noteKey': _is.ParameterDescription(
+              name: 'noteKey',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -1258,6 +1263,7 @@ class Endpoints extends _is.EndpointDispatch {
                     session,
                     params['platform'],
                     params['fcmToken'],
+                    noteKey: params['noteKey'],
                   ),
         ),
       },
