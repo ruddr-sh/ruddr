@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.290.0
+<!-- at d67ca3fd -->
+
+- feat: Opens a Markdown file in the phone's Files as it reads, drawn as its page is on the desktop, where a long press on a block notes its lines, and shows its lines there for a go to one of them, a found line's or a thread's. <!-- 20261212220607-A302.md -->
+- fix: Shows a chat's first lines in its new transcript after `/clear` or a fresh start, however soon its agent writes them. <!-- 20261216014744-S493.md -->
+
 ## 0.289.1
 <!-- at 6f297739 -->
 
