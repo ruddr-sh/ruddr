@@ -2272,14 +2272,12 @@ class ClientApi implements ServerApi {
     String? approvalId,
   ) => client.calls.read(chatId, type, decisionId, approvalId);
 
-  // The server's register takes the note key with S449's client; until
-  // then it takes today's two.
   @override
   Future<void> registerDevice(
     wire.DevicePlatform platform,
     String fcmToken, {
     String? noteKey,
-  }) => client.devices.register(platform, fcmToken);
+  }) => client.devices.register(platform, fcmToken, noteKey: noteKey);
 
   @override
   Future<wire.PairingToken> claimPairing(
