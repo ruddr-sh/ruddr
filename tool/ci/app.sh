@@ -57,7 +57,7 @@ cd ruddr_flutter
 # than leaving its tests out.
 found=$(
   find test/shell test/phone test/widgets test/model test/backend test/runner \
-    test/fidelity test/theme -name '*_test.dart'
+    test/fidelity test/theme test/support -name '*_test.dart'
 )
 [ -f test/app_test.dart ] || {
   echo "app.sh: no test/app_test.dart" >&2

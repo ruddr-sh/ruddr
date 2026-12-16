@@ -30,7 +30,9 @@ void main() {
         'widgets',
         'model',
         'backend',
+        'runner',
         'fidelity',
+        'support',
       ]) {
         await File(
           '$checkout/ruddr_flutter/test/$folder/a_test.dart',
