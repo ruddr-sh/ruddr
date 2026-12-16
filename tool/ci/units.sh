@@ -7,6 +7,7 @@
 #   tool/ci/units.sh 1 2
 #   tool/ci/units.sh --here 1 1
 #   tool/ci/units.sh --here 1 1 test/units/land_pool_test.dart
+#   tool/ci/units.sh --here --fail-fast 1 1
 #
 # Given files after its job, as the units part's rerun line gives those
 # whose tests failed (S469; SPEC §19, *A check that fails on tests
@@ -14,7 +15,14 @@
 # each of its files: their company is their file. Each test line a file's
 # dart test writes is written with its file's path after its counts, as a
 # folder's dart test writes them, so a land's check reads which file a
-# failing test is of.
+# failing test is of. With RUDDR_TESTS_REPORT, as a land's check gives its
+# tests (S487), that file starts with a run that names its files and
+# counts them, as dart test's json report does as it starts, and each
+# file's dart test writes its json report, which joins that file once the
+# file ended, so the check reads which files passed whole when it ends
+# them at their first failure. With --fail-fast, as the units part's lines
+# give it (S487), each file's dart test stops at its first failure, so the
+# file ends then and its output, which names that failure, comes at once.
 #
 # Its files run in runners side by side, each a dart test -j 1 of one file
 # at a time, a new one for each file (S460). dart:io starts a command by
@@ -40,10 +48,15 @@
 # past 128, when one did, else 1.
 set -euo pipefail
 here=0
-if [ "${1:-}" = --here ]; then
-  here=1
+fail_fast=()
+while :; do
+  case ${1:-} in
+    --here) here=1 ;;
+    --fail-fast) fail_fast=(--fail-fast) ;;
+    *) break ;;
+  esac
   shift
-fi
+done
 shard=$1
 total=$2
 shift 2
@@ -183,6 +196,20 @@ leave=(-x here)
 if [ "$here" = 1 ]; then
   leave=()
 fi
+# Each file's json report, beside its log, when the check reads them,
+# after a run that names and counts the job's files, as a run of them all
+# would.
+reports=0
+if [ -n "${RUDDR_TESTS_REPORT:-}" ]; then
+  reports=1
+  {
+    echo '{"type":"start","time":0}'
+    echo "{\"count\":${#files[@]},\"type\":\"allSuites\",\"time\":0}"
+    for index in "${!files[@]}"; do
+      echo "{\"suite\":{\"id\":$index,\"platform\":\"vm\",\"path\":\"${files[index]}\"},\"type\":\"suite\",\"time\":0}"
+    done
+  } >> "$RUDDR_TESTS_REPORT"
+fi
 
 # Each runner runs in a copy of this folder of its own, beside it, as its
 # tests read the repository's other folders. Each dart test writes into
@@ -220,7 +247,12 @@ take() {
   (
     cd "${folder_of[$runner]}"
     trap 'kill "${tests:-}" 2> /dev/null' TERM
-    dart test -j 1 "${leave[@]}" "${files[index]}" &
+    report=()
+    if [ "$reports" = 1 ]; then
+      report=(--file-reporter "json:$work/$index.json")
+    fi
+    dart test -j 1 "${leave[@]}" "${fail_fast[@]}" "${report[@]}" \
+      "${files[index]}" &
     tests=$!
     wait "$tests"
   ) > "$work/$index.log" 2>&1 &
@@ -260,6 +292,9 @@ while [ "${#runner_of[@]}" != 0 ]; do
     }
     { print }
   ' "$work/$index.log"
+  if [ "$reports" = 1 ] && [ -f "$work/$index.json" ]; then
+    cat "$work/$index.json" >> "$RUDDR_TESTS_REPORT"
+  fi
   case $status in
     0) echo "units.sh: $file passed in $took s" ;;
     # dart test's code for a run that left out each of its tests, as the

@@ -2891,6 +2891,7 @@ final class Units implements OwedLines, TeamUnits {
                         check: part.check,
                         tests: part.tests,
                         rerun: part.rerun,
+                        files: part.files,
                         after: part.after,
                         reads: part.reads.isEmpty ? null : part.reads,
                       ),
@@ -4335,6 +4336,7 @@ final class Units implements OwedLines, TeamUnits {
                     check: part.check,
                     tests: part.tests,
                     rerun: part.rerun,
+                    files: part.files,
                     after: null,
                     reads: part.reads,
                   )
@@ -6896,8 +6898,9 @@ final class Units implements OwedLines, TeamUnits {
   /// (S469; SPEC §19, *A check that fails on tests alone*): the step that
   /// failed, the project's check, or a part's check or tests, by its
   /// name, with its exit; for tests, why they didn't run again, or that
-  /// they failed again, with their rerun's exit. One that says no step
-  /// failed, as a check from before S469, says its check failed with
+  /// they failed again, with their rerun's exit, or, once their rerun
+  /// passed, why the rest of them couldn't run (S487). One that says no
+  /// step failed, as a check from before S469, says its check failed with
   /// [exit].
   static String _failedWords(LandPlace place, LandStepsRan steps, int exit) {
     final failed = steps.failed;
@@ -6907,6 +6910,10 @@ final class Units implements OwedLines, TeamUnits {
       null => 'the project\'s check',
       final part => 'the $part part\'s ${failed.tests ? 'tests' : 'check'}',
     };
+    if (failed.tests && steps.noRest != null) {
+      return '$step ran again in their company and passed, but the rest of '
+          'them couldn\'t run: ${steps.noRest}';
+    }
     final words = '$step failed with exit ${failed.exit ?? exit}';
     if (steps.rerunOfFailed case final rerun?) {
       return '$words, and again as they ran once more in their company, '
@@ -6924,7 +6931,10 @@ final class Units implements OwedLines, TeamUnits {
   /// a flake, written with the land, before any commit, and you woken with
   /// each, to brief its own unit at its cause. Each part's first run's
   /// output is kept beside its worktree, `flake-<key>.<attempt>.<part>.log`,
-  /// apart from its rerun's, and stays once the land's own files go. A
+  /// apart from its rerun's, and stays once the land's own files go; a
+  /// part's tests that stop at their first failure, their rest running
+  /// after (S487), keep each later run that failed as
+  /// `flake-<key>.<attempt>.<part>.<n>.log`, from 2. A
   /// check's flakes are written once: none again for a check whose own
   /// were, nor for a land whose units aren't still passed, given back or
   /// dropped as it checked.
@@ -6954,8 +6964,12 @@ final class Units implements OwedLines, TeamUnits {
     final folder = log.substring(0, log.lastIndexOf('/'));
     final worktree = '${land.worktree}/';
     final flakes = <LandFlake>[];
+    final ofPart = <String, int>{};
     for (final rerun in passed) {
-      final kept = '$folder/flake-${land.key}.$attempt.${rerun.part}.log';
+      final n = ofPart[rerun.part] = (ofPart[rerun.part] ?? 0) + 1;
+      final kept =
+          '$folder/flake-${land.key}.$attempt.${rerun.part}'
+          '${n == 1 ? '' : '.$n'}.log';
       await File(kept).writeAsString(rerun.first);
       for (final test in rerun.failing) {
         flakes.add(

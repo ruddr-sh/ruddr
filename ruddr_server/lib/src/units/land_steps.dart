@@ -3,6 +3,7 @@ import 'dart:convert';
 import '../generated/protocol.dart';
 import '../shell_word.dart';
 import 'team_settings.dart' show partHas;
+import 'tests_report.dart';
 
 // A land's check a step at a time (S469; SPEC §19, *A check that fails on
 // tests alone*, lands-speed/p3 A): its project's check, then each part's
@@ -14,19 +15,26 @@ import 'team_settings.dart' show partHas;
 // test that failed and each rerun in its output, on lines of its land's
 // key alone, which the server reads in its log once the check ended, here
 // or on another machine: the rerun is part of the check, in its worktree
-// and on its tree, and the check reports once, after it.
+// and on its tree, and the check reports once, after it. A part that lists
+// its test files stops its tests at their first failure (S487), which runs
+// again then: when it fails again, the check ends there, and when it
+// passes, the files that didn't pass whole run after it, through its
+// rerun line, as one more run of its tests.
 
 /// A step of a land's check (S469): of its [part], by its name, or the
 /// project's, for none; its part's [tests], else its check; its
 /// [command], a shell's script; for tests, its part's [rerun] line, none
-/// for tests that never run again, and the test files of its part that
-/// the land's patches add or change, [changed], from the repository's
-/// root, whose failures never run again.
+/// for tests that never run again; its part's [files] line, which prints
+/// its test files, a path a line, for tests that stop at their first
+/// failure, none for tests that run to their end (S487); and the test
+/// files of its part that the land's patches add or change, [changed],
+/// from the repository's root, whose failures never run again.
 typedef LandStep = ({
   String? part,
   bool tests,
   String command,
   String? rerun,
+  String? files,
   List<String> changed,
 });
 
@@ -46,6 +54,7 @@ List<LandStep> landStepsOf(
       tests: false,
       command: place.check!,
       rerun: null,
+      files: null,
       changed: const [],
     ),
   for (final part in place.parts ?? const <LandPart>[])
@@ -57,6 +66,7 @@ List<LandStep> landStepsOf(
           tests: false,
           command: part.check!,
           rerun: null,
+          files: null,
           changed: const [],
         ),
       if (part.tests?.trim().isNotEmpty ?? false)
@@ -65,6 +75,11 @@ List<LandStep> landStepsOf(
           tests: true,
           command: part.tests!,
           rerun: (part.rerun?.trim().isNotEmpty ?? false) ? part.rerun : null,
+          files:
+              (part.rerun?.trim().isNotEmpty ?? false) &&
+                  (part.files?.trim().isNotEmpty ?? false)
+              ? part.files
+              : null,
           changed: [
             for (final path in paths)
               if (partHas(part.paths, path) && path.endsWith('_test.dart'))
@@ -77,8 +92,23 @@ List<LandStep> landStepsOf(
 /// What begins each line a land [key]'s check says of its steps.
 String landStepsMark(String key) => 'ruddr-land-$key: ';
 
-/// How many files' failing tests at most run again: more is no flake's.
+/// How many files' failing tests at most run again, in a step: more is no
+/// flake's.
 const mostRerunFiles = 3;
+
+/// How long tests that stop at their first failure (S487;
+/// [LandStep.files]) have, once their output names it, to end on their
+/// own, as dart test's `--fail-fast` ends them, its report whole, before
+/// the check ends them, as flutter test's goes on compiling the files it
+/// hasn't started; in seconds.
+const stopGrace = 5;
+
+/// How long a run's output has to reach the check once the run's process
+/// group is gone, in seconds (S487): the pipe it wrote holds what it
+/// hadn't read yet, which a loaded machine takes a while to pass on, and
+/// a process that left the group can still hold it open, which is then
+/// ended.
+const outputDrain = 30;
 
 /// The script of land [key]'s check that runs [steps] in turn, from the
 /// worktree's top, as a shell's script runs, each in a shell of its own
@@ -103,9 +133,39 @@ const mostRerunFiles = 3;
 ///   check with it, saying what failed again, and one that passes goes on
 ///   to the step after.
 ///
+/// Tests whose part lists its files ([LandStep.files]) stop at their first
+/// failure (S487). Their files line runs first, its paths from the folder
+/// it ends in, the part's; one that fails leaves them to run as their
+/// line says, and their first failure ends the check, as it says, since
+/// nothing tells which of their files ran. Once their output names a failing test, they have [grace]
+/// seconds to end, as dart test's `--fail-fast` ends them, and are then
+/// ended, their process group sent INT, then TERM, then KILL, [grace]
+/// seconds apart while it's there, their exit then 1, as their tests
+/// failed; a test their output names as failing once they're being ended
+/// failed of it, as flutter test's files still loading do, and runs among
+/// the rest of them. Whatever of a run's group outlives it is ended as it
+/// ends, so
+/// nothing a run leaves holds the check. Each run of them, and of their
+/// rerun line, writes dart test's json report at `$RUDDR_TESTS_REPORT`,
+/// where the script says, which tells the files that passed whole, and,
+/// for a failing test whose file their output doesn't name, its file.
+/// Their failures don't run again when their first run's report names a
+/// file their files line doesn't list, or counts more than it names and
+/// than it lists (its allSuites). Once their rerun passes, the worktree is
+/// put back as they found it again, and the files their files line listed
+/// that no run of theirs passed whole, nor the rerun's, each path whole,
+/// run through their rerun line, said as the rest of them; one that fails
+/// runs again as a first failure does, at most [mostRerunFiles] files
+/// failing in the step, and one that passes goes on to the step after.
+/// A TERM, a HUP or an INT the check gets ends their run too.
+///
 /// It's written for the bash of macOS too, 3.2, as a checker there runs
 /// it (S281).
-String landStepsScript(String key, List<LandStep> steps) {
+String landStepsScript(
+  String key,
+  List<LandStep> steps, {
+  int grace = stopGrace,
+}) {
   String words(List<String> each) => each.map(shellWord).join(' ');
   final said = [
     for (final step in steps)
@@ -120,8 +180,12 @@ String landStepsScript(String key, List<LandStep> steps) {
     '_kinds=(${words([for (final step in steps) step.tests ? 'tests' : 'check'])})',
     '_commands=(${words([for (final step in steps) step.command])})',
     '_reruns=(${words([for (final step in steps) step.rerun ?? ''])})',
+    '_lists=(${words([for (final step in steps) step.files ?? ''])})',
     '_changed=(${words([for (final step in steps) step.changed.join('\n')])})',
     '_most=$mostRerunFiles',
+    '_grace=$grace',
+    '_drain=$outputDrain',
+    testsReportShell,
     _stepsBody,
   ].join('\n');
 }
@@ -181,9 +245,11 @@ _restore() {
 # reporters write them; a batch names each of its files' groups by the
 # file's path (tool/test_batches.dart), so a test whose name starts with
 # one, in a batch or a run of one file that names none, is that file's.
+# A test that didn't complete, as dart test's --fail-fast names those
+# still running as it stops, didn't fail (S487).
 _failing() {
   awk '
-    / \[E\]$/ &&
+    / \[E\]$/ && !/ - did not complete \[E\]$/ &&
         match($0, /^([0-9]+:[0-9]+ )?\+[0-9]+( ~[0-9]+)?( -[0-9]+)?: /) {
       rest = substr($0, RLENGTH + 1)
       rest = substr(rest, 1, length(rest) - 4)
@@ -206,15 +272,176 @@ _failing() {
     }
   '
 }
-# Says each failing test in the output in file $1.
+# Says each failing test in the output in file $1, those before
+# $_scratch/cut's count of its lines when the run was ended (_watched).
+# One whose file the
+# output doesn't name, as dart test's run of one file names none, takes
+# it from the run's json report: the file of the test of that name that
+# failed there, else the one file the report names (S487).
 _sayFailing() {
-  _failing < "$1" > "$_scratch/failing"
+  if [ -s "$_scratch/cut" ]; then
+    head -n "$(cat "$_scratch/cut")" "$1" | _failing > "$_scratch/failing"
+  else
+    _failing < "$1" > "$_scratch/failing"
+  fi
+  if grep -q "^?$_tab" "$_scratch/failing" && [ -s "$_scratch/report" ]; then
+    _reportNamed "$_folder" "$_scratch/report" < "$_scratch/failing" \
+      > "$_scratch/named" &&
+      mv -f -- "$_scratch/named" "$_scratch/failing"
+  fi
   while IFS="$_tab" read -r _file _name; do
     _mark "failing $_file $_name"
   done < "$_scratch/failing"
 }
+# Passes its input on as it comes, and notes $_scratch/failed once a line
+# names a failing test, as _failing reads them (S487). A failing test
+# named once the run is being ended, $_scratch/stopped there, failed of
+# that, as flutter test's files still loading fail then: the lines before
+# its are noted, their count in $_scratch/cut, as those that tell what
+# failed. A file of such a test passed no run whole, so it runs among the
+# rest of them.
+_watched() {
+  awk -v failed="$_scratch/failed" -v stopped="$_scratch/stopped" \
+      -v cut="$_scratch/cut" '
+    { print; fflush() }
+    / \[E\]$/ && !/ - did not complete \[E\]$/ &&
+        /^([0-9]+:[0-9]+ )?\+[0-9]+( ~[0-9]+)?( -[0-9]+)?: / {
+      if (!told) {
+        printf "" > failed
+        close(failed)
+        told = 1
+      } else if (!cutting) {
+        there = (getline mark < stopped) >= 0
+        close(stopped)
+        if (there) {
+          print NR - 1 > cut
+          close(cut)
+          cutting = 1
+        }
+      }
+    }
+  '
+}
+# Whether process group $1 is still there.
+_there() { kill -0 -- "-$1" 2> /dev/null; }
+# Waits while process group $1 is there, $2 seconds at most, else
+# _grace.
+_awhile() {
+  _waited=0
+  while _there "$1" && [ "$_waited" -lt $((${2:-$_grace} * 10)) ]; do
+    sleep 0.1
+    _waited=$((_waited + 1))
+  done
+}
+# Ends process group $1, each signal of $2 and after it KILL sent while
+# it's still there, _grace seconds apart (S487).
+_endGroup() {
+  for _signal in $2 KILL; do
+    _there "$1" || return 0
+    kill "-$_signal" -- "-$1" 2> /dev/null
+    _awhile "$1"
+  done
+  return 0
+}
+# Ends run $1's process group once $_scratch/failed is there, _grace
+# seconds after unless it ended by then, noting so in $_scratch/stopped:
+# an INT first, as dart test's ends its tests then and writes its report
+# whole, then a TERM, then a KILL, while it's there. It ends once the
+# group does (S487).
+_ender() {
+  while [ ! -e "$_scratch/failed" ]; do
+    _there "$1" || return 0
+    sleep 1
+  done
+  _awhile "$1"
+  _there "$1" || return 0
+  : > "$_scratch/stopped"
+  _endGroup "$1" 'INT TERM'
+}
+# Ends the run going, when one is, as the check is ended (S487).
+_endRun() {
+  if [ -n "$_pid" ]; then
+    kill -TERM -- "-$_pid" 2> /dev/null
+  fi
+  return 0
+}
+# Runs line $1, given the words after it, its output to the check's and to
+# file $_out, its exit in _status. Its report goes to $RUDDR_TESTS_REPORT.
+# With _stop, it runs in a process group of its own, ended once its output
+# names a failing test (_watched, _ender), its exit then 1, and the files
+# its report shows passing whole join $_scratch/done (S487). Whatever of
+# its group outlives it is ended as it ends, and its output's reader
+# _drain seconds on, should one that left its group hold the output open:
+# nothing of a run holds the check past it.
+_run() {
+  _line=$1
+  shift
+  RUDDR_TESTS_REPORT=$_scratch/report
+  export RUDDR_TESTS_REPORT
+  rm -f -- "$RUDDR_TESTS_REPORT" "$_scratch/failed" "$_scratch/stopped" \
+    "$_scratch/cut" "$_scratch/pipe"
+  if [ "$_stop" != 1 ]; then
+    /bin/bash -c "$_line" ruddr-land "$@" 2>&1 | tee "$_out"
+    _status=${PIPESTATUS[0]}
+    return 0
+  fi
+  mkfifo "$_scratch/pipe" || exit 70
+  set -m
+  /bin/bash -c "$_line" ruddr-land "$@" < /dev/null > "$_scratch/pipe" 2>&1 &
+  _pid=$!
+  { _watched < "$_scratch/pipe" | tee "$_out"; } &
+  _reader=$!
+  set +m
+  _ender "$_pid" &
+  _ending=$!
+  wait "$_pid"
+  _status=$?
+  kill "$_ending" 2> /dev/null
+  wait "$_ending" 2> /dev/null
+  _endGroup "$_pid" TERM
+  _pid=
+  _awhile "$_reader" "$_drain"
+  _endGroup "$_reader" ''
+  wait "$_reader" 2> /dev/null
+  if [ -e "$_scratch/stopped" ]; then
+    _status=1
+  fi
+  _reportPassedWhole "$_folder" "$RUDDR_TESTS_REPORT" >> "$_scratch/done"
+  return 0
+}
+# Runs step $1's files line, the paths it prints into $_scratch/all, and
+# the folder it ends in into _folder (S487): the folder its paths are
+# from, as are its tests' json paths, theirs or made so. Fails, its exit
+# in _listed, when the line does, or ends before it says its folder.
+_list() {
+  rm -f -- "$_scratch/folder"
+  _folderAt=$_scratch/folder /bin/bash -c "${_lists[$1]}"'
+_listed=$?
+printf "%s\n" "$PWD" > "$_folderAt"
+exit "$_listed"' ruddr-land > "$_scratch/all"
+  _listed=$?
+  [ "$_listed" = 0 ] || return 1
+  [ -s "$_scratch/folder" ] || { _listed=70; return 1; }
+  _folder=$(cat "$_scratch/folder")
+}
+# The files of $_scratch/all, a line each, that $_scratch/done doesn't
+# hold, each path whole as rel says it (S487), into $_scratch/rest.
+_rest() {
+  awk -v folder="$_folder" "$_reportAwk"'
+    FILENAME == ARGV[1] { if ($0 != "") passed[rel($0)] = 1; next }
+    {
+      file = rel($0)
+      if (file != "" && !(file in passed)) print file
+    }
+  ' "$_scratch/done" "$_scratch/all" > "$_scratch/rest"
+}
 # Why step $1's tests, which ended with exit $2, don't run again, in _why;
-# none for those that do, their files in $_scratch/files.
+# none for those that do, their files in $_scratch/files. _tried files of
+# the step ran again before. Tests that stopped at their first failure
+# don't when their first run's report, in $_scratch/first, shows that
+# their files line doesn't list all their files (S487;
+# _reportListWhole), nor those whose files line failed (_unlisted), as
+# nothing tells which of their files ran.
 _rerunnable() {
   _why=
   _sayFailing "$_scratch/out"
@@ -226,9 +453,16 @@ _rerunnable() {
     _why="they ended with exit $2, as a kill ends them"
   elif [ ! -s "$_scratch/failing" ]; then
     _why="their output names no failing test"
+  elif [ -n "$_unlisted" ]; then
+    _why=$_unlisted
+  elif [ "$_stop" = 1 ] && [ "$_tried" = 0 ] &&
+      _why=$(_reportListWhole "$_folder" "$_scratch/all" "$_scratch/first") &&
+      [ -n "$_why" ]; then
+    _why="their files line doesn't list all their files: $_why"
   else
+    _why=
     cut -f1 < "$_scratch/failing" | LC_ALL=C sort -u > "$_scratch/files"
-    _count=$(wc -l < "$_scratch/files" | tr -d ' ')
+    _count=$(($(wc -l < "$_scratch/files" | tr -d ' ') + _tried))
     printf '%s\n' "${_changed[$1]}" > "$_scratch/ours"
     if grep -qx '?' "$_scratch/files"; then
       _why="a failing test's file isn't named"
@@ -246,16 +480,41 @@ _rerunnable() {
   fi
 }
 _root=$PWD
+_pid=
+trap '_endRun; exit 129' HUP
+trap '_endRun; exit 130' INT
+trap '_endRun; exit 143' TERM
 for _i in "${!_commands[@]}"; do
   cd "$_root" || exit 70
   _snapped=0
+  _stop=0
+  _folder=
+  _unlisted=
   if [ "${_kinds[$_i]}" = tests ] && [ -n "${_reruns[$_i]}" ]; then
+    _listing=0
+    if [ -n "${_lists[$_i]}" ]; then
+      if _list "$_i"; then
+        _listing=1
+      else
+        _unlisted="their files line failed with exit $_listed"
+        _mark "no stop: $_unlisted"
+      fi
+    fi
     _snapshot && _snapped=1
+    if [ "$_snapped" = 1 ] && [ "$_listing" = 1 ]; then
+      _stop=1
+    fi
   fi
   _mark "step $_i starts ${_parts[$_i]} ${_kinds[$_i]}"
   if [ "${_kinds[$_i]}" = tests ]; then
-    /bin/bash -c "${_commands[$_i]}" ruddr-land 2>&1 | tee "$_scratch/out"
-    _status=${PIPESTATUS[0]}
+    : > "$_scratch/done"
+    _out=$_scratch/out
+    _run "${_commands[$_i]}"
+    if [ -e "$_scratch/report" ]; then
+      cp -- "$_scratch/report" "$_scratch/first"
+    else
+      : > "$_scratch/first"
+    fi
   else
     /bin/bash -c "${_commands[$_i]}" ruddr-land
     _status=$?
@@ -263,27 +522,49 @@ for _i in "${!_commands[@]}"; do
   _mark "step $_i exit $_status"
   [ "$_status" = 0 ] && continue
   [ "${_kinds[$_i]}" = tests ] || exit "$_status"
-  _rerunnable "$_i" "$_status"
-  if [ -z "$_why" ] && ! _restore; then
-    _why="its worktree couldn't be put back as they found it"
-  fi
-  if [ -n "$_why" ]; then
-    _mark "no rerun: $_why"
-    exit "$_status"
-  fi
-  _files=()
-  while IFS= read -r _file; do
-    _files[${#_files[@]}]=$_file
-  done < "$_scratch/files"
-  _mark "rerun $_i starts ${_files[*]}"
-  /bin/bash -c "${_reruns[$_i]}" ruddr-land "${_files[@]}" 2>&1 |
-    tee "$_scratch/rerun"
-  _status=${PIPESTATUS[0]}
-  _mark "rerun $_i exit $_status"
-  if [ "$_status" != 0 ]; then
-    _sayFailing "$_scratch/rerun"
-    exit "$_status"
-  fi
+  _tried=0
+  while :; do
+    _rerunnable "$_i" "$_status"
+    if [ -z "$_why" ] && ! _restore; then
+      _why="its worktree couldn't be put back as they found it"
+    fi
+    if [ -n "$_why" ]; then
+      _mark "no rerun: $_why"
+      exit "$_status"
+    fi
+    _files=()
+    while IFS= read -r _file; do
+      _files[${#_files[@]}]=$_file
+    done < "$_scratch/files"
+    _tried=$((_tried + ${#_files[@]}))
+    _mark "rerun $_i starts ${_files[*]}"
+    _out=$_scratch/rerun
+    _run "${_reruns[$_i]}" "${_files[@]}"
+    _mark "rerun $_i exit $_status"
+    if [ "$_status" != 0 ]; then
+      _sayFailing "$_scratch/rerun"
+      exit "$_status"
+    fi
+    [ "$_stop" = 1 ] || break
+    # The rest of them: the files their files line listed that no run of
+    # theirs passed whole (S487).
+    printf '%s\n' "${_files[@]}" >> "$_scratch/done"
+    if ! _restore; then
+      _mark "no rest: the worktree couldn't be put back as they found it"
+      exit 70
+    fi
+    _rest
+    [ -s "$_scratch/rest" ] || break
+    _left=()
+    while IFS= read -r _file; do
+      _left[${#_left[@]}]=$_file
+    done < "$_scratch/rest"
+    _mark "rest $_i starts ${#_left[@]} files"
+    _out=$_scratch/out
+    _run "${_reruns[$_i]}" "${_left[@]}"
+    _mark "rest $_i exit $_status"
+    [ "$_status" = 0 ] && break
+  done
 done
 exit 0
 ''';
@@ -383,24 +664,37 @@ final _stack = RegExp(r'^\s*(#\d|package:|dart:|<asynchronous|\(elided)');
 
 /// How a land [key]'s check ran, as its [log] says (S469;
 /// [landStepsScript]): its [steps] in turn, the [reruns] of its tests,
-/// and why the tests that failed last didn't run again, [noRerun]. A check
-/// from before S469, or one whose log is gone, says no step.
+/// why the tests that failed last didn't run again, [noRerun], and why the
+/// rest of tests that stopped at their first failure couldn't run once
+/// their rerun passed, [noRest] (S487). A check from before S469, or one
+/// whose log is gone, says no step.
 final class LandStepsRan {
-  LandStepsRan._(this.steps, this.reruns, this.noRerun);
+  LandStepsRan._(this.steps, this.reruns, this.noRerun, this.noRest);
 
   factory LandStepsRan.read(String log, String key) {
     final mark = landStepsMark(key);
     final steps = <LandStepRan>[];
     final reruns = <LandRerun>[];
     String? noRerun;
-    // The output of the tests step that runs, or of its rerun.
+    String? noRest;
+    // The output of the tests step that runs, of the rest of its tests,
+    // or of its rerun.
     StringBuffer? into;
     var output = StringBuffer();
-    // The tests the last tests step that failed named, for its rerun.
+    // The tests the last run of a tests step that failed named, for its
+    // rerun.
     var failing = <LandTest>[];
     // Whether what's said failing now failed again, in a rerun: its
     // findings tell it from its output.
     var rerunning = false;
+    // The last step, as it ended so far: a rerun that passes, or the
+    // rest of its tests, says how it ends (S487).
+    void ends(int? exit) {
+      if (steps.isEmpty) return;
+      final last = steps.removeLast();
+      steps.add((part: last.part, tests: last.tests, exit: exit));
+    }
+
     for (final line in const LineSplitter().convert(log)) {
       if (!line.startsWith(mark)) {
         into?.writeln(line);
@@ -411,14 +705,7 @@ final class LandStepsRan {
       switch (words) {
         case ['step', final _, 'exit', final exit]:
           into = null;
-          if (steps.isNotEmpty) {
-            final last = steps.removeLast();
-            steps.add((
-              part: last.part,
-              tests: last.tests,
-              exit: int.tryParse(exit),
-            ));
-          }
+          ends(int.tryParse(exit));
           failing = [];
           rerunning = false;
         case ['step', final _, 'starts', final part, final kind]:
@@ -434,9 +721,15 @@ final class LandStepsRan {
           failing.add((file: file, name: name.join(' ')));
         case ['no', 'rerun:', ...final why]:
           noRerun = why.join(' ');
+        case ['no', 'rest:', ...final why]:
+          noRest = why.join(' ');
+          ends(null);
         case ['rerun', final _, 'exit', final exit]:
           into = null;
-          if (reruns.isNotEmpty) reruns.last.exit = int.tryParse(exit);
+          final code = int.tryParse(exit);
+          if (reruns.isNotEmpty) reruns.last.exit = code;
+          // Tests whose rerun passed passed, unless the rest of them fail.
+          if (code == 0) ends(0);
         case ['rerun', final step, 'starts', ...]:
           final rerun = LandRerun(
             step: int.tryParse(step) ?? -1,
@@ -447,33 +740,43 @@ final class LandStepsRan {
           reruns.add(rerun);
           into = rerun.output;
           rerunning = true;
+        case ['rest', final _, 'starts', ...]:
+          output = StringBuffer();
+          into = output;
+          failing = [];
+          rerunning = false;
+        case ['rest', final _, 'exit', final exit]:
+          into = null;
+          ends(int.tryParse(exit));
       }
     }
-    return LandStepsRan._(steps, reruns, noRerun);
+    return LandStepsRan._(steps, reruns, noRerun, noRest);
   }
 
   final List<LandStepRan> steps;
   final List<LandRerun> reruns;
   final String? noRerun;
+  final String? noRest;
 
   /// The step that failed: the last said, as a step that fails ends the
-  /// check, when it ended with an exit not 0, or didn't end, and isn't
-  /// tests whose rerun passed, after which the check went on; none for
-  /// steps that each passed, or none said.
+  /// check, when it ended with an exit not 0, or didn't end, its tests'
+  /// rerun that passed and the rest of them after it ending it as they
+  /// did; none for steps that each passed, or none said.
   LandStepRan? get failed {
     final last = steps.lastOrNull;
     if (last == null || last.exit == 0) return null;
-    final on = steps.length - 1;
-    if (reruns.any((rerun) => rerun.step == on && rerun.passed)) return null;
     return last;
   }
 
-  /// The rerun of [failed]'s tests, when they ran again and failed again.
-  LandRerun? get rerunOfFailed => failed == null
-      ? null
-      : reruns
-            .where((rerun) => rerun.step == steps.length - 1 && !rerun.passed)
-            .lastOrNull;
+  /// The rerun of [failed]'s tests, when they ran again and failed again:
+  /// the last of its step's, as one that fails ends the check.
+  LandRerun? get rerunOfFailed {
+    if (failed == null) return null;
+    final last = reruns
+        .where((rerun) => rerun.step == steps.length - 1)
+        .lastOrNull;
+    return last == null || last.passed ? null : last;
+  }
 }
 
 /// [lines] without those a land [key]'s check says of its steps (S469),

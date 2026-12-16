@@ -483,6 +483,63 @@ projects:
   );
 
   test(
+    'Given a team.yaml whose part server has its tests, a rerun of those it\'s given, and a files line that prints its test files, '
+    'when the server reads it, then server\'s files are that line, beside its tests and its rerun (S487).',
+    () async {
+      final path = '${await scratchFolder('team')}/team.yaml';
+      await File(path).writeAsString('''
+projects:
+  kestrel:
+    branch: projects
+    parts:
+      server:
+        paths: [ruddr_server/]
+        tests: 'cd ruddr_server && dart test --fail-fast'
+        rerun: 'cd ruddr_server && dart test --fail-fast "\$@"'
+        files: 'cd ruddr_server && find test -name "*_test.dart"'
+''');
+
+      final server = TeamSettings(
+        path: path,
+      ).current.projects['kestrel']?.parts.single;
+
+      expect(
+        [server?.tests, server?.rerun, server?.files],
+        [
+          'cd ruddr_server && dart test --fail-fast',
+          'cd ruddr_server && dart test --fail-fast "\$@"',
+          'cd ruddr_server && find test -name "*_test.dart"',
+        ],
+      );
+    },
+  );
+
+  test(
+    'Given a team.yaml whose part server has its tests and a files line, and no rerun, '
+    'when the server reads it, then it is refused on the files\' line (S487).',
+    () async {
+      final path = '${await scratchFolder('team')}/team.yaml';
+      await File(path).writeAsString('''
+projects:
+  kestrel:
+    branch: projects
+    parts:
+      server:
+        paths: [ruddr_server/]
+        tests: 'cd ruddr_server && dart test --fail-fast'
+        files: 'cd ruddr_server && find test -name "*_test.dart"'
+''');
+
+      expect(
+        TeamSettings(path: path).refusal,
+        'line 8: part server\'s files are what its tests run after their '
+        'first failure, through its rerun line: give it its tests and its '
+        'rerun too',
+      );
+    },
+  );
+
+  test(
     'Given a team.yaml whose checker mac is on host you@mac.local, in folder ~/ruddr-checker, under load 3, with guard words of its own, and here has none of those, '
     'when the server reads it, then mac checks on that host, in ruddr-checker from its home, under its own guard words, and here on this machine, under the project\'s.',
     () async {

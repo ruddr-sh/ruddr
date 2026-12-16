@@ -1,0 +1,263 @@
+/// What reads dart test's and flutter test's json reports
+/// (`--file-reporter json:<path>`), as shell functions, for bash 3.2 and
+/// later (S487): a land's check reads its tests' reports with them, and
+/// so can any script that runs tests and reads what passed. Each takes the
+/// folder the tests ran from, whose paths a report gives relative or
+/// absolute, and reads and prints them as from that folder, as a list of
+/// files gives them:
+///
+/// - `_reportPassedWhole <folder> <report>...` prints each file the
+///   reports show passing whole, a line each.
+/// - `_reportListWhole <folder> <list> <report>...` prints why the files
+///   the file `<list>` lists, a path a line, aren't all those the runs the
+///   reports are of run, as each report names and counts them
+///   (`allSuites`), a batched run's by its plan's batch files; nothing
+///   when they are.
+/// - `_reportNamed <folder> <report>` reads failing tests on its input, a
+///   line each, their file, a tab and their name, `?` for a file not
+///   known, and prints them, each `?` the report tells given.
+///
+/// None of them knows what runs them: they read the files they're given
+/// and print.
+library;
+
+/// The functions' text, to put in a script before what calls them.
+const testsReportShell = r'''
+# What the awk programs below share: a path as from the folder its tests
+# ran in, folder (rel), that folder's own prefix and ./ left out; whether
+# a path is a batch's (tool/test_batches.dart); and the number or the
+# words at a key of the line.
+_reportAwk='
+  function rel(path) {
+    if (folder != "" && index(path, folder "/") == 1) {
+      path = substr(path, length(folder) + 2)
+    }
+    while (substr(path, 1, 2) == "./") path = substr(path, 3)
+    return path
+  }
+  function batch(path) {
+    return path ~ /(^|\/)\.dart_tool\/test_batches\/[^\/]*$/
+  }
+  function number(key) {
+    if (match($0, "\"" key "\":(-?[0-9]+|null)")) {
+      return substr($0, RSTART + length(key) + 3, RLENGTH - length(key) - 3)
+    }
+    return ""
+  }
+  function word(key,    at, i, c, out) {
+    at = index($0, "\"" key "\":\"")
+    if (at == 0) return ""
+    out = ""
+    for (i = at + length(key) + 4; i <= length($0); i++) {
+      c = substr($0, i, 1)
+      if (c == "\"") break
+      if (c == "\\") {
+        i++
+        c = substr($0, i, 1)
+        if (c == "n") c = "\n"
+        else if (c == "t") c = "\t"
+      }
+      out = out c
+    }
+    return out
+  }
+'
+# The failing tests on its input, a line each, their file, a tab, their
+# name, ? for a file not known, with each ? that the json report $2 tells
+# given, its tests run from folder $1: the file of the test of that name
+# that failed there, else the one file it names, none for a batch's.
+_reportNamed() {
+  awk -v folder="$1" "$_reportAwk"'
+    function failed(test,    name) {
+      if (!(test in named) || batch(suite[test])) return
+      name = named[test]
+      if ((name in file) && file[name] != suite[test]) file[name] = "?"
+      else file[name] = suite[test]
+    }
+    FILENAME == ARGV[1] {
+      if (/"type":"start"/) run++
+      if (/"type":"suite"/) {
+        path = rel(word("path"))
+        at[run SUBSEP number("id")] = path
+        if (!(path in suites)) { suites[path] = 1; count++; only = path }
+      }
+      if (/"type":"testStart"/) {
+        test = run SUBSEP number("id")
+        named[test] = word("name")
+        suite[test] = at[run SUBSEP number("suiteID")]
+      }
+      if (/"type":"testDone"/ && !/"result":"success"/) {
+        failed(run SUBSEP number("testID"))
+      }
+      if (/"type":"error"/) failed(run SUBSEP number("testID"))
+      next
+    }
+    {
+      split($0, line, "\t")
+      name = substr($0, length(line[1]) + 2)
+      if (line[1] == "?" && (name in file) && file[name] != "?") {
+        line[1] = file[name]
+      } else if (line[1] == "?" && count == 1 && !batch(only)) {
+        line[1] = only
+      }
+      print line[1] "\t" name
+    }
+  ' "$2" -
+}
+# Each file that the json reports $2 and after, dart test's, show passing
+# whole, their tests run from folder $1, a line each, as from that folder:
+# a suite's, its path, or in a batch, each of its files' groups, by the
+# file's path (tool/test_batches.dart), each of whose tests ended, passing
+# or skipped, its setUpAll, its tearDownAll and its loading among them, as
+# many as it counts, as did its suite's own. A test started that didn't
+# end, as a run ended in a tearDownAll leaves it, keeps its file out. A
+# report of several runs, each from its start, reads as each.
+_reportPassedWhole() {
+  _reportFolder=$1
+  shift
+  _reportFiles=()
+  for _report in "$@"; do
+    [ -s "$_report" ] && _reportFiles[${#_reportFiles[@]}]=$_report
+  done
+  [ "${#_reportFiles[@]}" = 0 ] && return 0
+  awk -v folder="$_reportFolder" "$_reportAwk"'
+    /"type":"start"/ { run++ }
+    /"type":"suite"/ { path[run SUBSEP number("id")] = rel(word("path")) }
+    /"type":"group"/ {
+      id = run SUBSEP number("id")
+      suite = run SUBSEP number("suiteID")
+      p = path[suite]
+      if (number("parentID") == "null") {
+        root[id] = 1
+        if (!batch(p)) {
+          file[id] = p; want[id] = number("testCount") + 0; suiteOf[id] = suite
+        }
+      } else if (batch(p) && ((run SUBSEP number("parentID")) in root)) {
+        name = word("name")
+        if (name ~ /^[^ ]*_test\.dart$/) {
+          file[id] = rel(name); want[id] = number("testCount") + 0
+          suiteOf[id] = suite
+        }
+      }
+    }
+    /"type":"testStart"/ {
+      test = run SUBSEP number("id")
+      owner = "suite" SUBSEP run SUBSEP number("suiteID")
+      if (match($0, /"groupIDs":\[[0-9,]*\]/)) {
+        n = split(substr($0, RSTART + 12, RLENGTH - 13), ids, ",")
+        for (k = 1; k <= n; k++) {
+          if ((run SUBSEP ids[k]) in file) owner = run SUBSEP ids[k]
+        }
+      }
+      of[test] = owner
+      open[owner]++
+    }
+    /"type":"testDone"/ {
+      test = run SUBSEP number("testID")
+      if (test in of) {
+        open[of[test]]--
+        if (word("result") != "success") bad[of[test]] = 1
+        else if ($0 !~ /"hidden":true/) got[of[test]]++
+      }
+    }
+    /"type":"error"/ {
+      test = run SUBSEP number("testID")
+      if (test in of) bad[of[test]] = 1
+    }
+    END {
+      for (id in file) {
+        own = "suite" SUBSEP suiteOf[id]
+        if (!(id in bad) && open[id] + 0 == 0 && got[id] + 0 == want[id] &&
+            !(own in bad) && open[own] + 0 == 0) print file[id]
+      }
+    }
+  ' "${_reportFiles[@]}"
+}
+# Why the files that file $2 lists, a path a line from folder $1, aren't
+# all those the runs whose json reports are $3 and after run, their tests
+# run from that folder, or nothing when they are: each file a run names
+# must be listed, and a run that names fewer files than its allSuites
+# counts, as one ended before it loaded them all, must count as many as
+# are listed. A batched run (tool/test_batches.dart), one that names a
+# batch, is counted by its source files: each its plan's batches hold, by
+# their groups, in every batch file of the folder that batch is in, must
+# be listed, and the files it counts beside its batches with them must be
+# as many as are listed.
+_reportListWhole() {
+  _reportFolder=$1
+  shift
+  awk -v folder="$_reportFolder" "$_reportAwk"'
+    function quoted(text) {
+      gsub(quote, quote "\\" quote quote, text)
+      return quote text quote
+    }
+    # Reads the batch files of folder dir of the plan, once: each file
+    # their groups hold, which must be listed.
+    function plan(dir,    at, ls, name, source, line, f, held) {
+      if (dir in planned) return
+      planned[dir] = 1
+      at = folder == "" ? dir : dir == "" ? folder : folder "/" dir
+      ls = "ls -1 -- " quoted(at == "" ? "." : at) " 2>/dev/null"
+      while ((ls | getline name) > 0) {
+        if (name !~ /_test\.dart$/) continue
+        batches++
+        source = (at == "" ? "" : at "/") name
+        held = 0
+        while ((getline line < source) > 0) {
+          if (match(line, "^  group\\(" quote "[^" quote "]*" quote)) {
+            held++
+            f = rel(substr(line, RSTART + 9, RLENGTH - 10))
+            if (!(f in sources)) { sources[f] = 1; planFiles++ }
+            if (!(f in listed) && !why) why = "the list misses " f
+          }
+        }
+        close(source)
+        if (!held && !why) {
+          why = "batch " (dir == "" ? "" : dir "/") name " holds no file"
+        }
+      }
+      close(ls)
+    }
+    BEGIN { quote = sprintf("%c", 39) }
+    FILENAME == ARGV[1] {
+      if ($0 != "") { listed[rel($0)] = 1; lists++ }
+      next
+    }
+    /"type":"start"/ { run++; count[run] = -1; named[run] = 0 }
+    /"type":"allSuites"/ { count[run] = number("count") + 0 }
+    /"type":"suite"/ && !why {
+      named[run]++
+      p = rel(word("path"))
+      if (!batch(p)) {
+        if (!(p in listed)) why = "the list misses " p
+        next
+      }
+      batched[run] = 1
+      dir = p
+      sub(/\/?[^\/]*$/, "", dir)
+      plan(dir)
+    }
+    END {
+      if (why) { print why; exit }
+      if (!run) { print "the reports name no file"; exit }
+      for (r = 1; r <= run; r++) {
+        if (count[r] < 0) {
+          print "a report doesn\047t count its files"
+          exit
+        }
+        if (named[r] >= count[r]) continue
+        if (r in batched) {
+          files = planFiles + count[r] - batches
+          if (files != lists) {
+            print "a run plans " files " files, the list holds " lists
+            exit
+          }
+        } else if (count[r] != lists) {
+          print "a run counts " count[r] " files, the list holds " lists
+          exit
+        }
+      }
+    }
+  ' "$@"
+}
+''';

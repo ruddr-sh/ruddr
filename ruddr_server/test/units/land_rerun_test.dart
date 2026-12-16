@@ -152,6 +152,145 @@ void main() {
       );
 
       group(
+        'Given a team whose project app lands on main, with a part notes, of notes/, a package whose test/a_test.dart, test/b_test.dart and test/c_test.dart each note their letter in the scratch folder\'s order as they run, test/a_test.dart then failing while the folder holds no mark, which it leaves there, whose tests are dart test\'s of the three in turn, stopping at their first failure and writing their json report, whose rerun runs dart test of the files it\'s given so, and whose files line prints the three, '
+        'and S80 passed, writing notes/notes.txt,',
+        () {
+          late _Team team;
+          late String scripts;
+
+          setUpAll(() async {
+            scripts = await scratchFolder('notes');
+            team = await _teamOf(
+              sessionBuilder,
+              parts:
+                  '''
+      notes:
+        paths: [notes/]
+        check: 'export PUB_CACHE=$_pubCache; cd notes && dart pub get --offline > /dev/null'
+        tests: 'export PUB_CACHE=$_pubCache; cd notes && dart test -j 1 --fail-fast --file-reporter "json:\$RUDDR_TESTS_REPORT" test/a_test.dart test/b_test.dart test/c_test.dart'
+        rerun: 'export PUB_CACHE=$_pubCache; cd notes && dart test -j 1 --fail-fast --file-reporter "json:\$RUDDR_TESTS_REPORT" "\$@"'
+        files: 'printf "%s\\n" test/a_test.dart test/b_test.dart test/c_test.dart'
+''',
+              base: {
+                'notes/pubspec.yaml': _fixturePubspec,
+                'notes/test/a_test.dart': _notesItsRun(
+                  scripts,
+                  'a',
+                  fails: 'mark',
+                ),
+                'notes/test/b_test.dart': _notesItsRun(scripts, 'b'),
+                'notes/test/c_test.dart': _notesItsRun(scripts, 'c'),
+              },
+              writes: {'notes/notes.txt': 'S80\n'},
+            );
+          });
+
+          group('when you land S80,', () {
+            late String landed;
+            late String order;
+
+            setUpAll(() async {
+              await team.land();
+              landed = await team.landed();
+              order = await _textOf('$scripts/order');
+            });
+
+            test(
+              'then main holds S80\'s commit, as test/a_test.dart passed once more and the rest of them passed (S487).',
+              () {
+                expect(landed, 'feat: Add S80');
+              },
+            );
+
+            test(
+              'then test/a_test.dart ran, stopping its tests, then again, then test/b_test.dart and test/c_test.dart, each once (S487).',
+              () {
+                expect(order, 'a\na\nb\nc\n');
+              },
+            );
+          });
+        },
+      );
+
+      group(
+        'Given a team whose project app lands on main, with a part notes, of notes/, a package whose test/a_test.dart, test/b_test.dart and test/c_test.dart each note their letter in the scratch folder\'s order as they run, test/a_test.dart then failing always, whose tests are dart test\'s of the three in turn, stopping at their first failure and writing their json report, whose rerun runs dart test of the files it\'s given so, and whose files line prints the three, '
+        'and S80 passed, writing notes/notes.txt,',
+        () {
+          late _Team team;
+          late String scripts;
+
+          setUpAll(() async {
+            scripts = await scratchFolder('notes');
+            team = await _teamOf(
+              sessionBuilder,
+              parts:
+                  '''
+      notes:
+        paths: [notes/]
+        check: 'export PUB_CACHE=$_pubCache; cd notes && dart pub get --offline > /dev/null'
+        tests: 'export PUB_CACHE=$_pubCache; cd notes && dart test -j 1 --fail-fast --file-reporter "json:\$RUDDR_TESTS_REPORT" test/a_test.dart test/b_test.dart test/c_test.dart'
+        rerun: 'export PUB_CACHE=$_pubCache; cd notes && dart test -j 1 --fail-fast --file-reporter "json:\$RUDDR_TESTS_REPORT" "\$@"'
+        files: 'printf "%s\\n" test/a_test.dart test/b_test.dart test/c_test.dart'
+''',
+              base: {
+                'notes/pubspec.yaml': _fixturePubspec,
+                'notes/test/a_test.dart': _notesItsRun(
+                  scripts,
+                  'a',
+                  fails: 'always',
+                ),
+                'notes/test/b_test.dart': _notesItsRun(scripts, 'b'),
+                'notes/test/c_test.dart': _notesItsRun(scripts, 'c'),
+              },
+              writes: {'notes/notes.txt': 'S80\n'},
+            );
+          });
+
+          group('when you land S80,', () {
+            late List<String> findings;
+            late String order;
+            late UnitLand land;
+            late String tip;
+
+            setUpAll(() async {
+              await team.land();
+              land = await team.theLand();
+              findings = await team.world.lineIn(
+                team.implementer,
+                'unit S80 findings',
+              );
+              order = await _textOf('$scripts/order');
+              tip = team.before.substring(0, 7);
+            });
+
+            test(
+              'then S80 goes back to its member, its blocker naming the notes part\'s tests failing again in their company, and its first run naming test/a_test.dart\'s test (S487).',
+              () {
+                expect(
+                  [findings[1], findings[2], _withoutCounts(findings[3])],
+                  [
+                    'blocker: the notes part\'s tests failed with exit 1, and '
+                        'again as they ran once more in their company, with '
+                        'exit 1 on main at $tip · its log '
+                        '${land.worktree}.log · its worktree ${land.worktree}',
+                    'its first run:',
+                    'test/a_test.dart: $_notesItsRunName [E]',
+                  ],
+                );
+              },
+            );
+
+            test(
+              'then test/a_test.dart ran twice, and test/b_test.dart and test/c_test.dart never, the check stopping at its failure (S487).',
+              () {
+                expect(order, 'a\na\n');
+              },
+            );
+          });
+        },
+      );
+
+      group(
         'Given a team whose project app lands on main, with a part notes, of notes/, whose tests print a failing test in test/a_test.dart and one in test/b_test.dart and fail with exit 1, and whose rerun notes the files it\'s given, prints the same and fails with exit 1 again, '
         'and S80 passed, writing notes/notes.txt,',
         () {
@@ -1239,6 +1378,34 @@ import 'package:test/test.dart';
 void main() {
   test('Given a test has started, when it records its run, then it completes.', () {
     File('$path').writeAsStringSync('ran\\n', mode: FileMode.append);
+  });
+}
+''';
+
+/// The name of [_notesItsRun]'s test.
+const _notesItsRunName = 'Given a test, when it runs, then it notes its run.';
+
+/// A test file whose test notes [letter] in [scripts]' file order as it
+/// runs, then passes, unless it [fails]: `mark`, while [scripts] holds no
+/// file `mark`, which it leaves there, saying "no mark yet"; `always`,
+/// saying "broken".
+String _notesItsRun(String scripts, String letter, {String fails = 'never'}) =>
+    '''
+import 'dart:io';
+
+import 'package:test/test.dart';
+
+void main() {
+  test('$_notesItsRunName', () {
+    File('$scripts/order').writeAsStringSync('$letter\\n', mode: FileMode.append);
+    final mark = File('$scripts/mark');
+    final there = mark.existsSync();
+    mark.createSync();
+    expect(
+      switch ('$fails') { 'mark' => there, 'always' => false, _ => true },
+      isTrue,
+      reason: '$fails' == 'always' ? 'broken' : 'no mark yet',
+    );
   });
 }
 ''';

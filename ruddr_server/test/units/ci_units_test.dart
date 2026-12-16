@@ -27,8 +27,9 @@ void main() {
   /// `// waits for <name>` until that file's run started, `// prints
   /// <line>` as it ends, `// leaves the kernel <text>` then, `// dies of
   /// SIGTERM`, as a kill ends a run, `// dies of SIGTERM as <name>
-  /// prints`, once the script prints that file's output, and `// exits
-  /// <code>`. Its `awk`, as the script prints a file's output, holds it
+  /// prints`, once the script prints that file's output, `// exits
+  /// <code>`, and `// reports <line>`, the line its json report holds,
+  /// given `--file-reporter json:<path>` (S487). Its `awk`, as the script prints a file's output, holds it
   /// until the run that dies as it prints is gone. Its folder is named
   /// [named].
   Future<String> unitsCheckout(
@@ -74,6 +75,11 @@ if [ -n "$other" ]; then
 fi
 echo "$file ends"
 sed -n 's|^// prints ||p' "$file"
+for arg in "$@"; do
+  case $arg in
+    json:*) sed -n 's|^// reports ||p' "$file" > "${arg#json:}" ;;
+  esac
+done
 left=$(sed -n 's|^// leaves the kernel ||p' "$file")
 if [ -n "$left" ]; then
   mkdir -p .dart_tool/test
@@ -129,13 +135,15 @@ exec $awk "\$@"
 
   /// Runs [checkout]'s tool/ci/units.sh with [arguments], in [runners]
   /// runners, its `dart test` calls noted in [calls], its temporary files
-  /// in [temporary] when given.
+  /// in [temporary] when given, and its tests' report in [report] when
+  /// given, as a land's check gives it (S487).
   Future<ProcessResult> runUnits(
     String checkout,
     List<String> arguments, {
     required String runners,
     required String calls,
     String? temporary,
+    String? report,
   }) => Process.run(
     '$checkout/tool/ci/units.sh',
     arguments,
@@ -145,6 +153,85 @@ exec $awk "\$@"
       'RUDDR_TEST_JOBS': runners,
       'CALLS': calls,
       'TMPDIR': ?temporary,
+      'RUDDR_TESTS_REPORT': ?report,
+    },
+  );
+
+  group(
+    'Given a units checkout whose land_pool_test.dart\'s json report holds {"file":"pool"}, and unit_show_test.dart\'s {"file":"show"},',
+    () {
+      late String checkout;
+
+      setUpAll(() async {
+        checkout = await unitsCheckout({
+          'land_pool_test.dart': '// reports {"file":"pool"}\n',
+          'unit_show_test.dart': '// reports {"file":"show"}\n',
+        });
+      });
+
+      group(
+        'when its check runs as a land\'s, in two runners, given a report to write,',
+        () {
+          late List<String> report;
+
+          setUpAll(() async {
+            await runUnits(
+              checkout,
+              ['--here', '1', '1'],
+              runners: '2',
+              calls: '$checkout/calls',
+              report: '$checkout/report',
+            );
+            report = File('$checkout/report').readAsLinesSync();
+          });
+
+          test(
+            'then the report starts with a run that counts the two files and names them, the longest first, as dart test\'s report does as it starts (S487).',
+            () {
+              expect(report.take(4), [
+                '{"type":"start","time":0}',
+                '{"count":2,"type":"allSuites","time":0}',
+                '{"suite":{"id":0,"platform":"vm","path":"test/units/land_pool_test.dart"},"type":"suite","time":0}',
+                '{"suite":{"id":1,"platform":"vm","path":"test/units/unit_show_test.dart"},"type":"suite","time":0}',
+              ]);
+            },
+          );
+
+          test(
+            'then the report holds each file\'s, once its run ended, a whole line each (S487).',
+            () {
+              expect(report.skip(4).toList()..sort(), [
+                '{"file":"pool"}',
+                '{"file":"show"}',
+              ]);
+            },
+          );
+        },
+      );
+
+      group('when its check runs given --fail-fast, in one runner,', () {
+        late List<String> calls;
+
+        setUpAll(() async {
+          await runUnits(
+            checkout,
+            ['--here', '--fail-fast', '1', '1'],
+            runners: '1',
+            calls: '$checkout/fail-fast-calls',
+          );
+          calls = File('$checkout/fail-fast-calls').readAsLinesSync();
+        });
+
+        test(
+          'then each file\'s dart test stops at its first failure, given --fail-fast, the longest first (S487).',
+          () {
+            expect(calls, [
+              '-j 1 --fail-fast test/units/land_pool_test.dart',
+              '-j 1 --fail-fast test/units/unit_show_test.dart',
+            ]);
+          },
+        );
+      });
     },
   );
 
@@ -765,6 +852,7 @@ exec $awk "\$@"
             tests: true,
             command: 'tool/ci/units.sh --here 1 1',
             rerun: 'tool/ci/units.sh --here 1 1 "\$@"',
+            files: null,
             changed: const [],
           ),
         ];

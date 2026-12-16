@@ -149,14 +149,20 @@ const LandChecker checkerHere = (
 /// the project's check; its tests, a shell's script run after its check,
 /// last in the part, and its rerun, the line that runs again those of them
 /// in the files it's given, in their company (S469; SPEC §19, *A check
-/// that fails on tests alone*); its after-step, a command handed the land's
-/// last commit and its units, which runs once that land landed; and the
-/// parts it reads, by their names (S280): a commit that lands while a land
-/// of this part checks, touching one of them, checks this part again before
-/// that land commits, as one touching this part does.
+/// that fails on tests alone*); its files, the line that prints its test
+/// files, a path a line, as its rerun line takes them (S487); its
+/// after-step, a command handed the land's last commit and its units,
+/// which runs once that land landed; and the parts it reads, by their
+/// names (S280): a commit that lands while a land of this part checks,
+/// touching one of them, checks this part again before that land commits,
+/// as one touching this part does.
 ///
-/// Its tests run to their end whatever fails, so a rerun that passes
-/// leaves nothing of its part unchecked: whoever writes its lines gives no
+/// With its files, its tests stop at their first failure (S487): the
+/// check ends them, and the files that didn't pass whole, those its files
+/// line prints and the report its tests write at `$RUDDR_TESTS_REPORT`,
+/// dart test's json, doesn't show passing whole, run after their rerun
+/// passes, so nothing of its part goes unchecked. Without them, its tests
+/// run to their end whatever fails, and whoever writes its lines gives no
 /// `--fail-fast`, in them or in a script they run. The server reads none
 /// of it, as a shell's line can't be read for what it will do.
 typedef LandPartSetting = ({
@@ -165,6 +171,7 @@ typedef LandPartSetting = ({
   String? check,
   String? tests,
   String? rerun,
+  String? files,
   String? after,
   List<String> reads,
 });
@@ -842,7 +849,15 @@ String _name(Object? node, String kind, String example) {
 /// Part [name], as its line under its project's `parts:` gives it (S227).
 LandPartSetting _part(YamlNode node, String name) {
   final fields = _map(node, 'part $name');
-  _known(fields, const {'paths', 'check', 'tests', 'rerun', 'after', 'reads'});
+  _known(fields, const {
+    'paths',
+    'check',
+    'tests',
+    'rerun',
+    'files',
+    'after',
+    'reads',
+  });
   final listed = fields.nodes['paths'];
   if (listed is! YamlList || listed.nodes.isEmpty) {
     throw TeamSettingsException(
@@ -878,12 +893,20 @@ LandPartSetting _part(YamlNode node, String name) {
       'give it its tests too',
     );
   }
+  if (fields.nodes['files'] case final node? when text('rerun') == null) {
+    throw TeamSettingsException(
+      '${_at(node)}: part $name\'s files are what its tests run after their '
+      'first failure, through its rerun line: give it its tests and its '
+      'rerun too',
+    );
+  }
   return (
     name: name,
     paths: paths,
     check: text('check'),
     tests: text('tests'),
     rerun: text('rerun'),
+    files: text('files'),
     after: text('after'),
     reads: [
       if (reads is YamlList)

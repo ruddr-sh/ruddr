@@ -12,7 +12,9 @@ import '../team/support/team_support.dart' show gitRepository;
 /// first run wrote there gone first, the index and the files git holds no
 /// copy of among it; and a failing widget test's record reads the
 /// expectation Flutter's framework wrote before its failing line, as the
-/// guard's digest does.
+/// guard's digest does. A part that lists its test files stops its tests
+/// at their first failure, which runs again then, and runs the files that
+/// didn't pass whole after it, through its rerun line (S487).
 void main() {
   group(
     'Given a worktree whose part notes\' check makes an untracked cache holding "original", '
@@ -129,6 +131,706 @@ void main() {
     },
   );
 
+  group(
+    'Given a worktree whose part notes\' tests run test/a_test.dart, test/b_test.dart and test/c_test.dart in turn, each passing, and whose files line prints the three,',
+    () {
+      late String worktree;
+      late String fakes;
+      late List<LandStep> steps;
+
+      setUpAll(() async {
+        worktree = await gitRepository(name: 'atlas');
+        fakes = await _fakes();
+        steps = [
+          _tests(
+            'notes',
+            'FAKES=$fakes bash $fakes/tests.sh '
+                'test/a_test.dart test/b_test.dart test/c_test.dart',
+            rerun: 'FAKES=$fakes bash $fakes/tests.sh "\$@"',
+            files: _threeFiles,
+          ),
+        ];
+      });
+
+      group('when the land\'s steps run,', () {
+        late ({int exit, LandStepsRan steps}) ran;
+        late String order;
+
+        setUpAll(() async {
+          ran = await _ran(worktree, steps);
+          order = await File('$fakes/ran').readAsString();
+        });
+
+        test(
+          'then each file runs once, nothing runs again, and the check passes, as before (S487).',
+          () {
+            expect(
+              [order, ran.steps.reruns.length, ran.exit],
+              [
+                _lines(['a', 'b', 'c']),
+                0,
+                0,
+              ],
+            );
+          },
+        );
+      });
+    },
+  );
+
+  group(
+    'Given a worktree whose part notes\' tests run test/a_test.dart, test/b_test.dart and test/c_test.dart in turn, whose files line prints the three, and whose test/a_test.dart always fails, its run going on after it till it\'s ended, as flutter test\'s does,',
+    () {
+      late String worktree;
+      late String fakes;
+      late List<LandStep> steps;
+
+      setUpAll(() async {
+        worktree = await gitRepository(name: 'atlas');
+        fakes = await _fakes();
+        steps = [
+          _tests(
+            'notes',
+            'FAKES=$fakes BROKEN=test/a_test.dart bash $fakes/tests.sh '
+                'test/a_test.dart test/b_test.dart test/c_test.dart',
+            rerun:
+                'FAKES=$fakes BROKEN=test/a_test.dart bash $fakes/tests.sh "\$@"',
+            files: _threeFiles,
+          ),
+        ];
+      });
+
+      group('when the land\'s steps run,', () {
+        late ({int exit, LandStepsRan steps}) ran;
+        late String order;
+
+        setUpAll(() async {
+          ran = await _ran(worktree, steps);
+          order = await File('$fakes/ran').readAsString();
+        });
+
+        test(
+          'then test/a_test.dart runs twice, ended each time, and test/b_test.dart and test/c_test.dart never (S487).',
+          () {
+            expect(order, _lines(['a', 'a']));
+          },
+        );
+
+        test(
+          'then the check fails with exit 1 on test/a_test.dart\'s test, as it failed again (S487).',
+          () {
+            expect(
+              [
+                ran.exit,
+                ran.steps.failed?.part,
+                ran.steps.rerunOfFailed?.failing,
+              ],
+              [
+                1,
+                'notes',
+                [(file: 'test/a_test.dart', name: 'a test')],
+              ],
+            );
+          },
+        );
+      });
+    },
+  );
+
+  group(
+    'Given a worktree whose part notes\' tests run test/a_test.dart, test/b_test.dart and test/c_test.dart in turn, whose files line prints the three, and whose test/b_test.dart fails its first run alone, its run going on after it till it\'s ended,',
+    () {
+      late String worktree;
+      late String fakes;
+      late List<LandStep> steps;
+
+      setUpAll(() async {
+        worktree = await gitRepository(name: 'atlas');
+        fakes = await _fakes();
+        steps = [
+          _tests(
+            'notes',
+            'FAKES=$fakes FLAKY=test/b_test.dart bash $fakes/tests.sh '
+                'test/a_test.dart test/b_test.dart test/c_test.dart',
+            rerun:
+                'FAKES=$fakes FLAKY=test/b_test.dart bash $fakes/tests.sh "\$@"',
+            files: _threeFiles,
+          ),
+        ];
+      });
+
+      group('when the land\'s steps run,', () {
+        late ({int exit, LandStepsRan steps}) ran;
+        late String order;
+
+        setUpAll(() async {
+          ran = await _ran(worktree, steps);
+          order = await File('$fakes/ran').readAsString();
+        });
+
+        test(
+          'then test/b_test.dart runs again, then test/c_test.dart, which no run passed whole, and test/a_test.dart, which passed whole, never again (S487).',
+          () {
+            expect(order, _lines(['a', 'b', 'b', 'c']));
+          },
+        );
+
+        test(
+          'then the check passes, test/b_test.dart\'s first failure a flake (S487).',
+          () {
+            expect(
+              [
+                ran.exit,
+                ran.steps.failed,
+                [for (final rerun in ran.steps.reruns) rerun.passed],
+              ],
+              [
+                0,
+                isNull,
+                [true],
+              ],
+            );
+          },
+        );
+      });
+    },
+  );
+
+  group(
+    'Given a worktree whose part notes\' tests run test/a_test.dart, test/b_test.dart, test/c_test.dart and test/d_test.dart in turn, whose files line prints the four, and each of whose files fails its first run alone, its run going on after it till it\'s ended,',
+    () {
+      late String worktree;
+      late String fakes;
+      late List<LandStep> steps;
+
+      setUpAll(() async {
+        worktree = await gitRepository(name: 'atlas');
+        fakes = await _fakes();
+        const four =
+            'test/a_test.dart test/b_test.dart test/c_test.dart '
+            'test/d_test.dart';
+        steps = [
+          _tests(
+            'notes',
+            'FAKES=$fakes FLAKY="$four" bash $fakes/tests.sh $four',
+            rerun: 'FAKES=$fakes FLAKY="$four" bash $fakes/tests.sh "\$@"',
+            files: 'printf "%s\\n" $four',
+          ),
+        ];
+      });
+
+      group('when the land\'s steps run,', () {
+        late ({int exit, LandStepsRan steps}) ran;
+        late String order;
+
+        setUpAll(() async {
+          ran = await _ran(worktree, steps);
+          order = await File('$fakes/ran').readAsString();
+        });
+
+        test(
+          'then test/d_test.dart\'s failure, the step\'s fourth, doesn\'t run again, and the check fails saying so (S487).',
+          () {
+            expect(
+              [ran.exit, ran.steps.noRerun, order],
+              [
+                1,
+                '4 files failed, more than 3',
+                _lines(['a', 'a', 'b', 'b', 'c', 'c', 'd']),
+              ],
+            );
+          },
+        );
+      });
+    },
+  );
+
+  group(
+    'Given a worktree whose part notes\' tests print a failing test of test/a_test.dart, then one of test/b_test.dart that did not complete, as dart test\'s --fail-fast stops them, and fail with exit 1, their report counting two files, whose files line prints the two, and whose rerun notes the files it\'s given and passes,',
+    () {
+      late String worktree;
+      late String fakes;
+      late List<LandStep> steps;
+
+      setUpAll(() async {
+        worktree = await gitRepository(name: 'atlas');
+        fakes = await _fakes();
+        steps = [
+          _tests(
+            'notes',
+            'echo \'{"type":"start"}\' > "\$RUDDR_TESTS_REPORT"; '
+                'echo \'{"count":2,"type":"allSuites"}\' >> "\$RUDDR_TESTS_REPORT"; '
+                'echo "00:01 +0 -1: test/a_test.dart: a test [E]"; '
+                'echo "00:01 +0 -2: test/b_test.dart: a test - did not complete [E]"; '
+                'exit 1',
+            rerun: 'printf "%s\\n" "\$@" >> $fakes/given',
+            files: 'printf "%s\\n" test/a_test.dart test/b_test.dart',
+          ),
+        ];
+      });
+
+      group('when the land\'s steps run,', () {
+        late String given;
+
+        setUpAll(() async {
+          await _ran(worktree, steps);
+          given = await File('$fakes/given').readAsString();
+        });
+
+        test(
+          'then test/a_test.dart runs again alone, then test/b_test.dart, as the rest of them (S487).',
+          () {
+            expect(given, 'test/a_test.dart\ntest/b_test.dart\n');
+          },
+        );
+      });
+    },
+  );
+
+  group(
+    'Given a worktree whose part notes\' tests run test/a_test.dart and test/b_test.dart in turn, whose test/a_test.dart fails its first run alone, its run going on after it till it\'s ended, and whose files line prints test/a_test.dart alone,',
+    () {
+      late String worktree;
+      late String fakes;
+      late List<LandStep> steps;
+
+      setUpAll(() async {
+        worktree = await gitRepository(name: 'atlas');
+        fakes = await _fakes();
+        steps = [
+          _tests(
+            'notes',
+            'FAKES=$fakes FLAKY=test/a_test.dart bash $fakes/tests.sh '
+                'test/a_test.dart test/b_test.dart',
+            rerun:
+                'FAKES=$fakes FLAKY=test/a_test.dart bash $fakes/tests.sh "\$@"',
+            files: 'printf "%s\\n" test/a_test.dart',
+          ),
+        ];
+      });
+
+      group('when the land\'s steps run,', () {
+        late ({int exit, LandStepsRan steps}) ran;
+        late String order;
+
+        setUpAll(() async {
+          ran = await _ran(worktree, steps);
+          order = await File('$fakes/ran').readAsString();
+        });
+
+        test(
+          'then test/a_test.dart\'s failure doesn\'t run again, their report counting two files where their files line lists one, and the check fails saying so (S487).',
+          () {
+            expect(
+              [ran.exit, ran.steps.noRerun, order],
+              [
+                1,
+                'their files line doesn\'t list all their files: a run counts 2 files, the list holds 1',
+                _lines(['a']),
+              ],
+            );
+          },
+        );
+      });
+    },
+  );
+
+  group(
+    'Given a worktree whose part notes\' tests print a failing test of test/a_test.dart and fail with exit 1, as dart test\'s --fail-fast stops them before their other files, whose files line fails with exit 3, and whose rerun notes the files it\'s given and passes,',
+    () {
+      late String worktree;
+      late String fakes;
+      late List<LandStep> steps;
+
+      setUpAll(() async {
+        worktree = await gitRepository(name: 'atlas');
+        fakes = await _fakes();
+        steps = [
+          _tests(
+            'notes',
+            'echo "00:01 +0 -1: test/a_test.dart: a test [E]"; exit 1',
+            rerun: 'printf "%s\\n" "\$@" >> $fakes/given',
+            files: 'exit 3',
+          ),
+        ];
+      });
+
+      group('when the land\'s steps run,', () {
+        late ({int exit, LandStepsRan steps}) ran;
+        late bool rerun;
+
+        setUpAll(() async {
+          ran = await _ran(worktree, steps);
+          rerun = File('$fakes/given').existsSync();
+        });
+
+        test(
+          'then test/a_test.dart\'s failure doesn\'t run again, nothing telling which of their files ran, and the check fails saying so (S487).',
+          () {
+            expect(
+              [ran.exit, ran.steps.noRerun, rerun],
+              [1, 'their files line failed with exit 3', false],
+            );
+          },
+        );
+      });
+    },
+  );
+
+  group(
+    'Given a worktree whose part notes\' tests are ended with test/a_test.dart\'s test passed and its tearDownAll started but not ended, as their report says, and test/b_test.dart\'s test failing, whose files line prints the two, and whose rerun notes the files it\'s given and passes,',
+    () {
+      late String worktree;
+      late String fakes;
+      late List<LandStep> steps;
+
+      setUpAll(() async {
+        worktree = await gitRepository(name: 'atlas');
+        fakes = await _fakes();
+        steps = [
+          _tests(
+            'notes',
+            r'''
+cat > "$RUDDR_TESTS_REPORT" << 'JSON'
+{"type":"start"}
+{"count":2,"type":"allSuites"}
+{"suite":{"id":0,"path":"test/a_test.dart"},"type":"suite"}
+{"group":{"id":1,"suiteID":0,"parentID":null,"name":"","testCount":1},"type":"group"}
+{"test":{"id":2,"name":"a test","suiteID":0,"groupIDs":[1]},"type":"testStart"}
+{"testID":2,"result":"success","hidden":false,"type":"testDone"}
+{"test":{"id":3,"name":"(tearDownAll)","suiteID":0,"groupIDs":[1]},"type":"testStart"}
+{"suite":{"id":4,"path":"test/b_test.dart"},"type":"suite"}
+JSON
+echo "00:01 +1 -1: test/b_test.dart: b test [E]"
+exit 1
+''',
+            rerun: 'printf "%s\\n" "\$@" >> $fakes/given',
+            files: 'printf "%s\\n" test/a_test.dart test/b_test.dart',
+          ),
+        ];
+      });
+
+      group('when the land\'s steps run,', () {
+        late String given;
+
+        setUpAll(() async {
+          await _ran(worktree, steps);
+          given = await File('$fakes/given').readAsString();
+        });
+
+        test(
+          'then test/b_test.dart runs again, then test/a_test.dart, whose tearDownAll never ended, as the rest of them (S487).',
+          () {
+            expect(given, 'test/b_test.dart\ntest/a_test.dart\n');
+          },
+        );
+      });
+    },
+  );
+
+  group(
+    'Given a worktree whose part notes\' tests pass test/a_test.dart whole, fail test/flaky_test.dart\'s test and are ended before test/widgets/test/a_test.dart\'s, as their report says, whose files line prints the three, and whose rerun notes the files it\'s given and passes,',
+    () {
+      late String worktree;
+      late String fakes;
+      late List<LandStep> steps;
+
+      setUpAll(() async {
+        worktree = await gitRepository(name: 'atlas');
+        fakes = await _fakes();
+        steps = [
+          _tests(
+            'notes',
+            r'''
+cat > "$RUDDR_TESTS_REPORT" << 'JSON'
+{"type":"start"}
+{"count":3,"type":"allSuites"}
+{"suite":{"id":0,"path":"test/a_test.dart"},"type":"suite"}
+{"group":{"id":1,"suiteID":0,"parentID":null,"name":"","testCount":1},"type":"group"}
+{"test":{"id":2,"name":"a test","suiteID":0,"groupIDs":[1]},"type":"testStart"}
+{"testID":2,"result":"success","hidden":false,"type":"testDone"}
+{"suite":{"id":3,"path":"test/flaky_test.dart"},"type":"suite"}
+{"suite":{"id":4,"path":"test/widgets/test/a_test.dart"},"type":"suite"}
+JSON
+echo "00:01 +1 -1: test/flaky_test.dart: flakes once [E]"
+exit 1
+''',
+            rerun: 'printf "%s\\n" "\$@" >> $fakes/given',
+            files:
+                'printf "%s\\n" test/a_test.dart test/flaky_test.dart '
+                'test/widgets/test/a_test.dart',
+          ),
+        ];
+      });
+
+      group('when the land\'s steps run,', () {
+        late String given;
+
+        setUpAll(() async {
+          await _ran(worktree, steps);
+          given = await File('$fakes/given').readAsString();
+        });
+
+        test(
+          'then test/flaky_test.dart runs again, then test/widgets/test/a_test.dart, which test/a_test.dart passing whole doesn\'t pass, as the rest of them (S487).',
+          () {
+            expect(
+              given,
+              'test/flaky_test.dart\ntest/widgets/test/a_test.dart\n',
+            );
+          },
+        );
+      });
+    },
+  );
+
+  group(
+    'Given a worktree whose part notes\' tests run in its folder app, pass test/a_test.dart whole and fail test/b_test.dart\'s test, their report naming each by its absolute path, as flutter test\'s does, whose files line prints the two from app, and whose rerun notes the files it\'s given and passes,',
+    () {
+      late String worktree;
+      late String fakes;
+      late List<LandStep> steps;
+
+      setUpAll(() async {
+        worktree = await gitRepository(name: 'atlas');
+        await Directory('$worktree/app').create();
+        fakes = await _fakes();
+        steps = [
+          _tests(
+            'notes',
+            r'''
+cd app
+cat > "$RUDDR_TESTS_REPORT" << JSON
+{"type":"start"}
+{"count":2,"type":"allSuites"}
+{"suite":{"id":0,"path":"$PWD/test/a_test.dart"},"type":"suite"}
+{"group":{"id":1,"suiteID":0,"parentID":null,"name":"","testCount":1},"type":"group"}
+{"test":{"id":2,"name":"a test","suiteID":0,"groupIDs":[1]},"type":"testStart"}
+{"testID":2,"result":"success","hidden":false,"type":"testDone"}
+{"suite":{"id":3,"path":"$PWD/test/b_test.dart"},"type":"suite"}
+JSON
+echo "00:01 +1 -1: test/b_test.dart: b test [E]"
+exit 1
+''',
+            rerun: 'printf "%s\\n" "\$@" >> $fakes/given',
+            files: 'cd app && printf "%s\\n" test/a_test.dart test/b_test.dart',
+          ),
+        ];
+      });
+
+      group('when the land\'s steps run,', () {
+        late String given;
+
+        setUpAll(() async {
+          await _ran(worktree, steps);
+          given = await File('$fakes/given').readAsString();
+        });
+
+        test(
+          'then test/b_test.dart runs again, and test/a_test.dart, which passed whole, never again (S487).',
+          () {
+            expect(given, 'test/b_test.dart\n');
+          },
+        );
+      });
+    },
+  );
+
+  group(
+    'Given a worktree whose part notes\' tests name a failing test of test/a_test.dart, their report naming test/a_test.dart and test/b_test.dart, whose files line prints the two, and whose rerun notes the files it\'s given and passes, but for the first run of test/b_test.dart alone, which names its failing test with no file, as dart test\'s run of one file does, its report naming test/b_test.dart,',
+    () {
+      late String worktree;
+      late String fakes;
+      late List<LandStep> steps;
+
+      setUpAll(() async {
+        worktree = await gitRepository(name: 'atlas');
+        fakes = await _fakes();
+        steps = [
+          _tests(
+            'notes',
+            r'''
+cat > "$RUDDR_TESTS_REPORT" << 'JSON'
+{"type":"start"}
+{"count":2,"type":"allSuites"}
+{"suite":{"id":0,"path":"test/a_test.dart"},"type":"suite"}
+{"suite":{"id":1,"path":"test/b_test.dart"},"type":"suite"}
+JSON
+echo "00:01 +0 -1: test/a_test.dart: a test [E]"
+exit 1
+''',
+            rerun:
+                'FAKES=$fakes\n'
+                r'''
+echo "$*" >> "$FAKES/given"
+if [ "$*" = test/b_test.dart ] && [ ! -e "$FAKES/b.mark" ]; then
+  : > "$FAKES/b.mark"
+  cat > "$RUDDR_TESTS_REPORT" << 'JSON'
+{"type":"start"}
+{"count":1,"type":"allSuites"}
+{"suite":{"id":0,"path":"test/b_test.dart"},"type":"suite"}
+JSON
+  echo "00:01 +0 -1: b test [E]"
+  exit 1
+fi
+''',
+            files: 'printf "%s\\n" test/a_test.dart test/b_test.dart',
+          ),
+        ];
+      });
+
+      group('when the land\'s steps run,', () {
+        late ({int exit, LandStepsRan steps}) ran;
+        late String given;
+
+        setUpAll(() async {
+          ran = await _ran(worktree, steps);
+          given = await File('$fakes/given').readAsString();
+        });
+
+        test(
+          'then test/a_test.dart runs again, then test/b_test.dart as the rest of them, then test/b_test.dart again, its file the one its report names, and the check passes (S487).',
+          () {
+            expect(
+              [ran.exit, given],
+              [0, 'test/a_test.dart\ntest/b_test.dart\ntest/b_test.dart\n'],
+            );
+          },
+        );
+      });
+    },
+  );
+
+  group(
+    'Given a worktree whose part notes\' tests leave a process of theirs that holds their output open till a release file is there, then name a failing test of test/a_test.dart and exit 1, their report naming that file, whose files line prints it, and whose rerun notes the files it\'s given and fails with exit 37,',
+    () {
+      late String worktree;
+      late String signals;
+      late List<LandStep> steps;
+
+      setUpAll(() async {
+        worktree = await gitRepository(name: 'atlas');
+        signals = await _fakes();
+        steps = [
+          _tests(
+            'notes',
+            'SIGNALS=$signals\n'
+                r'''
+(
+  : > "$SIGNALS/started"
+  while [ ! -e "$SIGNALS/release" ]; do sleep 0.1; done
+) &
+while [ ! -e "$SIGNALS/started" ]; do sleep 0.1; done
+{
+  echo '{"type":"start"}'
+  echo '{"count":1,"type":"allSuites"}'
+  echo '{"suite":{"id":0,"path":"test/a_test.dart"},"type":"suite"}'
+} > "$RUDDR_TESTS_REPORT"
+echo "00:01 +0 -1: test/a_test.dart: a test [E]"
+exit 1
+''',
+            rerun: 'printf "%s\\n" "\$@" >> $signals/given; exit 37',
+            files: 'printf "%s\\n" test/a_test.dart',
+          ),
+        ];
+      });
+
+      group(
+        'when the land\'s steps run, the release file never made while they do,',
+        () {
+          late bool endedFirst;
+          late int exit;
+          late String given;
+
+          setUpAll(() async {
+            final check = await Process.start(
+              '/bin/bash',
+              ['-c', landStepsScript('qa', steps, grace: 0)],
+              workingDirectory: worktree,
+              environment: scratchGit,
+            );
+            final output = check.stdout.drain<void>();
+            final errors = check.stderr.drain<void>();
+            try {
+              exit = await check.exitCode.timeout(
+                const Duration(seconds: 20),
+                onTimeout: () => -1,
+              );
+              endedFirst = exit != -1;
+            } finally {
+              await File('$signals/release').create();
+              await Future.wait([output, errors, check.exitCode]);
+            }
+            given = await File('$signals/given').readAsString();
+          });
+
+          test(
+            'then test/a_test.dart runs again, and the check ends with its rerun\'s exit 37, without waiting for that process (S487).',
+            () {
+              expect(
+                [endedFirst, exit, given],
+                [true, 37, 'test/a_test.dart\n'],
+              );
+            },
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a worktree whose part notes\' tests name a failing test of test/a_test.dart, their report counting two files, then run on till they\'re ended, and name test/b_test.dart failing to load as they are, as flutter test\'s files still loading do, whose files line prints the two, and whose rerun notes the files each run of it is given and passes,',
+    () {
+      late String worktree;
+      late String fakes;
+      late List<LandStep> steps;
+
+      setUpAll(() async {
+        worktree = await gitRepository(name: 'atlas');
+        fakes = await _fakes();
+        steps = [
+          _tests(
+            'notes',
+            r'''
+echo '{"type":"start"}' > "$RUDDR_TESTS_REPORT"
+echo '{"count":2,"type":"allSuites"}' >> "$RUDDR_TESTS_REPORT"
+trap 'echo "00:02 +0 -2: loading test/b_test.dart [E]"; exit 1' INT
+echo "00:01 +0 -1: test/a_test.dart: a test [E]"
+tail -f /dev/null &
+wait
+''',
+            rerun: 'echo "\$*" >> $fakes/given',
+            files: 'printf "%s\\n" test/a_test.dart test/b_test.dart',
+          ),
+        ];
+      });
+
+      group(
+        'when the land\'s steps run, given a second to end on their own,',
+        () {
+          late String given;
+
+          setUpAll(() async {
+            await Process.run(
+              '/bin/bash',
+              ['-c', landStepsScript('qa', steps, grace: 1)],
+              workingDirectory: worktree,
+              environment: scratchGit,
+            );
+            given = await File('$fakes/given').readAsString();
+          });
+
+          test(
+            'then test/a_test.dart runs again alone, and test/b_test.dart after it, as the rest of them (S487).',
+            () {
+              expect(given, 'test/a_test.dart\ntest/b_test.dart\n');
+            },
+          );
+        },
+      );
+    },
+  );
+
   test(
     'Given the output of a widget test that failed, Flutter\'s exception block, its expectation in it, written before its failing line, '
     'when its failure is read, then it holds its failing line, the block\'s words up to its stack, and the lines after it, as the guard\'s digest reads them (S469).',
@@ -168,22 +870,99 @@ When the exception was thrown, this was the stack:
 const _failing = '00:01 +0 -1: test/notes_test.dart: a note [E]';
 
 /// Part [part]'s check, [command].
-LandStep _check(String part, String command) =>
-    (part: part, tests: false, command: command, rerun: null, changed: []);
+LandStep _check(String part, String command) => (
+  part: part,
+  tests: false,
+  command: command,
+  rerun: null,
+  files: null,
+  changed: [],
+);
 
-/// Part [part]'s tests, [command], run again by [rerun].
-LandStep _tests(String part, String command, {required String rerun}) =>
-    (part: part, tests: true, command: command, rerun: rerun, changed: []);
+/// Part [part]'s tests, [command], run again by [rerun], its test files
+/// printed by [files], when given.
+LandStep _tests(
+  String part,
+  String command, {
+  required String rerun,
+  String? files,
+}) => (
+  part: part,
+  tests: true,
+  command: command,
+  rerun: rerun,
+  files: files,
+  changed: [],
+);
 
 /// How [steps] ran as a land's check in [worktree], as its log says.
-Future<LandStepsRan> _run(String worktree, List<LandStep> steps) async {
+Future<LandStepsRan> _run(String worktree, List<LandStep> steps) async =>
+    (await _ran(worktree, steps)).steps;
+
+/// How [steps] ran as a land's check in [worktree]: its exit, and its
+/// steps as its log says them; tests stopping at their first failure are
+/// ended as soon as their output names it (mechanics only).
+Future<({int exit, LandStepsRan steps})> _ran(
+  String worktree,
+  List<LandStep> steps,
+) async {
   final ran = await Process.run(
     '/bin/bash',
-    ['-c', landStepsScript('qa', steps)],
+    ['-c', landStepsScript('qa', steps, grace: 0)],
     workingDirectory: worktree,
     environment: scratchGit,
   );
-  return LandStepsRan.read(ran.stdout as String, 'qa');
+  return (
+    exit: ran.exitCode,
+    steps: LandStepsRan.read(ran.stdout as String, 'qa'),
+  );
+}
+
+/// A files line that prints test/a_test.dart, test/b_test.dart and
+/// test/c_test.dart.
+const _threeFiles =
+    'printf "%s\\n" test/a_test.dart test/b_test.dart test/c_test.dart';
+
+/// [letters]' files, `test/<letter>_test.dart`, a line each, as the fake
+/// tests note them.
+String _lines(List<String> letters) =>
+    [for (final letter in letters) 'test/${letter}_test.dart\n'].join();
+
+/// A scratch folder holding tests.sh, a part's tests as dart test runs
+/// them (mechanics only): each file given, in turn, noted in the folder's
+/// ran as it starts. A file of `BROKEN` fails its test, and one of
+/// `FLAKY` while the folder holds no mark of it, which it leaves; its run
+/// then goes on till it's ended, as flutter test's does. Any other passes,
+/// and goes into the json report at `RUDDR_TESTS_REPORT`, as dart test
+/// writes it, which counts the files given as it starts (allSuites).
+Future<String> _fakes() async {
+  final folder = (await Directory('/dev/shm').createTemp('fakes.')).path;
+  addTearDown(() => Directory(folder).delete(recursive: true));
+  await File('$folder/tests.sh').writeAsString(r'''
+report=${RUDDR_TESTS_REPORT:-/dev/null}
+echo '{"protocolVersion":"0.1.2","type":"start","time":0}' >> "$report"
+echo "{\"count\":$#,\"type\":\"allSuites\",\"time\":0}" >> "$report"
+id=0
+for file in "$@"; do
+  echo "$file" >> "$FAKES/ran"
+  mark=$FAKES/$(echo "$file" | tr / _).mark
+  if [[ " $BROKEN " == *" $file "* ]] ||
+      { [[ " $FLAKY " == *" $file "* ]] && [ ! -e "$mark" ]; }; then
+    : > "$mark"
+    echo "00:00 +0 -1: $file: a test [E]"
+    tail -f /dev/null
+  fi
+  echo "00:00 +1: $file: a test"
+  {
+    echo "{\"suite\":{\"id\":$id,\"platform\":\"vm\",\"path\":\"$file\"},\"type\":\"suite\",\"time\":0}"
+    echo "{\"group\":{\"id\":$((id + 1)),\"suiteID\":$id,\"parentID\":null,\"name\":\"\",\"testCount\":1},\"type\":\"group\",\"time\":0}"
+    echo "{\"test\":{\"id\":$((id + 2)),\"name\":\"a test\",\"suiteID\":$id,\"groupIDs\":[$((id + 1))]},\"type\":\"testStart\",\"time\":0}"
+    echo "{\"testID\":$((id + 2)),\"result\":\"success\",\"skipped\":false,\"hidden\":false,\"type\":\"testDone\",\"time\":0}"
+  } >> "$report"
+  id=$((id + 3))
+done
+''');
+  return folder;
 }
 
 /// Runs git with [args] in [folder].
