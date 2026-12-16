@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.287.1
+<!-- at 37d2cdbe -->
+
+- fix: Opens a review's file with its code on a phone paired by its QR, which fetched it without the PC's key and was refused. <!-- 20261215014816-A327.md -->
+- fix: A test build on your phone installs beside Ruddr, never in its place <!-- 20261215024518-A329.md -->
+
 ## 0.287.0
 <!-- at f188cd98 -->
 
