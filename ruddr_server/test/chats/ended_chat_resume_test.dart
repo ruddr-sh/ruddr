@@ -574,6 +574,7 @@ void main() {
           'when you send "First: ask @reviewer" to the coordinator, and "Second: follow up" after it while hc removes the reviewer\'s finished terminal,',
           () {
             late List<String> typed;
+            late List<String> logged;
 
             setUpAll(() async {
               final first = world.agents.sendToChat(
@@ -581,21 +582,38 @@ void main() {
                 'First: ask @reviewer',
               );
               await removing.future.timeout(hangAfter);
-              await world.agents.sendToChat(
+              final second = world.agents.sendToChat(
                 coordinator.chatId,
                 'Second: follow up',
               );
+              // The server holds "Second" behind "First" for the reviewer.
+              await until(
+                () => world.agents
+                    .heldOf(coordinator.chatId)
+                    .any((item) => item.text == 'Second: follow up'),
+              );
               let.complete();
-              await first;
+              await (first, second).wait.timeout(hangAfter);
               await world.readyResumed(member);
               await until(() => world.typedInto(coordinator.id).length == 2);
               typed = world.typedInto(coordinator.id);
+              logged = List.of(world.logLines);
             });
 
             test(
               'then the coordinator is typed both, in the order you sent them.',
               () {
                 expect(typed, ['First: ask @reviewer', 'Second: follow up']);
+              },
+            );
+
+            test(
+              'then the server logs no removal of the reviewer\'s finished terminal that failed.',
+              () {
+                expect(
+                  logged.where((line) => line.contains('could not remove')),
+                  isEmpty,
+                );
               },
             );
           },
@@ -626,22 +644,43 @@ void main() {
           'when you send it "First", and "Second" after it while hc removes its finished terminal,',
           () {
             late List<String> typed;
+            late List<String> logged;
 
             setUpAll(() async {
               final first = world.agents.sendToChat(old.chatId, 'First');
               await removing.future.timeout(hangAfter);
-              await world.agents.sendToChat(old.chatId, 'Second');
+              final second = world.agents.sendToChat(old.chatId, 'Second');
+              // "Second" waits on the same removal: hc is asked it again.
+              await until(
+                () =>
+                    world
+                        .callsTo(old.id)
+                        .where((method) => method == 'terminal.rm')
+                        .length ==
+                    2,
+              );
               let.complete();
-              await first;
+              await (first, second).wait.timeout(hangAfter);
               final resumed = await world.readyResumed(old);
               await until(() => world.typedInto(resumed.id).length == 2);
               typed = world.typedInto(resumed.id);
+              logged = List.of(world.logLines);
             });
 
             test(
               'then its resumed agent is typed both, in the order you sent them.',
               () {
                 expect(typed, ['First', 'Second']);
+              },
+            );
+
+            test(
+              'then the server logs no removal of its finished terminal that failed.',
+              () {
+                expect(
+                  logged.where((line) => line.contains('could not remove')),
+                  isEmpty,
+                );
               },
             );
           },
