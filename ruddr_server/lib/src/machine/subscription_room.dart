@@ -3,7 +3,10 @@ import '../generated/protocol.dart';
 /// One subscription's room as of a moment (S219; subscriptions.md, The
 /// switch, at the limit): until when each of its windows is out, by its
 /// windows' readings at 100% and the limits its chats met, and whether its
-/// readings carry a five-hour window at all.
+/// readings carry a five-hour window at all. For a chat of a [model] whose
+/// account gives it a week of its own, as Fable's, that week too (S500;
+/// subscriptions.md, *A model's own week counts for that model's chats*):
+/// another model's own week never holds it out.
 final class Room {
   const Room({
     required this.id,
@@ -14,6 +17,8 @@ final class Room {
     this.outUntil,
     this.allOutWindow = RoomWindow.week,
     this.fiveHourWindow,
+    this.model,
+    this.modelOutUntil,
   });
 
   /// Its id; null for Main.
@@ -46,26 +51,41 @@ final class Room {
   /// read of it, which counts as having one.
   final bool? fiveHourWindow;
 
-  /// Whether its week has room: neither its week nor an unknown window out.
-  bool get hasWeek => weekOutUntil == null && outUntil == null;
+  /// The model whose chats it's the room of, by the name its own week goes
+  /// by, as Fable (S500); null for the subscription's room alone, as
+  /// Providers reads it.
+  final String? model;
+
+  /// Until when [model]'s own week is out; null while it has room, and
+  /// without a [model].
+  final DateTime? modelOutUntil;
+
+  /// Whether its week has room: neither its week, an unknown window, nor
+  /// its [model]'s own week out.
+  bool get hasWeek =>
+      weekOutUntil == null && outUntil == null && modelOutUntil == null;
 
   /// Whether it has room now: its week and its five hours.
   bool get hasRoom => hasWeek && fiveHoursOutUntil == null;
 
   /// Until when it has no room: the latest of what holds it out, as
   /// Providers and new chats read it; null while it has room.
-  DateTime? get until =>
-      [weekOutUntil, fiveHoursOutUntil, outUntil].nonNulls.fold<DateTime?>(
-        null,
-        (latest, at) => latest == null || at.isAfter(latest) ? at : latest,
-      );
+  DateTime? get until => _latest([
+    weekOutUntil,
+    fiveHoursOutUntil,
+    outUntil,
+    modelOutUntil,
+  ]);
 
-  /// The reset of its week it knows: its week's, else an unknown window's.
-  DateTime? get weekBack => weekOutUntil ?? outUntil;
+  /// The reset of its week it knows: its week's, else an unknown window's;
+  /// with its [model]'s own week out, the later of that and its week's.
+  DateTime? get weekBack => _latest([weekOutUntil ?? outUntil, modelOutUntil]);
 
-  /// The window out until [weekBack], as a pick to it is refused naming it
-  /// and its chat's card names it, one rule for both (S414, S421): its week
-  /// while that's out, else [allOutWindow]; null while its week has room.
+  /// The window out until its own week's reset, as a pick to it is refused
+  /// naming it and its chat's card names it, one rule for both (S414,
+  /// S421): its week while that's out, else [allOutWindow]; null while its
+  /// week has room, a model's own week apart, as those read the
+  /// subscription's room alone.
   RoomWindow? get weekOutWindow => switch ((weekOutUntil, outUntil)) {
     (_?, _) => RoomWindow.week,
     (null, _?) => allOutWindow,
@@ -73,19 +93,29 @@ final class Room {
   };
 
   /// The window that holds it out until [until] (S221): its week while
-  /// that's the latest, else its five hours while they are; null while it
-  /// has room, or while a limit of no known window holds all of it longest.
+  /// that's the latest, else its five hours while they are, else its
+  /// [model]'s own week while that is (S500); null while it has room, or
+  /// while a limit of no known window holds all of it longest.
   UsageWindowKind? get untilWindow => switch (until) {
     null => null,
     final at when at == weekOutUntil => UsageWindowKind.week,
     final at when at == fiveHoursOutUntil => UsageWindowKind.fiveHours,
+    final at when at == modelOutUntil => UsageWindowKind.model,
     _ => null,
   };
+
+  /// The latest of [times]; null for none.
+  static DateTime? _latest(List<DateTime?> times) =>
+      times.nonNulls.fold<DateTime?>(
+        null,
+        (latest, at) => latest == null || at.isAfter(latest) ? at : latest,
+      );
 
   @override
   String toString() =>
       'Room($name, week $weekOutUntil, 5h $fiveHoursOutUntil, '
-      'all $outUntil, has 5h $fiveHourWindow)';
+      'all $outUntil, has 5h $fiveHourWindow'
+      '${model == null ? '' : ', $model\'s week $modelOutUntil'})';
 }
 
 /// [rooms], given in Providers' order, Main first, then each in the order
@@ -138,12 +168,13 @@ abstract interface class SubscriptionRoom {
 
   /// Keeps chat [chatId]'s report of a usage limit it met at [at] on
   /// subscription [id], which holds its [window] out until [until], all
-  /// of it when that's unknown: written with the subscription before it
-  /// returns (S219), so a restart reads it back, and no chat moves before
-  /// it's kept. Its [report] when the limit has one, as a later line of
-  /// it corrects it: that report alone is rewritten (L239; team/p21 A).
-  /// Without, the limit's first evidence writes a report of its own.
-  /// Gives back the report kept.
+  /// of it when that's unknown, and its [model]'s chats alone for a
+  /// model's own week (S500), [model] its name: written with the
+  /// subscription before it returns (S219), so a restart reads it back,
+  /// and no chat moves before it's kept. Its [report] when the limit has
+  /// one, as a later line of it corrects it: that report alone is
+  /// rewritten (L239; team/p21 A). Without, the limit's first evidence
+  /// writes a report of its own. Gives back the report kept.
   Future<LimitReport> ranOut(
     int? id,
     UsageWindowKind? window,
@@ -151,13 +182,15 @@ abstract interface class SubscriptionRoom {
     required int? chatId,
     required DateTime at,
     LimitReport? report,
+    String? model,
   });
 
-  /// When subscription [id]'s usage comes back, as its own windows read
-  /// it, Main's for null: the latest reset ahead of its week and five hours
-  /// all used, by the one rule room has, a model's own week apart; null
-  /// when none is, or none is known.
-  DateTime? resetOf(int? id);
+  /// When subscription [id]'s usage comes back for a chat of [model], as
+  /// its own windows read it, Main's for null: the latest reset ahead of
+  /// its week and five hours all used, and of [model]'s own week (S500),
+  /// by the one rule room has, another model's own week apart; null when
+  /// none is, or none is known.
+  DateTime? resetOf(int? id, {String? model});
 
   /// The reset of subscription [id]'s [window] as its windows read it, at
   /// whatever share used; null for none read.
@@ -165,18 +198,20 @@ abstract interface class SubscriptionRoom {
 
   /// Which of subscription [id]'s windows resets at [resetsAt], as its
   /// windows read them, at whatever share used: its week or its five hours,
-  /// the week when both do; null for none.
-  UsageWindowKind? windowOf(int? id, DateTime? resetsAt);
+  /// else [model]'s own week (S500; the coordinator's answer to S500's
+  /// question), the week when both do; null for none.
+  UsageWindowKind? windowOf(int? id, DateTime? resetsAt, {String? model});
 
-  /// Each of the agent's subscriptions' room now, in the order chats take
-  /// them ([resetFirst]; limits/p2 A): the one whose week resets first
-  /// first. Main's account is read first when nothing of it is known, and
-  /// so is each login file's not read yet (S319).
-  Future<List<Room>> rooms();
+  /// Each of the agent's subscriptions' room now for a chat of [model],
+  /// its own week's name, as Fable (S500), in the order chats take them
+  /// ([resetFirst]; limits/p2 A): the one whose week resets first first.
+  /// Main's account is read first when nothing of it is known, and so is
+  /// each login file's not read yet (S319).
+  Future<List<Room>> rooms({String? model});
 
-  /// Subscription [id]'s room now, as kept and read so far; Main's for
-  /// null.
-  Room roomOf(int? id);
+  /// Subscription [id]'s room now for a chat of [model] (S500), as kept
+  /// and read so far; Main's for null.
+  Room roomOf(int? id, {String? model});
 }
 
 /// Each agent's subscriptions' room (S319): one [SubscriptionRoom] for each

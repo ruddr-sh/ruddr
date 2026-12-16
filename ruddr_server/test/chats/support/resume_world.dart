@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:ruddr_server/src/agents/agent_service.dart' show WithSession;
+import 'package:ruddr_server/src/agents/model_lists.dart';
 import 'package:ruddr_server/src/calls/call_service.dart';
 import 'package:ruddr_server/src/chats/auto_resume.dart';
 import 'package:ruddr_server/src/chats/chat_images.dart';
@@ -50,7 +51,8 @@ final class ResumeWorld {
   /// [decisionSessions] when given. With [subscriptions], a Claude chat on
   /// one launches with its token, its file in [credentials], new chats
   /// start on the one [startsOn] names, and a usage limit's chat goes on
-  /// with the one [rooms] has room on (S204). A chat's pause and resume
+  /// with the one [rooms] has room on (S204). The agents' models are
+  /// [models]' when given (S85), which name each model's own week (S500). A chat's pause and resume
   /// lines, its switch's lines, and its limit question's answer (S182),
   /// are in its pages. A usage limit's
   /// question is looked for [questionWithin]. A chat's images are kept in
@@ -85,6 +87,7 @@ final class ResumeWorld {
     String? credentials,
     Future<int?> Function()? startsOn,
     SubscriptionRooms? rooms,
+    ModelLists? models,
     ChatImages? images,
     Duration questionWithin = const Duration(seconds: 10),
     WithSession? agentSessions,
@@ -196,6 +199,7 @@ final class ResumeWorld {
         subscriptions: subscriptions,
         credentials: credentials,
         startsOn: startsOn,
+        models: models,
         images: images,
         // Its pauses' and resumes' lines and its switches', as `run` gives
         // its pages (§21, S204).

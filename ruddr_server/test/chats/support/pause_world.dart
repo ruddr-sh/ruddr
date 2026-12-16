@@ -199,7 +199,7 @@ final class PauseWorld {
       log: logLines.add,
     );
     agents.subscriptions = subscriptions;
-    if (startsOn != null) agents.startsOn = (_) => startsOn();
+    if (startsOn != null) agents.startsOn = (_, {model}) => startsOn();
     final team = TeamService(
       agents: agents,
       worktrees: Worktrees(environment: scratchGit),
@@ -421,15 +421,17 @@ final class PauseWorld {
   }
 
   /// Launches [kind] in a scratch folder, with [task] as its first message
-  /// if given, and waits for it in the fleet.
+  /// if given, on [model] when given, as its card names it, and waits for
+  /// it in the fleet.
   Future<AgentView> launch({
     AgentKind kind = AgentKind.claude,
     String? task,
+    String? model,
   }) async {
     final folder = await Directory.systemTemp.createTemp('work.');
     addTearDown(() => folder.delete(recursive: true));
     final agent = await agents.launch(
-      LaunchRequest(kind: kind, cwd: folder.path, task: task),
+      LaunchRequest(kind: kind, cwd: folder.path, task: task, model: model),
     );
     await until(() => agents.agents.containsKey(agent.id));
     return agent;

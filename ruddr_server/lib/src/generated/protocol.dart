@@ -5923,6 +5923,12 @@ class Protocol extends _is.DatabaseSerializationManager
           dartType: 'protocol:UsageWindowKind?',
         ),
         _isp.ColumnDefinition(
+          name: 'model',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
           name: 'until',
           columnType: _isp.ColumnType.timestampWithoutTimeZone,
           isNullable: false,

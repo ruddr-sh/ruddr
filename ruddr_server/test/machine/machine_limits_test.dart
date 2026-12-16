@@ -396,6 +396,70 @@ void main() {
           );
         },
       );
+
+      group(
+        "Given a machine that kept Second's Fable week out until Nov 29 at 12:00, as a Fable chat's limit there met it, then stopped,",
+        () {
+          final fableBack = DateTime.utc(2026, 11, 29, 12);
+          late SubscriptionLimits limits;
+          late Subscriptions subscriptions;
+          late int second;
+
+          setUpAll(() async {
+            limits = await keptLimits(builder);
+            subscriptions = await keptSubscriptions(builder, now: () => now);
+            second = (await subscriptions.add('Second', 'second-token')).id!;
+            final before = await MachineWorld.start(
+              now: () => now,
+              subscriptions: subscriptions,
+              limits: limits,
+            );
+            await before.machine.room.ranOut(
+              second,
+              UsageWindowKind.model,
+              fableBack,
+              chatId: null,
+              at: DateTime.utc(2026, 11, 27, 9, 7),
+              model: 'Fable',
+            );
+            await before.machine.close();
+          });
+
+          group('when a machine starts again,', () {
+            late MachineWorld again;
+
+            setUpAll(() async {
+              again = await MachineWorld.start(
+                now: () => now,
+                subscriptions: subscriptions,
+                limits: limits,
+              );
+            });
+
+            test(
+              "then Second's Fable week reads out for a Fable chat until Nov 29 at 12:00 (S500).",
+              () {
+                expect(
+                  again.machine.room
+                      .roomOf(second, model: 'Fable')
+                      .modelOutUntil,
+                  fableBack,
+                );
+              },
+            );
+
+            test(
+              "then Second has room for an Opus chat, Fable's week holding out Fable's chats alone (S500).",
+              () {
+                expect(
+                  again.machine.room.roomOf(second, model: 'Opus').hasRoom,
+                  isTrue,
+                );
+              },
+            );
+          });
+        },
+      );
     },
     rollbackDatabase: RollbackDatabase.disabled,
   );

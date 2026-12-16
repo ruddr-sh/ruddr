@@ -287,12 +287,13 @@ final class AgentService {
   Subscriptions? subscriptions;
 
   /// The subscription a new chat of an agent that takes one starts on
-  /// (S203, S319; p1 A): its id, null for Main. The machine's, once it
-  /// watches the windows (MachineService.startsOn), which reads Main's
-  /// room first when it knows none yet; Main until then.
-  Future<int?> Function(AgentKind kind) startsOn = _onMain;
+  /// (S203, S319; p1 A), on [model]'s room too, its own week's name (S500;
+  /// [ownWeekOf]): its id, null for Main. The machine's, once it watches
+  /// the windows (MachineService.startsOn), which reads Main's room first
+  /// when it knows none yet; Main until then.
+  Future<int?> Function(AgentKind kind, {String? model}) startsOn = _onMain;
 
-  static Future<int?> _onMain(AgentKind kind) async => null;
+  static Future<int?> _onMain(AgentKind kind, {String? model}) async => null;
 
   /// The token's file each chat's latest launch on a subscription wrote,
   /// by chat, for the next launch to remove should its shell not have.
@@ -1231,7 +1232,7 @@ final class AgentService {
   }
 
   /// Whether chat [chatId]'s process runs on a subscription with no room
-  /// now (S219).
+  /// now (S219), its model's own week's included (S500).
   bool _subscriptionOut(int chatId) {
     final chat = _chats[chatId];
     final room = chat == null ? null : _roomOf(chat.agentKind);
@@ -1240,8 +1241,27 @@ final class AgentService {
         !LaunchRecipe.takesCredential(chat.agentKind)) {
       return false;
     }
-    return !room.roomOf(subscriptionRunning(chatId)).hasRoom;
+    return !room
+        .roomOf(subscriptionRunning(chatId), model: ownWeekOf(chatId))
+        .hasRoom;
   }
+
+  /// The name chat [chatId]'s model's own week goes by, where its account
+  /// gives one, as Fable's (S500; subscriptions.md, *A model's own week
+  /// counts for that model's chats*): models.yaml's name for its model
+  /// ([_ownWeekOf]); null for none.
+  String? ownWeekOf(int chatId) => switch (_chats[chatId]) {
+    final chat? => _ownWeekOf(chat.agentKind, chat.model),
+    null => null,
+  };
+
+  /// The name [kind]'s [model], by its id or its name, has its own week
+  /// go by (S500; the coordinator's answer to S500's question 1):
+  /// models.yaml's name for it ([ModelLists.mainNameOf]), as Fable for
+  /// `claude-fable-5-2`; null for a model models.yaml names none of, for
+  /// none, and without the lists.
+  String? _ownWeekOf(AgentKind kind, String? model) =>
+      model == null ? null : models?.mainNameOf(kind, model);
 
   /// Tells each live chat of an agent that takes a subscription that room
   /// changed (S219): what Ruddr held for room, a compaction or a pick,
@@ -4658,9 +4678,13 @@ final class AgentService {
     final Chat chat;
     try {
       // The subscription it runs on (S203): the first with room, the one
-      // whose week resets first (limits/p2 A), for an agent that takes one.
+      // whose week resets first (limits/p2 A), its model's own week
+      // counting too (S500), for an agent that takes one.
       final subscription = LaunchRecipe.takesCredential(request.kind)
-          ? await startsOn(request.kind)
+          ? await startsOn(
+              request.kind,
+              model: _ownWeekOf(request.kind, model),
+            )
           : null;
       final projectId = await _projectFor(cwd, member?.coordinatorChatId);
       final made = _now();

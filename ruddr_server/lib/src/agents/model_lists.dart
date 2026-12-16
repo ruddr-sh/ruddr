@@ -228,6 +228,23 @@ final class ModelLists {
     return id;
   }
 
+  /// The name models.yaml gives [model], a model of [agent]'s by its id or
+  /// its name, as a chat keeps it: its main model's ([mainOf]), as Fable
+  /// for `claude-fable-5-2`; null for one models.yaml names none of. A
+  /// model's own week goes by that name, its chats' alone (S500;
+  /// subscriptions.md, *A model's own week counts for that model's
+  /// chats*): [nameOf]'s other names, the agent's own and an older
+  /// version's, never take one.
+  String? mainNameOf(AgentKind agent, String model) {
+    final lower = model.toLowerCase();
+    for (final main in mainOf(agent)) {
+      if (main.id.toLowerCase() == lower || main.name.toLowerCase() == lower) {
+        return main.name;
+      }
+    }
+    return null;
+  }
+
   /// The id [agent]'s launch passes for the model its card names [name]:
   /// a listed model's, or a role's model's own; null for one neither is.
   Future<String?> idOf(AgentKind agent, String name) async {

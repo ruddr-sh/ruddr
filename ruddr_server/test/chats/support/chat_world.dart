@@ -246,7 +246,7 @@ final class ChatWorld {
       log: log,
     );
     agents.subscriptions = subscriptions;
-    if (startsOn != null) agents.startsOn = (_) => startsOn();
+    if (startsOn != null) agents.startsOn = (_, {model}) => startsOn();
     if (taughtSkills != null) agents.taughtSkills = taughtSkills;
     final team = TeamService(
       agents: agents,

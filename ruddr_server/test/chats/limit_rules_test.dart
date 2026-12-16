@@ -428,7 +428,8 @@ void main() {
 /// limit's.
 final class _NoReadings implements SubscriptionRoom {
   @override
-  UsageWindowKind? windowOf(int? id, DateTime? resetsAt) => null;
+  UsageWindowKind? windowOf(int? id, DateTime? resetsAt, {String? model}) =>
+      null;
 
   @override
   dynamic noSuchMethod(Invocation invocation) =>

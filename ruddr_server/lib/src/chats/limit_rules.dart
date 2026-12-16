@@ -97,11 +97,11 @@ final class WaitsForRoom extends LimitHold {
 }
 
 /// What a chat does whose [window] ran out on subscription [on], where its
-/// process runs, which resets at [reset] when known, as [rooms] stand now,
-/// in the order chats take them, the one whose week resets first first
-/// ([resetFirst]; SubscriptionRoom.rooms; the limits page's `#rules`,
-/// limits/p1 B, limits/p2 A). Y is the first other subscription that takes
-/// it:
+/// process runs, which resets at [reset] when known, as [rooms] stand now
+/// for its model, its own week's included (S500), in the order chats take
+/// them, the one whose week resets first first ([resetFirst];
+/// SubscriptionRoom.rooms; the limits page's `#rules`, limits/p1 B,
+/// limits/p2 A). Y is the first other subscription that takes it:
 ///
 /// - **A subscription [picked] for it that waits** (S221; subscriptions.md,
 ///   Pin a subscription): it moves there now, as you or its coordinator
@@ -112,9 +112,10 @@ final class WaitsForRoom extends LimitHold {
 /// - **[pinned]:** every limit waits for its own reset where it runs, its
 ///   five hours or its week; no rule moves it (S221; subscriptions.md,
 ///   Pin a subscription).
-/// - **What holds it out where it runs now decides,** its week before its
-///   five hours, whichever window the limit named: a week that reset
-///   leaves five hours still out a limit of their own.
+/// - **What holds it out where it runs now decides,** its week, then its
+///   model's own week, before its five hours, whichever window the limit
+///   named: a week that reset leaves five hours still out a limit of their
+///   own.
 /// - **Its five hours, its week with room:** it moves to the first other
 ///   one with its week, its five hours, and no five-hour window at all,
 ///   skipping one that has one: a move pays off only where no five hours
@@ -126,10 +127,12 @@ final class WaitsForRoom extends LimitHold {
 ///   or the hold it was given: a move is decided once its window is known
 ///   (server-reviewer's point 1), as its line, coming after its question,
 ///   tells it.
-/// - **Its week:** it moves to the first other one with room now; else to
-///   the first with its week left, as that one's five hours reset; else it
-///   waits for room, until the first week known to reset, its own or
-///   another's.
+/// - **Its week, or its model's own week (S500):** it moves to the first
+///   other one with room now; else to the first with its week left, as
+///   that one's five hours reset; else it waits for room, until the first
+///   week known to reset, its own or another's. Its model's own week holds
+///   out that model's chats alone: the subscription's others keep their
+///   room.
 LimitHold decideLimit({
   required int? on,
   required UsageWindowKind? window,
@@ -156,6 +159,7 @@ LimitHold decideLimit({
   // it, is this same limit.
   final out = switch (here) {
     Room(weekOutUntil: _?) => UsageWindowKind.week,
+    Room(modelOutUntil: _?) => UsageWindowKind.model,
     Room(fiveHoursOutUntil: _?) => UsageWindowKind.fiveHours,
     _ => window,
   };
@@ -187,19 +191,22 @@ LimitHold decideLimit({
 /// The window a usage limit on subscription [on] names (S219; the
 /// coordinator's ruling 3): the agent's own label, [labelled], when its
 /// line carries one; else the window of [on]'s readings that resets at
-/// [reset] ([SubscriptionRoom.windowOf]); else, by the reset's distance
-/// from [at], its five hours when it resets within their length, its week
-/// otherwise; null with no reset known.
+/// [reset] ([SubscriptionRoom.windowOf]), its chat's [model]'s own week
+/// among them, by the name it goes by (S500; the coordinator's answer to
+/// S500's question); else, by the reset's distance from [at], its five
+/// hours when it resets within their length, its week otherwise; null
+/// with no reset known.
 UsageWindowKind? limitWindow({
   required UsageWindowKind? labelled,
   required SubscriptionRoom room,
   required int? on,
   required DateTime? reset,
   required DateTime at,
+  String? model,
 }) {
   if (labelled != null) return labelled;
   if (reset == null) return null;
-  return room.windowOf(on, reset) ??
+  return room.windowOf(on, reset, model: model) ??
       (reset.difference(at) <= fiveHours
           ? UsageWindowKind.fiveHours
           : UsageWindowKind.week);

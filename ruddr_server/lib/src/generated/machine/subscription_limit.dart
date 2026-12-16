@@ -36,6 +36,7 @@ abstract class SubscriptionLimit
     this.subscriptionId,
     this.chatId,
     this.window,
+    this.model,
     required this.until,
     required this.at,
   });
@@ -46,6 +47,7 @@ abstract class SubscriptionLimit
     int? subscriptionId,
     int? chatId,
     _i5itut1t.UsageWindowKind? window,
+    String? model,
     required DateTime until,
     required DateTime at,
   }) = _SubscriptionLimitImpl;
@@ -63,6 +65,7 @@ abstract class SubscriptionLimit
           : _i5itut1t.UsageWindowKind.fromJson(
               (jsonSerialization['window'] as String),
             ),
+      model: jsonSerialization['model'] as String?,
       until: _is.DateTimeJsonExtension.fromJson(jsonSerialization['until']),
       at: _is.DateTimeJsonExtension.fromJson(jsonSerialization['at']),
     );
@@ -85,8 +88,13 @@ abstract class SubscriptionLimit
   int? chatId;
 
   /// Which of its windows ran out; null when none is known, which holds
-  /// the whole subscription out.
+  /// the whole subscription out. A model's own week, `model`, holds out
+  /// that model's chats alone (S500).
   _i5itut1t.UsageWindowKind? window;
+
+  /// The model whose own week ran out, by the week's name, as Fable, for
+  /// a [window] of `model`; null for the others.
+  String? model;
 
   /// Until when it's out: the reset the limit named, else the time the
   /// hold was given, in UTC.
@@ -109,6 +117,7 @@ abstract class SubscriptionLimit
     int? subscriptionId,
     int? chatId,
     _i5itut1t.UsageWindowKind? window,
+    String? model,
     DateTime? until,
     DateTime? at,
   });
@@ -121,6 +130,7 @@ abstract class SubscriptionLimit
       if (subscriptionId != null) 'subscriptionId': subscriptionId,
       if (chatId != null) 'chatId': chatId,
       if (window != null) 'window': window?.toJson(),
+      if (model != null) 'model': model,
       'until': until.toJson(),
       'at': at.toJson(),
     };
@@ -168,6 +178,7 @@ class _SubscriptionLimitImpl extends SubscriptionLimit {
     int? subscriptionId,
     int? chatId,
     _i5itut1t.UsageWindowKind? window,
+    String? model,
     required DateTime until,
     required DateTime at,
   }) : super._(
@@ -176,6 +187,7 @@ class _SubscriptionLimitImpl extends SubscriptionLimit {
          subscriptionId: subscriptionId,
          chatId: chatId,
          window: window,
+         model: model,
          until: until,
          at: at,
        );
@@ -190,6 +202,7 @@ class _SubscriptionLimitImpl extends SubscriptionLimit {
     Object? subscriptionId = _Undefined,
     Object? chatId = _Undefined,
     Object? window = _Undefined,
+    Object? model = _Undefined,
     DateTime? until,
     DateTime? at,
   }) {
@@ -201,6 +214,7 @@ class _SubscriptionLimitImpl extends SubscriptionLimit {
           : this.subscriptionId,
       chatId: chatId is int? ? chatId : this.chatId,
       window: window is _i5itut1t.UsageWindowKind? ? window : this.window,
+      model: model is String? ? model : this.model,
       until: until ?? this.until,
       at: at ?? this.at,
     );
@@ -232,6 +246,11 @@ class SubscriptionLimitUpdateTable
     _i5itut1t.UsageWindowKind? value,
   ) => _is.ColumnValue(
     table.window,
+    value,
+  );
+
+  _is.ColumnValue<String, String> model(String? value) => _is.ColumnValue(
+    table.model,
     value,
   );
 
@@ -268,6 +287,10 @@ class SubscriptionLimitTable extends _is.Table<int?> {
       this,
       _is.EnumSerialization.byName,
     );
+    model = _is.ColumnString(
+      'model',
+      this,
+    );
     until = _is.ColumnDateTime(
       'until',
       this,
@@ -290,8 +313,13 @@ class SubscriptionLimitTable extends _is.Table<int?> {
   late final _is.ColumnInt chatId;
 
   /// Which of its windows ran out; null when none is known, which holds
-  /// the whole subscription out.
+  /// the whole subscription out. A model's own week, `model`, holds out
+  /// that model's chats alone (S500).
   late final _is.ColumnEnum<_i5itut1t.UsageWindowKind> window;
+
+  /// The model whose own week ran out, by the week's name, as Fable, for
+  /// a [window] of `model`; null for the others.
+  late final _is.ColumnString model;
 
   /// Until when it's out: the reset the limit named, else the time the
   /// hold was given, in UTC.
@@ -309,6 +337,7 @@ class SubscriptionLimitTable extends _is.Table<int?> {
     subscriptionId,
     chatId,
     window,
+    model,
     until,
     at,
   ];

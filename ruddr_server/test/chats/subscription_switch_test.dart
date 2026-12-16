@@ -26,6 +26,7 @@ import 'support/compaction_world.dart'
         claudeTurnEnd;
 import 'support/fake_clock.dart';
 import 'support/limit_screens.dart';
+import 'support/pick_fixtures.dart' show listing;
 import 'support/resume_world.dart';
 
 /// How long Ruddr looks for Claude's limit question at a limit here: a
@@ -1358,6 +1359,233 @@ void main() {
                   fiveHoursReset,
                   fiveHoursReset.add(const Duration(minutes: 1)),
                 ],
+              );
+            },
+          );
+        },
+      );
+
+      /// Main, its account reading its week [mainUsed]% used until
+      /// [mainWeek], models.yaml naming Opus and Fable, and a Fable chat of
+      /// [session] on Second, on [clock], its status line reading its week
+      /// [secondUsed]% used until [secondWeek] and its Fable week
+      /// [fableUsed]% used until [fableReset]; new chats start from there
+      /// where the machine's room says, as the server wires it: its world,
+      /// Second's id and the Fable chat's agent.
+      Future<
+        ({
+          ResumeWorld world,
+          int second,
+          ({String agentId, int chatId, String path}) agent,
+        })
+      >
+      fableOnSecond(
+        String session, {
+        required FakeClock clock,
+        required double mainUsed,
+        required DateTime mainWeek,
+        required double secondUsed,
+        required DateTime secondWeek,
+        required double fableUsed,
+        required DateTime fableReset,
+      }) async {
+        final subscriptions = await keptSubscriptions(builder);
+        final second = (await subscriptions.add('Second', token)).id!;
+        final machine = await MachineWorld.start(
+          now: clock.now,
+          subscriptions: subscriptions,
+          accounts: GivenAccounts(
+            claude: [weekWindow(used: mainUsed, resetsAt: mainWeek)],
+            at: () => limitAt,
+          ),
+        );
+        final world = await ResumeWorld.start(
+          builder,
+          questionWithin: _questionWithin,
+          clock: clock,
+          core: machine.core,
+          terminals: machine.terminals,
+          subscriptions: subscriptions,
+          credentials: '${(await scratchFolder()).path}/credentials',
+          startsOn: () async => second,
+          rooms: machine.machine,
+          models: await listing(
+            'claude:\n'
+            '  models:\n'
+            '    Opus: claude-opus-5-5\n'
+            '    Fable: claude-fable-5-2\n',
+          ),
+        );
+        final agent = await world.idleAgent(session, model: 'Fable');
+        machine.limits(agent.agentId, {
+          'at': secondsOf(limitAt),
+          'seven_day': {
+            'used_percentage': secondUsed,
+            'resets_at': secondsOf(secondWeek),
+          },
+          'model_scoped': [
+            {
+              'display_name': 'Fable',
+              'utilization': fableUsed,
+              'resets_at': fableReset.toIso8601String(),
+            },
+          ],
+        });
+        final events = machine.watching();
+        await machine.machine.readProviders();
+        await until(
+          () =>
+              events.lastOrNull?.machine?.providers
+                  ?.expand(
+                    (provider) =>
+                        provider.subscriptions ?? <ProviderSubscription>[],
+                  )
+                  .any(
+                    (row) =>
+                        row.id == second &&
+                        (row.windows ?? const <UsageWindow>[]).any(
+                          (window) => window.kind == UsageWindowKind.model,
+                        ),
+                  ) ??
+              false,
+          what: 'Second\'s Fable week',
+        );
+        world.chats.agents.startsOn = machine.machine.startsOn;
+        return (world: world, second: second, agent: agent);
+      }
+
+      group(
+        "Given Main, whose account reads its week 40% used until Nov 30, models.yaml naming Opus and Fable, and a Fable chat on Second, whose status line reads its week 30% used until Nov 28, before Main's, and its Fable week 90% used until Nov 29 at 12:00,",
+        () {
+          final fableReset = DateTime.utc(2026, 11, 29, 12);
+          late ResumeWorld world;
+          late int second;
+          late ({String agentId, int chatId, String path}) agent;
+
+          setUpAll(() async {
+            (:world, :second, :agent) = await fableOnSecond(
+              's500-fable-on-second',
+              clock: FakeClock(limitAt),
+              mainUsed: 40,
+              mainWeek: DateTime.utc(2026, 11, 30),
+              secondUsed: 30,
+              secondWeek: DateTime.utc(2026, 11, 28),
+              fableUsed: 90,
+              fableReset: fableReset,
+            );
+          });
+
+          group(
+            'when its turn stops at 17:00 on its usage limit, which Claude says resets Nov 29 at 12:00, as Second\'s Fable week does, its new process reports in, and then an Opus chat launches,',
+            () {
+              late AgentView opus;
+
+              setUpAll(() async {
+                await world.writes(agent.path, [
+                  usageLimit('limit', limitAt, fableReset),
+                ]);
+                await world.status(agent.agentId, 'error');
+                await until(
+                  () => runsFor(world, agent.chatId).length == 2,
+                  what: 'the restart\'s run',
+                );
+                final back = latestTerminalOf(world, agent.chatId);
+                await world.status(back, 'idle');
+                await until(
+                  () => world.typedInto(back).contains(resumeNote),
+                  what: 'the resume note on its new process',
+                );
+                opus = await world.chats.launch(model: 'Opus');
+              });
+
+              test(
+                'then the Fable chat runs on Main from here, where Fable has room (S500).',
+                () {
+                  expect(
+                    world.chats.agents.chat(agent.chatId)?.subscriptionId,
+                    isNull,
+                  );
+                },
+              );
+
+              test(
+                'then the Opus chat starts on Second, its Fable week holding out Fable\'s chats alone (S500).',
+                () {
+                  expect(
+                    world.chats.agents.chat(opus.chatId)?.subscriptionId,
+                    second,
+                  );
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        "Given Main, whose account reads its week 40% used until Nov 30, models.yaml naming Opus and Fable, and a Fable chat on Second, whose status line reads its week 30% used until Nov 28, before Main's, and its Fable week 90% used until Nov 29 at 12:00,",
+        () {
+          final fableReset = DateTime.utc(2026, 11, 29, 12);
+          late ResumeWorld world;
+          late int second;
+          late ({String agentId, int chatId, String path}) agent;
+
+          setUpAll(() async {
+            (:world, :second, :agent) = await fableOnSecond(
+              's500-fable-question-first',
+              clock: FakeClock(limitAt),
+              mainUsed: 40,
+              mainWeek: DateTime.utc(2026, 11, 30),
+              secondUsed: 30,
+              secondWeek: DateTime.utc(2026, 11, 28),
+              fableUsed: 90,
+              fableReset: fableReset,
+            );
+          });
+
+          group(
+            "when Claude's limit question shows first, naming no window, then its line, which resets Nov 29 at 12:00 as Second's Fable week does, and then an Opus chat launches,",
+            () {
+              late AgentView opus;
+
+              setUpAll(() async {
+                final terminals = world.chats.terminals;
+                terminals.onKeys = (terminal, keys) {
+                  if (terminal == agent.agentId) {
+                    terminals.screens[terminal] = claudeHeldScreen();
+                  }
+                };
+                terminals.screens[agent.agentId] = claudeLimitScreen([
+                  stopAndWait,
+                  waitHere,
+                ]);
+                await world.status(agent.agentId, 'blocked');
+                await until(
+                  () =>
+                      world.interruptionOf(agent.chatId)?.waitsFor ==
+                      LimitWait.itsReset,
+                  what: 'the limit its question told',
+                );
+                await world.writes(agent.path, [
+                  usageLimit('limit', limitAt, fableReset),
+                ]);
+                await until(
+                  () =>
+                      world.interruptionOf(agent.chatId)?.resetsAt ==
+                      fableReset,
+                  what: 'its line\'s reset',
+                );
+                opus = await world.chats.launch(model: 'Opus');
+              });
+
+              test(
+                "then the Opus chat starts on Second, its Fable week holding out Fable's chats alone (S500).",
+                () {
+                  expect(
+                    world.chats.agents.chat(opus.chatId)?.subscriptionId,
+                    second,
+                  );
+                },
               );
             },
           );

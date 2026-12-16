@@ -22,8 +22,12 @@ fields:
   ### The chat that met it; null once that chat is deleted.
   chatId: int?, relation(parent=chat, onDelete=SetNull)
   ### Which of its windows ran out; null when none is known, which holds
-  ### the whole subscription out.
+  ### the whole subscription out. A model's own week, `model`, holds out
+  ### that model's chats alone (S500).
   window: UsageWindowKind?
+  ### The model whose own week ran out, by the week's name, as Fable, for
+  ### a [window] of `model`; null for the others.
+  model: String?
   ### Until when it's out: the reset the limit named, else the time the
   ### hold was given, in UTC.
   until: DateTime

@@ -984,12 +984,13 @@ final class AutoResume {
   /// [chat]'s new usage limit, which [failure] tells, held as [next] says
   /// (S204, S219; subscriptions.md, The switch, at the limit): the limit of
   /// the subscription its process was launched on, its window as its line
-  /// labels it, else as that one's windows read; its reset as its line
-  /// says it, else as the window it labels reads it, else as that one's
-  /// windows all used read it; what ran out kept with the subscription
-  /// before anything moves, held until its reset, else as long as a
-  /// capacity's last wait ([_heldUntil]); its line recorded; then what
-  /// the rules decide ([_decided]).
+  /// labels it, else as that one's windows read, its model's own week
+  /// among them (S500); its reset as its line says it, else as the window
+  /// it labels reads it, else as that one's windows all used read it;
+  /// what ran out kept with the subscription before anything moves, held
+  /// until its reset, else as long as a capacity's last wait
+  /// ([_heldUntil]); its line recorded; then what the rules decide
+  /// ([_decided]).
   Future<Interruption> _limitOf(
     Chat chat,
     Interruption next,
@@ -999,11 +1000,12 @@ final class AutoResume {
     final chatId = chat.id!;
     final at = failure.at.toUtc();
     final on = agents.subscriptionRunning(chatId);
+    final model = agents.ownWeekOf(chatId);
     final labelled = failure.window;
     final reset =
         failure.resetsAt ??
         (labelled == null
-            ? room.resetOf(on)
+            ? room.resetOf(on, model: model)
             : room.windowResetOf(on, labelled));
     final window = limitWindow(
       labelled: failure.window,
@@ -1011,6 +1013,7 @@ final class AutoResume {
       on: on,
       reset: reset,
       at: at,
+      model: model,
     );
     final report = await room.ranOut(
       on,
@@ -1018,6 +1021,7 @@ final class AutoResume {
       _heldUntil(reset, at),
       chatId: chatId,
       at: at,
+      model: model,
     );
     await agents.limitReached(
       chatId,
@@ -1073,7 +1077,12 @@ final class AutoResume {
   /// The limit [held] holds, told again by [failure], dated by then (S219;
   /// server-reviewer's point 1): its line says what it knows of it, which
   /// window and when it resets, the line's own words its place, and its
-  /// rules decide again with it; no second limit, no second line.
+  /// rules decide again with it; no second limit, no second line. A window
+  /// neither its line nor the hold names, as its question's left it, is
+  /// named once a reset is known, by the rule a new limit's is
+  /// ([limitWindow]), its chat's model's own week among them (S500's
+  /// round 1): a question first, then a line with a reset, moves it as the
+  /// line alone would.
   Future<Interruption> _corrected(
     Chat chat,
     Interruption held,
@@ -1082,21 +1091,31 @@ final class AutoResume {
   }) async {
     final chatId = chat.id!;
     final on = agents.subscriptionRunning(chatId);
-    final window = failure.window ?? held.window;
+    final at = held.lastAt!;
+    final named = failure.window ?? held.window;
     // A window it names anew resets as that window reads, unless its line
     // says when.
     final reset =
         failure.resetsAt ??
-        (window != null && window != held.window
-            ? room.windowResetOf(on, window)
+        (named != null && named != held.window
+            ? room.windowResetOf(on, named)
             : null) ??
         held.resetsAt;
+    final window =
+        named ??
+        limitWindow(
+          labelled: null,
+          room: room,
+          on: on,
+          reset: reset,
+          at: at,
+          model: agents.ownWeekOf(chatId),
+        );
     if (window == held.window &&
         reset == held.resetsAt &&
         failure.line == null) {
       return held;
     }
-    final at = held.lastAt!;
     var report = held.limitReport;
     if (window != held.window || reset != held.resetsAt) {
       // Its own report, as its first evidence wrote it, rewritten alone.
@@ -1107,6 +1126,7 @@ final class AutoResume {
         chatId: chatId,
         at: at,
         report: report,
+        model: agents.ownWeekOf(chatId),
       );
     }
     await agents.limitCorrected(
@@ -1143,14 +1163,15 @@ final class AutoResume {
   }
 
   /// [held], chat [chatId]'s usage limit, as the rules decide it now
-  /// ([decideLimit]), against each subscription's room.
+  /// ([decideLimit]), against each subscription's room for its model
+  /// (S500).
   Future<Interruption> _decided(
     int chatId,
     Interruption held, {
     required SubscriptionRoom room,
   }) async {
     final on = agents.subscriptionRunning(chatId);
-    final rooms = await room.rooms();
+    final rooms = await room.rooms(model: agents.ownWeekOf(chatId));
     final hold = decideLimit(
       on: on,
       window: held.window,
@@ -1237,8 +1258,8 @@ final class AutoResume {
   /// answer and Ruddr's try going on there as they would.
   Future<void> _roomChanged() async {
     agents.roomChanged();
-    // Each agent's rooms, read once for its chats.
-    final rooms = <AgentKind, List<Room>>{};
+    // Each agent's rooms, read once for its chats of each model (S500).
+    final rooms = <(AgentKind, String?), List<Room>>{};
     for (final chat in agents.chats.values.toList()) {
       final chatId = chat.id!;
       final held = _interruptionOf(chatId);
@@ -1253,7 +1274,10 @@ final class AutoResume {
         continue;
       }
       final on = agents.subscriptionRunning(chatId);
-      final read = rooms[chat.agentKind] ??= await room.rooms();
+      final model = agents.ownWeekOf(chatId);
+      final read = rooms[(chat.agentKind, model)] ??= await room.rooms(
+        model: model,
+      );
       final hold = decideLimit(
         on: on,
         window: held.window,
@@ -2262,7 +2286,7 @@ final class AutoResume {
     }
     final answer = _answerInMove.remove(chatId);
     final on = agents.subscriptionRunning(chatId);
-    final rooms = await room.rooms();
+    final rooms = await room.rooms(model: agents.ownWeekOf(chatId));
     final hold = decideLimit(
       on: on,
       window: current.window,

@@ -7,6 +7,7 @@ import 'package:ruddr_server/src/machine/subscriptions.dart';
 import 'package:test/test.dart';
 
 import '../chats/support/pause_world.dart';
+import '../chats/support/pick_fixtures.dart' show listing;
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../machine/support/given_accounts.dart';
 import '../hc/support/waits.dart';
@@ -679,6 +680,75 @@ void main() {
                 ],
                 [('Main', false), ('Second', true)],
               );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given Main\'s week 40% used, resetting Nov 30, and Second kept, its week 30% used, resetting Nov 28, before Main\'s, both with room, but Second\'s Fable week all used until Nov 29, and models.yaml naming Opus and Fable,',
+        () {
+          late PauseWorld world;
+          late int second;
+
+          setUp(() async {
+            final subscriptions = await keptSubscriptions(builder);
+            second = (await subscriptions.add('Second', token)).id!;
+            final machine = await machineReading(
+              subscriptions,
+              main: [
+                weekWindow(used: 40, resetsAt: DateTime.utc(2026, 11, 30)),
+              ],
+              others: {
+                second: [
+                  fiveHoursWindow(
+                    used: 10,
+                    resetsAt: DateTime.utc(2026, 11, 25, 12),
+                  ),
+                  weekWindow(used: 30, resetsAt: DateTime.utc(2026, 11, 28)),
+                  modelWindow(
+                    'Fable',
+                    used: 100,
+                    resetsAt: DateTime.utc(2026, 11, 29),
+                  ),
+                ],
+              },
+            );
+            world = await PauseWorld.start(
+              builder,
+              core: machine.core,
+              terminals: machine.terminals,
+              subscriptions: subscriptions,
+              credentials: '${(await scratchFolder()).path}/credentials',
+              models: await listing(
+                'claude:\n'
+                '  models:\n'
+                '    Opus: claude-opus-5-5\n'
+                '    Fable: claude-fable-5-2\n',
+              ),
+            );
+            // New chats start where the machine's room says, as the server
+            // wires it.
+            world.agents.startsOn = machine.machine.startsOn;
+          });
+
+          test(
+            'when a Fable chat launches, '
+            'then it starts on Main, where Fable has room (S500; subscriptions.md, A model\'s own week counts for that model\'s chats).',
+            () async {
+              final launched = await world.launch(model: 'Fable');
+
+              expect(world.chatOf(launched.chatId).subscriptionId, isNull);
+            },
+          );
+
+          test(
+            'when an Opus chat launches, '
+            'then it starts on Second, whose week resets first, Fable\'s week holding out Fable\'s chats alone (S500).',
+            () async {
+              final launched = await world.launch(model: 'Opus');
+
+              expect(world.chatOf(launched.chatId).subscriptionId, second);
             },
           );
         },

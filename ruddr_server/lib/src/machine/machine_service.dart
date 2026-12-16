@@ -101,14 +101,18 @@ import 'wsl_distro.dart';
 ///   how many chats run on it, when its token ends, until when it's out,
 ///   and its plan: Main's as its login names it ([loginPlan]), another's
 ///   as kept. New chats start on the one with room whose week resets
-///   first, Providers' order on a tie ([startsOn]; limits/p2 A), and the
-///   status bar's Claude windows ([Machine.remaining]) are that one's.
+///   first, Providers' order on a tie ([startsOn]; limits/p2 A), a new
+///   chat's model's own week counting too (S500), and the status bar's
+///   Claude windows ([Machine.remaining]) are that one's.
 /// - Room (S204, S219): none of a subscription's week and five hours all
 ///   used before its reset, and no usage limit a chat of its met holding
 ///   that window out ([ranOut]), kept in [limits] so a restart reads it
-///   back. Each subscription's room, window by window, is [rooms]'s, which
-///   a chat a limit stops is decided by (LimitRules); [changes] tells it
-///   changed.
+///   back. A model's own week, as Fable's, counts for that model's chats
+///   alone, as its reading and its limits hold it out (S500;
+///   subscriptions.md, *A model's own week counts for that model's
+///   chats*). Each subscription's room, window by window, is [rooms]'s,
+///   which a chat a limit stops is decided by (LimitRules); [changes]
+///   tells it changed.
 /// - Whether hc's core answers (S232; startup.md): the [gateway]'s
 ///   connection, told as it goes and comes; until the gateway first
 ///   connects, what the server's start found when it asked the core
@@ -1472,24 +1476,32 @@ $out.Flush()
     return _connectedOnce ? gateway.connected : _coreAsked;
   }
 
-  /// The subscription a new chat of [vendor]'s starts on now (S203, S319;
-  /// p1 A, limits/p2 A): the first with room, its week and its five hours,
-  /// in the order chats take them ([resetFirst]), the one whose week
-  /// resets first; Main when none has, and Main for an agent that takes
-  /// none. Its id; null for Main. With another kept and no window of
+  /// The subscription a new chat of [vendor]'s on [model] starts on now
+  /// (S203, S319; p1 A, limits/p2 A): the first with room, its week, its
+  /// five hours and [model]'s own week where its account gives one, by
+  /// the name that week goes by, as Fable (S500), in the order chats take
+  /// them ([resetFirst]), the one whose week resets first; Main when none
+  /// has, and Main for an agent that takes none. Its id; null for Main. With another kept and no window of
   /// Main's known, as when the server just started with no chat of its, or
   /// a read before answered none, its account is read first, a read under
   /// way waited for, and so is each login file's of its not read yet
   /// ([_knowRooms]): its room decides. One that answers none, or fails,
   /// leaves it as having room.
-  Future<int?> startsOn(AgentKind vendor) async {
+  Future<int?> startsOn(AgentKind vendor, {String? model}) async {
     if (!LaunchRecipe.takesCredential(vendor)) return null;
     await _knowRooms(vendor);
-    return _subscriptionsAt(
-      vendor,
-      _now().toUtc(),
-    ).firstWhere((each) => each.startsNew ?? false).id;
+    return _startsAt(vendor, _now().toUtc(), model: model);
   }
+
+  /// The subscription a new chat of [vendor]'s on [model] starts on at
+  /// [now] ([startsOn]): the first with room in the order chats take them,
+  /// the one whose week resets first (limits/p2 A); Main, of id null, when
+  /// none has.
+  int? _startsAt(AgentKind vendor, DateTime now, {String? model}) => _roomsAt(
+    vendor,
+    now,
+    model: model,
+  ).where((room) => room.hasRoom).firstOrNull?.id;
 
   /// Reads [vendor]'s account, or waits for the read under way, while
   /// another of its subscriptions is kept and no window of Main's was read
@@ -1534,6 +1546,7 @@ $out.Flush()
     required int? chatId,
     required DateTime at,
     LimitReport? report,
+    String? model,
   }) async {
     final limit = SubscriptionLimit(
       id: report != null && report > 0 ? report : null,
@@ -1541,6 +1554,7 @@ $out.Flush()
       subscriptionId: id,
       chatId: chatId,
       window: window,
+      model: window == UsageWindowKind.model ? model : null,
       until: until.toUtc(),
       at: at.toUtc(),
     );
@@ -1581,12 +1595,21 @@ $out.Flush()
       ..[report] = limit;
   }
 
-  DateTime? _resetOf(AgentKind vendor, int? id) {
+  DateTime? _resetOf(AgentKind vendor, int? id, {String? model}) {
     final now = _now().toUtc();
     return [
       _outOf(vendor, id, UsageWindowKind.week, now, kept: false),
       _outOf(vendor, id, UsageWindowKind.fiveHours, now, kept: false),
       _outOf(vendor, id, null, now, kept: false),
+      if (model != null)
+        _outOf(
+          vendor,
+          id,
+          UsageWindowKind.model,
+          now,
+          kept: false,
+          model: model,
+        ),
     ].nonNulls.fold<DateTime?>(
       null,
       (latest, at) => latest == null || at.isAfter(latest) ? at : latest,
@@ -1600,46 +1623,74 @@ $out.Flush()
           if (each.kind == window) ?each.resetsAt,
       ].firstOrNull;
 
-  UsageWindowKind? _windowOf(AgentKind vendor, int? id, DateTime? resetsAt) {
+  /// Which of [vendor]'s subscription [id]'s windows resets at
+  /// [resetsAt], as its windows read them: its week, else its five hours,
+  /// else [model]'s own week (S500; the coordinator's answer to S500's
+  /// question, by S219's ruling 3); null for none.
+  UsageWindowKind? _windowOf(
+    AgentKind vendor,
+    int? id,
+    DateTime? resetsAt, {
+    String? model,
+  }) {
     if (resetsAt == null) return null;
-    final matching = [
+    final matching = {
       for (final window
           in _subscribedOf(vendor, id)?.windows ?? const <UsageWindow>[])
-        if (_counts(window) &&
+        if ((_counts(window) || _ownWeekOf(window, model)) &&
             (window.resetsAt?.difference(resetsAt).abs() ?? _limitReset) <
                 _limitReset)
           window.kind,
-    ];
-    return matching.contains(UsageWindowKind.week)
-        ? UsageWindowKind.week
-        : matching.firstOrNull;
+    };
+    for (final kind in const [
+      UsageWindowKind.week,
+      UsageWindowKind.fiveHours,
+      UsageWindowKind.model,
+    ]) {
+      if (matching.contains(kind)) return kind;
+    }
+    return null;
   }
+
+  /// Whether [window] is [model]'s own week, by the name it goes by
+  /// (S500): never without a [model].
+  static bool _ownWeekOf(UsageWindow window, String? model) =>
+      model != null &&
+      window.kind == UsageWindowKind.model &&
+      window.name == model;
 
   /// How far a window's reset may be from the one a limit named and be its
   /// own: they're told in whole seconds, by different lines.
   static const _limitReset = Duration(minutes: 1);
 
-  Future<List<Room>> _roomsOf(AgentKind vendor) async {
+  Future<List<Room>> _roomsOf(AgentKind vendor, {String? model}) async {
     await _knowRooms(vendor);
-    return _roomsAt(vendor, _now().toUtc());
+    return _roomsAt(vendor, _now().toUtc(), model: model);
   }
 
-  /// [vendor]'s subscriptions' room at [now], in the order chats take them
-  /// ([resetFirst]; limits/p2 A): what new chats and a limit's move both
-  /// read.
-  List<Room> _roomsAt(AgentKind vendor, DateTime now) => resetFirst([
-    _roomAt(vendor, null, now),
-    for (final row in subscriptions?.of(vendor) ?? const <AgentSubscription>[])
-      _roomAt(vendor, row.id, now),
-  ]);
+  /// [vendor]'s subscriptions' room at [now] for a chat of [model] (S500),
+  /// in the order chats take them ([resetFirst]; limits/p2 A): what new
+  /// chats and a limit's move both read.
+  List<Room> _roomsAt(AgentKind vendor, DateTime now, {String? model}) =>
+      resetFirst([
+        _roomAt(vendor, null, now, model: model),
+        for (final row
+            in subscriptions?.of(vendor) ?? const <AgentSubscription>[])
+          _roomAt(vendor, row.id, now, model: model),
+      ]);
 
-  /// [vendor]'s subscription [id]'s room at [now].
-  Room _roomAt(AgentKind vendor, int? id, DateTime now) {
+  /// [vendor]'s subscription [id]'s room at [now], for a chat of [model],
+  /// its own week's name, when given (S500).
+  Room _roomAt(AgentKind vendor, int? id, DateTime now, {String? model}) {
     final reading = _subscribedOf(vendor, id);
     final windows = reading?.windows ?? const <UsageWindow>[];
     return Room(
       id: id,
       name: _nameOf(vendor, id),
+      model: model,
+      modelOutUntil: model == null
+          ? null
+          : _outOf(vendor, id, UsageWindowKind.model, now, model: model),
       weekOutUntil: _outOf(vendor, id, UsageWindowKind.week, now),
       // A reset passed is a new week's, its reset not known ([_asOf]).
       weekResetsAt: switch (_windowResetOf(vendor, id, UsageWindowKind.week)) {
@@ -1664,14 +1715,16 @@ $out.Flush()
   /// keeps of it, with [kept], and its reading's reset while it's all
   /// used; null while it has room. A [kind] of null is all of it: a limit
   /// of no known window, and a window its account says holds all of it out
-  /// once used up, as Grok's one window (S319; AccountPart.holdsAllOut); a
-  /// model's own week stands apart.
+  /// once used up, as Grok's one window (S319; AccountPart.holdsAllOut). A
+  /// [kind] of `model` is [model]'s own week alone, by the name it goes
+  /// by, as Fable (S500): another model's own week stands apart.
   DateTime? _outOf(
     AgentKind vendor,
     int? id,
     UsageWindowKind? kind,
     DateTime now, {
     bool kept = true,
+    String? model,
   }) {
     DateTime? until;
     for (final report in kept ? _reports.values : const <SubscriptionLimit>[]) {
@@ -1679,6 +1732,7 @@ $out.Flush()
       if (report.vendor == vendor &&
           report.subscriptionId == id &&
           report.window == kind &&
+          (kind != UsageWindowKind.model || report.model == model) &&
           now.isBefore(at) &&
           (until == null || at.isAfter(until))) {
         until = at;
@@ -1688,9 +1742,11 @@ $out.Flush()
     for (final window
         in _subscribedOf(vendor, id)?.windows ?? const <UsageWindow>[]) {
       final resetsAt = window.resetsAt;
-      final holds = kind == null
-          ? account?.holdsAllOut(window) ?? false
-          : window.kind == kind;
+      final holds = switch (kind) {
+        null => account?.holdsAllOut(window) ?? false,
+        UsageWindowKind.model => _ownWeekOf(window, model),
+        _ => window.kind == kind,
+      };
       if (holds &&
           (window.usedPercent ?? 0) >= 100 &&
           resetsAt != null &&
@@ -1705,16 +1761,32 @@ $out.Flush()
   @override
   Stream<void> get changes => _roomChanges.stream;
 
+  /// The names of [vendor]'s models whose own weeks its subscriptions'
+  /// readings or the limits kept name (S500), in their order.
+  Set<String> _ownWeeksOf(AgentKind vendor) => {
+    for (final MapEntry(key: (kind, _), value: reading) in _keptWindows.entries)
+      if (kind == vendor)
+        for (final window in reading.windows)
+          if (window.kind == UsageWindowKind.model) ?window.name,
+    for (final report in _reports.values)
+      if (report.vendor == vendor && report.window == UsageWindowKind.model)
+        ?report.model,
+  };
+
   /// Tells [changes] when any agent's subscription's room differs from the
   /// last told, or the order chats take them in does ([_roomsAt];
   /// limits/p2 A): a wait for one of them is decided by that order too, so
-  /// a week's reset read that puts another first decides it again.
+  /// a week's reset read that puts another first decides it again. Each
+  /// model's room counts too, for each model whose own week its readings
+  /// or its limits name (S500).
   void _tellRoom() {
     if (_roomChanges.isClosed) return;
     final now = _now().toUtc();
     final sign = [
       for (final AgentProgram(:kind) in agentPrograms)
-        if (LaunchRecipe.takesCredential(kind)) ..._roomsAt(kind, now),
+        if (LaunchRecipe.takesCredential(kind))
+          for (final model in [null, ..._ownWeeksOf(kind)])
+            ..._roomsAt(kind, now, model: model),
     ].join(';');
     if (sign == _roomSent) return;
     _roomSent = sign;
@@ -1877,10 +1949,7 @@ $out.Flush()
     ];
     // The first with room in the order chats take them, the one whose week
     // resets first (limits/p2 A); Main, of id null, when none has.
-    final first = _roomsAt(
-      vendor,
-      now,
-    ).where((room) => room.hasRoom).firstOrNull?.id;
+    final first = _startsAt(vendor, now);
     final starts = max(0, made.indexWhere((each) => each.id == first));
     made[starts] = made[starts].copyWith(startsNew: true);
     return made;
@@ -1908,8 +1977,9 @@ $out.Flush()
       terminal.labels['ruddr.agent'] == vendor.name &&
       terminal.labels[LaunchRecipe.chatLabel] != null;
 
-  /// Whether [window] counts toward room: a week or five hours; a model's
-  /// own week stands apart.
+  /// Whether [window] counts toward every chat's room: a week or five
+  /// hours; a model's own week counts for its model's chats alone
+  /// ([_ownWeekOf]; S500).
   static bool _counts(UsageWindow window) =>
       window.kind == UsageWindowKind.week ||
       window.kind == UsageWindowKind.fiveHours;
@@ -2263,6 +2333,7 @@ final class _AgentRoom implements SubscriptionRoom {
     required int? chatId,
     required DateTime at,
     LimitReport? report,
+    String? model,
   }) => machine._ranOut(
     vendor,
     id,
@@ -2271,22 +2342,26 @@ final class _AgentRoom implements SubscriptionRoom {
     chatId: chatId,
     at: at,
     report: report,
+    model: model,
   );
 
   @override
-  DateTime? resetOf(int? id) => machine._resetOf(vendor, id);
+  DateTime? resetOf(int? id, {String? model}) =>
+      machine._resetOf(vendor, id, model: model);
 
   @override
   DateTime? windowResetOf(int? id, UsageWindowKind window) =>
       machine._windowResetOf(vendor, id, window);
 
   @override
-  UsageWindowKind? windowOf(int? id, DateTime? resetsAt) =>
-      machine._windowOf(vendor, id, resetsAt);
+  UsageWindowKind? windowOf(int? id, DateTime? resetsAt, {String? model}) =>
+      machine._windowOf(vendor, id, resetsAt, model: model);
 
   @override
-  Future<List<Room>> rooms() => machine._roomsOf(vendor);
+  Future<List<Room>> rooms({String? model}) =>
+      machine._roomsOf(vendor, model: model);
 
   @override
-  Room roomOf(int? id) => machine._roomAt(vendor, id, machine._now().toUtc());
+  Room roomOf(int? id, {String? model}) =>
+      machine._roomAt(vendor, id, machine._now().toUtc(), model: model);
 }
