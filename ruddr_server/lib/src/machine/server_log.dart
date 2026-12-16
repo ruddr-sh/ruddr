@@ -1,7 +1,8 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:ffi';
 import 'dart:io';
+
+import 'libc.dart';
 
 /// The server's own log, where there's no journal to keep its output
 /// (S277; platform.md, What every machine needs: "a log file where there's
@@ -121,16 +122,6 @@ final class ServerLog {
 /// can't be opened.
 bool outputTo(String path) {
   final system = DynamicLibrary.process();
-  final allocate = system
-      .lookupFunction<
-        Pointer<Uint8> Function(IntPtr),
-        Pointer<Uint8> Function(int)
-      >('malloc');
-  final free = system
-      .lookupFunction<
-        Void Function(Pointer<Uint8>),
-        void Function(Pointer<Uint8>)
-      >('free');
   final open = system
       .lookupFunction<
         Pointer<Void> Function(Pointer<Uint8>, Pointer<Uint8>),
@@ -154,18 +145,8 @@ bool outputTo(String path) {
       >(
         'fclose',
       );
-  // [text] as C's: its UTF-8 bytes, then a 0.
-  Pointer<Uint8> native(String text) {
-    final bytes = utf8.encode(text);
-    final pointer = allocate(bytes.length + 1);
-    pointer.asTypedList(bytes.length + 1)
-      ..setAll(0, bytes)
-      ..[bytes.length] = 0;
-    return pointer;
-  }
-
-  final name = native(path);
-  final mode = native('a');
+  final name = cString(path);
+  final mode = cString('a');
   try {
     final file = open(name, mode);
     if (file == nullptr) return false;
@@ -174,7 +155,7 @@ bool outputTo(String path) {
     close(file);
     return moved;
   } finally {
-    free(name);
-    free(mode);
+    freeC(name);
+    freeC(mode);
   }
 }

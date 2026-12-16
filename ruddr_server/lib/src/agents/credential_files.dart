@@ -1,6 +1,8 @@
 import 'dart:io';
 import 'dart:math';
 
+import '../machine/libc.dart';
+
 /// The files that carry a token of one of Claude's subscriptions other
 /// than Main to a process hc starts (S203; subscriptions.md, A credential
 /// per process): each written in [folder], the server's own, readable by
@@ -76,10 +78,11 @@ final class CredentialFiles {
 /// its folder (CredentialFiles), and a subscription's login folder
 /// (LoginFolders).
 ///
-/// Throws [FileSystemException] when `chmod` fails.
+/// [mode] is octal, as `chmod`'s, and set through libc's own (S471's map:
+/// a `chmod` process for each cost the server's checks 469 starts).
+///
+/// Throws [FileSystemException] naming [path] when `chmod` fails, with
+/// its `errno`.
 Future<void> onlyYours(String mode, String path) async {
-  final made = await Process.run('chmod', [mode, path]);
-  if (made.exitCode != 0) {
-    throw FileSystemException('chmod $mode: ${made.stderr}', path);
-  }
+  chmod(path, int.parse(mode, radix: 8));
 }
