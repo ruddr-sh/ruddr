@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.286.1
+<!-- at 6e88ccc1 -->
+
+- fix: Shows Ruddr's mark with its r on the phone's Pair with your PC, where it drew a plain square. <!-- 20261215025724-L415.md -->
+- fix: Keeps a card you opened in the margin level with its words, whole, as an answer comes in. <!-- 20261215192559-A337.md -->
+
 ## 0.286.0
 <!-- at 653d1de7 -->
 
