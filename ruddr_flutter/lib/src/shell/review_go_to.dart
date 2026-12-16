@@ -198,12 +198,12 @@ class ReviewGoTo extends HookConsumerWidget {
     var pending = false;
     switch (mode) {
       case _Mode.names:
-        // The symbols as you type, none of a closed review's. A read that
-        // failed, or was refused, finds none: your words' set is whole
-        // without them.
+        // The symbols as you type, none of a closed review's, a unit's
+        // scope's alone while it's scoped (S459). A read that failed, or
+        // was refused, finds none: your words' set is whole without them.
         final read = words.isEmpty || review.closed != null
             ? null
-            : ref.watch(_symbolsProvider((review.page, words)));
+            : ref.watch(_symbolsProvider((review.page, words, review.scope)));
         var whole = read == null || read.hasValue || read.hasError;
         // The files of the review's folders whose names hold your words,
         // each folder's at its head, as you type (S209); one whose find
@@ -237,8 +237,9 @@ class ReviewGoTo extends HookConsumerWidget {
         pending = !whole;
         final (words: by, :symbols, files: names) = named.value;
         // A unit's scope offers its own symbols alone, under its folder
-        // (A297): none of another unit's is listed or peeked. The server's
-        // own cap counts every folder's until S459 takes the scope.
+        // (A297): none of another unit's is listed or peeked. The server
+        // searches its folder alone (S459), so its cap counts its own; an
+        // older server's answer, of every folder, is narrowed here.
         final symbolEntries = [
           for (final symbol
               in symbols
@@ -981,11 +982,13 @@ class _Hint extends StatelessWidget {
 }
 
 /// Go to's symbols for [key].$2 in review [key].$1 (S198), read as you
-/// type.
+/// type: those of its unit [key].$3's folder alone, its scope, when given
+/// (S459).
 final _symbolsProvider = FutureProvider.autoDispose
-    .family<List<CodeFound>, (PageId, String)>(
-      (ref, key) =>
-          ref.watch(backendProvider).reviewSymbolsNamed(key.$1, key.$2),
+    .family<List<CodeFound>, (PageId, String, String?)>(
+      (ref, key) => ref
+          .watch(backendProvider)
+          .reviewSymbolsNamed(key.$1, key.$2, folder: key.$3),
       retry: (_, _) => null,
     );
 

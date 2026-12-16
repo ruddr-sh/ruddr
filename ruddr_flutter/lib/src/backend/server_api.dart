@@ -485,8 +485,9 @@ abstract interface class ServerApi {
   /// `reviews.markCommit(pageId, sha, marked)`.
   Future<void> markReviewCommit(int pageId, String sha, bool marked);
 
-  /// `reviews.seen(pageId)`.
-  Future<void> seenReview(int pageId);
+  /// `reviews.seen(pageId, folder:)`: of [folder], a unit's scope, alone
+  /// when given (S459).
+  Future<void> seenReview(int pageId, {String? folder});
 
   /// `reviews.reopen(pageId)` (S334).
   Future<void> reopenReview(int pageId);
@@ -564,12 +565,14 @@ abstract interface class ServerApi {
     String? ahead,
   });
 
-  /// `reviews.symbolsNamed(pageId, words, ahead)` (S198), read ahead under
-  /// [ahead], this device's key.
+  /// `reviews.symbolsNamed(pageId, words, ahead, folder)` (S198), read
+  /// ahead under [ahead], this device's key; of [folder], a unit's scope,
+  /// alone when given (S459).
   Future<List<wire.ReviewFoundSymbol>> reviewSymbolsNamed(
     int pageId,
     String words, {
     String? ahead,
+    String? folder,
   });
 
   /// `reviews.blame(pageId, path)` (S199).
@@ -1749,7 +1752,8 @@ class ClientApi implements ServerApi {
       client.reviews.markCommit(pageId, sha, marked);
 
   @override
-  Future<void> seenReview(int pageId) => client.reviews.seen(pageId);
+  Future<void> seenReview(int pageId, {String? folder}) =>
+      client.reviews.seen(pageId, folder: folder);
 
   @override
   Future<void> reopenReview(int pageId) async {
@@ -1829,7 +1833,9 @@ class ClientApi implements ServerApi {
     int pageId,
     String words, {
     String? ahead,
-  }) => client.reviews.symbolsNamed(pageId, words, ahead: ahead);
+    String? folder,
+  }) =>
+      client.reviews.symbolsNamed(pageId, words, ahead: ahead, folder: folder);
 
   @override
   Future<wire.ReviewBlame?> reviewBlame(int pageId, String path) =>

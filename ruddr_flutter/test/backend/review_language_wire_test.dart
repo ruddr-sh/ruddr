@@ -920,6 +920,49 @@ void main() {
     );
 
     test(
+      "when the symbols named pick are asked in unit S2's scope, "
+      "then the server is asked of S2's folder alone, and the app has the pick it finds there, at S2's picker's line 41 (S459; review-r5/p2 A).",
+      () async {
+        wire.ReviewFoundSymbol pickIn(String path) => wire.ReviewFoundSymbol(
+          name: 'pick',
+          kind: 6,
+          container: 'PickedModel',
+          place: wire.ReviewPlace(
+            path: path,
+            side: wire.ReviewSide.head,
+            line: 41,
+            start: 7,
+            length: 4,
+            text: '  void pick(Model model) {',
+            changed: true,
+            generated: false,
+          ),
+        );
+        api.reviewFoundSymbols[(reviewPage, 'pick')] = [pickIn('S1/$picker')];
+        api.reviewFoundSymbolsIn[(reviewPage, 'pick', 'S2')] = [
+          pickIn('S2/$picker'),
+        ];
+
+        final found = await backendOver(
+          api,
+        ).reviewSymbolsNamed(const PageId(reviewPage), 'pick', folder: 'S2');
+
+        expect(
+          (
+            folder: [
+              for (final call in api.calls)
+                if (call.first == 'reviewSymbolsNamed') call.last,
+            ].join(', '),
+            paths: [
+              for (final symbol in found) symbol.place.place.path,
+            ].join(', '),
+          ),
+          (folder: 'S2', paths: 'S2/$picker'),
+        );
+      },
+    );
+
+    test(
       'when the symbols named pick are asked twice (A155), '
       'then the server reads ahead for them by one key, this device\'s.',
       () async {

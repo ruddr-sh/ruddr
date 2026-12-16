@@ -7563,8 +7563,9 @@ class _ReviewsEndpoint {
 
   _ida.Future<void> seen(
     _ist.TestSessionBuilder sessionBuilder,
-    int pageId,
-  ) async {
+    int pageId, {
+    String? folder,
+  }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
           (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
@@ -7576,7 +7577,10 @@ class _ReviewsEndpoint {
           createSessionCallback: (_) => _localUniqueSession,
           endpointPath: 'reviews',
           methodName: 'seen',
-          parameters: _ist.testObjectToJson({'pageId': pageId}),
+          parameters: _ist.testObjectToJson({
+            'pageId': pageId,
+            'folder': folder,
+          }),
           serializationManager: _serializationManager,
         );
         var _localReturnValue =
@@ -7765,6 +7769,7 @@ class _ReviewsEndpoint {
     int pageId,
     String words, {
     String? ahead,
+    String? folder,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -7781,6 +7786,7 @@ class _ReviewsEndpoint {
             'pageId': pageId,
             'words': words,
             'ahead': ahead,
+            'folder': folder,
           }),
           serializationManager: _serializationManager,
         );

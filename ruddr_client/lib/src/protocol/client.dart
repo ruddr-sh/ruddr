@@ -3633,11 +3633,18 @@ class EndpointReviews extends _isc.EndpointRef {
   );
 
   /// Seen: review [pageId]'s head is the one you last looked at, so the
-  /// commits since your review start after it.
-  _ida.Future<void> seen(int pageId) => caller.callServerEndpoint<void>(
+  /// commits since your review start after it. With [folder], a folder's
+  /// key, as a review a unit scopes sees it (S459), that folder's alone.
+  _ida.Future<void> seen(
+    int pageId, {
+    String? folder,
+  }) => caller.callServerEndpoint<void>(
     'reviews',
     'seen',
-    {'pageId': pageId},
+    {
+      'pageId': pageId,
+      'folder': folder,
+    },
   );
 
   /// Where what's at [start] of line [line], from 1, of the file at [path]
@@ -3739,11 +3746,13 @@ class EndpointReviews extends _isc.EndpointRef {
   /// [words], at its head, the closest first (S198; Go to), as the
   /// language servers running for its folders find them: none started for
   /// it. With [ahead], your device's key, it's read ahead as you type, as
-  /// [places] says.
+  /// [places] says. With [folder], a folder's key, as a review a unit
+  /// scopes asks (S459), that folder's alone, the most counting its own.
   _ida.Future<List<_i7xydf8l.ReviewFoundSymbol>> symbolsNamed(
     int pageId,
     String words, {
     String? ahead,
+    String? folder,
   }) => caller.callServerEndpoint<List<_i7xydf8l.ReviewFoundSymbol>>(
     'reviews',
     'symbolsNamed',
@@ -3751,6 +3760,7 @@ class EndpointReviews extends _isc.EndpointRef {
       'pageId': pageId,
       'words': words,
       'ahead': ahead,
+      'folder': folder,
     },
   );
 

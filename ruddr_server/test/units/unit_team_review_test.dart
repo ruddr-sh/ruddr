@@ -9,10 +9,11 @@ import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../languages/support/fake_languages.dart';
 import '../reviews/support/review_repos.dart'
-    show HeldGit, commitChanges, gitIn, numberedLines;
+    show HeldGit, gitIn, numberedLines;
 import '../reviews/support/staged_reads.dart';
 import '../reviews/support/work_events.dart';
 import '../team/support/team_support.dart';
+import 'support/team_reviews.dart';
 import 'support/unit_world.dart';
 import '../support/sessions.dart';
 
@@ -26,84 +27,6 @@ import '../support/sessions.dart';
 /// its project's work.
 void main() {
   withServerpod('A team\'s review', (sessionBuilder, endpoints) {
-    /// A world of its own with [settings] as team.yaml, its coordinator in
-    /// app named [name], with its server-implementer and server-reviewer;
-    /// its decisions running [git] when given, and reading a review's code
-    /// in [languages], none unless given.
-    Future<
-      ({
-        UnitWorld world,
-        Teammate coordinator,
-        Teammate implementer,
-        Teammate reviewer,
-      })
-    >
-    teamNamed(
-      String name, {
-      required String settings,
-      HeldGit? git,
-      Languages languages = Languages.none,
-    }) async {
-      final world = await UnitWorld.start(
-        sessionBuilder,
-        team: settings,
-        git: git?.git ?? 'git',
-        gitEnvironment: git?.environment ?? const {},
-        languages: languages,
-      );
-      final coordinator = await world.coordinator();
-      await world.chats.agents.rename(coordinator.chatId, name);
-      final implementer = await world.member(
-        coordinator,
-        'implementer',
-        name: 'server-implementer',
-      );
-      final reviewer = await world.member(
-        coordinator,
-        'reviewer',
-        name: 'server-reviewer',
-      );
-      return (
-        world: world,
-        coordinator: coordinator,
-        implementer: implementer,
-        reviewer: reviewer,
-      );
-    }
-
-    /// Hands [unit] in for [implementer] with [patch], its turn ended.
-    Future<void> handIn(
-      UnitWorld world,
-      Teammate implementer,
-      String unit,
-      String patch,
-    ) async {
-      await world.units.done(implementer.token, unit, patch, '');
-      await world.endTurn(implementer);
-    }
-
-    /// Follows review [pageId] as a device does until the test or group
-    /// ends, its snapshot waited for: what it was told.
-    Future<List<ReviewEvent>> following(UnitWorld world, int pageId) async {
-      final events = <ReviewEvent>[];
-      final subscription = world.decisions.reviews
-          .get(pageId)
-          .listen(events.add);
-      addTearDown(subscription.cancel);
-      await until(() => events.isNotEmpty);
-      return events;
-    }
-
-    /// The latest view [events] told.
-    ReviewView viewOf(List<ReviewEvent> events) =>
-        events.lastWhere((event) => event.view != null).view!;
-
-    /// The units of the latest view [events] told, by name and round.
-    List<(String, int)> unitsOf(List<ReviewEvent> events) => [
-      for (final unit in viewOf(events).units ?? const <ReviewUnitView>[])
-        (unit.name, unit.round),
-    ];
-
     group(
       'Given Payments\'s team, its server-implementer\'s S1 handed in with a patch writing a.txt as "a" and notes.txt as "first", "S1 round 1", '
       'then its S2 with one writing b.txt as "b"; their review opened from Payments\'s chat, a device following it, and S1\'s two changes marked,',
@@ -115,7 +38,11 @@ void main() {
         late List<ReviewEvent> events;
 
         setUpAll(() async {
-          final team = await teamNamed('Payments', settings: quietTeam);
+          final team = await teamNamed(
+            sessionBuilder,
+            'Payments',
+            settings: quietTeam,
+          );
           (:world, :coordinator, :implementer, :reviewer) = team;
           for (final (unit, title) in [('S1', 'Write a'), ('S2', 'Write b')]) {
             await world.units.add(
@@ -277,6 +204,7 @@ void main() {
 
         setUpAll(() async {
           final team = await teamNamed(
+            sessionBuilder,
             'Payments',
             settings:
                 '$quietTeam\n'
@@ -376,104 +304,6 @@ void main() {
       },
     );
 
-    /// Payments's team landing on projects, whose head has [head]'s files
-    /// over main's, with [main]'s first when given, and [units] added for
-    /// its server-implementer, each handed in in turn
-    /// with a patch writing its patch's files, then reviewed in turn: given
-    /// its findings back, or passed for none; their review opened and
-    /// followed, sled served by the fake server (mechanics only).
-    Future<
-      ({
-        UnitWorld world,
-        Teammate coordinator,
-        String repository,
-        Page page,
-        List<ReviewEvent> events,
-      })
-    >
-    sledTeam({
-      Map<String, String> main = const {},
-      required Map<String, String> head,
-      required List<
-        ({
-          String unit,
-          String title,
-          Map<String, String> patch,
-          String? findings,
-        })
-      >
-      units,
-    }) async {
-      final scratch = await Directory.systemTemp.createTemp('sled.');
-      addTearDown(() => scratch.delete(recursive: true));
-      final team = await teamNamed(
-        'Payments',
-        settings:
-            '$quietTeam\n'
-            'projects:\n'
-            '  app:\n'
-            '    branch: projects\n',
-        languages: Languages([sledLanguage('${scratch.path}/server.log')]),
-      );
-      final (:world, :coordinator, :implementer, :reviewer) = team;
-      final repository = world.repositoryOf(coordinator);
-      if (main.isNotEmpty) {
-        await commitChanges(
-          repository,
-          'chore: Lay the brakes out',
-          branch: 'main',
-          at: '2026-11-15T07:00:00Z',
-          files: main,
-        );
-      }
-      await commitChanges(
-        repository,
-        'chore: Lay the sled out',
-        branch: 'projects',
-        at: '2026-11-15T08:00:00Z',
-        files: head,
-      );
-      for (final (:unit, :title, patch: _, findings: _) in units) {
-        await world.units.add(
-          coordinator.token,
-          member: 'server-implementer',
-          brief: briefOf(unit, title),
-        );
-      }
-      for (final (:unit, title: _, :patch, findings: _) in units) {
-        await world.watchWith(implementer, 'unit $unit is yours');
-        await handIn(
-          world,
-          implementer,
-          unit,
-          await world.patchWriting(coordinator, patch),
-        );
-      }
-      for (final (:unit, title: _, patch: _, :findings) in units) {
-        await world.watchWith(reviewer, 'unit $unit to review, round 1');
-        if (findings == null) {
-          await world.units.pass(reviewer.token, unit);
-        } else {
-          await world.units.findings(reviewer.token, unit, findings);
-        }
-        if (unit != units.last.unit) await world.endTurn(reviewer);
-      }
-      final page = await world.decisions.reviews.openForChat(
-        coordinator.chatId,
-      );
-      final events = await following(world, page.id!);
-      await until(
-        () => unitsOf(events).length == units.length,
-      );
-      return (
-        world: world,
-        coordinator: coordinator,
-        repository: repository,
-        page: page,
-        events: events,
-      );
-    }
-
     /// The names in team's review [pageId]'s bases' folder of [world],
     /// sorted.
     List<String> basesOf(UnitWorld world, int pageId) {
@@ -507,10 +337,12 @@ void main() {
           (
             :world,
             :coordinator,
+            implementer: _,
             repository: _,
             :page,
             :events,
           ) = await sledTeam(
+            sessionBuilder,
             head: {
               'lib/a.sled': 'fn fast(grip) {\n  return 1\n}\n',
               'lib/b.sled': 'fn slow(grip) {\n  return 1\n}\n',
@@ -584,7 +416,15 @@ void main() {
           final Teammate coordinator;
           final List<ReviewEvent> events;
           final Page page;
-          (:world, :coordinator, :repository, :page, :events) = await sledTeam(
+          (
+            :world,
+            :coordinator,
+            implementer: _,
+            :repository,
+            :page,
+            :events,
+          ) = await sledTeam(
+            sessionBuilder,
             head: {
               'lib/a.sled': 'fn fast(grip) {\n  return 1\n}\n',
               'lib/b.sled': 'fn slow(grip) {\n  return 1\n}\n',
@@ -691,10 +531,12 @@ void main() {
           (
             :world,
             :coordinator,
+            implementer: _,
             :repository,
             :page,
             events: _,
           ) = await sledTeam(
+            sessionBuilder,
             head: {
               'lib/a.sled': 'fn fast(grip) {\n  return 1\n}\n',
               'lib/b.sled': 'fn slow(grip) {\n  return 1\n}\n',
@@ -777,10 +619,12 @@ void main() {
           (
             :world,
             :coordinator,
+            implementer: _,
             :repository,
             :page,
             events: _,
           ) = await sledTeam(
+            sessionBuilder,
             head: {
               'lib/a.sled': 'fn fast(grip) {\n  return 1\n}\n',
               'lib/b.sled': 'fn slow(grip) {\n  return 1\n}\n',
@@ -861,10 +705,12 @@ void main() {
           (
             :world,
             :coordinator,
+            implementer: _,
             :repository,
             :page,
             events: _,
           ) = await sledTeam(
+            sessionBuilder,
             head: {
               'lib/a.sled': 'fn fast(grip) {\n  return 1\n}\n',
               'lib/b.sled': 'fn slow(grip) {\n  return 1\n}\n',
@@ -951,7 +797,11 @@ void main() {
         late List<ReviewEvent> events;
 
         setUpAll(() async {
-          final team = await teamNamed('Payments', settings: quietTeam);
+          final team = await teamNamed(
+            sessionBuilder,
+            'Payments',
+            settings: quietTeam,
+          );
           final Teammate implementer;
           (:world, :coordinator, :implementer, :reviewer) = team;
           await world.units.add(
@@ -1048,7 +898,11 @@ void main() {
         late String finding;
 
         setUpAll(() async {
-          final team = await teamNamed('Payments', settings: quietTeam);
+          final team = await teamNamed(
+            sessionBuilder,
+            'Payments',
+            settings: quietTeam,
+          );
           (:world, :coordinator, :implementer, :reviewer) = team;
           await world.units.add(
             coordinator.token,
@@ -1152,7 +1006,11 @@ void main() {
         late String head;
 
         setUpAll(() async {
-          final team = await teamNamed('Payments', settings: quietTeam);
+          final team = await teamNamed(
+            sessionBuilder,
+            'Payments',
+            settings: quietTeam,
+          );
           final Teammate implementer;
           (:world, :coordinator, :implementer, reviewer: _) = team;
           await world.units.add(
@@ -1224,7 +1082,11 @@ void main() {
         late Teammate reviewer;
 
         setUpAll(() async {
-          final team = await teamNamed('Payments', settings: quietTeam);
+          final team = await teamNamed(
+            sessionBuilder,
+            'Payments',
+            settings: quietTeam,
+          );
           (:world, :coordinator, :implementer, :reviewer) = team;
           for (final (unit, title) in [('S1', 'Write a'), ('S2', 'Write b')]) {
             await world.units.add(
@@ -1294,7 +1156,11 @@ void main() {
         late Teammate coordinator;
 
         setUpAll(() async {
-          final team = await teamNamed('Payments', settings: quietTeam);
+          final team = await teamNamed(
+            sessionBuilder,
+            'Payments',
+            settings: quietTeam,
+          );
           final Teammate implementer;
           (:world, :coordinator, :implementer, reviewer: _) = team;
           await world.units.add(
@@ -1350,7 +1216,11 @@ void main() {
         late Teammate billing;
 
         setUpAll(() async {
-          final team = await teamNamed('Payments', settings: quietTeam);
+          final team = await teamNamed(
+            sessionBuilder,
+            'Payments',
+            settings: quietTeam,
+          );
           final Teammate implementer;
           (:world, coordinator: payments, :implementer, reviewer: _) = team;
           billing = await coordinatorIn(
@@ -1431,6 +1301,7 @@ void main() {
 
         setUpAll(() async {
           final team = await teamNamed(
+            sessionBuilder,
             'Payments',
             settings:
                 '$quietTeam\n'
@@ -1542,7 +1413,11 @@ void main() {
         late Teammate coordinator;
 
         setUpAll(() async {
-          final team = await teamNamed('Payments', settings: quietTeam);
+          final team = await teamNamed(
+            sessionBuilder,
+            'Payments',
+            settings: quietTeam,
+          );
           final Teammate implementer;
           final Teammate reviewer;
           (:world, :coordinator, :implementer, :reviewer) = team;
@@ -1621,7 +1496,11 @@ void main() {
         late Teammate coordinator;
 
         setUpAll(() async {
-          final team = await teamNamed('Payments', settings: quietTeam);
+          final team = await teamNamed(
+            sessionBuilder,
+            'Payments',
+            settings: quietTeam,
+          );
           final Teammate implementer;
           final Teammate reviewer;
           (:world, :coordinator, :implementer, :reviewer) = team;
@@ -1712,7 +1591,11 @@ void main() {
         late Teammate coordinator;
 
         setUpAll(() async {
-          final team = await teamNamed('Payments', settings: quietTeam);
+          final team = await teamNamed(
+            sessionBuilder,
+            'Payments',
+            settings: quietTeam,
+          );
           final Teammate implementer;
           final Teammate reviewer;
           (:world, :coordinator, :implementer, :reviewer) = team;
@@ -1782,6 +1665,7 @@ void main() {
         setUpAll(() async {
           git = await HeldGit.make();
           final team = await teamNamed(
+            sessionBuilder,
             'Payments',
             settings: quietTeam,
             git: git,
@@ -1855,7 +1739,11 @@ void main() {
         late Teammate coordinator;
 
         setUpAll(() async {
-          final team = await teamNamed('Payments', settings: quietTeam);
+          final team = await teamNamed(
+            sessionBuilder,
+            'Payments',
+            settings: quietTeam,
+          );
           final Teammate implementer;
           final Teammate reviewer;
           (:world, :coordinator, :implementer, :reviewer) = team;
@@ -1957,7 +1845,11 @@ void main() {
         late Teammate coordinator;
 
         setUpAll(() async {
-          final team = await teamNamed('Payments', settings: quietTeam);
+          final team = await teamNamed(
+            sessionBuilder,
+            'Payments',
+            settings: quietTeam,
+          );
           final Teammate implementer;
           (:world, :coordinator, :implementer, reviewer: _) = team;
           await world.units.add(
@@ -2004,6 +1896,7 @@ void main() {
 
         setUpAll(() async {
           final team = await teamNamed(
+            sessionBuilder,
             'Payments',
             settings: quietTeam,
             languages: const Languages([
@@ -2132,6 +2025,7 @@ void main() {
           addTearDown(() => scratch.delete(recursive: true));
           log = '${scratch.path}/server.log';
           final team = await teamNamed(
+            sessionBuilder,
             'Payments',
             settings: quietTeam,
             languages: Languages([sledLanguage(log, logAsks: true)]),
@@ -2269,10 +2163,12 @@ void main() {
           (
             :world,
             coordinator: _,
+            implementer: _,
             :repository,
             :page,
             :events,
           ) = await sledTeam(
+            sessionBuilder,
             main: {'lib/brakes.sled': numberedLines(45)},
             head: {
               'lib/brakes.sled': numberedLines(45, replaced: {20: 'brake(20)'}),

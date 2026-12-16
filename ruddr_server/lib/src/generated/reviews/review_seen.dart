@@ -20,12 +20,14 @@ abstract class ReviewSeen
     String? folder,
     required this.head,
     this.after,
+    this.at,
   }) : folder = folder ?? '';
 
   factory ReviewSeen({
     String? folder,
     required String head,
     String? after,
+    DateTime? at,
   }) = _ReviewSeenImpl;
 
   factory ReviewSeen.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -33,6 +35,9 @@ abstract class ReviewSeen
       folder: jsonSerialization['folder'] as String?,
       head: jsonSerialization['head'] as String,
       after: jsonSerialization['after'] as String?,
+      at: jsonSerialization['at'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(jsonSerialization['at']),
     );
   }
 
@@ -49,6 +54,13 @@ abstract class ReviewSeen
   /// before them all, at its folder's base.
   String? after;
 
+  /// When you last looked there (S459; review.md, *A unit scopes the
+  /// review*), as History's flag says it: the time of the Seen that
+  /// moved [head], a whole one or one a unit's scope asked. Null where
+  /// the review's own time stands for it ([ReviewState.seenAt]): from a
+  /// server before S459, or for a folder last seen before it.
+  DateTime? at;
+
   /// Returns a shallow copy of this [ReviewSeen]
   /// with some or all fields replaced by the given arguments.
   @_is.useResult
@@ -56,6 +68,7 @@ abstract class ReviewSeen
     String? folder,
     String? head,
     String? after,
+    DateTime? at = const _is.$UndefinedDateTime(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -64,6 +77,7 @@ abstract class ReviewSeen
       'folder': folder,
       'head': head,
       if (after != null) 'after': after,
+      if (at != null) 'at': at?.toJson(),
     };
   }
 
@@ -74,6 +88,7 @@ abstract class ReviewSeen
       'folder': folder,
       'head': head,
       if (after != null) 'after': after,
+      if (at != null) 'at': at?.toJson(),
     };
   }
 
@@ -90,10 +105,12 @@ class _ReviewSeenImpl extends ReviewSeen {
     String? folder,
     required String head,
     String? after,
+    DateTime? at,
   }) : super._(
          folder: folder,
          head: head,
          after: after,
+         at: at,
        );
 
   /// Returns a shallow copy of this [ReviewSeen]
@@ -104,11 +121,13 @@ class _ReviewSeenImpl extends ReviewSeen {
     String? folder,
     String? head,
     Object? after = _Undefined,
+    DateTime? at = const _is.$UndefinedDateTime(),
   }) {
     return ReviewSeen(
       folder: folder ?? this.folder,
       head: head ?? this.head,
       after: after is String? ? after : this.after,
+      at: at is _is.UndefinedSentinel ? this.at : at,
     );
   }
 }

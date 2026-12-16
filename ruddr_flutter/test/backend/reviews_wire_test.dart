@@ -464,6 +464,16 @@ void main() {
       expect(api.calls.single, ['seenReview', reviewPage]);
     });
 
+    test(
+      "when the review is seen in unit S2's scope, "
+      "then the server is told so of S2's folder alone (S459; review-r5/p2 A).",
+      () async {
+        await backend.seeReview(const PageId(reviewPage), folder: 'S2');
+
+        expect(api.calls.single, ['seenReview', reviewPage, 'S2']);
+      },
+    );
+
     test('when the review, closed, is reopened, '
         'then the server is asked to reopen it (S334).', () async {
       await backend.reopenReview(const PageId(reviewPage));

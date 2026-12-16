@@ -1818,9 +1818,11 @@ class FakeApi implements ServerApi {
     if (reviewRefusal case final refusal?) throw refusal;
   }
 
+  /// Noted with its folder after its page, when a unit's scope gives one
+  /// (S459).
   @override
-  Future<void> seenReview(int pageId) async =>
-      calls.add(['seenReview', pageId]);
+  Future<void> seenReview(int pageId, {String? folder}) async =>
+      calls.add(['seenReview', pageId, ?folder]);
 
   @override
   Future<void> reopenReview(int pageId) async {
@@ -1917,14 +1919,26 @@ class FakeApi implements ServerApi {
   /// words.
   final reviewFoundSymbols = <(int, String), List<wire.ReviewFoundSymbol>>{};
 
+  /// What `reviews.symbolsNamed` answers of a folder alone, a unit's scope
+  /// (S459), by the review's page, the words and the folder.
+  final reviewFoundSymbolsIn =
+      <(int, String, String), List<wire.ReviewFoundSymbol>>{};
+
+  /// Noted with its folder after its reading ahead, when a unit's scope
+  /// gives one (S459).
   @override
   Future<List<wire.ReviewFoundSymbol>> reviewSymbolsNamed(
     int pageId,
     String words, {
     String? ahead,
+    String? folder,
   }) async {
-    calls.add(['reviewSymbolsNamed', pageId, words, ahead]);
-    return reviewFoundSymbols[(pageId, words)] ?? const [];
+    calls.add(['reviewSymbolsNamed', pageId, words, ahead, ?folder]);
+    return switch (folder) {
+          final folder? => reviewFoundSymbolsIn[(pageId, words, folder)],
+          null => reviewFoundSymbols[(pageId, words)],
+        } ??
+        const [];
   }
 
   @override

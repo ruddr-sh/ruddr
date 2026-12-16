@@ -31,6 +31,7 @@ abstract class ReviewFolder
     required this.head,
     this.uncommitted,
     this.seenHead,
+    this.seenAt,
     bool? away,
   }) : away = away ?? false;
 
@@ -44,6 +45,7 @@ abstract class ReviewFolder
     required String head,
     String? uncommitted,
     String? seenHead,
+    DateTime? seenAt,
     bool? away,
   }) = _ReviewFolderImpl;
 
@@ -58,6 +60,9 @@ abstract class ReviewFolder
       head: jsonSerialization['head'] as String,
       uncommitted: jsonSerialization['uncommitted'] as String?,
       seenHead: jsonSerialization['seenHead'] as String?,
+      seenAt: jsonSerialization['seenAt'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(jsonSerialization['seenAt']),
       away: jsonSerialization['away'] == null
           ? null
           : _is.BoolJsonExtension.fromJson(jsonSerialization['away']),
@@ -99,6 +104,11 @@ abstract class ReviewFolder
   /// then; null before your first Seen.
   String? seenHead;
 
+  /// When you last looked at it (S459): the time of the Seen that moved
+  /// [seenHead], a whole one or one its scope asked; null before S459,
+  /// where the review's [Review.seenAt] stands for it.
+  DateTime? seenAt;
+
   /// Whether it left the review, nothing of its own left in it, as a
   /// reset to its base leaves it, or its branch let go, as a rebase paused
   /// on a conflict lets it go (S200): kept, with your Seen there and where
@@ -122,6 +132,7 @@ abstract class ReviewFolder
     String? head,
     String? uncommitted,
     String? seenHead,
+    DateTime? seenAt = const _is.$UndefinedDateTime(),
     bool? away,
   });
   @override
@@ -137,6 +148,7 @@ abstract class ReviewFolder
       'head': head,
       if (uncommitted != null) 'uncommitted': uncommitted,
       if (seenHead != null) 'seenHead': seenHead,
+      if (seenAt != null) 'seenAt': seenAt?.toJson(),
       'away': away,
     };
   }
@@ -187,6 +199,7 @@ class _ReviewFolderImpl extends ReviewFolder {
     required String head,
     String? uncommitted,
     String? seenHead,
+    DateTime? seenAt,
     bool? away,
   }) : super._(
          id: id,
@@ -198,6 +211,7 @@ class _ReviewFolderImpl extends ReviewFolder {
          head: head,
          uncommitted: uncommitted,
          seenHead: seenHead,
+         seenAt: seenAt,
          away: away,
        );
 
@@ -215,6 +229,7 @@ class _ReviewFolderImpl extends ReviewFolder {
     String? head,
     Object? uncommitted = _Undefined,
     Object? seenHead = _Undefined,
+    DateTime? seenAt = const _is.$UndefinedDateTime(),
     bool? away,
   }) {
     return ReviewFolder(
@@ -227,6 +242,7 @@ class _ReviewFolderImpl extends ReviewFolder {
       head: head ?? this.head,
       uncommitted: uncommitted is String? ? uncommitted : this.uncommitted,
       seenHead: seenHead is String? ? seenHead : this.seenHead,
+      seenAt: seenAt is _is.UndefinedSentinel ? this.seenAt : seenAt,
       away: away ?? this.away,
     );
   }
@@ -275,6 +291,12 @@ class ReviewFolderUpdateTable extends _is.UpdateTable<ReviewFolderTable> {
     value,
   );
 
+  _is.ColumnValue<DateTime, DateTime> seenAt(DateTime? value) =>
+      _is.ColumnValue(
+        table.seenAt,
+        value,
+      );
+
   _is.ColumnValue<bool, bool> away(bool value) => _is.ColumnValue(
     table.away,
     value,
@@ -316,6 +338,10 @@ class ReviewFolderTable extends _is.Table<int?> {
       'seenHead',
       this,
     );
+    seenAt = _is.ColumnDateTime(
+      'seenAt',
+      this,
+    );
     away = _is.ColumnBool(
       'away',
       this,
@@ -353,6 +379,11 @@ class ReviewFolderTable extends _is.Table<int?> {
   /// then; null before your first Seen.
   late final _is.ColumnString seenHead;
 
+  /// When you last looked at it (S459): the time of the Seen that moved
+  /// [seenHead], a whole one or one its scope asked; null before S459,
+  /// where the review's [Review.seenAt] stands for it.
+  late final _is.ColumnDateTime seenAt;
+
   /// Whether it left the review, nothing of its own left in it, as a
   /// reset to its base leaves it, or its branch let go, as a rebase paused
   /// on a conflict lets it go (S200): kept, with your Seen there and where
@@ -371,6 +402,7 @@ class ReviewFolderTable extends _is.Table<int?> {
     head,
     uncommitted,
     seenHead,
+    seenAt,
     away,
   ];
 }

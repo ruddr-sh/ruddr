@@ -1747,16 +1747,21 @@ final class ReviewService {
   /// ([definition]), the lines of those alone read. With [ahead], the key
   /// a device gives its read-aheads, read ahead as you type, a newer one
   /// of that key dropping the one before it, never another device's
-  /// ([_findAheads]). None for no words, when no server running can
-  /// answer, logged, or when any of its folders moved to another base or
-  /// head as it searched, as only a read at the ends it began at lands
-  /// (SPEC §12.5): the next search finds them where they are.
+  /// ([_findAheads]). With [folder], a folder's key
+  /// ([ReviewFolderView.key]), as a review a unit scopes asks (S459;
+  /// review.md, *A unit scopes the review*), that folder's alone, the
+  /// most counting its own. None for no words, when no server running
+  /// can answer, logged, or when any folder it searches moved to another
+  /// base or head as it searched, as only a read at the ends it began at
+  /// lands (SPEC §12.5): the next search finds them where they are.
   ///
-  /// Throws [AgentException] `notFound` for no such review.
+  /// Throws [AgentException]: `notFound` for no such review; `invalid`
+  /// for a [folder] of none of its folders.
   Future<List<ReviewFoundSymbol>> symbolsNamed(
     int pageId,
     String words, {
     String? ahead,
+    String? folder,
   }) => _askAhead(
     ahead == null ? null : (pageId, ahead),
     _findAheads,
@@ -1770,10 +1775,20 @@ final class ReviewService {
       final read =
           _read[pageId] ??
           await _inReview<_ReadReview>(pageId, () => _readOf(pageId));
-      // Every folder's ends as the search begins, held until it answers:
-      // a folder that moves meanwhile drops it, wherever it is then.
-      final ends = [
+      final searched = [
         for (final source in read.sources)
+          if (folder == null || source.key == folder) source,
+      ];
+      if (folder != null && searched.isEmpty) {
+        throw DecisionService._invalid(
+          'review $pageId has no folder "$folder"',
+        );
+      }
+      // The ends of each folder it searches as the search begins, held
+      // until it answers: a folder that moves meanwhile drops it, wherever
+      // it is then.
+      final ends = [
+        for (final source in searched)
           (
             source: source,
             read: _endReads.begin(
@@ -2064,12 +2079,26 @@ final class ReviewService {
   /// Seen on review [pageId]: its head is the one you last looked at, for
   /// every device, so what's since your review starts there; a chat's
   /// work's, each folder's head, or what wasn't committed in it then
-  /// (S130).
+  /// (S130); each with this Seen's time, as its History's flag says it
+  /// (S200, S459). With [folder], a folder's key ([ReviewFolderView.key]),
+  /// as a review a unit scopes sees it (S459; review.md, *A unit scopes
+  /// the review*), that folder's alone: the others keep where and when you
+  /// last looked, so what came since in them still waits. The review's own
+  /// time moves with a whole Seen, or one of its own line alone: a PR's, a
+  /// local branch's, or what landed on a team's branch.
   ///
-  /// Throws [AgentException] `notFound` for no such review.
-  Future<void> seen(int pageId) async {
+  /// Throws [AgentException]: `notFound` for no such review; `invalid` for
+  /// a [folder] of none of its folders.
+  Future<void> seen(int pageId, {String? folder}) async {
     await _reviewOf(pageId);
     await _inReview(pageId, () async {
+      if (folder != null && _sourceNow(pageId, folder) == null) {
+        throw DecisionService._invalid(
+          'review $pageId has no folder "$folder"',
+        );
+      }
+      // Whether this Seen looks at the folder keyed [key].
+      bool sees(String key) => folder == null || key == folder;
       final row = _rows[pageId]!;
       // When, History's flag's time (S200).
       final now = _decisions._now().toUtc();
@@ -2083,53 +2112,98 @@ final class ReviewService {
           (t) => [t.seenHead, t.seenAt],
         );
       } else if (row.source == ReviewSource.team) {
-        // What landed, its row's, and each unit's round (S131).
+        // What landed, its row's, keyed empty, and each unit's round,
+        // keyed by its name (S131).
         final units = _units[pageId] ?? const <ReviewUnit>[];
-        final seen = [
-          for (final unit in units) unit.copyWith(seenHead: unit.head),
+        final looked = [
+          for (final unit in units)
+            if (sees(unit.unit)) unit,
         ];
-        final moved = [
-          for (final (at, unit) in seen.indexed)
-            if (unit.seenHead != units[at].seenHead) unit,
-        ];
-        if (moved.isEmpty && row.seenHead == row.head) return;
-        _rows[pageId] = await _updated(
-          row.copyWith(seenHead: row.head, seenAt: now),
-          (t) => [t.seenHead, t.seenAt],
-        );
-        if (moved.isNotEmpty) {
+        if ((!sees('') || row.seenHead == row.head) &&
+            looked.every((unit) => unit.seenHead == unit.head)) {
+          return;
+        }
+        if (sees('')) {
+          _rows[pageId] = await _updated(
+            row.copyWith(seenHead: row.head, seenAt: now),
+            (t) => [t.seenHead, t.seenAt],
+          );
+        }
+        final seen = {
+          for (final unit in units)
+            if (sees(unit.unit))
+              unit.unit: unit.copyWith(seenHead: unit.head, seenAt: now)
+            // One this Seen leaves, seen before S459 with no time of its
+            // own, keeps the review's, which this Seen moves.
+            else if (sees('') && _timeless(unit.seenHead, unit.seenAt))
+              unit.unit: unit.copyWith(seenAt: row.seenAt),
+        };
+        if (seen.isNotEmpty) {
           await _decisions.withSession(
             (session) => ReviewUnit.db.update(
               session,
-              moved,
-              columns: (t) => [t.seenHead],
+              [...seen.values],
+              columns: (t) => [t.seenHead, t.seenAt],
             ),
           );
         }
-        _units[pageId] = seen;
+        _units[pageId] = [for (final unit in units) seen[unit.unit] ?? unit];
       } else {
         final folders = _folders[pageId] ?? const <ReviewFolder>[];
-        final seen = [
-          for (final folder in folders)
-            folder.copyWith(seenHead: folder.uncommitted ?? folder.head),
+        final looked = [
+          for (final each in folders)
+            if (sees(_keyOf(row.folder, each.folder))) each,
         ];
-        final moved = [
-          for (final (at, folder) in seen.indexed)
-            if (folder.seenHead != folders[at].seenHead) folder,
-        ];
-        if (moved.isEmpty) return;
+        if (looked.every(
+          (each) => each.seenHead == (each.uncommitted ?? each.head),
+        )) {
+          return;
+        }
+        final seen = {
+          for (final each in looked)
+            each.folder: each.copyWith(
+              seenHead: each.uncommitted ?? each.head,
+              seenAt: now,
+            ),
+        };
         await _decisions.withSession(
           (session) => ReviewFolder.db.update(
             session,
-            moved,
-            columns: (t) => [t.seenHead],
+            [...seen.values],
+            columns: (t) => [t.seenHead, t.seenAt],
           ),
         );
-        _folders[pageId] = seen;
-        _rows[pageId] = await _updated(
-          row.copyWith(seenAt: now),
-          (t) => [t.seenAt],
-        );
+        _folders[pageId] = [
+          for (final each in folders) seen[each.folder] ?? each,
+        ];
+        if (folder == null) {
+          // One away as you see it whole, seen before S459 with no time of
+          // its own, keeps the review's, which this Seen moves, for its
+          // return.
+          final away = _away[pageId] ?? const <String, ReviewFolder>{};
+          final timed = [
+            for (final each in away.values)
+              if (_timeless(each.seenHead, each.seenAt))
+                each.copyWith(seenAt: row.seenAt),
+          ];
+          if (timed.isNotEmpty) {
+            await _decisions.withSession(
+              (session) => ReviewFolder.db.update(
+                session,
+                timed,
+                columns: (t) => [t.seenAt],
+              ),
+            );
+            _away[pageId] = {
+              ...away,
+              for (final each in timed) each.folder: each,
+            };
+          }
+          _rows[pageId] = await _updated(
+            row.copyWith(seenAt: now),
+            (t) => [t.seenAt],
+          );
+        }
       }
       await _readOf(pageId);
       _tell(
@@ -2139,6 +2213,12 @@ final class ReviewService {
       _workMoved(pageId);
     });
   }
+
+  /// Whether a folder's or a unit's line at [seenHead] and [seenAt] was
+  /// seen before S459 kept each one's own time: it stands at its review's
+  /// time, which it keeps as a Seen moves the review's own.
+  static bool _timeless(String? seenHead, DateTime? seenAt) =>
+      seenHead != null && seenAt == null;
 
   /// The entry's fields of a note on [path], review [page]'s lines at the
   /// commit [address] names, its folder's head when null, what isn't
@@ -2700,6 +2780,7 @@ final class ReviewService {
         (seen.folders[folder.folder] ?? folder).copyWith(
           id: folder.id,
           seenHead: folder.seenHead,
+          seenAt: folder.seenAt,
           away: true,
         ),
     ];
@@ -2715,7 +2796,11 @@ final class ReviewService {
     final moved = [
       for (final folder in read)
         if (was[folder.folder] case final old? when _differs(old, folder))
-          folder.copyWith(id: old.id, seenHead: old.seenHead),
+          folder.copyWith(
+            id: old.id,
+            seenHead: old.seenHead,
+            seenAt: old.seenAt,
+          ),
     ];
     // The folder it started in, read with nothing of its own, once no
     // folder is left.
@@ -3052,6 +3137,7 @@ final class ReviewService {
         head: head,
         worktree: worktree,
         seenHead: was?.seenHead,
+        seenAt: was?.seenAt,
       );
       return await _decisions.withSession(
         (session) => was == null
@@ -3576,6 +3662,7 @@ final class ReviewService {
           head: head,
           uncommitted: uncommitted,
           seenHead: kept[top]?.seenHead,
+          seenAt: kept[top]?.seenAt,
         );
         if (top == anchor) read?.anchor = folder;
         read?.folders[top] = folder;
@@ -6373,6 +6460,7 @@ final class ReviewService {
           head: row.head,
           uncommitted: row.uncommitted,
           seenHead: row.seenHead,
+          seenAt: row.seenAt,
           started: true,
         ),
       ];
@@ -6389,6 +6477,7 @@ final class ReviewService {
           base: row.base,
           head: row.head,
           seenHead: row.seenHead,
+          seenAt: row.seenAt,
           started: true,
         ),
         for (final unit in _units[pageId] ?? const <ReviewUnit>[])
@@ -6401,6 +6490,7 @@ final class ReviewService {
             base: unit.base,
             head: unit.head,
             seenHead: unit.seenHead,
+            seenAt: unit.seenAt,
           ),
       ];
     }
@@ -6415,6 +6505,7 @@ final class ReviewService {
           base: row.base,
           head: row.head,
           seenHead: row.seenHead,
+          seenAt: row.seenAt,
           started: true,
           shown: false,
         ),
@@ -6433,6 +6524,7 @@ final class ReviewService {
     head: folder.head,
     uncommitted: folder.uncommitted,
     seenHead: folder.seenHead,
+    seenAt: folder.seenAt,
     started: folder.folder == row.folder,
   );
 
@@ -7322,7 +7414,8 @@ final class ReviewService {
     // Where your last review stood on each folder's line (S200).
     final stood = <ReviewSeen>[];
     for (final source in read.sources) {
-      final seen = _sourceNow(pageId, source.key)?.seenHead;
+      final now = _sourceNow(pageId, source.key);
+      final seen = now?.seenHead;
       if (seen == null) continue;
       final shas = [
         for (final commit in read.view.commits)
@@ -7344,6 +7437,8 @@ final class ReviewService {
           after: shas.contains(seen) || replaced.contains(seen)
               ? seen
               : shas.where((sha) => !later.contains(sha)).lastOrNull,
+          // Its own time (S459), the review's standing for one seen before.
+          at: now?.seenAt,
         ),
       );
     }
@@ -8577,6 +8672,7 @@ final class _Source {
     this.worktree,
     this.uncommitted,
     this.seenHead,
+    this.seenAt,
     this.started = false,
     this.shown = true,
     this.leftOutBase,
@@ -8612,6 +8708,10 @@ final class _Source {
   final String? uncommitted;
 
   final String? seenHead;
+
+  /// When you last looked at it (S459), its own Seen's time; null where
+  /// the review's stands for it ([Review.seenAt]).
+  final DateTime? seenAt;
 
   /// Whether the chat started in it.
   final bool started;

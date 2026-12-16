@@ -105,7 +105,9 @@ List<HistoryEntry> historyLineOf(Review review, String folder) {
   final seen = review.state.seen
       .where((seen) => seen.folderKey == folder)
       .firstOrNull;
-  final seenAt = review.state.seenAt;
+  // When you last looked at this folder: its own time, as a Seen of its
+  // unit's scope moves it alone (S459), else the review's.
+  final seenAt = seen?.at ?? review.state.seenAt;
   final flag = HistoryFlag(seenAt);
   final pushes = [
     for (final push in review.pushes)

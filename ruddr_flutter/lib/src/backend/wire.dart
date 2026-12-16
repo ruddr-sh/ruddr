@@ -1517,7 +1517,12 @@ ReviewState reviewStateOf(wire.ReviewState state) {
     // Where your last review stood on each folder's line (S200).
     seen: List.unmodifiable([
       for (final seen in state.seen ?? const <wire.ReviewSeen>[])
-        ReviewSeen(folderKey: seen.folder, head: seen.head, after: seen.after),
+        ReviewSeen(
+          folderKey: seen.folder,
+          head: seen.head,
+          after: seen.after,
+          at: seen.at,
+        ),
     ]),
     marked: Set.unmodifiable(state.marked),
     since: List.unmodifiable(state.since),

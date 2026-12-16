@@ -19,6 +19,10 @@ fields:
   worktree: String
   ### The head you last looked at (Seen).
   seenHead: String?
+  ### When you last looked at it (S459): the time of the Seen that moved
+  ### [seenHead], a whole one or one its scope asked; null before S459,
+  ### where the review's [Review.seenAt] stands for it.
+  seenAt: DateTime?
 indexes:
   review_unit_page_idx:
     fields: pageId, unit

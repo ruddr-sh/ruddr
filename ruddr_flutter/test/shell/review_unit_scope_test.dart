@@ -726,6 +726,100 @@ void main() {
   );
 
   testWidgets(
+    "Given Sync v2's team's review given the window, S128 picked from its row, and a server whose find gives OverlapCard on A110's card.dart line 1 and OverlapClock on S128's clock_test.dart line 1, "
+    'when Go to is opened from clock_test.dart and Overlap is typed, '
+    "then it asks the server's find of S128's folder alone, and offers S128's OverlapClock (S459; review-r5/p2 A).",
+    (tester) async {
+      final backend = TeamReview.backend(
+        review: TwoUnits.review(),
+        view: TwoUnits.findings(),
+      );
+      backend.reviewFoundSymbols[TeamReview.id] = [
+        symbolOn(
+          'OverlapCard',
+          'A110/lib/src/shell/card.dart',
+          'final card = Card.around(pointer);',
+        ),
+        symbolOn('OverlapClock', 'S128/test/clock_test.dart', 'clock.stop();'),
+      ];
+      await openTeamReview(tester, backend);
+      await clickInList(tester, "S128 The server's timing tests hold");
+
+      await clickWord(tester, reviewCode, 'clock.stop();', 'clock');
+      await pressCtrlK(tester);
+      await typeInGoTo(tester, 'Overlap');
+
+      expect(
+        (
+          asked: backend.reviewSymbolsAskedIn.toSet().join(', '),
+          shown: goToShown(tester).join('\n'),
+        ),
+        (
+          asked: 'S128',
+          shown: 'SYMBOLS\n> [Overlap]Clock | class | clock_test.dart · 1',
+        ),
+      );
+    },
+  );
+
+  group(
+    "Given Sync v2's team's review given the window, A110's and S128's patches each since your review, and S128 picked from its row,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = TeamReview.backend(
+          review: TwoUnits.review(
+            since: [TwoUnits.a110Patch, TwoUnits.s128Patch],
+          ),
+        ),
+      );
+
+      testWidgets(
+        'when Seen is clicked, '
+        "then the server sees S128's folder alone, and the bar's Since your review goes (S459; review-r5/p2 A).",
+        (tester) async {
+          await openTeamReview(tester, backend);
+          await clickInList(tester, "S128 The server's timing tests hold");
+
+          await tester.tap(inReview(find.text('Seen')));
+          await letPageSettle(tester);
+
+          expect(
+            (
+              seen: backend.reviewFoldersSeen.join(', '),
+              lens: sinceLens.evaluate().length,
+            ),
+            (seen: 'S128', lens: 0),
+          );
+        },
+      );
+
+      testWidgets(
+        "when Seen is clicked and the chip's × is clicked, "
+        "then the team's Since your review stands, of A110's patch alone (S459; review-r5/p2 A).",
+        (tester) async {
+          await openTeamReview(tester, backend);
+          await clickInList(tester, "S128 The server's timing tests hold");
+
+          await tester.tap(inReview(find.text('Seen')));
+          await letPageSettle(tester);
+          await tester.tap(inReviewList(find.bySemanticsLabel(unscopeLabel)));
+          await letPageSettle(tester);
+
+          expect(
+            (
+              lens: sinceLens.evaluate().length,
+              since: backend.reviewOf(TeamReview.id)!.state.since.join(', '),
+            ),
+            (lens: 1, since: TwoUnits.a110Patch),
+          );
+        },
+      );
+    },
+  );
+
+  testWidgets(
     "Given Sync v2's team's review given the window, S128 picked from its row, "
     "when clock_test.dart's code in its language comes, "
     "then the path over the code builds no more, as nothing it reads changed (A297's round 1; review.md, *Loading*).",

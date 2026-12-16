@@ -6151,6 +6151,10 @@ class FakeBackend implements Backend {
   /// Each review you said Seen to, in order.
   final reviewsSeen = <PageId>[];
 
+  /// The folder each Seen of [reviewsSeen] was of, a unit's scope (S459),
+  /// in order; null for a Seen of the whole review.
+  final reviewFoldersSeen = <String?>[];
+
   /// Each closed review Reopen opened again, in order (S334).
   final reviewsReopened = <PageId>[];
 
@@ -6889,12 +6893,55 @@ class FakeBackend implements Backend {
     ];
   }
 
+  /// Of [folder], a unit's scope, as the server takes it (S459): its
+  /// folder's line moves to its head, at now, and the commits since your
+  /// review that are its own go; the other folders' lines, their commits
+  /// since, and the review's own head and time stand. A folder the review
+  /// doesn't hold changes nothing.
   @override
-  Future<void> seeReview(PageId page) async {
+  Future<void> seeReview(PageId page, {String? folder}) async {
     reviewsSeen.add(page);
+    reviewFoldersSeen.add(folder);
     final review = _reviews[page];
     if (review == null) return;
     final state = review.state;
+    if (folder != null) {
+      final head = review.folders
+          .where((each) => each.key == folder)
+          .firstOrNull
+          ?.head;
+      if (head == null) return;
+      tellReview(
+        review.standing(
+          ReviewState(
+            head: state.head,
+            seenHead: state.seenHead,
+            seenAt: state.seenAt,
+            seen: [
+              for (final each in state.seen)
+                if (each.folderKey != folder) each,
+              ReviewSeen(
+                folderKey: folder,
+                head: head,
+                after: head,
+                at: _clock.now(),
+              ),
+            ],
+            marked: state.marked,
+            since: [
+              for (final key in state.since)
+                if (review.commitOf(key)?.folderKey != folder) key,
+            ],
+            files: state.files,
+            commits: state.commits,
+            changed: state.changed,
+            places: state.places,
+            resolvedBases: state.resolvedBases,
+          ),
+        ),
+      );
+      return;
+    }
     tellReview(
       review.standing(
         ReviewState(
@@ -7061,6 +7108,10 @@ class FakeBackend implements Backend {
   /// The words each of Go to's asks for symbols looked for, in turn.
   final reviewSymbolsAsked = <String>[];
 
+  /// The folder each of [reviewSymbolsAsked] looked in, a unit's scope
+  /// (S459), in turn; null for the whole review's.
+  final reviewSymbolsAskedIn = <String?>[];
+
   /// What the asks for symbols wait for, while it's set, as a slow
   /// server's.
   Future<void>? reviewSymbolsHeld;
@@ -7068,10 +7119,17 @@ class FakeBackend implements Backend {
   /// Those of [reviewFoundSymbols] whose names hold [words]' letters in
   /// their order, case aside, as a language server's fuzzy match takes
   /// them, the closest first: a name holding them whole before one holding
-  /// them apart, then the shorter. None for no words.
+  /// them apart, then the shorter. None for no words. Of [folder], a
+  /// unit's scope, those under its folder alone, as the server searches it
+  /// alone (S459).
   @override
-  Future<List<CodeFound>> reviewSymbolsNamed(PageId page, String words) async {
+  Future<List<CodeFound>> reviewSymbolsNamed(
+    PageId page,
+    String words, {
+    String? folder,
+  }) async {
     reviewSymbolsAsked.add(words);
+    reviewSymbolsAskedIn.add(folder);
     await reviewSymbolsHeld;
     final wanted = words.trim().toLowerCase();
     if (wanted.isEmpty) return const [];
@@ -7085,7 +7143,9 @@ class FakeBackend implements Backend {
 
     final found = [
       for (final symbol in reviewFoundSymbols[page] ?? const <CodeFound>[])
-        if (inOrder(symbol.name)) symbol,
+        if (inOrder(symbol.name) &&
+            (folder == null || symbol.place.place.path.startsWith('$folder/')))
+          symbol,
     ];
     int closeness(CodeFound symbol) =>
         symbol.name.toLowerCase().contains(wanted) ? 0 : 1;

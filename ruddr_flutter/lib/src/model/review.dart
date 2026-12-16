@@ -710,7 +710,12 @@ class ReviewPush {
 /// them all, at its folder's base, for none.
 @immutable
 class ReviewSeen {
-  const ReviewSeen({this.folderKey = '', required this.head, this.after});
+  const ReviewSeen({
+    this.folderKey = '',
+    required this.head,
+    this.after,
+    this.at,
+  });
 
   /// Its folder's key ([ReviewFolder.key]).
   final String folderKey;
@@ -719,15 +724,22 @@ class ReviewSeen {
   final String head;
   final String? after;
 
+  /// When you last looked there (S459; review.md, *A unit scopes the
+  /// review*): a whole Seen's time, or a Seen of its unit's scope alone.
+  /// Null where the review's own time stands for it
+  /// ([ReviewState.seenAt]), as for a folder last seen before S459.
+  final DateTime? at;
+
   @override
   bool operator ==(Object other) =>
       other is ReviewSeen &&
       other.folderKey == folderKey &&
       other.head == head &&
-      other.after == after;
+      other.after == after &&
+      other.at == at;
 
   @override
-  int get hashCode => Object.hash(folderKey, head, after);
+  int get hashCode => Object.hash(folderKey, head, after, at);
 }
 
 /// What a commit of a review alone changed, from its first parent (S200;

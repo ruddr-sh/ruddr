@@ -2559,7 +2559,8 @@ final class ServerBackend implements Backend {
       _refusedIn(() => _api.markReviewCommit(page.value, sha, marked));
 
   @override
-  Future<void> seeReview(PageId page) => _api.seenReview(page.value);
+  Future<void> seeReview(PageId page, {String? folder}) =>
+      _api.seenReview(page.value, folder: folder);
 
   @override
   Future<void> reopenReview(PageId page) => _api.reopenReview(page.value);
@@ -2662,20 +2663,24 @@ final class ServerBackend implements Backend {
   ];
 
   @override
-  Future<List<CodeFound>> reviewSymbolsNamed(PageId page, String words) async =>
-      [
-        for (final found in await _api.reviewSymbolsNamed(
-          page.value,
-          words,
-          ahead: _aheadKey,
-        ))
-          (
-            name: found.name,
-            kind: found.kind,
-            container: found.container,
-            place: codeUseOf(found.place),
-          ),
-      ];
+  Future<List<CodeFound>> reviewSymbolsNamed(
+    PageId page,
+    String words, {
+    String? folder,
+  }) async => [
+    for (final found in await _api.reviewSymbolsNamed(
+      page.value,
+      words,
+      ahead: _aheadKey,
+      folder: folder,
+    ))
+      (
+        name: found.name,
+        kind: found.kind,
+        container: found.container,
+        place: codeUseOf(found.place),
+      ),
+  ];
 
   /// The server's refusal comes as [Refused], in its words.
   @override

@@ -175,9 +175,13 @@ abstract class Review implements _is.TableRow<int?>, _is.ProtocolSerialization {
   /// while nothing is since your review.
   String? seenHead;
 
-  /// When your Seen last moved a head you looked at, its own or its
-  /// folders' or units' (S200): History's flag's time. Null before your
-  /// first Seen, and for one before S200.
+  /// When your Seen last moved a head you looked at (S200): a whole
+  /// Seen, or one of its own line alone (S459), a PR's, a local
+  /// branch's or what landed on a team's branch. History's flag's time
+  /// on that line, and on a folder's or a unit's last seen before S459,
+  /// which keep their own since ([ReviewFolder.seenAt],
+  /// [ReviewUnit.seenAt]). Null before your first Seen, and for one
+  /// before S200.
   DateTime? seenAt;
 
   /// When its agent last asked you to look at it, with `ruddr review
@@ -640,9 +644,13 @@ class ReviewTable extends _is.Table<int?> {
   /// while nothing is since your review.
   late final _is.ColumnString seenHead;
 
-  /// When your Seen last moved a head you looked at, its own or its
-  /// folders' or units' (S200): History's flag's time. Null before your
-  /// first Seen, and for one before S200.
+  /// When your Seen last moved a head you looked at (S200): a whole
+  /// Seen, or one of its own line alone (S459), a PR's, a local
+  /// branch's or what landed on a team's branch. History's flag's time
+  /// on that line, and on a folder's or a unit's last seen before S459,
+  /// which keep their own since ([ReviewFolder.seenAt],
+  /// [ReviewUnit.seenAt]). Null before your first Seen, and for one
+  /// before S200.
   late final _is.ColumnDateTime seenAt;
 
   /// When its agent last asked you to look at it, with `ruddr review

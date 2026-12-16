@@ -28,6 +28,7 @@ abstract class ReviewUnit
     required this.head,
     required this.worktree,
     this.seenHead,
+    this.seenAt,
   });
 
   factory ReviewUnit({
@@ -39,6 +40,7 @@ abstract class ReviewUnit
     required String head,
     required String worktree,
     String? seenHead,
+    DateTime? seenAt,
   }) = _ReviewUnitImpl;
 
   factory ReviewUnit.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -51,6 +53,9 @@ abstract class ReviewUnit
       head: jsonSerialization['head'] as String,
       worktree: jsonSerialization['worktree'] as String,
       seenHead: jsonSerialization['seenHead'] as String?,
+      seenAt: jsonSerialization['seenAt'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(jsonSerialization['seenAt']),
     );
   }
 
@@ -81,6 +86,11 @@ abstract class ReviewUnit
   /// The head you last looked at (Seen).
   String? seenHead;
 
+  /// When you last looked at it (S459): the time of the Seen that moved
+  /// [seenHead], a whole one or one its scope asked; null before S459,
+  /// where the review's [Review.seenAt] stands for it.
+  DateTime? seenAt;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -96,6 +106,7 @@ abstract class ReviewUnit
     String? head,
     String? worktree,
     String? seenHead,
+    DateTime? seenAt = const _is.$UndefinedDateTime(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -109,6 +120,7 @@ abstract class ReviewUnit
       'head': head,
       'worktree': worktree,
       if (seenHead != null) 'seenHead': seenHead,
+      if (seenAt != null) 'seenAt': seenAt?.toJson(),
     };
   }
 
@@ -157,6 +169,7 @@ class _ReviewUnitImpl extends ReviewUnit {
     required String head,
     required String worktree,
     String? seenHead,
+    DateTime? seenAt,
   }) : super._(
          id: id,
          pageId: pageId,
@@ -166,6 +179,7 @@ class _ReviewUnitImpl extends ReviewUnit {
          head: head,
          worktree: worktree,
          seenHead: seenHead,
+         seenAt: seenAt,
        );
 
   /// Returns a shallow copy of this [ReviewUnit]
@@ -181,6 +195,7 @@ class _ReviewUnitImpl extends ReviewUnit {
     String? head,
     String? worktree,
     Object? seenHead = _Undefined,
+    DateTime? seenAt = const _is.$UndefinedDateTime(),
   }) {
     return ReviewUnit(
       id: id is int? ? id : this.id,
@@ -191,6 +206,7 @@ class _ReviewUnitImpl extends ReviewUnit {
       head: head ?? this.head,
       worktree: worktree ?? this.worktree,
       seenHead: seenHead is String? ? seenHead : this.seenHead,
+      seenAt: seenAt is _is.UndefinedSentinel ? this.seenAt : seenAt,
     );
   }
 }
@@ -232,6 +248,12 @@ class ReviewUnitUpdateTable extends _is.UpdateTable<ReviewUnitTable> {
     table.seenHead,
     value,
   );
+
+  _is.ColumnValue<DateTime, DateTime> seenAt(DateTime? value) =>
+      _is.ColumnValue(
+        table.seenAt,
+        value,
+      );
 }
 
 class ReviewUnitTable extends _is.Table<int?> {
@@ -265,6 +287,10 @@ class ReviewUnitTable extends _is.Table<int?> {
       'seenHead',
       this,
     );
+    seenAt = _is.ColumnDateTime(
+      'seenAt',
+      this,
+    );
   }
 
   late final ReviewUnitUpdateTable updateTable;
@@ -289,6 +315,11 @@ class ReviewUnitTable extends _is.Table<int?> {
   /// The head you last looked at (Seen).
   late final _is.ColumnString seenHead;
 
+  /// When you last looked at it (S459): the time of the Seen that moved
+  /// [seenHead], a whole one or one its scope asked; null before S459,
+  /// where the review's [Review.seenAt] stands for it.
+  late final _is.ColumnDateTime seenAt;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -299,6 +330,7 @@ class ReviewUnitTable extends _is.Table<int?> {
     head,
     worktree,
     seenHead,
+    seenAt,
   ];
 }
 

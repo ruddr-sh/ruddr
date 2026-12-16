@@ -5366,6 +5366,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<int>(),
               nullable: false,
             ),
+            'folder': _is.ParameterDescription(
+              name: 'folder',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -5375,6 +5380,7 @@ class Endpoints extends _is.EndpointDispatch {
                   (endpoints['reviews'] as _iiv23w4j.ReviewsEndpoint).seen(
                     session,
                     params['pageId'],
+                    folder: params['folder'],
                   ),
         ),
         'definition': _is.MethodConnector(
@@ -5579,6 +5585,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<String?>(),
               nullable: true,
             ),
+            'folder': _is.ParameterDescription(
+              name: 'folder',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -5590,6 +5601,7 @@ class Endpoints extends _is.EndpointDispatch {
                     params['pageId'],
                     params['words'],
                     ahead: params['ahead'],
+                    folder: params['folder'],
                   ),
         ),
         'hover': _is.MethodConnector(

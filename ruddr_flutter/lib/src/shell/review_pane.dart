@@ -3694,7 +3694,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     final reviewRead = ref.watch(reviewScopedProvider(widget.page));
     final review = reviewRead.value;
     // The review whole, whatever unit it's narrowed to (A297): the version
-    // its hold compares, what Seen sees, and the Units key's every unit.
+    // its hold compares, and the Units key's every unit.
     final team = ref.watch(reviewShownProvider(widget.page)).value;
     // Its threads, its notes and a PR's of GitHub's (A197), placed again
     // only as its page's view or the review changes.
@@ -3987,13 +3987,18 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
           shown: null,
           expanded: expanded,
           changes: 0,
-          canSee: team?.state.since.isNotEmpty ?? false,
+          // What's new in its scope, while it's narrowed to a unit (S459).
+          canSee: review?.state.since.isNotEmpty ?? false,
           noting: _composing && _newOnItself,
           threads: waitingThreads,
           listOpen: false,
+          // A unit's scope sees its own alone (S459): the others' commits
+          // since stay the team's.
           onSeen: () => unawaited(
             _quietly(
-              ref.read(backendProvider).seeReview(widget.page),
+              ref
+                  .read(backendProvider)
+                  .seeReview(widget.page, folder: review?.scope),
               'while saying a review was seen',
             ),
           ),

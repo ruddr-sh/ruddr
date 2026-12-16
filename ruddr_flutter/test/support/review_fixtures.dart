@@ -1479,15 +1479,17 @@ abstract final class TeamReview {
   static final card = PageCard(id: 'page:9', at: StatePage.at(16, 0), page: id);
 
   /// The team's review of [folders], [units], [files] and [commits], The
-  /// team's work, standing with [marked] reviewed and the files [waiting]
-  /// on you, read in its coordinator's folder at [path], through WSL's
-  /// [wslDistro] ([reviewInFolders]).
+  /// team's work, standing with [marked] reviewed, the commits [since]
+  /// your review, by their keys, and the files [waiting] on you, read in
+  /// its coordinator's folder at [path], through WSL's [wslDistro]
+  /// ([reviewInFolders]).
   static Review reviewOf({
     required List<ReviewFolder> folders,
     required List<ReviewUnit> units,
     required List<ReviewFile> files,
     required List<ReviewCommit> commits,
     Set<String> marked = const {},
+    List<String> since = const [],
     Set<String> waiting = const {},
     String? path,
     String? wslDistro,
@@ -1500,6 +1502,7 @@ abstract final class TeamReview {
     files: files,
     commits: commits,
     marked: marked,
+    since: since,
     waiting: waiting,
     path: path,
     wslDistro: wslDistro,
@@ -1533,9 +1536,15 @@ abstract final class TeamReview {
 /// lib/src/shell/card.dart; and S128, The server's timing tests hold,
 /// fixing its first round's findings, adding a line to each of
 /// test/timing_test.dart and test/clock_test.dart; each unit's patch one
-/// commit of its own.
+/// commit of its own, those keyed [since] since your review.
 abstract final class TwoUnits {
-  static Review review() {
+  /// A110's patch's commit's key, as the commits since your review name it.
+  static const a110Patch = 'A110@${TeamReview.a110}';
+
+  /// S128's patch's commit's key.
+  static const s128Patch = 'S128@${TeamReview.s128}';
+
+  static Review review({List<String> since = const []}) {
     ReviewFolder unitFolder(String unit, String head) => ReviewFolder(
       key: unit,
       name: unit,
@@ -1653,6 +1662,7 @@ abstract final class TwoUnits {
           ['t1', 't2'],
         ),
       ],
+      since: since,
     );
   }
 

@@ -148,11 +148,12 @@ class ReviewsEndpoint extends Endpoint {
   );
 
   /// Seen: review [pageId]'s head is the one you last looked at, so the
-  /// commits since your review start after it.
-  Future<void> seen(Session session, int pageId) =>
+  /// commits since your review start after it. With [folder], a folder's
+  /// key, as a review a unit scopes sees it (S459), that folder's alone.
+  Future<void> seen(Session session, int pageId, {String? folder}) =>
       RuddrServices.ownerVoice.checked(
         session,
-        () => RuddrServices.reviews.seen(pageId),
+        () => RuddrServices.reviews.seen(pageId, folder: folder),
       );
 
   /// Where what's at [start] of line [line], from 1, of the file at [path]
@@ -243,15 +244,22 @@ class ReviewsEndpoint extends Endpoint {
   /// [words], at its head, the closest first (S198; Go to), as the
   /// language servers running for its folders find them: none started for
   /// it. With [ahead], your device's key, it's read ahead as you type, as
-  /// [places] says.
+  /// [places] says. With [folder], a folder's key, as a review a unit
+  /// scopes asks (S459), that folder's alone, the most counting its own.
   Future<List<ReviewFoundSymbol>> symbolsNamed(
     Session session,
     int pageId,
     String words, {
     String? ahead,
+    String? folder,
   }) => RuddrServices.ownerVoice.checked(
     session,
-    () => RuddrServices.reviews.symbolsNamed(pageId, words, ahead: ahead),
+    () => RuddrServices.reviews.symbolsNamed(
+      pageId,
+      words,
+      ahead: ahead,
+      folder: folder,
+    ),
   );
 
   /// What the language server of the file at [path] says of what's at

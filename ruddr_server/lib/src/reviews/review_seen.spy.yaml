@@ -12,3 +12,9 @@ fields:
   ### folder's commits [head] holds. Null for none of them: it stands
   ### before them all, at its folder's base.
   after: String?
+  ### When you last looked there (S459; review.md, *A unit scopes the
+  ### review*), as History's flag says it: the time of the Seen that
+  ### moved [head], a whole one or one a unit's scope asked. Null where
+  ### the review's own time stands for it ([ReviewState.seenAt]): from a
+  ### server before S459, or for a folder last seen before it.
+  at: DateTime?

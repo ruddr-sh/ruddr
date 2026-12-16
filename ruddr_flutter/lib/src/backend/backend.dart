@@ -891,8 +891,11 @@ abstract interface class Backend {
   Future<void> markReviewCommit(PageId page, String sha, bool marked);
 
   /// Seen: review [page]'s head is the one you last looked at, so the
-  /// commits since your review start after it.
-  Future<void> seeReview(PageId page);
+  /// commits since your review start after it. Given [folder], a unit's
+  /// key in a team's review, as its scope (S459; review.md, *A unit scopes
+  /// the review*): that unit's folder's head alone, at its own time, the
+  /// others' where and when you last looked.
+  Future<void> seeReview(PageId page, {String? folder});
 
   /// Reopen: closed review [page] open again, as its agent's `ruddr review
   /// open` brings it back (S334; review/p7 A: "Reopen brings its code back,
@@ -979,8 +982,14 @@ abstract interface class Backend {
   /// [page]'s repositories whose names match [words], the closest first,
   /// as the language servers running for its folders find them, read
   /// ahead as you type, so that a newer one gives up the one before it.
-  /// None for no words, or no server running that can answer.
-  Future<List<CodeFound>> reviewSymbolsNamed(PageId page, String words);
+  /// None for no words, or no server running that can answer. Given
+  /// [folder], a unit's key in a team's review, as its scope (S459): that
+  /// unit's folder's symbols alone, the cap counting its own.
+  Future<List<CodeFound>> reviewSymbolsNamed(
+    PageId page,
+    String words, {
+    String? folder,
+  });
 
   /// The blame of review [page]'s file at [path] at its folder's head
   /// (S199's reviews.blame): each line's commit, who wrote it, when and its

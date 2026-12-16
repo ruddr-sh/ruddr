@@ -107,6 +107,51 @@ void main() {
   );
 
   testWidgets(
+    "Given the picker's review given the window, its first commit's change reviewed, your last review after it at 13:20, and its folder seen alone since, at 13:31, "
+    'when Commits and then History are clicked, '
+    "then your review's flag says its folder's own time, 13:31 (S459; review-r5/p2 A).",
+    (tester) async {
+      await openHistoryExpanded(
+        tester,
+        ReviewPage.backend(
+          review: ReviewPage.reviewOf(
+            state: ReviewPage.stateOf(
+              marked: {'c1'},
+              seenAt: ReviewPage.seenAt,
+              seen: [
+                ReviewSeen(
+                  head: ReviewPage.first,
+                  after: ReviewPage.first,
+                  at: DateTime(2026, 11, 6, 13, 31),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+
+      expect(historyShown(tester), [
+        [
+          'left',
+          'fix',
+          'Keep the picked model once',
+          'c2c2c2c',
+          'app-implementer · 13:30 · 3 changes',
+          '2',
+        ],
+        ['flag', 'Your review  Nov 6, 13:31'],
+        [
+          'done',
+          'feat',
+          'Pick a model by its name',
+          'a1a1a1a',
+          'app-implementer · 13:10 · 1 change',
+        ],
+      ]);
+    },
+  );
+
+  testWidgets(
     "Given the picker's review given the window, none of its changes marked, its list on Commits, "
     "when the box on the picker's first change is clicked, "
     "then the list's line checks the first commit, and the second counts its 2 changes left.",
