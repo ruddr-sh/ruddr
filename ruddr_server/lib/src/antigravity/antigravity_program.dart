@@ -285,18 +285,13 @@ final class AntigravityProgram extends AgentProgram {
   @override
   bool get compactsWhenIdle => false;
 
-  /// Its `/compact` takes its focus (S259's probe).
-  @override
-  bool get compactTakesFocus => true;
-
   /// A call you deny on its dialog gets no result, nor its turn an end:
   /// agy writes no step for it (S259's probe).
   @override
   bool get transcriptEndsEveryCall => false;
 
   @override
-  String compactLine(String focus) =>
-      focus.isEmpty ? '/compact' : '/compact $focus';
+  String get compactLine => '/compact';
 
   /// None: a typed `/model` saves your default model (S259's probe), so a
   /// pick goes in as a relaunch ([picksByRelaunch]).

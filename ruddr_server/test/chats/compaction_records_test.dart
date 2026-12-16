@@ -75,7 +75,7 @@ void main() {
     }
 
     group(
-      'Given a Claude chat its coordinator asked to compact with the focus "Keep A.", its /compact taken by hc, the agent working on it, and mailed "Mail.",',
+      'Given a Claude chat its coordinator asked to compact, its /compact taken by hc, the agent working on it, and mailed "Mail.",',
       () {
         late CompactionWorld before;
         late AgentView agent;
@@ -86,7 +86,7 @@ void main() {
           before = await CompactionWorld.start(sessionBuilder);
           (agent, path) = await idleClaude(before);
           final other = await before.launch();
-          await before.compactor.compactMember(agent.chatId, focus: 'Keep A.');
+          await before.compactor.compactMember(agent.chatId);
           await until(() => before.typedInto(agent.id).isNotEmpty);
           await until(() => before.agents.unansweredIn(agent.id) == 0);
           await before.status(agent.id, 'working');

@@ -133,16 +133,11 @@ final class Compactor {
   /// Says so when a compaction ended with no proof within its limit
   /// (compaction-path/p2 A): its holds let go, and its callers go on.
   void _notSeen(AgentMovedEvent event) {
-    if (event.move is! m.CompactionLate) return;
-    final before = {for (final it in event.before.compactions) it.id: it};
-    for (final it in event.moved.record.compactions) {
-      if (it.phase == m.CompactionPhase.notSeen &&
-          (before[it.id]?.open ?? false)) {
-        _logLine(
-          'chat ${event.chatId}\'s compaction wasn\'t seen: no compaction '
-          'line, context drop or rest after its work within its limit',
-        );
-      }
+    for (final _ in notSeenIn(event)) {
+      _logLine(
+        'chat ${event.chatId}\'s compaction wasn\'t seen: no compaction '
+        'line, context drop or rest after its work within its limit',
+      );
     }
   }
 
@@ -386,4 +381,18 @@ final class Compactor {
       }
     }());
   }
+}
+
+/// The compactions [event] ended with no proof within their limit
+/// (compaction-path/p2 A): each one open before its [m.CompactionLate],
+/// not seen after it.
+Iterable<m.CompactionRec> notSeenIn(AgentMovedEvent event) {
+  if (event.move is! m.CompactionLate) return const [];
+  final before = {for (final it in event.before.compactions) it.id: it};
+  return [
+    for (final it in event.moved.record.compactions)
+      if (it.phase == m.CompactionPhase.notSeen &&
+          (before[it.id]?.open ?? false))
+        it,
+  ];
 }

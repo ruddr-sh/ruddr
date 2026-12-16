@@ -164,9 +164,9 @@ void main() {
           });
 
           test(
-            'then /compact goes in with the focus as its instructions, on one line.',
+            'then a bare /compact goes in, its focus kept for its note (S483 A).',
             () {
-              expect(typed, ['/compact S165 in hand. Next: compactions.dart.']);
+              expect(typed, ['/compact']);
             },
           );
 
@@ -418,7 +418,7 @@ void main() {
 
         test(
           'when its coordinator compacts it with the focus "Keep S165.", again with "Keep S166.", and its turn then ends, '
-          'then one /compact goes in, with both foci on one line.',
+          'then one bare /compact goes in, both foci kept for its note (S483 A).',
           () async {
             await world.compactor.compactMember(
               agent.chatId,
@@ -431,9 +431,7 @@ void main() {
             await endTurnOf(world, agent, path);
             await until(() => world.typedInto(agent.id).isNotEmpty);
 
-            expect(world.typedInto(agent.id), [
-              '/compact Keep S165. Keep S166.',
-            ]);
+            expect(world.typedInto(agent.id), ['/compact']);
           },
         );
       },
@@ -470,7 +468,7 @@ void main() {
 
         test(
           'when its coordinator compacts it with the focus "Keep S165.", compacts it again with "Keep S166." as that /compact waits for hc\'s answer, hc then answers, and its compaction line then comes, from 40,000 tokens to 8,000, '
-          'then the one /compact answers both, the later focus typed right after it as a note.',
+          'then the one bare /compact answers both, both foci typed right after it as its note (S483 A).',
           () async {
             await world.compactor.compactMember(
               agent.chatId,
@@ -493,9 +491,10 @@ void main() {
             await until(() => world.typedInto(agent.id).length > 1);
 
             expect(world.typedInto(agent.id), [
-              '/compact Keep S165.',
+              '/compact',
               '<ruddr-watch>\n'
                   'compacted as asked, to carry on from this focus:\n'
+                  'Keep S165.\n'
                   'Keep S166.\n'
                   '</ruddr-watch>',
             ]);
@@ -535,7 +534,7 @@ void main() {
 
         test(
           'when its coordinator compacts it again with the focus "Keep S166." and its compaction line then comes, '
-          'then no second /compact goes in, and the later focus goes in as a note.',
+          'then no second /compact goes in, and both foci go in as its note (S483 A).',
           () async {
             await world.compactor.compactMember(
               agent.chatId,
@@ -551,9 +550,10 @@ void main() {
             await until(() => world.typedInto(agent.id).length > 1);
 
             expect(world.typedInto(agent.id), [
-              '/compact Keep S165.',
+              '/compact',
               '<ruddr-watch>\n'
                   'compacted as asked, to carry on from this focus:\n'
+                  'Keep S165.\n'
                   'Keep S166.\n'
                   '</ruddr-watch>',
             ]);
@@ -607,7 +607,7 @@ void main() {
     });
 
     group(
-      'Given an idle Claude chat whose last turn ended, at a context of 40,000 tokens, asked to compact with the focus "First.", its /compact typed and hc\'s answer to it held,',
+      'Given an idle Claude chat whose last turn ended, at a context of 40,000 tokens, its coordinator\'s compaction asked, its /compact typed and hc\'s answer to it held,',
       () {
         late CompactionWorld world;
         late AgentView agent;
@@ -633,12 +633,12 @@ void main() {
             if (!answer.isCompleted) answer.complete();
           });
           world.holdSends(answer.future);
-          await world.compactor.compactMember(agent.chatId, focus: 'First.');
+          await world.compactor.compactMember(agent.chatId);
           await until(() => world.typedInto(agent.id).isNotEmpty);
         });
 
         group(
-          'when its compaction line comes, to 8,000 tokens, before hc answers, hc then answers, and its coordinator compacts it again with the focus "Second.",',
+          'when its compaction line comes, to 8,000 tokens, before hc answers, hc then answers, and its coordinator compacts it again,',
           () {
             late DateTime? compactingAfterAnswer;
             late List<String> typed;
@@ -662,10 +662,7 @@ void main() {
               compactingAfterAnswer = world.list
                   .rowOf(agent.chatId)
                   ?.compactingSince;
-              await world.compactor.compactMember(
-                agent.chatId,
-                focus: 'Second.',
-              );
+              await world.compactor.compactMember(agent.chatId);
               await until(() => world.typedInto(agent.id).length > 1);
               typed = world.typedInto(agent.id);
             });
@@ -678,13 +675,13 @@ void main() {
             );
 
             test('then the later ask starts a compaction of its own.', () {
-              expect(typed, ['/compact First.', '/compact Second.']);
+              expect(typed, ['/compact', '/compact']);
             });
           },
         );
 
         group(
-          'when hc answers, its compaction line then comes, to 8,000 tokens, and its coordinator compacts it again with the focus "Second.",',
+          'when hc answers, its compaction line then comes, to 8,000 tokens, and its coordinator compacts it again,',
           () {
             late List<String> typed;
 
@@ -698,22 +695,19 @@ void main() {
                 before: 40000,
                 after: 8000,
               );
-              await world.compactor.compactMember(
-                agent.chatId,
-                focus: 'Second.',
-              );
+              await world.compactor.compactMember(agent.chatId);
               await until(() => world.typedInto(agent.id).length > 1);
               typed = world.typedInto(agent.id);
             });
 
             test('then the later ask starts a compaction of its own.', () {
-              expect(typed, ['/compact First.', '/compact Second.']);
+              expect(typed, ['/compact', '/compact']);
             });
           },
         );
 
         group(
-          'when its compaction line comes, to 8,000 tokens, its coordinator compacts it again with the focus "Second.", and hc then answers the first /compact,',
+          'when its compaction line comes, to 8,000 tokens, its coordinator compacts it again, and hc then answers the first /compact,',
           () {
             late List<String> typed;
 
@@ -725,10 +719,7 @@ void main() {
                 before: 40000,
                 after: 8000,
               );
-              await world.compactor.compactMember(
-                agent.chatId,
-                focus: 'Second.',
-              );
+              await world.compactor.compactMember(agent.chatId);
               answer.complete();
               await until(() => world.typedInto(agent.id).length > 1);
               await until(() => world.agents.unansweredIn(agent.id) == 0);
@@ -738,14 +729,14 @@ void main() {
             test(
               'then the ask after its completion gets its own compaction.',
               () {
-                expect(typed, ['/compact First.', '/compact Second.']);
+                expect(typed, ['/compact', '/compact']);
               },
             );
           },
         );
 
         group(
-          'when its compaction line comes, to 8,000 tokens, its coordinator compacts it again with the focus "Second.", another agent then sends it "Mail.", and hc then answers the first /compact,',
+          'when its compaction line comes, to 8,000 tokens, its coordinator compacts it again, another agent then sends it "Mail.", and hc then answers the first /compact,',
           () {
             late List<String> beforeItsLine;
             late bool heldBeforeItsLine;
@@ -760,10 +751,7 @@ void main() {
                 before: 40000,
                 after: 8000,
               );
-              await world.compactor.compactMember(
-                agent.chatId,
-                focus: 'Second.',
-              );
+              await world.compactor.compactMember(agent.chatId);
               await world.agents.sendToChat(
                 agent.chatId,
                 'Mail.',
@@ -788,7 +776,7 @@ void main() {
             test(
               'then the first one\'s late answer lets nothing in: the mail waits behind the later compaction.',
               () {
-                expect(beforeItsLine, ['/compact First.', '/compact Second.']);
+                expect(beforeItsLine, ['/compact', '/compact']);
                 expect(heldBeforeItsLine, isTrue);
               },
             );
@@ -796,7 +784,7 @@ void main() {
             test(
               'then the mail goes in once the later compaction\'s line comes.',
               () {
-                expect(typed, ['/compact First.', '/compact Second.', 'Mail.']);
+                expect(typed, ['/compact', '/compact', 'Mail.']);
               },
             );
           },
@@ -831,16 +819,13 @@ void main() {
         });
 
         group(
-          'when its coordinator compacts it with the focus "Keep the review.", another agent then sends it "Mail.", the server is back with hc, and its compaction line then comes, to 8,000 tokens,',
+          'when its coordinator compacts it, another agent then sends it "Mail.", the server is back with hc, and its compaction line then comes, to 8,000 tokens,',
           () {
             late DateTime? compactingAfterItsLine;
             late List<String> typed;
 
             setUp(() async {
-              await world.compactor.compactMember(
-                agent.chatId,
-                focus: 'Keep the review.',
-              );
+              await world.compactor.compactMember(agent.chatId);
               await world.agents.sendToChat(
                 agent.chatId,
                 'Mail.',
@@ -873,7 +858,7 @@ void main() {
             test(
               'then the line completes it, and the mail goes in after /compact.',
               () {
-                expect(typed, ['/compact Keep the review.', 'Mail.']);
+                expect(typed, ['/compact', 'Mail.']);
               },
             );
           },
@@ -910,16 +895,13 @@ void main() {
         });
 
         group(
-          'when its coordinator compacts it with the focus "Keep the review.", another agent then sends it "Mail.", and no sign of its compaction comes as the lost answer settles,',
+          'when its coordinator compacts it, another agent then sends it "Mail.", and no sign of its compaction comes as the lost answer settles,',
           () {
             late bool heldAsItSettles;
             late List<String> typed;
 
             setUp(() async {
-              await world.compactor.compactMember(
-                agent.chatId,
-                focus: 'Keep the review.',
-              );
+              await world.compactor.compactMember(agent.chatId);
               await world.agents.sendToChat(
                 agent.chatId,
                 'Mail.',
@@ -941,7 +923,7 @@ void main() {
             test(
               'then the mail goes in after its first /compact, its /compact waiting for the rest after it.',
               () {
-                expect(typed, ['/compact Keep the review.', 'Mail.']);
+                expect(typed, ['/compact', 'Mail.']);
               },
             );
           },
@@ -977,13 +959,13 @@ void main() {
         });
 
         group(
-          'when its coordinator compacts it with the focus "A.", you compact it once the server is back with hc, the lost answer then settles with no evidence and its /compact goes in again, and a compaction line then comes, to 8,000 tokens,',
+          'when its coordinator compacts it, you compact it once the server is back with hc, the lost answer then settles with no evidence and its /compact goes in again, and a compaction line then comes, to 8,000 tokens,',
           () {
             late List<String> typed;
             late bool heldAfterTheLine;
 
             setUp(() async {
-              await world.compactor.compactMember(agent.chatId, focus: 'A.');
+              await world.compactor.compactMember(agent.chatId);
               await until(
                 () => world.agentLines.any(
                   (line) => line.startsWith(
@@ -1015,7 +997,7 @@ void main() {
             test(
               'then the agent\'s /compact goes in, then again once its lost answer settled, yours folded into it.',
               () {
-                expect(typed, ['/compact A.', '/compact A.']);
+                expect(typed, ['/compact', '/compact']);
               },
             );
 
@@ -1112,14 +1094,14 @@ void main() {
         );
 
         group(
-          'when its coordinator compacts it with the focus "A.", its compaction line comes, to 20,000 tokens, it compacts it again with "B.", and a compaction line written at a time before B.\'s /compact reached hc comes, to 8,000 tokens, after it went in,',
+          'when its coordinator compacts it, its compaction line comes, to 20,000 tokens, it compacts it again, and a compaction line written at a time before the second /compact reached hc comes, to 8,000 tokens, after it went in,',
           () {
             late List<String> typed;
             late bool compactingAfterTheLine;
             late bool heldAfterTheLine;
 
             setUp(() async {
-              await world.compactor.compactMember(agent.chatId, focus: 'A.');
+              await world.compactor.compactMember(agent.chatId);
               await until(() => world.typedInto(agent.id).isNotEmpty);
               await until(() => world.agents.unansweredIn(agent.id) == 0);
               await compactionLineOf(
@@ -1129,18 +1111,18 @@ void main() {
                 before: 40000,
                 after: 20000,
               );
-              // A.'s record ended on its line: `going` alone reads false too
-              // before A.'s handoff is in its record.
+              // The first's record ended on its line: `going` alone reads
+              // false too before its handoff is in its record.
               await world.agents.until(
                 agent.chatId,
                 (record) => !record.compactions.any((it) => it.open),
               );
-              // The line's time is after A.'s line, which its row read, and
-              // B.'s /compact is handed to hc a second after it: however
-              // long the steps before took (S288).
+              // The line's time is after the first's line, which its row
+              // read, and the second /compact is handed to hc a second after
+              // it: however long the steps before took (S288).
               final lineAt = DateTime.now().toUtc();
               clock = lineAt.add(const Duration(seconds: 1));
-              await world.compactor.compactMember(agent.chatId, focus: 'B.');
+              await world.compactor.compactMember(agent.chatId);
               await until(() => world.typedInto(agent.id).length == 2);
               await until(() => world.agents.unansweredIn(agent.id) == 0);
               await appendLines(path, [
@@ -1163,12 +1145,12 @@ void main() {
               heldAfterTheLine = await world.compactor.holds(agent.chatId);
             });
 
-            test('then both /compacts go in, each with its focus.', () {
-              expect(typed, ['/compact A.', '/compact B.']);
+            test('then both /compacts go in, one for each ask.', () {
+              expect(typed, ['/compact', '/compact']);
             });
 
             test(
-              'then the line, older than B.\'s handoff, leaves B. under way, holding what comes for its agent.',
+              'then the line, older than the second\'s handoff, leaves the second under way, holding what comes for its agent.',
               () {
                 expect(compactingAfterTheLine, isTrue);
                 expect(heldAfterTheLine, isTrue);
@@ -1205,16 +1187,13 @@ void main() {
         });
 
         group(
-          'when its coordinator compacts it with the focus "Keep the review.", another agent then sends it "Mail.", its context is read at 40,000 tokens after its /compact went in, and then at 8,000, with no compaction line,',
+          'when its coordinator compacts it, another agent then sends it "Mail.", its context is read at 40,000 tokens after its /compact went in, and then at 8,000, with no compaction line,',
           () {
             late DateTime? compactingAfterTheDrop;
             late List<String> typed;
 
             setUp(() async {
-              await world.compactor.compactMember(
-                agent.chatId,
-                focus: 'Keep the review.',
-              );
+              await world.compactor.compactMember(agent.chatId);
               await world.agents.sendToChat(
                 agent.chatId,
                 'Mail.',
@@ -1261,7 +1240,7 @@ void main() {
             test(
               'then the drop completes it, and the mail goes in after /compact.',
               () {
-                expect(typed, ['/compact Keep the review.', 'Mail.']);
+                expect(typed, ['/compact', 'Mail.']);
               },
             );
           },

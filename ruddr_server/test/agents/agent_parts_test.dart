@@ -9,22 +9,19 @@ import 'package:test/test.dart';
 void main() {
   test(
     'Given Claude\'s program, '
-    'when it gives the line its compaction with the focus "the parser" types, '
-    'then the line is /compact with the focus as its instructions.',
+    'when it gives the line its compaction types, '
+    'then the line is a bare /compact, its focus going after it as a note (S483 A).',
     () {
-      expect(
-        programOf(AgentKind.claude)!.compactLine('the parser'),
-        '/compact the parser',
-      );
+      expect(programOf(AgentKind.claude)!.compactLine, '/compact');
     },
   );
 
   test(
     'Given Codex\'s program, '
-    'when it gives the line its compaction with the focus "the parser" types, '
-    'then the line is a bare /compact, the focus left out of it.',
+    'when it gives the line its compaction types, '
+    'then the line is a bare /compact, its focus going after it as a note.',
     () {
-      expect(programOf(AgentKind.codex)!.compactLine('the parser'), '/compact');
+      expect(programOf(AgentKind.codex)!.compactLine, '/compact');
     },
   );
 

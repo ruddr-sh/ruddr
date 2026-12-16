@@ -2146,8 +2146,8 @@ final class AgentService {
   /// in, and one that may no longer go in goes back to what waits.
   /// Handed to hc, its record dates it so, and its store keeps it in the
   /// compactions' history, which its line's cause is read from (S190).
-  /// Claude's takes its asks' foci as its instructions, on one line
-  /// (S165); Codex's takes none, its foci a note once it compacted.
+  /// Every agent's is its bare `/compact`, its asks' foci a note once it
+  /// compacted ([_focusNote]; S483 A).
   Future<void> _typeCompact(
     int chatId,
     String terminal, {
@@ -2177,15 +2177,12 @@ final class AgentService {
               message: 'chat $chatId\'s agent isn\'t one this server runs',
             );
           }
-          final foci =
-              compaction?.foci.take(compaction.typedFoci).join(' ') ?? '';
-          final line = foci.replaceAll(RegExp(r'\s+'), ' ').trim();
           // Handed to hc from here: its compaction is dated so, its
           // limit counted from now.
           if (ask != null) {
             _report(chatId, m.Handed(terminal, ask: ask, at: _now().toUtc()));
           }
-          return _send(terminal, program.compactLine(line));
+          return _send(terminal, program.compactLine);
         },
         ask: ask,
         startsTurn: false,
@@ -2219,9 +2216,10 @@ final class AgentService {
   }
 
   /// Keeps first, ahead of what its compaction held, the foci of chat
-  /// [chatId]'s coordinator's compaction its `/compact` didn't take, as a
-  /// note, once it compacted (S165): Codex's, whose `/compact` takes none,
-  /// and those of an ask that joined it after it went in.
+  /// [chatId]'s coordinator's compaction, as a note, once it compacted
+  /// (S165, S483 A): every agent's `/compact` goes bare, so a focus of any
+  /// lines and length reaches it whole. Those a `/compact` took before
+  /// S483 ([m.CompactionRec.typedFoci]) stay out of it.
   void _focusNote(int chatId, m.CompactionRec compaction) {
     final rest = compaction.foci.skip(compaction.typedFoci).toList();
     if (rest.isEmpty) return;

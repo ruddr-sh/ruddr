@@ -3,10 +3,12 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:hc_client/testing.dart' show FakeHcCore;
-import 'package:ruddr_server/src/agents/agent_machine.dart' show CancelPause;
+import 'package:ruddr_server/src/agents/agent_machine.dart'
+    show AgentMachine, CancelPause;
 import 'package:ruddr_server/src/agents/agent_service.dart' show WithSession;
 import 'package:ruddr_server/src/chats/chat_models.dart';
 import 'package:ruddr_server/src/chats/compactions.dart';
+import 'package:ruddr_server/src/chats/not_seen_lines.dart';
 import 'package:ruddr_server/src/decisions/decision_service.dart';
 import 'package:ruddr_server/src/files/files_service.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
@@ -128,6 +130,7 @@ final class UnitWorld {
     Map<String, String> tools = const {},
     String? landTemp,
     Duration heartbeatTimeout = const Duration(seconds: 45),
+    Duration compactionLimit = AgentMachine.notSeenWithin,
   }) async {
     // First, so the rows go once all else stopped writing them.
     await _rowsGoAfter(sessionBuilder);
@@ -163,6 +166,7 @@ final class UnitWorld {
           core: core,
           terminals: terminals,
           heartbeatTimeout: heartbeatTimeout,
+          compactionLimit: compactionLimit,
         );
     final chats = await chatsOn();
     final directory = await Directory.systemTemp.createTemp('data.');
@@ -384,6 +388,8 @@ final class UnitWorld {
       teamUnits: units,
       // An agent's asks to be woken, once fired (S157).
       wakes: wakes,
+      // A member's compaction not seen, told to its coordinator (S483).
+      notSeen: NotSeenLines(chats.agents)..follow(),
       git: _git,
       environment: {...scratchGit, ..._gitEnvironment},
       languages: _languages,

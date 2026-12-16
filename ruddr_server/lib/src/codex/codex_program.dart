@@ -265,11 +265,7 @@ final class CodexProgram extends AgentProgram {
   bool get compactsWhenIdle => false;
 
   @override
-  bool get compactTakesFocus => false;
-
-  /// `/compact`, bare: its focus goes after it.
-  @override
-  String compactLine(String focus) => '/compact';
+  String get compactLine => '/compact';
 
   /// `/model <id> --reasoning=<level>`; `/model <id>` alone for a model
   /// that takes no effort ([noEffort], S324).

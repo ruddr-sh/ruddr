@@ -114,6 +114,7 @@ final class DecisionService {
     this.wakes,
     this.skills,
     this.saves,
+    this.notSeen,
     this.images,
     this.pictures,
     this.git = 'git',
@@ -189,8 +190,13 @@ final class DecisionService {
   /// wake's are, never held with your notes; none without it.
   final SaveLines? saves;
 
+  /// The members' compactions their coordinators asked that weren't seen
+  /// (S483; NotSeenLines): each coordinator is owed a line of each, as
+  /// your notes are; none without it.
+  final OwedLines? notSeen;
+
   /// The sources of lines owed beside your notes: [asks], [units],
-  /// [freshes], [wakes], [skills] and [saves].
+  /// [freshes], [wakes], [skills], [saves] and [notSeen].
   late final List<OwedLines> _lineSources = [
     ?asks,
     ?units,
@@ -198,6 +204,7 @@ final class DecisionService {
     ?wakes,
     ?skills,
     ?saves,
+    ?notSeen,
   ];
 
   /// The chats' images (S72): your notes' and answers' images, and your

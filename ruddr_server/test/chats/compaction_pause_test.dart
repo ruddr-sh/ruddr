@@ -141,9 +141,9 @@ void main() {
           });
 
           test(
-            'then on its resume its /compact, with its focus, goes in first.',
+            'then on its resume its bare /compact goes in first, its focus kept for its note (S483 A).',
             () {
-              expect(typed, ['/compact Keep the plan.']);
+              expect(typed, ['/compact']);
             },
           );
         });
@@ -199,14 +199,40 @@ void main() {
             });
 
             test(
-              'then the pause\'s own /compact, alone, carries its focus.',
+              'then the pause\'s own /compact goes in alone and bare, its focus never typed into the pause (S483 A).',
               () {
-                expect(typed, ['/compact Keep the plan.']);
+                expect(typed, ['/compact']);
               },
             );
 
             test('then its pause completes.', () {
               expect(outcome, isNull);
+            });
+
+            group('when you then resume it,', () {
+              late List<String> typedBack;
+
+              setUpAll(() async {
+                await world.agents.resume(agent.chatId);
+                final back = await world.readyResumed(agent);
+                await until(
+                  () => world.typedInto(back.id).isNotEmpty,
+                  what: 'its resumed agent to be typed its note',
+                );
+                typedBack = world.typedInto(back.id);
+              });
+
+              test(
+                'then the note of its focus goes in first once it is back.',
+                () {
+                  expect(typedBack, [
+                    '<ruddr-watch>\n'
+                        'compacted as asked, to carry on from this focus:\n'
+                        'Keep the plan.\n'
+                        '</ruddr-watch>',
+                  ]);
+                },
+              );
             });
           },
         );

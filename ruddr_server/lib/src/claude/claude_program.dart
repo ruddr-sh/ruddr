@@ -258,12 +258,7 @@ final class ClaudeProgram extends AgentProgram {
   bool get compactsWhenIdle => true;
 
   @override
-  bool get compactTakesFocus => true;
-
-  /// `/compact`, its focus after it as its instructions.
-  @override
-  String compactLine(String focus) =>
-      focus.isEmpty ? '/compact' : '/compact $focus';
+  String get compactLine => '/compact';
 
   /// [text] as Claude takes it typed:
   ///

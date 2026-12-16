@@ -52,6 +52,7 @@ import 'src/chats/chat_streams.dart';
 import 'src/chats/chat_warming.dart';
 import 'src/chats/row_reads.dart';
 import 'src/chats/compactions.dart';
+import 'src/chats/not_seen_lines.dart';
 import 'src/chats/history_expiry.dart';
 import 'src/chats/pauses.dart';
 import 'src/chats/picks.dart';
@@ -573,6 +574,8 @@ Future<Serverpod> run(List<String> args) async {
   // The lines your saves of a Markdown file owe its chat (S408), kept
   // until typed in at its agent's rest, as a wake's fires.
   final saves = SaveLines(withSession: withSession, agents: agents);
+  // A member's compaction its coordinator asked, not seen (S483).
+  final notSeen = NotSeenLines(agents);
   // The files the chats' models read at once, at most, the decisions' and
   // the state's together (S352): one bound for the server.
   final files = filesBound();
@@ -596,6 +599,8 @@ Future<Serverpod> run(List<String> args) async {
     skills: skillLines,
     // Your saves of a Markdown page, told its chat (S408).
     saves: saves,
+    // A member's compaction not seen, told to its coordinator (S483).
+    notSeen: notSeen,
     // Your notes' images, with their chat's (S84).
     images: images,
     // A review's git runs as yours does too (S303), its worktrees' and
@@ -1448,6 +1453,7 @@ Future<Serverpod> run(List<String> args) async {
   unawaited(units.follow());
   unawaited(wakes.follow());
   unawaited(saves.follow());
+  notSeen.follow();
   // Each phone no paired app registered, as yours from before pairing,
   // is pushed a fresh code (S269).
   unawaited(pairing.pushCodes());

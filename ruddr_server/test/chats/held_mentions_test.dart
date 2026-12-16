@@ -181,7 +181,7 @@ void main() {
       },
     );
     group(
-      'Given a Claude coordinator at 40,000 tokens reporting session "s296-mention", its member "reviewer" paused to resume session "m-compact", and the coordinator\'s compaction with the focus "Keep the plan." gone in, its /compact typed and at work,',
+      'Given a Claude coordinator at 40,000 tokens reporting session "s296-mention", its member "reviewer" paused to resume session "m-compact", and the coordinator\'s compaction gone in, its /compact typed and at work,',
       () {
         const message = 'Ask @reviewer for a second pass';
         late PauseWorld world;
@@ -217,16 +217,10 @@ void main() {
             'reviewer',
             'm-compact',
           );
-          await world.compactor.compactMember(
-            coordinator.chatId,
-            focus: 'Keep the plan.',
-          );
+          await world.compactor.compactMember(coordinator.chatId);
           await until(
-            () => world
-                .typedInto(
-                  coordinator.id,
-                )
-                .contains('/compact Keep the plan.'),
+            () => world.typedInto(coordinator.id).contains('/compact'),
+            what: 'the coordinator\'s /compact to go in',
           );
           await world.status(coordinator.id, 'working');
         });
@@ -277,12 +271,12 @@ void main() {
             test(
               'then the message waits while the coordinator compacts: what an @ held goes in as its record types it, never past a compaction that holds it (S296, R2).',
               () {
-                expect(whileItCompacts, ['/compact Keep the plan.']);
+                expect(whileItCompacts, ['/compact']);
               },
             );
 
             test('then it goes in once the coordinator compacted.', () {
-              expect(typed, ['/compact Keep the plan.', message]);
+              expect(typed, ['/compact', message]);
             });
           },
         );

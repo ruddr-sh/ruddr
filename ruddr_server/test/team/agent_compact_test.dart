@@ -19,8 +19,15 @@ void main() {
   withServerpod('Compacting an agent of the team', (sessionBuilder, endpoints) {
     late UnitWorld world;
 
-    Future<UnitWorld> startWorld({required Set<String> codexRoles}) async {
-      final world = await UnitWorld.start(sessionBuilder, codex: codexRoles);
+    Future<UnitWorld> startWorld({
+      required Set<String> codexRoles,
+      Duration compactionLimit = m.AgentMachine.notSeenWithin,
+    }) async {
+      final world = await UnitWorld.start(
+        sessionBuilder,
+        codex: codexRoles,
+        compactionLimit: compactionLimit,
+      );
       // As `run` wires them: the endpoint reaches the team, which compacts
       // through the compactor.
       world.chats.team.compactor = world.compactor;
@@ -81,12 +88,9 @@ void main() {
             );
 
             test(
-              'then /compact goes into server-implementer after its task, with the focus.',
+              'then a bare /compact goes into server-implementer after its task, its focus kept for its note (S483 A).',
               () {
-                expect(world.typedInto(member), [
-                  task,
-                  '/compact S175 in hand.',
-                ]);
+                expect(world.typedInto(member), [task, '/compact']);
               },
             );
           },
@@ -130,13 +134,13 @@ void main() {
             );
 
             test(
-              'then /compact goes in with the focus at the rest after "Then this.".',
+              'then a bare /compact goes in at the rest after "Then this." (S483 A).',
               () {
                 expect(world.typedInto(member), [
                   task,
                   'Go on.',
                   'Then this.',
-                  '/compact S175 in hand.',
+                  '/compact',
                 ]);
               },
             );
@@ -173,17 +177,20 @@ void main() {
             test(
               'then "Then this." waits once /compact went in, while it compacts.',
               () {
-                expect(whileItCompacts, [task, '/compact S175 in hand.']);
+                expect(whileItCompacts, [task, '/compact']);
               },
             );
 
             test(
-              'then /compact goes in with the focus before "Then this.".',
+              'then its focus goes in as the note once it compacted, ahead of "Then this." (S483 A).',
               () {
                 expect(world.typedInto(member), [
                   task,
-                  '/compact S175 in hand.',
-                  'Then this.',
+                  '/compact',
+                  '<ruddr-watch>\n'
+                      'compacted as asked, to carry on from this focus:\n'
+                      'S175 in hand.\n'
+                      '</ruddr-watch>',
                 ]);
               },
             );
@@ -255,17 +262,18 @@ void main() {
             });
 
             test('then "First." and "Second." wait while it compacts.', () {
-              expect(whileItCompacts, [task, '/compact S175 in hand.']);
+              expect(whileItCompacts, [task, '/compact']);
             });
 
             test(
-              'then the focus that joined once /compact went in goes in as a note once it compacted, then "First.", then "Second.".',
+              'then both foci, the one that joined once /compact went in too, go in as its note once it compacted, then "First.", then "Second." (S483 A).',
               () {
                 expect(world.typedInto(member), [
                   task,
-                  '/compact S175 in hand.',
+                  '/compact',
                   '<ruddr-watch>\n'
                       'compacted as asked, to carry on from this focus:\n'
+                      'S175 in hand.\n'
                       'Then S176.\n'
                       '</ruddr-watch>',
                   'First.',
@@ -572,5 +580,141 @@ void main() {
         );
       },
     );
+
+    group(
+      'Given a coordinator and its member server-implementer, resting after the turn its task started, its compactions\' limit a second,',
+      () {
+        late Teammate coordinator;
+
+        setUp(() async {
+          world = await startWorld(
+            codexRoles: {},
+            compactionLimit: const Duration(seconds: 1),
+          );
+          coordinator = await world.coordinator();
+          await world.member(
+            coordinator,
+            'implementer',
+            name: 'server-implementer',
+          );
+        });
+
+        test(
+          'when the coordinator compacts server-implementer with the focus "S175 in hand.", and nothing proves it within its limit, '
+          'then the coordinator is told that server-implementer\'s compaction wasn\'t seen.',
+          () async {
+            await endpoints.team.compact(
+              sessionBuilder,
+              coordinator.token,
+              'server-implementer',
+              'S175 in hand.',
+            );
+            await until(
+              () => world.typedInto(coordinator).any(_toldNotSeen),
+              what: 'the coordinator to be told its compaction wasn\'t seen',
+            );
+
+            expect(world.typedInto(coordinator).where(_toldNotSeen), [
+              startsWith(
+                '<ruddr-watch>\n'
+                'server-implementer\'s compaction wasn\'t seen in ',
+              ),
+            ]);
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a coordinator and its member server-implementer, resting after the turn its task started,',
+      () {
+        late Teammate coordinator;
+        late Teammate member;
+
+        setUp(() async {
+          world = await startWorld(codexRoles: {});
+          coordinator = await world.coordinator();
+          member = await world.member(
+            coordinator,
+            'implementer',
+            name: 'server-implementer',
+          );
+        });
+
+        test(
+          'when the coordinator compacts server-implementer with the focus "S175 in hand.", and it works on its /compact and rests, '
+          'then its compaction is seen, and the coordinator is told nothing of it.',
+          () async {
+            await endpoints.team.compact(
+              sessionBuilder,
+              coordinator.token,
+              'server-implementer',
+              'S175 in hand.',
+            );
+            await until(
+              () => world.typedInto(member).contains('/compact'),
+              what: 'its /compact to go in',
+            );
+            await world.status(member, 'working');
+            await world.status(member, 'idle');
+            await until(
+              () => world.typedInto(member).length == 3,
+              what: 'the note of its focus to go in',
+            );
+            final seen = [
+              for (final row in await compactionsOf(member)) row.seen,
+            ];
+
+            expect(seen, [true]);
+            expect(world.typedInto(coordinator).where(_toldNotSeen), isEmpty);
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a coordinator and its member server-reviewer, on Codex, resting after the turn its task started, its compactions\' limit a second,',
+      () {
+        late Teammate coordinator;
+
+        setUp(() async {
+          world = await startWorld(
+            codexRoles: {'reviewer'},
+            compactionLimit: const Duration(seconds: 1),
+          );
+          coordinator = await world.coordinator();
+          await world.member(coordinator, 'reviewer', name: 'server-reviewer');
+        });
+
+        test(
+          'when the coordinator compacts server-reviewer with the focus "S175 in hand.", and nothing proves it within its limit, '
+          'then the coordinator is told that server-reviewer\'s compaction wasn\'t seen.',
+          () async {
+            await endpoints.team.compact(
+              sessionBuilder,
+              coordinator.token,
+              'server-reviewer',
+              'S175 in hand.',
+            );
+            await until(
+              () => world.typedInto(coordinator).any(_toldNotSeen),
+              what: 'the coordinator to be told its compaction wasn\'t seen',
+            );
+
+            expect(world.typedInto(coordinator).where(_toldNotSeen), [
+              startsWith(
+                '<ruddr-watch>\n'
+                'server-reviewer\'s compaction wasn\'t seen in ',
+              ),
+            ]);
+          },
+        );
+      },
+    );
   }, rollbackDatabase: RollbackDatabase.disabled);
 }
+
+/// Whether [typed], a message the server typed into a coordinator, tells it
+/// a member's compaction wasn't seen (S483).
+bool _toldNotSeen(String typed) =>
+    typed.contains('\'s compaction wasn\'t seen');

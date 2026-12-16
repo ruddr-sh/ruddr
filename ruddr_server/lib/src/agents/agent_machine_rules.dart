@@ -542,9 +542,6 @@ abstract final class _Rules {
                 ask: ask,
                 typedAt: s.now,
                 reportsAt: s.record.liveTerminal!.reports,
-                // An agent whose `/compact` takes its foci as its
-                // instructions, as Claude's, typed them; Codex's takes none.
-                typedFoci: _takesFoci(s.record.kind) ? it.foci.length : 0,
                 // Its /compact went in: no role's skip waits for it. One a
                 // pause or a relaunch met stays so: what was held behind it
                 // waits for its end (S296, R2; [CompactionRec.holds]).
@@ -715,11 +712,7 @@ abstract final class _Rules {
             reportsAt: live.reports,
             owedAt: met.firstOrNull?.owedAt,
           );
-          s.compaction(
-            compaction.copyWith(
-              typedFoci: _takesFoci(record.kind) ? compaction.foci.length : 0,
-            ),
-          );
+          s.compaction(compaction);
           s.pause(pause.copyWith(compaction: id));
         } else if (pause.compacts != null) {
           if (record.settledWith(held: _heldThrough(record), failed: true)) {
@@ -1106,7 +1099,3 @@ abstract final class _Rules {
     }
   }
 }
-
-/// Whether [kind]'s `/compact` takes its foci as its instructions, as its
-/// program says (AgentProgram.compactTakesFocus).
-bool _takesFoci(AgentKind kind) => programOf(kind)?.compactTakesFocus ?? false;

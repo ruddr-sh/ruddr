@@ -473,15 +473,11 @@ abstract base class AgentProgram {
   /// §22, compaction-path/p3 A): on for Claude, off for Codex.
   bool get compactsWhenIdle;
 
-  /// Whether its compaction's command takes its focus as its instructions
-  /// ([compactLine]), as Claude's does; Codex's takes none, its focus sent
-  /// after it (compaction.md, Each compactor).
-  bool get compactTakesFocus;
-
-  /// The line typed for its compaction with [focus], its foci on one line,
-  /// empty for none (§22): Claude's `/compact <focus>`; Codex's bare
-  /// `/compact`, which takes none ([compactTakesFocus]).
-  String compactLine(String focus);
+  /// The line typed for its compaction (§22): its bare `/compact`, every
+  /// agent's alike. Its focus never goes in it, but after it, as a note
+  /// once it compacted (S483 A): a long paste of Claude's folds into
+  /// "[Pasted text]", which it then takes as a message, never a command.
+  String get compactLine;
 
   /// The commands that switch it onto [pick] (S85; picker.md, The pick is
   /// typed, p9 D), typed one after another at its rest, as Picks types

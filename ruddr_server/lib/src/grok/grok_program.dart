@@ -335,13 +335,8 @@ final class GrokProgram extends AgentProgram {
   @override
   bool get compactsWhenIdle => false;
 
-  /// Its `/compact` takes no focus as typed after it: the focus goes after
-  /// it, as Codex's (S317's probe).
   @override
-  bool get compactTakesFocus => false;
-
-  @override
-  String compactLine(String focus) => '/compact';
+  String get compactLine => '/compact';
 
   /// One command for both, its model with Grok's own setting, as its own
   /// picker writes it, so it asks nothing after (S317's probe); its model

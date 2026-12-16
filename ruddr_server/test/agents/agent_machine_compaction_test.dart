@@ -446,7 +446,7 @@ void main() {
 
       test(
         'when you pause it, its pause compacting it, '
-        'then the pause\'s /compact carries the coordinator\'s focus, its ask first.',
+        'then the pause\'s bare /compact answers the coordinator\'s ask first, its focus kept for its note, none typed (S483 A).',
         () {
           run.askAll([
             const Pause(),
@@ -459,12 +459,14 @@ void main() {
           expect(
             [
               [for (final ask in pausing.asks) ask.cause],
-              pausing.foci.take(pausing.typedFoci).toList(),
+              pausing.foci,
+              pausing.typedFoci,
               compactsOf(run),
             ],
             [
               [CompactionFor.member, CompactionFor.pause],
               ['Keep the plan.'],
+              0,
               [TypeIn('t1', Typing.compact, ask: run.lastAsk)],
             ],
           );
