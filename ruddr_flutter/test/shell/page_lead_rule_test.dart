@@ -475,12 +475,9 @@ Plan generated(int seed) {
   );
 }
 
-/// How many made-up histories the rule runs over, past the reviewer's.
-const generatedPlans = 600;
-
 void main() {
   test(
-    "Given Search's made-up histories, A64's five repros and 600 more from seeds 0 to 599, their pages overlapping or not, saying where their turns stand or not, as the server scans, "
+    "Given Search's made-up histories of A64's five repros, their pages overlapping or not, saying where their turns stand or not, as the server scans, "
     'when the thread opens each and takes its steps, reading older pages, taking what the stream appends, takes away and brings again, and starting over, '
     'then what it draws as yours or as a run stays so, but for what comes before a turn it can know, until it comes to know it, and is drawn as the whole transcript draws it.',
     () async {
@@ -587,10 +584,92 @@ void main() {
             StartOver([Kind.words]),
           ],
         ),
-        for (var seed = 0; seed < generatedPlans; seed++) generated(seed),
       ];
 
       final broke = [for (final plan in plans) ?await broken(plan)];
+
+      expect(broke, isEmpty);
+    },
+  );
+
+  test(
+    "Given Search's made-up histories from seeds 0 to 99, their pages overlapping or not, saying where their turns stand or not, as the server scans, "
+    'when the thread opens each and takes its steps, reading older pages, taking what the stream appends, takes away and brings again, and starting over, '
+    'then what it draws as yours or as a run stays so, but for what comes before a turn it can know, until it comes to know it, and is drawn as the whole transcript draws it.',
+    () async {
+      final broke = [
+        for (var seed = 0; seed <= 99; seed++) ?await broken(generated(seed)),
+      ];
+
+      expect(broke, isEmpty);
+    },
+  );
+
+  test(
+    "Given Search's made-up histories from seeds 100 to 199, their pages overlapping or not, saying where their turns stand or not, as the server scans, "
+    'when the thread opens each and takes its steps, reading older pages, taking what the stream appends, takes away and brings again, and starting over, '
+    'then what it draws as yours or as a run stays so, but for what comes before a turn it can know, until it comes to know it, and is drawn as the whole transcript draws it.',
+    () async {
+      final broke = [
+        for (var seed = 100; seed <= 199; seed++)
+          ?await broken(generated(seed)),
+      ];
+
+      expect(broke, isEmpty);
+    },
+  );
+
+  test(
+    "Given Search's made-up histories from seeds 200 to 299, their pages overlapping or not, saying where their turns stand or not, as the server scans, "
+    'when the thread opens each and takes its steps, reading older pages, taking what the stream appends, takes away and brings again, and starting over, '
+    'then what it draws as yours or as a run stays so, but for what comes before a turn it can know, until it comes to know it, and is drawn as the whole transcript draws it.',
+    () async {
+      final broke = [
+        for (var seed = 200; seed <= 299; seed++)
+          ?await broken(generated(seed)),
+      ];
+
+      expect(broke, isEmpty);
+    },
+  );
+
+  test(
+    "Given Search's made-up histories from seeds 300 to 399, their pages overlapping or not, saying where their turns stand or not, as the server scans, "
+    'when the thread opens each and takes its steps, reading older pages, taking what the stream appends, takes away and brings again, and starting over, '
+    'then what it draws as yours or as a run stays so, but for what comes before a turn it can know, until it comes to know it, and is drawn as the whole transcript draws it.',
+    () async {
+      final broke = [
+        for (var seed = 300; seed <= 399; seed++)
+          ?await broken(generated(seed)),
+      ];
+
+      expect(broke, isEmpty);
+    },
+  );
+
+  test(
+    "Given Search's made-up histories from seeds 400 to 499, their pages overlapping or not, saying where their turns stand or not, as the server scans, "
+    'when the thread opens each and takes its steps, reading older pages, taking what the stream appends, takes away and brings again, and starting over, '
+    'then what it draws as yours or as a run stays so, but for what comes before a turn it can know, until it comes to know it, and is drawn as the whole transcript draws it.',
+    () async {
+      final broke = [
+        for (var seed = 400; seed <= 499; seed++)
+          ?await broken(generated(seed)),
+      ];
+
+      expect(broke, isEmpty);
+    },
+  );
+
+  test(
+    "Given Search's made-up histories from seeds 500 to 599, their pages overlapping or not, saying where their turns stand or not, as the server scans, "
+    'when the thread opens each and takes its steps, reading older pages, taking what the stream appends, takes away and brings again, and starting over, '
+    'then what it draws as yours or as a run stays so, but for what comes before a turn it can know, until it comes to know it, and is drawn as the whole transcript draws it.',
+    () async {
+      final broke = [
+        for (var seed = 500; seed <= 599; seed++)
+          ?await broken(generated(seed)),
+      ];
 
       expect(broke, isEmpty);
     },
