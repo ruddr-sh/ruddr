@@ -329,7 +329,10 @@ skip.
 
 A test that starts the server as a process, here or in the app's
 `--tags server` tests, runs one executable, which `tool/test_server.sh`
-builds with `dart build cli` into `.dart_tool/test_server/`. The build is
+builds with `dart build cli` into `.dart_tool/test_server/`, through the
+repository's `tool/test_build.sh`, which builds the agents' CLI for
+ruddr_client's tests the same way, in that package's
+`.dart_tool/test_server/` (S486). The build is
 reused until `lib/`, `bin/`, the entry point, the dependencies or the Dart
 that compiles change, and test files running at once take turns under a
 lock. Each one reads the sources and the Dart once its turn comes, and a

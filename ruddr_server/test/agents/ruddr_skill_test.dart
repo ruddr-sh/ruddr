@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 
+import '../support/kernel_programs.dart';
+
 /// The calls a text names, as `ruddr <noun> <verb>`.
 Set<String> callsIn(String text) => {
   for (final match in RegExp(r'\bruddr ([a-z]+) ([a-z]+)\b').allMatches(text))
@@ -15,6 +17,20 @@ Set<String> callsIn(String text) => {
 /// in full, a member's and a reviewer's. The rest is in
 /// `ruddr_client/bin/ruddr.dart`'s help, by group and command.
 void main() {
+  final client = '${Directory.current.parent.path}/ruddr_client';
+  late String cliProgram;
+
+  setUpAll(() async {
+    final folder = await Directory.systemTemp.createTemp('ruddr-cli.');
+    addTearDown(() => folder.delete(recursive: true));
+    // The CLI, compiled once, as the other tests that run it are (S486).
+    cliProgram = await kernelProgram(
+      '$client/bin/ruddr.dart',
+      packages: '$client/.dart_tool/package_config.json',
+      folder: folder.path,
+    );
+  });
+
   group('Given the ruddr skill,', () {
     group('when it is read,', () {
       late String skill;
@@ -196,12 +212,11 @@ void main() {
     late Set<String> listed;
 
     setUpAll(() async {
-      final client = '${Directory.current.parent.path}/ruddr_client';
       final printed = await Process.run(
         Platform.resolvedExecutable,
         [
           '--packages=$client/.dart_tool/package_config.json',
-          '$client/bin/ruddr.dart',
+          cliProgram,
           '--help',
         ],
         environment: {},

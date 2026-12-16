@@ -5,32 +5,37 @@ import 'dart:io';
 /// Runs the same native entry points the install builds, in a clean process.
 /// Every invocation gets a loopback fake on a free port and its own requests.
 final class CliHarness {
-  CliHarness._(this.folder);
+  CliHarness._(this.folder, this._bin);
 
+  /// A scratch folder of the test file's own, gone at [close].
   final Directory folder;
+
+  /// The folder of the compiled CLI.
+  final String _bin;
 
   /// EPIPE: the process closed its end of the pipe.
   static const _brokenPipe = 32;
 
+  /// The CLI compiled from the current sources, by the repository's
+  /// tool/test_build.sh: one build for every test file, however many start
+  /// at once, reused until the sources change (S486).
   static Future<CliHarness> build() async {
-    final folder = await Directory.systemTemp.createTemp('ruddr-cli.');
-    final harness = CliHarness._(folder);
-    try {
-      final built = await Process.run(Platform.resolvedExecutable, [
-        'compile',
-        'exe',
+    final package = Directory.current.path;
+    final built = await Process.run(
+      'sh',
+      [
+        '${Directory.current.parent.path}/tool/test_build.sh',
+        package,
         'bin/ruddr.dart',
-        '-o',
-        '${folder.path}/ruddr',
-      ]);
-      if (built.exitCode != 0) {
-        throw StateError('Building ruddr: ${built.stdout}${built.stderr}');
-      }
-      return harness;
-    } catch (_) {
-      await harness.close();
-      rethrow;
+      ],
+      environment: {'DART_BIN': Platform.resolvedExecutable},
+    );
+    if (built.exitCode != 0) {
+      throw StateError('Building ruddr: ${built.stdout}${built.stderr}');
     }
+    final executable = (built.stdout as String).trim();
+    final folder = await Directory.systemTemp.createTemp('ruddr-cli.');
+    return CliHarness._(folder, File(executable).parent.path);
   }
 
   Future<void> close() => folder.delete(recursive: true);
@@ -114,7 +119,7 @@ final class CliHarness {
     Process? process;
     try {
       process = await Process.start(
-        '${folder.path}/$entry',
+        '$_bin/$entry',
         args,
         environment: {
           if (dataHome == null)

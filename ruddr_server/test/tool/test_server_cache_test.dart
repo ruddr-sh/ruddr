@@ -312,6 +312,12 @@ class _Project {
     await File(
       'tool/test_server.sh',
     ).copy(project.file('tool/test_server.sh').path);
+    // The repository's build cache, which the script runs (S486), beside
+    // the package as it is in the repository.
+    await Directory('${root.path}/tool').create();
+    await File(
+      '../tool/test_build.sh',
+    ).copy('${root.path}/tool/test_build.sh');
     await project.file('bin/main.dart').writeAsString('void main() {}\n');
     await project.file('pubspec.yaml').writeAsString('name: fixture\n');
     await project.file('pubspec.lock').writeAsString('packages: {}\n');

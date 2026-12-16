@@ -8,6 +8,7 @@ import 'package:test/test.dart';
 import '../hc/support/fake_core.dart';
 import '../hc/support/waits.dart';
 import '../server_start_test.dart' show StartedServer;
+import '../support/kernel_programs.dart';
 
 /// `ruddr pairing reset`, yours, in your own terminal (S269; platform.md,
 /// *Answering as you*): against the compiled server, it clears every
@@ -15,6 +16,18 @@ import '../server_start_test.dart' show StartedServer;
 /// it connects.
 void main() {
   final client = '${Directory.current.parent.path}/ruddr_client';
+  late String cliProgram;
+
+  setUpAll(() async {
+    final folder = await Directory.systemTemp.createTemp('ruddr-cli.');
+    addTearDown(() => folder.delete(recursive: true));
+    // The CLI, compiled once, not again at each reset (S486).
+    cliProgram = await kernelProgram(
+      '$client/bin/ruddr.dart',
+      packages: '$client/.dart_tool/package_config.json',
+      folder: folder.path,
+    );
+  });
 
   group('Given the compiled server with your desktop app paired,', () {
     late StartedServer server;
@@ -50,7 +63,7 @@ void main() {
       Platform.resolvedExecutable,
       [
         '--packages=$client/.dart_tool/package_config.json',
-        '$client/bin/ruddr.dart',
+        cliProgram,
         'pairing',
         'reset',
       ],

@@ -14,6 +14,7 @@ import '../hc/support/fake_core.dart';
 import '../hc/support/waits.dart';
 import '../server_start_test.dart' show StartedServer;
 import '../support/executables.dart' show writeExecutable;
+import '../support/kernel_programs.dart';
 import '../units/support/unit_world.dart' show quietTeam;
 import 'support/team_support.dart' show gitRepository;
 
@@ -124,9 +125,10 @@ void main() {
   late FakeHcCore core;
   late FakeTerminals terminals;
   late StartedServer server;
-  late String appNoteScript;
-  late String appRowScript;
-  late String appAskScript;
+  late String cliProgram;
+  late String appNoteProgram;
+  late String appRowProgram;
+  late String appAskProgram;
 
   setUpAll(() async {
     core = await FakeHcCore.start();
@@ -149,12 +151,30 @@ void main() {
   setUpAll(() async {
     final folder = await Directory.systemTemp.createTemp('app.');
     addTearDown(() => folder.delete(recursive: true));
-    appNoteScript = '${folder.path}/app_note.dart';
-    await File(appNoteScript).writeAsString(appNote);
-    appRowScript = '${folder.path}/app_row.dart';
-    await File(appRowScript).writeAsString(appRow);
-    appAskScript = '${folder.path}/app_ask.dart';
-    await File(appAskScript).writeAsString(appAsk);
+    final scripts = {
+      'app_note': appNote,
+      'app_row': appRow,
+      'app_ask': appAsk,
+    };
+    for (final MapEntry(key: name, value: source) in scripts.entries) {
+      await File('${folder.path}/$name.dart').writeAsString(source);
+    }
+    // The CLI and the app's scripts, compiled once, not again at each call
+    // (S447, S486).
+    Future<String> compiled(String script) => kernelProgram(
+      script,
+      packages: '$client/.dart_tool/package_config.json',
+      folder: folder.path,
+    );
+    [
+      cliProgram,
+      appNoteProgram,
+      appRowProgram,
+      appAskProgram,
+    ] = await Future.wait([
+      compiled('$client/bin/ruddr.dart'),
+      for (final name in scripts.keys) compiled('${folder.path}/$name.dart'),
+    ]);
   });
 
   /// Runs the CLI with [args] and [token], piping in [input], in
@@ -169,7 +189,7 @@ void main() {
       Platform.resolvedExecutable,
       [
         '--packages=$client/.dart_tool/package_config.json',
-        '$client/bin/ruddr.dart',
+        cliProgram,
         ...args,
       ],
       environment: {
@@ -185,9 +205,9 @@ void main() {
     final err = process.stderr.transform(utf8.decoder).join();
     return ProcessResult(
       process.pid,
-      await process.exitCode,
-      await out,
-      await err,
+      await untilDone(process.exitCode, '`ruddr ${args.join(' ')}` to exit'),
+      await untilDone(out, "`ruddr ${args.join(' ')}`'s output"),
+      await untilDone(err, "`ruddr ${args.join(' ')}`'s errors"),
     );
   }
 
@@ -256,7 +276,7 @@ void main() {
       Platform.resolvedExecutable,
       [
         '--packages=$client/.dart_tool/package_config.json',
-        appAskScript,
+        appAskProgram,
         'http://127.0.0.1:${server.port}/',
         '$chatId',
         block,
@@ -281,7 +301,7 @@ void main() {
       Platform.resolvedExecutable,
       [
         '--packages=$client/.dart_tool/package_config.json',
-        appRowScript,
+        appRowProgram,
         'http://127.0.0.1:${server.port}/',
         topic,
         code,
@@ -314,7 +334,7 @@ void main() {
       Platform.resolvedExecutable,
       [
         '--packages=$client/.dart_tool/package_config.json',
-        appNoteScript,
+        appNoteProgram,
         'http://127.0.0.1:${server.port}/',
         topic,
         code,
@@ -1298,7 +1318,7 @@ void main() {
         hook = await AskHook.withCli([
           Platform.resolvedExecutable,
           '--packages=$client/.dart_tool/package_config.json',
-          '$client/bin/ruddr.dart',
+          cliProgram,
         ]);
       });
 
@@ -1403,7 +1423,7 @@ void main() {
           '#!/bin/sh\n'
           'exec ${Platform.resolvedExecutable} '
           '--packages=$client/.dart_tool/package_config.json '
-          '$client/bin/ruddr.dart "\$@"\n',
+          '$cliProgram "\$@"\n',
         );
       });
 
