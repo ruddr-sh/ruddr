@@ -13,7 +13,6 @@ import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
 import '../support/system.dart';
 import '../support/work_fixtures.dart';
-import 'code_blame_test.dart' show withMembers;
 import 'files_cursor_test.dart' show showNestedFile;
 import 'project_code_test.dart' show openCode;
 

@@ -1902,9 +1902,10 @@ class FakeApi implements ServerApi {
     String path,
     wire.ReviewSide side,
     int line,
-    int start,
-  ) async {
-    calls.add(['reviewHover', pageId, path, side, line, start]);
+    int start, {
+    String? commit,
+  }) async {
+    calls.add(['reviewHover', pageId, path, side, line, start, ?commit]);
     return reviewHovers[(pageId, path, side, line, start)];
   }
 
@@ -1959,8 +1960,12 @@ class FakeApi implements ServerApi {
   final reviewBlames = <(int, String), wire.ReviewBlame>{};
 
   @override
-  Future<wire.ReviewBlame?> reviewBlame(int pageId, String path) async {
-    calls.add(['reviewBlame', pageId, path]);
+  Future<wire.ReviewBlame?> reviewBlame(
+    int pageId,
+    String path, {
+    String? commit,
+  }) async {
+    calls.add(['reviewBlame', pageId, path, ?commit]);
     return reviewBlames[(pageId, path)];
   }
 
@@ -2138,9 +2143,19 @@ class FakeApi implements ServerApi {
   /// and path. Removing one lets later requests read [reviewCodes] again.
   final reviewCodeAnswers = <(int, String), Future<wire.ReviewCode?>>{};
 
+  /// Each commit's files' code, as `reviews.code` answers it with a
+  /// commit (S410), by the review's page, the commit and the file's path:
+  /// none for one not given.
+  final reviewCommitCodes = <(int, String, String), wire.ReviewCode>{};
+
   @override
-  Future<wire.ReviewCode?> reviewCode(int pageId, String path) async {
-    calls.add(['reviewCode', pageId, path]);
+  Future<wire.ReviewCode?> reviewCode(
+    int pageId,
+    String path, {
+    String? commit,
+  }) async {
+    calls.add(['reviewCode', pageId, path, ?commit]);
+    if (commit != null) return reviewCommitCodes[(pageId, commit, path)];
     if (reviewCodeAnswers[(pageId, path)] case final answer?) return answer;
     return reviewCodes[(pageId, path)];
   }
@@ -2152,9 +2167,10 @@ class FakeApi implements ServerApi {
   @override
   Future<List<wire.ReviewText>> reviewTexts(
     int pageId,
-    List<String> blobs,
-  ) async {
-    calls.add(['reviewTexts', pageId, blobs]);
+    List<String> blobs, {
+    String? commit,
+  }) async {
+    calls.add(['reviewTexts', pageId, blobs, ?commit]);
     return [
       for (final blob in blobs)
         if (reviewBlobs[(pageId, blob)] case final text?)

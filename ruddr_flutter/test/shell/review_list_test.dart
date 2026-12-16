@@ -165,7 +165,7 @@ void main() {
 
     testWidgets(
       'when Commits and then History are clicked, '
-      "then the code's place lists the second commit, then the first, each with its type and subject over its sha, who, when and its changes, and how many are left.",
+      "then the code's place lists the second commit open, its header saying who wrote it, when and its sha, then the first with its type and subject over its sha, who, when and its changes, and how many are left (round 5: a commit opens with its header).",
       (tester) async {
         await startWithReview(tester, backend);
         await openReviewExpanded(tester);
@@ -180,9 +180,7 @@ void main() {
             'left',
             'fix',
             'Keep the picked model once',
-            'c2c2c2c',
-            'app-implementer · 13:30 · 3 changes',
-            '3',
+            'app-implementer · Nov 6, 13:30 · c2c2c2c',
           ],
           [
             'left',
@@ -334,7 +332,7 @@ void main() {
 
       testWidgets(
         'when Commits and then History are clicked, '
-        "then the second commit counts the picker's and its test's 3 changes alone.",
+        "then the second commit's Review its changes counts the picker's and its test's 3 changes alone (round 5: its count on Review its changes).",
         (tester) async {
           await startWithReview(tester, backend);
           await openReviewExpanded(tester);
@@ -344,14 +342,7 @@ void main() {
           await tester.tap(inReviewList(find.text('History')));
           await letPageSettle(tester);
 
-          expect(historyShown(tester).first, [
-            'left',
-            'fix',
-            'Keep the picked model once',
-            'c2c2c2c',
-            'app-implementer · 13:30 · 3 changes',
-            '3',
-          ]);
+          expect(historyHeadShown(tester).last, 'Review its changes · 3');
         },
       );
     },

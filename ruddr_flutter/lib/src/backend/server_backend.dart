@@ -2638,8 +2638,16 @@ final class ServerBackend implements Backend {
     String path,
     CodeSide side,
     int line,
-    int start,
-  ) => _api.reviewHover(page.value, path, wireSideOf(side), line, start);
+    int start, {
+    String? commit,
+  }) => _api.reviewHover(
+    page.value,
+    path,
+    wireSideOf(side),
+    line,
+    start,
+    commit: commit,
+  );
 
   /// Read ahead under this device's key, as the cursor moves: the server
   /// gives up the one before it (S198; SPEC §12.5).
@@ -2755,11 +2763,39 @@ final class ServerBackend implements Backend {
   );
 
   @override
-  Future<CodeBlame?> reviewBlame(PageId page, String path) async =>
-      switch (await _api.reviewBlame(page.value, path)) {
+  Future<CodeBlame?> reviewBlame(
+    PageId page,
+    String path, {
+    String? commit,
+  }) async =>
+      switch (await _api.reviewBlame(page.value, path, commit: commit)) {
         final blame? => codeBlameOf(blame),
         null => null,
       };
+
+  @override
+  Future<Map<String, String>> reviewCommitTexts(
+    PageId page,
+    String commit,
+    List<String> blobs,
+  ) async => {
+    for (final text in await _api.reviewTexts(
+      page.value,
+      blobs,
+      commit: commit,
+    ))
+      text.blob: text.text,
+  };
+
+  @override
+  Future<ReviewFileCode?> reviewCommitCode(
+    PageId page,
+    String commit,
+    String path,
+  ) async => switch (await _api.reviewCode(page.value, path, commit: commit)) {
+    final code? => reviewCodeOf(code),
+    null => null,
+  };
 
   @override
   Future<ReviewCommitDiff> reviewCommitDiff(

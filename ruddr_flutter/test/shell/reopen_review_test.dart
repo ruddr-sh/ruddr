@@ -82,7 +82,10 @@ void main() {
 
           await reopenIt(tester);
 
-          expect(historyDetailShown(tester), contains(ReviewPage.first));
+          expect(historyHeadShown(tester).take(2), [
+            'feat',
+            'Pick a model by its name',
+          ]);
         },
       );
 

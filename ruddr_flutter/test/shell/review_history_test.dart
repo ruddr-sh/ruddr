@@ -1,17 +1,27 @@
 import 'dart:async';
 
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
+import 'package:flutter/widgets.dart' show EditableText;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/chat.dart' show AgentKind, Member;
+import 'package:ruddr_flutter/src/model/page.dart'
+    show PageEntry, PageEntryKind;
 import 'package:ruddr_flutter/src/model/review.dart';
 import 'package:ruddr_flutter/src/shell/code_wrap.dart' show CodeWrapButton;
 import 'package:ruddr_flutter/src/shell/on_its_way.dart' show onItsWayAfter;
-import 'package:ruddr_flutter/src/shell/path_tree.dart' show PathTreeRow;
-import 'package:ruddr_flutter/src/shell/review_history.dart'
-    show HistoryCommitDetail, HistoryDiffLine;
+import 'package:ruddr_flutter/src/shell/page_pane.dart' show NoteCard;
+import 'package:ruddr_flutter/src/shell/review_code.dart' show codeLineHeight;
+import 'package:ruddr_flutter/src/shell/review_history.dart' show HistoryRow;
 import 'package:ruddr_flutter/src/theme/motion.dart';
+import 'package:ruddr_flutter/src/theme/palette.dart' show Palette;
 import 'package:ruddr_flutter/src/widgets/buttons.dart' show Button;
 
+import '../support/code_cursor.dart' show blameOn, clickWord, codeAcrossIn;
+import '../support/decision_fixtures.dart' show DecisionsPage;
+import '../support/fixtures.dart' show TeamState;
 import '../support/motion.dart';
 import '../support/pages.dart';
 import '../support/review_details.dart' show flashesAsFramesPass, flashesOnce;
@@ -19,6 +29,8 @@ import '../support/review_fixtures.dart';
 import '../support/review_lists.dart';
 import '../support/reviews.dart';
 import '../support/system.dart';
+import '../support/work_fixtures.dart' show CodeWork, withMembers;
+import 'code_ground_test.dart' show groundUnder;
 import 'review_code_test.dart' show firstWrote, lensHeads, pickBox, secondWrote;
 
 // History as the first design's (A154; review.md, *Round 4*, Commits): the
@@ -26,13 +38,33 @@ import 'review_code_test.dart' show firstWrote, lensHeads, pickBox, secondWrote;
 // while it has changes to review, green with its check once reviewed; a
 // flag where your last review stood; a dashed ring where a force push
 // replaced commits, the replaced ones under it; the open commit on its own
-// ground, its facts, its message, Review its changes, Only its changes and
-// its files, a file's diff opening under it; All changes or Since your
-// review over it, and Review what's new in its head.
+// ground with its header (round 5's *Commits*; A296), its message's body
+// and Review its changes, then its files, each opening its lines under its
+// row in the code view; All changes or Since your review over it, and
+// Review what's new in its head.
 
 /// The line the second commit wrote in the picker's build, which Go to it
 /// in this review lands on.
 const _secondReturn = '    return ModelList(models, picked: picked);';
+
+/// The first commit's row in History, under the second's files.
+final _firstCommitRow = find.ancestor(
+  of: inHistory(find.text('Pick a model by its name')),
+  matching: find.byType(HistoryRow),
+);
+
+/// How far the second commit's file at [path] stands open under its row:
+/// how far the row under it stands from it, past [folded], as far as it
+/// stands with the file folded; the picker's test the last, the first
+/// commit's row under it.
+double _openUnder(WidgetTester tester, String path, double folded) {
+  final under = path == ReviewPage.picker
+      ? historyFileRow(ReviewPage.pickerTest)
+      : _firstCommitRow;
+  return tester.getRect(under).top -
+      tester.getRect(historyFileRow(path)).top -
+      folded;
+}
 
 void main() {
   group(
@@ -54,7 +86,7 @@ void main() {
 
       testWidgets(
         'when Commits and then History are clicked, '
-        "then History's line reads the second commit with its 2 changes left, your review, then the first commit checked.",
+        "then History's line reads the second commit open, its header saying who wrote it, when and its sha, your review, then the first commit checked (round 5: a commit opens with its header).",
         (tester) async {
           await openHistoryExpanded(tester, backend);
 
@@ -63,9 +95,7 @@ void main() {
               'left',
               'fix',
               'Keep the picked model once',
-              'c2c2c2c',
-              'app-implementer · 13:30 · 3 changes',
-              '2',
+              'app-implementer · Nov 6, 13:30 · c2c2c2c',
             ],
             ['flag', 'Your review  Nov 6, 13:20'],
             [
@@ -135,9 +165,7 @@ void main() {
           'left',
           'fix',
           'Keep the picked model once',
-          'c2c2c2c',
-          'app-implementer · 13:30 · 3 changes',
-          '2',
+          'app-implementer · Nov 6, 13:30 · c2c2c2c',
         ],
         ['flag', 'Your review  Nov 6, 13:31'],
         [
@@ -188,9 +216,7 @@ void main() {
           'left',
           'fix',
           'Keep the picked model once',
-          'c2c2c2c',
-          'app-implementer · 13:30 · 3 changes',
-          '3',
+          'app-implementer · Nov 6, 13:30 · c2c2c2c',
         ],
         [
           'push',
@@ -241,9 +267,7 @@ void main() {
           'left',
           'fix',
           'Keep the picked model once',
-          'c2c2c2c',
-          'app-implementer · 13:30 · 3 changes',
-          '3',
+          'app-implementer · Nov 6, 13:30 · c2c2c2c',
         ],
         [
           'push',
@@ -326,14 +350,9 @@ void main() {
       await tester.tap(inReviewList(find.text('Not committed')));
       await letPageSettle(tester);
 
-      expect(historyDetailShown(tester).take(8), [
-        'Commit',
+      expect(historyHeadShown(tester), [
         'Not committed',
-        'Parent',
-        'c2c2c2c',
-        'Date',
-        'Fri, Nov 6, 2026, 13:40',
-        'Not committed',
+        'Nov 6, 13:40',
         'Review its changes · 1',
       ]);
     },
@@ -380,16 +399,11 @@ void main() {
       );
       await tester.tap(inHistory(find.text('Keep the picked model once')));
       await letPageSettle(tester);
-      await tester.tap(
-        find.descendant(of: historyDetail, matching: find.text('picker.dart')),
-      );
+      await tester.tap(historyFileRow(ReviewPage.picker));
       await letPageSettle(tester);
 
       await tester.tap(
-        find.descendant(
-          of: historyDiffOf(ReviewPage.picker),
-          matching: find.text('Go to it in this review'),
-        ),
+        inHistory(find.bySemanticsLabel('Go to it in this review')),
       );
       final flashes = await flashesAsFramesPass(
         tester,
@@ -406,61 +420,46 @@ void main() {
   );
 
   group(
-    "Given the picker's review given the window, git reading what its second commit alone changed,",
+    "Given the picker's review given the window, git reading what its second commit alone changed, and its files' texts at the first commit and at it,",
     () {
       late FakeBackend backend;
 
       setUp(
-        () =>
-            backend = ReviewPage.backend(commitDiffs: [ReviewPage.secondDiff]),
+        () => backend = ReviewPage.backend(
+          commitDiffs: [ReviewPage.secondDiffWhole],
+          commitTexts: ReviewPage.secondTexts,
+        ),
       );
 
       testWidgets(
         'when Commits and then History are clicked, '
-        'then the second commit stands open under its row: its commit, parent, author and date, its message, its two buttons, then its two files.',
+        'then the second commit opens with its header: its type and subject, who wrote it, when, its sha and its 2 files adding 6 lines, then its body and Review its changes · 3 (round 5: a commit opens with its header).',
         (tester) async {
           await openHistoryExpanded(tester, backend);
 
-          expect(historyDetailShown(tester), [
-            'Commit',
-            ReviewPage.second,
-            'Parent',
-            'a1a1a1a',
-            'Author',
-            'app-implementer',
-            'Date',
-            'Fri, Nov 6, 2026, 13:30',
-            'fix: Keep the picked model once\n\n'
-                'Picking the model you have keeps nothing.',
+          expect(historyHeadShown(tester), [
+            'fix',
+            'Keep the picked model once',
+            'app-implementer · Nov 6, 13:30 · c2c2c2c · ',
+            '2 files · +6 −0',
+            'Picking the model you have keeps nothing.',
             'Review its changes · 3',
-            'Only its changes',
-            '2 files',
-            '+6 −0',
-            'ruddr_flutter',
-            'lib/src/shell',
-            'picker.dart',
-            '+3 −0',
-            'test/shell',
-            'picker_test.dart',
-            '+3 −0',
           ]);
         },
       );
 
-      testWidgets('when History opens and its parent a1a1a1a is clicked, '
-          'then the first commit stands open in its place.', (tester) async {
-        await openHistoryExpanded(tester, backend);
+      testWidgets(
+        'when Commits and then History are clicked, '
+        'then its 2 files stand under its header, each by its folder and name, with the lines it adds, none open.',
+        (tester) async {
+          await openHistoryExpanded(tester, backend);
 
-        await tester.tap(
-          find.descendant(of: historyDetail, matching: find.text('a1a1a1a')),
-        );
-        await letPageSettle(tester);
-
-        expect(historyDetailShown(tester).take(2), [
-          'Commit',
-          ReviewPage.first,
-        ]);
-      });
+          expect(historyFilesShown(tester), [
+            'shell/picker.dart +3 −0',
+            'shell/picker_test.dart +3 −0',
+          ]);
+        },
+      );
 
       testWidgets(
         'when History opens and its Review its changes is clicked, '
@@ -489,184 +488,203 @@ void main() {
       );
 
       testWidgets(
-        'when History opens and its Only its changes is clicked, '
-        'then a diff of each of its two files opens under it, the lines it alone wrote numbered at the first commit and at it.',
+        'when History opens and picker.dart is clicked in its files, '
+        'then its lines open under its row in the code view, numbered at the second commit, its changes among the lines around them, those folded (round 5: a file opens under its own row).',
         (tester) async {
           await openHistoryExpanded(tester, backend);
 
-          await tester.tap(
-            find.descendant(
-              of: historyDetail,
-              matching: find.widgetWithText(Button, 'Only its changes'),
-            ),
-          );
-          await letPageSettle(tester);
-
-          expect(historyDiffsShown(tester), [
-            [
-              ReviewPage.picker,
-              '12 12 · final picked = ref.watch(pickedProvider);',
-              '· 13 + return ModelList(models, picked: picked);',
-              '13 14 · }',
-              '40 41 · void pick(Model model) {',
-              '· 42 + if (model == state) return;',
-              '· 43 + state = model;',
-              '41 44 · _keep(model);',
-            ],
-            [
-              ReviewPage.pickerTest,
-              '· 1 + void main() {',
-              "· 2 + test('Given a model picked, …', () {});",
-              '· 3 + }',
-            ],
-          ]);
-        },
-      );
-
-      testWidgets('when History opens and picker.dart is clicked in its files, '
-          'then its diff alone opens under it.', (tester) async {
-        await openHistoryExpanded(tester, backend);
-
-        await tester.tap(
-          find.descendant(
-            of: historyDetail,
-            matching: find.text('picker.dart'),
-          ),
-        );
-        await letPageSettle(tester);
-
-        expect(
-          [for (final diff in historyDiffsShown(tester)) diff.first],
-          [ReviewPage.picker],
-        );
-      });
-
-      testWidgets(
-        'when History opens and picker.dart then picker_test.dart are clicked in its files, '
-        "then picker_test.dart's diff alone shows under it, its row alone marked.",
-        (tester) async {
-          await openHistoryExpanded(tester, backend);
-
-          await tester.tap(
-            find.descendant(
-              of: historyDetail,
-              matching: find.text('picker.dart'),
-            ),
-          );
-          await letPageSettle(tester);
-          await tester.tap(
-            find.descendant(
-              of: historyDetail,
-              matching: find.text('picker_test.dart'),
-            ),
-          );
+          await tester.tap(historyFileRow(ReviewPage.picker));
           await letPageSettle(tester);
 
           expect(
             (
-              diffs: [
-                for (final diff in historyDiffsShown(tester)) diff.first,
-              ].join(', '),
-              marked: markedFilesOf(tester).join(', '),
+              files: historyFilesShown(tester).join(' / '),
+              code: historyCodeShown(tester).join(' / '),
+              under:
+                  tester.getRect(historyFileRow(ReviewPage.picker)).bottom <=
+                  tester.getRect(historyLine(_secondReturn)).top,
             ),
-            (diffs: ReviewPage.pickerTest, marked: 'picker_test.dart'),
+            (
+              files:
+                  'open shell/picker.dart +3 −0 / '
+                  'shell/picker_test.dart +3 −0',
+              code:
+                  '11 lines / '
+                  '12     final picked = ref.watch(pickedProvider); / '
+                  '13 +     return ModelList(models, picked: picked); / '
+                  '14   } / '
+                  '26 lines / '
+                  '41   void pick(Model model) { / '
+                  '42 +     if (model == state) return; / '
+                  '43 +     state = model; / '
+                  '44     _keep(model); / '
+                  '1 line',
+              under: true,
+            ),
           );
+        },
+      );
+
+      testWidgets(
+        'when History opens, picker.dart is clicked in its files and its fold of 26 lines opened whole, '
+        "then those lines show from the picker as it read at the second commit, from line 15, the fold gone (round 5: a file's lines open with their folds).",
+        (tester) async {
+          await openHistoryExpanded(tester, backend);
+          await tester.tap(historyFileRow(ReviewPage.picker));
+          await letPageSettle(tester);
+
+          await tester.tap(
+            inHistory(find.bySemanticsLabel(RegExp('^All 26 lines'))),
+          );
+          await letPageSettle(tester);
+
+          final code = historyCodeShown(tester);
+          expect(
+            (
+              first: code.contains("15   // The picker's line 15."),
+              next: code.contains("16   // The picker's line 16."),
+              folded: code.contains('26 lines'),
+            ),
+            (first: true, next: true, folded: false),
+          );
+        },
+      );
+
+      testWidgets(
+        'when History opens and picker.dart then picker_test.dart are clicked in its files, '
+        "then picker_test.dart's 3 lines alone show, under its row, its row alone open (round 5: one file open at a time, as L279).",
+        (tester) async {
+          await openHistoryExpanded(tester, backend);
+          await tester.tap(historyFileRow(ReviewPage.picker));
+          await letPageSettle(tester);
+
+          await tester.tap(historyFileRow(ReviewPage.pickerTest));
+          await letPageSettle(tester);
+
+          expect(
+            (
+              files: historyFilesShown(tester).join(' / '),
+              code: historyCodeShown(tester).join(' / '),
+            ),
+            (
+              files:
+                  'shell/picker.dart +3 −0 / '
+                  'open shell/picker_test.dart +3 −0',
+              code:
+                  '1 + void main() { / '
+                  "2 +   test('Given a model picked, …', () {}); / "
+                  '3 + }',
+            ),
+          );
+        },
+      );
+
+      testWidgets(
+        'when History opens, picker.dart is clicked in its files, picker_test.dart after it, and the motion is midway, '
+        "then picker.dart's lines have folded back into its row by the share picker_test.dart's have grown open under its own, both partway (A296: the old file folds in place as the new opens, on the code's one clock).",
+        (tester) async {
+          await openHistoryExpanded(tester, backend);
+          final pickerFolded = _openUnder(tester, ReviewPage.picker, 0);
+          final testFolded = _openUnder(tester, ReviewPage.pickerTest, 0);
+          await tester.tap(historyFileRow(ReviewPage.picker));
+          await letPageSettle(tester);
+          final pickerWhole = historyOpenAtRest(tester, ReviewPage.picker);
+
+          await tester.tap(historyFileRow(ReviewPage.pickerTest));
+          await tester.pump();
+          await tester.pump();
+          await tester.pump(midMotion);
+
+          final picker =
+              _openUnder(tester, ReviewPage.picker, pickerFolded) / pickerWhole;
+          final test =
+              _openUnder(tester, ReviewPage.pickerTest, testFolded) /
+              historyOpenAtRest(tester, ReviewPage.pickerTest);
+          expect(
+            (
+              pickerPartway: picker > 0 && picker < 1,
+              testPartway: test > 0 && test < 1,
+              oneClock: (picker + test - 1).abs() < .01,
+            ),
+            (pickerPartway: true, testPartway: true, oneClock: true),
+          );
+        },
+      );
+
+      testWidgets(
+        'when History opens, picker.dart is clicked in its files, picker_test.dart after it, and the frames pass as their lines move, '
+        "then the commit's header and picker.dart's row stand where they stood in every frame (A296: the rows above them stand still).",
+        (tester) async {
+          await openHistoryExpanded(tester, backend);
+          await tester.tap(historyFileRow(ReviewPage.picker));
+          await letPageSettle(tester);
+          ({double head, double row}) standing() => (
+            head: tester.getRect(historyHead).top,
+            row: tester.getRect(historyFileRow(ReviewPage.picker)).top,
+          );
+          final stood = standing();
+
+          await tester.tap(historyFileRow(ReviewPage.pickerTest));
+          final frames = await eachFrame(tester, motionLimit, standing);
+
+          expect(frames.toSet(), {stood});
+        },
+      );
+
+      testWidgets(
+        'when History opens, picker.dart is clicked in its files and the frames pass as its lines open, '
+        "then the commit's header and picker.dart's row stand where they stood in every frame (A296: the rows above them stand still).",
+        (tester) async {
+          await openHistoryExpanded(tester, backend);
+          ({double head, double row}) standing() => (
+            head: tester.getRect(historyHead).top,
+            row: tester.getRect(historyFileRow(ReviewPage.picker)).top,
+          );
+          final stood = standing();
+
+          await tester.tap(historyFileRow(ReviewPage.picker));
+          final frames = await eachFrame(tester, motionLimit, standing);
+
+          expect(frames.toSet(), {stood});
         },
       );
 
       testWidgets(
         'when History opens and picker.dart is clicked in its files twice, '
-        "then picker.dart's diff still shows under it.",
+        'then its lines fold back to its row, no file open (round 5: a click on the file folds it back).',
         (tester) async {
           await openHistoryExpanded(tester, backend);
-          final picker = find.descendant(
-            of: historyDetail,
-            matching: find.text('picker.dart'),
-          );
-
-          await tester.tap(picker);
+          await tester.tap(historyFileRow(ReviewPage.picker));
           await letPageSettle(tester);
-          await tester.tap(picker);
+
+          await tester.tap(historyFileRow(ReviewPage.picker));
           await letPageSettle(tester);
 
           expect(
-            [for (final diff in historyDiffsShown(tester)) diff.first],
-            [ReviewPage.picker],
+            (
+              files: historyFilesShown(tester).join(' / '),
+              code: historyCodeShown(tester).join(' / '),
+            ),
+            (
+              files:
+                  'shell/picker.dart +3 −0 / '
+                  'shell/picker_test.dart +3 −0',
+              code: '',
+            ),
           );
         },
       );
 
       testWidgets(
-        'when History opens, its Only its changes is clicked and then picker.dart in its files, '
-        "then picker.dart's diff alone shows under it.",
-        (tester) async {
-          await openHistoryExpanded(tester, backend);
-
-          await tester.tap(
-            find.descendant(
-              of: historyDetail,
-              matching: find.widgetWithText(Button, 'Only its changes'),
-            ),
-          );
-          await letPageSettle(tester);
-          await tester.tap(
-            find.descendant(
-              of: historyDetail,
-              matching: find.text('picker.dart'),
-            ),
-          );
-          await letPageSettle(tester);
-
-          expect(
-            [for (final diff in historyDiffsShown(tester)) diff.first],
-            [ReviewPage.picker],
-          );
-        },
-      );
-
-      testWidgets(
-        "when History opens, picker.dart's diff is opened and then its Close is clicked, "
-        'then no diff stands under the commit.',
-        (tester) async {
-          await openHistoryExpanded(tester, backend);
-          await tester.tap(
-            find.descendant(
-              of: historyDetail,
-              matching: find.text('picker.dart'),
-            ),
-          );
-          await letPageSettle(tester);
-
-          await tester.tap(
-            find.descendant(
-              of: historyDiffOf(ReviewPage.picker),
-              matching: find.bySemanticsLabel('Close'),
-            ),
-          );
-          await letPageSettle(tester);
-
-          expect(historyDiffsShown(tester), isEmpty);
-        },
-      );
-
-      testWidgets(
-        "when History opens, picker.dart's diff is opened, its Go to it in this review clicked, and the frames pass as the code goes there, "
+        "when History opens, picker.dart is clicked in its files, its Go to it in this review clicked, and the frames pass as the code goes there, "
         'then History gives the code its place back, and the line the commit wrote flashes once as the code lands on it, in sight.',
         (tester) async {
           await openHistoryExpanded(tester, backend);
-          await tester.tap(
-            find.descendant(
-              of: historyDetail,
-              matching: find.text('picker.dart'),
-            ),
-          );
+          await tester.tap(historyFileRow(ReviewPage.picker));
           await letPageSettle(tester);
 
           await tester.tap(
-            find.descendant(
-              of: historyDiffOf(ReviewPage.picker),
-              matching: find.text('Go to it in this review'),
-            ),
+            inHistory(find.bySemanticsLabel('Go to it in this review')),
           );
           final flashes = await flashesAsFramesPass(
             tester,
@@ -690,53 +708,44 @@ void main() {
 
       testWidgets(
         'when History opens, picker.dart is clicked in its files and its motion is midway, '
-        'then its diff has opened part of its height.',
+        "then its lines have opened part of their height, picker_test.dart's row on its way down.",
         (tester) async {
           await openHistoryExpanded(tester, backend);
+          final folded = _openUnder(tester, ReviewPage.picker, 0);
 
-          await tester.tap(
-            find.descendant(
-              of: historyDetail,
-              matching: find.text('picker.dart'),
-            ),
-          );
+          await tester.tap(historyFileRow(ReviewPage.picker));
           await tester.pump();
           await tester.pump();
           await tester.pump(midMotion);
 
-          final diff = historyDiffOf(ReviewPage.picker);
-          final shown = tester
-              .getRect(diff)
-              .intersect(uncutOf(tester, diff))
-              .height;
+          final opened = _openUnder(tester, ReviewPage.picker, folded);
           expect(
-            (opening: shown > 0, partway: shown < tester.getSize(diff).height),
+            (
+              opening: opened > 0,
+              partway: opened < historyOpenAtRest(tester, ReviewPage.picker),
+            ),
             (opening: true, partway: true),
           );
         },
       );
 
       testWidgets('when History opens and picker.dart is clicked in its files, '
-          'then its diff has opened whole within the motion limit.', (
+          'then its lines have opened whole within the motion limit.', (
         tester,
       ) async {
         await openHistoryExpanded(tester, backend);
+        final folded = _openUnder(tester, ReviewPage.picker, 0);
 
-        await tester.tap(
-          find.descendant(
-            of: historyDetail,
-            matching: find.text('picker.dart'),
-          ),
-        );
+        await tester.tap(historyFileRow(ReviewPage.picker));
         await tester.pump();
         final moved = await settle(tester);
 
-        final diff = historyDiffOf(ReviewPage.picker);
+        final opened = _openUnder(tester, ReviewPage.picker, folded);
         expect(
           (
             whole:
-                tester.getRect(diff).intersect(uncutOf(tester, diff)).height ==
-                tester.getSize(diff).height,
+                (opened - historyOpenAtRest(tester, ReviewPage.picker)).abs() <
+                .5,
             inTime: moved <= motionLimit,
           ),
           (whole: true, inTime: true),
@@ -745,7 +754,7 @@ void main() {
 
       testWidgets(
         'when History opens, the first commit is clicked and its motion is midway, '
-        "then the first's detail has opened part of its height.",
+        "then what stands under the first's header has opened part of its height.",
         (tester) async {
           await openHistoryExpanded(tester, backend);
 
@@ -754,22 +763,18 @@ void main() {
           await tester.pump();
           await tester.pump(midMotion);
 
-          final detail = inHistory(
+          final more = inHistory(
             find.byWidgetPredicate(
               (widget) =>
-                  widget is HistoryCommitDetail &&
-                  widget.commit.sha == ReviewPage.first,
+                  widget is HistoryRow && widget.label == 'a1a1a1a message',
             ),
           );
           final shown = tester
-              .getRect(detail)
-              .intersect(uncutOf(tester, detail))
+              .getRect(more)
+              .intersect(uncutOf(tester, more))
               .height;
           expect(
-            (
-              opening: shown > 0,
-              partway: shown < tester.getSize(detail).height,
-            ),
+            (opening: shown > 0, partway: shown < tester.getSize(more).height),
             (opening: true, partway: true),
           );
         },
@@ -777,32 +782,1079 @@ void main() {
     },
   );
 
+  // A full-HD window, as the review's own fold test gives it
+  // (review_fold_test.dart): in History's view of the drawing's window,
+  // line 41 stands midway in the list's cache past the view's foot.
   testWidgets(
-    "Given the picker's review given the window, git reading what its second commit alone changed, and reduced motion, "
+    "Given the picker's review given a full-HD window, git reading what its second commit alone changed, and its files' texts at the first commit and at it, "
+    'when History opens, picker.dart is clicked in its files and its fold of 26 lines opened whole, '
+    "then midway its lines are growing open, line 41 between where it stood and where it comes to rest (A296; motion.md: a fold's lines grow open from it).",
+    (tester) async {
+      await openHistoryExpanded(
+        tester,
+        ReviewPage.backend(
+          commitDiffs: [ReviewPage.secondDiffWhole],
+          commitTexts: ReviewPage.secondTexts,
+        ),
+        size: wideWindow,
+      );
+      await tester.tap(historyFileRow(ReviewPage.picker));
+      await letPageSettle(tester);
+      final pick = historyLine('  void pick(Model model) {');
+      final before = tester.getTopLeft(pick).dy;
+
+      await tester.tap(
+        inHistory(find.bySemanticsLabel(RegExp('^All 26 lines'))),
+      );
+      await tester.pump();
+      await tester.pump(midMotion);
+      final midway = tester.getTopLeft(pick).dy;
+      await letPageSettle(tester);
+      final after = tester.getTopLeft(pick).dy;
+
+      expect(midway, inExclusiveRange(before, after));
+    },
+  );
+
+  testWidgets(
+    "Given the picker's review given the window, git reading what its second commit alone changed, its files' texts at the first commit and at it, and reduced motion, "
     'when History opens and picker.dart is clicked in its files, '
-    'then the next frame shows its diff whole, and nothing moves.',
+    'then the next frame shows its lines whole, and nothing moves.',
     (tester) async {
       setReducedMotion(tester);
       await openHistoryExpanded(
         tester,
-        ReviewPage.backend(commitDiffs: [ReviewPage.secondDiff]),
+        ReviewPage.backend(
+          commitDiffs: [ReviewPage.secondDiffWhole],
+          commitTexts: ReviewPage.secondTexts,
+        ),
       );
+      final folded = _openUnder(tester, ReviewPage.picker, 0);
 
-      await tester.tap(
-        find.descendant(of: historyDetail, matching: find.text('picker.dart')),
-      );
+      await tester.tap(historyFileRow(ReviewPage.picker));
       await tester.pump();
       await tester.pump();
 
-      final diff = historyDiffOf(ReviewPage.picker);
+      final opened = _openUnder(tester, ReviewPage.picker, folded);
       expect(
         (
           whole:
-              tester.getRect(diff).intersect(uncutOf(tester, diff)).height ==
-              tester.getSize(diff).height,
+              (opened - historyOpenAtRest(tester, ReviewPage.picker)).abs() <
+              .5,
           moving: moving(tester),
         ),
         (whole: true, moving: false),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given the picker's review given the window, git reading what its second commit alone changed, its files' texts at the first commit and at it, and Dart's server's code of picker.dart at it, "
+    'when History opens and picker.dart is clicked in its files, '
+    "then its line 12 draws ref in the variables' ink and watch in the functions', as the code reads them (round 5: a file's lines open with their colours).",
+    (tester) async {
+      final backend = ReviewPage.backend(
+        commitDiffs: [ReviewPage.secondDiffWhole],
+        commitTexts: ReviewPage.secondTexts,
+        commitCodes: {
+          (ReviewPage.second, ReviewPage.picker): ReviewPage.pickerCode,
+        },
+      );
+      await openHistoryExpanded(tester, backend);
+
+      await tester.tap(historyFileRow(ReviewPage.picker));
+      await letPageSettle(tester);
+
+      const line12 = '    final picked = ref.watch(pickedProvider);';
+      final line = inHistory(lineTextReading(line12));
+      final inks = Palette.of(tester.element(historyCode)).codeInks;
+      expect(
+        [colourOf(tester, line, 'ref'), colourOf(tester, line, 'watch')],
+        [inks.variable, inks.function],
+      );
+    },
+  );
+
+  group(
+    "Given the picker's review at its third commit, git reading what its second commit alone changed, its files' texts at the first commit and at it, and git blaming picker.dart's line 13 on the second commit there, and on the third at the review's head,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend =
+            ReviewPage.backend(
+                review: ReviewPage.atThird(),
+                commitDiffs: [ReviewPage.secondDiffWhole],
+                commitTexts: ReviewPage.secondTexts,
+                blames: {
+                  ReviewPage.picker: CodeBlame(
+                    path: ReviewPage.picker,
+                    head: ReviewPage.third,
+                    commits: const [
+                      CodeBlameCommit(
+                        sha: ReviewPage.third,
+                        author: 'Dana Reyes',
+                        subject: 'refactor: Move the picker',
+                      ),
+                    ],
+                    lines: List.filled(ReviewPage.pickerAtHead.length, 0),
+                  ),
+                },
+              )
+              ..reviewCommitBlames[(
+                ReviewPage.id,
+                ReviewPage.second,
+                ReviewPage.picker,
+              )] = CodeBlame(
+                path: ReviewPage.picker,
+                head: ReviewPage.second,
+                commits: const [
+                  CodeBlameCommit(
+                    sha: ReviewPage.second,
+                    author: 'app-implementer',
+                    subject: 'fix: Keep the picked model once',
+                  ),
+                ],
+                lines: List.filled(ReviewPage.pickerAtHead.length, 0),
+              ),
+      );
+
+      testWidgets(
+        'when History opens, picker.dart is clicked in its files and a click puts the cursor on its line 13, '
+        'then its line ends with the second commit, as git blames it there (round 5: blame at the commit).',
+        (tester) async {
+          await openHistoryExpanded(tester, backend);
+          await tester.tap(historyFileRow(ReviewPage.picker));
+          await letPageSettle(tester);
+
+          await clickWord(tester, historyCode, _secondReturn, 'ModelList');
+
+          expect(
+            blameOn(tester, historyCode, _secondReturn),
+            'app-implementer • fix: Keep the picked model once',
+          );
+        },
+      );
+
+      testWidgets(
+        'when History opens, picker.dart is clicked in its files, a note on its line 13 is written and sent, '
+        'then the server keeps it on line 13 at the second commit, where it was written (round 5: notes at the commit).',
+        (tester) async {
+          await openHistoryExpanded(tester, backend);
+          await tester.tap(historyFileRow(ReviewPage.picker));
+          await letPageSettle(tester);
+
+          await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+          await tester.tap(inHistory(find.text(_secondReturn)));
+          await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+          await letPageSettle(tester);
+          await tester.enterText(
+            inHistory(find.byType(EditableText)),
+            'Why here?',
+          );
+          await tester.pump();
+          await tester.tap(inHistory(find.bySemanticsLabel('Send')));
+          await letPageSettle(tester);
+
+          expect(
+            [
+              for (final (page, entry) in backend.pageNotes)
+                '$page ${entry.path} ${entry.address} ${entry.words}',
+            ],
+            [
+              '${ReviewPage.id} ${ReviewPage.picker}:13 ${ReviewPage.second} Why here?',
+            ],
+          );
+        },
+      );
+    },
+  );
+
+  testWidgets(
+    "Given the picker's review at its third commit, your note on picker.dart's lines 42 and 43 written on the second commit, git reading what the second alone changed and its files' texts at the first commit and at it, "
+    'when History opens and picker.dart is clicked in its files, '
+    "then your note's card stands in History under line 43 (round 5: a file's lines open with their notes).",
+    (tester) async {
+      await openHistoryExpanded(
+        tester,
+        ReviewPage.backend(
+          review: ReviewPage.atThird(),
+          view: ReviewPage.viewOf([ReviewPage.note]),
+          commitDiffs: [ReviewPage.secondDiffWhole],
+          commitTexts: ReviewPage.secondTexts,
+        ),
+      );
+
+      await tester.tap(historyFileRow(ReviewPage.picker));
+      await letPageSettle(tester);
+
+      final card = inHistory(
+        find.byWidgetPredicate(
+          (widget) => widget is NoteCard && widget.note.id == 'n1',
+        ),
+      );
+      expect(
+        (
+          card: card.evaluate().length,
+          under:
+              tester.getRect(card).top >=
+              tester.getRect(historyLine('    state = model;')).bottom,
+        ),
+        (card: 1, under: true),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given the picker's review given the window, git reading what its second commit alone changed, its files' texts at the first commit and at it, Dart's server's code of picker.dart at it, and its language saying of watch on line 12 there what it said at the second commit, "
+    'when History opens, picker.dart is clicked in its files and the pointer rests on its watch on line 12 for the hover delay, '
+    'then what the language said at the second commit shows (round 5: hovers at the commit).',
+    (tester) async {
+      const said = "The second commit's watch";
+      final backend =
+          ReviewPage.backend(
+              commitDiffs: [ReviewPage.secondDiffWhole],
+              commitTexts: ReviewPage.secondTexts,
+              commitCodes: {
+                (ReviewPage.second, ReviewPage.picker): ReviewPage.pickerCode,
+              },
+            )
+            ..reviewCommitHovers[(
+                  ReviewPage.second,
+                  (
+                    page: ReviewPage.id,
+                    path: ReviewPage.picker,
+                    side: CodeSide.head,
+                    line: 12,
+                    start: 23,
+                  ),
+                )] =
+                said;
+      await openHistoryExpanded(tester, backend);
+      await tester.tap(historyFileRow(ReviewPage.picker));
+      await letPageSettle(tester);
+
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: Offset.zero);
+      await mouse.moveTo(
+        wordIn(
+          tester,
+          inHistory(
+            lineTextReading('    final picked = ref.watch(pickedProvider);'),
+          ),
+          'watch',
+        ),
+      );
+      await tester.pump(Motion.hoverDelay);
+      await letPageSettle(tester);
+      final shown = find
+          .descendant(
+            of: theHover,
+            matching: find.textContaining(said, findRichText: true),
+          )
+          .evaluate()
+          .length;
+      await mouse.removePointer();
+
+      expect(shown, 1);
+    },
+  );
+
+  group(
+    "Given the picker's review given the window, git reading its second commit as adding helpers.dart, sixty lines long,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = ReviewPage.backend(
+          commitDiffs: [
+            ReviewCommitDiff(
+              key: ReviewPage.second,
+              sha: ReviewPage.second,
+              parent: ReviewPage.first,
+              files: [ReviewPage.helpersFile],
+            ),
+          ],
+        ),
+      );
+
+      testWidgets(
+        'when History opens, helpers.dart is clicked in its files and History is taken to its foot, '
+        "then the second commit's header and helpers.dart's row stand at History's top, one over the other (round 5: scrolled down, the commit and the file stand at the top).",
+        (tester) async {
+          await openHistoryExpanded(tester, backend);
+          await tester.tap(historyFileRow(ReviewPage.helpersFile.path));
+          await letPageSettle(tester);
+
+          await takeCodeInToFoot(tester, historyCode);
+
+          final head = tester.getRect(historyHead);
+          final row = tester.getRect(
+            historyFileRow(ReviewPage.helpersFile.path),
+          );
+          expect(
+            (
+              scrolled: codeScrollIn(tester, historyCode).pixels > head.height,
+              head: head.top == tester.getRect(reviewHistory).top,
+              row: row.top >= head.bottom && row.top - head.bottom < row.height,
+            ),
+            (scrolled: true, head: true, row: true),
+          );
+        },
+      );
+
+      testWidgets(
+        "when History opens, helpers.dart is clicked in its files, History is taken to its foot and helpers.dart's row is clicked, "
+        'then its lines fold back to its row, no file open (round 5: a click on the file folds it back).',
+        (tester) async {
+          await openHistoryExpanded(tester, backend);
+          await tester.tap(historyFileRow(ReviewPage.helpersFile.path));
+          await letPageSettle(tester);
+          await takeCodeInToFoot(tester, historyCode);
+
+          await tester.tap(historyFileRow(ReviewPage.helpersFile.path));
+          await letPageSettle(tester);
+
+          expect(
+            (
+              files: historyFilesShown(tester).join(' / '),
+              code: historyCodeShown(tester).join(' / '),
+            ),
+            (files: 'shell/helpers.dart +60 −0', code: ''),
+          );
+        },
+      );
+    },
+  );
+
+  testWidgets(
+    "Given the picker's review given the window, thirty-five commits before its second, and git reading the second as adding helpers.dart, sixty lines long, "
+    "when History opens, helpers.dart is clicked in its files, its code is scrolled a view and a third of a line down its lines and helpers.dart's row, standing at the top, is clicked, "
+    'then its lines fold back to its row, which stands where it was clicked (A296: a click on the open file folds it back to its row).',
+    (tester) async {
+      final backend = ReviewPage.backend(
+        review: ReviewPage.reviewOf(
+          commits: [
+            for (var index = 0; index < 35; index++)
+              ReviewCommit(
+                sha: index.toRadixString(16).padLeft(40, 'f'),
+                subject: 'fix: Earlier picker change',
+                author: 'Dana Reyes',
+                at: DateTime(2026, 11, 5, 12, index),
+              ),
+            ReviewPage.secondCommit,
+          ],
+        ),
+        commitDiffs: [
+          ReviewCommitDiff(
+            key: ReviewPage.second,
+            sha: ReviewPage.second,
+            parent: ReviewPage.first,
+            files: [ReviewPage.helpersFile],
+          ),
+        ],
+      );
+      await openHistoryExpanded(tester, backend);
+      final row = historyFileRow(ReviewPage.helpersFile.path);
+      await tester.tap(row);
+      await letPageSettle(tester);
+      final scroll = codeScrollIn(tester, historyCode);
+      scroll.jumpTo(
+        scroll.pixels + scroll.viewportDimension + codeLineHeight / 3,
+      );
+      await letPageSettle(tester);
+      final clicked = tester.getRect(row).top;
+
+      await tester.tap(row);
+      await letPageSettle(tester);
+
+      expect(
+        (
+          files: historyFilesShown(tester).join(' / '),
+          code: historyCodeShown(tester).join(' / '),
+          stands: tester.getRect(row.hitTestable()).top,
+        ),
+        (files: 'shell/helpers.dart +60 −0', code: '', stands: clicked),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given the picker's review given the window, git reading the second commit's test as a file whose lines come read for it alone, and the server failing that read in 20 s, "
+    'when History opens and picker_test.dart is clicked in its files, '
+    "then its lines' place says it couldn't read its code, and why.",
+    (tester) async {
+      final backend =
+          ReviewPage.backend(
+              commitDiffs: [
+                const ReviewCommitDiff(
+                  key: ReviewPage.second,
+                  sha: ReviewPage.second,
+                  parent: ReviewPage.first,
+                  files: [
+                    ReviewFile(
+                      path: ReviewPage.pickerTest,
+                      status: ReviewFileStatus.added,
+                      changes: [
+                        ReviewChange(
+                          id: 'c3',
+                          newStart: 1,
+                          newCount: 3,
+                          added: 3,
+                          lines: [],
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ],
+            )
+            ..reviewCommitDiffFailures[ReviewPage.pickerTest] =
+                TimeoutException('Not answered', const Duration(seconds: 20));
+      await openHistoryExpanded(tester, backend);
+
+      await tester.tap(historyFileRow(ReviewPage.pickerTest));
+      await letPageSettle(tester);
+
+      expect(
+        (
+          failed: inHistory(
+            find.text("Couldn't read its code"),
+          ).evaluate().length,
+          why: inHistory(
+            find.textContaining('20 s', findRichText: true),
+          ).evaluate().isNotEmpty,
+        ),
+        (failed: 1, why: true),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given the picker's review at its third commit, a note written at the first commit on picker.dart's line 12, which the second commit keeps, git reading what the second alone changed and its files' texts at the first commit and at it, "
+    'when History opens and picker.dart is clicked in its files, '
+    "then the note stands nowhere in History, the second commit's line 12 not the one it was written on (A296: a note at the parent stands on the lines the commit removed).",
+    (tester) async {
+      await openHistoryExpanded(
+        tester,
+        ReviewPage.backend(
+          review: ReviewPage.atThird(),
+          view: ReviewPage.viewOf([
+            PageEntry(
+              kind: PageEntryKind.note,
+              at: DateTime(2026, 11, 6, 13, 15),
+              id: 'n-parent',
+              note: 'n-parent',
+              words: 'These words are on the parent only.',
+              path: '${ReviewPage.picker}:12',
+              text: '    final picked = ref.watch(pickedProvider);',
+              address: ReviewPage.first,
+            ),
+          ]),
+          commitDiffs: [ReviewPage.secondDiffWhole],
+          commitTexts: ReviewPage.secondTexts,
+        ),
+      );
+
+      await tester.tap(historyFileRow(ReviewPage.picker));
+      await letPageSettle(tester);
+
+      expect(
+        (
+          line12: historyLine(
+            '    final picked = ref.watch(pickedProvider);',
+          ).evaluate().length,
+          note: inHistory(
+            find.text('These words are on the parent only.'),
+          ).evaluate().length,
+        ),
+        (line12: 1, note: 0),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given the picker's review at its third commit, its second commit taking picker.dart's line 12 out and keeping the line after it, and a note written at the first commit on lines 12 to 13, "
+    'when History opens and picker.dart is clicked in its files, '
+    "then the note stands under those lines in History (A296: a note at the parent stands on the lines the commit removed).",
+    (tester) async {
+      await openHistoryExpanded(
+        tester,
+        ReviewPage.backend(
+          review: ReviewPage.atThird(files: [_dropsLine12]),
+          view: ReviewPage.viewOf([
+            PageEntry(
+              kind: PageEntryKind.note,
+              at: DateTime(2026, 11, 6, 13, 15),
+              id: 'n-parent',
+              note: 'n-parent',
+              words: 'Why drop only the old call?',
+              path: '${ReviewPage.picker}:12-13',
+              text: '$_dropped\n$_keptAfter',
+              address: ReviewPage.first,
+            ),
+          ]),
+          commitDiffs: [
+            const ReviewCommitDiff(
+              key: ReviewPage.second,
+              sha: ReviewPage.second,
+              parent: ReviewPage.first,
+              files: [_dropsLine12],
+            ),
+          ],
+        ),
+      );
+
+      await tester.tap(historyFileRow(ReviewPage.picker));
+      await letPageSettle(tester);
+
+      final note = inHistory(find.text('Why drop only the old call?'));
+      expect(
+        (
+          note: note.evaluate().length,
+          under:
+              tester.getTopLeft(note).dy >
+              tester.getRect(historyLine(_keptAfter)).bottom,
+        ),
+        (note: 1, under: true),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given the picker's review given the window, git reading its second commit as adding lib/long_list.dart, 2,000 lines long, "
+    'when History opens and long_list.dart is clicked in its files, '
+    "then its lines open under its row, the code having measured no more of them than the views around its own hold (A296; review.md, *Loading*: wrapping measured once, as rows show).",
+    (tester) async {
+      await openHistoryExpanded(
+        tester,
+        ReviewPage.backend(
+          commitDiffs: [
+            ReviewCommitDiff(
+              key: ReviewPage.second,
+              sha: ReviewPage.second,
+              parent: ReviewPage.first,
+              files: [LongReview.listFile],
+            ),
+          ],
+        ),
+      );
+
+      await tester.tap(historyFileRow(LongReview.longList));
+      await letPageSettle(tester);
+
+      expect(
+        (
+          first: historyLine(LongReview.listLine(1)).evaluate().length,
+          few:
+              codeLayoutIn(tester, historyCode).linesMeasured <=
+              codeWindowLines(tester, historyCode),
+        ),
+        (first: 1, few: true),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given the picker's review given the window, git reading its second commit as adding lib/long_list.dart, 2,000 lines long, "
+    'when History opens and long_list.dart is clicked in its files, then clicked again, '
+    "then its lines fold back into its row, the code having measured no more of them than the views around its own hold (A296; review.md, *Loading*: wrapping measured once, as rows show).",
+    (tester) async {
+      await openHistoryExpanded(
+        tester,
+        ReviewPage.backend(
+          commitDiffs: [
+            ReviewCommitDiff(
+              key: ReviewPage.second,
+              sha: ReviewPage.second,
+              parent: ReviewPage.first,
+              files: [LongReview.listFile],
+            ),
+          ],
+        ),
+      );
+      await tester.tap(historyFileRow(LongReview.longList));
+      await letPageSettle(tester);
+      // The code's layout and its views' lines, read while its lines stand
+      // open: with none open, History's rows stand in one list.
+      final layout = codeLayoutIn(tester, historyCode);
+      final window = codeWindowLines(tester, historyCode);
+
+      await tester.tap(historyFileRow(LongReview.longList));
+      // Its lines folding back a screen's frame at a time, as the window
+      // draws them: the frames near its end stand its fold's foot in view.
+      await eachFrame(tester, motionLimit, () => null);
+      await letPageSettle(tester);
+
+      expect(
+        (
+          first: historyLine(LongReview.listLine(1)).evaluate().length,
+          few: layout.linesMeasured <= window,
+        ),
+        (first: 0, few: true),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given the picker's review given the window, git reading its second commit as adding lib/long_list.dart, 2,000 lines long, then changing picker.dart, "
+    'when History opens, long_list.dart is clicked in its files, the code taken to its foot and picker.dart clicked, '
+    "then the code measures no more lines than the views around its own hold, and in no frame moves more rows of either file than its view holds (the coordinator's ruling on A296, round 4: a moving run moves only the rows in History's view).",
+    (tester) async {
+      await openHistoryExpanded(
+        tester,
+        ReviewPage.backend(
+          commitDiffs: [
+            ReviewCommitDiff(
+              key: ReviewPage.second,
+              sha: ReviewPage.second,
+              parent: ReviewPage.first,
+              files: [LongReview.listFile, ReviewPage.secondDiff.files.first],
+            ),
+          ],
+        ),
+      );
+      await tester.tap(historyFileRow(LongReview.longList));
+      await letPageSettle(tester);
+      await takeCodeInToFoot(tester, historyCode);
+      final layout = codeLayoutIn(tester, historyCode);
+      final window = codeWindowLines(tester, historyCode);
+      final view = codeViewLines(tester, historyCode);
+      final before = layout.linesMeasured;
+
+      await tester.tap(historyFileRow(ReviewPage.picker));
+      // The most rows of one file moving in each frame.
+      final moving = await eachFrame(tester, motionLimit, () {
+        final ofFile = <String, int>{};
+        for (final at in layout.moving) {
+          final path = layout.rows[at].file.path;
+          ofFile[path] = (ofFile[path] ?? 0) + 1;
+        }
+        return ofFile.values.fold(0, (most, rows) => rows > most ? rows : most);
+      });
+      await letPageSettle(tester);
+
+      expect(
+        (
+          measured: layout.linesMeasured - before <= window,
+          moved: moving.first > 0,
+          few: moving.every((rows) => rows <= view),
+        ),
+        (measured: true, moved: true, few: true),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given the picker's review given the window, git reading its second commit as adding lib/long_list.dart, 2,000 lines long, "
+    'when History opens and long_list.dart is clicked in its files, '
+    "then in every frame of its lines' opening its row stands where a click takes it (the coordinator's ruling on A296, round 4: a moving run keeps both its ends).",
+    (tester) async {
+      await openHistoryExpanded(
+        tester,
+        ReviewPage.backend(
+          commitDiffs: [
+            ReviewCommitDiff(
+              key: ReviewPage.second,
+              sha: ReviewPage.second,
+              parent: ReviewPage.first,
+              files: [LongReview.listFile],
+            ),
+          ],
+        ),
+      );
+      final row = historyFileRow(LongReview.longList);
+
+      await tester.tap(row);
+      final clickable = await eachFrame(
+        tester,
+        motionLimit,
+        () => row.hitTestable().evaluate().length,
+      );
+      await letPageSettle(tester);
+
+      expect(clickable.toSet(), {1});
+    },
+  );
+
+  testWidgets(
+    "Given the picker's review given the window, thirty-five commits before its second, and git reading the second as adding lib/long_list.dart, 2,000 lines long, "
+    "when History opens, long_list.dart is clicked in its files, its code scrolled twenty views and a third of a line down its lines, and its row, pinned under the header, clicked, "
+    "then a line in the middle of the view stands where it stood in every frame it's drawn in, until the fold has cut it away (the coordinator's ruling on A296, round 4: the rows in view never jump).",
+    (tester) async {
+      await openHistoryExpanded(
+        tester,
+        ReviewPage.backend(
+          review: ReviewPage.reviewOf(
+            commits: [
+              for (var index = 0; index < 35; index++)
+                ReviewCommit(
+                  sha: index.toRadixString(16).padLeft(40, 'f'),
+                  subject: 'fix: Earlier picker change',
+                  author: 'Dana Reyes',
+                  at: DateTime(2026, 11, 5, 12, index),
+                ),
+              ReviewPage.secondCommit,
+            ],
+          ),
+          commitDiffs: [
+            ReviewCommitDiff(
+              key: ReviewPage.second,
+              sha: ReviewPage.second,
+              parent: ReviewPage.first,
+              files: [LongReview.listFile],
+            ),
+          ],
+        ),
+      );
+      final row = historyFileRow(LongReview.longList);
+      await tester.tap(row);
+      await letPageSettle(tester);
+      final scroll = codeScrollIn(tester, historyCode);
+      scroll.jumpTo(
+        scroll.pixels + 20 * scroll.viewportDimension + codeLineHeight / 3,
+      );
+      await letPageSettle(tester);
+      final shown = historyCodeShown(tester);
+      final middle = historyLine(
+        LongReview.listLine(
+          int.parse(shown[shown.length ~/ 2].split(' ').first),
+        ),
+      );
+      final stood = tester.getRect(middle).top;
+
+      await tester.tap(row);
+      // Where the line stands in each frame it's drawn in, none once the
+      // fold has cut it away.
+      final standing = await eachFrame(
+        tester,
+        motionLimit,
+        () => middle.evaluate().isEmpty || drawnShareOf(tester, middle) <= 0
+            ? null
+            : tester.getRect(middle).top,
+      );
+      await letPageSettle(tester);
+
+      expect(
+        (
+          first:
+              standing.first != null && (standing.first! - stood).abs() < .01,
+          moved: standing.nonNulls.any((top) => (top - stood).abs() >= .01),
+        ),
+        (first: true, moved: false),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given the picker's review given the window, git reading its second commit as changing docs/long_notes.txt, the long picker's lines in plain text, at both ends of the 300 lines between, and its texts at the first commit and at it, "
+    'when History opens, long_notes.txt is clicked in its files and its fold of 300 lines is opened whole, '
+    "then those lines show under the fold's place, the code having measured no more of its lines midway than its view and its list's cache hold (A296, as A163 for the review's own; review.md, *Loading*: rows measured only as they show).",
+    (tester) async {
+      await openHistoryExpanded(
+        tester,
+        ReviewPage.backend(
+          commitDiffs: [
+            ReviewCommitDiff(
+              key: ReviewPage.second,
+              sha: ReviewPage.second,
+              parent: ReviewPage.first,
+              files: [
+                ReviewFile(
+                  path: _longNotes,
+                  oldBlob: _longNotesAtFirst,
+                  newBlob: _longNotesAtSecond,
+                  changes: LongReview.pickerFile.changes,
+                ),
+              ],
+            ),
+          ],
+          commitTexts: {
+            (ReviewPage.second, _longNotesAtFirst): LongReview.pickerAtBase
+                .join('\n'),
+            (ReviewPage.second, _longNotesAtSecond): LongReview.pickerAtHead
+                .join('\n'),
+          },
+        ),
+      );
+      await tester.tap(historyFileRow(_longNotes));
+      await letPageSettle(tester);
+      final holds = codeLinesHeld(tester, historyCode);
+      final before = codeLayoutIn(tester, historyCode).linesMeasured;
+
+      await tester.tap(
+        inHistory(
+          find.bySemanticsLabel(RegExp('^All ${LongReview.folded} lines')),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(midMotion);
+      final midway = codeLayoutIn(tester, historyCode).linesMeasured - before;
+      await letPageSettle(tester);
+
+      expect(
+        (
+          first: historyLine(LongReview.pickerLine(3)).evaluate().length,
+          few: midway <= holds,
+        ),
+        (first: 1, few: true),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given the picker's review on the phone, git reading its second commit as adding lib/long_list.dart, 2,000 lines long, then changing picker.dart, "
+    'when History opens, long_list.dart is tapped in its files and, once its lines come to rest, its code taken to its foot in one jump, '
+    "then its last line, line 2,000, shows there (A296: the phone's code stands as its layout does once its lines come to rest).",
+    (tester) async {
+      await openHistoryOnPhone(
+        tester,
+        ReviewPage.backend(commitDiffs: [_longThenPicker]),
+      );
+      await tester.tap(historyFileRow(LongReview.longList));
+      await letPageSettle(tester);
+
+      final scroll = codeScrollIn(tester, historyCode);
+      scroll.jumpTo(scroll.maxScrollExtent);
+      await letPageSettle(tester);
+
+      expect(
+        historyLine(LongReview.listLine(LongReview.listed)).evaluate().length,
+        1,
+      );
+    },
+  );
+
+  testWidgets(
+    "Given the picker's review given the window, git reading what its second commit alone changed and its files' texts at the first commit and at it, "
+    "when History opens, picker.dart is clicked in its files, a click puts the cursor on its line 13 and c is pressed, "
+    "then a new note's box opens under line 13 in History (A296: c notes the cursor's lines, as the review's code's does).",
+    (tester) async {
+      await openHistoryExpanded(
+        tester,
+        ReviewPage.backend(
+          commitDiffs: [ReviewPage.secondDiffWhole],
+          commitTexts: ReviewPage.secondTexts,
+        ),
+      );
+      await tester.tap(historyFileRow(ReviewPage.picker));
+      await letPageSettle(tester);
+
+      await clickWord(tester, historyCode, _secondReturn, 'ModelList');
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
+      await letPageSettle(tester);
+
+      final box = inHistory(find.byType(EditableText));
+      expect(
+        (
+          box: box.evaluate().length,
+          under:
+              tester.getRect(box).top >=
+              tester.getRect(historyLine(_secondReturn)).bottom,
+        ),
+        (box: 1, under: true),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given the picker's review given the window, git reading what its second commit alone changed and its files' texts at the first commit and at it, "
+    'when History opens and picker.dart is clicked in its files, '
+    "then its lines and the first commit's row under them stand on the surface's gray, the code's ground (A296; code-ground/p1 A: one ground for the code, in a review as in Files).",
+    (tester) async {
+      await openHistoryExpanded(
+        tester,
+        ReviewPage.backend(
+          commitDiffs: [ReviewPage.secondDiffWhole],
+          commitTexts: ReviewPage.secondTexts,
+        ),
+      );
+
+      await tester.tap(historyFileRow(ReviewPage.picker));
+      await letPageSettle(tester);
+
+      final surface = Palette.of(tester.element(historyCode)).surface;
+      expect(
+        (
+          line: groundUnder(tester, historyLine(_secondReturn)),
+          commit: groundUnder(tester, _firstCommitRow),
+        ),
+        (line: surface, commit: surface),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given the picker's review on the phone, git reading what its second commit alone changed and its files' texts at the first commit and at it, "
+    'when History opens and picker.dart is tapped in its files, '
+    "then its lines and the first commit's row under them stand on the surface's gray, the code's ground, as given the window (A296; code-ground/p1 A: one ground for the code, in a review as in Files).",
+    (tester) async {
+      await openHistoryOnPhone(
+        tester,
+        ReviewPage.backend(
+          commitDiffs: [ReviewPage.secondDiffWhole],
+          commitTexts: ReviewPage.secondTexts,
+        ),
+      );
+
+      await tester.tap(historyFileRow(ReviewPage.picker));
+      await letPageSettle(tester);
+
+      final surface = Palette.of(tester.element(historyCode)).surface;
+      expect(
+        (
+          line: groundUnder(tester, historyLine(_secondReturn)),
+          commit: groundUnder(tester, _firstCommitRow),
+        ),
+        (line: surface, commit: surface),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given the picker's review given the window, its second commit landed in T209's round 2 by app-implementer of Brief's team, chat 34, and Design pages' team, the review's own, with an app-implementer of its own, chat 32, "
+    'when History opens, '
+    "then the second commit's header shows the face of Brief's app-implementer, chat 34 (A296: who landed it, as its team names them).",
+    (tester) async {
+      final briefs = TeamState.member(
+        id: 34,
+        name: 'app-implementer',
+        of: CodeWork.brief,
+        kind: AgentKind.claude,
+        seed: 'b7q1',
+      );
+      await openHistoryExpanded(
+        tester,
+        ReviewPage.backend(
+          review: ReviewPage.reviewOf(
+            commits: [
+              ReviewPage.firstCommit,
+              ReviewCommit(
+                sha: ReviewPage.second,
+                subject: 'fix: Keep the picked model once',
+                author: 'app-implementer',
+                at: DateTime(2026, 11, 6, 13, 30),
+                files: const [ReviewPage.picker, ReviewPage.pickerTest],
+                changes: const ['c1', 'c2', 'c3'],
+                parents: const [ReviewPage.first],
+                landed: [
+                  CodeLanded(
+                    unit: 'T209',
+                    round: 2,
+                    member: 'app-implementer',
+                    coordinator: CodeWork.brief.id,
+                  ),
+                ],
+              ),
+            ],
+          ),
+          commitDiffs: [ReviewPage.secondDiffWhole],
+          chats: [
+            ...withMembers(DecisionsPage.chats, {
+              CodeWork.designPages.id: [
+                Member(chat: CodeWork.implementer.id, name: 'app-implementer'),
+              ],
+              CodeWork.brief.id: [
+                Member(chat: briefs.id, name: 'app-implementer'),
+              ],
+            }),
+            CodeWork.implementer,
+            briefs,
+          ],
+        ),
+      );
+
+      expect(historyHeadFace(tester), briefs.id);
+    },
+  );
+
+  group(
+    "Given the picker's review on the phone, your note on picker.dart's lines 42 and 43 written on the second commit, git reading what the second alone changed and its files' texts at the first commit and at it,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = ReviewPage.backend(
+          view: ReviewPage.viewOf([ReviewPage.note]),
+          commitDiffs: [ReviewPage.secondDiffWhole],
+          commitTexts: ReviewPage.secondTexts,
+        ),
+      );
+
+      testWidgets(
+        'when History opens, picker.dart is tapped in its files and its line 13 is long pressed, '
+        "then the sheet comes up with a new note on line 13 (A296: a note on a commit's line, as the phone's code writes one).",
+        (tester) async {
+          await openHistoryOnPhone(tester, backend);
+          await tester.tap(historyFileRow(ReviewPage.picker));
+          await letPageSettle(tester);
+
+          await tester.longPress(historyLine(_secondReturn));
+          await letPageSettle(tester);
+
+          expect(
+            inReviewSheet(find.text('On “picker.dart 13”')),
+            findsOneWidget,
+          );
+        },
+      );
+
+      testWidgets(
+        'when History opens, picker.dart is tapped in its files and its line 42 is tapped, '
+        "then the sheet comes up on your note's thread, with its words (A296: a commit's threads, as the phone's code places them).",
+        (tester) async {
+          await openHistoryOnPhone(tester, backend);
+          await tester.tap(historyFileRow(ReviewPage.picker));
+          await letPageSettle(tester);
+
+          await tester.tap(historyLine('    if (model == state) return;'));
+          await letPageSettle(tester);
+
+          expect(
+            inReviewSheet(find.textContaining(ReviewPage.note.words!)),
+            findsOneWidget,
+          );
+        },
+      );
+    },
+  );
+
+  testWidgets(
+    "Given the picker's review on the phone, its second commit landed in T209's round 2 and changing two files, "
+    'when History opens, '
+    "then the header's facts read whole, who landed it, its unit and round, when and its sha, none cut (A296).",
+    (tester) async {
+      await openHistoryOnPhone(
+        tester,
+        ReviewPage.backend(
+          review: ReviewPage.reviewOf(
+            commits: [
+              ReviewPage.firstCommit,
+              ReviewCommit(
+                sha: ReviewPage.second,
+                subject: 'fix: Keep the picked model once',
+                author: 'app-implementer',
+                at: DateTime(2026, 11, 6, 13, 30),
+                files: const [ReviewPage.picker, ReviewPage.pickerTest],
+                changes: const ['c1', 'c2', 'c3'],
+                parents: const [ReviewPage.first],
+                landed: const [
+                  CodeLanded(unit: 'T209', round: 2, member: 'app-implementer'),
+                ],
+              ),
+            ],
+          ),
+          commitDiffs: [ReviewPage.secondDiffWhole],
+        ),
+      );
+
+      final facts = find.descendant(
+        of: historyHead,
+        matching: find.textContaining('T209, round 2', findRichText: true),
+      );
+      expect(
+        tester.renderObject<RenderParagraph>(facts).didExceedMaxLines,
+        isFalse,
       );
     },
   );
@@ -1010,20 +2062,12 @@ void main() {
 
         expect(
           (
-            failed: find
-                .descendant(
-                  of: historyDetail,
-                  matching: find.text("Couldn't read its files"),
-                )
-                .evaluate()
-                .length,
-            why: find
-                .descendant(
-                  of: historyDetail,
-                  matching: find.text("The server didn't answer in 20 s"),
-                )
-                .evaluate()
-                .length,
+            failed: inHistory(
+              find.text("Couldn't read its files"),
+            ).evaluate().length,
+            why: inHistory(
+              find.text("The server didn't answer in 20 s"),
+            ).evaluate().length,
           ),
           (failed: 1, why: 1),
         );
@@ -1036,22 +2080,17 @@ void main() {
           await openHistoryExpanded(tester, backend);
           backend.reviewCommitDiffFailures.clear();
 
-          await tester.tap(
-            find.descendant(
-              of: historyDetail,
-              matching: find.text("Couldn't read its files"),
-            ),
-          );
+          await tester.tap(inHistory(find.text("Couldn't read its files")));
           await letPageSettle(tester);
 
           expect(
             (
-              read: historyDetailShown(tester).contains('+6 −0'),
-              failed: historyDetailShown(
-                tester,
-              ).contains("Couldn't read its files"),
+              read: historyHeadShown(tester).contains('2 files · +6 −0'),
+              failed: inHistory(
+                find.text("Couldn't read its files"),
+              ).evaluate().length,
             ),
-            (read: true, failed: false),
+            (read: true, failed: 0),
           );
         },
       );
@@ -1069,13 +2108,12 @@ void main() {
 
       await tester.pump(onItsWayAfter);
 
-      final shown = historyDetailShown(tester);
       expect(
         (
-          files: shown.contains('2 files'),
-          reading: shown.contains('Reading its files…'),
+          files: historyHeadShown(tester).contains('2 files'),
+          reading: inHistory(find.text('Reading its files…')).evaluate().length,
         ),
-        (files: true, reading: true),
+        (files: true, reading: 1),
       );
     },
   );
@@ -1120,14 +2158,9 @@ void main() {
       );
       await letPageSettle(tester);
 
-      expect(historyDetailShown(tester).take(8), [
-        'Commit',
+      expect(historyHeadShown(tester), [
         'Not committed',
-        'Parent',
-        'c2c2c2c',
-        'Date',
-        'Fri, Nov 6, 2026, 13:41',
-        'Not committed',
+        'Nov 6, 13:41',
         'Review its changes · 2',
       ]);
     },
@@ -1209,9 +2242,7 @@ void main() {
           'left',
           'fix',
           'Keep the picked model once',
-          'c2c2c2c',
-          'app-implementer · 13:30 · 3 changes',
-          '3',
+          'app-implementer · Nov 6, 13:30 · c2c2c2c',
         ],
         [
           'push',
@@ -1241,70 +2272,6 @@ void main() {
           '1',
         ],
       ]);
-    },
-  );
-
-  testWidgets(
-    "Given the picker's review given the window, git reading the second commit's test as a file too long to show, and the server failing its read of that file's lines in 20 s, "
-    'when History opens and picker_test.dart is clicked in its files, '
-    "then its diff says it couldn't read picker_test.dart, and why.",
-    (tester) async {
-      final backend =
-          ReviewPage.backend(
-              commitDiffs: [
-                const ReviewCommitDiff(
-                  key: ReviewPage.second,
-                  sha: ReviewPage.second,
-                  parent: ReviewPage.first,
-                  files: [
-                    ReviewFile(
-                      path: ReviewPage.pickerTest,
-                      status: ReviewFileStatus.added,
-                      changes: [
-                        ReviewChange(
-                          id: 'c3',
-                          newStart: 1,
-                          newCount: 3,
-                          lines: [],
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ],
-            )
-            ..reviewCommitDiffFailures[ReviewPage.pickerTest] =
-                TimeoutException('Not answered', const Duration(seconds: 20));
-      await openHistoryExpanded(tester, backend);
-
-      await tester.tap(
-        find.descendant(
-          of: historyDetail,
-          matching: find.text('picker_test.dart'),
-        ),
-      );
-      await letPageSettle(tester);
-
-      final diff = historyDiffOf(ReviewPage.pickerTest);
-      expect(
-        (
-          failed: find
-              .descendant(
-                of: diff,
-                matching: find.text("Couldn't read ${ReviewPage.pickerTest}"),
-              )
-              .evaluate()
-              .length,
-          why: find
-              .descendant(
-                of: diff,
-                matching: find.text("The server didn't answer in 20 s"),
-              )
-              .evaluate()
-              .length,
-        ),
-        (failed: 1, why: 1),
-      );
     },
   );
 
@@ -1349,24 +2316,19 @@ void main() {
 
       testWidgets(
         'when History opens and picker.dart is clicked in its files, '
-        'then the line wraps onto more rows inside its diff, its end in it.',
+        "then the line wraps onto more rows, each ending inside its box, within the commit's header's width.",
         (tester) async {
           await openHistoryExpanded(tester, backend);
 
-          await tester.tap(
-            find.descendant(
-              of: historyDetail,
-              matching: find.text('picker.dart'),
-            ),
-          );
+          await tester.tap(historyFileRow(ReviewPage.picker));
           await letPageSettle(tester);
 
+          final box = tester.getRect(historyHead);
+          final ends = _endsOf(tester, _wideLine);
           expect(
             (
-              wraps: _rowsOf(tester, _wideLine) > 1,
-              inside: tester
-                  .getRect(historyDiffOf(ReviewPage.picker))
-                  .contains(_endOf(tester, _wideLine)),
+              wraps: ends.length > 1,
+              inside: ends.every((end) => end <= box.right),
             ),
             (wraps: true, inside: true),
           );
@@ -1374,8 +2336,8 @@ void main() {
       );
 
       testWidgets(
-        "when the code's Wrap is clicked off, History opens, picker.dart is clicked in its files and its line is dragged to its end, "
-        'then the line stands on one row, its end come inside its diff.',
+        "when the code's Wrap is clicked off, History opens, picker.dart is clicked in its files and its line is scrolled across as far as it goes, "
+        "then the line stands on one row, its end come inside its box, within the commit's header's width.",
         (tester) async {
           await startWithReview(tester, backend);
           await openReviewExpanded(tester);
@@ -1385,26 +2347,19 @@ void main() {
           await letPageSettle(tester);
           await tester.tap(inReviewList(find.text('History')));
           await letPageSettle(tester);
-
-          await tester.tap(
-            find.descendant(
-              of: historyDetail,
-              matching: find.text('picker.dart'),
-            ),
-          );
-          await letPageSettle(tester);
-          await tester.dragFrom(
-            tester.getTopLeft(_lineOf(_wideLine)) + const Offset(120, 9),
-            const Offset(-4000, 0),
-          );
+          await tester.tap(historyFileRow(ReviewPage.picker));
           await letPageSettle(tester);
 
+          final across = codeAcrossIn(tester, historyCode)!;
+          across.jumpTo(across.position.maxScrollExtent);
+          await letPageSettle(tester);
+
+          final box = tester.getRect(historyHead);
+          final ends = _endsOf(tester, _wideLine);
           expect(
             (
-              rows: _rowsOf(tester, _wideLine),
-              inside: tester
-                  .getRect(historyDiffOf(ReviewPage.picker))
-                  .contains(_endOf(tester, _wideLine)),
+              rows: ends.length,
+              inside: ends.single > box.left && ends.single <= box.right,
             ),
             (rows: 1, inside: true),
           );
@@ -1488,6 +2443,57 @@ const _firstOnly = ReviewChange(
 /// The picker's generated code.
 const _generated = 'lib/picker.g.dart';
 
+/// The picker's line 12 at the first commit, which the second takes out,
+/// and the line after it, which the second keeps as its line 12.
+const _dropped = '  dropLegacy();';
+const _keptAfter = '  keepCurrent();';
+
+/// A file of the long picker's lines in plain text, which the code reads
+/// as it comes, its colours none; and its blobs at the first commit and at
+/// the second, as History's file names its texts.
+const _longNotes = 'docs/long_notes.txt';
+const _longNotesAtFirst = 'first:long_notes';
+const _longNotesAtSecond = 'second:long_notes';
+
+/// The second commit adding lib/long_list.dart, 2,000 lines long, then
+/// changing picker.dart.
+final _longThenPicker = ReviewCommitDiff(
+  key: ReviewPage.second,
+  sha: ReviewPage.second,
+  parent: ReviewPage.first,
+  files: [LongReview.listFile, ReviewPage.secondDiff.files.first],
+);
+
+/// The picker as the second commit changed it: its line 12 taken out, the
+/// line after it kept.
+const _dropsLine12 = ReviewFile(
+  path: ReviewPage.picker,
+  changes: [
+    ReviewChange(
+      id: 'c1',
+      oldStart: 12,
+      oldCount: 2,
+      newStart: 12,
+      newCount: 1,
+      removed: 1,
+      lines: [
+        ReviewLine(
+          kind: ReviewLineKind.removed,
+          oldLine: 12,
+          text: _dropped,
+          commit: ReviewPage.second,
+        ),
+        ReviewLine(
+          kind: ReviewLineKind.context,
+          oldLine: 13,
+          newLine: 12,
+          text: _keptAfter,
+        ),
+      ],
+    ),
+  ],
+);
+
 /// A line of the picker far wider than History stands.
 const _wideLine =
     '    final note = "a model picked once keeps its name, '
@@ -1495,41 +2501,25 @@ const _wideLine =
     'starts on it, whichever chat it was picked in, and the one after '
     'that, until another model is picked in its place, kept for the next";';
 
-/// History's diff line reading [text].
-Finder _lineOf(String text) => find.ancestor(
-  of: inHistory(find.text(text)),
-  matching: find.byType(HistoryDiffLine),
-);
+/// Where each row of History's line reading [text] ends its words, on
+/// the screen: one for a line on one row, more as it wraps.
+List<double> _endsOf(WidgetTester tester, String text) {
+  final ends = <double>[];
+  void visit(RenderObject child) {
+    if (child is RenderParagraph) {
+      final words = child.text.toPlainText(includePlaceholders: false);
+      final boxes = child.getBoxesForSelection(
+        TextSelection(baseOffset: 0, extentOffset: words.length),
+      );
+      if (boxes.isNotEmpty) {
+        ends.add(child.localToGlobal(Offset(boxes.last.right, 0)).dx);
+      }
+    }
+    child.visitChildren(visit);
+  }
 
-/// Where the last letter of History's diff line reading [text] ends, on
-/// the screen, at the middle of its row.
-Offset _endOf(WidgetTester tester, String text) {
-  final paragraph = tester.renderObject<RenderParagraph>(
-    inHistory(find.text(text)),
-  );
-  final end = TextPosition(offset: text.length);
-  final caret = paragraph.getOffsetForCaret(end, Rect.zero);
-  final height = paragraph.getFullHeightForCaret(end);
-  return paragraph.localToGlobal(caret + Offset(-1, height / 2));
+  for (final row in historyLine(text).evaluate()) {
+    row.renderObject!.visitChildren(visit);
+  }
+  return ends;
 }
-
-/// How many rows History's diff line reading [text] stands on, as its type
-/// lays it out.
-int _rowsOf(WidgetTester tester, String text) => {
-  for (final box
-      in tester
-          .renderObject<RenderParagraph>(inHistory(find.text(text)))
-          .getBoxesForSelection(
-            TextSelection(baseOffset: 0, extentOffset: text.length),
-          ))
-    box.top,
-}.length;
-
-/// The names of the open commit's files whose rows stand marked, as their
-/// diffs show, in the order they stand.
-List<String> markedFilesOf(WidgetTester tester) => [
-  for (final row in tester.widgetList<PathTreeRow>(
-    find.descendant(of: historyDetail, matching: find.byType(PathTreeRow)),
-  ))
-    if (row.selected) row.label,
-];

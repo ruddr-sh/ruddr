@@ -86,7 +86,7 @@ void main() {
 
       testWidgets(
         'when Open review, Commits and History are tapped, '
-        "then History lists the second commit, then the first, each with its type and subject over its sha, who, when and its changes, and how many are left.",
+        "then History lists the second commit open, its header saying who wrote it, when and its sha, then the first with its type and subject over its sha, who, when and its changes, and how many are left (round 5: a commit opens with its header).",
         (tester) async {
           await openReviewOnPhone(tester, backend);
           await tester.tap(inReviewList(find.text('Commits')));
@@ -100,9 +100,7 @@ void main() {
               'left',
               'fix',
               'Keep the picked model once',
-              'c2c2c2c',
-              'app-implementer · 13:30 · 3 changes',
-              '3',
+              'app-implementer · Nov 6, 13:30 · c2c2c2c',
             ],
             [
               'left',
@@ -190,9 +188,7 @@ void main() {
       await letPageSettle(tester);
 
       bool cut(String name) => tester
-          .renderObject<RenderParagraph>(
-            find.descendant(of: historyDetail, matching: find.text(name)),
-          )
+          .renderObject<RenderParagraph>(inHistory(find.text(name)))
           .didExceedMaxLines;
       expect(
         {

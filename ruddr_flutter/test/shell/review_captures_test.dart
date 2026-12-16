@@ -10,6 +10,7 @@ import '../support/captures.dart';
 import '../support/code_cursor.dart' show clickWord;
 import '../support/pages.dart';
 import '../support/review_fixtures.dart';
+import '../support/review_lists.dart' show historyCode, historyFileRow;
 import '../support/reviews.dart';
 import '../support/system.dart';
 
@@ -194,7 +195,121 @@ Future<void> showHistory(WidgetTester tester) async {
   await letPageSettle(tester);
 }
 
+/// History in the code's place, the review given the window, its list on
+/// Commits, the second commit's picker.dart open under its row, read at
+/// the commit with Dart's server's code (page 72's #commits-b; A296).
+Future<void> showHistoryFile(WidgetTester tester) async {
+  await startWithReview(
+    tester,
+    ReviewPage.backend(
+      review: ReviewPage.reviewOf(state: ReviewPage.stateOf(marked: {'c1'})),
+      commitDiffs: [ReviewPage.secondDiffWhole],
+      commitTexts: ReviewPage.secondTexts,
+      commitCodes: {
+        (ReviewPage.second, ReviewPage.picker): ReviewPage.pickerCode,
+      },
+    ),
+  );
+  await openReviewExpanded(tester);
+  await tester.tap(inReviewList(find.text('Commits')));
+  await letPageSettle(tester);
+  await tester.tap(inReviewList(find.text('History')));
+  await letPageSettle(tester);
+  await tester.tap(historyFileRow(ReviewPage.picker));
+  await letPageSettle(tester);
+}
+
+/// History in the code's place, the review given the window, its list on
+/// Commits, the second commit adding helpers.dart, sixty lines long, beside
+/// the picker's change, open under its row and scrolled down its lines
+/// (page 72's #commits-c; A296).
+Future<void> showHistoryScrolled(WidgetTester tester) async {
+  await startWithReview(
+    tester,
+    ReviewPage.backend(
+      review: ReviewPage.reviewOf(state: ReviewPage.stateOf(marked: {'c1'})),
+      commitDiffs: [
+        ReviewCommitDiff(
+          key: ReviewPage.second,
+          sha: ReviewPage.second,
+          parent: ReviewPage.first,
+          files: [
+            ReviewPage.helpersFile,
+            ReviewPage.secondDiffWhole.files.first,
+          ],
+        ),
+      ],
+      commitTexts: ReviewPage.secondTexts,
+    ),
+  );
+  await openReviewExpanded(tester);
+  await tester.tap(inReviewList(find.text('Commits')));
+  await letPageSettle(tester);
+  await tester.tap(inReviewList(find.text('History')));
+  await letPageSettle(tester);
+  await tester.tap(historyFileRow(ReviewPage.helpersFile.path));
+  await letPageSettle(tester);
+  codeScrollIn(tester, historyCode).jumpTo(400);
+  await letPageSettle(tester);
+}
+
 void main() {
+  testWidgets(
+    "Given History in the code's place, the review given the window, the second commit's picker.dart open under its row, in the light theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await showHistoryFile(tester);
+
+      final size = await captureWindow(tester, 'review-history-file.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given History in the code's place, the review given the window, the second commit's picker.dart open under its row, in the dark theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await showHistoryFile(tester);
+
+      final size = await captureWindow(tester, 'review-history-file.dark');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given History in the code's place, the review given the window, the second commit's helpers.dart open under its row and scrolled down its lines, in the light theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await showHistoryScrolled(tester);
+
+      final size = await captureWindow(tester, 'review-history-scrolled.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given History in the code's place, the review given the window, the second commit's helpers.dart open under its row and scrolled down its lines, in the dark theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await showHistoryScrolled(tester);
+
+      final size = await captureWindow(tester, 'review-history-scrolled.dark');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
   testWidgets(
     "Given the review given the window, the picker's first change reviewed, its list on Files as page 4 draws it, in the light theme, "
     'when the window is captured, '

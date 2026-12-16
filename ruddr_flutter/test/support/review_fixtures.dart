@@ -705,6 +705,52 @@ abstract final class ReviewPage {
     );
   }
 
+  /// The picker's 42 lines at the first commit, before the second wrote
+  /// its return, line 13, and its pick's two lines, 42 and 43.
+  static final pickerAtFirst = [
+    for (final (at, line) in pickerAtHead.indexed)
+      if (at != 12 && at != 41 && at != 42) line,
+  ];
+
+  /// The blobs History's files of the second commit name their texts by,
+  /// at the first commit and at it (S410).
+  static const pickerAtFirstBlob = 'first:picker';
+  static const pickerAtSecondBlob = 'second:picker';
+  static const testAtSecondBlob = 'second:picker_test';
+
+  /// What the second commit alone changed, as History reads it whole at
+  /// both ends (S410; A296): [secondDiff]'s files, naming their texts at
+  /// the first commit and at it by their blobs ([secondTexts]).
+  static final secondDiffWhole = ReviewCommitDiff(
+    key: second,
+    sha: second,
+    parent: first,
+    files: [
+      ReviewFile(
+        path: picker,
+        oldBlob: pickerAtFirstBlob,
+        newBlob: pickerAtSecondBlob,
+        changes: secondDiff.files.first.changes,
+      ),
+      const ReviewFile(
+        path: pickerTest,
+        status: ReviewFileStatus.added,
+        newBlob: testAtSecondBlob,
+        changes: [testChange],
+      ),
+    ],
+  );
+
+  /// The texts of [secondDiffWhole]'s files at the second commit, by its
+  /// key and their blobs.
+  static final secondTexts = {
+    (second, pickerAtFirstBlob): pickerAtFirst.join('\n'),
+    (second, pickerAtSecondBlob): pickerAtHead.join('\n'),
+    (second, testAtSecondBlob): [
+      for (final line in testChange.lines) line.text,
+    ].join('\n'),
+  };
+
   /// Your note on the picker's two new lines in its pick, written on the
   /// second commit.
   static final note = PageEntry(
@@ -1039,7 +1085,9 @@ abstract final class ReviewPage {
   /// unless given, where names are used or implemented, [uses], and the
   /// places of its symbols, [places]; git blames its files as [blames]
   /// say, by their paths; History reads each commit's own diff as
-  /// [commitDiffs] say, by their keys (A154); Go to finds [symbols], and
+  /// [commitDiffs] say, by their keys (A154), and its files' texts and code
+  /// at the commit as [commitTexts] and [commitCodes] say, by the commit's
+  /// key and their blobs or paths (S410); Go to finds [symbols], and
   /// Files' find looks in [worktreeFiles] (A155).
   static FakeBackend backend({
     AgentPage? row,
@@ -1055,34 +1103,50 @@ abstract final class ReviewPage {
     Map<ReviewPosition, List<CodePlace>> places = const {},
     Map<String, CodeBlame> blames = const {},
     List<ReviewCommitDiff> commitDiffs = const [],
+    Map<(String, String), String> commitTexts = const {},
+    Map<(String, String), ReviewFileCode> commitCodes = const {},
     List<CodeFound> symbols = const [],
     List<FilesFile> worktreeFiles = const [],
     List<Chat>? chats,
-  }) => FakeBackend(
-    chats: chats ?? DecisionsPage.chats,
-    projects: Projects.all,
-    threads: {
-      chat.id: [if (listed) card, ...lines],
-    },
-    decisions: DecisionsPage.decisions,
-    decisionViews: DecisionsPage.views,
-    pages: [if (listed) row ?? ReviewPage.row],
-    pageViews: {id: view ?? viewOf()},
-    reviews: {id: review ?? reviewOf()},
-    reviewOpens: {if (opens) chat.id: row ?? ReviewPage.row},
-    reviewFiles: {(id, picker, CodeSide.head): pickerAtHead, ...files},
-    reviewTokens: {(id, picker, CodeSide.head): pickerTokensAtHead},
-    reviewDefinitions: definitions ?? ReviewPage.definitions,
-    reviewHovers: hovers ?? ReviewPage.hovers,
-    reviewUses: uses,
-    reviewPlaces: places,
-    reviewBlames: {
-      for (final MapEntry(key: path, value: blame) in blames.entries)
-        (id, path): blame,
-    },
-    reviewCommitDiffs: {for (final diff in commitDiffs) (id, diff.key): diff},
-    files: worktreeFiles,
-  )..reviewFoundSymbols[id] = symbols;
+  }) =>
+      FakeBackend(
+          chats: chats ?? DecisionsPage.chats,
+          projects: Projects.all,
+          threads: {
+            chat.id: [if (listed) card, ...lines],
+          },
+          decisions: DecisionsPage.decisions,
+          decisionViews: DecisionsPage.views,
+          pages: [if (listed) row ?? ReviewPage.row],
+          pageViews: {id: view ?? viewOf()},
+          reviews: {id: review ?? reviewOf()},
+          reviewOpens: {if (opens) chat.id: row ?? ReviewPage.row},
+          reviewFiles: {(id, picker, CodeSide.head): pickerAtHead, ...files},
+          reviewTokens: {(id, picker, CodeSide.head): pickerTokensAtHead},
+          reviewDefinitions: definitions ?? ReviewPage.definitions,
+          reviewHovers: hovers ?? ReviewPage.hovers,
+          reviewUses: uses,
+          reviewPlaces: places,
+          reviewBlames: {
+            for (final MapEntry(key: path, value: blame) in blames.entries)
+              (id, path): blame,
+          },
+          reviewCommitDiffs: {
+            for (final diff in commitDiffs) (id, diff.key): diff,
+          },
+          files: worktreeFiles,
+        )
+        ..reviewFoundSymbols[id] = symbols
+        ..reviewCommitTextsGiven.addAll({
+          for (final MapEntry(key: (commit, blob), value: text)
+              in commitTexts.entries)
+            (id, commit, blob): text,
+        })
+        ..reviewCommitCodesGiven.addAll({
+          for (final MapEntry(key: (commit, path), value: code)
+              in commitCodes.entries)
+            (id, commit, path): code,
+        });
 }
 
 /// The review with two files made up for the code's speed beside the

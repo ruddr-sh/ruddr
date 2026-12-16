@@ -1,15 +1,19 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
-import 'package:ruddr_flutter/src/model/review.dart' show ReviewLineKind;
+import 'package:ruddr_flutter/src/model/chat.dart' show ChatId;
+import 'package:ruddr_flutter/src/shell/chat_avatar.dart' show ChatAvatar;
 import 'package:ruddr_flutter/src/shell/code_path.dart' show FileMark;
 import 'package:ruddr_flutter/src/shell/list_groups.dart' show ListButton;
 import 'package:ruddr_flutter/src/shell/path_tree.dart';
+import 'package:ruddr_flutter/src/shell/review_code.dart'
+    show CodeAside, ReviewCode, ReviewLineRow, ReviewPhoneCode, ReviewPhoneLine;
 import 'package:ruddr_flutter/src/shell/review_history.dart';
 import 'package:ruddr_flutter/src/shell/review_list.dart';
 import 'package:ruddr_flutter/src/widgets/middle_cut.dart';
 import 'package:ruddr_flutter/src/widgets/share_bar.dart';
 
+import 'captures.dart' show desktopDrawing;
 import 'pages.dart' show letPageSettle;
 import 'descendant.dart';
 import 'path_trees.dart';
@@ -176,62 +180,127 @@ List<List<String>> historyShown(WidgetTester tester) =>
 List<List<String>> historyListShown(WidgetTester tester) =>
     _lineIn(tester, reviewList);
 
-/// The open commit's detail in History, and every text of it, in its
-/// order: its facts, its message, its buttons, then its files.
-Finder get historyDetail => inHistory(find.byType(HistoryCommitDetail));
-List<String> historyDetailShown(WidgetTester tester) =>
-    _textsIn(tester, historyDetail);
+/// The open commit's header in History, and every text of it and of what
+/// stands under it, in their order: its type and subject, then who landed
+/// it, its unit and round, when, its sha, and its files with what they add
+/// and take; then its message's body and Review its changes (A296).
+Finder get historyHead => inHistory(
+  find.byWidgetPredicate((widget) => widget is HistoryRow && widget.selected),
+);
+List<String> historyHeadShown(WidgetTester tester) => [
+  ..._textsIn(tester, historyHead),
+  ..._textsIn(
+    tester,
+    inHistory(
+      find.byWidgetPredicate(
+        (widget) => widget is HistoryRow && widget.label.endsWith(' message'),
+      ),
+    ),
+  ),
+];
 
-/// Each diff open under History's open commit, in its order: its path,
-/// then each of its lines as it reads, its number at the commit's parent,
-/// its number at the commit, its sign and its text, with `·` for what it
-/// has none of, as `· 13 + return ModelList(models, picked: picked);`.
-List<List<String>> historyDiffsShown(WidgetTester tester) {
-  final diffs = inHistory(find.byType(HistoryDiff));
-  String? or(Object? value) =>
-      value == null || '$value'.isEmpty ? '·' : '$value';
-  return [
-    for (var at = 0; at < diffs.evaluate().length; at++)
-      [
-        tester.widget<HistoryDiff>(diffs.at(at)).file.path,
-        ...[
-          for (final drawn in tester.widgetList<HistoryDiffLine>(
-            find.descendant(
-              of: diffs.at(at),
-              matching: find.byType(HistoryDiffLine),
-            ),
-          ))
-            [
-              or(drawn.line.oldLine),
-              or(drawn.line.newLine),
-              or(switch (drawn.line.kind) {
-                ReviewLineKind.added => '+',
-                ReviewLineKind.removed => '−',
-                ReviewLineKind.context => null,
-              }),
-              drawn.line.text.trim(),
-            ].join(' '),
-        ],
-      ],
-  ];
-}
-
-/// The diff of the file at [path] open under History's open commit.
-Finder historyDiffOf(String path) => inHistory(
+/// The code view History opens a commit's file in, under its row (A296),
+/// the desktop's or the phone's, and what it shows, as [codeShown] reads
+/// the review's.
+Finder get historyCode => inHistory(
   find.byWidgetPredicate(
-    (widget) => widget is HistoryDiff && widget.file.path == path,
+    (widget) => widget is ReviewCode || widget is ReviewPhoneCode,
+  ),
+);
+List<String> historyCodeShown(WidgetTester tester) =>
+    codeShownIn(tester, historyCode);
+
+/// The line row of History's code reading [text], in one row or wrapped
+/// into several, as [codeLine] finds the review's; the phone's too.
+Finder historyLine(String text) => find.descendant(
+  of: historyCode,
+  matching: find.byWidgetPredicate(
+    (widget) => switch (widget) {
+      ReviewLineRow(:final row) ||
+      ReviewPhoneLine(:final row) => row.line.text == text,
+      _ => false,
+    },
   ),
 );
 
-/// Starts the app on [backend], opens the review given the window, its list
-/// on Commits, and History in the code's place, as a click on each does,
-/// and waits out what each moves.
+/// How tall History's file at [path] stands open under its row once its
+/// code settles: its lines' box, their room over and under them in it,
+/// as its code lays them out (A296).
+double historyOpenAtRest(WidgetTester tester, String path) {
+  final layout = codeLayoutIn(tester, historyCode);
+  final rows = layout.settled;
+  final row = rows.indexWhere(
+    (each) => each is CodeAside && each.key == ('file', path),
+  );
+  final next = rows.indexWhere(
+    (each) => each is CodeAside && !each.within,
+    row + 1,
+  );
+  return layout.settledOffsetOf(next < 0 ? rows.length : next) -
+      layout.settledOffsetOf(row + 1);
+}
+
+/// The chat whose face the open commit's header shows by who landed it;
+/// none for no face.
+ChatId? historyHeadFace(WidgetTester tester) => tester
+    .widgetList<ChatAvatar>(
+      find.descendant(of: historyHead, matching: find.byType(ChatAvatar)),
+    )
+    .singleOrNull
+    ?.chat
+    .id;
+
+/// The row of the open commit's file at [path] in History, which a click
+/// opens under it or folds (A296).
+Finder historyFileRow(String path) => inHistory(find.bySemanticsLabel(path));
+
+/// Each file row of the open commit in History, in its order down it, as
+/// its texts read, `open` before them for the one open under its row.
+List<String> historyFilesShown(WidgetTester tester) {
+  final rows = inHistory(
+    find.byWidgetPredicate(
+      (widget) =>
+          widget is Semantics &&
+          widget.properties.button == true &&
+          widget.properties.expanded != null &&
+          widget.properties.label != null,
+    ),
+  );
+  final down = [for (var at = 0; at < rows.evaluate().length; at++) rows.at(at)]
+    ..sort((a, b) => tester.getRect(a).top.compareTo(tester.getRect(b).top));
+  return [
+    for (final row in down)
+      [
+        if (tester.widget<Semantics>(row).properties.expanded ?? false) 'open',
+        ..._textsIn(tester, row),
+      ].join(' '),
+  ];
+}
+
+/// Starts the app on [backend] in a window of [size], opens the review given
+/// the window, its list on Commits, and History in the code's place, as a
+/// click on each does, and waits out what each moves.
 Future<void> openHistoryExpanded(
+  WidgetTester tester,
+  FakeBackend backend, {
+  Size size = desktopDrawing,
+}) async {
+  await startWithReview(tester, backend, size: size);
+  await openReviewExpanded(tester);
+  await tester.tap(inReviewList(find.text('Commits')));
+  await letPageSettle(tester);
+  await tester.tap(inReviewList(find.text('History')));
+  await letPageSettle(tester);
+}
+
+/// Starts the app on [backend] on the phone, opens the review, its list on
+/// Commits, and History in the code's place, as a tap on each does, and
+/// waits out what each moves.
+Future<void> openHistoryOnPhone(
   WidgetTester tester,
   FakeBackend backend,
 ) async {
-  await startWithReview(tester, backend);
-  await openReviewExpanded(tester);
+  await openReviewOnPhone(tester, backend);
   await tester.tap(inReviewList(find.text('Commits')));
   await letPageSettle(tester);
   await tester.tap(inReviewList(find.text('History')));
@@ -260,10 +329,8 @@ List<String> historyRadiosShown(WidgetTester tester) {
 
 /// Review its changes in History's open commit, its count of those left
 /// after it while any is.
-Finder get reviewItsChanges => find.descendant(
-  of: historyDetail,
-  matching: find.textContaining(RegExp('^Review its changes')),
-);
+Finder get reviewItsChanges =>
+    inHistory(find.textContaining(RegExp('^Review its changes')));
 
 /// Makes the commit whose row in the review's list reads [words] the
 /// code's lens, as a click on its row does, opening it in History (A154),

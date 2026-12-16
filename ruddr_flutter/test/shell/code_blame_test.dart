@@ -1,6 +1,5 @@
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/services.dart';
-import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/review.dart';
@@ -17,8 +16,9 @@ import '../support/fixtures.dart' show TeamState;
 import '../support/nested_code.dart';
 import '../support/pages.dart' show letPageSettle, pagesTime;
 import '../support/review_fixtures.dart';
+import '../support/review_lists.dart' show historyHeadShown;
 import '../support/reviews.dart';
-import '../support/work_fixtures.dart' show CodeWork;
+import '../support/work_fixtures.dart' show CodeWork, withMembers;
 import 'files_cursor_test.dart' show showNestedFile;
 import 'review_cursor_test.dart' show showChanged, showNested;
 
@@ -191,7 +191,7 @@ void main() {
 
       testWidgets(
         "when the pointer rests on line 3's blame and its card's button is clicked, "
-        'then the review shows its commit, the review\'s second.',
+        "then History opens its commit, the review's second, with its header (round 5: a commit opens with its header).",
         (tester) async {
           await showNested(
             tester,
@@ -205,18 +205,10 @@ void main() {
           await tester.tap(blameHistoryButton);
           await letPageSettle(tester);
 
-          expect(
-            inReview(
-              find.byWidgetPredicate(
-                (widget) =>
-                    widget is RichText &&
-                    widget.text.toPlainText().startsWith(
-                      ReviewPage.secondCommit.subject,
-                    ),
-              ),
-            ),
-            findsOneWidget,
-          );
+          expect(historyHeadShown(tester).take(2), [
+            'fix',
+            'Keep the picked model once',
+          ]);
         },
       );
 
@@ -741,18 +733,10 @@ void main() {
       await tester.tap(blameHistoryButton);
       await letPageSettle(tester);
 
-      expect(
-        inReview(
-          find.byWidgetPredicate(
-            (widget) =>
-                widget is RichText &&
-                widget.text.toPlainText().startsWith(
-                  ReviewPage.secondCommit.subject,
-                ),
-          ),
-        ),
-        findsOneWidget,
-      );
+      expect(historyHeadShown(tester).take(2), [
+        'fix',
+        'Keep the picked model once',
+      ]);
     },
   );
 
@@ -789,12 +773,6 @@ CodeLanded a152Of(ChatId team) => CodeLanded(
   round: 3,
   coordinator: team,
 );
-
-/// [chats], each coordinator [members] names holding those members.
-List<Chat> withMembers(List<Chat> chats, Map<ChatId, List<Member>> members) => [
-  for (final chat in chats)
-    if (members[chat.id] case final its?) chat.copyWith(members: its) else chat,
-];
 
 /// The chat whose face the blame's card shows; none for no face.
 ChatId? blameCardFace(WidgetTester tester) => tester

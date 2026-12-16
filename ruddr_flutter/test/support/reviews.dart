@@ -16,6 +16,7 @@ import 'package:ruddr_flutter/src/shell/margin.dart' show CardHead, MoreRow;
 import 'package:ruddr_flutter/src/shell/code_layout.dart'
     show CodeLayout, CodeRowBox;
 import 'package:ruddr_flutter/src/shell/review_code.dart';
+import 'package:ruddr_flutter/src/shell/review_history.dart' show ReviewHistory;
 import 'package:ruddr_flutter/src/shell/review_list.dart';
 import 'package:ruddr_flutter/src/shell/review_pane.dart';
 import 'package:ruddr_flutter/src/shell/window_frame.dart' show WindowFrame;
@@ -125,8 +126,15 @@ Finder findWords(String words) => find.byWidgetPredicate(
           words,
 );
 
-/// The review's code, and what [finder] finds in it.
-Finder get reviewCode => inReview(find.byType(ReviewCode));
+/// The review's code, and what [finder] finds in it: its own, not the code
+/// view History opens a commit's file in under its row (A296).
+Finder get reviewCode => inReview(
+  find.byElementPredicate(
+    (element) =>
+        element.widget is ReviewCode &&
+        element.findAncestorWidgetOfExactType<ReviewHistory>() == null,
+  ),
+);
 
 /// A thread alone in the review's code's place, its file no longer in the
 /// review or on the review itself (review.md, *Round 5*'s *Threads*), and
@@ -202,6 +210,22 @@ CodeLayout codeLayoutIn(WidgetTester tester, Finder code) => tester
           .first,
     )
     .layout;
+
+/// How many of the lines of the code [code] finds its view holds, with the
+/// room Flutter's lists build ahead of it above and under it: as many as
+/// that room spans, and one more for the line cut at each of its ends.
+int codeLinesHeld(WidgetTester tester, Finder code) =>
+    ((tester.getSize(code).height +
+                2 * RenderAbstractViewport.defaultCacheExtent) /
+            codeLineHeight)
+        .ceil() +
+    1;
+
+/// How many lines the view of the code [code] finds holds, and two more,
+/// one cut at either end: as many rows as a run of them moves at once as it
+/// opens or folds (A163; A296).
+int codeViewLines(WidgetTester tester, Finder code) =>
+    (codeScrollIn(tester, code).viewportDimension / codeLineHeight).ceil() + 2;
 
 /// How many lines the views within [codeViewsBeyond] of the view of the
 /// code [code] finds hold, each side, a line cut at either end: as many as
@@ -356,9 +380,13 @@ String _textsOf(WidgetTester tester, Finder finder) => [
 /// fold as how many lines it folds, a reviewed change that only removes
 /// lines as how many it removes, a file's head as its path and how many
 /// changes show.
-List<String> codeShown(WidgetTester tester) {
-  final rows = inReviewCode(
-    find.byWidgetPredicate(
+List<String> codeShown(WidgetTester tester) => codeShownIn(tester, reviewCode);
+
+/// What [codeShown] reads, in the code [code] finds.
+List<String> codeShownIn(WidgetTester tester, Finder code) {
+  final rows = find.descendant(
+    of: code,
+    matching: find.byWidgetPredicate(
       (widget) =>
           widget is ReviewLineRow ||
           widget is ReviewFoldRow ||
@@ -644,21 +672,25 @@ double inkStartOn(WidgetTester tester, PaintedWindow painted, String text) {
 
 /// How opaque the line reading [text] is drawn, through every fade between
 /// its text and the code.
-double lineOpacityOf(WidgetTester tester, String text) {
+double lineOpacityOf(WidgetTester tester, String text) =>
+    lineOpacityIn(tester, reviewCode, text);
+
+/// What [lineOpacityOf] reads, in the code [code] finds.
+double lineOpacityIn(WidgetTester tester, Finder code, String text) {
   var opacity = 1.0;
-  tester.element(inReviewCode(lineTextReading(text))).visitAncestorElements((
-    ancestor,
-  ) {
-    final widget = ancestor.widget;
-    if (widget is Opacity) opacity *= widget.opacity;
-    if (widget is FadeTransition) opacity *= widget.opacity.value;
-    // A line's one piece fades its text as its light goes, and whole as a
-    // lens fades it.
-    if (widget is LinePaint) {
-      opacity *= widget.light.value * (widget.faded ? .3 : 1);
-    }
-    return widget is! ReviewCode;
-  });
+  tester
+      .element(find.descendant(of: code, matching: lineTextReading(text)))
+      .visitAncestorElements((ancestor) {
+        final widget = ancestor.widget;
+        if (widget is Opacity) opacity *= widget.opacity;
+        if (widget is FadeTransition) opacity *= widget.opacity.value;
+        // A line's one piece fades its text as its light goes, and whole as a
+        // lens fades it.
+        if (widget is LinePaint) {
+          opacity *= widget.light.value * (widget.faded ? .3 : 1);
+        }
+        return widget is! ReviewCode;
+      });
   return opacity;
 }
 

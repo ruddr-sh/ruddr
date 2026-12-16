@@ -513,11 +513,19 @@ abstract interface class ServerApi {
     int to,
   );
 
-  /// `reviews.code(pageId, path)` (S161).
-  Future<wire.ReviewCode?> reviewCode(int pageId, String path);
+  /// `reviews.code(pageId, path, commit: commit)` (S161, S410).
+  Future<wire.ReviewCode?> reviewCode(
+    int pageId,
+    String path, {
+    String? commit,
+  });
 
-  /// `reviews.texts(pageId, blobs)` (S172).
-  Future<List<wire.ReviewText>> reviewTexts(int pageId, List<String> blobs);
+  /// `reviews.texts(pageId, blobs, commit: commit)` (S172, S410).
+  Future<List<wire.ReviewText>> reviewTexts(
+    int pageId,
+    List<String> blobs, {
+    String? commit,
+  });
 
   /// `reviews.definition(pageId, path, side, line, start)`.
   Future<List<wire.ReviewPlace>> reviewDefinition(
@@ -545,14 +553,16 @@ abstract interface class ServerApi {
     int start,
   );
 
-  /// `reviews.hover(pageId, path, side, line, start)`.
+  /// `reviews.hover(pageId, path, side, line, start, commit: commit)`
+  /// (S116, S440).
   Future<String?> reviewHover(
     int pageId,
     String path,
     wire.ReviewSide side,
     int line,
-    int start,
-  );
+    int start, {
+    String? commit,
+  });
 
   /// `reviews.places(pageId, path, side, line, start, ahead)` (S198), read
   /// ahead under [ahead], this device's key.
@@ -575,8 +585,12 @@ abstract interface class ServerApi {
     String? folder,
   });
 
-  /// `reviews.blame(pageId, path)` (S199).
-  Future<wire.ReviewBlame?> reviewBlame(int pageId, String path);
+  /// `reviews.blame(pageId, path, commit: commit)` (S199, S440).
+  Future<wire.ReviewBlame?> reviewBlame(
+    int pageId,
+    String path, {
+    String? commit,
+  });
 
   /// `reviews.commitDiff(pageId, commit, path: path)` (S200).
   Future<wire.ReviewCommitDiff> reviewCommitDiff(
@@ -1790,15 +1804,22 @@ class ClientApi implements ServerApi {
   /// would stall the window's frame there (review.md, *Round 5*'s
   /// *Loading*).
   @override
-  Future<wire.ReviewCode?> reviewCode(int pageId, String path) async {
+  Future<wire.ReviewCode?> reviewCode(
+    int pageId,
+    String path, {
+    String? commit,
+  }) async {
     final host = client.host;
     final key = await _key.authHeaderValue;
-    return _codeOffThread(host, key, pageId, path);
+    return _codeOffThread(host, key, pageId, path, commit);
   }
 
   @override
-  Future<List<wire.ReviewText>> reviewTexts(int pageId, List<String> blobs) =>
-      client.reviews.texts(pageId, blobs);
+  Future<List<wire.ReviewText>> reviewTexts(
+    int pageId,
+    List<String> blobs, {
+    String? commit,
+  }) => client.reviews.texts(pageId, blobs, commit: commit);
 
   @override
   Future<List<wire.ReviewPlace>> reviewDefinition(
@@ -1815,8 +1836,9 @@ class ClientApi implements ServerApi {
     String path,
     wire.ReviewSide side,
     int line,
-    int start,
-  ) => client.reviews.hover(pageId, path, side, line, start);
+    int start, {
+    String? commit,
+  }) => client.reviews.hover(pageId, path, side, line, start, commit: commit);
 
   @override
   Future<List<wire.ReviewSymbolPlace>> reviewPlaces(
@@ -1838,8 +1860,11 @@ class ClientApi implements ServerApi {
       client.reviews.symbolsNamed(pageId, words, ahead: ahead, folder: folder);
 
   @override
-  Future<wire.ReviewBlame?> reviewBlame(int pageId, String path) =>
-      client.reviews.blame(pageId, path);
+  Future<wire.ReviewBlame?> reviewBlame(
+    int pageId,
+    String path, {
+    String? commit,
+  }) => client.reviews.blame(pageId, path, commit: commit);
 
   @override
   Future<wire.ReviewCommitDiff> reviewCommitDiff(
@@ -2303,21 +2328,23 @@ class ClientApi implements ServerApi {
   Future<wire.ServerChanges> changes() => client.changes.list();
 }
 
-/// Review [pageId]'s file at [path]'s code, asked of the server at [host]
-/// through a client of the generated kind on a thread of its own, with
-/// [key] as its `Authorization`, as [ClientApi]'s client asks it there:
-/// its answer decoded there, its failures raised as the client raises
-/// them, over the https this thread's calls take, the paired PC's key
-/// alone on the phone ([PinnedHttps.run]).
+/// Review [pageId]'s file at [path]'s code, as [commit] changed it with
+/// one, asked of the server at [host] through a client of the generated
+/// kind on a thread of its own, with [key] as its `Authorization`, as
+/// [ClientApi]'s client asks it there: its answer decoded there, its
+/// failures raised as the client raises them, over the https this
+/// thread's calls take, the paired PC's key alone on the phone
+/// ([PinnedHttps.run]).
 Future<wire.ReviewCode?> _codeOffThread(
   String host,
   String? key,
   int pageId,
   String path,
+  String? commit,
 ) => PinnedHttps.run(() async {
   final client = wire.Client(host)..authKeyProvider = _HeaderKey(key);
   try {
-    return await client.reviews.code(pageId, path);
+    return await client.reviews.code(pageId, path, commit: commit);
   } finally {
     client.close();
   }

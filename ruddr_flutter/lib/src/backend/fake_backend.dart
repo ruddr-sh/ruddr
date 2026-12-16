@@ -7070,15 +7070,22 @@ class FakeBackend implements Backend {
     return _reviewDefinitions[at] ?? const [];
   }
 
+  /// What the language's server says of each name of a commit's file, as
+  /// History opens it (S440), by the commit's key and the name's position;
+  /// a position with none has nothing.
+  final reviewCommitHovers = <(String, ReviewPosition), String>{};
+
   @override
   Future<String?> reviewHover(
     PageId page,
     String path,
     CodeSide side,
     int line,
-    int start,
-  ) async {
+    int start, {
+    String? commit,
+  }) async {
     final at = (page: page, path: path, side: side, line: line, start: start);
+    if (commit != null) return reviewCommitHovers[(commit, at)];
     reviewHoversAsked.add(at);
     await reviewLanguageHeld[at];
     return _reviewHovers[at];
@@ -7155,9 +7162,49 @@ class FakeBackend implements Backend {
     });
   }
 
+  /// Each commit's files' blame at the commit, as History opens them
+  /// (S440), by the review, the commit's key and the file's path; a file
+  /// with none has no lines.
+  final reviewCommitBlames = <(PageId, String, String), CodeBlame>{};
+
   @override
-  Future<CodeBlame?> reviewBlame(PageId page, String path) async {
+  Future<CodeBlame?> reviewBlame(
+    PageId page,
+    String path, {
+    String? commit,
+  }) async {
+    if (commit != null) {
+      return reviewCommitBlames[(page, commit, path)] ?? CodeBlame(path: path);
+    }
     return _reviewBlames[(page, path)] ?? CodeBlame(path: path);
+  }
+
+  /// Each commit's texts at its first parent and at itself, as History's
+  /// files name them (S410), by the review, the commit's key and the
+  /// blob; and each commit's files' code there, by the review, the
+  /// commit's key and the file's path. None for one not set.
+  final reviewCommitTextsGiven = <(PageId, String, String), String>{};
+  final reviewCommitCodesGiven = <(PageId, String, String), ReviewFileCode>{};
+
+  @override
+  Future<Map<String, String>> reviewCommitTexts(
+    PageId page,
+    String commit,
+    List<String> blobs,
+  ) async {
+    return {
+      for (final blob in blobs)
+        blob: ?reviewCommitTextsGiven[(page, commit, blob)],
+    };
+  }
+
+  @override
+  Future<ReviewFileCode?> reviewCommitCode(
+    PageId page,
+    String commit,
+    String path,
+  ) async {
+    return reviewCommitCodesGiven[(page, commit, path)];
   }
 
   /// Each review's commits' own diffs, by the review and the commit's key,
@@ -7505,7 +7552,48 @@ class FakeBackend implements Backend {
     final diff =
         _reviewCommitDiffs[(page, commit)] ??
         ReviewCommitDiff(key: commit, sha: commit);
-    if (path == null) return diff;
+    // Its list, as the server's, none of its changes' lines, each with how
+    // many it adds and removes (S410): a file's come asked for it alone.
+    if (path == null) {
+      return ReviewCommitDiff(
+        key: diff.key,
+        sha: diff.sha,
+        folderKey: diff.folderKey,
+        parent: diff.parent,
+        files: [
+          for (final file in diff.files)
+            ReviewFile(
+              path: file.path,
+              changes: [
+                for (final change in file.changes)
+                  ReviewChange(
+                    id: change.id,
+                    lines: const [],
+                    oldStart: change.oldStart,
+                    oldCount: change.oldCount,
+                    newStart: change.newStart,
+                    newCount: change.newCount,
+                    commits: change.commits,
+                    same: change.same,
+                    added: ReviewFile.linesOf([change]).added,
+                    removed: ReviewFile.linesOf([change]).removed,
+                  ),
+              ],
+              status: file.status,
+              from: file.from,
+              generated: file.generated,
+              folded: file.folded,
+              binary: file.binary,
+              folderKey: file.folderKey,
+              folderPath: file.folderPath,
+              uncommitted: file.uncommitted,
+              oldBlob: file.oldBlob,
+              newBlob: file.newBlob,
+              linesIn: file.linesIn,
+            ),
+        ],
+      );
+    }
     return ReviewCommitDiff(
       key: diff.key,
       sha: diff.sha,

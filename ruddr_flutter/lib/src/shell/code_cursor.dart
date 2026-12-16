@@ -106,6 +106,22 @@ class CodeCursor extends ChangeNotifier {
         : (from: anchor, to: at, first: b, last: a);
   }
 
+  /// The lines a note at it stands on, as c writes one (A155's answer 8):
+  /// its selection's while it has one, else its line; none with neither.
+  CodeLines? linesIn(CodeLayout layout) {
+    final range = rangeIn(layout);
+    final at = _at;
+    final (int, int)? span = switch ((range, at)) {
+      ((:final first, :final last, from: _, to: _), _) => (first, last),
+      (null, final at?) => switch (layout.indexOf(at.row)) {
+        final index? => (index, index),
+        null => null,
+      },
+      _ => null,
+    };
+    return span == null ? null : linesOfRows(layout.rows, span.$1, span.$2);
+  }
+
   /// The part of row [index]'s line, [text], its selection holds, from and
   /// to, and whether it runs on past its end, onto the next line; none for
   /// none.

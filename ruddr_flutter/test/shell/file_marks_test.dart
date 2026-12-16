@@ -9,7 +9,6 @@ import 'package:ruddr_flutter/src/model/review.dart';
 import 'package:ruddr_flutter/src/model/seti.dart';
 import 'package:ruddr_flutter/src/shell/code_path.dart';
 import 'package:ruddr_flutter/src/shell/files_view.dart';
-import 'package:ruddr_flutter/src/shell/path_tree.dart' show PathTreeRow;
 import 'package:ruddr_flutter/src/shell/review_go_to.dart'
     show GoToRow, GoToThread;
 import 'package:ruddr_flutter/src/shell/review_list.dart' show ReviewFileMark;
@@ -440,17 +439,12 @@ void main() {
 
           expect(
             [
-              for (final name in ['picker.dart', 'pubspec.yaml', 'picker.orig'])
-                markIn(
-                  tester,
-                  find.ancestor(
-                    of: find.descendant(
-                      of: historyDetail,
-                      matching: find.text(name),
-                    ),
-                    matching: find.byType(PathTreeRow),
-                  ),
-                )?.icon,
+              for (final path in [
+                'ruddr_flutter/lib/src/shell/picker.dart',
+                'ruddr_flutter/pubspec.yaml',
+                'ruddr_flutter/lib/src/shell/picker.orig',
+              ])
+                markIn(tester, historyFileRow(path))?.icon,
             ],
             [setiIcons['_dart'], setiIcons['_yml'], setiIcons['_default']],
           );

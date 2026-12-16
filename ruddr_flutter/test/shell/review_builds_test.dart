@@ -1,4 +1,3 @@
-import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
@@ -352,7 +351,7 @@ void main() {
       await openReviewExpanded(tester);
       await tester.tap(inReviewList(find.text('long_picker.dart')));
       await letPageSettle(tester);
-      final holds = linesHeldBy(tester);
+      final holds = codeLinesHeld(tester, reviewCode);
 
       final built = await buildsOf<ReviewLineRow>(() async {
         await tester.tap(
@@ -399,7 +398,7 @@ void main() {
       await tester.tap(inReviewList(find.text('long_list.dart')));
       await letPageSettle(tester);
       await ctrlClickWord(tester, LongReview.listLine(10), 'x10');
-      final holds = linesHeldBy(tester);
+      final holds = codeLinesHeld(tester, reviewCode);
 
       final built = await buildsOf<ReviewLineRow>(() async {
         await tester.tap(
@@ -459,13 +458,3 @@ void main() {
     },
   );
 }
-
-/// How many of the code's lines its view holds, with the room Flutter's
-/// lists build ahead of it above and under it: as many as that room spans,
-/// and one more for the line cut at each of its ends.
-int linesHeldBy(WidgetTester tester) =>
-    ((tester.getSize(reviewCode).height +
-                2 * RenderAbstractViewport.defaultCacheExtent) /
-            codeLineHeight)
-        .ceil() +
-    1;

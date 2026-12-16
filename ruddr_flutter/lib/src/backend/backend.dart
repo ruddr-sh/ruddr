@@ -955,14 +955,17 @@ abstract interface class Backend {
 
   /// What the language's server of review [page]'s file at [path] says of
   /// the name at [start] of its line [line], at its [side], as Markdown
-  /// (S116's reviews.hover); null for nothing.
+  /// (S116's reviews.hover); null for nothing. With [commit], by its key
+  /// or its sha, the file as that commit changed it, its [side] its first
+  /// parent or itself, as History opens it (S440).
   Future<String?> reviewHover(
     PageId page,
     String path,
     CodeSide side,
     int line,
-    int start,
-  );
+    int start, {
+    String? commit,
+  });
 
   /// The places of the symbol at [start] of line [line] of review [page]'s
   /// file at [path], at its [side], in that file, each read or written, as
@@ -995,8 +998,31 @@ abstract interface class Backend {
   /// (S199's reviews.blame): each line's commit, who wrote it, when and its
   /// subject, a line the team landed naming its units; null when its
   /// folder moved as it was read, to ask again at its new head. No lines
-  /// for a file git can't blame there.
-  Future<CodeBlame?> reviewBlame(PageId page, String path);
+  /// for a file git can't blame there. With [commit], by its key or its
+  /// sha, the blame at that commit, as History opens its file (S440).
+  Future<CodeBlame?> reviewBlame(PageId page, String path, {String? commit});
+
+  /// The texts named [blobs] of commit [commit] of review [page], by its
+  /// key or its sha, at its first parent and at itself, as its files in
+  /// History name them ([ReviewCommitDiff.files]; S410's reviews.texts),
+  /// by their blobs: those git holds, any other left out.
+  Future<Map<String, String>> reviewCommitTexts(
+    PageId page,
+    String commit,
+    List<String> blobs,
+  );
+
+  /// The code of review [page]'s file at [path] as commit [commit], by its
+  /// key or its sha, changed it, at its first parent and at itself, as
+  /// History opens it under its row (S410's reviews.code): every line's
+  /// tokens at each end, and the symbols it declares there. Null for a
+  /// binary or generated file, one of no language, or one its server
+  /// can't read now.
+  Future<ReviewFileCode?> reviewCommitCode(
+    PageId page,
+    String commit,
+    String path,
+  );
 
   /// What commit [commit] of review [page], by its key or its sha, alone
   /// changed, from its first parent (S200; review.md, *Round 4*, Commits):

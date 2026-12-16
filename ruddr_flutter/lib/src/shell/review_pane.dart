@@ -497,6 +497,10 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   CodeLines? _new;
   bool _newOnItself = false;
   bool _composing = false;
+
+  /// The commit the new note's lines are at, as its box says: one of a
+  /// commit's file in History is written at that commit (A296).
+  String? _newAt;
   String? _refusal;
   final _focus = FocusNode();
 
@@ -954,26 +958,16 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// it has one, else the cursor's line; with no cursor, on the first line
   /// of [front], the change in front of you (A155's answer 8).
   void _noteAtCursor(String? front) {
-    final rows = _layout.rows;
-    final range = _cursor.rangeIn(_layout);
-    final at = _cursor.at;
-    final (int, int)? span = switch ((range, at)) {
-      ((:final first, :final last, from: _, to: _), _) => (first, last),
-      (null, final at?) => switch (_layout.indexOf(at.row)) {
-        final index? => (index, index),
-        null => null,
-      },
-      _ => switch (rows.indexWhere(
-        (row) => row is CodeLine && row.change?.id == front,
-      )) {
-        final index when front != null && index >= 0 => (index, index),
-        _ => null,
-      },
-    };
-    if (span == null) return;
-    if (linesOfRows(rows, span.$1, span.$2) case final lines?) {
-      _startNote(lines);
+    if (_cursor.at != null) {
+      if (_cursor.linesIn(_layout) case final lines?) _startNote(lines);
+      return;
     }
+    final rows = _layout.rows;
+    final index = front == null
+        ? -1
+        : rows.indexWhere((row) => row is CodeLine && row.change?.id == front);
+    if (index < 0) return;
+    if (linesOfRows(rows, index, index) case final lines?) _startNote(lines);
   }
 
   @override
@@ -1069,6 +1063,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// Draws [box], the new note's box open, as it's written.
   void _takeBox(ReviewNoteBox box) {
     _new = box.lines;
+    _newAt = box.at;
     _newOnItself = box.onItself;
     _composing = true;
     _refusal = null;
@@ -2419,8 +2414,9 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   }
 
   /// Starts a note on [lines], its card opening level with them, the box
-  /// focused, the margin coming in for it.
-  void _startNote(CodeLines lines) {
+  /// focused, the margin coming in for it; written [at] that commit, as
+  /// one on a commit's file in History is (A296), else at its file's end.
+  void _startNote(CodeLines lines, {String? at}) {
     if (ref.read(agentPageProvider(widget.page))?.dropped ?? false) return;
     final review = ref.read(reviewScopedProvider(widget.page)).value;
     if (review == null) return;
@@ -2437,7 +2433,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         .open(
           ReviewNoteBox(
             lines: lines,
-            at: lines.side == CodeSide.base ? ends.base : ends.head,
+            at: at ?? (lines.side == CodeSide.base ? ends.base : ends.head),
           ),
         );
   }
@@ -2996,16 +2992,10 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     final review = ref.read(reviewScopedProvider(widget.page)).value;
     final head = review?.endsOf(path).head;
     if (review == null || head == null || _reading.contains(key)) return;
-    // The fold given stands for what's still folded of it.
-    final count = switch (how) {
-      CodeFoldOpen.all => fold.lines,
-      _ => math.min(codeFoldStep, fold.lines),
-    };
-    if (count <= 0) return;
-    final (first, last) = switch (how) {
-      CodeFoldOpen.up => (fold.to - count + 1, fold.to),
-      _ => (fold.from, fold.from + count - 1),
-    };
+    // The lines it opens of what's still folded of it.
+    final opening = codeFoldOpening(fold, codeFoldShut, how);
+    if (opening == null) return;
+    final (:first, :last, open: _) = opening;
     if (review.linesAt(fold.file, fold.side) == null &&
         !_readHolds(path, fold.side, head, first, last)) {
       final read = await _readFor(
@@ -3025,10 +3015,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     final at = now?.endsOf(path).head;
     if (at == null) return;
     final was = _openAt(key, at);
-    final open = switch (how) {
-      CodeFoldOpen.up => (down: was.down, up: was.up + count),
-      _ => (down: was.down + count, up: was.up),
-    };
+    final open = codeFoldOpening(fold, was, how)!.open;
     setState(() {
       _failed.remove(key);
       // A file folding back from whole stands with its changes alone.
@@ -4354,7 +4341,12 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                                   ReviewHistoryShows(:final commit),
                                   final review?,
                                 ) =>
-                                  _historyOf(review, commit),
+                                  _historyOf(
+                                    review,
+                                    commit,
+                                    threads: threads,
+                                    agent: agent,
+                                  ),
                                 // A PR's Conversation in the code's place
                                 // (S258).
                                 (ReviewConversationShows(), final review?) =>
@@ -4781,7 +4773,12 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
               switch ((shows, review)) {
                 // History lists the commits in the code's place.
                 (ReviewHistoryShows(:final commit), final review?) =>
-                  _historyOf(review, commit),
+                  _historyOf(
+                    review,
+                    commit,
+                    threads: reviewThreads,
+                    agent: agent,
+                  ),
                 // A PR's Conversation in the code's place (S258).
                 (ReviewConversationShows(), final review?) => _conversationOf(
                   review,
@@ -4795,40 +4792,37 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                   (chat) => WaitsFor(
                     wait: lensWait,
                     chat: chat,
-                    builder: (_) => ListenableBuilder(
-                      listenable: _layout,
-                      builder: (context, _) => ReviewPhoneCode(
-                        comingOf: (path) => (
-                          shown: _shownOf(path),
-                          failed: _comingFailedOf(review, path),
-                        ),
-                        onFold: (fold, how) => unawaited(_openFold(fold, how)),
-                        riseOf: _riseOf,
-                        textOf: _textOf,
-                        layout: _layout,
-                        pulse: _pulsed,
-                        wraps: ref.watch(codeWrapsProvider),
-                        across: _phoneAcross,
-                        scroll: _scroll,
-                        list: _phoneList,
-                        lightOf: _lightOf,
-                        diffOf: _diffOf,
-                        language: _language,
-                        // The server reads a file's code as it's shown (S161).
-                        onShown: _shownFile,
-                        marked: marked,
-                        bright: review == null || shows == null
-                            ? null
-                            : brightOf(review, shows),
-                        notes: noted,
-                        taken: _composing ? _new : null,
-                        onMark: (change, marked) =>
-                            unawaited(_mark([change.id], marked)),
-                        onDiff: _showDiff,
-                        onNote: _startNote,
-                        onThread: _openThread,
-                        onOpen: (fold) => unawaited(_open(fold)),
+                    builder: (_) => ReviewPhoneCode(
+                      comingOf: (path) => (
+                        shown: _shownOf(path),
+                        failed: _comingFailedOf(review, path),
                       ),
+                      onFold: (fold, how) => unawaited(_openFold(fold, how)),
+                      riseOf: _riseOf,
+                      textOf: _textOf,
+                      layout: _layout,
+                      pulse: _pulsed,
+                      wraps: ref.watch(codeWrapsProvider),
+                      across: _phoneAcross,
+                      scroll: _scroll,
+                      list: _phoneList,
+                      lightOf: _lightOf,
+                      diffOf: _diffOf,
+                      language: _language,
+                      // The server reads a file's code as it's shown (S161).
+                      onShown: _shownFile,
+                      marked: marked,
+                      bright: review == null || shows == null
+                          ? null
+                          : brightOf(review, shows),
+                      notes: noted,
+                      taken: _composing ? _new : null,
+                      onMark: (change, marked) =>
+                          unawaited(_mark([change.id], marked)),
+                      onDiff: _showDiff,
+                      onNote: _startNote,
+                      onThread: _openThread,
+                      onOpen: (fold) => unawaited(_open(fold)),
                     ),
                   ),
                 ),
@@ -5419,16 +5413,40 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
 
   /// History in the code's place (A154), [commit] open in it, by its id
   /// ([ReviewCommit.id]), the newest for none: a commit opens in place,
-  /// Review its changes makes it
-  /// the lens, and Go to it in this review takes the code to its lines,
-  /// pulsing as it lands on them.
-  Widget _historyOf(Review review, String? commit) {
+  /// Review its changes makes it the lens, and Go to it in this review
+  /// takes the code to its lines, pulsing as it lands on them. Given the
+  /// window or docked, a note on a commit's lines opens under them, as
+  /// [threads] of that commit's lines do, a new one's box for [agent]
+  /// (A296).
+  Widget _historyOf(
+    Review review,
+    String? commit, {
+    List<ReviewThread> threads = const [],
+    String? agent,
+  }) {
     final places = ref.read(reviewPlaceProvider(widget.page).notifier);
     return ReviewHistory(
       review: review,
       open: commit,
+      phone: _phone,
       onOpen: (commit) => places.showHistory(commit: commit),
       onReview: places.showCommit,
+      // A note on its lines, as the review's code writes one: from the
+      // phone's long press, its box in the sheet (review.md, *The phone*).
+      onNote: (lines, at) {
+        if (!_phone) _codeFocus.requestFocus();
+        _startNote(lines, at: at);
+      },
+      threadsOf: _phone
+          ? null
+          : (commit, file) => _historyThreads(commit, file, threads),
+      threadOf: (thread) => _threadOf(thread, agent: agent),
+      // On the phone, its threads' lines ringed, a tap opening them, as
+      // the review's code's are.
+      notesOf: _phone
+          ? (commit, file) => _historyNotes(commit, file, threads)
+          : null,
+      onThread: _openThread,
       // The lines the commit wrote, found again each time it goes on, as
       // its file's lines come once it shows (S224): before, its change's.
       onGoTo: (commit, path) {
@@ -5451,6 +5469,80 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         folder: folder,
       ),
     );
+  }
+
+  /// The threads under [file] of [commit] in History (A296), each by its
+  /// note and its lines as written: each of [threads] written on its lines
+  /// at the commit, or at its first parent on lines that take in one the
+  /// commit removed, none on lines it kept alone, which History shows at
+  /// the commit.
+  List<({String note, CodeLines lines})> _historyNotes(
+    ReviewCommit commit,
+    ReviewFile file,
+    List<ReviewThread> threads,
+  ) {
+    final parent = commit.parents.firstOrNull;
+    final removed = {
+      for (final change in file.changes)
+        for (final line in change.lines)
+          if (line.kind == ReviewLineKind.removed) ?line.oldLine,
+    };
+    CodeLines? linesAt(PageNote note) {
+      final side = note.address == commit.sha
+          ? CodeSide.head
+          : note.address == parent && parent != null
+          ? CodeSide.base
+          : null;
+      final lines = reviewLinesOf(note.path);
+      if (side == null || lines == null || lines.file != pathAt(file, side)) {
+        return null;
+      }
+      if (side == CodeSide.base &&
+          !removed.any((line) => line >= lines.first && line <= lines.last)) {
+        return null;
+      }
+      return (
+        file: lines.file,
+        first: lines.first,
+        last: lines.last,
+        side: side,
+      );
+    }
+
+    return [
+      for (final thread in threads)
+        if (thread.note case final note?)
+          if (linesAt(note) case final lines?) (note: thread.key, lines: lines),
+    ];
+  }
+
+  /// The threads inline under [file] of [commit] in History, as
+  /// [_historyNotes] has them, those not resolved standing open
+  /// (review-threads/p1 A); and a new note's box written there while it's
+  /// written or folds away.
+  List<CodeThreadAt> _historyThreads(
+    ReviewCommit commit,
+    ReviewFile file,
+    List<ReviewThread> threads,
+  ) {
+    final parent = commit.parents.firstOrNull;
+    final byKey = {for (final thread in threads) thread.key: thread};
+    return [
+      for (final (:note, :lines) in _historyNotes(commit, file, threads))
+        (
+          note: note,
+          lines: lines,
+          growth: _growthOf(note, stands: reviewThreadOpen(byKey[note]!)),
+        ),
+      if (_new case final lines?
+          when (_newAt == commit.sha
+                  ? CodeSide.head
+                  : _newAt == parent && parent != null
+                  ? CodeSide.base
+                  : null) ==
+              lines.side)
+        (note: null, lines: lines, growth: _growthOf(null)),
+    ];
   }
 
   /// Whether the code shows every change of [file], as its own view does:

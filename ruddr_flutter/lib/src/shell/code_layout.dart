@@ -181,6 +181,16 @@ class CodeLayout extends ChangeNotifier {
   Float64List? _above;
   Float64List? _whole;
 
+  /// The rows growing open from under an aside, or folding back into it
+  /// ([CodeAside.growth]): each one's motion, and where its run starts and
+  /// ends, by their indexes; and how tall each of them stands uncut, summed
+  /// as each is measured, so that a run of many lines is measured only as
+  /// the code's window comes to it; none for a row in none (A296).
+  List<Animation<double>?>? _runOf;
+  Int32List? _runFrom;
+  Int32List? _runTo;
+  _Sums? _runSums;
+
   /// How wide its widest line measured stands whole, in a line's own
   /// pixels, with what stands at its end: how far the code scrolls
   /// sideways, unwrapped. A line's width is read as it's measured, as the
@@ -583,7 +593,9 @@ class CodeLayout extends ChangeNotifier {
   /// ([_rowsOfLength]), reading nothing more of it, unless it was measured
   /// at this wrap ([_known]), something stands at its end or it moves,
   /// which few do, or the code's view stands within a few views of it
-  /// ([viewAt]), which measure it.
+  /// ([viewAt]), which measure it. A run's plain lines growing open from
+  /// under an aside, or folding back into it, many as they can be, move
+  /// as they stand, measured as a still line is ([_runOf]).
   void _place(List<CodeRow> rows) {
     _rows = rows;
     _version++;
@@ -593,9 +605,16 @@ class CodeLayout extends ChangeNotifier {
     final own = _own = Float64List(count);
     final measured = _measured = Uint8List(count);
     _endsRow = _sameRow = _above = _whole = null;
+    _runOf = null;
+    _runFrom = _runTo = null;
+    _runSums = null;
     _widest = 0;
     final index = _index = _RowIndex();
     final tall = _metrics.line;
+    // The rows growing open from under an aside, or folding back into it,
+    // their lines measured as still ones are, as the code's window comes
+    // to them.
+    final runOf = _motions.isEmpty ? null : _runsOf(rows);
     // The lines growing open together, from the first of them, and how
     // tall those so far stand.
     var from = 0;
@@ -644,11 +663,12 @@ class CodeLayout extends ChangeNotifier {
       _measureLine(at, rows[at] as CodeLine);
       if (grown.isAnimating) ending.add(at);
     }
+    if (runOf != null) _sumRuns(runOf);
     final still = Float64List(count);
     final moving = <int>[];
     final moves = _motions.isNotEmpty;
     for (var at = 0; at < count; at++) {
-      if (moves && rows[at].moves) {
+      if (moves && (rows[at].moves || runOf?[at] != null)) {
         moving.add(at);
       } else {
         still[at] = heightAt(at);
@@ -670,6 +690,54 @@ class CodeLayout extends ChangeNotifier {
     // estimates are read again.
     if (_viewTop case final top?) _measureWindow(rowAt(top), _viewTall);
     _unsent.clear();
+  }
+
+  /// The motion of each of [rows] after an aside whose rows grow open or
+  /// fold back ([CodeAside.growth]), up to the next aside, its aside's;
+  /// none with none.
+  static List<Animation<double>?>? _runsOf(List<CodeRow> rows) {
+    List<Animation<double>?>? runOf;
+    Animation<double>? growth;
+    for (var at = 0; at < rows.length; at++) {
+      final row = rows[at];
+      if (row is CodeAside && !row.within) {
+        growth = row.growth;
+      } else if (growth != null) {
+        (runOf ??= List.filled(rows.length, null))[at] = growth;
+      }
+    }
+    return runOf;
+  }
+
+  /// Each row of a run ([_runsOf]) with its motion, where its run starts
+  /// and ends, and how tall each stands at rest, summed, as [heightAt] cuts
+  /// it.
+  void _sumRuns(List<Animation<double>?> runOf) {
+    final rows = _rows, own = _own;
+    final heights = Float64List(rows.length);
+    final runFrom = Int32List(rows.length);
+    final runTo = Int32List(rows.length);
+    var from = 0;
+    void close(int at) {
+      for (var each = from; each < at; each++) {
+        runTo[each] = at;
+      }
+    }
+
+    for (var at = 0; at < rows.length; at++) {
+      if (rows[at] case CodeAside(within: false)) {
+        close(at);
+        from = at + 1;
+        continue;
+      }
+      runFrom[at] = from;
+      if (runOf[at] != null) heights[at] = own[at];
+    }
+    close(rows.length);
+    _runOf = runOf;
+    _runFrom = runFrom;
+    _runTo = runTo;
+    _runSums = _Sums(heights);
   }
 
   /// Whether [row] stands as its line's rows alone, as most lines do: no
@@ -713,13 +781,23 @@ class CodeLayout extends ChangeNotifier {
     _measureLine(at, row);
     final by = _own[at] - was;
     if (by == 0) return;
-    _still.add(at, by);
+    // A run's line moves: its run's sums take it, its place worked out
+    // again as each moving row's is.
+    if (_runOf?[at] != null) {
+      _runSums!.add(at, by);
+      _movedBy = null;
+    } else {
+      _still.add(at, by);
+    }
     _settledOffsets = null;
     if (tell) _unsent.add(at);
   }
 
   /// Measures the lines within [beyond] views of [mark], each [tall]: those
-  /// above it, and those down to as many views past its view's foot.
+  /// above it, and those down to as many views past its view's foot. A
+  /// run's row counts as tall as it stands at rest, so that the lines of a
+  /// run growing open from none are those it can come to show, never all
+  /// of it.
   void _measureWindow(int? mark, double tall, {int beyond = codeViewsBeyond}) {
     if (mark == null || tall <= 0) return;
     final reach = beyond * tall;
@@ -730,7 +808,7 @@ class CodeLayout extends ChangeNotifier {
       if (at == mark) marked = down;
       if (marked != null && down - marked >= reach + tall) return;
       _measureAt(at);
-      down += heightAt(at);
+      down += _runOf?[at] == null ? heightAt(at) : _uncutAt(at);
     }
   }
 
@@ -764,7 +842,8 @@ class CodeLayout extends ChangeNotifier {
   /// [viewAt] measures are measured first, so that its list's estimates of
   /// the rows it lands among are their heights, and where the view lands,
   /// a little short of it, needs none more. A row that moves was measured
-  /// as it came to move ([_place]); those measured here stand still.
+  /// as it came to move ([_place]), but a run's line ([_runOf]), measured
+  /// here as a still one is.
   void measureAround(int index, double tall) {
     if (index < 0 || index >= _rows.length) return;
     _measureWindow(index, tall, beyond: codeViewsBeyond + 1);
@@ -783,6 +862,28 @@ class CodeLayout extends ChangeNotifier {
   /// wraps into, with show diff's row as far as its room stands, as far as
   /// it has folded or grown open.
   double heightAt(int index) {
+    final uncut = _uncutAt(index);
+    final growth = _runOf?[index];
+    if (growth == null) return uncut;
+    // As much of it as stands above where its run reaches now.
+    final sums = _runSums!;
+    final from = sums.before(_runFrom![index]);
+    final whole = sums.before(_runTo![index]) - from;
+    final above = sums.before(index) - from;
+    final reached = whole * growth.value.clamp(0.0, 1.0) - above;
+    return reached.clamp(0.0, uncut);
+  }
+
+  /// How tall row [index] stands now, as it would standing in no run
+  /// growing open from under an aside ([CodeAside.growth]): as its own
+  /// motions have it. A row in such a run is laid out this tall, cut where
+  /// the run reaches ([heightAt]).
+  double uncutAt(int index) {
+    _measureAt(index, tell: false);
+    return _uncutAt(index);
+  }
+
+  double _uncutAt(int index) {
     final row = _rows[index];
     var own = _own[index];
     if (_endsRow?[index] case final rooms? when rooms > 0 && row is CodeLine) {
@@ -1029,13 +1130,25 @@ class CodeMetrics {
     foot: codeFoot,
   );
 
-  /// The phone's, its file's head [head] tall, as its type lays it out.
-  const CodeMetrics.phone({required double head})
+  /// History's, whose commit's files stand among the code's rows, each
+  /// open one's lines in a box under its row (page 72's `.hcode`; A296):
+  /// the desktop's lines, the room over and under them its own rows'.
+  static const boxed = CodeMetrics._(
+    line: codeLineHeight,
+    fold: codeFoldHeight,
+    top: 0,
+    foot: 0,
+  );
+
+  /// The phone's, its file's head [head] tall, as its type lays it out;
+  /// with no [room] over and under its rows, History's, whose rows stand
+  /// among its own ([ReviewPhoneCode.around]).
+  const CodeMetrics.phone({required double head, bool room = true})
     : this._(
         line: ReviewPhoneCode.lineHeight,
         fold: ReviewPhoneCode.foldHeight,
-        top: ReviewPhoneCode.top,
-        foot: ReviewPhoneCode.foot,
+        top: room ? ReviewPhoneCode.top : 0,
+        foot: room ? ReviewPhoneCode.foot : 0,
         head: head,
       );
 
@@ -1053,7 +1166,7 @@ class CodeMetrics {
 
   /// How tall [row], not a line, stands.
   double heightOf(CodeRow row) => switch ((head, row)) {
-    (null, _) => row.height,
+    (null, _) || (_, CodeAside()) => row.height,
     (final head?, CodeHead()) => head,
     (_, CodePeek() || CodeThread() || CodePile()) => 0,
     (_, CodeComing()) => line,
@@ -1302,12 +1415,52 @@ class RenderCodeRowBox extends RenderProxyBox {
     super.detach();
   }
 
+  /// Whether it stands cut, as a run growing open from under an aside cuts
+  /// it ([CodeAside.growth]): its child laid out whole, drawn as far as it
+  /// stands.
+  bool _cut = false;
+
   @override
   void performLayout() {
     final at = _layout.indexOf(_id);
     final height = at == null ? 0.0 : _layout.laidOutAt(at);
     size = constraints.constrain(Size(constraints.maxWidth, height));
-    child?.layout(BoxConstraints.tight(size));
+    final uncut = at == null ? height : _layout.uncutAt(at);
+    _cut = uncut > height;
+    child?.layout(
+      _cut
+          ? BoxConstraints.tightFor(width: size.width, height: uncut)
+          : BoxConstraints.tight(size),
+    );
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    if (!_cut) {
+      _cutClip.layer = null;
+      return super.paint(context, offset);
+    }
+    _cutClip.layer = context.pushClipRect(
+      needsCompositing,
+      offset,
+      Offset.zero & size,
+      super.paint,
+      oldLayer: _cutClip.layer,
+    );
+  }
+
+  final _cutClip = LayerHandle<ClipRectLayer>();
+
+  /// Where it cuts what it draws, as it's drawn: as far as it stands, while
+  /// it stands cut.
+  @override
+  Rect? describeApproximatePaintClip(RenderObject child) =>
+      _cut ? Offset.zero & size : null;
+
+  @override
+  void dispose() {
+    _cutClip.layer = null;
+    super.dispose();
   }
 
   @override

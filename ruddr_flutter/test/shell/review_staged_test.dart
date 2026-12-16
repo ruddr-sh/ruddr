@@ -22,7 +22,7 @@ import '../support/pages.dart' show letPageSettle;
 import '../support/review_fixtures.dart';
 import '../support/review_lists.dart'
     show
-        historyDetail,
+        historyFileRow,
         inHistory,
         listRowOf,
         openHistoryExpanded,
@@ -880,11 +880,11 @@ void main() {
           addTearDown(() => held.isCompleted ? null : held.complete());
           backend.reviewChangesWait.add(held.future);
           await openHistoryExpanded(tester, backend);
-          await tester.tap(
-            find.descendant(of: historyDetail, matching: find.text('a.dart')),
-          );
+          await tester.tap(historyFileRow('lib/a.dart'));
           await letPageSettle(tester);
-          await tester.tap(inHistory(find.text('Go to it in this review')));
+          await tester.tap(
+            inHistory(find.bySemanticsLabel('Go to it in this review')),
+          );
           await letPageSettle(tester);
 
           held.complete();

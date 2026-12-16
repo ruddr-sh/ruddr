@@ -1,40 +1,57 @@
+import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart'
+    show HardwareKeyboard, KeyDownEvent, KeyEvent;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:positioned_sliver_list/positioned_sliver_list.dart'
+    show ListController;
 
 import '../backend/backend.dart';
+import '../model/files.dart' show fileLinesOf;
+import '../model/highlight.dart' show CodeToken;
 import '../model/page.dart' show PageId;
 import '../model/review.dart';
 import '../theme/form_factor.dart';
+import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/glide_list.dart';
 import '../widgets/glyph.dart';
 import '../widgets/in_view.dart';
+import '../widgets/laid_out.dart';
 import '../widgets/line_through.dart';
 import '../widgets/shown_fade.dart';
 import '../widgets/state_fade.dart';
+import '../widgets/tip.dart';
 import '../widgets/wheel_glide.dart';
+import 'chat_avatar.dart';
+import 'code_blame.dart' show CodeBlameEnd, landedFaceOf;
+import 'code_cursor.dart';
+import 'code_layout.dart';
 import 'code_path.dart' show FileMark;
-import 'code_wrap.dart' show codeWrapsProvider;
-import 'files_state.dart' show FilesTree;
+import 'code_peek.dart' show CodePopups;
+import 'code_wrap.dart' show codeWrapKey, codeWrapsProvider;
 import 'list_groups.dart';
 import 'on_its_way.dart'
     show
         OnItsWayLine,
         ViewFailed,
+        onItsWayAfter,
         ViewReading,
-        WaitsInPlace,
+        ViewWait,
         useOnItsWay,
         waitOf;
-import 'path_tree.dart';
-import 'review_code.dart'
-    show CodeLines, addedGround, changesLabel, removedGround;
+import 'review_code.dart';
 import 'review_state.dart';
 import 'time.dart';
+import 'window_keys.dart' show Keys;
+
+part 'review_history_files.dart';
 
 // History, as the first design's (A154; review.md, *Round 4*, Commits; round
 // 4's `.tl`, `.hv` and `.htl`): the review's commits on one line, newest first,
@@ -609,18 +626,6 @@ String flagLabel(DateTime at, DateTime now) {
   return '${dayLabel(at, now)}, ${two(local.hour)}:${two(local.minute)}';
 }
 
-/// When a commit was written, whole, as its facts say it: `Tue, Nov 24,
-/// 2026, 17:11`.
-String commitDateLabel(DateTime at) {
-  const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-  final local = at.toLocal();
-  String two(int n) => n.toString().padLeft(2, '0');
-  // Its date with its year, whatever year it's now.
-  final date = dayLabel(at, DateTime(local.year + 1));
-  return '${weekdays[local.weekday - 1]}, $date, '
-      '${two(local.hour)}:${two(local.minute)}';
-}
-
 /// What isn't committed yet, as its row and its facts name it.
 final _notCommittedWords =
     '${notCommitted[0].toUpperCase()}${notCommitted.substring(1)}';
@@ -1170,220 +1175,6 @@ final reviewCommitDiffProvider = FutureProvider.autoDispose
       retry: (_, _) => null,
     );
 
-/// History in the code's place (round 4's `.hv`; A154): what each mark
-/// means and that the newest stands first, then each folder's line under
-/// its head where the review has folders: each commit on its row, its mark
-/// on the line, its type and subject over its sha, its units and who, when
-/// and how many changes; the one [open] on its own ground, its facts, its
-/// message, Review its changes ([onReview]) and Only its changes, and its
-/// files, a file of it opening its diff under it until Close, Go to it in
-/// this review taking the review's code to its lines ([onGoTo]); your last
-/// review's flag; each force push's ring, the commits it replaced under
-/// it, muted. A click on a commit opens it in place ([onOpen]).
-class ReviewHistory extends HookConsumerWidget {
-  const ReviewHistory({
-    super.key,
-    required this.review,
-    required this.open,
-    required this.onOpen,
-    required this.onReview,
-    required this.onGoTo,
-    required this.folderHeadOf,
-  });
-
-  final Review review;
-
-  /// The commit open in place, by its id ([ReviewCommit.id]); the newest
-  /// for none.
-  final String? open;
-  final ValueChanged<String> onOpen;
-  final ValueChanged<String> onReview;
-
-  /// Go to it in this review on [commit]'s file at [path], as
-  /// [goToLinesOf] finds its lines in the review as it then stands.
-  final void Function(ReviewCommit commit, String path) onGoTo;
-  final Widget Function(ReviewFolder folder) folderHeadOf;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    // A commit of today says its time until midnight, then its day
-    // (lineTimeLabelChanges), its year from New Year's Day.
-    final now = useTime(
-      ref.watch(clockProvider),
-      (now) => DateTime(now.year, now.month, now.day + 1),
-    );
-    final open = this.open ?? newestCommitOf(review);
-    // What it is now: what isn't committed stays open through each edit.
-    final opened = open == null ? null : review.commitOf(open);
-    // The files of the open commit whose diffs show under it, as a click on
-    // one or Only its changes opens them, by the commit they're of: none
-    // once another opens.
-    final showing = useState<(String?, Set<String>)>((null, const {}));
-    final shown = showing.value.$1 == open ? showing.value.$2 : <String>{};
-    void show(Set<String> paths) => showing.value = (open, paths);
-    // What the open commit alone changed, read once it opens; its reading
-    // failed says so, and reads it again (loading.md).
-    final diffKey = opened == null ? null : (review.page, opened.key, null);
-    final diffRead = diffKey == null
-        ? null
-        : ref.watch(reviewCommitDiffProvider(diffKey));
-    final diff = diffRead?.value;
-    final diffWait = diffKey == null || diffRead == null
-        ? null
-        : waitOf(
-            diffRead,
-            reading: 'Reading its files',
-            failed: "Couldn't read its files",
-            again: () => ref.invalidate(reviewCommitDiffProvider(diffKey)),
-          );
-    const look = HistoryLook.page;
-    final palette = Palette.of(context);
-    final standings = HistoryStandings(review);
-    final children = <Widget>[const _Legend(key: ValueKey('legend'))];
-    for (final (:folder, :key, base: _) in historyFoldersOf(review)) {
-      final entries = historyLineOf(review, key);
-      if (entries.isEmpty) continue;
-      if (folder != null) children.add(folderHeadOf(folder));
-      for (final (at, entry) in entries.indexed) {
-        final first = at == 0;
-        final last = at == entries.length - 1;
-        switch (entry) {
-          case HistoryCommit(:final commit):
-            final isOpen = identical(commit, opened);
-            final standing = standings.of(commit);
-            final stays = commit.id;
-            children.add(
-              // Its lens read as its card opens.
-              AsksLenses(
-                key: ValueKey(('history', stays)),
-                page: review.page,
-                commits: [if (isOpen) commit],
-                child: _PageCommit(
-                  commit: commit,
-                  standing: standing,
-                  changes: standings.countedOf(commit),
-                  now: now,
-                  first: first,
-                  last: last,
-                  opened: isOpen,
-                  onTap: () => onOpen(stays),
-                ),
-              ),
-            );
-            if (!isOpen) break;
-            final files = diff?.files ?? const <ReviewFile>[];
-            final panels = [
-              for (final file in files)
-                if (shown.contains(file.path)) file,
-            ];
-            children.add(
-              HistoryCommitDetail(
-                key: ValueKey(('detail', stays)),
-                review: review,
-                commit: commit,
-                standing: standing,
-                files: files,
-                read: diff != null,
-                reading: diffWait is ViewReading,
-                failed: diffWait is ViewFailed ? diffWait : null,
-                last: last,
-                foot: panels.isEmpty,
-                shown: shown,
-                onShown: show,
-                onOpen: onOpen,
-                onReview: onReview,
-              ),
-            );
-            // Each diff opens in place under the commit's detail, on its
-            // ground, as the rows below glide down (motion.md: what
-            // arrives opens in place).
-            for (final (at, file) in panels.indexed) {
-              children.add(
-                HistoryRow(
-                  key: ValueKey(('diff', stays, file.path)),
-                  look: look,
-                  mark: null,
-                  first: false,
-                  last: last,
-                  label: 'Diff of ${file.path}',
-                  ground: palette.surface,
-                  radius: at == panels.length - 1
-                      ? const BorderRadius.vertical(
-                          bottom: Radius.circular(Radii.card),
-                        )
-                      : BorderRadius.zero,
-                  child: HistoryDiff(
-                    review: review,
-                    commit: commit,
-                    file: file,
-                    onClose: () => show({...shown}..remove(file.path)),
-                    onGoTo: onGoTo,
-                  ),
-                ),
-              );
-            }
-          case HistoryPush(:final push, :final replaced):
-            children.add(
-              HistoryRow(
-                key: ValueKey(('push', key, push.was, push.head, push.at)),
-                look: look,
-                mark: const HistoryMark(kind: HistoryMarkKind.push),
-                first: first,
-                last: last,
-                label: 'Force-pushed',
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: 6,
-                  children: [
-                    _PushWords(push: push, now: now, big: true),
-                    if (replaced.isNotEmpty)
-                      ReplacedCommits(replaced, now: now),
-                  ],
-                ),
-              ),
-            );
-          case HistoryReplaced(:final push, :final commits):
-            children.add(
-              HistoryRow(
-                key: ValueKey(('replaced', key, push.was, push.head, push.at)),
-                look: look,
-                mark: null,
-                first: first,
-                last: last,
-                label: _replacedLabel(commits.length),
-                child: ReplacedCommits(commits, now: now),
-              ),
-            );
-          case HistoryFlag(at: final seenAt):
-            children.add(
-              HistoryRow(
-                key: ValueKey(('flag', key)),
-                look: look,
-                mark: const HistoryMark(kind: HistoryMarkKind.flag),
-                first: first,
-                last: last,
-                label: 'Your review',
-                child: _FlagWords(at: seenAt, now: now),
-              ),
-            );
-        }
-      }
-    }
-    return Semantics(
-      container: true,
-      label: 'History',
-      child: ColoredBox(
-        color: palette.page,
-        // It builds only the rows that show, however long the line (L236).
-        child: GlideScrollView.slivers(
-          padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
-          slivers: [GlideList(children: children)],
-        ),
-      ),
-    );
-  }
-}
-
 /// What each mark on History's line means, and that the newest stands
 /// first (round 4's `.hv-lg`).
 class _Legend extends StatelessWidget {
@@ -1486,8 +1277,12 @@ class _Replaced extends StatelessWidget {
 /// A commit's row in History in the code's place (round 4's `.cmt`): its
 /// type and subject, how many of its changes are left, as it [standing]s,
 /// then its sha, its units, and who, when and how many [changes] the
-/// review counts; on its own ground once [opened], its detail under it
-/// ([HistoryCommitDetail]).
+/// review counts. Once [opened], its header on its own ground (page 72's
+/// `.hc`; review.md, *Round 5*'s *Commits*), its foot round where it says
+/// nothing more under it ([whole]): who landed it, with their face, its
+/// unit and round, when, its sha, and how many [files] it changed, with
+/// the lines they add and take, once its diff is read, those the review
+/// knows it by before.
 class _PageCommit extends StatelessWidget {
   const _PageCommit({
     required this.commit,
@@ -1497,6 +1292,9 @@ class _PageCommit extends StatelessWidget {
     required this.first,
     required this.last,
     required this.opened,
+    required this.files,
+    required this.page,
+    required this.whole,
     required this.onTap,
   });
 
@@ -1510,6 +1308,9 @@ class _PageCommit extends StatelessWidget {
   final bool first;
   final bool last;
   final bool opened;
+  final List<ReviewFile>? files;
+  final PageId page;
+  final bool whole;
   final VoidCallback onTap;
 
   @override
@@ -1518,6 +1319,7 @@ class _PageCommit extends StatelessWidget {
     final (:mark, :left) = standing;
     final kind = commit.kind;
     final words = commit.uncommitted ? _notCommittedWords : kind.words;
+    final muted = TextStyle(fontSize: 11.5, color: palette.ink3);
     return HistoryRow(
       look: HistoryLook.page,
       mark: HistoryMark(kind: mark),
@@ -1526,14 +1328,17 @@ class _PageCommit extends StatelessWidget {
       label: words,
       selected: opened,
       ground: opened ? palette.surface : null,
-      radius: opened
-          ? const BorderRadius.vertical(top: Radius.circular(Radii.card))
-          : null,
+      radius: !opened
+          ? null
+          : whole
+          ? BorderRadius.circular(Radii.card)
+          : const BorderRadius.vertical(top: Radius.circular(Radii.card)),
       onTap: onTap,
-      trailing: _Count(mark: mark, left: left, big: true),
+      // Open, its count stands on Review its changes under it.
+      trailing: opened ? null : _Count(mark: mark, left: left, big: true),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 5,
+        spacing: opened ? 7 : 5,
         children: [
           Row(
             spacing: 8,
@@ -1556,7 +1361,9 @@ class _PageCommit extends StatelessWidget {
               ),
             ],
           ),
-          if (!commit.uncommitted)
+          if (opened)
+            _CommitFacts(commit: commit, now: now, files: files)
+          else if (!commit.uncommitted)
             Row(
               spacing: 7,
               children: [
@@ -1583,7 +1390,7 @@ class _PageCommit extends StatelessWidget {
                     maxLines: 1,
                     softWrap: false,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 11.5, color: palette.ink3),
+                    style: muted,
                   ),
                 ),
               ],
@@ -1594,628 +1401,123 @@ class _PageCommit extends StatelessWidget {
   }
 }
 
-/// The open commit's detail on its ground (round 4's `.cmt-b`; pins 13
-/// and 14): its facts, its commit, its parents, a listed one opening in
-/// place ([onOpen]), its units or its author, and its date; its message;
-/// Review its changes, its lens ([onReview]), with how many of its changes
-/// are left as it [standing]s, and Only its changes, every file's diff
-/// under it; its [files] as a tree, once [read], each marked as its changes
-/// stand in the review, with the lines it adds and removes, a click
-/// showing its diff alone under it, [shown] holding those that show
-/// ([onShown]);
-/// while they're [reading], the line of what's on its way once it has been
-/// a while, and once their reading [failed], what failed and why, the line
-/// reading them again; its ground's foot rounded at the [foot] of what it
-/// opens.
-class HistoryCommitDetail extends StatelessWidget {
-  const HistoryCommitDetail({
-    super.key,
-    required this.review,
+/// The open commit's facts on its header's second line (page 72's `.t3`):
+/// who landed it, with their face, each unit and its round, when, its sha,
+/// and how many [files] it changed, with the lines they add and take;
+/// before its diff is read, the files the review knows it by. What isn't
+/// committed says when it was last edited, and its files.
+class _CommitFacts extends StatelessWidget {
+  const _CommitFacts({
     required this.commit,
-    required this.standing,
+    required this.now,
     required this.files,
-    required this.read,
-    this.reading = false,
-    this.failed,
-    required this.last,
-    required this.foot,
-    required this.shown,
-    required this.onShown,
-    required this.onOpen,
-    required this.onReview,
   });
 
-  final Review review;
   final ReviewCommit commit;
-  final ({HistoryMarkKind mark, int? left}) standing;
-  final List<ReviewFile> files;
-  final bool read;
-  final bool reading;
-  final ViewFailed? failed;
-  final bool last;
-  final bool foot;
-  final Set<String> shown;
-  final ValueChanged<Set<String>> onShown;
-  final ValueChanged<String> onOpen;
-  final ValueChanged<String> onReview;
+  final DateTime now;
+  final List<ReviewFile>? files;
 
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    final paths = [for (final file in files) file.path];
-    final (:mark, :left) = standing;
-    final facts = _Facts(review: review, commit: commit, onOpen: onOpen);
-    // Its subject strong, as the drawing's one line (`.cmsg`), and what
-    // its message says after it as words; what isn't committed has none.
-    final whole = commit.uncommitted
-        ? _notCommittedWords
-        : (commit.message ?? commit.subject).trimRight();
-    final cut = whole.indexOf('\n');
-    final body = cut < 0 ? '' : whole.substring(cut).trim();
-    final message = Text.rich(
-      TextSpan(
-        children: [
-          TextSpan(
-            text: cut < 0 ? whole : whole.substring(0, cut),
-            style: const TextStyle(fontWeight: FontWeight.w600),
-          ),
-          if (body.isNotEmpty)
-            TextSpan(
-              text: '\n\n$body',
-              style: TextStyle(fontSize: FontSizes.s, color: palette.ink2),
-            ),
-        ],
-      ),
-      style: TextStyle(fontSize: FontSizes.m, height: 1.45, color: palette.ink),
+    final muted = TextStyle(fontSize: FontSizes.s, color: palette.ink3);
+    final dot = TextSpan(
+      text: ' · ',
+      style: TextStyle(color: palette.ink4),
     );
-    final actions = Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: [
-        // Its lens on its way (S224), as its card opening reads it, offers
-        // it too.
-        if (commit.changes?.isNotEmpty ?? true)
-          Button(
-            label: mark == HistoryMarkKind.left && left != null
-                ? 'Review its changes · $left'
-                : 'Review its changes',
-            small: true,
-            onPressed: () => onReview(commit.id),
-          ),
-        if (paths.isNotEmpty)
-          Button(
-            label: 'Only its changes',
-            small: true,
-            onPressed: () =>
-                onShown(shown.length == paths.length ? const {} : {...paths}),
-          ),
-      ],
-    );
-    // A file of it shows its diff alone, in place of those shown, until its
-    // Close (L279).
-    final tree = _CommitFiles(
-      review: review,
-      commit: commit,
-      files: files,
-      read: read,
-      reading: reading,
-      failed: failed,
-      shown: shown,
-      onFile: (path) => onShown({path}),
-    );
-    return HistoryRow(
-      look: HistoryLook.page,
-      mark: null,
-      first: false,
-      last: last,
-      label:
-          '${commit.uncommitted ? _notCommittedWords : commit.short} '
-          'in detail',
-      ground: palette.surface,
-      radius: foot
-          ? const BorderRadius.vertical(bottom: Radius.circular(Radii.card))
-          : BorderRadius.zero,
-      child: LayoutBuilder(
-        builder: (context, room) {
-          final words = Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              facts,
-              Padding(
-                padding: const EdgeInsets.fromLTRB(0, 16, 0, 14),
-                child: message,
-              ),
-              actions,
-            ],
-          );
-          // Side by side given the room, else the files under.
-          return room.maxWidth >= 560
-              ? Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: 20,
-                  children: [
-                    Expanded(child: words),
-                    Expanded(child: tree),
-                  ],
-                )
-              : Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: 16,
-                  children: [words, tree],
-                );
-        },
-      ),
-    );
-  }
-}
-
-/// The open commit's facts (round 4's `.cmt-d dl`): Commit, its sha whole;
-/// Parent, each a link where History lists it; Unit, each that landed it
-/// with its round, or Author; and Date.
-class _Facts extends StatelessWidget {
-  const _Facts({
-    required this.review,
-    required this.commit,
-    required this.onOpen,
-  });
-
-  final Review review;
-  final ReviewCommit commit;
-  final ValueChanged<String> onOpen;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = Palette.of(context);
-    final label = TextStyle(fontSize: 12, height: 1.4, color: palette.ink3);
-    final value = TextStyle(fontSize: 12, height: 1.4, color: palette.ink);
-    final mono = value.copyWith(fontFamily: Fonts.mono, fontSize: 11);
-    Widget fact(String name, Widget what) => Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SizedBox(width: 74, child: Text(name, style: label)),
-        Expanded(child: what),
-      ],
-    );
-    // What isn't committed runs over its folder's head.
-    final parents = commit.uncommitted && commit.parents.isEmpty
-        ? [
-            review.folders
-                    .where((folder) => folder.key == commit.folderKey)
-                    .firstOrNull
-                    ?.head ??
-                review.head,
-          ]
-        : commit.parents;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 6,
-      children: [
-        fact(
-          'Commit',
-          commit.uncommitted
-              ? Text(_notCommittedWords, style: value)
-              : Text(
-                  commit.sha,
-                  maxLines: 1,
-                  softWrap: false,
-                  overflow: TextOverflow.ellipsis,
-                  style: mono,
-                ),
-        ),
-        fact(
-          parents.length > 1 ? 'Parents' : 'Parent',
-          parents.isEmpty
-              ? Text('none', style: value.copyWith(color: palette.ink3))
-              : Wrap(
-                  spacing: 8,
-                  children: [
-                    for (final parent in parents)
-                      switch (review.commits
-                          .where(
-                            (each) =>
-                                each.sha == parent &&
-                                each.folderKey == commit.folderKey,
-                          )
-                          .firstOrNull) {
-                        final listed? => GestureDetector(
-                          onTap: () => onOpen(listed.id),
-                          child: MouseRegion(
-                            cursor: SystemMouseCursors.click,
-                            child: Text(
-                              shortSha(parent),
-                              style: mono.copyWith(color: palette.kind2),
-                            ),
-                          ),
-                        ),
-                        null => Text(shortSha(parent), style: mono),
-                      },
-                  ],
-                ),
-        ),
-        if (commit.landed.isNotEmpty)
-          fact(
-            commit.landed.length > 1 ? 'Units' : 'Unit',
-            Text(
-              [
-                for (final landed in commit.landed)
-                  '${landed.unit}, round ${landed.round}',
-              ].join(' · '),
-              style: value,
-            ),
-          )
-        else if (commit.author.isNotEmpty)
-          fact('Author', Text(commit.author, style: value)),
-        fact('Date', Text(commitDateLabel(commit.at), style: value)),
-      ],
-    );
-  }
-}
-
-/// The open commit's files (round 4's `.cmt-f`): how many, with the lines
-/// they add and remove, then their tree, folders first, each file marked
-/// as its changes of the commit stand in the review: a dot while one is
-/// left, a check once each is reviewed, a ring once none is left at the
-/// head; a click opening its diff ([onFile]), the files [shown] selected.
-/// While its diff is [reading], the files the review knows it by, counted
-/// once it knows some, and the line of what's on its way once it has been
-/// a while (loading.md); once its reading [failed], what failed and why
-/// under them, the line reading it again.
-class _CommitFiles extends HookWidget {
-  const _CommitFiles({
-    required this.review,
-    required this.commit,
-    required this.files,
-    required this.read,
-    required this.reading,
-    required this.failed,
-    required this.shown,
-    required this.onFile,
-  });
-
-  final Review review;
-  final ReviewCommit commit;
-  final List<ReviewFile> files;
-  final bool read;
-  final bool reading;
-  final ViewFailed? failed;
-  final Set<String> shown;
-  final ValueChanged<String> onFile;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = Palette.of(context);
-    final folded = useState(const <String>{});
-    final long = useOnItsWay(reading ? true : null) != null;
-    final paths = read ? [for (final file in files) file.path] : commit.files;
-    final byPath = {for (final file in files) file.path: file};
+    final member = commit.landed.firstOrNull?.member;
+    final files = this.files;
     var added = 0;
     var removed = 0;
-    for (final file in files) {
+    for (final file in files ?? const <ReviewFile>[]) {
       added += file.lines.added;
       removed += file.lines.removed;
     }
-    final tree = FilesTree.ofPaths(paths);
-    final marked = review.state.marked;
-    final mine = {...?commit.changes};
-    // How the commit's changes in the review's file at [path] stand: left
-    // while its lens is on its way (S224).
-    HistoryMarkKind markOf(String path) {
-      if (commit.changes == null) return HistoryMarkKind.left;
-      final changes = [
-        for (final change
-            in reviewFileOf(review, path)?.changes ?? const <ReviewChange>[])
-          if (mine.contains(change.id)) change,
-      ];
-      if (changes.isEmpty) return HistoryMarkKind.gone;
-      return changes.every((change) => marked.contains(change.id))
-          ? HistoryMarkKind.done
-          : HistoryMarkKind.left;
-    }
-
-    final count = TextStyle(
-      fontFamily: Fonts.mono,
-      fontSize: 10.5,
-      fontWeight: FontWeight.w500,
-      color: palette.ink3,
-    );
-    return Container(
-      padding: const EdgeInsets.only(left: 16),
-      decoration: BoxDecoration(
-        border: Border(left: BorderSide(color: palette.line)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 1,
-        children: [
-          if (read || paths.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 4),
-              child: Row(
-                spacing: 6,
-                children: [
-                  Text(
-                    '${paths.length} ${paths.length == 1 ? 'file' : 'files'}',
-                    style: count,
-                  ),
-                  if (read && (added > 0 || removed > 0))
-                    ChangedLines(added: added, removed: removed, style: count),
+    final count = files?.length ?? commit.files.length;
+    // What isn't committed, as its title says, says when it was last
+    // edited.
+    final parts = <InlineSpan>[
+      if (commit.uncommitted)
+        TextSpan(text: flagLabel(commit.at, now))
+      else ...[
+        TextSpan(
+          text: _whoOf(commit),
+          style: TextStyle(fontWeight: FontWeight.w500, color: palette.ink2),
+        ),
+        if (commit.landed.isNotEmpty)
+          TextSpan(
+            text: [
+              for (final landed in commit.landed)
+                '${landed.unit}, round ${landed.round}',
+            ].join(' · '),
+          ),
+        TextSpan(text: flagLabel(commit.at, now)),
+        TextSpan(
+          text: commit.short,
+          style: TextStyle(
+            fontFamily: Fonts.mono,
+            fontSize: 11.5,
+            color: palette.ink2,
+          ),
+        ),
+      ],
+    ];
+    // On the phone, they wrap onto as many lines as they take, none cut.
+    final phone = FormFactor.of(context) == FormFactor.phone;
+    return Row(
+      spacing: 6,
+      crossAxisAlignment: phone
+          ? CrossAxisAlignment.start
+          : CrossAxisAlignment.center,
+      children: [
+        if (member != null) _LandedFace(lands: commit.landed, size: 16),
+        Flexible(
+          child: Text.rich(
+            TextSpan(
+              children: [
+                for (final (at, part) in parts.indexed) ...[
+                  if (at > 0) dot,
+                  part,
                 ],
-              ),
+                if (count > 0) dot,
+              ],
             ),
-          if (failed case final failed?)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 4),
-              child: OnItsWayLine.failed(failed),
-            )
-          else if (long)
-            const Padding(
-              padding: EdgeInsets.only(bottom: 4),
-              child: OnItsWayLine(what: 'Reading its files'),
-            ),
-          for (final (:entry, :label, :lines) in walkTree(
-            under: tree.under,
-            open: (path) => !folded.value.contains(path),
-          ))
-            if (entry.folder)
-              PathTreeRow(
-                key: ValueKey(('folder', entry.path)),
-                lines: lines,
-                height: 24,
-                label: label,
-                expanded: !folded.value.contains(entry.path),
-                onTap: () => folded.value = folded.value.contains(entry.path)
-                    ? ({...folded.value}..remove(entry.path))
-                    : {...folded.value, entry.path},
-                lead: Glyph(
-                  folded.value.contains(entry.path)
-                      ? Glyphs.chevronRight
-                      : Glyphs.chevronDown,
-                  size: 12,
-                  color: palette.ink4,
+            maxLines: phone ? null : 1,
+            softWrap: phone,
+            overflow: phone ? null : TextOverflow.ellipsis,
+            style: muted,
+          ),
+        ),
+        if (count > 0)
+          files == null
+              ? Text('$count ${count == 1 ? 'file' : 'files'}', style: muted)
+              : ChangedLines(
+                  files: count,
+                  added: added,
+                  removed: removed,
+                  style: muted,
                 ),
-                builder: (context, _) => Text(
-                  label,
-                  maxLines: 1,
-                  softWrap: false,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 12, color: palette.ink2),
-                ),
-              )
-            else
-              PathTreeRow(
-                key: ValueKey(('file', entry.path)),
-                lines: lines,
-                height: 24,
-                label: entry.name,
-                selected: shown.contains(entry.path),
-                ground: shown.contains(entry.path) ? palette.accentSoft : null,
-                onTap: () => onFile(entry.path),
-                lead: HistoryMark(kind: markOf(entry.path), size: 7),
-                builder: (context, _) => Row(
-                  spacing: 6,
-                  children: [
-                    // Its mark, Seti's (review.md, *File icons*).
-                    FileMark(path: entry.path),
-                    Expanded(
-                      child: Text(
-                        entry.name,
-                        maxLines: 1,
-                        softWrap: false,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontFamily: Fonts.mono,
-                          fontSize: 11.5,
-                          color: palette.ink,
-                        ),
-                      ),
-                    ),
-                    if (byPath[entry.path]?.lines case (
-                      :final added,
-                      :final removed,
-                    ) when added > 0 || removed > 0)
-                      ChangedLines(
-                        added: added,
-                        removed: removed,
-                        style: count,
-                      ),
-                  ],
-                ),
-              ),
-        ],
-      ),
+      ],
     );
   }
 }
 
-/// A file of the open commit's diff under it (round 4's `.dfp`; pin 14):
-/// its head, Diff, its path and its commit, and Close ([onClose]); each
-/// change's head, then its lines, old and new numbers side by side, added
-/// and removed as the code colours them; then Go to it in this review,
-/// where the review holds a change of the commit in the file, taking its
-/// code to the lines the commit wrote there ([onGoTo]). A folded file's
-/// lines are read as it opens: the face where they'll come once they've
-/// been on their way a while, or, once their reading failed, the face
-/// still over what failed and why, the words reading them again; they rise
-/// in under it as it leaves (loading.md). Long lines wrap as the code's do
-/// while its Wrap is on; else they stand whole, the lines scrolling
-/// sideways.
-class HistoryDiff extends HookConsumerWidget {
-  const HistoryDiff({
-    super.key,
-    required this.review,
-    required this.commit,
-    required this.file,
-    required this.onClose,
-    required this.onGoTo,
-  });
+/// The face of who landed a commit, by its first unit, as its team names
+/// them ([landedFaceOf]); its room alone for a team or member that's gone.
+class _LandedFace extends ConsumerWidget {
+  const _LandedFace({required this.lands, required this.size});
 
-  final Review review;
-  final ReviewCommit commit;
-  final ReviewFile file;
-  final VoidCallback onClose;
-
-  /// Go to it in this review, on [commit]'s [file], as [goToLinesOf] finds
-  /// its lines in the review as it then stands.
-  final void Function(ReviewCommit commit, String path) onGoTo;
+  final List<CodeLanded> lands;
+  final double size;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final palette = Palette.of(context);
-    final folded = file.changes.every((change) => change.lines.isEmpty);
-    final key = (review.page, commit.key, file.path);
-    final reading = folded ? ref.watch(reviewCommitDiffProvider(key)) : null;
-    final read = reading == null
-        ? file
-        : reading.value?.files
-              .where((each) => each.path == file.path)
-              .firstOrNull;
-    final wait = reading == null
-        ? null
-        : waitOf(
-            reading,
-            reading: 'Reading ${file.path}',
-            failed: "Couldn't read ${file.path}",
-            again: () => ref.invalidate(reviewCommitDiffProvider(key)),
-          );
-    final changes = read?.changes ?? const <ReviewChange>[];
-    final lines = goToLinesOf(review, commit, file.path);
-    final wraps = ref.watch(codeWrapsProvider);
-    final body = [
-      for (final change in changes) ...[
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-          decoration: BoxDecoration(
-            color: palette.surface,
-            border: Border(top: BorderSide(color: palette.line)),
-          ),
-          child: Text(
-            '@@ -${change.oldStart},${change.oldCount} '
-            '+${change.newStart},${change.newCount} @@',
-            style: TextStyle(
-              fontFamily: Fonts.mono,
-              fontSize: 11,
-              color: palette.ink4,
-            ),
-          ),
-        ),
-        for (final line in change.lines)
-          HistoryDiffLine(line: line, wraps: wraps),
-      ],
-    ];
-    return Semantics(
-      container: true,
-      label: 'Diff of ${file.path}',
-      child: Container(
-        clipBehavior: Clip.antiAlias,
-        decoration: BoxDecoration(
-          color: palette.page,
-          borderRadius: BorderRadius.circular(Radii.card),
-          border: Border.all(color: palette.line2),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Container(
-              height: 36,
-              padding: const EdgeInsets.only(left: 12, right: 6),
-              color: palette.surface,
-              child: Row(
-                spacing: 10,
-                children: [
-                  Text(
-                    'Diff',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: palette.ink,
-                    ),
-                  ),
-                  Flexible(
-                    child: Text(
-                      file.path,
-                      maxLines: 1,
-                      softWrap: false,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontFamily: Fonts.mono,
-                        fontSize: 11.5,
-                        color: palette.ink,
-                      ),
-                    ),
-                  ),
-                  Text(
-                    'Commit ${commit.short}',
-                    style: TextStyle(
-                      fontSize: FontSizes.s,
-                      color: palette.ink3,
-                    ),
-                  ),
-                  const Spacer(),
-                  IconButtonGhost(
-                    glyph: Glyphs.x,
-                    label: 'Close',
-                    onPressed: onClose,
-                  ),
-                ],
-              ),
-            ),
-            // Its lines where they'll come, the face over what it reads
-            // while they're on their way (loading.md).
-            WaitsInPlace(
-              wait: wait,
-              room: const EdgeInsets.symmetric(vertical: 12),
-              builder: (_) => wraps
-                  ? Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: body,
-                    )
-                  // Each line whole, as wide as the longest, the panel's
-                  // width at the least, scrolling sideways together.
-                  : LayoutBuilder(
-                      builder: (context, room) => SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: ConstrainedBox(
-                          constraints: BoxConstraints(minWidth: room.maxWidth),
-                          child: IntrinsicWidth(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: body,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-            ),
-            if (lines != null)
-              GestureDetector(
-                onTap: () => onGoTo(commit, file.path),
-                child: MouseRegion(
-                  cursor: SystemMouseCursors.click,
-                  child: Container(
-                    color: palette.surface,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 8,
-                    ),
-                    child: Semantics(
-                      button: true,
-                      child: Text(
-                        'Go to it in this review',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w500,
-                          decoration: TextDecoration.underline,
-                          color: palette.ink,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-          ],
-        ),
-      ),
+    final chat = ref.watch(
+      chatsProvider.select((chats) => landedFaceOf(chats.value, lands)),
     );
+    return chat == null
+        ? SizedBox.square(dimension: size)
+        : ChatAvatar(chat: chat, size: size, dot: false);
   }
 }
 
@@ -2270,99 +1572,4 @@ CodeLines? goToLinesOf(Review review, ReviewCommit commit, String path) {
     last: math.max(change.newStart, change.newEnd - 1),
     side: CodeSide.head,
   );
-}
-
-/// A line of a commit's diff in History (round 4's `.dfp` rows): its
-/// number at the commit's parent and at the commit, its sign, and its text,
-/// on the ground the review's code gives an added or a removed line; its
-/// text wrapping onto the rows under it when it [wraps], else whole on one,
-/// as wide as it is.
-class HistoryDiffLine extends StatelessWidget {
-  const HistoryDiffLine({super.key, required this.line, this.wraps = true});
-
-  final ReviewLine line;
-  final bool wraps;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = Palette.of(context);
-    final number = TextStyle(
-      fontFamily: Fonts.code,
-      fontSize: 11,
-      height: 18 / 11,
-      color: palette.ink4,
-    );
-    final words = Text(
-      line.text,
-      maxLines: wraps ? null : 1,
-      softWrap: wraps,
-      overflow: TextOverflow.visible,
-      style: TextStyle(
-        fontFamily: Fonts.code,
-        fontSize: 12,
-        height: 18 / 12,
-        color: palette.codeInks.ink,
-      ),
-    );
-    return Container(
-      constraints: const BoxConstraints(minHeight: 18),
-      color: switch (line.kind) {
-        ReviewLineKind.added => addedGround(palette),
-        ReviewLineKind.removed => removedGround(palette),
-        ReviewLineKind.context => null,
-      },
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            width: 38,
-            child: Text(
-              '${line.oldLine ?? ''}',
-              textAlign: TextAlign.right,
-              style: number,
-            ),
-          ),
-          SizedBox(
-            width: 46,
-            child: Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: Text(
-                '${line.newLine ?? ''}',
-                textAlign: TextAlign.right,
-                style: number,
-              ),
-            ),
-          ),
-          SizedBox(
-            width: 14,
-            child: Text(
-              switch (line.kind) {
-                ReviewLineKind.added => '+',
-                ReviewLineKind.removed => '−',
-                ReviewLineKind.context => '',
-              },
-              textAlign: TextAlign.center,
-              style: number.copyWith(
-                color: switch (line.kind) {
-                  ReviewLineKind.added => palette.positive,
-                  ReviewLineKind.removed => palette.negative,
-                  ReviewLineKind.context => palette.ink4,
-                },
-              ),
-            ),
-          ),
-          // Room after its end, as the code's lines keep.
-          if (wraps)
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.only(right: 12),
-                child: words,
-              ),
-            )
-          else
-            Padding(padding: const EdgeInsets.only(right: 12), child: words),
-        ],
-      ),
-    );
-  }
 }

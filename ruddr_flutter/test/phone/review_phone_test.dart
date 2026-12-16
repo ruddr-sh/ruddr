@@ -738,6 +738,31 @@ void main() {
   );
 
   testWidgets(
+    "Given the picker's review on the phone with lib/long_picker.dart after it, its two changes 300 lines apart, folded between them, "
+    'when long_picker.dart is opened, All 300 lines of its fold tapped and, once its lines come to rest, its code taken to its foot in one jump, '
+    "then the fold's last line, line 302, shows there (A296: the phone's code stands as its layout does once its lines come to rest).",
+    (tester) async {
+      await openReviewOnPhone(tester, LongReview.backend());
+      await openOnPhone(tester, 'long_picker.dart');
+      await tester.tap(
+        inPhoneCode(find.text('All ${LongReview.folded} lines')),
+      );
+      await letPageSettle(tester);
+
+      final scroll = codeScrollIn(tester, phoneCode);
+      scroll.jumpTo(scroll.maxScrollExtent);
+      await letPageSettle(tester);
+
+      expect(
+        phoneLine(
+          LongReview.pickerLine(LongReview.folded + 2),
+        ).evaluate().length,
+        1,
+      );
+    },
+  );
+
+  testWidgets(
     'Given Design pages open on the phone, the picker’s first change two lines long, its code open, '
     "when the first change's box is tapped, "
     'then the code below glides up to its rest, never past it.',

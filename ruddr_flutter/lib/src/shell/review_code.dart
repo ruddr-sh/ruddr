@@ -155,6 +155,48 @@ final class CodeHead extends CodeRow {
   Object get id => ('head', file.path);
 }
 
+/// A row its code's place draws itself among the code's rows
+/// ([ReviewCode.asideOf], [ReviewPhoneCode.asideOf]), [height] tall, of its
+/// [file], named by [key]: a commit's file's row in History, over its
+/// lines (page 72's `.hf`; A296). While [growth] moves, the rows after it,
+/// up to the next aside, grow open from under it, from none, as it goes
+/// from 0 to 1, and fold back up into it as it goes back, the rows under
+/// them gliding (motion.md, *The review*: what opens grows from where it
+/// was asked, and folds back there): each as much of itself as stands
+/// above where they all reach ([CodeLayout.heightAt]), cut at its foot.
+final class CodeAside extends CodeRow {
+  const CodeAside(
+    super.file,
+    this.key, {
+    required this.height,
+    this.growth,
+    this.within = false,
+  }) : assert(!within || growth == null);
+
+  final Object key;
+
+  @override
+  final double height;
+
+  /// How far the rows after it stand open, while they open or fold.
+  final Animation<double>? growth;
+
+  /// Whether it stands among the rows of the aside before it, room in
+  /// their run that opens and folds with them, as History's box's room
+  /// over and under a file's lines; else it starts its own rows.
+  final bool within;
+
+  @override
+  Iterable<Animation<double>> get motions => [?growth];
+
+  /// It stands still itself: what moves is the rows its [growth] opens.
+  @override
+  bool get moves => false;
+
+  @override
+  Object get id => ('aside', key);
+}
+
 /// Where a fold stands among its file's changes (review.md, *Round 5*'s
 /// *The code*: every run of lines folds and opens the same way): above the
 /// first, between two, or below the last.
@@ -172,6 +214,35 @@ const codeFoldStep = 20;
 /// under the change over it, [down], and from its foot, over the change
 /// under it, [up].
 typedef CodeFoldOpened = ({int down, int up});
+
+/// What a click on [fold], which stands for what's still folded of it,
+/// opens as [how] says (review.md, *Round 5*'s *The code*): [codeFoldStep]
+/// more lines toward the change over it or under it, or all of them, from
+/// [first] to [last], and how far it then stands open from [was]; none for
+/// a fold with no line left.
+({int first, int last, CodeFoldOpened open})? codeFoldOpening(
+  CodeFold fold,
+  CodeFoldOpened was,
+  CodeFoldOpen how,
+) {
+  final count = switch (how) {
+    CodeFoldOpen.all => fold.lines,
+    _ => math.min(codeFoldStep, fold.lines),
+  };
+  if (count <= 0) return null;
+  return switch (how) {
+    CodeFoldOpen.up => (
+      first: fold.to - count + 1,
+      last: fold.to,
+      open: (down: was.down, up: was.up + count),
+    ),
+    _ => (
+      first: fold.from,
+      last: fold.from + count - 1,
+      open: (down: was.down + count, up: was.up),
+    ),
+  };
+}
 
 /// A fold none of whose lines show.
 const CodeFoldOpened codeFoldShut = (down: 0, up: 0);
@@ -1180,10 +1251,12 @@ typedef CodeGrowing = ({
 /// [failed] holds, why their reading failed. Each of [threads] stands
 /// inline under its lines ([withThreads]), each of [piles] at its file's
 /// foot ([withPiles]), a definition's [peek] right under the line it was
-/// asked on.
+/// asked on. Each change's first line holds its box, a review's mark, but
+/// with no [boxes], as a commit's file in History, which no mark reviews.
 List<CodeRow> codeRowsOf(
   List<ReviewSection> sections, {
   required bool heads,
+  bool boxes = true,
   Set<String> marked = const {},
   Set<String> unfolded = const {},
   Map<String, Animation<double>> folding = const {},
@@ -1510,11 +1583,11 @@ List<CodeRow> codeRowsOf(
             file,
             change,
             line,
-            first: at == box,
+            first: boxes && at == box,
             marked: marked,
             accepted: accepted,
             endsRoom: roomOf(at),
-            same: at == box ? same[change.same] : null,
+            same: boxes && at == box ? same[change.same] : null,
           ),
         );
         continue;
@@ -1549,13 +1622,13 @@ List<CodeRow> codeRowsOf(
           file,
           change,
           line,
-          first: at == box,
+          first: boxes && at == box,
           marked: marked,
           accepted: accepted,
           folding: folding,
           divider: !adds && folding != null && !divided,
           endsRoom: roomOf(at),
-          same: at == box ? same[change.same] : null,
+          same: boxes && at == box ? same[change.same] : null,
         ),
       );
       divided = true;
@@ -2137,6 +2210,7 @@ class ReviewCode extends StatefulWidget {
     this.ringed = const [],
     this.taken,
     this.threadOf,
+    this.asideOf,
     this.onPile,
     this.onRinged,
     this.onShown,
@@ -2159,10 +2233,27 @@ class ReviewCode extends StatefulWidget {
     this.onScope,
     this.onCursor,
     this.cursorEndOf,
+    this.around,
+    this.indent = EdgeInsets.zero,
+    this.metrics = CodeMetrics.desktop,
   });
 
   /// The rows, where they stand.
   final CodeLayout layout;
+
+  /// What its rows stand among, in its one scroll, given the sliver its
+  /// rows are: as History's commit, its files and the rest of its line
+  /// stand around a commit's file (review.md, *Round 5*'s *Commits*;
+  /// A296), what it pins over them covering their top. With none, its rows
+  /// are all it scrolls.
+  final List<Widget> Function(Widget rows)? around;
+
+  /// How far in from the pane's sides its rows stand among what's
+  /// [around] them, each line wrapping at the room left.
+  final EdgeInsets indent;
+
+  /// How its rows stand: the desktop's, or a box's under a row.
+  final CodeMetrics metrics;
 
   /// The cursor that reads the code (A152; round 4's *A cursor that
   /// reads*): a click past the gutter puts it on a line, a drag or a
@@ -2281,6 +2372,10 @@ class ReviewCode extends StatefulWidget {
   /// What a thread inline shows, folded and open ([CodeThread]).
   final Widget Function(CodeThread thread)? threadOf;
 
+  /// What a row its place draws itself shows ([CodeAside]): History's row
+  /// of a commit's file (A296).
+  final Widget Function(CodeAside aside)? asideOf;
+
   /// A click on a file's pile of outdated threads, by the file's path,
   /// which opens it or folds it ([CodePile]).
   final ValueChanged<String>? onPile;
@@ -2304,6 +2399,36 @@ class ReviewCode extends StatefulWidget {
 
   @override
   State<ReviewCode> createState() => _ReviewCodeState();
+}
+
+/// [sliver], a code's rows, telling [onPlaced] where they start down its
+/// scroll and how far down their top what's pinned over them reaches, each
+/// time they're laid out among what's around them ([ReviewCode.around]).
+class _RowsPlaced extends SingleChildRenderObjectWidget {
+  const _RowsPlaced({required this.onPlaced, required Widget sliver})
+    : super(child: sliver);
+
+  final void Function(double at, double under)? onPlaced;
+
+  @override
+  _RenderRowsPlaced createRenderObject(BuildContext context) =>
+      _RenderRowsPlaced(onPlaced);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderRowsPlaced rows) =>
+      rows.onPlaced = onPlaced;
+}
+
+class _RenderRowsPlaced extends RenderProxySliver {
+  _RenderRowsPlaced(this.onPlaced);
+
+  void Function(double at, double under)? onPlaced;
+
+  @override
+  void performLayout() {
+    super.performLayout();
+    onPlaced?.call(constraints.precedingScrollExtent, constraints.overlap);
+  }
 }
 
 /// A row a jump goes to, named by what it is, never by where it stands
@@ -2496,6 +2621,10 @@ mixin CodeListFollows<T extends StatefulWidget> on State<T> {
   ScrollController get followedScroll;
   ListController get followedList;
 
+  /// Where its rows start down its scroll, past what stands over them in
+  /// it; none where they're all it scrolls.
+  double get followedAt => 0;
+
   /// The version of the layout's heights its list was last built with: its
   /// estimates are read again whole once it changes.
   int? _builtWith;
@@ -2530,7 +2659,8 @@ mixin CodeListFollows<T extends StatefulWidget> on State<T> {
     if (height == null) return;
     final layout = followed;
     final changed = layout.viewAt(
-      position != null && position.hasPixels ? position.pixels : 0,
+      (position != null && position.hasPixels ? position.pixels : 0) -
+          followedAt,
       height,
     );
     // A wider line come near as it scrolled widens its sideways scroll,
@@ -2581,6 +2711,12 @@ class _ReviewCodeState extends State<ReviewCode>
   /// Where the last press went down, which a click on a name reads.
   Offset? _downAt;
 
+  /// Where its rows start down its scroll, and how far down their top
+  /// what its pane pins over them reaches, as they were last laid out
+  /// among what's [ReviewCode.around] them; none alone.
+  double _rowsAt = 0;
+  double _rowsUnder = 0;
+
   /// Where the pointer is over the code, while it is.
   Offset? _pointer;
 
@@ -2607,6 +2743,8 @@ class _ReviewCodeState extends State<ReviewCode>
   ScrollController get followedScroll => widget.scroll;
   @override
   ListController get followedList => _list;
+  @override
+  double get followedAt => _rowsAt;
 
   /// The width of a column of the code's type, as last measured, at the
   /// text's scale it was measured at; and the room show diff takes, at the
@@ -2724,10 +2862,12 @@ class _ReviewCodeState extends State<ReviewCode>
         ? top + codeLineHeight
         : top + layout.heightAt(index);
     final position = scroll.position;
-    final over = position.pixels + _keptHeight;
-    final under = position.pixels + position.viewportDimension - codeFoot;
+    final over = _scrolledDown + _rowsUnder + _keptHeight;
+    final under =
+        _scrolledDown + position.viewportDimension - widget.metrics.foot;
     // Through the one path to a row ([goToCodeRow]): its row anchored so
-    // that the caret's stands under the kept scopes, or over the foot.
+    // that the caret's stands under the kept scopes and what its pane pins
+    // over it, or over the foot.
     if (top < over) {
       unawaited(
         goToCodeRow(
@@ -2736,7 +2876,7 @@ class _ReviewCodeState extends State<ReviewCode>
           scroll,
           CodeRowOf(at.row),
           alignment: 0,
-          offset: _keptHeight - (top - rowTop),
+          offset: _rowsUnder + _keptHeight - (top - rowTop),
           glide: Duration.zero,
         ),
       );
@@ -2748,7 +2888,7 @@ class _ReviewCodeState extends State<ReviewCode>
           scroll,
           CodeRowOf(at.row),
           alignment: 1,
-          offset: -codeFoot - (bottom - rowTop),
+          offset: -widget.metrics.foot - (bottom - rowTop),
           glide: Duration.zero,
         ),
       );
@@ -2777,7 +2917,11 @@ class _ReviewCodeState extends State<ReviewCode>
     }
     final position = _sideways.position;
     final room = widget.layout.wrap.advance * codeScale;
-    final shown = position.viewportDimension - _gutterEnd - room;
+    final shown =
+        position.viewportDimension -
+        widget.indent.horizontal -
+        _gutterEnd -
+        room;
     final double to;
     if (x < position.pixels) {
       to = x - room;
@@ -2807,6 +2951,7 @@ class _ReviewCodeState extends State<ReviewCode>
         style: codeMeasureStyle,
         scaler: scaler,
       ),
+      metrics: widget.metrics,
       ends: _endsAt(scaler, DefaultTextStyle.of(context).style),
     );
   }
@@ -2895,10 +3040,10 @@ class _ReviewCodeState extends State<ReviewCode>
     if (link != null) widget.onLink?.call(link.row, link.link.name);
   }
 
-  /// How far the code stands scrolled down, and across while its lines
-  /// don't wrap, in the window's points.
+  /// How far the code stands scrolled down past its rows' top, and across
+  /// while its lines don't wrap, in the window's points.
   double get _scrolledDown =>
-      widget.scroll.hasClients ? widget.scroll.offset : 0;
+      (widget.scroll.hasClients ? widget.scroll.offset : 0) - _rowsAt;
   double get _across =>
       !widget.wraps && _sideways.hasClients ? _sideways.offset : 0;
 
@@ -3019,13 +3164,15 @@ class _ReviewCodeState extends State<ReviewCode>
     );
   }
 
+  /// [at], down and across the pane, as its rows stand in from its side.
+  Offset _inRows(Offset at) => at.translate(-widget.indent.left, 0);
+
   void _hovered(PointerHoverEvent event) {
-    _pointer = event.localPosition;
-    final at = _underKept(event.localPosition)
-        ? null
-        : _rowAt(event.localPosition.dy);
+    final local = _inRows(event.localPosition);
+    _pointer = local;
+    final at = _underKept(local) ? null : _rowAt(local.dy);
     final row = at == null ? null : widget.layout.rows[at];
-    final name = row is CodeLine ? _nameAt(row, event.localPosition) : null;
+    final name = row is CodeLine ? _nameAt(row, local) : null;
     _restOn(
       row is CodeLine && name != null ? (row, name) : null,
       at: event.position,
@@ -3062,8 +3209,18 @@ class _ReviewCodeState extends State<ReviewCode>
     null => null,
   };
 
-  /// The row at [y] down the code, scrolled, or null past them.
-  int? _rowAt(double y) => widget.layout.rowAt(y + _scrolledDown);
+  /// The row at [y] down the code, scrolled, or null past them: none
+  /// among what's around them, nor under what its pane pins over them.
+  int? _rowAt(double y) {
+    final down = y + _scrolledDown;
+    if (widget.around != null &&
+        (down < 0 ||
+            down >= widget.layout.extent ||
+            y < math.max(0.0, -_scrolledDown) + _rowsUnder)) {
+      return null;
+    }
+    return widget.layout.rowAt(down);
+  }
 
   /// The lines of a file from row [a] to row [b], as a drag over them takes
   /// them ([linesOfRows]).
@@ -3080,7 +3237,7 @@ class _ReviewCodeState extends State<ReviewCode>
   /// Whether [at] stands on the scopes kept over the code, which no line
   /// under them hears.
   bool _underKept(Offset at) =>
-      _keptHeight > 0 && at.dy < codeTop + _keptHeight;
+      _keptHeight > 0 && at.dy < widget.metrics.top + _keptHeight;
 
   /// The line of the code at [at], one the cursor stands on; none off them.
   CodeLine? _readableAt(Offset at) {
@@ -3093,16 +3250,17 @@ class _ReviewCodeState extends State<ReviewCode>
   void _down(PointerDownEvent event) {
     _dragged = false;
     _selecting = false;
-    _downAt = event.localPosition;
+    final local = _inRows(event.localPosition);
+    _downAt = local;
     if (event.buttons != kPrimaryButton) return;
-    final x = event.localPosition.dx;
+    final x = local.dx;
     // Past the gutter, a press puts the cursor down, Shift running its
     // selection on from where it stood.
     if (x >= _gutterEnd) {
       final cursor = widget.cursor;
-      final row = cursor == null ? null : _readableAt(event.localPosition);
+      final row = cursor == null ? null : _readableAt(local);
       if (cursor == null || row == null) return;
-      if (_caretAt(row, event.localPosition) case final offset?) {
+      if (_caretAt(row, local) case final offset?) {
         cursor.put((
           row: row.id,
           offset: offset,
@@ -3113,22 +3271,23 @@ class _ReviewCodeState extends State<ReviewCode>
       return;
     }
     if (x < _boxEnd) return;
-    final at = _rowAt(event.localPosition.dy);
+    final at = _rowAt(local.dy);
     if (at == null || widget.layout.rows[at] is! CodeLine) return;
     setState(() => _from = _to = at);
   }
 
   void _move(PointerMoveEvent event) {
+    final local = _inRows(event.localPosition);
     if (_selecting) {
-      final row = _readableAt(event.localPosition);
+      final row = _readableAt(local);
       if (row == null) return;
-      if (_caretAt(row, event.localPosition) case final offset?) {
+      if (_caretAt(row, local) case final offset?) {
         widget.cursor?.put((row: row.id, offset: offset), extend: true);
       }
       return;
     }
     if (_from == null) return;
-    final at = _rowAt(event.localPosition.dy);
+    final at = _rowAt(local.dy);
     if (at != null && at != _to) setState(() => _to = at);
   }
 
@@ -3475,7 +3634,8 @@ class _ReviewCodeState extends State<ReviewCode>
           // The cursor's line's end, its blame, built again each time.
           _endsWithCursor(row) ? Object() : null,
         );
-      case CodePeek() || CodeThread():
+      // Its place draws it, as it stands each time the code builds.
+      case CodePeek() || CodeThread() || CodeAside():
         return Object();
       // Its bars, by its place, as the rows of a file whose lines are on
       // their way are laid out again, as each change of the review lays
@@ -3560,7 +3720,10 @@ class _ReviewCodeState extends State<ReviewCode>
           id: row.id,
           room: math.max(
             threadFoldHeight,
-            _paneHeight - codeTop - codeFoot - 2 * threadFoldHeight,
+            _paneHeight -
+                widget.metrics.top -
+                widget.metrics.foot -
+                2 * threadFoldHeight,
           ),
           child: Padding(
             padding: const EdgeInsets.only(left: _gutterEnd, right: 28),
@@ -3658,56 +3821,63 @@ class _ReviewCodeState extends State<ReviewCode>
                   // at one, before its rows are.
                   child: LayoutBuilder(
                     builder: (context, room) {
-                      _wrapAt(room.maxWidth);
+                      _wrapAt(room.maxWidth - widget.indent.horizontal);
                       _endCursor();
                       _paneHeight = room.maxHeight;
                       listBuilt(room.maxHeight);
+                      final code = _RowsPlaced(
+                        onPlaced: widget.around == null
+                            ? null
+                            : (at, under) {
+                                _rowsAt = at;
+                                _rowsUnder = under;
+                              },
+                        sliver: SliverPadding(
+                          padding: EdgeInsets.only(
+                            top: widget.metrics.top,
+                            bottom: widget.metrics.foot,
+                          ),
+                          // positioned_sliver_list's list, as the phone's
+                          // and the thread's, each row's estimate as tall as
+                          // the layout has it, wrapped or not, so that none
+                          // is corrected as it's laid out (review-speed/p4
+                          // B).
+                          sliver: SuperSliverList(
+                            listController: _list,
+                            extentEstimation: (index, _) =>
+                                index == null || index >= layout.rows.length
+                                ? 0
+                                : layout.heightAt(index),
+                            estimationKey: layout.version,
+                            delegate: SliverChildBuilderDelegate(
+                              (context, index) {
+                                widget.onShown?.call(rows[index].file.path);
+                                return _listed(
+                                  index,
+                                  rows[index],
+                                  _builtRow(rows[index], taken, palette),
+                                );
+                              },
+                              childCount: rows.length,
+                              // Each row's element follows it as rows above
+                              // it come and go.
+                              findChildIndexCallback: (key) =>
+                                  key is ValueKey<Object>
+                                  ? layout.indexOf(key.value)
+                                  : null,
+                              // Each row as [_listed] holds it: a thread's
+                              // box alone stays built as it asks.
+                              addAutomaticKeepAlives: false,
+                              addRepaintBoundaries: false,
+                              addSemanticIndexes: false,
+                            ),
+                          ),
+                        ),
+                      );
                       final list = CustomScrollView(
                         controller: widget.scroll,
                         semanticChildCount: rows.length,
-                        slivers: [
-                          SliverPadding(
-                            padding: const EdgeInsets.only(
-                              top: codeTop,
-                              bottom: codeFoot,
-                            ),
-                            // positioned_sliver_list's list, as the phone's
-                            // and the thread's, each row's estimate as tall as
-                            // the layout has it, wrapped or not, so that none
-                            // is corrected as it's laid out (review-speed/p4
-                            // B).
-                            sliver: SuperSliverList(
-                              listController: _list,
-                              extentEstimation: (index, _) =>
-                                  index == null || index >= layout.rows.length
-                                  ? 0
-                                  : layout.heightAt(index),
-                              estimationKey: layout.version,
-                              delegate: SliverChildBuilderDelegate(
-                                (context, index) {
-                                  widget.onShown?.call(rows[index].file.path);
-                                  return _listed(
-                                    index,
-                                    rows[index],
-                                    _builtRow(rows[index], taken, palette),
-                                  );
-                                },
-                                childCount: rows.length,
-                                // Each row's element follows it as rows above
-                                // it come and go.
-                                findChildIndexCallback: (key) =>
-                                    key is ValueKey<Object>
-                                    ? layout.indexOf(key.value)
-                                    : null,
-                                // Each row as [_listed] holds it: a thread's
-                                // box alone stays built as it asks.
-                                addAutomaticKeepAlives: false,
-                                addRepaintBoundaries: false,
-                                addSemanticIndexes: false,
-                              ),
-                            ),
-                          ),
-                        ],
+                        slivers: widget.around?.call(code) ?? [code],
                       );
                       // Its lines unwrapped, it scrolls sideways as far as its
                       // widest, the cursor's line with its blame among them;
@@ -3719,9 +3889,10 @@ class _ReviewCodeState extends State<ReviewCode>
                         width: widget.wraps
                             ? 0
                             : (layout.widest +
-                                      RenderCodeLine.textStart +
-                                      RenderCodeLine.textEnd) *
-                                  codeScale,
+                                          RenderCodeLine.textStart +
+                                          RenderCodeLine.textEnd) *
+                                      codeScale +
+                                  widget.indent.horizontal,
                         // Its own scroll's end, not one of what its rows
                         // hold.
                         child: NotificationListener<ScrollEndNotification>(
@@ -3756,7 +3927,9 @@ class _ReviewCodeState extends State<ReviewCode>
                       _tipAt = _rectOf(at, tip.name);
                     }
                     return Positioned.fromRect(
-                      rect: tip == null ? Rect.zero : _tipAt,
+                      rect: tip == null
+                          ? Rect.zero
+                          : _tipAt.translate(widget.indent.left, 0),
                       child: Floating(
                         controller: _tipPortal,
                         place: (_) => const FloatBelow(gap: 4),
@@ -3814,10 +3987,13 @@ class _ReviewCodeState extends State<ReviewCode>
   /// none.
   ({int index, List<CodeSymbol> scopes, CodeText? text})? _topOf() {
     var kept = 0;
-    final most = math.min(3, (_scrolledDown / codeLineHeight).floor());
+    final most = math.min(
+      3,
+      math.max(0.0, _scrolledDown / codeLineHeight).floor(),
+    );
     ({int index, List<CodeSymbol> scopes, CodeText? text})? top;
     for (var pass = 0; pass < 3; pass++) {
-      final index = _lineUnder(codeTop + kept * codeLineHeight);
+      final index = _lineUnder(widget.metrics.top + kept * codeLineHeight);
       if (index == null) return null;
       final row = widget.layout.rows[index] as CodeLine;
       final side = sideOf(row.line);
@@ -3895,8 +4071,8 @@ class _ReviewCodeState extends State<ReviewCode>
     // the room above the first.
     return Positioned(
       top: 0,
-      left: 0,
-      right: 0,
+      left: widget.indent.left,
+      right: widget.indent.right,
       child: Semantics(
         label: 'Scopes kept over the code',
         container: true,
@@ -3909,7 +4085,7 @@ class _ReviewCodeState extends State<ReviewCode>
             ),
           ),
           child: Padding(
-            padding: const EdgeInsets.only(top: codeTop),
+            padding: EdgeInsets.only(top: widget.metrics.top),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -3980,6 +4156,8 @@ class _ReviewCodeState extends State<ReviewCode>
   Widget _drawnRow(CodeRow row, CodeLines? taken, Palette palette) =>
       switch (row) {
         CodeThread() => const SizedBox.shrink(),
+        final CodeAside aside =>
+          widget.asideOf?.call(aside) ?? const SizedBox.shrink(),
         // At a thread's indent, as tall as a folded thread's line.
         final CodePile pile => Padding(
           padding: const EdgeInsets.only(left: _gutterEnd, right: 28),
@@ -6474,8 +6652,10 @@ class _PeekUses extends StatelessWidget {
 }
 
 /// Each of [paths] as its file's name, with as many of its folders as tell
-/// it from the others' (the first design's `shortNames`).
-Map<String, String> shortPathsOf(List<String> paths) {
+/// it from the others' (the first design's `shortNames`), and at least
+/// [least] of its parts, its name one of them, where it has as many, as a
+/// commit's files in History name their folder (page 72's `.hf`).
+Map<String, String> shortPathsOf(List<String> paths, {int least = 1}) {
   final all = [
     for (final path in {...paths}) path.split('/'),
   ];
@@ -6484,7 +6664,7 @@ Map<String, String> shortPathsOf(List<String> paths) {
   return {
     for (final parts in all)
       parts.join('/'): () {
-        var count = 1;
+        var count = math.min(least, parts.length);
         while (count < parts.length &&
             all.any(
               (other) =>
@@ -7256,6 +7436,9 @@ class ReviewPhoneCode extends StatefulWidget {
     this.comingOf,
     this.onFold,
     this.riseOf,
+    this.asideOf,
+    this.around,
+    this.indent = EdgeInsets.zero,
   });
 
   /// How a file's rows stand while its lines are on their way, as the
@@ -7268,6 +7451,20 @@ class ReviewPhoneCode extends StatefulWidget {
   /// How a file's rows fade in as its lines came, as the desktop's
   /// ([ReviewCode.riseOf]).
   final Animation<double>? Function(String path)? riseOf;
+
+  /// What a row its place draws itself shows ([CodeAside]), as the
+  /// desktop's ([ReviewCode.asideOf]).
+  final Widget Function(CodeAside aside)? asideOf;
+
+  /// The slivers its rows stand among, as the desktop's
+  /// ([ReviewCode.around]): its rows alone for none, with room over and
+  /// under them; among them, with only what's around them.
+  final List<Widget> Function(Widget rows)? around;
+
+  /// How far in from its sides its rows stand among what's around them,
+  /// as the desktop's ([ReviewCode.indent]): its lines wrap that much
+  /// narrower.
+  final EdgeInsets indent;
 
   /// The change the code went to last, whose lines flash, heard by each
   /// line as the desktop's are ([ReviewCode.pulse]).
@@ -7366,6 +7563,7 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
   @override
   void initState() {
     super.initState();
+    widget.layout.addListener(_laid);
     widget.layout.moved.addListener(moving);
     widget.scroll.addListener(viewed);
   }
@@ -7374,7 +7572,9 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
   void didUpdateWidget(ReviewPhoneCode oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!identical(oldWidget.layout, widget.layout)) {
+      oldWidget.layout.removeListener(_laid);
       oldWidget.layout.moved.removeListener(moving);
+      widget.layout.addListener(_laid);
       widget.layout.moved.addListener(moving);
     }
     if (!identical(oldWidget.scroll, widget.scroll)) {
@@ -7385,10 +7585,19 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
 
   @override
   void dispose() {
+    widget.layout.removeListener(_laid);
     widget.layout.moved.removeListener(moving);
     widget.scroll.removeListener(viewed);
     _own?.dispose();
     super.dispose();
+  }
+
+  /// Its rows stood anew, whoever laid them out: the place it stands in,
+  /// or their own motions come to rest, when the rows at rest stand
+  /// ([CodeLayout.lay]). Its list takes them as they stand, as the
+  /// desktop's does, wherever it's placed.
+  void _laid() {
+    if (mounted) setState(() {});
   }
 
   /// A column of the code's type at [scaler] (`1ch`), which its lines wrap
@@ -7535,13 +7744,19 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
                 wraps: widget.wraps,
                 width: math.max(
                   0,
-                  room.maxWidth - gutter.textStart - gutter.end,
+                  room.maxWidth -
+                      widget.indent.horizontal -
+                      gutter.textStart -
+                      gutter.end,
                 ),
                 advance: column,
                 style: ReviewPhoneCode.measureStyle,
                 scaler: scaler,
               ),
-              metrics: CodeMetrics.phone(head: head),
+              metrics: CodeMetrics.phone(
+                head: head,
+                room: widget.around == null,
+              ),
               ends: ends,
             );
             listBuilt(room.maxHeight);
@@ -7553,54 +7768,74 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
               across,
               width: across == null || widget.wraps
                   ? 0
-                  : layout.widest + gutter.textStart + gutter.end,
+                  : layout.widest +
+                        gutter.textStart +
+                        gutter.end +
+                        widget.indent.horizontal,
               // positioned_sliver_list's list, as the desktop's and the
               // thread's, each row's estimate as tall as the layout has it,
               // wrapped or not.
-              child: SuperListView.builder(
+              // Among what its place sets around it, as the desktop's
+              // ([ReviewPhoneCode.around]).
+              child: CustomScrollView(
                 controller: widget.scroll,
-                listController: _list,
-                padding: const EdgeInsets.only(
-                  top: ReviewPhoneCode.top,
-                  bottom: ReviewPhoneCode.foot,
-                ),
-                itemCount: rows.length,
-                extentEstimation: (index, _) =>
-                    index == null || index >= layout.rows.length
-                    ? 0
-                    : layout.heightAt(index),
-                estimationKey: layout.version,
-                // Each row's element follows it as rows above it come and
-                // go.
-                findChildIndexCallback: (key) =>
-                    key is ValueKey<Object> ? layout.indexOf(key.value) : null,
-                itemBuilder: (context, index) {
-                  final row = rows[index];
-                  widget.onShown?.call(row.file.path);
-                  return KeyedSubtree(
-                    key: ValueKey<Object>(row.id),
-                    // As tall as the layout has it, as it moves too.
-                    child: CodeRowBox(
-                      layout: layout,
-                      id: row.id,
-                      rest: layout.restOf(row),
-                      // Its lines fade in where its still bars stood; its
-                      // head stands.
-                      child: switch (comesWithLines(row)
-                          ? widget.riseOf?.call(row.file.path)
-                          : null) {
-                        final rise? => FadeTransition(
-                          opacity: rise,
-                          child: _drawnRow(row, column, palette),
-                        ),
-                        null => _drawnRow(row, column, palette),
-                      },
-                    ),
-                  );
+                semanticChildCount: rows.length,
+                slivers:
+                    widget.around?.call(_rowsSliver(rows, column, palette)) ??
+                    [_rowsSliver(rows, column, palette)],
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  /// [rows], the code's, as the phone draws them, [column] a column of its
+  /// type, under the room over its first and over its last.
+  Widget _rowsSliver(List<CodeRow> rows, double column, Palette palette) {
+    final layout = widget.layout;
+    return SliverPadding(
+      padding: EdgeInsets.only(
+        top: layout.metrics.top,
+        bottom: layout.metrics.foot,
+      ),
+      sliver: SuperSliverList(
+        listController: _list,
+        extentEstimation: (index, _) =>
+            index == null || index >= layout.rows.length
+            ? 0
+            : layout.heightAt(index),
+        estimationKey: layout.version,
+        delegate: SliverChildBuilderDelegate(
+          (context, index) {
+            final row = rows[index];
+            widget.onShown?.call(row.file.path);
+            return KeyedSubtree(
+              key: ValueKey<Object>(row.id),
+              // As tall as the layout has it, as it moves too.
+              child: CodeRowBox(
+                layout: layout,
+                id: row.id,
+                rest: layout.restOf(row),
+                // Its lines fade in where its still bars stood; its head
+                // stands.
+                child: switch (comesWithLines(row)
+                    ? widget.riseOf?.call(row.file.path)
+                    : null) {
+                  final rise? => FadeTransition(
+                    opacity: rise,
+                    child: _drawnRow(row, column, palette),
+                  ),
+                  null => _drawnRow(row, column, palette),
                 },
               ),
             );
           },
+          childCount: rows.length,
+          // Each row's element follows it as rows above it come and go.
+          findChildIndexCallback: (key) =>
+              key is ValueKey<Object> ? layout.indexOf(key.value) : null,
         ),
       ),
     );
@@ -7622,6 +7857,8 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
     return switch (row) {
       // The phone's threads stand in its sheet (A103).
       CodePeek() || CodeThread() || CodePile() => const SizedBox.shrink(),
+      final CodeAside aside =>
+        widget.asideOf?.call(aside) ?? const SizedBox.shrink(),
       // A change's removed lines too thin to read as they fold, past those
       // the view can show, drawn as their ground, as the desktop's (A163).
       final CodeFolding folding => ReviewFoldingGround(

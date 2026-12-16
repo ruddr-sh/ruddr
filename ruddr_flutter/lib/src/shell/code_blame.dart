@@ -135,8 +135,14 @@ class CodeBlameEnd extends HookConsumerWidget {
 /// The chat of the member of the unit that landed [commit], as its team's
 /// coordinator names it now (L364): none for a commit no unit landed, one
 /// of a server before L364, or a team or member that's gone.
-Chat? blameFaceOf(List<Chat>? chats, CodeBlameCommit commit) {
-  final landed = commit.landed.firstOrNull;
+Chat? blameFaceOf(List<Chat>? chats, CodeBlameCommit commit) =>
+    landedFaceOf(chats, commit.landed);
+
+/// The chat of the member of the first unit of [lands], a commit's, as its
+/// team's coordinator names it now ([blameFaceOf]), as History's commits
+/// show it too (A296).
+Chat? landedFaceOf(List<Chat>? chats, List<CodeLanded> lands) {
+  final landed = lands.firstOrNull;
   final coordinator = landed?.coordinator;
   if (chats == null || landed == null || coordinator == null) return null;
   final team = chats.where((chat) => chat.id == coordinator).firstOrNull;

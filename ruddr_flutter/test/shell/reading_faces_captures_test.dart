@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/widgets/still_bars.dart' show StillBars;
 import 'package:ruddr_flutter/src/model/review.dart';
 import 'package:ruddr_flutter/src/shell/on_its_way.dart'
     show OnItsWayFace, onItsWayAfter;
@@ -14,7 +15,7 @@ import '../support/motion.dart' show motionLimit;
 import '../support/pages.dart' show letPageSettle;
 import '../support/review_fixtures.dart';
 import '../support/review_lists.dart'
-    show historyDetail, historyDiffOf, openHistoryExpanded;
+    show historyFileRow, inHistory, openHistoryExpanded;
 import '../support/reviews.dart';
 import '../support/system.dart';
 import '../support/templates.dart';
@@ -71,7 +72,7 @@ void main() {
   testWidgets(
     "Given the picker's review given the window, git reading the second commit's test as a file too long to show, open in History, the server then holding its read of that file's lines, in the light theme, "
     'when picker_test.dart is clicked in its files, waits a while and the window is captured, '
-    "then the capture holds Ruddr's face in its diff over what it reads.",
+    'then the capture holds its 3 lines on their way as still bars under its row.',
     (tester) async {
       setSystemBrightness(tester, Brightness.light);
       final backend = ReviewPage.backend(
@@ -96,25 +97,14 @@ void main() {
       final held = Completer<void>();
       addTearDown(() => held.isCompleted ? null : held.complete());
       backend.reviewCommitDiffHeld = held.future;
-      await tester.tap(
-        find.descendant(
-          of: historyDetail,
-          matching: find.text('picker_test.dart'),
-        ),
-      );
+      await tester.tap(historyFileRow(ReviewPage.pickerTest));
       await letPageSettle(tester);
       await tester.pump(onItsWayAfter);
       await tester.pump(motionLimit);
 
-      await captureWindow(tester, 'reading-face-diff.light');
+      await captureWindow(tester, 'history-file-coming.light');
 
-      expect(
-        find.descendant(
-          of: historyDiffOf(ReviewPage.pickerTest),
-          matching: find.text('Reading ${ReviewPage.pickerTest}…'),
-        ),
-        findsOneWidget,
-      );
+      expect(inHistory(find.byType(StillBars)), findsNWidgets(3));
     },
   );
 

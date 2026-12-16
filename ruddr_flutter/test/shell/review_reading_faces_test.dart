@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/widgets.dart' show ClipRect;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/backend.dart' show Refused;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
@@ -23,7 +22,12 @@ import '../support/motion.dart' show motionLimit, opacityOf;
 import '../support/pages.dart' show letPageSettle, wideWindow;
 import '../support/review_fixtures.dart';
 import '../support/review_lists.dart'
-    show historyDetail, historyDiffOf, openHistoryExpanded;
+    show
+        historyCode,
+        historyFileRow,
+        historyLine,
+        inHistory,
+        openHistoryExpanded;
 import '../support/reviews.dart';
 import '../support/system.dart' show setReducedMotion;
 import 'review_fold_test.dart' show allOfTheFold;
@@ -647,9 +651,10 @@ void main() {
   testWidgets(
     "Given the picker's review given the window, open in History, git reading the second commit's lib/picker.g.dart, generated, as adding one line, \"const generated = true;\", whose lines the server then holds, "
     'when lib/picker.g.dart is clicked in its files and waits a while, and its line then comes, '
-    'then on the first frame of its rise the face stands whole above where it stood, none of it cut.',
+    'then its line fades in where its still bar stood (round 5: lines on their way stand at their count).',
     (tester) async {
       const path = 'lib/picker.g.dart';
+      const line = 'const generated = true;';
       const read = ReviewFile(
         path: path,
         generated: true,
@@ -661,11 +666,7 @@ void main() {
             newStart: 1,
             newCount: 1,
             lines: [
-              ReviewLine(
-                kind: ReviewLineKind.added,
-                newLine: 1,
-                text: 'const generated = true;',
-              ),
+              ReviewLine(kind: ReviewLineKind.added, newLine: 1, text: line),
             ],
           ),
         ],
@@ -689,19 +690,10 @@ void main() {
       final held = Completer<void>();
       addTearDown(() => held.isCompleted ? null : held.complete());
       backend.reviewCommitDiffHeld = held.future;
-      await tester.tap(
-        find.descendant(
-          of: historyDetail,
-          matching: find.text('picker.g.dart'),
-        ),
-      );
-      await tester.pump();
+      await tester.tap(historyFileRow(path));
+      await letPageSettle(tester);
       await tester.pump(onItsWayAfter);
-      final face = find.descendant(
-        of: historyDiffOf(path),
-        matching: find.byType(OnItsWayFace),
-      );
-      final stood = tester.getRect(avatarOf(face));
+      final bar = tester.getRect(inHistory(find.byType(StillBars)));
 
       files[0] = read;
       held.complete();
@@ -709,15 +701,12 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 5));
 
-      final avatar = tester.getRect(avatarOf(face));
-      final shown = tester
-          .getRect(
-            find.ancestor(of: face, matching: find.byType(ClipRect)).first,
-          )
-          .intersect(avatar);
       expect(
-        (risen: avatar.top < stood.top, whole: shown == avatar),
-        (risen: true, whole: true),
+        (
+          fading: lineOpacityIn(tester, historyCode, line) < 1,
+          where: tester.getRect(historyLine(line)).top == bar.top,
+        ),
+        (fading: true, where: true),
       );
     },
   );
@@ -750,89 +739,51 @@ void main() {
 
       testWidgets(
         "when the server then holds its read of that file's lines, and picker_test.dart is clicked in its files and waits a while, "
-        "then in its diff, under its head, Ruddr's face stands across its middle over what it reads, and no line of what's on its way stands.",
+        'then under its row its 3 lines stand as still bars, with no face (round 5: lines on their way stand at their count).',
         (tester) async {
           await openHistoryExpanded(tester, backend);
           final held = Completer<void>();
           addTearDown(() => held.isCompleted ? null : held.complete());
           backend.reviewCommitDiffHeld = held.future;
 
-          await tester.tap(
-            find.descendant(
-              of: historyDetail,
-              matching: find.text('picker_test.dart'),
-            ),
-          );
+          await tester.tap(historyFileRow(ReviewPage.pickerTest));
           await letPageSettle(tester);
           await tester.pump(onItsWayAfter);
 
-          final diff = historyDiffOf(ReviewPage.pickerTest);
-          final face = find.descendant(
-            of: diff,
-            matching: find.byType(OnItsWayFace),
-          );
-          final stands = tester.getRect(avatarOf(face));
+          final row = tester.getRect(historyFileRow(ReviewPage.pickerTest));
+          final bars = inHistory(find.byType(StillBars));
           expect(
             (
-              chat: tester.widget<WaitFace>(avatarOf(face)).chat,
-              underHead:
-                  stands.top >=
-                  tester
-                      .getBottomLeft(
-                        find.descendant(of: diff, matching: find.text('Diff')),
-                      )
-                      .dy,
-              across: (stands.center.dx - tester.getCenter(diff).dx).abs() < 1,
-              says: saysIn(
-                face,
-                'Reading ${ReviewPage.pickerTest}…',
-              ).evaluate().length,
-              lines: find
-                  .descendant(of: diff, matching: find.byType(OnItsWayLine))
-                  .evaluate()
-                  .length,
+              bars: bars.evaluate().length,
+              under: tester.getRect(bars.first).top >= row.bottom,
+              faces: inHistory(find.byType(OnItsWayFace)).evaluate().length,
             ),
-            (chat: null, underHead: true, across: true, says: 1, lines: 0),
+            (bars: 3, under: true, faces: 0),
           );
         },
       );
 
       testWidgets(
         "when the server fails its read of that file's lines in 20 s, and picker_test.dart is clicked in its files, "
-        "then in its diff Ruddr's face stands still over \"Couldn't read\" the file, and why under that.",
+        "then its first line's row says it couldn't read its code, and why.",
         (tester) async {
           backend.reviewCommitDiffFailures[ReviewPage.pickerTest] =
               TimeoutException('Not answered', const Duration(seconds: 20));
           await openHistoryExpanded(tester, backend);
 
-          await tester.tap(
-            find.descendant(
-              of: historyDetail,
-              matching: find.text('picker_test.dart'),
-            ),
-          );
+          await tester.tap(historyFileRow(ReviewPage.pickerTest));
           await letPageSettle(tester);
 
-          final face = find.descendant(
-            of: historyDiffOf(ReviewPage.pickerTest),
-            matching: find.byType(OnItsWayFace),
-          );
           expect(
             (
-              working: tester.widget<WaitFace>(avatarOf(face)).working,
-              why:
-                  tester
-                      .getTopLeft(
-                        saysIn(face, "The server didn't answer in 20 s"),
-                      )
-                      .dy >=
-                  tester
-                      .getBottomLeft(
-                        saysIn(face, "Couldn't read ${ReviewPage.pickerTest}"),
-                      )
-                      .dy,
+              failed: inHistory(
+                find.text("Couldn't read its code"),
+              ).evaluate().length,
+              why: inHistory(
+                find.textContaining("The server didn't answer in 20 s"),
+              ).evaluate().length,
             ),
-            (working: false, why: true),
+            (failed: 1, why: 1),
           );
         },
       );

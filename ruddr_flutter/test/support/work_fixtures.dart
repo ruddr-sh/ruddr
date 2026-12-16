@@ -395,3 +395,9 @@ abstract final class ManyWork {
       ),
   ];
 }
+
+/// [chats], each coordinator [members] names holding those members.
+List<Chat> withMembers(List<Chat> chats, Map<ChatId, List<Member>> members) => [
+  for (final chat in chats)
+    if (members[chat.id] case final its?) chat.copyWith(members: its) else chat,
+];
