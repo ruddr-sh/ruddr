@@ -22,7 +22,7 @@ codex:
     luna: gpt-6-luna
     terra: gpt-6.1-terra
     sol: gpt-6.2-sol
-    astra: gpt-6.2-astra
+    astra: gpt-6.3-astra
 # Antigravity's, as `agy models` lists them on this account (L274, agy
 # 1.5.22, which no longer offers Flash): each model's slug without its
 # effort, which its launch puts after it, as gemini-4-hydrogen-low
@@ -33,9 +33,11 @@ antigravity:
 # Grok's own, as `grok models` lists them (L383; the owner, 2026-12-09:
 # "the native models on the bar"): the other vendors' models it lists are
 # found from ⋯. Composer 2.5 is named Composer, as Composer 2.5 can't read
-# whole in a third of a card's tab row.
+# whole in a third of a card's tab row. Grok 4.7 stands at its two contexts,
+# 256k and 500k, Grok 4.6 under ⋯ (the owner, 2026-12-16: "We can make the
+# default model options hold 4.7 256 and 4.7 500, since 4.6 is just old");
+# its 500k joins once Grok's models list it (S499).
 grok:
   models:
     Composer: composer-2.5
-    Grok 4.6: grok-4.6
-    Grok 4.7: grok-4.7
+    4.7 256k: grok-4.7

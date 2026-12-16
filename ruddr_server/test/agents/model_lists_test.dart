@@ -150,7 +150,7 @@ codex:
   test(
     'Given the checkout\'s settings, config/models.yaml, '
     'when they are read, '
-    'then they name Claude\'s main models Haiku, Sonnet, Opus and Fable, Codex\'s luna, terra, sol and astra at their latest versions, Antigravity\'s Hydrogen by its, and Grok\'s Composer 2.5, named Composer, Grok 4.6 and Grok 4.7, in the owner\'s order (L383), and no efforts, which each agent lists itself (L274).',
+    'then they name Claude\'s main models Haiku, Sonnet, Opus and Fable, Codex\'s luna, terra, sol and astra at their latest versions, Antigravity\'s Hydrogen by its, and Grok\'s Composer 2.5, named Composer, and Grok 4.7, named 4.7 256k, in the owner\'s order (L383), and no efforts, which each agent lists itself (L274).',
     () {
       final lists = ModelLists(path: 'config/models.yaml').current;
 
@@ -177,7 +177,7 @@ codex:
             'luna: gpt-6-luna',
             'terra: gpt-6.1-terra',
             'sol: gpt-6.2-sol',
-            'astra: gpt-6.2-astra',
+            'astra: gpt-6.3-astra',
             '',
           ],
           [
@@ -188,8 +188,7 @@ codex:
           [
             'grok',
             'Composer: composer-2.5',
-            'Grok 4.6: grok-4.6',
-            'Grok 4.7: grok-4.7',
+            '4.7 256k: grok-4.7',
             '',
           ],
         ],
