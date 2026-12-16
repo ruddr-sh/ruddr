@@ -16,6 +16,7 @@ import '../files_at_once.dart';
 import '../generated/protocol.dart';
 import '../projects/project_service.dart';
 import '../team/team_service.dart';
+import '../sent_in.dart';
 import '../serial.dart';
 import '../transcripts/adapter.dart' show typedNote;
 
@@ -1311,6 +1312,11 @@ final class StateService {
   /// among the message's, each one's path on a line of its own after it
   /// (S97); a question of images alone has no words. Returns the entry.
   ///
+  /// With [sendId], the app's id for it, it's taken once, as a note's is
+  /// (S491, S497; [sentIn]): a question of an id taken before writes
+  /// nothing and types nothing, and is answered with the entry that one
+  /// took, though its block was dropped since.
+  ///
   /// Throws [AgentException]: `invalid` for a blank [text] with no
   /// images, images refused as a message's are, or a dropped block,
   /// which takes no new question; `notFound` for no such block in the
@@ -1320,17 +1326,22 @@ final class StateService {
     String block,
     String text, {
     List<ChatImage> images = const [],
+    String? sendId,
   }) async {
     final words = trimmedMarkdown(text);
     if (words.isEmpty && images.isEmpty) {
       throw _invalid('a question needs its text');
     }
     ChatImages.checkIn(this.images, images);
-    final asked = await _write(() async {
+    final (asked, taken) = await _write(() async {
       await _read.future;
       final row =
           _rowOf(chatId, block) ??
           (throw _notFound("no block $block in chat $chatId's state"));
+      final thread = _threads[row.id] ?? const <StateEntry>[];
+      if (sentIn(thread, sendId, (entry) => entry.sendId) case final sent?) {
+        return (sent, false);
+      }
       if (row.droppedAt != null) {
         throw _invalid('$block was dropped: it takes no new question');
       }
@@ -1339,11 +1350,15 @@ final class StateService {
         kind: StateEntryKind.question,
         text: words,
         images: images,
+        sendId: sendId,
       );
       _neverGiven.add((row.id!, _numberOf(entry.id)));
-      return entry;
+      return (entry, true);
     });
-    unawaited(_typeOwed(chatId));
+    // A repeat types nothing: the first was typed as it was taken, and
+    // what hc may have typed without saying so waits for its agent to be
+    // ready again ([_typeOwed]).
+    if (taken) unawaited(_typeOwed(chatId));
     return asked;
   }
 
@@ -2382,10 +2397,10 @@ final class StateService {
 
   /// Adds an entry of [kind], [text], answering [question] for an answer,
   /// to [row]'s thread, numbered next and stamped with the time, with
-  /// [images] kept with its chat's first (S192): the file written whole,
-  /// through a part file, then the watchers told of the block, unless not
-  /// [told]; none of the images stays when the file wasn't written.
-  /// Returns the entry.
+  /// [images] kept with its chat's first (S192) and the app's [sendId] for
+  /// it (S497): the file written whole, through a part file, then the
+  /// watchers told of the block, unless not [told]; none of the images
+  /// stays when the file wasn't written. Returns the entry.
   Future<StateEntry> _addToThread(
     StateBlock row, {
     required StateEntryKind kind,
@@ -2393,6 +2408,7 @@ final class StateService {
     String? question,
     List<ChatImage> images = const [],
     bool told = true,
+    String? sendId,
   }) async {
     final thread = _threads[row.id!] ?? const <StateEntry>[];
     final number = _lastQuestionOf(row);
@@ -2404,6 +2420,7 @@ final class StateService {
       text: text,
       images: kept.isEmpty ? null : kept,
       at: _toMillisecond(_now()),
+      sendId: sendId,
     );
     final path = '$directory/${row.folder}/thread.jsonl';
     try {
@@ -2418,6 +2435,7 @@ final class StateService {
           'text': entry.text,
           'images': ?entry.images,
           'at': entry.at.toIso8601String(),
+          'sendId': ?entry.sendId,
         })}\n',
       );
     } on FileSystemException {
@@ -2475,6 +2493,7 @@ final class StateService {
               _ => null,
             },
             at: DateTime.parse(at).toUtc(),
+            sendId: record['sendId'] as String?,
           ),
         _ => null,
       };

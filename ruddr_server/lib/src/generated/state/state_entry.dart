@@ -26,6 +26,7 @@ abstract class StateEntry
     required this.text,
     this.images,
     required this.at,
+    this.sendId,
   });
 
   factory StateEntry({
@@ -35,6 +36,7 @@ abstract class StateEntry
     required String text,
     List<String>? images,
     required DateTime at,
+    String? sendId,
   }) = _StateEntryImpl;
 
   factory StateEntry.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -51,6 +53,7 @@ abstract class StateEntry
               jsonSerialization['images'],
             ),
       at: _is.DateTimeJsonExtension.fromJson(jsonSerialization['at']),
+      sendId: jsonSerialization['sendId'] as String?,
     );
   }
 
@@ -75,6 +78,12 @@ abstract class StateEntry
   /// When the server took it, in UTC.
   DateTime at;
 
+  /// Your question's, sent with the app's id for it (S497): that id, so
+  /// the app knows the entry its send took. A send of an id taken before
+  /// writes nothing and is answered with it, as a note's is (S491). Null
+  /// for any other entry.
+  String? sendId;
+
   /// Returns a shallow copy of this [StateEntry]
   /// with some or all fields replaced by the given arguments.
   @_is.useResult
@@ -85,6 +94,7 @@ abstract class StateEntry
     String? text,
     List<String>? images = const _is.$UndefinedList<String>(),
     DateTime? at,
+    String? sendId,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -96,6 +106,7 @@ abstract class StateEntry
       'text': text,
       if (images != null) 'images': images?.toJson(),
       'at': at.toJson(),
+      if (sendId != null) 'sendId': sendId,
     };
   }
 
@@ -109,6 +120,7 @@ abstract class StateEntry
       'text': text,
       if (images != null) 'images': images?.toJson(),
       'at': at.toJson(),
+      if (sendId != null) 'sendId': sendId,
     };
   }
 
@@ -128,6 +140,7 @@ class _StateEntryImpl extends StateEntry {
     required String text,
     List<String>? images,
     required DateTime at,
+    String? sendId,
   }) : super._(
          id: id,
          kind: kind,
@@ -135,6 +148,7 @@ class _StateEntryImpl extends StateEntry {
          text: text,
          images: images,
          at: at,
+         sendId: sendId,
        );
 
   /// Returns a shallow copy of this [StateEntry]
@@ -148,6 +162,7 @@ class _StateEntryImpl extends StateEntry {
     String? text,
     List<String>? images = const _is.$UndefinedList<String>(),
     DateTime? at,
+    Object? sendId = _Undefined,
   }) {
     return StateEntry(
       id: id ?? this.id,
@@ -158,6 +173,7 @@ class _StateEntryImpl extends StateEntry {
           ? this.images?.map((e0) => e0).toList()
           : images,
       at: at ?? this.at,
+      sendId: sendId is String? ? sendId : this.sendId,
     );
   }
 }

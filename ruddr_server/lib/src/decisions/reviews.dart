@@ -1491,9 +1491,14 @@ final class ReviewService {
       _github.askSummary(pageId, text);
 
   /// Your edit of the draft in note [note]'s thread of PR review [pageId]
-  /// (S258; [_PullGitHub.editDraft]). Returns its entry.
-  Future<PageEntry> editDraft(int pageId, String note, String text) =>
-      _github.editDraft(pageId, note, text);
+  /// (S258; [_PullGitHub.editDraft]), its [sendId] taken once (S497).
+  /// Returns its entry.
+  Future<PageEntry> editDraft(
+    int pageId,
+    String note,
+    String text, {
+    String? sendId,
+  }) => _github.editDraft(pageId, note, text, sendId: sendId);
 
   /// Make it the draft on its agent's reply [answer] in PR review
   /// [pageId] (S304; [_PullGitHub.makeDraft]). Returns its entry.

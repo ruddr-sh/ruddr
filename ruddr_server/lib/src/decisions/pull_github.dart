@@ -915,11 +915,19 @@ query($ids: [ID!]!) {
   /// (S258; "yours to edit or discard"): [text] in its place, a draft
   /// entry marked yours, which Post review sends as it does the agent's.
   /// A thread with no draft yet takes it as its first. Returns its entry.
+  /// Its [sendId] is taken once, as a page's note's is (S497;
+  /// [PageService.note]): an edit of one it took changes nothing, and is
+  /// answered with the draft that one made.
   ///
   /// Throws [AgentException]: `notFound` for no such review or note;
   /// `invalid` for blank [text], a review of no PR, a thread that holds no
   /// draft, or a page its agent dropped.
-  Future<PageEntry> editDraft(int pageId, String note, String text) async {
+  Future<PageEntry> editDraft(
+    int pageId,
+    String note,
+    String text, {
+    String? sendId,
+  }) async {
     final words = text.trim();
     if (words.isEmpty) {
       throw DecisionService._invalid(
@@ -929,8 +937,12 @@ query($ids: [ID!]!) {
     await _decisions._read.future;
     _pullReviewOf(pageId);
     return _decisions._write(() async {
-      final row = PageService._undropped(await _pages._pageById(pageId));
-      final thread = await _pages._threadOf(row);
+      final page = await _pages._pageById(pageId);
+      final thread = await _pages._threadOf(page);
+      if (DecisionService._sentIn(thread, sendId) case final sent?) {
+        return PageService._entryOf(sent);
+      }
+      final row = PageService._undropped(page);
       final starter = _draftThreadOf(row, thread, note);
       return _pages._addToThread(row, {
         'kind': 'draft',
@@ -938,6 +950,7 @@ query($ids: [ID!]!) {
         'note': starter,
         'text': words,
         'yours': true,
+        'sendId': ?sendId,
       });
     });
   }

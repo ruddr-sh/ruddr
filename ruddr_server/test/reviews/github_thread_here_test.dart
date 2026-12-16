@@ -19,7 +19,9 @@ import 'support/pull_on_github.dart';
 /// the draft makes an answer of its agent's the thread's draft, drafted by
 /// it, to a fake GitHub alone. Your words in one, a note, a write or Draft
 /// comment, sent with the app's id for them, are taken once (S491), though
-/// the server started again or GitHub's thread went before the resend.
+/// the server started again or GitHub's thread went before the resend; and
+/// so is your edit of its draft (S497), which changes nothing a second
+/// time, though you edited it again since.
 void main() {
   withServerpod('GitHub\'s threads here', (sessionBuilder, endpoints) {
     const topic = PullOnGitHub.topic;
@@ -56,6 +58,14 @@ void main() {
     List<String> sentIn(PullOnGitHub pull) => [
       for (final entry in threadOf(pull))
         '${entry['kind']} ${entry['id']} ${entry['sendId']} ${entry['draft']}',
+    ];
+
+    /// Each draft in [pull]'s review's thread, as its id, its words and its
+    /// send id.
+    List<String> draftsIn(PullOnGitHub pull) => [
+      for (final entry in threadOf(pull))
+        if (entry['kind'] == 'draft')
+          '${entry['id']} "${entry['text']}" ${entry['sendId']}',
     ];
 
     /// PR acme/rocket-sled#7, one commit changing lib/sled.dart's line 2,
@@ -855,6 +865,194 @@ void main() {
               'then the review\'s thread holds your note and one write asking for a draft, with its send id.',
               () {
                 expect(sentIn(pull), ['note n1 null null', 'write n2 s9 true']);
+              },
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given the PR\'s review read by a device, your note "Why this?" in rider\'s thread "Why 2?" on lib/sled.dart:2, and its agent\'s draft "Because of the hill." in it,',
+      () {
+        late PullOnGitHub pull;
+
+        setUp(() async {
+          pull = await brakesPull();
+          RuddrServices.decisions = pull.world.decisions;
+          addTearDown(() => RuddrServices.decisions = null);
+          threadOn(pull, id: 101, who: 'rider', body: 'Why 2?', line: 2);
+          await pull.open();
+          await pull.readByDevice();
+          await pull.world.reviews.noteOnGitHub(
+            pull.pageId,
+            101,
+            'Why this?',
+            draft: false,
+          );
+          await pull.world.pages.draft(
+            pull.first.token,
+            '$topic/n1',
+            'Because of the hill.',
+          );
+        });
+
+        group(
+          'when you edit the draft in its thread to "Softer, as asked." with the send id "d1", '
+          'and send that again with that id (S497),',
+          () {
+            late PageEntry first;
+            late PageEntry again;
+
+            setUp(() async {
+              first = await endpoints.reviews.editDraft(
+                asOwner(sessionBuilder),
+                pull.pageId,
+                'n1',
+                'Softer, as asked.',
+                sendId: 'd1',
+              );
+              again = await endpoints.reviews.editDraft(
+                asOwner(sessionBuilder),
+                pull.pageId,
+                'n1',
+                'Softer, as asked.',
+                sendId: 'd1',
+              );
+            });
+
+            test('then the second is answered with the first\'s draft.', () {
+              expect(jsonEncode(again.toJson()), jsonEncode(first.toJson()));
+            });
+
+            test('then the first\'s draft carries its send id.', () {
+              expect(first.sendId, 'd1');
+            });
+
+            test(
+              'then the review\'s thread holds its agent\'s draft and one edit of it, with its send id.',
+              () {
+                expect(draftsIn(pull), [
+                  'n2 "Because of the hill." null',
+                  'n3 "Softer, as asked." d1',
+                ]);
+              },
+            );
+          },
+        );
+
+        group(
+          'when you edit the draft in its thread to "Softer, as asked." with the send id "d1", '
+          'then to "Softer." with "d2", '
+          'and send the first again with "d1" (S497),',
+          () {
+            late PageEntry first;
+            late PageEntry again;
+
+            setUp(() async {
+              first = await endpoints.reviews.editDraft(
+                asOwner(sessionBuilder),
+                pull.pageId,
+                'n1',
+                'Softer, as asked.',
+                sendId: 'd1',
+              );
+              await endpoints.reviews.editDraft(
+                asOwner(sessionBuilder),
+                pull.pageId,
+                'n1',
+                'Softer.',
+                sendId: 'd2',
+              );
+              again = await endpoints.reviews.editDraft(
+                asOwner(sessionBuilder),
+                pull.pageId,
+                'n1',
+                'Softer, as asked.',
+                sendId: 'd1',
+              );
+            });
+
+            test('then the repeat is answered with the first\'s draft.', () {
+              expect(jsonEncode(again.toJson()), jsonEncode(first.toJson()));
+            });
+
+            test(
+              'then the review\'s thread holds its agent\'s draft and the two edits, "Softer." the last.',
+              () {
+                expect(draftsIn(pull), [
+                  'n2 "Because of the hill." null',
+                  'n3 "Softer, as asked." d1',
+                  'n4 "Softer." d2',
+                ]);
+              },
+            );
+          },
+        );
+
+        test(
+          'when you edit the draft in its thread to "Softer, as asked." twice with no send id (S497), '
+          'then the review\'s thread holds its agent\'s draft and two edits, as before send ids.',
+          () async {
+            await endpoints.reviews.editDraft(
+              asOwner(sessionBuilder),
+              pull.pageId,
+              'n1',
+              'Softer, as asked.',
+            );
+            await endpoints.reviews.editDraft(
+              asOwner(sessionBuilder),
+              pull.pageId,
+              'n1',
+              'Softer, as asked.',
+            );
+
+            expect(draftsIn(pull), [
+              'n2 "Because of the hill." null',
+              'n3 "Softer, as asked." null',
+              'n4 "Softer, as asked." null',
+            ]);
+          },
+        );
+
+        group(
+          'when you edit the draft in its thread to "Softer, as asked." with the send id "d1", '
+          'and the server starts again, '
+          'and you send that again with that id (S497),',
+          () {
+            late PageEntry first;
+            late PageEntry again;
+
+            setUp(() async {
+              first = await endpoints.reviews.editDraft(
+                asOwner(sessionBuilder),
+                pull.pageId,
+                'n1',
+                'Softer, as asked.',
+                sendId: 'd1',
+              );
+              await pull.world.restart();
+              RuddrServices.decisions = pull.world.decisions;
+              again = await endpoints.reviews.editDraft(
+                asOwner(sessionBuilder),
+                pull.pageId,
+                'n1',
+                'Softer, as asked.',
+                sendId: 'd1',
+              );
+            });
+
+            test('then the second is answered with the first\'s draft.', () {
+              expect(jsonEncode(again.toJson()), jsonEncode(first.toJson()));
+            });
+
+            test(
+              'then the review\'s thread holds its agent\'s draft and one edit of it, with its send id.',
+              () {
+                expect(draftsIn(pull), [
+                  'n2 "Because of the hill." null',
+                  'n3 "Softer, as asked." d1',
+                ]);
               },
             );
           },

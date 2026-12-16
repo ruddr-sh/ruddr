@@ -1801,13 +1801,17 @@ class EndpointDecisions extends _isc.EndpointRef {
   /// Edits your [note], as `n3`, on decision [decisionId], a page's
   /// question, while it waits to be sent with its page's notes (S136): its
   /// words [text] and its [images] in place of the note's. Returns the
-  /// edit's entry. An agent's process is refused (§20, Only the app speaks
-  /// for you).
+  /// edit's entry. With [sendId], the app's id for it, it's taken once
+  /// (S497): a call of an id taken before changes nothing, and is answered
+  /// with the edit that one made, as [this.note]'s is (S491); an app built
+  /// before S497 calls without. An agent's process is refused (§20, Only
+  /// the app speaks for you).
   _ida.Future<_ieyncbfw.DecisionEntry> edit(
     int decisionId,
     String note,
     String text, {
     List<_invvmr0o.ChatImage>? images,
+    String? sendId,
   }) => caller.callServerEndpoint<_ieyncbfw.DecisionEntry>(
     'decisions',
     'edit',
@@ -1816,6 +1820,7 @@ class EndpointDecisions extends _isc.EndpointRef {
       'note': note,
       'text': text,
       'images': images,
+      'sendId': sendId,
     },
   );
 
@@ -3023,14 +3028,18 @@ class EndpointPages extends _isc.EndpointRef {
   /// Edits [note], a note or a write of yours on page [pageId], as `n3`,
   /// while it waits to be sent (S136): its words [text], its [images] and
   /// the skills and files you picked in it, its [chips] (S230), in place of
-  /// the ones it had. Returns the edit's entry. An agent's process is
-  /// refused (§20, Only the app speaks for you).
+  /// the ones it had. Returns the edit's entry. With [sendId], the app's id
+  /// for it, it's taken once (S497): a call of an id taken before changes
+  /// nothing, and is answered with the edit that one made, as
+  /// [this.note]'s is (S491); an app built before S497 calls without. An
+  /// agent's process is refused (§20, Only the app speaks for you).
   _ida.Future<_ie1o6zhp.PageEntry> edit(
     int pageId,
     String note,
     String text, {
     List<_invvmr0o.ChatImage>? images,
     List<_ib9qcymk.MessageChip>? chips,
+    String? sendId,
   }) => caller.callServerEndpoint<_ie1o6zhp.PageEntry>(
     'pages',
     'edit',
@@ -3040,6 +3049,7 @@ class EndpointPages extends _isc.EndpointRef {
       'text': text,
       'images': images,
       'chips': chips,
+      'sendId': sendId,
     },
   );
 
@@ -4033,19 +4043,24 @@ class EndpointReviews extends _isc.EndpointRef {
   );
 
   /// Your edit of the draft in note [note]'s thread of PR review [pageId]
-  /// (S258): [text] in its place. Returns its entry. An agent's process is
-  /// refused.
+  /// (S258): [text] in its place. Returns its entry. With [sendId], the
+  /// app's id for it, it's taken once (S497): a call of an id taken before
+  /// changes nothing, and is answered with the draft that one made, as
+  /// [noteOnGitHub]'s is; an app built before S497 calls without. An
+  /// agent's process is refused.
   _ida.Future<_ie1o6zhp.PageEntry> editDraft(
     int pageId,
     String note,
-    String text,
-  ) => caller.callServerEndpoint<_ie1o6zhp.PageEntry>(
+    String text, {
+    String? sendId,
+  }) => caller.callServerEndpoint<_ie1o6zhp.PageEntry>(
     'reviews',
     'editDraft',
     {
       'pageId': pageId,
       'note': note,
       'text': text,
+      'sendId': sendId,
     },
   );
 
@@ -4522,13 +4537,17 @@ class EndpointState extends _isc.EndpointRef {
   /// Your question [text] on chat [chatId]'s block [block], typed into its
   /// agent; [watch] tells the block with it. Its [images] are kept with
   /// the chat's, as a note's are (S192); an app built before S192 calls
-  /// without them. Returns the entry. An agent's process is refused (§20,
+  /// without them. Returns the entry. With [sendId], the app's id for it,
+  /// it's taken once (S497): a call of an id taken before writes nothing,
+  /// and is answered with that one's entry, as a note's is (S491); an app
+  /// built before S497 calls without. An agent's process is refused (§20,
   /// Only the app speaks for you).
   _ida.Future<_iyz7kafe.StateEntry> ask(
     int chatId,
     String block,
     String text, {
     List<_invvmr0o.ChatImage>? images,
+    String? sendId,
   }) => caller.callServerEndpoint<_iyz7kafe.StateEntry>(
     'state',
     'ask',
@@ -4537,6 +4556,7 @@ class EndpointState extends _isc.EndpointRef {
       'block': block,
       'text': text,
       'images': images,
+      'sendId': sendId,
     },
   );
 

@@ -18,3 +18,8 @@ fields:
   images: List<String>?
   ### When the server took it, in UTC.
   at: DateTime
+  ### Your question's, sent with the app's id for it (S497): that id, so
+  ### the app knows the entry its send took. A send of an id taken before
+  ### writes nothing and is answered with it, as a note's is (S491). Null
+  ### for any other entry.
+  sendId: String?

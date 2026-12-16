@@ -283,20 +283,25 @@ class DecisionsEndpoint extends Endpoint {
   /// Edits your [note], as `n3`, on decision [decisionId], a page's
   /// question, while it waits to be sent with its page's notes (S136): its
   /// words [text] and its [images] in place of the note's. Returns the
-  /// edit's entry. An agent's process is refused (§20, Only the app speaks
-  /// for you).
+  /// edit's entry. With [sendId], the app's id for it, it's taken once
+  /// (S497): a call of an id taken before changes nothing, and is answered
+  /// with the edit that one made, as [this.note]'s is (S491); an app built
+  /// before S497 calls without. An agent's process is refused (§20, Only
+  /// the app speaks for you).
   Future<DecisionEntry> edit(
     Session session,
     int decisionId,
     String note,
     String text, {
     List<ChatImage>? images,
+    String? sendId,
   }) => RuddrServices.ownerVoice.speak(session, () async {
     return RuddrServices.decisions.edit(
       decisionId,
       note,
       text: text,
       images: images ?? const [],
+      sendId: sendId,
     );
   });
 

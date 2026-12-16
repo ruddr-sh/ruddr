@@ -2089,6 +2089,11 @@ final class PageService {
   /// never its earlier words; its earlier images go (S84). Returns the
   /// entry.
   ///
+  /// With [sendId], the app's id for it, it's taken once (S497): an edit
+  /// of an id taken before changes nothing, and is answered with the edit
+  /// that one made, though its note went or was edited again since
+  /// ([DecisionService._sentIn]).
+  ///
   /// Throws [AgentException]: `notFound` for no such page, or no such note
   /// or write of yours on it; `invalid` for blank [text] with no image, an
   /// image refused, a chip refused, or one that doesn't wait.
@@ -2098,6 +2103,7 @@ final class PageService {
     String text, {
     List<ChatImage> images = const [],
     List<MessageChip> chips = const [],
+    String? sendId,
   }) async {
     if (text.trim().isEmpty && images.isEmpty) {
       throw DecisionService._invalid('an edit needs its text');
@@ -2107,6 +2113,9 @@ final class PageService {
     return _decisions._write(() async {
       final row = await _pageById(pageId);
       final thread = await _threadOf(row);
+      if (DecisionService._sentIn(thread, sendId) case final sent?) {
+        return _entryOf(sent);
+      }
       final gone = _deletedIn(thread);
       final yours = thread
           .where(
@@ -2130,6 +2139,7 @@ final class PageService {
         'note': yours['kind'] == 'note' ? note : yours['note'],
         'edits': note,
         ..._yours(row, text, chips),
+        'sendId': ?sendId,
       });
       final kept = added.images ?? const <String>[];
       _decisions._dropImages(row.chatId, [

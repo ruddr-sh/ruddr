@@ -447,15 +447,24 @@ class ReviewsEndpoint extends Endpoint {
       });
 
   /// Your edit of the draft in note [note]'s thread of PR review [pageId]
-  /// (S258): [text] in its place. Returns its entry. An agent's process is
-  /// refused.
+  /// (S258): [text] in its place. Returns its entry. With [sendId], the
+  /// app's id for it, it's taken once (S497): a call of an id taken before
+  /// changes nothing, and is answered with the draft that one made, as
+  /// [noteOnGitHub]'s is; an app built before S497 calls without. An
+  /// agent's process is refused.
   Future<PageEntry> editDraft(
     Session session,
     int pageId,
     String note,
-    String text,
-  ) => RuddrServices.ownerVoice.speak(session, () async {
-    return RuddrServices.reviews.editDraft(pageId, note, text);
+    String text, {
+    String? sendId,
+  }) => RuddrServices.ownerVoice.speak(session, () async {
+    return RuddrServices.reviews.editDraft(
+      pageId,
+      note,
+      text,
+      sendId: sendId,
+    );
   });
 
   /// Make it the draft on its agent's reply [answer], as `n4`, in PR review

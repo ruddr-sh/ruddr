@@ -55,6 +55,7 @@ import 'decision_markdown.dart';
 import 'ref_follow.dart';
 import 'thread_file.dart';
 import '../keyed_reads.dart';
+import '../sent_in.dart';
 import '../serial.dart';
 import '../timing/call_timing.dart';
 
@@ -2498,6 +2499,11 @@ final class DecisionService {
   /// get the note as edited once it's sent, never its earlier words; its
   /// earlier images go (S84). Returns the entry.
   ///
+  /// With [sendId], the app's id for it, it's taken once (S497): an edit
+  /// of an id taken before changes nothing, and is answered with the edit
+  /// that one made, though its note went or was edited again since
+  /// ([_sentIn]).
+  ///
   /// Throws [AgentException]: `notFound` as [get], or for no such note of
   /// yours on it; `invalid` for blank [text] with no image, an image
   /// refused, or a note that doesn't wait.
@@ -2506,6 +2512,7 @@ final class DecisionService {
     String note, {
     required String text,
     List<ChatImage> images = const [],
+    String? sendId,
   }) async {
     final words = text.trim();
     if (words.isEmpty && images.isEmpty) {
@@ -2515,6 +2522,7 @@ final class DecisionService {
     return _write(() async {
       final row = await _decisionOf(decisionId);
       final thread = await _threadOf(row);
+      if (_sentIn(thread, sendId) case final sent?) return _entryOf(sent);
       final yours = thread
           .where((entry) => entry['id'] == note && entry['kind'] == 'note')
           .firstOrNull;
@@ -2531,6 +2539,7 @@ final class DecisionService {
         'kind': 'edit',
         'edits': note,
         'text': words,
+        'sendId': ?sendId,
       });
       final kept = added.images ?? const <String>[];
       _dropImages(row.chatId, [
@@ -3337,20 +3346,15 @@ final class DecisionService {
   );
 
   /// Your entry in [thread], a decision's or a page's, that the app's send
-  /// [sendId] took already, your edits of it applied (S491): a send of its
-  /// id again, as the app sends one whose answer it lost, writes nothing
-  /// and is answered with it, as a chat's send is (S301). Null for none,
+  /// [sendId] took already, your edits of it applied ([sentIn]; S491): a
+  /// send of its id again, as the app sends one whose answer it lost,
+  /// writes nothing and is answered with it, as a chat's send is (S301).
+  /// An edit's is its edit, with the words it gave (S497). Null for none,
   /// and for a send with no id.
   static Map<String, Object?>? _sentIn(
     List<Map<String, Object?>> thread,
     String? sendId,
-  ) {
-    if (sendId == null) return null;
-    for (final entry in thread) {
-      if (entry['sendId'] == sendId) return entry;
-    }
-    return null;
-  }
+  ) => sentIn(thread, sendId, (entry) => entry['sendId']);
 
   /// [thread], a decision's or a page's, with each of your notes and
   /// writes as your last edit of it left it (S136): the edit's words,

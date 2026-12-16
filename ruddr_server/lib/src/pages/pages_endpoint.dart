@@ -358,8 +358,11 @@ class PagesEndpoint extends Endpoint {
   /// Edits [note], a note or a write of yours on page [pageId], as `n3`,
   /// while it waits to be sent (S136): its words [text], its [images] and
   /// the skills and files you picked in it, its [chips] (S230), in place of
-  /// the ones it had. Returns the edit's entry. An agent's process is
-  /// refused (§20, Only the app speaks for you).
+  /// the ones it had. Returns the edit's entry. With [sendId], the app's id
+  /// for it, it's taken once (S497): a call of an id taken before changes
+  /// nothing, and is answered with the edit that one made, as
+  /// [this.note]'s is (S491); an app built before S497 calls without. An
+  /// agent's process is refused (§20, Only the app speaks for you).
   Future<PageEntry> edit(
     Session session,
     int pageId,
@@ -367,6 +370,7 @@ class PagesEndpoint extends Endpoint {
     String text, {
     List<ChatImage>? images,
     List<MessageChip>? chips,
+    String? sendId,
   }) => RuddrServices.ownerVoice.speak(session, () async {
     return RuddrServices.pages.edit(
       pageId,
@@ -374,6 +378,7 @@ class PagesEndpoint extends Endpoint {
       text,
       images: images ?? const [],
       chips: chips ?? const [],
+      sendId: sendId,
     );
   });
 
