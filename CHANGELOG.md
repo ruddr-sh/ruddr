@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.287.0
+<!-- at f188cd98 -->
+
+- feat: Shows a team's review narrowed to the unit you pick, with its own code, threads and commits alone, until you clear it. <!-- 20261212170639-A297.md -->
+
 ## 0.286.1
 <!-- at 6e88ccc1 -->
 
