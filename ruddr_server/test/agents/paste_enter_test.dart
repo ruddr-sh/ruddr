@@ -204,6 +204,64 @@ void main() {
       );
 
       group(
+        'Given a working Claude chat whose agent, typed "Look" with blue.png, holds the message in its box and never takes its Enter, and whose core presses the first Enter and answers it 300 ms late,',
+        () {
+          late PullWorld world;
+          late String images;
+          final pressedAt = <DateTime>[];
+
+          setUpAll(() async {
+            images = '${(await scratchFolder()).path}/images';
+            world = await PullWorld.start(
+              sessionBuilder,
+              images: ChatImages(directory: images, now: () => at),
+              pasteHold: const Duration(milliseconds: 2500),
+            );
+            final terminals = world.chats.terminals;
+            terminals.answeringSend = (terminal, text) {
+              if (text.startsWith('Look')) world.showBox('[Image #1]Look');
+            };
+            terminals.onKeys = (terminal, keys) async {
+              if (pressedAt.isEmpty) {
+                // hc's latency, under load, on its first press (L426).
+                final late = Completer<void>();
+                Timer(const Duration(milliseconds: 300), late.complete);
+                await late.future.timeout(hangAfter);
+              }
+              pressedAt.add(DateTime.now());
+            };
+          });
+
+          group('when you send it, then "Next",', () {
+            setUpAll(() async {
+              await world.chats.agents.sendToChat(
+                world.agent.chatId,
+                'Look',
+                images: [ChatImage(name: 'blue.png', bytes: png)],
+              );
+              await world.chats.agents
+                  .sendToChat(world.agent.chatId, 'Next')
+                  .then<Object?>((_) => null, onError: (Object error) => error);
+            });
+
+            test(
+              'then each Enter comes a second or more after hc pressed the one before (L426).',
+              () {
+                expect(
+                  [
+                    for (var i = 1; i < pressedAt.length; i++)
+                      pressedAt[i].difference(pressedAt[i - 1]) >=
+                          world.chats.agents.enterAgainEvery * 0.95,
+                  ],
+                  allOf(isNotEmpty, everyElement(isTrue)),
+                );
+              },
+            );
+          });
+        },
+      );
+
+      group(
         'Given a working Claude chat whose agent queues "Look" with blue.png as it is typed,',
         () {
           late PullWorld world;

@@ -2865,7 +2865,8 @@ final class AgentService {
   /// its Enter went, Claude no longer shows `Pasting…` under its box, and
   /// the box still holds the message, its `[Image #N]` and its words, its
   /// Enter was lost, and Enter is pressed again, at most once every
-  /// [enterAgainEvery] (docs/probes/l103-probe.txt); before hc's answer
+  /// [enterAgainEvery] from hc's answer to the one before (L426;
+  /// docs/probes/l103-probe.txt); before hc's answer
   /// the box holds it as it waits for hc's own Enter, which another would
   /// double (S365). Once hc answered it,
   /// so its paste and its Enter went, one with no images lets go as a
@@ -2937,7 +2938,6 @@ final class AgentService {
         if (answered != true) continue;
         if (pressed != null && pressed.elapsed < enterAgainEvery) continue;
         if (rest() <= Duration.zero) break;
-        pressed = Stopwatch()..start();
         held = null;
         _log('pressing Enter again for chat $chatId\'s message in its box');
         try {
@@ -2945,6 +2945,10 @@ final class AgentService {
         } on Object catch (error) {
           _log('could not press Enter again in $agentId: $error');
         }
+        // Timed from hc's answer, once it pressed it, refused it or ran out
+        // of time, never from the call: a press that reached hc late would
+        // bring the next one nearer (L426).
+        pressed = Stopwatch()..start();
       }
       if (going.isIn || _closed || answered == false) return;
       // Its last Enter came after the last read: one read, as long after
