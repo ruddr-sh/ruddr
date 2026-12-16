@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.289.1
+<!-- at 6f297739 -->
+
+- fix: Takes your notes and answers at once as lines go into a chat with many pages and decisions, or as main moves, where they waited up to 30 s and a note that went read Not sent. <!-- 20261215202145-S491.md -->
+- fix: Lists the units behind a lane's "+N" in Next on a click or a tap, on the phone too, as a rest on it does. <!-- 20261216011520-L422.md -->
+
 ## 0.289.0
 <!-- at 3eee6b7d -->
 
