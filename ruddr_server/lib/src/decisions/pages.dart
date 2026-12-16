@@ -2030,7 +2030,9 @@ final class PageService {
   /// Sends what waits of your notes on page [pageId], as Send notes does
   /// (S81): each of your notes and writes on it, and your notes on its
   /// questions, that wait reach its agent, in one watch line, a line each,
-  /// in the order you wrote them. Nothing changes when none waits.
+  /// in the order you wrote them, a review's notes on itself first
+  /// ([DecisionService._inGivenOrder]), and its chat shows them in that
+  /// order. Nothing changes when none waits.
   ///
   /// Throws [AgentException] `notFound` for no such page.
   Future<void> sendNotes(int pageId) => _decisions._write(() async {
@@ -2151,62 +2153,169 @@ final class PageService {
   }
 
   /// Lets go of what waits of your notes on [row] and its questions, with
-  /// [notes], their new way, when given: on a page whose notes went
-  /// together, a send entry in each thread that held some, at this time,
-  /// and their lines in the chat at it; then each one's sentUpTo moved to
-  /// the latest of yours, every device told. Returns whether any waited.
+  /// [notes], their new way, when given, in one pass (S494). On a page
+  /// whose notes went together, each thread that holds some is read at
+  /// once, before anything moves, so one that can't be read fails the Send
+  /// with nothing sent. Then one transaction sends them: its sentUpTo and
+  /// each question's moved to the latest of yours. Then a send entry in
+  /// each of those threads at this time, its record of that, the files
+  /// written beside each other at once, so their flushes share the disk's
+  /// ([DecisionService._sendEntryIn]). Then every device is told of the
+  /// rows back to back ([_kept], [DecisionService._keptAll]), so whom they
+  /// wait on and what waits to be sent move in one step, and of the
+  /// entries; then their lines in the chat at it, the page's and its
+  /// questions' together at their places in the order its agent is given
+  /// them, which each send entry keeps for the chat opened again
+  /// ([DecisionService._placesOf], [DecisionService._inChatOrder]).
+  /// Returns whether any waited.
   Future<bool> _letGo(Page row, {PageNotes? notes}) async {
     final together = row.notes == PageNotes.together;
     final last = _lastYours[row.id] ?? 0;
     final from = row.sentUpTo > row.watchedUpTo
         ? row.sentUpTo
         : row.watchedUpTo;
-    var waited = together && last > from;
-    if (waited) {
-      final sent = await _addToThread(row, {
-        'kind': 'send',
-        'from': from,
-        'upTo': last,
-      });
-      final thread = await _threadOf(row);
-      final gone = _deletedIn(thread);
-      for (final entry in thread) {
-        if (entry['kind'] != 'note' && entry['kind'] != 'write') continue;
-        final number = _numberOf(entry['id']);
-        if (number <= from ||
-            number > last ||
-            gone.contains(entry['id']) ||
-            _givesNothing(entry)) {
-          continue;
-        }
-        if (_lineOf(row, _entryOf(entry), at: sent.at) case final line?) {
-          _tellChat(row, line);
-        }
-      }
-    }
-    if (last > row.sentUpTo || notes != null) {
-      await _update(
-        row.copyWith(
-          notes: notes ?? row.notes,
-          sentUpTo: last > row.sentUpTo ? last : row.sentUpTo,
+    final questions = [
+      for (final question in _decisions._rows.values.toList())
+        if (_isQuestionOf(question, row) &&
+            (_decisions._lastNoted[question.id] ?? 0) > question.sentUpTo)
+          question,
+    ];
+    final sendsPage = together && last > from;
+    final sending = [
+      if (together)
+        for (final question in questions)
+          if (_decisions._lastNoted[question.id]! >
+              DecisionService._sentFrom(question))
+            question,
+    ];
+    final read = await Future.wait([
+      if (sendsPage) _threadOf(row),
+      for (final question in sending) _decisions._threadOf(question),
+    ]);
+    final pageThread = sendsPage ? read.first : null;
+    final threads = {
+      for (final (index, question) in sending.indexed)
+        question.id!: read[sendsPage ? index + 1 : index],
+    };
+    final pageBatch = pageThread == null
+        ? const <_Yours>[]
+        : _yoursIn(
+            row,
+            pageThread,
+            (number) => number > from && number <= last,
+          );
+    final batches = {
+      for (final question in sending)
+        question.id!: _decisions._yoursIn(
+          question,
+          threads[question.id]!,
+          (number) =>
+              number > DecisionService._sentFrom(question) &&
+              number <= _decisions._lastNoted[question.id]!,
         ),
-        (t) => [t.notes, t.sentUpTo],
-      );
+    };
+    final places = DecisionService._placesOf([
+      ...pageBatch,
+      for (final question in sending) ...batches[question.id]!,
+    ]);
+    final moves = last > row.sentUpTo || notes != null;
+    if (!moves && questions.isEmpty) return false;
+    final (page, moved) = await _decisions.withSession(
+      (session) => session.db.transaction(
+        (transaction) async => (
+          moves
+              ? await Page.db.updateRow(
+                  session,
+                  row.copyWith(
+                    notes: notes ?? row.notes,
+                    sentUpTo: last > row.sentUpTo ? last : row.sentUpTo,
+                  ),
+                  columns: (t) => [t.notes, t.sentUpTo],
+                  transaction: transaction,
+                )
+              : null,
+          questions.isEmpty
+              ? const <Decision>[]
+              : await Decision.db.update(
+                  session,
+                  [
+                    for (final question in questions)
+                      question.copyWith(
+                        sentUpTo: _decisions._lastNoted[question.id],
+                      ),
+                  ],
+                  columns: (t) => [t.sentUpTo],
+                  transaction: transaction,
+                ),
+        ),
+      ),
+    );
+    final at = _decisions._now().toUtc();
+    final kept = await Future.wait([
+      if (sendsPage)
+        _decisions._sendEntryIn(
+          _threadFileOf(row),
+          'page ${row.topic}',
+          from,
+          last,
+          at,
+          DecisionService._placesIn(pageBatch, places),
+        ),
+      for (final question in sending)
+        _decisions._sendEntryIn(
+          _decisions._threadFileOf(question),
+          DecisionService._idOf(question),
+          DecisionService._sentFrom(question),
+          _decisions._lastNoted[question.id]!,
+          at,
+          DecisionService._placesIn(batches[question.id]!, places),
+        ),
+    ]);
+    final pageSend = sendsPage ? kept.first : null;
+    final sends = {
+      for (final (index, question) in sending.indexed)
+        question.id!: kept[sendsPage ? index + 1 : index],
+    };
+    final summedPage = page == null ? null : await _summed(page);
+    final summed = [
+      for (final question in moved)
+        await _decisions._summed(
+          question,
+          thread: switch (threads[question.id]) {
+            final thread? => [...thread, ?sends[question.id]],
+            null => null,
+          },
+        ),
+    ];
+    if (summedPage != null) _kept(summedPage);
+    await _decisions._keptAll(summed);
+    if (summedPage != null && summed.isEmpty) _decisions._answers.moved();
+    if (pageSend != null) {
+      await _toldAdded(row, [pageSend], thread: [...pageThread!, pageSend]);
     }
-    for (final question in _decisions._rows.values.toList()) {
-      if (!_isQuestionOf(question, row)) continue;
-      final noted = _decisions._lastNoted[question.id] ?? 0;
-      if (noted <= question.sentUpTo) continue;
-      if (together) {
-        if (await _decisions._sendNotesOf(question, noted)) waited = true;
-      } else {
-        await _decisions._update(
-          question.copyWith(sentUpTo: noted),
-          (t) => [t.sentUpTo],
-        );
+    for (final question in sending) {
+      if (sends[question.id] case final send?) {
+        _decisions._toldAdded(question, send);
       }
     }
-    return waited;
+    final lines = DecisionService._inChatOrder([
+      for (final yours in pageBatch)
+        if (_lineOf(row, _entryOf(yours.entry), at: at) case final line?)
+          (chatId: row.chatId, line: line, place: places[yours.id]),
+      for (final question in sending)
+        for (final yours in batches[question.id]!)
+          if (DecisionService._lineOf(
+                question,
+                DecisionService._entryOf(yours.entry),
+                at: at,
+              )
+              case final line?)
+            (chatId: question.chatId, line: line, place: places[yours.id]),
+    ], (told) => (line: told.line, place: told.place));
+    for (final (:chatId, :line, place: _) in lines) {
+      _tellChat(row, line, into: chatId);
+    }
+    return sendsPage || sending.isNotEmpty;
   }
 
   /// Whether your note or write numbered [number] on [row] waits to be
@@ -2697,56 +2806,79 @@ final class PageService {
       if ((_lastYours[row.id] ?? 0) <= row.watchedUpTo) continue;
       var last = row.watchedUpTo;
       final thread = await _threadOf(row);
-      final gone = _deletedIn(thread);
-      final owed = <_OwedLine>[];
-      final itself = <int>{};
-      for (final entry in thread) {
-        if (entry['kind'] != 'note' && entry['kind'] != 'write') continue;
-        final number = _numberOf(entry['id']);
-        if (number <= row.watchedUpTo) continue;
-        if (_waits(row, number) ||
-            gone.contains(entry['id']) ||
-            _givesNothing(entry)) {
-          continue;
-        }
-        if (row.kind == PageKind.review && _onItself(entry)) {
-          itself.add(owed.length);
-        }
-        owed.add((
-          at: DateTime.parse(entry['at'] as String),
-          taken: _decisions._takenOrder['page:${row.id}:${entry['id']}'] ?? 0,
-          line: _watchedLineOf(row, _asGiven(row, _givenAs(thread, entry))),
-          paths: _decisions._pathsOf(row.chatId, entry),
+      final owes = _yoursIn(
+        row,
+        thread,
+        (number) => number > row.watchedUpTo && !_waits(row, number),
+      );
+      for (final yours in owes) {
+        lines.add((
+          at: yours.at,
+          taken: yours.taken,
+          line: _watchedLineOf(
+            row,
+            _asGiven(row, _givenAs(thread, yours.entry)),
+          ),
+          paths: _decisions._pathsOf(row.chatId, yours.entry),
           then: null,
         ));
+        final number = _numberOf(yours.entry['id']);
         if (number > last) last = number;
       }
-      lines.addAll(_itselfFirst(owed, itself));
       if (last > row.watchedUpTo) upTo[row.id!] = last;
     }
     return (lines: lines, upTo: upTo);
   }
 
-  /// [owed], the lines a review's agent is owed, in its thread's order,
-  /// with those of its notes on the review itself, at [itself]'s places,
+  /// Your notes and writes on [row] its [thread] holds whose numbers
+  /// [owes] names, none deleted, nor one that gives its agent nothing
+  /// ([_givesNothing]), in its thread's order, a review's notes on itself
+  /// first ([_itselfFirst]), each as a batch of yours is ordered by
+  /// ([DecisionService._inGivenOrder]): its agent's message's ([_owedTo])
+  /// and a Send's ([_letGo]).
+  List<_Yours> _yoursIn(
+    Page row,
+    List<Map<String, Object?>> thread,
+    bool Function(int number) owes,
+  ) {
+    final gone = _deletedIn(thread);
+    final yours = <_Yours>[];
+    final itself = <int>{};
+    for (final entry in thread) {
+      if ((entry['kind'] != 'note' && entry['kind'] != 'write') ||
+          !owes(_numberOf(entry['id'])) ||
+          gone.contains(entry['id']) ||
+          _givesNothing(entry)) {
+        continue;
+      }
+      if (row.kind == PageKind.review && _onItself(entry)) {
+        itself.add(yours.length);
+      }
+      final id = 'page:${row.id}:${entry['id']}';
+      yours.add((
+        id: id,
+        at: DateTime.parse(entry['at'] as String),
+        taken: _decisions._takenOrder[id] ?? 0,
+        entry: entry,
+      ));
+    }
+    return _itselfFirst(yours, itself);
+  }
+
+  /// [yours], a review's that its agent is given at once, in its thread's
+  /// order, with its notes on the review itself, at [itself]'s places,
   /// first (S206: its agent reads what's on the review before what's on
   /// its lines): at the time of the first of them all, and before it, so
-  /// that they keep their place among its other pages' lines and its
-  /// decisions', the order by time.
-  static List<_OwedLine> _itselfFirst(List<_OwedLine> owed, Set<int> itself) {
-    if (itself.isEmpty) return owed;
-    final (:at, :taken, line: _, paths: _, then: _) = owed.first;
+  /// that they keep their place among its other pages' and its
+  /// decisions', the order by time ([DecisionService._inGivenOrder]).
+  static List<_Yours> _itselfFirst(List<_Yours> yours, Set<int> itself) {
+    if (itself.isEmpty) return yours;
+    final (id: _, :at, :taken, entry: _) = yours.first;
     return [
       for (final index in itself)
-        (
-          at: at,
-          taken: taken,
-          line: owed[index].line,
-          paths: owed[index].paths,
-          then: owed[index].then,
-        ),
-      for (final (index, line) in owed.indexed)
-        if (!itself.contains(index)) line,
+        (id: yours[index].id, at: at, taken: taken, entry: yours[index].entry),
+      for (final (index, one) in yours.indexed)
+        if (!itself.contains(index)) one,
     ];
   }
 
@@ -2857,20 +2989,21 @@ final class PageService {
   /// since then, and the drop, never a copy of the talk. A note
   /// or write that waited has its line at the time it was sent, and one
   /// that waits, that you deleted (S81), or that gives its agent nothing
-  /// ([_givesNothing]; S304), none. Each move that took a
+  /// ([_givesNothing]; S304), none; one a Send sent, with its place in the
+  /// Send's batch its send entry keeps (S494). Each move that took a
   /// page from it, to another chat, has its line where the page's card
   /// stood, and the move that brought one its line on its card (S114).
-  Future<List<ChatItem>> _chatLinesOf(int chatId) async {
+  Future<List<_Placed>> _chatLinesOf(int chatId) async {
     final left = _left[chatId] ?? const <int>{};
     final rows = [
       for (final row in _rows.values)
         if (row.chatId == chatId || left.contains(row.id)) row,
     ];
     final threads = await _decisions._eachRead(rows, _threadOf);
-    final lines = <ChatItem>[];
+    final lines = <_Placed>[];
     for (final (index, row) in rows.indexed) {
       final holds = row.chatId == chatId;
-      if (holds) lines.add(_cardOf(row));
+      if (holds) lines.add((line: _cardOf(row), place: null));
       final thread = threads[index];
       final gone = _deletedIn(thread);
       final sends = DecisionService._sendsIn(thread);
@@ -2881,21 +3014,21 @@ final class PageService {
         told.update(entry.kind, (count) => count + 1, ifAbsent: () => 1);
         if (entry.fromChatId == chatId) {
           if (_leftLineOf(row, line, nth: told[entry.kind]!) case final item?) {
-            lines.add(item);
+            lines.add((line: item, place: null));
           }
           continue;
         }
         if (!holds) continue;
-        DateTime? sentAt;
+        _Send? send;
         if (entry.kind == PageEntryKind.note ||
             entry.kind == PageEntryKind.write) {
           final number = _numberOf(entry.id);
-          sentAt = DecisionService._sentAt(sends, number);
-          if (sentAt == null && _waits(row, number)) continue;
+          send = DecisionService._sendOf(sends, number);
+          if (send == null && _waits(row, number)) continue;
         }
-        if (_lineOf(row, entry, at: sentAt, nth: told[entry.kind]!)
+        if (_lineOf(row, entry, at: send?.at, nth: told[entry.kind]!)
             case final item?) {
-          lines.add(item);
+          lines.add((line: item, place: send?.places[entry.id]));
         }
       }
     }
@@ -2996,9 +3129,11 @@ final class PageService {
   /// [row]'s thread, its lines in order, each of your notes and writes as
   /// your last edit of it left it (S136); none before its first.
   Future<List<Map<String, Object?>>> _threadOf(Page row) async =>
-      DecisionService._edited(
-        await ThreadFile('$_directory/${row.folder}/thread.jsonl').read(),
-      );
+      DecisionService._edited(await _threadFileOf(row).read());
+
+  /// [row]'s thread's file, `thread.jsonl` in its folder.
+  ThreadFile _threadFileOf(Page row) =>
+      ThreadFile('$_directory/${row.folder}/thread.jsonl');
 
   /// Adds [entry] to [row]'s thread, as [_addAllToThread] adds one.
   /// Returns the entry.
@@ -3007,18 +3142,27 @@ final class PageService {
 
   /// Adds [entries] in order, stamped with the time, to [row]'s thread in
   /// one write of its file, written whole: all of them kept, or none
-  /// (S304). Then, for each, tells [get]'s streams, and for your note or
-  /// write the chat and its agent, typed in: none of them while it waits
-  /// to be sent (S81), nor one that gives its agent nothing
-  /// ([_givesNothing]; S304). A move's line goes to the chat it left too
-  /// (S114). Returns the entries.
+  /// (S304). Then tells of them ([_toldAdded]). Returns the entries.
   Future<List<PageEntry>> _addAllToThread(
     Page row,
     List<Map<String, Object?>> entries,
-  ) async {
-    final stored = await ThreadFile(
-      '$_directory/${row.folder}/thread.jsonl',
-    ).addAll(entries, _decisions._now());
+  ) async => _toldAdded(
+    row,
+    await _threadFileOf(row).addAll(entries, _decisions._now()),
+  );
+
+  /// Tells of [stored], entries just kept in [row]'s thread in that order:
+  /// for each, [get]'s streams, and for your note or write the chat and
+  /// its agent, typed in: none of them while it waits to be sent (S81),
+  /// nor one that gives its agent nothing ([_givesNothing]; S304). A
+  /// move's line goes to the chat it left too (S114). Then works out the
+  /// threads where its agent answered you again from its [thread], read
+  /// as it stands unless given (S356). Returns the entries.
+  Future<List<PageEntry>> _toldAdded(
+    Page row,
+    List<Map<String, Object?>> stored, {
+    List<Map<String, Object?>>? thread,
+  }) async {
     final told = <PageEntry>[];
     for (final (index, stamped) in stored.indexed) {
       final added = _entryOf(stamped);
@@ -3059,7 +3203,7 @@ final class PageService {
     // Whether its agent answered you in a note's thread, read again as it
     // stands now (S356).
     _decisions._answers
-      ..pageRead(_rows[row.id] ?? row, await _threadOf(row))
+      ..pageRead(_rows[row.id] ?? row, thread ?? await _threadOf(row))
       ..moved();
     // A review's groups and notes changed since read its thread (S115).
     if (row.kind == PageKind.review) {
@@ -3134,15 +3278,20 @@ final class PageService {
   );
 
   /// Keeps [row] with its latest version's title ([_summed]), and tells
-  /// the watchers of it, and the chats whose threads where its agent
-  /// answered you it moved (S356): its title, its chat or its drop.
+  /// the watchers of it ([_kept]), and the chats whose threads where its
+  /// agent answered you it moved (S356): its title, its chat or its drop.
   Future<Page> _told(Page row) async {
-    final summed = await _summed(row);
+    final summed = _kept(await _summed(row));
+    _decisions._answers.moved();
+    return summed;
+  }
+
+  /// Keeps [summed], and tells the watchers of it. Returns it.
+  Page _kept(Page summed) {
     _rows[summed.id!] = summed;
     if (!_changes.isClosed) {
       _changes.add(PageEvent(kind: PageEventKind.changed, page: summed));
     }
-    _decisions._answers.moved();
     return summed;
   }
 
@@ -3630,3 +3779,27 @@ typedef _OwedLine = ({
   List<String> paths,
   String? then,
 });
+
+/// One of yours, a note, an answer or a write, in a batch of yours its
+/// agent is given or a Send lets go of, as they're ordered
+/// ([DecisionService._inGivenOrder]): the id of its line in its chat, as
+/// `page:1:n3` or `decision:4:n2`, the time it was written, its place in
+/// the order the server took them since it started
+/// ([DecisionService._takenOrder]; 0 for one from before), and its entry
+/// in its thread.
+typedef _Yours = ({
+  String id,
+  DateTime at,
+  int taken,
+  Map<String, Object?> entry,
+});
+
+/// A send in a thread, a decision's or a page's (S81): the numbers of
+/// yours it sent, after `from` up to `upTo`, its time, and the place of
+/// each in the order its agent was given the Send's batch, by its id
+/// (S494; [DecisionService._sendsIn]).
+typedef _Send = ({int from, int upTo, DateTime at, Map<String, int> places});
+
+/// A line of a chat, and its place in the batch of the Send that sent it,
+/// if one did ([DecisionService._inChatOrder]).
+typedef _Placed = ({ChatItem line, int? place});
