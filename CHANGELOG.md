@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.288.0
+<!-- at 3b135650 -->
+
+- feat: Opens a commit in History with its header, who landed it, when and its files, and each file's lines under its row in the review's code, with their colours, folds, blame, hovers and notes at the commit; scrolled down, the commit and the file stay at the top. <!-- 20261212181029-A296.md -->
+
 ## 0.287.2
 <!-- at 8f441951 -->
 
