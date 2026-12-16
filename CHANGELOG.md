@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.289.0
+<!-- at 3eee6b7d -->
+
+- feat: Runs a land's failing tests once more in their company when they fail alone, so a land goes on past a flake and wakes its coordinator with it; a failure names the part and the step it failed at. <!-- 20261214221553-S469.md -->
+- fix: A thread on words you chose shows only those words once sent too, and your message in it without the line that tells its agent them. <!-- 20261215192242-L421.md -->
+
 ## 0.288.0
 <!-- at 3b135650 -->
 
