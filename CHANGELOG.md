@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.287.2
+<!-- at 8f441951 -->
+
+- fix: Opens a long chat's map faster. <!-- 20261215065641-S475.md -->
+- fix: Shows a chat's newest message on its row as soon as its agent resumes another session, not only once the agent writes again. <!-- 20261215073937-S474.md -->
+- fix: Relaunches an idle agent at once when its role changes what it leaves out while the server is looking at its chat, not a minute later. <!-- 20261215073937-S474.md -->
+- fix: Runs a member's compaction with whatever its focus holds: every agent types a bare /compact and takes the whole focus after it, and its coordinator hears when that compaction wasn't seen. <!-- 20261215085813-S483.md -->
+
 ## 0.287.1
 <!-- at 37d2cdbe -->
 
