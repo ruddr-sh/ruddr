@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.291.0
+<!-- at 53dcf0a5 -->
+
+- feat: Sends each push to your phone through Anywhere alone, sealed so only your phone can read it. <!-- 20261213075726-S449.md -->
+- fix: Commits a land whose check needs none of its parts' checks, such as one of docs alone, or one whose branch moved under it outside its parts, running its project's check as it commits, so it no longer waits for a free checker. <!-- 20261215182612-S489.md -->
+- fix: In a Markdown page's Markdown view, Ctrl+C copies what you selected every time. <!-- 20261216045654-L424.md -->
+- fix: Takes your question on the state, and your edit of a waiting note or of a GitHub draft, once, so none lands twice when the app sends it again after losing the server's answer. <!-- 20261216101547-S497.md -->
+- fix: Stops a land's tests at their first failure and runs that failure again at once, so a failing land frees its checker as soon as the rerun confirms it, and the rest of its tests run only once the rerun passes. <!-- 20261216131919-S487.md -->
+- fix: Reads a Grok chat's session while Grok writes or ends it, waiting for Grok's write to end, where a busy store once left the read to fail until the session's next change. <!-- 20261216180828-L430.md -->
+
 ## 0.290.0
 <!-- at d67ca3fd -->
 
