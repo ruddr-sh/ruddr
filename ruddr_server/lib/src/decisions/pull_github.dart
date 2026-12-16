@@ -722,7 +722,10 @@ query($ids: [ID!]!) {
   /// your first there, a note of its own, on its file and lines, quoting
   /// its comments for the agent. With [draft], it's Draft comment: it asks
   /// the agent for your reply, which waits as a draft until Post review.
-  /// Returns its entry.
+  /// Returns its entry. Its [sendId] is taken once, as a page's note's is
+  /// (S491; [PageService.note]): a send of one it took is answered with
+  /// that entry, though the server started again since, or GitHub's thread
+  /// went, so that it reads no such thread.
   ///
   /// Throws [AgentException]: `notFound` for no such review, or no such
   /// GitHub thread of it as last read; `invalid` for a review of no PR,
@@ -735,6 +738,7 @@ query($ids: [ID!]!) {
     required bool draft,
     List<ChatImage> images = const [],
     List<MessageChip> chips = const [],
+    String? sendId,
   }) async {
     if (text.trim().isEmpty && images.isEmpty && !draft) {
       throw DecisionService._invalid('a note needs its text');
@@ -743,10 +747,14 @@ query($ids: [ID!]!) {
     PageService._noCommand(chips);
     await _decisions._read.future;
     _pullReviewOf(pageId);
-    final on = _threadRead(pageId, thread);
     return _decisions._write(() async {
-      final row = PageService._undropped(await _pages._pageById(pageId));
-      final threadNow = await _pages._threadOf(row);
+      final page = await _pages._pageById(pageId);
+      final threadNow = await _pages._threadOf(page);
+      if (DecisionService._sentIn(threadNow, sendId) case final sent?) {
+        return PageService._entryOf(sent);
+      }
+      final row = PageService._undropped(page);
+      final on = _threadRead(pageId, thread);
       final standing = _standingIn(threadNow, thread);
       final yours = _pages._yours(row, text, chips);
       final id = 'n${PageService._nextNumber(threadNow)}';
@@ -757,12 +765,14 @@ query($ids: [ID!]!) {
           'note': standing,
           if (draft) 'draft': true,
           ...yours,
+          'sendId': ?sendId,
         });
       }
       return _pages._addWithImages(row, images, {
         ..._begun(on, id),
         if (draft) 'draft': true,
         ...yours,
+        'sendId': ?sendId,
       });
     });
   }
@@ -841,16 +851,27 @@ query($ids: [ID!]!) {
   /// a write marked `draft` that goes to it as your writes go. Its thread
   /// holds a draft for GitHub: a thread of GitHub's, one on lines, yours or
   /// its agent's own (S333), or your review's summary's. Returns its entry.
+  /// Its [sendId] is taken once, as a page's write's is (S491;
+  /// [PageService.write]).
   ///
   /// Throws [AgentException]: `notFound` for no such review or note;
   /// `invalid` for a review of no PR, a thread that holds no draft, a
   /// chip refused, or a page its agent dropped.
-  Future<PageEntry> askDraft(int pageId, String note, String text) async {
+  Future<PageEntry> askDraft(
+    int pageId,
+    String note,
+    String text, {
+    String? sendId,
+  }) async {
     await _decisions._read.future;
     _pullReviewOf(pageId);
     return _decisions._write(() async {
-      final row = PageService._undropped(await _pages._pageById(pageId));
-      final thread = await _pages._threadOf(row);
+      final page = await _pages._pageById(pageId);
+      final thread = await _pages._threadOf(page);
+      if (DecisionService._sentIn(thread, sendId) case final sent?) {
+        return PageService._entryOf(sent);
+      }
+      final row = PageService._undropped(page);
       final starter = _draftThreadOf(row, thread, note);
       return _pages._addToThread(row, {
         'kind': 'write',
@@ -858,6 +879,7 @@ query($ids: [ID!]!) {
         'note': starter,
         'draft': true,
         ..._pages._yours(row, text, const []),
+        'sendId': ?sendId,
       });
     });
   }

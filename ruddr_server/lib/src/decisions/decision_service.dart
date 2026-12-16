@@ -2263,6 +2263,10 @@ final class DecisionService {
   /// agent gets each one's path after the words. A note of images alone
   /// has no words.
   ///
+  /// With [sendId], the app's id for it, it's taken once (S491): a note of
+  /// an id taken before writes nothing, and is answered with the entry
+  /// that one took ([_sentIn]).
+  ///
   /// Throws [AgentException]: `notFound` as [get], or for a [pageVersion]
   /// its topic's page hasn't; `invalid` for blank [text] with no image, an
   /// image refused, a [pin] that is none of those, or a blank [path] or
@@ -2278,6 +2282,7 @@ final class DecisionService {
     int? pageVersion,
     QuotedWords? words,
     List<ChatImage> images = const [],
+    String? sendId,
   }) async {
     final said = text.trim();
     if (said.isEmpty && images.isEmpty) {
@@ -2292,6 +2297,8 @@ final class DecisionService {
     }
     return _write(() async {
       final row = await _decisionOf(decisionId);
+      final thread = await _threadOf(row);
+      if (_sentIn(thread, sendId) case final sent?) return _entryOf(sent);
       final pins = [
         'q',
         for (final block in (await _blocksOf(row, version)).skip(2)) block.id,
@@ -2310,7 +2317,6 @@ final class DecisionService {
           throw _notFound('${row.topic} has no v$pageVersion');
         }
       }
-      final thread = await _threadOf(row);
       final added = await _addWithImages(row, images, {
         'kind': 'note',
         'id': 'n${_nextNumber(thread)}',
@@ -2324,6 +2330,7 @@ final class DecisionService {
           'words': ?wordsKept(words),
         },
         'text': said,
+        'sendId': ?sendId,
       });
       await _toldAfter(row.id!, ifMoved: true);
       return added;
@@ -2349,6 +2356,10 @@ final class DecisionService {
   /// and waits on no one ([_turnIn]); another answer replaces it, and
   /// [delete] takes it back. Elsewhere it goes at once as without.
   ///
+  /// With [sendId], the app's id for it, it's taken once (S491): an answer
+  /// of an id taken before writes nothing, and is answered with the entry
+  /// that one took, though that one settled the decision ([_sentIn]).
+  ///
   /// Throws [AgentException]: `notFound` as [get]; `invalid` for a settled
   /// decision, an answered one, an option [version] hasn't, a count of
   /// options its kind doesn't take, or an image refused.
@@ -2359,10 +2370,14 @@ final class DecisionService {
     String? note,
     List<ChatImage> images = const [],
     bool withNotes = false,
+    String? sendId,
   }) => _write(() async {
     _checkImages(images);
-    final row = _unsettled(await _decisionOf(decisionId));
-    final thread = await _threadOf(row);
+    final found = await _decisionOf(decisionId);
+    final thread = await _threadOf(found);
+    // Taken already, though it settled the server's own since (S491).
+    if (_sentIn(thread, sendId) case final sent?) return _entryOf(sent);
+    final row = _unsettled(found);
     final waiting = _waitingAnswerIn(row, thread);
     if (waiting == null && _turnIn(row, thread).answered != null) {
       throw _invalid(
@@ -2406,6 +2421,7 @@ final class DecisionService {
         if (words.isNotEmpty) 'text': words,
         if (kept.isNotEmpty) 'images': kept,
         if (waiting != null) 'deletes': waiting['id'],
+        'sendId': ?sendId,
       });
     } on FileSystemException {
       _dropImages(row.chatId, kept);
@@ -2686,7 +2702,11 @@ final class DecisionService {
   /// members' asks (S55), its units' lines (S79) and its wakes' (S157) it
   /// wasn't given: their lines, as they're typed in, oldest first, by
   /// decision and by page the latest of them, and by source the ids of the
-  /// asks' and the units' lines.
+  /// asks' and the units' lines. Read in the write that types them, so it
+  /// reads the threads of only those rows whose latest of yours is past
+  /// what their agent was given ([_lastNoted], [PageService._lastYours];
+  /// S491): any other has none, and a chat of hundreds held every write
+  /// while it read them all, one after another.
   Future<
     ({
       List<String> lines,
@@ -2715,6 +2735,7 @@ final class DecisionService {
     final upTo = <int, int>{};
     for (final row in _rows.values.toList()) {
       if (_heardIn(row) != chatId) continue;
+      if ((_lastNoted[row.id] ?? 0) <= row.watchedUpTo) continue;
       var last = row.watchedUpTo;
       final thread = await _threadOf(row);
       final gone = _deletedIn(thread);
@@ -3315,6 +3336,22 @@ final class DecisionService {
     await ThreadFile('$directory/${row.folder}/thread.jsonl').read(),
   );
 
+  /// Your entry in [thread], a decision's or a page's, that the app's send
+  /// [sendId] took already, your edits of it applied (S491): a send of its
+  /// id again, as the app sends one whose answer it lost, writes nothing
+  /// and is answered with it, as a chat's send is (S301). Null for none,
+  /// and for a send with no id.
+  static Map<String, Object?>? _sentIn(
+    List<Map<String, Object?>> thread,
+    String? sendId,
+  ) {
+    if (sendId == null) return null;
+    for (final entry in thread) {
+      if (entry['sendId'] == sendId) return entry;
+    }
+    return null;
+  }
+
   /// [thread], a decision's or a page's, with each of your notes and
   /// writes as your last edit of it left it (S136): the edit's words,
   /// images and picks (S230) in place of its own, the edit kept where it
@@ -3466,6 +3503,7 @@ final class DecisionService {
     edits: line['edits'] as String?,
     calls: line['calls'] as bool?,
     commits: (line['commits'] as List?)?.cast<String>(),
+    sendId: line['sendId'] as String?,
   );
 
   /// The options [row] was settled on, by its thread's last settle.
@@ -3648,7 +3686,9 @@ final class DecisionService {
 
   /// Builds each of project [projectId]'s settled decisions one of whose
   /// linked commits is on its main now, as its main may have moved: one
-  /// read at a time, and one more for all that came during it.
+  /// read at a time, and one more for all that came during it. Only a row
+  /// with commits linked has its thread read ([Decision.commits]; S491):
+  /// in one write, a project's hundreds read held every write.
   Future<void> _mainMoved(int projectId) async {
     final follow = _mains[projectId];
     if (follow == null || follow.queued) return;
@@ -3658,7 +3698,9 @@ final class DecisionService {
         follow.queued = false;
         if (_closed) return;
         for (final row in _rows.values.toList()) {
-          if (row.projectId == projectId) await _followMain(row);
+          if (row.projectId == projectId && (row.commits ?? 0) > 0) {
+            await _followMain(row);
+          }
         }
       });
     } on Object catch (error) {

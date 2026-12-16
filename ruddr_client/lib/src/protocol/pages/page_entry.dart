@@ -51,6 +51,7 @@ abstract class PageEntry
     this.url,
     this.sent,
     this.changes,
+    this.sendId,
   });
 
   factory PageEntry({
@@ -83,6 +84,7 @@ abstract class PageEntry
     String? url,
     String? sent,
     List<_i721k7ri.MarkdownChange>? changes,
+    String? sendId,
   }) = _PageEntryImpl;
 
   factory PageEntry.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -150,6 +152,7 @@ abstract class PageEntry
           : _iiuo4gst.Protocol().deserialize<List<_i721k7ri.MarkdownChange>>(
               jsonSerialization['changes'],
             ),
+      sendId: jsonSerialization['sendId'] as String?,
     );
   }
 
@@ -282,6 +285,12 @@ abstract class PageEntry
   /// agent published.
   List<_i721k7ri.MarkdownChange>? changes;
 
+  /// Your note or write's, sent with the app's id for it (S491): that id, so
+  /// the app knows the entry its send took. A send of an id taken before
+  /// writes nothing and is answered with it, as a chat's send is (S301).
+  /// Null for any other entry.
+  String? sendId;
+
   /// Returns a shallow copy of this [PageEntry]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -317,6 +326,7 @@ abstract class PageEntry
     String? sent,
     List<_i721k7ri.MarkdownChange>? changes =
         const _isc.$UndefinedList<_i721k7ri.MarkdownChange>(),
+    String? sendId,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -352,6 +362,7 @@ abstract class PageEntry
       if (sent != null) 'sent': sent,
       if (changes != null)
         'changes': changes?.toJson(valueToJson: (v) => v.toJson()),
+      if (sendId != null) 'sendId': sendId,
     };
   }
 
@@ -390,6 +401,7 @@ abstract class PageEntry
       if (sent != null) 'sent': sent,
       if (changes != null)
         'changes': changes?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
+      if (sendId != null) 'sendId': sendId,
     };
   }
 
@@ -437,6 +449,7 @@ class _PageEntryImpl extends PageEntry {
     String? url,
     String? sent,
     List<_i721k7ri.MarkdownChange>? changes,
+    String? sendId,
   }) : super._(
          id: id,
          kind: kind,
@@ -467,6 +480,7 @@ class _PageEntryImpl extends PageEntry {
          url: url,
          sent: sent,
          changes: changes,
+         sendId: sendId,
        );
 
   /// Returns a shallow copy of this [PageEntry]
@@ -505,6 +519,7 @@ class _PageEntryImpl extends PageEntry {
     Object? sent = _Undefined,
     List<_i721k7ri.MarkdownChange>? changes =
         const _isc.$UndefinedList<_i721k7ri.MarkdownChange>(),
+    Object? sendId = _Undefined,
   }) {
     return PageEntry(
       id: id is String? ? id : this.id,
@@ -548,6 +563,7 @@ class _PageEntryImpl extends PageEntry {
       changes: changes is _isc.UndefinedSentinel
           ? this.changes?.map((e0) => e0.copyWith()).toList()
           : changes,
+      sendId: sendId is String? ? sendId : this.sendId,
     );
   }
 }

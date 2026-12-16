@@ -42,6 +42,7 @@ abstract class DecisionEntry
     this.edits,
     this.calls,
     this.commits,
+    this.sendId,
   });
 
   factory DecisionEntry({
@@ -65,6 +66,7 @@ abstract class DecisionEntry
     String? edits,
     bool? calls,
     List<String>? commits,
+    String? sendId,
   }) = _DecisionEntryImpl;
 
   factory DecisionEntry.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -113,6 +115,7 @@ abstract class DecisionEntry
           : _iiuo4gst.Protocol().deserialize<List<String>>(
               jsonSerialization['commits'],
             ),
+      sendId: jsonSerialization['sendId'] as String?,
     );
   }
 
@@ -195,6 +198,12 @@ abstract class DecisionEntry
   /// A link's commits.
   List<String>? commits;
 
+  /// Your note or answer's, sent with the app's id for it (S491): that id, so
+  /// the app knows the entry its send took. A send of an id taken before
+  /// writes nothing and is answered with it, as a chat's send is (S301).
+  /// Null for any other entry.
+  String? sendId;
+
   /// Returns a shallow copy of this [DecisionEntry]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -219,6 +228,7 @@ abstract class DecisionEntry
     String? edits,
     bool? calls,
     List<String>? commits = const _isc.$UndefinedList<String>(),
+    String? sendId,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -244,6 +254,7 @@ abstract class DecisionEntry
       if (edits != null) 'edits': edits,
       if (calls != null) 'calls': calls,
       if (commits != null) 'commits': commits?.toJson(),
+      if (sendId != null) 'sendId': sendId,
     };
   }
 
@@ -271,6 +282,7 @@ abstract class DecisionEntry
       if (edits != null) 'edits': edits,
       if (calls != null) 'calls': calls,
       if (commits != null) 'commits': commits?.toJson(),
+      if (sendId != null) 'sendId': sendId,
     };
   }
 
@@ -309,6 +321,7 @@ class _DecisionEntryImpl extends DecisionEntry {
     String? edits,
     bool? calls,
     List<String>? commits,
+    String? sendId,
   }) : super._(
          id: id,
          kind: kind,
@@ -330,6 +343,7 @@ class _DecisionEntryImpl extends DecisionEntry {
          edits: edits,
          calls: calls,
          commits: commits,
+         sendId: sendId,
        );
 
   /// Returns a shallow copy of this [DecisionEntry]
@@ -357,6 +371,7 @@ class _DecisionEntryImpl extends DecisionEntry {
     Object? edits = _Undefined,
     Object? calls = _Undefined,
     List<String>? commits = const _isc.$UndefinedList<String>(),
+    Object? sendId = _Undefined,
   }) {
     return DecisionEntry(
       id: id is String? ? id : this.id,
@@ -387,6 +402,7 @@ class _DecisionEntryImpl extends DecisionEntry {
       commits: commits is _isc.UndefinedSentinel
           ? this.commits?.map((e0) => e0).toList()
           : commits,
+      sendId: sendId is String? ? sendId : this.sendId,
     );
   }
 }

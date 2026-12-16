@@ -1455,7 +1455,8 @@ final class ReviewService {
 
   /// Your note in GitHub's thread [thread] of PR review [pageId], your
   /// first there beginning a note of its own; with [draft], Draft comment
-  /// (S258; [_PullGitHub.noteOnThread]). Returns its entry.
+  /// (S258; [_PullGitHub.noteOnThread]); with [sendId], taken once (S491).
+  /// Returns its entry.
   Future<PageEntry> noteOnGitHub(
     int pageId,
     int thread,
@@ -1463,6 +1464,7 @@ final class ReviewService {
     required bool draft,
     List<ChatImage> images = const [],
     List<MessageChip> chips = const [],
+    String? sendId,
   }) => _github.noteOnThread(
     pageId,
     thread,
@@ -1470,12 +1472,18 @@ final class ReviewService {
     draft: draft,
     images: images,
     chips: chips,
+    sendId: sendId,
   );
 
   /// Draft comment in note [note]'s thread of PR review [pageId] (S258;
-  /// [_PullGitHub.askDraft]). Returns its entry.
-  Future<PageEntry> askDraft(int pageId, String note, String text) =>
-      _github.askDraft(pageId, note, text);
+  /// [_PullGitHub.askDraft]), its [sendId] taken once (S491). Returns its
+  /// entry.
+  Future<PageEntry> askDraft(
+    int pageId,
+    String note,
+    String text, {
+    String? sendId,
+  }) => _github.askDraft(pageId, note, text, sendId: sendId);
 
   /// Draft comment on your review of PR review [pageId], for its summary
   /// (S258; [_PullGitHub.askSummary]). Returns its entry.

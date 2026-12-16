@@ -102,3 +102,8 @@ fields:
   ### start in the file as saved, which the page outlines; null for one its
   ### agent published.
   changes: List<MarkdownChange>?
+  ### Your note or write's, sent with the app's id for it (S491): that id, so
+  ### the app knows the entry its send took. A send of an id taken before
+  ### writes nothing and is answered with it, as a chat's send is (S301).
+  ### Null for any other entry.
+  sendId: String?

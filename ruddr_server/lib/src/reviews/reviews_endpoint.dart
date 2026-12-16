@@ -396,8 +396,11 @@ class ReviewsEndpoint extends Endpoint {
   /// takes them (S258): your first there begins a note of its own, quoting
   /// its comments for the agent; with [draft], it's Draft comment, asking
   /// the agent for your reply, which [text] may leave blank. Returns its
-  /// entry. An agent's process is refused (§20, Only the app speaks for
-  /// you).
+  /// entry. With [sendId], the app's id for it, it's taken once (S491): a
+  /// call of an id taken before writes nothing, and is answered with that
+  /// one's entry, as a chat's send is (S301); an app built before S491
+  /// calls without. An agent's process is refused (§20, Only the app
+  /// speaks for you).
   Future<PageEntry> noteOnGitHub(
     Session session,
     int pageId,
@@ -406,6 +409,7 @@ class ReviewsEndpoint extends Endpoint {
     bool draft, {
     List<ChatImage>? images,
     List<MessageChip>? chips,
+    String? sendId,
   }) => RuddrServices.ownerVoice.speak(session, () async {
     return RuddrServices.reviews.noteOnGitHub(
       pageId,
@@ -414,20 +418,24 @@ class ReviewsEndpoint extends Endpoint {
       draft: draft,
       images: images ?? const [],
       chips: chips ?? const [],
+      sendId: sendId,
     );
   });
 
   /// Draft comment in note [note]'s thread of PR review [pageId] (S258):
   /// your [text], which may be blank, asking the agent for your reply on
   /// GitHub, in a thread on lines, one of GitHub's, or your review's
-  /// summary's. Returns its entry. An agent's process is refused.
+  /// summary's. Returns its entry. With [sendId], the app's id for it, it's
+  /// taken once (S491), as [noteOnGitHub]'s is. An agent's process is
+  /// refused.
   Future<PageEntry> askDraft(
     Session session,
     int pageId,
     String note,
-    String text,
-  ) => RuddrServices.ownerVoice.speak(session, () async {
-    return RuddrServices.reviews.askDraft(pageId, note, text);
+    String text, {
+    String? sendId,
+  }) => RuddrServices.ownerVoice.speak(session, () async {
+    return RuddrServices.reviews.askDraft(pageId, note, text, sendId: sendId);
   });
 
   /// Draft comment on your review of PR review [pageId] (S258): your

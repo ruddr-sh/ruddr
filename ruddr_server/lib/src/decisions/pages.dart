@@ -1752,6 +1752,10 @@ final class PageService {
   /// [reviewItselfPath], which its entry keeps, with no lines, commit or
   /// element.
   ///
+  /// With [sendId], the app's id for it, it's taken once (S491): a note of
+  /// an id taken before writes nothing, and is answered with the entry
+  /// that one took ([DecisionService._sentIn]).
+  ///
   /// Throws [AgentException]: `notFound` for no such page or version;
   /// `invalid` for blank [text] with no image, an image refused, a blank
   /// [path], a chip refused, or a page its agent dropped; on a review, for
@@ -1766,6 +1770,7 @@ final class PageService {
     required String text,
     List<ChatImage> images = const [],
     List<MessageChip> chips = const [],
+    String? sendId,
   }) async {
     if (text.trim().isEmpty && images.isEmpty) {
       throw DecisionService._invalid('a note needs its text');
@@ -1776,7 +1781,12 @@ final class PageService {
     _decisions._checkImages(images);
     _noCommand(chips);
     return _decisions._write(() async {
-      final row = _undropped(await _pageById(pageId));
+      final page = await _pageById(pageId);
+      final thread = await _threadOf(page);
+      if (DecisionService._sentIn(thread, sendId) case final sent?) {
+        return _entryOf(sent);
+      }
+      final row = _undropped(page);
       final yours = _yours(row, text, chips);
       if (row.kind == PageKind.review) {
         final on = path.trim() == reviewItselfPath
@@ -1788,15 +1798,15 @@ final class PageService {
               );
         return _addWithImages(row, images, {
           'kind': 'note',
-          'id': 'n${_nextNumber(await _threadOf(row))}',
+          'id': 'n${_nextNumber(thread)}',
           ...on,
           ...yours,
+          'sendId': ?sendId,
         });
       }
       if (version < 1 || version > row.latestVersion) {
         throw DecisionService._notFound('${row.topic} has no v$version');
       }
-      final thread = await _threadOf(row);
       return _addWithImages(row, images, {
         'kind': 'note',
         'id': 'n${_nextNumber(thread)}',
@@ -1806,6 +1816,7 @@ final class PageService {
         if (address != null && address.isNotEmpty) 'address': address,
         'words': ?wordsKept(words),
         ...yours,
+        'sendId': ?sendId,
       });
     });
   }
@@ -1813,7 +1824,8 @@ final class PageService {
   /// Your [text] in [note]'s thread on page [pageId], after its note, with
   /// its [images], as [this.note] takes them (S84): it opens a resolved
   /// note again, and goes to the chat's agent once. Returns the entry. Its
-  /// [chips] are written as [this.note]'s are.
+  /// [chips] are written as [this.note]'s are, and its [sendId] taken once
+  /// as [this.note]'s is (S491).
   ///
   /// Throws [AgentException]: `notFound` for no such page, or no such
   /// note on it; `invalid` for blank [text] with no image, an image
@@ -1824,6 +1836,7 @@ final class PageService {
     String text, {
     List<ChatImage> images = const [],
     List<MessageChip> chips = const [],
+    String? sendId,
   }) async {
     if (text.trim().isEmpty && images.isEmpty) {
       throw DecisionService._invalid('a write needs its text');
@@ -1831,9 +1844,13 @@ final class PageService {
     _decisions._checkImages(images);
     _noCommand(chips);
     return _decisions._write(() async {
-      final row = _undropped(await _pageById(pageId));
+      final page = await _pageById(pageId);
+      final thread = await _threadOf(page);
+      if (DecisionService._sentIn(thread, sendId) case final sent?) {
+        return _entryOf(sent);
+      }
+      final row = _undropped(page);
       final yours = _yours(row, text, chips);
-      final thread = await _threadOf(row);
       // A reviewer's finding's thread is its reviewer's (S131).
       if (thread.any(
         (entry) => entry['kind'] == 'finding' && entry['id'] == note,
@@ -1852,6 +1869,7 @@ final class PageService {
         'id': 'n${_nextNumber(thread)}',
         'note': starter,
         ...yours,
+        'sendId': ?sendId,
       });
     });
   }
@@ -2656,7 +2674,9 @@ final class PageService {
   /// a watch prints it before its images, and their paths (S84), in its
   /// thread's order, a review's notes on itself first ([_itselfFirst]);
   /// and by page, the latest of them. One that gives its agent nothing
-  /// ([_givesNothing]) has no line.
+  /// ([_givesNothing]) has no line. Only the threads of pages whose latest
+  /// of yours is past what their agent was given are read ([_lastYours];
+  /// S491), as [DecisionService._owedTo]'s.
   Future<({List<_OwedLine> lines, Map<int, int> upTo})> _owedTo(
     int chatId,
   ) async {
@@ -2664,6 +2684,7 @@ final class PageService {
     final upTo = <int, int>{};
     for (final row in _rows.values.toList()) {
       if (row.chatId != chatId) continue;
+      if ((_lastYours[row.id] ?? 0) <= row.watchedUpTo) continue;
       var last = row.watchedUpTo;
       final thread = await _threadOf(row);
       final gone = _deletedIn(thread);
@@ -3082,6 +3103,7 @@ final class PageService {
     github: line['github'] as int?,
     url: line['url'] as String?,
     sent: line['sent'] as String?,
+    sendId: line['sendId'] as String?,
     changes: switch (line['changes']) {
       final List<Object?> changes => [
         for (final change in changes)

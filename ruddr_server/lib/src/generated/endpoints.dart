@@ -2412,6 +2412,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<_i4vdkbz7.QuotedWords?>(),
               nullable: true,
             ),
+            'sendId': _is.ParameterDescription(
+              name: 'sendId',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -2430,6 +2435,7 @@ class Endpoints extends _is.EndpointDispatch {
                     pageVersion: params['pageVersion'],
                     images: params['images'],
                     words: params['words'],
+                    sendId: params['sendId'],
                   ),
         ),
         'answer': _is.MethodConnector(
@@ -2465,6 +2471,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<bool?>(),
               nullable: true,
             ),
+            'sendId': _is.ParameterDescription(
+              name: 'sendId',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -2479,6 +2490,7 @@ class Endpoints extends _is.EndpointDispatch {
                     params['note'],
                     images: params['images'],
                     withNotes: params['withNotes'],
+                    sendId: params['sendId'],
                   ),
         ),
         'delete': _is.MethodConnector(
@@ -4302,6 +4314,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<_i4vdkbz7.QuotedWords?>(),
               nullable: true,
             ),
+            'sendId': _is.ParameterDescription(
+              name: 'sendId',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -4318,6 +4335,7 @@ class Endpoints extends _is.EndpointDispatch {
                 images: params['images'],
                 chips: params['chips'],
                 words: params['words'],
+                sendId: params['sendId'],
               ),
         ),
         'write': _is.MethodConnector(
@@ -4348,6 +4366,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<List<_ihhibz0x.MessageChip>?>(),
               nullable: true,
             ),
+            'sendId': _is.ParameterDescription(
+              name: 'sendId',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -4360,6 +4383,7 @@ class Endpoints extends _is.EndpointDispatch {
                 params['text'],
                 images: params['images'],
                 chips: params['chips'],
+                sendId: params['sendId'],
               ),
         ),
         'setNotes': _is.MethodConnector(
@@ -5878,6 +5902,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<List<_ihhibz0x.MessageChip>?>(),
               nullable: true,
             ),
+            'sendId': _is.ParameterDescription(
+              name: 'sendId',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -5892,6 +5921,7 @@ class Endpoints extends _is.EndpointDispatch {
                     params['draft'],
                     images: params['images'],
                     chips: params['chips'],
+                    sendId: params['sendId'],
                   ),
         ),
         'askDraft': _is.MethodConnector(
@@ -5912,6 +5942,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<String>(),
               nullable: false,
             ),
+            'sendId': _is.ParameterDescription(
+              name: 'sendId',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -5923,6 +5958,7 @@ class Endpoints extends _is.EndpointDispatch {
                     params['pageId'],
                     params['note'],
                     params['text'],
+                    sendId: params['sendId'],
                   ),
         ),
         'askSummary': _is.MethodConnector(

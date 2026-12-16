@@ -1709,8 +1709,12 @@ class EndpointDecisions extends _isc.EndpointRef {
   /// it (S409), null for the whole element. An app built before S64 calls
   /// without them, and one before S409 without [words]. Your [text]'s
   /// [images] are kept with the decision's chat's, as a message's are
-  /// (S84); an app built before S84 calls without them. Returns its entry. An agent's process is refused (§20,
-  /// Only the app speaks for you).
+  /// (S84); an app built before S84 calls without them. Returns its entry.
+  /// With [sendId], the app's id for it, it's taken once (S491): a call of
+  /// an id taken before writes nothing, and is answered with that one's
+  /// entry, as a chat's send is (S301); an app built before S491 calls
+  /// without. An agent's process is refused (§20, Only the app speaks for
+  /// you).
   _ida.Future<_ieyncbfw.DecisionEntry> note(
     int decisionId,
     int version,
@@ -1722,6 +1726,7 @@ class EndpointDecisions extends _isc.EndpointRef {
     int? pageVersion,
     List<_invvmr0o.ChatImage>? images,
     _ix4mayzx.QuotedWords? words,
+    String? sendId,
   }) => caller.callServerEndpoint<_ieyncbfw.DecisionEntry>(
     'decisions',
     'note',
@@ -1736,6 +1741,7 @@ class EndpointDecisions extends _isc.EndpointRef {
       'pageVersion': pageVersion,
       'images': images,
       'words': words,
+      'sendId': sendId,
     },
   );
 
@@ -1746,8 +1752,9 @@ class EndpointDecisions extends _isc.EndpointRef {
   /// answers on a page (S136), a page's question whose page's notes go
   /// together keeps it with them until Send notes, another answer replacing
   /// it meanwhile; an app built before it calls without, and its answer
-  /// goes at once. An agent's process is refused (§20, Only the app speaks
-  /// for you).
+  /// goes at once. With [sendId], it's taken once, as [this.note] is
+  /// (S491). An agent's process is refused (§20, Only the app speaks for
+  /// you).
   _ida.Future<_ieyncbfw.DecisionEntry> answer(
     int decisionId,
     int version,
@@ -1755,6 +1762,7 @@ class EndpointDecisions extends _isc.EndpointRef {
     String? note, {
     List<_invvmr0o.ChatImage>? images,
     bool? withNotes,
+    String? sendId,
   }) => caller.callServerEndpoint<_ieyncbfw.DecisionEntry>(
     'decisions',
     'answer',
@@ -1765,6 +1773,7 @@ class EndpointDecisions extends _isc.EndpointRef {
       'note': note,
       'images': images,
       'withNotes': withNotes,
+      'sendId': sendId,
     },
   );
 
@@ -2909,7 +2918,10 @@ class EndpointPages extends _isc.EndpointRef {
   /// files you picked in [text], reach the page's agent in its own form
   /// (S230). On the [words] you selected in the element (S409; docs.md, A
   /// note on words), its agent's line quotes them; null for the whole
-  /// element, as an app built before S409 calls. Returns its entry. An
+  /// element, as an app built before S409 calls. Returns its entry. With
+  /// [sendId], the app's id for it, it's taken once (S491): a call of an id
+  /// taken before writes nothing, and is answered with that one's entry, as
+  /// a chat's send is (S301); an app built before S491 calls without. An
   /// agent's process is refused (§20, Only the app speaks for you).
   _ida.Future<_ie1o6zhp.PageEntry> note(
     int pageId,
@@ -2921,6 +2933,7 @@ class EndpointPages extends _isc.EndpointRef {
     List<_invvmr0o.ChatImage>? images,
     List<_ib9qcymk.MessageChip>? chips,
     _ix4mayzx.QuotedWords? words,
+    String? sendId,
   }) => caller.callServerEndpoint<_ie1o6zhp.PageEntry>(
     'pages',
     'note',
@@ -2934,18 +2947,21 @@ class EndpointPages extends _isc.EndpointRef {
       'images': images,
       'chips': chips,
       'words': words,
+      'sendId': sendId,
     },
   );
 
   /// Your [text] in [note]'s thread on page [pageId], with its [images]
-  /// (S84) and its [chips] (S230), as [note] takes them. Returns its entry.
-  /// An agent's process is refused (§20, Only the app speaks for you).
+  /// (S84), its [chips] (S230) and its [sendId] (S491), as [note] takes
+  /// them. Returns its entry. An agent's process is refused (§20, Only the
+  /// app speaks for you).
   _ida.Future<_ie1o6zhp.PageEntry> write(
     int pageId,
     String note,
     String text, {
     List<_invvmr0o.ChatImage>? images,
     List<_ib9qcymk.MessageChip>? chips,
+    String? sendId,
   }) => caller.callServerEndpoint<_ie1o6zhp.PageEntry>(
     'pages',
     'write',
@@ -2955,6 +2971,7 @@ class EndpointPages extends _isc.EndpointRef {
       'text': text,
       'images': images,
       'chips': chips,
+      'sendId': sendId,
     },
   );
 
@@ -3922,8 +3939,11 @@ class EndpointReviews extends _isc.EndpointRef {
   /// takes them (S258): your first there begins a note of its own, quoting
   /// its comments for the agent; with [draft], it's Draft comment, asking
   /// the agent for your reply, which [text] may leave blank. Returns its
-  /// entry. An agent's process is refused (§20, Only the app speaks for
-  /// you).
+  /// entry. With [sendId], the app's id for it, it's taken once (S491): a
+  /// call of an id taken before writes nothing, and is answered with that
+  /// one's entry, as a chat's send is (S301); an app built before S491
+  /// calls without. An agent's process is refused (§20, Only the app
+  /// speaks for you).
   _ida.Future<_ie1o6zhp.PageEntry> noteOnGitHub(
     int pageId,
     int thread,
@@ -3931,6 +3951,7 @@ class EndpointReviews extends _isc.EndpointRef {
     bool draft, {
     List<_invvmr0o.ChatImage>? images,
     List<_ib9qcymk.MessageChip>? chips,
+    String? sendId,
   }) => caller.callServerEndpoint<_ie1o6zhp.PageEntry>(
     'reviews',
     'noteOnGitHub',
@@ -3941,24 +3962,29 @@ class EndpointReviews extends _isc.EndpointRef {
       'draft': draft,
       'images': images,
       'chips': chips,
+      'sendId': sendId,
     },
   );
 
   /// Draft comment in note [note]'s thread of PR review [pageId] (S258):
   /// your [text], which may be blank, asking the agent for your reply on
   /// GitHub, in a thread on lines, one of GitHub's, or your review's
-  /// summary's. Returns its entry. An agent's process is refused.
+  /// summary's. Returns its entry. With [sendId], the app's id for it, it's
+  /// taken once (S491), as [noteOnGitHub]'s is. An agent's process is
+  /// refused.
   _ida.Future<_ie1o6zhp.PageEntry> askDraft(
     int pageId,
     String note,
-    String text,
-  ) => caller.callServerEndpoint<_ie1o6zhp.PageEntry>(
+    String text, {
+    String? sendId,
+  }) => caller.callServerEndpoint<_ie1o6zhp.PageEntry>(
     'reviews',
     'askDraft',
     {
       'pageId': pageId,
       'note': note,
       'text': text,
+      'sendId': sendId,
     },
   );
 

@@ -1,11 +1,15 @@
+import 'dart:convert';
+
 import 'package:ruddr_client/review_notes.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/services.dart';
 import 'package:test/test.dart';
 
 import '../github/support/pull_shapes.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../pages/support/saved_once.dart';
+import '../support/sessions.dart';
 import 'support/pull_on_github.dart';
 
 /// GitHub's threads of a PR's review, as you work in them here (S304;
@@ -13,7 +17,9 @@ import 'support/pull_on_github.dart';
 /// it holds a note of yours or none, telling no agent and leaving GitHub's
 /// thread as it is; the review's GitHub parts carry your login; and Make it
 /// the draft makes an answer of its agent's the thread's draft, drafted by
-/// it, to a fake GitHub alone.
+/// it, to a fake GitHub alone. Your words in one, a note, a write or Draft
+/// comment, sent with the app's id for them, are taken once (S491), though
+/// the server started again or GitHub's thread went before the resend.
 void main() {
   withServerpod('GitHub\'s threads here', (sessionBuilder, endpoints) {
     const topic = PullOnGitHub.topic;
@@ -45,9 +51,20 @@ void main() {
     List<Map<String, Object?>> threadOf(PullOnGitHub pull) =>
         pull.world.pageThreadOf(pull.first, topic);
 
+    /// Each entry of [pull]'s review's thread, as its kind, its id, its
+    /// send id and whether it asks for a draft.
+    List<String> sentIn(PullOnGitHub pull) => [
+      for (final entry in threadOf(pull))
+        '${entry['kind']} ${entry['id']} ${entry['sendId']} ${entry['draft']}',
+    ];
+
     /// PR acme/rocket-sled#7, one commit changing lib/sled.dart's line 2,
-    /// its decisions typing your notes into its agent with [typesNotes].
-    Future<PullOnGitHub> brakesPull({bool typesNotes = false}) => pullOnGitHub(
+    /// its decisions typing your notes into its agent with [typesNotes],
+    /// and read again every [pullEvery] when given.
+    Future<PullOnGitHub> brakesPull({
+      bool typesNotes = false,
+      Duration? pullEvery,
+    }) => pullOnGitHub(
       sessionBuilder,
       author: 'sled-maker',
       description: 'Softer brakes for the hill.',
@@ -55,6 +72,7 @@ void main() {
         (message: 'feat: Tune the brakes', lines: {2: 'brakes 2'}),
       ],
       typesNotes: typesNotes,
+      pullEvery: pullEvery,
     );
 
     group(
@@ -498,6 +516,346 @@ void main() {
                         'stands in a thread on lines, one of GitHub\'s, or your '
                         'review\'s summary',
                   ),
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given the PR\'s review read by a device, and rider\'s thread "Why 2?" on lib/sled.dart:2,',
+      () {
+        late PullOnGitHub pull;
+
+        setUp(() async {
+          pull = await brakesPull();
+          RuddrServices.decisions = pull.world.decisions;
+          addTearDown(() => RuddrServices.decisions = null);
+          threadOn(pull, id: 101, who: 'rider', body: 'Why 2?', line: 2);
+          await pull.open();
+          await pull.readByDevice();
+        });
+
+        group(
+          'when you write "And now?" in it with the send id "s6", '
+          'and send it again with that id (S491),',
+          () {
+            late PageEntry first;
+            late PageEntry again;
+
+            setUp(() async {
+              first = await endpoints.reviews.noteOnGitHub(
+                asOwner(sessionBuilder),
+                pull.pageId,
+                101,
+                'And now?',
+                false,
+                sendId: 's6',
+              );
+              again = await endpoints.reviews.noteOnGitHub(
+                asOwner(sessionBuilder),
+                pull.pageId,
+                101,
+                'And now?',
+                false,
+                sendId: 's6',
+              );
+            });
+
+            test('then the second is answered with the first\'s entry.', () {
+              expect(
+                jsonEncode(again.toJson()),
+                jsonEncode(first.toJson()),
+              );
+            });
+
+            test('then the first\'s entry carries its send id.', () {
+              expect(first.sendId, 's6');
+            });
+
+            test(
+              'then the review\'s thread holds one note, with its send id.',
+              () {
+                expect(sentIn(pull), ['note n1 s6 null']);
+              },
+            );
+          },
+        );
+
+        group(
+          'when you Draft comment "Explain the brakes." in it with the send id "s7", '
+          'and send it again with that id (S491),',
+          () {
+            late PageEntry first;
+            late PageEntry again;
+
+            setUp(() async {
+              first = await endpoints.reviews.noteOnGitHub(
+                asOwner(sessionBuilder),
+                pull.pageId,
+                101,
+                'Explain the brakes.',
+                true,
+                sendId: 's7',
+              );
+              again = await endpoints.reviews.noteOnGitHub(
+                asOwner(sessionBuilder),
+                pull.pageId,
+                101,
+                'Explain the brakes.',
+                true,
+                sendId: 's7',
+              );
+            });
+
+            test('then the second is answered with the first\'s entry.', () {
+              expect(
+                jsonEncode(again.toJson()),
+                jsonEncode(first.toJson()),
+              );
+            });
+
+            test('then the first\'s entry carries its send id.', () {
+              expect(first.sendId, 's7');
+            });
+
+            test(
+              'then the review\'s thread holds one note asking for a draft, with its send id.',
+              () {
+                expect(sentIn(pull), ['note n1 s7 true']);
+              },
+            );
+          },
+        );
+
+        group(
+          'when you write "And now?" in it with the send id "s6", '
+          'and the server starts again, '
+          'and you send it again with that id (S491),',
+          () {
+            late PageEntry first;
+            late PageEntry again;
+
+            setUp(() async {
+              first = await endpoints.reviews.noteOnGitHub(
+                asOwner(sessionBuilder),
+                pull.pageId,
+                101,
+                'And now?',
+                false,
+                sendId: 's6',
+              );
+              await pull.world.restart();
+              RuddrServices.decisions = pull.world.decisions;
+              again = await endpoints.reviews.noteOnGitHub(
+                asOwner(sessionBuilder),
+                pull.pageId,
+                101,
+                'And now?',
+                false,
+                sendId: 's6',
+              );
+            });
+
+            test(
+              'then the second is answered with the first\'s entry, '
+              'but no device read GitHub\'s threads since.',
+              () {
+                expect(
+                  jsonEncode(again.toJson()),
+                  jsonEncode(first.toJson()),
+                );
+              },
+            );
+
+            test(
+              'then the review\'s thread holds one note, with its send id.',
+              () {
+                expect(sentIn(pull), ['note n1 s6 null']);
+              },
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given the PR\'s review read by a device, its PR read again every 50 ms, and rider\'s thread "Why 2?" on lib/sled.dart:2,',
+      () {
+        late PullOnGitHub pull;
+        late List<ReviewEvent> events;
+
+        setUp(() async {
+          pull = await brakesPull(pullEvery: const Duration(milliseconds: 50));
+          RuddrServices.decisions = pull.world.decisions;
+          addTearDown(() => RuddrServices.decisions = null);
+          threadOn(pull, id: 101, who: 'rider', body: 'Why 2?', line: 2);
+          await pull.open();
+          events = await pull.readByDevice();
+        });
+
+        group(
+          'when you write "And now?" in it with the send id "s6", '
+          'and rider\'s comment goes from GitHub and the device reads it gone, '
+          'and you send it again with that id (S491),',
+          () {
+            late PageEntry first;
+            late PageEntry again;
+
+            setUp(() async {
+              first = await endpoints.reviews.noteOnGitHub(
+                asOwner(sessionBuilder),
+                pull.pageId,
+                101,
+                'And now?',
+                false,
+                sendId: 's6',
+              );
+              pull.github.putList(
+                '${PullOnGitHub.api}/pulls/7/comments',
+                [],
+                modified: DateTime.utc(2026, 11, 29, 13),
+              );
+              await until(
+                () => events.any(
+                  (event) => event.github?.threads.isEmpty ?? false,
+                ),
+                what: 'rider\'s thread gone from the review',
+              );
+              again = await endpoints.reviews.noteOnGitHub(
+                asOwner(sessionBuilder),
+                pull.pageId,
+                101,
+                'And now?',
+                false,
+                sendId: 's6',
+              );
+            });
+
+            test('then the second is answered with the first\'s entry.', () {
+              expect(
+                jsonEncode(again.toJson()),
+                jsonEncode(first.toJson()),
+              );
+            });
+
+            test(
+              'then the review\'s thread holds one note, with its send id.',
+              () {
+                expect(sentIn(pull), ['note n1 s6 null']);
+              },
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given the PR\'s review read by a device, and your note "Why this?" in rider\'s thread "Why 2?" on lib/sled.dart:2,',
+      () {
+        late PullOnGitHub pull;
+
+        setUp(() async {
+          pull = await brakesPull();
+          RuddrServices.decisions = pull.world.decisions;
+          addTearDown(() => RuddrServices.decisions = null);
+          threadOn(pull, id: 101, who: 'rider', body: 'Why 2?', line: 2);
+          await pull.open();
+          await pull.readByDevice();
+          await pull.world.reviews.noteOnGitHub(
+            pull.pageId,
+            101,
+            'Why this?',
+            draft: false,
+          );
+        });
+
+        group(
+          'when you write "And now?" in it with the send id "s8", '
+          'and send it again with that id (S491),',
+          () {
+            late PageEntry first;
+            late PageEntry again;
+
+            setUp(() async {
+              first = await endpoints.reviews.noteOnGitHub(
+                asOwner(sessionBuilder),
+                pull.pageId,
+                101,
+                'And now?',
+                false,
+                sendId: 's8',
+              );
+              again = await endpoints.reviews.noteOnGitHub(
+                asOwner(sessionBuilder),
+                pull.pageId,
+                101,
+                'And now?',
+                false,
+                sendId: 's8',
+              );
+            });
+
+            test('then the second is answered with the first\'s entry.', () {
+              expect(
+                jsonEncode(again.toJson()),
+                jsonEncode(first.toJson()),
+              );
+            });
+
+            test('then the first\'s entry carries its send id.', () {
+              expect(first.sendId, 's8');
+            });
+
+            test(
+              'then the review\'s thread holds your note and one write in it, with its send id.',
+              () {
+                expect(sentIn(pull), ['note n1 null null', 'write n2 s8 null']);
+              },
+            );
+          },
+        );
+
+        group(
+          'when you Draft comment "Explain the brakes." in its thread with the send id "s9", '
+          'and send it again with that id (S491),',
+          () {
+            late PageEntry first;
+            late PageEntry again;
+
+            setUp(() async {
+              first = await endpoints.reviews.askDraft(
+                asOwner(sessionBuilder),
+                pull.pageId,
+                'n1',
+                'Explain the brakes.',
+                sendId: 's9',
+              );
+              again = await endpoints.reviews.askDraft(
+                asOwner(sessionBuilder),
+                pull.pageId,
+                'n1',
+                'Explain the brakes.',
+                sendId: 's9',
+              );
+            });
+
+            test('then the second is answered with the first\'s entry.', () {
+              expect(
+                jsonEncode(again.toJson()),
+                jsonEncode(first.toJson()),
+              );
+            });
+
+            test('then the first\'s entry carries its send id.', () {
+              expect(first.sendId, 's9');
+            });
+
+            test(
+              'then the review\'s thread holds your note and one write asking for a draft, with its send id.',
+              () {
+                expect(sentIn(pull), ['note n1 null null', 'write n2 s9 true']);
+              },
             );
           },
         );

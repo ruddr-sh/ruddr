@@ -275,7 +275,10 @@ class PagesEndpoint extends Endpoint {
   /// files you picked in [text], reach the page's agent in its own form
   /// (S230). On the [words] you selected in the element (S409; docs.md, A
   /// note on words), its agent's line quotes them; null for the whole
-  /// element, as an app built before S409 calls. Returns its entry. An
+  /// element, as an app built before S409 calls. Returns its entry. With
+  /// [sendId], the app's id for it, it's taken once (S491): a call of an id
+  /// taken before writes nothing, and is answered with that one's entry, as
+  /// a chat's send is (S301); an app built before S491 calls without. An
   /// agent's process is refused (§20, Only the app speaks for you).
   Future<PageEntry> note(
     Session session,
@@ -288,6 +291,7 @@ class PagesEndpoint extends Endpoint {
     List<ChatImage>? images,
     List<MessageChip>? chips,
     QuotedWords? words,
+    String? sendId,
   }) => RuddrServices.ownerVoice.speak(session, () async {
     return RuddrServices.pages.note(
       pageId,
@@ -299,12 +303,14 @@ class PagesEndpoint extends Endpoint {
       text: text,
       images: images ?? const [],
       chips: chips ?? const [],
+      sendId: sendId,
     );
   });
 
   /// Your [text] in [note]'s thread on page [pageId], with its [images]
-  /// (S84) and its [chips] (S230), as [note] takes them. Returns its entry.
-  /// An agent's process is refused (§20, Only the app speaks for you).
+  /// (S84), its [chips] (S230) and its [sendId] (S491), as [note] takes
+  /// them. Returns its entry. An agent's process is refused (§20, Only the
+  /// app speaks for you).
   Future<PageEntry> write(
     Session session,
     int pageId,
@@ -312,6 +318,7 @@ class PagesEndpoint extends Endpoint {
     String text, {
     List<ChatImage>? images,
     List<MessageChip>? chips,
+    String? sendId,
   }) => RuddrServices.ownerVoice.speak(session, () async {
     return RuddrServices.pages.write(
       pageId,
@@ -319,6 +326,7 @@ class PagesEndpoint extends Endpoint {
       text,
       images: images ?? const [],
       chips: chips ?? const [],
+      sendId: sendId,
     );
   });
 

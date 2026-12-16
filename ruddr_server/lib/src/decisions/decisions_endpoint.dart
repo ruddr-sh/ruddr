@@ -205,8 +205,12 @@ class DecisionsEndpoint extends Endpoint {
   /// it (S409), null for the whole element. An app built before S64 calls
   /// without them, and one before S409 without [words]. Your [text]'s
   /// [images] are kept with the decision's chat's, as a message's are
-  /// (S84); an app built before S84 calls without them. Returns its entry. An agent's process is refused (§20,
-  /// Only the app speaks for you).
+  /// (S84); an app built before S84 calls without them. Returns its entry.
+  /// With [sendId], the app's id for it, it's taken once (S491): a call of
+  /// an id taken before writes nothing, and is answered with that one's
+  /// entry, as a chat's send is (S301); an app built before S491 calls
+  /// without. An agent's process is refused (§20, Only the app speaks for
+  /// you).
   Future<DecisionEntry> note(
     Session session,
     int decisionId,
@@ -219,6 +223,7 @@ class DecisionsEndpoint extends Endpoint {
     int? pageVersion,
     List<ChatImage>? images,
     QuotedWords? words,
+    String? sendId,
   }) => RuddrServices.ownerVoice.speak(session, () async {
     return RuddrServices.decisions.note(
       decisionId,
@@ -231,6 +236,7 @@ class DecisionsEndpoint extends Endpoint {
       pageVersion: pageVersion,
       words: words,
       images: images ?? const [],
+      sendId: sendId,
     );
   });
 
@@ -241,8 +247,9 @@ class DecisionsEndpoint extends Endpoint {
   /// answers on a page (S136), a page's question whose page's notes go
   /// together keeps it with them until Send notes, another answer replacing
   /// it meanwhile; an app built before it calls without, and its answer
-  /// goes at once. An agent's process is refused (§20, Only the app speaks
-  /// for you).
+  /// goes at once. With [sendId], it's taken once, as [this.note] is
+  /// (S491). An agent's process is refused (§20, Only the app speaks for
+  /// you).
   Future<DecisionEntry> answer(
     Session session,
     int decisionId,
@@ -251,6 +258,7 @@ class DecisionsEndpoint extends Endpoint {
     String? note, {
     List<ChatImage>? images,
     bool? withNotes,
+    String? sendId,
   }) => RuddrServices.ownerVoice.speak(session, () async {
     return RuddrServices.decisions.answer(
       decisionId,
@@ -259,6 +267,7 @@ class DecisionsEndpoint extends Endpoint {
       note: note,
       images: images ?? const [],
       withNotes: withNotes ?? false,
+      sendId: sendId,
     );
   });
 
