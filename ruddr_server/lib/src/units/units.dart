@@ -3089,10 +3089,13 @@ final class Units implements OwedLines, TeamUnits {
   /// ([_failureWaits]); then each land that no checker holds though it's
   /// under way, as a start or a land stuck leaves it, goes on: its check to
   /// the checker that took it, its runner waited for again, or its commit
-  /// to the commits' run, off the checkers (S456); then, in each pool
-  /// ([_poolOf]), each free checker its settings list ([_checkersOf]), in
-  /// their order, takes the land it picks ([_pick]), with the lands it's
-  /// checked over ([_overFor]), and its check starts. A checker is free
+  /// to the commits' run, off the checkers (S456); then each land whose
+  /// check holds no part's, in a pool whose parts check, goes to the commits'
+  /// run, whose commit runs its project's check, taking no checker (S489;
+  /// [_checksInCommit]); then, in each pool ([_poolOf]), each free checker
+  /// its settings list ([_checkersOf]), in their order, takes the land it
+  /// picks ([_pick]), with the lands it's checked over ([_overFor]), and
+  /// its check starts. A checker is free
   /// while no land it took checks: it takes none from its land's check to
   /// its pass, or its way back to the queue. A land whose coordinator's
   /// chat was deleted is let go, whatever would take it. Nothing is handed
@@ -3131,6 +3134,15 @@ final class Units implements OwedLines, TeamUnits {
       }
       // No checker takes one by pull request: its turn comes below.
       if (land.pullRequest != null) continue;
+      // Nor one whose check holds no part's, in a pool whose parts check: its
+      // commit runs its project's check (S489).
+      if (_checksInCommit(land)) {
+        if (_mayTake(land)) {
+          _taken[land.key] = _toCommitNow;
+          _run(() => _handedToCommit(land.key));
+        }
+        continue;
+      }
       (waiting[_poolOf(land)] ??= []).add(land);
     }
     for (final MapEntry(key: pool, value: lands) in waiting.entries) {
@@ -3313,28 +3325,32 @@ final class Units implements OwedLines, TeamUnits {
 
   /// The land [checker], free, takes of [waiting], its project [pool]'s
   /// lands that wait, in their turn (S280; S456; SPEC §19, Checkers, a
-  /// pool): of those it takes ([_takes]), a split's half once the halves
-  /// before it ended ([_halfWaits]), none whose patches wait for the
-  /// lands ahead they don't apply over ([_waitsOver]), and none on a
-  /// branch a land's commit moved till the lands that wait there were
-  /// tried on its new tip ([_moving]), a land that checks again first, as
-  /// it keeps its place; else the first. None gives way to a land under
-  /// way: it's checked over those that share its parts ([_overFor]), so
-  /// none checks twice. Null for none.
+  /// pool): of those it takes ([_takes]) that may be taken now
+  /// ([_mayTake]), a land that checks again first, as it keeps its place;
+  /// else the first. None gives way to a land under way: it's checked
+  /// over those that share its parts ([_overFor]), so none checks twice.
+  /// Null for none.
   UnitLand? _pick(LandChecker checker, List<UnitLand> waiting) {
     final takes = [
       for (final land in waiting)
-        if (_takes(checker, land) &&
-            !_halfWaits(land) &&
-            !_waitsOver(land) &&
-            !_moving.values.any((moving) => _sameBranch(moving, land)))
-          land,
+        if (_takes(checker, land) && _mayTake(land)) land,
     ];
     for (final land in takes) {
       if ((land.rechecks ?? 0) > 0) return land;
     }
     return takes.firstOrNull;
   }
+
+  /// Whether [land], waiting in the queue, may be taken now, by a checker
+  /// or by the commits' run (S280; S456; S489): a split's half once the
+  /// halves before it ended ([_halfWaits]), none whose patches wait for
+  /// the lands ahead they don't apply over ([_waitsOver]), and none on a
+  /// branch a land's commit moved till the lands that wait there were
+  /// tried on its new tip ([_moving]).
+  bool _mayTake(UnitLand land) =>
+      !_halfWaits(land) &&
+      !_waitsOver(land) &&
+      !_moving.values.any((moving) => _sameBranch(moving, land));
 
   /// Whether [land], whose patches apply on its branch's tip but not over
   /// the lands under way ahead of it, waits for them in the queue,
@@ -3711,8 +3727,12 @@ final class Units implements OwedLines, TeamUnits {
   /// back ([_rebased]): the checks of the parts it shares with them, both
   /// ways ([_sharedWith]), and once it's taken, those of the parts the
   /// trees it was checked on and is checked on next tell apart, and its
-  /// project's ([_chosenAfter]). One whose commits run now is left to
-  /// them: its move finds what changed. Within the units' lock.
+  /// project's ([_chosenAfter]). One that shares with them no part that
+  /// checks, with a check or tests of its own, in a pool whose parts
+  /// check, stays to commit, without them: its commit checks what changed
+  /// under it, its project's check there (S489; [_rebased]). One whose
+  /// commits run now is left to them: its move finds what changed. Within
+  /// the units' lock.
   Future<void> _checksAgainWithout(
     String key,
     List<String> gone,
@@ -3728,21 +3748,41 @@ final class Units implements OwedLines, TeamUnits {
         return;
       }
       final shared = _sharedWith(land, goneParts);
-      await _saveLand(
-        land.copyWith(
-          phase: LandPhase.queued,
-          checks: const [],
-          againParts: shared.toList(),
-          againProject: false,
-          rechecks: (land.rechecks ?? 0) + 1,
-        ),
-      );
-      _taken.remove(key);
-      _log(
-        'the land of ${_landNames(land).join(' ')} checks again what '
-        'changed under it: ${wordList(gone)}, which it was checked over, '
-        'left the queue',
-      );
+      if (_choosesNoPart(land, shared)) {
+        // Its check is its commit's now, on its own patches alone, over
+        // what moved since the tree it was checked on, which it keeps; it
+        // hasn't passed till that check does ([_checksInItsCommit]).
+        await _saveLand(
+          land.copyWith(
+            checksOver: [
+              for (final each in land.checksOver ?? const <String>[])
+                if (!_left.containsKey(each)) each,
+            ],
+            checker: null,
+          ),
+        );
+        _log(
+          'the land of ${_landNames(land).join(' ')} checks what changed '
+          'under it in its commit: ${wordList(gone)}, which it was checked '
+          'over, left the queue',
+        );
+      } else {
+        await _saveLand(
+          land.copyWith(
+            phase: LandPhase.queued,
+            checks: const [],
+            againParts: shared.toList(),
+            againProject: false,
+            rechecks: (land.rechecks ?? 0) + 1,
+          ),
+        );
+        _taken.remove(key);
+        _log(
+          'the land of ${_landNames(land).join(' ')} checks again what '
+          'changed under it: ${wordList(gone)}, which it was checked over, '
+          'left the queue',
+        );
+      }
     } finally {
       _sendingBack.remove(key);
     }
@@ -3768,12 +3808,15 @@ final class Units implements OwedLines, TeamUnits {
   /// The lands [land] was checked over whose checks haven't passed yet
   /// (S456): open, not on its branch, and not waiting to commit, as one
   /// that passed and checks again, as a land it was over left, hasn't
-  /// passed till its check again does.
+  /// passed till its check again does; nor waiting to commit with its
+  /// check its commit's to run, which hasn't passed till that check does
+  /// (S489; [_checksInItsCommit]).
   List<UnitLand> _overUnpassed(UnitLand land) => [
     for (final key in land.checksOver ?? const <String>[])
       if (_open[key] case final over?
           when over.movedAt == null &&
-              over.phase != LandPhase.committing &&
+              (over.phase != LandPhase.committing ||
+                  _checksInItsCommit(over)) &&
               !_left.containsKey(key))
         over,
   ];
@@ -5395,9 +5438,7 @@ final class Units implements OwedLines, TeamUnits {
       );
       if (land.checks.isNotEmpty) {
         final (:log, :run) = _checkFiles(land);
-        final command = [
-          for (final each in land.checks) '(\n$each\n)',
-        ].join(' && ');
+        final command = _commandOf(land.checks);
         // Its checker's own guard words, else its project's (S281).
         final guard = checker.guard ?? place.guard;
         // Why a check before it left its host, for this one's alone.
@@ -5417,12 +5458,13 @@ final class Units implements OwedLines, TeamUnits {
             files: run,
           );
         } else {
-          await landing.start(
+          await _startHere(
             worktree,
-            guard == null ? command : '$guard "\$@"',
-            guard == null ? const [] : [log, '/bin/bash', '-c', command],
+            command,
+            guard,
+            log,
             run,
-            environment: _checkEnvironment(checker),
+            _checkEnvironment(checker),
           );
         }
         // One a land it's over left as it started (S456; [_overLeft]).
@@ -5618,6 +5660,85 @@ final class Units implements OwedLines, TeamUnits {
     ),
   );
 
+  /// Whether a check of [parts], parts of [land]'s project by their
+  /// names, holds no part that checks, with a check or tests of its own,
+  /// in a project whose settings list its checkers ([_poolOf]) and some of
+  /// whose parts check (S489, the coordinator's answer to its second
+  /// question; S469): its project's check alone, the pre-check before its
+  /// parts', or none, which its commit runs ([_rebased]), off the
+  /// checkers. In a project whose parts check none, its own check is the
+  /// whole check, and a checker takes it; in one that lists no checkers,
+  /// its one checker keeps the queue's order (S311), a land that touches
+  /// no part going next, after the check under way.
+  bool _choosesNoPart(UnitLand land, Set<String> parts) {
+    if (_poolOf(land).isEmpty) return false;
+    final checking = {
+      for (final part in land.place.parts ?? const <LandPart>[])
+        if ((part.check?.trim().isNotEmpty ?? false) ||
+            (part.tests?.trim().isNotEmpty ?? false))
+          part.name,
+    };
+    return checking.isNotEmpty && !parts.any(checking.contains);
+  }
+
+  /// Whether [land], waiting in the queue, is checked in its commit, no
+  /// checker taking it (S489; [_choosesNoPart]): a land whose first check
+  /// holds the parts it touches ([_partsOf]), or one back to check again
+  /// with the parts it keeps ([_chosenOf]), those it touches for each
+  /// (S469), holding none that checks, as a land of docs alone, or the
+  /// version's commit after an install. One called with checks of its
+  /// own, from before S227, keeps them, on a checker.
+  bool _checksInCommit(UnitLand land) => land.committingAt == null
+      ? land.checks.isEmpty && _choosesNoPart(land, _partsOf(land).toSet())
+      : _choosesNoPart(land, _chosenOf(land).parts ?? _partsOf(land).toSet());
+
+  /// Whether [land]'s check is its commit's to run, and hasn't passed till
+  /// its commit runs it (S489): no checker's, as a land handed to the
+  /// commits' run, never checked ([_handedToCommit]), one kept to commit
+  /// as a land it was checked over left ([_checksAgainWithout]), or one
+  /// whose commit checks it now ([_checkedInCommit]). The tree a land kept
+  /// so was checked on stays, so its commit checks what moved since, its
+  /// parts too ([_rebased]). One by pull request is GitHub's to check
+  /// (S425).
+  static bool _checksInItsCommit(UnitLand land) =>
+      land.pullRequest == null && land.checker == null;
+
+  /// Hands the land [key] names, waiting in the queue, to the commits'
+  /// run, as one that waits to commit, no checker taking it (S489;
+  /// [_checksInCommit]): its commit runs its project's check
+  /// ([_rebased]), in its turn, and it hasn't passed till that check does
+  /// ([_checksInItsCommit]). One taken meanwhile, or gone, is left.
+  /// Within the units' lock.
+  Future<void> _handedToCommit(String key) => _locked(() async {
+    final land = _open[key];
+    if (land == null ||
+        land.phase != LandPhase.queued ||
+        _taken[key] != _toCommitNow) {
+      return;
+    }
+    // Its commit applies its patches on the tip it reads, as a try would.
+    _triesItself.remove(key);
+    try {
+      await _saveLand(
+        land.copyWith(
+          phase: LandPhase.committing,
+          checker: null,
+          // A tree it never passed on, as a check stopped left it, isn't
+          // one it was checked on ([_startsAgain], [_waitsOverThem]).
+          checkedOn: land.committingAt == null ? null : land.checkedOn,
+        ),
+      );
+    } on Object {
+      _taken.remove(key);
+      rethrow;
+    }
+    _log(
+      'the land of ${_landNames(land).join(' ')} takes no checker: its '
+      'check holds no part\'s, so its commit checks its project\'s check',
+    );
+    _dispatched();
+  });
+
   /// What [land]'s check again checks as it went back (S469; S456): its
   /// parts and its project's check as [UnitLand.againParts] and
   /// [UnitLand.againProject] keep them; all of them for a land from before
@@ -5713,6 +5834,29 @@ final class Units implements OwedLines, TeamUnits {
     );
   }
 
+  /// [checks] run as one, each in a subshell of its own, the next only
+  /// once the one before passed (S227).
+  static String _commandOf(List<String> checks) =>
+      [for (final each in checks) '(\n$each\n)'].join(' && ');
+
+  /// Starts [command], a land's checks ([_commandOf]), here, in [worktree],
+  /// its runner's files [run]: under [guard], when given, which writes its
+  /// [log] (S281), with [environment] beside the server's (S164; S280).
+  Future<void> _startHere(
+    String worktree,
+    String command,
+    String? guard,
+    String log,
+    LandFiles run,
+    Map<String, String> environment,
+  ) => landing.start(
+    worktree,
+    guard == null ? command : '$guard "\$@"',
+    guard == null ? const [] : [log, '/bin/bash', '-c', command],
+    run,
+    environment: environment,
+  );
+
   /// What [checker]'s checks run with beside the server's environment
   /// (S280; SPEC §19, Checkers, a pool): its cores as `MAX_CPUS`, the
   /// guard's cap, and its test jobs as `RUDDR_TEST_JOBS`, which the
@@ -5733,55 +5877,90 @@ final class Units implements OwedLines, TeamUnits {
   /// [land], checked, on its branch's tip now, before its commits (S280;
   /// the coordinator's default in SPEC §19, Checkers, a pool, and its
   /// answer to S280's first round; S456): as it stands, when its branch
-  /// didn't move since its check, which no land was checked under, or its
-  /// commits started. Else what the branch holds now that the tree its
-  /// check was on doesn't ([UnitLand.checkedOn]) is what moved under it,
-  /// so the commits of the lands it was checked over never count: when
-  /// that touches one of its parts, or one they read ([_rechecked]), or
-  /// is any change at all, as its project's own check checks the whole
-  /// tree, it goes back to the queue, before the lands that wait, to check
-  /// those parts and that check alone on the new tip, and null; else its
-  /// own patches applied on the new tip, which its commits go on, written
-  /// once they apply, so a start between applies them again.
+  /// didn't move from the tree its check was on ([UnitLand.checkedOn]),
+  /// which no land was checked under, or its commits started. Else what
+  /// the branch holds now that that tree doesn't is what moved under it,
+  /// so the commits of the lands it was checked over never count. When
+  /// that touches one of its parts, or one they read ([_rechecked]), it
+  /// goes back to the queue, before the lands that wait, to check those
+  /// parts, and its project's check, on the new tip, and null; so does
+  /// any change at all in a project whose parts check none, as its
+  /// project's check is its whole check, or that lists no checkers, whose
+  /// one checker keeps the queue's order ([_choosesNoPart]). Else its
+  /// own patches applied on the new tip,
+  /// which its commits go on, written once they apply, so a start between
+  /// applies them again; for any change, its project's check runs on them
+  /// first, there, off the checkers, as it checks the whole tree (S489;
+  /// [_checkedInCommit]). One whose check is its commit's to run
+  /// ([_checksInItsCommit]), as one no checker took, its check holding no
+  /// part's ([_checksInCommit]), runs its project's check so on its own
+  /// patches alone, its tip and its worktree written as they're made.
   ///
-  /// Throws [_CheckFails] for patches that don't apply on the new tip, so
-  /// the land goes back as a check that fails does; [LandException] for a
-  /// branch gone.
+  /// Throws [_CheckFails] for patches that don't apply on the new tip, or
+  /// a check that fails there, so the land goes back as a check that fails
+  /// does; [LandException] for a branch gone.
   Future<UnitLand?> _rebased(UnitLand land, List<String> names) async {
     if (_commitsStarted(land)) return land;
     final place = land.place;
-    final tip = land.tip!;
     final now =
         await landing.tipOf(place.folder, place.branch) ??
         (throw LandException(
           '${place.folder} has no branch ${place.branch} now',
         ));
-    // Its worktree holds the patches it was checked over: it's made again
-    // on the new tip with its own alone (S456).
-    final over = land.checksOver?.isNotEmpty ?? false;
-    if (now == tip && !over) return land;
+    final own = place.check?.trim().isNotEmpty ?? false;
+    // Its first check its commit's ([_handedToCommit]), or its check again
+    // ([_checksAgainWithout], [_checkedInCommit]): it hasn't passed yet.
+    final unchecked = land.checkedOn == null && _checksInItsCommit(land);
+    final again = !unchecked && _checksInItsCommit(land);
+    final tip = land.tip ?? now;
+    // Its worktree holds the patches it was checked over, its tree then no
+    // commit's: it's made again on the new tip with its own alone (S456).
     final checked = land.checkedOn ?? tip;
+    if (!unchecked && !again && now == tip && checked == tip) return land;
     final changed = checked == now
         ? const <String>[]
         : await landing.changed(place.folder, checked, now);
-    final again = _chosenFor(land, changed);
-    if (!_choosesNone(again)) {
+    final chosen = unchecked
+        ? (project: own, parts: <String>{})
+        : again
+        ? _bothChosen(
+            (project: own, parts: <String>{}),
+            _chosenFor(land, changed),
+          )
+        : _chosenFor(land, changed);
+    if (!_choosesNone(chosen) &&
+        !_choosesNoPart(land, chosen.parts ?? _partsOf(land).toSet())) {
       await _saveLand(
         land.copyWith(
           phase: LandPhase.queued,
           checks: const [],
-          againParts: again.parts?.toList(),
-          againProject: again.project,
+          againParts: chosen.parts?.toList(),
+          againProject: chosen.project,
           rechecks: (land.rechecks ?? 0) + 1,
         ),
       );
       _log(
         'the land of ${names.join(' ')} checks '
-        '${wordList([if (again.project) 'its project\'s check', ...?again.parts])} '
+        '${wordList([if (chosen.project) 'its project\'s check', ...?chosen.parts])} '
         'again: ${place.branch} moved since its check, from '
         '${tip.substring(0, 7)} to ${now.substring(0, 7)}',
       );
       return null;
+    }
+    var at = land;
+    GitHome? home;
+    // One never checked, or whose worktree went as it waited
+    // ([_waitsOverThem]), has its worktree made here.
+    final placing = unchecked || land.worktree == null;
+    if (placing) {
+      final ({String path, GitHome home}) placed;
+      try {
+        placed = await worktrees.landPathOf(place.folder, land.key);
+      } on ReviewWorktreeException catch (error) {
+        throw LandException(error.message);
+      }
+      home = placed.home;
+      at = await _saveLand(land.copyWith(tip: now, worktree: placed.path));
     }
     final ({String path, List<String> threeWay, List<String> trees}) prepared;
     try {
@@ -5791,9 +5970,10 @@ final class Units implements OwedLines, TeamUnits {
         names,
         now,
         land.patches,
+        home: home,
       );
     } on ReviewWorktreeException catch (error) {
-      await _saveLand(land.copyWith(tip: now));
+      await _saveLand(at.copyWith(tip: now));
       throw _CheckFails(
         land.patches.length > 1
             ? 'their patches don\'t apply'
@@ -5803,15 +5983,93 @@ final class Units implements OwedLines, TeamUnits {
         patch: error.patch,
       );
     }
-    // The tests each changes as it lands on the new tip, where a pin may
-    // have landed since its check (S373; checks.md, check 5).
+    if (placing) {
+      at = _appliedThreeWay(at, [
+        for (final patch in prepared.threeWay)
+          if (land.patches.contains(patch)) patch,
+      ]);
+    }
     try {
-      await _refusePinned(land, prepared.path, now, prepared.trees);
+      // The tests each changes as it lands on the new tip, where a pin may
+      // have landed since its check (S373; checks.md, check 5).
+      await _refusePinned(at, prepared.path, now, prepared.trees);
+      if (chosen.project) {
+        at = await _checkedInCommit(
+          at,
+          names,
+          _checksOf(place, const [], land.key, only: const {}),
+        );
+      }
     } on _CheckFails {
-      await _saveLand(land.copyWith(tip: now));
+      await _saveLand(at.copyWith(tip: now));
       rethrow;
     }
-    return _saveLand(land.copyWith(tip: now));
+    return _saveLand(
+      at.copyWith(
+        tip: now,
+        checkedOn: now,
+        committingAt: at.committingAt ?? _now().toUtc(),
+      ),
+    );
+  }
+
+  /// Runs [checks], [land]'s project's check alone, in its commit (S489;
+  /// L420's map; [_rebased]): here, off the checkers, in the worktree its
+  /// commits go on, its own patches applied on its branch's tip, under its
+  /// project's guard, with its log and its runner's files a check's
+  /// ([_checkFiles]). One a stop left running is stopped first, and a
+  /// start runs it again. Returns [land] as it was written, with [checks]
+  /// and the check's start.
+  ///
+  /// Throws [_CheckFails] once it fails; [_LandEnds] for one whose end was
+  /// lost; [_Stopped] once the units close.
+  Future<UnitLand> _checkedInCommit(
+    UnitLand land,
+    List<String> names,
+    List<String> checks,
+  ) async {
+    final (:log, :run) = _checkFiles(land);
+    await landing.stop(run);
+    // Its check's status is this check's alone, never one before it.
+    await _deleteIfThere(run.status);
+    final at = await _saveLand(
+      land.copyWith(
+        checks: checks,
+        checkingAt: _now().toUtc(),
+        // It hasn't passed till this check does ([_checksInItsCommit]).
+        checker: null,
+      ),
+    );
+    _log(
+      'the land of ${names.join(' ')} checks its project\'s check in its '
+      'commit, off the checkers: its check holds no part\'s',
+    );
+    await _startHere(
+      at.worktree!,
+      _commandOf(checks),
+      at.place.guard,
+      log,
+      run,
+      const {},
+    );
+    final ran = await _unlessClosed(landing.outcome(run));
+    if (ran == null) {
+      throw _LandEnds(
+        'not landed: its check was lost in a restart, so nothing was '
+        'committed · its log $log · its worktree ${at.worktree}',
+      );
+    }
+    if (ran.exit != 0) {
+      // Its step, as its log says it (S469).
+      final steps = LandStepsRan.read(await _logText(log), at.key);
+      throw _CheckFails(
+        '${_failedWords(at.place, steps, ran.exit)}${_threeWayWords(at)}',
+        tail: withoutStepLines(ran.tail, at.key),
+        lines: await _failingLines(log, run, at.key),
+        log: log,
+      );
+    }
+    return at;
   }
 
   // A land by pull request's (S425; lands.md, A unit's way to projects).

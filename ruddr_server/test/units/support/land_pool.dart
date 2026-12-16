@@ -201,6 +201,16 @@ final class LandPool {
     );
   }
 
+  /// Commits [path], holding a line of its own, on main in the
+  /// coordinator's repository, as your own commit [subject], outside the
+  /// land queue (mechanics only).
+  Future<void> commitOwn(String path, String subject) async {
+    await File('$repository/$path').create(recursive: true);
+    await File('$repository/$path').writeAsString('$subject\n');
+    await world.git(repository, ['add', path]);
+    await world.git(repository, ['commit', '-q', '-m', subject]);
+  }
+
   /// The folder the after-land script's gate is made in ([afterWaitsFor]).
   String get afters => '$scripts/after';
 

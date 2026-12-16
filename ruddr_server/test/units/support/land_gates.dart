@@ -274,3 +274,38 @@ worktreeOf(GatedCheck check) async {
 /// Says [word] at [check]'s gate, as it waits there (mechanics only).
 Future<void> sayAt(GatedCheck check, String word) =>
     File(check.gate).writeAsString('$word\n', mode: FileMode.writeOnly);
+
+/// A project's check that notes a line in [scripts]' `project` as it runs,
+/// its words apart by `|`: the subject of its worktree's HEAD, and the
+/// files its index stages against it, each followed by a comma; then it
+/// passes (S489; mechanics only).
+String notingCheck(String scripts) =>
+    'echo "\$(git log -1 --format=%s)|'
+    '\$(git diff --cached --name-only | tr "\\n" ,)" >> $scripts/project';
+
+/// A check [notingCheck] made, as it noted itself: its worktree's HEAD's
+/// subject, and the files its index staged against it, in a line apart by
+/// `, `, so two compare equal by their words (mechanics only).
+typedef NotedCheck = ({String head, String staged});
+
+/// The checks [notingCheck] noted in [scripts], in the order they ran
+/// (mechanics only).
+List<NotedCheck> notedChecks(String scripts) {
+  final List<String> lines;
+  try {
+    lines = File('$scripts/project').readAsLinesSync();
+  } on FileSystemException {
+    return const [];
+  }
+  return [
+    for (final line in lines)
+      if (line.split('|') case [final head, final staged])
+        (
+          head: head,
+          staged: [
+            for (final file in staged.split(','))
+              if (file.isNotEmpty) file,
+          ].join(', '),
+        ),
+  ];
+}
