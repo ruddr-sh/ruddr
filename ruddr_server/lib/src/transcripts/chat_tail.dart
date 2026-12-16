@@ -360,7 +360,7 @@ final class ChatTail {
     void Function(String message)? log,
     this.onClose,
     this.queuedImages,
-    this.threadIdOf,
+    this.threadOf,
     this.typedByRuddr,
     this.heard,
     this.ledgerOf,
@@ -405,7 +405,7 @@ final class ChatTail {
 
   /// The chat's thread of a number, as `t4` names it (S94): what marks
   /// your queued message tagged with it. The adapter marks the lines.
-  final int? Function(int number)? threadIdOf;
+  final TaggedThread? Function(int number)? threadOf;
   final _events = StreamController<TailEvent>(sync: true);
 
   /// The queue, oldest first: each message's text, and its item for one
@@ -553,7 +553,7 @@ final class ChatTail {
     required DateTime since,
     required int to,
     QueuedImages? queuedImages,
-    int? Function(int number)? threadIdOf,
+    TaggedThread? Function(int number)? threadOf,
     bool Function(String words, DateTime at)? typedByRuddr,
     ReadBudget? budget,
   }) async {
@@ -561,7 +561,7 @@ final class ChatTail {
     final tail = ChatTail(
       adapter: adapter,
       queuedImages: queuedImages,
-      threadIdOf: threadIdOf,
+      threadOf: threadOf,
       typedByRuddr: typedByRuddr,
       heard: told.add,
     );
@@ -992,8 +992,8 @@ final class ChatTail {
 
   /// Your queued [item], in its thread when it is tagged with one (S94),
   /// once its images' placeholders are gone from before its tag.
-  ChatItem _marked(ChatItem item) => switch (threadIdOf) {
-    final threadIdOf? => markedWithThread(item, threadIdOf),
+  ChatItem _marked(ChatItem item) => switch (threadOf) {
+    final threadOf? => markedWithThread(item, threadOf),
     null => item,
   };
 

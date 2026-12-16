@@ -977,7 +977,7 @@ void main() {
       final ways = await waysOf(
         [...bcs(1, 28), ...bcs(30, 33), tagged],
         [pn(14), bc(39)],
-        threadIdOf: (number) => number == 4 ? 44 : null,
+        threadOf: (number) => number == 4 ? (id: 44, words: null) : null,
       );
 
       expect(

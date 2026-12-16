@@ -1,4 +1,5 @@
 import '../generated/protocol.dart';
+import '../threads/words_quoted.dart' show yourWordsIn;
 import 'adapter.dart';
 import 'entry.dart';
 import 'launch_reads.dart' show VersionNamed;
@@ -9,12 +10,18 @@ import 'launch_reads.dart' show VersionNamed;
 String threadTag(int number, String topic) =>
     '[thread t$number · ${oneLine(topic, max: 120).replaceAll(']', ')')}] ';
 
+/// A chat's thread as a message of yours tagged with it is marked with it
+/// (S94): its row's id, and the words of the message it's on (S409), which
+/// its agent is told after your words ([toldOnWords]); null words for a
+/// thread on none.
+typedef TaggedThread = ({int id, QuotedWords? words});
+
 /// What the transcripts know of the chats' threads (S94; ThreadService
 /// keeps them).
 abstract interface class ThreadIndex {
-  /// Chat [chatId]'s thread of [number], as `t4` names it, by its row's id;
-  /// null for none.
-  int? threadIdOf(int chatId, int number);
+  /// Chat [chatId]'s thread of [number], as `t4` names it, as a message of
+  /// yours tagged with it is marked with it; null for none.
+  TaggedThread? taggedOf(int chatId, int number);
 
   /// Where chat [chatId]'s threads' lines lie in its transcripts, in no
   /// order.
@@ -42,17 +49,25 @@ final _tag = RegExp(r'^\[thread t(\d+) · [^\]\n]*\] ?');
 String untagged(String text) => threadTagIn(text)?.words ?? text;
 
 /// [item] marked with its thread (S94): your message tagged with one of
-/// its chat's threads, which [threadIdOf] finds by its number, as its
-/// words alone with the thread's id; any other item as it is.
-ChatItem markedWithThread(ChatItem item, int? Function(int number) threadIdOf) {
+/// its chat's threads, which [threadOf] finds by its number, as your words
+/// alone with the thread's id, without the server's tag before them, nor
+/// the words of the message the thread is on after them (L421;
+/// [yourWordsIn]); any other item as it is.
+ChatItem markedWithThread(
+  ChatItem item,
+  TaggedThread? Function(int number) threadOf,
+) {
   if (item.kind != ChatItemKind.userText || item.threadId != null) {
     return item;
   }
   final tag = threadTagIn(item.text ?? '');
   if (tag == null) return item;
-  final threadId = threadIdOf(tag.number);
-  if (threadId == null) return item;
-  return item.copyWith(text: tag.words, threadId: threadId);
+  final thread = threadOf(tag.number);
+  if (thread == null) return item;
+  return item.copyWith(
+    text: yourWordsIn(tag.words, thread.words),
+    threadId: thread.id,
+  );
 }
 
 /// The thread a line whose first item is [item] goes to within thread
@@ -179,13 +194,13 @@ final class ThreadRouting {
 }
 
 /// [inner], with each message of yours tagged with one of its chat's
-/// threads (S94; [threadTag]) marked with it, [threadIdOf] finding it by
+/// threads (S94; [threadTag]) marked with it, [threadOf] finding it by
 /// its number, and showing your words alone.
 final class ThreadsMarked implements TranscriptAdapter {
-  ThreadsMarked(this.inner, this.threadIdOf);
+  ThreadsMarked(this.inner, this.threadOf);
 
   final TranscriptAdapter inner;
-  final int? Function(int number) threadIdOf;
+  final TaggedThread? Function(int number) threadOf;
 
   @override
   List<String> get queueHints => inner.queueHints;
@@ -205,7 +220,7 @@ final class ThreadsMarked implements TranscriptAdapter {
   @override
   TranscriptEntry parse(String line) => switch (inner.parse(line)) {
     final ItemEntry entry when entry.item.kind == ChatItemKind.userText =>
-      entry.drawing(markedWithThread(entry.item, threadIdOf)),
+      entry.drawing(markedWithThread(entry.item, threadOf)),
     final entry => entry,
   };
 }

@@ -1724,7 +1724,10 @@ bool drawsLatest(ChatThread thread, Thread items) {
 /// what its turns ran folded as the chat folds a run ([InfoRun]), each
 /// known by its first item, as it was first drawn, a run keeping the room
 /// over it, [gap], itself ([OwnRoom]). Reads the thread's pages back to its
-/// start, the message it started from. Its first message doesn't show
+/// start, the message it started from, which one on words you chose in it
+/// shows as those words alone, quoted as its card quotes them as you write
+/// it ([QuotedMessage]; docs.md, *A thread on words you chose holds those
+/// words alone*; L421). Its first message doesn't show
 /// while its words are its title as it stands ([titleOf]), their runs of
 /// whitespace one space (threads.md, *A title that holds its first message
 /// whole stands alone*; L165): retitled, it opens in under it, and titled
@@ -1807,12 +1810,21 @@ useThreadNotes(
   // following it (threads.md, *One core*; the coordinator, A227).
   final shownArrivals = useMemoized(() => <String>{}, [chat, thread]);
   if (!away) shownArrivals.addAll(items.arrived);
+  // On words you chose, the message it started from stands as those words
+  // alone, quoted, never whole (L421).
+  final onWords = switch ((titled.words, titled.fromItem)) {
+    (final words?, final from?) => (words: words, from: from),
+    _ => null,
+  };
   // What waits, by the ids its items arrived as, and what's drawn.
   final held = <String>{};
   final drawn = <ThreadItem>[];
+  var quoted = false;
   for (final item in items.items) {
     final arrivedAs = items.fromQueue[item.id] ?? item.id;
-    if (items.arrived.contains(arrivedAs) &&
+    if (item.id == onWords?.from) {
+      quoted = true;
+    } else if (items.arrived.contains(arrivedAs) &&
         !shownArrivals.contains(arrivedAs)) {
       held.add(arrivedAs);
     } else {
@@ -1828,7 +1840,7 @@ useThreadNotes(
     step: step,
     sideThread: thread,
   );
-  final shown = items.atStart && _isTitle(entries.firstOrNull, title)
+  final shown = !quoted && items.atStart && _isTitle(entries.firstOrNull, title)
       ? entries.skip(1).toList()
       : entries;
   final nowAt = shown.indexWhere((entry) => entry is NowLine);
@@ -1867,7 +1879,11 @@ useThreadNotes(
       : nowAt >= 0
       ? nowAt
       : shown.length;
-  final notes = [for (final entry in shown.take(above)) ?note(entry)];
+  final notes = [
+    if (onWords case (:final words, :final from) when quoted)
+      QuotedMessage(key: ValueKey(from), text: quotedWordsOf(words)),
+    for (final entry in shown.take(above)) ?note(entry),
+  ];
   final live = [
     if (liveRun >= 0) ?note(shown[liveRun], live: true),
     if (nowAt >= 0 ? shown[nowAt] : null case NowLine(

@@ -12533,7 +12533,7 @@ final class AgentService {
         ? item
         : markedWithThread(
             item,
-            (number) => threads.threadIdOf(chatId, number),
+            (number) => threads.taggedOf(chatId, number),
           );
   }
 

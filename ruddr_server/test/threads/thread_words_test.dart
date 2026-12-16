@@ -7,7 +7,7 @@ import 'package:ruddr_server/src/services.dart';
 import 'package:test/test.dart';
 
 import '../chats/support/compaction_world.dart'
-    show claudePrompt, claudeReply, claudeTurnEnd;
+    show claudeImagePrompt, claudePrompt, claudeReply, claudeTurnEnd;
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import 'support/thread_world.dart';
@@ -217,6 +217,139 @@ void main() {
               );
             });
           });
+        },
+      );
+
+      group(
+        'Given your thread t1 on the words "under Fixed", at 9 of a Claude chat\'s answer "They do, under Fixed.", started with "And the docs?",',
+        () {
+          late ThreadWorld world;
+          late ThreadChat chat;
+          late ChatThread thread;
+
+          setUp(() async {
+            world = await ThreadWorld.start(builder, now: () => at(5));
+            chat = await chatWithAnswer(
+              world,
+              id: 'r1',
+              text: 'They do, under Fixed.',
+            );
+            thread = await world.threads.begin(
+              chat.chatId,
+              'And the docs?',
+              topic: 'They do, under Fixed.',
+              fromItem: 'r1',
+              words: QuotedWords(text: 'under Fixed', start: 9),
+            );
+          });
+
+          test(
+            'when Claude takes your message, the words told after it, and answers "Docs too.", '
+            'then t1 holds that answer, then your words alone, then its agent\'s answer (L421).',
+            () async {
+              await world.write(chat, [
+                claudePrompt(
+                  'p2',
+                  '[thread t1 · They do, under Fixed.] And the docs?\n'
+                      '\n'
+                      'on the words “under Fixed”',
+                  at(6),
+                ),
+                claudeReply('r2', 'Docs too.', at(7), tokens: 9),
+                claudeTurnEnd('e2', at(8)),
+              ], read: () => world.toldItem(chat, 'r2'));
+
+              final items = await world.threadItems(thread.id!);
+
+              expect(
+                [for (final item in items) (item.kind, item.text)],
+                [
+                  (ChatItemKind.assistantText, 'They do, under Fixed.'),
+                  (ChatItemKind.userText, 'And the docs?'),
+                  (ChatItemKind.assistantText, 'Docs too.'),
+                ],
+              );
+            },
+          );
+
+          test(
+            'when Claude takes your message with an image, its line losing the blank line before the words told, '
+            'then t1 holds your words alone, then the image\'s mark (L421).',
+            () async {
+              await world.write(chat, [
+                claudeImagePrompt(
+                  'p2',
+                  '[Image #1] [thread t1 · They do, under Fixed.] And the docs?\n'
+                      'on the words “under Fixed”',
+                  at(6),
+                  images: 1,
+                ),
+                claudeReply('r2', 'Docs too.', at(7), tokens: 9),
+                claudeTurnEnd('e2', at(8)),
+              ], read: () => world.toldItem(chat, 'r2'));
+
+              final items = await world.threadItems(thread.id!);
+
+              expect(
+                [
+                  for (final item in items)
+                    if (item.kind == ChatItemKind.userText) item.text,
+                ],
+                ['And the docs?\n[image]'],
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given your thread t1 from a Claude chat\'s whole answer "They do, under Fixed.", started with "And the docs?",',
+        () {
+          late ThreadWorld world;
+          late ThreadChat chat;
+          late ChatThread thread;
+
+          setUp(() async {
+            world = await ThreadWorld.start(builder, now: () => at(5));
+            chat = await chatWithAnswer(
+              world,
+              id: 'r1',
+              text: 'They do, under Fixed.',
+            );
+            thread = await world.threads.begin(
+              chat.chatId,
+              'And the docs?',
+              topic: 'They do, under Fixed.',
+              fromItem: 'r1',
+            );
+          });
+
+          test(
+            'when Claude takes your message, and answers "Docs too.", '
+            'then t1 holds that whole answer, then your message as you wrote it, then its agent\'s answer (L421).',
+            () async {
+              await world.write(chat, [
+                claudePrompt(
+                  'p2',
+                  '[thread t1 · They do, under Fixed.] And the docs?',
+                  at(6),
+                ),
+                claudeReply('r2', 'Docs too.', at(7), tokens: 9),
+                claudeTurnEnd('e2', at(8)),
+              ], read: () => world.toldItem(chat, 'r2'));
+
+              final items = await world.threadItems(thread.id!);
+
+              expect(
+                [for (final item in items) (item.kind, item.text)],
+                [
+                  (ChatItemKind.assistantText, 'They do, under Fixed.'),
+                  (ChatItemKind.userText, 'And the docs?'),
+                  (ChatItemKind.assistantText, 'Docs too.'),
+                ],
+              );
+            },
+          );
         },
       );
 

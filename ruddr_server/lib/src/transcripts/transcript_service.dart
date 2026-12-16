@@ -2951,15 +2951,16 @@ final class TranscriptService {
     }
     final chatId = chat.id!;
     return (
-      adapter: ThreadsMarked(adapter, (number) => _threadIdOf(chatId, number)),
+      adapter: ThreadsMarked(adapter, (number) => _taggedOf(chatId, number)),
       queuedImages: withImages,
     );
   }
 
-  /// Chat [chatId]'s thread of [number], as `t4` names it (S94), by its
-  /// row's id; null for none, or before the threads start.
-  int? _threadIdOf(int chatId, int number) =>
-      threads?.threadIdOf(chatId, number);
+  /// Chat [chatId]'s thread of [number], as `t4` names it (S94), as a
+  /// message of yours tagged with it is marked with it; null for none, or
+  /// before the threads start.
+  TaggedThread? _taggedOf(int chatId, int number) =>
+      threads?.taggedOf(chatId, number);
 
   /// The terminal of Claude session [pid] when it wrote at [at] (S49): the
   /// one hc ran it in, then running; null for none, as for a session the
@@ -3035,7 +3036,7 @@ final class TranscriptService {
     return ChatTail.replay(
       adapter: reader.adapter,
       queuedImages: reader.queuedImages,
-      threadIdOf: (number) => _threadIdOf(chatId, number),
+      threadOf: (number) => _taggedOf(chatId, number),
       typedByRuddr: _typedIn(chatId),
       key: tail.key,
       path: path,
@@ -3065,7 +3066,7 @@ final class TranscriptService {
     final events = await ChatTail.replay(
       adapter: reader.adapter,
       queuedImages: reader.queuedImages,
-      threadIdOf: (number) => _threadIdOf(chatId, number),
+      threadOf: (number) => _taggedOf(chatId, number),
       typedByRuddr: _typedIn(chatId),
       key: terminal.labels['ruddr.session'] ?? path,
       path: path,
@@ -3097,7 +3098,7 @@ final class TranscriptService {
     tail = ChatTail(
       adapter: reader.adapter,
       queuedImages: reader.queuedImages,
-      threadIdOf: (number) => _threadIdOf(chatId, number),
+      threadOf: (number) => _taggedOf(chatId, number),
       typedByRuddr: _typedIn(chatId),
       key: terminal.labels['ruddr.session'] ?? path,
       path: path,

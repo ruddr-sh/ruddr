@@ -97,16 +97,16 @@ typedef Ways = ({
 });
 
 /// The four ways' [Ways] of a rollout of [given] then [then], read by
-/// Codex's adapter (mechanics only), [threadIdOf] marking a message tagged
+/// Codex's adapter (mechanics only), [threadOf] marking a message tagged
 /// with a thread of the chat's as a server does (S94).
 Future<Ways> waysOf(
   List<String> given,
   List<String> then, {
-  int? Function(int number)? threadIdOf,
+  TaggedThread? Function(int number)? threadOf,
 }) async {
   final folder = await scratchFolder();
   const codex = CodexAdapter();
-  final adapter = threadIdOf == null ? codex : ThreadsMarked(codex, threadIdOf);
+  final adapter = threadOf == null ? codex : ThreadsMarked(codex, threadOf);
 
   ChatTail tailOn(String path) {
     final reader = CodexCommands(path);
@@ -114,7 +114,7 @@ Future<Ways> waysOf(
       adapter: adapter,
       key: 'codex',
       path: path,
-      threadIdOf: threadIdOf,
+      threadOf: threadOf,
       ledgerOf: (_) => reader.ledger(),
     );
     addTearDown(tail.close);
@@ -176,7 +176,7 @@ Future<Ways> waysOf(
     backPath,
     from: page.before?.offset ?? 0,
     ledger: ledger,
-    threadIdOf: threadIdOf,
+    threadOf: threadOf,
   );
 
   // The run an app holds: [drawn], then what the tail told, in order.
@@ -228,11 +228,11 @@ Future<Named?> namedFromPage(
   String path, {
   required int from,
   CommandLedger? ledger,
-  int? Function(int number)? threadIdOf,
+  TaggedThread? Function(int number)? threadOf,
 }) async {
   final record = ledger ?? (await CodexCommands(path).ledger())!;
   const codex = CodexAdapter();
-  final adapter = threadIdOf == null ? codex : ThreadsMarked(codex, threadIdOf);
+  final adapter = threadOf == null ? codex : ThreadsMarked(codex, threadOf);
   final bytes = await File(path).readAsBytes();
   final pagePath = '${(await scratchFolder()).path}/page.jsonl';
   await File(pagePath).writeAsString('');
@@ -240,7 +240,7 @@ Future<Named?> namedFromPage(
     adapter: adapter,
     key: 'codex',
     path: pagePath,
-    threadIdOf: threadIdOf,
+    threadOf: threadOf,
     ledgerOf: (_) async => record,
   );
   addTearDown(tail.close);

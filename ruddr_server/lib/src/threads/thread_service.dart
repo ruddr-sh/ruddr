@@ -178,9 +178,17 @@ final class ThreadService implements ThreadIndex {
     await _gone.close();
   }
 
-  @override
+  /// Chat [chatId]'s thread of [number], as `t4` names it, by its row's
+  /// id; null for none.
   int? threadIdOf(int chatId, int number) =>
       _ids[(chatId: chatId, number: number)];
+
+  @override
+  TaggedThread? taggedOf(int chatId, int number) =>
+      switch (threadIdOf(chatId, number)) {
+        final id? => (id: id, words: _words[id]),
+        null => null,
+      };
 
   @override
   List<ThreadSpan> spansOf(int chatId) => _spans[chatId] ?? const [];
@@ -436,7 +444,7 @@ final class ThreadService implements ThreadIndex {
           chatId,
           text,
           before: tag,
-          after: '${_placed(place)}${_quoted(words)}',
+          after: '${_placed(place)}${toldOnWords(words)}',
           images: images,
           keepsDraft: true,
           chips: chips,
@@ -898,11 +906,6 @@ final class ThreadService implements ThreadIndex {
     final named = first == last ? '$path:$first' : '$path:$first-$last';
     return '\n\non $named in $folder:${linesShown(first, lines)}';
   }
-
-  /// [words], the words of its message a thread starts on (S409), as its
-  /// agent is told them after yours: `on the words “…”`.
-  static String _quoted(QuotedWords? words) =>
-      words == null ? '' : '\n\non ${wordsQuoted(words)}';
 
   /// A thread's topic from your words: their first line's start.
   static String _firstWords(String words) {
