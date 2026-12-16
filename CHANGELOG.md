@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.291.1
+<!-- at 7f0da0a7 -->
+
+- fix: Sends a page's notes and its questions' answers together on Send notes, so its count falls to none in one step. <!-- 20261216082833-S494.md -->
+
 ## 0.291.0
 <!-- at 53dcf0a5 -->
 
