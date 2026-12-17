@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.295.2
+<!-- at 6ce5becd -->
+
+- fix: What's new opens once on the phone after an update, never again when the server answers after you closed it <!-- 20261217090623-L437.md -->
+
 ## 0.295.1
 <!-- at 9afce09c -->
 
