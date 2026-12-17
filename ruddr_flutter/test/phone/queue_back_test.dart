@@ -87,7 +87,7 @@ void main() {
                   .focusNode
                   .hasFocus,
             ),
-            (drawn: 'And the same in dark theme. <1>', keys: true),
+            (drawn: 'And the same in dark theme. <1> ', keys: true),
           );
         },
       );

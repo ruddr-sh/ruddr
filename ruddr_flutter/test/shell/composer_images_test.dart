@@ -159,7 +159,7 @@ void main() {
       expect(backend.sent, [
         (
           ChatState.search.id,
-          '[image 1] Same screen in dark theme, for comparison.',
+          ' [image 1] Same screen in dark theme, for comparison.',
         ),
       ]);
       expect(backend.sentImages, [
@@ -264,7 +264,7 @@ void main() {
 
       expect(
         [for (final (_, _, task, _, _) in backend.launched) task],
-        ['[image 1] Make the empty state match B.'],
+        [' [image 1] Make the empty state match B.'],
       );
       expect(
         [for (final (_, image) in backend.sentImages) image],
@@ -327,7 +327,7 @@ void main() {
 
         await pressUp(tester);
 
-        expect(drawnInComposer(tester), 'And the same in dark theme. <1>');
+        expect(drawnInComposer(tester), 'And the same in dark theme. <1> ');
       });
 
       testWidgets(
@@ -342,7 +342,10 @@ void main() {
           await tester.pump();
 
           expect(backend.sent, [
-            (ChatState.designPages.id, 'And the same in dark theme. [image 1]'),
+            (
+              ChatState.designPages.id,
+              'And the same in dark theme. [image 1] ',
+            ),
           ]);
           expect(backend.sentImages, [
             (
@@ -420,7 +423,7 @@ void main() {
 
         await pressUp(tester);
 
-        expect(drawnInComposer(tester), '<1><2>');
+        expect(drawnInComposer(tester), ' <1> <2> ');
       });
     },
   );
@@ -585,7 +588,7 @@ void main() {
           await tester.pump(const Duration(seconds: 1));
 
           await pressCtrl(tester, LogicalKeyboardKey.keyZ);
-          caretAt(tester, 'Compare this '.length + 1);
+          caretAt(tester, 'Compare this '.length + 2);
           await tester.sendKeyEvent(LogicalKeyboardKey.backspace);
           await tester.pump();
 
@@ -634,7 +637,7 @@ void main() {
           caretAt(tester, 'Compare this  with B.'.length);
           await pasteWithCtrlV(tester);
 
-          expect(drawnInComposer(tester), 'Compare this  with B.<1>');
+          expect(drawnInComposer(tester), 'Compare this  with B. <1> ');
         },
       );
 
@@ -839,7 +842,7 @@ void main() {
           await tester.pump();
 
           expect(backend.sent, [
-            (ChatState.search.id, '[image 1] Compare this with B. [image 2]'),
+            (ChatState.search.id, ' [image 1] Compare this with B. [image 2] '),
           ]);
         },
       );
@@ -916,7 +919,7 @@ void main() {
 
         await pressUp(tester);
 
-        expect(drawnInComposer(tester), 'Compare <1> with <2>.');
+        expect(drawnInComposer(tester), 'Compare <1> with <2> .');
       });
 
       testWidgets('when you press Up in the empty composer, '

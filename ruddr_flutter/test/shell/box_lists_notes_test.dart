@@ -607,7 +607,7 @@ void main() {
       await showN4(tester, backend);
       await tester.tap(n5Edit);
       await letPageSettle(tester);
-      await writeAfter(tester, editBox, ' please.');
+      await writeAfter(tester, editBox, 'please.');
 
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await letPageSettle(tester);

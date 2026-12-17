@@ -90,6 +90,7 @@ import 'file_place.dart' show filePlaceOf;
 import 'info_run.dart';
 import 'margin.dart';
 import 'mentions.dart';
+import 'message_images.dart' show imageShowsWhole;
 import 'message_text.dart';
 import 'on_show.dart';
 import 'open_item.dart';

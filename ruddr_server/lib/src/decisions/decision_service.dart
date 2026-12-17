@@ -2295,7 +2295,8 @@ final class DecisionService {
     List<ChatImage> images = const [],
     String? sendId,
   }) async {
-    final said = text.trim();
+    // Trimmed as every note is, a picture's space kept (A343).
+    final said = MessageChips.trimmed(text, const []).text;
     if (said.isEmpty && images.isEmpty) {
       throw _invalid('a note needs its text');
     }
@@ -2407,7 +2408,8 @@ final class DecisionService {
     if (row.kind == DecisionKind.one && chosen.length != 1) {
       throw _invalid('${_idOf(row)} is answered with one option');
     }
-    final words = note?.trim() ?? '';
+    // Trimmed as every note is, a picture's space kept (A343).
+    final words = note == null ? '' : MessageChips.trimmed(note, const []).text;
     final number = _nextNumber(thread);
     final together = pages._isQuestionWithNotesTogether(row);
     // Its images first, then one entry: an answer that replaces yours that
@@ -2524,7 +2526,8 @@ final class DecisionService {
     List<ChatImage> images = const [],
     String? sendId,
   }) async {
-    final words = text.trim();
+    // Trimmed as every note is, a picture's space kept (A343).
+    final words = MessageChips.trimmed(text, const []).text;
     if (words.isEmpty && images.isEmpty) {
       throw _invalid('an edit needs its text');
     }

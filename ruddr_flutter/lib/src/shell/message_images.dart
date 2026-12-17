@@ -2,6 +2,8 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart'
+    show KeyDownEvent, KeyEvent, LogicalKeyboardKey;
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
@@ -246,10 +248,17 @@ class MessageShot extends StatelessWidget {
 /// with [_margin] around it and never past its own size; on the phone, as
 /// wide as the screen. A click, Escape or Back folds it back into its
 /// place, as motion.md's sheets and popovers row moves (A59's answers).
+///
+/// [fromBox], from its chip over a box's words as you write, the box keeps
+/// the keys while it shows, its caret where it was, and the phone's
+/// keyboard stays up: it takes no focus, yet every key is its own while it
+/// shows, as a dialog's are, Escape closing it, and a tap on it is no tap
+/// outside the box (A343).
 Future<void> openImageWhole(
   BuildContext context, {
   required Uint8List bytes,
   required String label,
+  bool fromBox = false,
 }) {
   final navigator = Navigator.of(context, rootNavigator: true);
   final overlay = navigator.overlay!.context.findRenderObject()! as RenderBox;
@@ -267,6 +276,7 @@ Future<void> openImageWhole(
       scrim: Palette.of(context).scrim,
       motion: Motion.of(context),
       phone: FormFactor.of(context) == FormFactor.phone,
+      fromBox: fromBox,
     ),
   );
 }
@@ -298,6 +308,11 @@ Rect wholeImageRect(
   );
 }
 
+/// Whether an image shows whole over the window ([openImageWhole]): what it
+/// stands over, as the page's sheet whose box it opened from, hears none of
+/// the taps that close it (A343).
+bool get imageShowsWhole => _WholeImageRoute._showing.isNotEmpty;
+
 /// An image opened whole, over the scrim, which a click anywhere closes.
 class _WholeImageRoute extends PopupRoute<void> {
   _WholeImageRoute({
@@ -308,7 +323,8 @@ class _WholeImageRoute extends PopupRoute<void> {
     required this.scrim,
     required this.motion,
     required this.phone,
-  });
+    this.fromBox = false,
+  }) : super(requestFocus: fromBox ? false : null);
 
   final Uint8List bytes;
   final String label;
@@ -322,6 +338,67 @@ class _WholeImageRoute extends PopupRoute<void> {
   final Color scrim;
   final Motion motion;
   final bool phone;
+
+  /// Whether it opened from a chip over a box's words, which keeps the keys
+  /// ([openImageWhole]).
+  final bool fromBox;
+
+  /// Those pushed and not yet gone back ([imageShowsWhole]).
+  static final _showing = <_WholeImageRoute>{};
+
+  /// Whether it takes the keys before the box it shows over, which keeps
+  /// them ([_keys]).
+  var _takesKeys = false;
+
+  @override
+  TickerFuture didPush() {
+    _showing.add(this);
+    if (fromBox) {
+      FocusManager.instance.addEarlyKeyEventHandler(_keys);
+      _takesKeys = true;
+    }
+    return super.didPush();
+  }
+
+  /// Every key while it shows over a box that keeps the keys, before the
+  /// box's own, as a dialog's are: Escape closes it, and none reaches the
+  /// box under it, its Enter sending nothing. What stands over it takes
+  /// its own.
+  KeyEventResult _keys(KeyEvent event) {
+    if (!isCurrent) return KeyEventResult.ignored;
+    if (event is KeyDownEvent &&
+        event.logicalKey == LogicalKeyboardKey.escape) {
+      navigator?.pop();
+    }
+    return KeyEventResult.handled;
+  }
+
+  @override
+  bool didPop(void result) {
+    _gone();
+    return super.didPop(result);
+  }
+
+  @override
+  void dispose() {
+    _gone();
+    super.dispose();
+  }
+
+  void _gone() {
+    _showing.remove(this);
+    if (_takesKeys) FocusManager.instance.removeEarlyKeyEventHandler(_keys);
+    _takesKeys = false;
+  }
+
+  /// Over a box that keeps the keys, it and its scrim stand in the text
+  /// fields' tap group, so that a tap that closes it is no tap outside
+  /// the box.
+  Widget _ofBox(Widget child) =>
+      fromBox ? TextFieldTapRegion(child: child) : child;
+
+  @override
+  Widget buildModalBarrier() => _ofBox(super.buildModalBarrier());
 
   @override
   Color? get barrierColor => scrim;
@@ -346,13 +423,15 @@ class _WholeImageRoute extends PopupRoute<void> {
     BuildContext context,
     Animation<double> animation,
     Animation<double> secondaryAnimation,
-  ) => WholeImage(
-    bytes: bytes,
-    label: label,
-    from: from,
-    size: size,
-    phone: phone,
-    animation: animation,
+  ) => _ofBox(
+    WholeImage(
+      bytes: bytes,
+      label: label,
+      from: from,
+      size: size,
+      phone: phone,
+      animation: animation,
+    ),
   );
 }
 

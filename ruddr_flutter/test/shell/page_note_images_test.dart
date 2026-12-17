@@ -256,7 +256,7 @@ void main() {
 
       testWidgets(
         'when Like this is written in its field, the screenshot pasted with Ctrl+V and Send clicked, '
-        "then the server keeps the screenshot with Design pages' images, by its name, and your write in n1 names it after your words.",
+        "then the server keeps the screenshot with Design pages' images, by its name, and your write in n1 names it after your words, the space after it kept.",
         (tester) async {
           await show(tester);
 
@@ -271,7 +271,7 @@ void main() {
           final (_, entry) = backend.pageNotes.single;
           expect(
             (entry.kind, entry.note, entry.words, entry.images.length),
-            (PageEntryKind.write, 'n1', 'Like this [image 1]', 1),
+            (PageEntryKind.write, 'n1', 'Like this [image 1] ', 1),
           );
         },
       );
@@ -328,7 +328,7 @@ void main() {
 
     testWidgets(
       'when Too hard? is written, the screenshot pasted with Ctrl+V and Send clicked, '
-      "then the server keeps the screenshot with Design pages' images, and your note on the rule names it after your words.",
+      "then the server keeps the screenshot with Design pages' images, and your note on the rule names it after your words, the space after it kept.",
       (tester) async {
         await compose(tester);
 
@@ -343,7 +343,7 @@ void main() {
         final (_, entry) = backend.pageNotes.single;
         expect(
           (entry.kind, entry.path, entry.words, entry.images.length),
-          (PageEntryKind.note, PagesPage.rulePath, 'Too hard? [image 1]', 1),
+          (PageEntryKind.note, PagesPage.rulePath, 'Too hard? [image 1] ', 1),
         );
       },
     );
@@ -381,7 +381,7 @@ void main() {
   testWidgets(
     "Given the composer open on v2's rule, See the overlay written and a screenshot pasted after it, "
     "when P9's element is clicked to note and Send clicked, "
-    "then your note on P9's element, the page's, carries the words and the screenshot, kept with Design pages' images.",
+    "then your note on P9's element, the page's, carries the words and the screenshot, kept with Design pages' images, the space after its token kept.",
     (tester) async {
       final backend = answeredOnV2();
       final web = FakePageWeb();
@@ -406,7 +406,7 @@ void main() {
       final (_, entry) = backend.pageNotes.single;
       expect(
         (entry.path, entry.words, entry.images.length),
-        ('#rule-tryit', 'See the overlay [image 1]', 1),
+        ('#rule-tryit', 'See the overlay [image 1] ', 1),
       );
       expect(backend.sentImages, [
         (PagesPage.chat.id, YourImage(name: 'pasted-1424.png', bytes: screen)),
@@ -472,8 +472,31 @@ void main() {
                 within: find.byType(NoteEditBox),
               ).evaluate().length,
             ),
-            (words: 'Like this? <1>', chip: 1),
+            (words: 'Like this? <1> ', chip: 1),
           );
+        },
+      );
+
+      // The space after the screenshot's token at the edit's end goes as
+      // the box holds it (A343's answer on its round 2).
+      testWidgets(
+        "when your note's Edit is clicked, Yes. written after Like this? and Enter pressed, "
+        "then the server keeps the edit as written, the space after the screenshot's token kept.",
+        (tester) async {
+          await showP9(tester);
+
+          await tester.tap(
+            actionOf(inThread(find.textContaining(p9Words)), 'Edit'),
+          );
+          await letPageSettle(tester);
+          await keyboardPutsCaretAfter(tester, editBox, 'Like this?');
+          await typeInField(tester, editBox, ' Yes.');
+          await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+          await letPageSettle(tester);
+
+          expect(backend.decisionNotesEdited, [
+            (PagesPage.p9.id, 'n2', 'Like this? Yes. [image 1] '),
+          ]);
         },
       );
 
@@ -487,7 +510,7 @@ void main() {
             actionOf(inThread(find.textContaining(p9Words)), 'Edit'),
           );
           await letPageSettle(tester);
-          await typeInField(tester, editBox, ' Only then.');
+          await typeInField(tester, editBox, 'Only then.');
           await tester.sendKeyEvent(LogicalKeyboardKey.enter);
           await letPageSettle(tester);
 
@@ -549,7 +572,7 @@ void main() {
                 within: find.byType(NoteEditBox),
               ).evaluate().length,
             ),
-            (words: 'And when, as here: <1>', chip: 1),
+            (words: 'And when, as here: <1> ', chip: 1),
           );
         },
       );
@@ -567,7 +590,7 @@ void main() {
           await tester.pump();
           backend.letImageCome();
           await letPageSettle(tester);
-          await typeInField(tester, editBox, ' Only then.');
+          await typeInField(tester, editBox, 'Only then.');
           while (backend.letImageCome()) {}
           await letPageSettle(tester);
 
@@ -586,7 +609,7 @@ void main() {
 
           await tester.tap(n5Edit);
           await letPageSettle(tester);
-          await typeInField(tester, editBox, ' Only then.');
+          await typeInField(tester, editBox, 'Only then.');
           await tester.sendKeyEvent(LogicalKeyboardKey.enter);
           await letPageSettle(tester);
 
@@ -610,7 +633,7 @@ void main() {
 
           await tester.tap(n5Edit);
           await letPageSettle(tester);
-          await typeInField(tester, editBox, ' Only then.');
+          await typeInField(tester, editBox, 'Only then.');
           await tester.sendKeyEvent(LogicalKeyboardKey.enter);
           await letPageSettle(tester);
 
@@ -754,7 +777,7 @@ void main() {
 
       testWidgets(
         'when line 42 is clicked with Ctrl held, Why here? written, the screenshot pasted with Ctrl+V and Send clicked, '
-        "then the server keeps your note on line 42, the screenshot with it, by its name.",
+        "then the server keeps your note on line 42, the screenshot with it, by its name, the space after its token kept.",
         (tester) async {
           await startWithReview(
             tester,
@@ -776,7 +799,7 @@ void main() {
           final (_, entry) = backend.pageNotes.single;
           expect(
             (path: entry.path, words: entry.words),
-            (path: '${ReviewPage.picker}:42', words: 'Why here? [image 1]'),
+            (path: '${ReviewPage.picker}:42', words: 'Why here? [image 1] '),
           );
           expect(backend.sentImages, [
             (

@@ -144,6 +144,28 @@ void main() {
             },
           );
 
+          // The space after a picture at a question's end stays, as the box
+          // sent it, so the question reads the same once the server answers
+          // (A343's answer on its round 2).
+          test(
+            'when you ask "Like this? [image 1] " on s24 with red.png, the box\'s space after it, '
+            'then the question keeps your words as sent, the space after the picture too.',
+            () async {
+              final asked = await world.state.ask(
+                coordinator.chatId,
+                's24',
+                'Like this? [image 1] ',
+                images: [pngImage('red.png')],
+              );
+              await until(
+                () => world.typedInto(coordinator.agent.id).isNotEmpty,
+                what: 'the question given to its agent',
+              );
+
+              expect(asked.text, 'Like this? [image 1] ');
+            },
+          );
+
           test(
             'when you ask "Like this?" on s24 with red.png, then notes.txt, which is no image, '
             "then the question is refused as invalid, s24's thread staying empty and the chat keeping no image.",

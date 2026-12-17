@@ -29,14 +29,6 @@ String withoutImageMarks(String text) =>
 int nextImageMark(int? mark) =>
     mark == null || mark >= _lastMark ? _firstMark : mark + 1;
 
-/// The token that stands where the image [number] stood in your words, as
-/// the agent gets them: `[image 1]`, which the server can't take for
-/// Claude's own `[Image #1]`, its paths after the words in the same order.
-String imageToken(int number) => '[image $number]';
-
-/// A token of [imageToken]'s in a message's words, its number the group.
-final imageTokens = RegExp(r'\[image ([1-9][0-9]*)\]');
-
 /// An image waiting in a composer, with the [mark] that stands for it in
 /// the words.
 @immutable

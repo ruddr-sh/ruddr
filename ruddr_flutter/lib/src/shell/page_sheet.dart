@@ -254,7 +254,10 @@ class _PageSheetState extends State<PageSheet>
   /// in the sheet's room, and not on the page's bar.
   void _downOutside(PointerDownEvent event) {
     final room = context.findRenderObject();
+    // One on a picture its box opened whole, over the page, is none
+    // (A343).
     final above =
+        !imageShowsWhole &&
         room is RenderBox &&
         room.hasSize &&
         (Offset.zero & room.size).contains(room.globalToLocal(event.position));

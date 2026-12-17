@@ -41,7 +41,7 @@ void main() {
 
       testWidgets(
         "when Which tab first? is written in its note field, the screenshot attached with the field's clip and Send tapped, "
-        'then the server keeps your note on the question with the screenshot, by its name, its marker a token where it stood.',
+        'then the server keeps your note on the question with the screenshot, by its name, its marker a token where it stood, the space after it kept.',
         (tester) async {
           await showPhoneDecision(
             tester,
@@ -69,7 +69,7 @@ void main() {
             (
               PhoneDecisionPage.p13.id,
               DecisionEntryKind.note,
-              'Which tab first? [image 1]',
+              'Which tab first? [image 1] ',
             ),
           );
           expect(backend.sentImages, [(DecisionsPage.designPages.id, picked)]);
@@ -109,7 +109,7 @@ void main() {
 
       testWidgets(
         "when A is chosen, As drawn. written in the answer sheet, the screenshot attached with the sheet's clip and Answer tapped, "
-        'then the server keeps your answer of A with your words and the screenshot, by its name.',
+        'then the server keeps your answer of A with your words and the screenshot, by its name, the space after its token kept.',
         (tester) async {
           await showPhoneDecision(
             tester,
@@ -135,7 +135,7 @@ void main() {
           final (_, answer) = backend.decided.single;
           expect(
             (answer.kind, answer.options.single, answer.text),
-            (DecisionEntryKind.answer, 'A', 'As drawn. [image 1]'),
+            (DecisionEntryKind.answer, 'A', 'As drawn. [image 1] '),
           );
           expect(backend.sentImages, [(DecisionsPage.designPages.id, picked)]);
         },

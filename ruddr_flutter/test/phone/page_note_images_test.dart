@@ -105,7 +105,7 @@ void main() {
 
       testWidgets(
         "when Like this is written in n4's box, its clip tapped and Send tapped, "
-        "then the server keeps the screenshot with Design pages' images, by its name, and your write in n4 names it after your words.",
+        "then the server keeps the screenshot with Design pages' images, by its name, and your write in n4 names it after your words, the space after it kept.",
         (tester) async {
           await openN4(
             tester,
@@ -124,7 +124,7 @@ void main() {
           final (_, entry) = backend.pageNotes.single;
           expect(
             (entry.note, entry.words, entry.images.length),
-            ('n4', 'Like this [image 1]', 1),
+            ('n4', 'Like this [image 1] ', 1),
           );
         },
       );

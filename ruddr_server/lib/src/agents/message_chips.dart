@@ -68,15 +68,30 @@ abstract final class MessageChips {
     return words.join();
   }
 
-  /// [text] trimmed, as a note keeps it, and [chips] as they fall in it
-  /// then: each moved back by the space cut from its start, and kept
-  /// within it.
+  /// [text] trimmed, as a note keeps it, but for the space a chip keeps
+  /// beside it at either end, a picture's token's too (A343): a note that
+  /// ends on a file you picked, or on a picture, keeps the space after it
+  /// as the box sent it. And [chips] as they fall in it then: each moved
+  /// back by the space cut from its start, and kept within it.
   static ({String text, List<MessageChip> chips}) trimmed(
     String text,
     List<MessageChip> chips,
   ) {
-    final cut = text.length - text.trimLeft().length;
-    final words = text.trim();
+    var cut = text.length - text.trimLeft().length;
+    var end = text.trimRight().length;
+    if (cut < end) {
+      if (cut > 0 &&
+          (chips.any((chip) => chip.start == cut) ||
+              _pictures.matchAsPrefix(text, cut) != null)) {
+        cut--;
+      }
+      if (end < text.length &&
+          (chips.any((chip) => chip.end == end) ||
+              _pictures.allMatches(text).any((token) => token.end == end))) {
+        end++;
+      }
+    }
+    final words = cut < end ? text.substring(cut, end) : '';
     int within(int at) => (at - cut).clamp(0, words.length);
     return (
       text: words,
@@ -86,6 +101,10 @@ abstract final class MessageChips {
       ],
     );
   }
+
+  /// A picture's token in your words, as the box writes one where the
+  /// picture stood: `[image 1]` (A66).
+  static final _pictures = RegExp(r'\[image [1-9][0-9]*\]');
 
   /// The command [text] starts with, typed whole, by its name, as
   /// [program] takes one at a message's start: `/config` and

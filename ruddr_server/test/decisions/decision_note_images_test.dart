@@ -104,6 +104,27 @@ void main() {
             },
           );
 
+          // The space after a picture at a note's end stays, as the box
+          // sent it, so the note reads the same once the server answers
+          // (A343's answer on its round 2).
+          test(
+            'when you note "Too small next to [image 1] " on A at v1 with red.png, the box\'s space after it, '
+            'then its entry keeps your words as sent, the space after the picture too.',
+            () async {
+              final entry = await endpoints.decisions.note(
+                asOwner(sessionBuilder),
+                decisionId,
+                1,
+                'A',
+                'Too small next to [image 1] ',
+                images: [pngImage('red.png')],
+              );
+              await world.nextWatch(coordinator);
+
+              expect(entry.text, 'Too small next to [image 1] ');
+            },
+          );
+
           group(
             'when you note "[image 1] or [image 2]?" on B at v1 with red.png and blue.png,',
             () {
@@ -185,6 +206,24 @@ void main() {
                   );
                 },
               );
+            },
+          );
+
+          test(
+            'when you answer A with the note "Like [image 1] " and red.png, the box\'s space after it, '
+            'then its entry keeps your words as sent, the space after the picture too.',
+            () async {
+              final entry = await endpoints.decisions.answer(
+                asOwner(sessionBuilder),
+                decisionId,
+                1,
+                ['A'],
+                'Like [image 1] ',
+                images: [pngImage('red.png')],
+              );
+              await world.nextWatch(coordinator);
+
+              expect(entry.text, 'Like [image 1] ');
             },
           );
 

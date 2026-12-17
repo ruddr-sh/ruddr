@@ -151,6 +151,61 @@ void main() {
             },
           );
 
+          // The space a chip keeps beside it stays at a note's end, as the
+          // box sent it, so the agent reads the file's path apart from the
+          // quote that closes the note (A343's answer on its round 2).
+          group(
+            'when you note "See notes.md " on #rules, the file design/notes.md picked, the box\'s space after it,',
+            () {
+              late PageEntry entry;
+              late List<String> typed;
+
+              setUp(() async {
+                const text = 'See notes.md ';
+                entry = await world.pages.note(
+                  pageId,
+                  version: 1,
+                  path: '#rules',
+                  element: 'Rules',
+                  text: text,
+                  chips: [
+                    MessageChip(
+                      kind: MessageChipKind.file,
+                      start: 4,
+                      end: 12,
+                      value: 'design/notes.md',
+                    ),
+                  ],
+                );
+                await until(
+                  () => world.typedInto(coordinator.agent.id).isNotEmpty,
+                  what: 'the note given to its agent',
+                );
+                typed = world.typedInto(coordinator.agent.id);
+              });
+
+              test(
+                'then the note keeps your words, the space after the file too.',
+                () {
+                  expect(
+                    (entry.text, _picksOf(entry)),
+                    ('See notes.md ', '4-12 file design/notes.md'),
+                  );
+                },
+              );
+
+              test(
+                'then its agent is given the file in Claude\'s form, its space after it.',
+                () {
+                  expect(
+                    typed.single,
+                    contains('“See @design/notes.md ”'),
+                  );
+                },
+              );
+            },
+          );
+
           group(
             'when you note "compact it" on #rules, the command compact picked,',
             () {

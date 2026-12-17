@@ -9,6 +9,7 @@ import 'package:serverpod/serverpod.dart'
     show ColumnOrderingOperations, Session, Transaction;
 
 import '../agents/agent_service.dart' show AgentService, WithSession;
+import '../agents/message_chips.dart';
 import '../chats/chat_images.dart';
 import '../chats/chat_place.dart';
 import '../decisions/decision_service.dart';
@@ -1328,7 +1329,8 @@ final class StateService {
     List<ChatImage> images = const [],
     String? sendId,
   }) async {
-    final words = trimmedMarkdown(text);
+    // Trimmed as every message of yours is, a picture's space kept (A343).
+    final words = MessageChips.trimmed(text, const []).text;
     if (words.isEmpty && images.isEmpty) {
       throw _invalid('a question needs its text');
     }

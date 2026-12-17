@@ -1249,19 +1249,26 @@ class MessageBox extends HookConsumerWidget {
                 index,
           };
           if (stray.isNotEmpty) {
-            controller.value = _without(value, stray);
+            controller.value = withoutUnits(value, stray);
             return;
           }
         }
+        // What its place keeps comes into the field with its chips spaced
+        // ([chipsApart]): that spacing alone is no write of yours.
+        if (chipsApartIn(marked(words.read(ref))) == controller.text) return;
         words.write(ref, mentions.writtenOut(controller.text));
       }
 
       controller.addListener(wrote);
       return () => controller.removeListener(wrote);
     }, [controller, draft]);
+    // What comes back that the field holds already, but for the spaces its
+    // chips keep ([chipsApart]), as a note's start and end lose theirs as
+    // you leave it, leaves the field as it is.
     ref.listen(words.kept, (_, text) {
       if (text == mentions.writtenOut(controller.text)) return;
-      final field = marked(text);
+      final field = chipsApartIn(marked(text));
+      if (field == controller.text) return;
       controller.value = TextEditingValue(
         text: field,
         selection: TextSelection.collapsed(offset: field.length),
@@ -1395,17 +1402,16 @@ class MessageBox extends HookConsumerWidget {
     // The images that come in wait in the box they came to, whichever is
     // open once they are read, their markers where you write, in place of
     // what you selected, or after the words when the box is gone. Each
-    // marker stands as a word of its own, a space on each side and the
-    // caret past the space after it, so that a phone's keyboard never
-    // reads it as part of the word you type, nor suggests a character from
-    // it (L173).
+    // marker stands as a word of its own, the caret past the space after
+    // it, as every chip does ([chipsApart]; L173, A343).
     void place(Object? to, List<YourImage> came) {
       final marks = [for (final image in images.mark(to, came)) image.mark];
       if (marks.isEmpty) return;
       if (!context.mounted || to != draft) {
         final had = ref.read(composerDraftsProvider)[to] ?? '';
-        final (:text, caret: _) = _markedIn(had, had.length, had.length, marks);
-        ref.read(composerDraftsProvider.notifier).write(to, text);
+        ref
+            .read(composerDraftsProvider.notifier)
+            .write(to, chipsApartIn('$had${marks.join()}'));
         return;
       }
       final value = controller.value;
@@ -1413,29 +1419,23 @@ class MessageBox extends HookConsumerWidget {
       final (start, end) = selection.isValid
           ? (selection.start, selection.end)
           : (value.text.length, value.text.length);
-      final (:text, :caret) = _markedIn(value.text, start, end, marks);
       controller.value = TextEditingValue(
-        text: text,
-        selection: TextSelection.collapsed(offset: caret),
+        text: value.text.replaceRange(start, end, marks.join()),
+        selection: TextSelection.collapsed(offset: start + marks.length),
       );
       edited();
     }
 
-    // An image's ×: its marker leaves the words, with a space beside it
-    // that would be left doubled, and the image with it; a loose one
-    // leaves.
+    // An image's ×: its marker leaves the words, with the space beside it
+    // that would be left doubled, or alone at its line's start, and the
+    // image with it ([chipTaken]); a loose one leaves.
     void drop(MarkedImage image) {
       images.drop(draft, image);
       edited();
       final value = controller.value;
       final at = value.text.indexOf(image.mark);
       if (at < 0) return;
-      final before = at > 0 ? value.text[at - 1] : null;
-      final after = at + 1 < value.text.length ? value.text[at + 1] : null;
-      controller.value = _without(value, {
-        at,
-        if (after == ' ' && (before == null || before == ' ')) at + 1,
-      });
+      controller.value = chipTaken(value, at);
     }
 
     // Copy and Cut put what you selected on the clipboard with each image's
@@ -2051,50 +2051,9 @@ class MessageBox extends HookConsumerWidget {
   }
 }
 
-/// [text] with [marks], images' markers, in place of its [start] to [end],
-/// each a word of its own (L173): a space between them, one before them
-/// after a word and one after them, unless one is there already, with the
-/// [caret] past the space after them.
-({String text, int caret}) _markedIn(
-  String text,
-  int start,
-  int end,
-  List<String> marks,
-) {
-  bool spaced(String char) => char.trim().isEmpty;
-  final before = start > 0 && !spaced(text[start - 1]) ? ' ' : '';
-  final spaceAfter = end < text.length && spaced(text[end]);
-  final placed = '$before${marks.join(' ')}${spaceAfter ? '' : ' '}';
-  return (
-    text: text.replaceRange(start, end, placed),
-    caret: start + placed.length + (spaceAfter ? 1 : 0),
-  );
-}
-
 /// The marks of images [text] holds, in their order there.
 String _marksIn(String text) =>
     String.fromCharCodes(text.codeUnits.where(isImageMark));
-
-/// [value] without the characters at [indexes], its selection where it
-/// was among those that stay.
-TextEditingValue _without(TextEditingValue value, Set<int> indexes) {
-  int moved(int offset) =>
-      offset - indexes.where((index) => index < offset).length;
-  final text = StringBuffer();
-  for (final (index, unit) in value.text.codeUnits.indexed) {
-    if (!indexes.contains(index)) text.writeCharCode(unit);
-  }
-  final selection = value.selection;
-  return TextEditingValue(
-    text: text.toString(),
-    selection: selection.isValid
-        ? selection.copyWith(
-            baseOffset: moved(selection.baseOffset),
-            extentOffset: moved(selection.extentOffset),
-          )
-        : selection,
-  );
-}
 
 /// Where the composer stands across the chat: inside its margin's sides, as
 /// wide as it may be (app.css's `.composer`), centred under the thread's

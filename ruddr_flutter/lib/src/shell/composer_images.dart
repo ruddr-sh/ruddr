@@ -16,6 +16,7 @@ import '../widgets/glyph.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/whole_pixels.dart';
 import 'image_marks.dart';
+import 'message_images.dart';
 
 /// The images waiting in each chat's composer to go with its next message
 /// (shell.md, *The composer*), by the key its chat is drawn with, each with
@@ -346,7 +347,8 @@ const keyboardImageTypes = [
 /// The images waiting in a composer, each as a chip (app.css's `.chip`):
 /// its picture, its number, which its marker in the words shows too, and ×
 /// to drop it, in their marks' order in the words, as many to a row as fit
-/// (A66).
+/// (A66). They stand with the box's field: a click on them is no click
+/// outside it, which keeps its focus (A343).
 class ImageChips extends StatelessWidget {
   const ImageChips({super.key, required this.images, required this.onDrop});
 
@@ -356,23 +358,27 @@ class ImageChips extends StatelessWidget {
   final void Function(MarkedImage image) onDrop;
 
   @override
-  Widget build(BuildContext context) => Wrap(
-    spacing: 6,
-    runSpacing: 6,
-    children: [
-      for (final (index, image) in images.indexed)
-        ImageChip(
-          key: ValueKey(image.mark),
-          image: image.image,
-          number: index + 1,
-          onDrop: () => onDrop(image),
-        ),
-    ],
+  Widget build(BuildContext context) => TextFieldTapRegion(
+    child: Wrap(
+      spacing: 6,
+      runSpacing: 6,
+      children: [
+        for (final (index, image) in images.indexed)
+          ImageChip(
+            key: ValueKey(image.mark),
+            image: image.image,
+            number: index + 1,
+            onDrop: () => onDrop(image),
+          ),
+      ],
+    ),
   );
 }
 
 /// An image waiting in the composer (app.css's `.chip` and `.thumb`): its
-/// picture, its [number], and × to drop it. A screen reader calls it by its
+/// picture, its [number], and × to drop it. A click or a tap on it, but for
+/// its ×, opens its picture whole from its place, as a picture in your
+/// bubble opens ([openImageWhole]; A343). A screen reader calls it by its
 /// number and name.
 class ImageChip extends StatelessWidget {
   const ImageChip({
@@ -389,11 +395,16 @@ class ImageChip extends StatelessWidget {
   /// How large the picture is.
   static const _thumb = Size(30, 22);
 
+  /// The room between its picture, its number and its ×.
+  static const _gap = 6.0;
+
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final ratio = MediaQuery.devicePixelRatioOf(context);
-    return Container(
+    // Its picture's place, which it opens from.
+    late BuildContext thumb;
+    final chip = Container(
       height: 28,
       padding: const EdgeInsets.fromLTRB(3, 0, 6, 0),
       decoration: BoxDecoration(
@@ -408,37 +419,43 @@ class ImageChip extends StatelessWidget {
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
-        spacing: 6,
+        spacing: _gap,
         children: [
           Semantics(
             image: true,
+            button: true,
             label: 'Image $number, ${image.name}',
             excludeSemantics: true,
-            child: Container(
-              width: _thumb.width,
-              height: _thumb.height,
-              clipBehavior: Clip.antiAlias,
-              decoration: BoxDecoration(
-                color: palette.surface,
-                borderRadius: BorderRadius.circular(
-                  Radii.inside(Radii.control(28), 3),
-                ),
-              ),
-              foregroundDecoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(
-                  Radii.inside(Radii.control(28), 3),
-                ),
-                border: PixelBorder.allOf(context, color: palette.line),
-              ),
-              child: Image(
-                image: ResizeImage.resizeIfNeeded(
-                  (_thumb.width * ratio).ceil(),
-                  null,
-                  MemoryImage(image.bytes),
-                ),
-                fit: BoxFit.cover,
-                gaplessPlayback: true,
-              ),
+            child: Builder(
+              builder: (context) {
+                thumb = context;
+                return Container(
+                  width: _thumb.width,
+                  height: _thumb.height,
+                  clipBehavior: Clip.antiAlias,
+                  decoration: BoxDecoration(
+                    color: palette.surface,
+                    borderRadius: BorderRadius.circular(
+                      Radii.inside(Radii.control(28), 3),
+                    ),
+                  ),
+                  foregroundDecoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(
+                      Radii.inside(Radii.control(28), 3),
+                    ),
+                    border: PixelBorder.allOf(context, color: palette.line),
+                  ),
+                  child: Image(
+                    image: ResizeImage.resizeIfNeeded(
+                      (_thumb.width * ratio).ceil(),
+                      null,
+                      MemoryImage(image.bytes),
+                    ),
+                    fit: BoxFit.cover,
+                    gaplessPlayback: true,
+                  ),
+                );
+              },
             ),
           ),
           ExcludeSemantics(
@@ -451,22 +468,44 @@ class ImageChip extends StatelessWidget {
               ),
             ),
           ),
-          _Drop(label: 'Remove image $number', onTap: onDrop),
+          _Drop(label: 'Remove image $number', gap: _gap, onTap: onDrop),
         ],
+      ),
+    );
+    // A control of its own on the phone, as its × is inside it, whose own
+    // tap wins over the chip's.
+    return TouchTarget(
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => openImageWhole(
+            thumb,
+            bytes: image.bytes,
+            label: image.name,
+            fromBox: true,
+          ),
+          child: chip,
+        ),
       ),
     );
   }
 }
 
-/// A chip's ×, which drops its image.
+/// A chip's ×, which drops its image. On the phone its touch reaches back
+/// only to the number beside it, [gap] away, never over it, and takes the
+/// rest of its least past the chip's end, so that a tap on the number
+/// opens the picture as a tap on the rest of the chip does (A343).
 class _Drop extends StatelessWidget {
-  const _Drop({required this.label, required this.onTap});
+  const _Drop({required this.label, required this.gap, required this.onTap});
 
   final String label;
+  final double gap;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) => TouchTarget(
+    reach: EdgeInsets.only(left: gap),
     child: Semantics(
       button: true,
       label: label,

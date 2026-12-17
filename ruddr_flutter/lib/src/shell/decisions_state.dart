@@ -12,6 +12,7 @@ import '../model/decision.dart';
 import '../model/page.dart';
 import '../model/project.dart';
 import '../model/quoted_words.dart';
+import '../model/shortcuts.dart' show trimmedWithChips;
 import 'chat_models.dart' show liveChatModelsProvider;
 import 'composer_images.dart' show composerImagesProvider;
 import 'new_chat.dart';
@@ -2405,6 +2406,8 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
     state = const DecisionField();
     final boxImages = ref.read(composerImagesProvider.notifier);
     final (:text, :images) = boxImages.take(decisionDraft(id), giving.words);
+    // Trimmed as every note is, a picture's space kept (A343).
+    final kept = trimmedWithChips(text, const []).text;
     final backend = ref.read(backendProvider);
     if (!giving.note) _go(giving);
     // What didn't go comes back with its images, each where its token
@@ -2426,13 +2429,13 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
                   id,
                   version: view.version,
                   pin: giving.pin,
-                  text: text,
+                  text: kept,
                   images: images,
                   sendId: sendId,
                 ),
                 landed: (sendId, {made}) =>
                     decisionEntrySent(id, sendId, made: made),
-                words: text,
+                words: kept,
                 images: images,
                 pin: giving.pin,
               ),
@@ -2442,7 +2445,7 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
             id,
             version: view.version,
             options: giving.options,
-            note: text.isEmpty ? null : text,
+            note: kept.isEmpty ? null : kept,
             images: images,
             withNotes: withNotes,
             sendId: sendId,
@@ -2584,7 +2587,10 @@ DecisionGiving? givingOf(
   DecisionView view, {
   bool done = false,
 }) {
-  final words = field.words.trim();
+  // Its words as written: they're trimmed as they go, once their pictures
+  // are tokens, as every note is ([DecisionFieldNotifier.give]; A343).
+  final words = field.words;
+  final worded = words.trim().isNotEmpty;
   // In the decision's order, however they were picked.
   final picked = [
     for (final option in view.options)
@@ -2594,11 +2600,11 @@ DecisionGiving? givingOf(
   // go (design page 2's round 2).
   return switch (decision.kind) {
     _ when decision.locked =>
-      words.isEmpty ? null : DecisionGiving.note(field.pin, words),
+      worded ? DecisionGiving.note(field.pin, words) : null,
     DecisionKind.check when done => DecisionGiving.answer(const [], words),
     DecisionKind.one || DecisionKind.several when picked.isNotEmpty =>
       DecisionGiving.answer(picked, words),
-    _ when words.isNotEmpty => DecisionGiving.note(field.pin, words),
+    _ when worded => DecisionGiving.note(field.pin, words),
     // Your answer that waits is given, its picks showing until you pick
     // again: nothing answers none under them (L218).
     DecisionKind.several when !field.repicked && decision.answerWaits => null,
@@ -2608,7 +2614,7 @@ DecisionGiving? givingOf(
 }
 
 /// What a decision's field gives: a note on [pin], or an answer of
-/// [options], with [words], trimmed, which may be none for an answer.
+/// [options], with [words], as written, which may be none for an answer.
 @immutable
 class DecisionGiving {
   const DecisionGiving.note(this.pin, this.words)

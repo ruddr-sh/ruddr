@@ -138,6 +138,24 @@ void main() {
             },
           );
 
+          // The space after a picture at an edit's end stays, as the box
+          // sent it, so the edit reads the same once the server answers
+          // (A343's answer on its round 2).
+          test(
+            'when you edit p1\'s n1 to "An overlay, as here: [image 1] " with red.png, '
+            'then the edit keeps your words as sent, the space after the picture too.',
+            () async {
+              final edit = await world.decisions.edit(
+                questionId,
+                'n1',
+                text: 'An overlay, as here: [image 1] ',
+                images: [pngImage('red.png')],
+              );
+
+              expect(edit.text, 'An overlay, as here: [image 1] ');
+            },
+          );
+
           group(
             'when the app watches the page and p1, and you edit n1 to "Far fewer?" and p1\'s n1 to "An overlay, then?",',
             () {

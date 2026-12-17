@@ -213,6 +213,14 @@ final class YourImage {
 String imageNameOf(String id) =>
     id.replaceFirst(RegExp(r'^\d{8}T\d{6}\.\d{3}Z-'), '');
 
+/// The token that stands where the image [number] stood in your words, as
+/// the agent gets them: `[image 1]`, which the server can't take for
+/// Claude's own `[Image #1]`, its paths after the words in the same order.
+String imageToken(int number) => '[image $number]';
+
+/// A token of [imageToken]'s in a message's words, its number the group.
+final imageTokens = RegExp(r'\[image ([1-9][0-9]*)\]');
+
 /// Your messages Up took back from a chat's queue (shell.md, *Up takes the
 /// queue back*): their words, the oldest first, a line apart, as Claude's
 /// box holds them, and the images they carried, by their ids, in order

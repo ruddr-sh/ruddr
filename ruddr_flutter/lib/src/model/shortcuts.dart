@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import 'agents.dart';
 import 'chat.dart';
+import 'thread.dart' show imageTokens;
 
 // What a box's $, / and # list, and what a pick makes (A175; shortcuts.md):
 // the skills and commands a chat's agent lists itself (S230), and the
@@ -88,15 +89,29 @@ String writtenFor(String text, List<MessageChip> chips, AgentDescriptor agent) {
   return written.toString();
 }
 
-/// [text] trimmed, as a note's words go, and [chips] as they fall in it
-/// then, as the server keeps them.
+/// [text] trimmed, as a note's words go, but for the space a chip keeps
+/// beside it at either end, a picture's token's too (A343), and [chips] as
+/// they fall in it then, as the server keeps them.
 ({String text, List<MessageChip> chips}) trimmedWithChips(
   String text,
   List<MessageChip> chips,
 ) {
-  final cut = text.length - text.trimLeft().length;
+  var cut = text.length - text.trimLeft().length;
+  var end = text.trimRight().length;
+  if (cut < end) {
+    if (cut > 0 &&
+        (chips.any((chip) => chip.start == cut) ||
+            imageTokens.matchAsPrefix(text, cut) != null)) {
+      cut--;
+    }
+    if (end < text.length &&
+        (chips.any((chip) => chip.end == end) ||
+            imageTokens.allMatches(text).any((token) => token.end == end))) {
+      end++;
+    }
+  }
   return (
-    text: text.trim(),
+    text: cut < end ? text.substring(cut, end) : '',
     chips: [for (final chip in chips) chip.movedBy(-cut)],
   );
 }

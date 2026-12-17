@@ -6,6 +6,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
 import '../model/chat.dart';
+import '../model/shortcuts.dart' show trimmedWithChips;
 import '../model/state.dart';
 import '../theme/form_factor.dart';
 import '../theme/motion.dart';
@@ -1492,9 +1493,12 @@ class _Ask extends HookConsumerWidget {
             // A question on a block lists @ alone (A175: no lists here).
             onSend: (words, images, _) async {
               refusal.value = null;
+              // Trimmed as every message of yours is, a picture's space
+              // kept (A343).
+              final kept = trimmedWithChips(words, const []).text;
               await ref
                   .read(backendProvider)
-                  .askState(chat, block.id, words.trim(), images: images);
+                  .askState(chat, block.id, kept, images: images);
             },
             onNotSent: (reason) {
               if (context.mounted) refusal.value = reason;

@@ -1313,7 +1313,7 @@ void main() {
       await tester.tap(stack);
       await deliver(tester);
 
-      expect(drawnInComposer(tester), 'Compare this <1>');
+      expect(drawnInComposer(tester), 'Compare this <1> ');
       expect(chipOf('search.png'), findsOneWidget);
       expect(backend.staging.first, ('stage', 'Compare this '));
     },
