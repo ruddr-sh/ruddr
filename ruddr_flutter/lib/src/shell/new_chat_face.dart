@@ -15,7 +15,9 @@ import 'new_chat.dart';
 /// button"; design page 70, section 1; A262). Its card stands in its chat
 /// area instead ([NewChatCard]). On the desktop the whole avatar dims under
 /// ↻ while the pointer rests on it, its tip "Another face"; on the phone,
-/// with no pointer to rest, ↻ stands on it always. A click or a tap draws
+/// with no pointer to rest, its face shows whole, ↻ a small badge at its
+/// corner always, in its ground's ring (the owner, 2026-12-16: "it is
+/// impossible to see the generated avatar"; L432). A click or a tap draws
 /// another face from a new seed, in its project's colours still,
 /// cross-fading in ([ChatAvatar]) as often as you like: its row in the list
 /// takes it at once, and its first message starts its agent with it. Once
@@ -40,6 +42,11 @@ class NewChatFace extends ConsumerWidget {
   /// too rather than taking its near-white ink.
   static final _dim = Palette.light.ink.withValues(alpha: .55);
 
+  /// The phone's badge: how wide it is, and how far past the face's corner
+  /// it stands, as a pick's ring stands where a dot would be ([PickRing]).
+  static const _badge = 12.0;
+  static const _past = 3.0;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final face = ChatAvatar(chat: draft.chat, size: 24, dot: false, ring: ring);
@@ -49,13 +56,40 @@ class NewChatFace extends ConsumerWidget {
     final button = AvatarButton(
       label: tip,
       onTap: ref.read(newChatProvider.notifier).anotherFace,
-      // Its whole face dimmed under ↻ (`.nspin`): as the pointer rests on
-      // it on the desktop, and always on the phone.
+      // On the phone, ↻ a badge at its corner, the face whole; on the
+      // desktop, its whole face dimmed under ↻ (`.nspin`) as the pointer
+      // rests on it.
       over: (context, t) {
-        final shown = phone ? 1.0 : t;
-        if (shown == 0) return const SizedBox.shrink();
+        if (phone) {
+          return Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Positioned(
+                right: -_past,
+                bottom: -_past,
+                width: _badge,
+                height: _badge,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: ring,
+                    shape: BoxShape.circle,
+                    boxShadow: [BoxShadow(color: ring, spreadRadius: 1.5)],
+                  ),
+                  child: Center(
+                    child: Glyph(
+                      Glyphs.spin,
+                      size: _badge - 2,
+                      color: Palette.of(context).ink2,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          );
+        }
+        if (t == 0) return const SizedBox.shrink();
         return Opacity(
-          opacity: shown,
+          opacity: t,
           child: DecoratedBox(
             decoration: BoxDecoration(shape: BoxShape.circle, color: _dim),
             child: const Center(

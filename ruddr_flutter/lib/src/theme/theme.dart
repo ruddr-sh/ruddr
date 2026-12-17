@@ -23,6 +23,11 @@ abstract final class AppTheme {
         surface: palette.page,
         onSurface: palette.ink,
       ),
+      // Its pieces' room is the app's own, the same on every platform, as
+      // the design pages draw it: never Material's closer desktop default,
+      // which set a message box's words low in it on Windows (the owner,
+      // 2026-12-16: "The bottom part seems smaller than the top"; L432).
+      visualDensity: VisualDensity.standard,
       scaffoldBackgroundColor: palette.page,
       canvasColor: palette.page,
       fontFamily: Fonts.ui,

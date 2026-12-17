@@ -11,9 +11,10 @@ import '../support/phone.dart';
 import 'new_chat_name_test.dart' show onChat;
 
 // Another face for a new chat on the phone (polish.md, *6*; design page
-// 70, section 1; A262): with no pointer to rest, ↻ stands on its whole
-// avatar while it's new, and a tap on the avatar draws another face, and
-// only that: its card stands in its chat area.
+// 70, section 1; A262): with no pointer to rest, its face shows whole while
+// it's new, ↻ a badge at its corner (the owner, 2026-12-16; L432), and a
+// tap on the avatar draws another face, and only that: its card stands in
+// its chat area.
 
 /// The new chat's avatar in its app bar.
 final appBarFace = onChat(find.byType(NewChatFace));
@@ -40,25 +41,25 @@ void main() {
   group(
     'Given Home on the phone, faces drawn from the seed "as56", then "b7k2",',
     () {
-      testWidgets('when + opens a new chat, '
-          'then ↻ stands over its whole avatar, centred on it.', (
-        tester,
-      ) async {
-        await openNewChatDrawing(tester, seeds: ['as56', 'b7k2']);
+      testWidgets(
+        'when + opens a new chat, '
+        'then its face shows whole, ↻ at its corner, clear of its middle (L432).',
+        (tester) async {
+          await openNewChatDrawing(tester, seeds: ['as56', 'b7k2']);
 
-        final face = tester.getRect(faceInAppBar);
-        final spin = tester.getRect(
-          find.descendant(of: appBarFace, matching: findGlyph(Glyphs.spin)),
-        );
-        expect(
-          (
-            inside:
-                face.contains(spin.topLeft) && face.contains(spin.bottomRight),
-            centred: (spin.center - face.center).distance < 1,
-          ),
-          (inside: true, centred: true),
-        );
-      });
+          final face = tester.getRect(faceInAppBar);
+          final spin = tester.getRect(
+            find.descendant(of: appBarFace, matching: findGlyph(Glyphs.spin)),
+          );
+          expect(
+            (
+              atCorner: (spin.center - face.bottomRight).distance < spin.width,
+              overMiddle: spin.contains(face.center),
+            ),
+            (atCorner: true, overMiddle: false),
+          );
+        },
+      );
 
       testWidgets('when + opens a new chat and its avatar is tapped, '
           'then its face is drawn from the seed "b7k2", and no sheet rises.', (
