@@ -7,11 +7,15 @@
 import 'dart:convert';
 
 /// What a transcript holds: the turns that ended, the agent's words in
-/// order, and the id of each tool call it made.
+/// order, the id of each tool call it made, and each line it gave again
+/// under the same id, as it gave it last: its words, and whether they're a
+/// progress note then, as Grok's reader gives a reply again as a note once
+/// a call follows it (S505). None for a format that gives no line again.
 typedef TranscriptHolds = ({
   int turnEnds,
   List<String> words,
   List<String> calls,
+  Map<String, ({String text, bool note})> again,
 });
 
 /// The transcript formats [transcriptHolds] reads, by the name a kit gives
@@ -38,8 +42,10 @@ TranscriptHolds transcriptHolds(String? format, Iterable<String> lines) {
   var turnEnds = 0;
   final words = <String>[];
   final calls = <String>[];
-  // Grok's words by their lines' ids, a line given again as it grew.
+  // Grok's words by their lines' ids, a line given again as it grew, and
+  // the ids given again.
   final grokWords = <String, String>{};
+  final again = <String, ({String text, bool note})>{};
   for (final line in lines) {
     final json = _object(line);
     if (json == null) continue;
@@ -123,12 +129,18 @@ TranscriptHolds transcriptHolds(String? format, Iterable<String> lines) {
       case (
         'grok-lines',
         {
-          'type': 'assistantText',
-          'id': final String id,
-          'text': final String text,
-        },
+              'type': 'assistantText',
+              'id': final String id,
+              'text': final String text,
+            } &&
+            final line,
       ):
-        if (text.trim().isNotEmpty) grokWords[id] = text;
+        if (text.trim().isNotEmpty) {
+          if (grokWords.containsKey(id) || again.containsKey(id)) {
+            again[id] = (text: text, note: line['note'] == true);
+          }
+          grokWords[id] = text;
+        }
       case ('grok-lines', {'type': 'toolCall', 'id': final String id}):
         if (!calls.contains(id)) calls.add(id);
     }
@@ -137,6 +149,7 @@ TranscriptHolds transcriptHolds(String? format, Iterable<String> lines) {
     turnEnds: turnEnds,
     words: [...words, ...grokWords.values],
     calls: calls,
+    again: again,
   );
 }
 

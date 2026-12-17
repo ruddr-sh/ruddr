@@ -221,28 +221,37 @@ void main() {
   );
 
   group(
-    'Given Grok\'s recorded first turn, whose shell ran `ls` in its folder,',
+    'Given a Grok shell call that names the folder it ran `ls` in, /work/app, as GPT-6 Luna\'s did on Grok 2.0.9 (S387; Grok 4.7\'s names none), at 04:22:23.586 on Dec 5,',
     () {
       late String path;
 
-      setUpAll(() {
-        path = Kit.named('grok').path('transcripts/turn.jsonl');
+      setUpAll(() async {
+        path = '${(await scratchFolder()).path}/grok.jsonl';
+        await writeLines(path, [
+          jsonEncode({
+            'type': 'toolCall',
+            'id': 'dec7c0ed-d378-41a7-ac56-972c546ad8d2:0',
+            'at': '2026-12-05T04:22:23.586Z',
+            'tool': 'shellToolCall',
+            'args': {
+              'command': 'ls',
+              'workingDirectory': '/work/app',
+              'simpleCommands': ['ls'],
+            },
+          }),
+        ]);
       });
 
       test(
         'when its work is read, '
         'then it worked in that folder, at its call\'s time, and wrote nothing.',
         () async {
-          const folder =
-              '/tmp/claude-1000/s/671188111030/scratchpad/g317/guardtmp/'
-              'tmp-run.Td1hA7/hc.AHGVNG/work';
-
           final work = await ChatWorkReader().read(5, AgentKind.grok, [path]);
 
           expect(
             [work.worked, work.wrote],
             [
-              {folder: DateTime.utc(2026, 12, 5, 4, 22, 23, 586)},
+              {'/work/app': DateTime.utc(2026, 12, 5, 4, 22, 23, 586)},
               isEmpty,
             ],
           );

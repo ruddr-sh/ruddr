@@ -1,0 +1,36 @@
+{"type":"status","data":{"records":{},"reported":true,"status":{"app":"grok","msg":"Waiting for response…","state":"working"}}}
+{"type":"title","data":{"title":"⠹ - Waiting for response… - Count ls directory listing entries - grok"}}
+{"type":"title","data":{"title":"⠸ - Waiting for response… - Count ls directory listing entries - grok"}}
+{"type":"title","data":{"title":"⠼ - Waiting for response… - Count ls directory listing entries - grok"}}
+{"type":"title","data":{"title":"⠴ - Waiting for response… - Count ls directory listing entries - grok"}}
+{"type":"title","data":{"title":"⠦ - Waiting for response… - Count ls directory listing entries - grok"}}
+{"type":"title","data":{"title":"⠧ - Waiting for response… - Count ls directory listing entries - grok"}}
+{"type":"title","data":{"title":"⠋ - Waiting for response… - Count ls directory listing entries - grok"}}
+{"type":"title","data":{"title":"⠙ - Waiting for response… - Count ls directory listing entries - grok"}}
+{"type":"title","data":{"title":"⠹ - Waiting for response… - Count ls directory listing entries - grok"}}
+{"type":"title","data":{"title":"⠸ - Waiting for response… - Count ls directory listing entries - grok"}}
+{"type":"status","data":{"records":{},"reported":true,"status":{"app":"grok","msg":"Thinking","state":"working"}}}
+{"type":"title","data":{"title":"⠸ - Thinking - Count ls directory listing entries - grok"}}
+{"type":"title","data":{"title":"⠼ - Thinking - Count ls directory listing entries - grok"}}
+{"type":"title","data":{"title":"⠴ - Thinking - Count ls directory listing entries - grok"}}
+{"type":"title","data":{"title":"⠦ - Thinking - Count ls directory listing entries - grok"}}
+{"type":"title","data":{"title":"⠧ - Thinking - Count ls directory listing entries - grok"}}
+{"type":"title","data":{"title":"⠋ - Reading /tmp/ruddr-guard/tmp-run.9GpT… - Count ls directory listing entries - grok"}}
+{"type":"title","data":{"title":"⠙ - Reading /tmp/ruddr-guard/tmp-run.9GpT… - Count ls directory listing entries - grok"}}
+{"type":"title","data":{"title":"⠙ - Waiting for response… - Count ls directory listing entries - grok"}}
+{"type":"title","data":{"title":"⠹ - Waiting for response… - Count ls directory listing entries - grok"}}
+{"type":"title","data":{"title":"⠸ - Waiting for response… - Count ls directory listing entries - grok"}}
+{"type":"status","data":{"records":{},"reported":true,"status":{"app":"grok","msg":"Waiting for response…","state":"working"}}}
+{"type":"title","data":{"title":"⠼ - Waiting for response… - Count ls directory listing entries - grok"}}
+{"type":"title","data":{"title":"⠴ - Waiting for response… - Count ls directory listing entries - grok"}}
+{"type":"title","data":{"title":"⠦ - Waiting for response… - Count ls directory listing entries - grok"}}
+{"type":"title","data":{"title":"⠦ - Thinking - Count ls directory listing entries - grok"}}
+{"type":"title","data":{"title":"⠧ - Thinking - Count ls directory listing entries - grok"}}
+{"type":"title","data":{"title":"⠋ - Thinking - Count ls directory listing entries - grok"}}
+{"type":"title","data":{"title":"⠋ - Responding - Count ls directory listing entries - grok"}}
+{"type":"title","data":{"title":"⠙ - Responding - Count ls directory listing entries - grok"}}
+{"type":"title","data":{"title":"⠹ - Responding - Count ls directory listing entries - grok"}}
+{"type":"status","data":{"records":{},"reported":true,"status":{"app":"grok","msg":"Turn complete in 3.2s.","state":"done"}}}
+{"type":"turn","data":{"state":"done","turn":2}}
+{"type":"title","data":{"title":"Count ls directory listing entries - grok"}}
+{"type":"title","data":{"title":"List workspace files and name image col… - grok"}}

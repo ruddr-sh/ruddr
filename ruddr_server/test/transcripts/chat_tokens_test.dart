@@ -223,9 +223,9 @@ void main() {
   );
 
   test(
-    'Given the Grok kit\'s permission.jsonl, as the server wrote it before S357: its turn 1 began with your message at 04:23:39.900 and its line, at 04:23:42.363, read 29,259 tokens; its turn 2 began at 04:23:43.791 and read 29,564, '
+    'Given the Grok kit\'s permission.jsonl, as the server wrote it: its turn 1 began with your message at 06:08:02.262 and its line, at 06:08:05.680, read 33,786 tokens; its turn 2 began at 06:08:06.918 and read 34,077, '
     'when its requests are read, '
-    'then turn 1 gives 29,259 at 04:23:39.900, then turn 2 29,564 at 04:23:43.791, each dated by when it began.',
+    'then turn 1 gives 33,786 at 06:08:02.262, then turn 2 34,077 at 06:08:06.918, each dated by when it began.',
     () async {
       final path = '${(await scratchFolder()).path}/grok.jsonl';
       await writeLines(path, fixtureLines('grok/permission.jsonl'));
@@ -235,8 +235,8 @@ void main() {
       ]);
 
       expect(requests, [
-        (at: DateTime.utc(2026, 12, 5, 4, 23, 39, 900), tokens: 29259),
-        (at: DateTime.utc(2026, 12, 5, 4, 23, 43, 791), tokens: 29564),
+        (at: DateTime.utc(2026, 12, 17, 6, 8, 2, 262), tokens: 33786),
+        (at: DateTime.utc(2026, 12, 17, 6, 8, 6, 918), tokens: 34077),
       ]);
     },
   );

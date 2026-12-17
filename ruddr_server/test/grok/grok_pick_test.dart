@@ -57,7 +57,7 @@ void main() {
   withServerpod(
     'A Grok chat\'s pick',
     (builder, _) {
-      /// A Grok chat on gpt-6-luna at low, on a server listing [models], its
+      /// A Grok chat on grok-4.7 at low, on a server listing [models], its
       /// transcript the server's, its store as its recorded first turn left
       /// it, that turn ended, idle; its pick named through its transcript,
       /// which the server writes from a read of its session's files at once
@@ -65,7 +65,7 @@ void main() {
       Future<
         ({PauseWorld world, GrokMirrors grok, AgentView agent, String session})
       >
-      lunaChat(ModelLists models) async {
+      recordedChat(ModelLists models) async {
         final world = await PauseWorld.start(
           builder,
           models: models,
@@ -82,7 +82,7 @@ void main() {
           LaunchRequest(
             kind: AgentKind.grok,
             cwd: folder.path,
-            model: 'gpt-6-luna',
+            model: 'grok-4.7',
             effort: 'low',
           ),
         );
@@ -104,8 +104,8 @@ void main() {
       }
 
       group(
-        'Given a Grok chat on GPT-6 Luna · low, its transcript the server\'s, its store as its recorded first turn left it, that turn ended, idle, on a server listing Grok\'s GPT-6 Luna, '
-        'and whose Grok, once typed `/model`, keeps its session\'s effort as its recorded pick wrote it, gpt-6-luna at medium,',
+        'Given a Grok chat on Grok 4.7 · low, its transcript the server\'s, its store as its recorded first turn left it, that turn ended, idle, on a server listing Grok 4.7 by the tabs 4.7 256k and 4.7 500k, '
+        'and whose Grok, once typed `/model`, keeps its session\'s effort and the model its next turn takes as its recorded pick wrote them, Grok 4.7 at its 500k, at medium,',
         () {
           late PauseWorld world;
           late GrokMirrors grok;
@@ -113,28 +113,29 @@ void main() {
           late String session;
 
           setUpAll(() async {
-            (:world, :grok, :agent, :session) = await lunaChat(
-              await listing(listed),
+            (:world, :grok, :agent, :session) = await recordedChat(
+              await listing(grokTabs),
             );
             world.terminals.answeringSend = (terminal, text) async {
               if (text.startsWith('/model ')) {
-                await grok.keeps(
-                  session,
+                final files = grokRest(4)['files']! as Map;
+                for (final name in [
                   'grok-session-effort',
-                  (grokRest(4)['files']! as Map)['grok-session-effort']!
-                      as String,
-                );
+                  'grok-asked-model',
+                ]) {
+                  await grok.keeps(session, name, files[name]! as String);
+                }
               }
             };
           });
 
-          group('when you pick GPT-6 Luna at medium,', () {
+          group('when you pick 4.7 500k at medium,', () {
             late ChatListRow? row;
 
             setUpAll(() async {
               await world.picks!.pick(
                 agent.chatId,
-                model: 'GPT-6 Luna',
+                model: '4.7 500k',
                 effort: 'medium',
               );
               await until(
@@ -147,26 +148,26 @@ void main() {
               'then its agent is typed its pick as one line of Grok\'s own, and nothing else.',
               () {
                 expect(world.typedInto(agent.id), [
-                  '/model gpt-6-luna[fast=false] medium',
+                  '/model grok-4.7[context=500k,fast=false] medium',
                 ]);
               },
             );
 
             test(
-              'then its chat\'s line says GPT-6 Luna · medium from here.',
+              'then its chat\'s line says 4.7 500k · medium from here.',
               () {
                 expect(said(world.agents.pickLinesOf(agent.chatId)), [
-                  (ChatItemKind.runsOn, 'GPT-6 Luna', 'medium'),
+                  (ChatItemKind.runsOn, '4.7 500k', 'medium'),
                 ]);
               },
             );
 
             test(
-              'then its row runs on GPT-6 Luna · medium, with no pick waiting.',
+              'then its row runs on 4.7 500k · medium, with no pick waiting.',
               () {
                 expect(
                   (row?.runsOn?.model, row?.runsOn?.effort, row?.pick),
-                  ('GPT-6 Luna', 'medium', null),
+                  ('4.7 500k', 'medium', null),
                 );
               },
             );
@@ -179,7 +180,7 @@ void main() {
       );
 
       group(
-        'Given a Grok chat on GPT-6 Luna · low, its transcript the server\'s, its store as its recorded first turn left it, that turn ended, idle, on a server listing Grok\'s models as its kit recorded them, Composer 2.5 with no effort, '
+        'Given a Grok chat on Grok 4.7 · low, its transcript the server\'s, its store as its recorded first turn left it, that turn ended, idle, on a server listing Grok\'s models as its kit recorded them, Composer 2.5 with no effort, '
         'and whose Grok, once typed `/model`, keeps its session\'s model and effort as Grok 2.0.9 keeps Composer 2.5\'s, its effort file naming that model alone,',
         () {
           late PauseWorld world;
@@ -188,7 +189,7 @@ void main() {
           late String session;
 
           setUpAll(() async {
-            (:world, :grok, :agent, :session) = await lunaChat(
+            (:world, :grok, :agent, :session) = await recordedChat(
               await listing('', reads: await kitModels()),
             );
             world.terminals.answeringSend = (terminal, text) async {
@@ -241,7 +242,7 @@ void main() {
       );
 
       group(
-        'Given a Grok chat on GPT-6 Luna · low, its transcript the server\'s, its store as its recorded first turn left it, that turn ended, idle, on a server listing Grok\'s models as its kit recorded them, Grok 4.7 at 256k and at 500k, by the tabs 4.7 256k and 4.7 500k (S499), '
+        'Given a Grok chat on Grok 4.7 · low, its transcript the server\'s, its store as its recorded first turn left it, that turn ended, idle, on a server listing Grok\'s models as its kit recorded them, Grok 4.7 at 256k and at 500k, by the tabs 4.7 256k and 4.7 500k (S499), '
         'and whose Grok, once typed `/model`, keeps its session\'s model and effort, and the model its next turn takes, as Grok 2.0.21 keeps a pick of Grok 4.7 at 500k at high,',
         () {
           late PauseWorld world;
@@ -250,7 +251,7 @@ void main() {
           setUpAll(() async {
             final GrokMirrors grok;
             final String session;
-            (:world, :grok, :agent, :session) = await lunaChat(
+            (:world, :grok, :agent, :session) = await recordedChat(
               await listing(grokTabs, reads: await kitModels()),
             );
             world.terminals.answeringSend = (terminal, text) async {
@@ -311,7 +312,7 @@ void main() {
           setUpAll(() async {
             final GrokMirrors grok;
             final String session;
-            (:world, :grok, :agent, :session) = await lunaChat(
+            (:world, :grok, :agent, :session) = await recordedChat(
               await listing(grokTabs, reads: await kitModels()),
             );
             await grok.keeps(session, 'grok-session-model', 'grok-4.7');

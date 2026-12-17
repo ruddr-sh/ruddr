@@ -151,6 +151,7 @@ MirrorRest grokOneCallRest(int index) {
     at: rest.at,
     started: rest.started,
     sent: rest.sent,
+    runsOn: rest.runsOn,
     files: {
       ...rest.files,
       'usage.json': jsonEncode({
@@ -190,7 +191,7 @@ String grokUsage(List<GrokUsageTurn> turns) => jsonEncode({
 
 /// Grok's recorded first session, whose store its kit keeps after its
 /// first turn (`turn`) and its second (`image`).
-const grokRecordedSession = 'da1e7074-c772-4c4f-8f3b-441078d7c7e0';
+const grokRecordedSession = '8cd064c0-d6b0-4345-8351-548bfd753347';
 
 /// Grok's transcript as the server writes it (GrokMirror) for its recorded
 /// first turn, made one call of its model's, as a turn that calls no tool

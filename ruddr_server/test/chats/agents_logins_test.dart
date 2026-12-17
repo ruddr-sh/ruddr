@@ -100,7 +100,7 @@ void main() {
     }
 
     group(
-      'Given a Grok agent of a project at rest on Dec 6 at 04:24:27, its session never made, its login\'s file not there, and Grok\'s whoami answering as its kit recorded it logged in,',
+      'Given a Grok agent of a project at rest on Dec 17 at 06:08:42, its session never made, its login\'s file not there, and Grok\'s whoami answering as its kit recorded it logged in,',
       () {
         late ResumeWorld world;
         late ({String agentId, int chatId, String path}) agent;
@@ -109,7 +109,7 @@ void main() {
         setUpAll(() async {
           world = await ResumeWorld.start(
             builder,
-            clock: FakeClock(DateTime.utc(2026, 12, 6, 4, 24, 27)),
+            clock: FakeClock(DateTime.utc(2026, 12, 17, 6, 8, 42)),
             checks: true,
             loginFiles: {
               AgentKind.grok: '${(await scratchFolder()).path}/auth.json',
@@ -126,13 +126,13 @@ void main() {
         });
 
         group(
-          'when hc holds it blocked on its sign-in, its recorded transcript stopping on its login, the clock comes to 04:25, and its new process reports in at rest,',
+          'when hc holds it blocked on its sign-in, its recorded transcript stopping on its login, the clock comes to 06:09:15, and its new process reports in at rest,',
           () {
             late String back;
 
             setUpAll(() async {
               await grokStopsOnSignIn(world, agent);
-              world.clock.moveTo(DateTime.utc(2026, 12, 6, 4, 25));
+              world.clock.moveTo(DateTime.utc(2026, 12, 17, 6, 9, 15));
               back = await grokBack(
                 world,
                 agent.chatId,
@@ -179,7 +179,7 @@ void main() {
     );
 
     group(
-      'Given a Grok agent of a project at rest on Dec 6 at 04:24:27, its session never made, its login\'s file not there, and Grok\'s whoami answering as its kit recorded it logged out,',
+      'Given a Grok agent of a project at rest on Dec 17 at 06:08:42, its session never made, its login\'s file not there, and Grok\'s whoami answering as its kit recorded it logged out,',
       () {
         late ResumeWorld world;
         late ({String agentId, int chatId, String path}) agent;
@@ -196,7 +196,7 @@ void main() {
           });
           world = await ResumeWorld.start(
             builder,
-            clock: FakeClock(DateTime.utc(2026, 12, 6, 4, 24, 27)),
+            clock: FakeClock(DateTime.utc(2026, 12, 17, 6, 8, 42)),
             checks: true,
             loginFiles: {
               AgentKind.grok: '${(await scratchFolder()).path}/auth.json',
@@ -245,11 +245,11 @@ void main() {
             );
 
             group(
-              'and whoami then answers as its kit recorded it logged in, its login\'s file still not there, the day\'s read comes on Dec 7 at 04:24:27, and its new process reports in at rest,',
+              'and whoami then answers as its kit recorded it logged in, its login\'s file still not there, the day\'s read comes on Dec 18 at 06:08:42, and its new process reports in at rest,',
               () {
                 setUpAll(() async {
                   whoami = 'login/logged_in.jsonl';
-                  world.clock.moveTo(DateTime.utc(2026, 12, 7, 4, 24, 27));
+                  world.clock.moveTo(DateTime.utc(2026, 12, 18, 6, 8, 42));
                   await grokBack(
                     world,
                     agent.chatId,

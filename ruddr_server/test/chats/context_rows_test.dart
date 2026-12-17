@@ -57,12 +57,12 @@ void main() {
           Chat(
             agentKind: AgentKind.grok,
             cwd: '/work/ended',
-            createdAt: DateTime.utc(2026, 12, 5, 4),
+            createdAt: DateTime.utc(2026, 12, 17, 6),
             sessionId: grokRecordedSession,
           ),
           AgentColumns(
             hcAddress: 't80',
-            endedAt: DateTime.utc(2026, 12, 5, 5),
+            endedAt: DateTime.utc(2026, 12, 17, 7),
           ),
         ),
       );
@@ -73,7 +73,7 @@ void main() {
           sessionId: grokRecordedSession,
           path: file,
           source: 'startup',
-          at: DateTime.utc(2026, 12, 5, 4, 22),
+          at: DateTime.utc(2026, 12, 17, 6, 6),
         ),
       );
       return chat;
@@ -451,14 +451,14 @@ void main() {
     );
 
     group(
-      'Given an ended Grok chat, its row read from its transcript alone, whose reader read its session as running gpt-6-luna with a 272k context before its recorded first turn, of one call, 29,257 tokens,',
+      'Given an ended Grok chat, its row read from its transcript alone, whose reader read its session as running grok-4.7 with a 256k context before its recorded first turn, of one call, 33,807 tokens,',
       () {
         late CompactionWorld world;
         late Chat chat;
 
         setUpAll(() async {
           chat = await endedGrokChat([
-            grokRunsOn('gpt-6-luna', context: '272k'),
+            grokRunsOn('grok-4.7', context: '256k'),
             ...grokOneCallTurn(),
           ]);
           world = await CompactionWorld.start(
@@ -470,18 +470,18 @@ void main() {
 
         test(
           'when its row is read, '
-          'then it tells that turn\'s count against a 272,000-token window.',
+          'then it tells that turn\'s count against a 256,000-token window.',
           () {
             final row = world.rowOf(chat.id!);
 
-            expect((row.contextTokens, row.contextWindow), (29257, 272000));
+            expect((row.contextTokens, row.contextWindow), (33807, 256000));
           },
         );
       },
     );
 
     group(
-      'Given a Grok chat that ended before the server read windows, its transcript its recorded first turn, of one call, 29,257 tokens, its reader naming gpt-6-luna and no context, its session\'s store as that turn left it, naming a 272k context,',
+      'Given a Grok chat that ended before the server read windows, its transcript its recorded first turn, of one call, 33,807 tokens, its reader naming grok-4.7 and no context, its session\'s store as that turn left it, naming a 256k context,',
       () {
         late CompactionWorld world;
         late Chat chat;
@@ -497,7 +497,7 @@ void main() {
           final grok = await GrokMirrors.follow(gateway);
           await grok.storesAsAt(grokRecordedSession, 'turn');
           chat = await endedGrokChat([
-            grokRunsOn('gpt-6-luna'),
+            grokRunsOn('grok-4.7'),
             ...grokOneCallTurn(),
           ], path: grok.mirrors.fileOf(grokRecordedSession));
           gateway.start();
@@ -512,7 +512,7 @@ void main() {
 
         test(
           'when its row is read as the server starts, '
-          'then it tells that turn\'s count against a 272,000-token window.',
+          'then it tells that turn\'s count against a 256,000-token window.',
           () async {
             await until(
               () => world.list.rowOf(chat.id!)?.contextTokens != null,
@@ -520,21 +520,21 @@ void main() {
             );
             final row = world.rowOf(chat.id!);
 
-            expect((row.contextTokens, row.contextWindow), (29257, 272000));
+            expect((row.contextTokens, row.contextWindow), (33807, 256000));
           },
         );
       },
     );
 
     group(
-      'Given an ended Grok chat, its row read from its transcript alone, whose transcript is its recorded first turn, of one call, 29,257 tokens, on gpt-6-luna with a 272k context, then a pick onto Composer 2.5, which names none, and its recorded second turn, of two calls, which tell no count,',
+      'Given an ended Grok chat, its row read from its transcript alone, whose transcript is its recorded first turn, of one call, 33,807 tokens, on grok-4.7 with a 256k context, then a pick onto Composer 2.5, which names none, and its recorded second turn, of two calls, which tell no count,',
       () {
         late CompactionWorld world;
         late Chat chat;
 
         setUpAll(() async {
           chat = await endedGrokChat([
-            grokRunsOn('gpt-6-luna', context: '272k'),
+            grokRunsOn('grok-4.7', context: '256k'),
             ...grokOneCallTurn(),
             grokRunsOn('composer-2.5'),
             ...grokTwoCallTurn(),
@@ -552,39 +552,39 @@ void main() {
           () {
             final row = world.rowOf(chat.id!);
 
-            expect((row.contextTokens, row.contextWindow), (29257, null));
+            expect((row.contextTokens, row.contextWindow), (33807, null));
           },
         );
       },
     );
 
     group(
-      'Given a Grok chat whose reader reads its session as running gpt-6-luna with a 272k context, before its recorded first turn, of one call, 29,257 tokens,',
+      'Given a Grok chat whose reader reads its session as running grok-4.7 with a 256k context, before its recorded first turn, of one call, 33,807 tokens,',
       () {
         late CompactionWorld world;
         late AgentView agent;
 
         setUpAll(() async {
           (world, agent, _) = await chatOf([
-            grokRunsOn('gpt-6-luna', context: '272k'),
+            grokRunsOn('grok-4.7', context: '256k'),
             ...grokOneCallTurn(),
           ], kind: AgentKind.grok);
         });
 
         test(
           'when its row is read, '
-          'then it tells that turn\'s count against a 272,000-token window, which its donut draws.',
+          'then it tells that turn\'s count against a 256,000-token window, which its donut draws.',
           () {
             final row = world.rowOf(agent.chatId);
 
-            expect((row.contextTokens, row.contextWindow), (29257, 272000));
+            expect((row.contextTokens, row.contextWindow), (33807, 256000));
           },
         );
       },
     );
 
     group(
-      'Given a Grok chat whose reader reads its session as running Composer 2.5, which names no context, before its recorded first turn, of one call, 29,257 tokens,',
+      'Given a Grok chat whose reader reads its session as running Composer 2.5, which names no context, before its recorded first turn, of one call, 33,807 tokens,',
       () {
         late CompactionWorld world;
         late AgentView agent;
@@ -602,21 +602,21 @@ void main() {
           () {
             final row = world.rowOf(agent.chatId);
 
-            expect((row.contextTokens, row.contextWindow), (29257, null));
+            expect((row.contextTokens, row.contextWindow), (33807, null));
           },
         );
       },
     );
 
     group(
-      'Given a Grok chat whose transcript is its recorded first turn, of one call, 29,257 tokens, on gpt-6-luna with a 272k context, then a pick onto Composer 2.5, which names none, and its recorded second turn, of two calls, which tell no count,',
+      'Given a Grok chat whose transcript is its recorded first turn, of one call, 33,807 tokens, on grok-4.7 with a 256k context, then a pick onto Composer 2.5, which names none, and its recorded second turn, of two calls, which tell no count,',
       () {
         late CompactionWorld world;
         late AgentView agent;
 
         setUpAll(() async {
           (world, agent, _) = await chatOf([
-            grokRunsOn('gpt-6-luna', context: '272k'),
+            grokRunsOn('grok-4.7', context: '256k'),
             ...grokOneCallTurn(),
             grokRunsOn('composer-2.5'),
             ...grokTwoCallTurn(),
@@ -629,14 +629,14 @@ void main() {
           () {
             final row = world.rowOf(agent.chatId);
 
-            expect((row.contextTokens, row.contextWindow), (29257, null));
+            expect((row.contextTokens, row.contextWindow), (33807, null));
           },
         );
       },
     );
 
     group(
-      'Given a watched Grok chat whose transcript is its recorded first turn, of one call, 29,257 tokens, on gpt-6-luna with a 272k context,',
+      'Given a watched Grok chat whose transcript is its recorded first turn, of one call, 33,807 tokens, on grok-4.7 with a 256k context,',
       () {
         late CompactionWorld world;
         late AgentView agent;
@@ -644,11 +644,11 @@ void main() {
 
         setUpAll(() async {
           (world, agent, path) = await chatOf([
-            grokRunsOn('gpt-6-luna', context: '272k'),
+            grokRunsOn('grok-4.7', context: '256k'),
             ...grokOneCallTurn(),
           ], kind: AgentKind.grok);
           await until(
-            () => world.rowOf(agent.chatId).contextWindow == 272000,
+            () => world.rowOf(agent.chatId).contextWindow == 256000,
             what: 'its window',
           );
         });
@@ -666,7 +666,7 @@ void main() {
                 agent.chatId,
                 (row) =>
                     row.lastTurnEndedAt ==
-                    DateTime.utc(2026, 12, 5, 4, 22, 34, 559, 800),
+                    DateTime.utc(2026, 12, 17, 6, 6, 55, 788, 430),
                 what: 'its second turn\'s end',
               );
             });
@@ -676,7 +676,7 @@ void main() {
               () {
                 final row = world.rowOf(agent.chatId);
 
-                expect((row.contextTokens, row.contextWindow), (29257, null));
+                expect((row.contextTokens, row.contextWindow), (33807, null));
               },
             );
           },
@@ -685,7 +685,7 @@ void main() {
     );
 
     group(
-      'Given a watched Grok chat whose transcript is its recorded first turn, of one call, 29,257 tokens, as the server wrote it before it read windows, its reader naming gpt-6-luna and no context,',
+      'Given a watched Grok chat whose transcript is its recorded first turn, of one call, 33,807 tokens, as the server wrote it before it read windows, its reader naming grok-4.7 and no context,',
       () {
         late CompactionWorld world;
         late AgentView agent;
@@ -693,17 +693,17 @@ void main() {
 
         setUpAll(() async {
           (world, agent, path) = await chatOf([
-            grokRunsOn('gpt-6-luna'),
+            grokRunsOn('grok-4.7'),
             ...grokOneCallTurn(),
           ], kind: AgentKind.grok);
         });
 
         group(
-          'when its reader, updated, gives what its session runs on again with its 272k context,',
+          'when its reader, updated, gives what its session runs on again with its 256k context,',
           () {
             setUpAll(() async {
               await appendLines(path, [
-                grokRunsOn('gpt-6-luna', context: '272k'),
+                grokRunsOn('grok-4.7', context: '256k'),
               ]);
               await until(
                 () => world.rowOf(agent.chatId).contextWindow != null,
@@ -712,11 +712,11 @@ void main() {
             });
 
             test(
-              'then its row tells that turn\'s count against a 272,000-token window.',
+              'then its row tells that turn\'s count against a 256,000-token window.',
               () {
                 final row = world.rowOf(agent.chatId);
 
-                expect((row.contextTokens, row.contextWindow), (29257, 272000));
+                expect((row.contextTokens, row.contextWindow), (33807, 256000));
               },
             );
           },

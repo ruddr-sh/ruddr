@@ -406,6 +406,80 @@ void main() {
     tags: ['hc'],
   );
 
+  group(
+    'Given a copy of Grok\'s kit, a grok that says it\'s 2.0.22 first on the runner\'s PATH, '
+    'and a live run\'s recordings as its kit holds them, but none of what its probes recorded apart from a live run: the dialogs\' screens of S430 and S499 and the notices\' stores of S429,',
+    () {
+      late Directory kits;
+      late String run;
+      late List<String> probes;
+
+      setUpAll(() async {
+        kits = await kitsWith(version: '2.1.999');
+        writeExecutable(
+          '${kits.parent.path}/bin/grok',
+          '#!/bin/sh\n'
+              '[ "\$1" = --version ] && echo 2.0.22 && exit 0\n'
+              'exit 1\n',
+        );
+        run = '${kits.parent.path}/run';
+        final copied = await Process.run('cp', [
+          '-r',
+          '${kits.path}/grok',
+          run,
+        ]);
+        if (copied.exitCode != 0) throw StateError('cp: ${copied.stderr}');
+        final apart = RegExp(
+          r'^(screens/(command|delete|edit|long_command|two_lines)\.json'
+          r'|history/notices(-failed)?/.*)$',
+        );
+        probes = [
+          for (final file in Directory(run).listSync(recursive: true))
+            if (file is File &&
+                apart.hasMatch(file.path.substring(run.length + 1)))
+              file.path.substring(run.length + 1),
+        ]..sort();
+        for (final path in probes) {
+          await File('$run/$path').delete();
+        }
+      });
+
+      group('when the runner takes them as its kit\'s new shape,', () {
+        late ({int code, List<String> said}) ran;
+
+        setUpAll(() async {
+          ran = await runner(kits, ['grok', '--recorded', run, '--accept']);
+        });
+
+        test('then it passes, the suite with it.', () {
+          expect(ran.code, 0, reason: ran.said.join('\n'));
+        });
+
+        test(
+          'then the kit is the run\'s, stamped 2.0.22, and still lists each of its probes\' recordings, as they were (S505).',
+          () {
+            final kit = Kit.read(Directory('${kits.path}/grok'));
+
+            expect(
+              [
+                kit.cli,
+                for (final path in probes)
+                  if (kit.recordings.containsKey(path) &&
+                      File('${kits.path}/grok/$path').existsSync())
+                    File('${kits.path}/grok/$path').readAsBytesSync(),
+              ],
+              [
+                '2.0.22',
+                for (final path in probes) Kit.named('grok').bytes(path),
+              ],
+            );
+          },
+        );
+      });
+    },
+    tags: ['hc'],
+  );
+
   group('Given a copy of the kits,', () {
     late Directory kits;
 

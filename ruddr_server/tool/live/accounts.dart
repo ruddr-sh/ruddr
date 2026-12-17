@@ -12,7 +12,6 @@ import 'dart:io';
 
 import 'package:ruddr_server/src/agents/agent_programs.dart';
 import 'package:ruddr_server/src/claude/claude_program.dart';
-import 'package:ruddr_server/src/agents/launch_recipe.dart';
 import 'package:ruddr_server/src/machine/provider_accounts.dart';
 
 import '../../test/contract/support/kit.dart';
@@ -21,7 +20,10 @@ import 'models.dart';
 
 /// Records [agent]'s account reads and models list into [out], each run
 /// by [cli], the run's resolved CLI, logged in with [exports], its home of
-/// the run's own where it has one (LiveAgent.ownHome).
+/// the run's own where it has one (LiveAgent.ownHome); and the check of a
+/// subscription's token, for an agent whose token the server checks with
+/// a turn of its own (AccountPart.checkFlags), Claude's: Grok's
+/// subscriptions are login files it checks its own way (S319).
 Future<void> recordAccounts(
   LiveAgent agent,
   String out, {
@@ -31,7 +33,7 @@ Future<void> recordAccounts(
 }) async {
   await recordUsage(agent, out, cli: cli, exports: exports, note: note);
   await recordModels(agent, out, cli: cli, exports: exports, note: note);
-  if (LaunchRecipe.takesCredential(agent.kind)) {
+  if (programOf(agent.kind)!.account?.checkFlags != null) {
     await recordTokenRefused(agent, out, cli: cli, note: note);
     await recordTokenTaken(agent, out, cli: cli, note: note);
   }

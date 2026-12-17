@@ -82,11 +82,14 @@ import 'live/trust.dart';
 export 'live/shape.dart' show groupOf;
 
 /// What a live run records, by its path in a kit: what the suite's
-/// checks read. The kit's other transcripts are earlier probes', which
-/// other tests pin, and stay as they are.
+/// checks read. The kit's other transcripts, screens and stores are
+/// earlier probes', which other tests pin, and stay as they are: Grok's
+/// dialogs' screens of S430 and S499, and its notices' stores of S429.
 final liveRecording = RegExp(
   r'^(launch|resume|pick)\.json$|^(models|shortcuts|rests)\.jsonl$'
-  r'|^(events|hooks|screens|keys|usage|login|terminal|history|models)/'
+  r'|^(events|hooks|keys|usage|login|terminal|models)/'
+  r'|^screens/(permission|deny|question|switch_model|trust)\.json$'
+  r'|^history/(turn|image|permission)/'
   r'|^transcripts/(launch|role|turn|image|pick-\d+|resume|login|connection'
   r'|permission)\.jsonl$',
 );

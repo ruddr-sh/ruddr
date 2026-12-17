@@ -258,7 +258,7 @@ void main() {
         'when Bring in lists them, '
         'then notes holds it named after its first message, read from its store.',
         () async {
-          const recorded = 'da1e7074-c772-4c4f-8f3b-441078d7c7e0';
+          const recorded = '8cd064c0-d6b0-4345-8351-548bfd753347';
           final homes = await OutsideHomes.create();
           await Link(
             '${homes.grok}/runtime/test/node/bin/node',

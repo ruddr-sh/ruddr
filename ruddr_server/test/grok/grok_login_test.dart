@@ -156,7 +156,7 @@ void main() {
           login = '${(await scratchFolder()).path}/auth.json';
           world = await ResumeWorld.start(
             builder,
-            clock: FakeClock(DateTime.utc(2026, 12, 6, 4, 24, 27)),
+            clock: FakeClock(DateTime.utc(2026, 12, 17, 6, 8, 42)),
             checks: true,
             loginFiles: {AgentKind.grok: login},
             homes: {AgentKind.grok: (await scratchFolder()).path},
@@ -195,7 +195,7 @@ void main() {
         );
 
         group(
-          'when you log Grok in at 04:30, its login\'s file written, the clock comes to 04:30:30, and its relaunch reports in at rest,',
+          'when you log Grok in at 06:14, its login\'s file written, the clock comes to 06:14:30, and its relaunch reports in at rest,',
           () {
             late List<String> relaunch;
             late String back;
@@ -205,8 +205,8 @@ void main() {
                 world,
                 agent.chatId,
                 login: login,
-                at: DateTime.utc(2026, 12, 6, 4, 30),
-                then: DateTime.utc(2026, 12, 6, 4, 30, 30),
+                at: DateTime.utc(2026, 12, 17, 6, 14),
+                then: DateTime.utc(2026, 12, 17, 6, 14, 30),
                 session: 'grok-login',
                 path: agent.path,
                 source: 'startup',
@@ -278,7 +278,7 @@ void main() {
           login = '${(await scratchFolder()).path}/auth.json';
           world = await ResumeWorld.start(
             builder,
-            clock: FakeClock(DateTime.utc(2026, 12, 6, 4, 24, 27)),
+            clock: FakeClock(DateTime.utc(2026, 12, 17, 6, 8, 42)),
             checks: true,
             loginFiles: {AgentKind.grok: login},
             homes: {AgentKind.grok: (await scratchFolder()).path},
@@ -293,12 +293,12 @@ void main() {
         });
 
         group(
-          'when its login\'s file is written at 04:30, and the clock comes to 04:30:30,',
+          'when its login\'s file is written at 06:14, and the clock comes to 06:14:30,',
           () {
             setUpAll(() async {
-              world.clock.moveTo(DateTime.utc(2026, 12, 6, 4, 30));
+              world.clock.moveTo(DateTime.utc(2026, 12, 17, 6, 14));
               await File(login).writeAsString('{}');
-              world.clock.moveTo(DateTime.utc(2026, 12, 6, 4, 30, 30));
+              world.clock.moveTo(DateTime.utc(2026, 12, 17, 6, 14, 30));
               await until(
                 () => world.logLines.contains(
                   'grok\'s login file changed, and it still refuses',
@@ -342,7 +342,7 @@ void main() {
           ];
           world = await ResumeWorld.start(
             builder,
-            clock: FakeClock(DateTime.utc(2026, 12, 6, 4, 24, 27)),
+            clock: FakeClock(DateTime.utc(2026, 12, 17, 6, 8, 42)),
             checks: true,
             loginFiles: {AgentKind.grok: login},
             homes: {AgentKind.grok: (await scratchFolder()).path},
@@ -364,7 +364,7 @@ void main() {
         });
 
         group(
-          'when its login\'s file is written at 04:30, and the clock comes to 04:30:30,',
+          'when its login\'s file is written at 06:14, and the clock comes to 06:14:30,',
           () {
             setUpAll(() async {
               // Its stop read it too, and failed the same way: the file's
@@ -375,9 +375,9 @@ void main() {
               int failedReads() =>
                   world.logLines.where((line) => line == failed).length;
               final before = failedReads();
-              world.clock.moveTo(DateTime.utc(2026, 12, 6, 4, 30));
+              world.clock.moveTo(DateTime.utc(2026, 12, 17, 6, 14));
               await File(login).writeAsString('{}');
-              world.clock.moveTo(DateTime.utc(2026, 12, 6, 4, 30, 30));
+              world.clock.moveTo(DateTime.utc(2026, 12, 17, 6, 14, 30));
               await until(
                 () => failedReads() > before,
                 what: 'its login file\'s failed read',
@@ -399,13 +399,13 @@ void main() {
             );
 
             group(
-              'and Grok\'s whoami then answers as its kit recorded it logged in, and the clock comes to 04:31,',
+              'and Grok\'s whoami then answers as its kit recorded it logged in, and the clock comes to 06:15,',
               () {
                 setUpAll(() async {
                   whoami = Player(
                     Kit.named('grok'),
                   ).program('login/logged_in.jsonl');
-                  world.clock.moveTo(DateTime.utc(2026, 12, 6, 4, 31));
+                  world.clock.moveTo(DateTime.utc(2026, 12, 17, 6, 15));
                   await until(
                     () => runsFor(world, agent.chatId).length == 2,
                     what: 'its relaunch',
@@ -463,7 +463,7 @@ void main() {
           answer = Completer<bool?>();
           world = await ResumeWorld.start(
             builder,
-            clock: FakeClock(DateTime.utc(2026, 12, 6, 4, 24, 27)),
+            clock: FakeClock(DateTime.utc(2026, 12, 17, 6, 8, 42)),
             checks: true,
             loginFiles: {AgentKind.grok: login},
             homes: {AgentKind.grok: (await scratchFolder()).path},
@@ -482,12 +482,12 @@ void main() {
         });
 
         group(
-          'when its login\'s file is written at 04:30, the clock comes to 04:30:30, and the server closes while it reads whoami, which answers then,',
+          'when its login\'s file is written at 06:14, the clock comes to 06:14:30, and the server closes while it reads whoami, which answers then,',
           () {
             setUpAll(() async {
-              world.clock.moveTo(DateTime.utc(2026, 12, 6, 4, 30));
+              world.clock.moveTo(DateTime.utc(2026, 12, 17, 6, 14));
               await File(login).writeAsString('{}');
-              world.clock.moveTo(DateTime.utc(2026, 12, 6, 4, 30, 30));
+              world.clock.moveTo(DateTime.utc(2026, 12, 17, 6, 14, 30));
               await asked.future;
               final closing = world.resume.close();
               answer.complete(true);
@@ -525,7 +525,7 @@ void main() {
           await grokKeepsAsAt(home, 'grok-login-mid-turn', grokRest(1));
           world = await ResumeWorld.start(
             builder,
-            clock: FakeClock(DateTime.utc(2026, 12, 6, 4, 24, 27)),
+            clock: FakeClock(DateTime.utc(2026, 12, 17, 6, 8, 42)),
             checks: true,
             loginFiles: {AgentKind.grok: login},
             homes: {AgentKind.grok: home},
@@ -539,7 +539,7 @@ void main() {
         });
 
         group(
-          'when you log Grok in at 04:30, its login\'s file written, the clock comes to 04:30:30, and its relaunch reports in at rest,',
+          'when you log Grok in at 06:14, its login\'s file written, the clock comes to 06:14:30, and its relaunch reports in at rest,',
           () {
             late String back;
 
@@ -548,8 +548,8 @@ void main() {
                 world,
                 agent.chatId,
                 login: login,
-                at: DateTime.utc(2026, 12, 6, 4, 30),
-                then: DateTime.utc(2026, 12, 6, 4, 30, 30),
+                at: DateTime.utc(2026, 12, 17, 6, 14),
+                then: DateTime.utc(2026, 12, 17, 6, 14, 30),
                 session: 'grok-login-mid-turn',
                 path: agent.path,
                 source: 'resume',

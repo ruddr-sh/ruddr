@@ -97,7 +97,11 @@ final class LiveAgent {
     ),
   );
 
-  /// Grok (S317): its pick one command of its own, typed; its run in a
+  /// Grok (S317): on Grok 4.7, as the plan of its login includes no GPT-6
+  /// Luna now (S505's run: "GPT-6 Luna is not included in your weekly
+  /// usage"); its pick one command of its own, typed, of the model at a
+  /// context, as its list names each model of more than one, its 500k, so
+  /// the pick changes both its context and its effort (S499); its run in a
   /// home of its own ([grokHome]), whose update it checked just now, on a
   /// copy of its CLI ([grokCli]), which its updater may replace, never
   /// yours, with its updater off (AGENTS.md, hc); its transcript the one
@@ -113,9 +117,9 @@ final class LiveAgent {
   /// unrecorded, which no test plays.
   static const grok = LiveAgent(
     kind: AgentKind.grok,
-    model: 'gpt-6-luna',
-    picked: 'gpt-6-luna',
-    typed: ['/compact', '/model gpt-6-luna[fast=false] medium'],
+    model: 'grok-4.7',
+    picked: 'grok-4.7[context=500k]',
+    typed: ['/compact', '/model grok-4.7[context=500k,fast=false] medium'],
     shell: 'your shell tool',
     refusedLogin: _grokLogin,
     ownHome: grokHome,
@@ -131,11 +135,13 @@ final class LiveAgent {
 
   final AgentKind kind;
 
-  /// Its cheapest model, which the run launches it on.
+  /// Its cheapest model its login's plan includes, which the run launches
+  /// it on.
   final String model;
 
-  /// What a pick picks, at effort `medium`: a model of its own where it
-  /// has one, so the pick switches both.
+  /// What a pick picks, at effort `medium`, as the agent's models list
+  /// names it: a model of its own where it has one, so the pick switches
+  /// both.
   final String picked;
 
   /// The commands Picks types for the pick, in order: its compaction

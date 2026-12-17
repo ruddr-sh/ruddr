@@ -175,17 +175,58 @@ void contract(Kit kit) {
         'when its transcript is read, '
         'then its words read as its own, each as it wrote them, in order, its progress notes among them.',
         () {
+          // Each by its id, as the chat draws a line given again as it grew
+          // once, as it is now: Grok's reply, then the note it became once
+          // a call followed it.
+          final words = <String, String?>{
+            for (final entry in entries)
+              if (entry case ItemEntry(:final item)
+                  when item.kind == ChatItemKind.assistantText ||
+                      item.kind == ChatItemKind.progressNote)
+                item.id: item.text,
+          };
+
           expect(
-            [
-              for (final entry in entries)
-                if (entry case ItemEntry(:final item)
-                    when item.kind == ChatItemKind.assistantText ||
-                        item.kind == ChatItemKind.progressNote)
-                  item.text,
-            ],
+            words.values.toList(),
             allOf(equals(holds.words), isNotEmpty),
           );
         },
+      );
+
+      test(
+        'when its transcript is read, '
+        'then each line it gave again under its id reads as it gave it last, a reply it then gave as a note a progress note (S505).',
+        () {
+          final last = <String, ChatItem>{
+            for (final entry in entries)
+              if (entry case ItemEntry(
+                :final item,
+              ) when holds.again.containsKey(item.id))
+                item.id: item,
+          };
+
+          expect(
+            {
+              for (final MapEntry(key: id, value: item) in last.entries)
+                id: (
+                  text: item.text,
+                  note: item.kind == ChatItemKind.progressNote,
+                ),
+            },
+            equals(holds.again),
+          );
+        },
+        // Read only where the group runs: a kit whose launch it skips
+        // holds no first turn to read, and this check takes the group's
+        // skip and its reason (kit_test).
+        skip:
+            kit.skipOf('words', needs: const ['launch']) == null &&
+                transcriptHolds(
+                  kit.way('transcript'),
+                  kit.lines('transcripts/turn.jsonl'),
+                ).again.isEmpty
+            ? 'its recorded first turn gives no line again'
+            : null,
       );
 
       test('when its transcript is read, '

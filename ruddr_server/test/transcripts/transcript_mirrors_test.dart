@@ -76,7 +76,7 @@ void main() {
 
   /// The session of Grok's recorded first turns, as its kit's store holds
   /// it.
-  const session = 'da1e7074-c772-4c4f-8f3b-441078d7c7e0';
+  const session = '8cd064c0-d6b0-4345-8351-548bfd753347';
 
   /// [lines], a transcript's, by their kinds: the reader's `type`, the
   /// server's own `grok:<kind>`.
@@ -181,7 +181,7 @@ void main() {
   });
 
   group(
-    'Given the server following hc for the transcripts it writes, and a Grok on session da1e7074-c772-4c4f-8f3b-441078d7c7e0, labelled with it, whose store holds what Grok kept at the end of its recorded first turn, and its files as that turn\'s rest found them,',
+    'Given the server following hc for the transcripts it writes, and a Grok on session 8cd064c0-d6b0-4345-8351-548bfd753347, labelled with it, whose store holds what Grok kept at the end of its recorded first turn, and its files as that turn\'s rest found them,',
     () {
       late GrokMirrors grok;
       late String address;
@@ -201,18 +201,21 @@ void main() {
 
       test(
         'when the server follows it, '
-        'then its transcript gains the store\'s lines, in order: its title, what it runs on, your message, its call and its reply, and no call\'s result.',
+        'then its transcript gains the store\'s lines, in order: its title, what it runs on, your message, its thought, its note, its call, its thought on it and its reply, and no call\'s result.',
         () async {
           await until(
-            () => grok.linesOf(session).length == 5,
-            what: 'the store\'s five lines',
+            () => grok.linesOf(session).length == 8,
+            what: 'the store\'s eight lines',
           );
 
           expect(kinds(grok.linesOf(session)), [
             'title',
             'runsOn',
             'userText',
+            'thinking',
+            'assistantText',
             'toolCall',
+            'thinking',
             'assistantText',
           ]);
         },
@@ -223,17 +226,17 @@ void main() {
         'then its transcript gains its turn\'s end, after its reply, and what it runs on.',
         () async {
           await until(
-            () => grok.linesOf(session).length == 5,
-            what: 'the store\'s five lines',
+            () => grok.linesOf(session).length == 8,
+            what: 'the store\'s eight lines',
           );
           terminals.status(address, 'working');
           terminals.status(address, 'done');
           await until(
-            () => grok.linesOf(session).length == 7,
+            () => grok.linesOf(session).length == 10,
             what: 'its rest\'s two lines',
           );
 
-          expect(kinds(grok.linesOf(session)).skip(4), [
+          expect(kinds(grok.linesOf(session)).skip(7), [
             'assistantText',
             'grok:turn',
             'grok:runs_on',
@@ -377,8 +380,8 @@ void main() {
         'then its transcript holds each line once: the first turn\'s, then the second\'s.',
         () async {
           await until(
-            () => grok.linesOf(session).length == 5,
-            what: 'the store\'s five lines',
+            () => grok.linesOf(session).length == 8,
+            what: 'the store\'s eight lines',
           );
           final restarted = HcGateway(
             socketPath: core.socketPath,
@@ -392,7 +395,7 @@ void main() {
           addTearDown(running.end);
           await running.writes('image');
           await until(
-            () => again.linesOf(session).any((line) => line.contains('"Blue"')),
+            () => again.linesOf(session).any((line) => line.contains('"blue"')),
             what: 'the second turn\'s words',
           );
 
@@ -404,10 +407,15 @@ void main() {
             [
               'runsOn',
               'userText',
+              'thinking',
+              'assistantText',
               'toolCall',
+              'thinking',
               'assistantText',
               'userText',
+              'thinking',
               'toolCall',
+              'thinking',
               'assistantText',
             ],
           );
@@ -416,7 +424,7 @@ void main() {
     },
   );
   group(
-    'Given the server following hc for the transcripts it writes, and a Grok on session da1e7074-c772-4c4f-8f3b-441078d7c7e0, labelled with it, whose store holds what Grok kept at the end of its recorded first turn, its turns taken on grok-4.7 at 500k as Grok 2.0.21\'s store names them, and whose files name grok-4.7 at high (S499),',
+    'Given the server following hc for the transcripts it writes, and a Grok on session 8cd064c0-d6b0-4345-8351-548bfd753347, labelled with it, whose store holds what Grok kept at the end of its recorded first turn, its turns taken on grok-4.7 at 500k as Grok 2.0.21\'s store names them, and whose files name grok-4.7 at high (S499),',
     () {
       late GrokMirrors grok;
       late List<MirrorRest> read;
@@ -443,8 +451,8 @@ void main() {
         address = await runs('grok', ['grok', '-s', session, '--trust']);
         await toldOn(address, session);
         await until(
-          () => grok.linesOf(session).length == 5,
-          what: 'the store\'s five lines',
+          () => grok.linesOf(session).length == 8,
+          what: 'the store\'s eight lines',
         );
       });
 
@@ -484,7 +492,7 @@ void main() {
     },
   );
   group(
-    'Given the server following hc for the transcripts it writes, and a Grok on session da1e7074-c772-4c4f-8f3b-441078d7c7e0, labelled with it, whose store holds what Grok kept at the end of its recorded first turn, and its files as that turn\'s rest found them, the server\'s follow held in its first read of that store, as one just started with the server,',
+    'Given the server following hc for the transcripts it writes, and a Grok on session 8cd064c0-d6b0-4345-8351-548bfd753347, labelled with it, whose store holds what Grok kept at the end of its recorded first turn, and its files as that turn\'s rest found them, the server\'s follow held in its first read of that store, as one just started with the server,',
     () {
       late GrokMirrors grok;
       late HeldMeta held;
@@ -525,7 +533,7 @@ void main() {
           test(
             'then its transcript gains its turn\'s end, after its reply, and what it runs on.',
             () {
-              expect(kinds(grok.linesOf(session)).skip(4), [
+              expect(kinds(grok.linesOf(session)).skip(7), [
                 'assistantText',
                 'grok:turn',
                 'grok:runs_on',
@@ -538,7 +546,7 @@ void main() {
   );
 
   group(
-    'Given the server following hc for the transcripts it writes, and Grok\'s recorded session, which no terminal runs, its transcript written before its reader named the window, what it runs on naming gpt-6-luna alone, its store as its first turn left it, naming a 272k context,',
+    'Given the server following hc for the transcripts it writes, and Grok\'s recorded session, which no terminal runs, its transcript written before its reader named the window, what it runs on naming grok-4.7 alone, its store as its first turn left it, naming a 256k context,',
     () {
       late GrokMirrors grok;
 
@@ -547,14 +555,14 @@ void main() {
         await grok.storesAsAt(session, 'turn');
         await Directory(grok.mirrors.folder).create(recursive: true);
         await writeLines(grok.mirrors.fileOf(session), [
-          grokRunsOn('gpt-6-luna'),
+          grokRunsOn('grok-4.7'),
           ...grokOneCallTurn(),
         ]);
       });
 
       test(
         'when its transcript is caught up, '
-        'then it gains what its session runs on with that 272k context, after what it held.',
+        'then it gains what its session runs on with that 256k context, after what it held.',
         () async {
           await grok.mirrors.catchUp(AgentKind.grok, session);
 
@@ -564,7 +572,7 @@ void main() {
                 if (jsonDecode(line) case {'type': 'runsOn'} && final json)
                   (json['model'], json['context']),
             ],
-            [('gpt-6-luna', null), ('gpt-6-luna', '272k')],
+            [('grok-4.7', null), ('grok-4.7', '256k')],
           );
         },
       );
@@ -885,9 +893,9 @@ void main() {
   );
 
   test(
-    'Given the server following hc for the transcripts it writes, and a Grok on session da1e7074-c772-4c4f-8f3b-441078d7c7e0, labelled with it, whose store holds both its recorded turns, both replies written, and its files as its second turn\'s rest found them, '
+    'Given the server following hc for the transcripts it writes, and a Grok on session 8cd064c0-d6b0-4345-8351-548bfd753347, labelled with it, whose store holds both its recorded turns, both replies written, and its files as its second turn\'s rest found them, '
     'when hc reports it done once for both turns, and the rail reads its transcript, '
-    'then Grok last answered you at its second turn\'s end, 04:22:34.559800, the rest\'s one turn end, after both replies.',
+    'then Grok last answered you at its second turn\'s end, 06:06:55.788430, the rest\'s one turn end, after both replies.',
     () async {
       final grok = await GrokMirrors.follow(gateway);
       await grok.storesAsAt(session, 'image');
@@ -900,8 +908,8 @@ void main() {
             kinds(
               grok.linesOf(session),
             ).where((kind) => kind == 'assistantText').length ==
-            2,
-        what: 'both replies written',
+            3,
+        what: 'both replies written, and the first turn\'s note',
       );
 
       terminals.status(address, 'done');
@@ -917,8 +925,8 @@ void main() {
       expect(
         (read.lastTurnEndedAt, read.answeredAt),
         (
-          DateTime.utc(2026, 12, 5, 4, 22, 34, 559, 800),
-          DateTime.utc(2026, 12, 5, 4, 22, 34, 559, 800),
+          DateTime.utc(2026, 12, 17, 6, 6, 55, 788, 430),
+          DateTime.utc(2026, 12, 17, 6, 6, 55, 788, 430),
         ),
       );
     },

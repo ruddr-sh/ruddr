@@ -97,7 +97,7 @@ void main() {
             int? startsOn;
             world = await ResumeWorld.start(
               builder,
-              clock: FakeClock(DateTime.utc(2026, 12, 6, 4, 24, 27)),
+              clock: FakeClock(DateTime.utc(2026, 12, 17, 6, 8, 42)),
               checks: true,
               subscriptions: subscriptions,
               startsOn: () async => startsOn,
@@ -126,8 +126,10 @@ void main() {
             'then it is "Log Grok in on Second", naming what you run to log it in there.',
             () async {
               final check = checkOf(world, onSecond.chatId)!;
-              final version =
-                  (await world.decisions!.get(check.id!).first).version!;
+              final version = (await untilDone(
+                world.decisions!.get(check.id!).first,
+                'its check',
+              )).version!;
 
               expect(
                 [for (final block in version.blocks) block.text],
@@ -143,12 +145,12 @@ void main() {
           );
 
           group(
-            'when Grok\'s own login file is written at 04:30, and the clock comes to 04:30:30,',
+            'when Grok\'s own login file is written at 06:14, and the clock comes to 06:14:30,',
             () {
               setUp(() async {
-                world.clock.moveTo(DateTime.utc(2026, 12, 6, 4, 30));
+                world.clock.moveTo(DateTime.utc(2026, 12, 17, 6, 14));
                 await File(main).writeAsString('{}');
-                world.clock.moveTo(DateTime.utc(2026, 12, 6, 4, 30, 30));
+                world.clock.moveTo(DateTime.utc(2026, 12, 17, 6, 14, 30));
                 await until(
                   () => runsOf(world, onMain.chatId) == 2,
                   what: 'Main\'s chat relaunched',
@@ -172,7 +174,7 @@ void main() {
           );
 
           group(
-            'when you remove Second in Providers while its chat waits, add Grok\'s Second again with a login file of its own, which is then written at 04:30, and the clock comes to 04:30:30,',
+            'when you remove Second in Providers while its chat waits, add Grok\'s Second again with a login file of its own, which is then written at 06:14, and the clock comes to 06:14:30,',
             () {
               late String renewed;
               late int againId;
@@ -186,10 +188,10 @@ void main() {
                   'Second',
                   renewed,
                 )).id!;
-                world.clock.moveTo(DateTime.utc(2026, 12, 6, 4, 30));
+                world.clock.moveTo(DateTime.utc(2026, 12, 17, 6, 14));
                 await File(renewed).create(recursive: true);
                 await File(renewed).writeAsString('{}');
-                world.clock.moveTo(DateTime.utc(2026, 12, 6, 4, 30, 30));
+                world.clock.moveTo(DateTime.utc(2026, 12, 17, 6, 14, 30));
                 await until(
                   () => runsOf(world, onSecond.chatId) == 2,
                   what: 'Second\'s chat relaunched',
@@ -214,16 +216,16 @@ void main() {
           );
 
           group(
-            'when Second\'s login file is written at 04:30, and the clock comes to 04:30:30,',
+            'when Second\'s login file is written at 06:14, and the clock comes to 06:14:30,',
             () {
               setUp(() async {
                 // The reads each stop made of its own login (S371) are
                 // before it.
                 asked.clear();
-                world.clock.moveTo(DateTime.utc(2026, 12, 6, 4, 30));
+                world.clock.moveTo(DateTime.utc(2026, 12, 17, 6, 14));
                 await File(second).create(recursive: true);
                 await File(second).writeAsString('{}');
-                world.clock.moveTo(DateTime.utc(2026, 12, 6, 4, 30, 30));
+                world.clock.moveTo(DateTime.utc(2026, 12, 17, 6, 14, 30));
                 await until(
                   () => runsOf(world, onSecond.chatId) == 2,
                   what: 'Second\'s chat relaunched',
@@ -266,13 +268,13 @@ void main() {
           );
 
           test(
-            'when you answer Second\'s check Done at 04:30, and the clock comes to 04:30:30, '
+            'when you answer Second\'s check Done at 06:14, and the clock comes to 06:14:30, '
             'then Second\'s chat relaunches, and Main\'s waits, untried.',
             () async {
-              world.clock.moveTo(DateTime.utc(2026, 12, 6, 4, 30));
+              world.clock.moveTo(DateTime.utc(2026, 12, 17, 6, 14));
               final check = checkOf(world, onSecond.chatId)!;
               await world.decisions!.answer(check.id!, version: 1, options: []);
-              world.clock.moveTo(DateTime.utc(2026, 12, 6, 4, 30, 30));
+              world.clock.moveTo(DateTime.utc(2026, 12, 17, 6, 14, 30));
               await until(
                 () => runsOf(world, onSecond.chatId) == 2,
                 what: 'Second\'s chat relaunched',
@@ -289,14 +291,14 @@ void main() {
           );
 
           test(
-            'when a third Grok agent on Second, idle, has a turn that gets through at 04:30, and the clock comes to 04:30:30, '
+            'when a third Grok agent on Second, idle, has a turn that gets through at 06:14, and the clock comes to 06:14:30, '
             'then Second\'s stopped chat relaunches, and Main\'s waits, untried.',
             () async {
               final third = await world.idleAgent(
                 'grok-second-through',
                 kind: AgentKind.grok,
               );
-              final at = DateTime.utc(2026, 12, 6, 4, 30);
+              final at = DateTime.utc(2026, 12, 17, 6, 14);
               world.clock.moveTo(at);
               await world.status(third.agentId, 'working');
               await world.writes(third.path, [
@@ -305,7 +307,7 @@ void main() {
                 grokTurn('grok-second-through', 1, at),
               ]);
               await world.status(third.agentId, 'idle');
-              world.clock.moveTo(DateTime.utc(2026, 12, 6, 4, 30, 30));
+              world.clock.moveTo(DateTime.utc(2026, 12, 17, 6, 14, 30));
               await until(
                 () => runsOf(world, onSecond.chatId) == 2,
                 what: 'Second\'s chat relaunched',

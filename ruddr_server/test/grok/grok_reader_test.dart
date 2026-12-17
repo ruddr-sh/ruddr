@@ -18,16 +18,42 @@ import 'support/grok_kit.dart';
 /// image; and its Allow? session, whose first call you allowed, its second
 /// denied.
 void main() {
-  const id = 'da1e7074-c772-4c4f-8f3b-441078d7c7e0';
-  const allowId = '0e0c9425-cd0d-46a7-a7d4-f046a3e31fe6';
+  const id = '8cd064c0-d6b0-4345-8351-548bfd753347';
+  const allowId = 'fdb6f2b8-829e-4e79-9d2d-071100b11cbe';
   const first =
       'Run `ls` with your shell tool, then reply with how many entries it '
       'lists.';
   const image =
-      '/tmp/claude-1000/s/671188111030/scratchpad/g317/guardtmp/tmp-run.Td1hA7/'
-      'hc.AHGVNG/images/1/20261205T042231.485Z-square.png';
+      '/tmp/ruddr-guard/tmp-run.9GpTmK/hc.EJKEIS/images/1/'
+      '20261217T060652.510Z-square.png';
   const second = 'Reply with one word: the main color of this image.\n$image';
-  const newTitle = 'Counting Directory Entries and Identifying Image Color';
+  const title = 'Count ls directory listing entries';
+  const newTitle = 'List workspace files and name image color';
+
+  /// Its first turn's lines after your words, as Grok 4.7 wrote them on
+  /// 2.0.21 (S505): its thought, its words before its call, a note once
+  /// the call followed them, the call, its thought on the call, its reply.
+  const firstTurn = [
+    'thinking: The user wants me to run `ls` with the shell tool and then '
+        'reply with how many entries it lists.\n\nI will keep the reply brief '
+        'while still completing the task.',
+    'assistantText (note): I\'ll list the workspace and count the entries.',
+    'toolCall: ls',
+    'thinking: The ls output appears empty. Let me check - maybe the '
+        'directory is empty or ls produced no output.\n\nThe directory '
+        'contains 0 entries.',
+    'assistantText: 0',
+  ];
+
+  /// Its second turn's lines after your words: its thought, the call that
+  /// read the image, its thought on it, its reply.
+  const secondTurn = [
+    'thinking: The user wants me to look at an image and reply with one '
+        'word: the main color.\n\nI\'ll use the Read tool to view the image.',
+    'toolCall: $image',
+    'thinking: The image is a solid blue square.',
+    'assistantText: blue',
+  ];
 
   test(
     'Given a reader whose SDK isn\'t installed beside it, '
@@ -74,17 +100,16 @@ void main() {
       final lines = await reader.read(id);
 
       expect(said(lines), [
-        'title: Count Directory Entries with ls',
-        'runsOn: gpt-6-luna',
+        'title: $title',
+        'runsOn: grok-4.7',
         'userText: $first',
-        'toolCall: ls',
-        'assistantText: 0 entries.',
+        ...firstTurn,
       ]);
     },
   );
 
   test(
-    'Given the session as its first turn left it, its store\'s model taking gpt-6-luna with a 272k context, '
+    'Given the session as its first turn left it, its store\'s model taking grok-4.7 with a 256k context, '
     'when the reader reads it, '
     'then what it runs on names that context, as its store names it.',
     () async {
@@ -105,7 +130,7 @@ void main() {
             })
               (model, context),
         ],
-        [('gpt-6-luna', '272k')],
+        [('grok-4.7', '256k')],
       );
     },
   );
@@ -123,15 +148,13 @@ void main() {
       final lines = await reader.read(id);
 
       expect(said(lines), [
-        'title: Counting Directory Entries and Identifying Image Color',
-        'runsOn: gpt-6-luna',
+        'title: $newTitle',
+        'runsOn: grok-4.7',
         'userText: $first',
-        'toolCall: ls',
-        'assistantText: 0 entries.',
+        ...firstTurn,
         'turnEnded',
         'userText: $second',
-        'toolCall: $image',
-        'assistantText: Blue',
+        ...secondTurn,
       ]);
     },
   );
@@ -284,7 +307,7 @@ void main() {
   );
 
   group(
-    'Given a reader following the session as its first turn left it, while Grok runs, its five lines given,',
+    'Given a reader following the session as its first turn left it, while Grok runs, its eight lines given,',
     () {
       late RunningGrok grok;
       late Following following;
@@ -298,8 +321,8 @@ void main() {
           id,
         );
         await following.until(
-          () => following.lines.length == 5,
-          what: 'its five lines',
+          () => following.lines.length == 8,
+          what: 'its eight lines',
         );
       });
 
@@ -310,11 +333,11 @@ void main() {
           await grok.writes('image');
           await following.until(
             () =>
-                following.lines.any((line) => line['text'] == 'Blue') &&
+                following.lines.any((line) => line['text'] == 'blue') &&
                 following.lines.any((line) => line['title'] == newTitle),
             what: 'the second turn\'s words and the session\'s new title',
           );
-          given = following.lines.sublist(5);
+          given = following.lines.sublist(8);
         });
 
         test(
@@ -323,8 +346,7 @@ void main() {
             expect(said(given.where((line) => line['type'] != 'title')), [
               'turnEnded',
               'userText: $second',
-              'toolCall: $image',
-              'assistantText: Blue',
+              ...secondTurn,
             ]);
           },
         );
@@ -340,7 +362,7 @@ void main() {
   );
 
   group(
-    'Given a reader following the session as its first turn left it, while Grok runs, its five lines given, its Node paused,',
+    'Given a reader following the session as its first turn left it, while Grok runs, its eight lines given, its Node paused,',
     () {
       late RunningGrok grok;
       late PausableNode node;
@@ -356,8 +378,8 @@ void main() {
           id,
         );
         await following.until(
-          () => following.lines.length == 5,
-          what: 'its five lines',
+          () => following.lines.length == 8,
+          what: 'its eight lines',
         );
         await node.pause();
       });
@@ -380,12 +402,11 @@ void main() {
             'then what it gave by its answer holds that turn, to the agent\'s words.',
             () {
               expect(
-                said(given.skip(5).where((line) => line['type'] != 'title')),
+                said(given.skip(8).where((line) => line['type'] != 'title')),
                 [
                   'turnEnded',
                   'userText: $second',
-                  'toolCall: $image',
-                  'assistantText: Blue',
+                  ...secondTurn,
                 ],
               );
             },
@@ -396,7 +417,7 @@ void main() {
   );
 
   group(
-    'Given a reader following the session as its first turn left it, while Grok runs, its five lines given, its Node watched,',
+    'Given a reader following the session as its first turn left it, while Grok runs, its eight lines given, its Node watched,',
     () {
       late RunningGrok grok;
       late PausableNode node;
@@ -412,8 +433,8 @@ void main() {
           id,
         );
         await following.until(
-          () => following.lines.length == 5,
-          what: 'its five lines',
+          () => following.lines.length == 8,
+          what: 'its eight lines',
         );
       });
 
@@ -435,12 +456,11 @@ void main() {
             'then what it gave by its answer holds that turn, to the agent\'s words, the store read after Grok let go of it, never "database is locked" (L430).',
             () {
               expect(
-                said(given.skip(5).where((line) => line['type'] != 'title')),
+                said(given.skip(8).where((line) => line['type'] != 'title')),
                 [
                   'turnEnded',
                   'userText: $second',
-                  'toolCall: $image',
-                  'assistantText: Blue',
+                  ...secondTurn,
                 ],
               );
             },
@@ -480,21 +500,20 @@ void main() {
           await held.release('turn', id);
           await following.until(
             () =>
-                following.lines.any((line) => line['text'] == 'Blue') &&
+                following.lines.any((line) => line['text'] == 'blue') &&
                 following.lines.any((line) => line['title'] == newTitle),
             what: 'the second turn\'s words and the session\'s new title',
           );
-          given = following.lines.sublist(5);
+          given = following.lines.sublist(8);
         });
 
         test(
-          'then the reader gives that turn\'s lines as they come, after the first\'s five: the first\'s end, your words, the call that read the image, its result and the agent\'s words.',
+          'then the reader gives that turn\'s lines as they come, after the first\'s eight: the first\'s end, your words, the agent\'s thoughts, the call that read the image and its words.',
           () {
             expect(said(given.where((line) => line['type'] != 'title')), [
               'turnEnded',
               'userText: $second',
-              'toolCall: $image',
-              'assistantText: Blue',
+              ...secondTurn,
             ]);
           },
         );
@@ -570,12 +589,11 @@ void main() {
         'when a reader follows it with those lines, catching both up in one read, '
         'then each turn\'s end comes after its turn\'s lines, before the next message, the store\'s own ends left out.',
         () {
-          expect(said(given).skip(4), [
-            'assistantText: 0 entries.',
+          expect(said(given).skip(7), [
+            'assistantText: 0',
             'grok turn: grok:$id:turn:1',
             'userText: $second',
-            'toolCall: $image',
-            'assistantText: Blue',
+            ...secondTurn,
             'grok turn: grok:$id:turn:2',
           ]);
         },
@@ -595,7 +613,7 @@ void main() {
   );
 
   group(
-    'Given a reader following the session as its first turn left it, with the server\'s rest lines, none yet, its five lines given,',
+    'Given a reader following the session as its first turn left it, with the server\'s rest lines, none yet, its eight lines given,',
     () {
       late Following following;
       late File rests;
@@ -610,25 +628,25 @@ void main() {
           restLines: rests.path,
         );
         await following.until(
-          () => following.lines.length == 5,
-          what: 'its five lines',
+          () => following.lines.length == 8,
+          what: 'its eight lines',
         );
       });
 
       group('when the server writes its turn\'s end at its rest, 10:00,', () {
         setUp(() async {
           await rests.writeAsString(
-            '${jsonEncode({'grok': 'turn', 'id': 'grok:$id:turn:1', 'turn': 1, 'sent': 1, 'at': '2026-12-05T10:00:00.000Z'})}\n',
+            '${jsonEncode({'grok': 'turn', 'id': 'grok:$id:turn:1', 'turn': 1, 'sent': 1, 'at': '2026-12-17T10:00:00.000Z'})}\n',
           );
           await following.until(
-            () => following.lines.length == 6,
+            () => following.lines.length == 9,
             what: 'its turn\'s end',
           );
         });
 
         test('then the reader gives that end after the turn\'s own lines.', () {
-          expect(said(following.lines).skip(4), [
-            'assistantText: 0 entries.',
+          expect(said(following.lines).skip(7), [
+            'assistantText: 0',
             'grok turn: grok:$id:turn:1',
           ]);
         });

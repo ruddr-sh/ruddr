@@ -500,11 +500,19 @@ Future<void> recordSession(
         );
       }
 
+      Future<({List<String> keys, String? words})> answer({
+        required bool allow,
+        String? reason,
+      }) => dialogAnswerOn(
+        program,
+        () => probe.screenText(terminal),
+        allow: allow,
+        reason: reason,
+      );
+
       await asks('notes.txt');
+      final (:keys, words: _) = await answer(allow: true);
       await write('screen-permission.json', await probe.read(terminal));
-      final keys = program
-          .dialogAnswer(allow: true, screen: await probe.screenText(terminal))!
-          .keys;
       await probe.keys(terminal, keys);
       await write('permission_keys.json', keys);
       await probe.rested(terminal);
@@ -515,12 +523,11 @@ Future<void> recordSession(
       if (program.dialogTakesWords) {
         phase = 'deny';
         await asks('denied.txt');
-        await write('screen-deny.json', await probe.read(terminal));
-        final (keys: denying, :words) = program.dialogAnswer(
+        final (keys: denying, :words) = await answer(
           allow: false,
-          screen: await probe.screenText(terminal),
           reason: deniedWith,
-        )!;
+        );
+        await write('screen-deny.json', await probe.read(terminal));
         await probe.keys(terminal, denying);
         if (words != null) await probe.send(terminal, words, force: true);
         await write('deny_keys.json', {'keys': denying, 'words': words});
@@ -690,6 +697,30 @@ Future<String?> sessionRules(
 /// chat's, in [work], on [model] and [effort], its hooks in [hooks], quiet,
 /// with the probe's [role], and its folder of [rules] where it reads them
 /// there; resuming [session] when given.
+/// [program]'s answer to its own dialog as the server reads it off its
+/// screen, which [screen] reads, once the screen draws what it asks: hc
+/// tells it blocked as it starts drawing it, as the server's card waits
+/// for its ask (dialogAwaitsItsAsk). The keys that [allow] what it asks,
+/// or deny it, with [reason]'s words where it takes them.
+///
+/// Throws [StateError] when its screen shows no option for that answer
+/// within [within].
+Future<({List<String> keys, String? words})> dialogAnswerOn(
+  AgentProgram program,
+  Future<String> Function() screen, {
+  required bool allow,
+  String? reason,
+  Duration within = const Duration(minutes: 3),
+}) => until(
+  () async => program.dialogAnswer(
+    allow: allow,
+    screen: await screen(),
+    reason: reason,
+  ),
+  'its dialog\'s ask on its screen',
+  within: within,
+);
+
 LaunchRecipe sessionRecipe(
   LiveAgent agent,
   String hooks,

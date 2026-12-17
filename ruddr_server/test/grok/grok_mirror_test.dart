@@ -22,7 +22,8 @@ void main() {
 
   /// Grok's recorded rests, in order: its first session's, launched (0),
   /// at the end of its turn that ran `ls` (1), of its image's (2), after
-  /// its `/compact` (3) and after its pick of gpt-6-luna at medium (4);
+  /// its `/compact` (3) and after its pick of Grok 4.7 by its 500k, at medium
+  /// (4);
   /// then Allow?'s session's, launched (7), blocked on its first ask (8),
   /// done (9), blocked on its second (10), then done (11).
   final rests = [
@@ -74,11 +75,11 @@ void main() {
     () {
       test(
         'when its mirror writes that rest\'s lines into none, '
-        'then they are its first turn\'s end, on gpt-6-luna as its usage.json ended it, and what it runs on, gpt-6-luna at low.',
+        'then they are its first turn\'s end, on grok-4.7 as its usage.json ended it, and what it runs on, Grok 4.7 by the 256k its turns took, at low.',
         () {
           expect(said(writes(sessions[1], [rests[1]])), [
-            ('turn', '1 on gpt-6-luna at 2026-12-05T04:22:24.731103Z'),
-            ('runs_on', 'gpt-6-luna at low'),
+            ('turn', '1 on grok-4.7 at 2026-12-17T06:06:45.975050Z'),
+            ('runs_on', 'grok-4.7[context=256k] at low'),
           ]);
         },
       );
@@ -109,6 +110,7 @@ void main() {
           at: rests[1].at,
           started: rests[1].started,
           sent: rests[1].sent,
+          runsOn: rests[1].runsOn,
           files: rests[1].files,
         );
       });
@@ -118,7 +120,7 @@ void main() {
         'then its turn\'s end waits: they are what it runs on alone.',
         () {
           expect(said(writes(sessions[1], [blocked])), [
-            ('runs_on', 'gpt-6-luna at low'),
+            ('runs_on', 'grok-4.7[context=256k] at low'),
           ]);
         },
       );
@@ -128,8 +130,8 @@ void main() {
         'then its turn\'s end comes then, once.',
         () {
           expect(said(writes(sessions[1], [blocked, rests[1]])), [
-            ('runs_on', 'gpt-6-luna at low'),
-            ('turn', '1 on gpt-6-luna at 2026-12-05T04:22:24.731103Z'),
+            ('runs_on', 'grok-4.7[context=256k] at low'),
+            ('turn', '1 on grok-4.7 at 2026-12-17T06:06:45.975050Z'),
           ]);
         },
       );
@@ -146,6 +148,7 @@ void main() {
         at: rests[1].at,
         started: rests[1].started,
         sent: rests[2].sent,
+        runsOn: rests[1].runsOn,
         files: rests[1].files,
       );
 
@@ -157,8 +160,8 @@ void main() {
             if (kind == 'turn') what,
         ],
         [
-          '1 on gpt-6-luna at 2026-12-05T04:22:24.731103Z',
-          '2 on gpt-6-luna at 2026-12-05T04:22:34.559800Z',
+          '1 on grok-4.7 at 2026-12-17T06:06:45.975050Z',
+          '2 on grok-4.7 at 2026-12-17T06:06:55.788430Z',
         ],
       );
     },
@@ -169,12 +172,13 @@ void main() {
     'when its mirror writes that rest\'s lines, '
     'then its first turn ends at the rest, on no model.',
     () {
-      final early = DateTime.utc(2026, 12, 5, 4, 22, 24);
+      final early = DateTime.utc(2026, 12, 17, 6, 6, 45);
       final rest = MirrorRest(
         state: 'done',
         at: early,
         started: rests[1].started,
         sent: rests[1].sent,
+        runsOn: rests[1].runsOn,
         files: rests[1].files,
       );
 
@@ -183,13 +187,13 @@ void main() {
           for (final (kind, what) in said(writes(sessions[1], [rest])))
             if (kind == 'turn') what,
         ],
-        ['1 on null at 2026-12-05T04:22:24.000Z'],
+        ['1 on null at 2026-12-17T06:06:45.000Z'],
       );
     },
   );
 
   test(
-    'Given Grok\'s recorded session at the end of its first turn, its usage.json telling that turn two calls of its model\'s, of 29,257 input tokens in all, '
+    'Given Grok\'s recorded session at the end of its first turn, its usage.json telling that turn two calls of its model\'s, of 33,807 input tokens in all, '
     'when its mirror writes that rest\'s lines, '
     'then its turn\'s end carries those tokens and its two calls, and no context, which their sum doesn\'t tell.',
     () {
@@ -204,15 +208,15 @@ void main() {
             if (line['grok'] case 'turn' || 'context')
               (line['grok'], line['tokens'], line['calls']),
         ],
-        [('turn', 29257, 2)],
+        [('turn', 33807, 2)],
       );
     },
   );
 
   test(
-    'Given Grok\'s recorded session at the end of its first turn, its usage.json telling that turn one call of its model\'s, of 29,257 input tokens, '
+    'Given Grok\'s recorded session at the end of its first turn, its usage.json telling that turn one call of its model\'s, of 33,807 input tokens, '
     'when its mirror writes that rest\'s lines, '
-    'then its turn\'s end comes after its context, 29,257 tokens on gpt-6-luna.',
+    'then its turn\'s end comes after its context, 33,807 tokens on grok-4.7.',
     () {
       final usage =
           jsonDecode(rests[1].files['usage.json']!) as Map<String, Object?>;
@@ -233,8 +237,8 @@ void main() {
       );
 
       expect(said(writes(sessions[1], [rest])).take(2), [
-        ('context', '29257 on gpt-6-luna'),
-        ('turn', '1 on gpt-6-luna at 2026-12-05T04:22:24.731103Z'),
+        ('context', '33807 on grok-4.7'),
+        ('turn', '1 on grok-4.7 at 2026-12-17T06:06:45.975050Z'),
       ]);
     },
   );
@@ -245,9 +249,9 @@ void main() {
     'then it tells what it runs on at its first block, and ends two turns, one at each done, as its usage.json ended them.',
     () {
       expect(said(writes(sessions[11], rests.sublist(7, 12))), [
-        ('runs_on', 'gpt-6-luna at low'),
-        ('turn', '1 on gpt-6-luna at 2026-12-05T04:23:42.363792Z'),
-        ('turn', '2 on gpt-6-luna at 2026-12-05T04:23:46.463943Z'),
+        ('runs_on', 'grok-4.7[context=256k] at low'),
+        ('turn', '1 on grok-4.7 at 2026-12-17T06:08:05.680038Z'),
+        ('turn', '2 on grok-4.7 at 2026-12-17T06:08:11.648547Z'),
       ]);
     },
   );
@@ -272,7 +276,7 @@ void main() {
             [
               (
                 'compaction',
-                'grok:${sessions[3]}:compaction:2e910fca-98a5-4d21-9b15-fe7e8274aca3',
+                'grok:${sessions[3]}:compaction:0366d001-210a-4a91-b992-95fa21fb14fe',
               ),
             ],
           );
@@ -280,8 +284,8 @@ void main() {
       );
 
       test(
-        'when its mirror writes the rest after its `/compact`, then the rest after its pick of gpt-6-luna at medium, '
-        'then the pick\'s rest gains what it runs on, gpt-6-luna at medium.',
+        'when its mirror writes the rest after its `/compact`, then the rest after its pick of Grok 4.7 by its 500k, at medium, '
+        'then the pick\'s rest gains what it runs on, Grok 4.7 by the 500k its next turn takes, at medium.',
         () {
           final compacted = writes(sessions[3], [rests[3]], written: written);
 
@@ -289,7 +293,7 @@ void main() {
             said(
               mirror.linesFor(sessions[4], written: compacted, rest: rests[4]),
             ),
-            [('runs_on', 'gpt-6-luna at medium')],
+            [('runs_on', 'grok-4.7[context=500k] at medium')],
           );
         },
       );
@@ -304,6 +308,7 @@ void main() {
             at: rests[4].at,
             started: rests[4].started,
             sent: rests[4].sent,
+            runsOn: rests[4].runsOn,
             files: {
               ...rests[4].files,
               'grok-session-model': 'composer-2.5',
@@ -333,18 +338,19 @@ void main() {
   );
 
   test(
-    'Given Grok\'s recorded session after its `/compact`, its lines written, and a third turn after it, which its usage.json numbers 4, past the compaction\'s 3, ended at 04:24:00 on gpt-6-luna, '
+    'Given Grok\'s recorded session after its `/compact`, its lines written, and a third turn after it, which its usage.json numbers 4, past the compaction\'s 3, ended at 06:08:00 on grok-4.7, '
     'when its mirror writes the rest that ended it, '
-    'then its third turn ends at 04:24:00 on gpt-6-luna.',
+    'then its third turn ends at 06:08:00 on grok-4.7.',
     () {
       final written = writes(sessions[3], rests.sublist(1, 4));
       final usage =
           jsonDecode(rests[3].files['usage.json']!) as Map<String, Object?>;
       final ended = MirrorRest(
         state: 'done',
-        at: DateTime.utc(2026, 12, 5, 4, 24, 5),
-        started: DateTime.utc(2026, 12, 5, 4, 23, 58),
-        sent: [...rests[3].sent, DateTime.utc(2026, 12, 5, 4, 23, 59)],
+        at: DateTime.utc(2026, 12, 17, 6, 8, 5),
+        started: DateTime.utc(2026, 12, 17, 6, 7, 58),
+        sent: [...rests[3].sent, DateTime.utc(2026, 12, 17, 6, 7, 59)],
+        runsOn: rests[3].runsOn,
         files: {
           ...rests[3].files,
           'usage.json': jsonEncode({
@@ -352,10 +358,10 @@ void main() {
               ...usage['turns']! as List,
               {
                 'turnNumber': 4,
-                'endedAt': '2026-12-05T04:24:00Z',
+                'endedAt': '2026-12-17T06:08:00Z',
                 'modelCalls': 2,
                 'inputTokens': 43000,
-                'primaryModelId': 'gpt-6-luna',
+                'primaryModelId': 'grok-4.7',
               },
             ],
           }),
@@ -364,7 +370,7 @@ void main() {
 
       expect(
         said(mirror.linesFor(sessions[3], written: written, rest: ended)),
-        [('turn', '3 on gpt-6-luna at 2026-12-05T04:24:00.000Z')],
+        [('turn', '3 on grok-4.7 at 2026-12-17T06:08:00.000Z')],
       );
     },
   );
@@ -556,8 +562,8 @@ void main() {
           ...kit.lines('transcripts/image.jsonl'),
         ]),
         [
-          DateTime.utc(2026, 12, 5, 4, 22, 19, 576),
-          DateTime.utc(2026, 12, 5, 4, 22, 32, 313),
+          DateTime.utc(2026, 12, 17, 6, 6, 38, 885),
+          DateTime.utc(2026, 12, 17, 6, 6, 53, 323),
         ],
       );
     },

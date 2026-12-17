@@ -34,8 +34,8 @@ void main() {
     () {
       final entry = adapter.parse(lineOf('image', 'toolCall')) as ItemEntry;
       const image =
-          '/tmp/claude-1000/s/671188111030/scratchpad/g317/guardtmp/tmp-run.Td1hA7/'
-          'hc.AHGVNG/images/1/20261205T042231.485Z-square.png';
+          '/tmp/ruddr-guard/tmp-run.9GpTmK/hc.EJKEIS/images/1/'
+          '20261217T060652.510Z-square.png';
 
       expect(
         (
@@ -70,13 +70,13 @@ void main() {
   );
 
   test(
-    'Given Grok\'s recorded first turn, its store\'s model kept out of its kit, '
+    'Given Grok\'s recorded first turn, its store\'s model kept out of its kit and its context 256k, '
     'when what its session runs on is read, '
-    'then it tells no window.',
+    'then it tells a window of 256,000 tokens.',
     () {
       final entry = adapter.parse(lineOf('turn', 'runsOn')) as WindowEntry;
 
-      expect(entry.window, isNull);
+      expect(entry.window, 256000);
     },
   );
 
@@ -168,17 +168,23 @@ void main() {
   );
 
   test(
-    'Given Grok\'s recorded first turn, its reply 0 entries., '
+    'Given Grok\'s recorded first turn, its reply 0, after its note on its call, '
     'when its reply\'s line is read, '
     'then it is its reply.',
     () {
-      final entry = adapter.parse(lineOf('turn', 'assistantText')) as ItemEntry;
+      final entry =
+          adapter.parse(
+                Kit.named('grok')
+                    .lines('transcripts/turn.jsonl')
+                    .lastWhere((line) => line.contains('"assistantText"')),
+              )
+              as ItemEntry;
 
       expect(
         (entry.item.kind, entry.item.text),
         (
           ChatItemKind.assistantText,
-          '0 entries.',
+          '0',
         ),
       );
     },
@@ -194,7 +200,7 @@ void main() {
         isA<TurnFinished>().having(
           (entry) => entry.at,
           'at',
-          DateTime.utc(2026, 12, 5, 4, 22, 24, 731, 103),
+          DateTime.utc(2026, 12, 17, 6, 6, 45, 975, 50),
         ),
       );
     },
@@ -203,14 +209,14 @@ void main() {
   test(
     'Given Grok\'s recorded pick, what it runs on told by the server at its rest, '
     'when that line is read, '
-    'then it runs on gpt-6-luna at medium from there.',
+    'then it runs on Grok 4.7 by its 500k, at medium, from there.',
     () {
       expect(
         adapter.parse(lineOf('pick-2', 'runs_on')),
         isA<RunsOnEntry>().having(
           (entry) => (entry.model, entry.effort),
           'its model and effort',
-          ('gpt-6-luna', 'medium'),
+          ('grok-4.7[context=500k]', 'medium'),
         ),
       );
     },
@@ -237,9 +243,9 @@ void main() {
       expect(
         (entry.at, entry.failure?.cause, entry.failure?.at),
         (
-          DateTime.utc(2026, 12, 6, 4, 24, 27, 69, 575),
+          DateTime.utc(2026, 12, 17, 6, 8, 42, 84, 714),
           InterruptionCause.login,
-          DateTime.utc(2026, 12, 6, 4, 24, 27, 69, 575),
+          DateTime.utc(2026, 12, 17, 6, 8, 42, 84, 714),
         ),
       );
     },
