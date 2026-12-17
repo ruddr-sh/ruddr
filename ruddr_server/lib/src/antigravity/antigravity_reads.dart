@@ -54,7 +54,12 @@ LineWork? antigravityWork(String line) {
           if (isFullPath(path)) path,
   ];
   if (wrote.isEmpty) return null;
-  return (wrote: wrote, worked: const [], at: entryTime(json['created_at']));
+  return (
+    wrote: wrote,
+    worked: const [],
+    ownFolder: false,
+    at: entryTime(json['created_at']),
+  );
 }
 
 /// What a step of Antigravity's model (S259; AntigravityAdapter) tells of

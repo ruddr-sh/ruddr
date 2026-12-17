@@ -4,6 +4,8 @@ import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/languages/languages.dart';
 import 'package:test/test.dart';
 
+import '../contract/support/kit.dart';
+import '../grok/support/grok_mirrors.dart' show grokRecordedSession;
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../languages/support/fake_languages.dart';
@@ -117,6 +119,64 @@ void main() {
                     'app-sled',
                     [chatId],
                     chatId,
+                  ],
+                ],
+              );
+            },
+          );
+        });
+      },
+    );
+
+    group(
+      'Given app, a repository on main, a Grok chat started in it at 06:00 on Dec 17, then a Claude chat started in it at 06:05, neither of which wrote a file, '
+      'and the Grok chat\'s transcript its recorded first turn on Grok 4.7, whose shell call ran `ls` at 06:06:42.985 and named no folder (S505\'s recording),',
+      () {
+        late FilesWorld world;
+        late int grok;
+        late int claude;
+
+        setUpAll(() async {
+          var now = DateTime.utc(2026, 12, 17, 6);
+          world = await FilesWorld.start(sessionBuilder, now: () => now);
+          final app = await gitRepository(name: 'app');
+          final agent = await world.chats.launch(
+            kind: AgentKind.grok,
+            cwd: app,
+          );
+          grok = agent.chatId;
+          now = DateTime.utc(2026, 12, 17, 6, 5);
+          claude = (await world.chats.launch(
+            kind: AgentKind.claude,
+            cwd: app,
+          )).chatId;
+          await world.chats.recordFor(
+            agent,
+            Kit.named('grok').lines('transcripts/turn.jsonl'),
+            session: grokRecordedSession,
+          );
+        });
+
+        group('when the app lists its project\'s worktrees,', () {
+          late List<FilesWorktree> listed;
+
+          setUpAll(() async {
+            listed = await world.files.worktrees(
+              world.chats.agents.chat(grok)!.projectId!,
+            );
+          });
+
+          test(
+            'then app\'s chats are the Grok chat first, which worked there last, at its shell call, then the Claude chat (S507).',
+            () {
+              expect(
+                [
+                  for (final each in listed) [each.name, each.chats],
+                ],
+                [
+                  [
+                    'app',
+                    [grok, claude],
                   ],
                 ],
               );

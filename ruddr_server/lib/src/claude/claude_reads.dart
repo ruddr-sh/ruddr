@@ -52,7 +52,12 @@ LineWork? claudeWork(String line) {
     }
   }
   if (worked.isEmpty && wrote.isEmpty) return null;
-  return (wrote: wrote, worked: worked, at: lineTimeOf(line));
+  return (
+    wrote: wrote,
+    worked: worked,
+    ownFolder: false,
+    at: lineTimeOf(line),
+  );
 }
 
 /// What Claude's reply [line] tells of its request (S357): its input,

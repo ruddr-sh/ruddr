@@ -347,7 +347,8 @@ final class TranscriptService {
   }
 
   /// Chat [chatId]'s work (S130; review.md, Round 3): the files its
-  /// agent's own tools wrote and the folders it worked in, read from all
+  /// agent's own tools wrote and the folders it worked in, its own among
+  /// them where a call of its agent's names none (S507), read from all
   /// its transcripts, what each told kept, across restarts too, and
   /// only what was added read again. None for a chat this server
   /// doesn't have.
@@ -357,7 +358,7 @@ final class TranscriptService {
     final transcripts = await transcriptsOf(chatId);
     return _work.read(chatId, chat.agentKind, [
       for (final transcript in transcripts) transcript.path,
-    ]);
+    ], folder: chat.cwd);
   }
 
   /// Chat [chatId]'s requests (S357; SPEC §20, `ruddr team report`): each

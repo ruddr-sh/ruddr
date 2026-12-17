@@ -11,8 +11,16 @@ import 'transcript_readings.dart';
 
 /// What a line of an agent's transcript tells of its work (S130): the
 /// files its own tools wrote, each by its full path, and the folders it
-/// worked in, each in full; with when the line was written.
-typedef LineWork = ({List<String> wrote, List<String> worked, DateTime at});
+/// worked in, each in full; whether it worked in its session's own folder,
+/// its chat's, which the line names none of ([ownFolder]; S507), as a
+/// Grok shell call that names no folder runs; with when the line was
+/// written.
+typedef LineWork = ({
+  List<String> wrote,
+  List<String> worked,
+  bool ownFolder,
+  DateTime at,
+});
 
 /// What [line], a whole line of a [kind] agent's transcript, tells of its
 /// work, as its program reads it (S180); null for nothing, as for a kind
@@ -53,9 +61,13 @@ final class ChatWork {
   final Map<String, DateTime> worked;
 }
 
-/// What one transcript told of its work, read up to [readTo].
+/// What one transcript told of its work, read up to [readTo], by the rule
+/// [readBy].
 final class _Told implements TranscriptReading {
-  _Told();
+  /// A reading of a [kind] agent's transcript, by its agent's rule.
+  _Told(AgentKind kind) : this._(ruleOf(kind), outdated: false);
+
+  _Told._(this.readBy, {required this.outdated});
 
   /// What takes the lines of a [kind] agent's transcript into [told].
   static LineTaker takerOf(_Told told, AgentKind kind) => (line) {
@@ -64,21 +76,49 @@ final class _Told implements TranscriptReading {
 
   @override
   var readTo = 0;
+
+  /// The rule it was read by: its agent's ([ruleOf]), or an earlier one
+  /// of its agent's for one kept under it, [outdated].
+  final int readBy;
+
+  @override
+  final bool outdated;
+
   final wrote = <String, DateTime>{};
   final worked = <String, DateTime>{};
 
-  /// The reading's rule: one kept under another is read anew, as one
-  /// kept before S387, which read no work of Grok's and Antigravity's.
-  static const rule = 2;
+  /// The last time it worked in its session's own folder, which its lines
+  /// name none of (LineWork.ownFolder; S507): its chat's, as its reader
+  /// gives it ([ChatWorkReader.read]). Null for never.
+  DateTime? ownFolder;
 
-  static _Told? fromJson(Object? json) {
+  /// The rule a [kind] agent's reading is read by, its agent's own (the
+  /// ruling on S507's round 3): 2 since S387, which read Grok's and
+  /// Antigravity's work, and Grok's 3 since S507, which reads a shell call
+  /// that names no folder in its chat's. A reading kept under its agent's
+  /// earlier rule is [outdated]: where its transcript is, it's read anew
+  /// whole, and where it went, what it told stays. One kept under a later
+  /// rule is read anew whole.
+  static int ruleOf(AgentKind kind) => switch (kind) {
+    AgentKind.grok => 3,
+    _ => 2,
+  };
+
+  /// What [json], a [kind] agent's reading as [toJson] wrote it, tells;
+  /// null for anything else, or a reading under a later rule.
+  static _Told? fromJson(Object? json, AgentKind kind) {
     if (json case {
-      'rule': rule,
+      'rule': final int kept,
       'readTo': final int readTo,
       'wrote': final Map<String, Object?> wrote,
       'worked': final Map<String, Object?> worked,
-    }) {
-      final told = _Told()..readTo = readTo;
+    } when kept <= ruleOf(kind)) {
+      final told = _Told._(kept, outdated: kept < ruleOf(kind))
+        ..readTo = readTo
+        ..ownFolder = switch (json) {
+          {'ownFolder': final String at} => DateTime.tryParse(at)?.toUtc(),
+          _ => null,
+        };
       for (final (into, from) in [(told.wrote, wrote), (told.worked, worked)]) {
         for (final MapEntry(:key, :value) in from.entries) {
           if (value is String) {
@@ -93,7 +133,7 @@ final class _Told implements TranscriptReading {
 
   @override
   Map<String, Object?> toJson() => {
-    'rule': rule,
+    'rule': readBy,
     'readTo': readTo,
     'wrote': {
       for (final MapEntry(:key, :value) in wrote.entries)
@@ -103,6 +143,7 @@ final class _Told implements TranscriptReading {
       for (final MapEntry(:key, :value) in worked.entries)
         key: value.toIso8601String(),
     },
+    'ownFolder': ?ownFolder?.toIso8601String(),
   };
 
   void take(LineWork work) {
@@ -111,6 +152,9 @@ final class _Told implements TranscriptReading {
     }
     for (final folder in work.worked) {
       _later(worked, folder, work.at);
+    }
+    if (work.ownFolder && !(ownFolder?.isAfter(work.at) ?? false)) {
+      ownFolder = work.at;
     }
   }
 
@@ -144,20 +188,30 @@ final class ChatWorkReader {
 
   /// The work of chat [chatId], whose agent, of [kind], wrote [paths]: its
   /// transcripts' together, each file and folder once, with the latest
-  /// time. A chat's readings run one at a time.
-  Future<ChatWork> read(int chatId, AgentKind kind, List<String> paths) =>
-      _readings.read(chatId, kind, paths, (readings) {
-        final all = _Told();
-        for (final told in readings) {
-          for (final MapEntry(:key, :value) in told.wrote.entries) {
-            _Told._later(all.wrote, key, value);
-          }
-          for (final MapEntry(:key, :value) in told.worked.entries) {
-            _Told._later(all.worked, key, value);
-          }
-        }
-        return ChatWork(wrote: all.wrote, worked: all.worked);
-      });
+  /// time. What it did in its session's own folder, which its lines name
+  /// none of (LineWork.ownFolder; S507), it did in [folder], its chat's,
+  /// where its agent runs; none, and that counts nowhere. A chat's
+  /// readings run one at a time.
+  Future<ChatWork> read(
+    int chatId,
+    AgentKind kind,
+    List<String> paths, {
+    String? folder,
+  }) => _readings.read(chatId, kind, paths, (readings) {
+    final all = _Told(kind);
+    for (final told in readings) {
+      for (final MapEntry(:key, :value) in told.wrote.entries) {
+        _Told._later(all.wrote, key, value);
+      }
+      for (final MapEntry(:key, :value) in told.worked.entries) {
+        _Told._later(all.worked, key, value);
+      }
+      if (told.ownFolder case final at? when isFullPath(folder)) {
+        _Told._later(all.worked, folder!, at);
+      }
+    }
+    return ChatWork(wrote: all.wrote, worked: all.worked);
+  });
 
   /// Forgets what chat [chatId]'s readings kept, its file too (S101;
   /// Delete).

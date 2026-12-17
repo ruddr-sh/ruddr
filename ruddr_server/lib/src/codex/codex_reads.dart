@@ -70,6 +70,7 @@ LineWork? codexWork(String line) {
   return (
     wrote: wrote,
     worked: worked,
+    ownFolder: false,
     at: entryTime(json['timestamp']),
   );
 }

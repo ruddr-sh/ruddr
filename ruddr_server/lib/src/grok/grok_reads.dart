@@ -89,10 +89,12 @@ const grokWrites = {'editToolCall', 'deleteToolCall'};
 /// What Grok's [line], its reader's (GrokMirror), tells of its work (S130,
 /// S387; workOf): the file each of its calls that writes one names
 /// ([grokWrites]) by its full `path`, and the folder its shell's call ran
-/// in, its `workingDirectory`, each at its call's time, the call as its
-/// adapter reads it ([GrokAdapter.callOf]). Its store writes a call once it
-/// ended, and its line names no result (grok/p2 B), so the call itself
-/// tells the write, as Claude's do. Null for any other line.
+/// in, its `workingDirectory`, else its session's own, its chat's
+/// (LineWork.ownFolder), as Grok 4.7's calls on 2.0.21 name none (S505's
+/// recording; S507), each at its call's time, the call as its adapter
+/// reads it ([GrokAdapter.callOf]). Its store writes a call once it ended,
+/// and its line names no result (grok/p2 B), so the call itself tells the
+/// write, as Claude's do. Null for any other line.
 LineWork? grokWork(String line) {
   if (!line.contains('"toolCall"')) return null;
   final json = jsonObject(line);
@@ -101,14 +103,18 @@ LineWork? grokWork(String line) {
   final wrote = [
     if (grokWrites.contains(tool) && file != null && isFullPath(file)) file,
   ];
-  final worked = [
-    if (tool == 'shellToolCall')
-      if (args['workingDirectory'] case final String folder
-          when isFullPath(folder))
-        folder,
-  ];
-  if (wrote.isEmpty && worked.isEmpty) return null;
-  return (wrote: wrote, worked: worked, at: entryTime(json['at']));
+  final shell = tool == 'shellToolCall';
+  final named = shell ? args['workingDirectory'] : null;
+  final worked = [if (named is String && isFullPath(named)) named];
+  // One that names no folder runs in its session's own.
+  final ownFolder = shell && named == null;
+  if (wrote.isEmpty && worked.isEmpty && !ownFolder) return null;
+  return (
+    wrote: wrote,
+    worked: worked,
+    ownFolder: ownFolder,
+    at: entryTime(json['at']),
+  );
 }
 
 /// What a line of a Grok chat's transcript, as the server writes it

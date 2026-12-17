@@ -13,6 +13,12 @@ abstract interface class TranscriptReading {
   int get readTo;
   set readTo(int end);
 
+  /// Whether it was kept under an earlier rule of its agent's (S507): it
+  /// stands for its transcript only while that's gone, as Claude's expire
+  /// (SPEC §9.1). Where its transcript is, it's read anew whole, from a
+  /// fresh reading, as one written anew is.
+  bool get outdated;
+
   /// What it holds, [readTo] and the rule it was read by among it, as a
   /// chat's file keeps it.
   Map<String, Object?> toJson();
@@ -44,12 +50,13 @@ final class TranscriptReadings<T extends TranscriptReading> {
   /// What they read, as the log names it: `links`, `work`.
   final String what;
 
-  /// A reading of a transcript not read yet.
-  final T Function() fresh;
+  /// A reading of a [kind] agent's transcript not read yet.
+  final T Function(AgentKind kind) fresh;
 
-  /// A kept reading, as [TranscriptReading.toJson] wrote it; null for one
-  /// it doesn't take, as one read by another rule, read anew.
-  final T? Function(Object? json) fromJson;
+  /// A kept reading of a [kind] agent's transcript, as
+  /// [TranscriptReading.toJson] wrote it; null for one it doesn't take, as
+  /// one read by another rule, read anew.
+  final T? Function(Object? json, AgentKind kind) fromJson;
 
   /// What takes the lines a read of a [kind] agent's transcript reads
   /// into its reading. A long read runs apart ([readApart]), where it goes
@@ -91,7 +98,7 @@ final class TranscriptReadings<T extends TranscriptReading> {
     List<String> paths,
     R Function(List<T> readings) sum,
   ) => _turns.run(chatId, () async {
-    if (_loaded.add(chatId)) await _load(chatId);
+    if (_loaded.add(chatId)) await _load(chatId, kind);
     final each = paths.toSet();
     (_pathsOf[chatId] ??= {}).addAll(each);
     var read = false;
@@ -120,17 +127,19 @@ final class TranscriptReadings<T extends TranscriptReading> {
   File? _fileOf(int chatId) =>
       directory == null ? null : File('$directory/$chatId.json');
 
-  /// Takes what chat [chatId]'s kept readings tell, each transcript's
-  /// alone that [fromJson] takes; none from a file that can't be read, its
-  /// transcripts then read anew.
-  Future<void> _load(int chatId) async {
+  /// Takes what chat [chatId]'s kept readings tell, its agent of [kind],
+  /// each transcript's alone that [fromJson] takes; none from a file that
+  /// can't be read, its transcripts then read anew.
+  Future<void> _load(int chatId, AgentKind kind) async {
     final file = _fileOf(chatId);
     if (file == null || !await file.exists()) return;
     try {
       final kept = jsonDecode(await file.readAsString());
       if (kept case {'transcripts': final Map<String, Object?> transcripts}) {
         for (final MapEntry(key: path, :value) in transcripts.entries) {
-          if (fromJson(value) case final reading?) _readings[path] = reading;
+          if (fromJson(value, kind) case final reading?) {
+            _readings[path] = reading;
+          }
         }
       } else {
         _log('chat $chatId\'s kept $what hold no readings: reading anew');
@@ -167,17 +176,19 @@ final class TranscriptReadings<T extends TranscriptReading> {
   /// Reads what was added to the transcript at [path], of a [kind] agent,
   /// since it was last read, its whole lines alone, once its reading
   /// ([FileTail.linesOf]) tells they end past it (S194): nothing while
-  /// none was added. All of it again once it was written anew
-  /// ([_goesOn]). One that went keeps what it told. A stretch longer than
+  /// none was added. All of it again, from a fresh reading, once it was
+  /// written anew ([_goesOn]), or its reading is outdated
+  /// ([TranscriptReading.outdated]). One that went keeps what it told, an
+  /// outdated one too. A stretch longer than
   /// [inlineBytes] is read apart, as a record read back whole is (S91,
   /// S113), so the server's loop answers meanwhile. Whether it read any
   /// line.
   Future<bool> _readNew(String path, AgentKind kind) async {
     final lines = await FileTail.linesOf(path);
     if (lines == null) return false;
-    var reading = _readings[path] ??= fresh();
-    if (!_goesOn(path, reading, lines)) {
-      reading = _readings[path] = fresh();
+    var reading = _readings[path] ??= fresh(kind);
+    if (reading.outdated || !_goesOn(path, reading, lines)) {
+      reading = _readings[path] = fresh(kind);
     }
     final end = lines.to;
     final read = end > reading.readTo;

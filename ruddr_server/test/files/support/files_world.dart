@@ -61,7 +61,8 @@ final class FilesWorld {
   /// its servers made by [serve] when given, on a server in WSL's distro
   /// [wslDistro], or outside WSL without one; Files runs [git], with
   /// [gitEnvironment] beside the scratch configuration, as a test's held
-  /// git; its server's home [home], which a leading `~` names.
+  /// git; its server's home [home], which a leading `~` names; its chats
+  /// made at [now]'s time when given.
   static Future<FilesWorld> start(
     TestSessionBuilder sessionBuilder, {
     Languages languages = Languages.none,
@@ -70,6 +71,7 @@ final class FilesWorld {
     String git = 'git',
     Map<String, String> gitEnvironment = const {},
     String? home,
+    DateTime Function()? now,
   }) async {
     final projects = ProjectService(
       withSession: <T>(action) => action(sessionBuilder.build()),
@@ -83,6 +85,7 @@ final class FilesWorld {
       sessionBuilder,
       projects: projects,
       home: home,
+      now: now,
       images: ChatImages(
         directory: images,
         now: () => DateTime.utc(2026, 11, 20, 10),

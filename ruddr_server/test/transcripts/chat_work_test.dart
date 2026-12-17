@@ -8,6 +8,7 @@ import 'package:test/test.dart';
 import '../chats/support/compaction_world.dart' show claudePrompt;
 import '../chats/support/link_lines.dart' show claudeToolUse;
 import '../contract/support/kit.dart';
+import '../grok/support/grok_lines.dart' show grokCall;
 import 'support/fixtures.dart';
 
 /// A chat's work as its agent's record tells it (S130; review.md, Round
@@ -17,10 +18,12 @@ import 'support/fixtures.dart';
 /// Codex's patches name their files in full, and its `exec` gives each
 /// command its `workdir` (0.169's probe). Grok's and Antigravity's calls
 /// name the files their write tools wrote by their full paths, and Grok's
-/// shell its folder (S387), as their kits' probes recorded them. What a
-/// record told is kept, so a reader started again reads on from there,
-/// and one kept by an earlier rule is read anew. Claude's and Codex's
-/// records are made up.
+/// shell its folder (S387), else it ran in its chat's (S507), as their
+/// kits' probes recorded them. What a record told is kept, so a reader
+/// started again reads on from there. A reading's rule is its agent's:
+/// one kept under its agent's earlier rule is read anew whole where its
+/// record is, and keeps what it told where its record went (S507).
+/// Claude's and Codex's records are made up, and Grok's that write files.
 void main() {
   DateTime at(int minute) => DateTime.utc(2026, 11, 20, 9, minute);
 
@@ -221,7 +224,39 @@ void main() {
   );
 
   group(
-    'Given a Grok shell call that names the folder it ran `ls` in, /work/app, as GPT-6 Luna\'s did on Grok 2.0.9 (S387; Grok 4.7\'s names none), at 04:22:23.586 on Dec 5,',
+    'Given Grok\'s recorded first turn on Grok 4.7, whose shell call ran `ls` at 06:06:42.985 on Dec 17 and named no folder (S505\'s recording), in a chat whose folder is /work/app,',
+    () {
+      late String path;
+
+      setUpAll(() {
+        path = Kit.named('grok').path('transcripts/turn.jsonl');
+      });
+
+      test(
+        'when its work is read, '
+        'then it worked in its chat\'s folder, at its call\'s time, and wrote nothing (S507).',
+        () async {
+          final work = await ChatWorkReader().read(
+            12,
+            AgentKind.grok,
+            [path],
+            folder: '/work/app',
+          );
+
+          expect(
+            [work.worked, work.wrote],
+            [
+              {'/work/app': DateTime.utc(2026, 12, 17, 6, 6, 42, 985)},
+              isEmpty,
+            ],
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a Grok shell call that names the folder it ran `ls` in, /work/app, as GPT-6 Luna\'s did on Grok 2.0.9 (S387; Grok 4.7\'s names none), at 04:22:23.586 on Dec 5, in a chat whose folder is /work/chat,',
     () {
       late String path;
 
@@ -244,9 +279,14 @@ void main() {
 
       test(
         'when its work is read, '
-        'then it worked in that folder, at its call\'s time, and wrote nothing.',
+        'then it worked in that folder alone, not its chat\'s, at its call\'s time, and wrote nothing (S507).',
         () async {
-          final work = await ChatWorkReader().read(5, AgentKind.grok, [path]);
+          final work = await ChatWorkReader().read(
+            5,
+            AgentKind.grok,
+            [path],
+            folder: '/work/chat',
+          );
 
           expect(
             [work.worked, work.wrote],
@@ -443,6 +483,306 @@ void main() {
           ).read(9, AgentKind.grok, [path]);
 
           expect(work.wrote.keys, [endsWith('/s387probe/work/notes.txt')]);
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a copy of Grok\'s recorded first turn on Grok 4.7, whose shell call named no folder, read by a reader that keeps its readings in a folder, in a chat whose folder is /work/app,',
+    () {
+      late String folder;
+      late String path;
+
+      setUp(() async {
+        final scratch = (await scratchFolder()).path;
+        folder = '$scratch/work';
+        path = '$scratch/turn.jsonl';
+        await writeLines(
+          path,
+          Kit.named('grok').lines('transcripts/turn.jsonl'),
+        );
+        await ChatWorkReader(
+          directory: folder,
+        ).read(13, AgentKind.grok, [path], folder: '/work/app');
+      });
+
+      test(
+        'when the lines it read are blanked, and a reader started again on that folder reads it, '
+        'then it still worked in /work/app, at its call\'s time: what was read isn\'t read again (S507).',
+        () async {
+          final read = await File(path).readAsString();
+          await File(path).writeAsString('${' ' * (read.length - 1)}\n');
+
+          final work = await ChatWorkReader(
+            directory: folder,
+          ).read(13, AgentKind.grok, [path], folder: '/work/app');
+
+          expect(work.worked, {
+            '/work/app': DateTime.utc(2026, 12, 17, 6, 6, 42, 985),
+          });
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a Grok record whose agent wrote /work/app/notes.txt and worked in /work/app at 09:01, whose reading a server before S507 kept in a folder, by its rule 2 and read to its end, '
+    'and the record then gone,',
+    () {
+      late String folder;
+
+      setUp(() async {
+        folder = (await scratchFolder()).path;
+        await File('$folder/15.json').writeAsString(
+          jsonEncode({
+            'transcripts': {
+              '$folder/gone.jsonl': {
+                'rule': 2,
+                'readTo': 512,
+                'wrote': {'/work/app/notes.txt': at(1).toIso8601String()},
+                'worked': {'/work/app': at(1).toIso8601String()},
+              },
+            },
+          }),
+        );
+      });
+
+      test(
+        'when a reader on that folder reads its work, '
+        'then it still wrote notes.txt and worked in /work/app, at 09:01 (S507).',
+        () async {
+          final work = await ChatWorkReader(directory: folder).read(
+            15,
+            AgentKind.grok,
+            ['$folder/gone.jsonl'],
+          );
+
+          expect(
+            [work.wrote, work.worked],
+            [
+              {'/work/app/notes.txt': at(1)},
+              {'/work/app': at(1)},
+            ],
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a Grok record whose agent wrote /work/app/notes.txt at 09:01 and /work/app/plan.md at 09:02, whose reading a server before S507 kept in a folder, by its rule 2 and read to its end, '
+    'and the record then written anew without its write of notes.txt,',
+    () {
+      late String folder;
+      late String path;
+
+      setUp(() async {
+        folder = (await scratchFolder()).path;
+        path = '$folder/grok.jsonl';
+        final plan = grokCall('s1', 2, 'editToolCall', {
+          'path': '/work/app/plan.md',
+          'streamContent': 'Plan the parser.\n',
+        }, at(2));
+        await writeLines(path, [
+          grokCall('s1', 1, 'editToolCall', {
+            'path': '/work/app/notes.txt',
+            'streamContent': 'one\n',
+          }, at(1)),
+          plan,
+        ]);
+        await File('$folder/16.json').writeAsString(
+          jsonEncode({
+            'transcripts': {
+              path: {
+                'rule': 2,
+                'readTo': await File(path).length(),
+                'wrote': {
+                  '/work/app/notes.txt': at(1).toIso8601String(),
+                  '/work/app/plan.md': at(2).toIso8601String(),
+                },
+                'worked': <String, Object?>{},
+              },
+            },
+          }),
+        );
+        await writeLines(path, [plan]);
+      });
+
+      test(
+        'when a reader on that folder reads its work, '
+        'then it wrote plan.md alone, at 09:02: its reading is read anew whole (S507).',
+        () async {
+          final work = await ChatWorkReader(
+            directory: folder,
+          ).read(16, AgentKind.grok, [path]);
+
+          expect(work.wrote, {'/work/app/plan.md': at(2)});
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a Grok record whose agent wrote /work/app/notes.txt at 09:01 and /work/app/plan.md at 09:02, whose reading a server before S507 kept in a folder, by its rule 2 and read to its end, '
+    'and the record then written anew without its write of notes.txt and grown past where it was read to by a long write of /work/app/todo.md at 09:03,',
+    () {
+      late String folder;
+      late String path;
+
+      setUp(() async {
+        folder = (await scratchFolder()).path;
+        path = '$folder/grok.jsonl';
+        final plan = grokCall('s1', 2, 'editToolCall', {
+          'path': '/work/app/plan.md',
+          'streamContent': 'Plan the parser.\n',
+        }, at(2));
+        await writeLines(path, [
+          grokCall('s1', 1, 'editToolCall', {
+            'path': '/work/app/notes.txt',
+            'streamContent': 'one\n',
+          }, at(1)),
+          plan,
+        ]);
+        await File('$folder/17.json').writeAsString(
+          jsonEncode({
+            'transcripts': {
+              path: {
+                'rule': 2,
+                'readTo': await File(path).length(),
+                'wrote': {
+                  '/work/app/notes.txt': at(1).toIso8601String(),
+                  '/work/app/plan.md': at(2).toIso8601String(),
+                },
+                'worked': <String, Object?>{},
+              },
+            },
+          }),
+        );
+        await writeLines(path, [
+          plan,
+          grokCall('s1', 3, 'editToolCall', {
+            'path': '/work/app/todo.md',
+            'streamContent': 'Write the tests.\n' * 20,
+          }, at(3)),
+        ]);
+      });
+
+      test(
+        'when a reader on that folder reads its work, '
+        'then it wrote plan.md at 09:02 and todo.md at 09:03 alone: its reading is read anew whole (S507).',
+        () async {
+          final work = await ChatWorkReader(
+            directory: folder,
+          ).read(17, AgentKind.grok, [path]);
+
+          expect(work.wrote, {
+            '/work/app/plan.md': at(2),
+            '/work/app/todo.md': at(3),
+          });
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a Claude record whose agent wrote /work/app/lib/picker.dart at 09:01, whose reading a server before S507 kept in a folder, by its rule 2, read to its end, with no write,',
+    () {
+      late String folder;
+      late String path;
+      late int readTo;
+
+      setUp(() async {
+        folder = (await scratchFolder()).path;
+        path = '$folder/claude.jsonl';
+        await writeLines(path, [
+          claudeToolUse('toolu_1', 'Write', {
+            'file_path': '/work/app/lib/picker.dart',
+          }, at(1)),
+        ]);
+        readTo = await File(path).length();
+        await File('$folder/18.json').writeAsString(
+          jsonEncode({
+            'transcripts': {
+              path: {
+                'rule': 2,
+                'readTo': readTo,
+                'wrote': <String, Object?>{},
+                'worked': <String, Object?>{},
+              },
+            },
+          }),
+        );
+      });
+
+      group('when a reader on that folder reads its work,', () {
+        late ChatWork work;
+
+        setUp(() async {
+          work = await ChatWorkReader(
+            directory: folder,
+          ).read(18, AgentKind.claude, [path]);
+        });
+
+        test(
+          'then it tells no write: Claude\'s reading is still its agent\'s, not read again (S507).',
+          () {
+            expect(work.wrote, isEmpty);
+          },
+        );
+
+        test(
+          'then its kept reading stays by rule 2 at the record\'s end (S507).',
+          () async {
+            final kept = jsonDecode(
+              await File('$folder/18.json').readAsString(),
+            );
+
+            expect((kept as Map)['transcripts'][path], {
+              'rule': 2,
+              'readTo': readTo,
+              'wrote': <String, Object?>{},
+              'worked': <String, Object?>{},
+            });
+          },
+        );
+      });
+    },
+  );
+
+  group(
+    'Given Grok\'s recorded first turn on Grok 4.7, whose shell call named no folder, '
+    'and whose reading a server before S507 kept in a folder, by its rule 2 and read to its end with no work,',
+    () {
+      late String folder;
+      late String path;
+
+      setUp(() async {
+        folder = (await scratchFolder()).path;
+        path = Kit.named('grok').path('transcripts/turn.jsonl');
+        await File('$folder/14.json').writeAsString(
+          jsonEncode({
+            'transcripts': {
+              path: {
+                'rule': 2,
+                'readTo': await File(path).length(),
+                'wrote': <String, Object?>{},
+                'worked': <String, Object?>{},
+              },
+            },
+          }),
+        );
+      });
+
+      test(
+        'when a reader on that folder reads its work in a chat whose folder is /work/app, '
+        'then it reads the record anew: it worked in /work/app (S507).',
+        () async {
+          final work = await ChatWorkReader(
+            directory: folder,
+          ).read(14, AgentKind.grok, [path], folder: '/work/app');
+
+          expect(work.worked.keys, ['/work/app']);
         },
       );
     },

@@ -81,6 +81,11 @@ final class _Requests implements TranscriptReading {
 
   @override
   var readTo = 0;
+
+  /// Never: one kept under another [rule] is read anew.
+  @override
+  bool get outdated => false;
+
   final ats = <int>[];
   final tokens = <int>[];
 
@@ -210,8 +215,8 @@ final class ChatTokensReader {
   ChatTokensReader({String? directory, void Function(String message)? log})
     : _readings = TranscriptReadings(
         what: 'tokens',
-        fresh: _Requests.new,
-        fromJson: _Requests.fromJson,
+        fresh: (_) => _Requests(),
+        fromJson: (json, _) => _Requests.fromJson(json),
         takerOf: _Requests.takerOf,
         directory: directory,
         log: log,

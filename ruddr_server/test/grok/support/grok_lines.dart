@@ -50,3 +50,19 @@ String grokTurn(
   'at': at.toUtc().toIso8601String(),
   'model': ?model,
 });
+
+/// Its call of [tool] with [args], at [at], as its store writes a call
+/// once it ended.
+String grokCall(
+  String session,
+  int item,
+  String tool,
+  Map<String, Object?> args,
+  DateTime at,
+) => jsonEncode({
+  'type': 'toolCall',
+  'id': '$session:$item',
+  'at': at.toUtc().toIso8601String(),
+  'tool': tool,
+  'args': args,
+});

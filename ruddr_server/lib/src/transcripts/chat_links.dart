@@ -336,6 +336,11 @@ final class _Told implements TranscriptReading {
 
   @override
   int readTo = 0;
+
+  /// Never: one kept under another [rule] is read anew.
+  @override
+  bool get outdated => false;
+
   final links = <String, _Went>{};
   final artifacts = <String, _Published>{};
 
@@ -508,8 +513,8 @@ final class ChatLinkReader {
   ChatLinkReader({String? directory, void Function(String message)? log})
     : _readings = TranscriptReadings(
         what: 'links',
-        fresh: _Told.new,
-        fromJson: _Told.fromJson,
+        fresh: (_) => _Told(),
+        fromJson: (json, _) => _Told.fromJson(json),
         takerOf: _Told.takerOf,
         directory: directory,
         log: log,
