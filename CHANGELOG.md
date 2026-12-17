@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.294.5
+<!-- at 374a1813 -->
+
+- fix: A land whose app tests stop at their first failure reruns it and goes on, a test file for another platform, as Windows', no longer refusing it <!-- 20261217072215-L439.md -->
+
 ## 0.294.4
 <!-- at d6b31c8e -->
 
