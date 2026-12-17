@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.294.3
+<!-- at 0bec157c -->
+
+- fix: Stands a page's threads in one column under the margin's tabs, the cards with no place beside the page taking the room the others leave, and a pile forming only of those that don't fit, counting at each end the cards it holds out of sight. <!-- 20261216230808-A341.md -->
+- fix: Keeps the margin's cards where they stood however often you rest on one card and then another, each peek taking back what the fold before it left. <!-- 20261216230808-A341.md -->
+
 ## 0.294.2
 <!-- at a10658fe -->
 
