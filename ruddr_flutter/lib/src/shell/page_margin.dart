@@ -856,6 +856,7 @@ class _MarginCardsState extends ConsumerState<_MarginCards> {
     return MarginCards(
       // Under the head and the filter's row.
       top: marginHead + ThreadsFilterTabs.heightOn(context) + marginSide,
+      headFoot: marginHead + ThreadsFilterTabs.heightOn(context),
       // In the page's pixels, as the page scrolls.
       onLevel: switch (widget.onLevel) {
         final onLevel? => (by) {

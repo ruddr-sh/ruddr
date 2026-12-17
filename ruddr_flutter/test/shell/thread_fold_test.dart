@@ -341,28 +341,44 @@ void main() {
 
     testWidgets(
       "when the pointer rests on Pause beside the name's card, moves up to Done until Clear all's and rests there, "
-      "then in every frame no more than a margin's gap stands between Done until Clear all's card and Pause beside the name's, and one gap once they settle.",
+      "then in every frame until Done until Clear all's card peeks no more than a margin's gap stands between it and Pause beside the name's, and once it has, Pause beside the name's stands where it stood before the first rest (L170; threads.md, *Beside a page*: the next rest's peek takes back what the fold left).",
       (tester) async {
         await showThreads(tester, Threaded.backend());
+        final place = tester.getTopLeft(cardOf(Threaded.pause)).dy;
         final mouse = await mouseIn(tester);
         await mouse.moveTo(tester.getCenter(cardOf(Threaded.pause)));
         await tester.pump(Motion.cardRest);
         await settle(tester);
+        final stood = tester.getSize(cardOf(Threaded.done)).height;
+        final came = tester.binding.clock.now();
 
         await mouse.moveTo(tester.getCenter(cardOf(Threaded.done)));
-        final gaps = await eachFrame(
+        final frames = await eachFrame(
           tester,
           Motion.cardRest + motionLimit,
-          () =>
-              gapBetween(tester, cardOf(Threaded.done), cardOf(Threaded.pause)),
+          () => (
+            at: tester.binding.clock.now().difference(came),
+            gap: gapBetween(
+              tester,
+              cardOf(Threaded.done),
+              cardOf(Threaded.pause),
+            ),
+            tall: tester.getSize(cardOf(Threaded.done)).height,
+          ),
         );
+        await settle(tester);
+        final settled = tester.getTopLeft(cardOf(Threaded.pause)).dy;
 
+        final unpeeked = frames.where((frame) => frame.at < Motion.cardRest);
         expect(
           (
-            noneWider: gaps.every((gap) => gap <= marginGap + .01),
-            settled: gaps.last,
+            noneWider:
+                unpeeked.isNotEmpty &&
+                unpeeked.every((frame) => frame.gap <= marginGap + .01),
+            peeked: frames.last.tall > stood,
+            back: settled,
           ),
-          (noneWider: true, settled: marginGap),
+          (noneWider: true, peeked: true, back: place),
         );
       },
     );
@@ -438,37 +454,51 @@ void main() {
 
     testWidgets(
       "when the pointer rests on A context with no window's card, moves down to Done until Clear all's and rests there, "
-      "then in every frame no more than a margin's gap stands between the Waiting on you head, its card and the Answered head, and one gap once they settle.",
+      "then in every frame until Done until Clear all's card peeks no more than a margin's gap stands between the Waiting on you head, its card and the Answered head, and one gap once they settle (L170; threads.md, *Beside a page*: the next rest's peek takes back what the fold left).",
       (tester) async {
         await showThreads(tester, Threaded.backend());
         final mouse = await mouseIn(tester);
         await mouse.moveTo(tester.getCenter(cardOf(Threaded.context)));
         await tester.pump(Motion.cardRest);
         await settle(tester);
+        final stood = tester.getSize(cardOf(Threaded.done)).height;
+        final came = tester.binding.clock.now();
 
         await mouse.moveTo(tester.getCenter(cardOf(Threaded.done)));
-        final gaps = await eachFrame(
+        final frames = await eachFrame(
           tester,
           Motion.cardRest + motionLimit,
-          () => [
-            gapBetween(
-              tester,
-              groupCard('Waiting on you'),
-              cardOf(Threaded.context),
-            ),
-            gapBetween(tester, cardOf(Threaded.context), groupCard('Answered')),
-          ],
+          () => (
+            at: tester.binding.clock.now().difference(came),
+            gaps: [
+              gapBetween(
+                tester,
+                groupCard('Waiting on you'),
+                cardOf(Threaded.context),
+              ),
+              gapBetween(
+                tester,
+                cardOf(Threaded.context),
+                groupCard('Answered'),
+              ),
+            ],
+            tall: tester.getSize(cardOf(Threaded.done)).height,
+          ),
         );
 
+        final unpeeked = frames.where((frame) => frame.at < Motion.cardRest);
         expect(
           (
-            noneWider: gaps
-                .expand((each) => each)
-                .every((gap) => gap <= marginGap + .01),
-            above: gaps.last.first,
-            below: gaps.last.last,
+            noneWider:
+                unpeeked.isNotEmpty &&
+                unpeeked
+                    .expand((frame) => frame.gaps)
+                    .every((gap) => gap <= marginGap + .01),
+            peeked: frames.last.tall > stood,
+            above: frames.last.gaps.first,
+            below: frames.last.gaps.last,
           ),
-          (noneWider: true, above: marginGap, below: marginGap),
+          (noneWider: true, peeked: true, above: marginGap, below: marginGap),
         );
       },
     );
@@ -529,28 +559,34 @@ void main() {
 
       testWidgets(
         "when the pointer moves down onto P9's card, "
-        "then in every frame no more room stands between n4's card and P9's than as the pointer came onto P9's, n4's keeping its foot.",
+        "then in every frame until P9's card peeks no more room stands between n4's card and P9's than as the pointer came onto P9's, n4's keeping its foot as it folds (L170; threads.md, *Beside a page*: the next rest's peek takes back what the fold left).",
         (tester) async {
           await show(tester);
           final gap = gapBetween(tester, n4Card, p9Card);
           final foot = tester.getBottomLeft(n4Card).dy;
+          final peeked = tester.getSize(n4Card).height;
+          final came = tester.binding.clock.now();
 
           await mouse.moveTo(tester.getCenter(p9Card));
           final frames = await eachFrame(
             tester,
             motionLimit,
             () => (
+              at: tester.binding.clock.now().difference(came),
               gap: gapBetween(tester, n4Card, p9Card),
               foot: tester.getBottomLeft(n4Card).dy,
+              n4: tester.getSize(n4Card).height,
             ),
           );
 
+          final unpeeked = frames.where((frame) => frame.at < Motion.cardRest);
           expect(
             (
-              noneWider: frames.every((frame) => frame.gap <= gap + .01),
-              footKept: frames.every((frame) => frame.foot == foot),
+              folds: unpeeked.isNotEmpty && unpeeked.last.n4 < peeked,
+              noneWider: unpeeked.every((frame) => frame.gap <= gap + .01),
+              footKept: unpeeked.every((frame) => frame.foot == foot),
             ),
-            (noneWider: true, footKept: true),
+            (folds: true, noneWider: true, footKept: true),
           );
         },
       );

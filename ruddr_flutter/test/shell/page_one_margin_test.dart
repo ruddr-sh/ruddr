@@ -1103,7 +1103,7 @@ void main() {
 
       testWidgets(
         'when it shows, '
-        "then the pile at the top shows whole cards only, from Note 14's, the nearest, in a third of the margin's height at the most.",
+        "then the pile at the top shows whole cards only, from Note 14's, the nearest, down past a third of the margin's height, in the room no other card takes (margin/p1 A: a third of the margin no longer bounds it).",
         (tester) async {
           await show(tester);
 
@@ -1120,11 +1120,11 @@ void main() {
             (
               whole: shown.every((card) => card.$2 == card.$3),
               nearest: shown.last.$1,
-              tall:
-                  shown.last.$3.bottom - shown.first.$3.top <=
+              pastAThird:
+                  shown.last.$3.bottom - shown.first.$3.top >
                   tester.getSize(theMargin).height / 3,
             ),
-            (whole: true, nearest: 14, tall: true),
+            (whole: true, nearest: 14, pastAThird: true),
           );
         },
       );
@@ -1149,17 +1149,23 @@ void main() {
         },
       );
 
-      testWidgets("when the pile's row is clicked thirteen times, "
-          "then Note 1's card can be clicked.", (tester) async {
-        await show(tester);
+      testWidgets(
+        "when the pile's row over its cards is clicked as many times as it counts, "
+        "then Note 1's card can be clicked (margin/p1 A: the row at the pile's far end brings its cards in).",
+        (tester) async {
+          await show(tester);
+          final counts = int.parse(
+            tester.widget<Text>(pileRow).data!.split(' ').first,
+          );
 
-        for (var step = 0; step < 13; step++) {
-          await tester.tap(pileRow);
-          await letPageSettle(tester);
-        }
+          for (var step = 0; step < counts; step++) {
+            await tester.tap(pileRow);
+            await letPageSettle(tester);
+          }
 
-        expect(noteNumbered(1).hitTestable(), findsOneWidget);
-      });
+          expect(noteNumbered(1).hitTestable(), findsOneWidget);
+        },
+      );
 
       testWidgets('when the wheel turns a notch up over them, '
           'then they stay where they are, the page asked to scroll up.', (
@@ -1260,9 +1266,12 @@ void main() {
   );
 }
 
-/// The row of the margin's pile, which says how many more it holds and
-/// steps it a card on a click (patches/c6, rule 8).
-Finder get pileRow => inMargin(find.textContaining(RegExp(r'^\d+ more$')));
+/// The row at the far end of the margin's pile, over its cards, which says
+/// how many more it holds past them and steps it a card on a click, while it
+/// counts one (patches/c6, rule 8; margin/p1 A: the row at its near end
+/// counts those a step pushed out, and one counting none takes no click).
+Finder get pileRow =>
+    inMargin(find.textContaining(RegExp(r'^\d+ more$'))).hitTestable().first;
 
 /// The card of [fourteenBackend]'s note [at] in the margin.
 Finder cardNumbered(int at) =>

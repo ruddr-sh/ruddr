@@ -3099,6 +3099,7 @@ class _FilesMargin extends ConsumerWidget {
               children: [
                 MarginCards(
                   top: lead + marginGap,
+                  headFoot: lead,
                   elementOf: elementOf,
                   levels: (path, notes, inCode),
                   relayout: relayout,

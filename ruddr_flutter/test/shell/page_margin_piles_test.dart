@@ -44,13 +44,13 @@ PageEntry noteOn(int index) => PageEntry(
   address: '#d-card',
 );
 
-/// Your note on the Try it state's step [index].
-PageEntry noteElsewhere(int index) => PageEntry(
+/// Your note on the Try it state's step [index], told in [words].
+PageEntry noteElsewhere(int index, {String? words}) => PageEntry(
   kind: PageEntryKind.note,
   at: DateTime(2026, 11, 6, 12, index),
   id: 't$index',
   note: 't$index',
-  words: 'About step $index.',
+  words: words ?? 'About step $index.',
   version: 1,
   path: '#steps > li:nth-child(${index + 1})',
   text: 'Step $index of Try it',
@@ -355,7 +355,7 @@ void main() {
 
       testWidgets(
         'when the page scrolls 500 pixels down, '
-        "then rule 3's card, its element above the view, stands whole at the margin's top, under the Try it state's cards.",
+        "then the top's pile shows rule 5's card, the nearest above the view, whole over rule 6's, and counts the fifteen farther over it, rule 3's and the Try it state's among them (margin/p1 A: the pile takes the room over the first card beside its element).",
         (tester) async {
           final web = await showManyNotes(tester);
 
@@ -363,14 +363,13 @@ void main() {
 
           expect(
             (
-              whole: showsWhole(tester, ruleCard(3)),
-              under: [
-                for (var i = 0; i < elsewhereCount; i++)
-                  if (showsWhole(tester, elsewhereCard(i)))
-                    tester.getRect(elsewhereCard(i)).bottom,
-              ].every((bottom) => tester.getRect(ruleCard(3)).top >= bottom),
+              whole: showsWhole(tester, ruleCard(5)),
+              over:
+                  tester.getRect(ruleCard(5)).bottom <
+                  tester.getRect(ruleCard(6)).top,
+              says: rowSays(tester, top: true),
             ),
-            (whole: true, under: true),
+            (whole: true, over: true, says: '15 more'),
           );
         },
       );
