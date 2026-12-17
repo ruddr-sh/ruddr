@@ -362,7 +362,11 @@ void main() {
               .widget<MiddleCut>(
                 find.descendant(
                   of: lineOf('Artifact'),
-                  matching: find.byType(MiddleCut),
+                  matching: find.byWidgetPredicate(
+                    (widget) =>
+                        widget is MiddleCut &&
+                        widget.text == '.ruddr/scratch/reports',
+                  ),
                 ),
               )
               .style

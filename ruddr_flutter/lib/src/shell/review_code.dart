@@ -7007,33 +7007,38 @@ class ReviewHover extends StatelessWidget {
             boxShadow: Shadows.float(Theme.of(context).brightness),
           ),
           // As long as the room under its name lets it be, what's longer
-          // scrolling.
-          child: SingleChildScrollView(
+          // scrolling inside its room, which keeps its words off the box's
+          // edges however far it's scrolled; its wheel gliding, as every
+          // list's does (the owner, 2026-12-16; L431).
+          child: Padding(
             padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-            child: ViewSwap(
-              rise: 0,
-              expand: false,
-              child: switch ((text, failed)) {
-                (final text?, _) => KeyedSubtree(
-                  key: const ValueKey('said'),
-                  child: _said(palette, text),
-                ),
-                // Ruddr's face, still, over what failed and why
-                // (loading.md, *A reading that fails says why*).
-                (null, final failed?) => KeyedSubtree(
-                  key: const ValueKey('failed'),
-                  child: OnItsWayFace(wait: failed, lifted: false),
-                ),
-                // Still bars where its words will be (loading.md, *Motion*).
-                (null, null) => Semantics(
-                  key: const ValueKey('reading'),
-                  label: 'Reading $name',
-                  child: const SizedBox(
-                    width: _barsWidth,
-                    child: StillBars(count: _bars, rowHeight: _barRow),
+            child: GlideScrollView(
+              scrollbar: true,
+              child: ViewSwap(
+                rise: 0,
+                expand: false,
+                child: switch ((text, failed)) {
+                  (final text?, _) => KeyedSubtree(
+                    key: const ValueKey('said'),
+                    child: _said(palette, text),
                   ),
-                ),
-              },
+                  // Ruddr's face, still, over what failed and why
+                  // (loading.md, *A reading that fails says why*).
+                  (null, final failed?) => KeyedSubtree(
+                    key: const ValueKey('failed'),
+                    child: OnItsWayFace(wait: failed, lifted: false),
+                  ),
+                  // Still bars where its words will be (loading.md, *Motion*).
+                  (null, null) => Semantics(
+                    key: const ValueKey('reading'),
+                    label: 'Reading $name',
+                    child: const SizedBox(
+                      width: _barsWidth,
+                      child: StillBars(count: _bars, rowHeight: _barRow),
+                    ),
+                  ),
+                },
+              ),
             ),
           ),
         ),

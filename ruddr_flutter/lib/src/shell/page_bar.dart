@@ -314,7 +314,13 @@ Widget? _placeOf(
 }) => switch ((detail, _projectFileOf(page))) {
   (final detail?, _) => expanded ? _BarCode(detail) : null,
   (null, final file?) => switch (filePlaceOf(file, chatFolder: chatFolder)) {
-    (:final name, :final folder) => FileName(name: name, folder: folder),
+    // Its name keeps its width, as the bar cuts at its end what it has no
+    // room for (A101; L431's round 4).
+    (:final name, :final folder) => FileName(
+      name: name,
+      folder: folder,
+      whole: true,
+    ),
   },
   (null, null) => null,
 };

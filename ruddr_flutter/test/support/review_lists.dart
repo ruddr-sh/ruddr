@@ -10,7 +10,6 @@ import 'package:ruddr_flutter/src/shell/review_code.dart'
     show CodeAside, ReviewCode, ReviewLineRow, ReviewPhoneCode, ReviewPhoneLine;
 import 'package:ruddr_flutter/src/shell/review_history.dart';
 import 'package:ruddr_flutter/src/shell/review_list.dart';
-import 'package:ruddr_flutter/src/widgets/middle_cut.dart';
 import 'package:ruddr_flutter/src/widgets/share_bar.dart';
 
 import 'captures.dart' show desktopDrawing;
@@ -46,7 +45,7 @@ import 'reviews.dart';
 List<String> _textsIn(WidgetTester tester, Finder row) => [
   for (final element
       in find.descendant(of: row, matching: find.byType(Text)).evaluate())
-    if (element.findAncestorWidgetOfExactType<MiddleCut>() == null)
+    if (!isCutAway(element))
       if (switch (element.widget as Text) {
             final text =>
               text.data ??

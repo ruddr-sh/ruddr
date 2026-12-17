@@ -1240,7 +1240,10 @@ class _File extends StatelessWidget {
 /// it, in the faintest ink, which gives way first, cut in its middle, as a
 /// file's line shows it, and a review's file in its list (A101); in [ink]
 /// when given, a line's second ink else; at [size] when given, as the
-/// phone's list has it (A103).
+/// phone's list has it (A103). A name longer than its room stands on one
+/// line too, cut in its middle as its folder is (the owner, 2026-12-16;
+/// L431), unless it keeps its [whole] width, as a page's bar has it, which
+/// cuts at its own end what it has no room for.
 class FileName extends StatelessWidget {
   const FileName({
     super.key,
@@ -1248,6 +1251,7 @@ class FileName extends StatelessWidget {
     this.folder,
     this.ink,
     this.size,
+    this.whole = false,
   });
 
   final String name;
@@ -1255,20 +1259,26 @@ class FileName extends StatelessWidget {
   final Color? ink;
   final double? size;
 
+  /// Whether its name keeps its whole width, whatever room it's given.
+  final bool whole;
+
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final folder = this.folder;
+    final nameStyle = _code.copyWith(
+      fontSize: size,
+      color: ink ?? palette.ink2,
+    );
     return LayoutBuilder(
       builder: (context, constraints) => Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           ConstrainedBox(
             constraints: BoxConstraints(maxWidth: constraints.maxWidth),
-            child: Text(
-              name,
-              style: _code.copyWith(fontSize: size, color: ink ?? palette.ink2),
-            ),
+            child: whole
+                ? Text(name, style: nameStyle)
+                : MiddleCut(name, style: nameStyle),
           ),
           if (folder != null)
             Flexible(

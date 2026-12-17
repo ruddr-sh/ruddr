@@ -34,6 +34,7 @@ class Control extends StatefulWidget {
     this.onPress,
     this.onHover,
     this.onMove,
+    this.restsOnMove = false,
     this.on = false,
     this.face,
     this.shown,
@@ -82,6 +83,14 @@ class Control extends StatefulWidget {
   /// Told where the pointer is on the page as it comes over it and as it
   /// moves there, as a chat's row waits for it to rest.
   final ValueChanged<Offset>? onMove;
+
+  /// Whether a rest on it begins only as the pointer moves over it, never
+  /// as it comes under a still pointer, as a list's row does while its list
+  /// scrolls under it (threads.md; the owner, 2026-12-16; L431): it lights
+  /// and tells [onHover] and [onMove] at the pointer's first move there,
+  /// and stays as it is when it leaves unlit. Off, as a button's, its hover
+  /// begins as it comes under the pointer, still or not.
+  final bool restsOnMove;
 
   /// Its other state, as a choice that's on, eased as its hover is.
   final bool on;
@@ -331,14 +340,26 @@ class _ControlState extends State<Control> with TickerProviderStateMixin {
     if (widget.around case final around?) face = around(face);
     final settings = MediaQuery.maybeGestureSettingsOf(context);
     final move = widget.onMove;
+    final restsOnMove = widget.restsOnMove;
     Widget control = MouseRegion(
       cursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
-      onEnter: (event) {
-        _hovers(true);
-        move?.call(event.position);
+      onEnter: restsOnMove
+          ? null
+          : (event) {
+              _hovers(true);
+              move?.call(event.position);
+            },
+      onHover: restsOnMove
+          ? (event) {
+              if (!_hovered) _hovers(true);
+              move?.call(event.position);
+            }
+          : move == null
+          ? null
+          : (event) => move(event.position),
+      onExit: (_) {
+        if (_hovered || !restsOnMove) _hovers(false);
       },
-      onHover: move == null ? null : (event) => move(event.position),
-      onExit: (_) => _hovers(false),
       child: RawGestureDetector(
         behavior: widget.opaque ? HitTestBehavior.opaque : null,
         gestures: {

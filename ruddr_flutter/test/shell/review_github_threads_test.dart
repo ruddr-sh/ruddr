@@ -7,6 +7,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/review.dart';
+import 'package:ruddr_flutter/src/shell/margin.dart' show AgentNote;
+import 'package:ruddr_flutter/src/shell/message_frame.dart' show MessageFrame;
 import 'package:ruddr_flutter/src/shell/page_pane.dart'
     show
         DraftCommentChip,
@@ -282,6 +284,62 @@ void main() {
           '> @tvaldez:\n> Why return when the model is picked already?',
         );
       });
+
+      testWidgets(
+        "when the pointer rests on tvaldez's comment, "
+        'then its icons stand after its head\'s words, covering none of its author, when or on GitHub (L431).',
+        (tester) async {
+          await startWithReview(tester, backend);
+          await openReviewExpanded(tester);
+          await openGitHubThread(tester);
+
+          await restOn(
+            tester,
+            inGitHubCard(
+              find.textContaining(
+                'Why return when the model is picked already?',
+                findRichText: true,
+              ),
+            ),
+          );
+
+          final note = inGitHubCard(find.byType(AgentNote)).first;
+          final frame = find.ancestor(
+            of: note,
+            matching: find.byType(MessageFrame),
+          );
+          final words = [
+            tester.getRect(
+              find.descendant(
+                of: note,
+                matching: find.textContaining('tvaldez'),
+              ),
+            ),
+            tester.getRect(
+              find.descendant(of: note, matching: find.text('on GitHub')),
+            ),
+          ];
+          final icons = [
+            for (final label in ['Ask about it', 'Copy'])
+              tester.getRect(
+                find.descendant(
+                  of: frame.first,
+                  matching: find.bySemanticsLabel(label),
+                ),
+              ),
+          ];
+          expect(
+            [
+              for (final icon in icons)
+                (
+                  covers: words.any(icon.overlaps),
+                  after: icon.left >= words.last.right,
+                ),
+            ],
+            [(covers: false, after: true), (covers: false, after: true)],
+          );
+        },
+      );
 
       group(
         'when Draft comment is clicked with "Say it keeps nothing" in the thread\'s box,',

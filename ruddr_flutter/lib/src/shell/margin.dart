@@ -1189,8 +1189,8 @@ class YourNote extends StatelessWidget {
 /// An agent's words in a margin's card (design page 9's `.rep`, design page
 /// 11's `.nt-a`): [chat]'s face, its name, or [name] when given, then
 /// [detail], when given, and when, [at], over [child] beside it, a dot
-/// before it while [unread]. Its message's Copy stands after its name and
-/// when, which [stamp], its frame's key, keys.
+/// before it while [unread]. Its message's Copy stands after its name,
+/// when and [mark], which [stamp], its frame's key, keys.
 class AgentNote extends StatelessWidget {
   const AgentNote({
     super.key,
@@ -1250,20 +1250,23 @@ class AgentNote extends StatelessWidget {
     );
     final mark = this.mark;
     final end = this.end;
-    final named = switch (stamp) {
-      final stamp? => KeyedSubtree(key: stamp, child: head),
-      null => head,
-    };
-    final line = mark == null
-        ? named
+    // Its head's words, its mark after them: the end its message's Copy and
+    // its other actions stand after, so they never cover any of them (the
+    // owner, 2026-12-16; L431).
+    final words = mark == null
+        ? head
         : Row(
             mainAxisSize: MainAxisSize.min,
             spacing: 6,
             children: [
-              Flexible(child: named),
+              Flexible(child: head),
               mark,
             ],
           );
+    final line = switch (stamp) {
+      final stamp? => KeyedSubtree(key: stamp, child: words),
+      null => words,
+    };
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: 8,

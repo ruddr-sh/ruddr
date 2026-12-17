@@ -205,7 +205,10 @@ class GroupRow extends HookWidget {
 }
 
 /// [child] as a list's button for the pointer, a tap and screen readers,
-/// named [label], which tells [hovered] while the pointer is on it.
+/// named [label], which tells [hovered] while the pointer is on it. Each
+/// stands in a list that scrolls, so its hover begins as the pointer moves
+/// onto it, never as the list scrolls it under a still pointer
+/// ([Control.restsOnMove]; L431).
 class ListButton extends StatelessWidget {
   const ListButton({
     super.key,
@@ -228,6 +231,7 @@ class ListButton extends StatelessWidget {
   Widget build(BuildContext context) => Control(
     onTap: onTap,
     onHover: (over) => hovered.value = over,
+    restsOnMove: true,
     says: ControlSays.label,
     label: label,
     selected: selected,
@@ -296,7 +300,9 @@ class FoldingSection extends HookWidget {
 /// A list's row's ground, as a page's (design page 14's `.pl-r`, page 15's
 /// `.pr`) and a project's work's (round 3 of design page 4, `.wr`): none
 /// until the pointer rests on it, then the hover's, as a small change of
-/// state, telling [onHover] as the pointer comes and goes; a click on it
+/// state, telling [onHover] as the pointer comes and goes, its rest
+/// beginning only as the pointer moves onto it, never as its list scrolls
+/// it under a still pointer ([Control.restsOnMove]; L431); a click on it
 /// opens what it lists. One given its [ground] keeps it at rest, as the page on
 /// screen in the phone's sheet. It's a control, its corners its height's
 /// (look.md, *Corners*).
@@ -327,6 +333,7 @@ class ListRowGround extends StatelessWidget {
     return Control(
       onTap: onTap,
       onHover: onHover,
+      restsOnMove: true,
       // Its words are what you read, which a selection around takes in.
       says: ControlSays.words,
       words: ControlWords.join,

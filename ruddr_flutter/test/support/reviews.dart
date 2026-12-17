@@ -21,6 +21,7 @@ import 'package:ruddr_flutter/src/shell/review_list.dart';
 import 'package:ruddr_flutter/src/shell/review_pane.dart';
 import 'package:ruddr_flutter/src/shell/window_frame.dart' show WindowFrame;
 import 'package:ruddr_flutter/src/shell/decision_view.dart' show ChoiceMark;
+import 'package:ruddr_flutter/src/shell/info_run.dart' show FileName;
 import 'package:ruddr_flutter/src/theme/motion.dart' show Motion;
 import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart' show IconButtonGhost;
@@ -362,12 +363,20 @@ Future<void> takeCodeInToFoot(WidgetTester tester, Finder code) async {
 /// folder, which its width cuts.
 List<String> reviewListed(WidgetTester tester) => [
   for (final element in inReviewList(find.byType(Text)).evaluate())
-    if (element.findAncestorWidgetOfExactType<MiddleCut>() == null)
+    if (!isCutAway(element))
       switch (element.widget as Text) {
         final text =>
           text.data ?? text.textSpan!.toPlainText(includePlaceholders: false),
       },
 ];
+
+/// Whether [text] is cut to its width as a file's folder is, any
+/// [MiddleCut]'s but a [FileName]'s name, which the lists read whole.
+bool isCutAway(Element text) {
+  final cut = text.findAncestorWidgetOfExactType<MiddleCut>();
+  return cut != null &&
+      text.findAncestorWidgetOfExactType<FileName>()?.name != cut.text;
+}
 
 /// Every text of [finder]'s, joined by spaces, but the empty ones.
 String _textsOf(WidgetTester tester, Finder finder) => [

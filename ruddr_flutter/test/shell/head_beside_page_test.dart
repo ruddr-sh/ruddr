@@ -984,7 +984,10 @@ void main() {
             kind: PointerDeviceKind.mouse,
           );
           addTearDown(mouse.removePointer);
-          await mouse.addPointer(location: tester.getCenter(row));
+          // The pointer moves onto the row, as a row's rest begins only
+          // with a move over it (L431).
+          await mouse.addPointer(location: Offset.zero);
+          await mouse.moveTo(tester.getCenter(row));
           await tester.pump();
           await tester.tap(
             find.descendant(
