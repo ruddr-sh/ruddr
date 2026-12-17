@@ -1,7 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:ruddr_flutter/src/backend/backend.dart';
-import 'package:ruddr_flutter/src/backend/wire.dart' show pageEntryOf;
+import 'package:ruddr_flutter/src/backend/wire.dart'
+    show pageEntryOf, reviewStateOf;
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/review.dart';
 
@@ -545,6 +546,63 @@ void main() {
 
         expect(api.calls.single, ['resolveHere', reviewPage, 501]);
       });
+
+      test(
+        'when "It keeps nothing." is sent from the thread\'s box on Comment, '
+        "then the server's commentOnGitHub takes it in thread 501 (gh-reply/p1 A).",
+        () async {
+          await backend.commentOnGitHub(
+            const PageId(reviewPage),
+            501,
+            'It keeps nothing.',
+          );
+
+          expect(api.calls.single, [
+            'commentOnGitHub',
+            reviewPage,
+            501,
+            'It keeps nothing.',
+          ]);
+        },
+      );
+
+      test(
+        "when Comment is chosen on the thread's box's switch, "
+        "then the server's setBox keeps Comment as the review's choice (gh-reply/p1 A).",
+        () async {
+          await backend.setReviewBox(
+            const PageId(reviewPage),
+            ReviewBox.comment,
+          );
+
+          expect(api.calls.single, [
+            'setReviewBox',
+            reviewPage,
+            wire.ReviewBox.comment,
+          ]);
+        },
+      );
+    },
+  );
+
+  test("Given the review's state as the server tells it, its box on Comment, "
+      'when the app reads it, '
+      "then the review's GitHub threads' boxes write comments.", () {
+    final state = reviewStateOf(
+      stateAt(first).copyWith(box: wire.ReviewBox.comment),
+    );
+
+    expect(state.box, ReviewBox.comment);
+  });
+
+  test(
+    "Given the review's state as a server before S492 tells it, with no box, "
+    'when the app reads it, '
+    "then the review's GitHub threads' boxes write notes.",
+    () {
+      final state = reviewStateOf(stateAt(first));
+
+      expect(state.box, ReviewBox.note);
     },
   );
 

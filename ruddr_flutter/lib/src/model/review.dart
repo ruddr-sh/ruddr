@@ -213,6 +213,11 @@ enum ReviewGroup {
 /// review that's done (`ruddr review close`).
 enum ReviewClose { merged, closed }
 
+/// Where the box of a PR's review's GitHub thread writes (S492;
+/// gh-reply/p1 A; page 88): a note for its agent, here only, or your reply
+/// on GitHub, into your review. The review keeps your last choice.
+enum ReviewBox { note, comment }
+
 /// How the review whose page's thread is [thread] stands closed (S291):
 /// its last close, as its `close` entry's labelled field names it, while
 /// no coming back followed it (S334), as the server's own `_droppedIn`
@@ -956,6 +961,7 @@ class ReviewState {
     this.changed = const {},
     this.places = const {},
     this.resolvedBases = const {},
+    this.box = ReviewBox.note,
   });
 
   final String head;
@@ -994,6 +1000,10 @@ class ReviewState {
   /// stale once its base is named here.
   final Set<String> resolvedBases;
 
+  /// Where its GitHub threads' boxes write, your last choice (S492): Note
+  /// for a new review, and from a server before S492.
+  final ReviewBox box;
+
   @override
   bool operator ==(Object other) =>
       other is ReviewState &&
@@ -1007,7 +1017,8 @@ class ReviewState {
       listEquals(other.commits, commits) &&
       setEquals(other.changed, changed) &&
       mapEquals(other.places, places) &&
-      setEquals(other.resolvedBases, resolvedBases);
+      setEquals(other.resolvedBases, resolvedBases) &&
+      other.box == box;
 
   @override
   int get hashCode => Object.hash(
@@ -1022,6 +1033,7 @@ class ReviewState {
     Object.hashAllUnordered(changed),
     Object.hashAllUnordered(places.entries.map((at) => (at.key, at.value))),
     Object.hashAllUnordered(resolvedBases),
+    box,
   );
 
   /// Whether [note]'s lines changed since its commit, as its card says:
@@ -1360,6 +1372,7 @@ class Review implements ReviewHead {
         for (final MapEntry(key: note, value: place) in state.places.entries)
           note: (path: null, side: place.side),
       }),
+      box: state.box,
     ),
     closed: how,
   );
@@ -1504,6 +1517,7 @@ class Review implements ReviewHead {
       changed: state.changed,
       places: state.places,
       resolvedBases: state.resolvedBases,
+      box: state.box,
     );
     _narrowed[state] = (unit, (files, commits, narrowed));
     return narrowed;

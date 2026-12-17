@@ -625,9 +625,23 @@ Future<void> _askSummary(WidgetRef ref, PageId page) async {
 }
 
 /// Draft, on what waits for Post review (round 4's `.dchip`): in capitals,
-/// on the accent's tint.
+/// on the accent's tint. [DraftChip.pending] is the same chip in
+/// Pending's words.
 class DraftChip extends StatelessWidget {
-  const DraftChip({super.key});
+  const DraftChip({super.key}) : label = draftLabel, _capitals = true;
+
+  /// Pending, on your reply in your review until Post review sends it
+  /// (page 88's `.gpend`; gh-reply/p1 A): its word as written.
+  const DraftChip.pending({super.key})
+    : label = pendingLabel,
+      _capitals = false;
+
+  /// What each says.
+  static const draftLabel = 'DRAFT';
+  static const pendingLabel = 'Pending';
+
+  final String label;
+  final bool _capitals;
 
   @override
   Widget build(BuildContext context) {
@@ -638,11 +652,11 @@ class DraftChip extends StatelessWidget {
         color: palette.accent.withValues(alpha: .26),
       ),
       child: Text(
-        'DRAFT',
+        label,
         style: TextStyle(
-          fontSize: 10,
+          fontSize: _capitals ? 10 : 10.5,
           fontWeight: FontWeight.w600,
-          letterSpacing: .6,
+          letterSpacing: _capitals ? .6 : null,
           height: 1.2,
           color: palette.ink,
         ),

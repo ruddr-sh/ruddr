@@ -1141,6 +1141,7 @@ class AgentNote extends StatelessWidget {
     this.detail,
     this.avatar,
     this.mark,
+    this.end,
   });
 
   final Chat? chat;
@@ -1153,6 +1154,11 @@ class AgentNote extends StatelessWidget {
   /// What stands after its name and when, as a GitHub comment's on GitHub
   /// (round 4's `.gh-on`).
   final Widget? mark;
+
+  /// What stands at the end of its name's line, as your reply's Edit and
+  /// Delete in GitHub's thread (page 88's `.gm .acts`): its line as tall as
+  /// it, the face beside it in its middle.
+  final Widget? end;
 
   final DateTime at;
   final DateTime now;
@@ -1180,16 +1186,28 @@ class AgentNote extends StatelessWidget {
       style: TextStyle(fontSize: FontSizes.xs, color: palette.ink3),
     );
     final mark = this.mark;
+    final end = this.end;
     final named = switch (stamp) {
       final stamp? => KeyedSubtree(key: stamp, child: head),
       null => head,
     };
+    final line = mark == null
+        ? named
+        : Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 6,
+            children: [
+              Flexible(child: named),
+              mark,
+            ],
+          );
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: 8,
       children: [
         Padding(
-          padding: const EdgeInsets.only(top: 2),
+          // In the middle of its name's line, as tall as what ends it.
+          padding: EdgeInsets.only(top: end == null ? 2 : 4),
           child: avatar != null
               ? SizedBox.square(dimension: 16, child: avatar)
               : chat == null
@@ -1206,15 +1224,19 @@ class AgentNote extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             spacing: 2,
             children: [
-              if (mark == null)
-                named
+              if (end == null)
+                line
               else
                 Row(
-                  mainAxisSize: MainAxisSize.min,
-                  spacing: 6,
+                  spacing: 8,
                   children: [
-                    Flexible(child: named),
-                    mark,
+                    Expanded(
+                      child: Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: line,
+                      ),
+                    ),
+                    end,
                   ],
                 ),
               DefaultTextStyle.merge(
@@ -1570,7 +1592,9 @@ class MarginThreadCard extends StatelessWidget {
 /// it, as your click opens it (the owner, 2026-12-02; L310).
 /// Not [whole], it shows its first entry, then its newest reply, at
 /// [newest] among them, its last where none is said, and each after it,
-/// those between folded under N more ([MoreRow]), whose click is [onMore];
+/// those between folded under N more ([MoreRow]), whose click is [onMore],
+/// but for those [stays] names, which stand in their places among them, as
+/// your reply in your review under GitHub's comments (gh-reply/p1 A);
 /// what stands [before] its entries and [after] them, which are none of
 /// them, shown whole around them, as a review's lines as they were and its
 /// draft for GitHub (review-threads/p1 A); and takes at most
@@ -1603,6 +1627,7 @@ class ThreadCardBody extends StatelessWidget {
     this.whole = true,
     this.onMore,
     this.newest,
+    this.stays = const {},
     this.band,
     this.box,
     this.foot,
@@ -1638,6 +1663,11 @@ class ThreadCardBody extends StatelessWidget {
   final bool whole;
   final VoidCallback? onMore;
   final int? newest;
+
+  /// Its entries that stand shown, by their places among them, while those
+  /// around them fold, as your reply in your review in GitHub's thread.
+  final Set<int> stays;
+
   final Widget? band;
   final Widget? box;
   final Widget? foot;
@@ -1652,6 +1682,33 @@ class ThreadCardBody extends StatelessWidget {
 
   /// A chat's thread's card's (page 11's `.tc`).
   static const threadPadding = EdgeInsets.fromLTRB(12, 10, 12, 12);
+
+  /// Its entries open: the first, those before [from] folded under N more
+  /// but each [stays] names, standing in its place, and each from [from]
+  /// on.
+  List<Widget> _folded(int from, VoidCallback onMore) {
+    final shown = [entries.first];
+    var folded = 0;
+    for (var at = 1; at < from; at++) {
+      if (!stays.contains(at)) {
+        folded++;
+        continue;
+      }
+      if (folded > 0) {
+        shown.add(
+          MoreRow(key: ValueKey(('more', at)), count: folded, onTap: onMore),
+        );
+      }
+      folded = 0;
+      shown.add(entries[at]);
+    }
+    if (folded > 0) {
+      shown.add(
+        MoreRow(key: const ValueKey('more'), count: folded, onTap: onMore),
+      );
+    }
+    return [...shown, ...entries.skip(from)];
+  }
 
   /// A page's note's card's (page 9's `.card`).
   static const notePadding = EdgeInsets.symmetric(horizontal: 12, vertical: 9);
@@ -1668,11 +1725,8 @@ class ThreadCardBody extends StatelessWidget {
       ...before,
       if (whole || from <= 1 || onMore == null)
         ...entries
-      else ...[
-        entries.first,
-        MoreRow(key: const ValueKey('more'), count: from - 1, onTap: onMore),
-        ...entries.skip(from),
-      ],
+      else
+        ..._folded(from, onMore),
       ...after,
     ];
     final box = this.box;

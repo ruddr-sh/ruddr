@@ -6652,6 +6652,7 @@ class FakeBackend implements Backend {
         changed: state.changed,
         places: state.places,
         resolvedBases: state.resolvedBases,
+        box: state.box,
       ),
       code: review.code,
       texts: review.texts,
@@ -6925,6 +6926,7 @@ class FakeBackend implements Backend {
             for (final row in state.commits)
               counted(row, review.commitOf(row.key)?.changes ?? const []),
           ],
+          box: state.box,
         ),
       ),
     );
@@ -7002,6 +7004,7 @@ class FakeBackend implements Backend {
             changed: state.changed,
             places: state.places,
             resolvedBases: state.resolvedBases,
+            box: state.box,
           ),
         ),
       );
@@ -7017,6 +7020,7 @@ class FakeBackend implements Backend {
           commits: state.commits,
           changed: state.changed,
           places: state.places,
+          box: state.box,
         ),
       ),
     );
@@ -7513,7 +7517,7 @@ class FakeBackend implements Backend {
 
   /// Takes your discard of the draft in note [note]'s thread as the
   /// server's `reviews.discardDraft` does (S258): one with no draft is
-  /// refused.
+  /// refused, and the Post sheet's reply it held goes with it.
   @override
   Future<PageEntry> discardDraft(PageId page, String note) async {
     await notedAfter;
@@ -7522,6 +7526,21 @@ class FakeBackend implements Backend {
       throw Refused('$note holds no draft');
     }
     reviewDraftsDiscarded.add((page, note));
+    if (reviewPostSheets[page] case final sheet?) {
+      reviewPostSheets[page] = ReviewPostSheet(
+        login: sheet.login,
+        repository: sheet.repository,
+        number: sheet.number,
+        review: sheet.review,
+        stamp: sheet.stamp,
+        notifies: sheet.notifies,
+        replies: [
+          for (final reply in sheet.replies)
+            if (reply.note != note) reply,
+        ],
+        waiting: sheet.waiting,
+      );
+    }
     final entry = PageEntry(
       kind: PageEntryKind.discard,
       at: _clock.now(),
@@ -7544,21 +7563,8 @@ class FakeBackend implements Backend {
     if (on == null || view == null) {
       throw Refused('the review has no GitHub thread $thread');
     }
-    var standing = _noteInGitHubThread(page, thread);
-    if (standing == null) {
-      final number = _nextOnPage(page, view);
-      final begun = PageEntry(
-        kind: PageEntryKind.note,
-        at: _clock.now(),
-        id: 'n$number',
-        note: 'n$number',
-        words: '',
-        path: _linesOfGitHub(on),
-        github: thread,
-      );
-      tellPage(page, view.gained(begun));
-      standing = _noteInGitHubThread(page, thread)!;
-    }
+    final standing =
+        _noteInGitHubThread(page, thread) ?? _begunInGitHubThread(page, on);
     final now = _pageViews[page]!;
     final entry = PageEntry(
       kind: PageEntryKind.resolve,
@@ -7573,6 +7579,126 @@ class FakeBackend implements Backend {
     );
     tellPage(page, now.gained(entry));
     return entry;
+  }
+
+  /// Your note in GitHub's thread [on] of PR review [page], begun with no
+  /// words of yours, as the server's Resolve and Comment begin one (S304;
+  /// S492): it wakes no agent and waits for no Send notes.
+  PageNote _begunInGitHubThread(PageId page, ReviewGitHubThread on) {
+    final view = _pageViews[page]!;
+    final number = _nextOnPage(page, view);
+    tellPage(
+      page,
+      view.gained(
+        PageEntry(
+          kind: PageEntryKind.note,
+          at: _clock.now(),
+          id: 'n$number',
+          note: 'n$number',
+          words: '',
+          path: _linesOfGitHub(on),
+          github: on.id,
+        ),
+      ),
+    );
+    return _noteInGitHubThread(page, on.id)!;
+  }
+
+  /// Each Comment from a GitHub thread's box, by its page, the thread's
+  /// first comment's id and its words, in order (S492).
+  final reviewComments = <(PageId, int, String)>[];
+
+  /// Takes Comment from the box of GitHub's thread [thread] of PR review
+  /// [page] as the server's `reviews.commentOnGitHub` does (S492): blank
+  /// words are refused; your note in it, begun first with no words of
+  /// yours when there's none, holds them as its draft, marked yours, in
+  /// place of one that stands. Its agent is told nothing. The review's
+  /// Post sheet, when set ([reviewPostSheets]), then holds it as its
+  /// reply to that thread, as the server's reads the thread's draft.
+  @override
+  Future<PageEntry> commentOnGitHub(
+    PageId page,
+    int thread,
+    String words,
+  ) async {
+    reviewComments.add((page, thread, words));
+    await notedAfter;
+    if (pageRefusals[page] case final reason?) throw Refused(reason);
+    if (words.trim().isEmpty) {
+      throw const Refused('a draft needs its words: discard it instead');
+    }
+    final on = reviewOf(page)?.github?.threadOf(thread);
+    if (on == null || _pageViews[page] == null) {
+      throw Refused('the review has no GitHub thread $thread');
+    }
+    final note =
+        _noteInGitHubThread(page, thread) ?? _begunInGitHubThread(page, on);
+    final drafted = draftInPageNote(page, note.id, words.trim(), byYou: true);
+    if (reviewPostSheets[page] case final sheet?) {
+      reviewPostSheets[page] = ReviewPostSheet(
+        login: sheet.login,
+        repository: sheet.repository,
+        number: sheet.number,
+        review: sheet.review,
+        stamp: sheet.stamp,
+        notifies: sheet.notifies,
+        replies: [
+          for (final reply in sheet.replies)
+            if (reply.to != thread) reply,
+          ReviewPostReply(
+            note: note.id,
+            to: thread,
+            path: on.path,
+            line: on.line,
+            body: words.trim(),
+          ),
+        ],
+        waiting: sheet.waiting,
+      );
+    }
+    return drafted;
+  }
+
+  /// Each choice of a review's box the window asked, in order (S492).
+  final reviewBoxesSet = <(PageId, ReviewBox)>[];
+
+  /// What the server's taking of a review's box waits for, while it's set,
+  /// as a slow server's.
+  Future<void>? reviewBoxHeld;
+
+  /// What the server's answer to a review's box waits for once it kept and
+  /// told it, while it's set as the box is asked, as a slow answer's.
+  Future<void>? reviewBoxAnswered;
+
+  /// Keeps [box] as review [page]'s choice as the server's `reviews.setBox`
+  /// does (S492): every device following it is told its state.
+  @override
+  Future<void> setReviewBox(PageId page, ReviewBox box) async {
+    reviewBoxesSet.add((page, box));
+    final answered = reviewBoxAnswered;
+    await reviewBoxHeld;
+    final review = _reviews[page];
+    if (review == null || review.state.box == box) return;
+    final state = review.state;
+    tellReview(
+      review.standing(
+        ReviewState(
+          head: state.head,
+          seenHead: state.seenHead,
+          seenAt: state.seenAt,
+          seen: state.seen,
+          marked: state.marked,
+          since: state.since,
+          files: state.files,
+          commits: state.commits,
+          changed: state.changed,
+          places: state.places,
+          resolvedBases: state.resolvedBases,
+          box: box,
+        ),
+      ),
+    );
+    await answered;
   }
 
   @override

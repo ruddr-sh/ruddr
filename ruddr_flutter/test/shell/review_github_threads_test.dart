@@ -8,7 +8,14 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/review.dart';
 import 'package:ruddr_flutter/src/shell/page_pane.dart'
-    show DraftCommentChip, GitHubThreadCard, NoteCard, ThreadDraft;
+    show
+        DraftCommentChip,
+        GitHubThreadCard,
+        NoteCard,
+        PendingReply,
+        ThreadDraft;
+import 'package:ruddr_flutter/src/shell/review_conversation.dart'
+    show DraftChip;
 import 'package:ruddr_flutter/src/widgets/buttons.dart' show Button;
 
 import '../support/go_to.dart';
@@ -18,6 +25,7 @@ import '../support/pull_review_fixtures.dart';
 import '../support/pull_reviews.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
+import 'review_github_comment_test.dart' show inPending, switchedIn;
 import 'review_go_to_test.dart' show openInCode;
 import 'review_notes_test.dart' show line43, line44, standsBetween;
 import 'review_outdated_test.dart' show showThreads;
@@ -366,7 +374,7 @@ void main() {
 
       testWidgets(
         'when it is opened whole, '
-        'then its card says you asked for a draft, and shows the draft as your reply, drafted by its agent.',
+        "then its card says you asked for a draft, and shows the draft as your reply in your review, Pending, drafted by Design pages (gh-reply/p1 A).",
         (tester) async {
           await startWithReview(tester, backend);
           await openReviewExpanded(tester);
@@ -378,57 +386,64 @@ void main() {
               asked: inGitHubCard(
                 find.text('You asked for a draft'),
               ).evaluate().length,
-              whose: inGitHubCard(
-                find.textContaining('your reply, drafted by '),
+              whose: inPending(
+                gitHubCard,
+                find.textContaining('drafted by Design pages · '),
               ).evaluate().length,
-              words: find
-                  .descendant(
-                    of: inGitHubCard(find.byType(ThreadDraft)),
-                    matching: find.textContaining(
-                      'a second pick keeps nothing',
-                      findRichText: true,
-                    ),
-                  )
-                  .evaluate()
-                  .length,
+              pending: inPending(
+                gitHubCard,
+                find.text(DraftChip.pendingLabel),
+              ).evaluate().length,
+              words: inPending(
+                gitHubCard,
+                find.textContaining(
+                  'a second pick keeps nothing',
+                  findRichText: true,
+                ),
+              ).evaluate().length,
             ),
-            (asked: 1, whose: 1, words: 1),
+            (asked: 1, whose: 1, pending: 1, words: 1),
           );
         },
       );
 
-      testWidgets(
-        'when it opens, '
-        'then Post review waits with your reply, and its card shows the draft.',
-        (tester) async {
-          await startWithReview(tester, backend);
-
-          await openReviewExpanded(tester);
-
-          expect(
-            (
-              post: tester.widget<Button>(postOnHead).count,
-              draft: inGitHubCard(find.byType(ThreadDraft)).evaluate().length,
-            ),
-            (post: 1, draft: 1),
-          );
-        },
-      );
-
-      testWidgets('when Edit is clicked on the draft, '
-          "then the thread's box holds its words.", (tester) async {
+      testWidgets('when it opens, '
+          'then Post review waits with your reply, and its card shows it.', (
+        tester,
+      ) async {
         await startWithReview(tester, backend);
-        await openReviewExpanded(tester);
-        await openGitHubThread(tester);
 
-        await tester.tap(inGitHubCard(find.bySemanticsLabel('Edit')));
-        await letPageSettle(tester);
+        await openReviewExpanded(tester);
 
         expect(
-          boxWords(tester),
-          'It returns so that a second pick keeps nothing.',
+          (
+            post: tester.widget<Button>(postOnHead).count,
+            reply: inGitHubCard(find.byType(PendingReply)).evaluate().length,
+          ),
+          (post: 1, reply: 1),
         );
       });
+
+      testWidgets(
+        'when Edit is clicked on the draft, '
+        "then the thread's box holds its words, on Comment (gh-reply/p1 A).",
+        (tester) async {
+          await startWithReview(tester, backend);
+          await openReviewExpanded(tester);
+          await openGitHubThread(tester);
+
+          await tester.tap(inGitHubCard(find.bySemanticsLabel('Edit')));
+          await letPageSettle(tester);
+
+          expect(
+            (words: boxWords(tester), box: switchedIn(tester, gitHubCard)),
+            (
+              words: 'It returns so that a second pick keeps nothing.',
+              box: ReviewBox.comment,
+            ),
+          );
+        },
+      );
 
       testWidgets(
         'when Edit is clicked on the draft and its words are sent changed, '
@@ -452,7 +467,7 @@ void main() {
 
       testWidgets(
         'when Edit is clicked on the draft and its words are sent changed, '
-        "then the draft reads as your reply as you edited it, and the thread's box is empty.",
+        "then your reply reads as yours, from You, and the thread's box is empty (gh-reply/p1 A).",
         (tester) async {
           await startWithReview(tester, backend);
           await openReviewExpanded(tester);
@@ -462,8 +477,9 @@ void main() {
 
           expect(
             (
-              whose: inGitHubCard(
-                find.text('your reply, as you edited it'),
+              whose: inPending(
+                gitHubCard,
+                find.textContaining('You · '),
               ).evaluate().length,
               box: boxWords(tester),
             ),
@@ -473,8 +489,8 @@ void main() {
       );
 
       testWidgets(
-        'when Edit is clicked on the draft, then Discard, and "Why keep it?" sent from its box, '
-        'then the server takes your words for its agent, and keeps no draft of yours.',
+        'when Edit is clicked on the draft, then Delete, and "Why keep it?" sent from its box, still on Comment, '
+        'then the server takes your words as your reply on GitHub, and nothing for its agent (gh-reply/p1 A).',
         (tester) async {
           await startWithReview(tester, backend);
           await openReviewExpanded(tester);
@@ -482,7 +498,9 @@ void main() {
 
           await tester.tap(inGitHubCard(find.bySemanticsLabel('Edit')));
           await letPageSettle(tester);
-          await tester.tap(inGitHubCard(find.bySemanticsLabel('Discard')));
+          await tester.tap(
+            inPending(gitHubCard, find.bySemanticsLabel('Delete')),
+          );
           await letPageSettle(tester);
           await writeInCard(tester, 'Why keep it?');
           await tester.tap(inGitHubCard(find.bySemanticsLabel('Send')));
@@ -490,12 +508,16 @@ void main() {
 
           expect(
             [
-              for (final (_, entry) in backend.pageNotes)
-                (entry.kind, entry.note, entry.words),
+              backend.reviewDraftsDiscarded,
+              backend.reviewComments,
+              backend.pageNotes,
             ],
-            [(PageEntryKind.write, 'n4', 'Why keep it?')],
+            [
+              [(ReviewPage.id, 'n4')],
+              [(ReviewPage.id, 501, 'Why keep it?')],
+              isEmpty,
+            ],
           );
-          expect(backend.reviewDrafts, isEmpty);
         },
       );
 
@@ -528,46 +550,58 @@ void main() {
         },
       );
 
-      testWidgets('when Discard is clicked on the draft, '
-          'then the server discards it, and the card shows no draft.', (
-        tester,
-      ) async {
-        await startWithReview(tester, backend);
-        await openReviewExpanded(tester);
-        await openGitHubThread(tester);
+      testWidgets(
+        'when Delete is clicked on the draft, '
+        'then the server discards it, and the card shows no reply of yours (gh-reply/p1 A).',
+        (tester) async {
+          await startWithReview(tester, backend);
+          await openReviewExpanded(tester);
+          await openGitHubThread(tester);
 
-        await tester.tap(inGitHubCard(find.bySemanticsLabel('Discard')));
-        await letPageSettle(tester);
+          await tester.tap(
+            inPending(gitHubCard, find.bySemanticsLabel('Delete')),
+          );
+          await letPageSettle(tester);
 
-        expect(backend.reviewDraftsDiscarded, [(ReviewPage.id, 'n4')]);
-        expect(inGitHubCard(find.byType(ThreadDraft)), findsNothing);
-      });
+          expect(
+            [
+              backend.reviewDraftsDiscarded,
+              inGitHubCard(find.byType(PendingReply)).evaluate().length,
+            ],
+            [
+              [(ReviewPage.id, 'n4')],
+              0,
+            ],
+          );
+        },
+      );
 
-      testWidgets('when Post review sent the draft, '
-          'then the card says it is posted on GitHub, and shows no draft.', (
-        tester,
-      ) async {
-        await startWithReview(tester, backend);
-        await openReviewExpanded(tester);
-        await openGitHubThread(tester);
+      testWidgets(
+        'when Post review sent the draft, '
+        'then the card says it is posted on GitHub, and shows no reply of yours.',
+        (tester) async {
+          await startWithReview(tester, backend);
+          await openReviewExpanded(tester);
+          await openGitHubThread(tester);
 
-        backend.postedInPageNote(
-          ReviewPage.id,
-          'n4',
-          url: 'https://github.com/acme/rocket-sled/pull/212#r601',
-        );
-        await letPageSettle(tester);
+          backend.postedInPageNote(
+            ReviewPage.id,
+            'n4',
+            url: 'https://github.com/acme/rocket-sled/pull/212#r601',
+          );
+          await letPageSettle(tester);
 
-        expect(
-          (
-            posted: inGitHubCard(
-              find.textContaining('Posted on GitHub'),
-            ).evaluate().length,
-            draft: inGitHubCard(find.byType(ThreadDraft)).evaluate().length,
-          ),
-          (posted: 1, draft: 0),
-        );
-      });
+          expect(
+            (
+              posted: inGitHubCard(
+                find.textContaining('Posted on GitHub'),
+              ).evaluate().length,
+              reply: inGitHubCard(find.byType(PendingReply)).evaluate().length,
+            ),
+            (posted: 1, reply: 0),
+          );
+        },
+      );
     },
   );
 

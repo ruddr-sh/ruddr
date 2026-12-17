@@ -2088,6 +2088,28 @@ class FakeApi implements ServerApi {
   }
 
   @override
+  Future<wire.PageEntry> commentOnGitHub(
+    int pageId,
+    int thread,
+    String text,
+  ) async {
+    calls.add(['commentOnGitHub', pageId, thread, text]);
+    return wire.PageEntry(
+      id: 'n2',
+      kind: wire.PageEntryKind.draft,
+      at: DateTime.utc(2026, 12, 1),
+      note: 'n1',
+      text: text,
+      yours: true,
+    );
+  }
+
+  @override
+  Future<void> setReviewBox(int pageId, wire.ReviewBox box) async {
+    calls.add(['setReviewBox', pageId, box]);
+  }
+
+  @override
   Future<wire.PageEntry> discardDraft(int pageId, String note) async {
     calls.add(['discardDraft', pageId, note]);
     return wire.PageEntry(

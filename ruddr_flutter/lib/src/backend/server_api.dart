@@ -639,6 +639,12 @@ abstract interface class ServerApi {
   /// `reviews.resolveHere(pageId, thread)` (S304).
   Future<wire.PageEntry> resolveHere(int pageId, int thread);
 
+  /// `reviews.commentOnGitHub(pageId, thread, text)` (S492).
+  Future<wire.PageEntry> commentOnGitHub(int pageId, int thread, String text);
+
+  /// `reviews.setBox(pageId, box)` (S492).
+  Future<void> setReviewBox(int pageId, wire.ReviewBox box);
+
   /// `reviews.postSheet(pageId)` (S258).
   Future<wire.ReviewPostSheet> reviewPostSheet(int pageId);
 
@@ -1957,6 +1963,14 @@ class ClientApi implements ServerApi {
   @override
   Future<wire.PageEntry> resolveHere(int pageId, int thread) =>
       client.reviews.resolveHere(pageId, thread);
+
+  @override
+  Future<wire.PageEntry> commentOnGitHub(int pageId, int thread, String text) =>
+      client.reviews.commentOnGitHub(pageId, thread, text);
+
+  @override
+  Future<void> setReviewBox(int pageId, wire.ReviewBox box) =>
+      client.reviews.setBox(pageId, box);
 
   @override
   Future<wire.ReviewPostSheet> reviewPostSheet(int pageId) =>

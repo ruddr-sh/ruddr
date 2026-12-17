@@ -1,0 +1,477 @@
+import 'dart:async';
+
+import 'package:flutter/widgets.dart' show EditableText;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/page.dart';
+import 'package:ruddr_flutter/src/model/review.dart';
+import 'package:ruddr_flutter/src/shell/page_pane.dart' show BoxSwitch;
+import 'package:ruddr_flutter/src/shell/review_conversation.dart'
+    show DraftChip;
+
+import '../shell/review_github_comment_test.dart'
+    show
+        goesIn,
+        inPending,
+        pendingIn,
+        switchIn,
+        switchTo,
+        switchedIn,
+        watchThread;
+import '../support/pages.dart';
+import '../support/pull_reviews.dart' show inPostSheet;
+import '../support/pull_review_fixtures.dart';
+import '../support/review_fixtures.dart';
+import '../support/reviews.dart';
+import 'review_github_threads_test.dart' show inSheetThread, sheetGitHubThread;
+import 'review_pull_test.dart' show postAtFoot;
+
+// A GitHub thread's box on the phone's sheet writes to the agent or to
+// GitHub, by the same switch as the desktop's card (A339; gh-reply/p1 A;
+// page 88: "On the phone, the thread's sheet takes the same box, with the
+// same switch at its right end"), your reply standing Pending under the
+// comment it answers. The desktop's are in
+// test/shell/review_github_comment_test.dart.
+
+/// Taps its list's Threads, then the row of the thread on [lines], as the
+/// list names it, and waits out what each moves.
+Future<void> openSheetOn(WidgetTester tester, String lines) async {
+  await tester.tap(threadsKey);
+  await letPageSettle(tester);
+  await tester.tap(inReviewList(findWords(lines)));
+  await letPageSettle(tester);
+}
+
+/// What the sheet's box holds.
+String sheetBoxWords(WidgetTester tester) => tester
+    .widget<EditableText>(inSheetThread(find.byType(EditableText)))
+    .controller
+    .text;
+
+/// Taps Edit on your reply in the sheet's thread, then sends [words] from
+/// its box in place of the reply's, and waits out what each moves.
+Future<void> editOnSheetTo(WidgetTester tester, String words) async {
+  await tester.tap(inPending(sheetGitHubThread, find.bySemanticsLabel('Edit')));
+  await letPageSettle(tester);
+  await sendOnSheet(tester, words);
+}
+
+/// Writes [words] in the sheet's box and taps its Send, and waits out
+/// what that moves.
+Future<void> sendOnSheet(WidgetTester tester, String words) async {
+  await tester.enterText(inSheetThread(find.byType(EditableText)), words);
+  // Send glides in beside the switch as words come.
+  await letPageSettle(tester);
+  await tester.tap(inSheetThread(find.bySemanticsLabel('Send')));
+  await letPageSettle(tester);
+}
+
+void main() {
+  group(
+    "Given PR #212's review open on the phone, tvaldez's thread on GitHub on the picker's lines 42 to 43,",
+    () {
+      late FakeBackend backend;
+
+      setUp(() => backend = PullReview.backend());
+
+      testWidgets(
+        "when its list's Threads and the thread's row are tapped, "
+        "then the sheet's box's switch stands on Note, and the line under it says your words go here only, for Design pages (gh-reply/p1 A).",
+        (tester) async {
+          await openReviewOnPhone(tester, backend);
+
+          await openSheetOn(tester, 'Lines 42–43  picker.dart');
+
+          expect(
+            (
+              box: switchedIn(tester, sheetGitHubThread),
+              goes: goesIn(
+                sheetGitHubThread,
+                'Here only, for Design pages',
+              ).evaluate().length,
+            ),
+            (box: ReviewBox.note, goes: 1),
+          );
+        },
+      );
+
+      testWidgets(
+        "when its list's Threads and the thread's row are tapped, and \"Does a second pick write it?\" sent from the sheet's box, "
+        'then the server takes your words for its agent, as your note in the thread, and no reply of yours.',
+        (tester) async {
+          await openReviewOnPhone(tester, backend);
+          await openSheetOn(tester, 'Lines 42–43  picker.dart');
+
+          await sendOnSheet(tester, 'Does a second pick write it?');
+
+          expect(
+            [
+              [
+                for (final (_, entry) in backend.pageNotes)
+                  (entry.github, entry.words),
+              ],
+              backend.reviewComments,
+            ],
+            [
+              [(501, 'Does a second pick write it?')],
+              isEmpty,
+            ],
+          );
+        },
+      );
+
+      group(
+        "when its list's Threads and the thread's row are tapped, Comment on the sheet's box's switch, and \"It keeps nothing.\" sent from it,",
+        () {
+          Future<void> commented(WidgetTester tester) async {
+            await openReviewOnPhone(tester, backend);
+            await openSheetOn(tester, 'Lines 42–43  picker.dart');
+            await switchTo(tester, sheetGitHubThread, BoxSwitch.commentLabel);
+            await sendOnSheet(tester, 'It keeps nothing.');
+          }
+
+          testWidgets(
+            "then the server takes your words as your reply on GitHub in tvaldez's thread, and nothing for its agent (gh-reply/p1 A).",
+            (tester) async {
+              await commented(tester);
+
+              expect(
+                [backend.reviewComments, backend.pageNotes],
+                [
+                  [(ReviewPage.id, 501, 'It keeps nothing.')],
+                  isEmpty,
+                ],
+              );
+            },
+          );
+
+          testWidgets(
+            "then your reply stands under tvaldez's comment, from You, Pending, with Edit and Delete.",
+            (tester) async {
+              await commented(tester);
+
+              final comment = inSheetThread(
+                find.textContaining(
+                  PullReview.thread.comments.single.body,
+                  findRichText: true,
+                ),
+              );
+              expect(
+                (
+                  who: inPending(
+                    sheetGitHubThread,
+                    find.textContaining('You · '),
+                  ).evaluate().length,
+                  pending: inPending(
+                    sheetGitHubThread,
+                    find.text(DraftChip.pendingLabel),
+                  ).evaluate().length,
+                  edit: inPending(
+                    sheetGitHubThread,
+                    find.bySemanticsLabel('Edit'),
+                  ).evaluate().length,
+                  delete: inPending(
+                    sheetGitHubThread,
+                    find.bySemanticsLabel('Delete'),
+                  ).evaluate().length,
+                  under:
+                      tester.getTopLeft(pendingIn(sheetGitHubThread)).dy >=
+                      tester.getBottomLeft(comment).dy,
+                ),
+                (who: 1, pending: 1, edit: 1, delete: 1, under: true),
+              );
+            },
+          );
+        },
+      );
+    },
+  );
+
+  testWidgets(
+    "Given PR #212's review open on the phone, tvaldez's thread on GitHub on the picker's lines 42 to 43, and the server slow to take a reply, "
+    "when Comment is tapped on the sheet's box's switch, \"It keeps nothing.\" sent from it, Threads tapped on the sheet before the server takes it, the server taking it, and the thread's row tapped again, "
+    "then your reply stands Pending, and the sheet's box is empty.",
+    (tester) async {
+      final takes = Completer<void>();
+      final backend = PullReview.backend()..notedAfter = takes.future;
+      await openReviewOnPhone(tester, backend);
+      await openSheetOn(tester, 'Lines 42–43  picker.dart');
+      await switchTo(tester, sheetGitHubThread, BoxSwitch.commentLabel);
+
+      await sendOnSheet(tester, 'It keeps nothing.');
+      await tester.tap(inSheetThread(find.text('Threads')));
+      await letPageSettle(tester);
+      takes.complete();
+      await letPageSettle(tester);
+      await tester.tap(inReviewList(findWords('Lines 42–43  picker.dart')));
+      await letPageSettle(tester);
+
+      expect(
+        (
+          pending: inPending(
+            sheetGitHubThread,
+            find.text(DraftChip.pendingLabel),
+          ).evaluate().length,
+          box: sheetBoxWords(tester),
+        ),
+        (pending: 1, box: ''),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given PR #212's review open on the phone, tvaldez's thread on GitHub on the picker's lines 42 to 43, and fxschwartz's on its lines 12 to 13, "
+    "when its list's Threads and tvaldez's row are tapped, Comment on the sheet's box's switch, and the thread after tapped, "
+    "then fxschwartz's box on the sheet stands on Comment too (gh-reply/p1 A).",
+    (tester) async {
+      await openReviewOnPhone(
+        tester,
+        PullReview.backend(
+          github: PullReview.githubOf(
+            threads: [watchThread, PullReview.thread],
+          ),
+        ),
+      );
+      await openSheetOn(tester, 'Lines 42–43  picker.dart');
+      await switchTo(tester, sheetGitHubThread, BoxSwitch.commentLabel);
+
+      await tester.tap(inReviewSheet(find.byTooltip('The thread after')));
+      await letPageSettle(tester);
+
+      expect(
+        (
+          shows: inSheetThread(
+            find.textContaining('Watch the pick here?', findRichText: true),
+          ).evaluate().length,
+          box: switchedIn(tester, sheetGitHubThread),
+        ),
+        (shows: 1, box: ReviewBox.comment),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given PR #212's review open on the phone, your note on the picker's lines 42 to 43, "
+    "when its list's Threads and the note's row are tapped, "
+    "then the sheet's box holds no switch.",
+    (tester) async {
+      await openReviewOnPhone(
+        tester,
+        PullReview.backend(
+          thread: [ReviewPage.note],
+          github: PullReview.githubOf(threads: const []),
+        ),
+      );
+
+      await tester.tap(threadsKey);
+      await letPageSettle(tester);
+      await tester.tap(
+        inReviewList(
+          find.textContaining('Return before keeping it?', findRichText: true),
+        ),
+      );
+      await letPageSettle(tester);
+
+      expect(
+        (
+          note: inReviewSheet(
+            find.textContaining(
+              'Return before keeping it?',
+              findRichText: true,
+            ),
+          ).evaluate().isNotEmpty,
+          switches: switchIn(reviewSheet).evaluate().length,
+        ),
+        (note: true, switches: 0),
+      );
+    },
+  );
+
+  group(
+    "Given PR #212's review open on the phone, and the reply its agent drafted in tvaldez's thread, where you asked for one with no words,",
+    () {
+      late FakeBackend backend;
+
+      setUp(() {
+        backend = PullReview.backend(
+          thread: [
+            PageEntry(
+              kind: PageEntryKind.note,
+              at: DateTime(2026, 11, 23, 11),
+              id: 'n4',
+              note: 'n4',
+              words: '',
+              path: '${ReviewPage.picker}:42-43',
+              github: 501,
+              asksDraft: true,
+            ),
+            PageEntry(
+              kind: PageEntryKind.draft,
+              at: DateTime(2026, 11, 23, 11, 2),
+              id: 'n5',
+              note: 'n4',
+              words: 'It returns so that a second pick keeps nothing.',
+            ),
+          ],
+        );
+      });
+
+      testWidgets(
+        "when its list's Threads and the thread's row are tapped, "
+        'then the sheet shows the draft as your reply in your review, Pending, drafted by Design pages (gh-reply/p1 A).',
+        (tester) async {
+          await openReviewOnPhone(tester, backend);
+
+          await openSheetOn(tester, 'Lines 42–43  picker.dart');
+
+          expect(
+            (
+              whose: inPending(
+                sheetGitHubThread,
+                find.textContaining('drafted by Design pages · '),
+              ).evaluate().length,
+              pending: inPending(
+                sheetGitHubThread,
+                find.text(DraftChip.pendingLabel),
+              ).evaluate().length,
+            ),
+            (whose: 1, pending: 1),
+          );
+        },
+      );
+
+      testWidgets(
+        "when its list's Threads and the thread's row are tapped, and Edit on the draft, "
+        "then the sheet's box holds its words, on Comment (gh-reply/p1 A).",
+        (tester) async {
+          await openReviewOnPhone(tester, backend);
+          await openSheetOn(tester, 'Lines 42–43  picker.dart');
+
+          await tester.tap(
+            inPending(sheetGitHubThread, find.bySemanticsLabel('Edit')),
+          );
+          await letPageSettle(tester);
+
+          expect(
+            (
+              words: tester
+                  .widget<EditableText>(
+                    inSheetThread(find.byType(EditableText)),
+                  )
+                  .controller
+                  .text,
+              box: switchedIn(tester, sheetGitHubThread),
+            ),
+            (
+              words: 'It returns so that a second pick keeps nothing.',
+              box: ReviewBox.comment,
+            ),
+          );
+        },
+      );
+
+      testWidgets(
+        "when its list's Threads and the thread's row are tapped, Edit on the draft, and its words sent changed to \"A second pick keeps nothing.\", "
+        'then the server keeps them as your edit of the draft.',
+        (tester) async {
+          await openReviewOnPhone(tester, backend);
+          await openSheetOn(tester, 'Lines 42–43  picker.dart');
+
+          await editOnSheetTo(tester, 'A second pick keeps nothing.');
+
+          expect(
+            [
+              for (final (_, entry) in backend.reviewDrafts)
+                (entry.note, entry.words, entry.byYou),
+            ],
+            [('n4', 'A second pick keeps nothing.', true)],
+          );
+        },
+      );
+
+      testWidgets(
+        "when its list's Threads and the thread's row are tapped, Edit on the draft, and its words sent changed to \"A second pick keeps nothing.\", "
+        "then your reply reads as yours, from You, and the sheet's box is empty (gh-reply/p1 A).",
+        (tester) async {
+          await openReviewOnPhone(tester, backend);
+          await openSheetOn(tester, 'Lines 42–43  picker.dart');
+
+          await editOnSheetTo(tester, 'A second pick keeps nothing.');
+
+          expect(
+            (
+              whose: inPending(
+                sheetGitHubThread,
+                find.textContaining('You · '),
+              ).evaluate().length,
+              box: sheetBoxWords(tester),
+            ),
+            (whose: 1, box: ''),
+          );
+        },
+      );
+
+      testWidgets(
+        "when its list's Threads and the thread's row are tapped, and Delete on the draft, "
+        'then the server discards it, and the sheet shows no reply of yours.',
+        (tester) async {
+          await openReviewOnPhone(tester, backend);
+          await openSheetOn(tester, 'Lines 42–43  picker.dart');
+
+          await tester.tap(
+            inPending(sheetGitHubThread, find.bySemanticsLabel('Delete')),
+          );
+          await letPageSettle(tester);
+
+          expect(
+            [
+              backend.reviewDraftsDiscarded,
+              pendingIn(sheetGitHubThread).evaluate().length,
+            ],
+            [
+              [(ReviewPage.id, 'n4')],
+              0,
+            ],
+          );
+        },
+      );
+    },
+  );
+
+  testWidgets(
+    "Given PR #212's review open on the phone, tvaldez's thread on GitHub on the picker's lines 42 to 43, and Post's sheet holding no reply, as the server reads it, "
+    "when its list's Threads and the thread's row are tapped, Comment on the sheet's box's switch, \"It keeps nothing.\" sent from it, Android's Back pressed twice, and Post review at the list's foot tapped, "
+    "then Post's sheet lists that reply, on the picker's line 43, among the replies it sends.",
+    (tester) async {
+      await openReviewOnPhone(
+        tester,
+        PullReview.backend(
+          sheet: PullReview.sheetOf(comments: const [], replies: const []),
+        ),
+      );
+      await openSheetOn(tester, 'Lines 42–43  picker.dart');
+      await switchTo(tester, sheetGitHubThread, BoxSwitch.commentLabel);
+      await sendOnSheet(tester, 'It keeps nothing.');
+
+      // Back from the sheet, then from Threads to the whole list.
+      await tester.binding.handlePopRoute();
+      await letPageSettle(tester);
+      await tester.binding.handlePopRoute();
+      await letPageSettle(tester);
+      await tester.tap(postAtFoot);
+      await letPageSettle(tester);
+
+      expect(
+        (
+          body: inPostSheet(
+            find.textContaining('It keeps nothing.', findRichText: true),
+          ).evaluate().length,
+          where: inPostSheet(
+            find.text('picker.dart 43', findRichText: true),
+          ).evaluate().length,
+        ),
+        (body: 1, where: 1),
+      );
+    },
+  );
+}

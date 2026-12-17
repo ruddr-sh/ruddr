@@ -266,6 +266,7 @@ class Tabs<T> extends StatelessWidget {
     this.countOf,
     this.takes,
     this.tipOf,
+    this.glyphOf,
     this.held,
     this.end,
   });
@@ -318,6 +319,14 @@ class Tabs<T> extends StatelessWidget {
 
   /// What resting on each says, as why one takes no pick; none for null.
   final String? Function(T value)? tipOf;
+
+  /// The glyph before each one's label, in its ink, as GitHub's mark before
+  /// Comment on a GitHub thread's box (page 88's `.gsw`); none for null.
+  final GlyphData? Function(T value)? glyphOf;
+
+  /// How large a label's glyph is, and how far from its words.
+  static const _glyph = 12.0;
+  static const _glyphGap = 5.0;
 
   /// What stands after them in their well, [Tabs.endWidth] wide, as ⋯ after
   /// an agent's card's models (page 28's `.tabs .mo`), while they [fill]
@@ -548,8 +557,10 @@ class Tabs<T> extends StatelessWidget {
     return width;
   }
 
-  /// How wide [value]'s words are, in its label's style.
+  /// How wide [value]'s words are, in its label's style, with its glyph
+  /// before them ([glyphOf]).
   double _wordsWidthOf(BuildContext context, T value) {
+    final glyph = glyphOf?.call(value) == null ? 0.0 : _glyph + _glyphGap;
     final painter = TextPainter(
       text: TextSpan(
         text: _wordsOf(value),
@@ -561,7 +572,7 @@ class Tabs<T> extends StatelessWidget {
     )..layout();
     final width = painter.width;
     painter.dispose();
-    return width;
+    return glyph + width;
   }
 
   /// [value]'s label, and its count after it ([countOf]) when it has one.
@@ -602,7 +613,8 @@ class Tabs<T> extends StatelessWidget {
     final palette = Palette.of(context);
     final brightness = Theme.of(context).brightness;
     final takes = this.takes?.call(value) ?? true;
-    Widget label(Color ink) => Text.rich(
+    final glyph = glyphOf?.call(value);
+    Widget words(Color ink) => Text.rich(
       TextSpan(
         text: labelOf(value),
         children: [
@@ -618,6 +630,16 @@ class Tabs<T> extends StatelessWidget {
       overflow: TextOverflow.ellipsis,
       style: _labelStyle().copyWith(color: ink),
     );
+    Widget label(Color ink) => glyph == null
+        ? words(ink)
+        : Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: _glyphGap,
+            children: [
+              Glyph(glyph, size: _glyph, color: ink),
+              Flexible(child: words(ink)),
+            ],
+          );
     final tab = TouchTarget(
       child: Semantics(
         button: true,

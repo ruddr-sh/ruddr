@@ -1111,6 +1111,20 @@ abstract interface class Backend {
   /// too, after the note it begins.
   Future<PageEntry> resolveHere(PageId page, int thread);
 
+  /// Comment, from the box of GitHub's thread [thread] of PR review
+  /// [page], by its first comment's id (S492's `reviews.commentOnGitHub`;
+  /// gh-reply/p1 A): [words] as your reply on GitHub, into your review, the
+  /// thread's one draft, marked yours, in place of one that stands. Your
+  /// note in it is begun with no words when there's none yet; its agent is
+  /// told nothing. Returns the draft, which the page's thread gains too.
+  /// Blank words are [Refused].
+  Future<PageEntry> commentOnGitHub(PageId page, int thread, String words);
+
+  /// Keeps [box] as PR review [page]'s choice for its GitHub threads' boxes
+  /// (S492's `reviews.setBox`): every device following it is told its
+  /// state.
+  Future<void> setReviewBox(PageId page, ReviewBox box);
+
   /// Post's sheet of PR review [page] (S258's `reviews.postSheet`), read
   /// again from GitHub as it opens: what Post sends, in order, as whom.
   Future<ReviewPostSheet> reviewPostSheet(PageId page);

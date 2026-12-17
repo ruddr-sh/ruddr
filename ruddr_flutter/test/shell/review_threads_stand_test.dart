@@ -7,7 +7,7 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/review.dart' show CodeSide, Review;
 import 'package:ruddr_flutter/src/shell/page_pane.dart'
-    show DraftCommentChip, GitHubThreadCard, NoteCard, NoteFold, ThreadDraft;
+    show DraftCommentChip, GitHubThreadCard, NoteCard, NoteFold, PendingReply;
 import 'package:ruddr_flutter/src/shell/review_code.dart' show ReviewLineRow;
 import 'package:ruddr_flutter/src/widgets/glyph.dart' show Glyph, Glyphs;
 import 'package:ruddr_flutter/src/widgets/unread_dot.dart' show UnreadDot;
@@ -869,7 +869,7 @@ void main() {
 
       testWidgets(
         'when it opens, '
-        "then the thread stands open, tvaldez's comment, then its agent's answer, 1 more between them, then the draft.",
+        "then the thread stands open, tvaldez's comment, then the draft, Pending under it, then 1 more, then its agent's answer (gh-reply/p1 A).",
         (tester) async {
           await startWithReview(tester, backend);
 
@@ -889,8 +889,8 @@ void main() {
             (
               texts: [
                 PullReview.thread.comments.single.body,
-                'So that a second pick of the same model keeps nothing.',
                 'It returns so that a second pick keeps nothing.',
+                'So that a second pick of the same model keeps nothing.',
               ].join('\n'),
               more: 1,
             ),
@@ -1048,14 +1048,14 @@ void main() {
       );
 
       testWidgets(
-        "when its card is scrolled to its start, and its agent drafts a comment there, which the server marks as words you haven't read, "
-        'then none of its thread is read, the draft under what its card shows.',
+        "when its card is scrolled to its foot, and its agent drafts a comment there, which the server marks as words you haven't read, "
+        "then none of its thread is read, the draft above what its card shows, under tvaldez's comment (gh-reply/p1 A).",
         (tester) async {
           await startWithReview(tester, backend);
           await openReviewExpanded(tester);
           final card = inReviewCode(find.byType(GitHubThreadCard));
 
-          await scrollCardTo(tester, card, (scroll) => 0);
+          await scrollCardTo(tester, card, (scroll) => scroll.maxScrollExtent);
           agentDrafts(
             backend,
             'n4',
@@ -1069,25 +1069,25 @@ void main() {
           expect(
             (
               reads: readsOf(backend),
-              under:
+              above:
                   tester
-                      .getTopLeft(inCard(card, find.byType(ThreadDraft)))
-                      .dy >=
-                  shows.bottom,
+                      .getBottomLeft(inCard(card, find.byType(PendingReply)))
+                      .dy <=
+                  shows.top,
             ),
-            (reads: '', under: true),
+            (reads: '', above: true),
           );
         },
       );
 
       testWidgets(
-        "when its card is scrolled to its start, its agent drafts a comment there, which the server marks as words you haven't read, and its card is scrolled back to its foot, "
-        'then its thread is read.',
+        "when its card is scrolled to its foot, its agent drafts a comment there, which the server marks as words you haven't read, and its card is scrolled back to its start, "
+        'then its thread is read (gh-reply/p1 A).',
         (tester) async {
           await startWithReview(tester, backend);
           await openReviewExpanded(tester);
           final card = inReviewCode(find.byType(GitHubThreadCard));
-          await scrollCardTo(tester, card, (scroll) => 0);
+          await scrollCardTo(tester, card, (scroll) => scroll.maxScrollExtent);
           agentDrafts(
             backend,
             'n4',
@@ -1095,20 +1095,20 @@ void main() {
           );
           await letPageSettle(tester);
 
-          await scrollCardTo(tester, card, (scroll) => scroll.maxScrollExtent);
+          await scrollCardTo(tester, card, (scroll) => 0);
 
           expect(readsOf(backend), 'n4');
         },
       );
 
       testWidgets(
-        "when its card is scrolled to its start, its agent drafts a comment there and then another in its place, each marked as words you haven't read, and its card is scrolled back to its foot, "
-        'then its thread is read.',
+        "when its card is scrolled to its foot, its agent drafts a comment there and then another in its place, each marked as words you haven't read, and its card is scrolled back to its start, "
+        'then its thread is read (gh-reply/p1 A).',
         (tester) async {
           await startWithReview(tester, backend);
           await openReviewExpanded(tester);
           final card = inReviewCode(find.byType(GitHubThreadCard));
-          await scrollCardTo(tester, card, (scroll) => 0);
+          await scrollCardTo(tester, card, (scroll) => scroll.maxScrollExtent);
           agentDrafts(
             backend,
             'n4',
@@ -1122,7 +1122,7 @@ void main() {
           );
           await letPageSettle(tester);
 
-          await scrollCardTo(tester, card, (scroll) => scroll.maxScrollExtent);
+          await scrollCardTo(tester, card, (scroll) => 0);
 
           expect(readsOf(backend), 'n4');
         },

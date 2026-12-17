@@ -35,7 +35,8 @@ Future<void> openGitHubThreadOnPhone(
 /// out what that moves.
 Future<void> sendInSheetThread(WidgetTester tester, String words) async {
   await tester.enterText(inSheetThread(find.byType(EditableText)), words);
-  await tester.pump();
+  // Send glides in beside the box's switch as words come (A339).
+  await letPageSettle(tester);
   await tester.tap(inSheetThread(find.bySemanticsLabel('Send')));
   await letPageSettle(tester);
 }

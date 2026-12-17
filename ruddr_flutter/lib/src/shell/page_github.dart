@@ -5,7 +5,89 @@ part of 'page_pane.dart';
 // comment that's on GitHub, what you and the agent say in one standing
 // under its comments, here only; and the drafts for GitHub that Draft
 // comment asks for, in GitHub's threads and on your notes' lines, each
-// yours to edit or discard until Post review sends it.
+// yours to edit or discard until Post review sends it. A GitHub thread's
+// box writes to either, by its switch (gh-reply/p1 A; page 88): Note to
+// the agent, Comment your reply on GitHub, which stands Pending under the
+// comment it answers.
+
+/// Where the boxes of PR review [page]'s GitHub threads write (S492;
+/// gh-reply/p1 A; page 88, rule 4), one choice for each of them: the
+/// review's as the server tells it, a card's hold on what comes not
+/// holding it ([reviewSentProvider]), Note until it does. Your click turns
+/// it at once ([ReviewBoxChoice.choose]); a choice the server tells after,
+/// as another device's, takes its place. While a click of yours is on its
+/// way, what the server tells waits: the server telling an earlier click
+/// of yours never undoes a later one. Once the last is answered, the switch
+/// takes the server's choice as it last told it, if it told one meanwhile,
+/// as another device's chosen after your click.
+final reviewBoxProvider = NotifierProvider.autoDispose
+    .family<ReviewBoxChoice, ReviewBox, PageId>(ReviewBoxChoice.new);
+
+class ReviewBoxChoice extends Notifier<ReviewBox> {
+  ReviewBoxChoice(this.page);
+
+  final PageId page;
+
+  /// Your clicks so far, and how many of them the server hasn't answered.
+  var _chosen = 0;
+  var _pending = 0;
+
+  /// Whether the server told a choice while a click of yours was on its
+  /// way, or refused your last click: the switch takes its choice once
+  /// none is.
+  var _toldMeanwhile = false;
+
+  @override
+  ReviewBox build() {
+    ref.listen(
+      reviewSentProvider(page).select((sent) => sent.value?.state.box),
+      (_, box) {
+        if (box == null) return;
+        if (_pending > 0) {
+          _toldMeanwhile = true;
+        } else {
+          state = box;
+        }
+      },
+    );
+    return _told;
+  }
+
+  /// The review's choice as the server last told it.
+  ReviewBox get _told =>
+      ref.read(reviewSentProvider(page)).value?.state.box ?? ReviewBox.note;
+
+  /// Turns it to [box] at once, and keeps that as the review's choice on
+  /// the server ([Backend.setReviewBox]). One the server refuses turns it
+  /// back to the review's once none of yours is on its way, and is
+  /// reported, unless you clicked again since.
+  Future<void> choose(ReviewBox box) async {
+    if (box == state) return;
+    state = box;
+    final click = ++_chosen;
+    _pending++;
+    try {
+      await ref.read(backendProvider).setReviewBox(page, box);
+    } catch (error, stack) {
+      if (click == _chosen) _toldMeanwhile = true;
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: error,
+          stack: stack,
+          library: 'ruddr',
+          context: ErrorDescription(
+            "while choosing where a review's box writes",
+          ),
+        ),
+      );
+    } finally {
+      if (--_pending == 0 && _toldMeanwhile) {
+        _toldMeanwhile = false;
+        if (ref.mounted) state = _told;
+      }
+    }
+  }
+}
 
 /// What a thread's box is asked from elsewhere in its card, by the key its
 /// words are kept by ([replyDraft]): to take you in, as Ask about it and
@@ -276,16 +358,18 @@ class GitHubThreadFold extends ConsumerWidget {
 /// with Resolve while it's open, which resolves it here alone, a click on
 /// it taking [onHead] when given ([_GitHubHead]); its lines as they were,
 /// once outdated or alone ([_quoteOf]); its comments on GitHub
-/// ([_gitHubCommentsOf]); what you and the agent said in it, here only,
-/// under them ([_hereOnlyOf]); the draft for GitHub standing in it
-/// ([ThreadDraft]); and its box, Draft comment under it ([_NoteField]).
+/// ([_gitHubCommentsOf]); your reply in your review, the draft for GitHub
+/// standing in it, under them, Pending ([PendingReply]; gh-reply/p1 A);
+/// what you and the agent said in it, here only, under that
+/// ([_hereOnlyOf]); and its box, with its switch, Draft comment and where
+/// its words go under it ([_NoteField]).
 /// Showing, its agent's replies are read, as long as the pane is on show
 /// ([OnShow]), once each you haven't read has shown in it
 /// ([NoteCard.readsWhenSeen]).
 /// Not resolved, it stands open (review-threads/p1 A), as your note's does
 /// ([NoteCard]): its lines as they were, its first comment, then its
 /// newest reply and what came after it, those between folded under N more,
-/// whose click is [onMore], its draft, and its box. [focused] while you're in it, a click on it,
+/// whose click is [onMore], and its box. [focused] while you're in it, a click on it,
 /// [onOpen], putting you in it; [raised] as it stands, its shadow risen
 /// ([MarginThreadCard]).
 class GitHubThreadCard extends HookConsumerWidget {
@@ -350,6 +434,19 @@ class GitHubThreadCard extends HookConsumerWidget {
         before: [?quote],
         entries: [
           ..._gitHubCommentsOf(ref, page, thread),
+          if (draft case final draft?)
+            _SeenIn(
+              key: const ValueKey('draft'),
+              reply: draft.id,
+              unread: unread,
+              onSeen: onSeen,
+              child: PendingReply(
+                page: page,
+                note: note!,
+                draft: draft,
+                box: threadBoxOf(page, thread),
+              ),
+            ),
           ..._hereOnlyOf(
             context,
             ref,
@@ -359,26 +456,15 @@ class GitHubThreadCard extends HookConsumerWidget {
             onSeen: onSeen,
           ),
         ],
-        // Its newest reply: its agent's here, else GitHub's last comment.
+        // Its newest reply: its agent's here, else GitHub's last comment,
+        // your reply in your review standing after it.
         newest: switch (note == null ? null : _newestReplyIn(note)) {
-          final here? => thread.github!.comments.length + here,
+          final here? =>
+            thread.github!.comments.length + (draft == null ? 0 : 1) + here,
           null => thread.github!.comments.length - 1,
         },
-        after: [
-          if (draft case final draft?)
-            _SeenIn(
-              key: const ValueKey('draft'),
-              reply: draft.id,
-              unread: unread,
-              onSeen: onSeen,
-              child: ThreadDraft(
-                page: page,
-                note: note!,
-                draft: draft,
-                box: threadBoxOf(page, thread),
-              ),
-            ),
-        ],
+        // Your reply in your review stays in sight under GitHub's comments.
+        stays: {if (draft != null) thread.github!.comments.length},
         calls: {
           for (final comment in thread.github!.comments) ('github', comment.id),
           if (note != null) ..._callsIn(note),
@@ -879,6 +965,193 @@ class DraftCommentChip extends StatelessWidget {
   }
 }
 
+/// Your reply in your review, in GitHub's thread [note] is in, under the
+/// comment it answers, where GitHub will show it (page 88's
+/// `#card-pending`; gh-reply/p1 A): the thread's one draft for GitHub
+/// (S258), [draft], drawn as its comments are ([ThreadNote]), whoever
+/// wrote it: You, with your face on GitHub, else the app's ([YouDisc]),
+/// or drafted by its agent, with its face, while the agent's words stand
+/// (A197); when it was written, and Pending. Edit puts its words in the
+/// card's box, [box], on Comment, whose Send keeps them; Delete discards
+/// it. Post review sends it with the rest of your review.
+class PendingReply extends HookConsumerWidget {
+  const PendingReply({
+    super.key,
+    required this.page,
+    required this.note,
+    required this.draft,
+    required this.box,
+  });
+
+  final PageId page;
+  final PageNote note;
+  final PageEntry draft;
+  final Object box;
+
+  /// Who it says wrote [draft]: You, or its agent, [agent], while its
+  /// words stand.
+  static String whoseOf(PageEntry draft, String? agent) =>
+      draft.byYou ? 'You' : 'drafted by ${agent ?? 'its agent'}';
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final chat = ref.watch(agentPageProvider(page).select((row) => row?.chat));
+    final face = ref.watch(drawnChatOf(chat)).chats.firstOrNull;
+    final agent = chat == null ? null : ref.watch(agentNameProvider(chat));
+    final login = ref.watch(
+      reviewShownProvider(page).select((review) => review.value?.github?.login),
+    );
+    final now = useTime(
+      ref.watch(clockProvider),
+      (now) => stampLabelChanges(draft.at, now),
+    );
+    return ThreadNote(
+      chat: chat,
+      bubble: Bubble([
+        AgentMessage(
+          id: 'draft:${draft.id}',
+          at: draft.at,
+          text: draft.words ?? '',
+        ),
+      ]),
+      face: face,
+      avatar: !draft.byYou
+          ? null
+          : switch (login) {
+              final login? => GitHubFace(login: login, size: 16),
+              null => const YouDisc(),
+            },
+      name: whoseOf(draft, agent),
+      mark: const DraftChip.pending(),
+      end: Unselected(
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 2,
+          children: [
+            OwnClick(
+              child: IconButtonGhost(
+                glyph: Glyphs.edit,
+                label: 'Edit',
+                onPressed: () {
+                  ref.read(threadBoxesProvider.notifier).edit(box, draft);
+                  unawaited(
+                    ref
+                        .read(reviewBoxProvider(page).notifier)
+                        .choose(ReviewBox.comment),
+                  );
+                },
+              ),
+            ),
+            OwnClick(
+              child: IconButtonGhost(
+                glyph: Glyphs.trash,
+                label: 'Delete',
+                onPressed: () {
+                  // Its box no longer edits it.
+                  ref.read(threadBoxesProvider.notifier).doneEditing(box);
+                  unawaited(
+                    _reported(
+                      ref.read(backendProvider).discardDraft(page, note.id),
+                      'while deleting your reply',
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+      now: now,
+    );
+  }
+}
+
+/// The switch at the end of a GitHub thread's box, before Send (page 88's
+/// `.gsw`; gh-reply/p1 A): Note, then Comment with GitHub's
+/// mark, as [Tabs] are, where the review's boxes write raised
+/// ([reviewBoxProvider]), a click choosing it for each of them. Their tips
+/// say where each goes. No key turns it. A closed review shows no GitHub
+/// thread, so none of it stands there (S291).
+class BoxSwitch extends ConsumerWidget {
+  const BoxSwitch({super.key, required this.page});
+
+  final PageId page;
+
+  /// What each says.
+  static const noteLabel = 'Note';
+  static const commentLabel = 'Comment';
+
+  /// How tall each is, as Send in a card's box.
+  static const _height = 20.0;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final chat = ref.watch(agentPageProvider(page).select((row) => row?.chat));
+    final agent = chat == null ? null : ref.watch(agentNameProvider(chat));
+    return OwnClick(
+      child: Tabs<ReviewBox>(
+        values: ReviewBox.values,
+        chosen: ref.watch(reviewBoxProvider(page)),
+        height: _height,
+        labelOf: (box) => switch (box) {
+          ReviewBox.note => noteLabel,
+          ReviewBox.comment => commentLabel,
+        },
+        glyphOf: (box) => switch (box) {
+          ReviewBox.note => null,
+          ReviewBox.comment => Glyphs.pullRequest,
+        },
+        tipOf: (box) => switch (box) {
+          ReviewBox.note => 'A note for ${agent ?? 'its agent'}, here only',
+          ReviewBox.comment => 'Your reply on GitHub',
+        },
+        onChosen: (box) =>
+            unawaited(ref.read(reviewBoxProvider(page).notifier).choose(box)),
+      ),
+    );
+  }
+}
+
+/// Where the words in a GitHub thread's box go, at the end of its foot
+/// (page 88's `.ghint`): here only, for its agent, on Note; your reply on
+/// GitHub, in your review, on Comment.
+class BoxGoes extends ConsumerWidget {
+  const BoxGoes({super.key, required this.page});
+
+  final PageId page;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final chat = ref.watch(agentPageProvider(page).select((row) => row?.chat));
+    final agent = chat == null ? null : ref.watch(agentNameProvider(chat));
+    return Text.rich(
+      switch (ref.watch(reviewBoxProvider(page))) {
+        ReviewBox.note => TextSpan(
+          text: 'Here only, for ${agent ?? 'its agent'}',
+        ),
+        ReviewBox.comment => TextSpan(
+          children: [
+            TextSpan(
+              text: 'Your reply on GitHub',
+              style: TextStyle(
+                fontWeight: FontWeight.w500,
+                color: palette.ink2,
+              ),
+            ),
+            const TextSpan(text: ', in your review'),
+          ],
+        ),
+      },
+      maxLines: 1,
+      softWrap: false,
+      overflow: TextOverflow.ellipsis,
+      textAlign: TextAlign.end,
+      style: TextStyle(fontSize: 11, color: palette.ink3),
+    );
+  }
+}
+
 /// GitHub's thread [thread] on the phone's sheet (round 2's pthread;
 /// review.md, *The phone*): its head with Resolve, its lines as they
 /// were, its comments, what's here only and its draft, as its card holds
@@ -911,15 +1184,15 @@ class SheetGitHubThread extends HookConsumerWidget {
       _GitHubHead(key: const ValueKey('on'), page: page, thread: thread),
       ?_quoteOf(ref, page, thread),
       ..._gitHubCommentsOf(ref, page, thread),
-      ..._hereOnlyOf(context, ref, page, thread, unread: unread),
       if (_draftIn(note) case final draft?)
-        ThreadDraft(
+        PendingReply(
           key: const ValueKey('draft'),
           page: page,
           note: note!,
           draft: draft,
           box: threadBoxOf(page, thread),
         ),
+      ..._hereOnlyOf(context, ref, page, thread, unread: unread),
     ];
     return Column(
       mainAxisSize: MainAxisSize.min,

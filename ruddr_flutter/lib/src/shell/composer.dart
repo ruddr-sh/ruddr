@@ -1099,7 +1099,8 @@ class MessageBox extends HookConsumerWidget {
   /// ([Composer.bringBack]); brought back, its words rise into the box.
   final VoidCallback? onBringBack;
 
-  /// What sits before Send in the chat's row.
+  /// What sits before Send: in the chat's row, and in a thread's after
+  /// its words, as a GitHub thread's switch (page 88's `.gsw`; A339).
   final Widget? beside;
 
   /// What stands over the chat's words, under the box's edge, opening in
@@ -1907,21 +1908,25 @@ class MessageBox extends HookConsumerWidget {
       // coming as you start to write, it narrows the words as the glide
       // runs, and the box's first lines glide as the rest do (A70's
       // review).
-      final alone = send == BoxSend.none && trailing == null;
+      // What sits before Send stands after the words, Send after it,
+      // whose coming and going glides the words' room as it does over
+      // them.
+      final beside = this.beside;
+      final alone = send == BoxSend.none && trailing == null && beside == null;
       final words = Stack(
         alignment: AlignmentDirectional.bottomStart,
         children: [
           Padding(
             padding: EdgeInsets.only(bottom: look.wordsFoot),
             child: grownWith(
-              room: sends
+              room: sends && beside == null
                   ? look.send + 8
                   : alone
                   ? look.padding.left - look.padding.right
                   : 0,
             ),
           ),
-          if (sends)
+          if (sends && beside == null)
             Positioned(right: 0, bottom: look.sendFoot, child: sendButton),
         ],
       );
@@ -1943,6 +1948,22 @@ class MessageBox extends HookConsumerWidget {
               child: words,
             ),
           ),
+          if (beside != null) ...[
+            const SizedBox(width: 8),
+            Padding(
+              padding: EdgeInsets.only(bottom: look.sendFoot),
+              child: beside,
+            ),
+            GlideSize(
+              alignment: Alignment.bottomRight,
+              child: sends
+                  ? Padding(
+                      padding: EdgeInsets.only(left: 8, bottom: look.sendFoot),
+                      child: sendButton,
+                    )
+                  : const SizedBox(height: 0),
+            ),
+          ],
           if (trailing != null) const SizedBox(width: 8),
           ?trailing,
         ],

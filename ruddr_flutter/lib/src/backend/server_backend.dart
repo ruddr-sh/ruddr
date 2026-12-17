@@ -2754,6 +2754,20 @@ final class ServerBackend implements Backend {
 
   /// The server's refusal comes as [Refused], in its words.
   @override
+  Future<PageEntry> commentOnGitHub(PageId page, int thread, String words) =>
+      _takenOnPage(() => _api.commentOnGitHub(page.value, thread, words));
+
+  /// The server's refusal comes as [Refused], in its words.
+  @override
+  Future<void> setReviewBox(PageId page, ReviewBox box) => _refusedIn(
+    () => _api.setReviewBox(page.value, switch (box) {
+      ReviewBox.note => wire.ReviewBox.note,
+      ReviewBox.comment => wire.ReviewBox.comment,
+    }),
+  );
+
+  /// The server's refusal comes as [Refused], in its words.
+  @override
   Future<PageEntry> discardDraft(PageId page, String note) =>
       _takenOnPage(() => _api.discardDraft(page.value, note));
 

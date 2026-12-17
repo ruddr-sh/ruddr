@@ -1538,6 +1538,12 @@ ReviewState reviewStateOf(wire.ReviewState state) {
         lines.note: (path: lines.path, side: codeSideOf(lines.side)),
     }),
     resolvedBases: Set.unmodifiable(state.resolvedBases ?? const <String>[]),
+    // Your last choice for its GitHub threads' boxes (S492): Note from a
+    // server before it, and for a kind the app doesn't know yet.
+    box: switch (state.box) {
+      wire.ReviewBox.comment => ReviewBox.comment,
+      _ => ReviewBox.note,
+    },
   );
 }
 

@@ -10,7 +10,7 @@ import '../support/pull_review_fixtures.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
 import '../support/system.dart';
-import 'review_github_threads_test.dart' show gitHubCard;
+import 'review_github_threads_test.dart' show gitHubCard, writeInCard;
 
 // Captures of a PR's thread on GitHub inline (A197), for the coordinator to
 // hold to round 4's `.th-card` and `.th-draft`, and to round 2's `.acts
@@ -19,31 +19,38 @@ import 'review_github_threads_test.dart' show gitHubCard;
 // its agent drafted, and Draft comment under its box; the same standing
 // open as every thread not resolved does, you out of it (review-threads/p1
 // A); and tvaldez's thread outdated, open in the picker's pile, quoting its
-// lines as they were (A223). The phone's are in
+// lines as they were (A223); and for page 88 (A339; gh-reply/p1 A), the
+// thread's box on Comment with your reply written in it, and your reply in
+// your review standing Pending under tvaldez's comment. The phone's are in
 // test/phone/review_github_threads_captures_test.dart.
+
+/// Your question in tvaldez's thread, and its agent's answer.
+final talk = [
+  PageEntry(
+    kind: PageEntryKind.note,
+    at: DateTime(2026, 11, 23, 11),
+    id: 'n4',
+    note: 'n4',
+    words: 'Why return before keeping it?',
+    path: '${ReviewPage.picker}:42-43',
+    github: 501,
+  ),
+  PageEntry(
+    kind: PageEntryKind.reply,
+    at: DateTime(2026, 11, 23, 11, 2),
+    id: 'n5',
+    note: 'n4',
+    words:
+        'So that a second pick of the same model keeps nothing: `_keep` '
+        'writes the settings file each time.',
+  ),
+];
 
 /// PR #212's review, your question in tvaldez's thread, its agent's answer
 /// and the reply it drafted there.
 FakeBackend talkedOver() => PullReview.backend(
   thread: [
-    PageEntry(
-      kind: PageEntryKind.note,
-      at: DateTime(2026, 11, 23, 11),
-      id: 'n4',
-      note: 'n4',
-      words: 'Why return before keeping it?',
-      path: '${ReviewPage.picker}:42-43',
-      github: 501,
-    ),
-    PageEntry(
-      kind: PageEntryKind.reply,
-      at: DateTime(2026, 11, 23, 11, 2),
-      id: 'n5',
-      note: 'n4',
-      words:
-          'So that a second pick of the same model keeps nothing: `_keep` '
-          'writes the settings file each time.',
-    ),
+    ...talk,
     PageEntry(
       kind: PageEntryKind.draft,
       at: DateTime(2026, 11, 23, 11, 4),
@@ -52,6 +59,48 @@ FakeBackend talkedOver() => PullReview.backend(
       words:
           'It returns so that a second pick of the same model keeps '
           'nothing, as the settings file is written on each keep.',
+    ),
+  ],
+);
+
+/// Your reply to tvaldez, as page 88 writes it.
+const yourReply =
+    'It returns so a second pick of the same model keeps nothing: `_keep` '
+    'writes the settings file each time.';
+
+/// PR #212's review, gh signed in as you-there, your question in tvaldez's
+/// thread and its agent's answer, its box on Comment (A339).
+Future<FakeBackend> onComment() async {
+  final backend = PullReview.backend(
+    github: ReviewGitHub(
+      talk: PullReview.githubOf().talk,
+      threads: [PullReview.thread],
+      login: 'you-there',
+    ),
+    thread: talk,
+  );
+  await backend.setReviewBox(ReviewPage.id, ReviewBox.comment);
+  return backend;
+}
+
+/// PR #212's review, gh signed in as you-there, your question in tvaldez's
+/// thread, its agent's answer, and your reply in your review there
+/// (A339).
+FakeBackend yourReplyPending() => PullReview.backend(
+  github: ReviewGitHub(
+    talk: PullReview.githubOf().talk,
+    threads: [PullReview.thread],
+    login: 'you-there',
+  ),
+  thread: [
+    ...talk,
+    PageEntry(
+      kind: PageEntryKind.draft,
+      at: DateTime(2026, 11, 23, 11, 6),
+      id: 'n6',
+      note: 'n4',
+      words: yourReply,
+      byYou: true,
     ),
   ],
 );
@@ -166,6 +215,80 @@ void main() {
       await openFromPile(tester);
 
       final size = await captureWindow(tester, 'review-github-outdated.dark');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given PR #212's review given the window, its box on Comment, tvaldez's thread on GitHub open whole, your reply written in its box, in the light theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await startWithReview(tester, await onComment());
+      await openReviewExpanded(tester);
+      await openWhole(tester, gitHubCard);
+      await writeInCard(tester, yourReply);
+      // The card grows to its box's second line over a few frames.
+      await letPageSettle(tester);
+      await letPageSettle(tester);
+      await letPageSettle(tester);
+
+      final size = await captureWindow(tester, 'review-github-comment.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given PR #212's review given the window, its box on Comment, tvaldez's thread on GitHub open whole, your reply written in its box, in the dark theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await startWithReview(tester, await onComment());
+      await openReviewExpanded(tester);
+      await openWhole(tester, gitHubCard);
+      await writeInCard(tester, yourReply);
+      // The card grows to its box's second line over a few frames.
+      await letPageSettle(tester);
+      await letPageSettle(tester);
+      await letPageSettle(tester);
+
+      final size = await captureWindow(tester, 'review-github-comment.dark');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given PR #212's review given the window, tvaldez's thread on GitHub open whole with your reply in your review, Pending, in the light theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await startWithReview(tester, yourReplyPending());
+      await openReviewExpanded(tester);
+      await openWhole(tester, gitHubCard);
+
+      final size = await captureWindow(tester, 'review-github-pending.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given PR #212's review given the window, tvaldez's thread on GitHub open whole with your reply in your review, Pending, in the dark theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await startWithReview(tester, yourReplyPending());
+      await openReviewExpanded(tester);
+      await openWhole(tester, gitHubCard);
+
+      final size = await captureWindow(tester, 'review-github-pending.dark');
 
       expect(size, desktopDrawing);
     },

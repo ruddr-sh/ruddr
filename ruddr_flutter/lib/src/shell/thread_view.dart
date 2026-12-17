@@ -1843,6 +1843,7 @@ class BubbleView extends StatefulWidget {
     this.name,
     this.detail,
     this.mark,
+    this.end,
     this.unread = false,
   });
 
@@ -1857,6 +1858,10 @@ class BubbleView extends StatefulWidget {
   /// name and when ([AgentNote.mark]).
   final Widget? avatar;
   final Widget? mark;
+
+  /// As a note, what stands at the end of its name's line, as your reply's
+  /// Edit and Delete in GitHub's thread ([AgentNote.end]).
+  final Widget? end;
 
   /// As a note, what names the agent, as a unit's reviewer by its name in
   /// its team, else [face]'s; what follows its name, as a finding's round;
@@ -2085,6 +2090,7 @@ class _BubbleViewState extends State<BubbleView> {
             chat: widget.face,
             avatar: widget.avatar,
             mark: widget.mark,
+            end: widget.end,
             name: widget.name,
             detail: widget.detail,
             at: bubble.blocks.last.at,
@@ -2330,6 +2336,7 @@ class ThreadNote extends ConsumerWidget {
     this.unread = false,
     this.avatar,
     this.mark,
+    this.end,
     this.actions = const [],
   });
 
@@ -2367,6 +2374,10 @@ class ThreadNote extends ConsumerWidget {
   final Widget? avatar;
   final Widget? mark;
 
+  /// What stands at the end of its name's line, as your reply's Edit and
+  /// Delete in GitHub's thread ([AgentNote.end]).
+  final Widget? end;
+
   /// Its actions before its Copy ([MessageFrame.actions]), as a GitHub
   /// comment's Ask about it.
   final List<MessageAction> actions;
@@ -2391,6 +2402,7 @@ class ThreadNote extends ConsumerWidget {
         face: face,
         avatar: avatar,
         mark: mark,
+        end: end,
         name: name,
         detail: detail,
         unread: unread,
