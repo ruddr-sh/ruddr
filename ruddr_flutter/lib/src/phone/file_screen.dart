@@ -21,8 +21,8 @@ import '../shell/files_view.dart';
 import '../shell/mentions.dart';
 import '../shell/on_its_way.dart' show WaitsFor, waitOf;
 import '../shell/page_pane.dart'
-    show PagePhoneBar, PageSheet, heldInSheet, pageLayerColors;
-import '../shell/page_web.dart' show PageNoteClick;
+    show PagePhoneBar, PageSheet, heldInSheet, pageLayerColors, sheetShareIn;
+import '../shell/page_web.dart' show BlockLines, PageLayer, PageNoteClick;
 import '../shell/web_page_pane.dart' show quietly;
 import '../shell/read_selection.dart';
 import '../shell/review_code.dart';
@@ -40,9 +40,12 @@ import '../shell/review_code.dart';
 ///
 /// A Markdown file reads as its page draws it, alone, as a phone's page
 /// does: no switch and no Save (A302; docs.md, *A Markdown file in Files*,
-/// *Read, Edit, Markdown*). A go to a line of it, as a found line's or a
-/// thread's, shows its lines at that line instead, as for any file, its
-/// drawn page having no way to a line yet (A302's answer).
+/// *Read, Edit, Markdown*). A found line's go shows its lines at that line
+/// instead, as for any file (A302's answer); a thread's go, from the chat's
+/// Threads or a pick of its card in the sheet, takes the drawn page to the
+/// block that holds its lines, ringed, as the desktop's Files does (A340).
+/// A file read as code takes a go from the chat's Threads to its lines, as
+/// before, and a pick in the sheet leaves the code where it is.
 class FilesFileScreen extends HookConsumerWidget {
   const FilesFileScreen({super.key, required this.files});
 
@@ -77,8 +80,11 @@ class FilesFileScreen extends HookConsumerWidget {
     // The go to a line it went for last.
     final wentFor = useRef(place.goes - 1);
     // The Markdown file it shows the lines of, once Files went to a line of
-    // it; any other reads drawn.
+    // it, as a found line does; any other reads drawn.
     final inLines = useRef<String?>(null);
+    // How many times a card was picked in the sheet's list: each takes a
+    // drawn page to its block, as a thread's go does (A340).
+    final picks = useState(0);
     final shownRead = worktree == null || path == null
         ? null
         : ref.watch(
@@ -90,10 +96,14 @@ class FilesFileScreen extends HookConsumerWidget {
           );
     final shown = shownRead?.value;
     final read = shown?.file;
-    if (path != null && place.goes != wentFor.value && place.line != null) {
+    if (path != null &&
+        place.goes != wentFor.value &&
+        place.line != null &&
+        place.focused == null) {
       inLines.value = path;
     }
-    // A Markdown file reads drawn, but once Files went to a line of it;
+    // A Markdown file reads drawn, but once a found line's go went to a
+    // line of it;
     // drawn once its text is here, else its read's state, or its lines
     // where it has no text to draw (loading.md, *Out of reach*).
     final asPage =
@@ -190,7 +200,10 @@ class FilesFileScreen extends HookConsumerWidget {
         thread: thread,
         look: whole ? ThreadCardLook.whole : ThreadCardLook.line,
         focused: whole,
-        onFocus: () => places.focus(thread.id),
+        onFocus: () {
+          if (!whole) picks.value++;
+          places.focus(thread.id);
+        },
         onUnfocus: () => places.focus(null),
         under: FilesOnLines(path: path, lines: thread.lines),
         foot: AnswersLine(
@@ -305,15 +318,30 @@ class FilesFileScreen extends HookConsumerWidget {
                             )
                           : null,
                       builder: (_) => drawn
-                          ? _FileAsPage(
-                              key: ValueKey(path),
-                              at: (
-                                project: project,
-                                worktree: worktree.path,
-                                path: path,
+                          ? LayoutBuilder(
+                              builder: (context, room) => _FileAsPage(
+                                key: ValueKey(path),
+                                at: (
+                                  project: project,
+                                  worktree: worktree.path,
+                                  path: path,
+                                ),
+                                shown: shown,
+                                onNote: startNote,
+                                goes: (place.goes, picks.value),
+                                focusing: place.focused != null,
+                                lines: switch (focused?.lines) {
+                                  final lines? => (
+                                    first: lines.first,
+                                    last: lines.last,
+                                  ),
+                                  null => null,
+                                },
+                                ringed: lines == null,
+                                under: sheet == null
+                                    ? 0
+                                    : sheetShareIn(context, room.maxHeight),
                               ),
-                              shown: shown,
-                              onNote: startNote,
                             )
                           : ReviewPhoneCode(
                               layout: layout,
@@ -369,6 +397,11 @@ class _FileAsPage extends HookConsumerWidget {
     required this.at,
     required this.shown,
     required this.onNote,
+    required this.goes,
+    required this.focusing,
+    required this.lines,
+    required this.ringed,
+    required this.under,
   });
 
   final FilesAt at;
@@ -379,6 +412,26 @@ class _FileAsPage extends HookConsumerWidget {
   /// What a long press on a block notes: its lines of the file, as a
   /// Ctrl-click on the desktop's notes them (A301; A302's round 1 answer).
   final ValueChanged<CodeLines> onNote;
+
+  /// The goes that take the page to the focused thread's block: Files' to
+  /// a line, as the chat's Threads goes, and the sheet's picks of a card
+  /// (A340); one before it showed counts.
+  final (int, int) goes;
+
+  /// Whether a thread's card is focused, and its lines once its threads are
+  /// read.
+  final bool focusing;
+  final BlockLines? lines;
+
+  /// Whether the focused thread's block takes the ring: not while a new
+  /// note is written, as the desktop's Files rings its lines then.
+  final bool ringed;
+
+  /// The share of the page the sheet stands over at its foot, 0 while
+  /// none does: the page keeps room as tall under its end, so its end can
+  /// come above the sheet, and a go takes its block to the middle of the
+  /// room above it (A340).
+  final double under;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -420,6 +473,37 @@ class _FileAsPage extends HookConsumerWidget {
       );
       return null;
     }, [page, palette]);
+    // The ring on the block of the thread focused, as the desktop's Files
+    // puts it (A301), put once its page shows and as it moves.
+    final ring = ringed ? lines : null;
+    final layer = useRef(const PageLayer());
+    layer.value = PageLayer(
+      ring: ring == null ? null : (path: '', text: ''),
+      ringLines: ring,
+      under: under,
+    );
+    useEffect(() {
+      void put() => page.put(layer.value);
+      put();
+      page.life.addListener(put);
+      return () => page.life.removeListener(put);
+    }, [page, ring, under]);
+    // Each go takes it to the block that holds the thread's lines, in the
+    // middle of the room the sheet leaves above it while it stands, as a
+    // phone's page goes to a note's place (A340), once laid out and its
+    // threads read; a card focused with no go, as a note sent, stays put.
+    final wentFor = useRef<(int, int)?>(null);
+    useEffect(() {
+      final lines = this.lines;
+      if (goes == wentFor.value || (focusing && lines == null)) return null;
+      wentFor.value = goes;
+      if (lines == null) return null;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!context.mounted) return;
+        page.put(layer.value, goTo: lines, covered: layer.value.under);
+      });
+      return null;
+    }, [page, goes, lines]);
     return FilesPageView(page: page, name: at.path.split('/').last);
   }
 }

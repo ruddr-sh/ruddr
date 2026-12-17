@@ -31,7 +31,11 @@ import '../widgets/primary_key.dart';
 ///   touch, keeping no words, and a click to note inside them notes its
 ///   own block, as anywhere else. The layer finds a note or the ring by
 ///   its lines, the innermost block that holds the first of them, and
-///   `go` brings it to the window's middle the same way.
+///   `go` brings it to the window's middle the same way; the ring and a
+///   go on lines no block holds any more, as the file changed, land on the
+///   nearest block before them (A340). While the phone's sheet stands over
+///   the page's foot, the layer's `under` keeps room as tall under the
+///   page's end, so that a go brings its last blocks above the sheet too.
 /// - **Words you select** (docs.md, *A note on words*): a Note chip comes
 ///   beside them, in the layer, once the pointer lets go, and a click on
 ///   it notes them, as a Ctrl-click inside them does: `ruddrNote` as for
@@ -280,10 +284,11 @@ const _script = r'''
     return { el: find(path, text), range: null };
   }
   // Finds what a layer's [item] is on again: its element, and its words'
-  // range in it when it is on words.
+  // range in it when it is on words. The ring and a go on lines no block
+  // holds any more land before them ([landingOn]).
   function refound(item) {
     if (item.lines) {
-      item.el = byLines(item.lines);
+      item.el = item.lands ? landingOn(item.lines) : byLines(item.lines);
       item.range = null;
       return;
     }
@@ -416,7 +421,28 @@ const _script = r'''
     const host = root.host;
     for (const [k, v] of Object.entries(theme)) host.style.setProperty('--' + k, v);
   }
-  const inLayer = (el) => !!(el && el.closest && el.closest('ruddr-layer'));
+  const inLayer = (el) =>
+    !!(el && el.closest && el.closest('ruddr-layer, ruddr-foot'));
+
+  // Room under the page's end, as tall as the share of the window the
+  // app's sheet stands over at its foot, so that the page's end can come
+  // above the sheet, as a go takes a block there; none while no sheet
+  // stands (A340). It follows the page's own, outside it.
+  let foot = null;
+  function underSheet(share) {
+    if (!(share > 0)) {
+      if (foot) foot.remove();
+      foot = null;
+      return;
+    }
+    if (!foot) {
+      foot = document.createElement('ruddr-foot');
+      foot.setAttribute('aria-hidden', 'true');
+      foot.style.cssText = 'display:block;pointer-events:none;';
+      document.documentElement.appendChild(foot);
+    }
+    foot.style.height = (share * 100) + 'vh';
+  }
 
   // What the layer follows: each note's and question's element, whose
   // place it tells, and each box over an element of the page, as the app
@@ -544,9 +570,12 @@ const _script = r'''
     for (const r of records) for (const node of r.addedNodes) eager(node);
   }).observe(document, { subtree: true, childList: true });
   // The page's own changes move what the layer shows; those to what it holds
-  // or says, or to an id, may change which element is whose.
+  // or says, or to an id, may change which element is whose. The room
+  // under its end coming or going is none of them.
+  const footOnly = (r) => r.type === 'childList' &&
+    [...r.addedNodes, ...r.removedNodes].every((n) => n.localName === 'ruddr-foot');
   new MutationObserver((records) => {
-    const page = records.filter((r) => !inLayer(r.target));
+    const page = records.filter((r) => !inLayer(r.target) && !footOnly(r));
     if (!page.length) return;
     tellTitle();
     // An attribute too, as one can hide words or show them.
@@ -766,6 +795,20 @@ const _script = r'''
       const l = blockLines(e);
       return l && lines[0] <= l[0] && l[0] <= lines[1];
     }) || null;
+  }
+  // The block a go to [lines] lands on, and the ring with it (A340): the
+  // one [byLines] finds; else, for lines no block holds any more, as the
+  // file changed, the nearest block before them, the innermost holding the
+  // last line a block ends on before them; null for none.
+  function landingOn(lines) {
+    const found = byLines(lines);
+    if (found) return found;
+    let before = 0;
+    for (const e of document.querySelectorAll('[data-lines]')) {
+      const l = inLayer(e) ? null : blockLines(e);
+      if (l && l[1] < lines[0] && l[1] > before) before = l[1];
+    }
+    return before ? byLines([before, before]) : null;
   }
 
   // ---- Clicks to note: with note mode on or Ctrl held alone, the page
@@ -1460,10 +1503,12 @@ const _script = r'''
     // Puts the layer as the app has it: each note's element and each
     // question's, whose places it tells, the outlines of what changed, by
     // their paths as rendered, and the ring; a note and the ring on words
-    // with them. Says which it found, and where each is in the page's
+    // with them; and room under the page's end while a sheet stands over
+    // its foot. Says which it found, and where each is in the page's
     // order.
     layer(spec) {
       layerRoot();
+      underSheet(spec.under || 0);
       clear(layer.notes); clear(layer.marks); clear(layer.changes);
       for (const n of spec.notes || []) {
         layer.notes.push({ id: n.id, path: n.path, text: n.text, words: n.words || null,
@@ -1477,7 +1522,7 @@ const _script = r'''
       }
       layer.ring = spec.ring
         ? { path: spec.ring.path, text: spec.ring.text, words: spec.ring.words || null,
-          lines: spec.ring.lines || null, moment: spec.ring.moment ?? null, el: null, range: null }
+          lines: spec.ring.lines || null, lands: true, moment: spec.ring.moment ?? null, el: null, range: null }
         : null;
       const out = refind();
       foundSaid = JSON.stringify(out);
@@ -1500,7 +1545,7 @@ const _script = r'''
         await new Promise((r) => setTimeout(r, 0));
         await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
       }
-      const at = { path, text, words: words || null, lines: lines || null, el: null, range: null };
+      const at = { path, text, words: words || null, lines: lines || null, lands: true, el: null, range: null };
       if (path || at.lines) refound(at);
       const el = at.el;
       if (el && shows(el)) {
@@ -1703,7 +1748,7 @@ const _script = r'''
     rendered() {
       const out = [];
       const walk = (el, path, depth) => {
-        if (el.localName === 'ruddr-layer') return;
+        if (el.localName === 'ruddr-layer' || el.localName === 'ruddr-foot') return;
         const text = ownText(el);
         out.push([depth, path, el.localName, fnv(attrs(el)), fnv(text), text.slice(0, 80)]);
         let i = 0;

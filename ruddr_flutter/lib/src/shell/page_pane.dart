@@ -1055,7 +1055,7 @@ class _PagePaneState extends ConsumerState<PagePane>
           path: found.path,
           text: found.text,
           words: found.quoted,
-          covered: _sheeted ? _sheetShareIn(context, _pageRoom) : 0,
+          covered: _sheeted ? sheetShareIn(context, _pageRoom) : 0,
         );
       case PageQuestionShows(:final question):
         final decision = _decision(question);
@@ -1064,7 +1064,7 @@ class _PagePaneState extends ConsumerState<PagePane>
         await _life.surface.go(
           to(decision.pageAt ?? ''),
           path: decision.pageOn,
-          covered: _phone ? _sheetShareIn(context, _pageRoom) : 0,
+          covered: _phone ? sheetShareIn(context, _pageRoom) : 0,
         );
       case PageList():
         return;
@@ -1082,7 +1082,7 @@ class _PagePaneState extends ConsumerState<PagePane>
     await _life.surface.go(
       address,
       path: on,
-      covered: _phone ? _sheetShareIn(context, _pageRoom) : 0,
+      covered: _phone ? sheetShareIn(context, _pageRoom) : 0,
     );
   }
 
@@ -1183,7 +1183,7 @@ class _PagePaneState extends ConsumerState<PagePane>
     // picked thread's is, so you see what you note as you write (L55).
     if (_sheeted &&
         click.rect.bottom >
-            click.viewport.height * (1 - _sheetShareIn(context, _pageRoom))) {
+            click.viewport.height * (1 - sheetShareIn(context, _pageRoom))) {
       unawaited(
         _quietly(
           _life.surface.go(
@@ -1191,7 +1191,7 @@ class _PagePaneState extends ConsumerState<PagePane>
             path: click.path,
             text: click.text,
             words: click.words,
-            covered: _sheetShareIn(context, _pageRoom),
+            covered: sheetShareIn(context, _pageRoom),
           ),
           'while taking a page to a note',
         ),

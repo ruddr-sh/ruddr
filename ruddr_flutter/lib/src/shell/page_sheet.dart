@@ -27,8 +27,9 @@ double _sheetHeightIn(
     : room / 2;
 
 /// The share of the page's [room] the sheet covers at the most
-/// ([_sheetHeightIn]), from its foot.
-double _sheetShareIn(BuildContext context, double room) =>
+/// ([_sheetHeightIn]), from its foot: what a go to a note's place keeps it
+/// above, on a page and in a Markdown file Files draws (A340).
+double sheetShareIn(BuildContext context, double room) =>
     room > 0 ? _sheetHeightIn(context, room) / room : 0;
 
 /// The sheet's insets (page 9's `.psheet`), its top's alone, the room its

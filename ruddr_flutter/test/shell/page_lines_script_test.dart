@@ -7,6 +7,8 @@ import 'package:ruddr_flutter/src/shell/page_script.dart' show hoverRest;
 import '../support/chromium.dart';
 import '../support/page_outline.dart';
 import '../support/page_words.dart';
+import 'page_hover_test.dart' show standsAround;
+import 'page_ring_test.dart' show ringOf;
 
 // Notes on a file's lines, as the app's script takes them on a Markdown
 // file Files reads (A301; docs.md, *A Markdown file in Files*), run in
@@ -14,7 +16,9 @@ import '../support/page_words.dart';
 // by its lines (S408); the Note chip notes the lines of each block the
 // words you selected touch, and a Ctrl-click inside them its own block;
 // the layer finds each note by its lines; and the app takes the page to a
-// block by them.
+// block by them, and rings it, or, for lines no block holds any more, the
+// nearest block before them, above the phone's sheet too, which the page
+// keeps room for under its end while it stands (A340).
 
 /// threads.md as the server draws it, its blocks naming their lines: a
 /// heading on line 1; paragraphs on lines 3 to 4 and on line 6; a list on
@@ -45,6 +49,19 @@ String threadsPageAmid(int paragraphs) {
       .replaceFirst('<h2 ', '$around<h2 ')
       .replaceFirst('</table>', '</table>$around');
 }
+
+/// [threadsPage] with [paragraphs] paragraphs of no lines of its own
+/// before its heading, so that its table, on lines 12 to 14, ends it
+/// screens down.
+String threadsPageAfter(int paragraphs) => threadsPage.replaceFirst(
+  '<h2 ',
+  '${[for (var at = 0; at < paragraphs; at++) '<p>Around.</p>'].join()}<h2 ',
+);
+
+/// [html], one of [threadsPage]'s, with its table, on lines 12 to 14,
+/// deleted, as the file changed under a note on them.
+String withoutTable(String html) =>
+    html.replaceFirst(RegExp('<table.*</table>', dotAll: true), '');
 
 /// The selectors of [threadsPage]'s first and second paragraphs, its
 /// list's second item and the item that holds, and its table's first cell.
@@ -286,6 +303,89 @@ void main() {
       final middle =
           ((await page.evaluate('innerHeight'))! as num).toDouble() / 2;
       expect((item.center.dy - middle).abs().round(), 0);
+    },
+  );
+
+  test(
+    "Given threads.md drawn among screens of paragraphs, its notes on its lines, as Files' are, its table on lines 12 to 14 deleted, "
+    'when the app takes it to lines 12 to 14, '
+    'then the item on line 10, the nearest block before them, stands at the middle of the window (A340).',
+    () async {
+      final page = await showOnLines(withoutTable(threadsPageAmid(80)));
+      addTearDown(page.close);
+
+      await page.evaluate('__ruddr.go(null, "", "", 0, null, [12, 14])');
+      await page.nextFrame();
+
+      final item = await page.rectOf(nestedItem);
+      final middle =
+          ((await page.evaluate('innerHeight'))! as num).toDouble() / 2;
+      expect((item.center.dy - middle).abs().round(), 0);
+    },
+  );
+
+  test(
+    "Given threads.md drawn, its notes on its lines, as Files' are, its table on lines 12 to 14 deleted, "
+    'when the layer rings lines 12 to 14, '
+    'then the ring stands around the item on line 10, the nearest block before them (A340).',
+    () async {
+      final page = await showOnLines(withoutTable(threadsPage));
+      addTearDown(page.close);
+      final item = await page.rectOf(nestedItem);
+      final paragraph = await page.rectOf(secondParagraph);
+
+      await page.evaluate(
+        '__ruddr.layer(${jsonEncode({
+          'ring': {
+            'path': '',
+            'text': '',
+            'lines': [12, 14],
+          },
+        })})',
+      );
+      await page.nextFrame();
+
+      expect((await ringOf(page)).rect, standsAround(item, clearOf: paragraph));
+    },
+  );
+
+  test(
+    "Given threads.md drawn after screens of paragraphs, its table on lines 12 to 14 at its end, its notes on its lines, as Files' are, "
+    "and the app's sheet standing over the lower half of the window, "
+    'when the app takes it to lines 12 to 14 under that sheet, '
+    "then the table stands whole in the room above the sheet (A340's round 1).",
+    () async {
+      final page = await showOnLines(threadsPageAfter(80));
+      addTearDown(page.close);
+      await page.evaluate('__ruddr.layer(${jsonEncode({'under': 0.5})})');
+
+      await page.evaluate('__ruddr.go(null, "", "", 0.5, null, [12, 14])');
+      await page.nextFrame();
+
+      final table = await page.rectOf('table');
+      final room =
+          ((await page.evaluate('innerHeight'))! as num).toDouble() * 0.5;
+      expect((table.top >= 0, table.bottom <= room), (true, true));
+    },
+  );
+
+  test(
+    "Given threads.md drawn after screens of paragraphs, its notes on its lines, as Files' are, taken to lines 12 to 14 at its end above the app's sheet over the lower half of the window, "
+    'when the sheet goes, the layer put with none, '
+    "then the page is as tall as before the sheet came, with no room under its end (A340's round 1).",
+    () async {
+      final page = await showOnLines(threadsPageAfter(80));
+      addTearDown(page.close);
+      const height = 'document.scrollingElement.scrollHeight';
+      final before = await page.evaluate(height);
+      await page.evaluate('__ruddr.layer(${jsonEncode({'under': 0.5})})');
+      await page.evaluate('__ruddr.go(null, "", "", 0.5, null, [12, 14])');
+      await page.nextFrame();
+
+      await page.evaluate('__ruddr.layer({})');
+      await page.nextFrame();
+
+      expect(await page.evaluate(height), before);
     },
   );
 }

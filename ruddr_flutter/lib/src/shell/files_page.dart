@@ -62,6 +62,61 @@ class FilesPage extends ChangeNotifier {
     null => lines,
   };
 
+  /// The layer the Files showing it wants on its page, whether the page
+  /// shows its own scrollbar, and the block of the lines a thread's go takes
+  /// it to next, in the middle of the room a sheet leaves above it ([put]).
+  var _layer = const PageLayer();
+  var _ownBar = true;
+  ({BlockLines lines, double covered})? _going;
+  var _layering = false;
+
+  /// Has its page take [layer], its own scrollbar shown while [ownBar], and,
+  /// with [goTo], go to the block that holds those lines of its page, to
+  /// the middle of the room the share [covered] of it under a sheet leaves
+  /// above (A301; A340): once its page shows, as Files on the desktop and on
+  /// the phone each ask for it, what they ask meanwhile after, in turn.
+  void put(
+    PageLayer layer, {
+    bool ownBar = true,
+    BlockLines? goTo,
+    double covered = 0,
+  }) {
+    _layer = layer;
+    _ownBar = ownBar;
+    if (goTo != null) _going = (lines: goTo, covered: covered);
+    unawaited(_putNow());
+  }
+
+  Future<void> _putNow() async {
+    if (_gone || _layering || life.shown == null) return;
+    final (layer, ownBar, going) = (_layer, _ownBar, _going);
+    if (layer == life.put && going == null && ownBar == life.ownBar) return;
+    _layering = true;
+    _going = null;
+    var put = false;
+    try {
+      if (ownBar != life.ownBar) await life.showOwnBar(ownBar);
+      if (layer != life.put) await life.layer(layer);
+      if (going case (:final lines, :final covered)) {
+        await life.surface.go(null, lines: lines, covered: covered);
+      }
+      put = true;
+    } catch (error, stack) {
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: error,
+          stack: stack,
+          library: 'ruddr',
+          context: ErrorDescription("while putting Files' layer on its page"),
+        ),
+      );
+    } finally {
+      _layering = false;
+    }
+    // What came meanwhile goes on now.
+    if (put) unawaited(_putNow());
+  }
+
   /// The version of the last text it drew, null before any.
   int? get version => _version;
   int? _version;

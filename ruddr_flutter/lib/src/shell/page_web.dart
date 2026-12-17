@@ -443,7 +443,9 @@ class LayerQuestion {
 /// of what you have open, by its path and text: one that comes and goes at
 /// once, or, in its [ringMoment], a moment's, which fades in and out
 /// (asks/p1 n3); on [ringWords], the words in it marked in its place; on
-/// [ringLines], the block that holds them, found by them alone (A301).
+/// [ringLines], the block that holds them, found by them alone (A301);
+/// and, while a sheet stands over the page's foot, room under its end
+/// ([under]).
 @immutable
 class PageLayer {
   const PageLayer({
@@ -454,6 +456,7 @@ class PageLayer {
     this.ringMoment,
     this.ringWords,
     this.ringLines,
+    this.under = 0,
   });
 
   final List<LayerNote> notes;
@@ -477,6 +480,12 @@ class PageLayer {
   /// element.
   final BlockLines? ringLines;
 
+  /// The share of the window a sheet stands over at its foot, as the
+  /// phone's Files' threads come up in, 0 for none: the page keeps room
+  /// as tall under its end, so its end can come above the sheet, as a go
+  /// takes a block there (A340).
+  final double under;
+
   Map<String, Object?> toJson() => {
     'notes': [for (final note in notes) note.toJson()],
     'questions': [for (final question in questions) question.toJson()],
@@ -491,6 +500,7 @@ class PageLayer {
       },
       null => null,
     },
+    if (under > 0) 'under': under,
   };
 
   @override
@@ -502,7 +512,8 @@ class PageLayer {
       other.ring == ring &&
       other.ringMoment == ringMoment &&
       other.ringWords == ringWords &&
-      other.ringLines == ringLines;
+      other.ringLines == ringLines &&
+      other.under == under;
 
   @override
   int get hashCode => Object.hash(
@@ -513,6 +524,7 @@ class PageLayer {
     ringMoment,
     ringWords,
     ringLines,
+    under,
   );
 }
 

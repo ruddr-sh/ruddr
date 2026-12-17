@@ -1280,9 +1280,8 @@ class _FilesCodeState extends ConsumerState<FilesCode>
   /// own scrollbar hidden while it does.
   var _marginBeside = false;
 
-  /// The layer its page has put on, on its way, and the block of the
-  /// lines a thread's go takes it to once it's put ([_putLayer]).
-  var _layering = false;
+  /// The block of the lines a thread's go takes its page to, once it's
+  /// put ([_putLayerSoon]).
   BlockLines? _goingTo;
 
   @override
@@ -1446,36 +1445,18 @@ class _FilesCodeState extends ConsumerState<FilesCode>
 
   /// Puts the layer its page wants on it once it shows, its own scrollbar
   /// hidden while its margin stands, and what came meanwhile after it;
-  /// then takes it to the block of a thread's go.
+  /// then takes it to the block of a thread's go ([FilesPage.put]).
   void _putLayerSoon() {
-    if (_page != null) unawaited(_putLayer());
-  }
-
-  Future<void> _putLayer() async {
-    final life = _page?.life;
-    if (!mounted || life == null || life.shown == null || _layering) return;
-    final wanted = _layerWanted();
+    final page = _page;
+    if (!mounted || page == null) return;
     final going = _goingTo;
-    // One scrollbar beside the margin, the app's at its end (L95).
-    final ownBar = !_marginBeside;
-    if (wanted == life.put && going == null && ownBar == life.ownBar) return;
-    _layering = true;
     _goingTo = null;
-    var put = false;
-    try {
-      await quietly(() async {
-        if (ownBar != life.ownBar) await life.showOwnBar(ownBar);
-        if (wanted != life.put) await life.layer(wanted);
-        if (going != null) {
-          await life.surface.go(null, lines: _onPage(going));
-        }
-        put = true;
-      }(), "while putting Files' layer on its page");
-    } finally {
-      _layering = false;
-    }
-    // What came meanwhile goes on now.
-    if (put) _putLayerSoon();
+    page.put(
+      _layerWanted(),
+      // One scrollbar beside the margin, the app's at its end (L95).
+      ownBar: !_marginBeside,
+      goTo: going == null ? null : _onPage(going),
+    );
   }
 
   /// As its view's life moves: a version shown, which the text you edit
