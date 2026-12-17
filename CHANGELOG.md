@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.295.0
+<!-- at 68462a82 -->
+
+- feat: Puts Role first on an agent's card, above Agent, Model and Effort, since a role brings its own agent, model and effort, which a model or effort you pick after it overrides for that chat. The Role row stands from the start, and its list shows still bars until the roles come. <!-- 20261217010217-A345.md -->
+
 ## 0.294.6
 <!-- at 111d364a -->
 
