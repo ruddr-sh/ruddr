@@ -533,8 +533,7 @@ void main() {
         );
 
         group(
-          'when you Comment "Thanks, fixed." in it with the send id "c1", '
-          'another device edits that draft to "Thanks, fixed in 3f2." with "d2", '
+          'when you Comment "Thanks, fixed." in it with the send id "c1", another device edits that draft to "Thanks, fixed in 3f2." with "d2", '
           'and the Comment is sent again with "c1", as the app sends one whose answer it lost (S497; round 2\'s flag),',
           () {
             late PageEntry first;
@@ -574,6 +573,101 @@ void main() {
                 expect(draftsIn(pull), [
                   'n2 "Thanks, fixed." c1',
                   'n3 "Thanks, fixed in 3f2." d2',
+                ]);
+              },
+            );
+          },
+        );
+
+        group(
+          'when you Comment "Thanks, fixed." in it with the send id "c1", the server starts again, '
+          'and the Comment is sent again with "c1" before any device reads the review again, as the app sends one whose answer it lost (S504),',
+          () {
+            late PageEntry first;
+            late PageEntry again;
+
+            setUp(() async {
+              first = await endpoints.reviews.commentOnGitHub(
+                asOwner(sessionBuilder),
+                pull.pageId,
+                101,
+                'Thanks, fixed.',
+                sendId: 'c1',
+              );
+              await pull.world.restart();
+              RuddrServices.decisions = pull.world.decisions;
+              again = await endpoints.reviews.commentOnGitHub(
+                asOwner(sessionBuilder),
+                pull.pageId,
+                101,
+                'Thanks, fixed.',
+                sendId: 'c1',
+              );
+            });
+
+            test('then the repeat is answered with the first\'s draft.', () {
+              expect(jsonEncode(again.toJson()), jsonEncode(first.toJson()));
+            });
+
+            test(
+              'then the review\'s thread holds the note it began in rider\'s thread and one draft, with its send id.',
+              () {
+                expect(entriesOf(pull), [
+                  'note n1 null null',
+                  'draft n2 c1 null',
+                ]);
+              },
+            );
+          },
+        );
+
+        group(
+          'when you Comment "Thanks, fixed." in it with the send id "c1", the server starts again, '
+          'and you Comment "Also the hill." in it with the new send id "c2" before any device reads the review again (S504),',
+          () {
+            late Object failure;
+
+            setUp(() async {
+              await endpoints.reviews.commentOnGitHub(
+                asOwner(sessionBuilder),
+                pull.pageId,
+                101,
+                'Thanks, fixed.',
+                sendId: 'c1',
+              );
+              await pull.world.restart();
+              RuddrServices.decisions = pull.world.decisions;
+              failure = await endpoints.reviews
+                  .commentOnGitHub(
+                    asOwner(sessionBuilder),
+                    pull.pageId,
+                    101,
+                    'Also the hill.',
+                    sendId: 'c2',
+                  )
+                  .then<Object>((entry) => entry, onError: (Object e) => e);
+            });
+
+            test(
+              'then it\'s refused, as GitHub\'s thread 101 is unread since the server started.',
+              () {
+                expect(
+                  failure,
+                  isA<AgentException>().having(
+                    (e) => e.kind,
+                    'kind',
+                    AgentErrorKind.notFound,
+                  ),
+                );
+              },
+            );
+
+            test(
+              'then the review\'s thread holds the first Comment\'s note and draft alone.',
+              () {
+                expect(entriesOf(pull), [
+                  'note n1 null null',
+                  'draft n2 c1 null',
                 ]);
               },
             );

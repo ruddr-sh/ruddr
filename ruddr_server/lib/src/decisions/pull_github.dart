@@ -942,7 +942,8 @@ query($ids: [ID!]!) {
   /// [_writeYourDraft]), its [sendId] taken once (S497): a Comment sent
   /// again, as the app sends one whose answer it lost, writes nothing, so
   /// it never takes the place of words written since, and is answered with
-  /// the draft it made. Post review sends it. With a note of yours standing
+  /// the draft it made, the server started again since included (S504).
+  /// Post review sends it. With a note of yours standing
   /// there, it's in that note's thread; with none, in the thread of the
   /// note it first begins there with no words of yours, as Resolve begins
   /// one ([resolveHere]), in one write. Its agent hears nothing of it:
@@ -951,8 +952,9 @@ query($ids: [ID!]!) {
   /// draft's entry.
   ///
   /// Throws [AgentException]: `notFound` for no such review, or no such
-  /// GitHub thread of it as last read; `invalid` for blank [text], a review
-  /// of no PR, or a page its agent dropped.
+  /// GitHub thread of it as last read, for a [sendId] it hasn't taken;
+  /// `invalid` for blank [text], a review of no PR, or a page its agent
+  /// dropped.
   Future<PageEntry> commentOnThread(
     int pageId,
     int thread,
@@ -974,10 +976,13 @@ query($ids: [ID!]!) {
   /// [text]'s words as the draft, marked yours, which Post review sends as
   /// it does the agent's, in review [pageId]'s thread of the note [noteIn]
   /// names; with none, and [begin] given, in the thread of the note it
-  /// begins, by its id, written with it in one write. [read] runs first,
-  /// once the review's read is there. A [sendId] it took already writes
-  /// nothing, and is answered with the draft that send made, whatever was
-  /// written since. Returns the draft's entry.
+  /// begins, by its id, written with it in one write. A [sendId] it took
+  /// already writes nothing, and is answered with the draft that send made,
+  /// whatever was written since, and before [read] runs: a send whose
+  /// answer was lost is taken once even when what [read] reads is gone, as
+  /// GitHub's threads are once the server starts again until a device
+  /// reads the review (S504). [read] runs for any other, first. Returns the
+  /// draft's entry.
   ///
   /// Throws [AgentException]: `invalid` for blank [text], or a page its
   /// agent dropped; and whatever [read] and [noteIn] throw.
@@ -993,13 +998,13 @@ query($ids: [ID!]!) {
     final words = _draftWords(text);
     await _decisions._read.future;
     _pullReviewOf(pageId);
-    read?.call();
     return _decisions._write(() async {
       final page = await _pages._pageById(pageId);
       final thread = await _pages._threadOf(page);
       if (DecisionService._sentIn(thread, sendId) case final sent?) {
         return PageService._entryOf(sent);
       }
+      read?.call();
       final row = PageService._undropped(page);
       if (noteIn(row, thread) case final note?) {
         return _pages._addToThread(
