@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/phone/live_page_screen.dart';
+import 'package:ruddr_flutter/src/shell/chat_doors.dart' show ChatDoor;
 
 import '../shell/artifacts_in_pages_test.dart'
     show
@@ -43,17 +44,21 @@ void main() {
       });
 
       testWidgets('when it shows, '
-          'then its doors have Pages, counting none.', (tester) async {
+          'then its doors have Pages, its icon counting none (L436).', (
+        tester,
+      ) async {
         await showSyncPerformanceOnPhone(tester, backend, web);
 
         expect(
-          [
-            for (final text in tester.widgetList<Text>(
-              find.descendant(of: pagesButton, matching: find.byType(Text)),
-            ))
-              text.data,
-          ],
-          ['Pages'],
+          (
+            waiting: tester.widget<ChatDoor>(pagesButton).waiting,
+            words: tester
+                .widgetList<Text>(
+                  find.descendant(of: pagesButton, matching: find.byType(Text)),
+                )
+                .length,
+          ),
+          (waiting: 0, words: 0),
         );
       });
 

@@ -34,14 +34,13 @@ import 'app_bar.dart';
 /// doors take a row of their own: a coordinator's team's avatars at its
 /// start, which open its team's strip as a sheet (the phone page's chat,
 /// note 1), and Pages, Decisions and Threads at its end, each listing what
-/// it holds on a screen of its own (navigation.md, *The phone*), their
-/// words turning into icons with their counts where a long team leaves
-/// them too little room. A chat with neither has no such row. From
+/// it holds on a screen of its own (navigation.md, *The phone*), each its
+/// icon, its name in its tip and its count a badge on its corner, as the
+/// desktop's are (L436). A chat with neither has no such row. From
 /// [FormFactor.desktopFrom] wide, whatever its height, as on a phone
 /// turned sideways, they stand on the app bar's line instead, in the
-/// desktop head's order: its title over its project, then its doors, their
-/// words turning into icons before its title is cut short, then its team's
-/// faces, then ⋮ (the owner, 2026-11-15; L140). With the chat's state open
+/// desktop head's order: its title over its project, then its doors, its
+/// icons, then its team's faces, then ⋮ (the owner, 2026-11-15; L140). With the chat's state open
 /// over its thread, Back closes it, and the next Back leaves the chat. Put
 /// full screen from that width, the state takes the whole screen, the app
 /// bar, the strip and the composer gone and the phone's bars hidden, until
@@ -120,18 +119,11 @@ class ChatScreen extends ConsumerWidget {
     final doorsRow =
         !oneLine && draft == null && (members.isNotEmpty || doors.isNotEmpty);
     final doorsHeight = doorsRow ? DoorsRow.height : 0.0;
-    // On a single line, its title with its doors after it, their words
-    // turning into icons before it is cut short, and gliding there and
-    // back as the room its team's faces leave them moves; its title stands
-    // in it with none, so that it stays itself as its first door comes.
+    // On a single line, its title with its doors after it, their icons; its
+    // title stands in it with none, so that it stays itself as its first
+    // door comes.
     Widget onTheLine(Widget name) => oneLine
-        ? NameAndDoors(
-            gap: 2,
-            glides: true,
-            phone: true,
-            name: name,
-            doors: doors,
-          )
+        ? NameAndDoors(gap: 2, phone: true, name: name, doors: doors)
         : name;
     final appBar = PhoneAppBar(
       onBack: () => Navigator.of(context).maybePop(),
@@ -222,9 +214,8 @@ class ChatScreen extends ConsumerWidget {
           Fold(slides: true, child: full ? null : appBar),
           // Its doors in a row of their own: the team's faces at its
           // start, which open its team as a sheet, and Pages, Decisions and
-          // Threads at its end, their words turning into icons where
-          // the faces leave them too little room (page 21), and gliding
-          // there and back. It opens as a chat gains its first door and
+          // Threads at its end, their icons (L436). It opens as a chat
+          // gains its first door and
           // folds away as it loses its last, the thread gliding under it
           // (motion.md). On a single line, as the phone turns sideways, it
           // goes at once, as its doors move up onto the line, and comes

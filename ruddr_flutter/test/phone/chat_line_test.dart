@@ -16,7 +16,8 @@ import '../support/motion.dart';
 import '../support/pages.dart' show doorTo;
 import '../support/phone.dart';
 import '../support/phone_head_fixtures.dart';
-import 'chat_head_test.dart' show doorsOf, onScreen, wordsOf;
+import '../shell/chat_doors_test.dart' show drawnInDoor;
+import 'chat_head_test.dart' show doorsOf, iconsOf, onScreen, wordsOf;
 
 // A chat's doors and team on its title's line wherever the width holds
 // them (L140; the owner, 2026-11-15): from the desktop's width, whatever
@@ -142,6 +143,34 @@ void main() {
             ['implementer', 'reviewer', 'tester'],
           );
         },
+      );
+    },
+  );
+
+  testWidgets(
+    "Given Conflict resolution v2 in the phone's frame, with its team of one, three pages, two threads and a decision waiting on you, "
+    'when it opens in a window 600 wide and 400 tall, '
+    "then its doors stand on its app bar's line as their icons, Decisions counting the one waiting on you on its badge, and none shows its words (L436).",
+    (tester) async {
+      await openTheChatAt(
+        tester,
+        PhoneHead.backend(team: 1, doors: PhoneHead.allDoors),
+        const Size(600, 400),
+      );
+
+      expect(
+        (
+          line: lineOf(tester),
+          words: wordsOf(tester),
+          icons: iconsOf(tester),
+          count: drawnInDoor(PanelKind.decisions, '1').evaluate().length,
+        ),
+        (
+          line: 'title, Pages, Decisions, Threads, team, ⋮',
+          words: '0 0 0',
+          icons: '1 1 1',
+          count: 1,
+        ),
       );
     },
   );

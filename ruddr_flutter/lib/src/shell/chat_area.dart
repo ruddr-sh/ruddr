@@ -720,7 +720,6 @@ class _ChatHeadState extends ConsumerState<_ChatHead> {
           DoorsRow(
             sides: 20,
             gap: _ChatHead._doorGap,
-            glides: false,
             phone: false,
             onWidest: (width) => _doors = width,
             team: members.isEmpty ? null : team(),

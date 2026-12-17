@@ -15,8 +15,9 @@ import '../support/pages.dart';
 import '../support/phone.dart';
 
 // A chat's doors on the phone (navigation.md, The phone): the row under its
-// app bar carries Pages and Decisions, each with its name and count (page
-// 21), and each list is a screen of its own over the chat.
+// app bar carries Pages and Decisions, each its icon with its count on its
+// corner, as the desktop's (L436), and each list is a screen of its own
+// over the chat.
 
 /// [finder]'s widgets on the chat's decisions' screen.
 Finder onDecisionsScreen(Finder finder) =>
@@ -37,47 +38,77 @@ void main() {
         await showChat(tester, PagesPage.chat.id);
       }
 
-      testWidgets('when it shows, '
-          'then Pages and Decisions take the corners of what floats.', (
-        tester,
-      ) async {
-        await show(tester);
-
-        BorderRadiusGeometry? cornersOf(PanelKind kind) =>
-            (tester
-                        .widget<Container>(
-                          find
-                              .descendant(
-                                of: doorTo(kind),
-                                matching: find.byType(Container),
-                              )
-                              .first,
-                        )
-                        .decoration!
-                    as BoxDecoration)
-                .borderRadius;
-        expect(
-          (
-            pages: cornersOf(PanelKind.pages),
-            decisions: cornersOf(PanelKind.decisions),
-          ),
-          (
-            pages: BorderRadius.circular(Radii.float),
-            decisions: BorderRadius.circular(Radii.float),
-          ),
-        );
-      });
-
       testWidgets(
         'when it shows, '
-        'then the row under its app bar has Pages and Decisions, each with its name and count.',
+        'then Pages and Decisions take the corners of a control as tall as they are (L436).',
         (tester) async {
           await show(tester);
 
-          expect(drawnInDoor(PanelKind.pages, '1'), findsOneWidget);
-          expect(drawnInDoor(PanelKind.decisions, '2'), findsOneWidget);
-          expect(drawnInDoor(PanelKind.pages, 'Pages'), findsOneWidget);
-          expect(drawnInDoor(PanelKind.decisions, 'Decisions'), findsOneWidget);
+          BorderRadiusGeometry? cornersOf(PanelKind kind) =>
+              (tester
+                          .widget<Container>(
+                            find
+                                .descendant(
+                                  of: doorTo(kind),
+                                  matching: find.byType(Container),
+                                )
+                                .first,
+                          )
+                          .decoration!
+                      as BoxDecoration)
+                  .borderRadius;
+          BorderRadiusGeometry controlOf(PanelKind kind) =>
+              BorderRadius.circular(
+                Radii.control(
+                  tester
+                      .getSize(
+                        find
+                            .descendant(
+                              of: doorTo(kind),
+                              matching: find.byType(Container),
+                            )
+                            .first,
+                      )
+                      .height,
+                ),
+              );
+          expect(
+            (
+              pages: cornersOf(PanelKind.pages),
+              decisions: cornersOf(PanelKind.decisions),
+            ),
+            (
+              pages: controlOf(PanelKind.pages),
+              decisions: controlOf(PanelKind.decisions),
+            ),
+          );
+        },
+      );
+
+      testWidgets(
+        'when it shows, '
+        'then the row under its app bar has Pages and Decisions, each its count without its name (L436).',
+        (tester) async {
+          await show(tester);
+
+          expect(
+            (
+              pages: drawnInDoor(PanelKind.pages, '1').evaluate().length,
+              decisions: drawnInDoor(
+                PanelKind.decisions,
+                '2',
+              ).evaluate().length,
+              pagesName: drawnInDoor(
+                PanelKind.pages,
+                'Pages',
+              ).evaluate().length,
+              decisionsName: drawnInDoor(
+                PanelKind.decisions,
+                'Decisions',
+              ).evaluate().length,
+            ),
+            (pages: 1, decisions: 1, pagesName: 0, decisionsName: 0),
+          );
         },
       );
 

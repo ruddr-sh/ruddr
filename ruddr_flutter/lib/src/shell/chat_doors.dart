@@ -1,8 +1,5 @@
-import 'dart:async';
 import 'dart:math' as math;
-import 'dart:ui' show lerpDouble;
 
-import 'package:flutter/foundation.dart' show precisionErrorTolerance;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
@@ -12,7 +9,6 @@ import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/project.dart';
 import '../model/work.dart' show WorkRow;
-import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/count_pill.dart';
@@ -20,7 +16,6 @@ import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
-import '../widgets/whole_or_none.dart';
 import '../widgets/tip.dart';
 import 'chat_models.dart' show chatModelProvider;
 import 'chat_pages.dart' show chatOwnPagesProvider, projectPagesProvider;
@@ -173,11 +168,10 @@ List<Widget> chatDoorsOf(WidgetRef ref, ChatId chat, {bool phone = false}) => [
 /// the accent, none while none does. Its ground rises under the pointer and
 /// while the side panel shows what it holds, the door you are in, each as
 /// a small change of state does (motion.md). A click goes through it
-/// ([SidePanelNotifier.door]). On the desktop it is its icon at every
-/// width, its name in its tip and its count a badge on its icon's corner,
-/// as on the phone (newchat/p1 A; design page 70, section 2). In the
-/// phone's doors row ([phone]), it is its name and count where the row has
-/// the room, else its icon with the count at its corner (page 21).
+/// ([SidePanelNotifier.door]). It is its icon at every width, its name in
+/// its tip and its count a badge on its icon's corner, on the desktop and
+/// on the [phone] alike, at each one's sizes (newchat/p1 A; design page 70,
+/// section 2; phone.md, *A chat's head, in two rows*; L436).
 ///
 /// Terminals' door says with a dot, not a count, that one printed while
 /// hidden. On the phone it raises the chat's terminals as a sheet from the
@@ -235,7 +229,7 @@ class ChatDoor extends HookConsumerWidget {
           PanelKind.code => Keys.code,
           PanelKind.terminals => null,
         },
-        // On the phone too, where its name gives way to its icon (L270).
+        // On the phone too, where it is its icon alone (L270; L436).
         onPhone: true,
         excludeFromSemantics: true,
         child: Semantics(
@@ -327,22 +321,17 @@ const doorsGap = 2.0;
 /// badge on its corner between them (design page 70's `.ch-row`).
 const _desktopDoorsGap = 10.0;
 
-/// How far apart a door's icon, name and count stand (page 21's `.door`).
-const _inDoor = 7.0;
-
 /// The count a door is measured with, as the head lays its doors out: the
 /// widest of one digit, as wide as a count's pill stands with any. One of
 /// two digits widens its door past it.
 const _widestCount = 9;
 
-/// What a door draws: on the desktop, [kind]'s icon with how many of what
-/// it holds wait on you, [waiting], on a badge at its corner, none while
-/// none does, the same room either way (newchat/p1 A); on the [phone], its
-/// name and count, or its icon with the count at its corner where its name
-/// doesn't fit whole. Both draw the icon and its badge as one piece
-/// ([_IconDoor]). Its ground rises by [ground], and on the desktop its ink
-/// deepens by [inside], for the door you are in. [DoorFace.widest] is the
-/// one the head measures its doors by.
+/// What a door draws: [kind]'s icon with how many of what it holds wait on
+/// you, [waiting], on a badge at its corner, none while none does, the
+/// same room either way (newchat/p1 A), on the desktop and on the [phone]
+/// alike, each at its own sizes ([_IconDoor]; L436). Its ground rises by
+/// [ground], and its ink deepens by [inside], for the door you are in.
+/// [DoorFace.widest] is the one the head measures its doors by.
 class DoorFace extends StatelessWidget {
   const DoorFace({
     super.key,
@@ -377,119 +366,15 @@ class DoorFace extends StatelessWidget {
     };
     // Terminals' says with a dot that one printed while hidden (A257).
     final dot = kind == PanelKind.terminals;
-    if (phone) {
-      return WholeOrElse(
-        whole: _PhoneDoor(
-          label: kind.label,
-          glyph: glyph,
-          waiting: waiting,
-          ground: ground,
-          named: true,
-          dot: dot,
-        ),
-        instead: _PhoneDoor(
-          label: kind.label,
-          glyph: glyph,
-          waiting: waiting,
-          ground: ground,
-          named: false,
-          dot: dot,
-        ),
-      );
-    }
     final palette = Palette.of(context);
     // The door you are in reads in ink, the others muted.
     return _IconDoor(
-      look: _IconDoorLook.desktop,
+      look: phone ? _IconDoorLook.phone : _IconDoorLook.desktop,
       glyph: glyph,
       ink: Color.lerp(palette.ink2, palette.ink, inside)!,
       ground: ground,
       waiting: waiting,
       dot: dot,
-    );
-  }
-}
-
-/// A door in the phone's doors row (page 21, `.door` and `.ic-d`): with
-/// [named], a pill with its name and how many wait on you, [waiting], in
-/// the accent, else its icon with that count at its corner ([_IconDoor]);
-/// none while none does. With [dot], a dot says it in place of the count,
-/// as Terminals' does. Its ground rises by [ground].
-class _PhoneDoor extends StatelessWidget {
-  const _PhoneDoor({
-    required this.label,
-    required this.glyph,
-    required this.waiting,
-    required this.ground,
-    required this.named,
-    this.dot = false,
-  });
-
-  final String label;
-  final GlyphData glyph;
-  final int waiting;
-  final double ground;
-  final bool named;
-  final bool dot;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = Palette.of(context);
-    final color = palette.hoverRaised.withValues(
-      alpha: palette.hoverRaised.a * ground,
-    );
-    if (!named) {
-      return _IconDoor(
-        look: _IconDoorLook.phone,
-        glyph: glyph,
-        ink: palette.ink2,
-        ground: ground,
-        waiting: waiting,
-        dot: dot,
-      );
-    }
-    return Container(
-      height: 32,
-      padding: const EdgeInsets.symmetric(horizontal: 10),
-      decoration: BoxDecoration(
-        color: color,
-        borderRadius: BorderRadius.circular(Radii.float),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        spacing: _inDoor,
-        children: [
-          Text(
-            label,
-            maxLines: 1,
-            softWrap: false,
-            style: TextStyle(
-              fontSize: FontSizes.m,
-              fontWeight: FontWeight.w500,
-              height: 1,
-              color: palette.ink2,
-            ),
-          ),
-          if (dot)
-            PrintedDot(shown: waiting > 0)
-          else if (waiting > 0)
-            CountPill(
-              waiting,
-              across: 18,
-              side: 5,
-              decoration: BoxDecoration(
-                color: palette.accent,
-                borderRadius: BorderRadius.circular(Radii.round),
-              ),
-              style: TextStyle(
-                fontSize: 11.5,
-                fontWeight: FontWeight.w600,
-                height: 1,
-                color: palette.onAccent,
-              ),
-            ),
-        ],
-      ),
     );
   }
 }
@@ -629,13 +514,11 @@ class _IconDoor extends StatelessWidget {
 
 /// A chat's doors in a row of their own, under its head's first row
 /// (phone.md, *A chat's head, in two rows*): its team's faces, [team], at
-/// its start, and its [doors] at its end, [gap] at least after the faces
-/// and [doorsGap] between them, the [phone]'s or the desktop's, the
-/// phone's words turning into icons where the faces leave them too little
-/// room, and gliding there and back ([NameAndDoors]), [sides] in from its
-/// ends. The
-/// phone's head has it below the desktop's width; the desktop's where one
-/// line would cut the chat's name short (L188).
+/// its start, and its [doors] at its end, each its icon, [gap] at least
+/// after the faces and [doorsGap] between them, the [phone]'s or the
+/// desktop's ([NameAndDoors]), [sides] in from its ends. The phone's head
+/// has it below the desktop's width; the desktop's where one line would
+/// cut the chat's name short (L188).
 class DoorsRow extends StatelessWidget {
   const DoorsRow({
     super.key,
@@ -643,7 +526,6 @@ class DoorsRow extends StatelessWidget {
     required this.doors,
     this.sides = 8,
     this.gap = 2,
-    this.glides = true,
     this.phone = true,
     this.onWidest,
   });
@@ -656,15 +538,10 @@ class DoorsRow extends StatelessWidget {
   final double sides;
   final double gap;
 
-  /// Whether its doors glide between their words and icons, as the
-  /// phone's do as its team grows; the desktop's are their icons at every
-  /// width (newchat/p1 A).
-  final bool glides;
-
   /// Whether its doors are the phone's.
   final bool phone;
 
-  /// Hears what every door takes at its narrowest ([NameAndDoors]).
+  /// Hears what every door takes ([NameAndDoors]).
   final ValueChanged<double>? onWidest;
 
   @override
@@ -673,7 +550,6 @@ class DoorsRow extends StatelessWidget {
     padding: EdgeInsets.fromLTRB(sides, 0, sides, 6),
     child: NameAndDoors(
       gap: gap,
-      glides: glides,
       phone: phone,
       onWidest: onWidest,
       name: team ?? const SizedBox.shrink(),
@@ -683,32 +559,21 @@ class DoorsRow extends StatelessWidget {
 }
 
 /// A header row's [name], and what follows it, then [doors] at its end,
-/// [gap] before the first and [doorsGap] between them on the phone,
-/// [_desktopDoorsGap] on the desktop (navigation.md, *One
-/// door per kind*): the phone's doors with their names while [name] stands
-/// whole before the doors it keeps room for, each named with a count of two
-/// digits (those the chat has; A156), else with their icons and counts
-/// alone; the desktop's, their icons at every width, room kept for every
-/// kind (newchat/p1 A); [name] taking the room the doors leave, cut short
-/// if it must be. So a count or a door that comes later
-/// takes its place in the form the width chose, and the doors themselves
-/// stand at their own widths (A131). The [phone]'s doors or the
-/// desktop's; [onWidest] hears what they take at their narrowest, as
-/// it lays out. In the chat's header and the phone's app bar. One that [glides]
-/// takes its doors from their names to their icons and back as a glide,
-/// each door's width with them, as the phone's doors row does when its team
-/// grows past the room and back (motion.md): it reads whether [name] stands
-/// whole as it will once it has moved, from its widest, so the doors glide
-/// as the team's faces open or fold, and not after them. Reduced motion
-/// takes them there at once. In the chat's header they turn at once, as the
-/// window's width moves them.
-class NameAndDoors extends StatefulWidget {
+/// each its icon at every width (newchat/p1 A; L436), [gap] before the
+/// first and [doorsGap] between them on the phone, [_desktopDoorsGap] on
+/// the desktop (navigation.md, *One door per kind*): [name] takes the room
+/// the doors leave, cut short if it must be, and the doors stand at their
+/// own widths (A131). The [phone]'s doors or the desktop's; [onWidest]
+/// hears what the doors it keeps room for take, as it lays out: on the
+/// desktop every kind, so that no head moves as a door's first item comes
+/// (A131); on the phone the doors the chat has. In the chat's header and
+/// the phone's app bar.
+class NameAndDoors extends StatelessWidget {
   const NameAndDoors({
     super.key,
     required this.name,
     required this.doors,
     this.gap = 10,
-    this.glides = false,
     this.phone = false,
     this.onWidest,
   });
@@ -716,43 +581,29 @@ class NameAndDoors extends StatefulWidget {
   final Widget name;
   final List<Widget> doors;
   final double gap;
-  final bool glides;
   final bool phone;
   final ValueChanged<double>? onWidest;
 
   @override
-  State<NameAndDoors> createState() => _NameAndDoorsState();
-}
-
-class _NameAndDoorsState extends State<NameAndDoors>
-    with SingleTickerProviderStateMixin {
-  @override
   Widget build(BuildContext context) {
-    // The doors whose room it keeps: on the desktop every kind, so that no
-    // head moves as a door's first item comes (A131); on the phone the
-    // doors the chat has, so that its words stand where its team leaves
-    // them room, a door that comes gliding them to icons as its team's
-    // faces do (A156's answer).
-    final kept = widget.phone
+    final kept = phone
         ? [
-            for (final door in widget.doors)
+            for (final door in doors)
               if (door case ChatDoor(:final kind)) kind,
           ]
         : PanelKind.values;
     return _NameAndDoorsRow(
-      gap: widget.gap,
-      apart: widget.phone ? doorsGap : _desktopDoorsGap,
-      vsync: widget.glides ? this : null,
-      duration: Motion.of(context).medium,
-      onWidest: widget.onWidest,
+      gap: gap,
+      apart: phone ? doorsGap : _desktopDoorsGap,
+      onWidest: onWidest,
       kept: kept.length,
       children: [
-        widget.name,
-        ...widget.doors,
+        name,
+        ...doors,
         // Each door it keeps room for at its widest, measured, never drawn.
         for (final kind in kept)
           Offstage(
-            child: DoorFace.widest(kind: kind, phone: widget.phone),
+            child: DoorFace.widest(kind: kind, phone: phone),
           ),
       ],
     );
@@ -763,8 +614,6 @@ class _NameAndDoorsRow extends MultiChildRenderObjectWidget {
   const _NameAndDoorsRow({
     required this.gap,
     required this.apart,
-    required this.vsync,
-    required this.duration,
     required this.onWidest,
     required this.kept,
     super.children,
@@ -775,22 +624,14 @@ class _NameAndDoorsRow extends MultiChildRenderObjectWidget {
   /// How far apart its doors stand.
   final double apart;
 
-  final TickerProvider? vsync;
-  final Duration duration;
   final ValueChanged<double>? onWidest;
 
   /// How many doors it keeps room for, its last children.
   final int kept;
 
   @override
-  RenderObject createRenderObject(BuildContext context) => RenderNameAndDoors(
-    gap,
-    apart: apart,
-    vsync: vsync,
-    duration: duration,
-    onWidest: onWidest,
-    kept: kept,
-  );
+  RenderObject createRenderObject(BuildContext context) =>
+      RenderNameAndDoors(gap, apart: apart, onWidest: onWidest, kept: kept);
 
   @override
   void updateRenderObject(
@@ -799,21 +640,15 @@ class _NameAndDoorsRow extends MultiChildRenderObjectWidget {
   ) => renderObject
     ..gap = gap
     ..apart = apart
-    ..vsync = vsync
-    ..duration = duration
     ..onWidest = onWidest
     ..kept = kept;
 }
 
 class _DoorSlot extends ContainerBoxParentData<RenderBox> {}
 
-/// How [NameAndDoors] lays its name and doors out: the doors at the end,
-/// with their names while the name stands whole before the doors it keeps
-/// room for at their widest, measured by its last children, which it never
-/// draws. Given a
-/// [vsync], it takes them from their names to their icons and back as a
-/// glide, [duration] long on the one curve, as an AnimatedSize does its
-/// size, and at once without one or with no time.
+/// How [NameAndDoors] lays its name and doors out: the doors at the end at
+/// their own widths, the name in the room they leave; the doors it keeps
+/// room for, measured by its last children, which it never draws.
 class RenderNameAndDoors extends RenderBox
     with
         ContainerRenderObjectMixin<RenderBox, _DoorSlot>,
@@ -821,13 +656,9 @@ class RenderNameAndDoors extends RenderBox
   RenderNameAndDoors(
     this._gap, {
     this._apart = doorsGap,
-    TickerProvider? vsync,
-    required this.duration,
     this.onWidest,
     this._kept = 4,
-  }) {
-    this.vsync = vsync;
-  }
+  });
 
   /// How many doors it keeps room for, measured by its last children.
   int _kept;
@@ -838,9 +669,8 @@ class RenderNameAndDoors extends RenderBox
     markNeedsLayout();
   }
 
-  /// Hears what the doors it keeps room for take at their narrowest, their
-  /// icons and
-  /// widest counts, with the gaps before them, as it lays out.
+  /// Hears what the doors it keeps room for take, their icons and widest
+  /// counts, with the gaps before them, as it lays out.
   ValueChanged<double>? onWidest;
 
   double _gap;
@@ -860,78 +690,9 @@ class RenderNameAndDoors extends RenderBox
     markNeedsLayout();
   }
 
-  Duration duration;
-
-  /// How far its doors are on their way from their icons, at 0, to their
-  /// names, at 1, while it glides.
-  AnimationController? _turn;
-  CurvedAnimation? _turning;
-
-  TickerProvider? _vsync;
-
-  set vsync(TickerProvider? vsync) {
-    if (identical(vsync, _vsync)) return;
-    _vsync = vsync;
-    if (vsync == null) {
-      _turning?.dispose();
-      _turn?.dispose();
-      _turning = null;
-      _turn = null;
-      _goal = null;
-      return;
-    }
-    if (_turn case final turn?) return turn.resync(vsync);
-    final turn = _turn = AnimationController(vsync: vsync)..addListener(_moved);
-    _turning = Motion.curved(turn);
-  }
-
-  /// Where its doors were on their way as it was last laid out, so that
-  /// only a move it didn't make itself lays it out again, as an
-  /// AnimatedSize does.
-  var _laidOutAt = 1.0;
-
-  void _moved() {
-    if (_turn?.value != _laidOutAt) markNeedsLayout();
-  }
-
-  /// Where its doors are going: to their names, or to their icons; none
-  /// before its first layout.
-  bool? _goal;
-
-  @override
-  void detach() {
-    _turn?.stop();
-    super.detach();
-  }
-
-  @override
-  void dispose() {
-    vsync = null;
-    super.dispose();
-  }
-
   @override
   void setupParentData(RenderBox child) {
     if (child.parentData is! _DoorSlot) child.parentData = _DoorSlot();
-  }
-
-  /// How far its doors stand on their way to their names, now that they
-  /// are to go to them, [named], or to their icons: there at once as they
-  /// first show or with no time, else on their way from where they were.
-  double _namedShare(bool named) {
-    final turn = _turn;
-    final to = named ? 1.0 : 0.0;
-    if (turn == null) return to;
-    if (_goal == null || duration == Duration.zero) {
-      _laidOutAt = to;
-      turn.value = to;
-    } else if (named != _goal) {
-      turn.duration = duration;
-      unawaited(named ? turn.forward() : turn.reverse());
-    }
-    _goal = named;
-    _laidOutAt = turn.value;
-    return _turning!.value;
   }
 
   @override
@@ -945,9 +706,8 @@ class RenderNameAndDoors extends RenderBox
     final doors = children.sublist(0, children.length - widest.length);
     final room = constraints.maxWidth;
     final tall = BoxConstraints(maxHeight: constraints.maxHeight);
-    double widthOf(RenderBox door, bool named) => named
-        ? door.getMaxIntrinsicWidth(double.infinity)
-        : door.getMinIntrinsicWidth(double.infinity);
+    double widthOf(RenderBox door) =>
+        door.getMaxIntrinsicWidth(double.infinity);
     // What [boxes] take, each [width] wide, with the gaps before them.
     double across(List<RenderBox> boxes, double Function(RenderBox) width) =>
         boxes.isEmpty
@@ -959,42 +719,17 @@ class RenderNameAndDoors extends RenderBox
     // A door at its widest, as its face lays out under its Offstage.
     RenderBox faceOf(RenderBox door) => (door as RenderProxyBox).child!;
     for (final door in widest) {
-      door.layout(tall.copyWith(maxWidth: widthOf(faceOf(door), true)));
+      door.layout(tall.copyWith(maxWidth: widthOf(faceOf(door))));
     }
-    onWidest?.call(across(widest, (door) => widthOf(faceOf(door), false)));
-    // Named while the name stands whole in the room the doors it keeps leave,
-    // each named with its widest count: laid out there, it is cut short
-    // only when it takes all of it. One that glides reads it at its widest,
-    // as it will stand once it has moved.
-    final left = room - across(widest, (door) => widthOf(faceOf(door), true));
-    var named = doors.isNotEmpty && left > 0;
-    var laidOutLeft = false;
-    if (named && _turn != null) {
-      named =
-          name.getMaxIntrinsicWidth(constraints.maxHeight) <
-          left - precisionErrorTolerance;
-    } else if (named) {
-      name.layout(tall.copyWith(maxWidth: left), parentUsesSize: true);
-      laidOutLeft = true;
-      named = name.size.width < left - precisionErrorTolerance;
-    }
-    // On their way, each door as wide as that takes it.
-    final share = _namedShare(named);
-    double widthAt(RenderBox door) => switch (share) {
-      1.0 => widthOf(door, true),
-      0.0 => widthOf(door, false),
-      _ => lerpDouble(widthOf(door, false), widthOf(door, true), share)!,
-    };
-    final doorsWidth = across(doors, widthAt);
-    if (!laidOutLeft || room - doorsWidth != left) {
-      name.layout(
-        tall.copyWith(maxWidth: math.max(0, room - doorsWidth)),
-        parentUsesSize: true,
-      );
-    }
+    onWidest?.call(across(widest, (door) => widthOf(faceOf(door))));
+    final doorsWidth = across(doors, widthOf);
+    name.layout(
+      tall.copyWith(maxWidth: math.max(0, room - doorsWidth)),
+      parentUsesSize: true,
+    );
     var height = name.size.height;
     for (final door in doors) {
-      door.layout(tall.copyWith(maxWidth: widthAt(door)), parentUsesSize: true);
+      door.layout(tall.copyWith(maxWidth: widthOf(door)), parentUsesSize: true);
       height = math.max(height, door.size.height);
     }
     size = constraints.constrain(Size(room, height));

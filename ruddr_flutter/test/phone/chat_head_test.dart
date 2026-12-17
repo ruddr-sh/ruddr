@@ -1,5 +1,4 @@
 import 'package:flutter/foundation.dart' show precisionErrorTolerance;
-import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/decision.dart' show DecisionState;
@@ -19,7 +18,7 @@ import '../shell/chat_doors_test.dart' show drawnInDoor;
 import '../support/app.dart';
 import '../support/chat_menu.dart';
 import '../support/motion.dart';
-import '../support/pages.dart' show doorTo;
+import '../support/pages.dart' show doorTipOf, doorTo;
 import '../support/phone_head_fixtures.dart';
 import '../support/system.dart' show setReducedMotion;
 import 'compaction_test.dart' show openOnPhone;
@@ -151,37 +150,64 @@ void main() {
 
       testWidgets(
         'when it opens, '
-        'then Decisions counts the one waiting on you, and Pages and Threads, with none waiting, show their names alone.',
+        "then its doors are their icons, Decisions counting the one waiting on you on its badge, and none shows its words (L436).",
         (tester) async {
           await openTheChat(tester, backend);
 
           expect(
             (
-              decisions: drawnInDoor(
-                PanelKind.decisions,
-                '1',
-              ).evaluate().length,
-              pages: find
-                  .descendant(
-                    of: doorTo(PanelKind.pages),
-                    matching: find.byType(Text),
-                  )
-                  .hitTestable()
-                  .evaluate()
-                  .length,
-              threads: find
-                  .descendant(
-                    of: doorTo(PanelKind.threads),
-                    matching: find.byType(Text),
-                  )
-                  .hitTestable()
-                  .evaluate()
-                  .length,
+              words: wordsOf(tester),
+              icons: iconsOf(tester),
+              count: drawnInDoor(PanelKind.decisions, '1').evaluate().length,
             ),
-            (decisions: 1, pages: 1, threads: 1),
+            (words: '0 0 0', icons: '1 1 1', count: 1),
           );
         },
       );
+
+      testWidgets(
+        'when it opens, '
+        'then each door is named in its tip and to a screen reader, Pages, Decisions with the one waiting on you, and Threads (L436).',
+        (tester) async {
+          await openTheChat(tester, backend);
+
+          expect(
+            [
+              for (final kind in [
+                PanelKind.pages,
+                PanelKind.decisions,
+                PanelKind.threads,
+              ])
+                (
+                  tip: doorTipOf(kind, kind.label).evaluate().length,
+                  label: tester.getSemantics(doorTo(kind)).label,
+                ),
+            ],
+            [
+              (tip: 1, label: 'Pages'),
+              (tip: 1, label: 'Decisions, 1 waits on you'),
+              (tip: 1, label: 'Threads'),
+            ],
+          );
+        },
+      );
+
+      testWidgets('when a fourth member joins, '
+          'then its doors stand where they stood, their icons (L436).', (
+        tester,
+      ) async {
+        await openTheChat(tester, backend);
+        final before = pagesLeftOf(tester);
+
+        backend.chats = teamChatsOf(4);
+        await deliver(tester);
+        await settle(tester);
+
+        expect(
+          (pages: pagesLeftOf(tester), words: wordsOf(tester)),
+          (pages: before, words: '0 0 0'),
+        );
+      });
 
       testWidgets(
         'when you open ⋮, '
@@ -227,18 +253,7 @@ void main() {
             for (final kind in PhoneHead.allDoors)
               drawnInDoor(kind, kind.label).evaluate().length,
           ].join(' '),
-          icons: [
-            for (final (kind, glyph) in [
-              (PanelKind.pages, Glyphs.pages),
-              (PanelKind.decisions, Glyphs.decide),
-              (PanelKind.threads, Glyphs.thread),
-            ])
-              find
-                  .descendant(of: doorTo(kind), matching: findGlyph(glyph))
-                  .hitTestable()
-                  .evaluate()
-                  .length,
-          ].join(' '),
+          icons: iconsOf(tester),
           count: drawnInDoor(PanelKind.decisions, '1').evaluate().length,
           end:
               (tester.getRect(doorTo(PanelKind.threads)).right - row.right)
@@ -466,162 +481,6 @@ void main() {
       );
     },
   );
-
-  group(
-    "Given Conflict resolution v2 on the phone, with its team of three, which leaves its doors' words the room, three pages, two threads and a decision waiting on you,",
-    () {
-      late FakeBackend backend;
-
-      setUp(
-        () => backend = PhoneHead.backend(team: 3, doors: PhoneHead.allDoors),
-      );
-
-      testWidgets('when a fourth member joins and half a short motion passes, '
-          'then Pages is gliding along the row to where its icon stands.', (
-        tester,
-      ) async {
-        await openTheChat(tester, backend);
-        final before = pagesLeftOf(tester);
-
-        backend.chats = teamChatsOf(4);
-        await deliver(tester);
-        await tester.pump(midMotion);
-        final midway = pagesLeftOf(tester);
-        await settle(tester);
-        final after = pagesLeftOf(tester);
-
-        expect(
-          (moves: after > before, between: midway > before && midway < after),
-          (moves: true, between: true),
-        );
-      });
-
-      testWidgets(
-        "when a fourth member joins and motion.md's limit passes, "
-        'then the doors stand as their icons with their counts, gliding no more.',
-        (tester) async {
-          await openTheChat(tester, backend);
-          final before = pagesLeftOf(tester);
-
-          backend.chats = teamChatsOf(4);
-          await deliver(tester);
-          await tester.pump(motionLimit);
-          await tester.pump();
-          final atLimit = pagesLeftOf(tester);
-          final words = wordsOf(tester);
-          await settle(tester);
-          final later = pagesLeftOf(tester);
-
-          expect(
-            (moved: atLimit > before, still: atLimit == later, words: words),
-            (moved: true, still: true, words: '0 0 0'),
-          );
-        },
-      );
-    },
-  );
-
-  testWidgets(
-    "Given Conflict resolution v2 on the phone, with its team of three, which leaves its doors' words the room, three pages, two threads, a decision waiting on you and reduced motion, "
-    'when a fourth member joins, '
-    'then the doors stand as their icons with their counts at once.',
-    (tester) async {
-      setReducedMotion(tester);
-      final backend = PhoneHead.backend(team: 3, doors: PhoneHead.allDoors);
-      await openTheChat(tester, backend);
-      final before = pagesLeftOf(tester);
-
-      backend.chats = teamChatsOf(4);
-      await deliver(tester);
-      final atOnce = pagesLeftOf(tester);
-      final words = wordsOf(tester);
-      await settle(tester);
-      final later = pagesLeftOf(tester);
-
-      expect(
-        (moved: atOnce > before, still: atOnce == later, words: words),
-        (moved: true, still: true, words: '0 0 0'),
-      );
-    },
-  );
-
-  group(
-    "Given Conflict resolution v2 on the phone, with its team of four, which leaves its doors their icons alone, three pages, two threads and a decision waiting on you,",
-    () {
-      late FakeBackend backend;
-
-      setUp(
-        () => backend = PhoneHead.backend(team: 4, doors: PhoneHead.allDoors),
-      );
-
-      testWidgets(
-        'when its fourth member leaves and half a short motion passes, '
-        'then Pages is gliding back along the row to where its words stand.',
-        (tester) async {
-          await openTheChat(tester, backend);
-          final before = pagesLeftOf(tester);
-
-          backend.chats = teamChatsOf(3);
-          await deliver(tester);
-          await tester.pump(midMotion);
-          final midway = pagesLeftOf(tester);
-          await settle(tester);
-          final after = pagesLeftOf(tester);
-
-          expect(
-            (moves: after < before, between: midway < before && midway > after),
-            (moves: true, between: true),
-          );
-        },
-      );
-
-      testWidgets("when its fourth member leaves and motion.md's limit passes, "
-          'then the doors stand with their words again, gliding no more.', (
-        tester,
-      ) async {
-        await openTheChat(tester, backend);
-        final before = pagesLeftOf(tester);
-
-        backend.chats = teamChatsOf(3);
-        await deliver(tester);
-        await tester.pump(motionLimit);
-        await tester.pump();
-        final atLimit = pagesLeftOf(tester);
-        final words = wordsOf(tester);
-        await settle(tester);
-        final later = pagesLeftOf(tester);
-
-        expect(
-          (moved: atLimit < before, still: atLimit == later, words: words),
-          (moved: true, still: true, words: '1 1 1'),
-        );
-      });
-    },
-  );
-
-  testWidgets(
-    'Given Conflict resolution v2 on the phone, with its team of four, which leaves its doors their icons alone, three pages, two threads, a decision waiting on you and reduced motion, '
-    'when its fourth member leaves, '
-    'then the doors stand with their words again at once.',
-    (tester) async {
-      setReducedMotion(tester);
-      final backend = PhoneHead.backend(team: 4, doors: PhoneHead.allDoors);
-      await openTheChat(tester, backend);
-      final before = pagesLeftOf(tester);
-
-      backend.chats = teamChatsOf(3);
-      await deliver(tester);
-      final atOnce = pagesLeftOf(tester);
-      final words = wordsOf(tester);
-      await settle(tester);
-      final later = pagesLeftOf(tester);
-
-      expect(
-        (moved: atOnce < before, still: atOnce == later, words: words),
-        (moved: true, still: true, words: '1 1 1'),
-      );
-    },
-  );
 }
 
 /// Where the open chat's thread starts, under its head.
@@ -637,6 +496,21 @@ double pagesLeftOf(WidgetTester tester) =>
 String wordsOf(WidgetTester tester) => [
   for (final kind in PhoneHead.allDoors)
     drawnInDoor(kind, kind.label).evaluate().length,
+].join(' ');
+
+/// How many of the open chat's Pages, Decisions and Threads show their
+/// icons, in that order.
+String iconsOf(WidgetTester tester) => [
+  for (final (kind, glyph) in [
+    (PanelKind.pages, Glyphs.pages),
+    (PanelKind.decisions, Glyphs.decide),
+    (PanelKind.threads, Glyphs.thread),
+  ])
+    find
+        .descendant(of: doorTo(kind), matching: findGlyph(glyph))
+        .hitTestable()
+        .evaluate()
+        .length,
 ].join(' ');
 
 /// [backend]'s pages, each dropped as the page was drawn.
