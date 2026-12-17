@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.292.1
+<!-- at 73888fef -->
+
+- fix: Opens a unit's card, with its item's row, when you choose it in the list a lane's +N shows in Next, on the desktop and the phone, where it opened the row alone or nothing you could see. <!-- 20261216164309-L427.md -->
+
 ## 0.292.0
 <!-- at 53430b41 -->
 
