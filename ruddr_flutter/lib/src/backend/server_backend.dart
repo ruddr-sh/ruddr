@@ -1797,6 +1797,7 @@ final class ServerBackend implements Backend {
     String? address,
     int? pageVersion,
     List<YourImage> images = const [],
+    String? sendId,
   }) => _taken(
     () => _api.note(
       id.value,
@@ -1808,6 +1809,7 @@ final class ServerBackend implements Backend {
       address: address,
       pageVersion: pageVersion,
       images: _noteImagesOf(images),
+      sendId: sendId,
     ),
   );
 
@@ -1821,6 +1823,7 @@ final class ServerBackend implements Backend {
     String? note,
     List<YourImage> images = const [],
     bool withNotes = false,
+    String? sendId,
   }) => _taken(
     () => _api.answerDecision(
       id.value,
@@ -1829,6 +1832,7 @@ final class ServerBackend implements Backend {
       note,
       images: _noteImagesOf(images),
       withNotes: withNotes ? true : null,
+      sendId: sendId,
     ),
   );
 
@@ -2050,6 +2054,7 @@ final class ServerBackend implements Backend {
     List<YourImage> images = const [],
     List<MessageChip> chips = const [],
     QuotedWords? quoted,
+    String? sendId,
   }) => _takenOnPage(
     () => _api.notePage(
       id.value,
@@ -2061,6 +2066,7 @@ final class ServerBackend implements Backend {
       images: _noteImagesOf(images),
       chips: wireChipsOf(chips),
       words: wireQuotedOf(quoted),
+      sendId: sendId,
     ),
   );
 
@@ -2072,6 +2078,7 @@ final class ServerBackend implements Backend {
     String words, {
     List<YourImage> images = const [],
     List<MessageChip> chips = const [],
+    String? sendId,
   }) => _takenOnPage(
     () => _api.writePage(
       id.value,
@@ -2079,6 +2086,7 @@ final class ServerBackend implements Backend {
       words,
       images: _noteImagesOf(images),
       chips: wireChipsOf(chips),
+      sendId: sendId,
     ),
   );
 
@@ -2705,6 +2713,7 @@ final class ServerBackend implements Backend {
     required bool draft,
     List<YourImage> images = const [],
     List<MessageChip> chips = const [],
+    String? sendId,
   }) => _takenOnPage(
     () => _api.noteOnGitHub(
       page.value,
@@ -2713,13 +2722,20 @@ final class ServerBackend implements Backend {
       draft,
       images: _noteImagesOf(images),
       chips: wireChipsOf(chips),
+      sendId: sendId,
     ),
   );
 
   /// The server's refusal comes as [Refused], in its words.
   @override
-  Future<PageEntry> askDraft(PageId page, String note, String words) =>
-      _takenOnPage(() => _api.askDraft(page.value, note, words));
+  Future<PageEntry> askDraft(
+    PageId page,
+    String note,
+    String words, {
+    String? sendId,
+  }) => _takenOnPage(
+    () => _api.askDraft(page.value, note, words, sendId: sendId),
+  );
 
   /// The server's refusal comes as [Refused], in its words.
   @override

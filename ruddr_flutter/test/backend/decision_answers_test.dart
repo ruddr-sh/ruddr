@@ -116,6 +116,58 @@ void main() {
       },
     );
 
+    group('when your note on A is sent on v1 under its send id,', () {
+      late DecisionEntry entry;
+
+      setUp(
+        () async => entry = await backend.noteDecision(
+          const DecisionId(8),
+          version: 1,
+          pin: 'A',
+          text: 'Pop-out or the expand button that we have already added',
+          sendId: 'w1-4',
+        ),
+      );
+
+      test('then the server is asked to note it under that id (S491).', () {
+        expect(api.calls, [
+          [
+            'note',
+            8,
+            1,
+            'A',
+            'Pop-out or the expand button that we have already added',
+            'sendId: w1-4',
+          ],
+        ]);
+      });
+
+      test('then the entry it made carries that id (A338).', () {
+        expect(entry.sendId, 'w1-4');
+      });
+    });
+
+    test('when your answer of A is sent on v2 under its send id, '
+        'then the server is asked to take it under that id (S491).', () async {
+      await backend.answerDecision(
+        const DecisionId(8),
+        version: 2,
+        options: const ['A'],
+        sendId: 'w1-5',
+      );
+
+      expect(api.calls, [
+        [
+          'answer',
+          8,
+          2,
+          ['A'],
+          null,
+          'sendId: w1-5',
+        ],
+      ]);
+    });
+
     test('when your answer of A is sent on v2 with words, '
         'then the server is asked to take it with them as its note.', () async {
       await backend.answerDecision(

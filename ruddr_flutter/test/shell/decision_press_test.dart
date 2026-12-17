@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/decision.dart';
@@ -32,9 +33,13 @@ Future<void> openP8AndPickA(WidgetTester tester, FakeBackend backend) async {
 }
 
 /// Starts the desktop on [backend] and shows Observações's chat.
-Future<void> showObservacoes(WidgetTester tester, FakeBackend backend) async {
+Future<void> showObservacoes(
+  WidgetTester tester,
+  FakeBackend backend, {
+  List<Override> overrides = const [],
+}) async {
   setDesktopDrawingSize(tester);
-  await pumpApp(tester, backend: backend);
+  await pumpApp(tester, backend: backend, overrides: overrides);
   await readDecisions(tester);
   await showChat(tester, ChatState.observacoes.id);
 }

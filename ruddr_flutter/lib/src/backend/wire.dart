@@ -759,6 +759,7 @@ DecisionEntry? decisionEntryOf(wire.DecisionEntry entry) {
     options: List.unmodifiable(entry.options ?? const <String>[]),
     block: entry.block,
     commits: List.unmodifiable(entry.commits ?? const <String>[]),
+    sendId: entry.sendId,
   );
 }
 
@@ -912,6 +913,7 @@ PageEntry? pageEntryOf(wire.PageEntry entry) {
     github: entry.github,
     url: entry.url,
     sent: entry.sent,
+    sendId: entry.sendId,
     fromChat: switch (entry.fromChatId) {
       final chat? => ChatId(chat),
       null => null,

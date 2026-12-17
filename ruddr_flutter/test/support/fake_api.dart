@@ -1401,6 +1401,7 @@ class FakeApi implements ServerApi {
     String? address,
     int? pageVersion,
     List<wire.ChatImage>? images,
+    String? sendId,
   }) async {
     calls.add([
       'note',
@@ -1410,6 +1411,7 @@ class FakeApi implements ServerApi {
       text,
       if (path != null) ...[path, element, address, pageVersion],
       ...?_imagesNamed(images),
+      ?_sendIdNamed(sendId),
     ]);
     if (decisionRefusal case final refusal?) throw refusal;
     return wire.DecisionEntry(
@@ -1423,6 +1425,7 @@ class FakeApi implements ServerApi {
       pageVersion: pageVersion,
       version: version,
       text: text,
+      sendId: sendId,
     );
   }
 
@@ -1436,6 +1439,7 @@ class FakeApi implements ServerApi {
     String? note, {
     List<wire.ChatImage>? images,
     bool? withNotes,
+    String? sendId,
   }) async {
     calls.add([
       'answer',
@@ -1445,6 +1449,7 @@ class FakeApi implements ServerApi {
       note,
       if (withNotes != null) 'withNotes: $withNotes',
       ...?_imagesNamed(images),
+      ?_sendIdNamed(sendId),
     ]);
     if (decisionRefusal case final refusal?) throw refusal;
     return wire.DecisionEntry(
@@ -1454,6 +1459,7 @@ class FakeApi implements ServerApi {
       version: version,
       options: options,
       text: note,
+      sendId: sendId,
     );
   }
 
@@ -1627,6 +1633,7 @@ class FakeApi implements ServerApi {
     List<wire.ChatImage>? images,
     List<wire.MessageChip>? chips,
     wire.QuotedWords? words,
+    String? sendId,
   }) async {
     calls.add([
       'notePage',
@@ -1639,6 +1646,7 @@ class FakeApi implements ServerApi {
       ...?_imagesNamed(images),
       ...?chipsNamed(chips),
       ...?wordsNamed(words),
+      ?_sendIdNamed(sendId),
     ]);
     if (pageRefusal case final refusal?) throw refusal;
     return wire.PageEntry(
@@ -1651,6 +1659,7 @@ class FakeApi implements ServerApi {
       address: address,
       words: words,
       text: text,
+      sendId: sendId,
     );
   }
 
@@ -1661,6 +1670,7 @@ class FakeApi implements ServerApi {
     String text, {
     List<wire.ChatImage>? images,
     List<wire.MessageChip>? chips,
+    String? sendId,
   }) async {
     calls.add([
       'writePage',
@@ -1669,6 +1679,7 @@ class FakeApi implements ServerApi {
       text,
       ...?_imagesNamed(images),
       ...?chipsNamed(chips),
+      ?_sendIdNamed(sendId),
     ]);
     if (pageRefusal case final refusal?) throw refusal;
     return wire.PageEntry(
@@ -1677,6 +1688,7 @@ class FakeApi implements ServerApi {
       at: DateTime.utc(2026, 11, 10, 15, 6),
       note: note,
       text: text,
+      sendId: sendId,
     );
   }
 
@@ -1731,6 +1743,10 @@ class FakeApi implements ServerApi {
       text: text,
     );
   }
+
+  /// A call's send id (S491), when it carries one, as one argument more.
+  static String? _sendIdNamed(String? sendId) =>
+      sendId == null ? null : 'sendId: $sendId';
 
   /// A call's [images], when it carries any, as one argument more: each by
   /// its name and bytes, as [sendToChat] records them.
@@ -1998,8 +2014,16 @@ class FakeApi implements ServerApi {
     bool draft, {
     List<wire.ChatImage>? images,
     List<wire.MessageChip>? chips,
+    String? sendId,
   }) async {
-    calls.add(['noteOnGitHub', pageId, thread, text, draft]);
+    calls.add([
+      'noteOnGitHub',
+      pageId,
+      thread,
+      text,
+      draft,
+      ?_sendIdNamed(sendId),
+    ]);
     return wire.PageEntry(
       id: 'n1',
       kind: wire.PageEntryKind.note,
@@ -2011,8 +2035,13 @@ class FakeApi implements ServerApi {
   }
 
   @override
-  Future<wire.PageEntry> askDraft(int pageId, String note, String text) async {
-    calls.add(['askDraft', pageId, note, text]);
+  Future<wire.PageEntry> askDraft(
+    int pageId,
+    String note,
+    String text, {
+    String? sendId,
+  }) async {
+    calls.add(['askDraft', pageId, note, text, ?_sendIdNamed(sendId)]);
     return wire.PageEntry(
       id: 'n2',
       kind: wire.PageEntryKind.write,

@@ -681,6 +681,21 @@ void main() {
       },
     );
 
+    test('when your note is sent under its send id, '
+        'then the server is asked to note it under that id (S491).', () async {
+      await backend.noteOnPage(
+        const PageId(1),
+        version: 2,
+        path: '#rules > li:nth-child(3)',
+        text: "Try it opens that option in the App tab, at the bar's state.",
+        address: '#d-card',
+        words: 'Could Try it open an overlay instead?',
+        sendId: 'w1-4',
+      );
+
+      expect(api.calls.single.last, 'sendId: w1-4');
+    });
+
     test('when your note is sent at no state, '
         'then the server is asked to note it with no address.', () async {
       await backend.noteOnPage(
@@ -729,6 +744,32 @@ void main() {
         expect(entry.quoted, const QuotedWords(text: 'the App tab', start: 28));
       },
     );
+
+    group('when your words in n1 are sent under their send id,', () {
+      late PageEntry entry;
+
+      setUp(
+        () async => entry = await backend.writeInPageNote(
+          const PageId(1),
+          'n1',
+          'And on the phone?',
+          sendId: 'w1-4',
+        ),
+      );
+
+      test(
+        'then the server is asked to write them in n1 under that id (S491).',
+        () {
+          expect(api.calls, [
+            ['writePage', 1, 'n1', 'And on the phone?', 'sendId: w1-4'],
+          ]);
+        },
+      );
+
+      test('then the entry they made carries that id (A338).', () {
+        expect(entry.sendId, 'w1-4');
+      });
+    });
 
     test('when your words in n1 are sent, '
         'then the server is asked to write them in n1.', () async {

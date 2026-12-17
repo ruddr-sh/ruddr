@@ -24,6 +24,7 @@ import 'files_state.dart' show filesPlaceProvider, FilesOf, FilesPlace;
 import 'project_work.dart' show CodeShows, codeShowsProvider;
 import 'rail_state.dart';
 import 'review_state.dart' show reviewCardProvider, ReviewThreadCard;
+import 'sent_once.dart';
 
 // What the window keeps of the decisions (decisions.md): each one's view,
 // read as its panel or its row needs it, the side panel that shows one, and
@@ -45,6 +46,26 @@ final decisionViewProvider = StreamProvider.autoDispose
       );
       return ref.watch(backendProvider).watchDecision(id);
     }, retry: (_, _) => null);
+
+/// The entry your words sent with [sendId] made, as decision [id]'s view
+/// holds it, as its panel shows it ([decisionViewProvider]), which takes
+/// their place where they stood on their way (A338): the one carrying
+/// [sendId] (S491), or, once the server answered it [made], the one with
+/// its id, as a server before S491 carries no send's id; null until it
+/// holds it.
+ProviderListenable<DecisionEntry?> decisionEntrySent(
+  DecisionId id,
+  String sendId, {
+  DecisionEntry? made,
+}) => decisionViewProvider(id).select(
+  (view) => view.value?.thread
+      .where(
+        (entry) =>
+            entry.sendId == sendId ||
+            (made?.id != null && entry.id == made?.id),
+      )
+      .firstOrNull,
+);
 
 /// An open decision as Needs you or Not blocking lists it, with its
 /// question.
@@ -2356,7 +2377,10 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
   /// Gives [decision] at [view], the version you see, what [givingOf] says
   /// the field holds, with the images waiting in its box, each marker its
   /// token (S192): it clears at once, and comes back, its images too,
-  /// with the server's reason if it refuses. An answer to a question of a page whose notes go
+  /// with the server's reason if it refuses. A note stands on its way in
+  /// the thread ([goingProvider]) until the entry it made takes its place;
+  /// an answer lost on the way, a note's or an answer's, goes again under
+  /// its id until the server answers (A338). An answer to a question of a page whose notes go
   /// together waits with them for Send notes ([withPageNotes]). An answer
   /// while another is on its way sends nothing, and leaves the field as it
   /// is. An answer reads as taken from the frame you give it until the
@@ -2391,21 +2415,39 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
             words: boxImages.placeBack(decisionDraft(id), text, images),
           );
     try {
+      final withNotes = !giving.note && await withPageNotes(decision);
       await switch (giving) {
-        DecisionGiving(note: true) => backend.noteDecision(
-          id,
-          version: view.version,
-          pin: giving.pin,
-          text: text,
-          images: images,
-        ),
-        _ => backend.answerDecision(
-          id,
-          version: view.version,
-          options: giving.options,
-          note: text.isEmpty ? null : text,
-          images: images,
-          withNotes: await withPageNotes(decision),
+        DecisionGiving(note: true) =>
+          ref
+              .read(goingProvider.notifier)
+              .send(
+                decisionDraft(id),
+                (sendId) => backend.noteDecision(
+                  id,
+                  version: view.version,
+                  pin: giving.pin,
+                  text: text,
+                  images: images,
+                  sendId: sendId,
+                ),
+                landed: (sendId, {made}) =>
+                    decisionEntrySent(id, sendId, made: made),
+                words: text,
+                images: images,
+                pin: giving.pin,
+              ),
+        _ => sendUnderId(
+          backend.reach,
+          (sendId) => backend.answerDecision(
+            id,
+            version: view.version,
+            options: giving.options,
+            note: text.isEmpty ? null : text,
+            images: images,
+            withNotes: withNotes,
+            sendId: sendId,
+          ),
+          again: () => ref.read(sendsAgainProvider),
         ),
       };
       return switch (giving) {
@@ -2417,6 +2459,8 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
     } on Refused catch (refused) {
       if (ref.mounted) _giveBack(back(), refused.reason);
     } catch (error, stack) {
+      // What failed before it went, as the window's list of pages that
+      // tells whether it waits with them: nothing went.
       if (ref.mounted) _giveBack(back(), "the server didn't take it");
       FlutterError.reportError(
         FlutterErrorDetails(
@@ -2437,29 +2481,37 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
   /// does, unless another answer to it is on its way; on a page whose
   /// notes go together, it waits with them ([withPageNotes]). It reads as
   /// taken from the frame you give it until the server takes it or refuses
-  /// it ([answersGoingProvider]; L197). Answers its word, as `Done`, once
-  /// the server takes it; null for what didn't go: one the server refuses,
-  /// as one settled meanwhile, leaves the check as it stands, and says why
-  /// under its field and on its card.
+  /// it ([answersGoingProvider]; L197), an answer lost on the way sent again
+  /// under its id until the server answers (A338). Answers its word, as
+  /// `Done`, once the server takes it; null for what didn't go: one the
+  /// server refuses, as one settled meanwhile, leaves the check as it
+  /// stands, and says why under its field and on its card.
   Future<String?> done(Decision check, DecisionView view) async {
     if (ref.read(answersGoingProvider).containsKey(id)) return null;
     // Why the last didn't go goes, as you give again.
     if (state.refusal != null) state = state.copyWith();
     _go(const DecisionGiving.answer([], ''));
+    final backend = ref.read(backendProvider);
     try {
-      await ref
-          .read(backendProvider)
-          .answerDecision(
-            id,
-            version: view.version,
-            options: const [],
-            withNotes: await withPageNotes(check),
-          );
+      final withNotes = await withPageNotes(check);
+      await sendUnderId(
+        backend.reach,
+        (sendId) => backend.answerDecision(
+          id,
+          version: view.version,
+          options: const [],
+          withNotes: withNotes,
+          sendId: sendId,
+        ),
+        again: () => ref.read(sendsAgainProvider),
+      );
       return check.checkAnswer.word;
     } on Refused catch (refused) {
       if (ref.mounted) state = state.copyWith(refusal: refused.reason);
       return null;
     } catch (error, stack) {
+      // What failed before it went, as the window's list of pages that
+      // tells whether it waits with them: nothing went.
       if (ref.mounted) {
         state = state.copyWith(refusal: "the server didn't take it");
       }

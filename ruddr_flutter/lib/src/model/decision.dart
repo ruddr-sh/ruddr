@@ -609,6 +609,7 @@ class DecisionEntry {
     this.commits = const [],
     this.deletes,
     this.edits,
+    this.sendId,
   });
 
   /// A note's, an answer's or a reply's id, as `n2`.
@@ -664,6 +665,11 @@ class DecisionEntry {
   /// An edit's: the note it edits, as `n3` (S136).
   final String? edits;
 
+  /// Your note's or answer's send id, the app's id for it, which the server
+  /// takes once (S491): it takes the place of the one on its way with that
+  /// id (A338); none for one sent without, or anything else.
+  final String? sendId;
+
   /// It with [text] and [images] in place of its own, as an edit leaves a
   /// note (S136).
   DecisionEntry edited(String? text, List<String> images) => DecisionEntry(
@@ -683,6 +689,7 @@ class DecisionEntry {
     commits: commits,
     deletes: deletes,
     edits: edits,
+    sendId: sendId,
   );
 
   /// Whether it is talk, as a thread counts it: your note or answer, or its
@@ -718,7 +725,8 @@ class DecisionEntry {
       other.block == block &&
       listEquals(other.commits, commits) &&
       other.deletes == deletes &&
-      other.edits == edits;
+      other.edits == edits &&
+      other.sendId == sendId;
 
   @override
   int get hashCode => Object.hash(
@@ -738,6 +746,7 @@ class DecisionEntry {
     Object.hashAll(commits),
     deletes,
     edits,
+    sendId,
   );
 }
 

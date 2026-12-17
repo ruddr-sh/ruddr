@@ -64,6 +64,7 @@ class HeldAnswersBackend extends FakeBackend {
     String? note,
     List<YourImage> images = const [],
     bool withNotes = false,
+    String? sendId,
   }) async {
     if (asked++ > 0) {
       await _taken.future;
@@ -79,6 +80,7 @@ class HeldAnswersBackend extends FakeBackend {
       note: note,
       images: images,
       withNotes: withNotes,
+      sendId: sendId,
     );
     _taken.complete();
     return entry;

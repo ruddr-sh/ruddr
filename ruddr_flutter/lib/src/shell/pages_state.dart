@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 
 import '../backend/backend.dart';
 import '../model/chat.dart' show ChatId;
@@ -82,6 +83,25 @@ final pageViewProvider = Provider.autoDispose
       );
       return held == null ? read : AsyncData(held);
     });
+
+/// The entry your words sent with [sendId] made, as page [id]'s view
+/// holds it, as its pane shows it ([pageViewProvider]), which takes their
+/// place where they stood on their way (A338): the one carrying [sendId]
+/// (S491), or, once the server answered it [made], the one with its id, as
+/// a server before S491 carries no send's id; null until it holds it.
+ProviderListenable<PageEntry?> pageEntrySent(
+  PageId id,
+  String sendId, {
+  PageEntry? made,
+}) => pageViewProvider(id).select(
+  (view) => view.value?.thread
+      .where(
+        (entry) =>
+            entry.sendId == sendId ||
+            (made?.id != null && entry.id == made?.id),
+      )
+      .firstOrNull,
+);
 
 /// Reads page [id]'s own view again, as Try again does once its read
 /// failed ([pageViewProvider]).

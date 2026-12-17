@@ -17,7 +17,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import '../backend/backend.dart';
-import '../model/chat.dart' show AgentKind, Chat, DrawnChats, Member;
+import '../model/chat.dart' show AgentKind, Chat, ChatId, DrawnChats, Member;
 import '../model/decision.dart';
 import '../model/page.dart';
 import '../model/markdown_edits.dart';
@@ -104,6 +104,7 @@ import 'queue_link.dart';
 import 'review_code.dart' show ReviewPeekLine, threadFoldHeight;
 import 'review_conversation.dart' show DraftChip;
 import 'review_threads.dart';
+import 'sent_once.dart';
 import 'message_frame.dart' show MessageAction;
 import '../widgets/github_face.dart';
 import 'package:url_launcher/url_launcher.dart' show LaunchMode;
@@ -1234,23 +1235,38 @@ class _PagePaneState extends ConsumerState<PagePane>
     if (!_composing || click == null || shown == null) return;
     setState(() => _refusal = null);
     final kept = trimmedWithChips(words, chips);
+    final page = widget.page;
+    final backend = ref.read(backendProvider);
     // The page's note, with a thread of its own, on a question's element
     // too: what you write on the question itself goes to its thread
-    // (decisions.md, A note on any element starts its own thread).
+    // (decisions.md, A note on any element starts its own thread). It's on
+    // its way until the server takes it or refuses it, an answer lost on
+    // the way sent again under its id (A338).
     final entry = await ref
-        .read(backendProvider)
-        .noteOnPage(
-          widget.page,
-          version: shown,
-          path: click.path,
-          text: click.text,
-          address: click.address,
+        .read(goingProvider.notifier)
+        .send(
+          newNoteGoing(page, click),
+          (sendId) => backend.noteOnPage(
+            page,
+            version: shown,
+            path: click.path,
+            text: click.text,
+            address: click.address,
+            words: kept.text,
+            images: images,
+            chips: kept.chips,
+            quoted: click.words,
+            sendId: sendId,
+          ),
+          landed: (sendId, {made}) => pageEntrySent(page, sendId, made: made),
           words: kept.text,
           images: images,
           chips: kept.chips,
-          quoted: click.words,
         );
-    if (!mounted) return;
+    // Only your hand opens or closes a card: a note whose Send ends after
+    // you closed its card, or opened another, stands as it is, and the
+    // card you're in stays (A338).
+    if (!mounted || !_composing || !identical(_note, click)) return;
     _sent(switch (entry.note) {
       final note? => PageNoteShows(note),
       null => null,
@@ -1659,6 +1675,7 @@ class _PagePaneState extends ConsumerState<PagePane>
                             onWords: click.words != null,
                             name: click.name ?? reading.nameOf(click.address),
                             page: widget.page,
+                            going: newNoteGoing(widget.page, click),
                             agent: agent,
                             focus: _focus,
                             refusal: _refusal,
@@ -1864,6 +1881,10 @@ class _PagePaneState extends ConsumerState<PagePane>
                                                 click.name ??
                                                 reading.nameOf(click.address),
                                             page: widget.page,
+                                            going: newNoteGoing(
+                                              widget.page,
+                                              click,
+                                            ),
                                             agent: agent,
                                             focus: _focus,
                                             refusal: _refusal,

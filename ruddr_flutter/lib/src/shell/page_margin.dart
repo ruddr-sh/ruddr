@@ -1706,7 +1706,7 @@ List<Widget> _usePageEntries(
     for (final entry in entries)
       if (_drawnIn(entry))
         KeyedSubtree(
-          key: ValueKey((entry.kind, entry.id, entry.at)),
+          key: _entryKeyOf(entry),
           child: switch (entry.kind) {
             // Draft comment with no words of yours (A197).
             PageEntryKind.note || PageEntryKind.write
@@ -1912,7 +1912,16 @@ List<Widget> _usePageEntries(
           },
         ),
   ];
-  if (onSeen == null) return shown;
+  // Then your words on their way in it (A338).
+  final going = _goingIn(
+    ref,
+    noteBoxOf(page, note),
+    entries,
+    chat: row?.chat,
+    face: chat,
+    now: now,
+  );
+  if (onSeen == null) return [...shown, ...going];
   final replies = [
     for (final entry in entries)
       if (_drawnIn(entry)) entry.id,
@@ -1926,6 +1935,52 @@ List<Widget> _usePageEntries(
         onSeen: onSeen,
         child: each,
       ),
+    ...going,
+  ];
+}
+
+/// The key a thread's card draws [entry] by: your words' by the id they
+/// were sent with (S491), the one they were drawn by on their way, so that
+/// they take its place there, holding still (A338; chat.md, *Your message
+/// shows once*); any other's by itself.
+Key _entryKeyOf(PageEntry entry) => switch (entry.sendId) {
+  final sendId? => ValueKey(('sent', sendId)),
+  null => ValueKey((entry.kind, entry.id, entry.at)),
+};
+
+/// Your words on their way from [box], a thread's box, that none of its
+/// [entries] took the place of yet (A338): each drawn at the thread's
+/// foot as the entry it will be, a message of yours in [chat]'s thread
+/// ([ThreadNote]), on its way, dimmed as the chat draws one, with the
+/// images it carries and no line under it, under the key that entry is
+/// drawn by ([_entryKeyOf]), which takes its place there.
+List<Widget> _goingIn(
+  WidgetRef ref,
+  Object box,
+  List<PageEntry> entries, {
+  required ChatId? chat,
+  required Chat? face,
+  required DateTime now,
+}) {
+  final taken = {for (final entry in entries) ?entry.sendId};
+  final agent = ref.watch(agentProvider(face?.kind ?? AgentKind.unknown));
+  return [
+    for (final going in goingFrom(ref, box))
+      if (!taken.contains(going.sendId))
+        KeyedSubtree(
+          key: ValueKey(('sent', going.sendId)),
+          child: WaitingToSend(
+            waits: false,
+            child: ThreadNote(
+              chat: chat,
+              bubble: Bubble([
+                going.message(writtenFor(going.words, going.chips, agent)),
+              ]),
+              face: face,
+              now: now,
+            ),
+          ),
+        ),
   ];
 }
 
@@ -1981,6 +2036,7 @@ class NewNoteCard extends StatelessWidget {
   const NewNoteCard({
     super.key,
     required this.page,
+    required this.going,
     required this.agent,
     required this.element,
     required this.name,
@@ -1996,6 +2052,10 @@ class NewNoteCard extends StatelessWidget {
 
   /// The page it notes on, whose new note its box keeps.
   final PageId page;
+
+  /// What its note's words on their way are known by, its own
+  /// ([newNoteGoing]).
+  final Object going;
 
   /// The name the agent of the chat that holds the page goes by
   /// ([agentNameProvider]), which its notes go to; null until the window
@@ -2050,27 +2110,41 @@ class NewNoteCard extends StatelessWidget {
       children: [
         CardOn(element: element, rest: name),
         // The one message box (A70), its words kept for the page, listing
-        // for the page's chat's agent (shortcuts.md, *Whose lists*).
+        // for the page's chat's agent (shortcuts.md, *Whose lists*); once
+        // they went, your note on its way in its place, as its thread's
+        // first words will be, until the note they made takes its place
+        // (A338), holding the box's focus, so that Escape still closes it.
         Consumer(
-          builder: (context, ref, _) => MessageBox(
-            lists: listsForChat(
+          builder: (context, ref, _) {
+            final chat = ref.watch(
+              agentPageProvider(page).select((row) => row?.chat),
+            );
+            final going = _goingIn(
               ref,
-              ref.watch(agentPageProvider(page).select((row) => row?.chat)),
-            ),
-            draft: newNoteDraft(page),
-            look: BoxLook.card,
-            send: BoxSend.whileWritten,
-            growsUp: false,
-            focus: focus,
-            hint: switch (agent) {
-              _ when onWords => 'Your note on these words…',
-              final agent? => 'Write a note for $agent',
-              null => 'Write a note',
-            },
-            ready: ready,
-            onSend: onSend,
-            onNotSent: onNotSent,
-          ),
+              this.going,
+              const [],
+              chat: chat,
+              face: ref.watch(drawnChatOf(chat)).chats.firstOrNull,
+              now: ref.watch(clockProvider).now(),
+            ).lastOrNull;
+            if (going != null) return Focus(focusNode: focus, child: going);
+            return MessageBox(
+              lists: listsForChat(ref, chat),
+              draft: newNoteDraft(page),
+              look: BoxLook.card,
+              send: BoxSend.whileWritten,
+              growsUp: false,
+              focus: focus,
+              hint: switch (agent) {
+                _ when onWords => 'Your note on these words…',
+                final agent? => 'Write a note for $agent',
+                null => 'Write a note',
+              },
+              ready: ready,
+              onSend: onSend,
+              onNotSent: onNotSent,
+            );
+          },
         ),
         if (meta != null)
           Text(

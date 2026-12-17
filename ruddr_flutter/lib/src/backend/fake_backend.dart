@@ -4374,7 +4374,7 @@ class FakeBackend implements Backend {
     required String name,
     required Color colour,
     bool makeFolder = false,
-  }) async {
+  }) => _once(null, () async {
     madeProjects.add((folder, name, colour));
     if (makesWait.isNotEmpty) await makesWait.removeAt(0);
     final path = _underHome(folder);
@@ -4402,7 +4402,7 @@ class FakeBackend implements Backend {
     );
     projects = [..._projects, made];
     return made;
-  }
+  });
 
   /// As the server keeps it: the project in [colour]'s shades, and every
   /// chat of it, on every device.
@@ -4915,20 +4915,25 @@ class FakeBackend implements Backend {
     String? address,
     int? pageVersion,
     List<YourImage> images = const [],
-  }) => _take(
-    id,
-    (number, _) => DecisionEntry(
-      id: 'n$number',
-      kind: DecisionEntryKind.note,
-      at: _clock.now(),
-      pin: pin,
-      path: path,
-      element: element,
-      address: address,
-      pageVersion: pageVersion,
-      version: version,
-      text: text.trim(),
-      images: _keptOnDecision(id, images),
+    String? sendId,
+  }) => _once(
+    sendId,
+    () => _take(
+      id,
+      (number, _) => DecisionEntry(
+        id: 'n$number',
+        kind: DecisionEntryKind.note,
+        at: _clock.now(),
+        pin: pin,
+        path: path,
+        element: element,
+        address: address,
+        pageVersion: pageVersion,
+        version: version,
+        text: text.trim(),
+        images: _keptOnDecision(id, images),
+        sendId: _carried(sendId),
+      ),
     ),
   );
 
@@ -4949,7 +4954,8 @@ class FakeBackend implements Backend {
     String? note,
     List<YourImage> images = const [],
     bool withNotes = false,
-  }) {
+    String? sendId,
+  }) => _once(sendId, () {
     if (withNotes) answeredWithNotes.add(id);
     return _take(
       id,
@@ -4965,10 +4971,11 @@ class FakeBackend implements Backend {
         },
         images: _keptOnDecision(id, images),
         deletes: replaces,
+        sendId: _carried(sendId),
       ),
       withNotes: withNotes,
     );
-  }
+  });
 
   /// Takes the entry [made] makes as the server does, once [decidedAfter]
   /// lets it, numbered after decision [id]'s talk, the notes you deleted
@@ -5631,7 +5638,8 @@ class FakeBackend implements Backend {
     List<YourImage> images = const [],
     List<MessageChip> chips = const [],
     QuotedWords? quoted,
-  }) {
+    String? sendId,
+  }) => _once(sendId, () {
     if (chips.isNotEmpty) chipsSent.add((id, chips));
     final kept = trimmedWithChips(words, chips);
     // A review's note on the review itself keeps its path alone, with no
@@ -5654,9 +5662,10 @@ class FakeBackend implements Backend {
         text: itself ? null : text,
         address: itself ? null : address,
         quoted: itself ? null : quoted,
+        sendId: _carried(sendId),
       ),
     );
-  }
+  });
 
   @override
   Future<PageEntry> writeInPageNote(
@@ -5665,7 +5674,8 @@ class FakeBackend implements Backend {
     String words, {
     List<YourImage> images = const [],
     List<MessageChip> chips = const [],
-  }) {
+    String? sendId,
+  }) => _once(sendId, () {
     if (chips.isNotEmpty) chipsSent.add((id, chips));
     final kept = trimmedWithChips(words, chips);
     return _takeOnPage(
@@ -5678,9 +5688,10 @@ class FakeBackend implements Backend {
         words: kept.text,
         images: _keptOnPage(id, images),
         chips: kept.chips,
+        sendId: _carried(sendId),
       ),
     );
-  }
+  });
 
   /// Keeps [images], your words' on page [id], with its chat's, as the
   /// server does (S84), and returns their ids, in order.
@@ -5718,6 +5729,60 @@ class FakeBackend implements Backend {
     );
     tellPage(id, view.gained(entry));
     return entry;
+  }
+
+  /// The answers the server loses, one for each of your notes, writes,
+  /// answers and Draft comments the window gives next, and each project it
+  /// makes, in order (A338): each call's answer is lost at once, as one past
+  /// the app's wait, and the server takes it once its future comes, as a
+  /// server held behind slow reads does (S491's map).
+  final answersLost = <Future<void>>[];
+
+  /// The send ids your notes, writes, answers and Draft comments came with,
+  /// each time one came, sent again too, in order (S491).
+  final noteSendIds = <String>[];
+
+  /// The answers the server holds back once it took a call (A338), one for
+  /// each of the next notes, writes, answers, Draft comments and projects
+  /// whose answer isn't lost, sent again too, in order: each comes once its
+  /// future comes, as an answer slow on the way back does.
+  final answersHeld = <Future<void>>[];
+
+  /// Whether the entries it makes carry back the send's id they came with,
+  /// as a server since S491 does; a server before it carries none, which
+  /// the app works with too (startup.md, *The wire only grows*).
+  var sendIdsBack = true;
+
+  String? _carried(String? sendId) => sendIdsBack ? sendId : null;
+
+  /// What the server made, or is making, of each send id (S491), which a
+  /// call again with that id waits for and answers, writing nothing more.
+  final _sentOnce = <String, Future<Object?>>{};
+
+  /// Takes what [take] makes, as the server does, once for [sendId] (S491):
+  /// a call again with an id it took, or is taking, writes nothing more and
+  /// answers what that one made; one with none takes it each time. The
+  /// first of [answersLost] loses its answer ([answersLost]).
+  Future<T> _once<T>(String? sendId, Future<T> Function() take) {
+    if (sendId != null) {
+      noteSendIds.add(sendId);
+      if (_sentOnce[sendId] case final taking?) {
+        return _heldBack(taking.then((made) => made as T));
+      }
+    }
+    final lost = answersLost.isEmpty ? null : answersLost.removeAt(0);
+    final taking = lost == null ? take() : lost.then((_) => take());
+    if (sendId != null) _sentOnce[sendId] = taking;
+    if (lost == null) return _heldBack(taking);
+    taking.ignore();
+    return Future.error(TimeoutException("the app's wait ended"));
+  }
+
+  /// [answer], once the first of [answersHeld] comes, if one waits.
+  Future<T> _heldBack<T>(Future<T> answer) {
+    if (answersHeld.isEmpty) return answer;
+    final held = answersHeld.removeAt(0);
+    return answer.then((made) => held.then((_) => made));
   }
 
   /// Takes the entry [made] makes as the server does, once [notedAfter]
@@ -7294,7 +7359,8 @@ class FakeBackend implements Backend {
     required bool draft,
     List<YourImage> images = const [],
     List<MessageChip> chips = const [],
-  }) {
+    String? sendId,
+  }) => _once(sendId, () {
     if (chips.isNotEmpty) chipsSent.add((page, chips));
     final kept = trimmedWithChips(words, chips);
     if (kept.text.isEmpty && images.isEmpty && !draft) {
@@ -7322,9 +7388,10 @@ class FakeBackend implements Backend {
             : null,
         github: standing == null ? thread : null,
         asksDraft: draft,
+        sendId: _carried(sendId),
       ),
     );
-  }
+  });
 
   /// The lines GitHub's [thread] is on, as a note in it names them: its
   /// file alone for one on the whole file, or outdated.
@@ -7339,20 +7406,26 @@ class FakeBackend implements Backend {
   /// Each Draft comment in a note's thread, as `reviews.askDraft` took it
   /// (S258): Draft comment asks it for your words on GitHub.
   @override
-  Future<PageEntry> askDraft(PageId page, String note, String words) {
-    final kept = words.trim();
-    return _takeOnPage(
+  Future<PageEntry> askDraft(
+    PageId page,
+    String note,
+    String words, {
+    String? sendId,
+  }) => _once(
+    sendId,
+    () => _takeOnPage(
       page,
       (number) => PageEntry(
         kind: PageEntryKind.write,
         at: _clock.now(),
         id: 'n$number',
         note: note,
-        words: kept,
+        words: words.trim(),
         asksDraft: true,
+        sendId: _carried(sendId),
       ),
-    );
-  }
+    ),
+  );
 
   /// The drafts its agent wrote, and your edits of them, in the order they
   /// came, by their pages ([editDraft], [makeItTheDraft], [draftInPageNote]).

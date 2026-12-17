@@ -617,8 +617,11 @@ abstract interface class Backend {
   /// goes with its [pageVersion]. Its [images], each where its token stands
   /// in [text], are kept with the decision's chat's (S84), and its agent is
   /// given each one's path after it. Returns its entry, which the
-  /// decision's view gains too, as its chat gains a line for it. One the
-  /// server refuses, as on a pin that version hasn't, is [Refused].
+  /// decision's view gains too, as its chat gains a line for it. With
+  /// [sendId], the app's id for it, the server takes it once (S491): sent
+  /// again with that id, it writes nothing more and answers the entry it
+  /// made. One the server refuses, as on a pin that version hasn't, is
+  /// [Refused].
   Future<DecisionEntry> noteDecision(
     DecisionId id, {
     required int version,
@@ -629,6 +632,7 @@ abstract interface class Backend {
     String? address,
     int? pageVersion,
     List<YourImage> images = const [],
+    String? sendId,
   });
 
   /// Your answer to decision [id]: [options] of [version], the one you saw,
@@ -639,8 +643,9 @@ abstract interface class Backend {
   /// settles stands in its place. [withNotes],
   /// as the window answers a question of a page whose notes go together,
   /// keeps it with them until Send notes, your answer that waited before it
-  /// replaced (S136); without, it goes at once. One the server refuses, as
-  /// for a decision settled meanwhile, is [Refused].
+  /// replaced (S136); without, it goes at once. With [sendId], it's taken
+  /// once, as [noteDecision] is. One the server refuses, as for a decision
+  /// settled meanwhile, is [Refused].
   Future<DecisionEntry> answerDecision(
     DecisionId id, {
     required int version,
@@ -648,6 +653,7 @@ abstract interface class Backend {
     String? note,
     List<YourImage> images = const [],
     bool withNotes = false,
+    String? sendId,
   });
 
   /// Deletes your [note], as `n3`, on decision [id], a page's question,
@@ -756,7 +762,10 @@ abstract interface class Backend {
   /// (S409; docs.md, *A note on words*), its agent's line quotes them.
   /// Returns its entry, which the page's thread gains too, as its chat
   /// gains a line for it; the server types it in to the page's agent once,
-  /// each image's path after it. One the server refuses is [Refused].
+  /// each image's path after it. With [sendId], the app's id for it, the
+  /// server takes it once (S491): sent again with that id, it writes
+  /// nothing more and answers the entry it made. One the server refuses is
+  /// [Refused].
   Future<PageEntry> noteOnPage(
     PageId id, {
     required int version,
@@ -767,18 +776,20 @@ abstract interface class Backend {
     List<YourImage> images = const [],
     List<MessageChip> chips = const [],
     QuotedWords? quoted,
+    String? sendId,
   });
 
   /// Your [words] in page [id]'s note [note], as `n3`, with the [images]
-  /// and the [chips] they carry, as [noteOnPage] takes them, which open it
-  /// again once resolved. Returns its entry. One the server refuses is
-  /// [Refused].
+  /// and the [chips] they carry, and its [sendId], as [noteOnPage] takes
+  /// them, which open it again once resolved. Returns its entry. One the
+  /// server refuses is [Refused].
   Future<PageEntry> writeInPageNote(
     PageId id,
     String note,
     String words, {
     List<YourImage> images = const [],
     List<MessageChip> chips = const [],
+    String? sendId,
   });
 
   /// Resolves page [id]'s note [note], as `n3`, as you, from its card's
@@ -1050,8 +1061,9 @@ abstract interface class Backend {
   /// [writeInPageNote] takes them (S258's `reviews.noteOnGitHub`): your
   /// first there begins your note in it, quoting its comments for its
   /// agent; with [draft], it's Draft comment, asking the agent for your
-  /// reply, which [words] may leave blank. Returns its entry, which the
-  /// page's thread gains too. One the server refuses is [Refused].
+  /// reply, which [words] may leave blank. With [sendId], it's taken once,
+  /// as [noteOnPage] is. Returns its entry, which the page's thread gains
+  /// too. One the server refuses is [Refused].
   Future<PageEntry> noteOnGitHub(
     PageId page,
     int thread,
@@ -1059,13 +1071,20 @@ abstract interface class Backend {
     required bool draft,
     List<YourImage> images = const [],
     List<MessageChip> chips = const [],
+    String? sendId,
   });
 
   /// Draft comment in note [note]'s thread of PR review [page] (S258's
   /// `reviews.askDraft`): your [words], which may be none, asking its agent
   /// for your words on GitHub, on your note's lines or in GitHub's thread
-  /// your note is in. Returns its entry, which the page's thread gains too.
-  Future<PageEntry> askDraft(PageId page, String note, String words);
+  /// your note is in. With [sendId], it's taken once, as [noteOnPage] is.
+  /// Returns its entry, which the page's thread gains too.
+  Future<PageEntry> askDraft(
+    PageId page,
+    String note,
+    String words, {
+    String? sendId,
+  });
 
   /// Your edit of the draft in note [note]'s thread of PR review [page]
   /// (S258's `reviews.editDraft`): [words] in its place, a draft marked

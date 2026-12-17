@@ -29,7 +29,9 @@ import 'composer_images.dart' show composerImagesProvider, keptImagesOf;
 import 'decision_field.dart';
 import 'info_run.dart';
 import 'mentions.dart' show mentionMarksProvider;
+import 'decisions_state.dart' show decisionDraft;
 import 'pages_state.dart';
+import 'sent_once.dart' show Going, goingFrom;
 import 'team.dart';
 import 'message_frame.dart';
 import 'thread_view.dart' show MessageWords;
@@ -126,6 +128,7 @@ class DecisionThread extends HookConsumerWidget {
         if (queued(entries[at].$2) && queued(entries[at + 1].$2))
           entries[at].$2,
     };
+    final taken = {for (final entry in view.thread) ?entry.sendId};
     Widget entryOf(DecisionEntry entry, {Widget? box}) => _EntryOf(
       decision: decision,
       view: view,
@@ -179,6 +182,11 @@ class DecisionThread extends HookConsumerWidget {
       };
     }
 
+    // Your notes on their way, but those whose note is in the thread.
+    final goings = [
+      for (final going in goingFrom(ref, decisionDraft(decision.id)))
+        if (!taken.contains(going.sendId)) going,
+    ];
     final column = GlideColumn(
       gap: 12,
       children: [
@@ -213,7 +221,8 @@ class DecisionThread extends HookConsumerWidget {
         ),
         if (from != null)
           KeyedSubtree(key: const ValueKey('from'), child: from),
-        if (entries.isEmpty && from == null)
+        // A note on its way is the thread's first, where it will stand.
+        if (entries.isEmpty && goings.isEmpty && from == null)
           Text(
             write
                 ? 'No notes yet. Pin one to an option, a capture or the '
@@ -222,11 +231,40 @@ class DecisionThread extends HookConsumerWidget {
             key: const ValueKey('none'),
             style: TextStyle(fontSize: FontSizes.s, color: palette.ink3),
           ),
-        // Each by its own, so that one deleted leaves alone.
+        // Each by its own, so that one deleted leaves alone; yours by the
+        // id they were sent with (S491), the one they were drawn by on
+        // their way, so that they take its place there (A338).
         for (final (_, entry) in entries)
           KeyedSubtree(
-            key: ValueKey(entry.id ?? (entry.kind, entry.at)),
+            key: switch (entry.sendId) {
+              final sendId? => ValueKey(('sent', sendId)),
+              null => ValueKey(entry.id ?? (entry.kind, entry.at)),
+            },
             child: waitingOf(entry),
+          ),
+        // Then your notes on their way, as the notes they will be, dimmed
+        // as the chat draws a message of yours on its way, with no line,
+        // until the note each made takes its place (A338).
+        for (final going in goings)
+          KeyedSubtree(
+            key: ValueKey(('sent', going.sendId)),
+            child: WaitingToSend(
+              waits: false,
+              indent: 28,
+              child: _EntryOf(
+                decision: decision,
+                view: view,
+                entry: DecisionEntry(
+                  kind: DecisionEntryKind.note,
+                  at: going.at,
+                  pin: going.pin,
+                  text: going.words,
+                ),
+                going: going,
+                chat: chat,
+                now: now,
+              ),
+            ),
           ),
       ],
     );
@@ -268,11 +306,16 @@ class _EntryOf extends StatelessWidget {
     required this.chat,
     required this.now,
     this.box,
+    this.going,
   });
 
   final Decision decision;
   final DecisionView view;
   final DecisionEntry entry;
+
+  /// Your note on its way that [entry] stands for, until the note it made
+  /// takes its place (A338); null for an entry the server made.
+  final Going? going;
 
   /// The box a note's words are edited in, in their place (S136).
   final Widget? box;
@@ -286,12 +329,14 @@ class _EntryOf extends StatelessWidget {
   /// decision's chat keeps the images of.
   ({ChatId chat, YourMessage message}) yoursIn(DecisionEntry entry) => (
     chat: decision.chat,
-    message: YourMessage(
-      id: entry.id ?? '',
-      at: entry.at,
-      text: entry.text ?? '',
-      images: entry.images,
-    ),
+    message:
+        going?.message(entry.text ?? '') ??
+        YourMessage(
+          id: entry.id ?? '',
+          at: entry.at,
+          text: entry.text ?? '',
+          images: entry.images,
+        ),
   );
 
   @override
@@ -482,16 +527,24 @@ class ThreadTalk extends StatelessWidget {
       (:final message, chat: _) => message.text,
       null => this.words?.text ?? '',
     };
+    final sending = yours?.message.sending;
     final shown =
         box == null &&
         (words.trim().isNotEmpty ||
-            (yours?.message.images.isNotEmpty ?? false));
-    if (!shown) return _talk(context, null);
-    return MessageFrame(
-      text: words,
-      child: Builder(
-        builder: (context) =>
-            FramedMessage(child: _talk(context, MessageFrame.of(context))),
+            (sending?.images ?? yours?.message.images ?? const []).isNotEmpty);
+    // Yours on their way are dimmed, as the chat draws a message of yours
+    // on its way (A338).
+    if (!shown) {
+      return PendingDim(on: sending != null, child: _talk(context, null));
+    }
+    return PendingDim(
+      on: sending != null,
+      child: MessageFrame(
+        text: words,
+        child: Builder(
+          builder: (context) =>
+              FramedMessage(child: _talk(context, MessageFrame.of(context))),
+        ),
       ),
     );
   }
@@ -632,7 +685,7 @@ class WaitingToSend extends HookConsumerWidget {
   const WaitingToSend({
     super.key,
     required this.waits,
-    required this.onDelete,
+    this.onDelete,
     required this.child,
     this.edit,
     this.queued,
@@ -656,7 +709,10 @@ class WaitingToSend extends HookConsumerWidget {
   /// own.
   final bool saysQueued;
 
-  final VoidCallback onDelete;
+  /// Deletes them while they wait; none for words still on their way to
+  /// the server, which stand as the chat's message on its way does until
+  /// what they made takes their place (A338).
+  final VoidCallback? onDelete;
   final Widget child;
 
   /// How far in its line stands, under the words rather than who wrote
@@ -674,11 +730,14 @@ class WaitingToSend extends HookConsumerWidget {
     final editing = useState(false);
     // Whether Edit is reading the words' images back.
     final opening = useRef(false);
-    final delete = IconButtonGhost(
-      glyph: Glyphs.trash,
-      label: 'Delete',
-      onPressed: onDelete,
-    );
+    final onDelete = this.onDelete;
+    final delete = onDelete == null
+        ? null
+        : IconButtonGhost(
+            glyph: Glyphs.trash,
+            label: 'Delete',
+            onPressed: onDelete,
+          );
     final edit = this.edit;
     // Edited only while they wait: once they went, they stand as sent.
     final edits = editing.value && waits && edit != null;
@@ -837,7 +896,7 @@ class WaitingToSend extends HookConsumerWidget {
                                         label: 'Edit',
                                         onPressed: () => unawaited(open(edit)),
                                       ),
-                                    delete,
+                                    ?delete,
                                   ],
                                 ),
                               ),

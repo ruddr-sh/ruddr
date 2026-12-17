@@ -32,6 +32,7 @@ import 'new_team.dart' show steadySeed;
 import 'project_colour.dart';
 import 'project_view.dart' show homeShortened;
 import 'rail_state.dart';
+import 'sent_once.dart' show sendOnce;
 
 // New project (agents.md, *A project of your own*; design page 17's round
 // 2): a folder of yours made a project before any agent runs there, with
@@ -400,9 +401,9 @@ class NewProjectNotifier extends Notifier<NewProject?> {
   /// is pressed again (L243). Null when it refuses, its words kept for the
   /// sheet's foot, and null too once the sheet that asked has closed, for
   /// nothing to open: the project made comes at the rail's foot all the
-  /// same. Anything else the server answers, as a dropped connection, lets
-  /// Create be pressed again, the foot saying the server didn't take it,
-  /// and comes on.
+  /// same. An answer lost on the way, as to a dropped connection, goes
+  /// again, Create still creating, until the server answers (A338): it
+  /// answers the project of a folder it holds already, so it makes one.
   Future<Project?> create() async {
     final now = state;
     final folder = now?.chosen;
@@ -410,16 +411,18 @@ class NewProjectNotifier extends Notifier<NewProject?> {
     final asked = _reads.begin(_NewProjectRead.create);
     bool asking() => ref.mounted && asked.lands && state != null;
     state = now.copyWith(creating: true, refusal: null);
+    final backend = ref.read(backendProvider);
     try {
       final name = now.name?.trim() ?? '';
-      final project = await ref
-          .read(backendProvider)
-          .makeProject(
-            folder,
-            name: name.isEmpty ? now.folderName : name,
-            colour: now.colour,
-            makeFolder: now.noFolder,
-          );
+      final project = await sendOnce(
+        backend.reach,
+        () => backend.makeProject(
+          folder,
+          name: name.isEmpty ? now.folderName : name,
+          colour: now.colour,
+          makeFolder: now.noFolder,
+        ),
+      );
       return asking() ? project : null;
     } on NoFolder {
       if (asking()) state = state?.copyWith(creating: false, noFolder: true);
@@ -429,14 +432,6 @@ class NewProjectNotifier extends Notifier<NewProject?> {
         state = state?.copyWith(creating: false, refusal: refused.reason);
       }
       return null;
-    } catch (_) {
-      if (asking()) {
-        state = state?.copyWith(
-          creating: false,
-          refusal: "the server didn't take it",
-        );
-      }
-      rethrow;
     }
   }
 

@@ -392,6 +392,7 @@ class PageEntry {
     this.github,
     this.url,
     this.sent,
+    this.sendId,
   });
 
   final PageEntryKind kind;
@@ -494,6 +495,11 @@ class PageEntry {
   /// while it went stays its thread's draft.
   final String? sent;
 
+  /// Your note's or write's send id, the app's id for it, which the server
+  /// takes once (S491): it takes the place of the one on its way with that
+  /// id (A338); none for one sent without, or anything else.
+  final String? sendId;
+
   /// Whether it is your words, a note or a write: typed into the agent,
   /// as a message of yours is.
   bool get yours => kind == PageEntryKind.note || kind == PageEntryKind.write;
@@ -532,6 +538,7 @@ class PageEntry {
     github: github,
     url: url,
     sent: sent,
+    sendId: sendId,
   );
 
   @override
@@ -563,7 +570,8 @@ class PageEntry {
       other.asksDraft == asksDraft &&
       other.github == github &&
       other.url == url &&
-      other.sent == sent;
+      other.sent == sent &&
+      other.sendId == sendId;
 
   @override
   int get hashCode => Object.hash(
@@ -585,7 +593,7 @@ class PageEntry {
     byYou,
     fromChat,
     toChat,
-    Object.hash(by, round, byChat, asksDraft, github, url, sent),
+    Object.hash(by, round, byChat, asksDraft, github, url, sent, sendId),
   );
 
   @override

@@ -1085,23 +1085,38 @@ class _NoteField extends HookConsumerWidget {
                 rethrow;
               }
               boxes.doneEditing(key);
-            } else if (note == null && github != null) {
-              await backend.noteOnGitHub(
-                page,
-                github,
-                kept.text,
-                draft: false,
-                images: images,
-                chips: kept.chips,
-              );
             } else {
-              await backend.writeInPageNote(
-                page,
-                note ?? '',
-                kept.text,
-                images: images,
-                chips: kept.chips,
-              );
+              // On its way in its thread until the server takes it or
+              // refuses it, an answer lost on the way sent again under its
+              // id (A338).
+              await ref
+                  .read(goingProvider.notifier)
+                  .send(
+                    key,
+                    (sendId) => note == null && github != null
+                        ? backend.noteOnGitHub(
+                            page,
+                            github,
+                            kept.text,
+                            draft: false,
+                            images: images,
+                            chips: kept.chips,
+                            sendId: sendId,
+                          )
+                        : backend.writeInPageNote(
+                            page,
+                            note ?? '',
+                            kept.text,
+                            images: images,
+                            chips: kept.chips,
+                            sendId: sendId,
+                          ),
+                    landed: (sendId, {made}) =>
+                        pageEntrySent(page, sendId, made: made),
+                    words: kept.text,
+                    images: images,
+                    chips: kept.chips,
+                  );
             }
           },
           onNotSent: (reason) {
@@ -1117,22 +1132,39 @@ class _NoteField extends HookConsumerWidget {
               onAsk: () async {
                 refusal.value = null;
                 // Its words go as you click, as Send's do, so what you
-                // write while the server takes them stays in the box.
+                // write while the server takes them stays in the box. They
+                // stay out of it until the server takes them, an answer
+                // lost on the way sent again under its id, and come back
+                // only as the server refuses them, or as their answer is
+                // lost where they can't go again (A338).
                 final composer = ref.read(composerDraftsProvider.notifier);
                 final words = (ref.read(composerDraftsProvider)[key] ?? '')
                     .trim();
+                final goings = ref.read(goingProvider.notifier);
                 composer.sent(key);
                 try {
-                  if (note == null && github != null) {
-                    await backend.noteOnGitHub(
-                      page,
-                      github,
-                      words,
-                      draft: true,
-                    );
-                  } else if (note != null) {
-                    await backend.askDraft(page, note, words);
-                  }
+                  // On its way in the one sender, as Send's words are, which
+                  // goes again with nothing of this card's: you may have
+                  // left the review by then.
+                  await goings.send(
+                    draftCommentGoing(key),
+                    (sendId) => note == null && github != null
+                        ? backend.noteOnGitHub(
+                            page,
+                            github,
+                            words,
+                            draft: true,
+                            sendId: sendId,
+                          )
+                        : backend.askDraft(
+                            page,
+                            note ?? '',
+                            words,
+                            sendId: sendId,
+                          ),
+                    landed: (sendId, {made}) =>
+                        pageEntrySent(page, sendId, made: made),
+                  );
                 } catch (error, stack) {
                   // Back ahead of what you wrote since, as a message that
                   // didn't go ([ComposerDrafts.restore]).
@@ -1170,6 +1202,18 @@ Object replyDraft(PageId page, String note) => ('reply', page, note);
 /// it while the app runs, through Escape and a click elsewhere, until it
 /// goes.
 Object newNoteDraft(PageId page) => ('new note', page);
+
+/// What Draft comment's words on their way from the box [box] are known by
+/// in the one sender (A338): apart from what Send's are, as no thread draws
+/// them on their way, a draft asked for with no words of yours drawn as
+/// "You asked for a draft" once the server holds it.
+Object draftCommentGoing(Object box) => ('draft comment going', box);
+
+/// What a new note's words on their way from [page]'s box are known by
+/// (A338): its card's, as it opened [on] what it notes, a click on the
+/// page or a review's box on its lines, so that a card opened since, on
+/// the same place or another, draws none of them.
+Object newNoteGoing(PageId page, Object on) => ('new note going', page, on);
 
 /// A page's question beside the drawing (the decisions page's next version
 /// state): the decision, with Back to the page's list, its replies seen

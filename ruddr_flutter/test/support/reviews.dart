@@ -840,8 +840,15 @@ Future<void> openReviewOnPhone(
   WidgetTester tester,
   FakeBackend backend, {
   Size? size,
+  List<Override> overrides = const [],
 }) async {
-  await startPhoneWithPage(tester, backend, FakePageWeb(), size: size);
+  await startPhoneWithPage(
+    tester,
+    backend,
+    FakePageWeb(),
+    size: size,
+    overrides: overrides,
+  );
   await showChat(tester, ReviewPage.chat.id);
   await tester.tap(find.text('Open review'));
   await letPageSettle(tester);

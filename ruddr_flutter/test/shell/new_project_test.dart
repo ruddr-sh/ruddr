@@ -963,30 +963,59 @@ void main() {
     );
 
     testWidgets(
-      'when you create the project and the connection drops before the server answers, '
-      "then Create the project can be pressed again, its foot saying the server didn't take it.",
+      'when you create the project, the server makes it, and its answer is lost on the way, '
+      "then Create the project can't be pressed as it goes again, nothing saying it wasn't taken (A338).",
       (tester) async {
-        final made = Completer<void>();
-        backend.makesWait.add(made.future);
+        backend.answersLost.add(Future.value());
+        backend.answersHeld.add(Completer<void>().future);
         await showAgentsPage(tester, backend);
         await openNewProject(tester);
 
         await tester.tap(buttonSaying('Create the project'));
-        await tester.pump();
-        made.completeError(Exception('connection dropped'));
         await settle(tester);
-        final reported = tester.takeException();
 
         expect(
           (
-            reported is Exception,
-            tester
+            asked: backend.madeProjects.length,
+            pressable:
+                tester
                     .widget<Button>(buttonSaying('Create the project'))
                     .onPressed !=
                 null,
-            inNewProject("the server didn't take it").evaluate().length,
+            notTaken: inNewProject(
+              "the server didn't take it",
+            ).evaluate().length,
           ),
-          (true, true, 1),
+          (asked: 2, pressable: false, notTaken: 0),
+        );
+      },
+    );
+
+    testWidgets(
+      'when you create the project, the server makes it, its answer is lost on the way, and its answer to it sent again comes, '
+      'then the project the server made once opens (A338).',
+      (tester) async {
+        final answered = Completer<void>();
+        backend.answersLost.add(Future.value());
+        backend.answersHeld.add(answered.future);
+        await showAgentsPage(tester, backend);
+        await openNewProject(tester);
+
+        await tester.tap(buttonSaying('Create the project'));
+        await settle(tester);
+        answered.complete();
+        await settle(tester);
+
+        expect(
+          (
+            made: backend.projects
+                .where((project) => project.name == 'weather_app')
+                .length,
+            opened: inChatArea(
+              '0 chats · 0 agents · ~/code/weather_app',
+            ).evaluate().length,
+          ),
+          (made: 1, opened: 1),
         );
       },
     );

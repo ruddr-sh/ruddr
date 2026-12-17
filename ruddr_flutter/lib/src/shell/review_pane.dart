@@ -53,6 +53,7 @@ import 'code_peek.dart';
 import 'review_code.dart';
 import 'kept_views.dart' show KeptSwitcher;
 import 'review_threads.dart';
+import 'sent_once.dart';
 import 'review_conversation.dart';
 import 'review_go_to.dart';
 import 'review_history.dart';
@@ -1716,6 +1717,8 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     onPointerDown: _downInCard,
     child: NewNoteCard(
       page: widget.page,
+      // Its own card's, the box on the lines it opened on (A338).
+      going: newNoteGoing(widget.page, _card ?? widget.page as Object),
       agent: agent,
       element: element,
       name: null,
@@ -2519,14 +2522,25 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     final container = ProviderScope.containerOf(context, listen: false);
     final cards = ref.read(reviewCardProvider(page).notifier);
     final phone = _phone;
+    final backend = ref.read(backendProvider);
+    // On its way until the server takes it or refuses it, an answer lost
+    // on the way sent again under its id (A338).
     final entry = await ref
-        .read(backendProvider)
-        .noteOnPage(
-          page,
-          version: 0,
-          path: path,
-          text: '',
-          address: address,
+        .read(goingProvider.notifier)
+        .send(
+          newNoteGoing(page, box),
+          (sendId) => backend.noteOnPage(
+            page,
+            version: 0,
+            path: path,
+            text: '',
+            address: address,
+            words: kept.text,
+            images: images,
+            chips: kept.chips,
+            sendId: sendId,
+          ),
+          landed: (sendId, {made}) => pageEntrySent(page, sendId, made: made),
           words: kept.text,
           images: images,
           chips: kept.chips,

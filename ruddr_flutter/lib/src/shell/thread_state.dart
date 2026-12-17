@@ -20,6 +20,7 @@ import 'draft_sync.dart';
 import 'chat_models.dart';
 import 'new_chat.dart';
 import 'open_chat.dart';
+import 'sent_once.dart';
 import 'time.dart';
 
 /// The items of [thread] that arrived after its newest page and call you
@@ -2189,7 +2190,7 @@ class ThreadNotifier extends Notifier<Thread> {
   /// 10 s to come while its chat is caught up, and then its line says it
   /// wasn't sent (S301). One the server refuses leaves the thread, and its
   /// refusal goes on; one whose answer was lost stays on its way, never
-  /// handed back, as the server may have typed it.
+  /// handed back, as the server may have typed it ([answerLost]; A338).
   Future<void> _sendOut(
     String id,
     String text,
@@ -2199,31 +2200,34 @@ class ThreadNotifier extends Notifier<Thread> {
     bool keepsDraft = false,
   }) async {
     _unanswered.add(id);
+    final bool lost;
     try {
-      switch (thread) {
-        // In a thread of the chat, tagged with it (S94).
-        case final thread?:
-          await ref
-              .read(backendProvider)
-              .writeInThread(
-                thread,
-                text,
-                images: images,
-                chips: chips,
-                sendId: sendId,
-              );
-        case null:
-          await ref
-              .read(draftSyncProvider)
-              .send(
-                chat,
-                text,
-                images: images,
-                chips: chips,
-                sendId: sendId,
-                keepsDraft: keepsDraft,
-              );
-      }
+      lost = await answerLost(() async {
+        switch (thread) {
+          // In a thread of the chat, tagged with it (S94).
+          case final thread?:
+            await ref
+                .read(backendProvider)
+                .writeInThread(
+                  thread,
+                  text,
+                  images: images,
+                  chips: chips,
+                  sendId: sendId,
+                );
+          case null:
+            await ref
+                .read(draftSyncProvider)
+                .send(
+                  chat,
+                  text,
+                  images: images,
+                  chips: chips,
+                  sendId: sendId,
+                  keepsDraft: keepsDraft,
+                );
+        }
+      });
     } on Refused {
       _unanswered.remove(id);
       if (ref.mounted) {
@@ -2235,11 +2239,9 @@ class ThreadNotifier extends Notifier<Thread> {
         );
       }
       rethrow;
-    } catch (_) {
-      // Its answer lost: it waits for its message, as one that went does.
-      return _land(id);
     }
-    _unanswered.remove(id);
+    // Its answer lost, it waits for its message, as one that went does.
+    if (!lost) _unanswered.remove(id);
     _land(id);
   }
 

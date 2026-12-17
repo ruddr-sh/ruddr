@@ -350,15 +350,14 @@ class GitHubThreadCard extends HookConsumerWidget {
         before: [?quote],
         entries: [
           ..._gitHubCommentsOf(ref, page, thread),
-          if (note != null)
-            ..._hereOnlyOf(
-              context,
-              ref,
-              page,
-              note,
-              unread: unread,
-              onSeen: onSeen,
-            ),
+          ..._hereOnlyOf(
+            context,
+            ref,
+            page,
+            thread,
+            unread: unread,
+            onSeen: onSeen,
+          ),
         ],
         // Its newest reply: its agent's here, else GitHub's last comment.
         newest: switch (note == null ? null : _newestReplyIn(note)) {
@@ -556,30 +555,42 @@ List<Widget> _gitHubCommentsOf(
 /// the line of what's here only runs across.
 const _entriesGap = 8.0;
 
-/// What you and the agent said in GitHub's thread, [note]'s entries, under
-/// its comments (round 4's `.th-sub`): each entry as a note's thread draws
-/// it ([_usePageEntries]), inset on one line at their left, the first
+/// What you and the agent said in GitHub's [thread], its note's entries,
+/// under its comments (round 4's `.th-sub`): each entry as a note's thread
+/// draws it ([_usePageEntries]), inset on one line at their left, the first
 /// headed by what says it's here only; each you haven't read tells
-/// [onSeen] once it shows.
+/// [onSeen] once it shows. Before your note in it begins, your first words
+/// there while they're on their way (A338).
 List<Widget> _hereOnlyOf(
   BuildContext context,
   WidgetRef ref,
   PageId page,
-  PageNote note, {
+  ReviewThread thread, {
   required Set<String> unread,
   ValueChanged<String>? onSeen,
 }) {
   final chat = ref.watch(agentPageProvider(page).select((row) => row?.chat));
   final agent = chat == null ? null : ref.watch(agentNameProvider(chat));
-  final entries = _usePageEntries(
-    ref,
-    page,
-    note,
-    unread: unread,
-    onShowVersion: () {},
-    drafts: true,
-    onSeen: onSeen,
-  );
+  final note = thread.note;
+  final entries = note == null
+      ? _goingIn(
+          ref,
+          threadBoxOf(page, thread),
+          const [],
+          chat: chat,
+          face: ref.watch(drawnChatOf(chat)).chats.firstOrNull,
+          now: ref.watch(clockProvider).now(),
+        )
+      : _usePageEntries(
+          ref,
+          page,
+          note,
+          unread: unread,
+          onShowVersion: () {},
+          drafts: true,
+          onSeen: onSeen,
+        );
+  if (entries.isEmpty) return const [];
   final saysHereOnly = _HereOnly(
     joins: false,
     child: Padding(
@@ -900,8 +911,7 @@ class SheetGitHubThread extends HookConsumerWidget {
       _GitHubHead(key: const ValueKey('on'), page: page, thread: thread),
       ?_quoteOf(ref, page, thread),
       ..._gitHubCommentsOf(ref, page, thread),
-      if (note != null)
-        ..._hereOnlyOf(context, ref, page, note, unread: unread),
+      ..._hereOnlyOf(context, ref, page, thread, unread: unread),
       if (_draftIn(note) case final draft?)
         ThreadDraft(
           key: const ValueKey('draft'),

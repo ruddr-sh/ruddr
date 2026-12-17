@@ -445,6 +445,15 @@ final installedVersionProvider = Provider<String>(
   (ref) => const String.fromEnvironment('RUDDR_VERSION'),
 );
 
+/// The number of the running build, which the install names with
+/// `--dart-define=RUDDR_BUILD_NUMBER=<count>` beside `RUDDR_VERSION`: the
+/// count it gives `--build-number`, which orders builds as the server's
+/// number does (S282). None for a build of your own, or one an install made
+/// before it named its number (A338).
+final installedBuildNumberProvider = Provider<int?>(
+  (ref) => int.tryParse(const String.fromEnvironment('RUDDR_BUILD_NUMBER')),
+);
+
 /// What the app knew of its changes as it started, which `main` reads before
 /// the first frame, so What's new is there as the window shows.
 final changesAtStartProvider = Provider<KnownChanges>(

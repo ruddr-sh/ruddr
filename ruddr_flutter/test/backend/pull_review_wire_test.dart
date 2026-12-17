@@ -474,6 +474,50 @@ void main() {
         expect(api.calls.single, ['askDraft', reviewPage, 'n3', 'Say why']);
       });
 
+      test(
+        'when Draft comment is clicked in the thread with your words under their send id, '
+        "then the server's noteOnGitHub takes them under that id (S491).",
+        () async {
+          await backend.noteOnGitHub(
+            const PageId(reviewPage),
+            501,
+            'Say it keeps nothing',
+            draft: true,
+            sendId: 'w1-4',
+          );
+
+          expect(api.calls.single, [
+            'noteOnGitHub',
+            reviewPage,
+            501,
+            'Say it keeps nothing',
+            true,
+            'sendId: w1-4',
+          ]);
+        },
+      );
+
+      test(
+        "when Draft comment is clicked in your note n3's thread under its send id, "
+        "then the server's askDraft takes your words under that id (S491).",
+        () async {
+          await backend.askDraft(
+            const PageId(reviewPage),
+            'n3',
+            'Say why',
+            sendId: 'w1-5',
+          );
+
+          expect(api.calls.single, [
+            'askDraft',
+            reviewPage,
+            'n3',
+            'Say why',
+            'sendId: w1-5',
+          ]);
+        },
+      );
+
       test("when you send your edit of note n3's draft, "
           "then the server's editDraft takes its words.", () async {
         await backend.editDraft(const PageId(reviewPage), 'n3', 'Kept once.');
