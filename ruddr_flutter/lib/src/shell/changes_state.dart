@@ -99,6 +99,24 @@ class BuildsFile {
   );
 }
 
+/// Where What's new stands in a run of the build, which opens by itself once
+/// at most (L437): due once the start or the server's first answer brings
+/// news, open once it rose, done once it closed. A Home or a rail built again
+/// finds it open or done, and opens nothing.
+enum WhatsNewStage {
+  /// No news opened it.
+  none,
+
+  /// News wait for it to open by itself.
+  due,
+
+  /// It opened by itself, and stands open.
+  open,
+
+  /// It showed this start's news.
+  done,
+}
+
 /// What the app knows of its changes (design page 13): its own build's as
 /// it started, those this device ran, and the server's as it heard them;
 /// and what of them What's new shows, once.
@@ -116,6 +134,7 @@ class KnownChanges {
     this.serverBuildNumber,
     this.server = const [],
     this.newsHeard = 0,
+    this.whatsNew = WhatsNewStage.none,
   });
 
   /// A build that knows no changes: one of your own, or one without its
@@ -162,9 +181,15 @@ class KnownChanges {
   /// The changes the server runs, as it said last, each the server's.
   final List<Change> server;
 
-  /// How many times the server brought news, which opens What's new: once
-  /// at most, with its first answer after the start.
+  /// How many times the server brought news that opens What's new: once
+  /// at most, with its first answer after the start, while What's new
+  /// hadn't opened by itself ([whatsNew]).
   final int newsHeard;
+
+  /// Where What's new stands in this run of the build: it opens by itself
+  /// once at most, as the start or the server's first answer brings news
+  /// (L437).
+  final WhatsNewStage whatsNew;
 
   /// The asset a build carries, which `bake --for app` writes.
   static const asset = 'assets/changes.json';
@@ -240,7 +265,8 @@ class KnownChanges {
   /// lists at once. Its first answer after the start counts as the start:
   /// that, and what waited from after the last start, joins What's new; a
   /// later answer's, as after a server install and a reconnect, waits for
-  /// the next start, keeping What's new out of the way mid-work. The first
+  /// the next start, keeping What's new out of the way mid-work, as a first
+  /// answer's does once What's new has shown this start's news. The first
   /// time the device hears a server, all it runs joins the first build's
   /// node instead, as a first run's, showing none. A build that knows no
   /// changes keeps nothing of it.
@@ -279,12 +305,30 @@ class KnownChanges {
       ...said.changes.where((c) => waited.contains(c.file)),
       ...fresh.values,
     ];
-    return listed._with(
-      ran: brought,
-      waiting: const [],
-      news: [...news, ...shows],
-      newsHeard: shows.isEmpty ? newsHeard : newsHeard + 1,
-    );
+    if (shows.isEmpty) return listed._with(ran: brought, waiting: const []);
+    return switch (whatsNew) {
+      // What's new showed this start's news: these wait for the next.
+      WhatsNewStage.done => listed._with(
+        ran: brought,
+        waiting: [
+          ...{for (final change in shows) change.file},
+        ],
+      ),
+      // Nothing opened it yet: these open it.
+      WhatsNewStage.none => listed._with(
+        ran: brought,
+        waiting: const [],
+        news: [...news, ...shows],
+        newsHeard: newsHeard + 1,
+        whatsNew: WhatsNewStage.due,
+      ),
+      // It opens, or stands open, with these among its news.
+      WhatsNewStage.due || WhatsNewStage.open => listed._with(
+        ran: brought,
+        waiting: const [],
+        news: [...news, ...shows],
+      ),
+    };
   }
 
   /// These once the server answered without saying what it runs, as an
@@ -292,8 +336,22 @@ class KnownChanges {
   /// start, as any later answer's.
   KnownChanges unsaid() => _with(answered: true);
 
-  /// These once What's new showed its news, which it shows no more.
-  KnownChanges shown() => _with(news: const []);
+  /// These as the app starts with them: what the build brought that the
+  /// device hadn't shown makes What's new due.
+  KnownChanges started() =>
+      news.isEmpty ? this : _with(whatsNew: WhatsNewStage.due);
+
+  /// These once What's new opened by itself, while it was due.
+  KnownChanges opening() => whatsNew == WhatsNewStage.due
+      ? _with(whatsNew: WhatsNewStage.open)
+      : this;
+
+  /// These once What's new showed its news, which it shows no more, nor
+  /// opens by itself for again this start.
+  KnownChanges shown() => _with(
+    news: const [],
+    whatsNew: whatsNew == WhatsNewStage.none ? null : WhatsNewStage.done,
+  );
 
   KnownChanges _with({
     List<RanBuild>? ran,
@@ -305,6 +363,7 @@ class KnownChanges {
     (int?,)? serverBuildNumber,
     List<Change>? server,
     int? newsHeard,
+    WhatsNewStage? whatsNew,
   }) => KnownChanges(
     build: build,
     own: own,
@@ -319,6 +378,7 @@ class KnownChanges {
         : serverBuildNumber.$1,
     server: server ?? this.server,
     newsHeard: newsHeard ?? this.newsHeard,
+    whatsNew: whatsNew ?? this.whatsNew,
   );
 
   /// Every change known, newest landing first: the running build's own,
@@ -497,7 +557,7 @@ class ChangesKnown extends Notifier<KnownChanges> {
       _reached = true;
       unawaited(_ask());
     }, fireImmediately: true);
-    return ref.read(changesAtStartProvider);
+    return ref.read(changesAtStartProvider).started();
   }
 
   /// Its asks of what the server runs (SPEC §12.5): only the newest lands,
@@ -529,9 +589,16 @@ class ChangesKnown extends Notifier<KnownChanges> {
     }
   }
 
-  /// What's new showed its news, never to show them again.
+  /// What's new opened, by itself while it was due ([WhatsNewStage]).
+  void opening() => state = state.opening();
+
+  /// What's new showed its news, never to show them again, and opens by
+  /// itself no more this start.
   void shown() {
-    if (state.news.isNotEmpty) state = state.shown();
+    final shown = state.shown();
+    if (shown.whatsNew != state.whatsNew || state.news.isNotEmpty) {
+      state = shown;
+    }
   }
 }
 

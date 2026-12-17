@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/pairing.dart';
 import 'package:ruddr_flutter/src/phone/home.dart';
 import 'package:ruddr_flutter/src/shell/changes_state.dart';
 import 'package:ruddr_flutter/src/shell/whats_new.dart';
@@ -336,4 +339,80 @@ void main() {
     expect(sheet, findsOneWidget);
     expect(find.byType(ChangeLine), findsNWidgets(2));
   });
+
+  group(
+    "Given the phone starting after the update that brought 5ecfe92, with the server's first answer, which brings S86 and S83, held back,",
+    () {
+      testWidgets("when What's new is closed and the answer comes, "
+          "then What's new, which rose once, stays down (L437).", (
+        tester,
+      ) async {
+        final answer = Completer<void>();
+        final backend = FakeBackend(
+          chats: ChatState.atRest,
+          serverRuns: PageChanges.serverRuns,
+        )..serverChangesWait.add(answer.future);
+        await startWith(tester, PageChanges.afterReopen, backend: backend);
+        final rose = sheet.evaluate().length;
+        await tester.tap(
+          find.descendant(of: sheet, matching: find.text('Close')),
+        );
+        await settle(tester);
+
+        answer.complete();
+        await settle(tester);
+
+        expect((rose: rose, now: sheet.evaluate().length), (rose: 1, now: 0));
+      });
+
+      testWidgets(
+        "when What's new is closed, the answer comes and What's new is tapped in Machine's sheet, "
+        "then What's new's sheet stands over Home.",
+        (tester) async {
+          final answer = Completer<void>();
+          final backend = FakeBackend(
+            chats: ChatState.atRest,
+            serverRuns: PageChanges.serverRuns,
+          )..serverChangesWait.add(answer.future);
+          await startWith(tester, PageChanges.afterReopen, backend: backend);
+          await tester.tap(
+            find.descendant(of: sheet, matching: find.text('Close')),
+          );
+          await settle(tester);
+          answer.complete();
+          await settle(tester);
+
+          await tapWhatsNewInMachine(tester);
+
+          expect(sheet, findsOneWidget);
+          expect(find.byType(Home), findsOneWidget);
+        },
+      );
+    },
+  );
+
+  testWidgets(
+    "Given the phone starting after the update that brought 5ecfe92, What's new standing over Home, "
+    'when its PC resets its pairing and it pairs again, '
+    "then Home shows without What's new (L437).",
+    (tester) async {
+      final backend = FakeBackend(chats: ChatState.atRest);
+      await startWith(tester, PageChanges.afterReopen, backend: backend);
+      final rose = sheet.evaluate().length;
+
+      backend.pairing.value = AppPairing.unpaired;
+      await settle(tester);
+      backend.pairing.value = AppPairing.paired;
+      await settle(tester);
+
+      expect(
+        (
+          rose: rose,
+          home: find.byType(Home).evaluate().length,
+          now: sheet.evaluate().length,
+        ),
+        (rose: 1, home: 1, now: 0),
+      );
+    },
+  );
 }

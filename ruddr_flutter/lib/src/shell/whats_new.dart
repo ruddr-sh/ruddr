@@ -692,20 +692,26 @@ class WhatsNewSheet extends HookConsumerWidget {
 }
 
 /// When What's new opens where it is built, on the desktop or the phone:
-/// [WhatsNewOpens.atStart] as it comes, while news wait for it, as when
-/// the app starts with what its build brought; and as [WhatsNewOpens.on]
-/// changes, once, as the server's first answer after the start brings news.
+/// [WhatsNewOpens.atStart] as it comes, while it is due, as when the app
+/// starts with what its build brought; and as [WhatsNewOpens.on] changes,
+/// once, as the server's first answer after the start brings news while
+/// nothing opened it. Built again once it opened, it opens nothing: the
+/// changes' state alone says when it is due, once a start (L437).
 WhatsNewOpens useWhatsNew(WidgetRef ref) => (
-  atStart: useState(ref.read(changesProvider).news.isNotEmpty).value,
+  atStart: useState(
+    ref.read(changesProvider).whatsNew == WhatsNewStage.due,
+  ).value,
   on: ref.watch(changesProvider.select((known) => known.newsHeard)),
 );
 
 typedef WhatsNewOpens = ({bool atStart, int on});
 
-/// Tells what the app knows that What's new, open as [opened] says, has
-/// shown its news once it closes, never to show them again.
+/// Tells what the app knows that What's new, open as [opened] says, opened,
+/// or has shown its news once it closes, never to show them again nor open
+/// by itself again this start.
 void whatsNewOpened(WidgetRef ref, bool opened) {
-  if (!opened) ref.read(changesProvider.notifier).shown();
+  final known = ref.read(changesProvider.notifier);
+  opened ? known.opening() : known.shown();
 }
 
 /// The app's name at the rail's top as the door to Changes (design page

@@ -457,6 +457,41 @@ void main() {
       });
     });
 
+    group(
+      "when b2 starts carrying L81 and L80, What's new opens with L81 and closes, and then the server's first answer says it runs S86,",
+      () {
+        late KnownChanges heard;
+
+        setUp(() async {
+          final start = await KnownChanges.load(
+            build: 'b2',
+            asset: bakedAsset([l81, l80]),
+            kept: kept,
+            now: nextRan,
+            platform: TargetPlatform.windows,
+          );
+          final closed = start.started().opening().shown();
+          heard = closed.heard(ServerChanges(build: 's1', changes: [s86]));
+          await heard.keepIn(kept);
+        });
+
+        test(
+          "then What's new shows nothing, opening no more this start (L437).",
+          () {
+            expect((heard.newsNode, heard.newsHeard), (null, 0));
+          },
+        );
+
+        test('then Changes lists S86 under b2 at once.', () {
+          expect(nodesOf(heard).first, 'b2: L81 S86*');
+        });
+
+        test('then the device keeps S86 waiting for the next start.', () async {
+          expect((await kept.read()).waiting, [s86.file]);
+        });
+      },
+    );
+
     test('when b2 starts carrying S72, and the server says it runs S72 too, '
         'then What\'s new shows S72 once, as the server\'s.', () async {
       final start = await KnownChanges.load(
