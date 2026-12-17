@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.292.0
+<!-- at 53430b41 -->
+
+- feat: Takes a note's go on the phone to the block that holds its lines when its Markdown file reads drawn, marked as on the desktop and in the room above the sheet. <!-- 20261216062302-A340.md -->
+
 ## 0.291.3
 <!-- at e30e1c67 -->
 
