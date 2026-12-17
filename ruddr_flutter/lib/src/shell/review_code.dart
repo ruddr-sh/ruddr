@@ -505,10 +505,11 @@ final class CodeComing extends CodeRow {
   Object get id => ('coming', file.path, at);
 }
 
-/// The foot of a file whose last line shows (round 5's `.eof`): "End of"
-/// its name, past which it has no line; until its text has come, as its
+/// The foot of a file whose last line shows (round 5's `.eof`): the room
+/// past which it has no line, with no words in it (review-eof/p1 A), so the
+/// next file's head stands under it; until its text has come, as its
 /// length isn't known yet, the room the fold below its last change or its
-/// end will take, with nothing in it, [known] false.
+/// end will take, with nothing in it either, [known] false.
 final class CodeFileEnd extends CodeRow {
   const CodeFileEnd(super.file, {this.known = true, this.failed});
 
@@ -3651,14 +3652,7 @@ class _ReviewCodeState extends State<ReviewCode>
           at == 0 ? coming?.failed?.why : null,
         );
       case CodeFileEnd(:final known, :final failed):
-        return (
-          row.id,
-          row.file.name,
-          known,
-          failed?.words,
-          failed?.why,
-          palette,
-        );
+        return (row.id, known, failed?.words, failed?.why, palette);
       // Its box ringed while its change is the one in front of you.
       case CodeFoldedFile(:final changes):
         return (
@@ -4642,11 +4636,12 @@ class _FoldButton extends HookWidget {
   }
 }
 
-/// A file's end (round 5's `.eof`): "End of" its name, under its last line,
-/// where a line's text starts, in the fourth ink; nothing while its text
-/// hasn't come ([CodeFileEnd.known]), or once the lines under its last
-/// change couldn't be read to it, what failed and why, the words reading
-/// them again ([CodeFileEnd.failed]).
+/// A file's end (round 5's `.eof`): its room under its last line, with no
+/// words in it (review-eof/p1 A, the owner, 2026-12-16: "Is there a better
+/// way than using this uggly text to mark EOF?"), as while its text hasn't
+/// come ([CodeFileEnd.known]); once the lines under its last change
+/// couldn't be read to it, what failed and why, the words reading them
+/// again ([CodeFileEnd.failed]).
 class ReviewFileEndRow extends StatelessWidget {
   const ReviewFileEndRow(
     this.end, {
@@ -4668,23 +4663,7 @@ class ReviewFileEndRow extends StatelessWidget {
         ),
       );
     }
-    if (!end.known) return const SizedBox.expand();
-    return Padding(
-      padding: EdgeInsets.only(left: gutter.textStart + 8),
-      child: Align(
-        alignment: Alignment.centerLeft,
-        child: Text(
-          'End of ${end.file.name}',
-          maxLines: 1,
-          softWrap: false,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontSize: FontSizes.s,
-            color: Palette.of(context).ink4,
-          ),
-        ),
-      ),
-    );
+    return const SizedBox.expand();
   }
 }
 

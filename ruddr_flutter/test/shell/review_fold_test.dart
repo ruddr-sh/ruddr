@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/widgets.dart' show Semantics;
+import 'package:flutter/widgets.dart' show RichText, Semantics;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/backend.dart' show Refused;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
@@ -549,9 +549,7 @@ void main() {
             (
               lines: shownFrom(tester, '45   }', 31).join('\n'),
               end:
-                  tester
-                      .getTopLeft(inReviewCode(find.text('End of picker.dart')))
-                      .dy >=
+                  tester.getTopLeft(codeFileEnd(ReviewPage.picker)).dy >=
                   tester.getBottomLeft(codeLine(pickerLonger[74])).dy,
             ),
             (
@@ -603,7 +601,7 @@ void main() {
 
       testWidgets(
         'when the review opens, '
-        "then right under line 45 the code says it's the end of picker.dart, and no fold stands under the second change.",
+        'then right under line 45 stands the end of picker.dart, and no fold stands under the second change.',
         (tester) async {
           await startWithReview(tester, backend, size: wideWindow);
 
@@ -612,9 +610,7 @@ void main() {
           expect(
             (
               end:
-                  tester
-                      .getTopLeft(inReviewCode(find.text('End of picker.dart')))
-                      .dy >=
+                  tester.getTopLeft(codeFileEnd(ReviewPage.picker)).dy >=
                   tester.getBottomLeft(codeLine('  }').last).dy,
               below: foldAt(CodeFoldAt.below).evaluate().length,
             ),
@@ -679,9 +675,7 @@ void main() {
             (
               lines: shownFrom(tester, '45   }', 31).join('\n'),
               end:
-                  tester
-                      .getTopLeft(inReviewCode(find.text('End of picker.dart')))
-                      .dy >=
+                  tester.getTopLeft(codeFileEnd(ReviewPage.picker)).dy >=
                   tester.getBottomLeft(codeLine(pickerLonger[74])).dy,
             ),
             (
@@ -747,6 +741,55 @@ void main() {
           );
 
           expect(midway.dy, inExclusiveRange(before.dy, after.dy));
+        },
+      );
+    },
+  );
+
+  group(
+    "Given the review given a full-HD window, its second commit landed since your review, touching the picker and its test, the picker's last line its second change's, and a server that gives its files' texts by their blobs,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = ReviewPage.backend(
+          review: ReviewPage.reviewOf(
+            state: ReviewPage.stateOf(
+              seenHead: ReviewPage.first,
+              since: [ReviewPage.second],
+            ),
+          ),
+        )..sendsTexts = true,
+      );
+
+      testWidgets(
+        'when Since your review is clicked, '
+        "then the end of picker.dart says nothing in its room, and picker_test.dart's head stands right under that room (review-eof/p1 A).",
+        (tester) async {
+          await startWithReview(tester, backend, size: wideWindow);
+          await openReviewExpanded(tester);
+
+          await tester.tap(sinceLens);
+          await letPageSettle(tester);
+
+          final end = tester.getRect(codeFileEnd(ReviewPage.picker));
+          expect(
+            (
+              words: find
+                  .descendant(
+                    of: codeFileEnd(ReviewPage.picker),
+                    matching: find.byType(RichText),
+                  )
+                  .evaluate()
+                  .length,
+              endOf: inReviewCode(
+                find.textContaining('End of'),
+              ).evaluate().length,
+              room: end.height > 0,
+              head: tester.getTopLeft(fileHeadAt(ReviewPage.pickerTest)).dy,
+            ),
+            (words: 0, endOf: 0, room: true, head: end.bottom),
+          );
         },
       );
     },
@@ -886,9 +929,7 @@ void main() {
             (
               lines: shownFrom(tester, '45   }', 31).join('\n'),
               end:
-                  tester
-                      .getTopLeft(inReviewCode(find.text('End of picker.dart')))
-                      .dy >=
+                  tester.getTopLeft(codeFileEnd(ReviewPage.picker)).dy >=
                   tester.getBottomLeft(codeLine(pickerLonger[74])).dy,
             ),
             (

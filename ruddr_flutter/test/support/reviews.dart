@@ -279,6 +279,8 @@ double codeBlankIn(WidgetTester tester) {
     final drawsRow = inRow.any(
       (element) => switch (element.widget) {
         ReviewRemovedRow() || ReviewFoldRow() || ReviewHeadRow() => true,
+        // A file's end, known, is its room with no words in it
+        // (review-eof/p1 A), not a row yet to draw.
         ReviewFileEndRow(:final end) => end.known,
         _ => false,
       },
@@ -426,6 +428,21 @@ String _rowTextsOf(WidgetTester tester, Finder row) {
     _textsOf(tester, row),
   ].where((text) => text.trim().isNotEmpty).join(' ');
 }
+
+/// The room of the end of the file at [path] under its last line, its
+/// words none (review-eof/p1 A).
+Finder codeFileEnd(String path) => inReviewCode(
+  find.byWidgetPredicate(
+    (widget) => widget is ReviewFileEndRow && widget.end.file.path == path,
+  ),
+);
+
+/// The head of the file at [path] in the review's code.
+Finder fileHeadAt(String path) => inReviewCode(
+  find.byWidgetPredicate(
+    (widget) => widget is ReviewHeadRow && widget.head.file.path == path,
+  ),
+);
 
 /// The line row of the code reading [text], in one row or wrapped into
 /// several (A134).
