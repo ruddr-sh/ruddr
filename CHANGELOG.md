@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.294.4
+<!-- at d6b31c8e -->
+
+- fix: A coordinator's wakes go in after the database refused to keep its last ones told, never held back until something else is typed into it <!-- 20261217041626-L434.md -->
+
 ## 0.294.3
 <!-- at 0bec157c -->
 
