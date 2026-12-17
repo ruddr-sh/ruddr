@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.295.3
+<!-- at 9c6a382b -->
+
+- fix: Picks the latest of its family that the agent lists for a model tab named with no version, as astra, so each new release takes the tab with no update of Ruddr, and the one before shows under ⋯. <!-- 20261216231221-L428.md -->
+- fix: Names a chat still on a model's version before its tab's by that version, as soon as the agent's list moves on, so a click on the tab moves it to the latest, and a pick goes to the very model its tab showed. <!-- 20261216231221-L428.md -->
+- fix: Keeps each chip in a message box a word of its own, spaces on each side, sent with it even at the end of a note, an answer or a question, so a phone's keyboard never reads one as a letter of the word you type, an agent reads a picked file's path apart from what follows it, and a backspace takes a chip whole. <!-- 20261217001820-A343.md -->
+- fix: Opens a picture whole from its chip in a message box as you write, your words and caret kept. <!-- 20261217001820-A343.md -->
+
 ## 0.295.2
 <!-- at 6ce5becd -->
 
