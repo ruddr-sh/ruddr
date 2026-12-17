@@ -8,38 +8,47 @@ import 'tip.dart';
 import 'touch_target.dart';
 import 'unselected.dart';
 
-/// What you press, a button or an icon, built as one piece (A322): its
-/// touch room ([TouchTarget]), its [tip], what it says to screen readers,
-/// its tap, secondary tap and long press, and the hover's ground and its
-/// other state, [on], each eased in and out over a small change of state's
-/// time (motion.md) for [builder] to draw its face by. A mouse's drag that
-/// starts on it selects nothing ([Unselected]), and the words on it, as
-/// [words], are no part of a selection around it.
+/// What you press, a button, an icon or a list's row, built as one piece
+/// (A322, A335): its touch room ([TouchTarget]), its [tip], what it says to
+/// screen readers ([says]), its tap, secondary tap and long press, and the
+/// hover's ground and its other state, [on], each eased in and out over a
+/// small change of state's time (motion.md) for [builder] to draw its face
+/// by. A mouse's drag that starts on it selects nothing ([Unselected]), and
+/// the words on it stand apart from a selection around it, or join it, as
+/// its [words] say.
 ///
 /// It is one element, which builds its face again at each step of its
-/// hover's, [on]'s and [face]'s fades, but not of its showing's, a fade
-/// around it ([ShownFade]) that its face doesn't draw: each of a row's
-/// controls holds one, and builds it again with each build of the row.
+/// hover's, [on]'s and [face]'s fades that its face draws by, but not of
+/// one its face doesn't read ([ControlLook]), which takes its end at once,
+/// nor of its showing's, a fade around it ([ShownFade]) that its face
+/// doesn't draw: each of a row's controls holds one, and builds it again
+/// with each build of the row.
 class Control extends StatefulWidget {
   const Control({
     super.key,
-    required this.builder,
+    this.builder,
     this.child,
     this.onTap,
     this.onSecondaryTap,
     this.onLongPress,
     this.onPress,
     this.onHover,
+    this.onMove,
     this.on = false,
     this.face,
     this.shown,
     this.rest,
+    this.says = ControlSays.button,
     this.label,
     this.value,
+    this.selected,
+    this.expanded,
     this.tip,
     this.keys,
     this.tipOnPhone = false,
-    this.words = false,
+    this.words = ControlWords.join,
+    this.opaque = false,
+    this.touches = true,
     this.least = minTouch,
     this.reach = EdgeInsets.zero,
     this.near,
@@ -47,8 +56,10 @@ class Control extends StatefulWidget {
   });
 
   /// Draws its face by how far each of its states stands ([ControlLook]),
-  /// around [child].
-  final Widget Function(BuildContext context, ControlLook look, Widget? child)
+  /// around [child]. Without it, [child] is its face, which draws itself, as
+  /// a list's button's does by what [onHover] tells it, and it eases none of
+  /// its states.
+  final Widget Function(BuildContext context, ControlLook look, Widget? child)?
   builder;
 
   /// What its states don't change, built once.
@@ -67,6 +78,10 @@ class Control extends StatefulWidget {
 
   /// Told when the pointer comes over it, and when it leaves.
   final ValueChanged<bool>? onHover;
+
+  /// Told where the pointer is on the page as it comes over it and as it
+  /// moves there, as a chat's row waits for it to rest.
+  final ValueChanged<Offset>? onMove;
 
   /// Its other state, as a choice that's on, eased as its hover is.
   final bool on;
@@ -88,11 +103,19 @@ class Control extends StatefulWidget {
   /// With none, they're built hidden too.
   final Widget? rest;
 
+  /// What screen readers find of it: a button, by default.
+  final ControlSays says;
+
   /// What it does, for screen readers, where its words don't say it.
   final String? label;
 
   /// What screen readers hear as its value, as a count.
   final String? value;
+
+  /// For screen readers, whether it is the one chosen, and whether what it
+  /// folds is open, as a list's rows say; null for one that says neither.
+  final bool? selected;
+  final bool? expanded;
 
   /// Its tip, through the app's one [Tip], with the [keys] that do what it
   /// does, on hover on the desktop, and on a long press on the phone as
@@ -101,8 +124,17 @@ class Control extends StatefulWidget {
   final SingleActivator? keys;
   final bool tipOnPhone;
 
-  /// Whether its face holds words, which a selection around it leaves out.
-  final bool words;
+  /// What a selection around it makes of the words on its face.
+  final ControlWords words;
+
+  /// Whether it takes the pointer anywhere in its box, as a row does,
+  /// though its face draws nothing there; else only where its face draws.
+  final bool opaque;
+
+  /// Whether it takes a touch beyond what it draws on the phone
+  /// ([TouchTarget.active]): one that does nothing now, as a new chat's row
+  /// while it's open, takes none.
+  final bool touches;
 
   /// Its touch room: [TouchTarget.least], [TouchTarget.reach] and
   /// [TouchTarget.near].
@@ -120,42 +152,66 @@ class Control extends StatefulWidget {
   State<Control> createState() => _ControlState();
 }
 
+/// What screen readers find of a [Control].
+enum ControlSays {
+  /// A button, with its [Control.label] and [Control.value], and whether it
+  /// can be pressed, around what its face says, as a button's.
+  button,
+
+  /// A button that says its [Control.label] and [Control.value] alone,
+  /// none of what its face says, as a list's row that names what it opens.
+  label,
+
+  /// What its face says, with its tap, and nothing of its own, as a chat's
+  /// row.
+  words,
+}
+
+/// What a selection around a [Control] makes of the words on its face.
+enum ControlWords {
+  /// They stand apart, as a button's label: it leaves them out.
+  apart,
+
+  /// They join it, as an item's row's, whose words are what you read: a
+  /// drag from around the control takes them in, though one that starts on
+  /// it selects nothing.
+  join,
+}
+
 /// How far each of a [Control]'s states stands, from 0 to 1, as it eases
-/// them, for its face to be drawn by.
+/// them, for its face to be drawn by. It reads them as they stand, and
+/// marks each one its face reads as one it draws by: a state the face
+/// doesn't read, as a selected row's hover, takes its end at once, with no
+/// step to show and nothing built again for it.
 class ControlLook {
-  const ControlLook._({
-    required this.hover,
-    required this.on,
-    required this._face,
-    required this._from,
-    required this._cross,
-  });
+  const ControlLook._(this._control);
+
+  final _ControlState _control;
 
   /// How far its hover's ground has come in.
-  final double hover;
+  double get hover => _control._drawnBy(_control._hover);
 
   /// How far [Control.on] has come in.
-  final double on;
+  double get on => _control._drawnBy(_control._on);
 
-  final Object? _face;
-  final Object? _from;
-
-  /// How far its face has crossed from [_from], while it crosses.
-  final Animation<double>? _cross;
+  /// How far it stands hovered or [Control.on], as one state: a row's
+  /// ground, which either lights.
+  double get lit => _control._drawnBy(_control._lit);
 
   /// Its [Control.face] as [draw] draws it. While another crosses into it,
   /// over a small change of state's time, the one before fades out under
   /// it (motion.md); at rest, it alone is built.
   Widget crossed<F>(Widget Function(F face) draw) {
-    final face = draw(_face as F);
-    final cross = _cross;
-    if (cross == null) return face;
+    final control = _control;
+    final face = draw(control.widget.face as F);
+    if (control._drawnBy(control._cross) == 1) return face;
+    final cross = control._cross.animation;
     return Stack(
       alignment: Alignment.center,
       children: [
         FadeTransition(
           opacity: ReverseAnimation(cross),
-          child: draw(_from as F),
+          child: draw(control._from as F),
         ),
         FadeTransition(opacity: cross, child: face),
       ],
@@ -166,6 +222,7 @@ class ControlLook {
 class _ControlState extends State<Control> with TickerProviderStateMixin {
   late final EasedState _hover;
   late final EasedState _on;
+  late final EasedState _lit;
 
   /// How far its face has crossed from [_from].
   late final EasedState _cross;
@@ -173,13 +230,19 @@ class _ControlState extends State<Control> with TickerProviderStateMixin {
 
   var _hovered = false;
 
+  /// The states its face read as it was last built, which it draws by.
+  final _drawn = <EasedState>{};
+
   bool get _enabled => widget.onTap != null;
+
+  bool get _lights => _hovered && _enabled || widget.on;
 
   @override
   void initState() {
     super.initState();
     _hover = _eased(0);
     _on = _eased(widget.on ? 1 : 0);
+    _lit = _eased(widget.on ? 1 : 0);
     _cross = _eased(1);
   }
 
@@ -187,28 +250,52 @@ class _ControlState extends State<Control> with TickerProviderStateMixin {
 
   void _moved() => setState(() {});
 
-  /// Eases [state] on or off, unless it heads there already.
+  /// Where [state] stands, marked as one its face draws by.
+  double _drawnBy(EasedState state) {
+    _drawn.add(state);
+    return state.t;
+  }
+
+  /// Eases [state] on or off, unless it heads there already: over a small
+  /// change of state's time where its face draws by it, else at once.
   void _ease(EasedState state, bool on) {
     final end = on ? 1.0 : 0.0;
-    if (end != state.end) state.ease(end, Motion.of(context).short);
+    if (end == state.end) return;
+    if (_drawn.contains(state)) {
+      state.ease(end, Motion.of(context).short);
+    } else {
+      state.stand(end);
+    }
+  }
+
+  /// Eases its hover, [Control.on] and its being lit to where they stand,
+  /// for a [Control.builder] to draw its face by; one with none draws none.
+  void _easeLook() {
+    if (widget.builder == null) return;
+    _ease(_hover, _hovered && _enabled);
+    _ease(_on, widget.on);
+    _ease(_lit, _lights);
   }
 
   void _hovers(bool over) {
     _hovered = over;
-    _ease(_hover, over && _enabled);
+    _easeLook();
     widget.onHover?.call(over);
   }
 
   @override
   void didUpdateWidget(Control oldWidget) {
     super.didUpdateWidget(oldWidget);
-    _ease(_hover, _hovered && _enabled);
-    _ease(_on, widget.on);
+    _easeLook();
     if (widget.face != oldWidget.face) {
       // Back to the face it crosses from, it turns where it stands; to
       // another, it starts again.
       final back = widget.face == _from;
-      _cross.ease(1, Motion.of(context).short, from: back ? 1 - _cross.t : 0);
+      if (_drawn.contains(_cross)) {
+        _cross.ease(1, Motion.of(context).short, from: back ? 1 - _cross.t : 0);
+      } else {
+        _cross.stand(1);
+      }
       _from = oldWidget.face;
     }
   }
@@ -217,6 +304,7 @@ class _ControlState extends State<Control> with TickerProviderStateMixin {
   void dispose() {
     _hover.dispose();
     _on.dispose();
+    _lit.dispose();
     _cross.dispose();
     super.dispose();
   }
@@ -225,22 +313,34 @@ class _ControlState extends State<Control> with TickerProviderStateMixin {
   Widget build(BuildContext context) {
     final enabled = _enabled;
     final shown = widget.shown;
-    final look = ControlLook._(
-      hover: _hover.t,
-      on: _on.t,
-      face: widget.face,
-      from: _from,
-      cross: _cross.t < 1 ? _cross.animation : null,
-    );
-    Widget face = widget.builder(context, look, widget.child);
-    if (widget.words) face = SelectionContainer.disabled(child: face);
+    // What its face reads as it builds now is what it draws by.
+    _drawn.clear();
+    Widget face = switch (widget.builder) {
+      final builder? => builder(context, ControlLook._(this), widget.child),
+      null => widget.child ?? const SizedBox.shrink(),
+    };
+    // A state its face no longer reads stands at its end now, its ease
+    // under way or not, as a row's hover once its selected ground takes its
+    // place: nothing steps on, and nothing builds again for it.
+    for (final state in [_hover, _on, _lit, _cross]) {
+      if (!_drawn.contains(state)) state.stand(state.end);
+    }
+    if (widget.words == ControlWords.apart) {
+      face = SelectionContainer.disabled(child: face);
+    }
     if (widget.around case final around?) face = around(face);
     final settings = MediaQuery.maybeGestureSettingsOf(context);
+    final move = widget.onMove;
     Widget control = MouseRegion(
       cursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
-      onEnter: (_) => _hovers(true),
+      onEnter: (event) {
+        _hovers(true);
+        move?.call(event.position);
+      },
+      onHover: move == null ? null : (event) => move(event.position),
       onExit: (_) => _hovers(false),
       child: RawGestureDetector(
+        behavior: widget.opaque ? HitTestBehavior.opaque : null,
         gestures: {
           if (widget.onTap != null || widget.onSecondaryTap != null)
             TapGestureRecognizer:
@@ -277,31 +377,48 @@ class _ControlState extends State<Control> with TickerProviderStateMixin {
       ),
       null => control,
     };
-    control = shown == null
-        ? tipped(
-            Semantics(
-              button: true,
-              enabled: enabled,
-              label: widget.label,
-              value: widget.value,
-              child: control,
-            ),
-          )
-        // What screen readers find of it, shown or not, the one node as it
-        // comes to show and goes, which their focus stays on; its fade and
-        // its tip within it, built while it shows and fades as [rest] says.
-        : Semantics(
-            container: true,
-            button: true,
-            label: widget.label,
-            onTap: widget.onTap,
-            child: ShownFade(
-              shown: shown,
-              rest: widget.rest,
-              around: (faded) => tipped(ExcludeSemantics(child: faded)),
-              child: control,
-            ),
-          );
+    control = switch ((shown, widget.says)) {
+      // What screen readers find of one that shows and hides, shown or not,
+      // the one node as it comes to show and goes, which their focus stays
+      // on; its fade and its tip within it, built while it shows and fades
+      // as [Control.rest] says.
+      (final shown?, _) => Semantics(
+        container: true,
+        button: true,
+        label: widget.label,
+        onTap: widget.onTap,
+        child: ShownFade(
+          shown: shown,
+          rest: widget.rest,
+          around: (faded) => tipped(ExcludeSemantics(child: faded)),
+          child: control,
+        ),
+      ),
+      (null, ControlSays.button) => tipped(
+        Semantics(
+          button: true,
+          enabled: enabled,
+          label: widget.label,
+          value: widget.value,
+          selected: widget.selected,
+          expanded: widget.expanded,
+          child: control,
+        ),
+      ),
+      (null, ControlSays.label) => tipped(
+        Semantics(
+          button: true,
+          label: widget.label,
+          value: widget.value,
+          selected: widget.selected,
+          expanded: widget.expanded,
+          onTap: widget.onTap,
+          excludeSemantics: true,
+          child: control,
+        ),
+      ),
+      (null, ControlSays.words) => tipped(control),
+    };
     if (widget.onPress case final press?) {
       control = Listener(
         onPointerDown: (event) {
@@ -313,7 +430,7 @@ class _ControlState extends State<Control> with TickerProviderStateMixin {
       );
     }
     return TouchTarget(
-      active: shown ?? true,
+      active: widget.touches && (shown ?? true),
       least: widget.least,
       reach: widget.reach,
       near: widget.near,

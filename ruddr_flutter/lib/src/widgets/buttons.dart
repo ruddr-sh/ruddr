@@ -500,7 +500,7 @@ class Button extends StatelessWidget {
       value: count?.toString(),
       // Its words are no part of a selection around it, such as the
       // thread's.
-      words: true,
+      words: ControlWords.apart,
       builder: (context, fade, row) => Opacity(
         opacity: enabled ? 1 : .45,
         child: ConstrainedBox(

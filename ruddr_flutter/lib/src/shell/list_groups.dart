@@ -7,6 +7,7 @@ import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
+import '../widgets/control.dart';
 import '../widgets/glyph.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
@@ -224,27 +225,16 @@ class ListButton extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => TouchTarget(
-    child: Semantics(
-      button: true,
-      label: label,
-      selected: selected,
-      expanded: expanded,
-      onTap: onTap,
-      excludeSemantics: true,
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        onEnter: (_) => hovered.value = true,
-        onExit: (_) => hovered.value = false,
-        child: Unselected(
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: onTap,
-            child: child,
-          ),
-        ),
-      ),
-    ),
+  Widget build(BuildContext context) => Control(
+    onTap: onTap,
+    onHover: (over) => hovered.value = over,
+    says: ControlSays.label,
+    label: label,
+    selected: selected,
+    expanded: expanded,
+    words: ControlWords.apart,
+    opaque: true,
+    child: child,
   );
 }
 
@@ -310,7 +300,7 @@ class FoldingSection extends HookWidget {
 /// opens what it lists. One given its [ground] keeps it at rest, as the page on
 /// screen in the phone's sheet. It's a control, its corners its height's
 /// (look.md, *Corners*).
-class ListRowGround extends HookWidget {
+class ListRowGround extends StatelessWidget {
   const ListRowGround({
     super.key,
     required this.padding,
@@ -334,41 +324,25 @@ class ListRowGround extends HookWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    final hovered = useState(false);
-    return TouchTarget(
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        onEnter: (_) {
-          hovered.value = true;
-          onHover?.call(true);
-        },
-        onExit: (_) {
-          hovered.value = false;
-          onHover?.call(false);
-        },
-        child: Unselected(
-          joins: true,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: onTap,
-            child: StateFade(
-              on: hovered.value,
-              builder: (context, t, row) => Container(
-                constraints: BoxConstraints(minHeight: minHeight),
-                alignment: minHeight > 0 ? Alignment.centerLeft : null,
-                padding: padding,
-                decoration: ControlDecoration(
-                  color:
-                      ground ??
-                      palette.hover.withValues(alpha: palette.hover.a * t),
-                ),
-                child: row,
-              ),
-              child: child,
-            ),
-          ),
+    return Control(
+      onTap: onTap,
+      onHover: onHover,
+      // Its words are what you read, which a selection around takes in.
+      says: ControlSays.words,
+      words: ControlWords.join,
+      opaque: true,
+      builder: (context, look, row) => Container(
+        constraints: BoxConstraints(minHeight: minHeight),
+        alignment: minHeight > 0 ? Alignment.centerLeft : null,
+        padding: padding,
+        decoration: ControlDecoration(
+          color:
+              ground ??
+              palette.hover.withValues(alpha: palette.hover.a * look.hover),
         ),
+        child: row,
       ),
+      child: child,
     );
   }
 }

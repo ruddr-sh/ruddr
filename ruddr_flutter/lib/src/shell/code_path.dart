@@ -5,13 +5,11 @@ import '../model/review.dart' show CodeSymbol, siblingsOf;
 import '../model/seti.dart' show SetiIcon, languageMarkOf, setiIconOf;
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
+import '../widgets/control.dart';
 import '../widgets/glyph.dart';
 import '../widgets/middle_cut.dart' show lineWidthOf;
 import '../widgets/popover.dart';
 import '../widgets/side_roll.dart';
-import '../widgets/state_fade.dart';
-import '../widgets/touch_target.dart';
-import '../widgets/unselected.dart';
 import 'files_state.dart' show FilesTree;
 
 // The path, then the symbols (A152; review.md, *Round 4*: the bar over the
@@ -305,7 +303,7 @@ class _Segment extends StatelessWidget {
 
 /// [child] on the hover's ground while the pointer rests on it, a click
 /// telling [onTap].
-class _Hovered extends HookWidget {
+class _Hovered extends StatelessWidget {
   const _Hovered({
     required this.label,
     required this.onTap,
@@ -319,39 +317,22 @@ class _Hovered extends HookWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    final hovered = useState(false);
-    return TouchTarget(
-      child: Semantics(
-        button: true,
-        label: label,
-        excludeSemantics: true,
-        child: MouseRegion(
-          cursor: SystemMouseCursors.click,
-          onEnter: (_) => hovered.value = true,
-          onExit: (_) => hovered.value = false,
-          child: Unselected(
-            child: GestureDetector(
-              onTap: onTap,
-              child: StateFade(
-                on: hovered.value,
-                builder: (context, t, child) => Container(
-                  height: 24,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: _Segment._sides,
-                  ),
-                  decoration: BoxDecoration(
-                    color: palette.hover.withValues(alpha: palette.hover.a * t),
-                    borderRadius: BorderRadius.circular(Radii.control(24)),
-                  ),
-                  alignment: Alignment.centerLeft,
-                  child: child,
-                ),
-                child: child,
-              ),
-            ),
-          ),
+    return Control(
+      onTap: onTap,
+      says: ControlSays.label,
+      label: label,
+      words: ControlWords.apart,
+      builder: (context, look, child) => Container(
+        height: 24,
+        padding: const EdgeInsets.symmetric(horizontal: _Segment._sides),
+        decoration: BoxDecoration(
+          color: palette.hover.withValues(alpha: palette.hover.a * look.hover),
+          borderRadius: BorderRadius.circular(Radii.control(24)),
         ),
+        alignment: Alignment.centerLeft,
+        child: child,
       ),
+      child: child,
     );
   }
 }

@@ -19,6 +19,7 @@ import '../theme/palette.dart';
 import '../theme/sizes.dart';
 import '../theme/tokens.dart';
 import '../widgets/beam.dart' show AvatarPalettes;
+import '../widgets/control.dart';
 import '../widgets/count_pill.dart';
 import '../widgets/floating.dart';
 import '../widgets/fold.dart';
@@ -1199,249 +1200,222 @@ class ChatRow extends HookConsumerWidget {
 
     final previewed = ref.watch(previewProvider.select((warm) => warm?.chat));
     final lineStyle = muted.copyWith(fontSize: sizes.rowText);
-    final row = TouchTarget(
-      active: opens,
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        onEnter: (event) {
-          hovered.value = true;
+    final dims = previewed != null && previewed != chat.id && !selected;
+    final row = Control(
+      // The press warms it at once, before the list's scroll lets the tap
+      // have it. While another's preview stands it dims, inside what takes
+      // its pointer: the dim's start builds what it dims anew, which would
+      // take the row's hover with it.
+      around: (face) => Listener(
+        onPointerDown: warms ? (_) => rest() : null,
+        child: PendingDim(on: dims, child: face),
+      ),
+      onTap: opens
+          ? () {
+              hideCard();
+              if (left != null) {
+                ref.read(newChatProvider.notifier).reopen(left.key);
+              } else {
+                openRowsChat(ref, chat);
+              }
+            }
+          : null,
+      onHover: (over) {
+        hovered.value = over;
+        if (over) {
           if (warms) resting.value ??= Timer(warmRest, rest);
-          rests.move(event.position, chat.id);
-        },
-        onHover: (event) => rests.move(event.position, chat.id),
-        onExit: (_) {
-          hovered.value = false;
+        } else {
           resting.value?.cancel();
           resting.value = null;
           if (warms) warming.leave(chat.id);
           rests.leave();
-        },
-        // The press warms it at once, before the list's scroll lets the tap
-        // have it.
-        child: Listener(
-          onPointerDown: warms ? (_) => rest() : null,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: opens
-                ? () {
-                    hideCard();
-                    if (left != null) {
-                      ref.read(newChatProvider.notifier).reopen(left.key);
-                    } else {
-                      openRowsChat(ref, chat);
-                    }
-                  }
-                : null,
-            child: PendingDim(
-              on: previewed != null && previewed != chat.id && !selected,
-              child: StateFade(
-                on: grounded,
-                builder: (context, t, row) => Container(
-                  padding: sizes.rowPadding,
-                  decoration: sizes.rowDecoration(
-                    ground.withValues(alpha: ground.a * t),
-                  ),
-                  child: row,
-                ),
-                child: Row(
+        }
+      },
+      onMove: (position) => rests.move(position, chat.id),
+      on: grounded,
+      // Its words say what it opens.
+      says: ControlSays.words,
+      opaque: true,
+      touches: opens,
+      builder: (context, look, row) => Container(
+        padding: sizes.rowPadding,
+        decoration: sizes.rowDecoration(
+          ground.withValues(alpha: ground.a * look.on),
+        ),
+        child: row,
+      ),
+      child: Row(
+        children: [
+          ChatAvatar(chat: chat, size: sizes.avatar, ring: ring),
+          SizedBox(width: sizes.rowSpacing),
+          Expanded(
+            // The page's grid: the time takes the room it needs at the
+            // end of the first line, and the message ends under the name.
+            child: Table(
+              columnWidths: const {
+                0: FlexColumnWidth(),
+                1: IntrinsicColumnWidth(),
+              },
+              defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+              children: [
+                TableRow(
                   children: [
-                    ChatAvatar(chat: chat, size: sizes.avatar, ring: ring),
-                    SizedBox(width: sizes.rowSpacing),
-                    Expanded(
-                      // The page's grid: the time takes the room it needs at the
-                      // end of the first line, and the message ends under the name.
-                      child: Table(
-                        columnWidths: const {
-                          0: FlexColumnWidth(),
-                          1: IntrinsicColumnWidth(),
-                        },
-                        defaultVerticalAlignment:
-                            TableCellVerticalAlignment.middle,
-                        children: [
-                          TableRow(
-                            children: [
-                              // Its project fades out of the row as the rail
-                              // goes to Projects, and in as it comes back
-                              // ([ProjectNames]): only this name builds as
-                              // it does, the row staying as it was.
-                              _ProjectFade(
-                                builder: (context, shown, _) {
-                                  // A new chat with no folder yet has none.
-                                  final project =
-                                      shown > 0 && chat.project.isNotEmpty;
-                                  return LineBox(
-                                    fontSize: sizes.rowName,
-                                    child: Text.rich(
-                                      TextSpan(
-                                        text: project
-                                            ? '${chat.name} '
-                                            : chat.name,
-                                        style: TextStyle(
-                                          fontSize: sizes.rowName,
-                                          fontWeight: marked
-                                              ? FontWeight.w600
-                                              : FontWeight.w500,
-                                          // Muted until its agent titles it.
-                                          color: chat.titled
-                                              ? null
-                                              : palette.ink3,
-                                        ),
-                                        children: [
-                                          if (project)
-                                            TextSpan(
-                                              text: '· ${chat.project}',
-                                              style: muted.copyWith(
-                                                fontWeight: FontWeight.w400,
-                                                color: palette.ink3.withValues(
-                                                  alpha: palette.ink3.a * shown,
-                                                ),
-                                              ),
-                                            ),
-                                        ],
-                                      ),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  );
-                                },
+                    // Its project fades out of the row as the rail
+                    // goes to Projects, and in as it comes back
+                    // ([ProjectNames]): only this name builds as
+                    // it does, the row staying as it was.
+                    _ProjectFade(
+                      builder: (context, shown, _) {
+                        // A new chat with no folder yet has none.
+                        final project = shown > 0 && chat.project.isNotEmpty;
+                        return LineBox(
+                          fontSize: sizes.rowName,
+                          child: Text.rich(
+                            TextSpan(
+                              text: project ? '${chat.name} ' : chat.name,
+                              style: TextStyle(
+                                fontSize: sizes.rowName,
+                                fontWeight: marked
+                                    ? FontWeight.w600
+                                    : FontWeight.w500,
+                                // Muted until its agent titles it.
+                                color: chat.titled ? null : palette.ink3,
                               ),
-                              // Its counts before its time, gold first,
-                              // each opening in across as it comes.
-                              Padding(
-                                padding: EdgeInsets.only(
-                                  left: sizes.rowSpacing,
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Fold(
-                                      axis: Axis.horizontal,
-                                      child: waits.gold == 0
-                                          ? null
-                                          : Padding(
-                                              padding: const EdgeInsets.only(
-                                                right: 4,
-                                              ),
-                                              child: CountBadge(
-                                                waits.gold,
-                                                gold: true,
-                                              ),
-                                            ),
-                                    ),
-                                    Fold(
-                                      axis: Axis.horizontal,
-                                      child: waits.ring == 0
-                                          ? null
-                                          : Padding(
-                                              padding: const EdgeInsets.only(
-                                                right: 4,
-                                              ),
-                                              child: CountBadge(waits.ring),
-                                            ),
-                                    ),
-                                    Text(
-                                      time,
-                                      maxLines: 1,
-                                      softWrap: false,
-                                      style: muted.copyWith(
-                                        fontSize: FontSizes.xs,
-                                        fontFeatures: const [
-                                          FontFeature.tabularFigures(),
-                                        ],
+                              children: [
+                                if (project)
+                                  TextSpan(
+                                    text: '· ${chat.project}',
+                                    style: muted.copyWith(
+                                      fontWeight: FontWeight.w400,
+                                      color: palette.ink3.withValues(
+                                        alpha: palette.ink3.a * shown,
                                       ),
                                     ),
-                                  ],
-                                ),
-                              ),
-                            ],
+                                  ),
+                              ],
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                           ),
-                          TableRow(
-                            children: [
-                              Padding(
-                                padding: const EdgeInsets.only(top: 1),
-                                child: LineBox(
-                                  fontSize: sizes.rowText,
-                                  // Its chat's own line, whatever else
-                                  // waits (the owner, 2026-12-01): a stop
-                                  // or an Allow? holding its team's turn,
-                                  // the newest (L280), else its latest.
-                                  child: switch (waits.turn) {
-                                    // A new chat's draft: Draft:, then
-                                    // its words, while its box holds any
-                                    // (A206).
-                                    _ when draftWords.isNotEmpty => MessageLine(
-                                      draftWords,
-                                      lead: 'Draft: ',
-                                      leadStyle: TextStyle(
-                                        color: palette.ink,
-                                        fontWeight: FontWeight.w500,
-                                      ),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: lineStyle,
-                                      chats: named,
-                                    ),
-                                    final need? => Text(
-                                      askWords(
-                                        need,
-                                        chat,
-                                        ref.watch(
-                                          agentProvider(need.chat.kind),
-                                        ),
-                                      ),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: lineStyle,
-                                    ),
-                                    null => latestOf(
-                                      chat,
-                                      lineStyle,
-                                      agent: ref.watch(
-                                        agentProvider(chat.kind),
-                                      ),
-                                      from: from,
-                                      coordinator: coordinatorName,
-                                      chats: named,
-                                      dotted: mark != null,
-                                      now: now,
-                                      answeredName: switch (chat
-                                          .answeredThreads
-                                          .firstOrNull) {
-                                        final answered? => answeredNameOf(
-                                          ref,
-                                          answered,
-                                        ),
-                                        null => null,
-                                      },
-                                    ),
-                                  },
-                                ),
-                              ),
-                              // Its working members (app.css's `.lrow .lm`),
-                              // up to nine of them, then eight and a ball for
-                              // the rest (shell.md, *A row shows up to nine
-                              // working members' faces*).
-                              Align(
-                                alignment: Alignment.centerRight,
-                                child: TeamAvatars(
-                                  members: working,
-                                  ring: ring,
-                                  dimRest: false,
-                                  most: ChatRow.mostFaces,
-                                  ball: AvatarPalettes.dotOf(chat.palette),
-                                ),
-                              ),
-                            ],
+                        );
+                      },
+                    ),
+                    // Its counts before its time, gold first,
+                    // each opening in across as it comes.
+                    Padding(
+                      padding: EdgeInsets.only(left: sizes.rowSpacing),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Fold(
+                            axis: Axis.horizontal,
+                            child: waits.gold == 0
+                                ? null
+                                : Padding(
+                                    padding: const EdgeInsets.only(right: 4),
+                                    child: CountBadge(waits.gold, gold: true),
+                                  ),
+                          ),
+                          Fold(
+                            axis: Axis.horizontal,
+                            child: waits.ring == 0
+                                ? null
+                                : Padding(
+                                    padding: const EdgeInsets.only(right: 4),
+                                    child: CountBadge(waits.ring),
+                                  ),
+                          ),
+                          Text(
+                            time,
+                            maxLines: 1,
+                            softWrap: false,
+                            style: muted.copyWith(
+                              fontSize: FontSizes.xs,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
                           ),
                         ],
                       ),
                     ),
                   ],
                 ),
-              ),
+                TableRow(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(top: 1),
+                      child: LineBox(
+                        fontSize: sizes.rowText,
+                        // Its chat's own line, whatever else
+                        // waits (the owner, 2026-12-01): a stop
+                        // or an Allow? holding its team's turn,
+                        // the newest (L280), else its latest.
+                        child: switch (waits.turn) {
+                          // A new chat's draft: Draft:, then
+                          // its words, while its box holds any
+                          // (A206).
+                          _ when draftWords.isNotEmpty => MessageLine(
+                            draftWords,
+                            lead: 'Draft: ',
+                            leadStyle: TextStyle(
+                              color: palette.ink,
+                              fontWeight: FontWeight.w500,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: lineStyle,
+                            chats: named,
+                          ),
+                          final need? => Text(
+                            askWords(
+                              need,
+                              chat,
+                              ref.watch(agentProvider(need.chat.kind)),
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: lineStyle,
+                          ),
+                          null => latestOf(
+                            chat,
+                            lineStyle,
+                            agent: ref.watch(agentProvider(chat.kind)),
+                            from: from,
+                            coordinator: coordinatorName,
+                            chats: named,
+                            dotted: mark != null,
+                            now: now,
+                            answeredName: switch (chat
+                                .answeredThreads
+                                .firstOrNull) {
+                              final answered? => answeredNameOf(ref, answered),
+                              null => null,
+                            },
+                          ),
+                        },
+                      ),
+                    ),
+                    // Its working members (app.css's `.lrow .lm`),
+                    // up to nine of them, then eight and a ball for
+                    // the rest (shell.md, *A row shows up to nine
+                    // working members' faces*).
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TeamAvatars(
+                        members: working,
+                        ring: ring,
+                        dimRest: false,
+                        most: ChatRow.mostFaces,
+                        ball: AvatarPalettes.dotOf(chat.palette),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ),
           ),
-        ),
+        ],
       ),
     );
     void menuOpen(bool shows) {

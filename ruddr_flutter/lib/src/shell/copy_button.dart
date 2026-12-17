@@ -160,7 +160,7 @@ class _CopyButtonState extends State<CopyButton> {
       tip: widget.label,
       tipOnPhone: !widget.chip,
       // Its words are no part of what you select around it.
-      words: widget.chip,
+      words: widget.chip ? ControlWords.apart : ControlWords.join,
       around: ground == null && group == null
           ? null
           : (face) {

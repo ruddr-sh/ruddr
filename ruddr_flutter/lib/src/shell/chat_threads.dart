@@ -23,6 +23,7 @@ import '../theme/tokens.dart';
 import '../widgets/avatar.dart';
 import '../widgets/beam.dart';
 import '../widgets/buttons.dart';
+import '../widgets/control.dart';
 import '../widgets/fold.dart' show RestsOnFoot;
 import '../widgets/follows_foot.dart';
 import '../widgets/glide_column.dart';
@@ -30,7 +31,6 @@ import '../widgets/glyph.dart';
 import '../widgets/head_link.dart';
 import '../widgets/marked_words.dart';
 import '../widgets/selection_lines.dart';
-import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/unread_dot.dart';
 import '../widgets/wheel_glide.dart';
@@ -55,7 +55,6 @@ import 'thread_view.dart' show ThreadNote, pressStopKey;
 import 'chat_name.dart' show NameInPlace, foldedName;
 import 'warm_chat.dart' show WarmScope;
 import 'time.dart';
-import '../widgets/unselected.dart';
 import 'read_selection.dart';
 
 // The looks a [ThreadCard] takes, the one card's (A187), with it.
@@ -393,7 +392,7 @@ class ChatThreadLine extends ConsumerWidget {
 }
 
 /// A thread's line itself (`.tl`, `.tl.sel`, `.tl.done`).
-class _LinePill extends HookWidget {
+class _LinePill extends StatelessWidget {
   const _LinePill({
     required this.thread,
     required this.selected,
@@ -410,7 +409,6 @@ class _LinePill extends HookWidget {
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final motion = Motion.of(context);
-    final hovered = useState(false);
     final done = !thread.open;
     final muted = done ? palette.ink4 : palette.ink3;
     final words = Row(
@@ -452,76 +450,59 @@ class _LinePill extends HookWidget {
           Text(stampLabel(thread.lastAt!, now)),
       ],
     );
-    return TouchTarget(
-      child: Semantics(
-        button: true,
-        selected: selected,
-        label: done
-            ? 'Resolved thread ${thread.topic}, ${repliesLabel(thread)}'
-            : 'Thread ${thread.topic}, ${repliesLabel(thread)}',
-        excludeSemantics: true,
-        child: MouseRegion(
-          cursor: SystemMouseCursors.click,
-          onEnter: (_) => hovered.value = true,
-          onExit: (_) => hovered.value = false,
-          child: Unselected(
-            child: GestureDetector(
-              onTap: onTap,
-              child: StateFade(
-                on: hovered.value || selected,
-                builder: (context, ground, child) => Container(
-                  height: 28,
-                  padding: EdgeInsets.fromLTRB(done ? 4 : 8, 0, 10, 0),
-                  decoration: BoxDecoration(
-                    color: palette.hoverRaised.withValues(
-                      alpha: palette.hoverRaised.a * ground,
-                    ),
-                    borderRadius: BorderRadius.circular(Radii.control(28)),
-                    // Its ring gives way to its ground, as `.tl.sel` has it.
-                    border: done
-                        ? null
-                        : Border.all(
-                            color: palette.line.withValues(
-                              alpha: palette.line.a * (1 - ground),
-                            ),
-                          ),
-                  ),
-                  child: child,
-                ),
-                child: DefaultTextStyle.merge(
-                  style: TextStyle(
-                    fontSize: FontSizes.s,
-                    height: 1,
-                    color: muted,
-                  ),
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    widthFactor: 1,
-                    // Resolved, it folds to its one line in place; at once
-                    // under reduced motion, as an AnimatedSize given no time
-                    // lays itself out again as it lays out.
-                    child: motion.medium == Duration.zero
-                        ? words
-                        : AnimatedSize(
-                            duration: motion.medium,
-                            curve: Motion.curve,
-                            alignment: Alignment.centerLeft,
-                            child: AnimatedSwitcher(
-                              duration: motion.medium,
-                              switchInCurve: Motion.curve,
-                              switchOutCurve: Motion.reverseCurve,
-                              layoutBuilder: (current, previous) => Stack(
-                                alignment: Alignment.centerLeft,
-                                children: [...previous, ?current],
-                              ),
-                              child: words,
-                            ),
-                          ),
-                  ),
-                ),
-              ),
-            ),
+    return Control(
+      onTap: onTap,
+      on: selected,
+      says: ControlSays.label,
+      selected: selected,
+      label: done
+          ? 'Resolved thread ${thread.topic}, ${repliesLabel(thread)}'
+          : 'Thread ${thread.topic}, ${repliesLabel(thread)}',
+      words: ControlWords.apart,
+      builder: (context, look, child) => Container(
+        height: 28,
+        padding: EdgeInsets.fromLTRB(done ? 4 : 8, 0, 10, 0),
+        decoration: BoxDecoration(
+          color: palette.hoverRaised.withValues(
+            alpha: palette.hoverRaised.a * look.lit,
           ),
+          borderRadius: BorderRadius.circular(Radii.control(28)),
+          // Its ring gives way to its ground, as `.tl.sel` has it.
+          border: done
+              ? null
+              : Border.all(
+                  color: palette.line.withValues(
+                    alpha: palette.line.a * (1 - look.lit),
+                  ),
+                ),
+        ),
+        child: child,
+      ),
+      child: DefaultTextStyle.merge(
+        style: TextStyle(fontSize: FontSizes.s, height: 1, color: muted),
+        child: Align(
+          alignment: Alignment.centerLeft,
+          widthFactor: 1,
+          // Resolved, it folds to its one line in place; at once
+          // under reduced motion, as an AnimatedSize given no time
+          // lays itself out again as it lays out.
+          child: motion.medium == Duration.zero
+              ? words
+              : AnimatedSize(
+                  duration: motion.medium,
+                  curve: Motion.curve,
+                  alignment: Alignment.centerLeft,
+                  child: AnimatedSwitcher(
+                    duration: motion.medium,
+                    switchInCurve: Motion.curve,
+                    switchOutCurve: Motion.reverseCurve,
+                    layoutBuilder: (current, previous) => Stack(
+                      alignment: Alignment.centerLeft,
+                      children: [...previous, ?current],
+                    ),
+                    child: words,
+                  ),
+                ),
         ),
       ),
     );

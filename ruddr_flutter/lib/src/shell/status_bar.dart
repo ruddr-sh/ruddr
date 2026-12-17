@@ -15,14 +15,13 @@ import '../theme/form_factor.dart' show onPhoneProvider;
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
+import '../widgets/control.dart';
 import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
 import '../widgets/hold_button.dart';
 import '../widgets/laid_out.dart';
 import '../widgets/popover.dart';
 import '../widgets/state_fade.dart';
-import '../widgets/tip.dart';
-import '../widgets/touch_target.dart';
 import '../widgets/whole_pixels.dart';
 import 'account.dart';
 import 'bar_windows.dart';
@@ -788,7 +787,7 @@ class _Dotted extends StatelessWidget {
 /// until hovered, or while what it opened shows ([on]), as its panel or
 /// the note button's dialog (design page 20's `.sb-it.nb`); its tip saying
 /// what it reads, or naming its [keys].
-class _Item extends HookWidget {
+class _Item extends StatelessWidget {
   const _Item({
     required this.tip,
     required this.onTap,
@@ -822,47 +821,29 @@ class _Item extends HookWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    final hovered = useState(false);
-    final keys = this.keys;
-    return TouchTarget(
-      child: Semantics(
-        button: true,
-        label: tip,
-        onTap: onTap,
-        excludeSemantics: true,
-        child: Tip(
-          tip: tip,
-          keys: keys,
-          excludeFromSemantics: true,
-          child: MouseRegion(
-            cursor: SystemMouseCursors.click,
-            onEnter: (_) => hovered.value = true,
-            onExit: (_) => hovered.value = false,
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: onTap,
-              child: StateFade(
-                on: hovered.value || on,
-                builder: (context, t, content) => Container(
-                  height: height,
-                  padding: EdgeInsets.symmetric(horizontal: padding),
-                  decoration: BoxDecoration(
-                    color: palette.hoverRaised.withValues(
-                      alpha: palette.hoverRaised.a * t,
-                    ),
-                    borderRadius: BorderRadius.circular(Radii.control(height)),
-                  ),
-                  child: content,
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  spacing: gap,
-                  children: children,
-                ),
-              ),
-            ),
+    return Control(
+      onTap: onTap,
+      on: on,
+      says: ControlSays.label,
+      label: tip,
+      tip: tip,
+      keys: keys,
+      opaque: true,
+      builder: (context, look, content) => Container(
+        height: height,
+        padding: EdgeInsets.symmetric(horizontal: padding),
+        decoration: BoxDecoration(
+          color: palette.hoverRaised.withValues(
+            alpha: palette.hoverRaised.a * look.lit,
           ),
+          borderRadius: BorderRadius.circular(Radii.control(height)),
         ),
+        child: content,
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: gap,
+        children: children,
       ),
     );
   }

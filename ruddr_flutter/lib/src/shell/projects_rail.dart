@@ -11,6 +11,7 @@ import '../theme/palette.dart';
 import '../theme/sizes.dart';
 import '../theme/tokens.dart';
 import '../widgets/beam.dart';
+import '../widgets/control.dart';
 import '../widgets/count_pill.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
@@ -186,7 +187,7 @@ class _RailSelection extends StatelessWidget {
 /// it's true (design page 38's `.pmenu .prow .tdot`). Hovered, or
 /// selected, it is drawn in ink on a list row's ground ([rowGround]), at
 /// the form factor's size.
-class ProjectViewRow extends HookWidget {
+class ProjectViewRow extends StatelessWidget {
   const ProjectViewRow({
     super.key,
     required this.glyph,
@@ -212,7 +213,6 @@ class ProjectViewRow extends HookWidget {
     final palette = Palette.of(context);
     final sizes = Sizes.of(context);
     final ground = rowGround(context);
-    final hovered = useState(false);
     // Its count at the size a chat's doors count theirs: the header's on the
     // desktop, the doors row's on the phone.
     final (
@@ -222,84 +222,68 @@ class ProjectViewRow extends HookWidget {
     ) = FormFactor.of(context) == FormFactor.phone
         ? (18.0, 5.0, 11.5)
         : (16.0, 4.0, 10.5);
-    return TouchTarget(
-      child: Semantics(
-        button: true,
-        selected: selected,
-        label: label,
-        value: count > 0
-            ? '$count'
-            : dot == true
-            ? 'one printed while hidden'
-            : null,
-        onTap: onTap,
-        excludeSemantics: true,
-        child: MouseRegion(
-          cursor: SystemMouseCursors.click,
-          onEnter: (_) => hovered.value = true,
-          onExit: (_) => hovered.value = false,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: onTap,
-            child: StateFade(
-              on: hovered.value || selected,
-              builder: (context, t, _) => Container(
-                height: sizes.menuRow,
-                padding: sizes.viewRowPadding,
-                // The selection's ground is drawn under it; a hovered row
-                // takes its own.
-                decoration: sizes.rowDecoration(
-                  selected ? null : ground.withValues(alpha: ground.a * t),
-                ),
-                child: Row(
-                  children: [
-                    // Its icon darkens only while it is selected.
-                    StateFade(
-                      on: selected,
-                      builder: (context, darker, _) => Glyph(
-                        glyph,
-                        size: 14,
-                        color: Color.lerp(palette.ink3, palette.ink2, darker),
-                      ),
-                    ),
-                    SizedBox(width: sizes.viewRowSpacing),
-                    Expanded(
-                      child: Text(
-                        label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: sizes.rowName,
-                          color: Color.lerp(palette.ink2, palette.ink, t),
-                        ),
-                      ),
-                    ),
-                    if (dot case final dot?)
-                      Padding(
-                        padding: const EdgeInsets.only(right: 6),
-                        child: PrintedDot(shown: dot),
-                      )
-                    else if (count > 0)
-                      CountPill(
-                        count,
-                        across: countAcross,
-                        side: countSide,
-                        decoration: BoxDecoration(
-                          color: palette.accent,
-                          borderRadius: BorderRadius.circular(countAcross / 2),
-                        ),
-                        style: TextStyle(
-                          fontSize: countSize,
-                          fontWeight: FontWeight.w600,
-                          height: 1,
-                          color: palette.onAccent,
-                        ),
-                      ),
-                  ],
+    return Control(
+      onTap: onTap,
+      on: selected,
+      says: ControlSays.label,
+      selected: selected,
+      label: label,
+      value: count > 0
+          ? '$count'
+          : dot == true
+          ? 'one printed while hidden'
+          : null,
+      opaque: true,
+      builder: (context, look, _) => Container(
+        height: sizes.menuRow,
+        padding: sizes.viewRowPadding,
+        // The selection's ground is drawn under it; a hovered row
+        // takes its own.
+        decoration: sizes.rowDecoration(
+          selected ? null : ground.withValues(alpha: ground.a * look.lit),
+        ),
+        child: Row(
+          children: [
+            // Its icon darkens only while it is selected.
+            Glyph(
+              glyph,
+              size: 14,
+              color: Color.lerp(palette.ink3, palette.ink2, look.on),
+            ),
+            SizedBox(width: sizes.viewRowSpacing),
+            Expanded(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: sizes.rowName,
+                  color: Color.lerp(palette.ink2, palette.ink, look.lit),
                 ),
               ),
             ),
-          ),
+            if (dot case final dot?)
+              Padding(
+                padding: const EdgeInsets.only(right: 6),
+                child: PrintedDot(shown: dot),
+              )
+            else if (count > 0)
+              CountPill(
+                count,
+                across: countAcross,
+                side: countSide,
+                decoration: BoxDecoration(
+                  color: palette.accent,
+                  borderRadius: BorderRadius.circular(countAcross / 2),
+                ),
+                style: TextStyle(
+                  fontSize: countSize,
+                  fontWeight: FontWeight.w600,
+                  height: 1,
+                  color: palette.onAccent,
+                ),
+              ),
+          ],
         ),
       ),
     );

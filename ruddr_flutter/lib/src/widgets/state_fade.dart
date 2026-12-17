@@ -168,6 +168,15 @@ class EasedState {
       ..forward();
   }
 
+  /// Stands at [end] at once, telling no one, as a state that nothing
+  /// draws by takes its end: no step to show, nothing built again.
+  void stand(double end) {
+    _clock?.stop();
+    _tween
+      ..begin = end
+      ..end = end;
+  }
+
   /// Its clock, made with its first change, which tells [moved] at each
   /// step.
   AnimationController _clockMade() {
