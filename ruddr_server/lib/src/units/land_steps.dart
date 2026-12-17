@@ -389,18 +389,27 @@ _endGroup() {
   done
   return 0
 }
+# Whether run $1 is over: its line ended, as _run notes in $_scratch/ran,
+# or its process group is gone.
+_over() { [ -e "$_scratch/ran" ] || ! _there "$1"; }
 # Ends run $1's process group once $_scratch/failed is there, _grace
-# seconds after unless it ended by then, noting so in $_scratch/stopped:
+# seconds after unless it was over by then, noting so in $_scratch/stopped:
 # an INT first, as dart test's ends its tests then and writes its report
-# whole, then a TERM, then a KILL, while it's there. It ends once the
-# group does (S487).
+# whole, then a TERM, then a KILL, while it's there (S487). It ends by
+# itself once the run is over, looking each tenth of a second: nothing
+# signals it, as a subshell just forked still runs the check's own traps
+# on a signal, its EXIT trap taking the check's scratch with it (L438).
 _ender() {
   while [ ! -e "$_scratch/failed" ]; do
-    _there "$1" || return 0
-    sleep 1
+    _over "$1" && return 0
+    sleep 0.1
   done
-  _awhile "$1"
-  _there "$1" || return 0
+  _looked=0
+  while ! _over "$1" && [ "$_looked" -lt $((_grace * 10)) ]; do
+    sleep 0.1
+    _looked=$((_looked + 1))
+  done
+  _over "$1" && return 0
   : > "$_scratch/stopped"
   _endGroup "$1" 'INT TERM'
 }
@@ -415,8 +424,9 @@ _endRun() {
 # file $_out, its exit in _status. Its report goes to $RUDDR_TESTS_REPORT,
 # and the files it shows passing whole join $_scratch/done (S487, S473).
 # With _stop, it runs in a process group of its own, ended once its output
-# names a failing test (_watched, _ender), its exit then 1. Whatever of
-# its group outlives it is ended as it ends, and its output's reader
+# names a failing test (_watched, _ender), its exit then 1. Once its line
+# ends, noted in $_scratch/ran, it waits for _ender to see so, and
+# whatever of its group outlives it is ended, and its output's reader
 # _drain seconds on, should one that left its group hold the output open:
 # nothing of a run holds the check past it.
 _run() {
@@ -425,7 +435,7 @@ _run() {
   RUDDR_TESTS_REPORT=$_scratch/report
   export RUDDR_TESTS_REPORT
   rm -f -- "$RUDDR_TESTS_REPORT" "$_scratch/failed" "$_scratch/stopped" \
-    "$_scratch/cut" "$_scratch/pipe"
+    "$_scratch/cut" "$_scratch/pipe" "$_scratch/ran"
   if [ "$_stop" != 1 ]; then
     /bin/bash -c "$_line" ruddr-land "$@" 2>&1 | tee "$_out"
     _status=${PIPESTATUS[0]}
@@ -443,7 +453,7 @@ _run() {
   _ending=$!
   wait "$_pid"
   _status=$?
-  kill "$_ending" 2> /dev/null
+  : > "$_scratch/ran"
   wait "$_ending" 2> /dev/null
   _endGroup "$_pid" TERM
   _pid=

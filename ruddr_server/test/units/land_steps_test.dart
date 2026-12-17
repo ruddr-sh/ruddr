@@ -1260,6 +1260,108 @@ wait
     },
   );
 
+  group(
+    'Given a worktree whose part notes\' tests leave a process in their group that sleeps a minute, then pass, whose files line prints test/a_test.dart, and whose rerun passes,',
+    () {
+      late String worktree;
+      late String fakes;
+      late List<LandStep> steps;
+
+      setUpAll(() async {
+        worktree = await gitRepository(name: 'atlas');
+        fakes = await _fakes();
+        steps = [
+          _tests(
+            'notes',
+            'sleep 60 & echo \$! > $fakes/left; echo "00:01 +1: All tests passed!"',
+            rerun: 'exit 0',
+            files: 'printf "%s\\n" test/a_test.dart',
+          ),
+        ];
+      });
+
+      group('when the land\'s steps run,', () {
+        late int exit;
+        late Duration took;
+        late bool left;
+
+        setUpAll(() async {
+          final clock = Stopwatch()..start();
+          exit = (await _ran(worktree, steps)).exit;
+          took = clock.elapsed;
+          final pid = (await File('$fakes/left').readAsString()).trim();
+          left = (await Process.run('kill', ['-0', pid])).exitCode == 0;
+        });
+
+        test(
+          'then the check passes before that process would have ended, and nothing of the run is left (L438).',
+          () {
+            expect(
+              [exit, took < const Duration(seconds: 60), left],
+              [0, true, false],
+            );
+          },
+        );
+      });
+    },
+  );
+
+  group(
+    'Given a worktree whose part notes\' tests name a failing test of test/a_test.dart and end at once, their report naming it, whose files line prints it, and whose rerun notes the files it\'s given and passes,',
+    () {
+      late String worktree;
+      late String fakes;
+      late List<LandStep> steps;
+
+      setUpAll(() async {
+        worktree = await gitRepository(name: 'atlas');
+        fakes = await _fakes();
+        steps = [
+          _tests(
+            'notes',
+            r'''
+cat > "$RUDDR_TESTS_REPORT" << 'JSON'
+{"type":"start"}
+{"count":1,"type":"allSuites"}
+{"suite":{"id":0,"path":"test/a_test.dart"},"type":"suite"}
+JSON
+echo "00:01 +0 -1: test/a_test.dart: a test [E]"
+exit 1
+''',
+            rerun: 'printf "%s\\n" "\$@" >> $fakes/given',
+            files: 'printf "%s\\n" test/a_test.dart',
+          ),
+        ];
+      });
+
+      group('when the land\'s steps run 30 times, one after another,', () {
+        late List<int> exits;
+        late String given;
+
+        setUpAll(() async {
+          exits = [
+            for (var run = 0; run < 30; run++)
+              (await _ran(worktree, steps)).exit,
+          ];
+          given = await File('$fakes/given').readAsString();
+        });
+
+        test(
+          'then each passes, test/a_test.dart run again each time, as no run\'s end takes the check\'s own notes with it (L438).',
+          () {
+            expect(
+              [exits.toSet(), given],
+              [
+                {0},
+                'test/a_test.dart\n' * 30,
+              ],
+            );
+          },
+        );
+      });
+    },
+  );
+
   test(
     'Given the output of a widget test that failed, Flutter\'s exception block, its expectation in it, written before its failing line, '
     'when its failure is read, then it holds its failing line, the block\'s words up to its stack, and the lines after it, as the guard\'s digest reads them (S469).',
