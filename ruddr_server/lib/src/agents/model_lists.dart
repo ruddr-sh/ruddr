@@ -8,6 +8,7 @@ import 'agent_programs.dart';
 import 'model_part.dart';
 import 'model_reads.dart';
 import 'own_defaults.dart';
+import 'versioned_commands.dart';
 
 /// One model of an agent's list: the name its card shows, and the id its
 /// launch passes.
@@ -116,6 +117,12 @@ final class ModelLists {
               for (final model in mainOf(agent)) model.name,
               ...?named[agent],
             ],
+            // A model is its id (L428): a role's model none of them is
+            // goes by its id.
+            ids: [
+              for (final model in mainOf(agent)) model.id,
+              ...?named[agent],
+            ],
             efforts: {
               for (final model in mainOf(agent))
                 ...effortsOf(agent, model.name),
@@ -123,7 +130,11 @@ final class ModelLists {
             listed: switch (listedOf(agent)) {
               final listed? => [
                 for (final model in listed)
-                  ListedAgentModel(name: model.name, efforts: model.efforts),
+                  ListedAgentModel(
+                    name: model.name,
+                    efforts: model.efforts,
+                    id: model.id,
+                  ),
               ],
               null => null,
             },
@@ -133,14 +144,15 @@ final class ModelLists {
   }
 
   /// [agent]'s main models, the card's tabs: models.yaml's, in its order,
-  /// each by the id its agent lists it by ([_listedIdOf]), those it no
-  /// longer lists left out once its list was read. A tab of a model at a
-  /// context stays where the list names that model bare, as one kept from
-  /// before S499 names Grok 4.7 `grok-4.7` until Grok's next read: a model
-  /// at a context is that model.
+  /// each named with no version on its family's latest ([_tabsOf]), each
+  /// by the id its agent lists it by ([_listedIdOf]), those it no longer
+  /// lists left out once its list was read. A tab of a model at a context
+  /// stays where the list names that model bare, as one kept from before
+  /// S499 names Grok 4.7 `grok-4.7` until Grok's next read: a model at a
+  /// context is that model.
   List<ListedModel> mainOf(AgentKind agent) {
-    final main = current[agent]?.models ?? const <ListedModel>[];
     final read = reads?.of(agent);
+    final main = _tabsOf(agent, read);
     if (read == null) return main;
     final ids = {for (final model in read) model.id};
     return [
@@ -178,6 +190,54 @@ final class ModelLists {
   static bool _hides(String id, String listed) =>
       listed == id || listed.startsWith('$id[context=');
 
+  /// models.yaml's main models for [agent], in its order, each whose name
+  /// has no version on its family's latest that [read] lists and models.yaml
+  /// doesn't hide (other-agents.md, *Models from the agent*): astra is
+  /// gpt-6.3-astra once Codex lists it, whichever astra models.yaml names,
+  /// and moves on to the next with no change there. A name with a version,
+  /// as Grok 4.6, keeps its id, as each does while its agent's list was
+  /// never read.
+  List<ListedModel> _tabsOf(AgentKind agent, List<ReadModel>? read) {
+    final list = current[agent];
+    final main = list?.models ?? const <ListedModel>[];
+    if (read == null) return main;
+    final hidden = list?.hide ?? const <String>{};
+    return [
+      for (final model in main)
+        if (model.name.contains(_digit))
+          model
+        else
+          (name: model.name, id: _latestOf(model.id, read, hidden)),
+    ];
+  }
+
+  static final _digit = RegExp('[0-9]');
+
+  /// The id of [read]'s latest model of [id]'s family ([_modelVersionOf]),
+  /// of those [hidden] doesn't hide, as you never pick those: the one whose
+  /// version is highest ([VersionedCommands.compareVersions]), the first
+  /// listed of equals; [id] while it lists none of them.
+  static String _latestOf(
+    String id,
+    List<ReadModel> read,
+    Set<String> hidden,
+  ) {
+    final family = _modelVersionOf(id).family;
+    var latest = id;
+    String? highest;
+    for (final model in read) {
+      if (hidden.any((hide) => _hides(hide, model.id))) continue;
+      final (family: of, :version) = _modelVersionOf(model.id);
+      if (of != family) continue;
+      if (highest == null ||
+          VersionedCommands.compareVersions(version, highest) > 0) {
+        latest = model.id;
+        highest = version;
+      }
+    }
+    return latest;
+  }
+
   /// Every model [agent] lists, as it last listed them (L274), each by
   /// models.yaml's name for it where it names one, else the agent's, with
   /// its own efforts, those models.yaml hides left out; null while its
@@ -185,12 +245,11 @@ final class ModelLists {
   List<ReadModel>? listedOf(AgentKind agent) {
     final read = reads?.of(agent);
     if (read == null) return null;
-    final list = current[agent];
     final names = {
-      for (final model in list?.models ?? const <ListedModel>[])
+      for (final model in _tabsOf(agent, read))
         _listedIdOf(agent, model.id): model.name,
     };
-    final hidden = list?.hide ?? const <String>{};
+    final hidden = current[agent]?.hide ?? const <String>{};
     return [
       for (final model in read)
         if (!hidden.any((id) => _hides(id, model.id)))
@@ -229,6 +288,7 @@ final class ModelLists {
     (model: final model?, effort: final effort?) => RunsOn(
       model: nameOf(agent, model),
       effort: effort,
+      id: modelIdOf(agent, model),
     ),
     _ => null,
   };
@@ -242,18 +302,21 @@ final class ModelLists {
 
   /// The name [id], a model of [agent]'s as a launch, a role or a session
   /// names it, goes by: its listed model's, by its id, its name, or a word
-  /// of it that is a listed model's name, as `claude-opus-5-5` is Opus's
-  /// and `gpt-6-luna` luna's, an older version taking its model's name;
-  /// else [id] itself. A bare id of a model its agent lists by its
-  /// contexts, as a chat from before S499 keeps `grok-4.7`, goes by its
-  /// default context's ([_listedIdOf]), and a tab that names it bare is
-  /// that context's: a model at another context never takes that tab's
-  /// name, hidden or not. Where its list tells no contexts of a model
-  /// apart, never read, or kept from before S499, a model at a context,
-  /// as Grok's session names it, `gpt-6-luna[context=272k]`, goes by that
-  /// model's name.
+  /// of it that is a listed model's name, as `claude-opus-5-5` is Opus's;
+  /// else [id] itself. Another version of a model's family
+  /// ([_modelVersionOf]) never takes its name: a tab named with no version
+  /// is its family's latest, and the ones before go by their own (the
+  /// owner, 2026-12-16; L428), as gpt-6.1-astra does once astra is
+  /// gpt-6.2-astra. A bare id of a model its agent lists by its contexts,
+  /// as a chat from before S499 keeps `grok-4.7`, goes by its default
+  /// context's ([_listedIdOf]), and a tab that names it bare is that
+  /// context's: a model at another context never takes that tab's name,
+  /// hidden or not. Where its list tells no contexts of a model apart,
+  /// never read, or kept from before S499, a model at a context, as Grok's
+  /// session names it, `gpt-6-luna[context=272k]`, goes by that model's
+  /// name.
   String nameOf(AgentKind agent, String id) {
-    final models = current[agent]?.models ?? const <ListedModel>[];
+    final models = _tabsOf(agent, reads?.of(agent));
     final lower = id.toLowerCase();
     final all = [...models, ...?listedOf(agent)?.map(_listed)];
     for (final model in all) {
@@ -273,8 +336,15 @@ final class ModelLists {
       return nameOf(agent, bare);
     }
     final words = lower.split(RegExp('[^a-z0-9]+')).toSet();
+    final version = _modelVersionOf(lower);
     for (final model in models) {
-      if (words.contains(model.name.toLowerCase())) return model.name;
+      if (!words.contains(model.name.toLowerCase())) continue;
+      final of = _modelVersionOf(model.id.toLowerCase());
+      if (of.family == version.family &&
+          VersionedCommands.compareVersions(of.version, version.version) != 0) {
+        continue;
+      }
+      return model.name;
     }
     return id;
   }
@@ -301,15 +371,39 @@ final class ModelLists {
 
   /// The id [agent]'s launch passes for the model its card names [name]:
   /// a listed model's, by the id its agent lists it by ([_listedIdOf]), or
-  /// a role's model's own; null for one neither is.
+  /// a role's model's own; null for one neither is. A listed model's id is
+  /// taken as it is, as a card's pick carries the id its tab showed
+  /// (L428): a list read meanwhile never points it at another model.
   Future<String?> idOf(AgentKind agent, String name) async {
-    for (final model in [
-      ...?current[agent]?.models,
+    final models = [
+      ..._tabsOf(agent, reads?.of(agent)),
       ...?listedOf(agent)?.map(_listed),
-    ]) {
+    ];
+    for (final model in models) {
+      if (_listedIdOf(agent, model.id) == name) return name;
+    }
+    for (final model in models) {
       if (model.name == name) return _listedIdOf(agent, model.id);
     }
     return (await _roleModels())[agent]?.contains(name) ?? false ? name : null;
+  }
+
+  /// The id of the model [model] stands for in [agent]'s lists as they
+  /// stand, whether a session, a launch, a role or a card names it, by its
+  /// id or its name: a model is its id (L428). It is the id of the model
+  /// [nameOf] names, its tab's or its listed one's ([_listedIdOf]), as
+  /// `claude-opus-5-5` and `opus` are Opus's and astra gpt-6.2-astra once
+  /// Codex lists it; else [model]'s own, as gpt-6.1-astra's is once astra
+  /// is gpt-6.2-astra, and a bare id's default context's (S499).
+  String modelIdOf(AgentKind agent, String model) {
+    final name = nameOf(agent, model);
+    for (final each in [
+      ..._tabsOf(agent, reads?.of(agent)),
+      ...?listedOf(agent)?.map(_listed),
+    ]) {
+      if (each.name == name) return _listedIdOf(agent, each.id);
+    }
+    return _listedIdOf(agent, model);
   }
 
   /// The models the roles name that no main model is ([mainOf]), by agent,
@@ -345,6 +439,28 @@ final class ModelLists {
     _ => '$error',
   };
 }
+
+/// [id], a model's id, as its family and its version: each run of its
+/// numbers between hyphens, as `6.3` or `5-5`, is its version, a `*` in its
+/// family, so that `gpt-6.3-astra` is `gpt-*-astra` at 6.3,
+/// `claude-haiku-4-5-20251001` `claude-haiku-*` at 4.5.20251001 and
+/// `composer-2.5` `composer-*` at 2.5; an id with no number is its own
+/// family, at none.
+({String family, String version}) _modelVersionOf(String id) {
+  final family = <String>[];
+  final version = <String>[];
+  for (final part in id.split('-')) {
+    if (_number.hasMatch(part)) {
+      if (family.lastOrNull != '*') family.add('*');
+      version.add(part);
+    } else {
+      family.add(part);
+    }
+  }
+  return (family: family.join('-'), version: version.join('.'));
+}
+
+final _number = RegExp(r'^[0-9]+(\.[0-9]+)*$');
 
 /// The lists in [text], the settings' YAML: per agent, by its program's
 /// name, its `models`, a map of name to id in order; what it `hide`s, a list

@@ -68,6 +68,12 @@ final class ModelReads {
   /// did.
   List<ReadModel>? of(AgentKind kind) => _kept[kind];
 
+  /// Each agent whose list a read changed, as it keeps it, told before the
+  /// read returns: what names a model against its list, as a chat's row
+  /// its label, names it again (L428).
+  Stream<AgentKind> get changes => _changes.stream;
+  final _changes = StreamController<AgentKind>.broadcast(sync: true);
+
   /// Asks [kind]'s agent for its models now, and keeps its answer; the
   /// list it keeps then, the last one when this read fails, null for none.
   /// Asked while a read of it is under way, as its version moves during
@@ -96,6 +102,7 @@ final class ModelReads {
   Future<void> close() async {
     _closed = true;
     await Future.wait([..._reading.values, ..._next.values]);
+    await _changes.close();
     final made = _folder;
     _folder = null;
     if (made == null) return;
@@ -123,8 +130,10 @@ final class ModelReads {
         folder: folder.path,
         wait: wait,
       );
+      final changed = !_same(_kept[kind], models);
       _kept[kind] = models;
       await _keep();
+      if (changed && !_changes.isClosed) _changes.add(kind);
       return models;
     } on AccountException catch (error) {
       _log('${program.name}\'s models: ${error.message}');
@@ -133,6 +142,18 @@ final class ModelReads {
     }
     return of(kind);
   }
+
+  /// Whether [kept] and [read] list the same models, each with the same
+  /// name and efforts, in the same order.
+  static bool _same(List<ReadModel>? kept, List<ReadModel> read) =>
+      kept != null &&
+      kept.length == read.length &&
+      [
+        for (final (index, model) in kept.indexed)
+          model.id == read[index].id &&
+              model.name == read[index].name &&
+              model.efforts.join('\n') == read[index].efforts.join('\n'),
+      ].every((same) => same);
 
   /// The lists kept, read from [keptAt] at first use: a file that is
   /// missing or isn't the lists gives none, logged.

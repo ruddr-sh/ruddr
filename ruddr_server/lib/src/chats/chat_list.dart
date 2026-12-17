@@ -299,6 +299,7 @@ final class ChatList {
   StreamSubscription<int>? _asked;
   StreamSubscription<int>? _answers;
   StreamSubscription<AgentMovedEvent>? _moved;
+  StreamSubscription<AgentKind>? _models;
 
   /// Each chat whose sends a start types again, as it starts and ends
   /// (S307; [caughtUp]).
@@ -482,10 +483,29 @@ final class ChatList {
     _headlines = state?.headlineChanges.listen(_onHeadline);
     _ruddrLines = agents.liveLines.listen(_onRuddrLine);
     _asked = asks?.changes.listen(_onAsk);
+    _models = agents.models?.reads?.changes.listen(_onModels);
     for (final kind in AgentKind.values) {
       if (titles?.indexOf(kind) case final index?) {
         _titleChanges.add(index.titled.listen(_onTitled));
       }
+    }
+  }
+
+  /// [kind]'s agent listed its models anew: each of its chats' rows names
+  /// what it runs on, and the pick that waits, again from their ids
+  /// against that list, as a model is its id (L428), the rows that changed
+  /// told. A chat on gpt-6.1-astra reads gpt-6.1-astra, not astra, once
+  /// Codex lists gpt-6.2-astra, astra's now.
+  void _onModels(AgentKind kind) {
+    for (final MapEntry(key: chatId, value: row) in [..._rows.entries]) {
+      if (row.agentKind != kind) continue;
+      _update(
+        chatId,
+        row.copyWith(
+          runsOn: agents.runsOnOf(chatId),
+          pick: agents.pickOf(chatId),
+        ),
+      );
     }
   }
 
@@ -542,6 +562,7 @@ final class ChatList {
     await _fleet?.cancel();
     await _chatChanges?.cancel();
     await _moved?.cancel();
+    await _models?.cancel();
     await _retypes?.cancel();
     await _headlines?.cancel();
     await _ruddrLines?.cancel();

@@ -1,10 +1,13 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:ruddr_server/src/agents/model_reads.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/roles/roles.dart';
 import 'package:test/test.dart';
 
+import '../contract/support/kit.dart';
+import '../contract/support/player.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart' show tokenOf;
@@ -1298,6 +1301,233 @@ void main() {
             ),
             ['-m', 'gpt-6.1-terra', '-c', 'model_reasoning_effort=high'],
           );
+        },
+      );
+
+      group(
+        'Given a working Codex chat on gpt-6.1-astra at high, on a server naming its astra as gpt-6.1-astra, and Codex\'s list as recorded, gpt-6.2-astra among its models and gpt-6.1-astra not, yet to be read,',
+        () {
+          late PauseWorld world;
+          late AgentView agent;
+          late ModelReads reads;
+
+          setUp(() async {
+            final kept = File('${(await scratchFolder()).path}/models.json');
+            await kept.writeAsString(
+              keptModelsText({
+                AgentKind.codex: [
+                  (
+                    id: 'gpt-6.1-astra',
+                    name: 'GPT-6.1-Astra',
+                    efforts: ['high'],
+                  ),
+                ],
+              }),
+            );
+            reads = ModelReads(
+              programs: {
+                AgentKind.codex: Player(
+                  Kit.named('codex'),
+                ).programTaking('models.jsonl'),
+              },
+              keptAt: kept.path,
+            );
+            addTearDown(reads.close);
+            world = await PauseWorld.start(
+              builder,
+              models: await listing(
+                'codex:\n  models:\n    astra: gpt-6.1-astra\n',
+                reads: reads,
+              ),
+            );
+            agent = await codexIn(
+              world,
+              session: 'retired-astra',
+              model: 'gpt-6.1-astra',
+              effort: 'high',
+              state: 'working',
+            );
+          });
+
+          test(
+            'when Codex\'s list is read, '
+            'then the chat runs on gpt-6.1-astra, by its own id, as astra is gpt-6.2-astra.',
+            () async {
+              await reads.read(AgentKind.codex);
+
+              final runs = world.agents.runsOnOf(agent.chatId);
+              expect(
+                [runs?.model, runs?.effort, runs?.id],
+                ['gpt-6.1-astra', 'high', 'gpt-6.1-astra'],
+              );
+            },
+          );
+
+          test(
+            'when Codex\'s list is read, '
+            'then a chat-list snapshot taken after it holds its row on gpt-6.1-astra, by its id too, not on astra (L428).',
+            () async {
+              await reads.read(AgentKind.codex);
+
+              final snapshot = await untilDone(
+                world.list.watchList().first,
+                'the list\'s snapshot',
+              );
+              final runs = snapshot.rows!
+                  .singleWhere((row) => row.chatId == agent.chatId)
+                  .runsOn;
+              expect(
+                [runs?.model, runs?.id],
+                ['gpt-6.1-astra', 'gpt-6.1-astra'],
+              );
+            },
+          );
+
+          test(
+            'when Codex\'s list is read, '
+            'then the chat list tells its row\'s change, from astra to gpt-6.1-astra (L428).',
+            () async {
+              final told = <String?>[];
+              final listening = world.list.changes.listen((event) {
+                if (event.row?.chatId == agent.chatId) {
+                  told.add(event.row?.runsOn?.model);
+                }
+              });
+              addTearDown(listening.cancel);
+              final before = world.list.rowOf(agent.chatId)?.runsOn?.model;
+
+              await reads.read(AgentKind.codex);
+
+              expect([before, ...told], ['astra', 'gpt-6.1-astra']);
+            },
+          );
+
+          test(
+            'when Codex\'s list is read and astra at high is picked, '
+            'then the pick waits, on gpt-6.2-astra.',
+            () async {
+              await reads.read(AgentKind.codex);
+              await world.agents.pick(
+                agent.chatId,
+                model: 'astra',
+                effort: 'high',
+              );
+
+              expect(
+                world.agents.pickWaiting(agent.chatId),
+                (model: 'gpt-6.2-astra', effort: 'high'),
+              );
+            },
+          );
+
+          test(
+            'when Codex\'s list is read and astra at high is picked, '
+            'then the pick its row carries, as JSON, names astra, as an app before L428 reads it, at high, with gpt-6.2-astra\'s id beside them.',
+            () async {
+              await reads.read(AgentKind.codex);
+              await world.agents.pick(
+                agent.chatId,
+                model: 'astra',
+                effort: 'high',
+              );
+
+              final json = world.agents.pickOf(agent.chatId)?.toJson();
+              expect(
+                [json?['model'], json?['effort'], json?['id']],
+                ['astra', 'high', 'gpt-6.2-astra'],
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a working Codex chat on gpt-6.1-astra at high, and Codex\'s list kept with gpt-6.3-astra, gpt-6.2-astra and gpt-6.1-astra, each at high, astra gpt-6.3-astra, its family\'s latest,',
+        () {
+          late PauseWorld world;
+          late AgentView agent;
+
+          setUp(() async {
+            final kept = File('${(await scratchFolder()).path}/models.json');
+            await kept.writeAsString(
+              keptModelsText({
+                AgentKind.codex: [
+                  (
+                    id: 'gpt-6.3-astra',
+                    name: 'GPT-6.3-Astra',
+                    efforts: ['high'],
+                  ),
+                  (
+                    id: 'gpt-6.2-astra',
+                    name: 'GPT-6.2-Astra',
+                    efforts: ['high'],
+                  ),
+                  (
+                    id: 'gpt-6.1-astra',
+                    name: 'GPT-6.1-Astra',
+                    efforts: ['high'],
+                  ),
+                ],
+              }),
+            );
+            final reads = ModelReads(keptAt: kept.path);
+            addTearDown(reads.close);
+            world = await PauseWorld.start(
+              builder,
+              models: await listing(
+                'codex:\n  models:\n    astra: gpt-6.1-astra\n',
+                reads: reads,
+              ),
+            );
+            agent = await codexIn(
+              world,
+              session: 'astra-picks',
+              model: 'gpt-6.1-astra',
+              effort: 'high',
+              state: 'working',
+            );
+          });
+
+          test(
+            'when gpt-6.2-astra at high is picked by its id, as a card\'s tab showed it, '
+            'then the pick waits on gpt-6.2-astra, not on astra\'s gpt-6.3-astra (L428).',
+            () async {
+              await world.agents.pick(
+                agent.chatId,
+                model: 'gpt-6.2-astra',
+                effort: 'high',
+              );
+
+              expect(
+                world.agents.pickWaiting(agent.chatId),
+                (model: 'gpt-6.2-astra', effort: 'high'),
+              );
+            },
+          );
+
+          group('with astra at high picked, waiting on gpt-6.3-astra,', () {
+            setUp(() async {
+              await world.agents.pick(
+                agent.chatId,
+                model: 'astra',
+                effort: 'high',
+              );
+            });
+
+            test(
+              'when gpt-6.1-astra at high, what it runs on, is picked by its id, '
+              'then no pick waits, the one waiting taken away (L428).',
+              () async {
+                await world.agents.pick(
+                  agent.chatId,
+                  model: 'gpt-6.1-astra',
+                  effort: 'high',
+                );
+
+                expect(world.agents.pickWaiting(agent.chatId), isNull);
+              },
+            );
+          });
         },
       );
     },

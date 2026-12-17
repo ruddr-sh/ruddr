@@ -280,6 +280,12 @@ class AgentAvatar extends ConsumerWidget {
     return CardDoor(
       label: agentTip(chat, ref.watch(agentProvider(chat.kind))),
       openOn: ref.watch(agentCardAsksProvider.select((asks) => asks[chat.id])),
+      // Its models read again as it opens, as its agent's list may have
+      // moved a tab on to a newer model since (L428), what it showed
+      // standing until they come.
+      onOpen: (open) {
+        if (open) ref.invalidate(agentModelsProvider);
+      },
       card: (context, close) => AgentCard(chat: chat.id, close: close),
       child: avatar,
     );
@@ -298,10 +304,14 @@ class CardDoor extends StatelessWidget {
     required this.card,
     required this.child,
     this.openOn,
+    this.onOpen,
   });
 
   /// What a screen reader names it, and its tip ([AvatarButton]).
   final String label;
+
+  /// Told as its card opens, and as it closes.
+  final ValueChanged<bool>? onOpen;
 
   /// Its card, given what closes it, as Roles and teams… does as it
   /// opens the view the card would stand over (L374).
@@ -317,6 +327,7 @@ class CardDoor extends StatelessWidget {
     gap: 10,
     outdent: 6,
     openOn: openOn,
+    onOpen: onOpen,
     anchor: (context, toggle) => AvatarButton(
       label: label,
       onTap: toggle,
@@ -441,17 +452,19 @@ class AgentCard extends ConsumerWidget {
                       ref.read(rolesViewProvider.notifier).openFor(row);
                     },
             ),
-      // Its models and efforts while it runs on one the server names.
+      // Its models and efforts while it runs on one the server names, the
+      // one marked by its id (L428).
       lists: shown == null ? null : lists,
-      model: shown?.model,
+      model: shown == null ? null : lists?.nameOf(shown) ?? shown.model,
       effort: shown?.effort,
-      // A model that takes no effort is picked with none (S324).
+      // A model that takes no effort is picked with none (S324). A pick
+      // carries the id its tab showed (L428).
       onModel: (model, effort) => ref
           .read(keptPicksProvider.notifier)
-          .pick(chat, RunsOn(model, effort ?? '')),
+          .pick(chat, RunsOn(model, effort ?? '', id: lists?.idOf(model))),
       onEffort: (effort) => ref
           .read(keptPicksProvider.notifier)
-          .pick(chat, RunsOn(shown!.model, effort)),
+          .pick(chat, RunsOn(shown!.model, effort, id: shown.id)),
       // It opens in place as a second subscription comes, and folds as it
       // goes (motion.md, fold in place).
       subscription: subscriptionRow
@@ -1683,7 +1696,7 @@ class _NewChatCardState extends ConsumerState<NewChatCard> {
       // Its effort too, where the model doesn't take the one it shows
       // (picker.md, *Effort*).
       onModel: (model, effort) {
-        notifier.pickModel(model);
+        notifier.pickModel(model, id: lists?.idOf(model));
         if (effort != null && effort != draft.effortOf(lists)) {
           notifier.pickEffort(effort);
         }

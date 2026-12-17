@@ -455,10 +455,14 @@ wire.QuotedWords? wireQuotedOf(QuotedWords? words) => switch (words) {
   null => null,
 };
 
-/// [runsOn], a model by its name and an effort, as the app has it; null for
-/// none (S85).
+/// [runsOn], a model by its name and an effort, and the model's id from
+/// a server since L428, as the app has it; null for none (S85).
 RunsOn? runsOnOf(wire.RunsOn? runsOn) => switch (runsOn) {
-  wire.RunsOn(:final model, :final effort) => RunsOn(model, effort),
+  wire.RunsOn(:final model, :final effort, :final id) => RunsOn(
+    model,
+    effort,
+    id: id,
+  ),
   null => null,
 };
 
@@ -472,10 +476,14 @@ AgentModels agentModelsOf(wire.AgentModels models) => AgentModels(
   agent: kindOf(models.agent),
   models: List.unmodifiable(models.models),
   efforts: List.unmodifiable(models.efforts),
+  ids: switch (models.ids) {
+    final ids? => List.unmodifiable(ids),
+    null => null,
+  },
   listed: switch (models.listed) {
     final listed? => List.unmodifiable([
       for (final model in listed)
-        ListedModel(model.name, List.unmodifiable(model.efforts)),
+        ListedModel(model.name, List.unmodifiable(model.efforts), id: model.id),
     ]),
     null => null,
   },

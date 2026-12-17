@@ -1570,10 +1570,12 @@ final class ServerBackend implements Backend {
   ];
 
   /// Answered once the chat's row says it: what its session runs on, or the
-  /// pick that waits (S85).
+  /// pick that waits (S85). It names the model by the id its tab showed
+  /// where the lists tell one (L428), so a list read meanwhile never points
+  /// it at another model; else by its name.
   @override
   Future<void> pick(ChatId chat, RunsOn runsOn) =>
-      _api.pick(chat.value, runsOn.model, runsOn.effort);
+      _api.pick(chat.value, runsOn.id ?? runsOn.model, runsOn.effort);
 
   /// By its id in the server's store, Main's none (S221); answered once
   /// the chat's row carries the pick. A refusal, as for a subscription with

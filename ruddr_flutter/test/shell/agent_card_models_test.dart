@@ -23,8 +23,10 @@ import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/picker_fixtures.dart';
 import 'agent_card_test.dart'
-    show inCard, openCard, openDesignPages, pick, rowsOf, tabOf;
-import 'new_chat_runs_on_test.dart' show openCoordinatorChat, openNewChat;
+    show chooseAgent, inCard, openCard, openDesignPages, pick, rowsOf, tabOf;
+import 'new_chat_roles_test.dart' show HeldRoles;
+import 'new_chat_runs_on_test.dart'
+    show chooseRole, openCoordinatorChat, openNewChat, tapInCard;
 
 // The agent's card finds any of its models (A191; picker.md, *Model*;
 // design page 28's pins 4 to 6): ⋯ at the end of its tabs turns them into a
@@ -77,6 +79,33 @@ const codexBeyondItsTabs = AgentModels(
     ListedModel('sol', ['low', 'medium', 'high', 'xhigh']),
     ListedModel('astra', ['low', 'medium', 'high', 'xhigh']),
     ListedModel('gpt-5.5', ['low', 'medium', 'high']),
+  ],
+);
+
+/// Codex's lists from a server since L428, each model by its id too
+/// (L428): its tabs luna, terra, sol and astra, astra gpt-6.2-astra, at low
+/// to xhigh; and beyond them gpt-5.5.
+const codexByIds = AgentModels(
+  agent: AgentKind.codex,
+  models: ['luna', 'terra', 'sol', 'astra'],
+  ids: ['gpt-6-luna', 'gpt-6.1-terra', 'gpt-6.2-sol', 'gpt-6.2-astra'],
+  efforts: ['low', 'medium', 'high', 'xhigh'],
+  listed: [
+    ListedModel('luna', ['low', 'medium', 'high', 'xhigh'], id: 'gpt-6-luna'),
+    ListedModel('terra', [
+      'low',
+      'medium',
+      'high',
+      'xhigh',
+    ], id: 'gpt-6.1-terra'),
+    ListedModel('sol', ['low', 'medium', 'high', 'xhigh'], id: 'gpt-6.2-sol'),
+    ListedModel('astra', [
+      'low',
+      'medium',
+      'high',
+      'xhigh',
+    ], id: 'gpt-6.2-astra'),
+    ListedModel('gpt-5.5', ['low', 'medium', 'high'], id: 'gpt-5.5'),
   ],
 );
 
@@ -207,6 +236,42 @@ Future<void> pickFound(WidgetTester tester, String label) async {
 }
 
 void main() {
+  testWidgets(
+    'Given Design pages open at rest on Opus · max, its card opened and closed while Claude listed Opus 4.8 and Haiku 4.5 beyond its tabs, on the desktop, '
+    'when Claude lists Opus 5.5 beyond its tabs too, as its tab Opus moved on to Opus 5.6, and the card opens again and ⋯ is clicked, '
+    'then Opus 5.5 drops down among the Others.',
+    (tester) async {
+      final backend = PickerPage.backend(PickerPage.designPages)
+        ..models = const [claudeBeyondItsTabs];
+      await openDesignPages(tester, backend);
+      await openCard(tester);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+      await tester.pump(motionLimit);
+
+      backend.models = [
+        AgentModels(
+          agent: AgentKind.claude,
+          models: claudeBeyondItsTabs.models,
+          efforts: claudeBeyondItsTabs.efforts,
+          listed: [
+            ...claudeBeyondItsTabs.listed!.take(4),
+            const ListedModel('Opus 5.5', ['low', 'medium', 'high']),
+            ...claudeBeyondItsTabs.listed!.skip(4),
+          ],
+        ),
+      ];
+      await openCard(tester);
+      await deliver(tester);
+      await searchModels(tester);
+
+      expect(
+        droppedOf(tester),
+        'Latest: Haiku, Sonnet, Opus ✓, Fable · Others: Opus 5.5, Opus 4.8, Haiku 4.5',
+      );
+    },
+  );
+
   group(
     'Given Design pages open at rest on Opus · max, Claude listing Opus 4.8 at low, medium and high and Haiku 4.5 at none beyond its tabs, on the desktop,',
     () {
@@ -888,6 +953,105 @@ void main() {
   );
 
   testWidgets(
+    "Given Design pages running on Codex's gpt-6.1-astra at high, a version before its tab astra's, from a server before L428, which tells no ids, on the desktop, "
+    'when its avatar is clicked and astra picked, '
+    'then the server is asked to run it on astra, by its name, at high.',
+    (tester) async {
+      final chat = PickerPage.on(
+        AgentKind.codex,
+        const RunsOn('gpt-6.1-astra', 'high'),
+      );
+      final backend = backendOn(chat, const [codexBeyondItsTabs]);
+      await openDesignPages(tester, backend);
+      await openCard(tester);
+
+      await pick(tester, 'astra');
+
+      expect(backend.picks, [(chat.id, const RunsOn('astra', 'high'))]);
+    },
+  );
+
+  group(
+    "Given Design pages running on Codex's gpt-6.1-astra at high, by its id, under the label astra its server gave while astra was gpt-6.1-astra, Codex's lists naming astra gpt-6.2-astra by its id, on the desktop,",
+    () {
+      late Chat chat;
+      late FakeBackend backend;
+
+      setUp(() {
+        chat = PickerPage.on(
+          AgentKind.codex,
+          const RunsOn('astra', 'high', id: 'gpt-6.1-astra'),
+        );
+        backend = backendOn(chat, const [codexByIds]);
+      });
+
+      testWidgets('when its avatar is clicked, '
+          'then its Model row marks gpt-6.1-astra, by its id, and not astra.', (
+        tester,
+      ) async {
+        await openDesignPages(tester, backend);
+
+        await openCard(tester);
+
+        expect(rowsOf(tester).first.chosen, 'gpt-6.1-astra');
+      });
+
+      testWidgets(
+        'when its avatar is clicked and astra picked, '
+        "then the server is asked to run it on astra, by gpt-6.2-astra's id, at high.",
+        (tester) async {
+          await openDesignPages(tester, backend);
+          await openCard(tester);
+
+          await pick(tester, 'astra');
+
+          expect(backend.picks, [
+            (chat.id, const RunsOn('astra', 'high', id: 'gpt-6.2-astra')),
+          ]);
+        },
+      );
+    },
+  );
+
+  testWidgets(
+    "Given Design pages running on Codex's GPT-6.1-Astra at high, by its id, astra at high picked and waiting, Codex listing GPT-6.1-Astra beyond its tabs, each by its id, on the desktop, "
+    'when its avatar is clicked and GPT-6.1-Astra, what it runs on, picked from ⋯, '
+    'then the server is asked to run it on GPT-6.1-Astra, by its id, at high, to take the waiting pick away.',
+    (tester) async {
+      final chat = PickerPage.on(
+        AgentKind.codex,
+        const RunsOn('GPT-6.1-Astra', 'high', id: 'gpt-6.1-astra'),
+      ).copyWith(pick: const RunsOn('astra', 'high', id: 'gpt-6.2-astra'));
+      final backend = backendOn(chat, [
+        AgentModels(
+          agent: AgentKind.codex,
+          models: codexByIds.models,
+          ids: codexByIds.ids,
+          efforts: codexByIds.efforts,
+          listed: [
+            ...codexByIds.listed!,
+            const ListedModel('GPT-6.1-Astra', [
+              'low',
+              'medium',
+              'high',
+              'xhigh',
+            ], id: 'gpt-6.1-astra'),
+          ],
+        ),
+      ]);
+      await openDesignPages(tester, backend);
+      await openCard(tester);
+
+      await searchModels(tester);
+      await pickFound(tester, 'GPT-6.1-Astra');
+
+      expect(backend.picks, [
+        (chat.id, const RunsOn('GPT-6.1-Astra', 'high', id: 'gpt-6.1-astra')),
+      ]);
+    },
+  );
+
+  testWidgets(
     'Given Design pages running on Opus at high, Claude listing Opus 4.8 and Haiku 4.5 beyond its tabs, on the desktop, '
     'when its avatar is clicked and Sonnet picked, '
     'then the server is asked to run it on Sonnet at high, which it keeps.',
@@ -958,6 +1122,65 @@ void main() {
       await tester.pump();
 
       expect(backend.launchedOn, [('Opus', 'low')]);
+    },
+  );
+
+  testWidgets(
+    "Given a new chat from Search, on Codex, its lists naming astra gpt-6.2-astra by its id, on the desktop, "
+    'when astra is picked on its card and its first message sent, '
+    "then its agent starts on gpt-6.2-astra, the id astra's tab showed.",
+    (tester) async {
+      final backend = FakeBackend(chats: ChatState.atRest)
+        ..models = const [codexByIds];
+      await openNewChat(tester, backend);
+      await chooseAgent(tester, 'Codex');
+
+      await tester.tap(tabOf('astra'));
+      await tester.pump();
+      await tester.pump(motionLimit);
+      await sendFromComposer(tester, 'Next: the empty state for Search.');
+      await tester.pump();
+
+      expect(
+        [for (final (model, _) in backend.launchedOn) model],
+        ['gpt-6.2-astra'],
+      );
+    },
+  );
+
+  testWidgets(
+    "Given a new chat from Search as Coordinator, its server's roles yet to come, the coordinator's file running it on Claude, and Claude's lists naming Opus claude-opus-5-6 by its id, on the desktop, "
+    'when Opus is picked on its card, the roles come and its first message is sent, '
+    "then its agent starts on claude-opus-5-6, the id Opus's tab showed.",
+    (tester) async {
+      final backend =
+          HeldRoles(
+              chats: ChatState.atRest,
+              roleFiles: const [
+                Role(name: Role.coordinator, agent: AgentKind.claude),
+              ],
+            )
+            ..models = const [
+              AgentModels(
+                agent: AgentKind.claude,
+                models: ['Sonnet', 'Opus'],
+                ids: ['claude-sonnet-5-5', 'claude-opus-5-6'],
+                efforts: ['high', 'max'],
+              ),
+            ];
+      await openNewChat(tester, backend);
+      await chooseRole(tester, 'Coordinator');
+
+      await tapInCard(tester, 'Opus');
+      backend.letThrough();
+      await deliver(tester);
+      await sendFromComposer(tester, 'Next: the empty state for Search.');
+      await tester.pump();
+
+      expect(
+        [for (final (model, _) in backend.launchedOn) model],
+        ['claude-opus-5-6'],
+      );
     },
   );
 }

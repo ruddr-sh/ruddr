@@ -1827,8 +1827,9 @@ final decisionsProvider = StreamProvider<List<Decision>>(
 
 /// Each agent's models and efforts ([Backend.agentModels]), as the server
 /// last gave them: read when first needed, again as each new chat opens, its
-/// agent's own default being what a pick elsewhere last saved (S98), and
-/// again once the server failed it.
+/// agent's own default being what a pick elsewhere last saved (S98), as a
+/// chat's agent's card opens, a tab named with no version on what its agent
+/// lists now (L428), and again once the server failed it.
 final agentModelsProvider = FutureProvider<List<AgentModels>>(
   (ref) => ref.watch(backendProvider).agentModels(),
 );

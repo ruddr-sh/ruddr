@@ -13,6 +13,14 @@ import '../support/wire_fixtures.dart';
 // waits; the agents' lists and each one's own; the line where a pick took; a
 // pick and a launch's model and effort.
 
+/// Codex's lists from a server before L428, astra its one tab, naming no
+/// ids.
+const codexWithNoIds = AgentModels(
+  agent: AgentKind.codex,
+  models: ['astra'],
+  efforts: ['high'],
+);
+
 void main() {
   test(
     "Given Retry fix's row, its coordinator's session on Opus · max and Opus · high picked, waiting, "
@@ -71,6 +79,54 @@ void main() {
       expect(
         (chat.pick, chat.pickStep),
         (const RunsOn('Opus', 'high'), PickStep.compacting),
+      );
+    },
+  );
+
+  test(
+    "Given Retry fix's row from a server since L428, its session on gpt-6.1-astra at high by its id, and astra at high picked by gpt-6.2-astra's, waiting, "
+    'when the app maps it, '
+    'then the chat runs on gpt-6.1-astra, with astra waiting, each by its id.',
+    () {
+      final chat = chatOf(
+        retryFixRow().copyWith(
+          runsOn: wire.RunsOn(
+            model: 'gpt-6.1-astra',
+            effort: 'high',
+            id: 'gpt-6.1-astra',
+          ),
+          pick: wire.RunsOn(
+            model: 'astra',
+            effort: 'high',
+            id: 'gpt-6.2-astra',
+          ),
+        ),
+      );
+
+      expect(
+        [chat.runsOn, chat.pick],
+        const [
+          RunsOn('gpt-6.1-astra', 'high', id: 'gpt-6.1-astra'),
+          RunsOn('astra', 'high', id: 'gpt-6.2-astra'),
+        ],
+      );
+    },
+  );
+
+  test(
+    "Given Retry fix's row and Codex's lists from a server before L428, its session on astra at high, neither naming an id, "
+    'when the app maps it, '
+    'then the chat runs on astra at high, with no id, which its card marks by its name.',
+    () {
+      final chat = chatOf(
+        retryFixRow().copyWith(
+          runsOn: wire.RunsOn(model: 'astra', effort: 'high'),
+        ),
+      );
+
+      expect(
+        [chat.runsOn?.id, codexWithNoIds.nameOf(chat.runsOn!)],
+        [null, 'astra'],
       );
     },
   );
@@ -177,6 +233,62 @@ void main() {
   );
 
   test(
+    "Given the server's Codex lists since L428, its tab astra by gpt-6.2-astra's id and gpt-5.5 beyond its tabs by its own, "
+    'when the app reads them, '
+    "then astra's id is gpt-6.2-astra, and gpt-5.5's gpt-5.5.",
+    () async {
+      final api = FakeApi()
+        ..agentModels = [
+          wire.AgentModels(
+            agent: wire.AgentKind.codex,
+            models: ['astra'],
+            ids: ['gpt-6.2-astra'],
+            efforts: ['high'],
+            listed: [
+              wire.ListedAgentModel(
+                name: 'astra',
+                efforts: ['high'],
+                id: 'gpt-6.2-astra',
+              ),
+              wire.ListedAgentModel(
+                name: 'gpt-5.5',
+                efforts: ['high'],
+                id: 'gpt-5.5',
+              ),
+            ],
+          ),
+        ];
+
+      final lists = (await ServerBackend(api).agentModels()).single;
+
+      expect(
+        [lists.idOf('astra'), lists.idOf('gpt-5.5')],
+        ['gpt-6.2-astra', 'gpt-5.5'],
+      );
+    },
+  );
+
+  test("Given the server's Codex lists from before L428, naming no ids, "
+      'when the app reads them, '
+      'then astra has no id.', () async {
+    final api = FakeApi()
+      ..agentModels = [
+        wire.AgentModels(
+          agent: wire.AgentKind.codex,
+          models: ['astra'],
+          efforts: ['high'],
+          listed: [
+            wire.ListedAgentModel(name: 'astra', efforts: ['high']),
+          ],
+        ),
+      ];
+
+    final lists = (await ServerBackend(api).agentModels()).single;
+
+    expect(lists.idOf('astra'), isNull);
+  });
+
+  test(
     "Given the server's lists naming Claude's own Opus · high and Codex's own terra · high, "
     'when the app reads them, '
     "then Claude's own is Opus · high and Codex's terra · high.",
@@ -217,6 +329,22 @@ void main() {
 
     expect(api.calls.last, ['pick', 1, 'Opus', 'high']);
   });
+
+  test(
+    "Given Retry fix's chat, "
+    "when you pick astra · high for it, its tab showing gpt-6.2-astra's id, "
+    'then the server is asked to have chat 1 run on gpt-6.2-astra at high.',
+    () async {
+      final api = FakeApi();
+
+      await ServerBackend(api).pick(
+        const ChatId(1),
+        const RunsOn('astra', 'high', id: 'gpt-6.2-astra'),
+      );
+
+      expect(api.calls.last, ['pick', 1, 'gpt-6.2-astra', 'high']);
+    },
+  );
 
   test(
     "Given Retry fix's chat, "

@@ -334,5 +334,66 @@ void main() {
         ]);
       },
     );
+
+    test(
+      'when the server starts again and Codex lists its models as it kept them, '
+      'then its reads tell no list changed (L428).',
+      () async {
+        final again = ModelReads(
+          programs: {
+            AgentKind.codex: Player(
+              Kit.named('codex'),
+            ).programTaking('models.jsonl'),
+          },
+          keptAt: kept,
+        );
+        addTearDown(again.close);
+        final told = <AgentKind>[];
+        final listening = again.changes.listen(told.add);
+        addTearDown(listening.cancel);
+
+        await again.read(AgentKind.codex);
+
+        expect(told, isEmpty);
+      },
+    );
+  });
+
+  group('Given Codex\'s list kept from when it listed gpt-6-astra alone,', () {
+    late ModelReads reads;
+
+    setUp(() async {
+      final kept = '${(await scratchFolder()).path}/models.json';
+      File(kept).writeAsStringSync(
+        keptModelsText({
+          AgentKind.codex: [
+            (id: 'gpt-6-astra', name: 'GPT-6-Astra', efforts: ['high']),
+          ],
+        }),
+      );
+      reads = ModelReads(
+        programs: {
+          AgentKind.codex: Player(
+            Kit.named('codex'),
+          ).programTaking('models.jsonl'),
+        },
+        keptAt: kept,
+      );
+      addTearDown(reads.close);
+    });
+
+    test(
+      'when Codex lists its models, as recorded, gpt-6.2-astra among them, '
+      'then its reads tell Codex\'s list changed, once, before the read returns (L428).',
+      () async {
+        final told = <AgentKind>[];
+        final listening = reads.changes.listen(told.add);
+        addTearDown(listening.cancel);
+
+        await reads.read(AgentKind.codex);
+
+        expect(told, [AgentKind.codex]);
+      },
+    );
   });
 }

@@ -8123,20 +8123,24 @@ final class AgentService {
   }
 
   /// What [chatId]'s agent runs on as its session runs (S85;
-  /// ChatListRow.runsOn), its model by its name in its agent's list: what
-  /// the chat keeps of its launch or its last handover, then of what its
-  /// session names as it runs ([runsOnRead]). Null while no model or no
-  /// effort is known.
+  /// ChatListRow.runsOn), its model by its name in its agent's list, and by
+  /// its id there ([ModelLists.modelIdOf]; L428): what the chat keeps of its
+  /// launch or its last handover, then of what its session names as it runs
+  /// ([runsOnRead]). Null while no model or no effort is known.
   RunsOn? runsOnOf(int chatId) {
     final chat = _chats[chatId];
     final model = chat?.model;
     final effort = chat?.effort;
     if (chat == null || model == null || effort == null) return null;
-    return RunsOn(model: _modelName(chat.agentKind, model), effort: effort);
+    return RunsOn(
+      model: _modelName(chat.agentKind, model),
+      effort: effort,
+      id: _modelId(chat.agentKind, model),
+    );
   }
 
   /// The pick that waits on [chatId]'s row (S85; ChatListRow.pick), its
-  /// model by its name; null for none.
+  /// model by its name and its id, as [runsOnOf]'s; null for none.
   RunsOn? pickOf(int chatId) {
     final chat = _chats[chatId];
     final waiting = chat == null ? null : _waitingOf(chatId);
@@ -8144,6 +8148,7 @@ final class AgentService {
     return RunsOn(
       model: _modelName(chat.agentKind, waiting.model),
       effort: waiting.effort,
+      id: _modelId(chat.agentKind, waiting.model),
     );
   }
 
@@ -8175,24 +8180,26 @@ final class AgentService {
       _liveAgentOf(chatId) != null && pickWaiting(chatId) != null;
 
   /// Whether [chatId]'s session runs on [pick] now, as it names what it
-  /// runs on ([runsOnOf]): its model by its name, and its effort.
+  /// runs on ([runsOnOf]): its model by its id, never by its name (L428),
+  /// and its effort.
   bool runsOnPick(int chatId, ({String model, String effort}) pick) {
     final chat = _chats[chatId];
     final runs = runsOnOf(chatId);
     return chat != null &&
         runs != null &&
-        runs.model == _modelName(chat.agentKind, pick.model) &&
+        runs.id == _modelId(chat.agentKind, pick.model) &&
         runs.effort == pick.effort;
   }
 
   /// Whether [chatId]'s session runs on [model], by its id or its name, as
-  /// it names what it runs on ([runsOnOf]), whatever its effort.
+  /// it names what it runs on ([runsOnOf]), whatever its effort: the same
+  /// model by its id (L428).
   bool runsOnModel(int chatId, String model) {
     final chat = _chats[chatId];
     final runs = runsOnOf(chatId);
     return chat != null &&
         runs != null &&
-        runs.model == _modelName(chat.agentKind, model);
+        runs.id == _modelId(chat.agentKind, model);
   }
 
   /// The chat whose agent [agentId] is, by hc's address; null for none.
@@ -8201,6 +8208,12 @@ final class AgentService {
   /// The name [id], a model of [kind]'s, goes by in its agent's list.
   String _modelName(AgentKind kind, String id) =>
       models?.nameOf(kind, id) ?? id;
+
+  /// The id of the model [model], one of [kind]'s by its id or its name,
+  /// is in its agent's list ([ModelLists.modelIdOf]); [model] itself
+  /// without lists.
+  String _modelId(AgentKind kind, String model) =>
+      models?.modelIdOf(kind, model) ?? model;
 
   /// Refuses [model] and [effort] where [kind]'s lists don't have them,
   /// in the words `agent pick` uses (L213): a model by its name in its
@@ -8230,14 +8243,16 @@ final class AgentService {
       );
     }
     if (effort == null) return id;
-    // The model's own efforts, as its agent lists them (L274); one its
-    // agent lists with none takes none alone (S324).
+    // The model's own efforts, as its agent lists them (L274), by its name,
+    // as a pick names it by its id (L428); one its agent lists with none
+    // takes none alone (S324).
+    final name = model == null ? null : _modelName(kind, model);
     final efforts =
-        (model == null ? null : models?.effortsOf(kind, model)) ??
+        (name == null ? null : models?.effortsOf(kind, name)) ??
         lists?.efforts ??
         const <String>[];
     final takesNone =
-        model != null && (models?.takesNoEffort(kind, model) ?? false);
+        name != null && (models?.takesNoEffort(kind, name) ?? false);
     if (takesNone ? effort != noEffort : !efforts.contains(effort)) {
       final listed = efforts.isEmpty ? 'none listed' : efforts.join(', ');
       throw AgentException(
@@ -8252,8 +8267,8 @@ final class AgentService {
     return id;
   }
 
-  /// Has [chatId]'s agent run on [model], by its name in its agent's list,
-  /// at [effort] (S85; picker.md, When a pick applies): kept as the pick
+  /// Has [chatId]'s agent run on [model], by its id or its name in its
+  /// agent's list, an id taken as it is (L428), at [effort] (S85; picker.md, When a pick applies): kept as the pick
   /// that waits, which its agent's idle moment takes, typed into its
   /// session (Picks), and a paused one's resume takes in its command. A
   /// pick of what it runs on takes away the one waiting, and otherwise

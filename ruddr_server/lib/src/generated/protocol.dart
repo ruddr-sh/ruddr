@@ -1440,6 +1440,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_imtqc230.MachinePlan?>,
           _is.getType<List<_ifg6cgrg.AgentCan>>,
           _is.getType<List<String>>,
+          _is.getType<List<String>?>,
           _is.getType<List<_ieu4puon.ListedAgentModel>>,
           _is.getType<List<_ieu4puon.ListedAgentModel>?>,
           _is.getType<List<_ivp3ei8d.ApprovalRequest>>,
@@ -1466,7 +1467,6 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<List<_iqgrgmcy.StagedMessage>?>,
           _is.getType<List<_i9o1x8ky.ChatItem>>,
           _is.getType<List<_i9o1x8ky.ChatItem>?>,
-          _is.getType<List<String>?>,
           _is.getType<List<_ivp3ei8d.ApprovalRequest>?>,
           _is.getType<List<_id8excqf.ChatListRow>>,
           _is.getType<List<_id8excqf.ChatListRow>?>,
@@ -9615,6 +9615,12 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == List<String>) {
       return (data as List).map((e) => deserialize<String>(e)).toList() as T;
     }
+    if (t == _is.getType<List<String>?>()) {
+      return (data != null
+              ? (data as List).map((e) => deserialize<String>(e)).toList()
+              : null)
+          as T;
+    }
     if (t == List<_ieu4puon.ListedAgentModel>) {
       return (data as List)
               .map((e) => deserialize<_ieu4puon.ListedAgentModel>(e))
@@ -9799,12 +9805,6 @@ class Protocol extends _is.DatabaseSerializationManager
               ? (data as List)
                     .map((e) => deserialize<_i9o1x8ky.ChatItem>(e))
                     .toList()
-              : null)
-          as T;
-    }
-    if (t == _is.getType<List<String>?>()) {
-      return (data != null
-              ? (data as List).map((e) => deserialize<String>(e)).toList()
               : null)
           as T;
     }

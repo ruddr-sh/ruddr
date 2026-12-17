@@ -47,6 +47,7 @@ class NewChat {
     this.roleChosen = false,
     this.kindChosen = false,
     this.pickedModel,
+    this.pickedModelId,
     this.pickedEffort,
     this.started,
     this.starting,
@@ -119,6 +120,11 @@ class NewChat {
   /// file names for [kind], else [kind]'s own ([modelOf]). Another role or
   /// agent takes it back.
   final String? pickedModel;
+
+  /// The id of the model you picked, as its tab showed it, which its start
+  /// carries (L428), so a list read meanwhile never points it at another
+  /// model; null where the lists tell none, as before L428.
+  final String? pickedModelId;
 
   /// The effort you picked for it, likewise ([effortOf]).
   final String? pickedEffort;
@@ -216,6 +222,7 @@ class NewChat {
       kind: kind,
       // A pick of another agent's goes with it.
       pickedModel: same ? pickedModel : null,
+      pickedModelId: same ? pickedModelId : null,
       pickedEffort: same ? pickedEffort : null,
     );
   }
@@ -231,6 +238,7 @@ class NewChat {
     bool? roleChosen,
     bool? kindChosen,
     Object? pickedModel = _same,
+    Object? pickedModelId = _same,
     Object? pickedEffort = _same,
     ChatId? started,
     Object? starting = _same,
@@ -252,6 +260,9 @@ class NewChat {
     pickedModel: identical(pickedModel, _same)
         ? this.pickedModel
         : pickedModel as String?,
+    pickedModelId: identical(pickedModelId, _same)
+        ? this.pickedModelId
+        : pickedModelId as String?,
     pickedEffort: identical(pickedEffort, _same)
         ? this.pickedEffort
         : pickedEffort as String?,
@@ -491,6 +502,7 @@ class NewChatNotifier extends Notifier<NewChat?> {
       kind: name == null ? null : file?.agent,
       kindChosen: name == null ? null : false,
       pickedModel: null,
+      pickedModelId: null,
       pickedEffort: null,
     );
   }
@@ -507,16 +519,17 @@ class NewChatNotifier extends Notifier<NewChat?> {
       kind: kind,
       kindChosen: true,
       pickedModel: same ? draft.pickedModel : null,
+      pickedModelId: same ? draft.pickedModelId : null,
       pickedEffort: same ? draft.pickedEffort : null,
     );
   }
 
-  /// Starts it on [model], one of its agent's, until you send, at the effort
-  /// it starts on else.
-  void pickModel(String model) {
+  /// Starts it on [model], one of its agent's, by its [id] where its tab
+  /// showed one (L428), until you send, at the effort it starts on else.
+  void pickModel(String model, {String? id}) {
     final draft = state;
     if (draft == null || draft.starting != null) return;
-    state = draft.copyWith(pickedModel: model);
+    state = draft.copyWith(pickedModel: model, pickedModelId: id);
   }
 
   /// Starts it at [effort], one of its agent's, until you send, on the
@@ -671,8 +684,9 @@ class NewChatNotifier extends Notifier<NewChat?> {
           seed: settled.seed,
           role: settled.role,
           // What you picked alone: the server takes the rest from the
-          // role's file, else the agent's own.
-          model: settled.pickedModel,
+          // role's file, else the agent's own. A pick by the id its tab
+          // showed (L428).
+          model: settled.pickedModelId ?? settled.pickedModel,
           effort: settled.pickedEffort,
           images: images,
           name: draft.name,

@@ -98,15 +98,22 @@ enum ComingIn {
   afterCoordinator,
 }
 
-/// What an agent runs on (picker.md): one of its agent's models, and an
-/// effort, none (`''`) for a model that takes none, as Claude's Haiku 4.5
-/// (S324).
+/// What an agent runs on (picker.md): one of its agent's models, by its
+/// name, and an effort, none (`''`) for a model that takes none, as
+/// Claude's Haiku 4.5 (S324); and the model's [id].
 @immutable
 class RunsOn {
-  const RunsOn(this.model, this.effort);
+  const RunsOn(this.model, this.effort, {this.id});
 
   final String model;
   final String effort;
+
+  /// The id of the model it is, as the server tells it against its agent's
+  /// lists, or as a pick carries it: a model is its id (L428), so the card
+  /// marks it and compares a pick by it, never by [model], its label. Null
+  /// from a server before L428, and in a pick of a model the lists name no
+  /// id of.
+  final String? id;
 
   /// As its tip and its line say it: `Opus · high`, or its model alone
   /// where it takes no effort.
@@ -114,10 +121,13 @@ class RunsOn {
 
   @override
   bool operator ==(Object other) =>
-      other is RunsOn && other.model == model && other.effort == effort;
+      other is RunsOn &&
+      other.model == model &&
+      other.effort == effort &&
+      other.id == id;
 
   @override
-  int get hashCode => Object.hash(model, effort);
+  int get hashCode => Object.hash(model, effort, id);
 
   @override
   String toString() => 'RunsOn($label)';
@@ -143,24 +153,27 @@ class TakenRole {
 }
 
 /// A model an agent lists (L274; other-agents.md, *Models from the agent*):
-/// its [name], as a card shows it and a pick names it, and the [efforts] it
-/// takes, in its agent's order, none for one that takes none, as Claude's
-/// Haiku 4.5.
+/// its [name], as a card shows it, the [efforts] it takes, in its agent's
+/// order, none for one that takes none, as Claude's Haiku 4.5, and its
+/// [id], which a pick of it carries (L428), null from a server before
+/// L428.
 @immutable
 class ListedModel {
-  const ListedModel(this.name, this.efforts);
+  const ListedModel(this.name, this.efforts, {this.id});
 
   final String name;
   final List<String> efforts;
+  final String? id;
 
   @override
   bool operator ==(Object other) =>
       other is ListedModel &&
       other.name == name &&
-      listEquals(other.efforts, efforts);
+      listEquals(other.efforts, efforts) &&
+      other.id == id;
 
   @override
-  int get hashCode => Object.hash(name, Object.hashAll(efforts));
+  int get hashCode => Object.hash(name, Object.hashAll(efforts), id);
 }
 
 /// An agent's models and efforts, as the server lists them (picker.md, *The
@@ -173,6 +186,7 @@ class AgentModels {
     required this.agent,
     required this.models,
     required this.efforts,
+    this.ids,
     this.listed,
     this.own,
   });
@@ -180,6 +194,11 @@ class AgentModels {
   final AgentKind agent;
   final List<String> models;
   final List<String> efforts;
+
+  /// Each of [models]' ids, in its order (L428): a tab named with no
+  /// version is its family's latest. Null from a server before L428, whose
+  /// tabs go by their names alone.
+  final List<String>? ids;
 
   /// Every model the agent lists (L274), in its order, each by its name,
   /// the tabs' among them, with the efforts it takes: what ⋯ searches
@@ -192,6 +211,35 @@ class AgentModels {
   /// another agent (picker.md, *A new chat*); null while the server knows
   /// neither its model nor its effort (S98).
   final RunsOn? own;
+
+  /// The id of the model [name], a tab or a listed one, as a pick of it
+  /// carries it (L428); null where the server tells none, before L428.
+  String? idOf(String name) {
+    final ids = this.ids;
+    final tab = models.indexOf(name);
+    if (ids != null && tab >= 0 && tab < ids.length) return ids[tab];
+    for (final each in listed ?? const <ListedModel>[]) {
+      if (each.name == name && each.id != null) return each.id;
+    }
+    return null;
+  }
+
+  /// The model the card marks for [runsOn] (L428): the tab or the listed
+  /// model whose id is its id, by its name; its id where none is, as a chat
+  /// still on gpt-6.1-astra once astra is gpt-6.2-astra; its [RunsOn.model]
+  /// where the server tells no ids, before L428.
+  String nameOf(RunsOn runsOn) {
+    final id = runsOn.id;
+    final ids = this.ids;
+    if (id == null || ids == null) return runsOn.model;
+    for (final (tab, each) in ids.indexed) {
+      if (each == id && tab < models.length) return models[tab];
+    }
+    for (final each in listed ?? const <ListedModel>[]) {
+      if (each.id == id) return each.name;
+    }
+    return id;
+  }
 
   /// The efforts [model] takes (other-agents.md, *Each model carries its
   /// efforts*): those the agent lists for it, none where it lists none;
@@ -292,6 +340,7 @@ class AgentModels {
       other.agent == agent &&
       listEquals(other.models, models) &&
       listEquals(other.efforts, efforts) &&
+      listEquals(other.ids, ids) &&
       listEquals(other.listed, listed) &&
       other.own == own;
 
@@ -300,6 +349,10 @@ class AgentModels {
     agent,
     Object.hashAll(models),
     Object.hashAll(efforts),
+    switch (ids) {
+      final ids? => Object.hashAll(ids),
+      null => null,
+    },
     switch (listed) {
       final listed? => Object.hashAll(listed),
       null => null,

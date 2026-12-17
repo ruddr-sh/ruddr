@@ -6,3 +6,8 @@ class: RunsOn
 fields:
   model: String
   effort: String
+  ### The id of the model it is, against its agent's lists as they stand
+  ### ([ModelLists.modelIdOf]): a model is its id (L428), so a card marks
+  ### and a pick compares by it, never by [model], its label. Null from a
+  ### server before L428, whose app compares by [model].
+  id: String?

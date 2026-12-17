@@ -14,23 +14,26 @@ import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
 import 'package:serverpod/serverpod.dart' as _is;
 
 /// A model an agent lists (L274; other-agents.md, *Models from the
-/// agent*): its name, as a chat's card shows it and a pick names it, and
-/// the efforts it takes, in its agent's order, none for a model that takes
-/// none, as Claude's Haiku 4.5.
+/// agent*): its name, as a chat's card shows it, and the efforts it takes,
+/// in its agent's order, none for a model that takes none, as Claude's
+/// Haiku 4.5.
 abstract class ListedAgentModel
     implements _is.SerializableModel, _is.ProtocolSerialization {
   ListedAgentModel._({
+    this.id,
     required this.name,
     required this.efforts,
   });
 
   factory ListedAgentModel({
+    String? id,
     required String name,
     required List<String> efforts,
   }) = _ListedAgentModelImpl;
 
   factory ListedAgentModel.fromJson(Map<String, dynamic> jsonSerialization) {
     return ListedAgentModel(
+      id: jsonSerialization['id'] as String?,
       name: jsonSerialization['name'] as String,
       efforts: _i9eg9cwp.Protocol().deserialize<List<String>>(
         jsonSerialization['efforts'],
@@ -42,10 +45,15 @@ abstract class ListedAgentModel
 
   List<String> efforts;
 
+  /// Its id, as its agent lists it, which a pick of it carries (L428).
+  /// Null from a server before L428, whose app picks it by [name].
+  String? id;
+
   /// Returns a shallow copy of this [ListedAgentModel]
   /// with some or all fields replaced by the given arguments.
   @_is.useResult
   ListedAgentModel copyWith({
+    String? id,
     String? name,
     List<String>? efforts,
   });
@@ -53,6 +61,7 @@ abstract class ListedAgentModel
   Map<String, dynamic> toJson() {
     return {
       '__className__': 'ListedAgentModel',
+      if (id != null) 'id': id,
       'name': name,
       'efforts': efforts.toJson(),
     };
@@ -62,6 +71,7 @@ abstract class ListedAgentModel
   Map<String, dynamic> toJsonForProtocol() {
     return {
       '__className__': 'ListedAgentModel',
+      if (id != null) 'id': id,
       'name': name,
       'efforts': efforts.toJson(),
     };
@@ -73,11 +83,15 @@ abstract class ListedAgentModel
   }
 }
 
+class _Undefined {}
+
 class _ListedAgentModelImpl extends ListedAgentModel {
   _ListedAgentModelImpl({
+    String? id,
     required String name,
     required List<String> efforts,
   }) : super._(
+         id: id,
          name: name,
          efforts: efforts,
        );
@@ -87,10 +101,12 @@ class _ListedAgentModelImpl extends ListedAgentModel {
   @_is.useResult
   @override
   ListedAgentModel copyWith({
+    Object? id = _Undefined,
     String? name,
     List<String>? efforts,
   }) {
     return ListedAgentModel(
+      id: id is String? ? id : this.id,
       name: name ?? this.name,
       efforts: efforts ?? this.efforts.map((e0) => e0).toList(),
     );

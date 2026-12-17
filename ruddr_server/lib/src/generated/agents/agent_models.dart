@@ -27,6 +27,7 @@ abstract class AgentModels
   AgentModels._({
     required this.agent,
     required this.models,
+    this.ids,
     required this.efforts,
     this.listed,
     this.own,
@@ -35,6 +36,7 @@ abstract class AgentModels
   factory AgentModels({
     required _i36msw6e.AgentKind agent,
     required List<String> models,
+    List<String>? ids,
     required List<String> efforts,
     List<_i16fh2sw.ListedAgentModel>? listed,
     _iqoq7scq.RunsOn? own,
@@ -48,6 +50,11 @@ abstract class AgentModels
       models: _i9eg9cwp.Protocol().deserialize<List<String>>(
         jsonSerialization['models'],
       ),
+      ids: jsonSerialization['ids'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<List<String>>(
+              jsonSerialization['ids'],
+            ),
       efforts: _i9eg9cwp.Protocol().deserialize<List<String>>(
         jsonSerialization['efforts'],
       ),
@@ -67,6 +74,12 @@ abstract class AgentModels
   _i36msw6e.AgentKind agent;
 
   List<String> models;
+
+  /// Each of [models]' ids, in its order, which a pick of a tab carries
+  /// and the card marks by (L428): a tab named with no version is its
+  /// family's latest. Null from a server before L428, whose app picks a
+  /// tab by its name.
+  List<String>? ids;
 
   List<String> efforts;
 
@@ -90,6 +103,7 @@ abstract class AgentModels
   AgentModels copyWith({
     _i36msw6e.AgentKind? agent,
     List<String>? models,
+    List<String>? ids = const _is.$UndefinedList<String>(),
     List<String>? efforts,
     List<_i16fh2sw.ListedAgentModel>? listed =
         const _is.$UndefinedList<_i16fh2sw.ListedAgentModel>(),
@@ -101,6 +115,7 @@ abstract class AgentModels
       '__className__': 'AgentModels',
       'agent': agent.toJson(),
       'models': models.toJson(),
+      if (ids != null) 'ids': ids?.toJson(),
       'efforts': efforts.toJson(),
       if (listed != null)
         'listed': listed?.toJson(valueToJson: (v) => v.toJson()),
@@ -114,6 +129,7 @@ abstract class AgentModels
       '__className__': 'AgentModels',
       'agent': agent.toJson(),
       'models': models.toJson(),
+      if (ids != null) 'ids': ids?.toJson(),
       'efforts': efforts.toJson(),
       if (listed != null)
         'listed': listed?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
@@ -136,12 +152,14 @@ class _AgentModelsImpl extends AgentModels {
   _AgentModelsImpl({
     required _i36msw6e.AgentKind agent,
     required List<String> models,
+    List<String>? ids,
     required List<String> efforts,
     List<_i16fh2sw.ListedAgentModel>? listed,
     _iqoq7scq.RunsOn? own,
   }) : super._(
          agent: agent,
          models: models,
+         ids: ids,
          efforts: efforts,
          listed: listed,
          own: own,
@@ -154,6 +172,7 @@ class _AgentModelsImpl extends AgentModels {
   AgentModels copyWith({
     _i36msw6e.AgentKind? agent,
     List<String>? models,
+    List<String>? ids = const _is.$UndefinedList<String>(),
     List<String>? efforts,
     List<_i16fh2sw.ListedAgentModel>? listed =
         const _is.$UndefinedList<_i16fh2sw.ListedAgentModel>(),
@@ -162,6 +181,9 @@ class _AgentModelsImpl extends AgentModels {
     return AgentModels(
       agent: agent ?? this.agent,
       models: models ?? this.models.map((e0) => e0).toList(),
+      ids: ids is _is.UndefinedSentinel
+          ? this.ids?.map((e0) => e0).toList()
+          : ids,
       efforts: efforts ?? this.efforts.map((e0) => e0).toList(),
       listed: listed is _is.UndefinedSentinel
           ? this.listed?.map((e0) => e0.copyWith()).toList()

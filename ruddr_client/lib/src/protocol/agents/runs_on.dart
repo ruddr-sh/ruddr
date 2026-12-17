@@ -19,17 +19,20 @@ import 'package:serverpod_client/serverpod_client.dart' as _isc;
 abstract class RunsOn
     implements _isc.SerializableModel, _isc.ProtocolSerialization {
   RunsOn._({
+    this.id,
     required this.model,
     required this.effort,
   });
 
   factory RunsOn({
+    String? id,
     required String model,
     required String effort,
   }) = _RunsOnImpl;
 
   factory RunsOn.fromJson(Map<String, dynamic> jsonSerialization) {
     return RunsOn(
+      id: jsonSerialization['id'] as String?,
       model: jsonSerialization['model'] as String,
       effort: jsonSerialization['effort'] as String,
     );
@@ -39,10 +42,17 @@ abstract class RunsOn
 
   String effort;
 
+  /// The id of the model it is, against its agent's lists as they stand
+  /// ([ModelLists.modelIdOf]): a model is its id (L428), so a card marks
+  /// and a pick compares by it, never by [model], its label. Null from a
+  /// server before L428, whose app compares by [model].
+  String? id;
+
   /// Returns a shallow copy of this [RunsOn]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
   RunsOn copyWith({
+    String? id,
     String? model,
     String? effort,
   });
@@ -50,6 +60,7 @@ abstract class RunsOn
   Map<String, dynamic> toJson() {
     return {
       '__className__': 'RunsOn',
+      if (id != null) 'id': id,
       'model': model,
       'effort': effort,
     };
@@ -59,6 +70,7 @@ abstract class RunsOn
   Map<String, dynamic> toJsonForProtocol() {
     return {
       '__className__': 'RunsOn',
+      if (id != null) 'id': id,
       'model': model,
       'effort': effort,
     };
@@ -70,11 +82,15 @@ abstract class RunsOn
   }
 }
 
+class _Undefined {}
+
 class _RunsOnImpl extends RunsOn {
   _RunsOnImpl({
+    String? id,
     required String model,
     required String effort,
   }) : super._(
+         id: id,
          model: model,
          effort: effort,
        );
@@ -84,10 +100,12 @@ class _RunsOnImpl extends RunsOn {
   @_isc.useResult
   @override
   RunsOn copyWith({
+    Object? id = _Undefined,
     String? model,
     String? effort,
   }) {
     return RunsOn(
+      id: id is String? ? id : this.id,
       model: model ?? this.model,
       effort: effort ?? this.effort,
     );

@@ -8,6 +8,11 @@ class: AgentModels
 fields:
   agent: AgentKind
   models: List<String>
+  ### Each of [models]' ids, in its order, which a pick of a tab carries
+  ### and the card marks by (L428): a tab named with no version is its
+  ### family's latest. Null from a server before L428, whose app picks a
+  ### tab by its name.
+  ids: List<String>?
   efforts: List<String>
   ### Every model the agent lists (L274; other-agents.md, *Models from the
   ### agent*), in its order, each by its name, models.yaml's where it

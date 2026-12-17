@@ -88,7 +88,7 @@ codex:
 
     test(
       'when the ids a launch, a status line and an older version give are named, '
-      'then each goes by its listed model\'s name, and one no model is by itself.',
+      'then each goes by its listed model\'s name, but gpt-6-terra, a version before terra\'s gpt-6.1-terra, and one no model is go by themselves.',
       () {
         expect(
           [
@@ -99,7 +99,30 @@ codex:
             lists.nameOf(AgentKind.codex, 'gpt-6-terra'),
             lists.nameOf(AgentKind.claude, 'claude-unknown-9'),
           ],
-          ['Opus', 'Opus', 'Haiku', 'terra', 'terra', 'claude-unknown-9'],
+          [
+            'Opus',
+            'Opus',
+            'Haiku',
+            'terra',
+            'gpt-6-terra',
+            'claude-unknown-9',
+          ],
+        );
+      },
+    );
+
+    test(
+      'when the models opus, claude-opus-5-5 and Opus, as a session, a launch and a card name them, and gpt-6-terra are asked their ids, '
+      'then the first three are one model, Opus\'s, by its listed id, opus, and gpt-6-terra, a version before terra\'s, is its own (L428).',
+      () {
+        expect(
+          [
+            lists.modelIdOf(AgentKind.claude, 'opus'),
+            lists.modelIdOf(AgentKind.claude, 'claude-opus-5-5'),
+            lists.modelIdOf(AgentKind.claude, 'Opus'),
+            lists.modelIdOf(AgentKind.codex, 'gpt-6-terra'),
+          ],
+          ['opus', 'opus', 'opus', 'gpt-6-terra'],
         );
       },
     );
@@ -276,19 +299,21 @@ grok:
         await reads.read(AgentKind.grok);
       });
 
-      test(
-        'when the card\'s lists are read, '
-        'then its tabs are Composer, Grok 4.6 and Grok 4.7, in that order, the one it no longer lists left out.',
-        () async {
-          final lists = await ModelLists(
-            path: settings('''
+      const naming = '''
 grok:
   models:
     Composer: composer-2.5
     Grok 4.6: grok-4.6
     Grok 4.7: grok-4.7[context=256k]
     Grok 4.3: grok-4.3
-'''),
+''';
+
+      test(
+        'when the card\'s lists are read, '
+        'then its tabs are Composer, Grok 4.6 and Grok 4.7, in that order, the one it no longer lists left out.',
+        () async {
+          final lists = await ModelLists(
+            path: settings(naming),
             reads: reads,
           ).lists();
 
@@ -324,6 +349,346 @@ grok:
           );
         },
       );
+
+      test(
+        'when a chat from before S499 names its bare grok-4.7, and one names Grok 4.7\'s 500k, and their models are asked their ids, '
+        'then the first is its default context\'s, grok-4.7[context=256k], and the second its own (S499; L428).',
+        () {
+          final lists = ModelLists(
+            path: settings('''
+grok:
+  models:
+    Composer: composer-2.5
+    Grok 4.6: grok-4.6
+    Grok 4.7: grok-4.7[context=256k]
+    Grok 4.3: grok-4.3
+'''),
+            reads: reads,
+          );
+
+          expect(
+            [
+              lists.modelIdOf(AgentKind.grok, 'grok-4.7'),
+              lists.modelIdOf(AgentKind.grok, 'grok-4.7[context=500k]'),
+            ],
+            ['grok-4.7[context=256k]', 'grok-4.7[context=500k]'],
+          );
+        },
+      );
+
+      test(
+        'when its tab Grok 4.6 is launched, '
+        'then it launches grok-4.6, its name\'s version, though Grok lists grok-4.7.',
+        () async {
+          final lists = ModelLists(path: settings(naming), reads: reads);
+
+          expect(await lists.idOf(AgentKind.grok, 'Grok 4.6'), 'grok-4.6');
+        },
+      );
+    },
+  );
+
+  group(
+    'Given Claude\'s list kept from when it listed claude-haiku-4-5-20251001, then claude-haiku-5-5, and settings naming its Haiku as claude-haiku-4-5-20251001,',
+    () {
+      late ModelLists lists;
+
+      setUp(() async {
+        final kept = '${folder.path}/models.json';
+        File(kept).writeAsStringSync(
+          keptModelsText({
+            AgentKind.claude: [
+              (
+                id: 'claude-haiku-4-5-20251001',
+                name: 'Haiku 4.5',
+                efforts: const <String>[],
+              ),
+              (id: 'claude-haiku-5-5', name: 'Haiku 5.5', efforts: ['high']),
+            ],
+          }),
+        );
+        final reads = ModelReads(keptAt: kept);
+        addTearDown(reads.close);
+        lists = ModelLists(
+          path: settings('''
+claude:
+  models:
+    Haiku: claude-haiku-4-5-20251001
+'''),
+          reads: reads,
+        );
+      });
+
+      test(
+        'when its tab Haiku is launched, '
+        'then it launches claude-haiku-5-5, whose 5.5 passes 4.5.20251001 number by number.',
+        () async {
+          expect(
+            await lists.idOf(AgentKind.claude, 'Haiku'),
+            'claude-haiku-5-5',
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given Codex\'s list kept from when it listed gpt-6.2-astra, at low, and gpt-6.3-astra, at high, and settings naming its astra as gpt-6.2-astra and hiding gpt-6.3-astra,',
+    () {
+      late ModelLists lists;
+
+      setUp(() async {
+        final kept = '${folder.path}/models.json';
+        File(kept).writeAsStringSync(
+          keptModelsText({
+            AgentKind.codex: [
+              (id: 'gpt-6.2-astra', name: 'GPT-6.2-Astra', efforts: ['low']),
+              (id: 'gpt-6.3-astra', name: 'GPT-6.3-Astra', efforts: ['high']),
+            ],
+          }),
+        );
+        final reads = ModelReads(keptAt: kept);
+        addTearDown(reads.close);
+        lists = ModelLists(
+          path: settings('''
+codex:
+  models:
+    astra: gpt-6.2-astra
+  hide: [gpt-6.3-astra]
+'''),
+          reads: reads,
+        );
+      });
+
+      test(
+        'when the card\'s lists are read, '
+        'then its tab astra stays on gpt-6.2-astra, at low, as you never pick the one hidden.',
+        () async {
+          final codex = (await lists.lists()).singleWhere(
+            (each) => each.agent == AgentKind.codex,
+          );
+
+          expect(
+            [
+              await lists.idOf(AgentKind.codex, 'astra'),
+              codex.models,
+              codex.efforts,
+            ],
+            [
+              'gpt-6.2-astra',
+              ['astra'],
+              ['low'],
+            ],
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given Codex\'s list kept from when it listed gpt-6.3-astra and gpt-6.2-astra, and settings naming its astra as gpt-6.2-astra,',
+    () {
+      late ModelLists lists;
+
+      setUp(() async {
+        final kept = '${folder.path}/models.json';
+        File(kept).writeAsStringSync(
+          keptModelsText({
+            AgentKind.codex: [
+              (id: 'gpt-6.3-astra', name: 'GPT-6.3-Astra', efforts: ['high']),
+              (id: 'gpt-6.2-astra', name: 'GPT-6.2-Astra', efforts: ['high']),
+            ],
+          }),
+        );
+        final reads = ModelReads(keptAt: kept);
+        addTearDown(reads.close);
+        lists = ModelLists(
+          path: settings('''
+codex:
+  models:
+    astra: gpt-6.2-astra
+'''),
+          reads: reads,
+        );
+      });
+
+      test(
+        'when its tab astra is launched, '
+        'then it launches gpt-6.3-astra, its family\'s latest.',
+        () async {
+          expect(await lists.idOf(AgentKind.codex, 'astra'), 'gpt-6.3-astra');
+        },
+      );
+
+      test(
+        'when the card\'s lists are read, '
+        'then its one tab is astra, and its list holds astra and GPT-6.2-Astra, by its own name, for ⋯.',
+        () async {
+          final codex = (await lists.lists()).singleWhere(
+            (each) => each.agent == AgentKind.codex,
+          );
+
+          expect(
+            [
+              codex.models,
+              [for (final model in codex.listed!) model.name],
+            ],
+            [
+              ['astra'],
+              ['astra', 'GPT-6.2-Astra'],
+            ],
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given Codex\'s list kept from when it listed gpt-6.2-astra alone, and settings naming its astra as gpt-6.1-astra,',
+    () {
+      late ModelLists lists;
+
+      setUp(() async {
+        final kept = '${folder.path}/models.json';
+        File(kept).writeAsStringSync(
+          keptModelsText({
+            AgentKind.codex: [
+              (id: 'gpt-6.2-astra', name: 'GPT-6.2-Astra', efforts: ['high']),
+            ],
+          }),
+        );
+        final reads = ModelReads(keptAt: kept);
+        addTearDown(reads.close);
+        lists = ModelLists(
+          path: settings('''
+codex:
+  models:
+    astra: gpt-6.1-astra
+'''),
+          reads: reads,
+        );
+      });
+
+      test(
+        'when gpt-6.1-astra, which Codex no longer lists, is named, '
+        'then it goes by itself, as astra is gpt-6.2-astra.',
+        () {
+          expect(
+            lists.nameOf(AgentKind.codex, 'gpt-6.1-astra'),
+            'gpt-6.1-astra',
+          );
+        },
+      );
+
+      test(
+        'when gpt-6.2-astra is named, '
+        'then it goes by astra.',
+        () {
+          expect(lists.nameOf(AgentKind.codex, 'gpt-6.2-astra'), 'astra');
+        },
+      );
+
+      test(
+        'when the models gpt-6.1-astra and astra are asked their ids, '
+        'then gpt-6.1-astra is its own, and astra is gpt-6.2-astra (L428).',
+        () {
+          expect(
+            [
+              lists.modelIdOf(AgentKind.codex, 'gpt-6.1-astra'),
+              lists.modelIdOf(AgentKind.codex, 'astra'),
+            ],
+            ['gpt-6.1-astra', 'gpt-6.2-astra'],
+          );
+        },
+      );
+
+      test(
+        'when gpt-6.2-astra, by its id, is launched, '
+        'then it launches gpt-6.2-astra, its id taken as it is (L428).',
+        () async {
+          expect(
+            await lists.idOf(AgentKind.codex, 'gpt-6.2-astra'),
+            'gpt-6.2-astra',
+          );
+        },
+      );
+
+      test(
+        'when the card\'s lists are read, as JSON, '
+        'then its tabs name astra, as an app before L428 reads them, and give gpt-6.2-astra\'s id beside it, as its listed astra does.',
+        () async {
+          final codex = (await lists.lists())
+              .singleWhere((each) => each.agent == AgentKind.codex)
+              .toJson();
+
+          expect(
+            [
+              codex['models'],
+              codex['ids'],
+              [
+                for (final model in codex['listed'] as List<Object?>)
+                  [
+                    (model as Map<String, Object?>)['name'],
+                    model['id'],
+                  ],
+              ],
+            ],
+            [
+              ['astra'],
+              ['gpt-6.2-astra'],
+              [
+                ['astra', 'gpt-6.2-astra'],
+              ],
+            ],
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given Codex\'s list kept from when it listed gpt-6-astra alone, and settings naming its astra as gpt-6-astra,',
+    () {
+      late ModelLists lists;
+      late ModelReads reads;
+
+      setUp(() async {
+        final kept = '${folder.path}/models.json';
+        File(kept).writeAsStringSync(
+          keptModelsText({
+            AgentKind.codex: [
+              (id: 'gpt-6-astra', name: 'GPT-6-Astra', efforts: ['high']),
+            ],
+          }),
+        );
+        reads = ModelReads(
+          programs: {
+            AgentKind.codex: Player(
+              Kit.named('codex'),
+            ).programTaking('models.jsonl'),
+          },
+          keptAt: kept,
+        );
+        addTearDown(reads.close);
+        lists = ModelLists(
+          path: settings('''
+codex:
+  models:
+    astra: gpt-6-astra
+'''),
+          reads: reads,
+        );
+      });
+
+      test(
+        'when Codex lists its models again, gpt-6.2-astra among them, as recorded, '
+        'then its tab astra launches gpt-6.2-astra, its settings as they were.',
+        () async {
+          await reads.read(AgentKind.codex);
+
+          expect(await lists.idOf(AgentKind.codex, 'astra'), 'gpt-6.2-astra');
+        },
+      );
     },
   );
 
@@ -355,7 +720,7 @@ codex:
   models:
     luna: gpt-6-luna
     sol: gpt-6.2-sol
-    old luna: gpt-6.1-luna
+    luna 6.1: gpt-6.1-luna
   hide: [gpt-5.6-luna]
 ''';
 
