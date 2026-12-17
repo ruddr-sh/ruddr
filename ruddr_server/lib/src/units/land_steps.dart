@@ -157,6 +157,9 @@ const outputDrain = 30;
 /// run through their rerun line, said as the rest of them; one that fails
 /// runs again as a first failure does, at most [mostRerunFiles] files
 /// failing in the step, and one that passes goes on to the step after.
+/// A listed file that names the platforms it runs on (`@TestOn`) may go
+/// uncounted, as a run on another leaves it out, and a rest of such files
+/// alone that runs no test, its exit 79, passes (L439).
 /// A TERM, a HUP or an INT the check gets ends their run too.
 ///
 /// With [alone], as a project's nightly runs its tests (S473;
@@ -679,6 +682,13 @@ for _i in "${!_commands[@]}"; do
     _mark "rest $_i starts ${#_left[@]} files"
     _out=$_scratch/out
     _run "${_reruns[$_i]}" "${_left[@]}"
+    # No test ran, as dart test's and flutter test's exit 79 says, of
+    # files that each name the platforms they run on: none is this one's,
+    # and they pass, as in their first run (L439).
+    if [ "$_status" = 79 ] && _reportPlatformed "$_folder" "${_left[@]}"; then
+      _mark "rest $_i ran no test, each of its files for another platform"
+      _status=0
+    fi
     _mark "rest $_i exit $_status"
     [ "$_status" = 0 ] && break
   done

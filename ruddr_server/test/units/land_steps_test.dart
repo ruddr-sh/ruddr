@@ -6,6 +6,7 @@ import 'package:test/test.dart';
 import '../chats/support/chat_world.dart' show scratchGit;
 import '../projects/support/folders.dart' show scratchFolder;
 import '../team/support/team_support.dart' show gitRepository;
+import 'support/flutter_reports.dart';
 
 /// A land's check a step at a time, its script run as a land runs it
 /// (S469; SPEC §19, *A check that fails on tests alone*): a part's tests
@@ -634,6 +635,112 @@ exit 1
           'then test/b_test.dart runs again, and test/a_test.dart, which passed whole, never again (S487).',
           () {
             expect(given, 'test/b_test.dart\n');
+          },
+        );
+      });
+    },
+  );
+
+  group(
+    'Given a worktree whose folder app holds test/windows_test.dart, whose library runs on Windows alone (@TestOn), whose part notes\' tests write flutter test\'s report of its run of test/a_test.dart, test/b_test.dart and test/windows_test.dart on Linux, ended at test/a_test.dart\'s failure, which counts the two files it loads, '
+    'and whose files line prints the three from app, whose rerun notes the files it\'s given and passes,',
+    () {
+      late String worktree;
+      late String fakes;
+      late List<LandStep> steps;
+
+      setUpAll(() async {
+        worktree = await gitRepository(name: 'atlas');
+        await _write('$worktree/app/test/windows_test.dart', windowsOnly);
+        fakes = await _fakes();
+        await _write('$fakes/report.json', flutterReportStopped('APP'));
+        steps = [
+          _tests(
+            'notes',
+            'cd app && sed "s#APP#\$PWD#g" $fakes/report.json > "\$RUDDR_TESTS_REPORT"; '
+                'echo "00:11 +0 -1: test/a_test.dart: a test [E]"; exit 1',
+            rerun: 'printf "%s\\n" "\$@" >> $fakes/given',
+            files:
+                'cd app && printf "%s\\n" test/a_test.dart test/b_test.dart '
+                'test/windows_test.dart',
+          ),
+        ];
+      });
+
+      group('when the land\'s steps run,', () {
+        late ({int exit, LandStepsRan steps}) ran;
+        late String given;
+
+        setUpAll(() async {
+          ran = await _ran(worktree, steps);
+          given = await File('$fakes/given').readAsString();
+        });
+
+        test(
+          'then test/a_test.dart runs again, then test/b_test.dart and test/windows_test.dart, which no run passed whole, as the rest of them, and the check passes (L439).',
+          () {
+            expect(
+              (exit: ran.exit, given: given),
+              (
+                exit: 0,
+                given:
+                    'test/a_test.dart\ntest/b_test.dart\ntest/windows_test.dart\n',
+              ),
+            );
+          },
+        );
+      });
+    },
+  );
+
+  group(
+    'Given a worktree whose folder app holds test/windows_test.dart, whose library runs on Windows alone (@TestOn), whose part notes\' tests write flutter test\'s report of its whole run of test/a_test.dart, test/b_test.dart and test/windows_test.dart on Linux, test/a_test.dart\'s test failing and test/b_test.dart passing whole, '
+    'and whose files line prints the three from app, whose rerun notes the files it\'s given and passes, but for a run of test/windows_test.dart alone, which runs no test and exits 79, as flutter test\'s does on Linux,',
+    () {
+      late String worktree;
+      late String fakes;
+      late List<LandStep> steps;
+
+      setUpAll(() async {
+        worktree = await gitRepository(name: 'atlas');
+        await _write('$worktree/app/test/windows_test.dart', windowsOnly);
+        fakes = await _fakes();
+        await _write('$fakes/report.json', flutterReportWhole('APP'));
+        steps = [
+          _tests(
+            'notes',
+            'cd app && sed "s#APP#\$PWD#g" $fakes/report.json > "\$RUDDR_TESTS_REPORT"; '
+                'echo "00:11 +0 -1: test/a_test.dart: a test [E]"; exit 1',
+            rerun:
+                'printf "%s\\n" "\$@" >> $fakes/given; '
+                '[ "\$*" != test/windows_test.dart ] || exit 79',
+            files:
+                'cd app && printf "%s\\n" test/a_test.dart test/b_test.dart '
+                'test/windows_test.dart',
+          ),
+        ];
+      });
+
+      group('when the land\'s steps run,', () {
+        late ({int exit, LandStepsRan steps}) ran;
+        late String given;
+
+        setUpAll(() async {
+          ran = await _ran(worktree, steps);
+          given = await File('$fakes/given').readAsString();
+        });
+
+        test(
+          'then test/a_test.dart runs again, then test/windows_test.dart alone as the rest of them, and the check passes, the rest\'s exit 79 its file\'s platform\'s (L439).',
+          () {
+            expect(
+              (exit: ran.exit, failed: ran.steps.failed, given: given),
+              (
+                exit: 0,
+                failed: null,
+                given: 'test/a_test.dart\ntest/windows_test.dart\n',
+              ),
+            );
           },
         );
       });
@@ -1342,6 +1449,13 @@ for file in "$@"; do
 done
 ''');
   return folder;
+}
+
+/// Writes [text] at [path], its folders made (mechanics only).
+Future<void> _write(String path, String text) async {
+  final file = File(path);
+  await file.create(recursive: true);
+  await file.writeAsString(text);
 }
 
 /// Runs git with [args] in [folder].

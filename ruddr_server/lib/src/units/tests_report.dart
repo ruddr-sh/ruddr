@@ -13,6 +13,8 @@
 ///   reports are of run, as each report names and counts them
 ///   (`allSuites`), a batched run's by its plan's batch files; nothing
 ///   when they are.
+/// - `_reportPlatformed <folder> <file>...` succeeds when each file names
+///   the platforms it runs on, as a run elsewhere leaves it out.
 /// - `_reportNamed <folder> <report>` reads failing tests on its input, a
 ///   line each, their file, a tab and their name, `?` for a file not
 ///   known, and prints them, each `?` the report tells given.
@@ -37,6 +39,19 @@ _reportAwk='
   }
   function batch(path) {
     return path ~ /(^|\/)\.dart_tool\/test_batches\/[^\/]*$/
+  }
+  # Whether the test file at path names the platforms it runs on, by its
+  # library annotation @TestOn, before its directives: a run on another
+  # platform leaves it out, adds no suite for it and counts none (L439).
+  function platformed(path,    at, line, found) {
+    at = folder == "" ? path : folder "/" path
+    found = 0
+    while ((getline line < at) > 0) {
+      if (line ~ /^@TestOn\(/) { found = 1; break }
+      if (line ~ /^(library|import|export|part|void|Future)[ ;(<]/) break
+    }
+    close(at)
+    return found
   }
   function number(key) {
     if (match($0, "\"" key "\":(-?[0-9]+|null)")) {
@@ -178,11 +193,13 @@ _reportPassedWhole() {
 # run from that folder, or nothing when they are: each file a run names
 # must be listed, and a run that names fewer files than its allSuites
 # counts, as one ended before it loaded them all, must count as many as
-# are listed. A batched run (tool/test_batches.dart), one that names a
-# batch, is counted by its source files: each its plan's batches hold, by
-# their groups, in every batch file of the folder that batch is in, must
-# be listed, and the files it counts beside its batches with them must be
-# as many as are listed.
+# are listed, or as few as those less the listed files that name the
+# platforms they run on (@TestOn), which a run on another leaves out
+# uncounted (L439). A batched run (tool/test_batches.dart), one that
+# names a batch, is counted by its source files: each its plan's batches
+# hold, by their groups, in every batch file of the folder that batch is
+# in, must be listed, and the files it counts beside its batches with
+# them must be as many as are listed, or as few, as a run's.
 _reportListWhole() {
   _reportFolder=$1
   shift
@@ -218,7 +235,26 @@ _reportListWhole() {
       }
       close(ls)
     }
-    BEGIN { quote = sprintf("%c", 39) }
+    # Says why a run that counts n files runs other files than the list,
+    # unless n is between the list less its files that name their
+    # platforms and the list; prints nothing and is false when it is.
+    function short(n, what,    f) {
+      if (n == lists) return 0
+      if (elsewhere == "") {
+        elsewhere = 0
+        for (f in listed) if (platformed(f)) elsewhere++
+      }
+      if (lists - elsewhere <= n && n <= lists) return 0
+      if (elsewhere == 0) {
+        print "a run " what " " n " files, the list holds " lists
+      } else {
+        print "a run " what " " n " files, the list holds " lists ", " \
+          elsewhere " of them naming their platforms, so " \
+          (lists - elsewhere) " to " lists
+      }
+      return 1
+    }
+    BEGIN { quote = sprintf("%c", 39); elsewhere = "" }
     FILENAME == ARGV[1] {
       if ($0 != "") { listed[rel($0)] = 1; lists++ }
       next
@@ -247,16 +283,24 @@ _reportListWhole() {
         }
         if (named[r] >= count[r]) continue
         if (r in batched) {
-          files = planFiles + count[r] - batches
-          if (files != lists) {
-            print "a run plans " files " files, the list holds " lists
-            exit
-          }
-        } else if (count[r] != lists) {
-          print "a run counts " count[r] " files, the list holds " lists
+          if (short(planFiles + count[r] - batches, "plans")) exit
+        } else if (short(count[r], "counts")) {
           exit
         }
       }
+    }
+  ' "$@"
+}
+# Whether each test file $2 and after, a path from folder $1, names the
+# platforms it runs on (@TestOn), as a run on another leaves it out, its
+# tests none; false for no file (L439).
+_reportPlatformed() {
+  _reportFolder=$1
+  shift
+  awk -v folder="$_reportFolder" "$_reportAwk"'
+    BEGIN {
+      for (i = 1; i < ARGC; i++) if (!platformed(rel(ARGV[i]))) exit 1
+      exit ARGC > 1 ? 0 : 1
     }
   ' "$@"
 }
