@@ -136,7 +136,8 @@ exec $awk "\$@"
   /// Runs [checkout]'s tool/ci/units.sh with [arguments], in [runners]
   /// runners, its `dart test` calls noted in [calls], its temporary files
   /// in [temporary] when given, and its tests' report in [report] when
-  /// given, as a land's check gives it (S487).
+  /// given, as a land's check gives it (S487), else none, whatever the
+  /// environment these tests run in holds (S503).
   Future<ProcessResult> runUnits(
     String checkout,
     List<String> arguments, {
@@ -153,7 +154,10 @@ exec $awk "\$@"
       'RUDDR_TEST_JOBS': runners,
       'CALLS': calls,
       'TMPDIR': ?temporary,
-      'RUDDR_TESTS_REPORT': ?report,
+      // Its own, empty with no [report], which units.sh reads as none: a
+      // land's check that runs these tests exports its own (S487), which
+      // Process.run would pass on (S503).
+      'RUDDR_TESTS_REPORT': report ?? '',
     },
   );
 
