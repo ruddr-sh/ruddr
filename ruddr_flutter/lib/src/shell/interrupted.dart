@@ -50,27 +50,30 @@ String limitWaitWords(Interruption wait) => limitWaitSays(
     null => null,
   },
   window: wait.waitsWindow ?? wait.window,
+  model: wait.model,
 );
 
 /// What a usage limit's hold waits for, [waitsFor], as a chat's row and its
 /// thread's line say it alike (A165, A166): [on]'s [window], the
 /// subscription as given, "Waits for Second's 5 hours", its own where none
-/// is named; "Waits for Second's 5 hours to move there"; "No subscription
-/// has room".
+/// is named, [model]'s own week by its name (S502), "Waits for Second's
+/// Fable week"; "Waits for Second's 5 hours to move there"; "No
+/// subscription has room".
 String limitWaitSays(
   LimitWait waitsFor, {
   String? on,
   UsageWindowKind? window,
+  String? model,
 }) {
   final whose = switch (on) {
     final name? => "$name's",
     null => 'its',
   };
+  final named = limitWindowWords(window, model: model);
   return switch (waitsFor) {
     LimitWait.room => 'No subscription has room',
-    LimitWait.moveAt =>
-      'Waits for $whose ${_windowOf(window) ?? '5 hours'} to move there',
-    LimitWait.itsReset => 'Waits for $whose ${_windowOf(window) ?? 'reset'}',
+    LimitWait.moveAt => 'Waits for $whose ${named ?? '5 hours'} to move there',
+    LimitWait.itsReset => 'Waits for $whose ${named ?? 'reset'}',
   };
 }
 
@@ -112,12 +115,14 @@ DateTime? limitWaitChange(Interruption? wait, DateTime now) =>
 /// The head of Interrupted's group of chats that one usage limit holds
 /// alike, [agent]'s, by its descriptor's name (A165, A166, A147; the
 /// limits page's `#wait`, pin 3): which window ran out where they run,
-/// "Claude's 5 hours ran out on Second"; for a move as another's five hours
-/// reset, which window ran out on [runsOn], where they run, "Claude's week
-/// ran out on Main"; with room nowhere, "No subscription has room". A
-/// subscription not known is unnamed.
+/// "Claude's 5 hours ran out on Second", a model's own week by its name,
+/// "Claude's Fable week ran out on Second" (S502); for a move as another's
+/// five hours reset, which window ran out on [runsOn], where they run,
+/// "Claude's week ran out on Main"; with room nowhere, "No subscription has
+/// room". A subscription not known is unnamed.
 String limitHead(Interruption wait, AgentDescriptor agent, {String? runsOn}) {
-  final window = _windowOf(wait.window) ?? 'usage limit';
+  final window =
+      limitWindowWords(wait.window, model: wait.model) ?? 'usage limit';
   final on = switch (wait.waitsFor) {
     LimitWait.itsReset => wait.waitsOn,
     _ => runsOn,
@@ -129,13 +134,17 @@ String limitHead(Interruption wait, AgentDescriptor agent, {String? runsOn}) {
   };
 }
 
-/// A usage window as a limit's words name it: "5 hours", "week"; null for
-/// none known.
-String? _windowOf(UsageWindowKind? window) => switch (window) {
-  UsageWindowKind.fiveHours => '5 hours',
-  UsageWindowKind.week => 'week',
-  _ => null,
-};
+/// A usage window as a limit's words name it: "5 hours", "week", and a
+/// model's own week by the model's name, "Fable week" (S502); null for one
+/// whose model isn't named, as a server before S502 tells it, and for none
+/// known.
+String? limitWindowWords(UsageWindowKind? window, {String? model}) =>
+    switch ((window, model)) {
+      (UsageWindowKind.fiveHours, _) => '5 hours',
+      (UsageWindowKind.week, _) => 'week',
+      (UsageWindowKind.model, final model?) => '$model week',
+      _ => null,
+    };
 
 /// When Ruddr tries [interruption] again, as its line says it after its
 /// cause: "trying again at 17:42", from its second try on with which it is,

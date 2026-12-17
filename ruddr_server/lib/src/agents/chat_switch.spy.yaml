@@ -34,7 +34,9 @@ fields:
   ### read; null for none known.
   resetsAt: DateTime?
   ### The switch's: the model, by its card's name, and the effort its
-  ### session came back on.
+  ### session came back on. The limit's or a wait's, with a [window] of
+  ### `model` (S502): the model whose own week it is, by the same name, as
+  ### Fable, with no effort.
   model: String?
   effort: String?
   ### The answer's: the option Ruddr answered the limit's question with,

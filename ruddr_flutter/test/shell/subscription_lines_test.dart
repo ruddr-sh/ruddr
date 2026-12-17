@@ -124,6 +124,84 @@ void main() {
   );
 
   test(
+    "Given the limit's line where Claude's Fable week ran out on Second, which resets Sunday at 12:00, "
+    'when it is drawn, '
+    "then it reads Claude's usage limit ran out on Second, its Fable week, resetting Sun 12:00, after Claude's mark (S502).",
+    () {
+      final line = lineOf(
+        SubscriptionChange(
+          id: 'limit:6',
+          at: _now,
+          ranOut: true,
+          subscription: 'Second',
+          window: UsageWindowKind.model,
+          model: 'Fable',
+          resetsAt: DateTime(2026, 11, 29, 12),
+        ),
+      );
+
+      expect(line, (
+        agentMarkOf(FakeAgents.claude),
+        "Claude's usage limit ran out on Second",
+        'Second',
+        '· its Fable week · resets Sun 12:00',
+      ));
+    },
+  );
+
+  test(
+    "Given the limit's line from a server before S502, on a model's own week it doesn't name, which resets Sunday at 12:00, "
+    'when it is drawn, '
+    "then it reads Claude's usage limit ran out on Second, resetting Sun 12:00, naming no window.",
+    () {
+      final line = lineOf(
+        SubscriptionChange(
+          id: 'limit:7',
+          at: _now,
+          ranOut: true,
+          subscription: 'Second',
+          window: UsageWindowKind.model,
+          resetsAt: DateTime(2026, 11, 29, 12),
+        ),
+      );
+
+      expect(line, (
+        agentMarkOf(FakeAgents.claude),
+        "Claude's usage limit ran out on Second",
+        'Second',
+        '· resets Sun 12:00',
+      ));
+    },
+  );
+
+  test(
+    "Given a wait's line for Second's Fable week, which goes on Sunday at 12:00, "
+    'when it is drawn, '
+    "then it reads Waits for Second's Fable week, going on at Sun 12:00, after the clock (S502).",
+    () {
+      final line = lineOf(
+        SubscriptionChange(
+          id: 'switch:8',
+          at: _now,
+          ranOut: false,
+          subscription: 'Second',
+          window: UsageWindowKind.model,
+          model: 'Fable',
+          waitsFor: LimitWait.itsReset,
+          goesOnAt: DateTime(2026, 11, 29, 12),
+        ),
+      );
+
+      expect(line, (
+        Glyphs.clock,
+        "Waits for Second's Fable week",
+        'Second',
+        '· goes on at Sun 12:00',
+      ));
+    },
+  );
+
+  test(
     "Given a wait's line on Friday for room, which none has until Sunday at 01:00, "
     'when it is drawn, '
     'then it reads No subscription has room, waiting until Sun 01:00, naming none.',

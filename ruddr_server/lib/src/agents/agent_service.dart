@@ -8745,8 +8745,8 @@ final class AgentService {
   /// Records that a usage limit stopped [chatId]'s agent's turn on
   /// [subscription], read at [at] from the transcript's [line], which its
   /// line takes the place of (S204; subscriptions.md, The switch, at the
-  /// limit): which [window] ran out, and when it [resetsAt]. Tells its
-  /// watchers its line.
+  /// limit): which [window] ran out, [model]'s own week for a window of
+  /// `model` (S502), and when it [resetsAt]. Tells its watchers its line.
   Future<void> limitReached(
     int chatId, {
     required DateTime at,
@@ -8754,6 +8754,7 @@ final class AgentService {
     String? line,
     UsageWindowKind? window,
     DateTime? resetsAt,
+    String? model,
   }) => _keepSwitch(
     ChatSwitch(
       chatId: chatId,
@@ -8763,6 +8764,7 @@ final class AgentService {
       line: line,
       window: window,
       resetsAt: resetsAt?.toUtc(),
+      model: window == UsageWindowKind.model ? model : null,
     ),
   );
 
@@ -8792,8 +8794,9 @@ final class AgentService {
 
   /// Corrects chat [chatId]'s latest limit line with what a later line of
   /// the same limit tells (S219; server-reviewer's point 1): which [window]
-  /// ran out, when it [resetsAt], and the transcript's [line] it takes the
-  /// place of, when it has one. Tells its watchers its line; adds none: a
+  /// ran out, [model]'s own week for a window of `model` (S502), when it
+  /// [resetsAt], and the transcript's [line] it takes the place of, when it
+  /// has one. Tells its watchers its line; adds none: a
   /// line whose id changed with it, as the transcript's line takes the
   /// place of its question's, tells them its old one went.
   Future<void> limitCorrected(
@@ -8801,6 +8804,7 @@ final class AgentService {
     required UsageWindowKind? window,
     required DateTime? resetsAt,
     String? line,
+    String? model,
   }) async {
     final kept = _switches[chatId];
     final index = kept?.lastIndexWhere((each) => each.ranOut) ?? -1;
@@ -8809,6 +8813,7 @@ final class AgentService {
       window: window,
       resetsAt: resetsAt?.toUtc(),
       line: line ?? kept[index].line,
+      model: window == UsageWindowKind.model ? model : null,
     );
     try {
       await withSession((db) => ChatSwitch.db.updateRow(db, corrected));
@@ -8925,16 +8930,17 @@ final class AgentService {
   /// Records what chat [chatId]'s usage limit's hold waits for, as its
   /// rules decided it now (S221; the limits page's `#desk`): [waitsFor],
   /// the subscription it names, [waitsOn], none for room, the [window] it
-  /// waits for there, none for room or while not known, and when it goes
-  /// on, [goesOnAt]. Its line stays in its run once it goes on or moves:
-  /// "Waits for `Second`'s 5 hours · goes on at 11:00". Tells its watchers
-  /// its line.
+  /// waits for there, none for room or while not known, [model]'s own week
+  /// for a window of `model` (S502), and when it goes on, [goesOnAt]. Its
+  /// line stays in its run once it goes on or moves: "Waits for `Second`'s
+  /// 5 hours · goes on at 11:00". Tells its watchers its line.
   Future<void> limitWaits(
     int chatId, {
     required LimitWait waitsFor,
     required String? waitsOn,
     required DateTime? goesOnAt,
     required UsageWindowKind? window,
+    String? model,
   }) async {
     final subscription =
         waitsOn ??
@@ -8949,6 +8955,7 @@ final class AgentService {
         ranOut: false,
         subscription: subscription,
         window: window,
+        model: window == UsageWindowKind.model ? model : null,
         waitsFor: waitsFor,
         goesOnAt: goesOnAt?.toUtc(),
       ),
@@ -9266,6 +9273,8 @@ final class AgentService {
       by: record.by,
       waitsFor: record.waitsFor,
       goesOnAt: record.goesOnAt,
+      // A limit's or a wait's, on a model's own week (S502).
+      model: record.window == UsageWindowKind.model ? record.model : null,
     ),
     truncated: false,
     running: false,

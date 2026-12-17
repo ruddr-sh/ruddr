@@ -138,7 +138,9 @@ abstract class ChatSwitch
   DateTime? resetsAt;
 
   /// The switch's: the model, by its card's name, and the effort its
-  /// session came back on.
+  /// session came back on. The limit's or a wait's, with a [window] of
+  /// `model` (S502): the model whose own week it is, by the same name, as
+  /// Fable, with no effort.
   String? model;
 
   String? effort;
@@ -517,7 +519,9 @@ class ChatSwitchTable extends _is.Table<int?> {
   late final _is.ColumnDateTime resetsAt;
 
   /// The switch's: the model, by its card's name, and the effort its
-  /// session came back on.
+  /// session came back on. The limit's or a wait's, with a [window] of
+  /// `model` (S502): the model whose own week it is, by the same name, as
+  /// Fable, with no effort.
   late final _is.ColumnString model;
 
   late final _is.ColumnString effort;

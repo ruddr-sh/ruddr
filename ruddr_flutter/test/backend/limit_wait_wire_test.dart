@@ -173,4 +173,100 @@ void main() {
       expect((item as Notice).resume, isFalse);
     },
   );
+
+  test(
+    "Given a row whose usage limit holds it on Second for Fable's own week, its limit's window, which resets Sunday at 12:00, "
+    'when the app maps it, '
+    "then its chat waits for Second's Fable week (S502).",
+    () {
+      final chat = chatOf(
+        retryFixRow(status: statusOf(wire.AgentState.idle)).copyWith(
+          interruption: wire.Interruption(
+            cause: wire.InterruptionCause.usageLimit,
+            since: DateTime(2026, 11, 27, 6, 22),
+            window: wire.UsageWindowKind.model,
+            waitsFor: wire.LimitWait.itsReset,
+            waitsOn: 'Second',
+            waitsWindow: wire.UsageWindowKind.model,
+            model: 'Fable',
+            goesOnAt: DateTime(2026, 11, 29, 12),
+          ),
+        ),
+      );
+
+      expect(
+        limitWaitWords(chat.limitWait!),
+        "Waits for `Second`'s Fable week",
+      );
+    },
+  );
+
+  test(
+    "Given a row from a server before S502, whose usage limit holds it on Second for a model's own week it doesn't name, "
+    'when the app maps it, '
+    "then its chat waits for Second's reset, as it did before.",
+    () {
+      final chat = chatOf(
+        retryFixRow(status: statusOf(wire.AgentState.idle)).copyWith(
+          interruption: wire.Interruption(
+            cause: wire.InterruptionCause.usageLimit,
+            since: DateTime(2026, 11, 27, 6, 22),
+            window: wire.UsageWindowKind.model,
+            waitsFor: wire.LimitWait.itsReset,
+            waitsOn: 'Second',
+            waitsWindow: wire.UsageWindowKind.model,
+            goesOnAt: DateTime(2026, 11, 29, 12),
+          ),
+        ),
+      );
+
+      expect(limitWaitWords(chat.limitWait!), "Waits for `Second`'s reset");
+    },
+  );
+
+  test(
+    "Given a row from a server before S502, whose usage limit ran out on Second's 5 hours, and holds it there for a model's own week it doesn't name, which resets later, "
+    'when the app maps it, '
+    "then its chat waits for Second's 5 hours, as it did before.",
+    () {
+      final chat = chatOf(
+        retryFixRow(status: statusOf(wire.AgentState.idle)).copyWith(
+          interruption: wire.Interruption(
+            cause: wire.InterruptionCause.usageLimit,
+            since: DateTime(2026, 11, 27, 7),
+            window: wire.UsageWindowKind.fiveHours,
+            waitsFor: wire.LimitWait.itsReset,
+            waitsOn: 'Second',
+            waitsWindow: wire.UsageWindowKind.model,
+            goesOnAt: DateTime(2026, 11, 29, 12),
+          ),
+        ),
+      );
+
+      expect(limitWaitWords(chat.limitWait!), "Waits for `Second`'s 5 hours");
+    },
+  );
+
+  test("Given Ruddr's line where Claude's Fable week ran out on Second, "
+      'when the app maps it, '
+      "then its line names Fable's own week (S502).", () {
+    final item = itemOf(
+      itemOfKind(wire.ChatItemKind.limitReached).copyWith(
+        subscriptionLine: wire.SubscriptionLine(
+          subscription: 'Second',
+          window: wire.UsageWindowKind.model,
+          model: 'Fable',
+          resetsAt: DateTime(2026, 11, 29, 12),
+        ),
+      ),
+    );
+
+    expect(
+      switch (item) {
+        SubscriptionChange(:final window, :final model) => (window, model),
+        _ => null,
+      },
+      (UsageWindowKind.model, 'Fable'),
+    );
+  });
 }

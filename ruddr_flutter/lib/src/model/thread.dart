@@ -543,11 +543,18 @@ final class SubscriptionChange extends ThreadItem {
     this.by,
     this.waitsFor,
     this.goesOnAt,
+    this.model,
   });
 
   final bool ranOut;
   final String subscription;
   final UsageWindowKind? window;
+
+  /// A limit's or a wait's, with a [window] of [UsageWindowKind.model]
+  /// (S502): the model whose own week it is, by the name that week goes
+  /// by, "its Fable week"; null for the others, and from a server before
+  /// S502.
+  final String? model;
   final DateTime? resetsAt;
   final RunsOn? runsOn;
 

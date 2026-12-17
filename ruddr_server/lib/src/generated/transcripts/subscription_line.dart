@@ -34,6 +34,7 @@ abstract class SubscriptionLine
     this.by,
     this.waitsFor,
     this.goesOnAt,
+    this.model,
   });
 
   factory SubscriptionLine({
@@ -46,6 +47,7 @@ abstract class SubscriptionLine
     String? by,
     _izyc8b3z.LimitWait? waitsFor,
     DateTime? goesOnAt,
+    String? model,
   }) = _SubscriptionLineImpl;
 
   factory SubscriptionLine.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -79,6 +81,7 @@ abstract class SubscriptionLine
       goesOnAt: jsonSerialization['goesOnAt'] == null
           ? null
           : _is.DateTimeJsonExtension.fromJson(jsonSerialization['goesOnAt']),
+      model: jsonSerialization['model'] as String?,
     );
   }
 
@@ -120,6 +123,11 @@ abstract class SubscriptionLine
   /// A wait's: when it goes on, or moves; null for none known.
   DateTime? goesOnAt;
 
+  /// The limit's or a wait's, with a [window] of `model` (S502): the model
+  /// whose own week it is, by the name that week goes by, "its Fable
+  /// week"; null for the others.
+  String? model;
+
   /// Returns a shallow copy of this [SubscriptionLine]
   /// with some or all fields replaced by the given arguments.
   @_is.useResult
@@ -133,6 +141,7 @@ abstract class SubscriptionLine
     String? by,
     _izyc8b3z.LimitWait? waitsFor,
     DateTime? goesOnAt = const _is.$UndefinedDateTime(),
+    String? model,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -147,6 +156,7 @@ abstract class SubscriptionLine
       if (by != null) 'by': by,
       if (waitsFor != null) 'waitsFor': waitsFor?.toJson(),
       if (goesOnAt != null) 'goesOnAt': goesOnAt?.toJson(),
+      if (model != null) 'model': model,
     };
   }
 
@@ -163,6 +173,7 @@ abstract class SubscriptionLine
       if (by != null) 'by': by,
       if (waitsFor != null) 'waitsFor': waitsFor?.toJson(),
       if (goesOnAt != null) 'goesOnAt': goesOnAt?.toJson(),
+      if (model != null) 'model': model,
     };
   }
 
@@ -190,6 +201,7 @@ class _SubscriptionLineImpl extends SubscriptionLine {
     String? by,
     _izyc8b3z.LimitWait? waitsFor,
     DateTime? goesOnAt,
+    String? model,
   }) : super._(
          subscription: subscription,
          window: window,
@@ -200,6 +212,7 @@ class _SubscriptionLineImpl extends SubscriptionLine {
          by: by,
          waitsFor: waitsFor,
          goesOnAt: goesOnAt,
+         model: model,
        );
 
   /// Returns a shallow copy of this [SubscriptionLine]
@@ -216,6 +229,7 @@ class _SubscriptionLineImpl extends SubscriptionLine {
     Object? by = _Undefined,
     Object? waitsFor = _Undefined,
     DateTime? goesOnAt = const _is.$UndefinedDateTime(),
+    Object? model = _Undefined,
   }) {
     return SubscriptionLine(
       subscription: subscription is String? ? subscription : this.subscription,
@@ -229,6 +243,7 @@ class _SubscriptionLineImpl extends SubscriptionLine {
       by: by is String? ? by : this.by,
       waitsFor: waitsFor is _izyc8b3z.LimitWait? ? waitsFor : this.waitsFor,
       goesOnAt: goesOnAt is _is.UndefinedSentinel ? this.goesOnAt : goesOnAt,
+      model: model is String? ? model : this.model,
     );
   }
 }

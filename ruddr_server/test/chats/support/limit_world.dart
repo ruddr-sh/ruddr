@@ -1,3 +1,4 @@
+import 'package:ruddr_server/src/agents/model_lists.dart' show ModelLists;
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/machine/subscription_limits.dart';
 import 'package:ruddr_server/src/machine/subscriptions.dart';
@@ -29,13 +30,16 @@ final class LimitWorld {
   /// Starts the world on [clock], Main's account reading [main], then
   /// adds [others], name by name, each with its windows. With [kept],
   /// what a server before it kept of what ran out is in the database
-  /// first, read back at its start, as after a restart.
+  /// first, read back at its start, as after a restart. With [models], the
+  /// chats read models.yaml's names from them, as a model's own week
+  /// counts them (S500).
   static Future<LimitWorld> start(
     TestSessionBuilder builder, {
     required FakeClock clock,
     required List<UsageWindow> main,
     Map<String, List<UsageWindow>> others = const {},
     List<SubscriptionLimit> kept = const [],
+    ModelLists? models,
   }) async {
     final limits = SubscriptionLimits(
       withSession: <T>(Future<T> Function(Session session) action) =>
@@ -90,6 +94,7 @@ final class LimitWorld {
       startsOn: () async => limitWorld._startsOn,
       rooms: machine.machine,
       questionWithin: const Duration(seconds: 3),
+      models: models,
     );
     limitWorld.chats = await limitWorld._startChats();
     return limitWorld;

@@ -1587,6 +1587,28 @@ void main() {
                   );
                 },
               );
+
+              test(
+                "then the Fable chat's limit line, as its line corrects it, names Fable's own week, which resets Nov 29 at 12:00 (S502).",
+                () {
+                  expect(
+                    [
+                      for (final line in world.chats.agents.switchLinesOf(
+                        agent.chatId,
+                      ))
+                        if (line.kind == ChatItemKind.limitReached)
+                          [
+                            line.subscriptionLine?.window,
+                            line.subscriptionLine?.model,
+                            line.subscriptionLine?.resetsAt,
+                          ],
+                    ],
+                    [
+                      [UsageWindowKind.model, 'Fable', fableReset],
+                    ],
+                  );
+                },
+              );
             },
           );
         },

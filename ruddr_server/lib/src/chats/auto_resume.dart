@@ -941,6 +941,7 @@ final class AutoResume {
           nextTryAt: _slot(cause, chatId, at.add(_wait(next.attempt ?? 0))),
         );
     }
+    next = _ownWeekNamed(chatId, next);
     // Its wait's line first, so its row's wait reads it as it changes; its
     // run counts its tries on, or ends as another cause takes over (S244).
     await _waitLine(chatId, before, next);
@@ -1030,6 +1031,7 @@ final class AutoResume {
       line: failure.line,
       window: window,
       resetsAt: reset,
+      model: model,
     );
     return _decided(
       chatId,
@@ -1134,6 +1136,7 @@ final class AutoResume {
       window: window,
       resetsAt: reset,
       line: failure.line,
+      model: agents.ownWeekOf(chatId),
     );
     final corrected = held.copyWith(
       resetsAt: reset,
@@ -2534,7 +2537,8 @@ final class AutoResume {
       a.waitsFor == b.waitsFor &&
       a.waitsOn == b.waitsOn &&
       a.goesOnAt == b.goesOnAt &&
-      a.waitsWindow == b.waitsWindow;
+      a.waitsWindow == b.waitsWindow &&
+      a.model == b.model;
 
   /// Whether [interruption], a lost connection's or capacity's, has had its
   /// 6 hours by [now].
@@ -2572,12 +2576,27 @@ final class AutoResume {
     return at;
   }
 
-  /// Keeps [interruption] as chat [chatId]'s, and times what comes next.
+  /// [interruption], chat [chatId]'s, with the model whose own week its
+  /// window or its wait's is, by the name that week goes by (S502), as
+  /// its lines and its row name it; none for the others.
+  Interruption _ownWeekNamed(int chatId, Interruption interruption) =>
+      interruption.copyWith(
+        model:
+            interruption.window == UsageWindowKind.model ||
+                interruption.waitsWindow == UsageWindowKind.model
+            ? agents.ownWeekOf(chatId)
+            : null,
+      );
+
+  /// Keeps [interruption] as chat [chatId]'s, with the model whose own
+  /// week its window or its wait's is ([_ownWeekNamed]), and times what
+  /// comes next.
   Future<void> _keep(
     int chatId,
-    Interruption interruption, {
+    Interruption kept, {
     bool lifts = false,
   }) async {
+    final interruption = _ownWeekNamed(chatId, kept);
     // Its wait's line first, so its row's wait reads it as it changes, and
     // its run's (S244).
     await _waitLine(chatId, _interruptionOf(chatId), interruption);
@@ -2716,6 +2735,7 @@ final class AutoResume {
       waitsOn: next.waitsOn,
       goesOnAt: next.goesOnAt,
       window: next.waitsWindow,
+      model: next.model,
     );
   }
 

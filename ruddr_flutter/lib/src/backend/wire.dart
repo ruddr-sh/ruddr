@@ -312,24 +312,33 @@ Interruption? interruptionOf(wire.Interruption? interruption) =>
         // What a usage limit that holds it waits for, and when it goes on
         // (S219), and the window it waits for (S221): a wait this app
         // doesn't know reads as none.
-        window: limitWindowOf(interruption.window),
+        window: limitWindowOf(interruption.window, model: interruption.model),
         waitsFor: limitWaitOf(interruption.waitsFor),
         waitsOn: interruption.waitsOn,
         waitsUntil: interruption.goesOnAt,
-        waitsWindow: limitWindowOf(interruption.waitsWindow),
+        waitsWindow: limitWindowOf(
+          interruption.waitsWindow,
+          model: interruption.model,
+        ),
+        model: interruption.model,
       ),
       null => null,
     };
 
 /// A limit's [window], as its wait and its lines name it (S219, S221): its
-/// 5 hours or its week; null for a model's own, one this app doesn't know,
-/// or none.
-UsageWindowKind? limitWindowOf(wire.UsageWindowKind? window) =>
-    switch (window) {
-      wire.UsageWindowKind.fiveHours => UsageWindowKind.fiveHours,
-      wire.UsageWindowKind.week => UsageWindowKind.week,
-      _ => null,
-    };
+/// 5 hours, its week, or a model's own week with [model], the model's name
+/// its lines name it by (S502); null for one this app doesn't know, or
+/// none, and for a model's own week whose model isn't named, as a server
+/// before S502 tells it, so its wait and its lines read as they did then.
+UsageWindowKind? limitWindowOf(
+  wire.UsageWindowKind? window, {
+  required String? model,
+}) => switch ((window, model)) {
+  (wire.UsageWindowKind.fiveHours, _) => UsageWindowKind.fiveHours,
+  (wire.UsageWindowKind.week, _) => UsageWindowKind.week,
+  (wire.UsageWindowKind.model, _?) => UsageWindowKind.model,
+  _ => null,
+};
 
 /// What a usage limit's hold waits for (S219, S221); null for one this app
 /// doesn't know, or none.
@@ -2691,7 +2700,8 @@ ThreadItem? itemOf(wire.ChatItem item) {
           runAt: item.runAt,
           ranOut: item.kind == wire.ChatItemKind.limitReached,
           subscription: subscription,
-          window: limitWindowOf(line.window),
+          window: limitWindowOf(line.window, model: line.model),
+          model: line.model,
           resetsAt: line.resetsAt,
           runsOn: runsOnOf(line.runsOn),
         ),
@@ -2740,7 +2750,8 @@ ThreadItem? itemOf(wire.ChatItem item) {
             runAt: item.runAt,
             ranOut: false,
             subscription: subscription,
-            window: limitWindowOf(line.window),
+            window: limitWindowOf(line.window, model: line.model),
+            model: line.model,
             waitsFor: waitsFor,
             goesOnAt: line.goesOnAt,
           ),

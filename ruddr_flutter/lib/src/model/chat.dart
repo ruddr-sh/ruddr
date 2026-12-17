@@ -465,6 +465,7 @@ class Interruption {
     this.waitsOn,
     this.waitsUntil,
     this.waitsWindow,
+    this.model,
   });
 
   final InterruptionCause cause;
@@ -524,6 +525,11 @@ class Interruption {
   /// [LimitWait.room], and while none is known.
   final UsageWindowKind? waitsWindow;
 
+  /// The model whose own week [window] or [waitsWindow] is, when either is
+  /// [UsageWindowKind.model] (S502), by the name that week goes by, as
+  /// Fable; null for the others, and from a server before S502.
+  final String? model;
+
   /// Whether it waits for your Resume, past its 6 hours.
   bool get waitsForYou => waitsForYouSince != null;
 
@@ -556,7 +562,8 @@ class Interruption {
       other.waitsFor == waitsFor &&
       other.waitsOn == waitsOn &&
       other.waitsUntil == waitsUntil &&
-      other.waitsWindow == waitsWindow;
+      other.waitsWindow == waitsWindow &&
+      other.model == model;
 
   @override
   int get hashCode => Object.hash(
@@ -573,6 +580,7 @@ class Interruption {
     waitsOn,
     waitsUntil,
     waitsWindow,
+    model,
   );
 }
 

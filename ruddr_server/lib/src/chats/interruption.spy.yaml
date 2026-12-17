@@ -73,3 +73,7 @@ fields:
   ### five hours, whichever the limit named; for `moveAt`, the other one's
   ### five hours; null for `room`, and while none is known.
   waitsWindow: UsageWindowKind?
+  ### A usage limit's (S502): the model whose own week [window] or
+  ### [waitsWindow] is, when either is `model`, by the name that week goes
+  ### by, as Fable; null for the others.
+  model: String?

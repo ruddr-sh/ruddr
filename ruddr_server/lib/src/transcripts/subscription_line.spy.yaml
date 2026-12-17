@@ -35,3 +35,7 @@ fields:
   waitsFor: LimitWait?
   ### A wait's: when it goes on, or moves; null for none known.
   goesOnAt: DateTime?
+  ### The limit's or a wait's, with a [window] of `model` (S502): the model
+  ### whose own week it is, by the name that week goes by, "its Fable
+  ### week"; null for the others.
+  model: String?

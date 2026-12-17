@@ -10,6 +10,7 @@ import 'package:ruddr_flutter/src/shell/chat_list.dart';
 import 'package:ruddr_flutter/src/shell/info_run.dart';
 import 'package:ruddr_flutter/src/shell/live_line.dart';
 import 'package:ruddr_flutter/src/shell/pause_all.dart' show PausingRow;
+import 'package:ruddr_flutter/src/shell/team.dart' show TeamButton;
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
 import 'package:ruddr_flutter/src/widgets/avatar.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
@@ -18,8 +19,10 @@ import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import '../support/app.dart';
 import '../support/captures.dart';
 import '../support/fixtures.dart';
+import '../support/machine.dart' show machineFoot;
 import '../support/motion.dart';
 import '../support/pause_all.dart';
+import '../support/phone.dart';
 import 'team_test.dart' show openStrip, stripAvatarOf, stripRowOf, withMember;
 
 // A usage limit's wait reads the same everywhere (S219, A165; the limits
@@ -605,6 +608,113 @@ void main() {
             },
         ],
         ['run: (resume, call)', 'agent: (report)'],
+      );
+    },
+  );
+
+  group(
+    "Given Search's prototyper held by Claude's usage limit on Second, waiting for its Fable week, which resets Sunday at 12:00, hc's word for it error,",
+    () {
+      late FakeBackend backend;
+
+      setUp(() {
+        backend = FakeBackend(
+          chats: withMember(
+            TeamState.atRest,
+            heldBy(
+              TeamState.prototyper,
+              Interruption(
+                cause: InterruptionCause.usageLimit,
+                since: at(14, 20),
+                nextTryAt: DateTime(2026, 11, 8, 12, 5),
+                window: UsageWindowKind.model,
+                model: 'Fable',
+                waitsFor: LimitWait.itsReset,
+                waitsOn: 'Second',
+                waitsUntil: DateTime(2026, 11, 8, 12),
+                waitsWindow: UsageWindowKind.model,
+              ),
+              word: 'error',
+            ),
+          ),
+          projects: Projects.all,
+        );
+      });
+
+      testWidgets(
+        'when its strip opens, '
+        "then the prototyper's row reads Waits for Second's Fable week (S502).",
+        (tester) async {
+          await openStrip(tester, TeamState.search.id, backend: backend);
+
+          expect(
+            inStripRow('prototyper', "Waits for Second's Fable week"),
+            findsOneWidget,
+          );
+        },
+      );
+
+      testWidgets(
+        "when the bar's count is clicked, "
+        "then the panel lists it under Claude's Fable week ran out on Second (S502).",
+        (tester) async {
+          setDesktopDrawingSize(tester);
+          await pumpApp(tester, backend: backend);
+          await deliver(tester);
+
+          await tester.tap(
+            barSays('1 interrupted · next try Sun 12:00'),
+            kind: PointerDeviceKind.mouse,
+          );
+          await opens(tester);
+
+          expect(
+            inPanel("Claude's Fable week ran out on Second"),
+            findsOneWidget,
+          );
+        },
+      );
+
+      testWidgets(
+        "when Search's team sheet opens on the phone, "
+        "then the prototyper's row reads Waits for Second's Fable week (S502).",
+        (tester) async {
+          setPhoneDrawingSize(tester);
+          await pumpApp(tester, backend: backend);
+          await tester.tap(find.text('Search · Larch'));
+          await settle(tester);
+          await tester.tap(find.byType(TeamButton));
+          await settle(tester);
+
+          expect(
+            inStripRow('prototyper', "Waits for Second's Fable week"),
+            findsOneWidget,
+          );
+        },
+      );
+
+      testWidgets(
+        "when Home's foot count is tapped on the phone, "
+        "then the sheet lists it under Claude's Fable week ran out on Second (S502).",
+        (tester) async {
+          setPhoneDrawingSize(tester);
+          await pumpApp(tester, backend: backend);
+          await deliver(tester);
+          // What the foot says opens in as its line comes.
+          await tester.pump(motionLimit);
+          await tester.tap(
+            find.descendant(
+              of: machineFoot,
+              matching: find.text('1 interrupted · next try Sun 12:00'),
+            ),
+          );
+          await opens(tester);
+
+          expect(
+            inPanel("Claude's Fable week ran out on Second"),
+            findsOneWidget,
+          );
+        },
       );
     },
   );

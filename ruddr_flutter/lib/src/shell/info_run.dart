@@ -10,7 +10,6 @@ import '../backend/backend.dart';
 import '../backend/wire.dart' show colourOfHex;
 import '../model/agents.dart' show AgentDescriptor;
 import '../model/chat.dart';
-import '../model/machine.dart' show UsageWindowKind;
 import '../model/state.dart';
 import '../model/thread.dart';
 import '../theme/form_factor.dart';
@@ -31,7 +30,7 @@ import 'decision_card.dart';
 import 'page_card.dart';
 import 'project_menu.dart' show ProjectSwatch;
 import 'file_place.dart';
-import 'interrupted.dart' show limitWaitSays;
+import 'interrupted.dart' show limitWaitSays, limitWindowWords;
 import 'message_text.dart';
 import 'on_its_way.dart';
 import 'open_chat.dart';
@@ -288,8 +287,9 @@ String subscriptionLabel(SubscriptionChange change, String agent) =>
         :final waitsFor?,
         :final subscription,
         :final window,
+        :final model,
       ) =>
-        limitWaitSays(waitsFor, on: subscription, window: window),
+        limitWaitSays(waitsFor, on: subscription, window: window, model: model),
       SubscriptionChange(:final subscription) =>
         'Switched session to $subscription subscription',
     };
@@ -341,10 +341,9 @@ String? subscriptionDetail(SubscriptionChange change, DateTime now) {
   }
   if (change.ranOut) {
     final parts = [
-      ?switch (change.window) {
-        UsageWindowKind.fiveHours => 'its 5 hours',
-        UsageWindowKind.week => 'its week',
-        _ => null,
+      ?switch (limitWindowWords(change.window, model: change.model)) {
+        final window? => 'its $window',
+        null => null,
       },
       ?switch (change.resetsAt) {
         final at? => 'resets ${tryLabel(at, now)}',

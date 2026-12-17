@@ -8,6 +8,7 @@ import '../integration/test_tools/serverpod_test_tools.dart';
 import '../machine/support/given_accounts.dart';
 import 'support/fake_clock.dart';
 import 'support/limit_world.dart';
+import 'support/pick_fixtures.dart' show listing;
 
 /// A usage limit's wait is a line of its chat's thread (S221; the limits
 /// page's `#desk`, from A165's question 5): what its hold waits for, as its
@@ -408,6 +409,195 @@ void main() {
                     ),
                   ]);
                 },
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        "Given Main alone, its account reading its week 20% used until Nov 30 at 14:00 and its Fable week 90% used until Nov 29 at 12:00, models.yaml naming Opus and Fable, and a Fable chat on Main, which you pinned there,",
+        () {
+          final fableBack = DateTime.utc(2026, 11, 29, 12);
+          late LimitWorld world;
+          late ({String agentId, int chatId, String path}) agent;
+
+          setUpAll(() async {
+            world = await LimitWorld.start(
+              builder,
+              clock: FakeClock(at),
+              main: [
+                weekWindow(used: 20, resetsAt: mainWeekBack),
+                modelWindow('Fable', used: 90, resetsAt: fableBack),
+              ],
+              models: await listing(
+                'claude:\n'
+                '  models:\n'
+                '    Opus: claude-opus-5-5\n'
+                '    Fable: claude-fable-5-2\n',
+              ),
+            );
+            agent = await world.chatOn(
+              Subscriptions.main,
+              's502-fable-week',
+              model: 'Fable',
+            );
+            await world.chats.chats.agents.pinSubscription(
+              agent.chatId,
+              pinned: true,
+            );
+          });
+
+          group(
+            'when its turn stops on its usage limit, which Claude says resets Nov 29 at 12:00, as its Fable week does,',
+            () {
+              late Interruption held;
+
+              setUpAll(() async {
+                await world.limitOf(
+                  agent,
+                  id: 'limit',
+                  at: at,
+                  resetsAt: fableBack,
+                  rateLimitType: null,
+                );
+                await until(
+                  () =>
+                      world.chats.interruptionOf(agent.chatId)?.waitsFor !=
+                      null,
+                  what: 'its wait',
+                );
+                held = world.chats.interruptionOf(agent.chatId)!;
+              });
+
+              test(
+                "then its limit's line and its wait's line name Main's Fable week, the wait going on Nov 29 at 12:00 (S502).",
+                () {
+                  expect(
+                    [
+                      for (final line in world.chats.chats.agents.switchLinesOf(
+                        agent.chatId,
+                      ))
+                        (
+                          line.kind,
+                          line.subscriptionLine?.subscription,
+                          line.subscriptionLine?.waitsFor,
+                          line.subscriptionLine?.window,
+                          line.subscriptionLine?.model,
+                          line.subscriptionLine?.goesOnAt,
+                        ),
+                    ],
+                    [
+                      (
+                        ChatItemKind.subscriptionChoice,
+                        Subscriptions.main,
+                        null,
+                        null,
+                        null,
+                        null,
+                      ),
+                      (
+                        ChatItemKind.limitReached,
+                        Subscriptions.main,
+                        null,
+                        UsageWindowKind.model,
+                        'Fable',
+                        null,
+                      ),
+                      (
+                        ChatItemKind.limitWait,
+                        Subscriptions.main,
+                        LimitWait.itsReset,
+                        UsageWindowKind.model,
+                        'Fable',
+                        fableBack,
+                      ),
+                    ],
+                  );
+                },
+              );
+
+              test(
+                "then its row's wait names Fable's own week, as Interrupted and its team read it (S502).",
+                () {
+                  expect(
+                    (held.window, held.waitsWindow, held.model, held.waitsFor),
+                    (
+                      UsageWindowKind.model,
+                      UsageWindowKind.model,
+                      'Fable',
+                      LimitWait.itsReset,
+                    ),
+                  );
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        "Given Main alone, its account reading its week 20% used until Nov 30 at 14:00 and its Fable week 90% used until Nov 29 at 12:00, models.yaml naming Opus and Fable, and a Fable chat on Main,",
+        () {
+          final fableBack = DateTime.utc(2026, 11, 29, 12);
+          late LimitWorld world;
+          late ({String agentId, int chatId, String path}) agent;
+
+          setUpAll(() async {
+            world = await LimitWorld.start(
+              builder,
+              clock: FakeClock(at),
+              main: [
+                weekWindow(used: 20, resetsAt: mainWeekBack),
+                modelWindow('Fable', used: 90, resetsAt: fableBack),
+              ],
+              models: await listing(
+                'claude:\n'
+                '  models:\n'
+                '    Opus: claude-opus-5-5\n'
+                '    Fable: claude-fable-5-2\n',
+              ),
+            );
+            agent = await world.chatOn(
+              Subscriptions.main,
+              's502-fable-room',
+              model: 'Fable',
+            );
+          });
+
+          test(
+            'when its turn stops on its usage limit, which Claude says resets Nov 29 at 12:00, as its Fable week does, '
+            "then its row's limit names Fable's own week, while its wait is for room, which no subscription has until Nov 29 at 12:00 (S502).",
+            () async {
+              await world.limitOf(
+                agent,
+                id: 'limit',
+                at: at,
+                resetsAt: fableBack,
+                rateLimitType: null,
+              );
+              await until(
+                () =>
+                    world.chats.interruptionOf(agent.chatId)?.waitsFor != null,
+                what: 'its wait',
+              );
+              final held = world.chats.interruptionOf(agent.chatId)!;
+
+              expect(
+                (
+                  held.window,
+                  held.model,
+                  held.waitsFor,
+                  held.waitsWindow,
+                  held.goesOnAt,
+                ),
+                (
+                  UsageWindowKind.model,
+                  'Fable',
+                  LimitWait.room,
+                  null,
+                  fableBack,
+                ),
               );
             },
           );

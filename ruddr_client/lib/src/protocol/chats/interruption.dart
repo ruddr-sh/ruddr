@@ -38,6 +38,7 @@ abstract class Interruption
     this.waitsOn,
     this.goesOnAt,
     this.waitsWindow,
+    this.model,
   });
 
   factory Interruption({
@@ -55,6 +56,7 @@ abstract class Interruption
     String? waitsOn,
     DateTime? goesOnAt,
     _i5itut1t.UsageWindowKind? waitsWindow,
+    String? model,
   }) = _InterruptionImpl;
 
   factory Interruption.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -107,6 +109,7 @@ abstract class Interruption
           : _i5itut1t.UsageWindowKind.fromJson(
               (jsonSerialization['waitsWindow'] as String),
             ),
+      model: jsonSerialization['model'] as String?,
     );
   }
 
@@ -181,6 +184,11 @@ abstract class Interruption
   /// five hours; null for `room`, and while none is known.
   _i5itut1t.UsageWindowKind? waitsWindow;
 
+  /// A usage limit's (S502): the model whose own week [window] or
+  /// [waitsWindow] is, when either is `model`, by the name that week goes
+  /// by, as Fable; null for the others.
+  String? model;
+
   /// Returns a shallow copy of this [Interruption]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -199,6 +207,7 @@ abstract class Interruption
     String? waitsOn,
     DateTime? goesOnAt = const _isc.$UndefinedDateTime(),
     _i5itut1t.UsageWindowKind? waitsWindow,
+    String? model,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -219,6 +228,7 @@ abstract class Interruption
       if (waitsOn != null) 'waitsOn': waitsOn,
       if (goesOnAt != null) 'goesOnAt': goesOnAt?.toJson(),
       if (waitsWindow != null) 'waitsWindow': waitsWindow?.toJson(),
+      if (model != null) 'model': model,
     };
   }
 
@@ -241,6 +251,7 @@ abstract class Interruption
       if (waitsOn != null) 'waitsOn': waitsOn,
       if (goesOnAt != null) 'goesOnAt': goesOnAt?.toJson(),
       if (waitsWindow != null) 'waitsWindow': waitsWindow?.toJson(),
+      if (model != null) 'model': model,
     };
   }
 
@@ -268,6 +279,7 @@ class _InterruptionImpl extends Interruption {
     String? waitsOn,
     DateTime? goesOnAt,
     _i5itut1t.UsageWindowKind? waitsWindow,
+    String? model,
   }) : super._(
          cause: cause,
          since: since,
@@ -283,6 +295,7 @@ class _InterruptionImpl extends Interruption {
          waitsOn: waitsOn,
          goesOnAt: goesOnAt,
          waitsWindow: waitsWindow,
+         model: model,
        );
 
   /// Returns a shallow copy of this [Interruption]
@@ -304,6 +317,7 @@ class _InterruptionImpl extends Interruption {
     Object? waitsOn = _Undefined,
     DateTime? goesOnAt = const _isc.$UndefinedDateTime(),
     Object? waitsWindow = _Undefined,
+    Object? model = _Undefined,
   }) {
     return Interruption(
       cause: cause is _ip0x67ji.InterruptionCause? ? cause : this.cause,
@@ -328,6 +342,7 @@ class _InterruptionImpl extends Interruption {
       waitsWindow: waitsWindow is _i5itut1t.UsageWindowKind?
           ? waitsWindow
           : this.waitsWindow,
+      model: model is String? ? model : this.model,
     );
   }
 }
