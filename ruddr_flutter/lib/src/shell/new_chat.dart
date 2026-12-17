@@ -43,6 +43,7 @@ class NewChat {
     this.kind,
     this.role,
     this.roles,
+    this.rolesUnread = false,
     this.roleChosen = false,
     this.kindChosen = false,
     this.pickedModel,
@@ -101,6 +102,11 @@ class NewChat {
   /// listed them as it opened or moved there: null until they come, and
   /// while the server can't be reached.
   final List<Role>? roles;
+
+  /// Whether the server couldn't give [roles], as while it can't be
+  /// reached: nothing more comes of that read, so its Role offers
+  /// Coordinator and No role with no still bars (A345).
+  final bool rolesUnread;
 
   /// Whether you chose [role], which the server's roles then leave as it is.
   final bool roleChosen;
@@ -194,18 +200,23 @@ class NewChat {
   /// take ([rolesToTake]), in the role you chose while it can take it there,
   /// else in none, as one moved out of the project whose role it was, and
   /// on the agent its role's file names, unless you chose another since.
-  /// The server starts none in a role it has no file of.
-  NewChat withRoles(List<Role> listed) {
+  /// The server starts none in a role it has no file of. A model and an
+  /// effort you picked stay while it stands on the same agent, of the
+  /// registry's [agents], as they override its role's for the chat (A345):
+  /// the default Claude it stood on, and the Claude the file names, are
+  /// one.
+  NewChat withRoles(List<Role> listed, Agents? agents) {
     final roles = rolesToTake(listed);
     final file = roles.where((file) => file.name == role).firstOrNull;
     final kind = kindChosen ? this.kind : file?.agent ?? this.kind;
+    final same = agentOn(kind, agents) == agentOn(this.kind, agents);
     return copyWith(
       roles: List.unmodifiable(roles),
       role: file?.name,
       kind: kind,
       // A pick of another agent's goes with it.
-      pickedModel: kind == this.kind ? pickedModel : null,
-      pickedEffort: kind == this.kind ? pickedEffort : null,
+      pickedModel: same ? pickedModel : null,
+      pickedEffort: same ? pickedEffort : null,
     );
   }
 
@@ -216,6 +227,7 @@ class NewChat {
     AgentKind? kind,
     Object? role = _same,
     List<Role>? roles,
+    bool? rolesUnread,
     bool? roleChosen,
     bool? kindChosen,
     Object? pickedModel = _same,
@@ -234,6 +246,7 @@ class NewChat {
     kind: kind ?? this.kind,
     role: identical(role, _same) ? this.role : role as String?,
     roles: roles ?? this.roles,
+    rolesUnread: rolesUnread ?? this.rolesUnread,
     roleChosen: roleChosen ?? this.roleChosen,
     kindChosen: kindChosen ?? this.kindChosen,
     pickedModel: identical(pickedModel, _same)
@@ -419,17 +432,26 @@ class NewChatNotifier extends Notifier<NewChat?> {
   /// keeps the role it has, and its menu offers Coordinator and No role.
   Future<void> _readRoles(ProjectId? project) async {
     final read = _roles.begin(#roles);
+    // A read under way again: its Role waits for it (A345).
+    if (state case final draft? when draft.rolesUnread) {
+      state = draft.copyWith(rolesUnread: false);
+    }
     final List<Role> roles;
     try {
       // Never older than a change Roles and teams made.
       await ref.read(rolesViewProvider.notifier).landed;
       roles = await ref.read(backendProvider).roles(project: project);
     } catch (_) {
+      // Nothing more comes of it: its Role stops waiting (A345).
+      final draft = state;
+      if (ref.mounted && draft != null && read.lands) {
+        state = draft.copyWith(rolesUnread: true);
+      }
       return;
     }
     final draft = state;
     if (!ref.mounted || draft == null || !read.lands) return;
-    state = draft.withRoles(roles);
+    state = draft.withRoles(roles, ref.read(agentsProvider).value);
   }
 
   /// Starts it in [project] instead, in its folder, until you send, with

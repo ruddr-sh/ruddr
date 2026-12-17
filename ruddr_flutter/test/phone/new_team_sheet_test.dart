@@ -208,6 +208,30 @@ void main() {
       );
 
       testWidgets(
+        "when Small team is picked in its Role and its reviewer's row is tapped, "
+        "then its card's rows read Role, Agent, Model and Effort from the top (A345).",
+        (tester) async {
+          await show(tester);
+          await openRoles(tester);
+          await pickInRole(tester, 'Small team');
+
+          await tester.tap(teamRowOf('reviewer'));
+          await settle(tester);
+
+          final tops = [
+            for (final label in ['Role', 'Agent', 'Model', 'Effort'])
+              tester.getRect(inMemberCard('reviewer', find.text(label))).top,
+          ];
+          expect(
+            tops.indexed.every(
+              (each) => each.$1 == 0 || tops[each.$1 - 1] < each.$2,
+            ),
+            isTrue,
+          );
+        },
+      );
+
+      testWidgets(
         "when Small team is picked in its Role, its reviewer's row is tapped and its card's Role is opened, "
         'then it lists your roles, Reviewer checked, with no No role, as a member runs in a role.',
         (tester) async {

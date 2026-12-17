@@ -5,7 +5,9 @@ import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/role.dart';
 import 'package:ruddr_flutter/src/shell/agent_card.dart';
 import 'package:ruddr_flutter/src/shell/roles_view.dart' show RolesTeamsView;
+import 'package:ruddr_flutter/src/widgets/still_bars.dart';
 
+import '../support/app.dart' show deliver, drawingClock;
 import '../support/chat_menu.dart';
 import '../support/motion.dart';
 import '../support/picker_fixtures.dart';
@@ -20,9 +22,11 @@ import 'agent_card_test.dart'
         pickRole,
         ringOf,
         roleMenu,
+        roleValue,
         roleValueOf,
         rolesOf;
 import 'compaction_test.dart' show restOn;
+import 'new_chat_roles_test.dart' show HeldRoles, fadedOf;
 
 // A chat's role, picked on its agent's card (picker.md, *The card has four
 // rows*; L215; A140; S133's chats.setRole): its Role row names the chat's
@@ -30,7 +34,9 @@ import 'compaction_test.dart' show restOn;
 // chat can take, No role at their head and the chat's role checked, then
 // Roles and teams…; a pick gives the chat that role, which its agent takes
 // as it relaunches at its next idle moment, the avatar's ring and tip
-// saying it until then. Its menu holds no Role….
+// saying it until then. Its menu holds no Role…. The row stands first,
+// from the start, its roles read or not, and its dropdown shows still bars
+// where they will be until they come (A345).
 
 /// Your roles coordinator, implementer and reviewer.
 const yourRoles = [
@@ -300,6 +306,141 @@ void main() {
       expect(
         rolesOf(tester),
         'No role ✓, Coordinator, Implementer, Reviewer, Roles and teams…',
+      );
+    },
+  );
+
+  group(
+    "Given Design pages open at rest, kestrel's coordinator, with your roles coordinator, implementer and reviewer yet to come, on the desktop,",
+    () {
+      late HeldRoles backend;
+
+      setUp(
+        () => backend = HeldRoles(
+          chats: [PickerPage.designPages, ...PickerPage.others],
+          threads: {PickerPage.designPages.id: PickerPage.thread},
+          roleFiles: yourRoles,
+          clock: drawingClock(PickerPage.now),
+        ),
+      );
+
+      testWidgets('when its card opens, '
+          'then its Role row reads Coordinator, above its Agent row.', (
+        tester,
+      ) async {
+        await openDesignPages(tester, backend);
+
+        await openCard(tester);
+
+        expect(
+          (
+            role: roleValueOf(tester),
+            above:
+                tester.getRect(inCard(find.text('Role'))).bottom <
+                tester.getRect(inCard(find.text('Agent'))).top,
+          ),
+          (role: 'Coordinator', above: true),
+        );
+      });
+
+      testWidgets('when its card opens and the roles come, '
+          'then its Agent, Model and Effort rows stand where they stood.', (
+        tester,
+      ) async {
+        await openDesignPages(tester, backend);
+        await openCard(tester);
+        List<double> tops() => [
+          for (final label in ['Agent', 'Model', 'Effort'])
+            tester.getRect(inCard(find.text(label))).top,
+        ];
+        final before = tops();
+
+        backend.letThrough();
+        await deliver(tester);
+        await tester.pump(motionLimit);
+
+        expect(tops(), before);
+      });
+
+      testWidgets(
+        'when its card opens and its role is clicked, '
+        'then the roles drop down at once, in the frame the click shows, No role, then still bars where the roles will be, then Roles and teams….',
+        (tester) async {
+          await openDesignPages(tester, backend);
+          await openCard(tester);
+
+          await tester.tap(roleValue);
+          await tester.pump();
+
+          final bars = find.descendant(
+            of: roleMenu,
+            matching: find.byType(StillBars),
+          );
+          expect(
+            (
+              items: rolesOf(tester),
+              between:
+                  tester.getRect(find.text('No role')).bottom <=
+                      tester.getRect(bars).top &&
+                  tester.getRect(bars).bottom <=
+                      tester.getRect(find.text('Roles and teams…')).top,
+            ),
+            (items: 'No role, Roles and teams…', between: true),
+          );
+        },
+      );
+
+      testWidgets(
+        'when its roles are dropped down and they come, '
+        "then within motion.md's limit they stand in the bars' place, No role, Coordinator checked, Implementer and Reviewer, then Roles and teams….",
+        (tester) async {
+          await openDesignPages(tester, backend);
+          await openCard(tester);
+          await openRoles(tester);
+
+          backend.letThrough();
+          await deliver(tester);
+          final moved = await settle(tester);
+
+          expect(
+            (
+              within: moved <= motionLimit,
+              items: rolesOf(tester),
+              bars: find
+                  .descendant(of: roleMenu, matching: find.byType(StillBars))
+                  .evaluate()
+                  .length,
+            ),
+            (
+              within: true,
+              items:
+                  'No role, Coordinator ✓, Implementer, Reviewer, Roles and teams…',
+              bars: 0,
+            ),
+          );
+        },
+      );
+
+      testWidgets(
+        'when its roles are dropped down and they come, '
+        'then Implementer fades in as it opens, part of the way through at mid-motion (loading.md, *Motion*).',
+        (tester) async {
+          await openDesignPages(tester, backend);
+          await openCard(tester);
+          await openRoles(tester);
+
+          backend.letThrough();
+          await deliver(tester);
+          await tester.pump(midMotion);
+
+          expect(
+            fadedOf(
+              tester,
+              find.descendant(of: roleMenu, matching: find.text('Implementer')),
+            ),
+            inExclusiveRange(0, 1),
+          );
+        },
       );
     },
   );

@@ -16,7 +16,9 @@ import 'out_of_sight.dart';
 /// [GlideList], which builds only what shows.
 ///
 /// Each child needs a key of its own. [selection] is drawn under the child
-/// [selected] names and glides from child to child as that changes.
+/// [selected] names and glides from child to child as that changes. One
+/// that [fades] fades each child in as it opens and out as it folds, as a
+/// [Fold] that fades does.
 class GlideColumn extends StatefulWidget {
   const GlideColumn({
     super.key,
@@ -25,6 +27,7 @@ class GlideColumn extends StatefulWidget {
     this.selected,
     this.selection,
     this.keeps,
+    this.fades = false,
   });
 
   final List<Widget> children;
@@ -46,6 +49,11 @@ class GlideColumn extends StatefulWidget {
   /// null. Rows that take no keys, they keep their focus as they shut, so
   /// that the column rests as its folds end.
   final bool Function(Key key)? keeps;
+
+  /// Whether each child fades in as it opens and out as it folds, as what
+  /// a popup that opened at once reads comes in over its still bars
+  /// (loading.md, *Motion*). The first children show at once either way.
+  final bool fades;
 
   @override
   State<GlideColumn> createState() => _GlideColumnState();
@@ -179,6 +187,7 @@ class _GlideColumnState extends State<GlideColumn>
         widget.gap,
         widget.keeps == null,
         alignment,
+        widget.fades,
       );
       final slot = switch (_slots[item.key]) {
         (from: final last, :final slot) when last == from => slot,
@@ -202,13 +211,16 @@ class _GlideColumnState extends State<GlideColumn>
                 padding: EdgeInsets.only(
                   top: item.child is OwnRoom ? 0 : widget.gap,
                 ),
-                child: widget.keeps == null
-                    ? item.child
-                    : OutOfSight(
-                        hidden: item.shut,
-                        excludesFocus: false,
-                        child: item.child,
-                      ),
+                child: _faded(
+                  item.size,
+                  widget.keeps == null
+                      ? item.child
+                      : OutOfSight(
+                          hidden: item.shut,
+                          excludesFocus: false,
+                          child: item.child,
+                        ),
+                ),
               ),
             ),
           ),
@@ -248,6 +260,11 @@ class _GlideColumnState extends State<GlideColumn>
     _slots = slots;
     return column;
   }
+
+  /// [child], fading with [size] as it opens and folds where the column
+  /// [GlideColumn.fades].
+  Widget _faded(Animation<double> size, Widget child) =>
+      widget.fades ? FadeTransition(opacity: size, child: child) : child;
 }
 
 class _GlideParentData extends ContainerBoxParentData<RenderBox> {

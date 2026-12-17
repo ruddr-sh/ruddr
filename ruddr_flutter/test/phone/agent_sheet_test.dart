@@ -3,9 +3,23 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/shell/agent_card.dart';
 import 'package:ruddr_flutter/src/widgets/popover.dart';
+import 'package:ruddr_flutter/src/widgets/still_bars.dart';
 
 import '../shell/agent_card_test.dart'
-    show agentAvatar, agentValue, inCard, openAgents, pick, ringOf, rowsOf;
+    show
+        agentAvatar,
+        agentValue,
+        inCard,
+        openAgents,
+        openRoles,
+        pick,
+        ringOf,
+        roleMenu,
+        roleValueOf,
+        rolesOf,
+        rowsOf;
+import '../shell/chat_role_test.dart' show yourRoles;
+import '../shell/new_chat_roles_test.dart' show HeldRoles;
 import '../support/app.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
@@ -28,6 +42,81 @@ Future<void> openSheet(WidgetTester tester) async {
 }
 
 void main() {
+  group(
+    "Given Design pages on the phone at rest, kestrel's coordinator, with your roles coordinator, implementer and reviewer yet to come,",
+    () {
+      late HeldRoles backend;
+
+      setUp(
+        () => backend = HeldRoles(
+          chats: [PickerPage.designPages, ...PickerPage.others],
+          threads: {PickerPage.designPages.id: PickerPage.thread},
+          roleFiles: yourRoles,
+        ),
+      );
+
+      testWidgets(
+        "when the app bar's avatar is tapped, "
+        'then its sheet\'s Role row reads Coordinator, above its Agent row (A345).',
+        (tester) async {
+          await openOnPhone(
+            tester,
+            backend,
+            now: PickerPage.now,
+            row: 'Design pages · kestrel',
+          );
+
+          await openSheet(tester);
+
+          expect(
+            (
+              role: roleValueOf(tester),
+              above:
+                  tester.getRect(inCard(find.text('Role'))).bottom <
+                  tester.getRect(inCard(find.text('Agent'))).top,
+            ),
+            (role: 'Coordinator', above: true),
+          );
+        },
+      );
+
+      testWidgets(
+        "when the app bar's avatar is tapped, its role tapped, and the roles come, "
+        "then within motion.md's limit they stand in the bars' place, No role, Coordinator checked, Implementer and Reviewer (A345).",
+        (tester) async {
+          await openOnPhone(
+            tester,
+            backend,
+            now: PickerPage.now,
+            row: 'Design pages · kestrel',
+          );
+          await openSheet(tester);
+          await openRoles(tester);
+
+          backend.letThrough();
+          await deliver(tester);
+          final moved = await settle(tester);
+
+          expect(
+            (
+              within: moved <= motionLimit,
+              items: rolesOf(tester),
+              bars: find
+                  .descendant(of: roleMenu, matching: find.byType(StillBars))
+                  .evaluate()
+                  .length,
+            ),
+            (
+              within: true,
+              items: 'No role, Coordinator ✓, Implementer, Reviewer',
+              bars: 0,
+            ),
+          );
+        },
+      );
+    },
+  );
+
   group(
     "Given Design pages on the phone at rest, kestrel's coordinator on Claude running Opus · max,",
     () {
@@ -82,6 +171,32 @@ void main() {
               ),
             ),
             findsOneWidget,
+          );
+        },
+      );
+
+      testWidgets(
+        "when the app bar's avatar is tapped, "
+        "then its card's rows read Role, Agent, Model and Effort from the top.",
+        (tester) async {
+          await openOnPhone(
+            tester,
+            PickerPage.backend(PickerPage.designPages),
+            now: PickerPage.now,
+            row: 'Design pages · kestrel',
+          );
+
+          await openSheet(tester);
+
+          final tops = [
+            for (final label in ['Role', 'Agent', 'Model', 'Effort'])
+              tester.getRect(inCard(find.text(label))).top,
+          ];
+          expect(
+            tops.indexed.every(
+              (each) => each.$1 == 0 || tops[each.$1 - 1] < each.$2,
+            ),
+            isTrue,
           );
         },
       );
@@ -158,6 +273,30 @@ void main() {
       expect(
         tester.getRect(inNewCard('Agent')).top,
         lessThan(tester.getRect(inNewCard('Model')).top),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given Home on the phone, its server's coordinator on Claude running Opus · max, "
+    'when New chat is chosen, '
+    "then its card's rows read Role, Agent, Model and Effort from the top.",
+    (tester) async {
+      setPhoneDrawingSize(tester);
+      await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
+
+      await chooseNewChat(tester);
+      await settle(tester);
+
+      final tops = [
+        for (final label in ['Role', 'Agent', 'Model', 'Effort'])
+          tester.getRect(inNewCard(label)).top,
+      ];
+      expect(
+        tops.indexed.every(
+          (each) => each.$1 == 0 || tops[each.$1 - 1] < each.$2,
+        ),
+        isTrue,
       );
     },
   );

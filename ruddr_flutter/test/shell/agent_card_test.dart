@@ -257,7 +257,7 @@ void main() {
 
       testWidgets(
         'when its avatar is clicked, '
-        "then its card opens, its rows their rows' distance apart, Agent to Role, Role to Model and Model to Effort.",
+        "then its card opens, its rows their rows' distance apart, Role to Agent, Agent to Model and Model to Effort.",
         (tester) async {
           await openDesignPages(
             tester,
@@ -267,7 +267,7 @@ void main() {
           await openCard(tester);
 
           final tops = [
-            for (final label in ['Agent', 'Role', 'Model', 'Effort'])
+            for (final label in ['Role', 'Agent', 'Model', 'Effort'])
               tester.getRect(inCard(find.text(label))).top,
           ];
           expect(
@@ -283,7 +283,7 @@ void main() {
 
       testWidgets(
         'when its avatar is clicked, '
-        'then its rows read Agent, Role, Model and Effort from the top, each named at its start.',
+        'then its rows read Role, Agent, Model and Effort from the top, each named at its start.',
         (tester) async {
           await openDesignPages(
             tester,
@@ -293,7 +293,7 @@ void main() {
           await openCard(tester);
 
           final labels = [
-            for (final label in ['Agent', 'Role', 'Model', 'Effort'])
+            for (final label in ['Role', 'Agent', 'Model', 'Effort'])
               tester.getRect(inCard(find.text(label))),
           ];
           expect(
@@ -1114,7 +1114,7 @@ void main() {
 
       testWidgets(
         'when its avatar is clicked, '
-        'then its card opens with its Agent and Role rows, and no Model or Effort row.',
+        'then its card opens with its Role and Agent rows, and no Model or Effort row.',
         (tester) async {
           await openDesignPages(tester, backend);
 
@@ -1124,10 +1124,10 @@ void main() {
 
           expect(
             [
-              for (final label in ['Agent', 'Role', 'Model', 'Effort'])
+              for (final label in ['Role', 'Agent', 'Model', 'Effort'])
                 if (inCard(find.text(label)).evaluate().isNotEmpty) label,
             ],
-            ['Agent', 'Role'],
+            ['Role', 'Agent'],
           );
         },
       );

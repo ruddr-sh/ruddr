@@ -2287,6 +2287,27 @@ class MenuItem extends StatefulWidget {
 
   final String label;
 
+  /// How tall an item with no [detail] is: a sheet's row in the phone's
+  /// sheet (L128).
+  static double heightOf(BuildContext context) =>
+      Popover.inSheet(context) ? SheetSizes.row : 28;
+
+  /// How big its glyph is, and the room between it and its words.
+  static double _glyphOf({required bool sheet}) =>
+      sheet ? SheetSizes.glyph : 14.0;
+  static double _glyphGapOf({required bool sheet}) =>
+      sheet ? SheetSizes.glyphGap : 8;
+
+  /// How far in from its side its words start: past its inset, its
+  /// glyph's room and the room after it, as what stands in line with them
+  /// reads it, as a dropdown's still bars.
+  static double wordsStartOf(BuildContext context) {
+    final sheet = Popover.inSheet(context);
+    return MenuPanel.wordsInset(context) +
+        _glyphOf(sheet: sheet) +
+        _glyphGapOf(sheet: sheet);
+  }
+
   /// What a line, or an item, draws where an item's glyph stands, as big as
   /// [size].
   final Widget Function(double size)? lead;
@@ -2357,7 +2378,7 @@ class _MenuItemState extends State<MenuItem> {
     );
     // In the phone's sheet, at the phone's sizes (L128).
     final sheet = Popover.inSheet(context);
-    final glyphSize = sheet ? SheetSizes.glyph : 14.0;
+    final glyphSize = MenuItem._glyphOf(sheet: sheet);
     return TouchTarget(
       active: tappable,
       child: MouseRegion(
@@ -2370,7 +2391,7 @@ class _MenuItemState extends State<MenuItem> {
           child: StateFade(
             on: _hovered && tappable,
             builder: (context, t, row) => Container(
-              height: detail == null ? (sheet ? SheetSizes.row : 28) : null,
+              height: detail == null ? MenuItem.heightOf(context) : null,
               // With a detail, in the phone's sheet, a sheet's row at the
               // least.
               constraints: detail != null && sheet
@@ -2436,7 +2457,7 @@ class _MenuItemState extends State<MenuItem> {
                     },
                   ),
                 ),
-                SizedBox(width: sheet ? SheetSizes.glyphGap : 8),
+                SizedBox(width: MenuItem._glyphGapOf(sheet: sheet)),
                 // The check, for a screen reader: the item reads as selected,
                 // as a chosen tab does. One without it reads as before.
                 Expanded(

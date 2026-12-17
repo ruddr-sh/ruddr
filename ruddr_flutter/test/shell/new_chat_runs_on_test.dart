@@ -21,14 +21,17 @@ import 'agent_card_test.dart'
         openCard,
         openRoles,
         roleMenu,
+        roleValueOf,
         rowsOf;
+import 'new_chat_roles_test.dart' show HeldRoles;
 import 'new_chat_test.dart' show pumpUntilFound;
 
 // A new chat's card stands in its chat area from the start (picker.md, *A
-// new chat*; design page 70, section 1; A262): its Agent row, a dropdown
-// of the agents, above its Role, Model and Effort rows, which the role's
-// model and effort mark, else its agent's own. With the first message the
-// avatar opens the agent's own card from then on.
+// new chat*; design page 70, section 1; A262): its Role row, then its
+// Agent row, a dropdown of the agents, then its Model and Effort rows,
+// which the role's model and effort mark, else its agent's own, until you
+// pick others after it (A345). With the first message the avatar opens
+// the agent's own card from then on.
 
 /// What the new chat's card reads as [text].
 Finder inNewCard(String text) =>
@@ -76,7 +79,7 @@ void main() {
     () {
       testWidgets(
         'when it opens, '
-        'then its Agent row reads Claude, above its Role, Model and Effort rows.',
+        'then its Agent row reads Claude, under its Role row and above its Model and Effort rows.',
         (tester) async {
           await openCoordinatorChat(
             tester,
@@ -84,7 +87,7 @@ void main() {
           );
 
           final labels = [
-            for (final label in ['Agent', 'Role', 'Model', 'Effort'])
+            for (final label in ['Role', 'Agent', 'Model', 'Effort'])
               tester.getRect(inNewCard(label)).top,
           ];
           expect(
@@ -412,6 +415,141 @@ void main() {
       );
     });
   });
+
+  group(
+    "Given a new chat opened from Search, on a server whose roles are yet to come, its coordinator's file running it on Claude, Opus · max, on the desktop,",
+    () {
+      late HeldRoles backend;
+
+      setUp(
+        () => backend = HeldRoles(
+          chats: ChatState.atRest,
+          roleFiles: const [
+            Role(
+              name: Role.coordinator,
+              agent: AgentKind.claude,
+              model: 'Opus',
+              effort: 'max',
+            ),
+          ],
+        ),
+      );
+
+      testWidgets(
+        'when you choose Coordinator, pick Sonnet and low after it, and the roles come, '
+        'then its rows still mark Sonnet and low, as Claude, its agent, stays (A345).',
+        (tester) async {
+          await openNewChat(tester, backend);
+          await chooseRole(tester, 'Coordinator');
+          await tapInCard(tester, 'Sonnet');
+          await tapInCard(tester, 'low');
+
+          backend.letThrough();
+          await deliver(tester);
+          await tester.pump(motionLimit);
+
+          expect(
+            [for (final row in rowsOf(tester)) row.chosen],
+            ['Sonnet', 'low'],
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    "Given a new chat opened from Search, on a server whose reviewer's file runs it on Codex, sol · xhigh, on the desktop,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = FakeBackend(
+          chats: ChatState.atRest,
+          roleFiles: const [
+            Role(
+              name: 'reviewer',
+              agent: AgentKind.codex,
+              model: 'sol',
+              effort: 'xhigh',
+            ),
+          ],
+        ),
+      );
+
+      testWidgets('when you choose Reviewer from its roles, '
+          'then its Agent row reads Codex, and its rows mark sol and xhigh.', (
+        tester,
+      ) async {
+        await openNewChat(tester, backend);
+
+        await chooseRole(tester, 'Reviewer');
+
+        expect(
+          [
+            tester
+                .widgetList<Text>(
+                  find.descendant(of: agentValue, matching: find.byType(Text)),
+                )
+                .map((text) => text.data)
+                .toList(),
+            [for (final row in rowsOf(tester)) row.chosen],
+          ],
+          [
+            ['Codex'],
+            ['sol', 'xhigh'],
+          ],
+        );
+      });
+
+      testWidgets(
+        'when you choose Reviewer and pick terra and high after it, '
+        'then its Role row still reads Reviewer, and its rows mark terra and high.',
+        (tester) async {
+          await openNewChat(tester, backend);
+          await chooseRole(tester, 'Reviewer');
+
+          await tapInCard(tester, 'terra');
+          await tapInCard(tester, 'high');
+
+          expect(
+            [
+              roleValueOf(tester),
+              [for (final row in rowsOf(tester)) row.chosen],
+            ],
+            [
+              'Reviewer',
+              ['terra', 'high'],
+            ],
+          );
+        },
+      );
+
+      testWidgets(
+        'when you choose Reviewer, pick terra and high after it, and send its first message, '
+        'then its agent starts as its reviewer on Codex, on terra · high.',
+        (tester) async {
+          await openNewChat(tester, backend);
+          await chooseRole(tester, 'Reviewer');
+          await tapInCard(tester, 'terra');
+          await tapInCard(tester, 'high');
+
+          await sendFromComposer(tester, 'Review the change.');
+          await tester.pump();
+
+          expect(
+            [
+              [for (final launch in backend.launched) (launch.$1, launch.$5)],
+              backend.launchedOn,
+            ],
+            [
+              [(AgentKind.codex, 'reviewer')],
+              [('terra', 'high')],
+            ],
+          );
+        },
+      );
+    },
+  );
 
   group(
     "Given a new chat in no role, and a server that knows no agent's own model or effort, on the desktop,",

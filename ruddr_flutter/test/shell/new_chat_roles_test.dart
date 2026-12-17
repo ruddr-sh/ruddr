@@ -7,6 +7,7 @@ import 'package:ruddr_flutter/src/model/role.dart';
 import 'package:ruddr_flutter/src/shell/agent_card.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:ruddr_flutter/src/widgets/popover.dart';
+import 'package:ruddr_flutter/src/widgets/still_bars.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/model/shortcuts.dart';
 import 'package:flutter/widgets.dart';
@@ -26,9 +27,12 @@ import 'new_chat_test.dart' as fresh;
 /// A backend whose roles come once the test lets them, as a slow server's
 /// do.
 class HeldRoles extends FakeBackend {
-  HeldRoles({super.chats, super.roleFiles});
+  HeldRoles({super.chats, super.threads, super.roleFiles, super.clock});
 
-  final _gate = Completer<void>();
+  // Made in the test, as it first holds or lets the roles through: one made
+  // in a group's setUp, outside the test's fake time, would let them come
+  // only after the test.
+  late final _gate = Completer<void>();
 
   @override
   Future<List<Role>> roles({ProjectId? project}) async {
@@ -115,6 +119,14 @@ double opened(WidgetTester tester, String label) => tester
     )
     .sizeFactor
     .value;
+
+/// How far what [finder] finds has faded in, from none, 0, to whole, 1,
+/// through each fade around it.
+double fadedOf(WidgetTester tester, Finder finder) => tester
+    .widgetList<FadeTransition>(
+      find.ancestor(of: finder, matching: find.byType(FadeTransition)),
+    )
+    .fold(1.0, (faded, fade) => faded * fade.opacity.value);
 
 /// Opens the roles on the new chat's card, standing in its chat area, and
 /// waits for them to drop down.
@@ -632,6 +644,33 @@ void main() {
     );
 
     testWidgets(
+      'when you open a new chat from Search and the roles on its card, '
+      'then still bars stand under Coordinator, where the rest will be, above Roles and teams… (A345).',
+      (tester) async {
+        final backend = HeldRoles(chats: ChatState.atRest);
+        await pumpApp(tester, backend: backend, seeds: () => 'as56');
+        await fresh.showChat(tester, ChatState.search.id);
+        await tapPlus(tester);
+        await tester.pump(motionLimit);
+        await tester.pump();
+
+        await openRoles(tester);
+
+        final bars = find.descendant(
+          of: card.roleMenu,
+          matching: find.byType(StillBars),
+        );
+        expect(
+          tester.getRect(fresh.item('Coordinator')).bottom <=
+                  tester.getRect(bars).top &&
+              tester.getRect(bars).bottom <=
+                  tester.getRect(fresh.item('Roles and teams…')).top,
+          isTrue,
+        );
+      },
+    );
+
+    testWidgets(
       'when you open a new chat from Search and send its first message, '
       'then its agent starts on Claude in no role.',
       (tester) async {
@@ -677,6 +716,32 @@ void main() {
 
         expect(opened(tester, 'Implementer'), inExclusiveRange(0, 1));
       });
+
+      testWidgets(
+        'when they come, '
+        'then the server\'s other roles fade in as they open (loading.md, *Motion*).',
+        (tester) async {
+          final backend = HeldRoles(
+            chats: ChatState.atRest,
+            roleFiles: FakeBackend.shippedRoles,
+          );
+          await pumpApp(tester, backend: backend, seeds: () => 'as56');
+          await fresh.showChat(tester, ChatState.search.id);
+          await tapPlus(tester);
+          await tester.pump(motionLimit);
+          await tester.pump();
+          await openRoles(tester);
+
+          backend.letThrough();
+          await deliver(tester);
+          await tester.pump(midMotion);
+
+          expect(
+            fadedOf(tester, fresh.item('Implementer')),
+            inExclusiveRange(0, 1),
+          );
+        },
+      );
 
       testWidgets(
         'when they come, '
@@ -907,6 +972,59 @@ void main() {
     expect(menuItems(tester), ['No role', 'Coordinator', 'Roles and teams…']);
     expect(checkOn('No role'), findsOneWidget);
   });
+
+  group(
+    "Given a server that can't be reached for its roles, its read of them over,",
+    () {
+      late UnreachableRoles backend;
+
+      setUp(() => backend = UnreachableRoles(chats: ChatState.atRest));
+
+      testWidgets(
+        'when you open a new chat from Search and the roles on its card, '
+        'then no still bars stand in them, as no roles come (A345).',
+        (tester) async {
+          await pumpApp(tester, backend: backend, seeds: () => 'as56');
+          await fresh.showChat(tester, ChatState.search.id);
+          await tapPlus(tester);
+          await tester.pump(motionLimit);
+          await tester.pump();
+
+          await openRoles(tester);
+
+          expect(
+            find.descendant(
+              of: card.roleMenu,
+              matching: find.byType(StillBars),
+            ),
+            findsNothing,
+          );
+        },
+      );
+
+      testWidgets(
+        'when you open a new chat on the phone and the roles on its card, '
+        'then no still bars stand in them, as no roles come (A345).',
+        (tester) async {
+          setPhoneDrawingSize(tester);
+          await pumpApp(tester, backend: backend);
+          await chooseNewChat(tester);
+          await settle(tester);
+
+          await openRoles(tester);
+          await settle(tester);
+
+          expect(
+            find.descendant(
+              of: card.roleMenu,
+              matching: find.byType(StillBars),
+            ),
+            findsNothing,
+          );
+        },
+      );
+    },
+  );
 
   testWidgets(
     'Given a new chat opened from Search as its reviewer, whose role the server has dropped since, '

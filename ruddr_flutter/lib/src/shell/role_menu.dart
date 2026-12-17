@@ -9,6 +9,7 @@ import '../theme/tokens.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
+import '../widgets/still_bars.dart';
 import 'new_team.dart' show templatesToStart;
 import 'roles_view.dart';
 
@@ -55,11 +56,15 @@ final teamsToStartProvider = FutureProvider.autoDispose
 /// (picker.md, *Role*): No role, null, at their head unless it can't be
 /// given [none], as a team's member can't, then [roles] in their order,
 /// the project's then yours ([rolesToTake]), each by its name; while they
-/// aren't read yet ([roles] null), Coordinator, the role a new chat starts
-/// in.
-List<String?> rolesToGive(List<Role>? roles, {bool none = true}) => [
+/// aren't read yet ([roles] null), [ahead], as Coordinator, the role a new
+/// chat starts in, none without it.
+List<String?> rolesToGive(
+  List<Role>? roles, {
+  bool none = true,
+  String? ahead,
+}) => [
   if (none) null,
-  if (roles == null) Role.coordinator,
+  if (roles == null) ?ahead,
   for (final role in roles ?? const <Role>[]) role.name,
 ];
 
@@ -76,8 +81,11 @@ String roleLabelOf(String? name) =>
 /// Empty after them, its coordinator alone, even with no template, a pick
 /// telling [onTeam] the template, null for Empty (design page 63, rule 7);
 /// then, under a line, Roles and teams…, which opens it
-/// ([onRolesAndTeams]), none without it. A role or a team that comes opens
-/// in at its place, one that goes folds away, and one that moves, as
+/// ([onRolesAndTeams]), none without it. While the roles are read, it
+/// offers [ahead], and shows still bars where the rest will be
+/// ([readingBars]; loading.md, *Motion*; A345). A role or a team that comes
+/// opens in at its place, fading in over where the bars stood, one that
+/// goes folds away, fading, as the bars do, and one that moves, as
 /// Coordinator once they're read, glides there. On the phone it is a sheet
 /// at the phone's sizes (design page 68, `#role-sheet`).
 class RoleMenuPanel extends StatelessWidget {
@@ -86,6 +94,8 @@ class RoleMenuPanel extends StatelessWidget {
     this.width = RoleMenuPanel.least,
     required this.roles,
     this.none = true,
+    this.ahead,
+    this.unread = false,
     required this.chosen,
     required this.onChosen,
     this.teams,
@@ -102,6 +112,14 @@ class RoleMenuPanel extends StatelessWidget {
 
   /// Whether No role heads them ([rolesToGive]).
   final bool none;
+
+  /// The role it offers while [roles] are read ([rolesToGive]), above the
+  /// still bars where the rest will be.
+  final String? ahead;
+
+  /// Whether [roles] couldn't be read, as while the server can't be
+  /// reached: nothing more comes, so no still bars stand for them (A345).
+  final bool unread;
 
   /// The chosen role's name; null for No role.
   final String? chosen;
@@ -120,6 +138,10 @@ class RoleMenuPanel extends StatelessWidget {
   /// How wide it is at the least.
   static const least = 232.0;
 
+  /// How many still bars stand where the roles will be while they're read:
+  /// as many as the roles Ruddr ships, less the one [ahead].
+  static const readingBars = 3;
+
   @override
   Widget build(BuildContext context) {
     final rolesAndTeams = onRolesAndTeams;
@@ -128,13 +150,23 @@ class RoleMenuPanel extends StatelessWidget {
       width: width,
       children: [
         GlideColumn(
+          // What comes as it's read fades in (loading.md, *Motion*).
+          fades: true,
           children: [
-            for (final role in rolesToGive(roles, none: none))
+            for (final role in rolesToGive(roles, none: none, ahead: ahead))
               MenuItem(
                 key: ValueKey(role),
                 label: roleLabelOf(role),
                 chosen: chosen == role,
                 onTap: () => onChosen(role),
+              ),
+            // Where the roles will be while they're read, under the one
+            // ahead, in line with the items' words; they fold away, fading,
+            // as the roles open in.
+            if (roles == null && !unread)
+              _ReadingBars(
+                key: const ValueKey(#reading),
+                count: readingBars - (ahead == null ? 0 : 1),
               ),
             // The line over the teams opens in with them and folds away
             // with them.
@@ -166,6 +198,22 @@ class RoleMenuPanel extends StatelessWidget {
       ],
     );
   }
+}
+
+/// [count] still bars where a dropdown's roles will be while they're read
+/// ([RoleMenuPanel.readingBars]), a row each, in line with its items'
+/// words.
+class _ReadingBars extends StatelessWidget {
+  const _ReadingBars({super.key, required this.count});
+
+  final int count;
+
+  @override
+  Widget build(BuildContext context) => StillBars(
+    count: count,
+    rowHeight: MenuItem.heightOf(context),
+    start: MenuItem.wordsStartOf(context),
+  );
 }
 
 /// How many agents a team starts, beside its name where a key's name

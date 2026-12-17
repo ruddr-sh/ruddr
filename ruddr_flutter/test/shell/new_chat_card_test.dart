@@ -119,11 +119,11 @@ void main() {
 
     testWidgets(
       'when it opens, '
-      "then its card's rows stand its rows' distance apart, Agent to Role, Role to Model and Model to Effort.",
+      "then its card's rows stand its rows' distance apart, Role to Agent, Agent to Model and Model to Effort.",
       (tester) async {
         await openNewChat(tester, backend);
 
-        expect(apartIn(tester, ['Agent', 'Role', 'Model', 'Effort']), [
+        expect(apartIn(tester, ['Role', 'Agent', 'Model', 'Effort']), [
           moreOrLessEquals(RunsOnCard.apart),
           moreOrLessEquals(RunsOnCard.apart),
           moreOrLessEquals(RunsOnCard.apart),

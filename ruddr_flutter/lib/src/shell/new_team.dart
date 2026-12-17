@@ -1043,7 +1043,7 @@ class _Link extends HookWidget {
 /// role and what it runs on on one line, then ✕ for a member; a tap on it
 /// raises its card, the new chat's card with its role ([RunsOnCard]): its
 /// face and its name, which edits in place, [inside] the team, then its
-/// agent, role, model and effort, each a tap. The row stands on the raised
+/// role, agent, model and effort, each a tap. The row stands on the raised
 /// hover's ground while its card shows.
 class TeamRowView extends HookConsumerWidget {
   const TeamRowView({

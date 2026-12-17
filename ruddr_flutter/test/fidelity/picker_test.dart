@@ -8,8 +8,9 @@ import 'package:ruddr_flutter/src/shell/team.dart';
 
 import '../phone/agent_sheet_test.dart' show openSheet;
 import '../shell/agent_card_test.dart'
-    show agentAvatar, chooseAgent, openCard, pick, pickRole;
+    show agentAvatar, chooseAgent, openCard, openRoles, pick, pickRole;
 import '../shell/compaction_test.dart' show restOn;
+import '../shell/new_chat_roles_test.dart' show HeldRoles;
 import '../shell/team_test.dart' show withMember;
 import '../support/app.dart';
 import '../support/captures.dart';
@@ -167,6 +168,26 @@ Future<void> drawRoles(WidgetTester tester, Brightness brightness) async {
     PickerPage.backend(PickerPage.designPages)..roleFiles = threeRoles,
   );
   await openCard(tester);
+}
+
+/// Design pages' card open, its roles dropped down while they're read:
+/// still bars where they will be (A345).
+Future<void> drawRolesReading(
+  WidgetTester tester,
+  Brightness brightness,
+) async {
+  await startDesk(
+    tester,
+    brightness,
+    HeldRoles(
+      chats: [PickerPage.designPages, ...PickerPage.others],
+      threads: {PickerPage.designPages.id: PickerPage.thread},
+      roleFiles: threeRoles,
+      clock: drawingClock(PickerPage.now),
+    ),
+  );
+  await openCard(tester);
+  await openRoles(tester);
 }
 
 /// Design pages' card open with seven roles, more than one row holds whole,
@@ -473,6 +494,32 @@ void main() {
 
     expect(size, desktopDrawing);
   });
+
+  testWidgets(
+    "Given the picker's roles dropped down while they're read in the light theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      await drawRolesReading(tester, Brightness.light);
+
+      final size = await captureWindow(tester, 'picker-roles-reading.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given the picker's roles dropped down while they're read in the dark theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      await drawRolesReading(tester, Brightness.dark);
+
+      final size = await captureWindow(tester, 'picker-roles-reading.dark');
+
+      expect(size, desktopDrawing);
+    },
+  );
 
   testWidgets("Given the picker's card with seven roles in the light theme, "
       'when the window is captured, '

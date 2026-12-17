@@ -340,7 +340,7 @@ class CardDoor extends StatelessWidget {
 }
 
 /// [chat]'s agent's card ([RunsOnCard]): who it is, in its project, then
-/// its agent, locked with its version, its role, its models and its
+/// its role, its agent, locked with its version, its models and its
 /// efforts, and with two subscriptions or more its subscription; the ones
 /// it runs on marked, or the pick that waits. A click on any picks it, and
 /// the card stays open for the others (picker.md). Its foot says when a
@@ -364,8 +364,8 @@ class AgentCard extends ConsumerWidget {
     final lists = row == null ? null : _listsOf(ref, row.kind);
     final kept = ref.watch(keptPicksProvider.select((kept) => kept[chat]));
     final shown = kept ?? row?.pick ?? row?.runsOn;
-    // The roles it can be given, and the one marked: what you picked, or
-    // what waits, else its own (L215).
+    // The roles it can be given, null while they're read, and the one
+    // marked: what you picked, or what waits, else its own (L215).
     final roles = row == null
         ? null
         : ref.watch(rolesToTakeProvider(row.projectId)).value;
@@ -422,7 +422,9 @@ class AgentCard extends ConsumerWidget {
       // A running chat keeps its agent (other-agents.md, *The contract*).
       version: row?.agentVersion?.runs,
       title: row == null ? null : CardTitle.ofChat(row.role ?? row.name, row),
-      role: row == null || roles == null
+      // Its Role row stands while its roles are read, its dropdown showing
+      // still bars where they will be (A345).
+      role: row == null
           ? null
           : RoleChoice(
               roles: roles,
@@ -479,7 +481,8 @@ class AgentCard extends ConsumerWidget {
 
 /// What a card's Role row offers ([RunsOnCard]): [roles], as the server
 /// listed those its chat can take, null while it hasn't, after No role
-/// unless it offers [none]; [chosen] marked, by its name, null for none; a
+/// unless it offers [none], and while they're read, [ahead], then still
+/// bars where the rest will be; [chosen] marked, by its name, null for none; a
 /// pick tells [onChosen] the role's name, or null for No role; a new
 /// chat's [teams] under them, then Empty, a pick telling [onTeam] the
 /// template, null for Empty; and Roles and teams…, [onRolesAndTeams],
@@ -492,6 +495,8 @@ class RoleChoice {
     required this.chosen,
     required this.onChosen,
     this.none = true,
+    this.ahead,
+    this.unread = false,
     this.teams,
     this.onTeam,
     required this.onRolesAndTeams,
@@ -504,6 +509,16 @@ class RoleChoice {
   /// Whether No role heads them: a chat's and a team's coordinator's, not
   /// a member's, as each member runs in a role (agents.md, *Templates*).
   final bool none;
+
+  /// The role it offers while [roles] are read, as a new chat's offers
+  /// Coordinator ([rolesToGive]), still bars under it where the rest will
+  /// be; none for a running chat's, whose dropdown shows the bars alone
+  /// (A345).
+  final String? ahead;
+
+  /// Whether [roles] couldn't be read, as while the server can't be
+  /// reached: nothing more comes, so no still bars stand for them (A345).
+  final bool unread;
 
   final List<TeamTemplate>? teams;
   final ValueChanged<TeamTemplate?>? onTeam;
@@ -549,12 +564,18 @@ class CardTitle {
 /// owner, 2026-12-07: "The avatar model/effort/role selection dialog was
 /// supposed to be a bit smaller. Seems there is too much space in-between
 /// each option"; picker.md):
+/// - **Role,** with [role], first, as a role can change the agent and its
+///   model, which stay yours to change after it (the owner, 2026-12-16;
+///   A345): the role's name, which opens the roles as a dropdown; with no
+///   role, Add a role. It stands from the start, its roles read or not, so
+///   that nothing under it moves as they come. None on a role's file's
+///   card, which is the role, nor on a member's from New team's row on the
+///   desktop, where its role is the row's own chip, before Runs on
+///   (agents.md, *Templates*).
 /// - **Agent:** [kind], by its mark and its name; locked with its
 ///   [version] when known while [onKind] is null, as a running chat's;
 ///   else a dropdown of the agents installed, and choosing one redraws the
 ///   rows with its models and efforts.
-/// - **Role,** with [role]: the role's name, which opens the roles as a
-///   dropdown; with no role, Add a role.
 /// - **Model:** tabs for [lists]' models, [model] marked, among them where
 ///   none is it, and ⋯ for the rest, which turns them into a search
 ///   ([_ModelRow]).
@@ -684,8 +705,8 @@ class RunsOnCard extends ConsumerWidget {
         models.isNotEmpty || (lists?.listed?.isNotEmpty ?? false);
     final efforts = lists?.effortsOf(model) ?? const <String>[];
     final names = [
-      'Agent',
       if (role != null) 'Role',
+      'Agent',
       if (offersModels) 'Model',
       if (efforts.isNotEmpty) 'Effort',
       if (subscription != null) 'Subscription',
@@ -784,16 +805,15 @@ class RunsOnCard extends ConsumerWidget {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                // First, as a role can change the agent and its model
+                // (A345), and there from the start, so that nothing under
+                // it moves as its roles are read.
+                if (role != null)
+                  row('Role', RoleValue(role: role), words: true),
                 row(
                   'Agent',
                   AgentValue(agent: agent, version: version, onKind: onKind),
                   words: true,
-                ),
-                // Its roles open in once they're read (L215).
-                Fold(
-                  child: role == null
-                      ? null
-                      : row('Role', RoleValue(role: role), words: true),
                 ),
                 if (lists != null && offersModels)
                   row(
@@ -1419,6 +1439,8 @@ class _RoleValueState extends ConsumerState<RoleValue> {
           width: math.max(RoleMenuPanel.least, room.maxWidth - 16),
           roles: role.roles,
           none: role.none,
+          ahead: role.ahead,
+          unread: role.unread,
           chosen: chosen,
           onChosen: (picked) {
             close();
@@ -1575,11 +1597,14 @@ AgentKind _standsOn(WidgetRef ref, NewChat draft) =>
 
 /// A new chat's card ([RunsOnCard]; picker.md, *A new chat*; design page
 /// 70; A262), standing in its chat area from the start, with no title, as
-/// its head names the chat: its agent's dropdown, which choosing another
-/// agent redraws the rows with its models and efforts, its role, its
-/// models and its efforts; its foot says whose they are, the role's or the
-/// agent's own, and that they count from your first message. On the phone
-/// it stands there at its sheet's sizes ([SheetSized]).
+/// its head names the chat: its role, which brings the agent, the model
+/// and the effort its file names, then its agent's dropdown, which choosing
+/// another agent redraws the rows with its models and efforts, its models
+/// and its efforts, a model or an effort picked after the role overriding
+/// it for this chat, the role kept (A345); its foot says whose they are,
+/// the role's or the agent's own, and that they count from your first
+/// message. On the phone it stands there at its sheet's sizes
+/// ([SheetSized]).
 /// In a project, its Role offers your team templates under the roles once
 /// both are read, then Empty, even with none, and one picked opens New
 /// team's sheet on it, in the chat's project, growing from it on the
@@ -1631,6 +1656,8 @@ class _NewChatCardState extends ConsumerState<NewChatCard> {
       onKind: notifier.runOn,
       role: RoleChoice(
         roles: roles,
+        ahead: Role.coordinator,
+        unread: draft.rolesUnread,
         chosen: draft.role,
         onChosen: notifier.chooseRole,
         teams: teams,
