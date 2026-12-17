@@ -387,6 +387,7 @@ import 'units/land_phase.dart' as _i5xd60fo;
 import 'units/land_place.dart' as _io7bxb8w;
 import 'units/land_pull_request.dart' as _i15z8yln;
 import 'units/land_remade.dart' as _isncf82w;
+import 'units/nightly_run.dart' as _ivp2r9oe;
 import 'units/team_unit.dart' as _i3jseyln;
 import 'units/unit_land.dart' as _ix6kcl5o;
 import 'units/unit_line.dart' as _ij5p11qa;
@@ -728,6 +729,7 @@ export 'units/land_phase.dart';
 export 'units/land_place.dart';
 export 'units/land_pull_request.dart';
 export 'units/land_remade.dart';
+export 'units/nightly_run.dart';
 export 'units/team_unit.dart';
 export 'units/unit_land.dart';
 export 'units/unit_line.dart';
@@ -1083,6 +1085,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_io7bxb8w.LandPlace>,
           _is.getType<_i15z8yln.LandPullRequest>,
           _is.getType<_isncf82w.LandRemade>,
+          _is.getType<_ivp2r9oe.NightlyRun>,
           _is.getType<_i3jseyln.TeamUnit>,
           _is.getType<_ix6kcl5o.UnitLand>,
           _is.getType<_ij5p11qa.UnitLine>,
@@ -1424,6 +1427,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_io7bxb8w.LandPlace?>,
           _is.getType<_i15z8yln.LandPullRequest?>,
           _is.getType<_isncf82w.LandRemade?>,
+          _is.getType<_ivp2r9oe.NightlyRun?>,
           _is.getType<_i3jseyln.TeamUnit?>,
           _is.getType<_ix6kcl5o.UnitLand?>,
           _is.getType<_ij5p11qa.UnitLine?>,
@@ -1959,6 +1963,7 @@ class Protocol extends _is.DatabaseSerializationManager
           'LandPlace',
           'LandPullRequest',
           'LandRemade',
+          'NightlyRun',
           'TeamUnit',
           'UnitLand',
           'UnitLine',
@@ -4144,6 +4149,109 @@ class Protocol extends _is.DatabaseSerializationManager
           ],
           type: 'btree',
           isUnique: true,
+          isPrimary: false,
+        ),
+      ],
+      managed: true,
+    ),
+    _isp.TableDefinition(
+      name: 'nightly_run',
+      dartName: 'NightlyRun',
+      schema: 'public',
+      module: 'ruddr',
+      columns: [
+        _isp.ColumnDefinition(
+          name: 'id',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int?',
+          columnDefault: 'serial',
+        ),
+        _isp.ColumnDefinition(
+          name: 'project',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'night',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'key',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'folder',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'worktree',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'tip',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'startedAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: false,
+          dartType: 'DateTime',
+        ),
+        _isp.ColumnDefinition(
+          name: 'endedAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'clean',
+          columnType: _isp.ColumnType.boolean,
+          isNullable: true,
+          dartType: 'bool?',
+        ),
+      ],
+      foreignKeys: [],
+      indexes: [
+        _isp.IndexDefinition(
+          indexName: 'nightly_run_key_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'key',
+            ),
+          ],
+          type: 'btree',
+          isUnique: true,
+          isPrimary: false,
+        ),
+        _isp.IndexDefinition(
+          indexName: 'nightly_run_night_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'project',
+            ),
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'night',
+            ),
+          ],
+          type: 'btree',
+          isUnique: false,
           isPrimary: false,
         ),
       ],
@@ -8290,6 +8398,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _isncf82w.LandRemade) {
       return _isncf82w.LandRemade.fromJson(data) as T;
     }
+    if (t == _ivp2r9oe.NightlyRun) {
+      return _ivp2r9oe.NightlyRun.fromJson(data) as T;
+    }
     if (t == _i3jseyln.TeamUnit) {
       return _i3jseyln.TeamUnit.fromJson(data) as T;
     }
@@ -9460,6 +9571,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _is.getType<_isncf82w.LandRemade?>()) {
       return (data != null ? _isncf82w.LandRemade.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_ivp2r9oe.NightlyRun?>()) {
+      return (data != null ? _ivp2r9oe.NightlyRun.fromJson(data) : null) as T;
     }
     if (t == _is.getType<_i3jseyln.TeamUnit?>()) {
       return (data != null ? _i3jseyln.TeamUnit.fromJson(data) : null) as T;
@@ -11071,6 +11185,7 @@ class Protocol extends _is.DatabaseSerializationManager
       _io7bxb8w.LandPlace => 'LandPlace',
       _i15z8yln.LandPullRequest => 'LandPullRequest',
       _isncf82w.LandRemade => 'LandRemade',
+      _ivp2r9oe.NightlyRun => 'NightlyRun',
       _i3jseyln.TeamUnit => 'TeamUnit',
       _ix6kcl5o.UnitLand => 'UnitLand',
       _ij5p11qa.UnitLine => 'UnitLine',
@@ -11766,6 +11881,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'LandPullRequest';
       case _isncf82w.LandRemade():
         return 'LandRemade';
+      case _ivp2r9oe.NightlyRun():
+        return 'NightlyRun';
       case _i3jseyln.TeamUnit():
         return 'TeamUnit';
       case _ix6kcl5o.UnitLand():
@@ -12806,6 +12923,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (dataClassName == 'LandRemade') {
       return deserialize<_isncf82w.LandRemade>(data['data']);
     }
+    if (dataClassName == 'NightlyRun') {
+      return deserialize<_ivp2r9oe.NightlyRun>(data['data']);
+    }
     if (dataClassName == 'TeamUnit') {
       return deserialize<_i3jseyln.TeamUnit>(data['data']);
     }
@@ -12945,6 +13065,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return _i6c78sgh.ChatTranscript.t;
       case _iwjhxx40.KeptScan:
         return _iwjhxx40.KeptScan.t;
+      case _ivp2r9oe.NightlyRun:
+        return _ivp2r9oe.NightlyRun.t;
       case _i3jseyln.TeamUnit:
         return _i3jseyln.TeamUnit.t;
       case _ix6kcl5o.UnitLand:

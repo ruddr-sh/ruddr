@@ -294,6 +294,14 @@ final class ReviewWorktrees {
     )).path,
   );
 
+  /// Where [prepareAt] makes the worktree [name] of [cwd]'s repository
+  /// (S473): `<repository>/.ruddr/<name>`, as a nightly writes it before
+  /// it's made.
+  ///
+  /// Throws [ReviewWorktreeException] for a folder in no repository.
+  Future<String> pathAt(String cwd, String name) async =>
+      '${(await _repositoryOf(cwd)).repository}/$folder/$name';
+
   /// Removes the worktree [name] of [cwd]'s repository, as [prepareAt]
   /// made it, if any (S131), counted as [what].
   Future<void> removeAt(

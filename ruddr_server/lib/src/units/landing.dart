@@ -200,6 +200,30 @@ final class Landing {
     return tip.exitCode == 0 ? '${tip.stdout}'.trim() : null;
   }
 
+  /// The commits in [cwd]'s repository after [from] up to [to], oldest
+  /// first, each with its subject (S473): what came in since a nightly's
+  /// last clean tip.
+  ///
+  /// Throws [LandException] with git's words.
+  Future<List<({String commit, String subject})>> commitsBetween(
+    String cwd,
+    String from,
+    String to,
+  ) async {
+    final listed = await _git(cwd, [
+      'log',
+      '--reverse',
+      '--format=%H%x09%s',
+      '$from..$to',
+    ]);
+    if (listed.exitCode != 0) throw LandException(_words(listed));
+    return [
+      for (final line in const LineSplitter().convert('${listed.stdout}'))
+        if (line.indexOf('\t') case final tab when tab > 0)
+          (commit: line.substring(0, tab), subject: line.substring(tab + 1)),
+    ];
+  }
+
   /// Commits [worktree]'s index, the units' patches applied there, with
   /// [message], as your git commits: its signing and its hooks; returns
   /// the commit. With [empty], one that changes nothing commits too: a

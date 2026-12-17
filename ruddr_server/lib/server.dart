@@ -116,6 +116,7 @@ import 'src/transcripts/kept_scans.dart';
 import 'src/transcripts/session_titles.dart';
 import 'src/transcripts/transcript_service.dart';
 import 'src/units/landing.dart';
+import 'src/units/nightly.dart';
 import 'src/units/review_worktrees.dart';
 import 'src/units/team_settings.dart';
 import 'src/timing/call_times.dart';
@@ -559,6 +560,14 @@ Future<Serverpod> run(List<String> args) async {
     units: units,
     log: (message) => stderr.writeln('wakes: $message'),
   );
+  // Each project's nightly (S473; lands-speed/p5 C): all its tests at its
+  // branch's tip each night, beside the checkers, waking its coordinator.
+  final nightlies = Nightlies(
+    withSession: withSession,
+    units: units,
+    log: (message) => stderr.writeln('nightly: $message'),
+  );
+  pod.experimental.shutdownTasks.addTask('Nightlies', nightlies.close);
   // A member's Allow?s and stops, which reach its coordinator first (S55).
   final asks = MemberAsks(
     withSession: withSession,
@@ -1455,7 +1464,8 @@ Future<Serverpod> run(List<String> args) async {
   // is read with no message once hc gave its terminals, the start waiting
   // on none of it (S223).
   unawaited(machine.readUnread());
-  unawaited(units.follow());
+  // Once the lands a stop left are taken up: a night's line wakes as theirs.
+  unawaited(units.follow().then((_) => nightlies.follow()));
   unawaited(wakes.follow());
   unawaited(saves.follow());
   notSeen.follow();

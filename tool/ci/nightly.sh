@@ -1,0 +1,98 @@
+#!/usr/bin/env bash
+# The nightly's tests (S473; lands-speed/p5 C): every server test, the
+# files no land's part runs among them, as team.yaml's `nightly:` line runs
+# them each night at the project's tip, in a worktree of their own, under
+# its guard, with RUDDR_TEST_JOBS its jobs.
+#
+#   tool/ci/nightly.sh --files                # the files it runs
+#   tool/ci/nightly.sh                        # all of them
+#   tool/ci/nightly.sh test/chats/a_test.dart # each file given, by itself
+#
+# With --files, it prints the files it runs, a path a line from
+# ruddr_server, as the nightly's files line lists them before they start:
+# each test file of ruddr_server/test. Only the json reports of their runs
+# say whether the night is clean (the ruling on S473's round 3): each file
+# the list holds must pass whole in one.
+#
+# With no file, every folder of ruddr_server/test but units, in
+# test_batches' 40 batches, with the files at its top, in one dart test;
+# then test/units as its part runs it (units.sh --here 1 1). Each runs to
+# its end whatever fails, and it fails when either does, with the first's
+# exit. Tests tagged hc or service stay skipped, as in a land
+# (dart_test.yaml).
+#
+# Given files, as the nightly's rerun line gives each one whose tests
+# failed, from ruddr_server as their output names them, each runs by
+# itself: a units one as its part runs it, any other in a dart test of its
+# own. It fails when one does, with the first such exit.
+#
+# With RUDDR_TESTS_REPORT, as the nightly's check gives its runs (S487),
+# each dart test's json report joins that file once it ended, and units.sh
+# writes its files' there itself.
+set -uo pipefail
+cd "$(dirname "$0")/../.." || exit 70
+jobs=${RUDDR_TEST_JOBS:-5}
+
+# Each test file of ruddr_server/test, a line each, from ruddr_server.
+files() {
+  (cd ruddr_server && find -L test -name '*_test.dart' | LC_ALL=C sort)
+}
+
+# Runs dart test from ruddr_server with the words given, its json report
+# joining RUDDR_TESTS_REPORT once it ends, when the check gives one.
+tests() {
+  if [ -z "${RUDDR_TESTS_REPORT:-}" ]; then
+    (cd ruddr_server && dart test "$@")
+    return
+  fi
+  local report
+  report=$(mktemp) || return 70
+  (cd ruddr_server && dart test --file-reporter "json:$report" "$@")
+  local ran=$?
+  cat -- "$report" >> "$RUDDR_TESTS_REPORT"
+  rm -f -- "$report"
+  return "$ran"
+}
+
+if [ "${1:-}" = --files ]; then
+  files
+  exit
+fi
+
+if [ $# -gt 0 ]; then
+  status=0
+  for file in "$@"; do
+    case $file in
+      test/units/*) tool/ci/units.sh --here 1 1 "$file" ;;
+      *) tests -j 1 "$file" ;;
+    esac
+    ran=$?
+    [ "$ran" = 0 ] || [ "$status" != 0 ] || status=$ran
+  done
+  exit "$status"
+fi
+
+(cd ruddr_client && dart pub get --offline > /dev/null) || exit 70
+(cd ruddr_server && dart pub get --offline > /dev/null) || exit 70
+folders=()
+for folder in ruddr_server/test/*/; do
+  folder=${folder#ruddr_server/}
+  folder=${folder%/}
+  [ "$folder" = test/units ] && continue
+  [ -n "$(find "ruddr_server/$folder" -name '*_test.dart' -print -quit)" ] &&
+    folders+=("$folder")
+done
+paths=$(cd ruddr_server &&
+  dart run tool/test_batches.dart --batches 40 "${folders[@]}") || exit 70
+tops=()
+for top in ruddr_server/test/*_test.dart; do
+  [ -e "$top" ] && tops+=("${top#ruddr_server/}")
+done
+# shellcheck disable=SC2086 # each path a word
+tests -j "$jobs" $paths "${tops[@]}"
+server=$?
+tool/ci/units.sh --here 1 1
+units=$?
+echo "nightly: the server's tests exit $server; units exit $units"
+[ "$server" = 0 ] || exit "$server"
+exit "$units"

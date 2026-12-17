@@ -21,6 +21,7 @@ import 'package:ruddr_server/src/state/state_service.dart';
 import 'package:ruddr_server/src/threads/thread_service.dart';
 import 'package:ruddr_server/src/units/landing.dart';
 import 'package:ruddr_server/src/units/migration_remake.dart';
+import 'package:ruddr_server/src/units/nightly.dart';
 import 'package:ruddr_server/src/units/review_worktrees.dart';
 import 'package:ruddr_server/src/units/team_settings.dart';
 import 'package:ruddr_server/src/units/unit_files.dart';
@@ -86,6 +87,7 @@ final class UnitWorld {
     this._repositories,
     this._reviewGit,
     this._remakes,
+    this._nightly,
   );
 
   /// Starts the services; [team] is the team's settings, team.yaml, when
@@ -135,6 +137,7 @@ final class UnitWorld {
     Duration heartbeatTimeout = const Duration(seconds: 45),
     Duration compactionLimit = AgentMachine.notSeenWithin,
     MigrationRemakes? remakes,
+    bool nightly = false,
   }) async {
     // First, so the rows go once all else stopped writing them.
     await _rowsGoAfter(sessionBuilder);
@@ -224,6 +227,7 @@ final class UnitWorld {
       repositories.path,
       (git: reviewGit, environment: reviewGitEnvironment),
       remakes,
+      nightly,
     );
     world.roles = roles.path;
     await world._startUnits();
@@ -271,6 +275,13 @@ final class UnitWorld {
   /// The settled rules as rows now (S372), which the units' briefs name
   /// and their lands mark: the latest [restart]'s.
   late RuleRows rows;
+
+  /// The projects' nightlies now (S473), on the units' clock and timers,
+  /// when the world was started with them: the latest [restart]'s.
+  late Nightlies nightlies;
+
+  /// Whether it runs the projects' nightlies (S473).
+  final bool _nightly;
 
   /// What the units logged, across restarts.
   final logLines = <String>[];
@@ -443,12 +454,35 @@ final class UnitWorld {
     await beforeFollow?.call();
     await units.follow();
     await wakes.follow();
+    if (_nightly) {
+      final nightlies = this.nightlies = Nightlies(
+        withSession: unitSessions ?? withSession,
+        units: units,
+        now: _now,
+        timer: _timers?.create,
+        log: logLines.add,
+      );
+      addTearDown(nightlies.close);
+      await nightlies.follow();
+    }
   }
+
+  /// Writes [night], a project's night (S473; mechanics only).
+  Future<void> nightWas(NightlyRun night) =>
+      NightlyRun.db.insertRow(_sessionBuilder.build(), night);
+
+  /// Project [project]'s nights (S473), oldest first.
+  Future<List<NightlyRun>> nightsOf(String project) => NightlyRun.db.find(
+    _sessionBuilder.build(),
+    where: (t) => t.project.equals(project),
+    orderBy: (t) => t.id,
+  );
 
   /// Stops the whole server, its chats with its units, runs [whileDown],
   /// and starts it again on the same hc, its terminals and rows, as a
   /// server that stops and starts (S207; mechanics only).
   Future<void> restartServer({Future<void> Function()? whileDown}) async {
+    if (_nightly) await nightlies.close();
     await rows.close();
     await decisions.close();
     await wakes.close();
@@ -477,6 +511,7 @@ final class UnitWorld {
     Future<void> Function()? whileDown,
     Future<void> Function()? beforeFollow,
   }) async {
+    if (_nightly) await nightlies.close();
     await rows.close();
     await decisions.close();
     await wakes.close();
@@ -490,6 +525,7 @@ final class UnitWorld {
   /// each of their actions while [down] holds, as one briefly gone does
   /// (mechanics only).
   Future<void> restartRefusingWhile(bool Function() down) async {
+    if (_nightly) await nightlies.close();
     await rows.close();
     await decisions.close();
     await wakes.close();
@@ -507,6 +543,7 @@ final class UnitWorld {
   /// each of their actions once [after] is done after it, which may hold
   /// that answer, as a slow database's (mechanics only).
   Future<void> restartAnsweringAfter(Future<void> Function() after) async {
+    if (_nightly) await nightlies.close();
     await rows.close();
     await decisions.close();
     await wakes.close();
@@ -526,6 +563,7 @@ final class UnitWorld {
   /// does: that write is kept, and the units' every action after it fails
   /// (mechanics only). [restart] then is the server coming back.
   Future<void> restartStoppingWhen(Future<bool> Function() written) async {
+    if (_nightly) await nightlies.close();
     await rows.close();
     await decisions.close();
     await wakes.close();
@@ -550,6 +588,7 @@ final class UnitWorld {
   /// does: that action and every one after it fails (S164; mechanics
   /// only). [restart] then is the server coming back.
   Future<void> restartStoppingBefore(Future<bool> Function() stops) async {
+    if (_nightly) await nightlies.close();
     await rows.close();
     await decisions.close();
     await wakes.close();

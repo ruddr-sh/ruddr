@@ -81,7 +81,8 @@ enum LaneSource {
 /// With [prs], `prs: true`, each land of one unit on its branch, and each
 /// commit of yours, goes by pull request, as `--pr` sends one (S425;
 /// lands.md): a team on a branch of its own takes it no more than its
-/// push.
+/// push. Its [nightly] runs every test at its branch's tip each night
+/// (S473; [LandNightly]), none when it names none.
 typedef ProjectLand = ({
   String branch,
   List<String> push,
@@ -92,6 +93,34 @@ typedef ProjectLand = ({
   List<LandPartSetting> parts,
   List<LandChecker> checkers,
   bool prs,
+  LandNightly? nightly,
+});
+
+/// A project's nightly (S473; lands-speed/p5 C): every test its lands
+/// leave out, run each night at its branch's tip, in a worktree of its
+/// own, beside the checkers, so no land waits on it. It runs at [hour]
+/// and [minute], the machine's local time, as `at: '02:00'` gives them;
+/// its [files], the line that lists the files its tests run before they
+/// start, a path a line from the folder it ends in, as a part's files line
+/// does (S487), whose json reports alone say whether the night is clean
+/// (the ruling on S473's round 3); its [tests], a shell's script run from
+/// the worktree's top to its end whatever fails, each of its runs writing
+/// its json report at `$RUDDR_TESTS_REPORT`; and its [rerun], the line
+/// that runs one failing file again, given it, each by itself, its report
+/// there too, none for none; under its [guard]
+/// words, a member run's weight in them, the project's when it names none;
+/// its share of the cores as `MAX_CPUS` and its test jobs as
+/// `RUDDR_TEST_JOBS`, as a checker's, its guard's own and its tests'
+/// when none.
+typedef LandNightly = ({
+  int hour,
+  int minute,
+  String files,
+  String tests,
+  String? rerun,
+  String? guard,
+  int? cores,
+  int? jobs,
 });
 
 /// A checker of a project's lands (S280; SPEC §19, Checkers, a pool): its
@@ -300,6 +329,7 @@ final class TeamWorkflow {
 ///       mac: { host: ruddr-mac, folder: ruddr-checker, load: 3, jobs: 2, guard: …, prepare: … }
 ///     teams: # by the coordinator's chat's name
 ///       Payments: { branch: cloud, worktree: kestrel-cloud }
+///     nightly: { at: '02:00', guard: …, cores: 5, jobs: 5, files: 'cd ruddr_server && ../tool/ci/nightly.sh --files', tests: tool/ci/nightly.sh, rerun: 'tool/ci/nightly.sh "$@"' }
 /// ```
 ///
 /// A file it can't read is refused, logged with its line, and the last
@@ -527,6 +557,7 @@ ProjectLand _project(YamlNode node, String name) {
     'teams',
     'checkers',
     'prs',
+    'nightly',
   });
   final branch = fields.nodes['branch'];
   if (branch == null) {
@@ -625,8 +656,79 @@ ProjectLand _project(YamlNode node, String name) {
       null => false,
       final node => _flag(node, 'project $name\'s prs'),
     },
+    nightly: switch (fields.nodes['nightly']) {
+      null => null,
+      final node => _nightly(node, name),
+    },
   );
 }
+
+/// Project [name]'s nightly, as its `nightly:` line gives it (S473).
+LandNightly _nightly(YamlNode node, String name) {
+  final what = 'project $name\'s nightly';
+  final fields = _map(node, what);
+  _known(fields, const {
+    'at',
+    'files',
+    'tests',
+    'rerun',
+    'guard',
+    'cores',
+    'jobs',
+  });
+  String? text(String key) => switch (fields.nodes[key]) {
+    final node? => _text(node, '$what\'s $key'),
+    null => null,
+  };
+  int? count(String key) => switch (fields.nodes[key]) {
+    null => null,
+    final YamlScalar scalar
+        when scalar.value is int && scalar.value as int > 0 =>
+      _amount('${scalar.value}', scalar),
+    final other => throw TeamSettingsException(
+      '${_at(other)}: $what\'s $key is a whole number from 1',
+    ),
+  };
+  final at = fields.nodes['at'];
+  final time = switch (at?.value) {
+    final String said => _clock.firstMatch(said),
+    _ => null,
+  };
+  if (at == null || time == null) {
+    throw TeamSettingsException(
+      '${_at(at ?? node)}: $what runs at a time of day, its hours and '
+      'minutes: at: \'02:00\'',
+    );
+  }
+  final files = text('files');
+  if (files == null) {
+    throw TeamSettingsException(
+      '${_at(node)}: $what names the line that lists its tests\' files, '
+      'whose reports alone say a night is clean: files: '
+      '\'cd ruddr_server && ../tool/ci/nightly.sh --files\'',
+    );
+  }
+  final tests = text('tests');
+  if (tests == null) {
+    throw TeamSettingsException(
+      '${_at(node)}: $what names the tests it runs: tests: '
+      'tool/ci/nightly.sh',
+    );
+  }
+  return (
+    hour: int.parse(time[1]!),
+    minute: int.parse(time[2]!),
+    files: files,
+    tests: tests,
+    rerun: text('rerun'),
+    guard: text('guard'),
+    cores: count('cores'),
+    jobs: count('jobs'),
+  );
+}
+
+/// A time of day, its hours and minutes: `02:00`.
+final _clock = RegExp(r'^([01][0-9]|2[0-3]):([0-5][0-9])$');
 
 /// [node]'s `true` or `false`, as [what] (S425).
 ///

@@ -4,6 +4,7 @@ import 'package:ruddr_server/src/units/land_steps.dart';
 import 'package:test/test.dart';
 
 import '../chats/support/chat_world.dart' show scratchGit;
+import '../projects/support/folders.dart' show scratchFolder;
 import '../team/support/team_support.dart' show gitRepository;
 
 /// A land's check a step at a time, its script run as a land runs it
@@ -14,7 +15,10 @@ import '../team/support/team_support.dart' show gitRepository;
 /// expectation Flutter's framework wrote before its failing line, as the
 /// guard's digest does. A part that lists its test files stops its tests
 /// at their first failure, which runs again then, and runs the files that
-/// didn't pass whole after it, through its rerun line (S487).
+/// didn't pass whole after it, through its rerun line (S487). A
+/// nightly's tests run to their end, each failing file again by itself,
+/// and pass only when each file their files line listed passed whole in a
+/// report (S473; the ruling on its round 3).
 void main() {
   group(
     'Given a worktree whose part notes\' check makes an untracked cache holding "original", '
@@ -831,6 +835,324 @@ wait
     },
   );
 
+  group(
+    'Given a worktree whose nightly lists test/a_test.dart to test/d_test.dart, whose tests fail a test in each, '
+    'and whose rerun runs each file given, test/a_test.dart failing again and the others passing whole in their reports,',
+    () {
+      late String worktree;
+      late String fakes;
+      late List<LandStep> steps;
+
+      setUpAll(() async {
+        worktree = await gitRepository(name: 'atlas');
+        fakes = await _nightlyFakes();
+        steps = [
+          _tests(
+            'nightly',
+            'FAKES=$fakes BROKEN="${_fourFiles.join(' ')}" '
+                'bash $fakes/tests.sh ${_fourFiles.join(' ')}',
+            rerun:
+                'FAKES=$fakes BROKEN=test/a_test.dart '
+                'bash $fakes/tests.sh "\$@"',
+            files: 'printf "%s\\n" ${_fourFiles.join(' ')}',
+          ),
+        ];
+      });
+
+      group('when its steps run with each failing file alone (S473),', () {
+        late ({int exit, LandStepsRan steps}) ran;
+        late String order;
+
+        setUpAll(() async {
+          ran = await _ran(worktree, steps, alone: true);
+          order = await File('$fakes/ran').readAsString();
+        });
+
+        test(
+          'then each of the four ran again by itself, though more than the three a land\'s rerun takes (S473; lands-speed/p5 C).',
+          () {
+            expect(
+              [
+                order,
+                [for (final rerun in ran.steps.reruns) rerun.files],
+              ],
+              [
+                _lines(['a', 'b', 'c', 'd', 'a', 'b', 'c', 'd']),
+                [
+                  ['test/a_test.dart'],
+                  ['test/b_test.dart'],
+                  ['test/c_test.dart'],
+                  ['test/d_test.dart'],
+                ],
+              ],
+            );
+          },
+        );
+
+        test(
+          'then test/a_test.dart failed again, its test said again, and the others passed alone (S473).',
+          () {
+            expect(
+              [
+                for (final rerun in ran.steps.reruns)
+                  [rerun.passed, for (final test in rerun.again) test.name],
+              ],
+              [
+                [false, 'a test'],
+                [true],
+                [true],
+                [true],
+              ],
+            );
+          },
+        );
+
+        test(
+          'then 3 of its 4 listed files passed whole, test/a_test.dart failing, so its tests didn\'t pass and the check failed with their exit 1 (S473; the ruling on its round 3).',
+          () {
+            expect(
+              [
+                ran.steps.whole,
+                ran.steps.notWhole,
+                ran.steps.passedWhole,
+                ran.exit,
+              ],
+              [
+                (passed: 3, listed: 4),
+                [(file: 'test/a_test.dart', failing: true)],
+                false,
+                1,
+              ],
+            );
+          },
+        );
+      });
+    },
+  );
+
+  group(
+    'Given a worktree whose nightly lists test/a_test.dart to test/d_test.dart, and whose tests pass test/a_test.dart to test/c_test.dart whole in their report, run nothing of test/d_test.dart, and end with exit 0,',
+    () {
+      late String worktree;
+      late String fakes;
+      late List<LandStep> steps;
+
+      setUpAll(() async {
+        worktree = await gitRepository(name: 'atlas');
+        fakes = await _nightlyFakes();
+        steps = [
+          _tests(
+            'nightly',
+            'FAKES=$fakes UNRUN=test/d_test.dart '
+                'bash $fakes/tests.sh ${_fourFiles.join(' ')}',
+            rerun: 'FAKES=$fakes bash $fakes/tests.sh "\$@"',
+            files: 'printf "%s\\n" ${_fourFiles.join(' ')}',
+          ),
+        ];
+      });
+
+      group('when its steps run with each failing file alone,', () {
+        late ({int exit, LandStepsRan steps}) ran;
+
+        setUpAll(() async {
+          ran = await _ran(worktree, steps, alone: true);
+        });
+
+        test(
+          'then nothing ran again, and test/d_test.dart is said not run, 3 of 4 passing whole (S473; the ruling on its round 3).',
+          () {
+            expect(
+              [ran.steps.reruns, ran.steps.whole, ran.steps.notWhole],
+              [
+                isEmpty,
+                (passed: 3, listed: 4),
+                [(file: 'test/d_test.dart', failing: false)],
+              ],
+            );
+          },
+        );
+
+        test(
+          'then its tests didn\'t pass, whatever their exit 0 said, and the check failed with 1 (S473; the ruling on its round 3).',
+          () {
+            expect([ran.steps.passedWhole, ran.exit], [false, 1]);
+          },
+        );
+      });
+    },
+  );
+
+  group(
+    'Given a worktree whose nightly lists test/a_test.dart to test/d_test.dart, and whose tests pass each whole in their report,',
+    () {
+      late String worktree;
+      late String fakes;
+      late List<LandStep> steps;
+
+      setUpAll(() async {
+        worktree = await gitRepository(name: 'atlas');
+        fakes = await _nightlyFakes();
+        steps = [
+          _tests(
+            'nightly',
+            'FAKES=$fakes bash $fakes/tests.sh ${_fourFiles.join(' ')}',
+            rerun: 'FAKES=$fakes bash $fakes/tests.sh "\$@"',
+            files: 'printf "%s\\n" ${_fourFiles.join(' ')}',
+          ),
+        ];
+      });
+
+      test(
+        'when its steps run with each failing file alone, '
+        'then all 4 passed whole, so its tests passed and the check passed (S473).',
+        () async {
+          final ran = await _ran(worktree, steps, alone: true);
+
+          expect(
+            [ran.steps.whole, ran.steps.passedWhole, ran.exit],
+            [(passed: 4, listed: 4), true, 0],
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a worktree whose nightly\'s files line fails with exit 3, and whose tests pass test/a_test.dart whole,',
+    () {
+      late String worktree;
+      late String fakes;
+      late List<LandStep> steps;
+
+      setUpAll(() async {
+        worktree = await gitRepository(name: 'atlas');
+        fakes = await _nightlyFakes();
+        steps = [
+          _tests(
+            'nightly',
+            'FAKES=$fakes bash $fakes/tests.sh test/a_test.dart',
+            rerun: 'FAKES=$fakes bash $fakes/tests.sh "\$@"',
+            files: 'exit 3',
+          ),
+        ];
+      });
+
+      test(
+        'when its steps run with each failing file alone, '
+        'then none is said whole, as nothing lists them, and the check failed with 1 (S473; the ruling on its round 3).',
+        () async {
+          final ran = await _ran(worktree, steps, alone: true);
+
+          expect(
+            [
+              ran.steps.whole,
+              ran.steps.noList,
+              ran.steps.passedWhole,
+              ran.exit,
+            ],
+            [null, 'their files line failed with exit 3', false, 1],
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a worktree whose nightly lists test/notes/broken_test.dart, whose tests fail to load a batch of test_batches, as the compiler fails on it, '
+    'and whose rerun notes each file it is given and passes it whole,',
+    () {
+      late String worktree;
+      late String fakes;
+      late List<LandStep> steps;
+
+      setUpAll(() async {
+        worktree = await gitRepository(name: 'atlas');
+        fakes = await _nightlyFakes();
+        steps = [
+          _tests(
+            'nightly',
+            _batchFailing('test/notes/broken_test.dart'),
+            rerun: 'FAKES=$fakes bash $fakes/tests.sh "\$@"',
+            files: 'echo test/notes/broken_test.dart',
+          ),
+        ];
+      });
+
+      group('when its steps run with each failing file alone,', () {
+        late ({int exit, LandStepsRan steps}) ran;
+        late String order;
+
+        setUpAll(() async {
+          ran = await _ran(worktree, steps, alone: true);
+          order = await File('$fakes/ran').readAsString();
+        });
+
+        test(
+          'then test/notes/broken_test.dart ran again by itself, not the batch (S473).',
+          () {
+            expect(order, 'test/notes/broken_test.dart\n');
+          },
+        );
+
+        test(
+          'then it passed whole alone, so its tests passed (S473).',
+          () {
+            expect(
+              [ran.steps.whole, ran.steps.passedWhole, ran.exit],
+              [(passed: 1, listed: 1), true, 0],
+            );
+          },
+        );
+      });
+    },
+  );
+
+  group(
+    'Given a worktree whose nightly lists test/notes/notes_test.dart, whose tests fail to load a batch of test_batches, as the compiler fails on lib/src/notes.dart, no test file, '
+    'and whose rerun notes each file it is given,',
+    () {
+      late String worktree;
+      late String fakes;
+      late List<LandStep> steps;
+
+      setUpAll(() async {
+        worktree = await gitRepository(name: 'atlas');
+        fakes = await _nightlyFakes();
+        steps = [
+          _tests(
+            'nightly',
+            _batchFailing('lib/src/notes.dart'),
+            rerun: 'FAKES=$fakes bash $fakes/tests.sh "\$@"',
+            files: 'echo test/notes/notes_test.dart',
+          ),
+        ];
+      });
+
+      test(
+        'when its steps run with each failing file alone, '
+        'then nothing ran again, as no failing test\'s file is named, and test/notes/notes_test.dart is said not run (S473).',
+        () async {
+          final ran = await _ran(worktree, steps, alone: true);
+
+          expect(
+            [
+              File('$fakes/ran').existsSync(),
+              ran.steps.noRerun,
+              ran.steps.notWhole,
+              ran.exit,
+            ],
+            [
+              false,
+              'a failing test\'s file isn\'t named',
+              [(file: 'test/notes/notes_test.dart', failing: false)],
+              1,
+            ],
+          );
+        },
+      );
+    },
+  );
+
   test(
     'Given the output of a widget test that failed, Flutter\'s exception block, its expectation in it, written before its failing line, '
     'when its failure is read, then it holds its failing line, the block\'s words up to its stack, and the lines after it, as the guard\'s digest reads them (S469).',
@@ -899,16 +1221,18 @@ LandStep _tests(
 Future<LandStepsRan> _run(String worktree, List<LandStep> steps) async =>
     (await _ran(worktree, steps)).steps;
 
-/// How [steps] ran as a land's check in [worktree]: its exit, and its
-/// steps as its log says them; tests stopping at their first failure are
-/// ended as soon as their output names it (mechanics only).
+/// How [steps] ran as a land's check in [worktree], [alone] as a
+/// nightly's (S473): its exit, and its steps as its log says them; tests
+/// stopping at their first failure are ended as soon as their output
+/// names it (mechanics only).
 Future<({int exit, LandStepsRan steps})> _ran(
   String worktree,
-  List<LandStep> steps,
-) async {
+  List<LandStep> steps, {
+  bool alone = false,
+}) async {
   final ran = await Process.run(
     '/bin/bash',
-    ['-c', landStepsScript('qa', steps, grace: 0)],
+    ['-c', landStepsScript('qa', steps, grace: 0, alone: alone)],
     workingDirectory: worktree,
     environment: scratchGit,
   );
@@ -916,6 +1240,61 @@ Future<({int exit, LandStepsRan steps})> _ran(
     exit: ran.exitCode,
     steps: LandStepsRan.read(ran.stdout as String, 'qa'),
   );
+}
+
+/// test/a_test.dart to test/d_test.dart, as a nightly lists them.
+const _fourFiles = [
+  'test/a_test.dart',
+  'test/b_test.dart',
+  'test/c_test.dart',
+  'test/d_test.dart',
+];
+
+/// What a part's tests print of a batch of test_batches that failed to
+/// load, as dart test does, the compiler's error on [file] under it, and
+/// their exit 1 (S473).
+String _batchFailing(String file) => [
+  'echo "+0 -1: loading .dart_tool/test_batches/batch_000_test.dart [E]"',
+  'echo \'  Failed to load ".dart_tool/test_batches/batch_000_test.dart":\'',
+  'echo "  $file:3:31: Error: Method not found: \'undefinedAtlasNote\'."',
+  'echo "+0 -1: Some tests failed."',
+  'exit 1',
+].join('; ');
+
+/// A scratch folder holding tests.sh, a nightly's tests as dart test runs
+/// them, to their end (S473; mechanics only): each file given, in turn,
+/// noted in the folder's ran as it starts. A file of `BROKEN` fails its
+/// test; one of `UNRUN` runs nothing, its report naming none of it, as a
+/// runner that stopped before it; any other passes, in the json report at
+/// `RUDDR_TESTS_REPORT`, as dart test writes it. It ends with 1 when one
+/// failed, else 0.
+Future<String> _nightlyFakes() async {
+  final folder = await scratchFolder('nightly-fakes');
+  await File('$folder/tests.sh').writeAsString(r'''
+report=${RUDDR_TESTS_REPORT:-/dev/null}
+echo '{"protocolVersion":"0.1.2","type":"start","time":0}' >> "$report"
+status=0
+id=0
+for file in "$@"; do
+  [[ " $UNRUN " == *" $file "* ]] && continue
+  echo "$file" >> "$FAKES/ran"
+  if [[ " $BROKEN " == *" $file "* ]]; then
+    echo "00:00 +0 -1: $file: a test [E]"
+    status=1
+    continue
+  fi
+  echo "00:00 +1: $file: a test"
+  {
+    echo "{\"suite\":{\"id\":$id,\"platform\":\"vm\",\"path\":\"$file\"},\"type\":\"suite\",\"time\":0}"
+    echo "{\"group\":{\"id\":$((id + 1)),\"suiteID\":$id,\"parentID\":null,\"name\":\"\",\"testCount\":1},\"type\":\"group\",\"time\":0}"
+    echo "{\"test\":{\"id\":$((id + 2)),\"name\":\"a test\",\"suiteID\":$id,\"groupIDs\":[$((id + 1))]},\"type\":\"testStart\",\"time\":0}"
+    echo "{\"testID\":$((id + 2)),\"result\":\"success\",\"skipped\":false,\"hidden\":false,\"type\":\"testDone\",\"time\":0}"
+  } >> "$report"
+  id=$((id + 3))
+done
+exit "$status"
+''');
+  return folder;
 }
 
 /// A files line that prints test/a_test.dart, test/b_test.dart and

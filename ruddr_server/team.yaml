@@ -51,3 +51,15 @@ projects: # how each project's units land (S80), by its name
     #   # its guard's last runs there peaked at, and a quarter; guard, its own guard words, else the project's,
     #   # its guard's settings first, as written, which its idle rule reads there without running them
     #   mac: { host: ruddr-mac, folder: ruddr-checker, load: 3, jobs: 2, guard: GUARD_PROFILE=small … }
+    # nightly: # every test at the branch's tip each night, at its local time (S473), beside the checkers,
+    #   # under its own guard at a member run's weight, so no land waits on it; files lists its tests'
+    #   # files first, and a night is clean only when each passed whole in a json report; each failing
+    #   # file runs again by itself, given to rerun; its line wakes the coordinator: clean, or what
+    #   # failed or didn't run and the lands since the last clean night
+    #   at: '02:00'
+    #   guard: GUARD_PROFILE=suite GUARD_CPU_WEIGHT=20 .agents/skills/design-qa-coordinator/scripts/guarded-test.sh
+    #   cores: 5
+    #   jobs: 5
+    #   files: cd ruddr_server && ../tool/ci/nightly.sh --files
+    #   tests: tool/ci/nightly.sh
+    #   rerun: tool/ci/nightly.sh "$@"

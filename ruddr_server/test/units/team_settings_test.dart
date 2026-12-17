@@ -249,6 +249,116 @@ projects:
   );
 
   test(
+    'Given a team.yaml whose project kestrel runs a nightly at 02:00 with its guard, 5 cores, 5 jobs, its files line, its tests and its rerun, and project heron names none, '
+    'when the server reads it, then kestrel\'s nightly is all of those, and heron has none (S473; lands-speed/p5 C).',
+    () async {
+      final path = '${await scratchFolder('team')}/team.yaml';
+      await File(path).writeAsString('''
+projects:
+  kestrel:
+    branch: projects
+    nightly:
+      at: '02:00'
+      guard: GUARD_CPU_WEIGHT=20 guarded-test.sh
+      cores: 5
+      jobs: 5
+      files: cd ruddr_server && ../tool/ci/nightly.sh --files
+      tests: tool/ci/nightly.sh
+      rerun: tool/ci/nightly.sh "\$@"
+  heron:
+    branch: main
+''');
+
+      final projects = TeamSettings(path: path).current.projects;
+
+      expect(
+        [projects['kestrel']?.nightly, projects['heron']?.nightly],
+        [
+          (
+            hour: 2,
+            minute: 0,
+            files: 'cd ruddr_server && ../tool/ci/nightly.sh --files',
+            tests: 'tool/ci/nightly.sh',
+            rerun: 'tool/ci/nightly.sh "\$@"',
+            guard: 'GUARD_CPU_WEIGHT=20 guarded-test.sh',
+            cores: 5,
+            jobs: 5,
+          ),
+          null,
+        ],
+      );
+    },
+  );
+
+  test(
+    'Given a team.yaml whose project kestrel runs a nightly at 2am, '
+    'when the server reads it, then it is refused on that line: a nightly runs at a time of day, its hours and minutes (S473).',
+    () async {
+      final path = '${await scratchFolder('team')}/team.yaml';
+      await File(path).writeAsString('''
+projects:
+  kestrel:
+    branch: projects
+    nightly:
+      at: 2am
+      files: cd ruddr_server && ../tool/ci/nightly.sh --files
+      tests: tool/ci/nightly.sh
+''');
+
+      expect(
+        TeamSettings(path: path).refusal,
+        'line 5: project kestrel\'s nightly runs at a time of day, its hours '
+        'and minutes: at: \'02:00\'',
+      );
+    },
+  );
+
+  test(
+    'Given a team.yaml whose project kestrel runs a nightly at 02:00 that lists its files but names no tests, '
+    'when the server reads it, then it is refused on its line: a nightly names the tests it runs (S473).',
+    () async {
+      final path = '${await scratchFolder('team')}/team.yaml';
+      await File(path).writeAsString('''
+projects:
+  kestrel:
+    branch: projects
+    nightly:
+      at: '02:00'
+      files: cd ruddr_server && ../tool/ci/nightly.sh --files
+''');
+
+      expect(
+        TeamSettings(path: path).refusal,
+        'line 5: project kestrel\'s nightly names the tests it runs: tests: '
+        'tool/ci/nightly.sh',
+      );
+    },
+  );
+
+  test(
+    'Given a team.yaml whose project kestrel runs a nightly at 02:00 that names its tests but no files line, '
+    'when the server reads it, then it is refused on its line: a nightly names the line that lists its tests\' files, whose reports alone say a night is clean (S473; the ruling on its round 3).',
+    () async {
+      final path = '${await scratchFolder('team')}/team.yaml';
+      await File(path).writeAsString('''
+projects:
+  kestrel:
+    branch: projects
+    nightly:
+      at: '02:00'
+      tests: tool/ci/nightly.sh
+''');
+
+      expect(
+        TeamSettings(path: path).refusal,
+        'line 5: project kestrel\'s nightly names the line that lists its '
+        'tests\' files, whose reports alone say a night is clean: files: '
+        '\'cd ruddr_server && ../tool/ci/nightly.sh --files\'',
+      );
+    },
+  );
+
+  test(
     'Given a team.yaml whose team Payments gives its worktree in full, /work/kestrel-cloud, '
     'when the server reads it, then it is refused on that line: a worktree is its path from the repository\'s parent.',
     () async {

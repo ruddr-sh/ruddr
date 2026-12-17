@@ -1,0 +1,32 @@
+### A night's run of a project's every test at its branch's tip (S473;
+### lands-speed/p5 C), beside the checkers: one a night, written as it
+### starts and as it ends, so a restart takes up one under way, and a night
+### the server missed runs at its next start, once. The newest clean one
+### keeps the project's last clean tip.
+class: NightlyRun
+serverOnly: true
+table: nightly_run
+fields:
+  ### Its project's name, as its settings name it.
+  project: String
+  ### The night it's of, the local date of the time it ran for, as
+  ### `2026-12-15`.
+  night: String
+  ### Its key, 16 hex digits, which names its worktree and its files.
+  key: String
+  ### Its project's folder, and its worktree in it, at [tip], its branch's
+  ### tip as it started.
+  folder: String
+  worktree: String
+  tip: String
+  startedAt: DateTime
+  ### Its end, and whether it was clean: no file failed twice, which moves
+  ### the last clean tip; null till it ended.
+  endedAt: DateTime?
+  clean: bool?
+indexes:
+  nightly_run_key_idx:
+    fields: key
+    unique: true
+  nightly_run_night_idx:
+    fields: project, night

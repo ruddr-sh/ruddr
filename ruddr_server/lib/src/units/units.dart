@@ -2748,7 +2748,7 @@ final class Units implements OwedLines, TeamUnits {
     // By pull request with [pr], or its place's `prs: true` (S425).
     final byPull = pr || land.prs;
     if (byPull) _mayPull(pr);
-    final id = _newKey();
+    final id = newKey();
     final kept = await files.keepCommit(teamId, id, staged);
     final tip =
         await landing.tipOf(cwd, land.branch) ??
@@ -2880,7 +2880,7 @@ final class Units implements OwedLines, TeamUnits {
       final last =
           _open.values.fold<int>(0, (last, each) => max(last, _turnOf(each))) +
           1;
-      final key = _newKey();
+      final key = newKey();
       // Its units' places in the queue, as their last land left it.
       final placed = [
         for (final entry in entries)
@@ -4496,6 +4496,9 @@ final class Units implements OwedLines, TeamUnits {
         // By pull request on its project's own branch alone (S425), as
         // its push.
         prs: !own && land.prs,
+        // A team's lands have no nightly of their own: its project's
+        // runs at the project's branch (S473).
+        nightly: null,
       ),
       folder: worktree,
       head: '$branch\'s HEAD in $named',
@@ -4787,7 +4790,7 @@ final class Units implements OwedLines, TeamUnits {
     );
     UnitLand half(List<LandEntry> theirs, String which) => _withEntries(
       UnitLand(
-        key: _newKey(),
+        key: newKey(),
         coordinatorChatId: land.coordinatorChatId,
         units: const [],
         patches: const [],
@@ -7577,11 +7580,12 @@ final class Units implements OwedLines, TeamUnits {
   /// A token of the own of the land whose key is [key], which its lock on
   /// an index holds, so the land knows that lock is its own (S164):
   /// `ruddr land <key> <16 hex>`.
-  static String _tokenOf(String key) => 'ruddr land $key ${_newKey()}';
+  static String _tokenOf(String key) => 'ruddr land $key ${newKey()}';
 
   /// 16 random hex digits (S164): a land's key, which names all it makes
-  /// and never repeats, as its row's id may once the row is deleted.
-  static String _newKey() {
+  /// and never repeats, as its row's id may once the row is deleted; a
+  /// nightly's too (S473).
+  static String newKey() {
     final random = Random.secure();
     return [
       for (var i = 0; i < 8; i++)
@@ -9603,6 +9607,26 @@ final class Units implements OwedLines, TeamUnits {
       ),
     );
     _keep(owed);
+  }
+
+  /// The coordinators whose teams land on project [name]'s own branch
+  /// (S473), its row's id [projectId]: those of the units' rows, their
+  /// chats alive and in that project, but a team's that its project's
+  /// `teams:` give a branch of their own; in their chats' order. A
+  /// project's nightly wakes them.
+  List<int> coordinatorsLandingOn(int projectId, String name) {
+    final land = settings.current.projects[name];
+    final chats = <int>{};
+    for (final unit in _units.values) {
+      final chat = agents.chat(unit.coordinatorChatId);
+      if (chat == null || chat.projectId != projectId) continue;
+      final team = chat.name == null ? null : land?.teams[chat.name];
+      if (team?.branch case final branch? when branch != land?.branch) {
+        continue;
+      }
+      chats.add(unit.coordinatorChatId);
+    }
+    return chats.toList()..sort();
   }
 
   /// Writes [line], a wake owed to coordinator chat [chatId] on no unit's

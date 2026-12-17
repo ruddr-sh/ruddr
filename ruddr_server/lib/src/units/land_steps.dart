@@ -159,12 +159,33 @@ const outputDrain = 30;
 /// failing in the step, and one that passes goes on to the step after.
 /// A TERM, a HUP or an INT the check gets ends their run too.
 ///
+/// With [alone], as a project's nightly runs its tests (S473;
+/// lands-speed/p5 C), tests run to their end whatever fails, and their
+/// reports, never their exits, say whether they passed (the ruling on
+/// S473's round 3):
+///
+/// - Their files line runs first, as for tests that stop at their first
+///   failure: the list of their files is made before they start.
+/// - Each run of them writes its json report at `$RUDDR_TESTS_REPORT`, as
+///   above, and the files it shows passing whole are kept.
+/// - Their exit only picks what runs again: when it isn't 0, each failing
+///   file runs again by itself, however many failed, the worktree put back
+///   before each, its exit said; one past 127, or none that can, runs
+///   none, as above.
+/// - Then each file of their list that no run's report shows passing
+///   whole is said, failing when their output named a test of it failing,
+///   else not run, and how many of the listed passed whole. They passed
+///   only when every listed file did, and the check goes on; else it ends
+///   with their exit, 1 when that was 0. With no list, as when their files
+///   line fails or their part gives none, none passed whole, as it says.
+///
 /// It's written for the bash of macOS too, 3.2, as a checker there runs
 /// it (S281).
 String landStepsScript(
   String key,
   List<LandStep> steps, {
   int grace = stopGrace,
+  bool alone = false,
 }) {
   String words(List<String> each) => each.map(shellWord).join(' ');
   final said = [
@@ -184,6 +205,7 @@ String landStepsScript(
     '_changed=(${words([for (final step in steps) step.changed.join('\n')])})',
     '_most=$mostRerunFiles',
     '_grace=$grace',
+    '_alone=${alone ? 1 : 0}',
     '_drain=$outputDrain',
     testsReportShell,
     _stepsBody,
@@ -246,15 +268,38 @@ _restore() {
 # file's path (tool/test_batches.dart), so a test whose name starts with
 # one, in a batch or a run of one file that names none, is that file's.
 # A test that didn't complete, as dart test's --fail-fast names those
-# still running as it stops, didn't fail (S487).
+# still running as it stops, didn't fail (S487). A batch that fails to
+# load is its files' that the compiler's errors under it name, each a file
+# that failed to load (S473); ? when they name none of its files, as when
+# lib itself fails.
 _failing() {
   awk '
+    function say(file, name) {
+      if (!((file "\t" name) in seen)) {
+        seen[file "\t" name] = 1
+        print file "\t" name
+      }
+    }
+    function ended() {
+      if (batch != "" && !named) say("?", "loading " batch)
+      batch = ""; named = 0
+    }
+    batch != "" && /^  [^ :]*_test\.dart:[0-9]+:[0-9]+: Error: / {
+      file = substr($0, 3); sub(/:[0-9]+:[0-9]+: Error: .*$/, "", file)
+      say(file, ""); named = 1
+      next
+    }
+    batch != "" && !/^  / { ended() }
     / \[E\]$/ && !/ - did not complete \[E\]$/ &&
         match($0, /^([0-9]+:[0-9]+ )?\+[0-9]+( ~[0-9]+)?( -[0-9]+)?: /) {
       rest = substr($0, RLENGTH + 1)
       rest = substr(rest, 1, length(rest) - 4)
       if (rest ~ /^loading [^ ]*_test\.dart$/) {
         file = substr(rest, 9); name = ""
+        if (file ~ /(^|\/)\.dart_tool\/test_batches\/[^\/]*$/) {
+          batch = file; named = 0
+          next
+        }
       } else {
         file = "?"; name = rest
         if (match(rest, /^[^ ]*_test\.dart: /)) {
@@ -265,11 +310,9 @@ _failing() {
           file = substr(name, 1, RLENGTH - 1); name = substr(name, RLENGTH + 1)
         }
       }
-      if (!((file "\t" name) in seen)) {
-        seen[file "\t" name] = 1
-        print file "\t" name
-      }
+      say(file, name)
     }
+    END { ended() }
   '
 }
 # Says each failing test in the output in file $1, those before
@@ -366,10 +409,10 @@ _endRun() {
   return 0
 }
 # Runs line $1, given the words after it, its output to the check's and to
-# file $_out, its exit in _status. Its report goes to $RUDDR_TESTS_REPORT.
+# file $_out, its exit in _status. Its report goes to $RUDDR_TESTS_REPORT,
+# and the files it shows passing whole join $_scratch/done (S487, S473).
 # With _stop, it runs in a process group of its own, ended once its output
-# names a failing test (_watched, _ender), its exit then 1, and the files
-# its report shows passing whole join $_scratch/done (S487). Whatever of
+# names a failing test (_watched, _ender), its exit then 1. Whatever of
 # its group outlives it is ended as it ends, and its output's reader
 # _drain seconds on, should one that left its group hold the output open:
 # nothing of a run holds the check past it.
@@ -383,6 +426,7 @@ _run() {
   if [ "$_stop" != 1 ]; then
     /bin/bash -c "$_line" ruddr-land "$@" 2>&1 | tee "$_out"
     _status=${PIPESTATUS[0]}
+    _reportPassedWhole "$_folder" "$RUDDR_TESTS_REPORT" >> "$_scratch/done"
     return 0
   fi
   mkfifo "$_scratch/pipe" || exit 70
@@ -466,7 +510,7 @@ _rerunnable() {
     printf '%s\n' "${_changed[$1]}" > "$_scratch/ours"
     if grep -qx '?' "$_scratch/files"; then
       _why="a failing test's file isn't named"
-    elif [ "$_count" -gt "$_most" ]; then
+    elif [ "$_alone" != 1 ] && [ "$_count" -gt "$_most" ]; then
       _why="$_count files failed, more than $_most"
     else
       while IFS= read -r _file; do
@@ -479,6 +523,72 @@ _rerunnable() {
     fi
   fi
 }
+# Runs a nightly's tests step $1 on, which ended with exit $2 (S473): when
+# that isn't 0, each of its failing files again by itself, the worktree
+# put back before each, the files' list on its own descriptor, as a rerun
+# may read its input; then says how whole its list passed (_whole), and
+# fails unless it all did.
+_aloneTests() {
+  : > "$_scratch/reruns"
+  if [ "$2" != 0 ]; then
+    _rerunnable "$1" "$2"
+    if [ -n "$_why" ]; then
+      _mark "no rerun: $_why"
+    else
+      while IFS= read -r _file <&3; do
+        if ! _restore; then
+          _mark "no rerun: its worktree couldn't be put back as they found it"
+          break
+        fi
+        _mark "rerun $1 starts $_file"
+        _out=$_scratch/rerun
+        _run "${_reruns[$1]}" "$_file" < /dev/null
+        _mark "rerun $1 exit $_status"
+        cat -- "$_scratch/rerun" >> "$_scratch/reruns"
+        [ "$_status" = 0 ] || _sayFailing "$_scratch/rerun"
+      done 3< "$_scratch/files"
+    fi
+  fi
+  _whole
+}
+# Says each file of $_scratch/all, the step's list, that no run's report
+# showed passing whole ($_scratch/done): failing, when its first run's or
+# a rerun's output named a test of it failing, else not run; then how many
+# of the listed passed whole (S473). Fails unless every listed file did,
+# and with no list, as its files line failed or its part gives none.
+_whole() {
+  if [ "$_listing" != 1 ]; then
+    _mark "not whole: ${_unlisted:-their part lists no files}"
+    return 1
+  fi
+  { _failing < "$_scratch/out" && _failing < "$_scratch/reruns"; } |
+    cut -f1 > "$_scratch/named"
+  awk -v folder="$_folder" "$_reportAwk"'
+    FILENAME == ARGV[1] { if ($0 != "") passed[rel($0)] = 1; next }
+    FILENAME == ARGV[2] { if ($0 != "") named[rel($0)] = 1; next }
+    {
+      file = rel($0)
+      if (file == "" || (file in listed)) next
+      listed[file] = 1
+      total++
+      if (file in passed) { whole++; next }
+      print (file in named ? "failing" : "not run") "\t" file
+    }
+    END { print "whole\t" whole + 0 "\t" total + 0 }
+  ' "$_scratch/done" "$_scratch/named" "$_scratch/all" > "$_scratch/whole"
+  _missing=0
+  _of=0
+  while IFS="$_tab" read -r _how _file _count; do
+    if [ "$_how" = whole ]; then
+      _mark "whole $_file of $_count"
+      _of=$_count
+    else
+      _mark "not whole $_file $_how"
+      _missing=1
+    fi
+  done < "$_scratch/whole"
+  [ "$_missing" = 0 ] && [ "$_of" -gt 0 ]
+}
 _root=$PWD
 _pid=
 trap '_endRun; exit 129' HUP
@@ -490,18 +600,19 @@ for _i in "${!_commands[@]}"; do
   _stop=0
   _folder=
   _unlisted=
-  if [ "${_kinds[$_i]}" = tests ] && [ -n "${_reruns[$_i]}" ]; then
-    _listing=0
+  _listing=0
+  if [ "${_kinds[$_i]}" = tests ] &&
+      { [ -n "${_reruns[$_i]}" ] || [ "$_alone" = 1 ]; }; then
     if [ -n "${_lists[$_i]}" ]; then
       if _list "$_i"; then
         _listing=1
       else
         _unlisted="their files line failed with exit $_listed"
-        _mark "no stop: $_unlisted"
+        [ "$_alone" = 1 ] || _mark "no stop: $_unlisted"
       fi
     fi
     _snapshot && _snapped=1
-    if [ "$_snapped" = 1 ] && [ "$_listing" = 1 ]; then
+    if [ "$_snapped" = 1 ] && [ "$_listing" = 1 ] && [ "$_alone" != 1 ]; then
       _stop=1
     fi
   fi
@@ -520,6 +631,12 @@ for _i in "${!_commands[@]}"; do
     _status=$?
   fi
   _mark "step $_i exit $_status"
+  if [ "$_alone" = 1 ] && [ "${_kinds[$_i]}" = tests ]; then
+    _ended=$_status
+    _aloneTests "$_i" "$_ended" && continue
+    [ "$_ended" = 0 ] && exit 1
+    exit "$_ended"
+  fi
   [ "$_status" = 0 ] && continue
   [ "${_kinds[$_i]}" = tests ] || exit "$_status"
   _tried=0
@@ -581,21 +698,25 @@ typedef LandStepRan = ({String? part, bool tests, int? exit});
 
 /// A rerun of a part's tests as a land's log says it ran (S469): its
 /// [step], by its place among the check's steps, and that step's [part];
-/// the tests that [failing] first, the [first] run's output, its own
-/// [output], and its [exit], none for one that didn't end.
+/// the [files] it ran, the tests of them that [failing] first, the
+/// [first] run's output, its own [output], the tests it said failing
+/// [again] (S473), and its [exit], none for one that didn't end.
 final class LandRerun {
   LandRerun({
     required this.step,
     required this.part,
+    required this.files,
     required this.failing,
     required this.first,
   });
 
   final int step;
   final String part;
+  final List<String> files;
   final List<LandTest> failing;
   final String first;
   final output = StringBuffer();
+  final again = <LandTest>[];
   int? exit;
 
   /// Whether it passed: its tests' first failures were flakes.
@@ -664,12 +785,24 @@ final _stack = RegExp(r'^\s*(#\d|package:|dart:|<asynchronous|\(elided)');
 
 /// How a land [key]'s check ran, as its [log] says (S469;
 /// [landStepsScript]): its [steps] in turn, the [reruns] of its tests,
-/// why the tests that failed last didn't run again, [noRerun], and why the
-/// rest of tests that stopped at their first failure couldn't run once
-/// their rerun passed, [noRest] (S487). A check from before S469, or one
+/// the tests its last tests step that failed named [failing] (S473), why
+/// they didn't run again, [noRerun], and why the rest of tests that
+/// stopped at their first failure couldn't run once their rerun passed,
+/// [noRest] (S487). Tests run alone, as a nightly's (S473), say how
+/// [whole] their list passed, each listed file that didn't, [notWhole],
+/// and, with no list, why, [noList]. A check from before S469, or one
 /// whose log is gone, says no step.
 final class LandStepsRan {
-  LandStepsRan._(this.steps, this.reruns, this.noRerun, this.noRest);
+  LandStepsRan._(
+    this.steps,
+    this.reruns,
+    this.failing,
+    this.noRerun,
+    this.noRest,
+    this.whole,
+    this.notWhole,
+    this.noList,
+  );
 
   factory LandStepsRan.read(String log, String key) {
     final mark = landStepsMark(key);
@@ -677,6 +810,9 @@ final class LandStepsRan {
     final reruns = <LandRerun>[];
     String? noRerun;
     String? noRest;
+    ({int passed, int listed})? whole;
+    final notWhole = <({String file, bool failing})>[];
+    String? noList;
     // The output of the tests step that runs, of the rest of its tests,
     // or of its rerun.
     StringBuffer? into;
@@ -719,6 +855,8 @@ final class LandStepsRan {
           into = tests ? output : null;
         case ['failing', final file, ...final name] when !rerunning:
           failing.add((file: file, name: name.join(' ')));
+        case ['failing', final file, ...final name] when reruns.isNotEmpty:
+          reruns.last.again.add((file: file, name: name.join(' ')));
         case ['no', 'rerun:', ...final why]:
           noRerun = why.join(' ');
         case ['no', 'rest:', ...final why]:
@@ -730,11 +868,17 @@ final class LandStepsRan {
           if (reruns.isNotEmpty) reruns.last.exit = code;
           // Tests whose rerun passed passed, unless the rest of them fail.
           if (code == 0) ends(0);
-        case ['rerun', final step, 'starts', ...]:
+        case ['rerun', final step, 'starts', ...final files]:
           final rerun = LandRerun(
             step: int.tryParse(step) ?? -1,
             part: steps.lastOrNull?.part ?? '',
-            failing: failing,
+            files: files,
+            // Its own files', as a nightly runs each by itself (S473); all
+            // of them, a land's.
+            failing: [
+              for (final test in failing)
+                if (files.contains(test.file)) test,
+            ],
             first: output.toString(),
           );
           reruns.add(rerun);
@@ -748,15 +892,47 @@ final class LandStepsRan {
         case ['rest', final _, 'exit', final exit]:
           into = null;
           ends(int.tryParse(exit));
+        case ['whole', final passed, 'of', final listed]:
+          whole = (
+            passed: int.tryParse(passed) ?? 0,
+            listed: int.tryParse(listed) ?? 0,
+          );
+        case ['not', 'whole:', ...final why]:
+          noList = why.join(' ');
+        case ['not', 'whole', final file, ...final how]:
+          notWhole.add((file: file, failing: how.join(' ') == 'failing'));
       }
     }
-    return LandStepsRan._(steps, reruns, noRerun, noRest);
+    return LandStepsRan._(
+      steps,
+      reruns,
+      failing,
+      noRerun,
+      noRest,
+      whole,
+      notWhole,
+      noList,
+    );
   }
 
   final List<LandStepRan> steps;
   final List<LandRerun> reruns;
+  final List<LandTest> failing;
   final String? noRerun;
   final String? noRest;
+  final ({int passed, int listed})? whole;
+  final List<({String file, bool failing})> notWhole;
+  final String? noList;
+
+  /// Whether tests run alone passed whole (S473; the ruling on S473's
+  /// round 3): their list held files, and each passed whole in a report
+  /// of their run or of its own rerun. A check that said no such count,
+  /// as one that ended before it, didn't.
+  bool get passedWhole => switch (whole) {
+    (:final passed, :final listed) =>
+      listed > 0 && passed == listed && notWhole.isEmpty,
+    null => false,
+  };
 
   /// The step that failed: the last said, as a step that fails ends the
   /// check, when it ended with an exit not 0, or didn't end, its tests'
