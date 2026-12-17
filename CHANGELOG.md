@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.291.2
+<!-- at 1e705ae5 -->
+
+- fix: Starts a new chat where its model has room, its model's own week counting too, so a Fable chat starts on another subscription while one's Fable week is out, and a limit on a model's own week holds out that model's chats alone, the subscription's other models keeping their room. <!-- 20261216212023-S500.md -->
+
 ## 0.291.1
 <!-- at 7f0da0a7 -->
 
