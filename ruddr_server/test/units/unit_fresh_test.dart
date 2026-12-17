@@ -290,14 +290,20 @@ void main() {
               setUpAll(() async {
                 // The second look's read of its role holds: the first look
                 // is done by then, as the units look at one member at a
-                // time.
+                // time. A move while a look runs gives it one look after
+                // it, however many come, so the second idle comes once the
+                // first look has read the role: it's a look of its own,
+                // whatever look an earlier move still ran (L434).
                 read.arm(
                   '${world.chats.agents.roles!.directory}/reviewer.md',
                   passing: 1,
                 );
-                world.chats.terminals
-                  ..status(reviewer.agent.id, 'idle')
-                  ..status(reviewer.agent.id, 'idle');
+                world.chats.terminals.status(reviewer.agent.id, 'idle');
+                await until(
+                  () => read.passed == 1,
+                  what: 'the first look to read the reviewer\'s role',
+                );
+                world.chats.terminals.status(reviewer.agent.id, 'idle');
                 await until(
                   () => read.reached,
                   what: 'the second look to read the reviewer\'s role',

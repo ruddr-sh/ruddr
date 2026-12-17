@@ -15,11 +15,16 @@ final class HeldRoleRead {
   /// given back.
   bool reached = false;
 
+  /// How many reads of the armed path went by since [arm], each let pass
+  /// as it told ([arm]'s `passing`).
+  int passed = 0;
+
   /// Holds the next read of the file at [path], once [passing] reads of
   /// it have gone by.
   void arm(String path, {int passing = 0}) {
     _path = path;
     _passing = passing;
+    passed = 0;
   }
 
   /// Gives the held read its text: it, and every read after it, goes on.
@@ -40,6 +45,7 @@ final class HeldRoleRead {
     if (_path == null) return;
     if (_passing > 0) {
       _passing--;
+      passed++;
       return;
     }
     _path = null;

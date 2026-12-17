@@ -8533,25 +8533,37 @@ final class Units implements OwedLines, TeamUnits {
       (id: line.id!, at: line.at, line: line.line),
   ];
 
+  /// Keeps that the lines [ids] went into their agents: each is owed no
+  /// more as soon as it's given, all of them before any is written, and a
+  /// write the database refuses is logged and the next goes on, so a
+  /// refused one costs at most one more typing of it after a restart, as a
+  /// line not yet told does. Each of their chats' gathers is timed again
+  /// whatever came of the writes, so the wakes gathered after them stay
+  /// due (L434: a refused write once left a wake gathered with no timer,
+  /// holding back every wake of its coordinator's).
   @override
   Future<void> given(Iterable<int> ids) => _locked(() async {
     final now = _now().toUtc();
-    final chats = <int>{};
-    for (final id in ids) {
-      final line = _lines.remove(id);
-      if (line == null) continue;
-      chats.add(line.chatId);
-      await withSession(
-        (session) => UnitLine.db.updateRow(
-          session,
-          line.copyWith(toldAt: now),
-          columns: (t) => [t.toldAt],
-        ),
-      );
-    }
-    for (final chatId in chats) {
-      _gathers.remove(chatId)?.cancel();
-      _gatherFor(chatId);
+    final given = [for (final id in ids) ?_lines.remove(id)];
+    try {
+      for (final line in given) {
+        try {
+          await withSession(
+            (session) => UnitLine.db.updateRow(
+              session,
+              line.copyWith(toldAt: now),
+              columns: (t) => [t.toldAt],
+            ),
+          );
+        } on Object catch (error) {
+          _log('could not keep line ${line.id} as told: $error');
+        }
+      }
+    } finally {
+      for (final chatId in {for (final line in given) line.chatId}) {
+        _gathers.remove(chatId)?.cancel();
+        _gatherFor(chatId);
+      }
     }
   });
 

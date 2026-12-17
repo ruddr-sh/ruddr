@@ -825,6 +825,92 @@ $projects''');
       );
 
       group(
+        'Given a team whose members first and second rest with no unit, the coordinator\'s wakes saying so kept 200 ms apart and gathering for 300 ms, second then working, the coordinator\'s ask to be woken once second rests, the units\' clock and timers held by the test, and a database that refuses the units\' writes for a while (L434),',
+        () {
+          const gather = Duration(milliseconds: 300);
+          late UnitWorld world;
+          late Teammate coordinator;
+          late Teammate second;
+          late DateTime clock;
+          late HeldTimers timers;
+          late String asked;
+          var down = false;
+
+          setUpAll(() async {
+            // Whole milliseconds, as a unit's line keeps its time.
+            clock = DateTime.fromMillisecondsSinceEpoch(
+              DateTime.now().millisecondsSinceEpoch,
+              isUtc: true,
+            );
+            timers = HeldTimers();
+            world = await UnitWorld.start(
+              sessionBuilder,
+              team: quietTeam,
+              gather: gather,
+              now: () => clock,
+              timers: timers,
+            );
+            coordinator = await world.coordinator();
+            await world.restartRefusingWhile(() => down);
+            await world.member(coordinator, 'implementer', name: 'first');
+            await until(
+              () => timers.running.contains(gather),
+              what: 'first\'s wake to gather',
+            );
+            clock = clock.add(const Duration(milliseconds: 200));
+            second = await world.member(
+              coordinator,
+              'implementer',
+              name: 'second',
+            );
+            await untilDone(() async {
+              while ((await world.wakesOf(coordinator)).length < 2) {}
+            }(), 'second\'s wake to be kept');
+            await world.status(second, 'working');
+            asked = await world.wakes.rest(coordinator.token, 'second');
+          });
+
+          group(
+            'when their gather\'s time passes while the database refuses to keep its wakes told, the database is back, and second rests,',
+            () {
+              late List<String> lines;
+              late String listed;
+
+              setUpAll(() async {
+                down = true;
+                clock = clock.add(const Duration(milliseconds: 100));
+                timers.fireFor(gather);
+                await world.watchWith(coordinator, 'second rests with no unit');
+                await until(
+                  () => !world.decisions.typingInto(coordinator.chatId),
+                  what: 'the wakes\' told write to end',
+                );
+                down = false;
+                await world.status(second, 'idle');
+                await world.endTurn(second);
+                await world.watchWith(coordinator, 'wake w');
+                lines = wakeLinesOf(world, coordinator);
+                listed = await world.wakes.list(coordinator.token);
+              });
+
+              test(
+                'then the coordinator is typed its line once: second rests.',
+                () {
+                  expect(lines, [
+                    'wake ${asked.split(' · ').first} · second rests',
+                  ]);
+                },
+              );
+
+              test('then no wake of the coordinator\'s waits.', () {
+                expect(listed, 'no wakes asked');
+              });
+            },
+          );
+        },
+      );
+
+      group(
         'Given a team whose project app lands on main, S80 passed, whose member server-implementer works, and the coordinator\'s asks to be woken once S80\'s land ends, then once server-implementer rests,',
         () {
           late UnitWorld world;
