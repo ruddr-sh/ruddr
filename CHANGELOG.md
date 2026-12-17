@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.295.1
+<!-- at 9afce09c -->
+
+- fix: On the phone, a chat's doors are their icons with their counts on their corners, as on the desktop, their names in their tips <!-- 20261217084116-L436.md -->
+
 ## 0.295.0
 <!-- at 68462a82 -->
 
