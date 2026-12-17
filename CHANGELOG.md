@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.294.6
+<!-- at 111d364a -->
+
+- fix: Keeps the review's code clean at its edges: a name's hover card keeps room inside its box and its wheel rolls, a list's row shows its hover and a file's lines added and removed only once the pointer moves onto it, never as the list scrolls under it, a long file name stays on one line, cut in its middle, and a GitHub comment's icons stand after its head, never over it. <!-- 20261216184026-L431.md -->
+- fix: On the phone, a page's last block comes above the sheet when one of its threads is picked, as a Markdown file's does in Files <!-- 20261217063759-L435.md -->
+
 ## 0.294.5
 <!-- at 374a1813 -->
 
