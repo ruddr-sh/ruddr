@@ -50,6 +50,11 @@ abstract interface class TranscriptMirror {
   /// [transcript]'s lines so far tell it.
   List<DateTime> sentIn(List<String> transcript);
 
+  /// What a session's turns ran on, as its [transcript]'s lines so far
+  /// tell it: the model, and the context it gave them, its reader read in
+  /// its store (S499); null where they tell none.
+  MirrorRunsOn? runsOnIn(List<String> transcript);
+
   /// The lines [session]'s rest lines, those so far [written], gain from
   /// [rest], one read of [read]'s at a rest hc reported: none when it adds
   /// nothing. Each has an `id` and the time it falls at, `at`. What it
@@ -66,10 +71,11 @@ abstract interface class TranscriptMirror {
 /// reported, `done`, `idle` or `blocked`, and what a block is on, [kind],
 /// as hc says it (S318); when, [at]; when its agent
 /// started to work before it, [started], where the server saw it; when
-/// each message of its session went in by then, [sent], as its transcript
-/// tells it (TranscriptMirror.sentIn); and what the agent kept then
-/// beside its conversation ([files], TranscriptMirror.read). As JSON, a
-/// line of a kit's rests recording (S317).
+/// each message of its session went in by then, [sent], and what its
+/// turns ran on, [runsOn], as its transcript tells them
+/// (TranscriptMirror.sentIn, TranscriptMirror.runsOnIn); and what the
+/// agent kept then beside its conversation ([files], TranscriptMirror.read).
+/// As JSON, a line of a kit's rests recording (S317).
 final class MirrorRest {
   const MirrorRest({
     required this.state,
@@ -78,6 +84,7 @@ final class MirrorRest {
     this.kind,
     this.started,
     this.sent = const [],
+    this.runsOn,
   });
 
   /// [json] as [toJson] writes it; null for a line that isn't one.
@@ -102,6 +109,16 @@ final class MirrorRest {
                 if (at is String && DateTime.tryParse(at) != null)
                   DateTime.parse(at).toUtc(),
           ],
+          runsOn: switch (json['runsOn']) {
+            {'model': final String model} && final Map<String, Object?> on => (
+              model: model,
+              context: switch (on['context']) {
+                final String context => context,
+                _ => null,
+              },
+            ),
+            _ => null,
+          },
           files: {
             for (final MapEntry(:key, :value) in files.entries)
               if (value is String) key: value,
@@ -122,6 +139,7 @@ final class MirrorRest {
   final DateTime at;
   final DateTime? started;
   final List<DateTime> sent;
+  final MirrorRunsOn? runsOn;
   final Map<String, String> files;
 
   /// Whether its turn ended there: hc's `done` or `idle`, never `blocked`,
@@ -134,9 +152,16 @@ final class MirrorRest {
     'at': at.toUtc().toIso8601String(),
     'started': started?.toUtc().toIso8601String(),
     'sent': [for (final at in sent) at.toUtc().toIso8601String()],
+    if (runsOn case (:final model, :final context))
+      'runsOn': {'model': model, 'context': ?context},
     'files': files,
   };
 }
+
+/// What a session's turns ran on, as its transcript tells it
+/// (TranscriptMirror.runsOnIn): its model, and the context it gave them,
+/// `272k`, null for none.
+typedef MirrorRunsOn = ({String model, String? context});
 
 /// A mirror's follow of a session (TranscriptMirror.follow).
 final class MirrorFollow {

@@ -14,6 +14,14 @@ import '../machine/provider_accounts.dart';
 /// the values of its effort setting there ([effortsOf]), its name its
 /// `clientDisplayName`.
 ///
+/// A model that offers more than one context, its `context` setting's
+/// values, lists each as a model of its own (S499; other-agents.md,
+/// *Models from the agent*), by its id with that context,
+/// `grok-4.7[context=500k]`, as its launch and its `/model` take it
+/// ([contextsOf]): its first, its default, by its name, Grok 4.7, each
+/// larger one by its name and its size, Grok 4.7 500k. A bare id keeps a
+/// session's context when a session takes it, so neither goes by one.
+///
 /// Logged out, it lists `default` alone, after "You are not
 /// authenticated.", and writes no cache: the read fails, and the list kept
 /// stays.
@@ -54,12 +62,80 @@ final class GrokModels extends ModelPart {
     final cached = _cachedIn(home);
     return eachModelOnce([
       for (final id in ids)
-        (
-          id: id,
-          name: textIn(cached[id]?['clientDisplayName']) ?? id,
-          efforts: effortsOf(cached[id]),
-        ),
+        ...switch ((
+          textIn(cached[id]?['clientDisplayName']) ?? id,
+          effortsOf(cached[id]),
+          contextsOf(cached[id]),
+        )) {
+          (final name, final efforts, [_, _, ...] && final contexts) => [
+            for (final (index, context) in contexts.indexed)
+              (
+                id: '$id[context=$context]',
+                name: index == 0 ? name : '$name $context',
+                efforts: efforts,
+              ),
+          ],
+          (final name, final efforts, _) => [
+            (id: id, name: name, efforts: efforts),
+          ],
+        },
     ]);
+  }
+
+  /// The contexts [model], a model of the cache, offers: the values of its
+  /// `context` setting, in their order, its default first, as Grok 4.7
+  /// gives `256k`, then its max mode's `500k` (S499's probe of 2.0.21: its
+  /// variants at 256k aren't max mode, those at 500k are); none for a model
+  /// that names no such setting, as Composer 2.5.
+  static List<String> contextsOf(Map<String, Object?>? model) {
+    for (final setting in objectsIn(model?['parameterDefinitions'])) {
+      if (setting['id'] != 'context') continue;
+      if (setting['parameterType'] case {
+        'enumParameter': {'values': final Object? values},
+      }) {
+        return [
+          for (final value in objectsIn(values)) ?textIn(value['value']),
+        ];
+      }
+    }
+    return const [];
+  }
+
+  /// [model], a model as Grok names one with its settings, as its
+  /// config's default does, `grok-4.7[context=500k,fast=false]`, by the id
+  /// its list names it by: its id with the context it names ([contextIn]),
+  /// `grok-4.7[context=500k]`, else its id alone, `gpt-6-luna` for
+  /// `gpt-6-luna[fast=false]`.
+  static String listedIdOf(String model) =>
+      switch ((idIn(model), contextIn(model))) {
+        (final id, final context?) => '$id[context=$context]',
+        (final id, null) => id,
+      };
+
+  /// The id of [model], as Grok names one with its settings: what comes
+  /// before them, `grok-4.7` for `grok-4.7[context=500k,fast=false]`.
+  static String idIn(String model) => model.split('[').first.trim();
+
+  /// The context [model], as Grok names one with its settings, names: its
+  /// `context` setting's value, `500k` for
+  /// `grok-4.7[context=500k,fast=false]`; null where it names none, as a
+  /// bare id does, or its settings are cut short, as in `grok-4.7[`.
+  static String? contextIn(String model) {
+    final text = model.trim();
+    final open = text.indexOf('[');
+    if (open < 0 || !text.endsWith(']')) return null;
+    for (final setting
+        in text
+            .substring(open + 1, text.length - 1)
+            .split(
+              ',',
+            )) {
+      final at = setting.indexOf('=');
+      if (at > 0 && setting.substring(0, at).trim() == 'context') {
+        return textIn(setting.substring(at + 1).trim());
+      }
+    }
+    return null;
   }
 
   /// The settings named in effort, of those [model], a model of the cache,

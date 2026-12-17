@@ -150,7 +150,7 @@ codex:
   test(
     'Given the checkout\'s settings, config/models.yaml, '
     'when they are read, '
-    'then they name Claude\'s main models Haiku, Sonnet, Opus and Fable, Codex\'s luna, terra, sol and astra at their latest versions, Antigravity\'s Hydrogen by its, and Grok\'s Composer 2.5, named Composer, and Grok 4.7, named 4.7 256k, in the owner\'s order (L383), and no efforts, which each agent lists itself (L274).',
+    'then they name Claude\'s main models Haiku, Sonnet, Opus and Fable, Codex\'s luna, terra, sol and astra at their latest versions, Antigravity\'s Hydrogen by its, and Grok\'s Composer 2.5, named Composer, and Grok 4.7 at its 256k and at its 500k, named 4.7 256k and 4.7 500k, each by its id with its context (S499), in the owner\'s order (L383), and no efforts, which each agent lists itself (L274).',
     () {
       final lists = ModelLists(path: 'config/models.yaml').current;
 
@@ -188,7 +188,8 @@ codex:
           [
             'grok',
             'Composer: composer-2.5',
-            '4.7 256k: grok-4.7',
+            '4.7 256k: grok-4.7[context=256k]',
+            '4.7 500k: grok-4.7[context=500k]',
             '',
           ],
         ],
@@ -196,8 +197,69 @@ codex:
     },
   );
 
+  test(
+    'Given settings naming Grok\'s GPT-6 Luna by its bare id, gpt-6-luna, and no list of Grok\'s read, which tells none of its contexts apart, '
+    'when its session names it by its context, gpt-6-luna[context=272k], as Grok\'s does, '
+    'then it goes by GPT-6 Luna (S499).',
+    () {
+      final lists = ModelLists(
+        path: settings('''
+grok:
+  models:
+    GPT-6 Luna: gpt-6-luna
+'''),
+      );
+
+      expect(
+        lists.nameOf(AgentKind.grok, 'gpt-6-luna[context=272k]'),
+        'GPT-6 Luna',
+      );
+    },
+  );
+
+  test(
+    'Given Grok\'s list kept from before S499, naming Composer 2.5 and Grok 4.7 by its bare id, grok-4.7, Grok\'s read failing since, and settings naming the tabs 4.7 256k and 4.7 500k by their contexts, '
+    'when the card\'s lists are read, '
+    'then its tabs are 4.7 256k and 4.7 500k, Grok 4.7 at each of its contexts (S499).',
+    () async {
+      final kept = File('${folder.path}/last-models.json')
+        ..writeAsStringSync(
+          keptModelsText({
+            AgentKind.grok: [
+              (id: 'composer-2.5', name: 'Composer 2.5', efforts: <String>[]),
+              (id: 'grok-4.7', name: 'Grok 4.7', efforts: ['low', 'high']),
+            ],
+          }),
+        );
+      final reads = ModelReads(
+        keptAt: kept.path,
+        programs: {
+          AgentKind.grok: ['sh', '-c', 'exit 1'],
+        },
+      );
+      addTearDown(reads.close);
+      final lists = ModelLists(
+        path: settings('''
+grok:
+  models:
+    4.7 256k: grok-4.7[context=256k]
+    4.7 500k: grok-4.7[context=500k]
+'''),
+        reads: reads,
+      );
+      await reads.read(AgentKind.grok);
+
+      expect(
+        (await lists.lists())
+            .singleWhere((list) => list.agent == AgentKind.grok)
+            .models,
+        ['4.7 256k', '4.7 500k'],
+      );
+    },
+  );
+
   group(
-    'Given Grok\'s recorded models list and model cache, and settings naming its Composer, Grok 4.6 and Grok 4.7, and Grok 4.3, which it no longer lists,',
+    'Given Grok\'s recorded models list and model cache, and settings naming its Composer, Grok 4.6 and Grok 4.7 at its 256k, and Grok 4.3, which it no longer lists,',
     () {
       late ModelReads reads;
 
@@ -224,7 +286,7 @@ grok:
   models:
     Composer: composer-2.5
     Grok 4.6: grok-4.6
-    Grok 4.7: grok-4.7
+    Grok 4.7: grok-4.7[context=256k]
     Grok 4.3: grok-4.3
 '''),
             reads: reads,
@@ -233,6 +295,32 @@ grok:
           expect(
             lists.singleWhere((each) => each.agent == AgentKind.grok).models,
             ['Composer', 'Grok 4.6', 'Grok 4.7'],
+          );
+        },
+      );
+
+      test(
+        'when a chat from before S499 names its bare grok-4.7, and one names Grok 4.7\'s 500k, '
+        'then the first goes by its default context\'s name, Grok 4.7, and the second by Grok 4.7 500k (S499).',
+        () {
+          final lists = ModelLists(
+            path: settings('''
+grok:
+  models:
+    Composer: composer-2.5
+    Grok 4.6: grok-4.6
+    Grok 4.7: grok-4.7[context=256k]
+    Grok 4.3: grok-4.3
+'''),
+            reads: reads,
+          );
+
+          expect(
+            [
+              lists.nameOf(AgentKind.grok, 'grok-4.7'),
+              lists.nameOf(AgentKind.grok, 'grok-4.7[context=500k]'),
+            ],
+            ['Grok 4.7', 'Grok 4.7 500k'],
           );
         },
       );

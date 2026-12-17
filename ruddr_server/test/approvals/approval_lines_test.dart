@@ -1,8 +1,10 @@
 import 'dart:async';
 
+import 'package:hc_client/testing.dart' show FakeHcError;
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
+import '../contract/support/kit.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import 'support/approval_world.dart';
@@ -229,10 +231,46 @@ void main() {
           },
         );
 
+        test(
+          'when Claude moves on with no answer from you, '
+          'then its line is No answer.',
+          () async {
+            world.terminals.status(agent.id, 'working', turn: 6);
+
+            expect(
+              (await world.lineOnce(agent.chatId, id)).approvalEnd,
+              ApprovalEnd.noAnswer,
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given an open chat whose Claude agent hc reports blocked on its own dialog at turn 5,',
+      () {
+        late ApprovalWorld world;
+        late AgentView agent;
+        late String id;
+        late List<ChatEvent> events;
+
+        setUp(() async {
+          world = await ApprovalWorld.start(sessionBuilder);
+          agent = await world.launch();
+          world.block(agent.id, turn: 5);
+          id = 'dialog:${agent.id}:5';
+          await until(
+            () => world.pendingIds(agent.id).contains(id),
+            what: 'its card',
+          );
+          events = await watching(world, agent.chatId);
+        });
+
         group(
-          'when you allow it, and Claude moves on before hc answers its key,',
+          'when you allow it, Claude moves on before hc answers its key, and then hc answers it (S499),',
           () {
-            late ChatItem line;
+            late List<ApprovalEnd?> whileKeying;
+            late ChatItem reopened;
 
             setUp(() async {
               final keyAnswered = Completer<void>();
@@ -246,27 +284,257 @@ void main() {
                 return keyAnswered.future.then((_) => normal(method, params));
               };
               final answering = world.approvals.answer(id, allow: true);
-              line = await world.lineOnce(agent.chatId, id);
+              await until(
+                () => events.any(
+                  (event) => event.status?.state == AgentState.working,
+                ),
+                what: 'the open chat to see Claude move on',
+              );
+              whileKeying = liveEnds(events, id);
               keyAnswered.complete();
               await answering;
+              await until(
+                () => liveEnds(events, id).isNotEmpty,
+                what: 'the open chat to get its line',
+              );
+              reopened = await world.lineOnce(agent.chatId, id);
             });
 
-            test('then its line is No answer.', () {
-              expect(line.approvalEnd, ApprovalEnd.noAnswer);
+            test(
+              'then the open chat gets no line of it while its key is on its way.',
+              () {
+                expect(whileKeying, isEmpty);
+              },
+            );
+
+            test('then the open chat gets its line, Allowed.', () {
+              expect(liveEnds(events, id), [ApprovalEnd.allowed]);
+            });
+
+            test('then the chat opened again reads its line Allowed.', () {
+              expect(reopened.approvalEnd, ApprovalEnd.allowed);
+            });
+          },
+        );
+      },
+    );
+
+    group(
+      'Given an open chat whose Grok agent hc reports blocked on its own dialog asking to write probe text to notes.txt, as Grok 2.0.15 drew it, at turn 1,',
+      () {
+        late ApprovalWorld world;
+        late AgentView agent;
+        late String id;
+        late List<ChatEvent> events;
+
+        setUp(() async {
+          world = await ApprovalWorld.start(sessionBuilder);
+          agent = await world.launch(kind: AgentKind.grok);
+          world.terminals.screens[agent.id] =
+              Kit.named('grok').json('screens/command.json')['text']! as String;
+          world.terminals.status(
+            agent.id,
+            'blocked',
+            kind: 'permission',
+            msg: 'Write probe text to notes.txt',
+            turn: 1,
+          );
+          id = 'dialog:${agent.id}:1';
+          await until(
+            () => world.pendingIds(agent.id).contains(id),
+            what: 'its card',
+          );
+          events = await watching(world, agent.chatId);
+        });
+
+        group(
+          'when you allow it, Grok moves on before hc answers its key, as its dialog goes on its one key, and then hc answers it (S499),',
+          () {
+            late ChatItem reopened;
+
+            setUp(() async {
+              final keyAnswered = Completer<void>();
+              addTearDown(() {
+                if (!keyAnswered.isCompleted) keyAnswered.complete();
+              });
+              final normal = world.core.onCall;
+              world.core.onCall = (method, params) {
+                if (method != 'terminal.keys') return normal(method, params);
+                world.terminals.status(agent.id, 'working', turn: 1);
+                return keyAnswered.future.then((_) => normal(method, params));
+              };
+              final answering = world.approvals.answer(id, allow: true);
+              await until(
+                () => events.any(
+                  (event) => event.status?.state == AgentState.working,
+                ),
+                what: 'the open chat to see Grok move on',
+              );
+              keyAnswered.complete();
+              await answering;
+              await until(
+                () => liveEnds(events, id).isNotEmpty,
+                what: 'the open chat to get its line',
+              );
+              reopened = await world.lineOnce(agent.chatId, id);
+            });
+
+            test('then the open chat gets its line, Allowed.', () {
+              expect(liveEnds(events, id), [ApprovalEnd.allowed]);
+            });
+
+            test('then the chat opened again reads its line Allowed.', () {
+              expect(reopened.approvalEnd, ApprovalEnd.allowed);
             });
           },
         );
 
         test(
-          'when Claude moves on with no answer from you, '
-          'then its line is No answer.',
+          'when you allow it, Grok moves on before hc answers its key, hc answers it, and the server starts again (S499), '
+          'then the chat opened on it reads its line Allowed.',
           () async {
-            world.terminals.status(agent.id, 'working', turn: 6);
+            final keyAnswered = Completer<void>();
+            addTearDown(() {
+              if (!keyAnswered.isCompleted) keyAnswered.complete();
+            });
+            final normal = world.core.onCall;
+            world.core.onCall = (method, params) {
+              if (method != 'terminal.keys') return normal(method, params);
+              world.terminals.status(agent.id, 'working', turn: 1);
+              return keyAnswered.future.then((_) => normal(method, params));
+            };
+            final answering = world.approvals.answer(id, allow: true);
+            await until(
+              () => !world.pendingIds(agent.id).contains(id),
+              what: 'the dialog to go',
+            );
+            keyAnswered.complete();
+            await answering;
+            await world.lineOnce(agent.chatId, id);
+            world = await world.restart();
 
             expect(
               (await world.lineOnce(agent.chatId, id)).approvalEnd,
-              ApprovalEnd.noAnswer,
+              ApprovalEnd.allowed,
             );
+          },
+        );
+
+        group(
+          'when you allow it, Grok moves on before hc answers its key, and then hc refuses its key (S499),',
+          () {
+            late Object? answered;
+
+            setUp(() async {
+              final keyAnswered = Completer<void>();
+              addTearDown(() {
+                if (!keyAnswered.isCompleted) keyAnswered.complete();
+              });
+              final normal = world.core.onCall;
+              world.core.onCall = (method, params) {
+                if (method != 'terminal.keys') return normal(method, params);
+                world.terminals.status(agent.id, 'working', turn: 1);
+                return keyAnswered.future.then<Object?>(
+                  (_) => throw FakeHcError('failed', 'the key didn\'t go'),
+                );
+              };
+              final answering = world.approvals
+                  .answer(id, allow: true)
+                  .then<Object?>((answer) => answer, onError: (Object e) => e);
+              await until(
+                () => events.any(
+                  (event) => event.status?.state == AgentState.working,
+                ),
+                what: 'the open chat to see Grok move on',
+              );
+              keyAnswered.complete();
+              answered = await answering;
+              await until(
+                () => liveEnds(events, id).isNotEmpty,
+                what: 'the open chat to get its line',
+              );
+            });
+
+            test('then your Allow fails.', () {
+              expect(answered, isA<AgentException>());
+            });
+
+            test('then the open chat gets its line, No answer.', () {
+              expect(liveEnds(events, id), [ApprovalEnd.noAnswer]);
+            });
+          },
+        );
+      },
+    );
+
+    group(
+      'Given an open chat whose Antigravity agent hc reports blocked on its recorded dialog asking to run `touch notes.txt`, at turn 5,',
+      () {
+        late ApprovalWorld world;
+        late AgentView agent;
+        late String id;
+        late List<ChatEvent> events;
+
+        setUp(() async {
+          world = await ApprovalWorld.start(sessionBuilder);
+          agent = await world.launch(kind: AgentKind.antigravity);
+          world.terminals.screens[agent.id] =
+              Kit.named('antigravity').json('screens/permission.json')['text']!
+                  as String;
+          world.terminals.status(
+            agent.id,
+            'blocked',
+            kind: 'permission',
+            msg: 'Approve Bash: touch notes.txt',
+            turn: 5,
+          );
+          id = 'dialog:${agent.id}:5';
+          await until(
+            () => world.pendingIds(agent.id).contains(id),
+            what: 'its card',
+          );
+          events = await watching(world, agent.chatId);
+        });
+
+        group(
+          'when you allow it, Antigravity moves on before hc answers its keys, and then hc answers them (S499),',
+          () {
+            late ChatItem reopened;
+
+            setUp(() async {
+              final keyAnswered = Completer<void>();
+              addTearDown(() {
+                if (!keyAnswered.isCompleted) keyAnswered.complete();
+              });
+              final normal = world.core.onCall;
+              world.core.onCall = (method, params) {
+                if (method != 'terminal.keys') return normal(method, params);
+                world.terminals.status(agent.id, 'working', turn: 6);
+                return keyAnswered.future.then((_) => normal(method, params));
+              };
+              final answering = world.approvals.answer(id, allow: true);
+              await until(
+                () => events.any(
+                  (event) => event.status?.state == AgentState.working,
+                ),
+                what: 'the open chat to see Antigravity move on',
+              );
+              keyAnswered.complete();
+              await answering;
+              await until(
+                () => liveEnds(events, id).isNotEmpty,
+                what: 'the open chat to get its line',
+              );
+              reopened = await world.lineOnce(agent.chatId, id);
+            });
+
+            test('then the open chat gets its line, Allowed.', () {
+              expect(liveEnds(events, id), [ApprovalEnd.allowed]);
+            });
+
+            test('then the chat opened again reads its line Allowed.', () {
+              expect(reopened.approvalEnd, ApprovalEnd.allowed);
+            });
           },
         );
       },
@@ -315,4 +583,26 @@ List<ChatEvent> _collect(Stream<ChatEvent> stream) {
 List<ChatEvent> _ofKind(List<ChatEvent> events, ChatEventKind kind) => [
   for (final event in events)
     if (event.kind == kind) event,
+];
+
+/// The events of a stream of chat [chatId] opened now, once its resync
+/// came (mechanics only).
+Future<List<ChatEvent>> watching(ApprovalWorld world, int chatId) async {
+  final events = <ChatEvent>[];
+  final watch = world.streams.watch(chatId).listen(events.add);
+  addTearDown(watch.cancel);
+  await until(
+    () => events.any((event) => event.kind == ChatEventKind.resync),
+    what: 'its resync',
+  );
+  return events;
+}
+
+/// The ends of approval [id]'s lines [events] brought live, after their
+/// resync, in order.
+List<ApprovalEnd?> liveEnds(List<ChatEvent> events, String id) => [
+  for (final event in events)
+    if (event.kind != ChatEventKind.resync)
+      for (final line in event.items ?? const <ChatItem>[])
+        if (line.approval?.id == id) line.approvalEnd,
 ];

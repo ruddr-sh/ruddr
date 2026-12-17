@@ -7,6 +7,7 @@ import '../transcripts/chat_work.dart';
 import '../transcripts/entry.dart';
 import '../transcripts/launch_reads.dart';
 import 'grok_adapter.dart';
+import 'grok_models.dart';
 
 /// The choices a Grok session's transcript names it ran with (S317;
 /// launchNamedIn), from its end: what its session runs on, its newest
@@ -57,8 +58,10 @@ Map<String, String> grokModels(String text) => {
 /// that names a model or an effort, each `/model` and each `/effort`
 /// writes (design page 58, Your default): its `[models]` table's
 /// `default`, the model with the settings Grok's picker names it with, as
-/// `gpt-6-luna[fast=false]`, its model the id before them; and its
-/// `default_reasoning_effort`. It gives no context window.
+/// `gpt-6-luna[fast=false]`, its model the id its list names it by, its
+/// context with it where it names one, `grok-4.7[context=500k]` for
+/// `grok-4.7[context=500k,fast=false]` (GrokModels.listedIdOf; S499); and
+/// its `default_reasoning_effort`. It gives no context window.
 final class GrokSettings implements AgentSettings {
   GrokSettings(this.file);
 
@@ -67,7 +70,7 @@ final class GrokSettings implements AgentSettings {
   @override
   ({String? model, String? effort}) get named => (
     model: switch (settingText(file.current['default'])) {
-      final model? => model.split('[').first.trim(),
+      final model? => GrokModels.listedIdOf(model),
       null => null,
     },
     effort: settingText(file.current['default_reasoning_effort']),

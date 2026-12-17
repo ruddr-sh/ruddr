@@ -454,7 +454,9 @@ const _slugEfforts = ['none', 'low', 'medium', 'high', 'xhigh', 'max'];
 /// those efforts in their scale's order; Grok's, `  - <id>`, its default's
 /// `  * <id> (default)`, each model's efforts the values of its effort
 /// setting in the model cache among [kept], the files its read read in
-/// its home, by their paths (S318). A model is held once, the first kept.
+/// its home, by their paths (S318), a model of more than one context
+/// once at each, by its id with it, `grok-4.7[context=500k]` (S499). A
+/// model is held once, the first kept.
 List<(String, List<String>)> modelsAnswered(
   Iterable<String> lines, {
   Map<String, String> kept = const {},
@@ -507,7 +509,15 @@ List<(String, List<String>)> modelsAnswered(
       case null:
         if (RegExp(r'^  [-*] (\S+)(?: \(default\))?$').firstMatch(out)?[1]
             case final id?) {
-          models.putIfAbsent(id, () => _grokEfforts(cached[id]));
+          final efforts = _grokEfforts(cached[id]);
+          switch (_grokContexts(cached[id])) {
+            case [_, _, ...] && final contexts:
+              for (final context in contexts) {
+                models.putIfAbsent('$id[context=$context]', () => efforts);
+              }
+            case _:
+              models.putIfAbsent(id, () => efforts);
+          }
           continue;
         }
         final slug = RegExp(r'^(\S+)(?: - |\t)\S').firstMatch(out)?[1];
@@ -546,6 +556,26 @@ List<String> _grokEfforts(Map? model) {
   }) {
     if (setting case {
       'id': 'effort' || 'reasoning_effort' || 'reasoning',
+      'parameterType': {'enumParameter': {'values': final List values}},
+    }) {
+      return [
+        for (final value in values)
+          if (value case {'value': final String value}) value,
+      ];
+    }
+  }
+  return const [];
+}
+
+/// The values of [model]'s `context` setting, a model of Grok's cache, in
+/// their order (S499); none without.
+List<String> _grokContexts(Map? model) {
+  for (final setting in switch (model?['parameterDefinitions']) {
+    final List settings => settings,
+    _ => const [],
+  }) {
+    if (setting case {
+      'id': 'context',
       'parameterType': {'enumParameter': {'values': final List values}},
     }) {
       return [

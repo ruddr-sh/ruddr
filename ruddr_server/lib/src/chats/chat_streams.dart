@@ -475,16 +475,23 @@ final class ChatStreams {
               };
               for (final id in shown.keys) {
                 if (!now.containsKey(id)) {
-                  send(
-                    () => ChatEvent(
-                      kind: ChatEventKind.approvalResolved,
-                      approvalId: id,
-                      items: switch (approvalLines?.wentLine(chatId, id)) {
-                        final line? => [line],
-                        null => null,
-                      },
-                    ),
+                  ChatEvent resolved(ChatItem? line) => ChatEvent(
+                    kind: ChatEventKind.approvalResolved,
+                    approvalId: id,
+                    items: line == null ? null : [line],
                   );
+                  switch (approvalLines?.wentLine(chatId, id)) {
+                    // A dialog's that went as its key went, once that key
+                    // ends (S499): the events after it go meanwhile.
+                    case final Future<ChatItem?> ending:
+                      unawaited(
+                        ending.then((line) => send(() => resolved(line))),
+                      );
+                    case final ChatItem line:
+                      send(() => resolved(line));
+                    case null:
+                      send(() => resolved(null));
+                  }
                 }
               }
               for (final approval in now.values) {

@@ -39,13 +39,14 @@ void main() {
       });
 
       test(
-        'then it lists each model your login offers, in its order: Auto, then its default, Grok 4.7.',
+        'then it lists each model your login offers, in its order: Auto, then its default, Grok 4.7, at each of its contexts, its 256k by its name and its 500k by its name and size, each by its id with that context (S499).',
         () {
           expect(
-            [for (final model in listed!.take(3)) (model.id, model.name)],
+            [for (final model in listed!.take(4)) (model.id, model.name)],
             [
               ('default', 'Auto'),
-              ('grok-4.7', 'Grok 4.7'),
+              ('grok-4.7[context=256k]', 'Grok 4.7'),
+              ('grok-4.7[context=500k]', 'Grok 4.7 500k'),
               ('grok-4.6', 'Grok 4.6'),
             ],
           );
@@ -53,18 +54,29 @@ void main() {
       );
 
       test(
-        'then GPT-6 Luna takes its reasoning\'s efforts, none to max, and Grok 4.7 its effort\'s, low to xhigh.',
+        'then GPT-6 Luna takes its reasoning\'s efforts, none to max, at each of its contexts, and Grok 4.7 its effort\'s, low to xhigh, at each of its (S499).',
         () {
           expect(
             [
               for (final model in listed!)
-                if (model.id == 'gpt-6-luna' || model.id == 'grok-4.7')
+                if (model.id.startsWith('gpt-6-luna[') ||
+                    model.id.startsWith('grok-4.7['))
                   [model.id, ...model.efforts],
             ],
             [
-              ['grok-4.7', 'low', 'medium', 'high', 'xhigh'],
+              ['grok-4.7[context=256k]', 'low', 'medium', 'high', 'xhigh'],
+              ['grok-4.7[context=500k]', 'low', 'medium', 'high', 'xhigh'],
               [
-                'gpt-6-luna',
+                'gpt-6-luna[context=272k]',
+                'none',
+                'low',
+                'medium',
+                'high',
+                'xhigh',
+                'max',
+              ],
+              [
+                'gpt-6-luna[context=1m]',
                 'none',
                 'low',
                 'medium',
@@ -124,7 +136,7 @@ void main() {
             logged,
           ],
           [
-            ['default', 'grok-4.7'],
+            ['default', 'grok-4.7[context=256k]'],
             [startsWith('Grok\'s models: Grok\'s model cache: ')],
           ],
         );

@@ -4,6 +4,7 @@ import 'dart:io';
 
 import '../agents/no_effort.dart';
 import '../transcripts/transcript_mirror.dart';
+import 'grok_models.dart';
 import 'grok_reader.dart';
 import 'grok_sessions.dart';
 
@@ -35,7 +36,15 @@ import 'grok_sessions.dart';
 ///   `grok-session-effort`, as each changes, a pick too: its effort file
 ///   names a model, then that model's effort, none for a model that takes
 ///   none, as Composer 2.5 (`composer-2.5\n`; S318's probe), whose effort
-///   is [noEffort];
+///   is [noEffort]. Its model by its context where its session names one,
+///   `grok-4.7[context=500k]`, as its model lists name a model of more
+///   than one (GrokModels; S499's probe of 2.0.21): neither file names it,
+///   so it's the context its next turn takes, `grok-asked-model`'s
+///   variant, `grok-4.7[context=500k,reasoning_effort=low,fast=false]`,
+///   which Grok writes at a launch or a `/model` and drops once a turn took
+///   it, where it names one, else the one its turns took, as its reader's
+///   `runsOn` line names it from its store's `agentHost:turnModel`
+///   (MirrorRest.runsOn, [runsOnIn]);
 /// - its login refused (`stop`, its `cause` `login`), at each rest hc
 ///   reports it blocked on a sign-in, `auth` (S318's probe): logged out, it
 ///   stays on its sign-in screen, "Sign in to Grok", writing nothing, and
@@ -52,6 +61,7 @@ final class GrokMirror implements TranscriptMirror {
     'grok-compactions',
     'grok-session-model',
     'grok-session-effort',
+    'grok-asked-model',
   ];
 
   /// Its session's store through the reader, on Grok's own Node in [home]
@@ -146,6 +156,31 @@ final class GrokMirror implements TranscriptMirror {
           DateTime.parse(at).toUtc(),
   ];
 
+  /// Its reader's newest `runsOn` line's model and context: the model its
+  /// turns take, as its store's `agentHost:turnModel` names it, and the
+  /// value of its `context` setting there (S348).
+  @override
+  MirrorRunsOn? runsOnIn(List<String> transcript) {
+    for (final line in transcript.reversed) {
+      if (!line.contains('"runsOn"')) continue;
+      if (_json(line)
+          case {
+                'type': 'runsOn',
+                'model': final String model,
+              } &&
+              final Map<String, Object?> json) {
+        return (
+          model: model,
+          context: switch (json['context']) {
+            final String context => context,
+            _ => null,
+          },
+        );
+      }
+    }
+    return null;
+  }
+
   @override
   List<String> linesFor(
     String session, {
@@ -216,8 +251,12 @@ final class GrokMirror implements TranscriptMirror {
         'at': _iso(rest.at),
       });
     }
-    final model = _firstLine(rest.files['grok-session-model']);
-    final effort = _effortOf(model, rest.files['grok-session-effort']);
+    final named = _firstLine(rest.files['grok-session-model']);
+    final effort = _effortOf(named, rest.files['grok-session-effort']);
+    final model = switch ((named, _contextOf(named, rest))) {
+      (final named?, final context?) => '$named[context=$context]',
+      (final named, _) => named,
+    };
     if (model != null && (model, effort) != wrote.runsOn) {
       lines.add({
         'grok': 'runs_on',
@@ -295,6 +334,23 @@ final class GrokMirror implements TranscriptMirror {
   static String? _effortOf(String? model, String? text) {
     if (model == null || _firstLine(text) != model) return null;
     return _lineAt(text, 1) ?? noEffort;
+  }
+
+  /// The context [model]'s session runs on at [rest]: the one its next
+  /// turn takes, as `grok-asked-model`'s variant of [model] names it, else
+  /// the one its turns took, as its transcript's `runsOn` names it of
+  /// [model] (MirrorRest.runsOn), as a bare `/model` keeps it; null where
+  /// neither names one, as for Composer 2.5, which takes none.
+  static String? _contextOf(String? model, MirrorRest rest) {
+    if (model == null) return null;
+    final asked = _firstLine(rest.files['grok-asked-model']);
+    if (asked != null && GrokModels.idIn(asked) == model) {
+      if (GrokModels.contextIn(asked) case final context?) return context;
+    }
+    return switch (rest.runsOn) {
+      (model: final ran, :final context) when ran == model => context,
+      _ => null,
+    };
   }
 
   static String? _lineAt(String? text, int index) {

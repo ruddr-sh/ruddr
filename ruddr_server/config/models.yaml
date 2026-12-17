@@ -35,9 +35,11 @@ antigravity:
 # found from ⋯. Composer 2.5 is named Composer, as Composer 2.5 can't read
 # whole in a third of a card's tab row. Grok 4.7 stands at its two contexts,
 # 256k and 500k, Grok 4.6 under ⋯ (the owner, 2026-12-16: "We can make the
-# default model options hold 4.7 256 and 4.7 500, since 4.6 is just old");
-# its 500k joins once Grok's models list it (S499).
+# default model options hold 4.7 256 and 4.7 500, since 4.6 is just old"),
+# each by its id with its context, as Grok's models list a model of more
+# than one (S499).
 grok:
   models:
     Composer: composer-2.5
-    4.7 256k: grok-4.7
+    4.7 256k: grok-4.7[context=256k]
+    4.7 500k: grok-4.7[context=500k]

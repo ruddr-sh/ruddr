@@ -11,6 +11,7 @@ import 'package:ruddr_server/src/grok/grok_sessions.dart';
 import 'package:ruddr_server/src/transcripts/pager.dart';
 import 'package:ruddr_server/src/transcripts/summary.dart';
 import 'package:ruddr_server/src/transcripts/transcript_mirror.dart';
+import 'package:sqlite3/sqlite3.dart' show sqlite3;
 import 'package:test/test.dart';
 
 import '../agents/support/fake_terminals.dart';
@@ -412,6 +413,74 @@ void main() {
           );
         },
       );
+    },
+  );
+  group(
+    'Given the server following hc for the transcripts it writes, and a Grok on session da1e7074-c772-4c4f-8f3b-441078d7c7e0, labelled with it, whose store holds what Grok kept at the end of its recorded first turn, its turns taken on grok-4.7 at 500k as Grok 2.0.21\'s store names them, and whose files name grok-4.7 at high (S499),',
+    () {
+      late GrokMirrors grok;
+      late List<MirrorRest> read;
+      late String address;
+
+      setUp(() async {
+        read = [];
+        grok = await GrokMirrors.follow(
+          gateway,
+          onRead: (_, rest) => read.add(rest),
+        );
+        await grok.storesAsAt(session, 'turn');
+        sqlite3.open(
+            '${grokSessionFolder(grok.home, session)}/session.sqlite',
+          )
+          ..execute('INSERT OR REPLACE INTO ItemTable VALUES (?, ?)', [
+            'agentHost:turnModel',
+            '{"modelId":"grok-4.7","maxMode":true,"parameters":[{"id":"context","value":"500k"},{"id":"reasoning_effort","value":"high"}]}',
+          ])
+          ..close();
+        await grok.keepsAsAt(session, grokRest(1));
+        await grok.keeps(session, 'grok-session-model', 'grok-4.7');
+        await grok.keeps(session, 'grok-session-effort', 'grok-4.7\nhigh');
+        address = await runs('grok', ['grok', '-s', session, '--trust']);
+        await toldOn(address, session);
+        await until(
+          () => grok.linesOf(session).length == 5,
+          what: 'the store\'s five lines',
+        );
+      });
+
+      group('when hc reports it working, then done,', () {
+        setUp(() async {
+          terminals.status(address, 'working');
+          terminals.status(address, 'done');
+          await until(() => read.length == 1, what: 'its rest read');
+          await grok.mirrors.settled;
+        });
+
+        test(
+          'then the rest it read says its turns ran on grok-4.7 at 500k, as its transcript\'s reader named them.',
+          () {
+            expect(read.single.runsOn, (model: 'grok-4.7', context: '500k'));
+          },
+        );
+
+        test(
+          'then its rest lines say it runs on Grok 4.7 by its 500k, at high.',
+          () {
+            expect(
+              [
+                for (final line in grok.restLinesOf(session))
+                  if (jsonDecode(line) case {
+                    'grok': 'runs_on',
+                    'model': final String model,
+                    'effort': final String effort,
+                  })
+                    '$model at $effort',
+              ],
+              ['grok-4.7[context=500k] at high'],
+            );
+          },
+        );
+      });
     },
   );
   group(

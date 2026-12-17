@@ -133,7 +133,11 @@ final class ModelLists {
   }
 
   /// [agent]'s main models, the card's tabs: models.yaml's, in its order,
-  /// those its agent no longer lists left out once its list was read.
+  /// each by the id its agent lists it by ([_listedIdOf]), those it no
+  /// longer lists left out once its list was read. A tab of a model at a
+  /// context stays where the list names that model bare, as one kept from
+  /// before S499 names Grok 4.7 `grok-4.7` until Grok's next read: a model
+  /// at a context is that model.
   List<ListedModel> mainOf(AgentKind agent) {
     final main = current[agent]?.models ?? const <ListedModel>[];
     final read = reads?.of(agent);
@@ -141,9 +145,38 @@ final class ModelLists {
     final ids = {for (final model in read) model.id};
     return [
       for (final model in main)
-        if (ids.contains(model.id)) model,
+        if (_listedIdOf(agent, model.id) case final id
+            when ids.contains(id) || ids.contains(id.split('[').first))
+          (name: model.name, id: id),
     ];
   }
+
+  /// The id [agent]'s list holds for [id], a model models.yaml or a chat
+  /// names: [id] itself, or, for the bare id of a model it lists by its
+  /// contexts, as a tab or a chat from before S499 keeps `grok-4.7`, its
+  /// default context's, the first it lists, `grok-4.7[context=256k]`
+  /// (GrokModels; other-agents.md, *Models from the agent*). [id] itself
+  /// while its list was never read, and for a model it doesn't list.
+  String _listedIdOf(AgentKind agent, String id) {
+    final read = reads?.of(agent) ?? const <ReadModel>[];
+    if (read.any((model) => model.id == id)) return id;
+    for (final model in read) {
+      if (model.id.startsWith('$id[context=')) return model.id;
+    }
+    return id;
+  }
+
+  /// Whether [agent]'s list, read, names the model [bare] at its contexts,
+  /// `grok-4.7[context=256k]` and the others, as GrokModels lists each.
+  bool _listsContextsOf(AgentKind agent, String bare) =>
+      reads?.of(agent)?.any((model) => model.id.startsWith('$bare[context=')) ??
+      false;
+
+  /// Whether models.yaml's hide of [id] hides [listed], a model its agent
+  /// lists: [listed] itself, or each of its contexts for the bare id of a
+  /// model listed by them, as a hide from before S499 keeps `gpt-6-luna`.
+  static bool _hides(String id, String listed) =>
+      listed == id || listed.startsWith('$id[context=');
 
   /// Every model [agent] lists, as it last listed them (L274), each by
   /// models.yaml's name for it where it names one, else the agent's, with
@@ -155,12 +188,12 @@ final class ModelLists {
     final list = current[agent];
     final names = {
       for (final model in list?.models ?? const <ListedModel>[])
-        model.id: model.name,
+        _listedIdOf(agent, model.id): model.name,
     };
     final hidden = list?.hide ?? const <String>{};
     return [
       for (final model in read)
-        if (!hidden.contains(model.id))
+        if (!hidden.any((id) => _hides(id, model.id)))
           (
             id: model.id,
             name: names[model.id] ?? model.name,
@@ -211,15 +244,33 @@ final class ModelLists {
   /// names it, goes by: its listed model's, by its id, its name, or a word
   /// of it that is a listed model's name, as `claude-opus-5-5` is Opus's
   /// and `gpt-6-luna` luna's, an older version taking its model's name;
-  /// else [id] itself.
+  /// else [id] itself. A bare id of a model its agent lists by its
+  /// contexts, as a chat from before S499 keeps `grok-4.7`, goes by its
+  /// default context's ([_listedIdOf]), and a tab that names it bare is
+  /// that context's: a model at another context never takes that tab's
+  /// name, hidden or not. Where its list tells no contexts of a model
+  /// apart, never read, or kept from before S499, a model at a context,
+  /// as Grok's session names it, `gpt-6-luna[context=272k]`, goes by that
+  /// model's name.
   String nameOf(AgentKind agent, String id) {
     final models = current[agent]?.models ?? const <ListedModel>[];
     final lower = id.toLowerCase();
-    for (final model in [...models, ...?listedOf(agent)?.map(_listed)]) {
+    final all = [...models, ...?listedOf(agent)?.map(_listed)];
+    for (final model in all) {
       if (model.id.toLowerCase() == lower ||
           model.name.toLowerCase() == lower) {
         return model.name;
       }
+    }
+    if (_listedIdOf(agent, id) case final listed when listed != id) {
+      return nameOf(agent, listed);
+    }
+    // Where its list tells no contexts of its model apart, never read, or
+    // kept from before S499 naming it bare, a model at a context is that
+    // model.
+    final bare = id.split('[').first;
+    if (bare != id && !_listsContextsOf(agent, bare)) {
+      return nameOf(agent, bare);
     }
     final words = lower.split(RegExp('[^a-z0-9]+')).toSet();
     for (final model in models) {
@@ -237,8 +288,11 @@ final class ModelLists {
   /// version's, never take one.
   String? mainNameOf(AgentKind agent, String model) {
     final lower = model.toLowerCase();
+    final listed = _listedIdOf(agent, model).toLowerCase();
     for (final main in mainOf(agent)) {
-      if (main.id.toLowerCase() == lower || main.name.toLowerCase() == lower) {
+      if (main.id.toLowerCase() == lower ||
+          main.id.toLowerCase() == listed ||
+          main.name.toLowerCase() == lower) {
         return main.name;
       }
     }
@@ -246,13 +300,14 @@ final class ModelLists {
   }
 
   /// The id [agent]'s launch passes for the model its card names [name]:
-  /// a listed model's, or a role's model's own; null for one neither is.
+  /// a listed model's, by the id its agent lists it by ([_listedIdOf]), or
+  /// a role's model's own; null for one neither is.
   Future<String?> idOf(AgentKind agent, String name) async {
     for (final model in [
       ...?current[agent]?.models,
       ...?listedOf(agent)?.map(_listed),
     ]) {
-      if (model.name == name) return model.id;
+      if (model.name == name) return _listedIdOf(agent, model.id);
     }
     return (await _roleModels())[agent]?.contains(name) ?? false ? name : null;
   }

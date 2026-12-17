@@ -20,10 +20,13 @@ import 'pending_approvals.dart';
 ///
 /// - a hook's ask comes to what its ack names, Allow or Deny, and to No
 ///   answer with none, or one of `expired`;
-/// - Claude's dialog comes to the key this server pressed on it, once
-///   terminal.keys returned for that key, and to No answer when it goes
-///   before that; one this server never keyed takes its `ruddr.dialog`
-///   label's answer, as one that was keyed before a restart.
+/// - an agent's own dialog comes to the key this server pressed on it,
+///   once terminal.keys returned for that key, and to No answer when its
+///   key failed or never went; one that goes while its key is on its way,
+///   as Grok's goes on the one key that answers it, before that call's
+///   reply comes, waits for that call to end (S499); one this server never
+///   keyed takes its `ruddr.dialog` label's answer, as one that was keyed
+///   before a restart.
 ///
 /// Until its end is written, an approval [holds] its ack or its dialog's
 /// label, which the approvals' tidy leaves in hc meanwhile, and [released]
@@ -55,11 +58,23 @@ final class ApprovalLines {
   /// pending, and those that went whose end is on its way.
   final _open = <String, _Open>{};
 
-  /// The keys this server pressed, or set out to, on Claude's dialogs, by
-  /// approval id: the answer once terminal.keys returned for it, null
+  /// The keys this server pressed, or set out to, on agents' own dialogs,
+  /// by approval id: the answer once terminal.keys returned for it, null
   /// until then, and for a key that never went.
   final _keys = <String, bool?>{};
   static const _keysKept = 64;
+
+  /// The dialogs whose key is on its way, by approval id: from [keying]
+  /// until [keyEnded].
+  final _onItsWay = <String>{};
+
+  /// The dialogs that went while their key was on its way, by approval
+  /// id: their lines' keys, whose end waits for [keyEnded].
+  final _wentKeying = <String, String>{};
+
+  /// What waits for the lines of [_wentKeying]'s dialogs, by [_keyOf]: a
+  /// stream's approvalResolved ([wentLine]).
+  final _endWaits = <String, Completer<ChatItem?>>{};
 
   /// The newest lines that ended, by [_keyOf], until their rows are read
   /// back: what a stream's approvalResolved brings.
@@ -87,6 +102,10 @@ final class ApprovalLines {
   /// Stops following the fleet, once the ends on their way are written.
   Future<void> close() async {
     _closed = true;
+    for (final wait in _endWaits.values) {
+      wait.complete(null);
+    }
+    _endWaits.clear();
     await _fleet?.cancel();
     await Future.wait([for (final open in _open.values) open.written]);
     await _released.close();
@@ -101,21 +120,34 @@ final class ApprovalLines {
   /// be), whose labels may be tidied now.
   Stream<String> get released => _released.stream;
 
-  /// Tells that this server sets out to answer Claude's dialog
+  /// Tells that this server sets out to answer an agent's own dialog
   /// [approvalId] with its key: until [keyed], the dialog going is No
-  /// answer.
+  /// answer, and while its key is on its way, until [keyEnded], its end
+  /// waits.
   void keying(String approvalId) {
     _keys.remove(approvalId);
     _keys[approvalId] = null;
+    _onItsWay.add(approvalId);
     while (_keys.length > _keysKept) {
+      _onItsWay.remove(_keys.keys.first);
       _keys.remove(_keys.keys.first);
     }
   }
 
-  /// Tells that terminal.keys returned for the key that answers Claude's
+  /// Tells that terminal.keys returned for the key that answers the
   /// dialog [approvalId], Allow's or Deny's.
   void keyed(String approvalId, {required bool allow}) {
     if (_keys.containsKey(approvalId)) _keys[approvalId] = allow;
+  }
+
+  /// Tells that the call that keys the dialog [approvalId] ended, its key
+  /// [keyed] or not: a dialog that went meanwhile ends now, as its key
+  /// tells.
+  void keyEnded(String approvalId) {
+    _onItsWay.remove(approvalId);
+    final key = _wentKeying.remove(approvalId);
+    if (key == null) return;
+    if (_open[key] case final open?) _end(key, open);
   }
 
   /// The ended lines of chat [chatId], for its pages, in any order.
@@ -147,10 +179,18 @@ final class ApprovalLines {
   }
 
   /// The line of chat [chatId]'s approval [approvalId] once it went, as a
-  /// stream's approvalResolved brings it; null for one this server didn't
-  /// see go.
-  ChatItem? wentLine(int chatId, String approvalId) =>
-      _ended[_keyOf(chatId, approvalId)];
+  /// stream's approvalResolved brings it: at once for one that ended, and
+  /// once it ends for a dialog that went while its key was on its way,
+  /// when that call ends ([keyEnded]; S499); null for one this server
+  /// didn't see go.
+  FutureOr<ChatItem?> wentLine(int chatId, String approvalId) {
+    final key = _keyOf(chatId, approvalId);
+    if (_ended[key] case final line?) return line;
+    if (_wentKeying[approvalId] == key) {
+      return (_endWaits[key] ??= Completer<ChatItem?>()).future;
+    }
+    return null;
+  }
 
   /// [row]'s line in its chat.
   static ChatItem lineOf(ApprovalLine row) => ChatItem(
@@ -298,15 +338,28 @@ final class ApprovalLines {
 
   void _went(String key, _Open open) {
     open.went = true;
+    // Its key on its way: its end waits for that call (keyEnded).
+    if (open.row.kind == ApprovalKind.dialog &&
+        _onItsWay.contains(open.row.approvalId)) {
+      _wentKeying[open.row.approvalId] = key;
+      return;
+    }
+    _end(key, open);
+  }
+
+  /// Writes the end of [open], which went, as [_endOf] reads it now.
+  void _end(String key, _Open open) {
     final ended = open.row.copyWith(
       end: _endOf(open.row),
       wentAt: _now().toUtc(),
     );
+    final line = lineOf(ended);
     _ended.remove(key);
-    _ended[key] = lineOf(ended);
+    _ended[key] = line;
     while (_ended.length > _endedKept) {
       _ended.remove(_ended.keys.first);
     }
+    _endWaits.remove(key)?.complete(line);
     if (ended.kind == ApprovalKind.dialog) _keys.remove(ended.approvalId);
     open.written = open.written
         .then((_) async {

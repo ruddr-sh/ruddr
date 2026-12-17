@@ -449,12 +449,14 @@ final class TranscriptMirrors {
     final mirror = program.mirror!;
     try {
       final files = await mirror.read(home, session);
+      final transcript = await _linesOf(File(fileOf(session)));
       final read = MirrorRest(
         state: rest.state,
         kind: rest.kind,
         at: rest.at,
         started: rest.started,
-        sent: mirror.sentIn(await _linesOf(File(fileOf(session)))),
+        sent: mirror.sentIn(transcript),
+        runsOn: mirror.runsOnIn(transcript),
         files: files,
       );
       onRead?.call(session, read);

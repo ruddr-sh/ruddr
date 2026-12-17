@@ -104,16 +104,21 @@ final class GrokDialog {
 
   /// What Grok's [words] for its dialog name, its head's and its words to
   /// hc alike: as it asks to change a file, `Allow Edit to <path>?`
-  /// (S317's probe), the tool and the file; null for a command's, its own
-  /// words for it, as `Write notes.txt`, which name no tool.
+  /// (S317's probe), or to delete one, `Allow Delete <path>?` (S499's
+  /// probe of 2.0.21), the tool and the file; null for a command's, its
+  /// own words for it, as `Write notes.txt`, which name no tool.
   ({String tool, String summary})? askIn(String words) =>
-      switch (_allow.firstMatch(words)) {
+      switch (_allow.firstMatch(words) ?? _allowNamed.firstMatch(words)) {
         final match? => (tool: match[1]!, summary: match[2]!),
         null => null,
       };
 
   /// A file's ask: its tool and the file.
   static final _allow = RegExp(r'^Allow (\S+) to (.+)\?$');
+
+  /// A file's ask with no "to": its tool, by its name, as Delete, and the
+  /// file.
+  static final _allowNamed = RegExp(r'^Allow ([A-Z]\S*) (.+)\?$');
 
   /// A command's line, `│`, or a line it goes on in past the frame's
   /// width, `┆`: which, and what it holds.

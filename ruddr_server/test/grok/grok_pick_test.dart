@@ -6,6 +6,7 @@ import 'package:ruddr_server/src/agents/model_reads.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
+import '../chats/support/chat_world.dart';
 import '../chats/support/pause_world.dart';
 import '../chats/support/pick_fixtures.dart' show listing, said;
 import '../chats/support/relaunch_fixtures.dart';
@@ -23,6 +24,29 @@ grok:
     GPT-6 Luna: gpt-6-luna
   efforts: [low, medium, high]
 ''';
+
+/// Grok's 4.7 at each of its contexts, by models.yaml's tabs for them, at
+/// low, medium and high (S499).
+const grokTabs = '''
+grok:
+  models:
+    4.7 256k: grok-4.7[context=256k]
+    4.7 500k: grok-4.7[context=500k]
+  efforts: [low, medium, high]
+''';
+
+/// Grok's models as its kit recorded them, read once (mechanics only).
+Future<ModelReads> kitModels() async {
+  final reads = ModelReads(
+    programs: {
+      AgentKind.grok: Player(Kit.named('grok')).programTaking('models.jsonl'),
+    },
+    homes: {AgentKind.grok: await grokModelsHome()},
+  );
+  addTearDown(reads.close);
+  await reads.read(AgentKind.grok);
+  return reads;
+}
 
 /// A Grok chat's pick mid-run (S317; other-agents.md, Grok's column): one
 /// line of its own, `/model <id>[fast=false] <effort>`, as its own picker
@@ -164,18 +188,8 @@ void main() {
           late String session;
 
           setUpAll(() async {
-            final reads = ModelReads(
-              programs: {
-                AgentKind.grok: Player(
-                  Kit.named('grok'),
-                ).programTaking('models.jsonl'),
-              },
-              homes: {AgentKind.grok: await grokModelsHome()},
-            );
-            addTearDown(reads.close);
-            await reads.read(AgentKind.grok);
             (:world, :grok, :agent, :session) = await lunaChat(
-              await listing('', reads: reads),
+              await listing('', reads: await kitModels()),
             );
             world.terminals.answeringSend = (terminal, text) async {
               if (text.startsWith('/model ')) {
@@ -223,6 +237,225 @@ void main() {
               },
             );
           });
+        },
+      );
+
+      group(
+        'Given a Grok chat on GPT-6 Luna · low, its transcript the server\'s, its store as its recorded first turn left it, that turn ended, idle, on a server listing Grok\'s models as its kit recorded them, Grok 4.7 at 256k and at 500k, by the tabs 4.7 256k and 4.7 500k (S499), '
+        'and whose Grok, once typed `/model`, keeps its session\'s model and effort, and the model its next turn takes, as Grok 2.0.21 keeps a pick of Grok 4.7 at 500k at high,',
+        () {
+          late PauseWorld world;
+          late AgentView agent;
+
+          setUpAll(() async {
+            final GrokMirrors grok;
+            final String session;
+            (:world, :grok, :agent, :session) = await lunaChat(
+              await listing(grokTabs, reads: await kitModels()),
+            );
+            world.terminals.answeringSend = (terminal, text) async {
+              if (text.startsWith('/model ')) {
+                await grok.keeps(session, 'grok-session-model', 'grok-4.7');
+                await grok.keeps(
+                  session,
+                  'grok-session-effort',
+                  'grok-4.7\nhigh',
+                );
+                await grok.keeps(
+                  session,
+                  'grok-asked-model',
+                  'grok-4.7[context=500k,reasoning_effort=high,fast=false]',
+                );
+              }
+            };
+          });
+
+          group('when you pick 4.7 500k at high,', () {
+            setUpAll(() async {
+              await world.picks!.pick(
+                agent.chatId,
+                model: '4.7 500k',
+                effort: 'high',
+              );
+              await until(
+                () => world.agents.pickLinesOf(agent.chatId).isNotEmpty,
+                what: 'its pick\'s line',
+              );
+            });
+
+            test(
+              'then its agent is typed one line naming Grok 4.7 by its 500k and Grok\'s own setting, in one bracket, and nothing else.',
+              () {
+                expect(world.typedInto(agent.id), [
+                  '/model grok-4.7[context=500k,fast=false] high',
+                ]);
+              },
+            );
+
+            test('then its chat\'s line says 4.7 500k · high from here.', () {
+              expect(said(world.agents.pickLinesOf(agent.chatId)), [
+                (ChatItemKind.runsOn, '4.7 500k', 'high'),
+              ]);
+            });
+          });
+        },
+      );
+
+      group(
+        'Given a Grok chat whose session runs on Grok 4.7 at 500k · low, its transcript the server\'s, idle, on a server listing Grok\'s models as its kit recorded them, Grok 4.7 at 256k and at 500k, by the tabs 4.7 256k and 4.7 500k (S499), '
+        'and whose Grok, once typed `/model`, keeps its session\'s model and effort, and the model its next turn takes, as Grok 2.0.21 keeps a pick of Grok 4.7 at 256k at high,',
+        () {
+          late PauseWorld world;
+          late AgentView agent;
+
+          setUpAll(() async {
+            final GrokMirrors grok;
+            final String session;
+            (:world, :grok, :agent, :session) = await lunaChat(
+              await listing(grokTabs, reads: await kitModels()),
+            );
+            await grok.keeps(session, 'grok-session-model', 'grok-4.7');
+            await grok.keeps(session, 'grok-session-effort', 'grok-4.7\nlow');
+            await grok.keeps(
+              session,
+              'grok-asked-model',
+              'grok-4.7[context=500k,reasoning_effort=low,fast=false]',
+            );
+            await world.status(agent.id, 'working');
+            await world.status(agent.id, 'idle');
+            await rowRead(
+              world.list,
+              agent.chatId,
+              (row) => row.runsOn?.model == '4.7 500k',
+              what: 'its row to run on 4.7 500k',
+            );
+            world.terminals.answeringSend = (terminal, text) async {
+              if (text.startsWith('/model ')) {
+                await grok.keeps(
+                  session,
+                  'grok-session-effort',
+                  'grok-4.7\nhigh',
+                );
+                await grok.keeps(
+                  session,
+                  'grok-asked-model',
+                  'grok-4.7[context=256k,reasoning_effort=high,fast=false]',
+                );
+              }
+            };
+          });
+
+          group('when you pick 4.7 256k at high,', () {
+            setUpAll(() async {
+              await world.picks!.pick(
+                agent.chatId,
+                model: '4.7 256k',
+                effort: 'high',
+              );
+              await until(
+                () => world.agents.pickLinesOf(agent.chatId).isNotEmpty,
+                what: 'its pick\'s line',
+              );
+            });
+
+            test(
+              'then its agent is typed one line naming Grok 4.7 by its 256k, as a bare grok-4.7 keeps a session\'s 500k, and nothing else.',
+              () {
+                expect(world.typedInto(agent.id), [
+                  '/model grok-4.7[context=256k,fast=false] high',
+                ]);
+              },
+            );
+
+            test('then its chat\'s line says 4.7 256k · high from here.', () {
+              expect(said(world.agents.pickLinesOf(agent.chatId)), [
+                (ChatItemKind.runsOn, '4.7 256k', 'high'),
+              ]);
+            });
+          });
+        },
+      );
+
+      group(
+        'Given a working Grok chat on Grok 4.7 at 500k · high, on a server whose kept list of Grok\'s names Grok 4.7 at 256k and at 500k, and whose settings name the tab My 4.7 by its bare id, grok-4.7, and since hide its 500k (S499),',
+        () {
+          late ChatWorld world;
+          late AgentView agent;
+
+          setUp(() async {
+            final folder = await Directory.systemTemp.createTemp('models.');
+            addTearDown(() => folder.delete(recursive: true));
+            final kept = File('${folder.path}/last-models.json')
+              ..writeAsStringSync(
+                keptModelsText({
+                  AgentKind.grok: [
+                    (
+                      id: 'grok-4.7[context=256k]',
+                      name: 'Grok 4.7',
+                      efforts: ['high'],
+                    ),
+                    (
+                      id: 'grok-4.7[context=500k]',
+                      name: 'Grok 4.7 500k',
+                      efforts: ['high'],
+                    ),
+                  ],
+                }),
+              );
+            final reads = ModelReads(keptAt: kept.path);
+            addTearDown(reads.close);
+            const tabs = '''
+grok:
+  models:
+    My 4.7: grok-4.7
+''';
+            final config = File('${folder.path}/models.yaml')
+              ..writeAsStringSync(tabs);
+            world = await ChatWorld.start(
+              builder,
+              models: ModelLists(path: config.path, reads: reads),
+            );
+            agent = await world.agents.launch(
+              LaunchRequest(
+                kind: AgentKind.grok,
+                cwd: folder.path,
+                model: 'Grok 4.7 500k',
+                effort: 'high',
+              ),
+            );
+            world.agents.runsOnRead(
+              agent.chatId,
+              model: 'grok-4.7[context=500k]',
+              effort: 'high',
+            );
+            world.terminals.status(agent.id, 'working', turn: 1);
+            await until(
+              () =>
+                  world.agents.agents[agent.id]?.status?.state ==
+                  AgentState.working,
+              what: 'its chat to work',
+            );
+            config.writeAsStringSync(
+              '$tabs  hide: ["grok-4.7[context=500k]"]\n',
+            );
+          });
+
+          test(
+            'when you pick My 4.7 at high, '
+            'then its pick waits to move it to Grok 4.7 at 256k, at high, as the tab names its default context.',
+            () async {
+              await world.agents.pick(
+                agent.chatId,
+                model: 'My 4.7',
+                effort: 'high',
+              );
+
+              expect(world.agents.pickWaiting(agent.chatId), (
+                model: 'grok-4.7[context=256k]',
+                effort: 'high',
+              ));
+            },
+          );
         },
       );
 

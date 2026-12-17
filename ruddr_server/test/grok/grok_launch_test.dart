@@ -1,12 +1,17 @@
 import 'package:ruddr_server/src/agents/agent_programs.dart';
 import 'package:ruddr_server/src/agents/launch_recipe.dart';
 import 'package:ruddr_server/src/agents/left_out.dart';
+import 'package:ruddr_server/src/agents/model_reads.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
 import '../chats/support/chat_world.dart';
+import '../chats/support/pick_fixtures.dart' show listing;
+import '../contract/support/kit.dart';
+import '../contract/support/player.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart';
+import 'support/grok_kit.dart' show grokModelsHome;
 
 /// Grok's launch and resume (S317; other-agents.md, Grok's column): a new
 /// session names its model and effort, its role and Ruddr's skills as its
@@ -239,6 +244,58 @@ void main() {
           },
         );
       });
+
+      group(
+        'Given a server listing Grok\'s models as its kit recorded them, Grok 4.7 at 256k and at 500k, by the tabs 4.7 256k and 4.7 500k (S499),',
+        () {
+          late ChatWorld world;
+
+          setUp(() async {
+            final reads = ModelReads(
+              programs: {
+                AgentKind.grok: Player(
+                  Kit.named('grok'),
+                ).programTaking('models.jsonl'),
+              },
+              homes: {AgentKind.grok: await grokModelsHome()},
+            );
+            addTearDown(reads.close);
+            await reads.read(AgentKind.grok);
+            world = await ChatWorld.start(
+              builder,
+              models: await listing('''
+grok:
+  models:
+    4.7 256k: grok-4.7[context=256k]
+    4.7 500k: grok-4.7[context=500k]
+  efforts: [low, medium, high]
+''', reads: reads),
+            );
+          });
+
+          test(
+            'when you start a Grok chat on 4.7 500k at high, '
+            'then hc runs grok on Grok 4.7 by its id with its 500k, as Grok takes it, at high.',
+            () async {
+              final agent = await world.launch(
+                kind: AgentKind.grok,
+                model: '4.7 500k',
+                effort: 'high',
+              );
+              final argv = (runOf(world.core, agent.chatId)['argv']! as List)
+                  .cast<String>();
+
+              expect(argv.skip(3).take(5), [
+                'grok',
+                '-m',
+                'grok-4.7[context=500k]',
+                '--effort',
+                'high',
+              ]);
+            },
+          );
+        },
+      );
     },
     rollbackDatabase: RollbackDatabase.disabled,
   );

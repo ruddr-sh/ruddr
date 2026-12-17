@@ -605,6 +605,117 @@ void main() {
   );
 
   group(
+    'Given a Grok session at rest, its model file naming grok-4.7 and its effort file high, whose turns took Grok 4.7 at 500k as its transcript\'s reader names them from its store (S499\'s probe of 2.0.21),',
+    () {
+      const session = 'c0ffee00-0000-4000-8000-000000000499';
+      const files = {
+        'grok-session-model': 'grok-4.7\n',
+        'grok-session-effort': 'grok-4.7\nhigh\n',
+      };
+
+      /// The rest of [session] at 12:00 on 16 December 2026 with [files],
+      /// its turns having run on [runsOn].
+      MirrorRest restWith(Map<String, String> files, {MirrorRunsOn? runsOn}) =>
+          MirrorRest(
+            state: 'idle',
+            at: DateTime.utc(2026, 12, 16, 12),
+            files: files,
+            runsOn: runsOn,
+          );
+
+      test(
+        'when its mirror writes that rest, '
+        'then what it runs on is Grok 4.7 by its 500k, at high.',
+        () {
+          expect(
+            said(
+              writes(session, [
+                restWith(files, runsOn: (model: 'grok-4.7', context: '500k')),
+              ]),
+            ),
+            [('runs_on', 'grok-4.7[context=500k] at high')],
+          );
+        },
+      );
+
+      test(
+        'when its mirror writes that rest, Grok having asked its 256k for its next turn, as a pick back to it writes, '
+        'then what it runs on is Grok 4.7 by its 256k, at high.',
+        () {
+          expect(
+            said(
+              writes(session, [
+                restWith(
+                  {
+                    ...files,
+                    'grok-asked-model':
+                        'grok-4.7[context=256k,reasoning_effort=high,fast=false]\n',
+                  },
+                  runsOn: (model: 'grok-4.7', context: '500k'),
+                ),
+              ]),
+            ),
+            [('runs_on', 'grok-4.7[context=256k] at high')],
+          );
+        },
+      );
+
+      test(
+        'when its mirror writes that rest, the model Grok asked for its next turn cut short at its bracket, as a file read while Grok writes it, '
+        'then what it runs on is Grok 4.7 by the 500k its turns took, at high.',
+        () {
+          expect(
+            said(
+              writes(session, [
+                restWith(
+                  {
+                    ...files,
+                    'grok-asked-model': 'grok-4.7[',
+                  },
+                  runsOn: (model: 'grok-4.7', context: '500k'),
+                ),
+              ]),
+            ),
+            [('runs_on', 'grok-4.7[context=500k] at high')],
+          );
+        },
+      );
+
+      test(
+        'when its mirror writes that rest, its transcript naming no turn of grok-4.7 yet, '
+        'then what it runs on is grok-4.7 alone, at high.',
+        () {
+          expect(
+            said(
+              writes(session, [
+                restWith(files, runsOn: (model: 'gpt-6-luna', context: '272k')),
+              ]),
+            ),
+            [('runs_on', 'grok-4.7 at high')],
+          );
+        },
+      );
+    },
+  );
+
+  test(
+    'Given a Grok transcript whose reader named its turns\' model gpt-6-luna at 272k, then grok-4.7 at 500k, as a pick and a turn after it change its store, '
+    'when its mirror reads what its turns ran on, '
+    'then it is grok-4.7 at 500k (S499).',
+    () {
+      expect(
+        mirror.runsOnIn([
+          '{"type":"title","id":"title","title":"Count the files"}',
+          '{"type":"runsOn","id":"runsOn","model":"gpt-6-luna","context":"272k"}',
+          '{"type":"userText","id":"m1","at":"2026-12-16T12:00:00Z","text":"Count the files."}',
+          '{"type":"runsOn","id":"runsOn","model":"grok-4.7","context":"500k"}',
+        ]),
+        (model: 'grok-4.7', context: '500k'),
+      );
+    },
+  );
+
+  group(
     'Given a Grok session launched logged out, at a rest where hc reports it blocked on its sign-in, `auth`, as Grok keeps nothing of it then (S318\'s probe),',
     () {
       final signIn = MirrorRest(

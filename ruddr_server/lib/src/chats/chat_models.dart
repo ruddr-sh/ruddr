@@ -1031,8 +1031,17 @@ final class ChatModels {
     _shown[chatId] = now;
     for (final id in was.keys) {
       if (now.containsKey(id)) continue;
-      if (approvalLines?.wentLine(chatId, id) case final line?) {
-        _items(chatId, [line]);
+      switch (approvalLines?.wentLine(chatId, id)) {
+        case final ChatItem line:
+          _items(chatId, [line]);
+        // A dialog's that went as its key went, once that key ends (S499).
+        case final Future<ChatItem?> ending:
+          unawaited(
+            ending.then((line) {
+              if (line != null) _items(chatId, [line]);
+            }),
+          );
+        case null:
       }
     }
     bool dialog(Map<String, ApprovalRequest> approvals) => approvals.values.any(

@@ -132,6 +132,62 @@ void main() {
   );
 
   group(
+    'Given Grok 2.0.21\'s dialog asking to delete scratch-note.txt, its head with no "to", "2 (●) Yes" and "3 (○) No, reject" (screens/delete.json; S499\'s probe),',
+    () {
+      late String screen;
+
+      setUpAll(() {
+        screen =
+            Kit.named('grok').json('screens/delete.json')['text']! as String;
+      });
+
+      test(
+        'when its card reads what it asks, '
+        'then it asks for Delete on the file, by its whole path, never "?".',
+        () {
+          expect(
+            programOf(AgentKind.grok)!.dialogAskOn!(screen),
+            (
+              tool: 'Delete',
+              summary: '/tmp/claude-1000/s499/work/scratch-note.txt',
+            ),
+          );
+        },
+      );
+
+      test(
+        'when you allow its card, '
+        'then it is answered by "2", its "Yes".',
+        () {
+          expect(
+            programOf(
+              AgentKind.grok,
+            )!.dialogAnswer(allow: true, screen: screen)?.keys,
+            ['2'],
+          );
+        },
+      );
+    },
+  );
+
+  test(
+    'Given hc\'s words for Grok 2.0.21\'s dialog, "Allow Delete /tmp/claude-1000/s499/work/scratch-note.txt?", '
+    'when its card reads what they ask, '
+    'then they ask for Delete on that file (S499).',
+    () {
+      expect(
+        programOf(AgentKind.grok)!.dialogAskIn(
+          'Allow Delete /tmp/claude-1000/s499/work/scratch-note.txt?',
+        ),
+        (
+          tool: 'Delete',
+          summary: '/tmp/claude-1000/s499/work/scratch-note.txt',
+        ),
+      );
+    },
+  );
+
+  group(
     'Given Grok 2.0.15\'s recorded dialog asking to change fruit.txt, "2 (○) Yes, allow edits in work/ and memory for this session" to "4 (○) No, reject" (screens/edit.json),',
     () {
       late String screen;

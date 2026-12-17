@@ -342,6 +342,8 @@ final class ApprovalService {
       final (keys: pressing, :words) = answer;
       _settle(id, allow);
       final keys = await gateway.keys(address, pressing);
+      // Its line counts the answer as its key went, whatever its words do.
+      lines?.keyed(id, allow: allow);
       switch (words) {
         case null:
           break;
@@ -392,7 +394,6 @@ final class ApprovalService {
           );
           await gateway.keys(address, const ['enter']);
       }
-      lines?.keyed(id, allow: allow);
       if (keys.turn != turn) {
         _log(
           '$address: the dialog of turn $turn was answered at turn '
@@ -404,6 +405,10 @@ final class ApprovalService {
         return _expired;
       }
       throw AgentException(kind: AgentErrorKind.failed, message: error.message);
+    } finally {
+      // A dialog that went while its key was on its way ends as it tells
+      // (S499).
+      lines?.keyEnded(id);
     }
     return ApprovalAnswer(outcome: ApprovalOutcome.done, allow: allow);
   }

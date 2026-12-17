@@ -341,17 +341,29 @@ final class GrokProgram extends AgentProgram {
   /// One command for both, its model with Grok's own setting, as its own
   /// picker writes it, so it asks nothing after (S317's probe); its model
   /// alone for one that takes no effort ([noEffort]), as Composer 2.5,
-  /// which its session then names with no effort (S318's probe).
+  /// which its session then names with no effort (S318's probe). A model
+  /// by its context, `grok-4.7[context=500k]` (GrokModels), takes that
+  /// setting in the same bracket ([withSetting]), which moves the session
+  /// to that context either way (S499's probe).
   @override
   List<PickStep> pickSteps(({String model, String effort}) pick) => [
     (
       command: pick.effort == noEffort
-          ? '/model ${pick.model}[fast=false]'
-          : '/model ${pick.model}[fast=false] ${pick.effort}',
+          ? '/model ${withSetting(pick.model, 'fast=false')}'
+          : '/model ${withSetting(pick.model, 'fast=false')} ${pick.effort}',
       modelAlone: false,
       unlessNamed: false,
     ),
   ];
+
+  /// [model], an id as Grok takes it, with [setting] among its settings,
+  /// in its one bracket (S499's probe of 2.0.21: `-m` and `/model` take
+  /// `grok-4.7[context=500k,fast=false]`): `composer-2.5[fast=false]` for
+  /// `composer-2.5`, `grok-4.7[context=500k,fast=false]` for
+  /// `grok-4.7[context=500k]`.
+  static String withSetting(String model, String setting) => model.endsWith(']')
+      ? '${model.substring(0, model.length - 1)},$setting]'
+      : '$model[$setting]';
 
   // 7. Its models and their efforts.
 
