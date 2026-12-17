@@ -8,6 +8,7 @@ import 'package:ruddr_flutter/src/widgets/buttons.dart';
 import '../support/app.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
+import '../support/keys.dart' show findTip;
 
 // What changed since you last looked, on the phone as on the desktop
 // (decisions.md, *One version per round*; L262): the page outlines it until
@@ -15,10 +16,8 @@ import '../support/pages.dart';
 // marks the one seen version both devices read.
 
 /// Seen in the page's app bar on the phone, by its tip.
-Finder get phoneSeen => find.descendant(
-  of: find.byType(PhoneAppBar),
-  matching: find.byTooltip('Seen'),
-);
+Finder get phoneSeen =>
+    find.descendant(of: find.byType(PhoneAppBar), matching: findTip('Seen'));
 
 /// Opens Design pages on the phone, taps the page's card's Open page, and
 /// publishes [version] of the page, waiting out what each moves.

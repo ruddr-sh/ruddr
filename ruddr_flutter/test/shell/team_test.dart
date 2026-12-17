@@ -22,8 +22,8 @@ import 'from_agents_test.dart' show foldOf;
 import 'new_chat_test.dart' as fresh;
 import 'projects_rail_test.dart' show viewLink;
 import 'queue_test.dart' as queue;
-import 'package:flutter/material.dart' show Tooltip;
 import 'package:ruddr_flutter/src/theme/motion.dart';
+import 'package:ruddr_flutter/src/widgets/tip.dart' show Tip;
 import '../support/keys.dart';
 import '../support/threads.dart' show restOn;
 
@@ -186,7 +186,7 @@ void main() {
     await queue.showChat(tester, TeamState.search.id);
     final team = find.descendant(
       of: find.byType(TeamButton),
-      matching: find.byType(Tooltip),
+      matching: find.byType(Tip),
     );
 
     await restOn(tester, team);

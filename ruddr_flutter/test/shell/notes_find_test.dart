@@ -8,6 +8,7 @@ import '../support/motion.dart';
 import '../support/system.dart';
 import 'note_undo_test.dart' show openKestrelsNotes;
 import 'notes_test.dart' show cardShown, kestrelsNotes, noteCard, titles;
+import '../support/keys.dart' show findTip;
 
 // Find a note (shell.md, *One Find*; L153): the Decisions view's Find, at
 // the right of Notes' header, "Find a note". As you type, the notes whose
@@ -83,7 +84,7 @@ void main() {
       await openKestrelsNotes(tester, kestrelsNotes());
 
       await typeInFind(tester, 'reviews');
-      await tester.tap(inFind(find.byTooltip('Clear')));
+      await tester.tap(inFind(findTip('Clear')));
       await settle(tester);
 
       expect(titles(tester), [

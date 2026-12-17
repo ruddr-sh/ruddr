@@ -1,5 +1,4 @@
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
-import 'package:flutter/material.dart' show EditableText, Tooltip;
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -26,6 +25,7 @@ import '../support/system.dart';
 import 'new_page_test.dart'
     show drift, googleDrift, livePagesOf, newPageField, pressCtrlT, testing;
 import 'reopen_view_test.dart' show clickReopen;
+import 'package:ruddr_flutter/src/widgets/tip.dart' show Tip;
 
 // The panel's head beside the page (live.md, *Round 2: the head beside the
 // page*; design page 50 v8, web-nav/p1 A and p2 D): the page of Ruddr's
@@ -130,7 +130,7 @@ List<String> headParts(WidgetTester tester) {
     'Threads': inLiveHead(
       find.byWidgetPredicate(
         (widget) =>
-            (widget is Tooltip && widget.message == 'Threads') ||
+            (widget is Tip && widget.tip == 'Threads') ||
             (widget is Text && widget.data == 'Threads'),
       ),
     ),

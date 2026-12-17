@@ -683,7 +683,7 @@ void main() {
 
       await openProvidersPanel(tester, claudeMark);
 
-      expect(notTippedOnce(tester), isEmpty);
+      expect(notTippedOnce(tester, onPhone: false), isEmpty);
     });
 
     testWidgets(

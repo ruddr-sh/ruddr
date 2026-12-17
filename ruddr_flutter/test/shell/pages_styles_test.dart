@@ -14,6 +14,7 @@ import 'package:ruddr_flutter/src/widgets/buttons.dart';
 import 'package:ruddr_flutter/src/widgets/glide_column.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:ruddr_flutter/src/widgets/middle_cut.dart';
+import 'package:ruddr_flutter/src/widgets/tip.dart' show Tip;
 
 import '../support/app.dart';
 import '../support/calls.dart' show containerOf;
@@ -47,10 +48,8 @@ GlyphData styleIcon(WidgetTester tester) => tester
 
 /// What the style button's tip says.
 String styleTip(WidgetTester tester) => tester
-    .widget<Tooltip>(
-      find.descendant(of: styleButton, matching: find.byType(Tooltip)),
-    )
-    .message!;
+    .widget<Tip>(find.descendant(of: styleButton, matching: find.byType(Tip)))
+    .tip!;
 
 /// Clicks the style button, and waits out the list's cross-fade and its
 /// pictures' coming.

@@ -18,6 +18,7 @@ import '../shell/review_github_comment_test.dart'
         switchTo,
         switchedIn,
         watchThread;
+import '../support/keys.dart' show findTip;
 import '../support/pages.dart';
 import '../support/pull_reviews.dart' show inPostSheet;
 import '../support/pull_review_fixtures.dart';
@@ -235,7 +236,7 @@ void main() {
       await openSheetOn(tester, 'Lines 42–43  picker.dart');
       await switchTo(tester, sheetGitHubThread, BoxSwitch.commentLabel);
 
-      await tester.tap(inReviewSheet(find.byTooltip('The thread after')));
+      await tester.tap(inReviewSheet(findTip('The thread after')));
       await letPageSettle(tester);
 
       expect(

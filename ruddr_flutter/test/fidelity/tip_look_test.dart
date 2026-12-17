@@ -5,7 +5,7 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import '../support/app.dart';
 import '../support/captures.dart';
 import '../support/fixtures.dart';
-import '../support/keys.dart' show tipped;
+import '../support/keys.dart' show findTip;
 import '../support/machine.dart' show showDesktop;
 import '../support/motion.dart';
 import '../support/system.dart';
@@ -19,7 +19,7 @@ import '../support/system.dart';
 Future<void> restOnTipOf(WidgetTester tester, String tip) async {
   await showDesktop(tester, FakeBackend(chats: ChatState.atRest));
   final mouse = await mouseIn(tester);
-  await mouse.moveTo(tester.getCenter(tipped(tip)));
+  await mouse.moveTo(tester.getCenter(findTip(tip)));
   await settle(tester);
 }
 

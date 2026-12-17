@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart' show EditableText, Tooltip;
+import 'package:flutter/material.dart' show EditableText;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/shell/page_pane.dart';
@@ -19,6 +19,8 @@ import '../support/pages.dart';
 import '../support/phone.dart';
 import '../support/phone_screen.dart';
 import 'chat_pages_test.dart' show headingsAndRows;
+import '../support/keys.dart' show findTip;
+import 'package:ruddr_flutter/src/widgets/tip.dart' show Tip;
 
 // A web page by its address in the side panel (decisions.md, *Any page by
 // its address*; L52), a live page (live.md, *Its head*; L105): a chat's
@@ -130,7 +132,7 @@ void main() {
         expect(
           (
             backOff: headButton(tester, 'Back').onPressed == null,
-            app: inLiveHead(find.byTooltip('Back to Pages')).evaluate().length,
+            app: inLiveHead(findTip('Back to Pages')).evaluate().length,
           ),
           (backOff: true, app: 0),
         );
@@ -212,7 +214,7 @@ void main() {
           find.text('Note'),
           find.text('Seen'),
           find.byWidgetPredicate(
-            (widget) => widget is Tooltip && widget.message == 'Threads',
+            (widget) => widget is Tip && widget.tip == 'Threads',
           ),
         ].map((control) => control.evaluate().length),
         [0, 0, 0],

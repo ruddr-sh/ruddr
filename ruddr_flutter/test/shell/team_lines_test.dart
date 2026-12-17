@@ -9,6 +9,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/widgets/tip.dart' show Tip;
 
 import '../support/app.dart';
 import '../support/fixtures.dart';
@@ -571,7 +572,7 @@ void main() {
     expect(
       find.ancestor(
         of: queue.inThread('Made worktree'),
-        matching: find.byType(Tooltip),
+        matching: find.byType(Tip),
       ),
       findsNothing,
     );

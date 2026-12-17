@@ -25,6 +25,7 @@ import 'note_images_test.dart' show notesWithPicture, openNotes, picture;
 import 'note_undo_test.dart'
     show deleteNote, openKestrelsNotes, toastWords, undo;
 import 'notes_test.dart' show noteCard, reportedWhile, textField, titles;
+import '../support/keys.dart' show findTip;
 
 // A note goes to an agent (shell.md, *A note goes to an agent*; L153): Send
 // to an agent, between a note's Copy and Delete (design page 25), opens the
@@ -330,7 +331,7 @@ void main() {
           expect(
             find.descendant(
               of: emulator,
-              matching: find.byTooltip('Send to an agent'),
+              matching: findTip('Send to an agent'),
             ),
             findsOneWidget,
           );

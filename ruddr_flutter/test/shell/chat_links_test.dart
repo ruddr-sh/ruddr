@@ -9,6 +9,7 @@ import 'package:ruddr_flutter/src/shell/list_groups.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
 import '../support/threads.dart' show restOn;
+import '../support/keys.dart' show findTip;
 
 // The chat's Pages after its pages (live.md, *The chat's Pages*; design
 // page 19's `links`; live/p3 A; L118): its artifacts, then every link that
@@ -327,7 +328,7 @@ void main() {
             remove: find
                 .descendant(
                   of: linkRow('github.com/acme/pebble_sync/pull/203'),
-                  matching: find.byTooltip('Remove from Pages'),
+                  matching: findTip('Remove from Pages'),
                 )
                 .hitTestable()
                 .evaluate()
@@ -354,7 +355,7 @@ void main() {
       await openPages(tester);
       await restOn(tester, linkRow('github.com/acme/pebble_sync/pull/203'));
 
-      await tester.tap(find.byTooltip('Remove from Pages'));
+      await tester.tap(findTip('Remove from Pages'));
       await letPageSettle(tester);
 
       expect(linksShown(tester), [
@@ -375,7 +376,7 @@ void main() {
         await startWithPage(tester, backend, web);
         await openPages(tester);
         await restOn(tester, linkRow('github.com/acme/pebble_sync/pull/203'));
-        await tester.tap(find.byTooltip('Remove from Pages'));
+        await tester.tap(findTip('Remove from Pages'));
         await letPageSettle(tester);
 
         backend.linkGoesBy(

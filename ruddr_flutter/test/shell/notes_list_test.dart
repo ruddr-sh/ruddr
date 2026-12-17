@@ -27,6 +27,7 @@ import 'notes_test.dart'
         textField,
         titleField,
         titles;
+import '../support/keys.dart' show findTip;
 
 // Notes builds only what shows (A161): its cards stand in a list that builds
 // those on screen and a little past it, however many notes it holds, and moves them as every list does (motion.md, *Lists*): one that
@@ -470,7 +471,7 @@ void main() {
       await openManyNotes(tester, kestrelsMany(167));
       await typeInFind(tester, 'a phrase no card holds');
 
-      await tester.tap(inFind(find.byTooltip('Clear')));
+      await tester.tap(inFind(findTip('Clear')));
       await tester.pump();
 
       final (:built, :nearScreen) = builtCards(tester);
@@ -506,7 +507,7 @@ void main() {
       );
       await typeInFind(tester, 'The only long note');
 
-      await tester.tap(inFind(find.byTooltip('Clear')));
+      await tester.tap(inFind(findTip('Clear')));
       await tester.pump();
       await tester.pump(motionLimit);
       final atLimit = cardShown(tester, noteCard('Note 7'));

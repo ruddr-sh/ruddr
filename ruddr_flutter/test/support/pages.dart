@@ -3,7 +3,6 @@ import 'dart:convert' show utf8;
 import 'dart:io' show File, HttpOverrides;
 import 'dart:typed_data';
 
-import 'package:flutter/material.dart' show Tooltip;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
@@ -1188,7 +1187,7 @@ Future<void> openPageExpanded(
 Finder get threadsButton => inPageBar(
   find.byWidgetPredicate(
     (widget) =>
-        (widget is Tooltip && widget.message == 'Threads') ||
+        (widget is Tip && widget.tip == 'Threads') ||
         (widget is Text && widget.data == 'Threads'),
   ),
 ).first;

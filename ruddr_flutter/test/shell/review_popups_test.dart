@@ -18,6 +18,7 @@ import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
 import 'review_language_test.dart'
     show line10, line12, line42, modelAt, openPicker, watchAt;
+import '../support/keys.dart' show findTip;
 
 // The code's popups, one at a time (A133; the review's speed page, causes
 // 11 and 12): a definition takes the tip's place, and no tip opens while it
@@ -425,10 +426,7 @@ void main() {
               definition: theDefinition.evaluate().length,
               none: inDefinition(stateHasNone),
               again: find
-                  .descendant(
-                    of: theDefinition,
-                    matching: find.byTooltip('Try again'),
-                  )
+                  .descendant(of: theDefinition, matching: findTip('Try again'))
                   .evaluate()
                   .length,
             ),
@@ -485,10 +483,7 @@ void main() {
                       )
                       .dy,
               again: find
-                  .descendant(
-                    of: theDefinition,
-                    matching: find.byTooltip('Try again'),
-                  )
+                  .descendant(of: theDefinition, matching: findTip('Try again'))
                   .evaluate()
                   .length,
             ),

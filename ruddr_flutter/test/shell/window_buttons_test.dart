@@ -2,7 +2,6 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/shell/window_bar.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart' show Tooltip;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -10,6 +9,8 @@ import '../support/app.dart';
 import '../support/captures.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
+import '../support/keys.dart' show findTip;
+import 'package:ruddr_flutter/src/widgets/tip.dart' show Tip;
 
 /// The window's button that draws [glyph].
 Finder buttonOf(GlyphData glyph) =>
@@ -19,7 +20,7 @@ Finder buttonOf(GlyphData glyph) =>
 Color groundOf(WidgetTester tester, GlyphData glyph) => tester
     .widget<ColoredBox>(
       find.descendant(
-        of: find.ancestor(of: buttonOf(glyph), matching: find.byType(Tooltip)),
+        of: find.ancestor(of: buttonOf(glyph), matching: find.byType(Tip)),
         matching: find.byType(ColoredBox),
       ),
     )
@@ -27,7 +28,7 @@ Color groundOf(WidgetTester tester, GlyphData glyph) => tester
 
 /// Whether the window's button that draws [glyph] has [tip] as its tip.
 Finder tipOf(GlyphData glyph, String tip) =>
-    find.ancestor(of: buttonOf(glyph), matching: find.byTooltip(tip));
+    find.ancestor(of: buttonOf(glyph), matching: findTip(tip));
 
 /// Brings a mouse onto what [finder] finds, and rests it there.
 Future<TestGesture> restMouseOn(WidgetTester tester, Finder finder) async {

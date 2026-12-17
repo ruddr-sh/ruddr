@@ -1,4 +1,3 @@
-import 'package:flutter/material.dart' show Tooltip;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
@@ -6,6 +5,7 @@ import 'package:ruddr_flutter/src/model/project.dart';
 import 'package:ruddr_flutter/src/shell/post_issue.dart';
 import 'package:ruddr_flutter/src/shell/rail_state.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
+import 'package:ruddr_flutter/src/widgets/tip.dart' show Tip;
 
 import '../support/app.dart';
 import '../support/buttons.dart';
@@ -72,10 +72,10 @@ Finder actionIn(Finder card, String label) => find.descendant(
 /// The note's actions' tips, as they stand from its start to its end.
 List<String> actionsOf(WidgetTester tester, Finder card) {
   final tips = [
-    for (final tip in tester.widgetList<Tooltip>(
-      find.descendant(of: card, matching: find.byType(Tooltip)),
+    for (final tip in tester.widgetList<Tip>(
+      find.descendant(of: card, matching: find.byType(Tip)),
     ))
-      (tip.message!, tester.getRect(find.byWidget(tip)).left),
+      (tip.tip!, tester.getRect(find.byWidget(tip)).left),
   ]..sort((a, b) => a.$2.compareTo(b.$2));
   return [for (final (message, _) in tips) message];
 }

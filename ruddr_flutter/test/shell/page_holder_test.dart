@@ -14,6 +14,7 @@ import '../support/page_fixtures.dart';
 import '../support/pages.dart';
 import '../support/system.dart';
 import 'dropped_pages_test.dart' show at1422, lineSaying;
+import '../support/keys.dart' show findTip;
 
 // A page names the chat that holds it (navigation/p6 A: "the page says
 // so"): its title's tip names that chat, its bar naming the page once
@@ -29,7 +30,7 @@ List<String> barWords(WidgetTester tester) =>
 /// The tips in the page's bar's title that say [words].
 Finder titleTips(String words) => find.descendant(
   of: inPageBar(find.byType(PageHeadTitle)),
-  matching: find.byTooltip(words),
+  matching: findTip(words),
 );
 
 /// The page telling the window a click with Note on noted its third rule,

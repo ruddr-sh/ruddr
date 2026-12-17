@@ -10,6 +10,7 @@ import '../support/motion.dart';
 import '../support/threads.dart';
 import '../support/work_fixtures.dart';
 import 'files_test.dart' show inFileScreen, showFilesOnPhone;
+import '../support/keys.dart' show findTip;
 
 // Threads in the phone's file bar lists the file's notes, each its card,
 // and a tap on one opens it whole, Back going back to the list (A118's
@@ -67,7 +68,7 @@ void main() {
         await showFilesOnPhone(tester, backend);
         await openInTree(tester, socketPathRows);
 
-        await tapThenSettle(tester, inFileScreen(find.byTooltip('Threads')));
+        await tapThenSettle(tester, inFileScreen(findTip('Threads')));
 
         expect(
           (
@@ -83,7 +84,7 @@ void main() {
         await showFilesOnPhone(tester, backend);
         await openInTree(tester, socketPathRows);
 
-        await tapThenSettle(tester, inFileScreen(find.byTooltip('Threads')));
+        await tapThenSettle(tester, inFileScreen(findTip('Threads')));
         await tapThenSettle(tester, headOfCard(CodeFiles.macNote));
 
         expect(
@@ -101,7 +102,7 @@ void main() {
         (tester) async {
           await showFilesOnPhone(tester, backend);
           await openInTree(tester, socketPathRows);
-          await tapThenSettle(tester, inFileScreen(find.byTooltip('Threads')));
+          await tapThenSettle(tester, inFileScreen(findTip('Threads')));
           await tapThenSettle(tester, headOfCard(CodeFiles.macNote));
 
           await tester.binding.handlePopRoute();

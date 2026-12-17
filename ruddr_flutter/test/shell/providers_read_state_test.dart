@@ -3,7 +3,7 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart' show AgentKind;
 import 'package:ruddr_flutter/src/model/machine.dart';
 
-import '../support/keys.dart' show tipped;
+import '../support/keys.dart' show findTip, tipSays;
 import '../support/machine.dart';
 import '../support/machine_fixtures.dart';
 import '../support/motion.dart' show motionLimit;
@@ -158,10 +158,9 @@ void main() {
           await restOn(tester, inProvidersPanel(find.text('not reported')));
 
           expect(
-            inProvidersPanel(
-              find.text(
-                "Antigravity's usage answered in a form Ruddr doesn't read",
-              ),
+            tipSays(
+              inProvidersPanel(find.text('not reported')),
+              "Antigravity's usage answered in a form Ruddr doesn't read",
             ),
             findsOneWidget,
           );
@@ -192,7 +191,7 @@ void main() {
 
           expect(
             onBar(
-              tipped(
+              findTip(
                 "Antigravity: not reported · Antigravity's usage answered in a form Ruddr doesn't read · Shift+click: all providers",
               ),
             ),
@@ -387,8 +386,9 @@ void main() {
           await restOn(tester, inProvidersPanel(find.text('read 2 min ago')));
 
           expect(
-            inProvidersPanel(
-              find.text("Claude's usage didn't answer within 30 s"),
+            tipSays(
+              inProvidersPanel(find.text('read 2 min ago')),
+              "Claude's usage didn't answer within 30 s",
             ),
             findsOneWidget,
           );
@@ -539,7 +539,7 @@ void main() {
 
           expect(
             onBar(
-              tipped(
+              findTip(
                 "Claude: not reported · Main's usage didn't answer within 30 s · Shift+click: all providers",
               ),
             ),
@@ -613,7 +613,7 @@ void main() {
 
           expect(
             onBar(
-              tipped(
+              findTip(
                 "Claude: not reported · Main's usage didn't answer within 30 s · Shift+click: all providers",
               ),
             ),

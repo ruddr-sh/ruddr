@@ -16,6 +16,7 @@ import '../support/list_find.dart';
 import '../support/motion.dart';
 import '../support/system.dart';
 import 'team_lines_test.dart' show clipboardOf;
+import '../support/keys.dart' show findTip;
 
 /// P8's row at v2, its v2 seen.
 final p8AtV2 = DecisionsPage.p8.copyWith(latestVersion: 2, seenVersion: 2);
@@ -116,7 +117,7 @@ void main() {
 
           await clickHistory(tester);
 
-          expect(inHistory(find.byTooltip('Back')), findsOneWidget);
+          expect(inHistory(findTip('Back')), findsOneWidget);
         },
       );
 
@@ -246,7 +247,7 @@ void main() {
       ) async {
         await showDecision(tester, backend, DecisionsPage.p8.id);
 
-        await tester.tap(inPanel(find.byTooltip('History')));
+        await tester.tap(inPanel(findTip('History')));
         await tester.pump();
         await tester.pump(midMotion);
 
@@ -274,7 +275,7 @@ void main() {
       DecisionsPage.p8.id,
     );
 
-    await tester.tap(inPanel(find.byTooltip('History')));
+    await tester.tap(inPanel(findTip('History')));
     await tester.pump();
     await tester.pump();
 
@@ -376,7 +377,7 @@ void main() {
 
       await clickInHistory(tester, 'Show v1');
 
-      expect(inPanel(find.byTooltip('Back')), findsOneWidget);
+      expect(inPanel(findTip('Back')), findsOneWidget);
     });
 
     testWidgets('when you click Show v1, '
@@ -906,7 +907,7 @@ void main() {
     final copied = clipboardOf(tester);
     await showDecision(tester, DecisionsPage.backend(), DecisionsPage.p8.id);
 
-    await tester.tap(inPanel(find.byTooltip('Copy its id')));
+    await tester.tap(inPanel(findTip('Copy its id')));
     await tester.pump();
 
     expect(copied, ['shell/p8']);
@@ -926,8 +927,8 @@ void main() {
 
       expect(
         (
-          history: inPanel(find.byTooltip('History')).evaluate().length,
-          copy: inPanel(find.byTooltip('Copy its id')).evaluate().length,
+          history: inPanel(findTip('History')).evaluate().length,
+          copy: inPanel(findTip('Copy its id')).evaluate().length,
         ),
         (history: 1, copy: 1),
       );
@@ -945,7 +946,7 @@ void main() {
       expanded: true,
     );
 
-    await tester.tap(inPanel(find.byTooltip('Copy its id')));
+    await tester.tap(inPanel(findTip('Copy its id')));
     await tester.pump();
 
     expect(copied, ['shell/p8']);

@@ -16,6 +16,7 @@ import '../support/motion.dart';
 import '../support/phone.dart';
 import '../support/system.dart';
 import 'decisions_test.dart' show decodeCaptures;
+import '../support/keys.dart' show findTip;
 
 // A project's notes holding images (L114): kestrel's Notes with a note
 // carrying a made-up picture of Search's empty state, at rest and open; the
@@ -58,7 +59,7 @@ Future<void> drawDialog(WidgetTester tester, Brightness brightness) async {
   await openNoteDialog(tester);
   await writeNote(tester, 'The empty state needs a hint.', title: 'Search');
   await tester.showKeyboard(noteBox);
-  await tester.tap(inCorner(find.byTooltip('Attach an image')));
+  await tester.tap(inCorner(findTip('Attach an image')));
   await settle(tester);
   await decodeCaptures(tester);
 }

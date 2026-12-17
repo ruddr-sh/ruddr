@@ -36,6 +36,7 @@ import '../support/system.dart';
 import '../support/work_fixtures.dart';
 import 'chat_doors_test.dart' show doorRead;
 import 'projects_rail_test.dart' show projectView, showView;
+import '../support/keys.dart' show findTip;
 
 // A project's Code (A115; review.md, *Round 3: where Review lives*; round 3
 // of design page 4, `#d-code`): among its views after Notes, counting the
@@ -876,7 +877,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 600));
 
-      await tester.tap(find.byTooltip('Close the panel'));
+      await tester.tap(findTip('Close the panel'));
       await letPageSettle(tester);
       opens.complete();
       await letPageSettle(tester);
@@ -902,7 +903,7 @@ void main() {
           await tester.tap(workRow('Brief'));
           await tester.pump();
           await tester.pump(const Duration(milliseconds: 600));
-          await tester.tap(find.byTooltip('Close the panel'));
+          await tester.tap(findTip('Close the panel'));
           await letPageSettle(tester);
 
           await tester.tap(workRow('Brief'));
@@ -930,7 +931,7 @@ void main() {
           await tester.tap(workRow('Brief'));
           await tester.pump();
           await tester.pump(const Duration(milliseconds: 600));
-          await tester.tap(find.byTooltip('Close the panel'));
+          await tester.tap(findTip('Close the panel'));
           await letPageSettle(tester);
 
           await tester.tap(workRow('Brief'));
@@ -958,7 +959,7 @@ void main() {
           await tester.tap(workRow('Brief'));
           await tester.pump();
           await tester.pump(const Duration(milliseconds: 600));
-          await tester.tap(find.byTooltip('Close the panel'));
+          await tester.tap(findTip('Close the panel'));
           await letPageSettle(tester);
 
           await tester.tap(workRow('Brief'));

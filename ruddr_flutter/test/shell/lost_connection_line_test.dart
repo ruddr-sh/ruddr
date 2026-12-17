@@ -1,10 +1,10 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/shell/info_run.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
+import 'package:ruddr_flutter/src/widgets/tip.dart' show Tip;
 
 import '../support/app.dart';
 import '../support/fixtures.dart';
@@ -37,16 +37,16 @@ List<(String, String?)> lostLines(WidgetTester tester) => [
 
 /// The tip of the lost connection's line.
 String? lostTip(WidgetTester tester) => tester
-    .widget<Tooltip>(
+    .widget<Tip>(
       find.ancestor(
         of: find.byWidgetPredicate(
           (widget) =>
               widget is InfoLineRow && widget.glyph == Glyphs.lostConnection,
         ),
-        matching: find.byType(Tooltip),
+        matching: find.byType(Tip),
       ),
     )
-    .message;
+    .tip;
 
 /// Design pages, its prompt at 03:27, with no line of a lost connection.
 FakeBackend designPagesAsked() => FakeBackend(

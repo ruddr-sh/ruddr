@@ -18,6 +18,7 @@ import '../support/phone_decision.dart';
 import '../support/phone_decision_fixtures.dart';
 import '../support/thread_fixtures.dart';
 import 'thread_hover_test.dart' show showThreads;
+import 'package:ruddr_flutter/src/widgets/tip.dart' show Tip, TipLayer;
 
 // Every icon has a tip (navigation.md, rule 1; L270): an icon button shows
 // its label as its tip, or the tip it's given with the keys that do what
@@ -32,6 +33,8 @@ Widget alone(FormFactor formFactor, Widget button) => ProviderScope(
   ],
   child: MaterialApp(
     theme: AppTheme.light,
+    // The window's one tip, as the app's root holds it.
+    builder: (context, child) => TipLayer(child: child!),
     home: FormFactorScope(
       formFactor: formFactor,
       child: Scaffold(body: Center(child: button)),
@@ -49,22 +52,29 @@ Finder inAppBar(String label) =>
     find.descendant(of: find.byType(PhoneAppBar), matching: ghost(label));
 
 /// The labels of the icon buttons drawn that show other than one tip: their
-/// own, or one over them too.
-List<String> notTippedOnce(WidgetTester tester) => [
-  for (final element in find.byType(IconButtonGhost).evaluate())
-    if ([
-          find.ancestor(
-            of: find.byElementPredicate((each) => each == element),
-            matching: find.byType(Tooltip),
-          ),
-          find.descendant(
-            of: find.byElementPredicate((each) => each == element),
-            matching: find.byType(Tooltip),
-          ),
-        ].fold(0, (tips, each) => tips + each.evaluate().length) !=
-        1)
-      (element.widget as IconButtonGhost).label,
-];
+/// own, or one over them too. On the phone, a tip shows only where a long
+/// press or a tap shows it ([Tip.onPhone], [Tip.onPhoneTap]).
+List<String> notTippedOnce(WidgetTester tester, {required bool onPhone}) {
+  final tips = find.byWidgetPredicate(
+    (widget) =>
+        widget is Tip && (!onPhone || widget.onPhone || widget.onPhoneTap),
+  );
+  return [
+    for (final element in find.byType(IconButtonGhost).evaluate())
+      if ([
+            find.ancestor(
+              of: find.byElementPredicate((each) => each == element),
+              matching: tips,
+            ),
+            find.descendant(
+              of: find.byElementPredicate((each) => each == element),
+              matching: tips,
+            ),
+          ].fold(0, (tips, each) => tips + each.evaluate().length) !=
+          1)
+        (element.widget as IconButtonGhost).label,
+  ];
+}
 
 void main() {
   testWidgets('Given Measure now, an icon button, on the desktop, '
@@ -215,7 +225,7 @@ void main() {
       'then every icon button stands under one tip alone.', (tester) async {
     await showThreads(tester, Threaded.backend());
 
-    expect(notTippedOnce(tester), isEmpty);
+    expect(notTippedOnce(tester, onPhone: false), isEmpty);
   });
 
   testWidgets("Given P13's screen on the phone, "
@@ -227,6 +237,6 @@ void main() {
       PhoneDecisionPage.p13.id,
     );
 
-    expect(notTippedOnce(tester), isEmpty);
+    expect(notTippedOnce(tester, onPhone: true), isEmpty);
   });
 }

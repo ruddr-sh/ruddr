@@ -16,6 +16,7 @@ import '../phone/compaction_test.dart' show openOnPhone;
 import 'agent_card_test.dart' show openCard;
 import 'subscription_pick_test.dart'
     show clickInCard, footOf, openOn, subscriptionTab, subscriptionTabs;
+import '../support/keys.dart' show findTip;
 
 // Grok's subscriptions in the app (S383; other-agents.md, *The contract*),
 // as Claude's are: each one's rows in Providers, and a chat's on its card,
@@ -154,7 +155,7 @@ FakeBackend grokSecondOut({
 /// How many times the open card's tab [name] sits in a tip that reads
 /// [tip]: one while that tab, and not another, says it.
 int tabsWithTip(WidgetTester tester, String name, String tip) => find
-    .ancestor(of: subscriptionTab(name), matching: find.byTooltip(tip))
+    .ancestor(of: subscriptionTab(name), matching: findTip(tip))
     .evaluate()
     .length;
 

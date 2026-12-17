@@ -11,6 +11,7 @@ import '../support/pages.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
 import 'review_phone_test.dart' show phoneThreads;
+import '../support/keys.dart' show findTip;
 
 // Its agent's own note on a review on the phone (S333; A231): the same
 // thread as on the desktop, in the review's sheet, with the face of the
@@ -87,8 +88,8 @@ void main() {
                 find.textContaining(RegExp('^Design pages · ')),
               ),
               box: countIn(reviewSheet, find.byType(EditableText)),
-              edit: countIn(reviewSheet, find.byTooltip('Edit')),
-              delete: countIn(reviewSheet, find.byTooltip('Delete')),
+              edit: countIn(reviewSheet, findTip('Edit')),
+              delete: countIn(reviewSheet, findTip('Delete')),
             ),
             (
               words: 1,

@@ -19,6 +19,7 @@ import '../support/system.dart';
 import 'chat_links_test.dart' show artifacts, links, shown;
 import 'chat_pages_test.dart' show headingsAndRows;
 import 'pages_styles_test.dart' show tileOf;
+import '../support/keys.dart' show findTip;
 
 // Find a page (pages.md, *Find a page*; shell.md, *One Find*; L155): the
 // one Find, at the top of a chat's Pages and of a project's. As you type,
@@ -149,7 +150,7 @@ void main() {
         await openPages(tester);
 
         await typeInFind(tester, 'STAND');
-        await tester.tap(inFind(find.byTooltip('Clear')));
+        await tester.tap(inFind(findTip('Clear')));
         await letPageSettle(tester);
 
         expect(headingsAndRows(tester), [

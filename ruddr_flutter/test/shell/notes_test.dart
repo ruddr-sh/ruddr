@@ -17,6 +17,7 @@ import '../support/motion.dart';
 import 'copy_test.dart' show aMouse, click;
 import 'formatted_composer_test.dart' show Look, charsOfSpan, looksOf;
 import 'team_lines_test.dart' show clipboardOf;
+import '../support/keys.dart' show findTip;
 
 /// A backend with every chat at rest and kestrel's three notes.
 FakeBackend kestrelsNotes() => FakeBackend(
@@ -85,9 +86,9 @@ Finder textField(Finder card) =>
 
 /// The Copy, then the Delete, of the note [card] finds, by their tips.
 Finder copyIn(Finder card) =>
-    find.descendant(of: card, matching: find.byTooltip('Copy'));
+    find.descendant(of: card, matching: findTip('Copy'));
 Finder deleteIn(Finder card) =>
-    find.descendant(of: card, matching: find.byTooltip('Delete'));
+    find.descendant(of: card, matching: findTip('Delete'));
 
 /// The day the note [card] finds shows, which reads [day].
 Finder dayIn(Finder card, String day) =>

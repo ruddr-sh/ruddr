@@ -10,6 +10,7 @@ import 'package:ruddr_flutter/src/shell/review_code.dart' show ReviewPhoneCode;
 
 import '../support/app.dart' show showChat;
 import '../support/files_fixtures.dart';
+import '../support/keys.dart' show findTip;
 import '../support/pages.dart';
 import '../support/reviews.dart' show lineTextReading;
 import '../support/thread_on_file.dart' show onFileOf;
@@ -173,7 +174,7 @@ void main() {
         (tester) async {
           await showFilesOnPhone(tester, backend, web: web);
           await openInTree(tester, ['README.md']);
-          await tapThenSettle(tester, inFileScreen(find.byTooltip('Threads')));
+          await tapThenSettle(tester, inFileScreen(findTip('Threads')));
 
           await tapThenSettle(tester, headOfCard(readmeNote));
           await letPageSettle(tester);
@@ -204,10 +205,10 @@ void main() {
         (tester) async {
           await showFilesOnPhone(tester, backend, web: web);
           await openInTree(tester, ['README.md']);
-          await tapThenSettle(tester, inFileScreen(find.byTooltip('Threads')));
+          await tapThenSettle(tester, inFileScreen(findTip('Threads')));
           await letPageSettle(tester);
 
-          await tapThenSettle(tester, inFileScreen(find.byTooltip('Threads')));
+          await tapThenSettle(tester, inFileScreen(findTip('Threads')));
           await letPageSettle(tester);
 
           expect(web.shown.layers.lastOrNull?.under, 0);
@@ -248,7 +249,7 @@ void main() {
       await findInFiles(tester, sessionsEnd);
       await tester.tap(find.widgetWithText(FilesRow, sessionsEnd));
       await letPageSettle(tester);
-      await tapThenSettle(tester, inFileScreen(find.byTooltip('Threads')));
+      await tapThenSettle(tester, inFileScreen(findTip('Threads')));
 
       final stood = tester.getTopLeft(
         inFileScreen(lineTextReading(sessionsEnd)),

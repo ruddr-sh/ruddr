@@ -18,6 +18,7 @@ import 'package:ruddr_flutter/src/widgets/chips.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:ruddr_flutter/src/widgets/popover.dart';
 import 'package:ruddr_flutter/src/widgets/toast.dart';
+import 'package:ruddr_flutter/src/widgets/tip.dart' show Tip;
 
 import '../support/app.dart';
 import '../support/calls.dart' show containerOf;
@@ -53,8 +54,9 @@ Future<void> startWith(
 /// The note button on the status bar.
 Finder get noteButton => find.byWidgetPredicate(
   (widget) =>
-      widget is Tooltip &&
-      (widget.richMessage?.toPlainText().startsWith('New note') ?? false),
+      widget is Tip &&
+      widget.keys != null &&
+      (widget.tip?.startsWith('New note') ?? false),
 );
 
 /// What the note dialog's corner holds.

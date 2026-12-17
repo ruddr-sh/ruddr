@@ -22,6 +22,7 @@ import '../support/system.dart';
 import '../support/thread_pages.dart';
 import 'live_line_test.dart' show clickLiveLine, inRun, lineStop;
 import 'thread_leave_test.dart' show threadScroll;
+import '../support/keys.dart' show findTip;
 
 /// A block of the agent's message whose blocks lie on four pages.
 AgentMessage _block(String id, String text) => AgentMessage(
@@ -270,13 +271,13 @@ void main() {
       await tester.tap(find.byType(LiveLine));
       await tester.pump();
 
-      await tester.tap(find.byTooltip('Show the rest'));
+      await tester.tap(findTip('Show the rest'));
       await tester.pump();
 
       for (var i = 1; i <= 5; i++) {
         expect(inRun('call $i'), findsOneWidget);
       }
-      expect(find.byTooltip('Show the rest'), findsNothing);
+      expect(findTip('Show the rest'), findsNothing);
     },
   );
 
@@ -302,7 +303,7 @@ void main() {
         await showChat(tester, ChatState.designPages.id);
         await tester.tap(find.byType(LiveLine));
         await tester.pump();
-        await tester.tap(find.byTooltip('Show the rest'));
+        await tester.tap(findTip('Show the rest'));
         await tester.pump();
       }
 
@@ -832,7 +833,7 @@ void main() {
       ]) {
         expect(inThread(call), findsOneWidget);
       }
-      expect(find.byTooltip('Show the rest'), findsOneWidget);
+      expect(findTip('Show the rest'), findsOneWidget);
     });
 
     testWidgets('when its line is tapped, '
@@ -851,7 +852,7 @@ void main() {
       await settle(tester);
 
       expect(
-        tester.getRect(find.byTooltip('Show the rest')).bottom,
+        tester.getRect(findTip('Show the rest')).bottom,
         lessThan(
           tester
               .getRect(inThread('Start a prototyper in its own worktree'))
@@ -876,12 +877,12 @@ void main() {
       await tester.pump();
       await settle(tester);
 
-      await tester.tap(find.byTooltip('Show the rest'));
+      await tester.tap(findTip('Show the rest'));
       await tester.pump();
       await settle(tester);
 
       expect(inThread("List the team's agents"), findsOneWidget);
-      expect(find.byTooltip('Show the rest'), findsNothing);
+      expect(findTip('Show the rest'), findsNothing);
     });
 
     testWidgets('when one of its lines is tapped, '
@@ -1079,7 +1080,7 @@ void main() {
         await tester.pump();
 
         expect(inThread('cmdr agent ls'), findsNothing);
-        expect(find.byTooltip('Show the rest'), findsOneWidget);
+        expect(findTip('Show the rest'), findsOneWidget);
       },
     );
 
@@ -1284,7 +1285,7 @@ void main() {
       await tester.tap(inThread('cmdr agent capture prototyper'));
       await tester.pump();
       await settle(tester);
-      await tester.tap(find.byTooltip('Show the rest'));
+      await tester.tap(findTip('Show the rest'));
       await tester.pump();
       await tester.pump(motionLimit);
       backend.chats = ChatState.chats;
@@ -1299,7 +1300,7 @@ void main() {
       await settle(tester);
 
       expect(inThread('cmdr agent ls'), findsNothing);
-      expect(find.byTooltip('Show the rest'), findsOneWidget);
+      expect(findTip('Show the rest'), findsOneWidget);
     },
   );
 

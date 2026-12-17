@@ -27,6 +27,7 @@ import '../support/calls.dart' show containerOf;
 import '../support/decision_panel.dart' show foldShown;
 import '../support/files_fixtures.dart';
 import '../support/fixtures.dart';
+import '../support/keys.dart' show findTip;
 import '../support/links.dart';
 import '../support/mentions.dart' show linesListed;
 import '../support/motion.dart';
@@ -445,10 +446,7 @@ void main() {
                   )),
                 )
                 .file,
-            tip: find
-                .byTooltip('Open in VS Code, at line 10')
-                .evaluate()
-                .length,
+            tip: findTip('Open in VS Code, at line 10').evaluate().length,
           ),
           (open: CodeFiles.socketPath, tip: 1),
         );

@@ -21,6 +21,7 @@ import 'queue_test.dart' as queue;
 import 'screen_view_test.dart' show inScreenView, openScreen;
 import 'team_test.dart'
     show minisOf, openStrip, rowAvatar, stripAvatarOf, stripRowOf, withMember;
+import '../support/keys.dart' show findTip;
 
 /// What the strip's row of the member named [name] reads, column by column.
 List<String?> stripTextsOf(WidgetTester tester, String name) => [
@@ -96,7 +97,7 @@ void main() {
                 of: stripRowOf('reviewer'),
                 matching: find.text('running'),
               ),
-              matching: find.byTooltip('dart test test/integration · 12 min'),
+              matching: findTip('dart test test/integration · 12 min'),
             ),
             findsOneWidget,
           );

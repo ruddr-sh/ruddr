@@ -1,7 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart' show Tooltip, TooltipVisibility;
+import 'package:flutter/material.dart' show TooltipVisibility;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/shell.dart';
@@ -20,6 +20,7 @@ import '../support/side_lines.dart';
 import '../support/selection.dart' show paragraphOf;
 import 'page_docked_test.dart' show n4Docked;
 import 'page_margin_test.dart' show onScreen, twoNotesBackend, webWith;
+import 'package:ruddr_flutter/src/widgets/tip.dart' show Tip;
 
 // A page beside its margin (the owner, 2026-11-12: "Scroll on the margin
 // panel that holds threads should work too. Put the scrollbar to the right
@@ -641,7 +642,7 @@ void main() {
         find.descendant(
           of: theMargin,
           matching: find.byWidgetPredicate(
-            (widget) => widget is Tooltip && widget.message == pill.words,
+            (widget) => widget is Tip && widget.tip == pill.words,
           ),
         ),
         findsOneWidget,

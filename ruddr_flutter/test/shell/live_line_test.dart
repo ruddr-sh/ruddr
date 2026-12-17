@@ -17,6 +17,7 @@ import '../support/motion.dart';
 import '../support/phone.dart';
 import '../support/system.dart';
 import 'team_lines_test.dart' show wordsOf;
+import '../support/keys.dart' show findTip;
 
 /// Finds [text] on the line of what the agent does now.
 Finder onLine(String text) =>
@@ -44,7 +45,7 @@ Finder inRun(String text) =>
 /// The Stop on the line of what the agent does now.
 final lineStop = find.descendant(
   of: find.byType(LiveLine),
-  matching: find.byTooltip('Stop'),
+  matching: findTip('Stop'),
 );
 
 /// Clicks the line of what the agent does now, which opens the run over it
@@ -2437,7 +2438,7 @@ void main() {
         await tester.pump();
         await tester.pump(motionLimit);
 
-        expect(find.byTooltip(path), findsOneWidget);
+        expect(findTip(path), findsOneWidget);
         expect(find.text(path, findRichText: true), findsOneWidget);
       });
     },
@@ -2505,7 +2506,7 @@ void main() {
         await tester.pump();
         await tester.pump(motionLimit);
 
-        expect(find.byTooltip(path), findsOneWidget);
+        expect(findTip(path), findsOneWidget);
         expect(find.text(path, findRichText: true), findsOneWidget);
       });
     },

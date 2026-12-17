@@ -1,6 +1,5 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart' show Tooltip;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -20,6 +19,7 @@ import '../support/motion.dart';
 import '../support/state_page_fixtures.dart';
 import '../support/state_strip.dart';
 import '../support/system.dart';
+import '../support/keys.dart' show shownTip;
 
 /// A window wide enough for the implementer's whole Next.
 const wide = Size(1600, 800);
@@ -104,7 +104,7 @@ final releasedThenExportPath = StatePage.today.copyWith(
 /// Where [words] show in Today and Next: under their mark, and in a tip.
 ({int under, int tip}) wordsShown(WidgetTester tester, String words) {
   final tips = find
-      .descendant(of: find.byType(Tooltip), matching: find.text(words))
+      .descendant(of: shownTip, matching: find.text(words))
       .evaluate()
       .toSet();
   return (

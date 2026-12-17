@@ -14,6 +14,7 @@ import 'page_one_margin_test.dart'
         resolvedTab,
         restOn;
 import 'page_pane_test.dart' show sendNote;
+import '../support/keys.dart' show findTip;
 
 // You resolve a page's thread from its card's head (L117; decisions.md,
 // *The agent resolves a note with the version that answers it*): Resolve,
@@ -23,7 +24,7 @@ import 'page_pane_test.dart' show sendNote;
 
 /// [card]'s Resolve, by its tip.
 Finder resolveOf(Finder card) =>
-    find.descendant(of: card, matching: find.byTooltip('Resolve'));
+    find.descendant(of: card, matching: findTip('Resolve'));
 
 void main() {
   group(

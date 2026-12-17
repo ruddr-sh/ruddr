@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart' show Semantics, Size, Text, Tooltip;
+import 'package:flutter/material.dart' show Semantics, Size, Text;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/phone/chat_screen.dart' show ChatScreen;
 import 'package:ruddr_flutter/src/shell/chat_area.dart';
@@ -21,6 +21,7 @@ import '../support/thread_fixtures.dart';
 import '../support/threads.dart';
 import 'new_page_test.dart' show testing;
 import 'window_keys_test.dart' show openDesignPages, openDrift, withAllDoors;
+import 'package:ruddr_flutter/src/widgets/tip.dart' show Tip;
 
 // Every icon tells what it does, and names its key (navigation.md, *Doors,
 // menus and keys*, rules 1 and 5; doors/p1 A): each icon's tip as the
@@ -28,7 +29,7 @@ import 'window_keys_test.dart' show openDesignPages, openDrift, withAllDoors;
 
 /// The tip [control] holds, its own.
 Finder tipIn(Finder control) =>
-    find.descendant(of: control, matching: find.byType(Tooltip)).first;
+    find.descendant(of: control, matching: find.byType(Tip)).first;
 
 /// The menu's item [label], once its menu is open.
 Finder menuItem(String label) => find.byWidgetPredicate(

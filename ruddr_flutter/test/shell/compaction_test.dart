@@ -17,6 +17,7 @@ import '../support/app.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/system.dart';
+import '../support/keys.dart' show findTip;
 
 /// A backend with the compaction state's chats, [search] in Search's place,
 /// and [thread] as its thread.
@@ -85,7 +86,7 @@ bool ruleOn(WidgetTester tester) =>
     tester.widget<ToggleSwitch>(find.byType(ToggleSwitch)).on;
 
 /// Compact now, at the popover's foot.
-final compactNow = find.byTooltip('Compact now');
+final compactNow = findTip('Compact now');
 
 /// How wide the popover's meter is filled: its second box, over its well
 /// and under its tick.
@@ -917,6 +918,8 @@ void main() {
 
         await restOn(tester, find.byType(ToggleSwitch));
         await tester.pump(const Duration(minutes: 1));
+        // Its tip says its new words from the frame after.
+        await tester.pump();
 
         expect(
           find.text(
@@ -986,7 +989,7 @@ void main() {
       await tester.pump(const Duration(seconds: 45));
 
       expect(
-        find.byTooltip('Idle rule: over 150k and idle 50 min. Not due.'),
+        findTip('Idle rule: over 150k and idle 50 min. Not due.'),
         findsOneWidget,
       );
     },

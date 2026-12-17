@@ -19,6 +19,7 @@ import 'review_outdated_test.dart' show card;
 import 'review_waiting_file_test.dart'
     show cardsOpen, notesIn, replyOf, viewWith;
 import 'review_waits_test.dart' show startOnChats;
+import '../support/keys.dart' show findTip;
 
 // A review that waits on you opens at the reply that waits (A230; the
 // owner, 2026-12-05: "I need to hunt the reply to view it"): from Not
@@ -264,7 +265,7 @@ void main() {
       await showReviewList(tester);
       await tester.tap(testRow);
       await letPageSettle(tester);
-      await tester.tap(find.byTooltip('Close the panel'));
+      await tester.tap(findTip('Close the panel'));
       await letPageSettle(tester);
       backend.tellPage(ReviewPage.id, viewWith(thread, {'n1', 'n3'}));
       await letPageSettle(tester);

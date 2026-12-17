@@ -19,6 +19,7 @@ import 'captures.dart';
 import 'decision_fixtures.dart';
 import 'descendant.dart';
 import 'motion.dart';
+import 'keys.dart' show findTip;
 
 // The side panel's decision, as its tests open it, find its parts and give
 // it your words.
@@ -198,7 +199,7 @@ Finder inHistory(Finder finder) =>
 /// Clicks the History of the panel's decision, in its header, and waits out
 /// what it moves.
 Future<void> clickHistory(WidgetTester tester) async {
-  await tester.tap(inPanel(find.byTooltip('History')));
+  await tester.tap(inPanel(findTip('History')));
   await tester.pump();
   await settle(tester);
 }

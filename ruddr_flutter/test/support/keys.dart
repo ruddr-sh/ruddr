@@ -1,8 +1,6 @@
-import 'package:flutter/material.dart' show Tooltip;
 import 'package:flutter/services.dart';
-import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ruddr_flutter/src/widgets/tip.dart' show TapTip;
+import 'package:ruddr_flutter/src/widgets/tip.dart' show ShownTip, TapTip, Tip;
 
 // The window's keys and the tips that name them (navigation.md, *Doors,
 // menus and keys*): pressing a key as a keyboard does, and reading a
@@ -47,26 +45,39 @@ Offset justUnder(WidgetTester tester, Finder control) =>
 /// nearest over it, showing as it reads: its words [tip], then the [keys]
 /// it names, for none its words alone. What the room between them is drawn
 /// with reads as one placeholder. A row's tap tip on the phone ([TapTip])
-/// is its tip too.
+/// is its tip too, which floats its own; a [Tip]'s shows in its window's
+/// layer ([ShownTip]; A336).
 Finder tipSays(Finder control, String tip, {String? keys}) {
   final tips = find.byWidgetPredicate(
-    (widget) => widget is Tooltip || widget is TapTip,
+    (widget) => widget is Tip || widget is TapTip,
   );
   final own = find.descendant(of: control, matching: tips, matchRoot: true);
+  final its = own.evaluate().isNotEmpty
+      ? own.first
+      : find.ancestor(of: control, matching: tips, matchRoot: true).first;
+  final shown = find.byWidgetPredicate(
+    (widget) => switch (widget) {
+      TapTip() => its.evaluate().any((each) => identical(each.widget, widget)),
+      ShownTip(:final target) => its.evaluate().any(
+        (each) => identical(each.renderObject, target),
+      ),
+      _ => false,
+    },
+  );
   return find.descendant(
-    of: own.evaluate().isNotEmpty
-        ? own.first
-        : find.ancestor(of: control, matching: tips, matchRoot: true).first,
+    of: shown,
     matching: find.text(keys == null ? tip : '$tip\u{FFFC}$keys'),
   );
 }
 
-/// What shows the tip [tip], whatever keys it names.
-Finder tipped(String tip) => find.byWidgetPredicate(
-  (widget) =>
-      widget is Tooltip &&
-      (widget.message == tip ||
-          ((widget.richMessage as TextSpan?)?.children?.first as TextSpan?)
-                  ?.text ==
-              tip),
-);
+/// The [Tip] that says [tip], whatever keys it names: what holds it, as an
+/// icon button holds its own (A336).
+Finder findTip(Pattern tip, {bool skipOffstage = true}) =>
+    find.byWidgetPredicate((widget) {
+      if (widget is! Tip) return false;
+      final words = widget.tip ?? widget.rich!.toPlainText();
+      return tip is RegExp ? tip.hasMatch(words) : words == tip;
+    }, skipOffstage: skipOffstage);
+
+/// The tip its window shows, as it reads.
+final shownTip = find.byType(ShownTip);

@@ -16,6 +16,7 @@ import '../support/phone.dart';
 import '../support/system.dart';
 import '../support/threads.dart' show restOn;
 import 'live_pages_test.dart' show drawLive, twoKept;
+import '../support/keys.dart' show findTip;
 
 // The chat's links in its Pages as design page 19's `links` draws them
 // (L118): its open pages, its artifacts and its links, each group's first
@@ -103,7 +104,7 @@ void main() {
         tester,
         linkRow('github.com/acme/pebble_sync/pull/203'),
       );
-      await mouse.moveTo(tester.getCenter(find.byTooltip('Remove from Pages')));
+      await mouse.moveTo(tester.getCenter(findTip('Remove from Pages')));
       await tester.pump();
       await tester.pump(motionLimit);
       await tester.pump(motionLimit);
@@ -127,7 +128,7 @@ void main() {
         tester,
         linkRow('github.com/acme/pebble_sync/pull/203'),
       );
-      await mouse.moveTo(tester.getCenter(find.byTooltip('Remove from Pages')));
+      await mouse.moveTo(tester.getCenter(findTip('Remove from Pages')));
       await tester.pump();
       await tester.pump(motionLimit);
       await tester.pump(motionLimit);

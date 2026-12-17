@@ -54,8 +54,7 @@ void main() {
 
     await pressLongAt(tester, justAbove(tester, doorTo(PanelKind.threads)));
 
-    // Its name, in its face, and its tip.
-    expect(tipSays(doorTo(PanelKind.threads), 'Threads'), findsNWidgets(2));
+    expect(tipSays(doorTo(PanelKind.threads), 'Threads'), findsOneWidget);
   });
 
   testWidgets('Given Search open on the phone with its team, '

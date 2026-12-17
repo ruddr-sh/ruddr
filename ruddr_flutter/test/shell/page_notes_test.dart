@@ -38,8 +38,8 @@ import 'page_pane_test.dart' show pageSend, pageWords, ruleClicked, sendNote;
 /// The notes' switch in the page's bar, by its tip: Together's, and At
 /// once's.
 Finder get togetherSwitch =>
-    inPageBar(find.byTooltip('Notes go together, until Send notes'));
-Finder get atOnceSwitch => inPageBar(find.byTooltip('Notes go at once'));
+    inPageBar(findTip('Notes go together, until Send notes'));
+Finder get atOnceSwitch => inPageBar(findTip('Notes go at once'));
 
 /// Send notes, in the page's bar or its sheet: the button whose icon is its
 /// arrow up.

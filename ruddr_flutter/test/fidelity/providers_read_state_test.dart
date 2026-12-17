@@ -8,6 +8,7 @@ import '../shell/providers_read_state_test.dart' show antigravityFailed, readAt;
 import '../support/app.dart' show openChat;
 import '../support/captures.dart';
 import '../support/fixtures.dart';
+import '../support/keys.dart' show tipSays;
 import '../support/machine.dart';
 import '../support/machine_fixtures.dart';
 import '../support/motion.dart';
@@ -88,10 +89,9 @@ void main() {
       await captureWindow(tester, 'read-failed.light');
 
       expect(
-        inProvidersPanel(
-          find.text(
-            "Antigravity's usage answered in a form Ruddr doesn't read",
-          ),
+        tipSays(
+          inProvidersPanel(find.text('not reported')),
+          "Antigravity's usage answered in a form Ruddr doesn't read",
         ),
         findsOneWidget,
       );

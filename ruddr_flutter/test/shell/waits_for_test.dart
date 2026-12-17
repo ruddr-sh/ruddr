@@ -37,6 +37,7 @@ import '../support/system.dart';
 import '../support/work_fixtures.dart';
 import 'new_project_test.dart' show risesOver, stillIn;
 import 'projects_rail_test.dart' show projectView;
+import '../support/keys.dart' show findTip;
 
 // A132 (design page 26, loading/p1 B, p2 A, p3 A; loading.md): a view with
 // nothing yet shows Ruddr's face in its middle once it has waited half a
@@ -324,7 +325,7 @@ void main() {
       expect(
         (
           why: faceSays('no project 7').evaluate().length,
-          again: find.byTooltip('Try again').evaluate().length,
+          again: findTip('Try again').evaluate().length,
         ),
         (why: 1, again: 0),
       );
@@ -349,7 +350,7 @@ void main() {
           why: faceSays(
             "kestrel isn't a git repository, so Work has no changes to show",
           ).evaluate().length,
-          again: find.byTooltip('Try again').evaluate().length,
+          again: findTip('Try again').evaluate().length,
         ),
         (why: 1, again: 0),
       );
@@ -961,7 +962,7 @@ void main() {
       expect(
         (
           failed: inPage(find.text("Couldn't read the page")).evaluate().length,
-          again: inPage(find.byTooltip('Try again')).evaluate().length,
+          again: inPage(findTip('Try again')).evaluate().length,
         ),
         (failed: 1, again: 1),
       );
@@ -1001,7 +1002,7 @@ void main() {
               chat: find
                   .descendant(
                     of: find.byType(PageHeadTitle),
-                    matching: find.byTooltip(
+                    matching: findTip(
                       'In Design pages · design/decisions/index.html',
                     ),
                   )

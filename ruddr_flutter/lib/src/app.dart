@@ -18,6 +18,7 @@ import 'theme/theme.dart';
 import 'widgets/escape_order.dart';
 import 'widgets/quiet_scrollbar.dart';
 import 'widgets/system_bars.dart';
+import 'widgets/tip.dart' show TipLayer;
 import 'widgets/touch_target.dart';
 import 'widgets/window_focus.dart';
 import 'widgets/window_shots.dart';
@@ -157,8 +158,9 @@ class AppRoot extends HookConsumerWidget {
                 factor: formFactor == FormFactor.desktop && window
                     ? Shell.zoom
                     : 1,
-                // Escape, one step at a time, over every screen (A79).
-                child: EscapeKeys(child: child),
+                // The window's one tip, over every screen (A336); Escape,
+                // one step at a time, over every screen (A79).
+                child: TipLayer(child: EscapeKeys(child: child)),
               ),
             ),
           ),

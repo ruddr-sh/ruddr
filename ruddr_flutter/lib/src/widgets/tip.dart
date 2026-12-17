@@ -1,6 +1,10 @@
 import 'dart:async';
+import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -61,7 +65,14 @@ String keyName(SingleActivator key) {
 /// platform ([onPhoneProvider]), not the layout: a desktop window made
 /// short or narrow takes the phone's layout, and its mouse still rests on
 /// what it points at (A186).
-class Tip extends ConsumerWidget {
+///
+/// It is one light element around [child], which carries its words for
+/// screen readers, unless [excludeFromSemantics], and tells its window's
+/// [TipLayer] as the pointer comes over it and leaves, and of a long press
+/// or, as [onPhoneTap], a tap: the layer shows it, one tip at a time
+/// (A336). Its box takes the pointer anywhere in it, and of two nested,
+/// the pointer over both is the inner one's.
+class Tip extends SingleChildRenderObjectWidget {
   const Tip({
     super.key,
     required String this.tip,
@@ -70,7 +81,7 @@ class Tip extends ConsumerWidget {
     this.above = false,
     this.onPhone = false,
     this.onPhoneTap = false,
-    required this.child,
+    required Widget super.child,
   }) : rich = null,
        widest = null,
        padding = tipPadding;
@@ -86,7 +97,7 @@ class Tip extends ConsumerWidget {
     this.above = false,
     this.widest,
     this.padding = tipPadding,
-    required this.child,
+    required Widget super.child,
   }) : tip = null,
        keys = null,
        onPhone = false,
@@ -120,49 +131,692 @@ class Tip extends ConsumerWidget {
   /// line holds room of its own under it.
   final EdgeInsets padding;
 
+  /// Its words, then on the desktop its [keys], as it shows them, in
+  /// [palette]'s colours; with none, as screen readers read them.
+  InlineSpan words({required bool phone, Palette? palette}) {
+    final keys = phone ? null : this.keys;
+    if (keys == null && rich == null) return TextSpan(text: tip);
+    return TextSpan(
+      children: [
+        rich ?? TextSpan(text: tip),
+        if (keys != null) ...[
+          const WidgetSpan(child: SizedBox(width: 8)),
+          TextSpan(
+            text: keyName(keys),
+            style: palette == null
+                ? null
+                : TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: palette.page.withValues(alpha: .66),
+                  ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  @override
+  RenderObject createRenderObject(BuildContext context) {
+    final scope = _TipScope.maybeOf(context);
+    return _RenderTip(
+      this,
+      scope?.layer,
+      scope?.phone ?? false,
+      TooltipVisibility.of(context),
+      Directionality.maybeOf(context),
+    );
+  }
+
+  @override
+  void updateRenderObject(BuildContext context, RenderObject renderObject) {
+    final scope = _TipScope.maybeOf(context);
+    (renderObject as _RenderTip)
+      ..tip = this
+      ..tipLayer = scope?.layer
+      ..phone = scope?.phone ?? false
+      ..visible = TooltipVisibility.of(context)
+      ..textDirection = Directionality.maybeOf(context);
+  }
+}
+
+/// How long a long press's tip stays once the press lifts, and a tap's
+/// once it shows, and how long one the pointer left waits before it goes:
+/// Flutter's tooltip's, which each tip took before the layer (A336).
+const _touchDelay = Duration(milliseconds: 1500);
+const _dismissDelay = Duration(milliseconds: 100);
+
+/// How far under its control's middle a tip stands, or over it where it's
+/// [Tip.above] or there's no room under it, as Flutter's tooltip stood.
+const _tipOffset = 24.0;
+
+/// The window's one place a tip shows, over everything in it (A336): it
+/// shows the tip its [Tip]s tell it of, one at a time, at once as the
+/// pointer comes over one, and fades it out a moment after the pointer
+/// leaves both it and its tip, or at once on a press anywhere. A long
+/// press's tip stays until a moment after the press lifts, and a tap's
+/// for a moment. Its timing is that of Flutter's tooltip, which each tip
+/// built before it; its fades are a small change of state's, in and out,
+/// and instant under reduced motion (motion.md).
+class TipLayer extends ConsumerStatefulWidget {
+  const TipLayer({super.key, required this.child});
+
   final Widget child;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final tip = this.tip;
-    final palette = Palette.of(context);
+  ConsumerState<TipLayer> createState() => _TipLayerState();
+}
+
+class _TipLayerState extends ConsumerState<TipLayer>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _fade;
+  late final CurvedAnimation _shown;
+
+  /// The tip it shows, or is about to.
+  _RenderTip? _target;
+
+  /// What hides or shows it after a delay.
+  Timer? _timer;
+
+  /// The mice over its tip's control, or over its tip, which keep it.
+  final _hovering = <int>{};
+
+  /// Whether its tip is up, from the frame it starts to fade in until it
+  /// has faded out.
+  var _up = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _fade = AnimationController(vsync: this)..addStatusListener(_faded);
+    _shown = Motion.curved(_fade);
+    // Told after what a press lands on, so that a press on another
+    // control hides the tip.
+    GestureBinding.instance.pointerRouter.addGlobalRoute(_pointed);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // In over a small change of state's time, and out over the quickest,
+    // as its tip went out faster than it came: none under reduced motion.
+    final motion = Motion.of(context);
+    _fade
+      ..duration = motion.short
+      ..reverseDuration = motion.quick;
+  }
+
+  @override
+  void dispose() {
+    GestureBinding.instance.pointerRouter.removeGlobalRoute(_pointed);
+    _timer?.cancel();
+    _shown.dispose();
+    _fade.dispose();
+    super.dispose();
+  }
+
+  void _faded(AnimationStatus status) {
+    final up = !status.isDismissed;
+    if (up == _up) return;
+    _up = up;
+    _rebuild();
+    if (up) {
+      unawaited(SemanticsService.tooltip(_target?.says ?? ''));
+    }
+  }
+
+  /// Builds it again, after this frame's build where one runs.
+  void _rebuild() {
+    if (SchedulerBinding.instance.schedulerPhase !=
+        SchedulerPhase.persistentCallbacks) {
+      return setState(() {});
+    }
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  /// Shows [tip], at once, in place of the one it shows, and with
+  /// [touchDelay], hides it once that has passed.
+  void _show(_RenderTip tip, {Duration? touchDelay}) {
+    _timer?.cancel();
+    _timer = null;
+    if (tip != _target) {
+      // Another's tip goes at once, and this one fades in; one in place of
+      // a tip whose control went stands as that stood.
+      final was = _target;
+      _target = tip;
+      if (was != null && !_fade.isDismissed) _fade.value = 0;
+      _rebuild();
+    }
+    unawaited(_fade.forward());
+    if (touchDelay != null) _timer = Timer(touchDelay, _hide);
+  }
+
+  /// Fades the tip out, after [delay].
+  void _dismiss({Duration delay = Duration.zero}) {
+    _timer?.cancel();
+    _timer = null;
+    if (!_fade.isForwardOrCompleted) return;
+    if (delay > Duration.zero) {
+      _timer = Timer(delay, _hide);
+    } else {
+      _hide();
+    }
+  }
+
+  void _hide() {
+    _timer = null;
+    unawaited(_fade.reverse());
+  }
+
+  /// A press that isn't one of its tip's own long press or tap hides it.
+  void _pointed(PointerEvent event) {
+    if (event is! PointerDownEvent) return;
+    if (_target?._triggers(event.pointer) ?? false) return;
+    if (_timer == null && _fade.isDismissed) return;
+    _pressedAway();
+  }
+
+  void _pressedAway() {
+    _dismiss();
+    _hovering.clear();
+  }
+
+  void _entered(_RenderTip tip, PointerEnterEvent event) {
+    if (tip != _target) _hovering.clear();
+    _hovering.add(event.device);
+    _show(tip);
+  }
+
+  void _exited(_RenderTip tip, PointerExitEvent event) {
+    if (tip != _target || _hovering.isEmpty) return;
+    _hovering.remove(event.device);
+    if (_hovering.isEmpty) _dismiss(delay: _dismissDelay);
+  }
+
+  void _longPressed(_RenderTip tip) {
+    if (_fade.isDismissed || tip != _target) {
+      unawaited(Feedback.forLongPress(context));
+    }
+    _show(tip);
+  }
+
+  void _pressLifted(_RenderTip tip) {
+    if (tip != _target || _hovering.isNotEmpty) return;
+    _dismiss(delay: _touchDelay);
+  }
+
+  void _tapped(_RenderTip tip) {
+    if (_fade.isDismissed || tip != _target) {
+      unawaited(Feedback.forTap(context));
+    }
+    _show(tip, touchDelay: _hovering.isEmpty ? _touchDelay : null);
+  }
+
+  void _called(_RenderTip tip) {
+    if (tip == _target) _pressedAway();
+  }
+
+  /// [tip] shows no more: it went, or says nothing now.
+  void _lost(_RenderTip tip) {
+    if (tip != _target) return;
+    _timer?.cancel();
+    _timer = null;
+    _hovering.clear();
+    _target = null;
+    _fade.stop();
+    _rebuild();
+    // Its fade's end, once nothing builds.
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _target == null) _fade.value = 0;
+    });
+  }
+
+  /// [tip]'s words changed while it shows: they show from the next frame,
+  /// as its control may change them as another's layout runs, which nothing
+  /// out of that may follow in its frame.
+  void _changed(_RenderTip tip) {
+    if (tip == _target && _up) _rebuild();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final phone = ref.watch(onPhoneProvider);
-    if (phone && (!(onPhone || onPhoneTap) || tip == null)) return child;
-    final keys = phone ? null : this.keys;
-    return Tooltip(
-      message: keys == null && rich == null ? tip : null,
-      richMessage: keys == null && rich == null
-          ? null
-          : TextSpan(
-              children: [
-                rich ?? TextSpan(text: tip),
-                if (keys != null) ...[
-                  const WidgetSpan(child: SizedBox(width: 8)),
-                  TextSpan(
-                    text: keyName(keys),
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                      color: palette.page.withValues(alpha: .66),
-                    ),
-                  ),
-                ],
-              ],
+    final target = _target;
+    final shown = _up && target != null;
+    return _TipScope(
+      layer: this,
+      phone: phone,
+      child: Stack(
+        fit: StackFit.passthrough,
+        children: [
+          widget.child,
+          if (shown) _shownTip(target, phone: phone),
+        ],
+      ),
+    );
+  }
+
+  Widget _shownTip(_RenderTip target, {required bool phone}) {
+    final tip = target.tip;
+    final plain = (phone || tip.keys == null) && tip.rich == null;
+    return ShownTip(
+      target: target,
+      above: tip.above,
+      foot: MediaQuery.maybeViewInsetsOf(context)?.bottom ?? 0,
+      child: IgnorePointer(
+        // One with keys or styles of its own keeps while the pointer is on
+        // it, as Flutter's did.
+        ignoring: plain,
+        child: MouseRegion(
+          onEnter: (event) => _entered(target, event),
+          onExit: (event) => _exited(target, event),
+          child: FadeTransition(
+            opacity: _shown,
+            child: TipBox(
+              tip.words(phone: phone, palette: Palette.of(context)),
+              padding: tip.padding,
+              widest: tip.widest,
             ),
-      textStyle: tipWords(palette),
-      padding: padding,
-      // As tall as its words and their room, on the phone too, whose
-      // Flutter tip stands taller.
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Where a window's [Tip]s find its [TipLayer], and whether it is the
+/// phone's.
+class _TipScope extends InheritedWidget {
+  const _TipScope({
+    required this.layer,
+    required this.phone,
+    required super.child,
+  });
+
+  final _TipLayerState layer;
+  final bool phone;
+
+  static _TipScope? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_TipScope>();
+
+  @override
+  bool updateShouldNotify(_TipScope oldWidget) =>
+      layer != oldWidget.layer || phone != oldWidget.phone;
+}
+
+/// A [Tip]'s box: it takes the pointer anywhere in it, tells its layer as
+/// the pointer comes and goes, and of its long press or tap, and carries
+/// its words for screen readers.
+class _RenderTip extends RenderProxyBox {
+  _RenderTip(
+    this._tip,
+    this._tipLayer,
+    this._phone,
+    this._visible,
+    this._textDirection,
+  );
+
+  Tip get tip => _tip;
+  Tip _tip;
+  set tip(Tip value) {
+    if (identical(value, _tip)) return;
+    final was = _tip;
+    _tip = value;
+    if (value.tip != was.tip ||
+        value.rich != was.rich ||
+        value.keys != was.keys ||
+        value.excludeFromSemantics != was.excludeFromSemantics ||
+        value.onPhone != was.onPhone ||
+        value.onPhoneTap != was.onPhoneTap) {
+      _settled();
+      _tipLayer?._changed(this);
+    }
+  }
+
+  /// The layer of its window, which shows its tip.
+  _TipLayerState? _tipLayer;
+  set tipLayer(_TipLayerState? value) {
+    if (value == _tipLayer) return;
+    _tipLayer?._lost(this);
+    _tipLayer = value;
+  }
+
+  bool _phone;
+  set phone(bool value) {
+    if (value == _phone) return;
+    _phone = value;
+    _settled();
+  }
+
+  bool _visible;
+  set visible(bool value) {
+    if (value == _visible) return;
+    _visible = value;
+    _settled();
+  }
+
+  /// Which way its words read, for screen readers.
+  TextDirection? _textDirection;
+  set textDirection(TextDirection? value) {
+    if (value == _textDirection) return;
+    _textDirection = value;
+    markNeedsSemanticsUpdate();
+  }
+
+  /// Whether it shows a tip at all: the phone's are only [Tip.onPhone]'s
+  /// and [Tip.onPhoneTap]'s, and plain ones.
+  bool get _active =>
+      _visible &&
+      (!_phone || (tip.onPhone || tip.onPhoneTap) && tip.tip != null) &&
+      (tip.tip ?? tip.rich!.toPlainText()).isNotEmpty;
+
+  /// What screen readers read of it, while it shows a tip.
+  String? get says => _active && !tip.excludeFromSemantics
+      ? tip.words(phone: _phone).toPlainText()
+      : null;
+
+  /// After what it shows or says changed.
+  void _settled() {
+    markNeedsSemanticsUpdate();
+    if (!_active) _tipLayer?._lost(this);
+  }
+
+  late final _hover = _TipHover(this);
+  LongPressGestureRecognizer? _longPress;
+  TapGestureRecognizer? _tap;
+
+  /// What its long press or tap takes, a touch's or a pen's: a mouse's
+  /// rests on it instead.
+  static const _touches = {
+    PointerDeviceKind.invertedStylus,
+    PointerDeviceKind.stylus,
+    PointerDeviceKind.touch,
+    PointerDeviceKind.unknown,
+    PointerDeviceKind.trackpad,
+  };
+
+  /// Whether [pointer] is the one its long press or tap follows.
+  bool _triggers(int pointer) =>
+      _longPress?.primaryPointer == pointer || _tap?.primaryPointer == pointer;
+
+  // Of nested tips, the innermost the pointer is over takes its hover, as
+  // Flutter's tooltip's did: these mark it through one hit test.
+  static var _outermost = true;
+  static var _foundInnermost = false;
+
+  @override
+  bool hitTest(BoxHitTestResult result, {required Offset position}) {
+    if (!_active || _tipLayer == null) {
+      return super.hitTest(result, position: position);
+    }
+    final outermost = _outermost;
+    _outermost = false;
+    var hit = false;
+    if (size.contains(position)) {
+      hitTestChildren(result, position: position);
+      if (!_foundInnermost) {
+        _foundInnermost = true;
+        result.add(HitTestEntry(_hover));
+      }
+      result.add(BoxHitTestEntry(this, position));
+      hit = true;
+    }
+    if (outermost) {
+      _outermost = true;
+      _foundInnermost = false;
+    }
+    return hit;
+  }
+
+  @override
+  void handleEvent(PointerEvent event, BoxHitTestEntry entry) {
+    final layer = _tipLayer;
+    if (event is! PointerDownEvent || layer == null || !_active) return;
+    if (_phone && tip.onPhoneTap) {
+      final tap = _tap ??= TapGestureRecognizer(
+        debugOwner: this,
+        supportedDevices: _touches,
+      );
+      tap.onTap = () => layer._tapped(this);
+      tap.onTapCancel = () => layer._called(this);
+      tap.addPointer(event);
+    } else {
+      final press = _longPress ??= LongPressGestureRecognizer(
+        debugOwner: this,
+        supportedDevices: _touches,
+      );
+      press.onLongPress = () => layer._longPressed(this);
+      press.onLongPressUp = () => layer._pressLifted(this);
+      press.onLongPressCancel = () => layer._called(this);
+      press.addPointer(event);
+    }
+  }
+
+  @override
+  void describeSemanticsConfiguration(SemanticsConfiguration config) {
+    super.describeSemanticsConfiguration(config);
+    if (says case final says?) {
+      config
+        ..tooltip = says
+        ..textDirection = _textDirection;
+    }
+  }
+
+  @override
+  void detach() {
+    _tipLayer?._lost(this);
+    super.detach();
+  }
+
+  @override
+  void dispose() {
+    _longPress
+      ?..onLongPressCancel = null
+      ..dispose();
+    _tap
+      ?..onTapCancel = null
+      ..dispose();
+    super.dispose();
+  }
+}
+
+/// What the mouse rests on of a [Tip], the innermost of those it is over.
+class _TipHover extends MouseTrackerAnnotation implements HitTestTarget {
+  _TipHover(this.tip);
+
+  final _RenderTip tip;
+
+  @override
+  PointerEnterEventListener get onEnter =>
+      (event) => tip._tipLayer?._entered(tip, event);
+
+  @override
+  PointerExitEventListener get onExit =>
+      (event) => tip._tipLayer?._exited(tip, event);
+
+  @override
+  bool get validForMouseTracker => tip.attached;
+
+  @override
+  void handleEvent(PointerEvent event, HitTestEntry entry) {}
+}
+
+/// The tip a [TipLayer] shows, [child], of [target], a [Tip]'s box: it
+/// stands under [target]'s middle, or over it as [above] or where there's
+/// no room under it, inside the window and over [foot], the keyboard's
+/// top, as Flutter's tooltip stood; placed as it paints, so that it stands
+/// where its control was drawn, and again at each frame that comes while
+/// it shows, so that it follows a control that moves under it, as a row
+/// scrolled under a resting pointer: as Flutter's own placer follows its
+/// anchor (`OverlayPortal.overlayChildLayoutBuilder`), it asks for no
+/// frame of its own.
+class ShownTip extends SingleChildRenderObjectWidget {
+  const ShownTip({
+    super.key,
+    required this.target,
+    required this.above,
+    required this.foot,
+    required super.child,
+  });
+
+  final RenderBox target;
+  final bool above;
+  final double foot;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderTipPlace(target, above, foot);
+
+  @override
+  void updateRenderObject(BuildContext context, RenderObject renderObject) {
+    (renderObject as _RenderTipPlace)
+      ..target = target
+      ..above = above
+      ..foot = foot;
+  }
+}
+
+class _RenderTipPlace extends RenderProxyBox {
+  _RenderTipPlace(this._target, this._above, this._foot);
+
+  /// Painted again on its own, at each frame that comes, so that what it
+  /// stands over isn't.
+  @override
+  bool get isRepaintBoundary => true;
+
+  /// Paints it again in the next frame that comes, which it asks for none
+  /// of, reading where its control stands then; null while none is asked.
+  int? _next;
+
+  void _again(Duration _) {
+    _next = null;
+    markNeedsPaint();
+  }
+
+  @override
+  void detach() {
+    if (_next case final next?) {
+      SchedulerBinding.instance.cancelFrameCallbackWithId(next);
+      _next = null;
+    }
+    super.detach();
+  }
+
+  RenderBox _target;
+  set target(RenderBox value) {
+    if (value == _target) return;
+    _target = value;
+    markNeedsPaint();
+  }
+
+  bool _above;
+  set above(bool value) {
+    if (value == _above) return;
+    _above = value;
+    markNeedsPaint();
+  }
+
+  double _foot;
+  set foot(double value) {
+    if (value == _foot) return;
+    _foot = value;
+    markNeedsLayout();
+  }
+
+  /// Where its tip stands, as it was last painted; null while it stands
+  /// nowhere.
+  Offset? _at;
+
+  Size get _room => Size(size.width, math.max(0, size.height - _foot));
+
+  @override
+  void performLayout() {
+    size = constraints.biggest;
+    child?.layout(BoxConstraints.loose(_room), parentUsesSize: true);
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final child = this.child;
+    final target = _target;
+    _at = null;
+    _next ??= SchedulerBinding.instance.scheduleFrameCallback(
+      _again,
+      scheduleNewFrame: false,
+    );
+    if (child == null || !target.attached || !target.hasSize) return;
+    final transform = target.getTransformTo(this);
+    if (transform.determinant() == 0) return;
+    final middle = MatrixUtils.transformPoint(
+      transform,
+      target.size.center(Offset.zero),
+    );
+    final at = positionDependentBox(
+      size: _room,
+      childSize: child.size,
+      target: middle,
+      verticalOffset: _tipOffset,
+      preferBelow: !_above,
+    );
+    _at = at;
+    context.paintChild(child, offset + at);
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
+    final child = this.child;
+    final at = _at;
+    if (child == null || at == null) return false;
+    return result.addWithPaintOffset(
+      offset: at,
+      position: position,
+      hitTest: (result, transformed) =>
+          child.hitTest(result, position: transformed),
+    );
+  }
+
+  @override
+  bool hitTestSelf(Offset position) => false;
+
+  @override
+  void applyPaintTransform(RenderBox child, Matrix4 transform) {
+    final at = _at;
+    if (at != null) transform.translateByDouble(at.dx, at.dy, 0, 1);
+  }
+}
+
+/// A tip as [Tip] draws it (design page 20's `.qtip`; L358): its [words]
+/// on the ink, with a control's corner for its height, no wider than
+/// [widest].
+class TipBox extends StatelessWidget {
+  const TipBox(this.words, {super.key, this.padding = tipPadding, this.widest});
+
+  final InlineSpan words;
+  final EdgeInsets padding;
+  final double? widest;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final style = tipWords(palette);
+    return ConstrainedBox(
       constraints: BoxConstraints(maxWidth: widest ?? double.infinity),
-      decoration: tipGround(palette),
-      triggerMode: !phone
-          ? null
-          : onPhoneTap
-          ? TooltipTriggerMode.tap
-          : TooltipTriggerMode.longPress,
-      excludeFromSemantics: excludeFromSemantics,
-      preferBelow: above ? false : null,
-      child: child,
+      child: DefaultTextStyle(
+        style: style,
+        child: DecoratedBox(
+          decoration: tipGround(palette),
+          child: Padding(
+            padding: padding,
+            child: Center(
+              widthFactor: 1,
+              heightFactor: 1,
+              child: Text.rich(words, style: style),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -256,30 +910,10 @@ class TapTip extends HookWidget {
             controller: portal,
             place: (_) => const FloatAbove(gap: _gap, toEnd: true),
             growth: growing,
-            floating: (_) => IgnorePointer(child: _TipBox(tip)),
+            floating: (_) => IgnorePointer(child: TipBox(TextSpan(text: tip))),
             child: builder(context, shown.value),
           ),
         ),
-      ),
-    );
-  }
-}
-
-/// A tip as [Tip] draws it (design page 20's `.qtip`; L358): its words on
-/// the ink, with a control's corner for its height.
-class _TipBox extends StatelessWidget {
-  const _TipBox(this.tip);
-
-  final String tip;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = Palette.of(context);
-    return DecoratedBox(
-      decoration: tipGround(palette),
-      child: Padding(
-        padding: tipPadding,
-        child: Text(tip, style: tipWords(palette)),
       ),
     );
   }

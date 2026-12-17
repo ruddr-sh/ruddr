@@ -21,6 +21,7 @@ import '../support/reviews.dart';
 import 'review_beside_test.dart' show testRow;
 import 'review_notes_test.dart' show line42, line43, line44, standsBetween;
 import 'review_waiting_file_test.dart' show cardsOpen, pickerRows;
+import '../support/keys.dart' show findTip;
 
 // Its agent's own note on a review (S333; `ruddr note open`; A231), as the
 // server sends it: the same thread as yours, standing open under the lines
@@ -274,8 +275,8 @@ void main() {
                   findRichText: true,
                 ),
               ),
-              edit: countIn(card, find.byTooltip('Edit')),
-              delete: countIn(card, find.byTooltip('Delete')),
+              edit: countIn(card, findTip('Edit')),
+              delete: countIn(card, findTip('Delete')),
               send: inReview(find.text('Send notes')).evaluate().length,
             ),
             (words: 1, edit: 0, delete: 0, send: 0),

@@ -177,6 +177,7 @@ Future<void> openToolbarRest(WidgetTester tester) async {
   await tester.tap(
     find.descendant(
       of: find.byType(AdaptiveTextSelectionToolbar),
+      // Flutter's own ⋮, under its own tooltip.
       matching: find.byTooltip('More'),
     ),
   );

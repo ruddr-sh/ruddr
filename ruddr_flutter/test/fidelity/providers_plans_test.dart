@@ -157,14 +157,22 @@ void main() {
       await restOn(tester, barFigure(claudeMark));
       await captureWindow(tester, 'providers-bar-hid.light');
 
+      // After its 5 hours, the next provider's figure, and its tip over it.
       expect(barWords(tester).sublist(0, 6), [
         '33%',
         '1d 12h',
         '·',
         '91%',
         '5 h',
-        "Claude, 2 subscriptions: 33% of the week left in all · Second's resets Sun 02:31, Main's Mon 12:31 · Shift+click: all providers",
+        '68%',
       ]);
+      expect(
+        tipSays(
+          barFigure(claudeMark),
+          "Claude, 2 subscriptions: 33% of the week left in all · Second's resets Sun 02:31, Main's Mon 12:31 · Shift+click: all providers",
+        ),
+        findsOneWidget,
+      );
     },
   );
 

@@ -11,6 +11,7 @@ import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
 import '../support/system.dart' show setReducedMotion;
 import 'review_phone_test.dart' show phoneThreads, sheetSendNotes;
+import '../support/keys.dart' show findTip;
 
 // Note on the phone (review.md, round 4's *Note*; A159): its review's app
 // bar has Note, its icon with its tip, which opens a note on the review
@@ -19,7 +20,7 @@ import 'review_phone_test.dart' show phoneThreads, sheetSendNotes;
 // list's Threads does.
 
 /// Note, in the review's app bar.
-Finder get phoneNote => inReview(find.byTooltip('Note'));
+Finder get phoneNote => inReview(findTip('Note'));
 
 /// The new note's box in the review's sheet.
 Finder get boxInSheet =>

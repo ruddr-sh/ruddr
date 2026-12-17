@@ -10,6 +10,7 @@ import '../support/app.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
+import 'package:ruddr_flutter/src/widgets/tip.dart' show Tip;
 
 /// The field that renames the chat on the phone's screen.
 final nameField = find.descendant(
@@ -76,7 +77,7 @@ void main() {
 
     expect(appBarName('Search'), findsOneWidget);
     expect(
-      find.ancestor(of: appBarName('Search'), matching: find.byType(Tooltip)),
+      find.ancestor(of: appBarName('Search'), matching: find.byType(Tip)),
       findsNothing,
     );
   });

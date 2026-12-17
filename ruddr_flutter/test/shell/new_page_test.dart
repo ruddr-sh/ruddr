@@ -167,7 +167,7 @@ Finder get siteUnder => inWebPage(find.byType(Image));
 /// + in the head of the chat's Pages, by its tip.
 Finder get plusInPages => find.descendant(
   of: find.byType(SidePanelView),
-  matching: tipped('New page'),
+  matching: findTip('New page'),
 );
 
 void main() {
@@ -245,7 +245,7 @@ void main() {
       (tester) async {
         await openPages(tester, [drift]);
 
-        await tester.tap(inLiveHead(tipped('New page')));
+        await tester.tap(inLiveHead(findTip('New page')));
         await letPageSettle(tester);
 
         expect(newPageField, findsOneWidget);
@@ -370,7 +370,7 @@ void main() {
 
         expect(newPageField, findsOneWidget);
         expect(siteUnder, findsNothing);
-        expect(inLiveHead(find.byTooltip('More')), findsNothing);
+        expect(inLiveHead(findTip('More')), findsNothing);
       },
     );
 
@@ -417,7 +417,7 @@ void main() {
 
         expect(newPageField, findsOneWidget);
         expect(siteUnder, findsNothing);
-        expect(inLiveHead(find.byTooltip('Back to Pages')), findsNothing);
+        expect(inLiveHead(findTip('Back to Pages')), findsNothing);
       },
     );
 

@@ -1,4 +1,3 @@
-import 'package:flutter/material.dart' show Tooltip;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
@@ -23,6 +22,7 @@ import '../support/review_fixtures.dart';
 import '../support/review_details.dart' show flashesOnce, phoneFlashOn;
 import '../support/reviews.dart';
 import '../support/system.dart';
+import 'package:ruddr_flutter/src/widgets/tip.dart' show Tip;
 
 // A review on the phone (A103; review.md, *Round 2: Ruddr's own*, The
 // phone; round 2's pcontents and pthread): a page of its chat, its list in
@@ -54,7 +54,7 @@ Finder phoneBoxOn(String text) => find.descendant(
 Finder get phoneThreads => inReview(
   find.byWidgetPredicate(
     (widget) =>
-        (widget is Tooltip && widget.message == 'Threads') ||
+        (widget is Tip && widget.tip == 'Threads') ||
         (widget is Text && widget.data == 'Threads'),
   ),
 ).first;

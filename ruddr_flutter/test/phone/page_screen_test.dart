@@ -27,6 +27,7 @@ import '../support/page_fixtures.dart';
 import '../support/pages.dart';
 import '../support/phone.dart';
 import '../support/phone_decision.dart' show onDecision, openOverChat;
+import '../support/keys.dart' show findTip;
 
 // A page on the phone, full screen (design page 9 v3, *Phone*; L56): from
 // its card in the chat, one of its questions, or the chat's Pages in its
@@ -731,7 +732,7 @@ void main() {
         await tester.tap(n4Row);
         await letPageSettle(tester);
 
-        await tester.tap(inPage(find.byTooltip('The thread before')));
+        await tester.tap(inPage(findTip('The thread before')));
         await letPageSettle(tester);
 
         expect(
@@ -752,7 +753,7 @@ void main() {
           await tester.tap(n4Row);
           await letPageSettle(tester);
 
-          await tester.tap(inPage(find.byTooltip('The thread after')));
+          await tester.tap(inPage(findTip('The thread after')));
           await letPageSettle(tester);
 
           final went = web.shown.wentTo.last;

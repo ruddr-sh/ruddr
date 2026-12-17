@@ -27,7 +27,7 @@ import 'package:ruddr_flutter/src/shell/agent_card.dart' show AgentValue;
 
 import '../shell/agent_card_test.dart' show agentValue, openAgents;
 import '../support/fixtures.dart';
-import '../support/keys.dart' show justAbove, tipSays;
+import '../support/keys.dart' show findTip, justAbove, tipSays;
 import '../support/motion.dart';
 import '../shell/team_lines_test.dart' show clipboardOf;
 import '../support/phone.dart';
@@ -54,7 +54,7 @@ Finder inThread(String text) =>
     find.descendant(of: find.byType(ThreadView), matching: find.text(text));
 
 /// The ⋯ over an open run's lines.
-final rest = find.byTooltip('Show the rest');
+final rest = findTip('Show the rest');
 
 /// [rows] 40 px rows on [controller], after [above], with the app's one
 /// scrollbar at their edge.

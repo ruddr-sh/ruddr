@@ -25,6 +25,7 @@ import 'agent_card_test.dart' show openCard;
 import 'limit_wait_test.dart' show heldBy, inPanel, withChat;
 import 'subscription_switch_test.dart' show onLine, rowLine;
 import 'team_test.dart' show withMember;
+import '../support/keys.dart' show findTip;
 
 // A chat's subscription on its agent's card (S221, A166; the limits page's
 // `#pin`; subscriptions.md, *Pin a subscription*): a fourth row, with two
@@ -170,7 +171,7 @@ void main() {
         expect(
           find.descendant(
             of: subscriptionRow,
-            matching: find.byTooltip('No week left · resets Mon 11:00'),
+            matching: findTip('No week left · resets Mon 11:00'),
           ),
           findsOneWidget,
         );

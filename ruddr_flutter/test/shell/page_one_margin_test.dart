@@ -27,6 +27,7 @@ import 'page_margin_test.dart'
         onScreen,
         p9Card,
         unreadBackend;
+import '../support/keys.dart' show findTip;
 
 // A page's questions among its threads, in one margin (A78; navigation.md,
 // *A page's questions are among its threads*; design page 14, v9's step 3
@@ -80,8 +81,8 @@ Finder get marginClose => inMargin(find.bySemanticsLabel('Back to the page'));
 Finder get backToCards => inMargin(find.bySemanticsLabel('Back to Threads'));
 
 /// The margin's ‹ and › over a question.
-Finder get questionBefore => inPage(find.byTooltip('The question before'));
-Finder get questionAfter => inPage(find.byTooltip('The question after'));
+Finder get questionBefore => inPage(findTip('The question before'));
+Finder get questionAfter => inPage(findTip('The question after'));
 
 /// Brings a mouse to rest on [card] until the test ends, and waits out its
 /// rest there, the card beginning to open.
@@ -955,10 +956,7 @@ void main() {
           "then P9's own header has no ‹.", (tester) async {
         await show(tester);
 
-        expect(
-          inPage(find.byTooltip("The page's questions and notes")),
-          findsNothing,
-        );
+        expect(inPage(findTip("The page's questions and notes")), findsNothing);
       });
 
       testWidgets("when the head's › is clicked, "

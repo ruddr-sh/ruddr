@@ -1,6 +1,6 @@
 import 'dart:ui' show Rect;
 
-import 'package:flutter/material.dart' show Text, Tooltip;
+import 'package:flutter/material.dart' show Text;
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
@@ -41,6 +41,8 @@ import 'head_beside_page_test.dart'
 import 'new_page_test.dart' show drift, testing;
 import 'page_holder_test.dart' show barWords;
 import 'page_title_test.dart' show markdownBackend, openOnPhone, phoneBarWords;
+import '../support/keys.dart' show findTip;
+import 'package:ruddr_flutter/src/widgets/tip.dart' show Tip;
 
 // A page's bar names it once (pages.md, *A page's bar names it once*;
 // page-bar/p1 A, design page 61): its title and its version, the chat that
@@ -88,13 +90,13 @@ List<String> toolsShown(WidgetTester tester) {
     matching: find.byType(PageHeadButtons),
   );
   final tips = find
-      .descendant(of: tools, matching: find.byType(Tooltip))
+      .descendant(of: tools, matching: find.byType(Tip))
       .hitTestable();
   final shown = [
     for (final element in tips.evaluate())
       (
         at: tester.getCenter(find.byWidget(element.widget)).dx,
-        tip: (element.widget as Tooltip).message ?? '',
+        tip: (element.widget as Tip).tip ?? '',
       ),
   ]..sort((a, b) => a.at.compareTo(b.at));
   return [
@@ -173,8 +175,7 @@ List<Uri> siteRowsInMenu(WidgetTester tester) => [
 
 /// The notes' switch, by its tip, whichever way your notes go.
 final notesSwitch = find.byWidgetPredicate(
-  (widget) =>
-      widget is Tooltip && (widget.message ?? '').startsWith('Notes go'),
+  (widget) => widget is Tip && (widget.tip ?? '').startsWith('Notes go'),
 );
 
 void main() {
@@ -569,7 +570,7 @@ void main() {
       final more = inLiveHead(
         find.descendant(
           of: find.byType(PageHeadButtons),
-          matching: find.byTooltip('More'),
+          matching: findTip('More'),
         ),
       );
       expect(

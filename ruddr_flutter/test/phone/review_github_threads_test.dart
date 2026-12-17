@@ -11,6 +11,7 @@ import '../support/pages.dart';
 import '../support/pull_review_fixtures.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
+import '../support/keys.dart' show findTip;
 
 // A PR's threads on GitHub on the phone (A197; review.md, *The phone*: "a
 // tap on ringed lines opens their thread as the phone's sheet, with reply,
@@ -131,7 +132,7 @@ void main() {
       await letPageSettle(tester);
       await tester.tap(inReviewList(findWords('Lines 12–13  picker.dart')));
       await letPageSettle(tester);
-      await tester.tap(inReviewSheet(find.byTooltip('The thread after')));
+      await tester.tap(inReviewSheet(findTip('The thread after')));
       await letPageSettle(tester);
 
       expect(sheetGitHubThread, findsOneWidget);

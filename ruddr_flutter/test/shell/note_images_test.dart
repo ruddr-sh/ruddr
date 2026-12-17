@@ -21,6 +21,7 @@ import 'notes_test.dart'
     show UnreachableNotes, noteCard, reportedWhile, textField;
 import 'quick_note_test.dart'
     show inCorner, keepNote, noteBox, openNoteDialog, writeNote;
+import '../support/keys.dart' show findTip;
 
 // A project's notes hold images (L114): Notes' box and the note dialog's
 // take them, pasted or by the clip, as every message box does; a note keeps
@@ -366,7 +367,7 @@ void main() {
       );
       await tester.enterText(textField(card), 'Use the darker picture.');
       await tester.tap(
-        find.descendant(of: card, matching: find.byTooltip('Attach an image')),
+        find.descendant(of: card, matching: findTip('Attach an image')),
       );
       await tester.pump();
       await tester.pump();
@@ -405,7 +406,7 @@ void main() {
       await showChat(tester, ChatState.retryFix.id);
       await openNoteDialog(tester);
 
-      await tester.tap(inCorner(find.byTooltip('Attach an image')));
+      await tester.tap(inCorner(findTip('Attach an image')));
       await tester.pump();
       await tester.pump();
       await keepNote(tester);
@@ -471,7 +472,7 @@ void main() {
           await writeNote(tester, 'The empty state needs a hint.');
           await tester.showKeyboard(noteBox);
 
-          await tester.tap(inCorner(find.byTooltip('Attach an image')));
+          await tester.tap(inCorner(findTip('Attach an image')));
           await tester.pump();
           await tester.pump();
           await keepNote(tester);
@@ -493,9 +494,7 @@ void main() {
 
         await openNoteDialog(tester);
 
-        final clip = tester.getRect(
-          inCorner(find.byTooltip('Attach an image')),
-        );
+        final clip = tester.getRect(inCorner(findTip('Attach an image')));
         final keep = tester.getRect(inCorner(find.text('Keep')));
         final box = tester.getRect(noteBox);
         expect(
