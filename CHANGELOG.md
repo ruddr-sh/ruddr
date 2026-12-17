@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.293.1
+<!-- at c065047a -->
+
+- fix: Says which model's own week ran out, as its Fable week, on a chat's limit and wait lines, in Interrupted and in its team's rows, where they named no window. <!-- 20261216215857-S502.md -->
+
 ## 0.293.0
 <!-- at da489e72 -->
 
