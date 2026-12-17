@@ -13,7 +13,7 @@ import '../support/motion.dart';
 import '../support/state_page_fixtures.dart';
 import '../support/state_strip.dart';
 import '../support/system.dart';
-import 'state_next_more_test.dart' show moreListed;
+import 'state_next_more_test.dart' show inMoreList, moreListed;
 
 // The team's strip, a dot a unit (state.md, *The team's strip*; design page
 // 8, A dot a unit; A92).
@@ -404,6 +404,34 @@ void main() {
         'Sync settings',
         'Retry on a 503',
       ]);
+    },
+  );
+
+  testWidgets(
+    "Given Sync v2's implementer with seven units, its strip open, "
+    "when the mouse rests on its row's +3 and you click Export to CSV there, "
+    "then the state opens, its item's row under Today and Next, its history open, as a click on its dot does.",
+    (tester) async {
+      await openTeam(tester, StatePage.backend(state: sevenForImplementer));
+
+      await restMouseOn(
+        tester,
+        find.descendant(
+          of: find.widgetWithText(StripRow, 'implementer'),
+          matching: find.text('+3'),
+        ),
+      );
+      await tapAndLetEnd(tester, inMoreList(find.text('Export to CSV')));
+
+      expect(
+        (
+          under:
+              tester.getTopLeft(blockRow('Export to CSV')).dy >=
+              tester.getBottomLeft(find.byType(TodayAndNext)).dy,
+          history: openedOf(tester, find.byType(StateHistory)),
+        ),
+        (under: true, history: 1),
+      );
     },
   );
 

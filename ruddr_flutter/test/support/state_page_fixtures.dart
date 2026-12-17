@@ -812,6 +812,35 @@ abstract final class StatePage {
     ],
   );
 
+  /// [landing] once Crash on an empty table and Retry jitter landed, at
+  /// 18:45 and 18:50, Upload resume's land checked since 18:51, the four
+  /// after it waiting their turn.
+  static final jitterLanded = landing.copyWith(
+    units: [
+      for (final each in landing.units)
+        if ({emptyTableUnit.name: 45, retryJitterUnit.name: 50}[each.name]
+            case final minute?)
+          unit(
+            each.name,
+            each.title,
+            kind: each.kind,
+            status: UnitStatus.landed,
+            place: each.place,
+            item: each.item,
+            steps: [
+              ...each.steps,
+              step(UnitStepKind.landed, 18, minute, 'ruddr'),
+            ],
+          )
+        else
+          each,
+    ],
+    lands: [
+      land([uploadResumeUnit], queued: at(15, 20), checking: at(18, 51)),
+      ...landing.lands.skip(3),
+    ],
+  );
+
   /// [landing], Schema export queued after A3's land, Crash on an empty
   /// table's, being checked, and Offline banner wraps held until it lands
   /// (S407).

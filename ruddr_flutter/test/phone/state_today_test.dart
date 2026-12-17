@@ -12,12 +12,14 @@ import 'package:ruddr_flutter/src/shell/state_today.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 import 'package:ruddr_flutter/src/widgets/popover.dart';
 
-import '../shell/state_next_more_test.dart' show moreListed;
+import '../shell/state_next_more_test.dart' show inMoreList, moreListed;
 import '../shell/state_next_test.dart' show landingTogether, rowSays;
 import '../shell/state_today_test.dart'
     show markOf, near, releasedThenExportPath, wordsShown;
+import '../support/app.dart' show deliver;
 import '../support/motion.dart';
 import '../support/phone.dart';
+import '../support/quiet_fixtures.dart' show toldOf;
 import '../support/state_page_fixtures.dart';
 import '../support/state_strip.dart';
 import '../support/system.dart';
@@ -231,6 +233,35 @@ void main() {
             'Offline banner wraps',
             'Export to CSV',
           ]);
+        },
+      );
+
+      testWidgets(
+        "when you tap the implementer's +3 and Offline banner wraps in its list, "
+        "then its unit's sheet shows it, a fix up next, and holds its item's row (state-r3/p2 A).",
+        (tester) async {
+          await openTodayOnPhone(tester, backend);
+
+          await tapAndLetEnd(tester, inToday(find.text('+3')));
+          await tapAndLetEnd(
+            tester,
+            inMoreList(find.text('Offline banner wraps')),
+          );
+
+          expect(
+            (
+              sheet: find
+                  .descendant(
+                    of: find.byType(UnitCard),
+                    matching: find.byType(SheetGrab),
+                  )
+                  .evaluate()
+                  .length,
+              says: onCard(find.text('Up next · a fix')).evaluate().length,
+              item: itemRowOnCard('Offline banner wraps').evaluate().length,
+            ),
+            (sheet: 1, says: 1, item: 1),
+          );
         },
       );
 
@@ -564,6 +595,85 @@ void main() {
           ).evaluate().length,
         ),
         (schema: 1, banner: 1),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given Sync v2 with six lands waiting after the one being checked, upright on the phone, its state open, "
+    "when you tap the coordinator's +6 and Retry jitter in its list, "
+    "then Retry jitter's sheet shows it, a fix passed, to land (state-r3/p2 A).",
+    (tester) async {
+      await openTodayOnPhone(
+        tester,
+        StatePage.backend(state: StatePage.landing),
+      );
+
+      await tapAndLetEnd(tester, inToday(find.text('+6')));
+      await tapAndLetEnd(tester, inMoreList(find.text('Retry jitter')));
+
+      expect(
+        (
+          sheet: find
+              .descendant(
+                of: find.byType(UnitCard),
+                matching: find.byType(SheetGrab),
+              )
+              .evaluate()
+              .length,
+          title: onCard(find.text('Retry jitter')).evaluate().length,
+          says: onCard(find.text('Passed, to land · a fix')).evaluate().length,
+        ),
+        (sheet: 1, title: 1, says: 1),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given Sync v2 with six lands waiting after the one being checked, upright on the phone, its state open, "
+    "when you tap the coordinator's +6 and Retry jitter in its list, and Retry jitter lands, leaving the queue, "
+    'then its sheet, still open, says it landed at 18:50.',
+    (tester) async {
+      final backend = StatePage.backend(state: StatePage.landing);
+      await openTodayOnPhone(tester, backend);
+
+      await tapAndLetEnd(tester, inToday(find.text('+6')));
+      await tapAndLetEnd(tester, inMoreList(find.text('Retry jitter')));
+      backend.tellState(StatePage.syncV2.id, StatePage.jitterLanded);
+      await deliver(tester);
+      await letMotionEnd(tester);
+
+      expect(
+        (
+          title: onCard(find.text('Retry jitter')).evaluate().length,
+          landed: onCard(
+            find.text('Landed at 18:50 · a fix'),
+          ).evaluate().length,
+          toLand: onCard(
+            find.text('Passed, to land · a fix'),
+          ).evaluate().length,
+        ),
+        (title: 1, landed: 1, toLand: 0),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given Sync v2 coming back with its team's units, upright on the phone, its state last read at 9:00, so that Offline banner wraps' line of 9:30 is new, its state open, "
+    "when you tap the implementer's +3 and Offline banner wraps in its list, "
+    'then Offline banner wraps is read, as a tap on its block reads it.',
+    (tester) async {
+      final backend = StatePage.backend(
+        state: toldOf(StatePage.today.copyWith(seenAt: StatePage.at(9, 0))),
+      );
+      await openTodayOnPhone(tester, backend);
+
+      await tapAndLetEnd(tester, inToday(find.text('+3')));
+      await tapAndLetEnd(tester, inMoreList(find.text('Offline banner wraps')));
+
+      expect(
+        [for (final (_, item, _) in backend.statesRead) item],
+        ['offline-banner'],
       );
     },
   );

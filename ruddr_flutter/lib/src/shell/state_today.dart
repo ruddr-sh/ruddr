@@ -401,26 +401,31 @@ class TodayAndNext extends HookConsumerWidget {
         if (land.checking) ...[for (final unit in land.units) unit.name],
     ];
     // On the phone, a unit's card is its sheet, its item's history under
-    // its words.
-    Widget card(StateUnit unit) => UnitCard(
-      unit: unit,
-      place: team.placeOf(unit),
-      now: now,
-      history: !phone
-          ? null
-          : switch (unit.item) {
-              final id? => switch (state.blockOf(id)) {
-                final block? => (chat: chat, block: block),
+    // its words. It shows the unit where it stands now, whatever build
+    // opened it.
+    Widget card(StateUnit shown) {
+      final unit = team.nowOf(shown);
+      return UnitCard(
+        unit: unit,
+        place: team.placeOf(unit),
+        now: now,
+        history: !phone
+            ? null
+            : switch (unit.item) {
+                final id? => switch (state.blockOf(id)) {
+                  final block? => (chat: chat, block: block),
+                  null => null,
+                },
                 null => null,
               },
-              null => null,
-            },
-      onReview: reviewsUnit(unit)
-          ? () => ref
-                .read(chatActionsProvider)
-                .reviewUnit(chat, unit.name, phone: phone)
-          : null,
-    );
+        onReview: reviewsUnit(unit)
+            ? () => ref
+                  .read(chatActionsProvider)
+                  .reviewUnit(chat, unit.name, phone: phone)
+            : null,
+      );
+    }
+
     void choose(_Zoom zoom) {
       alone.value = zoom == _Zoom.next;
       if (zoom == _Zoom.next) return;
@@ -1532,6 +1537,7 @@ class TodayTeam {
     required this._colours,
     required this.byLane,
     required this._first,
+    required this._units,
   });
 
   /// [state]'s team: what its units' steps make of it, whatever the time,
@@ -1761,8 +1767,18 @@ class TodayTeam {
       },
       byLane: byLane,
       first: first,
+      units: {for (final unit in state.units) unit.name: unit},
     );
   }
+
+  /// The team's units by their names.
+  final Map<String, StateUnit> _units;
+
+  /// [unit] where it stands now, as its team's state tells it, whatever
+  /// build its bar, block, mark or list was drawn in: a card shows it so,
+  /// held, passed or landed as the state last said (state.md, *Today and
+  /// Next*); [unit] itself once the state no longer holds it.
+  StateUnit nowOf(StateUnit unit) => _units[unit.name] ?? unit;
 
   /// The spans begun, a review's from when its reviewer took it, by the
   /// name of the lane each is on, in their order.
@@ -2331,11 +2347,10 @@ Widget _ofUnit({
   required ValueChanged<StateUnit> onOpen,
   bool opensCard = false,
   required Widget child,
-}) => Popover(
+}) => _unitCard(
+  unit: () => unit,
+  card: card,
   hover: !opensCard,
-  // Its card grows down with its title, and over it near the window's foot
-  // (L166).
-  orAbove: true,
   anchor: (context, toggle) {
     final sheet = FormFactor.of(context) == FormFactor.phone;
     return TouchTarget(
@@ -2355,8 +2370,27 @@ Widget _ofUnit({
       ),
     );
   },
+);
+
+/// A unit's card on Today and Next, floating from what [anchor] builds, as
+/// the phone's sheet on the phone: [unit]'s as it opens, by [card]. A rest
+/// on what [anchor] builds opens it where it [hover]s, and [asks] from
+/// elsewhere.
+Widget _unitCard({
+  required StateUnit Function() unit,
+  required Widget Function(StateUnit unit) card,
+  bool hover = false,
+  PopoverAsks? asks,
+  required Widget Function(BuildContext context, VoidCallback toggle) anchor,
+}) => Popover(
+  hover: hover,
+  asks: asks,
+  // Its card grows down with its title, and over it near the window's foot
+  // (L166).
+  orAbove: true,
+  anchor: anchor,
   // Its Review closes it as it opens the review (A117).
-  panel: (context, close) => _CardCloses(close: close, child: card(unit)),
+  panel: (context, close) => _CardCloses(close: close, child: card(unit())),
 );
 
 /// The bar and its words under it for [piece], as the day lays them out
@@ -3293,6 +3327,7 @@ class _NextLane extends HookWidget {
                         units: [for (final group in queue.skip(fit)) ...group],
                         height: look.one ? _moreUnder : look.blockHeight,
                         fontSize: look.one ? _small : _type,
+                        card: card,
                         onOpen: onOpen,
                       ),
                     ),
@@ -3309,14 +3344,20 @@ class _NextLane extends HookWidget {
 /// How many more than fit, [count], as `+3` (the page's `.qm`), on a line
 /// [height] tall, which a rest on, a click or a tap lists (L422), each unit
 /// by its marker and title, in their order (L136), as a block's card
-/// shows: a click on one opens it ([onOpen]). A lane's are its units; the coordinator's, its
-/// lands, each with its units.
-class _MoreUnits extends StatelessWidget {
+/// shows. A lane's are its units; the coordinator's, its lands, each with
+/// its units. Choosing one opens its unit's [card] from the count, the
+/// list gone, as a click on a row of Next does (state-r3/p2 A): the
+/// popover on the desktop, the sheet on the phone; and it tells [onOpen],
+/// as a click or a tap on its block does, which opens its item and reads
+/// it. The card shows its unit where it stands now, as [card] does for
+/// any (TodayTeam.nowOf), in the queue or out of it.
+class _MoreUnits extends HookWidget {
   const _MoreUnits({
     required this.count,
     required this.units,
     required this.height,
     this.fontSize = _type,
+    required this.card,
     required this.onOpen,
   });
 
@@ -3324,53 +3365,66 @@ class _MoreUnits extends StatelessWidget {
   final List<StateUnit> units;
   final double height;
   final double fontSize;
+  final Widget Function(StateUnit unit) card;
   final ValueChanged<StateUnit> onOpen;
 
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    return Popover(
-      hover: true,
-      // The count is its control: a click or a tap opens the list as a
-      // rest does, on what it draws alone, its own though it falls in the
-      // touch of the block above it on the phone (L422).
-      anchor: (context, toggle) => TouchTarget.only(
-        child: MouseRegion(
-          cursor: SystemMouseCursors.click,
-          child: Unselected(
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: toggle,
-              child: Text(
-                '+$count',
-                maxLines: 1,
-                softWrap: false,
-                style: TextStyle(
-                  fontSize: fontSize,
-                  fontWeight: FontWeight.w500,
-                  height: height / fontSize,
-                  color: palette.ink3,
+    // The unit chosen last, whose card opens from the count: one chosen
+    // while another's shows takes its place.
+    final chosen = useState<StateUnit?>(null);
+    final asks = useMemoized(PopoverAsks.new);
+    useEffect(() => asks.dispose, [asks]);
+    return _unitCard(
+      unit: () => chosen.value!,
+      card: card,
+      asks: asks,
+      anchor: (context, _) => Popover(
+        hover: true,
+        // The count is its control: a click or a tap opens the list as a
+        // rest does, on what it draws alone, its own though it falls in the
+        // touch of the block above it on the phone (L422).
+        anchor: (context, toggle) => TouchTarget.only(
+          child: MouseRegion(
+            cursor: SystemMouseCursors.click,
+            child: Unselected(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: toggle,
+                child: Text(
+                  '+$count',
+                  maxLines: 1,
+                  softWrap: false,
+                  style: TextStyle(
+                    fontSize: fontSize,
+                    fontWeight: FontWeight.w500,
+                    height: height / fontSize,
+                    color: palette.ink3,
+                  ),
                 ),
               ),
             ),
           ),
         ),
-      ),
-      panel: (context, close) => MenuPanel(
-        children: [
-          for (final unit in units)
-            MenuItem(
-              key: ValueKey(unit.name),
-              glyph: unit.kind == StateKind.feature
-                  ? Glyphs.feature
-                  : Glyphs.fix,
-              label: unit.title,
-              onTap: () {
-                close();
-                onOpen(unit);
-              },
-            ),
-        ],
+        panel: (context, close) => MenuPanel(
+          children: [
+            for (final unit in units)
+              MenuItem(
+                key: ValueKey(unit.name),
+                glyph: unit.kind == StateKind.feature
+                    ? Glyphs.feature
+                    : Glyphs.fix,
+                label: unit.title,
+                onTap: () {
+                  close();
+                  chosen.value = unit;
+                  asks.ask();
+                  onOpen(unit);
+                },
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -3840,6 +3894,21 @@ class UnitDots extends StatelessWidget {
     );
   }
 
+  /// [shown]'s card, as a rest on its dot shows it: the unit where it
+  /// stands now ([TodayTeam.nowOf]).
+  Widget _card(StateUnit shown) {
+    final unit = team.nowOf(shown);
+    return UnitCard(
+      unit: unit,
+      place: team.placeOf(unit),
+      now: now,
+      onReview: switch (onReview) {
+        final onReview? when reviewsUnit(unit) => () => onReview(unit),
+        _ => null,
+      },
+    );
+  }
+
   /// [units], those [held] in hand filled, as many as fit in [room] and how
   /// many more.
   Widget _dots(List<StateUnit> units, Set<String> held, double room) {
@@ -3868,16 +3937,7 @@ class UnitDots extends StatelessWidget {
                       across: 6,
                       child: _ofUnit(
                         unit: unit,
-                        card: (unit) => UnitCard(
-                          unit: unit,
-                          place: team.placeOf(unit),
-                          now: now,
-                          onReview: switch (onReview) {
-                            final onReview? when reviewsUnit(unit) =>
-                              () => onReview(unit),
-                            _ => null,
-                          },
-                        ),
+                        card: _card,
                         onOpen: onOpen,
                         child: UnitDot(
                           unit: unit,
@@ -3897,6 +3957,7 @@ class UnitDots extends StatelessWidget {
                 count: more,
                 units: units.skip(fit).toList(),
                 height: UnitDot.height,
+                card: _card,
                 onOpen: onOpen,
               ),
             ),
