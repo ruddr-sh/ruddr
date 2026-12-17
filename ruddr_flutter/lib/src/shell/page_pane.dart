@@ -1457,6 +1457,10 @@ class _PagePaneState extends ConsumerState<PagePane>
           notes.where((each) => each.id == note).firstOrNull?.quoted,
         _ => null,
       },
+      // While the phone's sheet stands over the page's foot, room as tall
+      // under its end, so that a go takes its last blocks above the sheet
+      // too, as a Markdown file's in Files (A340; L435).
+      under: _sheetUp ? sheetShareIn(context, _pageRoom) : 0,
     );
     _scheduleSync();
 

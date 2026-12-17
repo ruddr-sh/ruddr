@@ -813,6 +813,62 @@ void main() {
   );
 
   group(
+    "Given the decisions page full screen on the phone from its card, its threads up in the sheet, and your note n4 on the page's last block, its element at the foot of the page's window, under where the sheet stands,",
+    () {
+      late FakePageWeb web;
+
+      setUp(() => web = webWith(n4: const Rect.fromLTWH(24, 760, 300, 22)));
+
+      testWidgets(
+        "when n4's row is picked, "
+        "then the page goes to n4's element in the room above the sheet, with room as tall as the sheet under its end (L435).",
+        (tester) async {
+          await openFromCard(tester, web);
+
+          await tester.tap(n4Row);
+          await letPageSettle(tester);
+
+          // What the page's script does with them, the last block above
+          // the sheet too: page_lines_script_test.dart.
+          final went = web.shown.wentTo.last;
+          expect(
+            (
+              went: (went.path, went.text),
+              aboveSheet: went.covered > 0,
+              underEnd: web.shown.layers.last.under,
+            ),
+            (
+              went: (PagesPage.n4.path, PagesPage.n4.text),
+              aboveSheet: true,
+              underEnd: went.covered,
+            ),
+          );
+        },
+      );
+
+      testWidgets("when n4's row is picked and then Android's Back twice, "
+          'then the page keeps no room under its end, the sheet gone (L435).', (
+        tester,
+      ) async {
+        await openFromCard(tester, web);
+        await tester.tap(n4Row);
+        await letPageSettle(tester);
+
+        await pressAndroidBack(tester);
+        await pressAndroidBack(tester);
+
+        expect(
+          (
+            sheet: theSheet.evaluate().length,
+            under: web.shown.layers.last.under,
+          ),
+          (sheet: 0, under: 0),
+        );
+      });
+    },
+  );
+
+  group(
     'Given the decisions page full screen on the phone from its card, its threads up in the sheet,',
     () {
       late FakePageWeb web;
