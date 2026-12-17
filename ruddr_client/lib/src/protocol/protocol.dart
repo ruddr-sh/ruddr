@@ -243,6 +243,7 @@ import 'projects/project_renaming.dart' as _i4z6w5vh;
 import 'projects/project_view.dart' as _i9095ikn;
 import 'reviews/review_blame.dart' as _iky56yb7;
 import 'reviews/review_blame_commit.dart' as _i4a9wbs7;
+import 'reviews/review_box.dart' as _iy3zl9t2;
 import 'reviews/review_change.dart' as _ilnq2her;
 import 'reviews/review_changes.dart' as _i5ivrqxz;
 import 'reviews/review_close.dart' as _iv3tka8d;
@@ -542,6 +543,7 @@ export 'projects/project_renaming.dart';
 export 'projects/project_view.dart';
 export 'reviews/review_blame.dart';
 export 'reviews/review_blame_commit.dart';
+export 'reviews/review_box.dart';
 export 'reviews/review_change.dart';
 export 'reviews/review_changes.dart';
 export 'reviews/review_close.dart';
@@ -856,6 +858,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_i9095ikn.ProjectView>,
           _isc.getType<_iky56yb7.ReviewBlame>,
           _isc.getType<_i4a9wbs7.ReviewBlameCommit>,
+          _isc.getType<_iy3zl9t2.ReviewBox>,
           _isc.getType<_ilnq2her.ReviewChange>,
           _isc.getType<_i5ivrqxz.ReviewChanges>,
           _isc.getType<_iv3tka8d.ReviewClose>,
@@ -1155,6 +1158,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_i9095ikn.ProjectView?>,
           _isc.getType<_iky56yb7.ReviewBlame?>,
           _isc.getType<_i4a9wbs7.ReviewBlameCommit?>,
+          _isc.getType<_iy3zl9t2.ReviewBox?>,
           _isc.getType<_ilnq2her.ReviewChange?>,
           _isc.getType<_i5ivrqxz.ReviewChanges?>,
           _isc.getType<_iv3tka8d.ReviewClose?>,
@@ -1627,6 +1631,7 @@ class Protocol extends _isc.SerializationManager
           'ProjectView',
           'ReviewBlame',
           'ReviewBlameCommit',
+          'ReviewBox',
           'ReviewChange',
           'ReviewChanges',
           'ReviewClose',
@@ -2332,6 +2337,9 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _i4a9wbs7.ReviewBlameCommit) {
       return _i4a9wbs7.ReviewBlameCommit.fromJson(data) as T;
+    }
+    if (t == _iy3zl9t2.ReviewBox) {
+      return _iy3zl9t2.ReviewBox.fromJson(data) as T;
     }
     if (t == _ilnq2her.ReviewChange) {
       return _ilnq2her.ReviewChange.fromJson(data) as T;
@@ -3317,6 +3325,9 @@ class Protocol extends _isc.SerializationManager
     if (t == _isc.getType<_i4a9wbs7.ReviewBlameCommit?>()) {
       return (data != null ? _i4a9wbs7.ReviewBlameCommit.fromJson(data) : null)
           as T;
+    }
+    if (t == _isc.getType<_iy3zl9t2.ReviewBox?>()) {
+      return (data != null ? _iy3zl9t2.ReviewBox.fromJson(data) : null) as T;
     }
     if (t == _isc.getType<_ilnq2her.ReviewChange?>()) {
       return (data != null ? _ilnq2her.ReviewChange.fromJson(data) : null) as T;
@@ -4957,6 +4968,7 @@ class Protocol extends _isc.SerializationManager
       _i9095ikn.ProjectView => 'ProjectView',
       _iky56yb7.ReviewBlame => 'ReviewBlame',
       _i4a9wbs7.ReviewBlameCommit => 'ReviewBlameCommit',
+      _iy3zl9t2.ReviewBox => 'ReviewBox',
       _ilnq2her.ReviewChange => 'ReviewChange',
       _i5ivrqxz.ReviewChanges => 'ReviewChanges',
       _iv3tka8d.ReviewClose => 'ReviewClose',
@@ -5468,6 +5480,8 @@ class Protocol extends _isc.SerializationManager
         return 'ReviewBlame';
       case _i4a9wbs7.ReviewBlameCommit():
         return 'ReviewBlameCommit';
+      case _iy3zl9t2.ReviewBox():
+        return 'ReviewBox';
       case _ilnq2her.ReviewChange():
         return 'ReviewChange';
       case _i5ivrqxz.ReviewChanges():
@@ -6277,6 +6291,9 @@ class Protocol extends _isc.SerializationManager
     }
     if (dataClassName == 'ReviewBlameCommit') {
       return deserialize<_i4a9wbs7.ReviewBlameCommit>(data['data']);
+    }
+    if (dataClassName == 'ReviewBox') {
+      return deserialize<_iy3zl9t2.ReviewBox>(data['data']);
     }
     if (dataClassName == 'ReviewChange') {
       return deserialize<_ilnq2her.ReviewChange>(data['data']);

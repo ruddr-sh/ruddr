@@ -12,6 +12,7 @@
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'dart:async' as _ida;
 import 'package:serverpod/serverpod.dart' as _is;
+import '../reviews/review_box.dart' as _iag1cq9h;
 import '../reviews/review_close.dart' as _ih3kk91s;
 import '../reviews/review_source.dart' as _ip9be2jv;
 
@@ -44,7 +45,8 @@ abstract class Review implements _is.TableRow<int?>, _is.ProtocolSerialization {
     this.openedAt,
     this.closed,
     this.pullClosedAt,
-  });
+    _iag1cq9h.ReviewBox? box,
+  }) : box = box ?? _iag1cq9h.ReviewBox.note;
 
   factory Review({
     int? id,
@@ -67,6 +69,7 @@ abstract class Review implements _is.TableRow<int?>, _is.ProtocolSerialization {
     DateTime? openedAt,
     _ih3kk91s.ReviewClose? closed,
     DateTime? pullClosedAt,
+    _iag1cq9h.ReviewBox? box,
   }) = _ReviewImpl;
 
   factory Review.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -107,6 +110,9 @@ abstract class Review implements _is.TableRow<int?>, _is.ProtocolSerialization {
           : _is.DateTimeJsonExtension.fromJson(
               jsonSerialization['pullClosedAt'],
             ),
+      box: jsonSerialization['box'] == null
+          ? null
+          : _iag1cq9h.ReviewBox.fromJson((jsonSerialization['box'] as String)),
     );
   }
 
@@ -206,6 +212,11 @@ abstract class Review implements _is.TableRow<int?>, _is.ProtocolSerialization {
   /// for none.
   DateTime? pullClosedAt;
 
+  /// What its GitHub threads' boxes write, Note or Comment, as you last
+  /// chose (S492; gh-reply/p1 A): each device's next box starts there. A
+  /// new review, and one from before S492, writes notes.
+  _iag1cq9h.ReviewBox box;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -233,6 +244,7 @@ abstract class Review implements _is.TableRow<int?>, _is.ProtocolSerialization {
     DateTime? openedAt = const _is.$UndefinedDateTime(),
     _ih3kk91s.ReviewClose? closed,
     DateTime? pullClosedAt = const _is.$UndefinedDateTime(),
+    _iag1cq9h.ReviewBox? box,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -258,6 +270,7 @@ abstract class Review implements _is.TableRow<int?>, _is.ProtocolSerialization {
       if (openedAt != null) 'openedAt': openedAt?.toJson(),
       if (closed != null) 'closed': closed?.toJson(),
       if (pullClosedAt != null) 'pullClosedAt': pullClosedAt?.toJson(),
+      'box': box.toJson(),
     };
   }
 
@@ -318,6 +331,7 @@ class _ReviewImpl extends Review {
     DateTime? openedAt,
     _ih3kk91s.ReviewClose? closed,
     DateTime? pullClosedAt,
+    _iag1cq9h.ReviewBox? box,
   }) : super._(
          id: id,
          pageId: pageId,
@@ -339,6 +353,7 @@ class _ReviewImpl extends Review {
          openedAt: openedAt,
          closed: closed,
          pullClosedAt: pullClosedAt,
+         box: box,
        );
 
   /// Returns a shallow copy of this [Review]
@@ -366,6 +381,7 @@ class _ReviewImpl extends Review {
     DateTime? openedAt = const _is.$UndefinedDateTime(),
     Object? closed = _Undefined,
     DateTime? pullClosedAt = const _is.$UndefinedDateTime(),
+    _iag1cq9h.ReviewBox? box,
   }) {
     return Review(
       id: id is int? ? id : this.id,
@@ -390,6 +406,7 @@ class _ReviewImpl extends Review {
       pullClosedAt: pullClosedAt is _is.UndefinedSentinel
           ? this.pullClosedAt
           : pullClosedAt,
+      box: box ?? this.box,
     );
   }
 }
@@ -499,6 +516,13 @@ class ReviewUpdateTable extends _is.UpdateTable<ReviewTable> {
         table.pullClosedAt,
         value,
       );
+
+  _is.ColumnValue<_iag1cq9h.ReviewBox, _iag1cq9h.ReviewBox> box(
+    _iag1cq9h.ReviewBox value,
+  ) => _is.ColumnValue(
+    table.box,
+    value,
+  );
 }
 
 class ReviewTable extends _is.Table<int?> {
@@ -581,6 +605,12 @@ class ReviewTable extends _is.Table<int?> {
     pullClosedAt = _is.ColumnDateTime(
       'pullClosedAt',
       this,
+    );
+    box = _is.ColumnEnum(
+      'box',
+      this,
+      _is.EnumSerialization.byName,
+      hasDefault: true,
     );
   }
 
@@ -675,6 +705,11 @@ class ReviewTable extends _is.Table<int?> {
   /// for none.
   late final _is.ColumnDateTime pullClosedAt;
 
+  /// What its GitHub threads' boxes write, Note or Comment, as you last
+  /// chose (S492; gh-reply/p1 A): each device's next box starts there. A
+  /// new review, and one from before S492, writes notes.
+  late final _is.ColumnEnum<_iag1cq9h.ReviewBox> box;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -697,6 +732,7 @@ class ReviewTable extends _is.Table<int?> {
     openedAt,
     closed,
     pullClosedAt,
+    box,
   ];
 }
 

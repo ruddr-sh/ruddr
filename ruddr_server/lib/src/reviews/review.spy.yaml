@@ -79,6 +79,10 @@ fields:
   ### read that finds its PR closed at that time closes it no more. Null
   ### for none.
   pullClosedAt: DateTime?
+  ### What its GitHub threads' boxes write, Note or Comment, as you last
+  ### chose (S492; gh-reply/p1 A): each device's next box starts there. A
+  ### new review, and one from before S492, writes notes.
+  box: ReviewBox, default=note
 indexes:
   review_page_idx:
     fields: pageId

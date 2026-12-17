@@ -1,0 +1,14 @@
+### What a GitHub thread's box writes in a review, by its switch (S492;
+### gh-reply/p1 A; page 88, `design/review/reply.html`): your last choice,
+### which the review keeps, so its next box starts there.
+enum: ReviewBox
+serialized: byName
+default: unknown
+values:
+  ### A note for its agent, here only, as every thread's box writes one
+  ### (review/p4 A): a new review's.
+  - note
+  ### Your reply on GitHub, into your review: the thread's draft, which
+  ### Post review sends (`reviews.commentOnGitHub`).
+  - comment
+  - unknown

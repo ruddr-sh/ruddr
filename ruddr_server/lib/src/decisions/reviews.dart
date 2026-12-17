@@ -1500,6 +1500,47 @@ final class ReviewService {
     String? sendId,
   }) => _github.editDraft(pageId, note, text, sendId: sendId);
 
+  /// Comment in GitHub's thread [thread] of PR review [pageId]: your
+  /// [text] as the thread's draft, yours, telling its agent nothing (S492;
+  /// [_PullGitHub.commentOnThread]), its [sendId] taken once (S497).
+  /// Returns the draft's entry.
+  Future<PageEntry> commentOnGitHub(
+    int pageId,
+    int thread,
+    String text, {
+    String? sendId,
+  }) => _github.commentOnThread(pageId, thread, text, sendId: sendId);
+
+  /// Sets what review [pageId]'s GitHub threads' boxes write, [box] Note or
+  /// Comment, as their switch does (S492; gh-reply/p1 A; page 88, rule 4:
+  /// "The review keeps your last choice, so its next box starts there"):
+  /// kept on its row, as a page keeps its notes' switch
+  /// ([PageService.setNotes]), and every device following it told its
+  /// state, which holds it ([ReviewState.box]). Nothing changes when it
+  /// takes [box] already.
+  ///
+  /// Throws [AgentException]: `notFound` for no such review; `invalid` for
+  /// [ReviewBox.unknown].
+  Future<void> setBox(int pageId, ReviewBox box) async {
+    if (box == ReviewBox.unknown) {
+      throw DecisionService._invalid(
+        'a review\'s box writes a note or a comment',
+      );
+    }
+    await _reviewOf(pageId);
+    await _inReview(pageId, () async {
+      final row = _rows[pageId]!;
+      if (row.box == box) return;
+      _rows[pageId] = await _updated(row.copyWith(box: box), (t) => [t.box]);
+      // A review no device has read yet tells its box in its first snapshot.
+      if (_read[pageId] == null) return;
+      _tell(
+        pageId,
+        ReviewEvent(kind: ReviewEventKind.state, state: await _stateOf(pageId)),
+      );
+    });
+  }
+
   /// Make it the draft on its agent's reply [answer] in PR review
   /// [pageId] (S304; [_PullGitHub.makeDraft]). Returns its entry.
   Future<PageEntry> makeDraft(int pageId, String answer) =>
@@ -7508,6 +7549,7 @@ final class ReviewService {
           : _sourceNow(pageId, first.key)?.seenHead,
       seenAt: _rows[pageId]!.seenAt,
       seen: stood,
+      box: _rows[pageId]!.box,
       marked: [
         for (final file in read.view.files)
           for (final change in file.changes)

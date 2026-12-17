@@ -15,6 +15,10 @@ fields:
   ### review.md, Round 4, Commits): History's flags, of the folders you
   ### looked at, in the review's order. Null from a server before S200.
   seen: List<ReviewSeen>?
+  ### What its GitHub threads' boxes write, Note or Comment, as you last
+  ### chose (S492; gh-reply/p1 A), told again as you choose. Null from a
+  ### server before S492, as Note.
+  box: ReviewBox?
   ### The ids of the changes you marked reviewed, of those at the head.
   marked: List<String>
   ### The commits since your review, oldest first: those the head you

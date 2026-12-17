@@ -467,6 +467,38 @@ class ReviewsEndpoint extends Endpoint {
     );
   });
 
+  /// Comment in GitHub's thread [thread] of PR review [pageId], by its
+  /// first comment's id (S492; gh-reply/p1 A): your [text] as the thread's
+  /// draft, yours, in place of one that stands, which Post review sends
+  /// with your review. Its agent hears nothing of it. Returns the draft's
+  /// entry. With [sendId], the app's id for it, it's taken once, as
+  /// [editDraft]'s is (S497): a call of an id taken before changes
+  /// nothing, and is answered with the draft that one made. An agent's
+  /// process is refused (§20, Only the app speaks for you).
+  Future<PageEntry> commentOnGitHub(
+    Session session,
+    int pageId,
+    int thread,
+    String text, {
+    String? sendId,
+  }) => RuddrServices.ownerVoice.speak(session, () async {
+    return RuddrServices.reviews.commentOnGitHub(
+      pageId,
+      thread,
+      text,
+      sendId: sendId,
+    );
+  });
+
+  /// What review [pageId]'s GitHub threads' boxes write, [box] Note or
+  /// Comment, as their switch sets it (S492; gh-reply/p1 A): the review
+  /// keeps it, and every device following it is told its state. An
+  /// agent's process is refused.
+  Future<void> setBox(Session session, int pageId, ReviewBox box) =>
+      RuddrServices.ownerVoice.speak(session, () async {
+        await RuddrServices.reviews.setBox(pageId, box);
+      });
+
   /// Make it the draft on its agent's reply [answer], as `n4`, in PR review
   /// [pageId] (S304): its words become its thread's draft, drafted by the
   /// agent. Returns its entry. An agent's process is refused.

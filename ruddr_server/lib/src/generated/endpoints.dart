@@ -40,6 +40,8 @@ import 'package:ruddr_server/src/generated/pages/page_notes.dart' as _if0v2oxw;
 import 'package:ruddr_server/src/generated/pages/pages_style.dart' as _izv4c110;
 import 'package:ruddr_server/src/generated/projects/note_view.dart'
     as _i0g739lz;
+import 'package:ruddr_server/src/generated/reviews/review_box.dart'
+    as _irs2zuic;
 import 'package:ruddr_server/src/generated/reviews/review_side.dart'
     as _ikbun945;
 import 'package:ruddr_server/src/generated/reviews/review_verdict.dart'
@@ -6070,6 +6072,68 @@ class Endpoints extends _is.EndpointDispatch {
                     params['note'],
                     params['text'],
                     sendId: params['sendId'],
+                  ),
+        ),
+        'commentOnGitHub': _is.MethodConnector(
+          name: 'commentOnGitHub',
+          params: {
+            'pageId': _is.ParameterDescription(
+              name: 'pageId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'thread': _is.ParameterDescription(
+              name: 'thread',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'text': _is.ParameterDescription(
+              name: 'text',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'sendId': _is.ParameterDescription(
+              name: 'sendId',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['reviews'] as _iiv23w4j.ReviewsEndpoint)
+                  .commentOnGitHub(
+                    session,
+                    params['pageId'],
+                    params['thread'],
+                    params['text'],
+                    sendId: params['sendId'],
+                  ),
+        ),
+        'setBox': _is.MethodConnector(
+          name: 'setBox',
+          params: {
+            'pageId': _is.ParameterDescription(
+              name: 'pageId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'box': _is.ParameterDescription(
+              name: 'box',
+              type: _is.getType<_irs2zuic.ReviewBox>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['reviews'] as _iiv23w4j.ReviewsEndpoint).setBox(
+                    session,
+                    params['pageId'],
+                    params['box'],
                   ),
         ),
         'makeDraft': _is.MethodConnector(

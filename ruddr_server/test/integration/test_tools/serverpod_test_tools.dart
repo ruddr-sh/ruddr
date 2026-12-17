@@ -134,6 +134,8 @@ import 'package:ruddr_server/src/generated/projects/project_view.dart'
     as _i5opgst2;
 import 'package:ruddr_server/src/generated/reviews/review_blame.dart'
     as _i2a16p86;
+import 'package:ruddr_server/src/generated/reviews/review_box.dart'
+    as _irs2zuic;
 import 'package:ruddr_server/src/generated/reviews/review_changes.dart'
     as _ik9880b3;
 import 'package:ruddr_server/src/generated/reviews/review_code.dart'
@@ -8274,6 +8276,80 @@ class _ReviewsEndpoint {
                   _localCallContext.arguments,
                 )
                 as _ida.Future<_imjfxj41.PageEntry>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_imjfxj41.PageEntry> commentOnGitHub(
+    _ist.TestSessionBuilder sessionBuilder,
+    int pageId,
+    int thread,
+    String text, {
+    String? sendId,
+  }) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'reviews',
+            method: 'commentOnGitHub',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'reviews',
+          methodName: 'commentOnGitHub',
+          parameters: _ist.testObjectToJson({
+            'pageId': pageId,
+            'thread': thread,
+            'text': text,
+            'sendId': sendId,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_imjfxj41.PageEntry>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<void> setBox(
+    _ist.TestSessionBuilder sessionBuilder,
+    int pageId,
+    _irs2zuic.ReviewBox box,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'reviews',
+            method: 'setBox',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'reviews',
+          methodName: 'setBox',
+          parameters: _ist.testObjectToJson({
+            'pageId': pageId,
+            'box': box,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<void>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();

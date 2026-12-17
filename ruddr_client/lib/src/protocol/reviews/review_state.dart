@@ -12,6 +12,7 @@
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'package:ruddr_client/src/protocol/protocol.dart' as _iiuo4gst;
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
+import '../reviews/review_box.dart' as _iag1cq9h;
 import '../reviews/review_note_lines.dart' as _ii5wahqj;
 import '../reviews/review_row.dart' as _ioryf38l;
 import '../reviews/review_seen.dart' as _ihazdymi;
@@ -27,6 +28,7 @@ abstract class ReviewState
     this.seenHead,
     this.seenAt,
     this.seen,
+    this.box,
     required this.marked,
     required this.since,
     required this.files,
@@ -42,6 +44,7 @@ abstract class ReviewState
     String? seenHead,
     DateTime? seenAt,
     List<_ihazdymi.ReviewSeen>? seen,
+    _iag1cq9h.ReviewBox? box,
     required List<String> marked,
     required List<String> since,
     required List<_ioryf38l.ReviewRow> files,
@@ -64,6 +67,9 @@ abstract class ReviewState
           : _iiuo4gst.Protocol().deserialize<List<_ihazdymi.ReviewSeen>>(
               jsonSerialization['seen'],
             ),
+      box: jsonSerialization['box'] == null
+          ? null
+          : _iag1cq9h.ReviewBox.fromJson((jsonSerialization['box'] as String)),
       marked: _iiuo4gst.Protocol().deserialize<List<String>>(
         jsonSerialization['marked'],
       ),
@@ -109,6 +115,11 @@ abstract class ReviewState
   /// looked at, in the review's order. Null from a server before S200.
   List<_ihazdymi.ReviewSeen>? seen;
 
+  /// What its GitHub threads' boxes write, Note or Comment, as you last
+  /// chose (S492; gh-reply/p1 A), told again as you choose. Null from a
+  /// server before S492, as Note.
+  _iag1cq9h.ReviewBox? box;
+
   /// The ids of the changes you marked reviewed, of those at the head.
   List<String> marked;
 
@@ -151,6 +162,7 @@ abstract class ReviewState
     DateTime? seenAt = const _isc.$UndefinedDateTime(),
     List<_ihazdymi.ReviewSeen>? seen =
         const _isc.$UndefinedList<_ihazdymi.ReviewSeen>(),
+    _iag1cq9h.ReviewBox? box,
     List<String>? marked,
     List<String>? since,
     List<_ioryf38l.ReviewRow>? files,
@@ -169,6 +181,7 @@ abstract class ReviewState
       if (seenHead != null) 'seenHead': seenHead,
       if (seenAt != null) 'seenAt': seenAt?.toJson(),
       if (seen != null) 'seen': seen?.toJson(valueToJson: (v) => v.toJson()),
+      if (box != null) 'box': box?.toJson(),
       'marked': marked.toJson(),
       'since': since.toJson(),
       'files': files.toJson(valueToJson: (v) => v.toJson()),
@@ -189,6 +202,7 @@ abstract class ReviewState
       if (seenAt != null) 'seenAt': seenAt?.toJson(),
       if (seen != null)
         'seen': seen?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
+      if (box != null) 'box': box?.toJson(),
       'marked': marked.toJson(),
       'since': since.toJson(),
       'files': files.toJson(valueToJson: (v) => v.toJsonForProtocol()),
@@ -215,6 +229,7 @@ class _ReviewStateImpl extends ReviewState {
     String? seenHead,
     DateTime? seenAt,
     List<_ihazdymi.ReviewSeen>? seen,
+    _iag1cq9h.ReviewBox? box,
     required List<String> marked,
     required List<String> since,
     required List<_ioryf38l.ReviewRow> files,
@@ -228,6 +243,7 @@ class _ReviewStateImpl extends ReviewState {
          seenHead: seenHead,
          seenAt: seenAt,
          seen: seen,
+         box: box,
          marked: marked,
          since: since,
          files: files,
@@ -248,6 +264,7 @@ class _ReviewStateImpl extends ReviewState {
     DateTime? seenAt = const _isc.$UndefinedDateTime(),
     List<_ihazdymi.ReviewSeen>? seen =
         const _isc.$UndefinedList<_ihazdymi.ReviewSeen>(),
+    Object? box = _Undefined,
     List<String>? marked,
     List<String>? since,
     List<_ioryf38l.ReviewRow>? files,
@@ -265,6 +282,7 @@ class _ReviewStateImpl extends ReviewState {
       seen: seen is _isc.UndefinedSentinel
           ? this.seen?.map((e0) => e0.copyWith()).toList()
           : seen,
+      box: box is _iag1cq9h.ReviewBox? ? box : this.box,
       marked: marked ?? this.marked.map((e0) => e0).toList(),
       since: since ?? this.since.map((e0) => e0).toList(),
       files: files ?? this.files.map((e0) => e0.copyWith()).toList(),

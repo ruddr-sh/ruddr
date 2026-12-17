@@ -23,6 +23,7 @@ final class PullOnGitHub {
     required this.main,
     required this.commits,
     required this.shape,
+    required this.commitShapes,
     required this.checkout,
     required this.bare,
   });
@@ -45,8 +46,9 @@ final class PullOnGitHub {
   /// The PR's head: the branch's last commit.
   String get head => commits.last;
 
-  /// The PR as GitHub gives it while it's open.
+  /// The PR as GitHub gives it while it's open, and its commits' list.
   final Map<String, Object?> shape;
+  final List<Map<String, Object?>> commitShapes;
 
   /// Its review's page, once [open] opened it.
   late final int pageId;
@@ -60,6 +62,28 @@ final class PullOnGitHub {
 
   /// Its review's topic.
   static const topic = 'pr-rocket-sled-7';
+
+  /// GitHub's thread [id] on lib/sled.dart's line [line] of its head, its
+  /// one comment [body] by [who], the PR's only one, as gh reads it.
+  void threadOn({
+    required int id,
+    required String who,
+    required String body,
+    required int line,
+  }) => github.putList('$api/pulls/$number/comments', [
+    reviewCommentShape(
+      id: id,
+      review: 41,
+      who: who,
+      at: DateTime.utc(2026, 11, 29, 11),
+      body: body,
+      path: 'lib/sled.dart',
+      line: line,
+      commit: head,
+      repository: repository,
+      number: number,
+    ),
+  ], modified: DateTime.utc(2026, 11, 29, 12));
 
   /// The PR closed on GitHub at [at], [merged] or not, at its [head] when
   /// given, else at its first, as gh reads it from then on (S291).
@@ -76,6 +100,30 @@ final class PullOnGitHub {
     'merged_at': merged ? gitHubTime(at) : null,
     'merged': merged,
   }, modified: at);
+
+  /// PR #[number] of the same repository, a second from the same branch,
+  /// as GitHub gives it, its timeline, review comments and reviews empty;
+  /// its review opened with `ruddr review open` on [first]'s chat beside
+  /// this one's. Returns that review's page.
+  Future<int> openAnother(int number) async {
+    await pushTo(checkout, bare, head, 'refs/pull/$number/head');
+    final modified = DateTime.utc(2026, 11, 29, 9);
+    final url = 'https://github.com/$repository/pull/$number';
+    github
+      ..put('$api/pulls/$number', {
+        ...shape,
+        'number': number,
+        'html_url': url,
+      }, modified: modified)
+      ..putList('$api/pulls/$number/commits', commitShapes, modified: modified)
+      ..putList('$api/issues/$number/timeline', [], modified: modified)
+      ..putList('$api/pulls/$number/comments', [], modified: modified)
+      ..putList('$api/pulls/$number/reviews', [], modified: modified);
+    await world.reviews.openFor(first.token, url);
+    return (await world.pageRowsOf(
+      first,
+    )).singleWhere((page) => page.topic == 'pr-rocket-sled-$number').id!;
+  }
 
   /// Opens its review with `ruddr review open`, on [first]'s chat.
   Future<void> open() async {
@@ -167,19 +215,20 @@ Future<PullOnGitHub> pullOnGitHub(
     baseRef: onto?.branch ?? 'main',
     cloneUrl: bare,
   );
+  final commitShapes = [
+    for (final (index, sha) in shas.indexed)
+      if (index >= held)
+        pullCommitShape(
+          sha,
+          parent: index == 0 ? main : shas[index - 1],
+          message: commits[index].message,
+          author: author,
+          at: DateTime.utc(2026, 11, 29, 9 + index),
+        ),
+  ];
   github
     ..put('$api/pulls/7', shape, modified: modified)
-    ..putList('$api/pulls/7/commits', [
-      for (final (index, sha) in shas.indexed)
-        if (index >= held)
-          pullCommitShape(
-            sha,
-            parent: index == 0 ? main : shas[index - 1],
-            message: commits[index].message,
-            author: author,
-            at: DateTime.utc(2026, 11, 29, 9 + index),
-          ),
-    ], modified: modified)
+    ..putList('$api/pulls/7/commits', commitShapes, modified: modified)
     ..putList('$api/issues/7/timeline', [], modified: modified)
     ..putList('$api/pulls/7/comments', [], modified: modified)
     ..putList('$api/pulls/7/reviews', [], modified: modified);
@@ -212,6 +261,7 @@ Future<PullOnGitHub> pullOnGitHub(
     main: main,
     commits: shas,
     shape: shape,
+    commitShapes: commitShapes,
     checkout: repository,
     bare: bare,
   );

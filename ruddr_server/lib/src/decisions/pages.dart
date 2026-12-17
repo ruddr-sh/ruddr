@@ -1149,14 +1149,17 @@ final class PageService {
   /// thread's draft ([_PullGitHub.draftsIn]), which Post sends no more once
   /// its PR closed. Those you deleted (S81), and the writes in a note you
   /// deleted, count for nothing, and so does a draft you discarded or
-  /// Post sent, which stands in the thread no more.
+  /// Post sent, which stands in the thread no more; and so does a note
+  /// with no words of yours, as Resolve and Comment begin one in GitHub's
+  /// thread (S304; S492; [_givesNothing]).
   static bool _holdsYours(List<Map<String, Object?>> thread) {
     final gone = _deletedIn(thread);
     final written = thread.any(
       (entry) =>
           (entry['kind'] == 'note' || entry['kind'] == 'write') &&
           entry['id'] is String &&
-          !gone.contains(entry['id']),
+          !gone.contains(entry['id']) &&
+          !_givesNothing(entry),
     );
     final drafts = _PullGitHub.draftsIn(thread).values;
     return written || drafts.any((draft) => draft['yours'] == true);

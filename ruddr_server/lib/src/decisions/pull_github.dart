@@ -914,10 +914,10 @@ query($ids: [ID!]!) {
   /// Your edit of the draft in note [note]'s thread of review [pageId]
   /// (S258; "yours to edit or discard"): [text] in its place, a draft
   /// entry marked yours, which Post review sends as it does the agent's.
-  /// A thread with no draft yet takes it as its first. Returns its entry.
-  /// Its [sendId] is taken once, as a page's note's is (S497;
-  /// [PageService.note]): an edit of one it took changes nothing, and is
-  /// answered with the draft that one made.
+  /// A thread with no draft yet takes it as its first. Written by
+  /// [_writeYourDraft], its [sendId] taken once, as a page's note's is
+  /// (S497; [PageService.note]): an edit of one it took changes nothing,
+  /// and is answered with the draft that one made. Returns its entry.
   ///
   /// Throws [AgentException]: `notFound` for no such review or note;
   /// `invalid` for blank [text], a review of no PR, a thread that holds no
@@ -927,15 +927,73 @@ query($ids: [ID!]!) {
     String note,
     String text, {
     String? sendId,
+  }) => _writeYourDraft(
+    pageId,
+    text,
+    sendId: sendId,
+    noteIn: (row, thread) => _draftThreadOf(row, thread, note),
+  );
+
+  /// Comment in GitHub's thread [thread] of review [pageId], by its first
+  /// comment's id (S492; gh-reply/p1 A; review.md, A GitHub thread:
+  /// "Comment writes your reply on GitHub, into your review"): your [text]
+  /// as the thread's draft, marked yours, in place of one that stands,
+  /// through the same writer as your edit of it ([editDraft];
+  /// [_writeYourDraft]), its [sendId] taken once (S497): a Comment sent
+  /// again, as the app sends one whose answer it lost, writes nothing, so
+  /// it never takes the place of words written since, and is answered with
+  /// the draft it made. Post review sends it. With a note of yours standing
+  /// there, it's in that note's thread; with none, in the thread of the
+  /// note it first begins there with no words of yours, as Resolve begins
+  /// one ([resolveHere]), in one write. Its agent hears nothing of it:
+  /// neither entry gives it anything ([PageService._givesNothing]), so
+  /// nothing is typed in and nothing waits for Send notes. Returns the
+  /// draft's entry.
+  ///
+  /// Throws [AgentException]: `notFound` for no such review, or no such
+  /// GitHub thread of it as last read; `invalid` for blank [text], a review
+  /// of no PR, or a page its agent dropped.
+  Future<PageEntry> commentOnThread(
+    int pageId,
+    int thread,
+    String text, {
+    String? sendId,
+  }) {
+    late final ReviewGitHubThread on;
+    return _writeYourDraft(
+      pageId,
+      text,
+      sendId: sendId,
+      read: () => on = _threadRead(pageId, thread),
+      noteIn: (row, threadNow) => _standingIn(threadNow, thread),
+      begin: (id) => {..._begun(on, id), 'text': ''},
+    );
+  }
+
+  /// The one writer of your drafts for GitHub (S258, S492, S497): your
+  /// [text]'s words as the draft, marked yours, which Post review sends as
+  /// it does the agent's, in review [pageId]'s thread of the note [noteIn]
+  /// names; with none, and [begin] given, in the thread of the note it
+  /// begins, by its id, written with it in one write. [read] runs first,
+  /// once the review's read is there. A [sendId] it took already writes
+  /// nothing, and is answered with the draft that send made, whatever was
+  /// written since. Returns the draft's entry.
+  ///
+  /// Throws [AgentException]: `invalid` for blank [text], or a page its
+  /// agent dropped; and whatever [read] and [noteIn] throw.
+  Future<PageEntry> _writeYourDraft(
+    int pageId,
+    String text, {
+    required String? sendId,
+    required String? Function(Page row, List<Map<String, Object?>> thread)
+    noteIn,
+    void Function()? read,
+    Map<String, Object?> Function(String id)? begin,
   }) async {
-    final words = text.trim();
-    if (words.isEmpty) {
-      throw DecisionService._invalid(
-        'a draft needs its words: discard it instead',
-      );
-    }
+    final words = _draftWords(text);
     await _decisions._read.future;
     _pullReviewOf(pageId);
+    read?.call();
     return _decisions._write(() async {
       final page = await _pages._pageById(pageId);
       final thread = await _pages._threadOf(page);
@@ -943,17 +1001,48 @@ query($ids: [ID!]!) {
         return PageService._entryOf(sent);
       }
       final row = PageService._undropped(page);
-      final starter = _draftThreadOf(row, thread, note);
-      return _pages._addToThread(row, {
-        'kind': 'draft',
-        'id': 'n${PageService._nextNumber(thread)}',
-        'note': starter,
-        'text': words,
-        'yours': true,
-        'sendId': ?sendId,
-      });
+      if (noteIn(row, thread) case final note?) {
+        return _pages._addToThread(
+          row,
+          _yourDraft(thread, note, words, sendId: sendId),
+        );
+      }
+      final id = 'n${PageService._nextNumber(thread)}';
+      final begun = begin!(id);
+      final draft = _yourDraft([...thread, begun], id, words, sendId: sendId);
+      return (await _pages._addAllToThread(row, [begun, draft])).last;
     });
   }
+
+  /// [text]'s words, as a draft of yours for GitHub takes them.
+  ///
+  /// Throws [AgentException] `invalid` for none.
+  static String _draftWords(String text) {
+    final words = text.trim();
+    if (words.isEmpty) {
+      throw DecisionService._invalid(
+        'a draft needs its words: discard it instead',
+      );
+    }
+    return words;
+  }
+
+  /// Your draft [words] in note [note]'s thread, the next entry of
+  /// [thread]: marked yours, which Post review sends as it does the
+  /// agent's (S258), with the [sendId] that wrote it (S497).
+  static Map<String, Object?> _yourDraft(
+    List<Map<String, Object?>> thread,
+    String note,
+    String words, {
+    String? sendId,
+  }) => {
+    'kind': 'draft',
+    'id': 'n${PageService._nextNumber(thread)}',
+    'note': note,
+    'text': words,
+    'yours': true,
+    'sendId': ?sendId,
+  };
 
   /// Make it the draft (S304; review.md, A GitHub thread: "an answer of
   /// the agent's, Make it the draft"): the words of its agent's reply

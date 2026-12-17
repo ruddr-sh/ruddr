@@ -120,6 +120,7 @@ import 'package:ruddr_client/src/protocol/projects/project_view.dart'
     as _ijf67sg8;
 import 'package:ruddr_client/src/protocol/reviews/review_blame.dart'
     as _ir2uhvnn;
+import 'package:ruddr_client/src/protocol/reviews/review_box.dart' as _ib6ck6wh;
 import 'package:ruddr_client/src/protocol/reviews/review_changes.dart'
     as _igkzfo51;
 import 'package:ruddr_client/src/protocol/reviews/review_code.dart'
@@ -4061,6 +4062,46 @@ class EndpointReviews extends _isc.EndpointRef {
       'note': note,
       'text': text,
       'sendId': sendId,
+    },
+  );
+
+  /// Comment in GitHub's thread [thread] of PR review [pageId], by its
+  /// first comment's id (S492; gh-reply/p1 A): your [text] as the thread's
+  /// draft, yours, in place of one that stands, which Post review sends
+  /// with your review. Its agent hears nothing of it. Returns the draft's
+  /// entry. With [sendId], the app's id for it, it's taken once, as
+  /// [editDraft]'s is (S497): a call of an id taken before changes
+  /// nothing, and is answered with the draft that one made. An agent's
+  /// process is refused (§20, Only the app speaks for you).
+  _ida.Future<_ie1o6zhp.PageEntry> commentOnGitHub(
+    int pageId,
+    int thread,
+    String text, {
+    String? sendId,
+  }) => caller.callServerEndpoint<_ie1o6zhp.PageEntry>(
+    'reviews',
+    'commentOnGitHub',
+    {
+      'pageId': pageId,
+      'thread': thread,
+      'text': text,
+      'sendId': sendId,
+    },
+  );
+
+  /// What review [pageId]'s GitHub threads' boxes write, [box] Note or
+  /// Comment, as their switch sets it (S492; gh-reply/p1 A): the review
+  /// keeps it, and every device following it is told its state. An
+  /// agent's process is refused.
+  _ida.Future<void> setBox(
+    int pageId,
+    _ib6ck6wh.ReviewBox box,
+  ) => caller.callServerEndpoint<void>(
+    'reviews',
+    'setBox',
+    {
+      'pageId': pageId,
+      'box': box,
     },
   );
 

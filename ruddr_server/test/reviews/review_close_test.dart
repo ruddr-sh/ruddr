@@ -725,6 +725,120 @@ void main() {
 
     group(
       'Given PR acme/rocket-sled#7\'s review on a coordinator\'s chat, the PR read again every 50 ms, '
+      'and rider\'s thread on GitHub on lib/sled.dart\'s line 2, "Why 2?", '
+      'and your Comment in it, "Thanks, fixed.", your only words in the review, '
+      'and the app following its project\'s work,',
+      () {
+        late PullOnGitHub pull;
+        late List<WorkEvent> work;
+
+        setUpAll(() async {
+          pull = await _pullOnGitHub(
+            sessionBuilder,
+            thread: (id: 101, who: 'rider', body: 'Why 2?', line: 2),
+          );
+          await pull.readByDevice();
+          await pull.world.reviews.commentOnGitHub(
+            pull.pageId,
+            101,
+            'Thanks, fixed.',
+          );
+          work = await _followingWork(pull.world, pull.first);
+          await until(
+            () => rowsHeld(work).containsKey('pr:${pull.pageId}'),
+            what: 'its row of Work',
+          );
+        });
+
+        test(
+          'when the PR merges on GitHub at 10:00 on 2026-12-01, and gh reads it, '
+          'then its row stays in Work, under Reviewed, marked merged.',
+          () async {
+            pull.closeOnGitHub(at: DateTime.utc(2026, 12, 1, 10), merged: true);
+            final row = await _rowAfterClose(
+              pull.world,
+              pull.first,
+              PullOnGitHub.topic,
+              work,
+              'pr:${pull.pageId}',
+            );
+
+            expect(
+              (row?.group, row?.closed),
+              (
+                ReviewGroup.reviewed,
+                ReviewClose.merged,
+              ),
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given PR acme/rocket-sled#7\'s review on a coordinator\'s chat, the PR read again every 50 ms, '
+      'and rider\'s thread on GitHub on lib/sled.dart\'s line 2, "Why 2?", '
+      'and your Comment in it, "Thanks, fixed.", your only words in the review, '
+      'and your discard of it, '
+      'and the app following its project\'s work,',
+      () {
+        late PullOnGitHub pull;
+        late List<WorkEvent> work;
+
+        setUpAll(() async {
+          pull = await _pullOnGitHub(
+            sessionBuilder,
+            thread: (id: 101, who: 'rider', body: 'Why 2?', line: 2),
+          );
+          await pull.readByDevice();
+          final reply = await pull.world.reviews.commentOnGitHub(
+            pull.pageId,
+            101,
+            'Thanks, fixed.',
+          );
+          await pull.world.reviews.discardDraft(pull.pageId, reply.note!);
+          work = await _followingWork(pull.world, pull.first);
+          await until(
+            () => rowsHeld(work).containsKey('pr:${pull.pageId}'),
+            what: 'its row of Work',
+          );
+        });
+
+        group(
+          'when the PR merges on GitHub at 10:00 on 2026-12-01, and gh reads it,',
+          () {
+            late WorkRow? row;
+            late Page page;
+
+            setUpAll(() async {
+              pull.closeOnGitHub(
+                at: DateTime.utc(2026, 12, 1, 10),
+                merged: true,
+              );
+              row = await _rowAfterClose(
+                pull.world,
+                pull.first,
+                PullOnGitHub.topic,
+                work,
+                'pr:${pull.pageId}',
+              );
+              page = (await pull.world.pageRowsOf(pull.first)).single;
+            });
+
+            test('then its row leaves Work.', () {
+              expect(row, isNull);
+            });
+
+            test('then its page is dropped from its chat.', () {
+              expect(page.droppedAt, isNotNull);
+            });
+          },
+        );
+      },
+    );
+
+    group(
+      'Given PR acme/rocket-sled#7\'s review on a coordinator\'s chat, the PR read again every 50 ms, '
       'and your note n1 on lib/sled.dart\'s line 2 at its head, "Why softer?", sent, waiting for its agent\'s answer,',
       () {
         late PullOnGitHub pull;
@@ -1607,7 +1721,10 @@ void main() {
 /// PR acme/rocket-sled#7 ([pullOnGitHub]), one commit, "feat: Tune the
 /// brakes", on lib/sled.dart's line 2, read again every 50 ms, its review
 /// opened on its coordinator's chat.
-Future<PullOnGitHub> _pullOnGitHub(TestSessionBuilder sessionBuilder) async {
+Future<PullOnGitHub> _pullOnGitHub(
+  TestSessionBuilder sessionBuilder, {
+  ({int id, String who, String body, int line})? thread,
+}) async {
   final pull = await pullOnGitHub(
     sessionBuilder,
     author: 'sled-maker',
@@ -1617,6 +1734,9 @@ Future<PullOnGitHub> _pullOnGitHub(TestSessionBuilder sessionBuilder) async {
     ],
     pullEvery: const Duration(milliseconds: 50),
   );
+  if (thread case (:final id, :final who, :final body, :final line)) {
+    pull.threadOn(id: id, who: who, body: body, line: line);
+  }
   await pull.open();
   return pull;
 }

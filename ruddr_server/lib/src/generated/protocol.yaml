@@ -231,6 +231,8 @@ reviews:
   - askDraft:
   - askSummary:
   - editDraft:
+  - commentOnGitHub:
+  - setBox:
   - makeDraft:
   - resolveHere:
   - discardDraft:
