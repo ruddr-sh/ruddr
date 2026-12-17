@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.293.0
+<!-- at da489e72 -->
+
+- feat: Lets a GitHub thread's box in a review write your reply on GitHub, into your review, by a switch between Note and Comment, the reply standing Pending under the comment it answers until Post review sends it. <!-- 20261216030155-A339.md -->
+
 ## 0.292.1
 <!-- at 73888fef -->
 
