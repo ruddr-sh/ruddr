@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.294.2
+<!-- at a10658fe -->
+
+- fix: A file's end in the review has no words: its last line, the room "End of" took, then the next file's head, where it stood <!-- 20261217010304-L433.md -->
+
 ## 0.294.1
 <!-- at b4e81855 -->
 
