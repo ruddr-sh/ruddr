@@ -4711,6 +4711,37 @@ class FakeBackend implements Backend {
     }
   }
 
+  /// Moves the note [id] to [project] as the server does (S501): it leaves
+  /// its project's notes and count, and stands in [project]'s, as it was,
+  /// its images kept by their ids, both projects told with their counts
+  /// and the clock's time as when a note last moved. One there already stays; one deleted,
+  /// or a project that isn't, is refused.
+  @override
+  Future<Note> moveNote(String id, ProjectId project) async {
+    if (_gone.contains(id)) throw const Refused('That note was deleted.');
+    if (!_projects.any((each) => each.id == project)) {
+      throw const Refused('That project is gone.');
+    }
+    for (final from in [..._notes.keys]) {
+      final notes = _notes[from]!;
+      final note = notes.where((each) => each.id == id).firstOrNull;
+      if (note == null) continue;
+      if (from == project) return note;
+      notes.removeWhere((each) => each.id == id);
+      final moved = note.copyWith(project: project);
+      _notes.putIfAbsent(project, () => []).add(moved);
+      final at = _clock.now();
+      projects = [
+        for (final each in _projects)
+          each.id == from || each.id == project
+              ? each.withNotes(_notes[each.id]?.length ?? 0).withNoteMoved(at)
+              : each,
+      ];
+      return moved;
+    }
+    throw const Refused('That note is gone.');
+  }
+
   /// Counts [project]'s notes again in its project's row.
   void _count(ProjectId project) {
     final count = _notes[project]?.length ?? 0;

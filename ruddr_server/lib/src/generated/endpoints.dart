@@ -4787,6 +4787,30 @@ class Endpoints extends _is.EndpointDispatch {
                 params['id'],
               ),
         ),
+        'move': _is.MethodConnector(
+          name: 'move',
+          params: {
+            'id': _is.ParameterDescription(
+              name: 'id',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'projectId': _is.ParameterDescription(
+              name: 'projectId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['notes'] as _ihmy47b3.NotesEndpoint).move(
+                session,
+                params['id'],
+                params['projectId'],
+              ),
+        ),
         'openFlags': _is.MethodConnector(
           name: 'openFlags',
           params: {

@@ -313,6 +313,9 @@ abstract interface class ServerApi {
   /// `notes.image(noteId, imageId)`: its bytes.
   Future<ByteData> noteImage(String noteId, String imageId);
 
+  /// `notes.move(noteId, projectId)` (S501).
+  Future<wire.NoteView> moveNote(String noteId, int projectId);
+
   /// `notes.delete(id)`.
   Future<void> deleteNote(String id);
 
@@ -1584,6 +1587,10 @@ class ClientApi implements ServerApi {
 
   @override
   Future<void> deleteNote(String id) => client.notes.delete(id);
+
+  @override
+  Future<wire.NoteView> moveNote(String noteId, int projectId) =>
+      client.notes.move(noteId, projectId);
 
   @override
   Future<wire.PostedIssue> postIssue(

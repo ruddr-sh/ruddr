@@ -25,3 +25,7 @@ fields:
   ### When you last opened its flags' fold (S150; notes.openFlags), on any
   ### device; null until you do. The flags filed after it are new.
   flagsSeenAt: DateTime?
+  ### When a note last moved into it or out of it (S501), as this server
+  ### keeps it since it started; null for none since. A device that shows
+  ### its Notes reads them again as it changes, though its count stays.
+  notesMovedAt: DateTime?

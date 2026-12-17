@@ -3243,6 +3243,24 @@ class EndpointNotes extends _isc.EndpointRef {
     {'id': id},
   );
 
+  /// Moves note [id] to project [projectId] (S501), as it stands: its id,
+  /// title, words, pictures, author and time kept. `projects.watch` tells
+  /// both projects, with their notes' counts and when a note last moved in
+  /// or out of each (`notesMovedAt`). A move to the project it's
+  /// in already answers with the note, so a move sent again moves it once.
+  /// `notFound` for no such note or project; `gone` for a note deleted.
+  _ida.Future<_i0459iad.NoteView> move(
+    String id,
+    int projectId,
+  ) => caller.callServerEndpoint<_i0459iad.NoteView>(
+    'notes',
+    'move',
+    {
+      'id': id,
+      'projectId': projectId,
+    },
+  );
+
   /// Opens project [projectId]'s flags' fold (S150; flags.md): the flags
   /// filed until now count as seen, on every device, and `projects.watch`
   /// tells the project with its `flagsSeenAt`. Never moved back.

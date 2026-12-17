@@ -1,5 +1,5 @@
 import 'dart:math' as math;
-import 'dart:ui' show BoxWidthStyle, lerpDouble;
+import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -46,6 +46,7 @@ import 'new_chat_face.dart';
 import 'news.dart';
 import 'open_chat.dart';
 import 'pause.dart';
+import 'project_choice_menu.dart';
 import 'project_rename.dart' show ChatProjectName, RenamingAfter;
 import 'project_view.dart';
 import 'projects_rail.dart' show ProjectDot;
@@ -1499,7 +1500,7 @@ class NewChatProjectChip extends ConsumerWidget {
   }
 }
 
-/// The new chat's project chip's menu ([ProjectMenu]), with No project and
+/// The new chat's project chip's menu ([ProjectChoiceMenu]), with No project and
 /// Another folder…: it reads what is chosen itself, which stays while the
 /// menu goes with a chat that started.
 class _ProjectMenu extends ConsumerStatefulWidget {
@@ -1532,164 +1533,12 @@ class _ProjectMenuState extends ConsumerState<_ProjectMenu> {
       _chosen = draft.project?.id;
       _noProject = draft.inNoProject;
     }
-    return ProjectMenu(
+    return ProjectChoiceMenu(
       chosen: _chosen,
       onChosen: widget.onChosen,
       noProject: _noProject,
       onNoProject: widget.onNoProject,
       onTyped: widget.onTyped,
-    );
-  }
-}
-
-/// A project chip's menu: every project, in the order of the list at the
-/// rail's foot, the [chosen] one checked; then, where a chat can start in
-/// none ([onNoProject]), as a new chat's can, No project, checked while
-/// it's [noProject] (agents.md, *Chats with no project*); then, where a
-/// folder can make one ([onTyped]), Another folder…, a path you type, `~`
-/// for your home, for a folder no project holds yet, which the server makes
-/// one of. It reads the projects itself.
-class ProjectMenu extends ConsumerStatefulWidget {
-  const ProjectMenu({
-    super.key,
-    required this.chosen,
-    required this.onChosen,
-    this.noProject = false,
-    this.onNoProject,
-    this.onTyped,
-  });
-
-  final ProjectId? chosen;
-
-  /// Takes the project chosen.
-  final ValueChanged<Project> onChosen;
-
-  /// Whether No project is the one chosen.
-  final bool noProject;
-
-  /// Takes No project, chosen; null where a chat can't start in none, as a
-  /// note's menu.
-  final VoidCallback? onNoProject;
-
-  /// Takes the folder whose path you typed; null where only a project the
-  /// server has can be chosen, as a note's.
-  final ValueChanged<String>? onTyped;
-
-  @override
-  ConsumerState<ProjectMenu> createState() => _ProjectMenuListState();
-}
-
-class _ProjectMenuListState extends ConsumerState<ProjectMenu> {
-  var _typing = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final projects = ref.watch(projectsProvider).value ?? const <Project>[];
-    final onTyped = widget.onTyped;
-    final onNoProject = widget.onNoProject;
-    return MenuPanel(
-      // As wide as a path needs, so that Another folder… gives way to its
-      // field in place.
-      width: onTyped == null ? null : 300,
-      children: [
-        for (final project in projects)
-          MenuItem(
-            label: project.name,
-            chosen: project.id == widget.chosen,
-            onTap: () => widget.onChosen(project),
-          ),
-        if ((onNoProject ?? onTyped) != null && projects.isNotEmpty)
-          const MenuDivider(),
-        // Under the projects, above Another folder… (design page 64, pin
-        // 1).
-        if (onNoProject != null)
-          MenuItem(
-            label: 'No project',
-            chosen: widget.noProject,
-            onTap: onNoProject,
-          ),
-        if (onTyped != null) ...[
-          Fold(
-            child: _typing
-                ? null
-                : MenuItem(
-                    label: 'Another folder…',
-                    onTap: () => setState(() => _typing = true),
-                  ),
-          ),
-          Fold(child: _typing ? _PathField(onChosen: onTyped) : null),
-        ],
-      ],
-    );
-  }
-}
-
-/// Where you type a folder's path (app.css's `.inp`), which Enter takes.
-class _PathField extends HookWidget {
-  const _PathField({required this.onChosen});
-
-  final ValueChanged<String> onChosen;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = Palette.of(context);
-    // In the phone's sheet, as tall as its rows ask a thumb for (L128).
-    final height = Popover.inSheet(context) ? 40.0 : 28.0;
-    // Inside the menu, its corners are the menu's less how far in it
-    // stands (look.md, *Corners*).
-    const room = 4.0;
-    final corner = MenuPanel.cornerOf(
-      sheet: Popover.inSheet(context),
-      further: room,
-    );
-    return Padding(
-      padding: const EdgeInsets.all(room),
-      child: Container(
-        height: height,
-        padding: const EdgeInsets.symmetric(horizontal: 8),
-        alignment: Alignment.centerLeft,
-        decoration: BoxDecoration(
-          color: palette.well,
-          borderRadius: BorderRadius.circular(corner),
-        ),
-        foregroundDecoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(corner),
-          border: PixelBorder.allOf(context, color: palette.line),
-        ),
-        child: Material(
-          type: MaterialType.transparency,
-          child: TextField(
-            selectionWidthStyle: BoxWidthStyle.tight,
-            autofocus: true,
-            onSubmitted: (path) {
-              final folder = path.trim();
-              if (folder.isNotEmpty) onChosen(folder);
-            },
-            cursorColor: palette.ink,
-            style: TextStyle(
-              fontFamily: Fonts.mono,
-              fontSize: FontSizes.s,
-              fontWeight: FontWeight.w400,
-              letterSpacing: 0,
-              height: 1.2,
-              color: palette.ink,
-            ),
-            decoration: InputDecoration(
-              isCollapsed: true,
-              contentPadding: EdgeInsets.zero,
-              border: InputBorder.none,
-              floatingLabelBehavior: FloatingLabelBehavior.never,
-              hintText: "A folder's path, ~ for your home",
-              hintStyle: TextStyle(
-                fontFamily: Fonts.ui,
-                fontSize: FontSizes.s,
-                color: palette.ink3,
-              ),
-              hintFadeDuration: Duration.zero,
-            ),
-          ),
-        ),
-      ),
     );
   }
 }

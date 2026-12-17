@@ -1290,6 +1290,18 @@ class FakeApi implements ServerApi {
   @override
   Future<void> deleteNote(String id) async => calls.add(['deleteNote', id]);
 
+  @override
+  Future<wire.NoteView> moveNote(String noteId, int projectId) async {
+    calls.add(['moveNote', noteId, projectId]);
+    return wire.NoteView(
+      id: noteId,
+      projectId: projectId,
+      title: '',
+      text: '',
+      updatedAt: DateTime.utc(2026, 11, 9, 14, 5),
+    );
+  }
+
   /// What [postIssue] answers; GitHub's words to refuse it with, when set.
   wire.PostedIssue posted = wire.PostedIssue(
     number: 12,

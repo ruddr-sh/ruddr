@@ -185,6 +185,7 @@ notes:
   - list:
   - save:
   - delete:
+  - move:
   - openFlags:
   - postIssue:
   - image:

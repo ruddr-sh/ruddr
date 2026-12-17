@@ -106,7 +106,7 @@ void main() {
   group('Given kestrel on GitHub, with your three notes,', () {
     testWidgets(
       'when the pointer rests on your first note, '
-      'then Copy, Send to an agent, Post as an issue and Delete show in that order.',
+      'then Copy, Send to an agent, Post as an issue, Move to another project and Delete show in that order (S501).',
       (tester) async {
         await openNotes(tester, kestrelsNotes(kestrelOnGitHub));
         final mouse = await aMouse(tester);
@@ -118,6 +118,7 @@ void main() {
           'Copy',
           'Send to an agent',
           'Post as an issue',
+          'Move to another project',
           'Delete',
         ]);
       },
@@ -241,7 +242,7 @@ void main() {
   testWidgets(
     'Given kestrel with no repository on GitHub, with your three notes, '
     'when the pointer rests on your first note, '
-    'then Copy, Send to an agent and Delete show, and no Post as an issue.',
+    'then Copy, Send to an agent, Move to another project and Delete show, and no Post as an issue (S501).',
     (tester) async {
       await openNotes(tester, kestrelsNotes(kestrelOffGitHub));
       final mouse = await aMouse(tester);
@@ -252,6 +253,7 @@ void main() {
       expect(actionsOf(tester, fidelityCard), [
         'Copy',
         'Send to an agent',
+        'Move to another project',
         'Delete',
       ]);
     },

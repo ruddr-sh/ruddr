@@ -20,7 +20,6 @@ import '../widgets/floating.dart';
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
 import '../widgets/toast.dart';
-import 'chat_area.dart';
 import 'composer.dart';
 import 'composer_images.dart';
 import 'image_marks.dart';
@@ -28,6 +27,7 @@ import 'message_text.dart';
 import 'new_chat.dart';
 import 'notes_state.dart';
 import 'open_chat.dart';
+import 'project_choice_menu.dart';
 import 'rail_state.dart';
 import 'window_keys.dart' show Keys;
 import '../widgets/primary_key.dart';
@@ -673,7 +673,7 @@ class _NoteDialog extends HookConsumerWidget {
                     ground: palette.hover,
                     onTap: toggle,
                   ),
-                  panel: (context, close) => ProjectMenu(
+                  panel: (context, close) => ProjectChoiceMenu(
                     chosen: project?.id,
                     onChosen: (project) {
                       notes.pick(project);

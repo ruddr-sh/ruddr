@@ -173,6 +173,7 @@ class Project {
     this.renaming,
     this.gitHub,
     this.repository = true,
+    this.notesMovedAt,
   });
 
   final ProjectId id;
@@ -200,6 +201,11 @@ class Project {
   /// worktree to pick, and whose Work has no changes to show.
   final bool repository;
 
+  /// When a note last moved into it or out of it, as the server tells it
+  /// (S501); null for none since the server started. Its Notes are read
+  /// again as it changes, though its count stays.
+  final DateTime? notesMovedAt;
+
   /// Its repository's own name on GitHub, `ruddr` of `owner/ruddr`; null
   /// for none.
   String? get gitHubName => switch (gitHub) {
@@ -210,10 +216,31 @@ class Project {
   /// It with [notes] notes.
   Project withNotes(int notes) => _with(notes: notes);
 
+  /// It with [other]'s count of its notes, and when a note last moved in
+  /// or out of it: the newer of two tellings of it (S501).
+  Project withNotesOf(Project other) => Project(
+    id: id,
+    name: name,
+    folder: folder,
+    palette: palette,
+    notes: other.notes,
+    renaming: renaming,
+    gitHub: gitHub,
+    repository: repository,
+    notesMovedAt: other.notesMovedAt,
+  );
+
+  /// It with a note moved into it or out of it at [at] (S501).
+  Project withNoteMoved(DateTime at) => _with(notesMovedAt: at);
+
   /// It drawn in [palette], as a colour tried on it.
   Project withPalette(ProjectPalette palette) => _with(palette: palette);
 
-  Project _with({ProjectPalette? palette, int? notes}) => Project(
+  Project _with({
+    ProjectPalette? palette,
+    int? notes,
+    DateTime? notesMovedAt,
+  }) => Project(
     id: id,
     name: name,
     folder: folder,
@@ -222,6 +249,7 @@ class Project {
     renaming: renaming,
     gitHub: gitHub,
     repository: repository,
+    notesMovedAt: notesMovedAt ?? this.notesMovedAt,
   );
 
   /// It renamed [name], its folder [folder], as the server keeps it once
@@ -239,6 +267,7 @@ class Project {
     renaming: renaming,
     gitHub: gitHub,
     repository: repository,
+    notesMovedAt: notesMovedAt,
   );
 
   @override
@@ -251,7 +280,8 @@ class Project {
       other.notes == notes &&
       other.renaming == renaming &&
       other.gitHub == gitHub &&
-      other.repository == repository;
+      other.repository == repository &&
+      other.notesMovedAt == notesMovedAt;
 
   @override
   int get hashCode => Object.hash(
@@ -263,6 +293,7 @@ class Project {
     renaming,
     gitHub,
     repository,
+    notesMovedAt,
   );
 
   @override
@@ -321,13 +352,14 @@ class Note {
       title.trim().isEmpty && text.trim().isEmpty && images.isEmpty;
 
   Note copyWith({
+    ProjectId? project,
     String? title,
     String? text,
     List<NoteImage>? images,
     DateTime? updatedAt,
   }) => Note(
     id: id,
-    project: project,
+    project: project ?? this.project,
     title: title ?? this.title,
     text: text ?? this.text,
     images: images ?? this.images,

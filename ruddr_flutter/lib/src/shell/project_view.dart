@@ -41,6 +41,7 @@ import 'message_text.dart';
 import 'notes_state.dart';
 import 'open_chat.dart';
 import 'post_issue.dart';
+import 'project_choice_menu.dart';
 import 'project_colour.dart';
 import 'project_decisions.dart';
 import 'project_rename.dart';
@@ -1342,7 +1343,9 @@ class ProjectNotes extends HookConsumerWidget {
 /// Send to an agent's sheet keeps them while it's open.
 ///
 /// Every note's actions are Copy, Send to an agent, Post as an issue, where
-/// its project has a repository on GitHub ([PostIssueSheet]), and Delete.
+/// its project has a repository on GitHub ([PostIssueSheet]), Move to
+/// another project, where there's another (S501), its menu the projects
+/// but its own ([ProjectChoiceMenu]), and Delete.
 class NoteCard extends HookConsumerWidget {
   const NoteCard({
     super.key,
@@ -1364,9 +1367,16 @@ class NoteCard extends HookConsumerWidget {
     final palette = Palette.of(context);
     final notifier = ref.read(notesProvider(note.project).notifier);
     final hovered = useState(false);
-    // Whether Send to an agent's sheet is open, or Post's.
+    // Whether Send to an agent's sheet is open, or Post's, or Move's menu.
     final sending = useState(false);
     final posting = useState(false);
+    final moving = useState(false);
+    final movable = ref.watch(
+      projectsProvider.select(
+        (all) =>
+            all.value?.any((project) => project.id != note.project) ?? false,
+      ),
+    );
     final posts = ref.watch(
       projectsProvider.select(
         (all) =>
@@ -1457,7 +1467,8 @@ class NoteCard extends HookConsumerWidget {
     // Copy, Delete and Send to an agent, in the day's place: they float
     // there, centred on the title's first line, so that nothing moves as
     // they come.
-    final acting = hovered.value || open || sending.value || posting.value;
+    final acting =
+        hovered.value || open || sending.value || posting.value || moving.value;
     final titleLine =
         MediaQuery.textScalerOf(context).scale(FontSizes.m) * Fonts.height;
     final buttons = Row(
@@ -1488,6 +1499,25 @@ class NoteCard extends HookConsumerWidget {
             ),
             panel: (context, close) => PostIssueSheet(note: note, close: close),
           ),
+        if (movable)
+          Popover(
+            toEnd: true,
+            onOpen: (shown) => moving.value = shown,
+            anchor: (context, toggle) => IconButtonGhost(
+              glyph: Glyphs.folder,
+              label: 'Move to another project',
+              small: true,
+              onPressed: toggle,
+            ),
+            panel: (context, close) => ProjectChoiceMenu(
+              chosen: null,
+              leaves: note.project,
+              onChosen: (project) {
+                notifier.moveTo(note.id, project.id);
+                close();
+              },
+            ),
+          ),
         IconButtonGhost(
           glyph: Glyphs.trash,
           label: 'Delete',
@@ -1516,7 +1546,7 @@ class NoteCard extends HookConsumerWidget {
         // While Send to an agent's sheet is open, or Post's, Escape is the
         // sheet's.
         bindings: {
-          if (!sending.value && !posting.value)
+          if (!sending.value && !posting.value && !moving.value)
             const SingleActivator(LogicalKeyboardKey.escape): () =>
                 FocusManager.instance.primaryFocus?.unfocus(),
         },

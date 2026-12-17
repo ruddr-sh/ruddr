@@ -95,12 +95,18 @@ final class ServerBackend implements Backend {
 
   /// The projects as the app shows them, in the order they were made: as
   /// the server last listed them ([_listed]), each as its stream last told
-  /// it when it did ([_told]), with the listing's count of its notes.
+  /// it when it did ([_told]), with the newer count of its notes, the
+  /// listing's or the stream's ([_listedAt]).
   var _projects = const <Project>[];
 
   /// The projects as the server last listed them, each with its notes'
   /// count.
   var _listed = const <Project>[];
+
+  /// How many times the stream had told as the last listing was asked: a
+  /// project it told after that has its notes' count newer than the
+  /// listing's, as a move's is (S501).
+  var _listedAt = 0;
 
   /// The projects as `projects.watch` last told them, by id, in the order
   /// they were made: its snapshot, then each one made and each colour
@@ -352,7 +358,11 @@ final class ServerBackend implements Backend {
     final projects = List<Project>.unmodifiable([
       for (final project in _listed)
         switch (_told[project.id.value]) {
-          final told? => told.withNotes(project.notes),
+          // Its notes' count, and when one last moved, as the newer of the
+          // two tells them: a save tells the stream nothing, and lists them
+          // again.
+          final told? when (_toldAt[project.id.value] ?? 0) > _listedAt => told,
+          final told? => told.withNotesOf(project),
           null => project,
         },
       for (final project in _told.values)
@@ -482,10 +492,12 @@ final class ServerBackend implements Backend {
   /// server can't be reached, leaves them as they were until the next
   /// listing.
   Future<void> _readProjects() async {
+    final asked = _tellings;
     try {
       _listed = List.unmodifiable([
         for (final view in await _api.projects()) projectOfView(view),
       ]);
+      _listedAt = asked;
     } catch (_) {
       // Listed again with the next snapshot, or the next unknown project.
     }
@@ -520,6 +532,17 @@ final class ServerBackend implements Backend {
   Future<void> deleteNote(String id) async {
     await _api.deleteNote(id);
     _listProjects();
+  }
+
+  /// The projects follow from the server's stream, which tells both with
+  /// their counts (S501); the server's refusal, as [Refused], in its words.
+  @override
+  Future<Note> moveNote(String id, ProjectId project) async {
+    try {
+      return noteOfView(await _api.moveNote(id, project.value));
+    } on wire.AgentException catch (error) {
+      throw refusedOf(error);
+    }
   }
 
   /// The projects tell its flags seen once the server has (S150).

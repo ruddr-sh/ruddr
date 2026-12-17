@@ -578,6 +578,14 @@ abstract interface class Backend {
   /// Deletes the note [id]; its id is never used again.
   Future<void> deleteNote(String id);
 
+  /// Moves the note [id] to [project] (S501), in one call: its id, title,
+  /// text, images, author and time kept, it leaves its project's notes and
+  /// counts in [project]'s, on every device. Returns it as moved. A move to
+  /// the project it's in already answers with it, so one sent again moves
+  /// it once. The server's refusal, of a note deleted or a project gone, is
+  /// [Refused], in its words.
+  Future<Note> moveNote(String id, ProjectId project);
+
   /// Every decision, in the order their agents opened them (decisions.md),
   /// each row with what the Decisions view shows of it: the list now, then
   /// the list again after each change, such as a new version, a wait or a

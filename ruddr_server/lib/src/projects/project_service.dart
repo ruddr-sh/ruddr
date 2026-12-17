@@ -748,8 +748,13 @@ final class ProjectService {
       gitHub: await _gitHubOf(now),
       repository: now.gitDir != null,
       flagsSeenAt: now.flagsSeenAt,
+      notesMovedAt: _notesMovedAt[now.id],
     );
   }
+
+  /// When a note last moved into each project or out of it, by its id
+  /// (S501): kept while the server runs, each later than the one before.
+  final _notesMovedAt = <int, DateTime>{};
 
   /// [project]'s repository on GitHub, as `owner/name` (S150), as
   /// [Repositories.gitHubOf] reads it: kept until its git config changes;
@@ -959,6 +964,79 @@ final class ProjectService {
     }
     if (kept.deletedAt != null) return;
     await _write(() => _deleted(kept.uuid));
+  }
+
+  /// Moves note [id] to project [projectId] (S501): the note as it stands,
+  /// its id, title, words, images, author and time kept, is the other
+  /// project's from now on. Its images stay where they are, in the note's
+  /// own folder, which its id names (L114). [watch] tells both projects,
+  /// each with its notes' count and when a note last moved in or out of
+  /// it, so every device's lists follow, whatever their counts. A move to
+  /// the project it's in already, as a move sent again after its answer
+  /// was lost, changes nothing and answers with the note. A save still
+  /// never moves a note ([save]).
+  ///
+  /// Throws [AgentException]: `notFound` for no such note or project;
+  /// `gone` for a note deleted.
+  Future<NoteView> move(String id, int projectId) async {
+    final (moved, from) = await _write(() async {
+      await _read.future;
+      // A project that isn't there takes no note.
+      _project(projectId);
+      return withSession((session) async {
+        final kept = await Note.db.findFirstRow(
+          session,
+          where: (t) => t.uuid.equals(id.toLowerCase()),
+        );
+        if (kept == null) {
+          throw AgentException(
+            kind: AgentErrorKind.notFound,
+            message: 'no note $id',
+          );
+        }
+        if (kept.deletedAt != null) {
+          throw AgentException(
+            kind: AgentErrorKind.gone,
+            message: 'note ${kept.uuid} was deleted',
+          );
+        }
+        if (kept.projectId == projectId) return (kept, null);
+        final moved = await Note.db.updateRow(
+          session,
+          kept.copyWith(projectId: projectId),
+          columns: (t) => [t.projectId],
+        );
+        return (moved, kept.projectId);
+      });
+    });
+    if (from != null) {
+      _log('note ${moved.uuid} moves from project $from to $projectId');
+      // Told in the projects' own turn, as a colour is, so a watch's
+      // snapshot comes before or after it, its counts and the change
+      // missing nothing ([watch]); each as it is then, a colour picked
+      // meanwhile included.
+      await _find(() async {
+        final at = _now().toUtc();
+        for (final id in [from, projectId]) {
+          final last = _notesMovedAt[id];
+          _notesMovedAt[id] = last == null || at.isAfter(last)
+              ? at
+              : last.add(const Duration(microseconds: 1));
+        }
+        for (final project in [
+          for (final id in [from, projectId])
+            ..._projects.where((each) => each.id == id),
+        ]) {
+          _changes.add(
+            ProjectEvent(
+              kind: ProjectEventKind.changed,
+              project: await _counted(project),
+            ),
+          );
+        }
+      });
+    }
+    return _viewOf(moved);
   }
 
   /// Deletes the note whose id is [uuid], unless it's deleted already: its

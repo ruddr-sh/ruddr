@@ -30,6 +30,7 @@ abstract class ProjectView
     this.gitHub,
     bool? repository,
     this.flagsSeenAt,
+    this.notesMovedAt,
   }) : repository = repository ?? true;
 
   factory ProjectView({
@@ -43,6 +44,7 @@ abstract class ProjectView
     String? gitHub,
     bool? repository,
     DateTime? flagsSeenAt,
+    DateTime? notesMovedAt,
   }) = _ProjectViewImpl;
 
   factory ProjectView.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -68,6 +70,11 @@ abstract class ProjectView
           ? null
           : _isc.DateTimeJsonExtension.fromJson(
               jsonSerialization['flagsSeenAt'],
+            ),
+      notesMovedAt: jsonSerialization['notesMovedAt'] == null
+          ? null
+          : _isc.DateTimeJsonExtension.fromJson(
+              jsonSerialization['notesMovedAt'],
             ),
     );
   }
@@ -105,6 +112,11 @@ abstract class ProjectView
   /// device; null until you do. The flags filed after it are new.
   DateTime? flagsSeenAt;
 
+  /// When a note last moved into it or out of it (S501), as this server
+  /// keeps it since it started; null for none since. A device that shows
+  /// its Notes reads them again as it changes, though its count stays.
+  DateTime? notesMovedAt;
+
   /// Returns a shallow copy of this [ProjectView]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -120,6 +132,7 @@ abstract class ProjectView
     String? gitHub,
     bool? repository,
     DateTime? flagsSeenAt = const _isc.$UndefinedDateTime(),
+    DateTime? notesMovedAt = const _isc.$UndefinedDateTime(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -135,6 +148,7 @@ abstract class ProjectView
       if (gitHub != null) 'gitHub': gitHub,
       'repository': repository,
       if (flagsSeenAt != null) 'flagsSeenAt': flagsSeenAt?.toJson(),
+      if (notesMovedAt != null) 'notesMovedAt': notesMovedAt?.toJson(),
     };
   }
 
@@ -152,6 +166,7 @@ abstract class ProjectView
       if (gitHub != null) 'gitHub': gitHub,
       'repository': repository,
       if (flagsSeenAt != null) 'flagsSeenAt': flagsSeenAt?.toJson(),
+      if (notesMovedAt != null) 'notesMovedAt': notesMovedAt?.toJson(),
     };
   }
 
@@ -180,6 +195,7 @@ class _ProjectViewImpl extends ProjectView {
     String? gitHub,
     bool? repository,
     DateTime? flagsSeenAt,
+    DateTime? notesMovedAt,
   }) : super._(
          id: id,
          name: name,
@@ -191,6 +207,7 @@ class _ProjectViewImpl extends ProjectView {
          gitHub: gitHub,
          repository: repository,
          flagsSeenAt: flagsSeenAt,
+         notesMovedAt: notesMovedAt,
        );
 
   /// Returns a shallow copy of this [ProjectView]
@@ -209,6 +226,7 @@ class _ProjectViewImpl extends ProjectView {
     Object? gitHub = _Undefined,
     bool? repository,
     DateTime? flagsSeenAt = const _isc.$UndefinedDateTime(),
+    DateTime? notesMovedAt = const _isc.$UndefinedDateTime(),
   }) {
     return ProjectView(
       id: id ?? this.id,
@@ -225,6 +243,9 @@ class _ProjectViewImpl extends ProjectView {
       flagsSeenAt: flagsSeenAt is _isc.UndefinedSentinel
           ? this.flagsSeenAt
           : flagsSeenAt,
+      notesMovedAt: notesMovedAt is _isc.UndefinedSentinel
+          ? this.notesMovedAt
+          : notesMovedAt,
     );
   }
 }

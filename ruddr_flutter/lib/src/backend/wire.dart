@@ -524,6 +524,8 @@ Project projectOfView(wire.ProjectView view) => Project(
   gitHub: view.gitHub,
   // Whether it's a repository, Files and Work reading it so (S212).
   repository: view.repository,
+  // When a note last moved in or out, which its Notes read again on (S501).
+  notesMovedAt: view.notesMovedAt,
   renaming: switch (view.renaming) {
     final renaming? => ProjectRenaming(
       name: renaming.name,
