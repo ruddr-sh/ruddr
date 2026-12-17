@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.291.3
+<!-- at e30e1c67 -->
+
+- fix: A new chat's face shows whole on the phone, ↻ a small badge at its corner, and on Windows a decision's message box keeps the same room above its words as below them <!-- 20261216230623-L432.md -->
+
 ## 0.291.2
 <!-- at 1e705ae5 -->
 
