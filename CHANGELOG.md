@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.294.0
+<!-- at 06e9cf36 -->
+
+- feat: Lands a unit whose migration a sibling's land made stale without a remake round, its migration made again over the branch by the project's own `serverpod_cli` at its hand-in, review and land, and sends back one whose migration holds SQL the generator doesn't make, saying so. <!-- 20261216091021-S496.md -->
+
 ## 0.293.1
 <!-- at c065047a -->
 
