@@ -20,6 +20,7 @@ import 'package:ruddr_server/src/rows/rule_rows.dart';
 import 'package:ruddr_server/src/state/state_service.dart';
 import 'package:ruddr_server/src/threads/thread_service.dart';
 import 'package:ruddr_server/src/units/landing.dart';
+import 'package:ruddr_server/src/units/migration_remake.dart';
 import 'package:ruddr_server/src/units/review_worktrees.dart';
 import 'package:ruddr_server/src/units/team_settings.dart';
 import 'package:ruddr_server/src/units/unit_files.dart';
@@ -84,8 +85,10 @@ final class UnitWorld {
     this._landRunner,
     this._repositories,
     this._reviewGit,
+    this._remakes,
   );
 
+  /// Starts the services; [team] is the team's settings, team.yaml, when
   /// Starts the services; [team] is the team's settings, team.yaml, when
   /// Starts the services; [team] is the team's settings, team.yaml, when
   /// given, [gather] how long the coordinator's wakes wait for those that
@@ -131,6 +134,7 @@ final class UnitWorld {
     String? landTemp,
     Duration heartbeatTimeout = const Duration(seconds: 45),
     Duration compactionLimit = AgentMachine.notSeenWithin,
+    MigrationRemakes? remakes,
   }) async {
     // First, so the rows go once all else stopped writing them.
     await _rowsGoAfter(sessionBuilder);
@@ -219,6 +223,7 @@ final class UnitWorld {
       [await compiledServer(target: 'bin/land_run.dart')],
       repositories.path,
       (git: reviewGit, environment: reviewGitEnvironment),
+      remakes,
     );
     world.roles = roles.path;
     await world._startUnits();
@@ -318,6 +323,10 @@ final class UnitWorld {
   /// beside the scratch configuration and [_tools] (L335).
   final ({String git, Map<String, String> environment}) _reviewGit;
 
+  /// Where its patches' migrations are made again (S496), each
+  /// repository's own unless given.
+  final MigrationRemakes? _remakes;
+
   String get teamYaml => '$directory/team.yaml';
 
   /// Starts the state, the units and the decisions, as `run` does: the
@@ -350,6 +359,7 @@ final class UnitWorld {
       worktrees: ReviewWorktrees(
         git: _reviewGit.git,
         environment: {...scratchGit, ..._tools, ..._reviewGit.environment},
+        remakes: _remakes,
       ),
       landing: Landing(
         git: _landGit,

@@ -22,3 +22,7 @@ fields:
   ### git's three-way merge, which a failed check's words say; null for
   ### one that applied as it stood, or one from before S298.
   threeWay: bool?
+  ### Its patch with its migration made again over its land's tip (S496),
+  ### which its land applies from then on in place of [patch]; null for
+  ### one whose patch applies as its pass named it.
+  remade: LandRemade?

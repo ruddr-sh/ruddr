@@ -1,0 +1,16 @@
+### A land's unit's patch with its migration made again over the land's
+### tip (S496), as the land keeps it and applies it from then on, in place
+### of the patch its pass named, whose sha256 its entry keeps.
+class: LandRemade
+serverOnly: true
+fields:
+  ### The patch, beside the one its pass named, and its sha256.
+  patch: String
+  sha: String
+  ### The migration made again; null when the generator found nothing to
+  ### make, as when a sibling made the same change.
+  migration: String?
+  ### The migration it follows: the last of the tree it applied to.
+  follows: String
+  ### The patch's own migrations, which it replaced.
+  replaced: List<String>

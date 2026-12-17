@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/units/migration_remake.dart';
 import 'package:test/test.dart';
 
 import '../../hc/support/waits.dart';
@@ -24,6 +25,7 @@ import 'unit_world.dart';
 /// worktrees are made by its `reviewGit`, git unless given, as a script
 /// that holds one of its steps (S456), and its lands' runners take its
 /// `landTemp` as their TMPDIR, when given (S456).
+/// are made again in its `remakes`' folder, when given (S496).
 final class LandPool {
   LandPool._(
     this.world,
@@ -59,6 +61,7 @@ final class LandPool {
     DateTime Function()? now,
     String reviewGit = 'git',
     String? landTemp,
+    MigrationRemakes? remakes,
   }) async {
     final world = await UnitWorld.start(
       sessionBuilder,
@@ -70,6 +73,7 @@ final class LandPool {
       now: now,
       reviewGit: reviewGit,
       landTemp: landTemp,
+      remakes: remakes,
     );
     final coordinator = await world.coordinator();
     final scripts = await scratchFolder('gates');

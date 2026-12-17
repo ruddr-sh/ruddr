@@ -386,6 +386,7 @@ import 'units/land_part.dart' as _imflvbqj;
 import 'units/land_phase.dart' as _i5xd60fo;
 import 'units/land_place.dart' as _io7bxb8w;
 import 'units/land_pull_request.dart' as _i15z8yln;
+import 'units/land_remade.dart' as _isncf82w;
 import 'units/team_unit.dart' as _i3jseyln;
 import 'units/unit_land.dart' as _ix6kcl5o;
 import 'units/unit_line.dart' as _ij5p11qa;
@@ -726,6 +727,7 @@ export 'units/land_part.dart';
 export 'units/land_phase.dart';
 export 'units/land_place.dart';
 export 'units/land_pull_request.dart';
+export 'units/land_remade.dart';
 export 'units/team_unit.dart';
 export 'units/unit_land.dart';
 export 'units/unit_line.dart';
@@ -1080,6 +1082,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_i5xd60fo.LandPhase>,
           _is.getType<_io7bxb8w.LandPlace>,
           _is.getType<_i15z8yln.LandPullRequest>,
+          _is.getType<_isncf82w.LandRemade>,
           _is.getType<_i3jseyln.TeamUnit>,
           _is.getType<_ix6kcl5o.UnitLand>,
           _is.getType<_ij5p11qa.UnitLine>,
@@ -1420,6 +1423,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_i5xd60fo.LandPhase?>,
           _is.getType<_io7bxb8w.LandPlace?>,
           _is.getType<_i15z8yln.LandPullRequest?>,
+          _is.getType<_isncf82w.LandRemade?>,
           _is.getType<_i3jseyln.TeamUnit?>,
           _is.getType<_ix6kcl5o.UnitLand?>,
           _is.getType<_ij5p11qa.UnitLine?>,
@@ -1954,6 +1958,7 @@ class Protocol extends _is.DatabaseSerializationManager
           'LandPhase',
           'LandPlace',
           'LandPullRequest',
+          'LandRemade',
           'TeamUnit',
           'UnitLand',
           'UnitLine',
@@ -8282,6 +8287,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _i15z8yln.LandPullRequest) {
       return _i15z8yln.LandPullRequest.fromJson(data) as T;
     }
+    if (t == _isncf82w.LandRemade) {
+      return _isncf82w.LandRemade.fromJson(data) as T;
+    }
     if (t == _i3jseyln.TeamUnit) {
       return _i3jseyln.TeamUnit.fromJson(data) as T;
     }
@@ -9449,6 +9457,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _is.getType<_i15z8yln.LandPullRequest?>()) {
       return (data != null ? _i15z8yln.LandPullRequest.fromJson(data) : null)
           as T;
+    }
+    if (t == _is.getType<_isncf82w.LandRemade?>()) {
+      return (data != null ? _isncf82w.LandRemade.fromJson(data) : null) as T;
     }
     if (t == _is.getType<_i3jseyln.TeamUnit?>()) {
       return (data != null ? _i3jseyln.TeamUnit.fromJson(data) : null) as T;
@@ -11059,6 +11070,7 @@ class Protocol extends _is.DatabaseSerializationManager
       _i5xd60fo.LandPhase => 'LandPhase',
       _io7bxb8w.LandPlace => 'LandPlace',
       _i15z8yln.LandPullRequest => 'LandPullRequest',
+      _isncf82w.LandRemade => 'LandRemade',
       _i3jseyln.TeamUnit => 'TeamUnit',
       _ix6kcl5o.UnitLand => 'UnitLand',
       _ij5p11qa.UnitLine => 'UnitLine',
@@ -11752,6 +11764,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'LandPlace';
       case _i15z8yln.LandPullRequest():
         return 'LandPullRequest';
+      case _isncf82w.LandRemade():
+        return 'LandRemade';
       case _i3jseyln.TeamUnit():
         return 'TeamUnit';
       case _ix6kcl5o.UnitLand():
@@ -12788,6 +12802,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'LandPullRequest') {
       return deserialize<_i15z8yln.LandPullRequest>(data['data']);
+    }
+    if (dataClassName == 'LandRemade') {
+      return deserialize<_isncf82w.LandRemade>(data['data']);
     }
     if (dataClassName == 'TeamUnit') {
       return deserialize<_i3jseyln.TeamUnit>(data['data']);

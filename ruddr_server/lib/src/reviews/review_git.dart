@@ -4,6 +4,7 @@ import 'dart:io';
 
 import '../process_end.dart';
 import '../shell_word.dart';
+import '../units/migration_remake.dart';
 import '../units/patch_apply.dart';
 import 'git_batch.dart';
 import 'review_diff.dart';
@@ -221,6 +222,10 @@ final class ReviewGit {
   /// What git's environment adds to the server's, such as a test's scratch
   /// configuration.
   final Map<String, String>? environment;
+
+  /// The verdicts on patches' migrations a round's patch is sorted by
+  /// (S496): read alone, as the generator never runs here.
+  late final _remakes = MigrationRemakes(environment: environment);
 
   static const _text = Utf8Codec(allowMalformed: true);
 
@@ -1776,6 +1781,9 @@ final class ReviewGit {
       for (final patch in patches) {
         try {
           // Each of its writes with the copy whole, as the rest (S283).
+          // One whose one conflict is its migration registry, sorted, its
+          // own migration as written (S496), as its review's worktree for
+          // its code reads it.
           await applyPatch(
             (args, {index}) => _run(
               folder,
@@ -1785,6 +1793,12 @@ final class ReviewGit {
             patch,
             index: copy.path,
             cached: true,
+            migrations: MigrationRemake.sort,
+            remakes: _remakes.of(
+              Directory(
+                _commonOf[folder] ??= await commonDirOf(folder),
+              ).parent.path,
+            ),
           );
         } on PatchConflict catch (error) {
           throw ReviewGitException('git apply: ${error.message}');

@@ -322,6 +322,82 @@ List<_RawRecord> _rawRecordsOf(String raw) => _rawRecordsAt(raw).records;
   return (records: records, end: end);
 }
 
+/// A file of a patch: its path before and after, null where it has none,
+/// the blob its `index` line names before, null for none or for a file
+/// the patch adds, and its hunks.
+typedef PatchedFile = ({
+  String? from,
+  String? to,
+  String? oldBlob,
+  List<DiffHunk> hunks,
+});
+
+final _index = RegExp(r'^index ([0-9a-f]+)\.\.([0-9a-f]+)');
+final _noBlob = RegExp(r'^0+$');
+
+/// [patch]'s files, each from its `diff --git` line, as git writes them
+/// ([patchBlocksOf]): what a land's check of the tests a patch changes
+/// reads (S373), and the migrations a patch adds (S496).
+List<PatchedFile> patchedFilesOf(String patch) => [
+  for (final block in patchBlocksOf(patch)) _fileOf(block),
+];
+
+PatchedFile _fileOf(List<String> block) {
+  String? from;
+  String? to;
+  String? renamedFrom;
+  String? renamedTo;
+  String? oldBlob;
+  var added = false;
+  var deleted = false;
+  for (final line in block.skip(1)) {
+    if (line.startsWith('@@ ')) break;
+    if (line.startsWith('--- ')) {
+      from = _pathOf(line.substring(4), 'a/');
+    } else if (line.startsWith('+++ ')) {
+      to = _pathOf(line.substring(4), 'b/');
+    } else if (line.startsWith('rename from ')) {
+      renamedFrom = line.substring('rename from '.length);
+    } else if (line.startsWith('rename to ')) {
+      renamedTo = line.substring('rename to '.length);
+    } else if (line.startsWith('new file mode')) {
+      added = true;
+    } else if (line.startsWith('deleted file mode')) {
+      deleted = true;
+    } else if (_index.firstMatch(line) case final match?) {
+      oldBlob = _noBlob.hasMatch(match[1]!) ? null : match[1];
+    }
+  }
+  // A file whose patch has no lines, renamed or its mode changed, names
+  // its paths on its `diff --git` line alone.
+  final same = _samePath(block.first.substring('diff --git '.length));
+  from ??= added ? null : renamedFrom ?? same;
+  to ??= deleted ? null : renamedTo ?? same;
+  return (
+    from: from,
+    to: to,
+    oldBlob: added ? null : oldBlob,
+    hunks: hunksIn(block.join('\n')),
+  );
+}
+
+/// The path of a `---` or `+++` line's [text], its [prefix] taken off;
+/// null for `/dev/null`.
+String? _pathOf(String text, String prefix) {
+  final path = text.split('\t').first;
+  if (path == '/dev/null') return null;
+  return path.startsWith(prefix) ? path.substring(prefix.length) : path;
+}
+
+/// The path a `diff --git a/<path> b/<path>` line's [rest] names twice;
+/// null when its two paths differ.
+String? _samePath(String rest) {
+  if (!rest.startsWith('a/') || rest.length.isEven) return null;
+  final half = (rest.length - 1) ~/ 2;
+  final first = rest.substring(2, half);
+  return rest.substring(half) == ' b/$first' ? first : null;
+}
+
 /// [patch]'s blocks, a file's each, from its `diff --git` line: split at
 /// newlines alone, so a line's own carriage return stays its text's. A
 /// land's check of the tests a patch changes reads them too (S373).

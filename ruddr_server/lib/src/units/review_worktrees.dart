@@ -6,6 +6,7 @@ import '../generated/protocol.dart';
 import '../projects/folder_work.dart';
 import '../projects/ruddr_folder.dart';
 import '../git_folder.dart';
+import 'migration_remake.dart';
 import 'patch_apply.dart';
 
 /// A repository's main folder, and its common git folder, which its
@@ -42,10 +43,18 @@ final class ReviewWorktreeException implements Exception {
 /// tip, the patches applied to its index too (S80). Each patch applies
 /// three-way (S298, [applyPatch]), so one whose lines only moved under it
 /// applies, and only a real conflict doesn't, by git's own merge, so it
-/// applies exactly its changes (S325).
+/// applies exactly its changes (S325). One whose one conflict is its
+/// Serverpod server package's migration registry, as a sibling's land
+/// leaves a unit's, has its migration made again, or sorted, as each
+/// caller says (S496; [MigrationRemake]), by [remakes].
 final class ReviewWorktrees {
-  ReviewWorktrees({this.git = 'git', this.environment, FolderWork? work})
-    : work = work ?? FolderWork.server;
+  ReviewWorktrees({
+    this.git = 'git',
+    this.environment,
+    FolderWork? work,
+    MigrationRemakes? remakes,
+  }) : work = work ?? FolderWork.server,
+       remakes = remakes ?? MigrationRemakes(environment: environment);
 
   /// The git to run.
   final String git;
@@ -57,6 +66,9 @@ final class ReviewWorktrees {
   /// Where its git work is counted, by the folder it's asked in, which a
   /// project's rename waits on (S129).
   final FolderWork work;
+
+  /// Where a patch's migration is made again (S496).
+  final MigrationRemakes remakes;
 
   /// Git's work, one at a time.
   Future<void> _last = Future.value();
@@ -81,18 +93,22 @@ final class ReviewWorktrees {
   /// unit's done, its review's, or a land's. Once they apply, [onApplied]
   /// is handed that index's path before it goes, to read what they change
   /// there (S243), and the tree each patch left, in their order, written
-  /// to the repository's objects, to read what each changes (S373).
+  /// to the repository's objects, to read what each changes (S373). A
+  /// patch whose one conflict is its migration registry is taken as
+  /// [migrations] says (S496).
   Future<String?> check(
     String cwd,
     List<String> patches, {
     String at = 'HEAD',
     required FolderWorkView what,
+    MigrationRemake migrations = MigrationRemake.none,
     Future<void> Function(String index, List<String> trees)? onApplied,
   }) async => (await conflictOf(
     cwd,
     patches,
     at: at,
     what: what,
+    migrations: migrations,
     onApplied: onApplied,
   ))?.message;
 
@@ -102,12 +118,14 @@ final class ReviewWorktrees {
   /// worktree says them ([prepareLand]), so a land that waits is tried on
   /// a new tip as its own check will apply it (S443). They apply from the
   /// top of [cwd]'s work tree, as git applies nothing outside the folder
-  /// it runs in, whatever folder of it [cwd] is.
+  /// it runs in, whatever folder of it [cwd] is, each as [migrations] says
+  /// of one whose one conflict is its migration registry (S496).
   Future<ReviewWorktreeException?> conflictOf(
     String cwd,
     List<String> patches, {
     String at = 'HEAD',
     required FolderWorkView what,
+    MigrationRemake migrations = MigrationRemake.none,
     Future<void> Function(String index, List<String> trees)? onApplied,
   }) => _locked(cwd, what, () async {
     final scratch = await Directory.systemTemp.createTemp('ruddr-check.');
@@ -115,6 +133,15 @@ final class ReviewWorktrees {
       final shown = await _git(cwd, ['rev-parse', '--show-toplevel']);
       if (shown.exitCode != 0) return ReviewWorktreeException(_words(shown));
       final top = '${shown.stdout}'.trim();
+      // Its repository's folder where a migration is made again (S496).
+      final MigrationRemakeFolder? folderOfRemakes;
+      try {
+        folderOfRemakes = migrations == MigrationRemake.none
+            ? null
+            : remakes.of((await _repositoryOf(cwd)).repository);
+      } on ReviewWorktreeException catch (error) {
+        return error;
+      }
       final scratchIndex = '${scratch.path}/index';
       final read = await _git(
         top,
@@ -133,6 +160,8 @@ final class ReviewWorktrees {
             patch,
             index: scratchIndex,
             cached: true,
+            migrations: migrations,
+            remakes: folderOfRemakes,
           );
         } on PatchConflict catch (error) {
           return ReviewWorktreeException(
@@ -153,28 +182,32 @@ final class ReviewWorktrees {
   });
 
   /// Unit [unit]'s review worktree for [cwd]'s repository, made or reset
-  /// detached at [cwd]'s HEAD, with [patches] applied in order. Returns its
-  /// path and the commit it's at.
+  /// detached at [cwd]'s HEAD, with [patches] applied in order, each one's
+  /// migration made again over HEAD when its registry is its one conflict
+  /// (S496). Returns its path, the commit it's at, and what was made of
+  /// each patch's migration, in their order: null for one that applied.
   ///
   /// Throws [ReviewWorktreeException] with git's words when a patch doesn't
   /// apply, or the worktree can't be made.
-  Future<({String path, String head})> prepare(
-    String cwd,
-    String unit,
-    List<String> patches,
-  ) => _locked(cwd, reviewOf([unit]), () async {
-    final (:home, :head) =
-        await homeWithHead(cwd) ??
-        (throw ReviewWorktreeException('$cwd is in no git repository'));
-    final (:path, threeWay: _, trees: _) = await _prepare(
-      cwd,
-      'review-${unit.toLowerCase()}',
-      head,
-      patches,
-      home: home,
-    );
-    return (path: path, head: head);
-  });
+  Future<({String path, String head, List<RemadeMigration?> migrations})>
+  prepare(String cwd, String unit, List<String> patches) => _locked(
+    cwd,
+    reviewOf([unit]),
+    () async {
+      final (:home, :head) =
+          await homeWithHead(cwd) ??
+          (throw ReviewWorktreeException('$cwd is in no git repository'));
+      final prepared = await _prepare(
+        cwd,
+        'review-${unit.toLowerCase()}',
+        head,
+        patches,
+        home: home,
+        migrations: MigrationRemake.remake,
+      );
+      return (path: prepared.path, head: head, migrations: prepared.migrations);
+    },
+  );
 
   /// Where the worktree of the land whose key is [key] is, made or not, in
   /// [cwd]'s repository: `<repository>/.ruddr/land-<key>`, named by the
@@ -197,12 +230,22 @@ final class ReviewWorktrees {
   /// [landPathOf], made or reset detached at [at], with [patches] applied
   /// in order to its files and its index, so a commit there takes them
   /// alone. Returns its path, those of [patches] that applied three-way,
-  /// not as they stood (S298, [applyPatch]), in their order, and the tree
-  /// each patch left, in theirs, to read what each lands (S373). [home],
-  /// [cwd]'s repository as [landPathOf] found it, spares finding it again.
+  /// not as they stood (S298, [applyPatch]), in their order, the tree
+  /// each patch left, in theirs, to read what each lands (S373), and what
+  /// was made of each one's migration, made again over the tree it
+  /// applied to when its registry was its one conflict (S496), in theirs,
+  /// null for one that applied. [home], [cwd]'s repository as
+  /// [landPathOf] found it, spares finding it again.
   ///
   /// Throws [ReviewWorktreeException] as [prepare] does.
-  Future<({String path, List<String> threeWay, List<String> trees})>
+  Future<
+    ({
+      String path,
+      List<String> threeWay,
+      List<String> trees,
+      List<RemadeMigration?> migrations,
+    })
+  >
   prepareLand(
     String cwd,
     String key,
@@ -213,14 +256,24 @@ final class ReviewWorktrees {
   }) => _locked(
     cwd,
     landOf(units),
-    () => _prepare(cwd, _landTree(key), at, patches, index: true, home: home),
+    () => _prepare(
+      cwd,
+      _landTree(key),
+      at,
+      patches,
+      index: true,
+      home: home,
+      migrations: MigrationRemake.remake,
+    ),
   );
 
   /// The worktree a PR's review reads its code in (S115), as
   /// `<repository>/.ruddr/<name>` in the server's clone [cwd], made or
   /// reset detached at [at], with [patches] applied in order to its files,
-  /// as a team's review's unit's is (S131). Returns its path. It's counted
-  /// as [what]: a review, of its unit when it has one.
+  /// as a team's review's unit's is (S131), one whose one conflict is its
+  /// migration registry sorted, its own migration as written (S496).
+  /// Returns its path. It's counted as [what]: a review, of its unit when
+  /// it has one.
   ///
   /// Throws [ReviewWorktreeException] as [prepare] does.
   Future<String> prepareAt(
@@ -232,7 +285,13 @@ final class ReviewWorktrees {
   }) => _locked(
     cwd,
     what,
-    () async => (await _prepare(cwd, name, at, patches)).path,
+    () async => (await _prepare(
+      cwd,
+      name,
+      at,
+      patches,
+      migrations: MigrationRemake.sort,
+    )).path,
   );
 
   /// Removes the worktree [name] of [cwd]'s repository, as [prepareAt]
@@ -364,16 +423,27 @@ final class ReviewWorktrees {
   /// with [index]; without, its index is put back at [at] once they
   /// applied, by git, so their changes read unstaged, new files untracked,
   /// as `git apply` alone left them before S298. Returns its path, those
-  /// of [patches] that applied three-way, in their order, and the tree
-  /// each left, in theirs, written to the repository's objects (S373).
-  /// [home] is [cwd]'s repository when its caller found it already.
-  Future<({String path, List<String> threeWay, List<String> trees})> _prepare(
+  /// of [patches] that applied three-way, in their order, the tree each
+  /// left, in theirs, written to the repository's objects (S373), and what
+  /// was made of each one's migration, as [migrations] says (S496), in
+  /// theirs. [home] is [cwd]'s repository when its caller found it
+  /// already.
+  Future<
+    ({
+      String path,
+      List<String> threeWay,
+      List<String> trees,
+      List<RemadeMigration?> migrations,
+    })
+  >
+  _prepare(
     String cwd,
     String name,
     String at,
     List<String> patches, {
     bool index = false,
     GitHome? home,
+    MigrationRemake migrations = MigrationRemake.none,
   }) async {
     final (:repository, :common) = home ?? await _repositoryOf(cwd);
     await RuddrFolder.keepOutOfStatus(common);
@@ -402,21 +472,24 @@ final class ReviewWorktrees {
     }
     final threeWay = <String>[];
     final trees = <String>[];
+    final made = <RemadeMigration?>[];
     if (patches.isEmpty) {
-      return (path: path, threeWay: threeWay, trees: trees);
+      return (path: path, threeWay: threeWay, trees: trees, migrations: made);
     }
     final indexFile =
         indexFileOf(path, environment: environment) ??
         (throw ReviewWorktreeException('$path is in no git repository'));
     for (final patch in patches) {
       try {
-        if (await applyPatch(
+        final applied = await applyPatch(
           (args, {index}) => _git(path, args, {'GIT_INDEX_FILE': ?index}),
           patch,
           index: indexFile,
-        )) {
-          threeWay.add(patch);
-        }
+          migrations: migrations,
+          remakes: remakes.of(repository),
+        );
+        if (applied.threeWay) threeWay.add(patch);
+        made.add(applied.migration);
       } on PatchConflict catch (error) {
         throw ReviewWorktreeException(
           error.message,
@@ -435,7 +508,7 @@ final class ReviewWorktrees {
         throw ReviewWorktreeException(_words(unstaged));
       }
     }
-    return (path: path, threeWay: threeWay, trees: trees);
+    return (path: path, threeWay: threeWay, trees: trees, migrations: made);
   }
 
   /// The tree the index file [index] holds, written to [cwd]'s

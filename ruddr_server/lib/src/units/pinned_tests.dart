@@ -1,4 +1,4 @@
-import '../reviews/review_diff.dart' show DiffHunk, hunksIn, patchBlocksOf;
+import '../reviews/review_diff.dart' show DiffHunk, patchedFilesOf;
 import '../generated/protocol.dart' show ReviewLineKind;
 
 /// A test that a patch changes or drops, and the decisions it pins (S373;
@@ -93,7 +93,7 @@ Future<List<PinnedChange>> pinnedChangesOf(
   String at = 'HEAD',
 }) async {
   final changes = <PinnedChange>[];
-  for (final file in _patchedFiles(patch)) {
+  for (final file in patchedFilesOf(patch)) {
     final path = file.from;
     if (path == null || !_isTest(path)) continue;
     final object = file.oldBlob ?? '$at:$path';
@@ -113,81 +113,6 @@ Future<List<PinnedChange>> pinnedChangesOf(
 
 /// Whether [path] is a Dart test file's.
 bool _isTest(String path) => path.endsWith('_test.dart');
-
-/// A file of a patch: its path before and after, null where it has none,
-/// the blob its `index` line names before, null for none or for a file
-/// the patch adds, and its hunks.
-typedef _PatchedFile = ({
-  String? from,
-  String? to,
-  String? oldBlob,
-  List<DiffHunk> hunks,
-});
-
-final _index = RegExp(r'^index ([0-9a-f]+)\.\.([0-9a-f]+)');
-final _noBlob = RegExp(r'^0+$');
-
-/// [patch]'s files, each from its `diff --git` line, as git writes them
-/// ([patchBlocksOf]).
-List<_PatchedFile> _patchedFiles(String patch) => [
-  for (final block in patchBlocksOf(patch)) _fileOf(block),
-];
-
-_PatchedFile _fileOf(List<String> block) {
-  String? from;
-  String? to;
-  String? renamedFrom;
-  String? renamedTo;
-  String? oldBlob;
-  var added = false;
-  var deleted = false;
-  for (final line in block.skip(1)) {
-    if (line.startsWith('@@ ')) break;
-    if (line.startsWith('--- ')) {
-      from = _pathOf(line.substring(4), 'a/');
-    } else if (line.startsWith('+++ ')) {
-      to = _pathOf(line.substring(4), 'b/');
-    } else if (line.startsWith('rename from ')) {
-      renamedFrom = line.substring('rename from '.length);
-    } else if (line.startsWith('rename to ')) {
-      renamedTo = line.substring('rename to '.length);
-    } else if (line.startsWith('new file mode')) {
-      added = true;
-    } else if (line.startsWith('deleted file mode')) {
-      deleted = true;
-    } else if (_index.firstMatch(line) case final match?) {
-      oldBlob = _noBlob.hasMatch(match[1]!) ? null : match[1];
-    }
-  }
-  // A file whose patch has no lines, renamed or its mode changed, names
-  // its paths on its `diff --git` line alone.
-  final same = _samePath(block.first.substring('diff --git '.length));
-  from ??= added ? null : renamedFrom ?? same;
-  to ??= deleted ? null : renamedTo ?? same;
-  return (
-    from: from,
-    to: to,
-    oldBlob: added ? null : oldBlob,
-    hunks: hunksIn(block.join('\n')),
-  );
-}
-
-/// The path of a `---` or `+++` line's [text], its [prefix] taken off;
-/// null for `/dev/null`.
-String? _pathOf(String text, String prefix) {
-  final path = text.split('\t').first;
-  if (path == '/dev/null') return null;
-  return path.startsWith(prefix) ? path.substring(prefix.length) : path;
-}
-
-/// The path a `diff --git a/<path> b/<path>` line's [rest] names twice;
-/// null when its two paths differ.
-String? _samePath(String rest) {
-  if (!rest.startsWith('a/') || rest.length.isEven) return null;
-  final half = (rest.length - 1) ~/ 2;
-  final first = rest.substring(2, half);
-  return rest.substring(half) == ' b/$first' ? first : null;
-}
 
 /// [before] with [hunks] applied, which were made on it.
 String _applied(String before, List<DiffHunk> hunks) {

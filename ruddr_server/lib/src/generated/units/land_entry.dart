@@ -12,6 +12,7 @@
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
 import 'package:serverpod/serverpod.dart' as _is;
+import '../units/land_remade.dart' as _ixdqm1gk;
 
 /// What a land commits (S227): a unit, or its coordinator's own commit,
 /// each as a commit of its own, in its land's order.
@@ -26,6 +27,7 @@ abstract class LandEntry
     required this.readyAt,
     this.commit,
     this.threeWay,
+    this.remade,
   });
 
   factory LandEntry({
@@ -37,6 +39,7 @@ abstract class LandEntry
     required DateTime readyAt,
     String? commit,
     bool? threeWay,
+    _ixdqm1gk.LandRemade? remade,
   }) = _LandEntryImpl;
 
   factory LandEntry.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -53,6 +56,11 @@ abstract class LandEntry
       threeWay: jsonSerialization['threeWay'] == null
           ? null
           : _is.BoolJsonExtension.fromJson(jsonSerialization['threeWay']),
+      remade: jsonSerialization['remade'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<_ixdqm1gk.LandRemade>(
+              jsonSerialization['remade'],
+            ),
     );
   }
 
@@ -83,6 +91,11 @@ abstract class LandEntry
   /// one that applied as it stood, or one from before S298.
   bool? threeWay;
 
+  /// Its patch with its migration made again over its land's tip (S496),
+  /// which its land applies from then on in place of [patch]; null for
+  /// one whose patch applies as its pass named it.
+  _ixdqm1gk.LandRemade? remade;
+
   /// Returns a shallow copy of this [LandEntry]
   /// with some or all fields replaced by the given arguments.
   @_is.useResult
@@ -95,6 +108,7 @@ abstract class LandEntry
     DateTime? readyAt,
     String? commit,
     bool? threeWay,
+    _ixdqm1gk.LandRemade? remade = const _UndefinedLandEntry$remade(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -108,6 +122,7 @@ abstract class LandEntry
       'readyAt': readyAt.toJson(),
       if (commit != null) 'commit': commit,
       if (threeWay != null) 'threeWay': threeWay,
+      if (remade != null) 'remade': remade?.toJson(),
     };
   }
 
@@ -124,6 +139,11 @@ abstract class LandEntry
 
 class _Undefined {}
 
+class _UndefinedLandEntry$remade extends _is.UndefinedSentinel
+    implements _ixdqm1gk.LandRemade {
+  const _UndefinedLandEntry$remade();
+}
+
 class _LandEntryImpl extends LandEntry {
   _LandEntryImpl({
     int? unit,
@@ -134,6 +154,7 @@ class _LandEntryImpl extends LandEntry {
     required DateTime readyAt,
     String? commit,
     bool? threeWay,
+    _ixdqm1gk.LandRemade? remade,
   }) : super._(
          unit: unit,
          patch: patch,
@@ -143,6 +164,7 @@ class _LandEntryImpl extends LandEntry {
          readyAt: readyAt,
          commit: commit,
          threeWay: threeWay,
+         remade: remade,
        );
 
   /// Returns a shallow copy of this [LandEntry]
@@ -158,6 +180,7 @@ class _LandEntryImpl extends LandEntry {
     DateTime? readyAt,
     Object? commit = _Undefined,
     Object? threeWay = _Undefined,
+    _ixdqm1gk.LandRemade? remade = const _UndefinedLandEntry$remade(),
   }) {
     return LandEntry(
       unit: unit is int? ? unit : this.unit,
@@ -168,6 +191,9 @@ class _LandEntryImpl extends LandEntry {
       readyAt: readyAt ?? this.readyAt,
       commit: commit is String? ? commit : this.commit,
       threeWay: threeWay is bool? ? threeWay : this.threeWay,
+      remade: remade is _is.UndefinedSentinel
+          ? this.remade?.copyWith()
+          : remade,
     );
   }
 }

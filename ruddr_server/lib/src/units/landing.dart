@@ -202,11 +202,22 @@ final class Landing {
 
   /// Commits [worktree]'s index, the units' patches applied there, with
   /// [message], as your git commits: its signing and its hooks; returns
-  /// the commit.
+  /// the commit. With [empty], one that changes nothing commits too: a
+  /// unit's whose patch, its migration made again, holds nothing (S496).
   ///
   /// Throws [LandException] with git's words.
-  Future<String> commit(String worktree, String message) async {
-    final committed = await _git(worktree, ['commit', '-q', '-m', message]);
+  Future<String> commit(
+    String worktree,
+    String message, {
+    bool empty = false,
+  }) async {
+    final committed = await _git(worktree, [
+      'commit',
+      '-q',
+      if (empty) '--allow-empty',
+      '-m',
+      message,
+    ]);
     if (committed.exitCode != 0) {
       throw LandException('the commit failed: ${_words(committed)}');
     }
@@ -659,20 +670,30 @@ final class Landing {
   /// files whole (S227), as `ruddr unit commit` keeps it; empty for none.
   ///
   /// Throws [LandException] with git's words.
-  Future<List<int>> stagedPatch(String tree) async {
+  Future<List<int>> stagedPatch(String tree) => patchOf(tree, 'HEAD');
+
+  /// The patch of what [to], a tree or a commit, changes from [from] in
+  /// [cwd]'s repository, or its index's staged changes when [to] is none,
+  /// binary files whole (S227); empty for none: a land's unit's, its
+  /// migration made again, which its land keeps and applies from then on
+  /// (S496).
+  ///
+  /// Throws [LandException] with git's words.
+  Future<List<int>> patchOf(String cwd, String from, [String? to]) async {
     final diff = await Process.run(
       git,
       [
         '-C',
-        tree,
+        cwd,
         'diff',
-        '--cached',
+        if (to == null) '--cached',
         '--binary',
         '--full-index',
         '--no-color',
         '--no-ext-diff',
         '--no-textconv',
-        'HEAD',
+        from,
+        ?to,
       ],
       environment: environment,
       stdoutEncoding: null,

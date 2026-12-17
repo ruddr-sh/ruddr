@@ -1,0 +1,462 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:yaml/yaml.dart';
+
+import '../generated/protocol.dart' show ReviewLineKind;
+import '../projects/ruddr_folder.dart';
+import '../reviews/review_diff.dart' show DiffHunk, patchedFilesOf;
+
+/// How an apply takes a patch whose one conflict is its Serverpod server
+/// package's migration registry (S496), as a sibling's land, a migration
+/// of its own landed first, leaves a unit's: each adds its line at the
+/// registry's end. The patch's own migration is the generator's output
+/// over its base when its SQL is what Serverpod's own diff makes from its
+/// predecessor's definition and its own ([MigrationRemakes.judge]).
+enum MigrationRemake {
+  /// It conflicts, as any other patch does.
+  none,
+
+  /// It applies without its registry, its own migration as written: what
+  /// a check of whether it applies needs, as the queue's tries on a new
+  /// tip make, which never run the generator. One whose migration a
+  /// person wrote SQL in, as the verdict kept for it says, conflicts; one
+  /// with none kept applies, and is judged where it's made again.
+  sort,
+
+  /// Its migration is made again over the tree it applies to, by the
+  /// project's own `serverpod_cli`, once it's found to be the generator's
+  /// output; one a person wrote SQL in conflicts.
+  remake,
+}
+
+/// What an apply made of a patch's migration (S496): sorted, or made
+/// again.
+final class RemadeMigration {
+  const RemadeMigration({
+    required this.replaced,
+    required this.follows,
+    required this.made,
+    this.version,
+  });
+
+  /// The patch's own migrations, which it no longer holds once made again.
+  final List<String> replaced;
+
+  /// The last migration of the tree it applied to, which the one made
+  /// again follows.
+  final String follows;
+
+  /// Whether it was made again; else sorted alone ([MigrationRemake.sort]).
+  final bool made;
+
+  /// The migration made again; null for one sorted alone, or one the
+  /// generator found nothing to make for, as when a sibling made the same
+  /// change.
+  final String? version;
+
+  /// What it says of it: that its migration was made again as [version],
+  /// after [follows], or that it needed none.
+  String get words => version == null
+      ? 'its migration ${replaced.join(', ')} needs none over $follows'
+      : 'its migration made again as $version, after $follows';
+}
+
+/// A patch's own migrations in Serverpod server package [package] (S496),
+/// from the repository's top, empty for the top itself, as its files say
+/// them ([patchedFilesOf]): the folders it adds under the package's
+/// `migrations/`, [versions], its every file there, [files], new, each
+/// named in the lines it adds at its registry's end, and [predecessor],
+/// the migration its registry's lines say the first follows, its hunk's
+/// last line before them; null when they say none.
+final class PatchMigration {
+  const PatchMigration._(
+    this.package,
+    this.registry,
+    this.versions,
+    this.files,
+    this.predecessor,
+  );
+
+  final String package;
+
+  /// Its registry's path, from the repository's top.
+  final String registry;
+  final List<String> versions;
+
+  /// The files of its migrations, from the top.
+  final List<String> files;
+
+  final String? predecessor;
+
+  /// The folder of its migrations, from the top: `<package>/migrations/`.
+  String get folder => registry.substring(0, registry.lastIndexOf('/') + 1);
+
+  /// The registry's name in a Serverpod package's `migrations/`.
+  static const registryName = 'migration_registry.txt';
+
+  /// [patch]'s, for its registry at [registry]; null for one that does
+  /// anything else under its `migrations/`: changes or deletes a
+  /// migration there, removes a line of the registry, or adds one that
+  /// names no folder it adds.
+  static PatchMigration? of(String patch, String registry) {
+    if (!registry.endsWith('migrations/$registryName')) return null;
+    final folder = registry.substring(0, registry.lastIndexOf('/') + 1);
+    final package = folder == 'migrations/'
+        ? ''
+        : folder.substring(0, folder.length - '/migrations/'.length);
+    final added = <String>{};
+    final files = <String>[];
+    List<DiffHunk>? hunks;
+    for (final file in patchedFilesOf(patch)) {
+      final path = file.to ?? file.from;
+      if (path == null || !path.startsWith(folder)) continue;
+      if (path == registry && file.from == registry) {
+        hunks = file.hunks;
+        continue;
+      }
+      final rest = path.substring(folder.length);
+      final slash = rest.indexOf('/');
+      // Each other file there is new, in a folder of its own.
+      if (slash < 1 || file.from != null) return null;
+      added.add(rest.substring(0, slash));
+      files.add(path);
+    }
+    if (hunks == null || added.isEmpty) return null;
+    final versions = <String>[];
+    String? predecessor;
+    String? before;
+    for (final hunk in hunks) {
+      for (final line in hunk.lines) {
+        final text = line.text.trim();
+        switch (line.kind) {
+          case ReviewLineKind.removed:
+            return null;
+          case ReviewLineKind.added when text.isNotEmpty:
+            if (versions.isEmpty) predecessor = before;
+            versions.add(text);
+          case ReviewLineKind.context
+              when text.isNotEmpty && !text.startsWith('#'):
+            before = text;
+          default:
+            break;
+        }
+      }
+    }
+    if (versions.length != added.length || !versions.every(added.contains)) {
+      return null;
+    }
+    return PatchMigration._(package, registry, versions, files, predecessor);
+  }
+}
+
+/// Where Serverpod's own tools make a patch's migration again, and judge
+/// it, for the repositories it's asked of (S496): a folder for each
+/// ([of]), its `remake/` beside its review worktrees in `.ruddr/`, or
+/// [root] for all of them when given, as a test shares one. [dart] runs
+/// with [environment] beside the server's own, as your login shell's PATH
+/// finds it. One make runs at a time in each folder.
+final class MigrationRemakes {
+  MigrationRemakes({this.dart = 'dart', this.environment, this.root});
+
+  final String dart;
+  final Map<String, String>? environment;
+  final String? root;
+
+  /// The `definition.json` of migration `version` under the registry
+  /// `registry`, from the top, as the patch a land made again over holds
+  /// it, for a migration a sibling's land replaced (S496;
+  /// `LandRemade.replaced`): the units give it once they start, null for
+  /// none.
+  Future<String?> Function(String registry, String version)? replaced;
+
+  final _last = <String, Future<void>>{};
+
+  /// The folder [repository]'s migrations are made again in: its main
+  /// repository, as its caller found it.
+  MigrationRemakeFolder of(String repository) => MigrationRemakeFolder._(
+    this,
+    root ?? '$repository/${RuddrFolder.name}/remake',
+  );
+
+  /// What a verdict says of a migration that's the generator's output.
+  static const generated = 'generated';
+
+  /// The program that judges a migration (S496): given a server package's
+  /// folder, the `definition.json` of the migration a migration follows,
+  /// and its own `definition.json` and `migration.sql`, it exits 0 when
+  /// that SQL is what Serverpod's own generator makes from those two
+  /// definitions, byte for byte, as `create-migration` makes it: the
+  /// actions between them, then their SQL in the package's dialect, the
+  /// modules it unregisters those the one before has installed and its
+  /// own doesn't. It exits 1 when it isn't: a statement a person added,
+  /// left out or changed. Nothing of its SQL is read but that equality.
+  /// It reads the project's pinned `serverpod_cli`'s own pieces, four of
+  /// them from its and its database's `src/`, so a Serverpod that moves
+  /// them makes it fail to compile. What fails it otherwise, it says in
+  /// one line, and exits 2.
+  static const comparison = r'''
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:serverpod_cli/analyzer.dart';
+import 'package:serverpod_cli/src/config/experimental_feature.dart';
+import 'package:serverpod_cli/src/database/migration.dart';
+import 'package:serverpod_cli/src/database/sql_generator.dart';
+import 'package:serverpod_database/serverpod_database.dart';
+import 'package:serverpod_database/src/definition/definition_normalizer.dart';
+
+Future<void> main(List<String> args) async {
+  try {
+    final [folder, before, definition, written] = args;
+    CommandLineExperimentalFeatures.initialize(const []);
+    final config = await GeneratorConfig.load(
+      serverRootDir: folder,
+      interactive: false,
+    );
+    final dialect = config.databaseDialect;
+    DatabaseDefinition read(String path) => normalizeDefinitionToV2(
+      DatabaseDefinition.fromJson(
+        jsonDecode(File(path).readAsStringSync()) as Map<String, dynamic>,
+      ),
+    );
+    final source = read(before);
+    final target = read(definition);
+    final sql = SqlGenerator.forDialect(dialect).generateDatabaseMigrationSql(
+      generateDatabaseMigration(databaseSource: source, databaseTarget: target),
+      target.forDialect(dialect, logWarnings: (_) {}),
+      installedModules: target.installedModules,
+      removedModules: [
+        for (final module in source.installedModules)
+          if (!target.installedModules.any(
+            (installed) => installed.module == module.module,
+          ))
+            module,
+      ],
+    );
+    exit(sql == File(written).readAsStringSync() ? 0 : 1);
+  } on Object catch (error) {
+    stderr.writeln('$error'.split('\n').first);
+    exit(2);
+  }
+}
+''';
+}
+
+/// The folder where [MigrationRemakes] makes one repository's migrations
+/// again (S496), [path]. It holds:
+/// - `tree/`, the tree a migration is made again over, checked out whole,
+///   its server package's path dependencies with it, and its index,
+///   `tree.index`, which moves it to the next tree by the files that
+///   changed alone, as a review's worktree moves, so its packages' build
+///   (`.dart_tool/`, which git ignores) stays warm from one to the next;
+/// - `own/`, a patch's own migrations as it wrote them, to judge;
+/// - `compare-<version>.dill`, the program that judges a migration, as
+///   [MigrationRemakes.comparison] holds it, compiled once for each
+///   `serverpod_cli` version;
+/// - `verdicts/<sha256>`, the verdict on each patch judged, by its sha256:
+///   [MigrationRemakes.generated], or the words that say why it isn't.
+final class MigrationRemakeFolder {
+  MigrationRemakeFolder._(this._remakes, this.path);
+
+  final MigrationRemakes _remakes;
+  final String path;
+
+  /// Where a tree is checked out to make a migration over.
+  String get tree => '$path/tree';
+
+  /// The index that tree is moved by.
+  String get treeIndex => '$path/tree.index';
+
+  /// Where a patch's own migrations are written to judge.
+  String get own => '$path/own';
+
+  /// The verdict kept for the patch whose sha256 is [sha]:
+  /// [MigrationRemakes.generated], or why it isn't; null for none kept.
+  Future<String?> verdictOf(String sha) async {
+    try {
+      return (await File('$path/verdicts/$sha').readAsString()).trim();
+    } on FileSystemException {
+      return null;
+    }
+  }
+
+  /// Keeps [verdict] for the patch whose sha256 is [sha].
+  Future<void> keepVerdict(String sha, String verdict) async {
+    await Directory('$path/verdicts').create(recursive: true);
+    final part = File('$path/verdicts/$sha.part');
+    await part.writeAsString('$verdict\n', flush: true);
+    await part.rename('$path/verdicts/$sha');
+  }
+
+  /// [run], once the makes before it in this folder ended.
+  Future<T> locked<T>(Future<T> Function() run) {
+    final done = (_remakes._last[path] ?? Future<void>.value()).then(
+      (_) => run(),
+    );
+    _remakes._last[path] = done.then<void>((_) {}, onError: (Object _) {});
+    return done;
+  }
+
+  /// Fetches the packages of server package [package] in the tree, from
+  /// the machine's cache alone; null once fetched, else why not.
+  Future<String?> fetch(String package) async {
+    final got = await _dart(_packageIn(package), ['pub', 'get', '--offline']);
+    return got.exitCode == 0 ? null : 'dart pub get: ${_lastWords(got)}';
+  }
+
+  /// The `definition.json` of [own]'s predecessor, the migration its
+  /// first follows: the tree's, else, for one a sibling's land replaced,
+  /// as the patch that land made again over holds it
+  /// ([MigrationRemakes.replaced]), written here; null when neither has
+  /// it, or its registry's lines name none.
+  Future<String?> predecessorOf(PatchMigration own) async {
+    final version = own.predecessor;
+    if (version == null) return null;
+    final there = '$tree/${own.folder}$version/definition.json';
+    if (await File(there).exists()) return there;
+    final text = await _remakes.replaced?.call(own.registry, version);
+    if (text == null) return null;
+    final written = File('$path/before/$version.json');
+    await written.parent.create(recursive: true);
+    await written.writeAsString(text);
+    return written.path;
+  }
+
+  /// Judges the migrations [versions] of server package [package], their
+  /// files in [own] under its `migrations/` as the patch holds them, the
+  /// first over [before], its predecessor's `definition.json`
+  /// ([predecessorOf]), and each one after over the one before it:
+  /// [MigrationRemakes.generated] when each one's SQL is what Serverpod's
+  /// own generator makes of the two ([MigrationRemakes.comparison]); else
+  /// the words that say which one isn't. Null, with [failed] told why,
+  /// when it can't be judged here, as when Serverpod moved what the
+  /// comparison imports.
+  Future<String?> judge(
+    String package, {
+    required List<String> versions,
+    required String before,
+    required void Function(String why) failed,
+  }) async {
+    final server = _packageIn(package);
+    final program = await _comparison(server, failed);
+    if (program == null) return null;
+    final mine = '$own/${package.isEmpty ? '' : '$package/'}migrations';
+    for (final (at, version) in versions.indexed) {
+      final compared = await _dart(server, [
+        program,
+        server,
+        at == 0 ? before : '$mine/${versions[at - 1]}/definition.json',
+        '$mine/$version/definition.json',
+        '$mine/$version/migration.sql',
+      ]);
+      switch (compared.exitCode) {
+        case 0:
+          break;
+        case 1:
+          return 'its migration $version holds SQL the generator doesn\'t '
+              'make';
+        default:
+          failed(
+            'its migration $version couldn\'t be judged: '
+            '${_lastWords(compared)}',
+          );
+          return null;
+      }
+    }
+    return MigrationRemakes.generated;
+  }
+
+  /// Makes a migration of server package [package] in the tree with the
+  /// project's own `serverpod_cli`; null once it ended, made or with
+  /// nothing to make, else why not, as when its warnings stop it.
+  Future<String?> create(String package) async {
+    final made = await _dart(_packageIn(package), [
+      'run',
+      'serverpod_cli',
+      '--no-analytics',
+      'create-migration',
+    ]);
+    return made.exitCode == 0
+        ? null
+        : 'serverpod_cli create-migration: ${_lastWords(made)}';
+  }
+
+  /// The program that judges a migration, compiled here for the
+  /// `serverpod_cli` version server package [server] locks, from
+  /// [MigrationRemakes.comparison]; null, with [failed] told why, when it
+  /// can't be.
+  Future<String?> _comparison(
+    String server,
+    void Function(String why) failed,
+  ) async {
+    final version = await _lockedVersion(server, 'serverpod_cli');
+    if (version == null) {
+      failed('its package locks no serverpod_cli');
+      return null;
+    }
+    final program = '$path/compare-$version.dill';
+    if (await File(program).exists()) return program;
+    final source = File('$path/compare.dart');
+    await source.writeAsString(MigrationRemakes.comparison);
+    final compiled = await _dart(server, [
+      'compile',
+      'kernel',
+      '--packages=$server/.dart_tool/package_config.json',
+      source.path,
+      '-o',
+      '$program.part',
+    ]);
+    if (compiled.exitCode != 0) {
+      failed(
+        'Serverpod\'s own comparison didn\'t compile under serverpod_cli '
+        '$version: ${_lastWords(compiled)}',
+      );
+      return null;
+    }
+    await File('$program.part').rename(program);
+    return program;
+  }
+
+  /// The version of [name] that [server]'s `pubspec.lock` locks; null for
+  /// none.
+  static Future<String?> _lockedVersion(String server, String name) async {
+    try {
+      final lock = loadYaml(await File('$server/pubspec.lock').readAsString());
+      final packages = lock is Map ? lock['packages'] : null;
+      final package = packages is Map ? packages[name] : null;
+      final version = package is Map ? package['version'] : null;
+      if (version is String) return version;
+    } on Object {
+      return null;
+    }
+    return null;
+  }
+
+  String _packageIn(String package) =>
+      package.isEmpty ? tree : '$tree/$package';
+
+  Future<ProcessResult> _dart(String cwd, List<String> args) => Process.run(
+    _remakes.dart,
+    args,
+    workingDirectory: cwd,
+    environment: _remakes.environment,
+  );
+
+  /// What [result] last said, its errors' and then its output's last line
+  /// that isn't empty or a frame of a Dart stack trace: a tool's own words
+  /// on why it failed, as the comparison and Serverpod's commands end
+  /// with them, and an error they didn't catch with its trace after it.
+  static String _lastWords(ProcessResult result) {
+    final lines = [
+      for (final line in '${result.stderr}\n${result.stdout}'.split('\n'))
+        if (line.trim() case final words
+            when words.isNotEmpty && !_frame.hasMatch(words))
+          words,
+    ];
+    return lines.isEmpty ? 'exit ${result.exitCode}' : lines.last;
+  }
+
+  /// A line of a Dart stack trace's: a frame, or where it awaited.
+  static final _frame = RegExp(r'^(#\d+\s|<asynchronous suspension>$)');
+}
