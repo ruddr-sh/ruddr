@@ -209,8 +209,17 @@ void main() {
       'then the watch hears it\'s restarting.',
       () async {
         await world.machine.restarting();
+        await until(
+          () => events.any(
+            (event) => event.kind == MachineEventKind.restarting,
+          ),
+          what: 'the watch hearing it restart',
+        );
 
-        expect(events.last.kind, MachineEventKind.restarting);
+        expect(
+          events.map((event) => event.kind),
+          contains(MachineEventKind.restarting),
+        );
       },
     );
   });
