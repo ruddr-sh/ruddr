@@ -774,6 +774,12 @@ abstract final class _Commands {
         // during the move (v3 §8); and behind its coordinator's (S165),
         // whichever ask came first.
         hold(s);
+      case Interrupted() || Stopped() when record.onModelNotInPlan:
+        // Its agent's own screen of a model its plan doesn't include is
+        // up, and a try on that model stops again (S506): it waits for the
+        // model you pick, whose resume brings it, after its note, as a
+        // held message goes in once its chat is ready.
+        hold(s);
       case Running() || Compacting() || Interrupted() || Stopped()
           when live != null && record.held > 0:
         // Behind what's held for it, in its line (§22).
@@ -918,6 +924,11 @@ abstract final class _Commands {
     final live = record.liveTerminal;
     switch (s.stand) {
       case Compacting(holds: true):
+        hold(s);
+      // Never into its agent's own screen of a model its plan doesn't
+      // include (S506): it waits, as yours does, for the try your pick
+      // brings, and goes in once its chat is ready.
+      case Interrupted() || Stopped() when record.onModelNotInPlan:
         hold(s);
       case Running() || Compacting() || Interrupted() || Stopped()
           when live != null && record.held == 0:

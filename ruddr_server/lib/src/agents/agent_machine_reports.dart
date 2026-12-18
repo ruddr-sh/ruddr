@@ -1272,7 +1272,17 @@ abstract final class _Handle {
     final failed = [
       for (final it in turns) it.copyWith(phase: TurnPhase.failed),
     ];
-    opens.open(InterruptionRec(opens.id(), interruption: interruption));
+    // One that waits for you as it comes, as a model its plan doesn't
+    // include (S506), opens waiting, as its columns read it back.
+    opens.open(
+      InterruptionRec(
+        opens.id(),
+        interruption: interruption,
+        phase: interruption.waitsForYouSince != null
+            ? InterruptionPhase.waiting
+            : InterruptionPhase.trying,
+      ),
+    );
     return failed;
   }
 

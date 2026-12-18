@@ -37,6 +37,13 @@ enum InterruptionCause implements _is.SerializableModel {
   /// server came back, while its turn was open. The restart paused it, and
   /// it goes on from that pause by itself.
   restart,
+
+  /// The model it runs on isn't in its account's plan (S506; agents.md,
+  /// Auto resume): Grok's "<model> is not included in your weekly usage",
+  /// its own screen offering a switch, credits and a try again, none of
+  /// which Ruddr answers. It waits for you at once, and goes on once you
+  /// pick another model in its chat.
+  notInPlan,
   unknown;
 
   static InterruptionCause fromJson(String name) {
@@ -51,6 +58,8 @@ enum InterruptionCause implements _is.SerializableModel {
         return InterruptionCause.login;
       case 'restart':
         return InterruptionCause.restart;
+      case 'notInPlan':
+        return InterruptionCause.notInPlan;
       case 'unknown':
         return InterruptionCause.unknown;
       default:

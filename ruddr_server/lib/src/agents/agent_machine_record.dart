@@ -1151,6 +1151,13 @@ final class AgentRecord {
   /// Its interruption (S146), while its record is open.
   Interruption? get interruption => openInterruption?.interruption;
 
+  /// Whether its open interruption is a model its plan doesn't include
+  /// (S506): interrupted or stopped on it, its live terminal shows its
+  /// agent's own screen of it, which nothing goes into, your message
+  /// held for the try your pick brings, on a new process.
+  bool get onModelNotInPlan =>
+      interruption?.cause == InterruptionCause.notInPlan;
+
   /// Its last turn as its latest turn's record says: working while it
   /// runs, or once it failed or went with its terminal.
   LastTurn? get lastTurn => switch (turns.lastOrNull?.phase) {

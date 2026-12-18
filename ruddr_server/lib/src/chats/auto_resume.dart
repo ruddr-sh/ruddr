@@ -95,6 +95,14 @@ enum _Pressed { pressed, changed, not }
 ///   check, no sooner than its backoff since its last try; the check
 ///   settles itself then, and once no chat waits on it. Each login's
 ///   chats are tried alone: one on Main never for one on Second.
+/// - **A model its plan doesn't include** (S506; other-agents.md, How it
+///   stops): Ruddr answers none of its agent's choices, credits, a switch
+///   of model or a try again, so it has no try of its own: it waits for
+///   you at once, its model named (Interruption.model), and is tried as
+///   your Resume tries it once you pick another model in its chat
+///   (AgentService.picksMade): on a new process, launched on your pick,
+///   which leaves its agent's own screen of it behind
+///   (AgentService.triesOnNewProcess).
 /// - **Spacing:** chats of one cause are tried [apart], a minute, from each
 ///   other.
 /// - **Never:** a chat you paused or archived, or that Pause all holds: its
@@ -390,6 +398,12 @@ final class AutoResume {
       agents.limitMenus,
       (chatId) => unawaited(_inTurn(() => _menuShows(chatId))),
     );
+    // A model picked (S506): a chat whose model wasn't in its plan goes on,
+    // on it.
+    follow(
+      agents.picksMade,
+      (chatId) => unawaited(_inTurn(() => _picked(chatId))),
+    );
     // A subscription picked, and a pin or an unpin (S221): each hold is
     // decided again, one picked moving there now.
     follow(agents.subscriptionPicks, (_) => unawaited(_inTurn(_roomChanged)));
@@ -585,17 +599,30 @@ final class AutoResume {
     await _inTurn(() => _tryNow(chatId, interruption));
   }
 
+  /// You picked a model for chat [chatId] (S506): one that waits for you
+  /// on a model its plan doesn't include is tried now, as your Resume
+  /// tries it ([resumeNow]), its new process launched on your pick, once
+  /// the pick names another model. An effort alone leaves it on the model
+  /// its plan doesn't include, and it waits on.
+  Future<void> _picked(int chatId) async {
+    if (_interruptionOf(chatId) case final interruption?
+        when interruption.cause == InterruptionCause.notInPlan) {
+      final pick = agents.pickWaiting(chatId);
+      if (pick == null || agents.runsOnModel(chatId, pick.model)) return;
+      await _tryNow(chatId, interruption);
+    }
+  }
+
   /// Resume all now (agents.md, One place for all of them): tries every
   /// interrupted chat now, those of one cause a minute apart, those past
-  /// their 6 hours too. Returns their ids, in the order they're tried.
+  /// their 6 hours too, but those [_heldFromAll] holds. Returns their ids,
+  /// in the order they're tried.
   Future<List<int>> resumeAll() async {
     if (!agents.isLoaded) await agents.loaded;
-    // A limit holds its chats: each goes on at its reset, or as it moves
-    // (S219; the limits page's `#wait`, rule 4).
     final interrupted = [
       for (final chat in agents.chats.values)
         if (_interruptionOf(chat.id) case final interruption?
-            when interruption.cause != InterruptionCause.usageLimit)
+            when !_heldFromAll.contains(interruption.cause))
           chat,
     ]..sort((a, b) => a.id!.compareTo(b.id!));
     await _inTurn(() async {
@@ -607,6 +634,16 @@ final class AutoResume {
     });
     return [for (final chat in interrupted) chat.id!];
   }
+
+  /// The causes whose chats Resume all now leaves waiting: a limit holds
+  /// its chats, each going on at its reset, or as it moves (S219; the
+  /// limits page's `#wait`, rule 4); and a model its plan doesn't include
+  /// holds its chat until you pick another (S506, A348), as a try on it
+  /// stops again at once.
+  static const _heldFromAll = {
+    InterruptionCause.usageLimit,
+    InterruptionCause.notInPlan,
+  };
 
   /// Reset now reset [vendor]'s windows (S394; agents.md, Auto resume: a
   /// usage limit is tried again at its window's reset): each chat of
@@ -964,6 +1001,10 @@ final class AutoResume {
             _Evidence.newer => await _limitOf(chat, next, failure, room: room),
           };
         }
+      // None of its agent's choices is Ruddr's: it waits for your pick
+      // of another model (S506).
+      case InterruptionCause.notInPlan:
+        next = next.copyWith(model: failure.model, waitsForYouSince: at);
       default:
         next = next.copyWith(
           nextTryAt: _slot(cause, chatId, at.add(_wait(next.attempt ?? 0))),
@@ -2669,11 +2710,13 @@ final class AutoResume {
   /// [interruption], chat [chatId]'s, with the model whose own week its
   /// window or its wait's is, by the name that week goes by (S502), as
   /// its lines and its row name it; none for the others.
+  /// A model not in its plan keeps the model it names (S506).
   Interruption _ownWeekNamed(int chatId, Interruption interruption) =>
       interruption.copyWith(
-        model:
-            interruption.window == UsageWindowKind.model ||
-                interruption.waitsWindow == UsageWindowKind.model
+        model: interruption.cause == InterruptionCause.notInPlan
+            ? interruption.model
+            : interruption.window == UsageWindowKind.model ||
+                  interruption.waitsWindow == UsageWindowKind.model
             ? agents.ownWeekOf(chatId)
             : null,
       );

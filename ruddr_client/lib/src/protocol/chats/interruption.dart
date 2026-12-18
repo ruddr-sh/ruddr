@@ -186,7 +186,8 @@ abstract class Interruption
 
   /// A usage limit's (S502): the model whose own week [window] or
   /// [waitsWindow] is, when either is `model`, by the name that week goes
-  /// by, as Fable; null for the others.
+  /// by, as Fable. A model not in the plan's (S506): that model, as the
+  /// agent names it, as "GPT-6 Luna". Null for the others.
   String? model;
 
   /// Returns a shallow copy of this [Interruption]

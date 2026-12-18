@@ -9,6 +9,7 @@ import 'package:ruddr_server/src/calls/call_service.dart';
 import 'package:ruddr_server/src/chats/auto_resume.dart';
 import 'package:ruddr_server/src/chats/chat_images.dart';
 import 'package:ruddr_server/src/chats/compactions.dart';
+import 'package:ruddr_server/src/chats/picks.dart';
 import 'package:ruddr_server/src/decisions/decision_service.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/machine/provider_accounts.dart'
@@ -40,6 +41,7 @@ final class ResumeWorld {
     this.decisionWorld,
     this.logLines,
     this.calls,
+    this.picks,
   );
 
   /// Starts the services, on a new fake core, or on [core] and its
@@ -73,7 +75,9 @@ final class ResumeWorld {
   /// vendor's login works is [loggedIn]'s answer, where it reads one
   /// (S318), a subscription's under its login file (S319); its whole
   /// status, with when it runs out, is [loginStatus]'s, a subscription's
-  /// under its login file or its token (S371).
+  /// under its login file or its token (S371). With [picksWithin], your
+  /// picks go into its agents as the server types them (Picks), each
+  /// taken within it (S506).
   static Future<ResumeWorld> start(
     TestSessionBuilder sessionBuilder, {
     required FakeClock clock,
@@ -108,6 +112,7 @@ final class ResumeWorld {
       String? token,
     })?
     loginStatus,
+    Duration? picksWithin,
   }) async {
     // The chats the scenarios before it left in the database are none of
     // its own: once its scenario is done, those it made go as a deletion
@@ -129,11 +134,13 @@ final class ResumeWorld {
       ]);
     });
     final logLines = <String>[];
+    // One compactor, the resume's, which your picks wait on too.
+    late final Compactor compactor;
     AutoResume resumeOn(ChatWorld chats, DecisionService? decisions) =>
         AutoResume(
           agents: chats.agents,
           list: chats.list,
-          compactor: Compactor(
+          compactor: compactor = Compactor(
             agents: chats.agents,
             transcripts: chats.transcripts,
             list: chats.list,
@@ -274,8 +281,27 @@ final class ResumeWorld {
       await calling.start();
       addTearDown(calling.close);
     }
-    return ResumeWorld._(chats, clock, resume, decisions, logLines, calling);
+    final picks = picksWithin == null
+        ? null
+        : Picks(
+            agents: chats.agents,
+            compactor: compactor,
+            takeWithin: picksWithin,
+          );
+    return ResumeWorld._(
+      chats,
+      clock,
+      resume,
+      decisions,
+      logLines,
+      calling,
+      picks,
+    );
   }
+
+  /// Your picks of what its agents run on, with [ResumeWorld.start]'s
+  /// `picksWithin`.
+  final Picks? picks;
 
   /// The calls on its chats, with [ResumeWorld.start]'s `calls`.
   final CallService? calls;

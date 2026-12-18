@@ -16,6 +16,11 @@ import '../transcripts/turn_failures.dart';
 ///   Wait a minute and send again.", or "Service unavailable (503)"; and a
 ///   rate limit, whose error is its provider's own words, after its tries'
 ///   "Rate limited | Retrying (1/15)": Grok counts a full service as one.
+/// - **A model its plan doesn't include** (S506's probe, 2.0.21): "GPT-6
+///   Luna is not included in your weekly usage: Buy credits or switch to a
+///   Grok model to continue.", at once, with no try, its own screen
+///   offering Switch to Grok 4.7, Buy Credits and Try Again. Ruddr answers
+///   none of them: the chat waits for your pick of another model.
 /// - **None Ruddr resumes:** "Response truncated: The model hit its output
 ///   limit.", and any other.
 ///
@@ -24,6 +29,7 @@ import '../transcripts/turn_failures.dart';
 /// while it tried ([grokStopAt]).
 InterruptionCause? grokCauseOf(String? words) => switch (words) {
   null => null,
+  _ when grokModelNotInPlan(words) != null => InterruptionCause.notInPlan,
   _ when words.startsWith('Connection failed') => InterruptionCause.connection,
   _
       when words.startsWith('Server error (') ||
@@ -62,8 +68,19 @@ final _grokStop = RegExp(
 );
 
 /// Whether [words] are Grok's own words of a failed request, one of its
-/// titles first; not its provider's.
-bool isGroksStop(String? words) => words != null && _grokStop.hasMatch(words);
+/// titles first, or of a model its plan doesn't include; not its
+/// provider's.
+bool isGroksStop(String? words) =>
+    words != null &&
+    (_grokStop.hasMatch(words) || grokModelNotInPlan(words) != null);
+
+/// The model Grok's [words] say its plan doesn't include, by the name it
+/// gives it, as "GPT-6 Luna" (S506's probe, 2.0.21); null for any other
+/// words.
+String? grokModelNotInPlan(String? words) =>
+    _notInPlan.firstMatch(words ?? '')?[1];
+
+final _notInPlan = RegExp(r'^(.+?) is not included in your weekly usage\b');
 
 /// Why Grok's turn stopped at hc's error [rest] (S359;
 /// AgentProgram.stopAtError): the cause hc's words tell when they're
@@ -76,4 +93,5 @@ TurnFailure grokStopAt(ErrorRest rest) => TurnFailure(
       ? grokCauseOf(rest.words)
       : grokCauseOf(rest.worked),
   words: rest.words,
+  model: grokModelNotInPlan(rest.words),
 );

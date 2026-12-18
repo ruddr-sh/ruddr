@@ -16,6 +16,7 @@ final class TurnFailure {
     this.window,
     this.line,
     this.words,
+    this.model,
   });
 
   final InterruptionCause? cause;
@@ -41,6 +42,11 @@ final class TurnFailure {
   /// (S244). Null for none.
   final String? words;
 
+  /// The model its account's plan doesn't include, as the agent names it,
+  /// for a failure of `notInPlan` (S506): Grok's "GPT-6 Luna"; null for
+  /// any other.
+  final String? model;
+
   /// This failure, told by the line that draws item [id], in the agent's
   /// [words] when given.
   TurnFailure toldBy(String id, {String? words}) => TurnFailure(
@@ -51,6 +57,7 @@ final class TurnFailure {
     window: window,
     line: id,
     words: words ?? this.words,
+    model: model,
   );
 }
 

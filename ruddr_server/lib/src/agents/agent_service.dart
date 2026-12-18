@@ -2392,6 +2392,7 @@ final class AgentService {
     await _liveLines.close();
     await _limitMenus.close();
     await _subscriptionPicks.close();
+    await _picksMade.close();
     await _pins.close();
     await _heldGone.close();
     await _freshOwed.close();
@@ -2562,15 +2563,21 @@ final class AgentService {
   /// Whether chat [chatId]'s interruption's try comes back on a new
   /// process, its session as it ran, typing nothing into the one it ends:
   /// one switching to another subscription, which takes its credential
-  /// (S204); and one its login stopped, of an agent that stays at its own
-  /// sign-in once its login works again (S318; AgentProgram.staysAtSignIn).
+  /// (S204); one its login stopped, of an agent that stays at its own
+  /// sign-in once its login works again (S318; AgentProgram.staysAtSignIn);
+  /// and one on a model its plan doesn't include, whose launch takes the
+  /// model you picked, as its process holds its agent's own screen of it
+  /// (S506).
   bool triesOnNewProcess(int chatId) {
     final interruption = _moves
         .recordOf(chatId)
         ?.openInterruption
         ?.interruption;
     if (interruption == null) return false;
-    if (interruption.switchingTo != null) return true;
+    if (interruption.switchingTo != null ||
+        interruption.cause == InterruptionCause.notInPlan) {
+      return true;
+    }
     final kind = chat(chatId)?.agentKind;
     return interruption.cause == InterruptionCause.login &&
         kind != null &&
@@ -8454,6 +8461,7 @@ final class AgentService {
                 '${runsOnWords(model, effort)}'
           : 'chat $chatId picked to run on ${runsOnWords(model, effort)}',
     );
+    if (!same && !_picksMade.isClosed) _picksMade.add(chatId);
   }
 
   /// Whether [chatId]'s pick goes into its agent now (S85; Picks), as its
@@ -9009,6 +9017,12 @@ final class AgentService {
       '${subscriptions?.byId(id)?.name ?? Subscriptions.main}',
     );
   }
+
+  /// The chats you picked a model for, as each is picked, its pick
+  /// waiting for its rest or its resume (S85, S506): one that waits on a
+  /// model its plan doesn't include goes on, on it (AutoResume).
+  Stream<int> get picksMade => _picksMade.stream;
+  final _picksMade = StreamController<int>.broadcast(sync: true);
 
   /// The chats whose subscription was picked, as each is (S221): a usage
   /// limit that holds one moves it there at once (AutoResume).

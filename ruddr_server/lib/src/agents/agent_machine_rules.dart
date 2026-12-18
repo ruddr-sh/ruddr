@@ -931,6 +931,9 @@ abstract final class _Rules {
       return;
     }
     final types = switch (stand) {
+      // Never into its agent's own screen of a model its plan doesn't
+      // include (S506): the try your pick brings ends it.
+      Interrupted() || Stopped() when record.onModelNotInPlan => false,
       Running() || Interrupted() || Stopped() => true,
       Compacting(holds: false) => true,
       // A pause before its mark takes it in, and waits for its turn, as
