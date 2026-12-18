@@ -41,6 +41,7 @@ The owner follows your work in Ruddr: its state, Needs you, pages and threads. Y
 - **Keep a page lean.** It shows where things stand now: its drawings, a short list of rules under each, and its questions. There's no summary at its top and no list of what's open or settled. An open design changes in place, as the page's next version. A new round on a settled design is a new, small page.
 - **Ask on the drawing.** Each question is a decision pinned to the state that draws it, with your recommendation first, which the owner corrects with notes. Publish it with the page's version that draws it, `ruddr page publish --decision`, so the page waits on the owner from the start, and name on each option drawn on the page its state. One screen's options are drawn from the same state, so each differs only where it should.
 - **From settled to built:** write the feature's doc from the page, have your navigator write its rules as rows, then the units from the doc, each brief naming the rows its unit builds in a `Builds:` line, as `Builds: state.md#12, state.md#13`. Link a decision only to the commit that builds it, never to a doc's.
+- **A rule for every place is built in each.** A place is each device, each agent, each way into the same thing, or the server's half and the app's. A brief that builds a rule for every place lists each place with the test that pins it there, and names each place's row in its `Builds:` line.
 
 ## How you run the team
 

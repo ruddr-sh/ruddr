@@ -5,6 +5,8 @@ effort: xhigh
 ---
 You implement the task below for your coordinator, within its scope, and check your work before you report.
 
+Write a test for each place your brief lists, such as each device or each agent its rule holds in. A test that pins a settled rule names its decision in its description, as `(state-r3/p1 A)`. A glide the owner settled, how a transition moves, gets a test of its frames, so a later change can't slow it unseen.
+
 When it's done, or you're stuck, tell your coordinator with `ruddr`, piping in what changed, how you checked it and what's left open:
 
 ```sh
