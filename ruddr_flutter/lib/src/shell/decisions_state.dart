@@ -546,6 +546,23 @@ class SidePanel {
   PageId? get reviewPageShown =>
       shows == PanelKind.code && code.reviewing == null ? code.review : null;
 
+  /// The chat whose Code door gave its review the window, in the project's
+  /// Code ([CodeHeld.from]), while Code shows: the window's body still has
+  /// it in that chat's panel. Null for any other.
+  ChatId? get givenBy =>
+      shows == PanelKind.code && code.review != null ? code.from : null;
+
+  /// This, a chat's panel, its Code showing what the project's, [given] the
+  /// window, does, the rest as it was ([givenBy]): docked as it was, so
+  /// that nothing behind its Code builds again for the window its Code has
+  /// ([whole]).
+  SidePanel giving(SidePanel given) =>
+      _showing(kind: PanelKind.code, code: given.code);
+
+  /// Whether it has the whole window: [expanded], or its Code given it, the
+  /// rest of it docked as it stood ([givenBy]; A353).
+  bool get whole => expanded || givenBy != null;
+
   /// The chat whose code shows, its work or its files, while Code does
   /// and holds no review, nor one on its way.
   ChatId? get codeShown =>
@@ -1360,6 +1377,11 @@ class SidePanelNotifier extends Notifier<SidePanel> {
   /// chat's, its Files on the chat's worktree. The chat's door keeps its
   /// place for when you come back. Whether its chat had a project to go
   /// to.
+  ///
+  /// The review given the window is the one that stood in the door, its
+  /// picks of where it goes counted on, as Collapse counts them back
+  /// ([collapse]): nothing it showed is asked for again, so it goes to
+  /// nothing it went to before (A353).
   bool _codeGivenWindow() {
     final held = state.code;
     final chat = held.of;
@@ -1374,10 +1396,11 @@ class SidePanelNotifier extends Notifier<SidePanel> {
     _panel = SidePanel(
       expanded: true,
       kind: PanelKind.code,
-      code: const CodeHeld()._reviewing(
-        review,
-        of: null,
-        shows: held.reviewShows,
+      code: CodeHeld(
+        review: review,
+        reviewShows: held.reviewShows,
+        reviewGoes: held.reviewGoes,
+        reviewThreads: held.reviewThreads,
         from: chat,
       ),
     );

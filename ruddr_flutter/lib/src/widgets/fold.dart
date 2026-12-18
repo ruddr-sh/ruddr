@@ -13,7 +13,8 @@ import 'out_of_sight.dart';
 /// One that [slides] brings what it shows down instead, and one that [fades]
 /// fades it in as it opens and out as it folds. Open, it cuts what it shows
 /// at its edges, unless it [cutsOpen] not. One that [keeps] what it folded
-/// away holds it built, still and out of sight, until it opens again.
+/// away holds it built, still and out of sight, until it opens again. One
+/// that [glides] not opens or folds at once.
 class Fold extends StatefulWidget {
   const Fold({
     super.key,
@@ -23,6 +24,7 @@ class Fold extends StatefulWidget {
     this.fades = false,
     this.cutsOpen = true,
     this.keeps = false,
+    this.glides = true,
   });
 
   final Widget? child;
@@ -55,6 +57,10 @@ class Fold extends StatefulWidget {
   /// it taking keys: what it keeps keeps its focus ([OutOfSight] with no
   /// [OutOfSight.excludesFocus]), so that the fold rests as it ends.
   final bool keeps;
+
+  /// Whether it opens or folds over its time, else at once, as where what
+  /// holds it moves already, laid out from the start as it comes to rest.
+  final bool glides;
 
   @override
   State<Fold> createState() => _FoldState();
@@ -103,6 +109,9 @@ class _FoldState extends State<Fold> with SingleTickerProviderStateMixin {
   void didUpdateWidget(Fold oldWidget) {
     super.didUpdateWidget(oldWidget);
     _controller.duration = Motion.of(context).medium;
+    if (!widget.glides) {
+      _controller.value = widget.child == null ? 0 : 1;
+    }
     if (widget.child != null) {
       _shown = widget.child;
       _controller.forward();

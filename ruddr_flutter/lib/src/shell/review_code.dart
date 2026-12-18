@@ -2891,9 +2891,11 @@ class _ReviewCodeState extends State<ReviewCode>
   }
 
   /// The code took the focus, or lost it: the cursor shows only while it
-  /// has it.
+  /// has it, and nothing else it draws changes with it, so a code with no
+  /// cursor builds nothing, as a review given the window takes the keys
+  /// (A353).
   void _focusMoved() {
-    if (mounted) setState(() {});
+    if (mounted && _cursorNow != null) setState(() {});
   }
 
   /// Scrolls the cursor's line into sight, under the kept scopes and over

@@ -22,7 +22,8 @@ import 'package:ruddr_flutter/src/shell/rail_state.dart';
 import 'package:ruddr_flutter/src/shell/page_web.dart' show pageWebProvider;
 import 'package:ruddr_flutter/src/shell/reopen.dart'
     show reopenArgs, startViewOf;
-import 'package:ruddr_flutter/src/shell/side_panel.dart' show SidePanelView;
+import 'package:ruddr_flutter/src/shell/side_panel.dart'
+    show SidePanelView, WindowBody;
 
 import '../support/app.dart';
 import '../support/calls.dart' show containerOf;
@@ -399,6 +400,35 @@ void main() {
               expanded: false,
               shown: 1,
             ),
+          );
+        },
+      );
+
+      testWidgets(
+        "when Brief's Code door, its work's row, the panel's Expand, its ✕ and then its row in kestrel's Code are clicked, "
+        "then the review stands given the window, its ‹ back to Code's Work.",
+        (tester) async {
+          await startOnKestrel(tester, backend);
+          await openCodeDoor(tester, CodeWork.brief.id);
+          await tester.tap(workRow('Brief'));
+          await letPageSettle(tester);
+
+          await tester.tap(find.bySemanticsLabel('Expand'));
+          await letPageSettle(tester);
+          await tester.tap(find.bySemanticsLabel('Close the panel'));
+          await letPageSettle(tester);
+          await tester.tap(workRow('Brief'));
+          await letPageSettle(tester);
+
+          expect(
+            (
+              panel: tester.getRect(find.byType(SidePanelView)),
+              back: find
+                  .bySemanticsLabel("Back to Code's Work")
+                  .evaluate()
+                  .length,
+            ),
+            (panel: tester.getRect(find.byType(WindowBody)), back: 1),
           );
         },
       );

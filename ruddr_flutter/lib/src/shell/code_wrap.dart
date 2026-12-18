@@ -410,13 +410,23 @@ class _SidewaysPortElement extends SingleChildRenderObjectElement
 
 /// Lays [child] out where it stands, and tells its scroll how far it
 /// reaches across past it.
+///
+/// Where it stood across as a wider room left it less to scroll, it stands
+/// again once the room narrows, until a scroll moves it: so a review given
+/// the window, whose lines it then holds whole, docks back as far across
+/// as it stood (A353), as the same code in both.
 class _RenderSidewaysPort extends RenderProxyBox {
   _RenderSidewaysPort(this._position, this._width);
 
   ViewportOffset _position;
   set position(ViewportOffset value) {
     if (identical(value, _position)) return;
+    if (attached) {
+      _position.removeListener(_scrolled);
+      value.addListener(_scrolled);
+    }
     _position = value;
+    _held = null;
     markNeedsLayout();
   }
 
@@ -427,11 +437,43 @@ class _RenderSidewaysPort extends RenderProxyBox {
     markNeedsLayout();
   }
 
+  /// How far across it stood as the room it's laid out in last left it
+  /// less to scroll, cut to what that room reaches as it's laid out; none
+  /// once it stands there again, or a scroll moved it. Its layout's cuts
+  /// tell no listener, and bring the scroll into its range at once, so
+  /// that it never glides back into it: only a scroll tells its listeners.
+  double? _held;
+
+  void _scrolled() => _held = null;
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _position.addListener(_scrolled);
+  }
+
+  @override
+  void detach() {
+    _position.removeListener(_scrolled);
+    super.detach();
+  }
+
   @override
   void performLayout() {
     super.performLayout();
+    final reach = math.max(0.0, _width - size.width);
+    if (_position case final ScrollPosition position when position.hasPixels) {
+      final at = position.pixels;
+      if (at > reach) {
+        _held = math.max(_held ?? at, at);
+        position.correctBy(reach - at);
+      } else if (_held case final held? when held > at && reach > at) {
+        position.correctBy(math.min(held, reach) - at);
+        if (held <= reach) _held = null;
+      }
+    }
     _position.applyViewportDimension(size.width);
-    _position.applyContentDimensions(0, math.max(0, _width - size.width));
+    _position.applyContentDimensions(0, reach);
   }
 }
 

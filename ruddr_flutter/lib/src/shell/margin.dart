@@ -1355,7 +1355,9 @@ class AgentNote extends StatelessWidget {
 /// A margin card's [child] as it changes, folding or opening: the new
 /// cross-fading in over the old, at the top, as the card glides to its new
 /// height; at once under reduced motion, as an AnimatedSize given no time
-/// lays itself out again as it lays out.
+/// lays itself out again as it lays out. It is as wide as its room at once,
+/// as where Expand gives its panel the window, so that its words never
+/// slide across it (A353).
 class CardShift extends StatelessWidget {
   const CardShift({super.key, required this.child});
 
@@ -1380,11 +1382,14 @@ class CardShift extends StatelessWidget {
     );
     return motion.medium == Duration.zero
         ? content
-        : AnimatedSize(
-            duration: motion.medium,
-            curve: Motion.curve,
-            alignment: Alignment.topCenter,
-            child: content,
+        : SizedBox(
+            width: double.infinity,
+            child: AnimatedSize(
+              duration: motion.medium,
+              curve: Motion.curve,
+              alignment: Alignment.topCenter,
+              child: content,
+            ),
           );
   }
 }

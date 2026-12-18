@@ -32,6 +32,7 @@ import '../widgets/shown_fade.dart';
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart' show Popover, PopoverAsks;
 import '../widgets/whole_pixels.dart';
+import '../widgets/width_builder.dart';
 import 'decision_view.dart' show BackButtonGhost;
 import 'decisions_state.dart';
 import 'files_state.dart' show FilesTree;
@@ -58,7 +59,7 @@ import 'review_conversation.dart';
 import 'review_go_to.dart';
 import 'review_history.dart';
 import 'review_list.dart';
-import 'side_panel.dart' show SideLine, sideWidthsProvider;
+import 'side_panel.dart' show PanelWidths, SideLine, sideWidthsProvider;
 import 'side_widths.dart';
 import 'window_frame.dart' show windowFrameProvider;
 import 'review_post.dart';
@@ -1917,15 +1918,23 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// wide as it's kept, and the code at [besideColumns] of its type, at the
   /// text's scale. Across it, docked or given the window, the list stands
   /// as the room has it again, whatever its button last said.
-  bool _besideIn(double width) {
+  void _besideIn(double width) {
     final beside =
         width >=
         math.max(ref.read(sideWidthsProvider).reviewList, _listLeast) +
             _codeBeside;
     if (_beside != null && beside != _beside) _listChosen = null;
+    _listGlides = _laidExpanded == null || _laidExpanded == widget.expanded;
+    _laidExpanded = widget.expanded;
     _beside = beside;
-    return beside;
   }
+
+  /// Whether it was given the window as it was last laid out, null before
+  /// it's laid out; and whether its list's column opens and folds over its
+  /// time: at once as Expand gives it the window or Collapse docks it, whose
+  /// motion uncovers it as it rests.
+  bool? _laidExpanded;
+  var _listGlides = true;
 
   /// How wide the list stands at its least beside the code
   /// ([reviewListLeastIn]): as wide as its keys take to hold every label
@@ -4666,6 +4675,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
             // drag on its line leaves it, which lays it out alone again.
             Fold(
               axis: Axis.horizontal,
+              glides: _listGlides,
               child: !beside || !_listShown
                   ? null
                   : ListenableBuilder(
@@ -4792,24 +4802,40 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
             onKeyEvent: _goToKey,
             child: Stack(
               children: [
-                // Its bar and its body as the room has the list (L278).
-                LayoutBuilder(
-                  builder: (context, room) {
-                    _besideIn(room.maxWidth);
+                // Its bar and its body as the room has the list (L278), once
+                // its panel rests: the body is laid out as it rests from the
+                // start of the panel's motion, which uncovers it, and the
+                // bar ends where the panel does, as a page's
+                // ([PanelWidths.restOf]).
+                WidthBuilder(
+                  restsAt: (width) => PanelWidths.restOf(
+                    this.context,
+                    expanded: expanded,
+                    width: width,
+                  ),
+                  builder: (context, width) {
+                    _besideIn(width);
                     return Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         barOf(),
                         Expanded(
-                          // Its chat watched only while the review waits,
-                          // for the face it draws (A211).
-                          child: _WithChat(
-                            wait == null ? null : ofChat,
-                            (chat) => WaitsFor(
-                              placed: true,
-                              wait: wait,
-                              chat: chat,
-                              builder: (_) => body,
+                          child: ClipRect(
+                            child: OverflowBox(
+                              alignment: Alignment.topLeft,
+                              minWidth: width,
+                              maxWidth: width,
+                              // Its chat watched only while the review waits,
+                              // for the face it draws (A211).
+                              child: _WithChat(
+                                wait == null ? null : ofChat,
+                                (chat) => WaitsFor(
+                                  placed: true,
+                                  wait: wait,
+                                  chat: chat,
+                                  builder: (_) => body,
+                                ),
+                              ),
                             ),
                           ),
                         ),

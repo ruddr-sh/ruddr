@@ -47,14 +47,18 @@ typedef CodeCursorRoom = ({Object id, double room, double lead});
 /// id, [row], its file's [path], for a row of a change whose lines are on
 /// their way its [place] among its file's rows, the [place]th of those
 /// that stand as many as its lines will once they come, and none for
-/// another; how far above the view's top its top stands, [at]; and how
-/// many rows of lines on their way stood then, [coming].
+/// another; how far above the view's top its top stands, [at], and that
+/// as a share of its height, [share]; how many rows of lines on their way
+/// stood then, [coming]; and at which of its wraps its lines stood then,
+/// [wrapped].
 typedef CodeLanding = ({
   Object row,
   String path,
   int? place,
   double at,
+  double share,
   int coming,
+  int wrapped,
 });
 
 /// The room what a line says at its end takes past its text, in a line's
@@ -218,6 +222,10 @@ class CodeLayout extends ChangeNotifier {
 
   /// How many of [rows] stand for lines on their way ([CodeComing]).
   int _coming = 0;
+
+  /// How many times its lines wrapped anew, at another width or wrap
+  /// ([wrapAt]).
+  int _wrapped = 0;
 
   /// The heights of the still ones of [rows], those that move counting
   /// none, summed as they change ([_Sums]): where each starts down the code
@@ -448,6 +456,7 @@ class CodeLayout extends ChangeNotifier {
     _metrics = metrics;
     _ends = ends;
     _settledOffsets = null;
+    _wrapped++;
     _place(_rows);
     SchedulerBinding.instance.addPostFrameCallback((_) {
       if (!_gone) _moved.tick();
@@ -1001,12 +1010,16 @@ class CodeLayout extends ChangeNotifier {
       }
       place = before;
     }
+    final down = top - offsetOf(at);
+    final tall = offsetOf(at + 1) - offsetOf(at);
     return (
       row: row.id,
       path: row.file.path,
       place: place,
-      at: offsetOf(at) - top,
+      at: -down,
+      share: tall > 0 ? down / tall : 0,
       coming: _coming,
+      wrapped: _wrapped,
     );
   }
 
@@ -1029,6 +1042,22 @@ class CodeLayout extends ChangeNotifier {
       each++;
     }
     return null;
+  }
+
+  /// Where the code's view's top stands now so that it stands in
+  /// [landing]'s row by the same share of the row's height as it stood, as
+  /// its lines wrapped anew since, at another width or wrap: a line in three
+  /// rows, two of them above the view's top, stands two thirds above it in
+  /// its one row at a wider width, and two rows again back at the first
+  /// (A353). What showed of it shows again in the same share, as much of
+  /// what you read under it. None while they wrap as they did, or with its
+  /// row gone.
+  double? rewrappedAt(CodeLanding landing) {
+    if (_wrapped == landing.wrapped) return null;
+    final at = indexOf(landing.row);
+    if (at == null) return null;
+    final top = offsetOf(at);
+    return top + landing.share * (offsetOf(at + 1) - top);
   }
 
   /// Whether [row] is one of those a file stands as many of as its lines
@@ -1675,7 +1704,9 @@ class CodeMotion extends Animation<double>
 /// and the scroll never stops for it): as files' lines come, above its
 /// view's top or where it stands, the row its top stands in, or the one
 /// that takes its place, stays where it stood ([CodeLayout.landingAt]),
-/// their lines wrapping or not,
+/// their lines wrapping or not; and as its lines wrap anew at another
+/// width, the row its top stands in stays at its top, the same share of
+/// it above (A353),
 /// even where that takes the view above the code's start or past its end:
 /// the room it stands in there goes as a later scroll or jump takes it back
 /// into the code.
@@ -1733,7 +1764,14 @@ class _CodeScrollPosition extends ScrollPositionWithSingleContext
   bool applyContentDimensions(double minScrollExtent, double maxScrollExtent) {
     if (hasPixels) {
       if (_landing case final landing?) {
-        if (layout.landedAt(landing) case final to?) {
+        // Lines came, or its lines wrapped anew, as a review given the
+        // window or docked again does (A353): its top row stands where it
+        // stood, in the room past the code's ends where the code ends short
+        // of it, as a short file given the window fits it whole; as it
+        // stands by the same share of that row, wrapped back it stands
+        // where it did.
+        if (layout.landedAt(landing) ?? layout.rewrappedAt(landing)
+            case final to?) {
           _landing = null;
           _above = math.max(0, minScrollExtent - to);
           _past = math.max(0, to - maxScrollExtent);

@@ -1555,9 +1555,11 @@ class _PagePaneState extends ConsumerState<PagePane>
                   final rest = expanded ? whole : docked;
                   // What the pane has at rest, docked beside the panel's
                   // edge.
-                  final held = expanded || widths == null
-                      ? rest
-                      : rest - SidePanelView.edgeWidth;
+                  final held = PanelWidths.restOf(
+                    context,
+                    expanded: expanded,
+                    width: width,
+                  );
                   // The page is laid out beside the margin as it stands at
                   // rest; the margin itself, at each frame, as wide as its
                   // own or as leaves the page its least in the room it has
