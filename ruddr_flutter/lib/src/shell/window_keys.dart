@@ -153,6 +153,10 @@ void windowKey(WidgetRef ref, SiteKey key) {
       ref.read(quickNoteAskProvider.notifier).ask();
     case SiteKey.newChat:
       ref.read(newChatProvider.notifier).open();
+    case SiteKey.terminal:
+      terminalKeyHere(ref);
+    case SiteKey.newTerminal:
+      newTerminalHere(ref);
     case SiteKey.rename:
       renameWhatsOpen(ref);
     case SiteKey.pages:
@@ -312,8 +316,8 @@ class WindowKeys extends ConsumerWidget {
         Keys.threads: () => windowKey(ref, SiteKey.threads),
         Keys.code: () => windowKey(ref, SiteKey.codeDoor),
         Keys.newPage: () => windowKey(ref, SiteKey.newPage),
-        Keys.terminal: () => terminalKeyHere(ref),
-        Keys.newTerminal: () => newTerminalHere(ref),
+        Keys.terminal: () => windowKey(ref, SiteKey.terminal),
+        Keys.newTerminal: () => windowKey(ref, SiteKey.newTerminal),
         Keys.sendNotes: () => sendNotesHere(ref),
         if (live != null) ...liveBindings(ref, live),
       },

@@ -874,6 +874,8 @@ enum SiteKey {
   escape('escape'),
   newNote('note'),
   newChat('n'),
+  terminal('terminal'),
+  newTerminal('new terminal'),
   rename('f2'),
   pages('1'),
   decisions('2'),
@@ -2615,6 +2617,10 @@ String get siteKeys => handedKeys(head: true, links: true);
 /// which WebView2 leaves to the page, and with the live page's [head] its
 /// Ctrl+L and Ctrl+W, go to the app instead, and the page never sees them;
 /// each with ⌘ for Ctrl where ⌘ is the primary key, on macOS (A123).
+/// Ctrl+` goes too, the agent's terminal's, and Ctrl+Shift+`, a new
+/// terminal's, Ctrl on every desktop, macOS's included, as the window binds
+/// them (terminal/p5 D): by the key they're on, the one left of 1, whatever
+/// Shift makes it type.
 /// Escape goes to the app only once the page leaves it: no handler of the
 /// page's prevented its keydown, and no dialog of the page's closed on it,
 /// so that a site's own dialog still closes on Escape, and only that.
@@ -2651,6 +2657,9 @@ String handedKeys({required bool head, bool links = false}) {
     if (head) ...['l', 'w'],
   ])};
   const keyOf = (e) => {
+    if (e.ctrlKey && !e.altKey && !e.metaKey && e.code === 'Backquote') {
+      return e.shiftKey ? '${SiteKey.newTerminal.code}' : '${SiteKey.terminal.code}';
+    }
     if (e.altKey || e.$other) return null;
     const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     if (e.$primary && e.shiftKey) return key === 'n' ? '${SiteKey.newNote.code}' : null;

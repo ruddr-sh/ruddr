@@ -9,8 +9,10 @@ import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/shell/find_field.dart';
 import 'package:ruddr_flutter/src/shell/page_web.dart' show PageKey, SiteKey;
 import 'package:ruddr_flutter/src/shell/quick_note.dart';
+import 'package:ruddr_flutter/src/shell/screen_view.dart' show ScreenView;
 
 import '../support/app.dart';
+import '../support/chat_terminals.dart' show tabsRead;
 import '../support/decision_fixtures.dart';
 import '../support/keys.dart';
 import '../support/page_fixtures.dart';
@@ -505,6 +507,64 @@ void main() {
   });
 
   group("Given Design pages' page in its panel,", () {
+    testWidgets(
+      'when Ctrl+Shift+` is pressed in the page, as its script hands it on, and ls typed, '
+      'then a terminal of yours starts in Design pages, the panel shows it, and ls goes to it (terminal/p5 D).',
+      (tester) async {
+        final backend = withAllDoors()..startedName = 'zsh';
+        final web = await openDesignPages(tester, backend);
+        await openPageIn(tester);
+
+        web.shown.tell(const PageKey(SiteKey.newTerminal));
+        await deliver(tester);
+        await letPageSettle(tester);
+        await tester.sendKeyEvent(LogicalKeyboardKey.keyL);
+        await tester.sendKeyEvent(LogicalKeyboardKey.keyS);
+        await tester.pump();
+
+        expect(backend.startedTerminals, [PagesPage.chat.id]);
+        expect(tabsRead(tester), ['zsh']);
+        expect(backend.typedInYours(backend.chatTerminals.last.address), 'ls');
+      },
+    );
+
+    testWidgets(
+      "when Ctrl+` is pressed in the page, as its script hands it on, "
+      "then Design pages' agent's terminal opens (terminal/p5 D).",
+      (tester) async {
+        final backend = PagesPage.backend(
+          chats: [
+            for (final chat in DecisionsPage.chats)
+              chat.id == PagesPage.chat.id
+                  ? chat.copyWith(agentId: 't3')
+                  : chat,
+          ],
+        );
+        final web = await openDesignPages(tester, backend);
+        await openPageIn(tester);
+
+        web.shown.tell(const PageKey(SiteKey.terminal));
+        await deliver(tester);
+        await letPageSettle(tester);
+
+        expect(find.byType(ScreenView), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'when Ctrl+N is pressed in the page, as its script hands it on, '
+      'then a new chat opens.',
+      (tester) async {
+        final web = await openDesignPages(tester, withAllDoors());
+        await openPageIn(tester);
+
+        web.shown.tell(const PageKey(SiteKey.newChat));
+        await letPageSettle(tester);
+
+        expect(inChatArea('New chat'), findsOneWidget);
+      },
+    );
+
     testWidgets(
       'when Escape is pressed in the page, as its script hands it on, '
       "then the panel goes up to the chat's pages.",

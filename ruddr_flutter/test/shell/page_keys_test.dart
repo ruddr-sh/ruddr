@@ -147,6 +147,38 @@ void main() {
       });
 
       test(
+        'when Ctrl+Shift+` is pressed in it, '
+        "then the app hears the new terminal's key, and the page none (terminal/p5 D).",
+        () async {
+          await page.pressKey(
+            '~',
+            code: 'Backquote',
+            keyCode: 192,
+            ctrl: true,
+            shift: true,
+          );
+
+          expect(await heard(page), {
+            'app': ['new terminal'],
+            'page': 0,
+          });
+        },
+      );
+
+      test(
+        'when Ctrl+` is pressed in it, '
+        "then the app hears the agent's terminal's key, and the page none (terminal/p5 D).",
+        () async {
+          await page.pressKey('`', code: 'Backquote', keyCode: 192, ctrl: true);
+
+          expect(await heard(page), {
+            'app': ['terminal'],
+            'page': 0,
+          });
+        },
+      );
+
+      test(
         'when Ctrl+N is pressed in it, '
         "then the app hears the new chat's key, and the page none.",
         () async {
