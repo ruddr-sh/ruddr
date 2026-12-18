@@ -239,8 +239,10 @@ final class GrokProgram extends AgentProgram {
   @override
   bool get versionOnEveryLine => false;
 
+  /// What it left running past its turn, its commands and its subagents
+  /// in the background, until each reports back (S453; [GrokCommands]).
   @override
-  BackgroundReader backgroundReaderOf(String path) => NoBackground(path);
+  BackgroundReader backgroundReaderOf(String path) => GrokCommands(path);
 
   @override
   bool get marksCompactionTrigger => false;

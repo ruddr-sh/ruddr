@@ -11,6 +11,7 @@ import 'package:ruddr_server/src/transcripts/file_tail.dart';
 import 'package:serverpod/serverpod.dart' show Session;
 import 'package:test/test.dart';
 
+import '../grok/support/grok_lines.dart' show grokTurn, grokUser;
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../transcripts/support/counted_reads.dart';
@@ -64,13 +65,13 @@ bool _storesLossUnread(Chat row) => switch (row.agentRecord) {
 /// at rest, one you paused, one archived and one blocked on an Allow? stay
 /// paused, and so does one whose turn ended while the server was down.
 /// One that rested with its own commands running, which the restart ended,
-/// goes on as one it stopped in its turn does, Claude's and Codex's, told
-/// what the restart ended and to run again what was in flight (S452); one
-/// whose commands had ended, or a paused team's member, stays paused. What
-/// went on is what a read of each one's transcript since tells, every one a
-/// restart lost read before any goes on; one whose read gives no answer, it
-/// failing, it unable to tell its turn, or it taking past 10 seconds, goes
-/// by what its record last heard.
+/// goes on as one it stopped in its turn does, Claude's, Codex's and Grok's
+/// (S453), told what the restart ended and to run again what was in flight
+/// (S452); one whose commands had ended, or a paused team's member, stays
+/// paused. What went on is what a read of each one's transcript since
+/// tells, every one a restart lost read before any goes on; one whose read
+/// gives no answer, it failing, it unable to tell its turn, or it taking
+/// past 10 seconds, goes by what its record last heard.
 void main() {
   final stoppedAt = DateTime.utc(2026, 11, 28, 14, 33);
   final backAt = DateTime.utc(2026, 11, 28, 14, 35);
@@ -1972,6 +1973,129 @@ void main() {
                 'then "WSL restarted at 21:09, ending the commands you had running: run again what was in flight." goes into its new terminal once, as Ruddr\'s.',
                 () {
                   expect(typed.where(isResumeNote), [resumeNoteOf(line)]);
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a Grok chat of session "s453-grok" on grok-4.7 at low effort, at rest with `sleep 600; echo foxtrot` it left running in the background (S453\'s probe up to line 54, then the server\'s line of its fifth turn\'s end at 05:16:53), as the server stopped at 05:17,',
+        () {
+          final grokRested = DateTime.utc(2026, 12, 14, 5, 16, 53);
+          final grokStopped = DateTime.utc(2026, 12, 14, 5, 17);
+          final grokBack = DateTime.utc(2026, 12, 14, 5, 18);
+          late ResumeWorld before;
+          late _Agent agent;
+
+          setUpAll(() async {
+            // Its terminal made before the probe's lines, so its process
+            // left their command running (S239; mechanics only).
+            before = await ResumeWorld.start(
+              builder,
+              clock: FakeClock(DateTime.utc(2026, 12, 14, 5)),
+            );
+            before.chats.terminals.createdAt = DateTime.utc(2026, 12, 14, 5);
+            agent = await before.idleAgent(
+              's453-grok',
+              kind: AgentKind.grok,
+              model: 'grok-4.7',
+              effort: 'low',
+            );
+            // Grok's reader marks no turn's end: the server's own line at
+            // its rest does (GrokMirror), here the fifth message's turn's.
+            await before.writes(agent.path, [
+              ...fixtureLines('grok/background.jsonl').sublist(0, 54),
+              grokTurn('s453-grok', 5, grokRested),
+            ]);
+            await before.chats.agents.until(
+              agent.chatId,
+              (record) => switch (record.liveTerminal) {
+                final terminal? => terminal.leftRunning && !terminal.inTurn,
+                null => false,
+              },
+              timeout: hangAfter,
+            );
+            before.clock.moveTo(grokStopped);
+            await before.close();
+          });
+
+          group(
+            'when the server starts again in WSL at 05:18 on an hc that keeps its terminal finished for the reason stopped_by_restart, '
+            'and its new terminal reports in at rest at 05:18:01, its transcript taking Ruddr\'s line a second later,',
+            () {
+              const line =
+                  'WSL restarted at 05:18, ending the commands you had running: '
+                  'run again what was in flight.';
+              final reportsAt = grokBack.add(const Duration(seconds: 1));
+              final takenAt = grokBack.add(const Duration(seconds: 2));
+              late ResumeWorld world;
+              late List<String> resume;
+              late List<String> typed;
+              late List<(ChatItemKind, String?)> thread;
+
+              setUpAll(() async {
+                world = await startedAgain(
+                  before,
+                  [agent],
+                  reason: 'stopped_by_restart',
+                  at: grokBack,
+                  onWsl: true,
+                );
+                await until(
+                  () => runsFor(world, agent.chatId).length == 2,
+                  what: 'its resume',
+                );
+                resume = runsFor(world, agent.chatId).last;
+                final back = latestTerminalOf(world, agent.chatId);
+                world.clock.moveTo(reportsAt);
+                await world.status(back, 'idle');
+                await until(
+                  () => world.typedInto(back).contains(resumeNoteOf(line)),
+                  what: 'its line',
+                );
+                typed = world.typedInto(back);
+                world.clock.moveTo(takenAt);
+                await world.writes(agent.path, [
+                  grokUser('s453-grok', 1, resumeNoteOf(line), takenAt),
+                ]);
+                await until(
+                  () => world.chats.agents.lastResumedAt(agent.chatId) != null,
+                  what: 'its resume line',
+                );
+                thread = await threadOf(world, agent.chatId);
+              });
+
+              test(
+                'then its agent is launched again, resuming its session, which keeps its model and effort, naming neither.',
+                () {
+                  expect(
+                    (
+                      resume[resume.indexOf('--resume') + 1],
+                      resume.contains('-m'),
+                      resume.contains('--effort'),
+                    ),
+                    ('s453-grok', false, false),
+                  );
+                },
+              );
+
+              test(
+                'then "WSL restarted at 05:18, ending the commands you had running: run again what was in flight." goes into its new terminal once, as Ruddr\'s.',
+                () {
+                  expect(typed.where(isResumeNote), [resumeNoteOf(line)]);
+                },
+              );
+
+              test(
+                'then its thread holds the restart\'s pause line, saying WSL restarted, its resume line, then Ruddr\'s line of the commands the restart ended.',
+                () {
+                  expect(thread, [
+                    (ChatItemKind.paused, 'WSL restarted'),
+                    (ChatItemKind.resumed, null),
+                    (ChatItemKind.notice, line),
+                  ]);
                 },
               );
             },

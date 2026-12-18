@@ -7,6 +7,7 @@ import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/grok/grok_adapter.dart';
 import 'package:ruddr_server/src/grok/grok_mirror.dart';
 import 'package:ruddr_server/src/grok/grok_reader.dart';
+import 'package:ruddr_server/src/grok/grok_reads.dart' show GrokCommands;
 import 'package:ruddr_server/src/grok/grok_sessions.dart';
 import 'package:ruddr_server/src/transcripts/pager.dart';
 import 'package:ruddr_server/src/transcripts/summary.dart';
@@ -780,6 +781,48 @@ void main() {
           );
         });
       });
+    },
+  );
+
+  group(
+    'Given the server following hc for the transcripts it writes, and Grok\'s recorded background session (history/background), which no terminal runs, where Grok left `sleep 600; echo foxtrot` running when a restart ended its terminal, its transcript written before S453, no call\'s line naming a task, and marked as of its mirror\'s lines\' version 2,',
+    () {
+      const background = '4e1ea49c-4373-483e-bef7-ff6a089c8101';
+      late GrokMirrors grok;
+
+      setUp(() async {
+        grok = await GrokMirrors.follow(gateway);
+        await grok.storesAsAt(background, 'background');
+        await Directory(grok.mirrors.folder).create(recursive: true);
+        await writeLines(grok.mirrors.fileOf(background), [
+          for (final line in fixtureLines('grok/background.jsonl'))
+            jsonEncode(
+              (jsonDecode(line) as Map<String, Object?>)
+                ..remove('background')
+                ..remove('ends'),
+            ),
+        ]);
+        await File(grok.mirrors.versionOf(background)).writeAsString('2');
+      });
+
+      test(
+        'when its transcript is caught up, as the server does for a chat it lost before reading what it left running, '
+        'then Grok\'s commands read `sleep 600; echo foxtrot` left running, as code, since its call (S453).',
+        () async {
+          await grok.mirrors.catchUp(AgentKind.grok, background);
+          final left = await GrokCommands(
+            grok.mirrors.fileOf(background),
+          ).left();
+
+          expect(left.commands, [
+            (
+              command: 'sleep 600; echo foxtrot',
+              code: true,
+              since: DateTime.parse('2026-12-14T05:16:35.764Z'),
+            ),
+          ]);
+        },
+      );
     },
   );
 

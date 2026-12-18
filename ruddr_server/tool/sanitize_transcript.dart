@@ -252,9 +252,11 @@ const antigravityClassified = {
 /// (S317; GrokAdapter, `grok/transcript_lines.mjs`): its words, a call's
 /// tool and arguments, its title; a notice's task's title, its call's
 /// line and what it is: what ended, a match of a command's output, or the
-/// reason its task or its store gives (S429); and the whole text of a
+/// reason its task or its store gives (S429); the whole text of a
 /// message Grok wrote itself that a transcript written before S429 holds
-/// as a `userText` line, which tells its notice (S432).
+/// as a `userText` line, which tells its notice (S432); and the ids of the
+/// tasks a call's result left running or saw end, which its row reads of
+/// what it left running (S453; GrokCommands).
 const grokDrawn = {
   'type',
   'id',
@@ -269,6 +271,8 @@ const grokDrawn = {
   'taskReason',
   'reason',
   'call',
+  'background',
+  'ends[]',
 };
 
 /// The fields the Grok adapter reads of its reader's line it draws nothing

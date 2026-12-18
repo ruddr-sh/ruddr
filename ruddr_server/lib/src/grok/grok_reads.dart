@@ -1,7 +1,9 @@
 import 'package:toml/toml.dart';
 
 import '../agents/settings_file.dart';
-import '../transcripts/adapter.dart' show entryTime, jsonObject, stringOf;
+import '../generated/protocol.dart' show KeptScan, ScannedCommand;
+import '../transcripts/adapter.dart'
+    show entryTime, jsonObject, oneLine, stringOf;
 import '../transcripts/chat_tokens.dart';
 import '../transcripts/chat_work.dart';
 import '../transcripts/entry.dart';
@@ -152,4 +154,162 @@ LineTokens? grokTokens(String line) {
       _ => 0,
     },
   );
+}
+
+/// The commands and subagents a Grok agent left running in the background
+/// that haven't reported back, as its transcript at [path], the server's
+/// own (GrokMirror), tells (S453's probe of Grok 2.0.15; other-agents.md,
+/// *What it leaves running past its turn*): a call whose result left a
+/// task running, its line naming that task (`background`), its shell's
+/// command asked to run in the background or past its `block_until_ms`,
+/// or its Task's subagent run in the background, runs from that call until
+/// the notice of its end, a notice of Grok's own that names that call's
+/// line and what `ended` (S429), or an await whose result saw it end
+/// (`ends`), as Grok takes the end of one it awaited with no notice after.
+/// A match of a watched command's output, or a worker's message, ends
+/// none. A command Grok stops with its shell's `kill` ends at the notice
+/// that tells it so, or at the await after it. Grok has no wake of its
+/// own: its loop runs as a background command, which this reads too.
+///
+/// Each one's command is its call's summary, as its adapter draws the call
+/// (GrokAdapter): a shell's command, as code, a subagent's description, as
+/// words; and its time the call's. One a restart ended, whose end its store
+/// never tells, is the record's to drop (AgentService.readBackground): the
+/// process that ran it is gone.
+final class GrokCommands extends BackgroundReader {
+  GrokCommands(String path) : super(path, _GrokScan());
+}
+
+/// What [GrokCommands] has read.
+final class _GrokScan extends TranscriptScan {
+  /// The ones running, by their calls' lines' ids, oldest first.
+  final _running = <String, BackgroundCommand>{};
+
+  /// The task each running one's call left, by that call's line's id.
+  final _tasks = <String, String>{};
+
+  /// The calls whose task ended, by their lines' ids, and those tasks: a
+  /// call's line its reader gives again after its end, as it does once
+  /// what it writes of the call changed, the server's first follow after
+  /// S453 included, comes after the notice that ended it, and starts
+  /// nothing.
+  final _endedCalls = <String>{};
+  final _endedTasks = <String>{};
+
+  static const _adapter = GrokAdapter();
+
+  static final _needles = ScanNeedles(['"background"', '"ended"', '"ends"']);
+
+  /// A change of what Grok's mirror writes of a call or a notice gives it
+  /// another, so a start reads the transcript whole again, its ends with
+  /// it, as those lines given again come after the notices that ended
+  /// them.
+  @override
+  String get reading => 'grok 1';
+
+  @override
+  KeptScan kept(KeptScan row) => row.copyWith(
+    commands: [
+      for (final MapEntry(key: call, value: (:command, :code, :since))
+          in _running.entries)
+        ScannedCommand(
+          call: call,
+          task: _tasks[call],
+          command: command,
+          code: code,
+          since: since,
+        ),
+    ],
+  );
+
+  @override
+  void restore(KeptScan row) {
+    _running.clear();
+    _tasks.clear();
+    _endedCalls.clear();
+    _endedTasks.clear();
+    for (final scanned in row.commands) {
+      final call = scanned.call;
+      if (call == null) continue;
+      _running[call] = (
+        command: scanned.command,
+        code: scanned.code,
+        since: scanned.since,
+      );
+      if (scanned.task case final task?) _tasks[call] = task;
+    }
+  }
+
+  @override
+  Iterable<BackgroundCommand> get commands => _running.values;
+
+  @override
+  ScanNeedles get needles => _needles;
+
+  @override
+  void read(String line) {
+    final json = jsonObject(line);
+    switch (json) {
+      case {'type': 'toolCall', 'id': final String call}:
+        if (json['ends'] case final List<Object?> ends) {
+          for (final task in ends.whereType<String>()) {
+            _endTask(task);
+          }
+        }
+        if (json['background'] case final String task when task.isNotEmpty) {
+          _start(call, task, json, line);
+        }
+      case {'type': 'notice', 'call': final String call, 'ended': Map()}:
+        _endCall(call);
+    }
+  }
+
+  /// [task], left running by the call whose line, [json], is [line], by
+  /// its id [call]: running from that call, unless it ended already, or
+  /// it runs already, as a line given again tells.
+  void _start(
+    String call,
+    String task,
+    Map<String, Object?> json,
+    String line,
+  ) {
+    if (_running.containsKey(call) ||
+        _endedCalls.contains(call) ||
+        _endedTasks.contains(task)) {
+      return;
+    }
+    final (:command, :code) = switch (_adapter.parse(line)) {
+      ItemEntry(:final item) when item.toolSummary != null => (
+        command: item.toolSummary,
+        code: item.toolSummaryCode ?? false,
+      ),
+      _ => switch (GrokAdapter.callOf(json).args['command']) {
+        final String command => (command: oneLine(command), code: true),
+        _ => (command: null, code: false),
+      },
+    };
+    _running[call] = (
+      command: command,
+      code: code,
+      since: entryTime(json['at']),
+    );
+    _tasks[call] = task;
+  }
+
+  /// The end of the task the call whose line's id is [call] left running.
+  void _endCall(String call) {
+    _endedCalls.add(call);
+    if (_tasks.remove(call) case final task?) _endedTasks.add(task);
+    _running.remove(call);
+  }
+
+  /// The end of [task], as an await saw it.
+  void _endTask(String task) {
+    _endedTasks.add(task);
+    final call = [
+      for (final MapEntry(key: call, value: held) in _tasks.entries)
+        if (held == task) call,
+    ].firstOrNull;
+    if (call != null) _endCall(call);
+  }
 }

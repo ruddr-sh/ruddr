@@ -39,8 +39,8 @@ void main() {
     ];
 
     test('when they are listed, '
-        'then there are eighty-one of them.', () {
-      expect(fixtures.length, 81);
+        'then there are eighty-two of them.', () {
+      expect(fixtures.length, 82);
     });
 
     test(
@@ -263,9 +263,10 @@ void main() {
         // result, and a notice's task's title, its call's line and what
         // it is (S429): what ended, a match of a command's output, or the
         // reason its task or its store gives, none of Grok's words to its
-        // model; and the server's own, each turn's end, with its tokens and
-        // model calls, and its context, its compactions, what it runs on,
-        // and a stop's cause, its login's (S318).
+        // model; the ids of the tasks a call's result left running or saw
+        // end (S453); and the server's own, each turn's end, with its
+        // tokens and model calls, and its context, its compactions, what it
+        // runs on, and a stop's cause, its login's (S318).
         const grok = {
           'type',
           'id',
@@ -280,6 +281,8 @@ void main() {
           'event',
           'taskReason',
           'reason',
+          'background',
+          'ends[]',
           'grok',
           'turn',
           'sent',

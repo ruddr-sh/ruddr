@@ -121,9 +121,11 @@ final class GrokMirror implements TranscriptMirror {
   }
 
   /// 2 since its reader's `runsOn` names the window its session runs with
-  /// (S348).
+  /// (S348); 3 since a call's line names the task its result left running,
+  /// and an await's the tasks it saw end (S453), so that a restart reads
+  /// what a chat stopped before them left running.
   @override
-  int get linesVersion => 2;
+  int get linesVersion => 3;
 
   /// Nothing for a session it keeps no folder of yet, as before its first
   /// turn.

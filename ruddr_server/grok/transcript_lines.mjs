@@ -30,14 +30,18 @@
 //   draws them (other-agents.md, part 3), given again so once that call
 //   comes.
 // - `toolCall`: a tool the agent called, by its place: the tool, as its
-//   protocol names it, as `shellToolCall`, its call's id and arguments.
+//   protocol names it, as `shellToolCall`, its call's id and arguments;
+//   and what its result says it left running or saw end (S453;
+//   [backgroundOf]): the task it left running in the background
+//   (`background`), and the tasks an await saw end (`ends`).
 // - `turnEnded`: a turn that a later one follows, with a place for its
 //   model and its tokens: null here.
 //
 // What a call gave stays out, as what a command you ran in its own shell
 // did, and its output: the contract asks for words, notes and calls
 // (other-agents.md, Grok's transcript), and a result can hold whatever the
-// call read.
+// call read. Only the ids its own labelled fields give of work left
+// running go in, as `background` and `ends`.
 
 // The lines of [chat], whose turns, as the SDK reads them, are [turns].
 export function linesOf(chat, turns) {
@@ -108,12 +112,56 @@ function agentTurn(turn, index, last, calls) {
         tool,
         description: value.description ?? null,
         args: value.args ?? {},
+        ...backgroundOf(tool, value.result),
       });
     }
   });
   if (!last) lines.push({ type: 'turnEnded', id: `${base}:end`, model: null, tokens: null });
   return lines;
 }
+
+// What [result], a [tool]'s call's, says it left running or saw end, by
+// its own labelled fields alone, never its output (S453's probe of
+// 2.0.15): the task it left running in the background (`background`), a
+// shell's by its `shellId` beside a `backgroundReason`, asked for
+// (`SHELL_BACKGROUND_REASON_USER_REQUEST`) or past its `block_until_ms`
+// (`…_TIMEOUT`, which marks the result no `isBackground`), and a
+// subagent's by its `agentId` where the result marks it `isBackground`;
+// and the task an await saw end (`ends`), its `complete`'s `taskId`, as
+// Grok takes the end of one it awaited there, with no notice after. An
+// await that returned while it ran says `stillRunning`, which ends none.
+// None for any other.
+function backgroundOf(tool, result) {
+  const success = result?.success;
+  if (!success || typeof success !== 'object') return {};
+  const idOf = (value) =>
+    (typeof value === 'string' && value !== '') || Number.isFinite(value)
+      ? String(value)
+      : undefined;
+  switch (tool) {
+    case 'shellToolCall': {
+      const task = idOf(success.shellId);
+      const reason = success.backgroundReason;
+      return task && typeof reason === 'string' && reason.startsWith(shellBackground)
+        ? { background: task }
+        : {};
+    }
+    case 'taskToolCall': {
+      const task = idOf(success.agentId);
+      return task && success.isBackground === true ? { background: task } : {};
+    }
+    case 'awaitToolCall': {
+      const task = idOf(success.complete?.taskId);
+      return task ? { ends: [task] } : {};
+    }
+    default:
+      return {};
+  }
+}
+
+// The prefix of the reasons a shell's result gives a command that went on
+// in the background (S453's probe).
+const shellBackground = 'SHELL_BACKGROUND_REASON_';
 
 // The prefix of the reasons Grok's store gives a message it wrote itself
 // (`simulatedMsgReason`), and the one of a background task's, its end's,
