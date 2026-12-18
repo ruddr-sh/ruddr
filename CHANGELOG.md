@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.296.7
+<!-- at 4c645f43 -->
+
+- fix: Ends a land's check whole, its tests included, when a land it was checked over leaves the queue, before the land is checked again, so nothing of the land that left is checked with it. <!-- 20261217174524-S510.md -->
+
 ## 0.296.6
 <!-- at 1327d3b2 -->
 
