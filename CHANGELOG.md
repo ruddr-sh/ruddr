@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.299.1
+<!-- at b6423d7c -->
+
+- fix: Keeps a review's place in its code, its open folds and its selection as Expand gives it the window and Collapse docks it again, the panel growing from its place and back, where a new one opened at the top of its file. <!-- 20261217161659-A353.md -->
+
 ## 0.299.0
 <!-- at 8facfbc2 -->
 
