@@ -38,6 +38,7 @@ import 'thread_view.dart' show MessageWords;
 import 'time.dart';
 import '../widgets/unselected.dart';
 import 'read_selection.dart';
+import 'sent_once.dart' show sendUnderId, sendsAgainProvider;
 
 /// [child], a chat's thread, with the chat's state over its top while it's
 /// open (quiet.md, *The state under the header*; the quiet page's
@@ -1463,9 +1464,11 @@ class _Entry extends StatelessWidget {
 /// thread, naming the block by its title, as its row does. Enter sends your
 /// question on the desktop, and Send's arrow
 /// anywhere: it leaves the box at once, and the block's thread gains it as
-/// the server takes it; one the server refuses, or that doesn't reach it,
-/// comes back to the box, with why under it. What you write keeps for the
-/// block while the app runs.
+/// the server takes it. One whose answer is lost on the way stays on its
+/// way, sent again under its id until the server answers, to a server that
+/// takes each id once (A347); one the server refuses, or whose answer is
+/// lost where it can't go again, comes back to the box, with why under it.
+/// What you write keeps for the block while the app runs.
 class _Ask extends HookConsumerWidget {
   const _Ask({required this.chat, required this.block});
 
@@ -1496,9 +1499,24 @@ class _Ask extends HookConsumerWidget {
               // Trimmed as every message of yours is, a picture's space
               // kept (A343).
               final kept = trimmedWithChips(words, const []).text;
-              await ref
-                  .read(backendProvider)
-                  .askState(chat, block.id, kept, images: images);
+              final backend = ref.read(backendProvider);
+              // Its rule read from the providers above, as each answer is
+              // lost: you may have left the block by then.
+              final providers = ProviderScope.containerOf(
+                context,
+                listen: false,
+              );
+              await sendUnderId(
+                backend.reach,
+                (sendId) => backend.askState(
+                  chat,
+                  block.id,
+                  kept,
+                  images: images,
+                  sendId: sendId,
+                ),
+                again: () => providers.read(sendsAgainProvider),
+              );
             },
             onNotSent: (reason) {
               if (context.mounted) refusal.value = reason;

@@ -52,21 +52,28 @@ final decisionViewProvider = StreamProvider.autoDispose
 /// The entry your words sent with [sendId] made, as decision [id]'s view
 /// holds it, as its panel shows it ([decisionViewProvider]), which takes
 /// their place where they stood on their way (A338): the one carrying
-/// [sendId] (S491), or, once the server answered it [made], the one with
-/// its id, as a server before S491 carries no send's id; null until it
-/// holds it.
+/// [sendId] (S491), or the note an edit sent with it went into (A347), or,
+/// once the server answered it [made], the one with its id, as a server
+/// before S491 carries no send's id; null until it holds it. An edit
+/// answered with no send's id, by a server before S497, is [made] itself,
+/// as [pageEntrySent]'s is.
 ProviderListenable<DecisionEntry?> decisionEntrySent(
   DecisionId id,
   String sendId, {
   DecisionEntry? made,
 }) => decisionViewProvider(id).select(
-  (view) => view.value?.thread
-      .where(
-        (entry) =>
-            entry.sendId == sendId ||
-            (made?.id != null && entry.id == made?.id),
-      )
-      .firstOrNull,
+  (view) => switch (made) {
+    DecisionEntry(kind: DecisionEntryKind.edit, sendId: null) => made,
+    _ =>
+      view.value?.thread
+          .where(
+            (entry) =>
+                entry.sendId == sendId ||
+                entry.editsTaken.contains(sendId) ||
+                (made?.id != null && entry.id == made?.id),
+          )
+          .firstOrNull,
+  },
 );
 
 /// An open decision as Needs you or Not blocking lists it, with its

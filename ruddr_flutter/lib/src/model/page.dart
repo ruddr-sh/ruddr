@@ -393,6 +393,7 @@ class PageEntry {
     this.url,
     this.sent,
     this.sendId,
+    this.editsTaken = const [],
   });
 
   final PageEntryKind kind;
@@ -500,16 +501,24 @@ class PageEntry {
   /// id (A338); none for one sent without, or anything else.
   final String? sendId;
 
+  /// The send ids of your edits it took (S497; A347), in the order they
+  /// came, its words, images and chips the last's: where an edit on its way
+  /// sees it taken, as the edit itself isn't kept (S136). None for one
+  /// never edited, or edited without an id.
+  final List<String> editsTaken;
+
   /// Whether it is your words, a note or a write: typed into the agent,
   /// as a message of yours is.
   bool get yours => kind == PageEntryKind.note || kind == PageEntryKind.write;
 
   /// It with [words], [images] and [chips] in place of its own, as an edit
-  /// leaves a note or a write (S136; S230).
+  /// leaves a note or a write (S136; S230), with [editSendId], the edit's
+  /// send id, among those it took ([editsTaken]).
   PageEntry edited(
     String? words,
     List<String> images, [
     List<MessageChip> chips = const [],
+    String? editSendId,
   ]) => PageEntry(
     kind: kind,
     at: at,
@@ -539,6 +548,7 @@ class PageEntry {
     url: url,
     sent: sent,
     sendId: sendId,
+    editsTaken: List.unmodifiable([...editsTaken, ?editSendId]),
   );
 
   @override
@@ -571,7 +581,8 @@ class PageEntry {
       other.github == github &&
       other.url == url &&
       other.sent == sent &&
-      other.sendId == sendId;
+      other.sendId == sendId &&
+      listEquals(other.editsTaken, editsTaken);
 
   @override
   int get hashCode => Object.hash(
@@ -594,6 +605,7 @@ class PageEntry {
     fromChat,
     toChat,
     Object.hash(by, round, byChat, asksDraft, github, url, sent, sendId),
+    Object.hashAll(editsTaken),
   );
 
   @override
@@ -678,7 +690,12 @@ class AgentPageView {
         thread = [
           for (final each in thread)
             each.id == edits && each.yours
-                ? each.edited(entry.words, entry.images, entry.chips)
+                ? each.edited(
+                    entry.words,
+                    entry.images,
+                    entry.chips,
+                    entry.sendId,
+                  )
                 : each,
         ];
       case PageEntry(

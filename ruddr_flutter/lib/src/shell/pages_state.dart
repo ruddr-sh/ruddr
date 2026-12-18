@@ -87,20 +87,29 @@ final pageViewProvider = Provider.autoDispose
 /// The entry your words sent with [sendId] made, as page [id]'s view
 /// holds it, as its pane shows it ([pageViewProvider]), which takes their
 /// place where they stood on their way (A338): the one carrying [sendId]
-/// (S491), or, once the server answered it [made], the one with its id, as
-/// a server before S491 carries no send's id; null until it holds it.
+/// (S491), or the note or write an edit sent with it went into (A347), or,
+/// once the server answered it [made], the one with its id, as a server
+/// before S491 carries no send's id; null until it holds it. An edit
+/// answered with no send's id, by a server before S497, is [made] itself:
+/// such a server streams it with none either, and an edit isn't kept as
+/// itself (S136), so nothing in the thread would ever be it.
 ProviderListenable<PageEntry?> pageEntrySent(
   PageId id,
   String sendId, {
   PageEntry? made,
 }) => pageViewProvider(id).select(
-  (view) => view.value?.thread
-      .where(
-        (entry) =>
-            entry.sendId == sendId ||
-            (made?.id != null && entry.id == made?.id),
-      )
-      .firstOrNull,
+  (view) => switch (made) {
+    PageEntry(kind: PageEntryKind.edit, sendId: null) => made,
+    _ =>
+      view.value?.thread
+          .where(
+            (entry) =>
+                entry.sendId == sendId ||
+                entry.editsTaken.contains(sendId) ||
+                (made?.id != null && entry.id == made?.id),
+          )
+          .firstOrNull,
+  },
 );
 
 /// Reads page [id]'s own view again, as Try again does once its read

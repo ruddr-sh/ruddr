@@ -1500,6 +1500,7 @@ class FakeApi implements ServerApi {
     String note,
     String text, {
     List<wire.ChatImage>? images,
+    String? sendId,
   }) async {
     calls.add([
       'editDecisionNote',
@@ -1507,6 +1508,7 @@ class FakeApi implements ServerApi {
       note,
       text,
       ...?_imagesNamed(images),
+      ?_sendIdNamed(sendId),
     ]);
     if (decisionRefusal case final refusal?) throw refusal;
     return wire.DecisionEntry(
@@ -1514,6 +1516,7 @@ class FakeApi implements ServerApi {
       at: DateTime.utc(2026, 11, 6, 17, 48),
       edits: note,
       text: text,
+      sendId: sendId,
     );
   }
 
@@ -1751,6 +1754,7 @@ class FakeApi implements ServerApi {
     String text, {
     List<wire.ChatImage>? images,
     List<wire.MessageChip>? chips,
+    String? sendId,
   }) async {
     calls.add([
       'editPageNote',
@@ -1759,6 +1763,7 @@ class FakeApi implements ServerApi {
       text,
       ...?_imagesNamed(images),
       ...?chipsNamed(chips),
+      ?_sendIdNamed(sendId),
     ]);
     if (pageRefusal case final refusal?) throw refusal;
     return wire.PageEntry(
@@ -1766,6 +1771,7 @@ class FakeApi implements ServerApi {
       at: DateTime.utc(2026, 11, 6, 17, 48),
       edits: note,
       text: text,
+      sendId: sendId,
     );
   }
 
@@ -2078,14 +2084,20 @@ class FakeApi implements ServerApi {
   }
 
   @override
-  Future<wire.PageEntry> editDraft(int pageId, String note, String text) async {
-    calls.add(['editDraft', pageId, note, text]);
+  Future<wire.PageEntry> editDraft(
+    int pageId,
+    String note,
+    String text, {
+    String? sendId,
+  }) async {
+    calls.add(['editDraft', pageId, note, text, ?_sendIdNamed(sendId)]);
     return wire.PageEntry(
       id: 'n2',
       kind: wire.PageEntryKind.draft,
       at: DateTime.utc(2026, 12, 1),
       note: note,
       text: text,
+      sendId: sendId,
     );
   }
 
@@ -2116,9 +2128,10 @@ class FakeApi implements ServerApi {
   Future<wire.PageEntry> commentOnGitHub(
     int pageId,
     int thread,
-    String text,
-  ) async {
-    calls.add(['commentOnGitHub', pageId, thread, text]);
+    String text, {
+    String? sendId,
+  }) async {
+    calls.add(['commentOnGitHub', pageId, thread, text, ?_sendIdNamed(sendId)]);
     return wire.PageEntry(
       id: 'n2',
       kind: wire.PageEntryKind.draft,
@@ -2126,6 +2139,7 @@ class FakeApi implements ServerApi {
       note: 'n1',
       text: text,
       yours: true,
+      sendId: sendId,
     );
   }
 
@@ -2320,21 +2334,31 @@ class FakeApi implements ServerApi {
   /// entry it makes.
   Object? askRefusal;
 
-  /// Its call names its images after the words, when it carries any.
+  /// Its call names its images after the words, when it carries any, and
+  /// its send id after them, when it carries one (S497).
   @override
   Future<wire.StateEntry> askState(
     int chatId,
     String block,
     String text, {
     List<wire.ChatImage>? images,
+    String? sendId,
   }) async {
-    calls.add(['askState', chatId, block, text, ...?_imagesNamed(images)]);
+    calls.add([
+      'askState',
+      chatId,
+      block,
+      text,
+      ...?_imagesNamed(images),
+      ?_sendIdNamed(sendId),
+    ]);
     if (askRefusal case final refusal?) throw refusal;
     return wire.StateEntry(
       id: 'q1',
       kind: wire.StateEntryKind.question,
       text: text,
       at: DateTime.utc(2026, 11, 6, 17, 20),
+      sendId: sendId,
     );
   }
 

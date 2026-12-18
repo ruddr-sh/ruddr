@@ -371,12 +371,14 @@ abstract interface class ServerApi {
   /// `decisions.delete(decisionId, note)`.
   Future<void> deleteDecisionNote(int decisionId, String note);
 
-  /// `decisions.edit(decisionId, note, text, images:)`: its entry.
+  /// `decisions.edit(decisionId, note, text, images:, sendId:)`: its
+  /// entry.
   Future<wire.DecisionEntry> editDecisionNote(
     int decisionId,
     String note,
     String text, {
     List<wire.ChatImage>? images,
+    String? sendId,
   });
 
   /// `decisions.seen(decisionId, version:)`.
@@ -457,13 +459,15 @@ abstract interface class ServerApi {
   /// `pages.delete(pageId, note)`.
   Future<void> deletePageNote(int pageId, String note);
 
-  /// `pages.edit(pageId, note, text, images:, chips:)`: its entry.
+  /// `pages.edit(pageId, note, text, images:, chips:, sendId:)`: its
+  /// entry.
   Future<wire.PageEntry> editPageNote(
     int pageId,
     String note,
     String text, {
     List<wire.ChatImage>? images,
     List<wire.MessageChip>? chips,
+    String? sendId,
   });
 
   /// `pages.seen(pageId, version:)`.
@@ -630,8 +634,13 @@ abstract interface class ServerApi {
     String? sendId,
   });
 
-  /// `reviews.editDraft(pageId, note, text)` (S258).
-  Future<wire.PageEntry> editDraft(int pageId, String note, String text);
+  /// `reviews.editDraft(pageId, note, text, sendId: sendId)` (S258; S497).
+  Future<wire.PageEntry> editDraft(
+    int pageId,
+    String note,
+    String text, {
+    String? sendId,
+  });
 
   /// `reviews.discardDraft(pageId, note)` (S258).
   Future<wire.PageEntry> discardDraft(int pageId, String note);
@@ -642,8 +651,14 @@ abstract interface class ServerApi {
   /// `reviews.resolveHere(pageId, thread)` (S304).
   Future<wire.PageEntry> resolveHere(int pageId, int thread);
 
-  /// `reviews.commentOnGitHub(pageId, thread, text)` (S492).
-  Future<wire.PageEntry> commentOnGitHub(int pageId, int thread, String text);
+  /// `reviews.commentOnGitHub(pageId, thread, text, sendId: sendId)` (S492;
+  /// S497).
+  Future<wire.PageEntry> commentOnGitHub(
+    int pageId,
+    int thread,
+    String text, {
+    String? sendId,
+  });
 
   /// `reviews.setBox(pageId, box)` (S492).
   Future<void> setReviewBox(int pageId, wire.ReviewBox box);
@@ -818,12 +833,13 @@ abstract interface class ServerApi {
   /// `state.closed(chatId, at)`.
   Future<void> closedState(int chatId, DateTime at);
 
-  /// `state.ask(chatId, block, text, images:)`: its entry.
+  /// `state.ask(chatId, block, text, images:, sendId:)`: its entry.
   Future<wire.StateEntry> askState(
     int chatId,
     String block,
     String text, {
     List<wire.ChatImage>? images,
+    String? sendId,
   });
 
   /// `threads.watch(chatId)`: the chat's threads, then each change of one
@@ -1675,7 +1691,14 @@ class ClientApi implements ServerApi {
     String note,
     String text, {
     List<wire.ChatImage>? images,
-  }) => client.decisions.edit(decisionId, note, text, images: images);
+    String? sendId,
+  }) => client.decisions.edit(
+    decisionId,
+    note,
+    text,
+    images: images,
+    sendId: sendId,
+  );
 
   @override
   Future<void> seen(int decisionId, {int? version}) =>
@@ -1784,7 +1807,15 @@ class ClientApi implements ServerApi {
     String text, {
     List<wire.ChatImage>? images,
     List<wire.MessageChip>? chips,
-  }) => client.pages.edit(pageId, note, text, images: images, chips: chips);
+    String? sendId,
+  }) => client.pages.edit(
+    pageId,
+    note,
+    text,
+    images: images,
+    chips: chips,
+    sendId: sendId,
+  );
 
   @override
   Future<void> seenPage(int pageId, {int? version}) =>
@@ -1957,8 +1988,12 @@ class ClientApi implements ServerApi {
   }) => client.reviews.askDraft(pageId, note, text, sendId: sendId);
 
   @override
-  Future<wire.PageEntry> editDraft(int pageId, String note, String text) =>
-      client.reviews.editDraft(pageId, note, text);
+  Future<wire.PageEntry> editDraft(
+    int pageId,
+    String note,
+    String text, {
+    String? sendId,
+  }) => client.reviews.editDraft(pageId, note, text, sendId: sendId);
 
   @override
   Future<wire.PageEntry> discardDraft(int pageId, String note) =>
@@ -1973,8 +2008,12 @@ class ClientApi implements ServerApi {
       client.reviews.resolveHere(pageId, thread);
 
   @override
-  Future<wire.PageEntry> commentOnGitHub(int pageId, int thread, String text) =>
-      client.reviews.commentOnGitHub(pageId, thread, text);
+  Future<wire.PageEntry> commentOnGitHub(
+    int pageId,
+    int thread,
+    String text, {
+    String? sendId,
+  }) => client.reviews.commentOnGitHub(pageId, thread, text, sendId: sendId);
 
   @override
   Future<void> setReviewBox(int pageId, wire.ReviewBox box) =>
@@ -2196,7 +2235,8 @@ class ClientApi implements ServerApi {
     String block,
     String text, {
     List<wire.ChatImage>? images,
-  }) => client.state.ask(chatId, block, text, images: images);
+    String? sendId,
+  }) => client.state.ask(chatId, block, text, images: images, sendId: sendId);
 
   @override
   Stream<wire.ThreadEvent> watchThreads(int chatId) =>

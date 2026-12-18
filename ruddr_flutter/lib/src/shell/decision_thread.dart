@@ -29,9 +29,9 @@ import 'composer_images.dart' show composerImagesProvider, keptImagesOf;
 import 'decision_field.dart';
 import 'info_run.dart';
 import 'mentions.dart' show mentionMarksProvider;
-import 'decisions_state.dart' show decisionDraft;
+import 'decisions_state.dart' show decisionDraft, decisionEntrySent;
 import 'pages_state.dart';
-import 'sent_once.dart' show Going, goingFrom;
+import 'sent_once.dart' show Going, goingFrom, goingProvider, unshownGoing;
 import 'team.dart';
 import 'message_frame.dart';
 import 'thread_view.dart' show MessageWords;
@@ -161,9 +161,26 @@ class DecisionThread extends HookConsumerWidget {
                 decision.chat,
                 entry.images,
               ),
-              keep: (words, images, _) => ref
-                  .read(backendProvider)
-                  .editDecisionNote(decision.id, id, words, images: images),
+              // On its way until the decision's thread holds the edit it
+              // made, an answer lost on the way sent again under its id
+              // (A347).
+              keep: (going, words, images, _) {
+                final backend = ref.read(backendProvider);
+                return ref
+                    .read(goingProvider.notifier)
+                    .send<DecisionEntry>(
+                      going,
+                      (sendId) => backend.editDecisionNote(
+                        decision.id,
+                        id,
+                        words,
+                        images: images,
+                        sendId: sendId,
+                      ),
+                      landed: (sendId, {made}) =>
+                          decisionEntrySent(decision.id, sendId, made: made),
+                    );
+              },
               shows: (box) => entryOf(entry, box: box),
               lists: null,
             ),
@@ -647,15 +664,18 @@ class ThreadTalk extends StatelessWidget {
 /// [words], with the chips its place keeps in them, [chips]; the images
 /// they carried, read back to wait in the box with
 /// them, [images], null where the box takes none;
-/// how the edit is kept, with the images the box holds then, [keep], the
-/// server's refusal coming as [Refused]; and what stands in the words'
-/// place while you edit them, given the box, [shows].
+/// how the edit is kept, with the images the box holds then, [keep], on
+/// its way under `going`, the box's key in the one sender ([Goings.send])
+/// until the thread shows it, the server's refusal coming as [Refused];
+/// and what stands in the words' place while you edit them, given the
+/// box, [shows].
 typedef NoteEdit = ({
   Object draft,
   String words,
   List<MessageChip> chips,
   Future<List<YourImage>> Function()? images,
   Future<void> Function(
+    Object going,
     String words,
     List<YourImage> images,
     List<MessageChip> chips,
@@ -755,6 +775,29 @@ class WaitingToSend extends HookConsumerWidget {
       editing.value = false;
     }
 
+    // What Enter kept from the box, on its way in the one sender under the
+    // box's own key until the note shows it (A347).
+    final going = edit == null ? null : unshownGoing(edit.draft);
+    final onItsWay = going != null && goingFrom(ref, going).isNotEmpty;
+    // Whether an edit kept from the box was taken: the box closes as the
+    // note shows it, unless you wrote in it since, which stays to keep or
+    // leave (A347).
+    final taken = useState(false);
+    useEffect(() {
+      if (taken.value && !onItsWay) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!context.mounted) return;
+          taken.value = false;
+          final draft = edit?.draft;
+          if (draft != null &&
+              (ref.read(composerDraftsProvider)[draft] ?? '').trim().isEmpty) {
+            editing.value = false;
+          }
+        });
+      }
+      return null;
+    }, [taken.value, onItsWay]);
+
     // Edit: the words in their box again, with the images they carried
     // once those are read back; none is lost, so one that can't be read
     // leaves them as they were. One read at a time: Edit again while it
@@ -834,8 +877,8 @@ class WaitingToSend extends HookConsumerWidget {
                           takesImages: edit.images != null,
                           lists: edit.lists,
                           onKeep: (words, images, chips) async {
-                            await edit.keep(words, images, chips);
-                            if (context.mounted) editing.value = false;
+                            await edit.keep(going!, words, images, chips);
+                            if (context.mounted) taken.value = true;
                           },
                           onLeave: leave,
                         ),

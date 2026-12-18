@@ -10,6 +10,7 @@ import 'package:ruddr_flutter/src/backend/reach.dart';
 import 'package:ruddr_flutter/src/model/change.dart' show ServerChanges;
 import 'package:ruddr_flutter/src/model/decision.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
+import 'package:ruddr_flutter/src/model/review.dart' show ReviewBox;
 import 'package:ruddr_flutter/src/shell/changes_state.dart'
     show installedBuildNumberProvider;
 import 'package:ruddr_flutter/src/shell/decisions_state.dart'
@@ -21,23 +22,37 @@ import 'package:ruddr_flutter/src/widgets/pending_dim.dart';
 import '../support/app.dart' show FakeFrame, deliver;
 import '../support/calls.dart' show containerOf;
 import '../support/decision_fixtures.dart';
-import '../support/decision_panel.dart';
+import '../support/decision_panel.dart' hide wordsIn;
 import '../support/fixtures.dart' show ChatState;
 import '../support/motion.dart' show settle;
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
 import '../support/pull_review_fixtures.dart';
+import '../support/pull_reviews.dart' show openConversation;
+import '../support/quiet_fixtures.dart' show QuietPage;
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
+import '../support/state_strip.dart'
+    show inState, letMotionEnd, openState, showRound2, tapAndLetEnd;
 import 'decision_field_test.dart' show takenBy;
 import 'decision_press_test.dart'
     show cardDone, showObservacoes, takenFor, takesPress;
-import 'page_margin_test.dart' show newNoteCard;
-import 'page_notes_test.dart' show drawnAt, threadWordsIn;
+import 'page_answers_test.dart' show actionOf, drawnWords, editBox, openP9;
+import 'page_margin_test.dart' show newNoteCard, webWith;
+import 'page_notes_test.dart' show drawnAt, restOn, threadWordsIn, wordsIn;
 import 'page_pane_test.dart' show pageSend, pageWords, ruleClicked, sendNote;
+import 'review_github_comment_test.dart' show inPending;
 import 'review_github_threads_test.dart'
-    show askDraftWith, boxWords, inGitHubCard, openGitHubThread, writeInCard;
+    show
+        askDraftWith,
+        boxWords,
+        gitHubCard,
+        inGitHubCard,
+        openGitHubThread,
+        writeInCard;
 import 'review_notes_test.dart' show ctrlClick, line42, line43, newNote;
+import 'review_pull_test.dart'
+    show editSummaryTo, yourReviewBox, yourReviewCard;
 
 // A note whose answer is lost stays on its way (A338; startup.md, *A message
 // is on its way until a caught-up server confirms or refuses it*): it's
@@ -45,7 +60,10 @@ import 'review_notes_test.dart' show ctrlClick, line42, line43, newNote;
 // the app's build or later, which takes it once (S491), and shows once the
 // server takes it, as one note; only the server's refusal says it wasn't
 // sent, its words back in their box, and to an older server, a lost answer
-// as before.
+// as before. So do a question on a state's block, the edit of a note that
+// waits, the edit of a draft for GitHub and Comment in GitHub's thread
+// (A347), each under its id (S497): no thread draws them on their way, so
+// their box stays empty meanwhile, or open and empty for an edit.
 
 /// The app's build numbered [app], as its install names it, and
 /// [backend]'s server saying it runs one numbered [server] (S282): to a
@@ -125,6 +143,46 @@ Future<void> sendNoteOnLine42(WidgetTester tester, String words) async {
   await tester.enterText(inReview(find.byType(EditableText)), words);
   await tester.pump();
   await tester.tap(inReview(find.bySemanticsLabel('Send')));
+  await letPageSettle(tester);
+}
+
+/// Round 2's state opened, its S25 unfolded, with [overrides] (A347).
+Future<void> openS25(
+  WidgetTester tester,
+  FakeBackend backend, {
+  required List<Override> overrides,
+}) async {
+  await showRound2(tester, backend, overrides: overrides);
+  await openState(tester);
+  await tapAndLetEnd(tester, inState(find.text('S25 · Projects and notes')));
+}
+
+/// Writes [words] in the open block's field, presses Enter, and lets what
+/// that sends reach the window.
+Future<void> askAboutIt(WidgetTester tester, String words) async {
+  await tester.enterText(inState(find.byType(EditableText)), words);
+  await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+  await deliver(tester);
+}
+
+/// What the open block's field holds.
+String askedIn(WidgetTester tester) => tester
+    .widget<EditableText>(inState(find.byType(EditableText)))
+    .controller
+    .text;
+
+/// Rests the pointer on your [words] that wait, clicks their Edit, writes
+/// [to] in their box in their place and presses Enter, and waits out what
+/// each moves.
+Future<void> editWaitingTo(WidgetTester tester, Finder words, String to) async {
+  await tester.ensureVisible(words);
+  await settle(tester);
+  await restOn(tester, words);
+  await tester.tap(actionOf(words, 'Edit'));
+  await letPageSettle(tester);
+  await tester.enterText(editBox, to);
+  await tester.pump();
+  await tester.sendKeyEvent(LogicalKeyboardKey.enter);
   await letPageSettle(tester);
 }
 
@@ -1345,6 +1403,1100 @@ void main() {
 
         expect(takenFor(backend, DecisionsPage.screenCheck.id), 1);
       });
+    },
+  );
+
+  group(
+    "Given Round 2 working alone, its state open on S25, the server at the app's build, and the server's answer to the next question lost past the app's wait,",
+    () {
+      late FakeBackend backend;
+      late Completer<void> takes;
+
+      setUp(() {
+        backend = QuietPage.backend(
+          chats: QuietPage.alone(QuietPage.chatsAtRest),
+        );
+        takes = loseNextAnswer(backend);
+      });
+
+      testWidgets(
+        'when Why not first? is asked about S25, '
+        'then its field stays empty, saying nothing of it not sent, the question on its way.',
+        (tester) async {
+          await openS25(
+            tester,
+            backend,
+            overrides: builds(backend, app: 1300, server: 1300),
+          );
+
+          await askAboutIt(tester, 'Why not first?');
+
+          expect(
+            (
+              field: askedIn(tester),
+              notSent: inState(
+                find.textContaining('Not sent'),
+              ).evaluate().length,
+            ),
+            (field: '', notSent: 0),
+          );
+        },
+      );
+
+      testWidgets(
+        'when Why not first? is asked about S25, and the server then takes it, '
+        "then S25's thread shows it once, the server taking, and typing in, the one question.",
+        (tester) async {
+          await openS25(
+            tester,
+            backend,
+            overrides: builds(backend, app: 1300, server: 1300),
+          );
+
+          await askAboutIt(tester, 'Why not first?');
+          takes.complete();
+          await deliver(tester);
+          await letMotionEnd(tester);
+
+          expect(
+            (
+              shown: inState(
+                find.text('Why not first?', findRichText: true),
+              ).evaluate().length,
+              taken: backend.questions.length,
+            ),
+            (shown: 1, taken: 1),
+          );
+        },
+      );
+    },
+  );
+
+  testWidgets(
+    "Given Round 2 working alone, its state open on S25, the server at the app's build, refusing questions on Round 2's blocks as its agent is gone, "
+    'when Why not first? is asked about S25, '
+    'then its field holds the words again, with Not sent: the agent is gone under them, the question sent once.',
+    (tester) async {
+      final backend = QuietPage.backend(
+        chats: QuietPage.alone(QuietPage.chatsAtRest),
+      )..questionRefusals[QuietPage.round2.id] = 'the agent is gone';
+      await openS25(
+        tester,
+        backend,
+        overrides: builds(backend, app: 1300, server: 1300),
+      );
+
+      await askAboutIt(tester, 'Why not first?');
+
+      expect(
+        (
+          field: askedIn(tester),
+          why: inState(
+            find.text('Not sent: the agent is gone'),
+          ).evaluate().length,
+          sent: backend.noteSendIds.length,
+        ),
+        (field: 'Why not first?', why: 1, sent: 1),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given Round 2 working alone, its state open on S25, the server at build 1290, before the app's 1300, and the server's answer to the next question lost past the app's wait, "
+    'when Why not first? is asked about S25, '
+    "then its field holds the words again, with Not sent: the server didn't take it under them, the question sent once.",
+    (tester) async {
+      final backend = QuietPage.backend(
+        chats: QuietPage.alone(QuietPage.chatsAtRest),
+      );
+      loseNextAnswer(backend);
+      await openS25(
+        tester,
+        backend,
+        overrides: builds(backend, app: 1300, server: 1290),
+      );
+
+      await askAboutIt(tester, 'Why not first?');
+      final reported = tester.takeException();
+
+      expect(
+        (
+          lost: reported is TimeoutException,
+          field: askedIn(tester),
+          why: inState(
+            find.text("Not sent: the server didn't take it"),
+          ).evaluate().length,
+          sent: backend.noteSendIds.length,
+        ),
+        (lost: true, field: 'Why not first?', why: 1, sent: 1),
+      );
+    },
+  );
+
+  group(
+    "Given the decisions page going together, your note n4 on it waiting for Send notes, the server at the app's build, and the server's answer to the next edit lost past the app's wait,",
+    () {
+      late FakeBackend backend;
+      late Completer<void> takes;
+
+      setUp(() {
+        backend = PagesPage.backend(
+          row: PagesPage.together,
+          view: PagesPage.v1Waiting,
+        );
+        takes = loseNextAnswer(backend);
+      });
+
+      Future<void> show(WidgetTester tester) async {
+        // Enter keeps an edit from a desktop's keyboard: in a desktop window.
+        await startWithPage(
+          tester,
+          backend,
+          webWith(),
+          frame: FakeFrame(),
+          overrides: builds(backend, app: 1300, server: 1300),
+        );
+        await openPageExpanded(tester, shows: const PageNoteShows('n4'));
+      }
+
+      testWidgets(
+        "when n4's words are edited to Only who opened it., "
+        'then its box stays open and empty, saying nothing of them not kept, the edit on its way.',
+        (tester) async {
+          await show(tester);
+
+          await editWaitingTo(
+            tester,
+            wordsIn(PagesPage.n4.words!),
+            'Only who opened it.',
+          );
+
+          expect(
+            (
+              boxes: editBox.evaluate().length,
+              words: tester.widget<EditableText>(editBox).controller.text,
+              notKept: find.textContaining('Not kept').evaluate().length,
+            ),
+            (boxes: 1, words: '', notKept: 0),
+          );
+        },
+      );
+
+      testWidgets(
+        "when n4's words are edited to Only who opened it., and the server then takes it, "
+        'then n4 reads them once, its box gone, the server taking the one edit.',
+        (tester) async {
+          await show(tester);
+
+          await editWaitingTo(
+            tester,
+            wordsIn(PagesPage.n4.words!),
+            'Only who opened it.',
+          );
+          takes.complete();
+          await letPageSettle(tester);
+
+          expect(
+            (
+              boxes: editBox.evaluate().length,
+              reads: drawnWords('Only who opened it.').evaluate().length,
+            ),
+            (boxes: 0, reads: 1),
+          );
+          expect(backend.pageNotesEdited, [
+            (PagesPage.id, 'n4', 'Only who opened it.'),
+          ]);
+        },
+      );
+
+      testWidgets(
+        "when n4's words are edited to Only who opened it., Only the owner. is written in its open box, and the server then takes the edit, "
+        'then the box stays open holding Only the owner., the server taking the one edit.',
+        (tester) async {
+          await show(tester);
+
+          await editWaitingTo(
+            tester,
+            wordsIn(PagesPage.n4.words!),
+            'Only who opened it.',
+          );
+          await tester.enterText(editBox, 'Only the owner.');
+          await tester.pump();
+          takes.complete();
+          await letPageSettle(tester);
+
+          expect(
+            (
+              boxes: editBox.evaluate().length,
+              words: tester.widget<EditableText>(editBox).controller.text,
+            ),
+            (boxes: 1, words: 'Only the owner.'),
+          );
+          expect(backend.pageNotesEdited, [
+            (PagesPage.id, 'n4', 'Only who opened it.'),
+          ]);
+        },
+      );
+    },
+  );
+
+  group(
+    "Given the decisions page going together, your note n4 on it waiting for Send notes, the server at the app's build, its answer to the next edit lost past the app's wait, and the page's stream telling of what the server takes only once let,",
+    () {
+      late FakeBackend backend;
+      late Completer<void> takes;
+      late Completer<void> told;
+
+      setUp(() {
+        backend = PagesPage.backend(
+          row: PagesPage.together,
+          view: PagesPage.v1Waiting,
+        );
+        takes = loseNextAnswer(backend);
+      });
+
+      Future<void> show(WidgetTester tester) async {
+        // Made on the test's own clock, so that what waits on it hears it
+        // as it completes.
+        told = Completer<void>();
+        backend.notesHeardAfter = told.future;
+        // Enter keeps an edit from a desktop's keyboard: in a desktop window.
+        await startWithPage(
+          tester,
+          backend,
+          webWith(),
+          frame: FakeFrame(),
+          overrides: builds(backend, app: 1300, server: 1300),
+        );
+        await openPageExpanded(tester, shows: const PageNoteShows('n4'));
+      }
+
+      testWidgets(
+        "when n4's words are edited to Only who opened it., and the server then takes the edit and answers it sent again, "
+        "then its box stays open and empty, n4's old words not drawn.",
+        (tester) async {
+          await show(tester);
+
+          await editWaitingTo(
+            tester,
+            wordsIn(PagesPage.n4.words!),
+            'Only who opened it.',
+          );
+          takes.complete();
+          await letPageSettle(tester);
+
+          expect(
+            (
+              boxes: editBox.evaluate().length,
+              words: tester.widget<EditableText>(editBox).controller.text,
+              old: wordsIn(PagesPage.n4.words!).evaluate().length,
+            ),
+            (boxes: 1, words: '', old: 0),
+          );
+        },
+      );
+
+      testWidgets(
+        "when n4's words are edited to Only who opened it., the server then takes the edit and answers it sent again, and the page's stream then tells of it, "
+        'then n4 reads them once, its box gone.',
+        (tester) async {
+          await show(tester);
+
+          await editWaitingTo(
+            tester,
+            wordsIn(PagesPage.n4.words!),
+            'Only who opened it.',
+          );
+          takes.complete();
+          await letPageSettle(tester);
+          told.complete();
+          await letPageSettle(tester);
+
+          expect(
+            (
+              boxes: editBox.evaluate().length,
+              reads: drawnWords('Only who opened it.').evaluate().length,
+            ),
+            (boxes: 0, reads: 1),
+          );
+        },
+      );
+    },
+  );
+
+  testWidgets(
+    "Given the decisions page going together, your note n4 on it waiting for Send notes, on a server before S491, which carries back no send's id, "
+    "when n4's words are edited to Only who opened it., "
+    'then n4 reads them once, its box gone.',
+    (tester) async {
+      final backend = PagesPage.backend(
+        row: PagesPage.together,
+        view: PagesPage.v1Waiting,
+      )..sendIdsBack = false;
+      // Enter keeps an edit from a desktop's keyboard: in a desktop window.
+      await startWithPage(tester, backend, webWith(), frame: FakeFrame());
+      await openPageExpanded(tester, shows: const PageNoteShows('n4'));
+
+      await editWaitingTo(
+        tester,
+        wordsIn(PagesPage.n4.words!),
+        'Only who opened it.',
+      );
+
+      expect(
+        (
+          boxes: editBox.evaluate().length,
+          reads: drawnWords('Only who opened it.').evaluate().length,
+        ),
+        (boxes: 0, reads: 1),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given the decisions page going together, your note n4 on it waiting for Send notes, the server at the app's build, refusing your notes on the page as it moved to another chat, "
+    "when n4's words are edited to Only who opened it., "
+    'then its box holds them again, with Not kept: the page moved to another chat under them, the edit sent once.',
+    (tester) async {
+      final backend = PagesPage.backend(
+        row: PagesPage.together,
+        view: PagesPage.v1Waiting,
+      )..pageRefusals[PagesPage.id] = 'the page moved to another chat';
+      await startWithPage(
+        tester,
+        backend,
+        webWith(),
+        frame: FakeFrame(),
+        overrides: builds(backend, app: 1300, server: 1300),
+      );
+      await openPageExpanded(tester, shows: const PageNoteShows('n4'));
+
+      await editWaitingTo(
+        tester,
+        wordsIn(PagesPage.n4.words!),
+        'Only who opened it.',
+      );
+
+      expect(
+        (
+          words: tester.widget<EditableText>(editBox).controller.text,
+          why: find
+              .text('Not kept: the page moved to another chat')
+              .evaluate()
+              .length,
+          sent: backend.noteSendIds.length,
+        ),
+        (words: 'Only who opened it.', why: 1, sent: 1),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given the decisions page going together, your note n4 on it waiting for Send notes, the server at build 1290, before the app's 1300, and the server's answer to the next edit lost past the app's wait, "
+    "when n4's words are edited to Only who opened it., "
+    "then its box holds them again, with Not kept: the server didn't take it under them, the edit sent once.",
+    (tester) async {
+      final backend = PagesPage.backend(
+        row: PagesPage.together,
+        view: PagesPage.v1Waiting,
+      );
+      loseNextAnswer(backend);
+      await startWithPage(
+        tester,
+        backend,
+        webWith(),
+        frame: FakeFrame(),
+        overrides: builds(backend, app: 1300, server: 1290),
+      );
+      await openPageExpanded(tester, shows: const PageNoteShows('n4'));
+
+      await editWaitingTo(
+        tester,
+        wordsIn(PagesPage.n4.words!),
+        'Only who opened it.',
+      );
+      final reported = tester.takeException();
+
+      expect(
+        (
+          lost: reported is TimeoutException,
+          words: tester.widget<EditableText>(editBox).controller.text,
+          why: find
+              .text("Not kept: the server didn't take it")
+              .evaluate()
+              .length,
+          sent: backend.noteSendIds.length,
+        ),
+        (lost: true, words: 'Only who opened it.', why: 1, sent: 1),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given the decisions page going together, your note n4 on it waiting for Send notes, the server at the app's build and in reach, and its answers to the next edit and to that edit sent again both lost past the app's wait, "
+    "when n4's words are edited to Only who opened it., and the server then takes them, "
+    'then n4 reads them once, its box gone, the edit sent twice under one id and taken once.',
+    (tester) async {
+      final backend = PagesPage.backend(
+        row: PagesPage.together,
+        view: PagesPage.v1Waiting,
+      );
+      final takes = loseNextAnswer(backend);
+      final resent = holdNextAnswer(backend);
+      await startWithPage(
+        tester,
+        backend,
+        webWith(),
+        frame: FakeFrame(),
+        overrides: builds(backend, app: 1300, server: 1300),
+      );
+      await openPageExpanded(tester, shows: const PageNoteShows('n4'));
+
+      await editWaitingTo(
+        tester,
+        wordsIn(PagesPage.n4.words!),
+        'Only who opened it.',
+      );
+      takes.complete();
+      await letPageSettle(tester);
+      resent.completeError(TimeoutException("the app's wait ended"));
+      await letPageSettle(tester);
+
+      expect(
+        (
+          boxes: editBox.evaluate().length,
+          reads: drawnWords('Only who opened it.').evaluate().length,
+          reached: !backend.reach.value.lost,
+        ),
+        (boxes: 0, reads: 1, reached: true),
+      );
+      final [sendId, ...] = backend.noteSendIds;
+      expect(backend.noteSendIds, [sendId, sendId]);
+      expect(backend.pageNotesEdited, [
+        (PagesPage.id, 'n4', 'Only who opened it.'),
+      ]);
+    },
+  );
+
+  group(
+    "Given the decisions page going together, P9 open on it in the panel with your note on its option A waiting, n2, the server at the app's build, and the server's answer to the next edit lost past the app's wait,",
+    () {
+      late FakeBackend backend;
+      late Completer<void> takes;
+
+      setUp(() {
+        backend = PagesPage.backend(
+          row: PagesPage.together,
+          view: PagesPage.v1Talked,
+          questions: [PagesPage.p9],
+        )..tellView(PagesPage.p9.id, PagesPage.p9ViewNoted);
+        takes = loseNextAnswer(backend);
+      });
+
+      Future<void> show(WidgetTester tester) async {
+        // Enter keeps an edit from a desktop's keyboard: in a desktop window.
+        await startWithPage(
+          tester,
+          backend,
+          webWith(),
+          frame: FakeFrame(),
+          overrides: builds(backend, app: 1300, server: 1300),
+        );
+        await openP9(tester);
+      }
+
+      testWidgets(
+        "when your note's words are edited to Would it keep its size?, "
+        'then its box stays open and empty, saying nothing of them not kept, the edit on its way.',
+        (tester) async {
+          await show(tester);
+
+          await editWaitingTo(
+            tester,
+            inThread(find.text(PagesPage.p9Note.text!)),
+            'Would it keep its size?',
+          );
+
+          expect(
+            (
+              boxes: editBox.evaluate().length,
+              words: tester.widget<EditableText>(editBox).controller.text,
+              notKept: find.textContaining('Not kept').evaluate().length,
+            ),
+            (boxes: 1, words: '', notKept: 0),
+          );
+        },
+      );
+
+      testWidgets(
+        "when your note's words are edited to Would it keep its size?, and the server then takes it, "
+        "then P9's thread reads them once, its box gone, the server taking the one edit.",
+        (tester) async {
+          await show(tester);
+
+          await editWaitingTo(
+            tester,
+            inThread(find.text(PagesPage.p9Note.text!)),
+            'Would it keep its size?',
+          );
+          takes.complete();
+          await letPageSettle(tester);
+
+          expect(
+            (
+              boxes: editBox.evaluate().length,
+              reads: inThread(
+                drawnWords('Would it keep its size?'),
+              ).evaluate().length,
+            ),
+            (boxes: 0, reads: 1),
+          );
+          expect(backend.decisionNotesEdited, [
+            (PagesPage.p9.id, 'n2', 'Would it keep its size?'),
+          ]);
+        },
+      );
+
+      testWidgets(
+        "when your note's words are edited to Would it keep its size?, Would it fit the phone? is written in its open box, and the server then takes the edit, "
+        'then the box stays open holding Would it fit the phone?, the server taking the one edit.',
+        (tester) async {
+          await show(tester);
+
+          await editWaitingTo(
+            tester,
+            inThread(find.text(PagesPage.p9Note.text!)),
+            'Would it keep its size?',
+          );
+          await tester.enterText(editBox, 'Would it fit the phone?');
+          await tester.pump();
+          takes.complete();
+          await letPageSettle(tester);
+
+          expect(
+            (
+              boxes: editBox.evaluate().length,
+              words: tester.widget<EditableText>(editBox).controller.text,
+            ),
+            (boxes: 1, words: 'Would it fit the phone?'),
+          );
+          expect(backend.decisionNotesEdited, [
+            (PagesPage.p9.id, 'n2', 'Would it keep its size?'),
+          ]);
+        },
+      );
+    },
+  );
+
+  testWidgets(
+    "Given the decisions page going together, P9 open on it in the panel with your note on its option A waiting, n2, on a server before S491, which carries back no send's id, "
+    "when your note's words are edited to Would it keep its size?, "
+    "then P9's thread reads them once, its box gone.",
+    (tester) async {
+      final backend =
+          PagesPage.backend(
+              row: PagesPage.together,
+              view: PagesPage.v1Talked,
+              questions: [PagesPage.p9],
+            )
+            ..tellView(PagesPage.p9.id, PagesPage.p9ViewNoted)
+            ..sendIdsBack = false;
+      // Enter keeps an edit from a desktop's keyboard: in a desktop window.
+      await startWithPage(tester, backend, webWith(), frame: FakeFrame());
+      await openP9(tester);
+
+      await editWaitingTo(
+        tester,
+        inThread(find.text(PagesPage.p9Note.text!)),
+        'Would it keep its size?',
+      );
+
+      expect(
+        (
+          boxes: editBox.evaluate().length,
+          reads: inThread(
+            drawnWords('Would it keep its size?'),
+          ).evaluate().length,
+        ),
+        (boxes: 0, reads: 1),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given the decisions page going together, P9 open on it in the panel with your note on its option A waiting, n2, the server at the app's build, refusing what you give P9 as it was settled meanwhile, "
+    "when your note's words are edited to Would it keep its size?, "
+    'then its box holds them again, with Not kept: P9 is settled already under them, the edit sent once.',
+    (tester) async {
+      final backend =
+          PagesPage.backend(
+              row: PagesPage.together,
+              view: PagesPage.v1Talked,
+              questions: [PagesPage.p9],
+            )
+            ..tellView(PagesPage.p9.id, PagesPage.p9ViewNoted)
+            ..refusals[PagesPage.p9.id] = 'P9 is settled already';
+      await startWithPage(
+        tester,
+        backend,
+        webWith(),
+        frame: FakeFrame(),
+        overrides: builds(backend, app: 1300, server: 1300),
+      );
+      await openP9(tester);
+
+      await editWaitingTo(
+        tester,
+        inThread(find.text(PagesPage.p9Note.text!)),
+        'Would it keep its size?',
+      );
+
+      expect(
+        (
+          words: tester.widget<EditableText>(editBox).controller.text,
+          why: find.text('Not kept: P9 is settled already').evaluate().length,
+          sent: backend.noteSendIds.length,
+        ),
+        (words: 'Would it keep its size?', why: 1, sent: 1),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given the decisions page going together, P9 open on it in the panel with your note on its option A waiting, n2, the server at build 1290, before the app's 1300, and the server's answer to the next edit lost past the app's wait, "
+    "when your note's words are edited to Would it keep its size?, "
+    "then its box holds them again, with Not kept: the server didn't take it under them, the edit sent once.",
+    (tester) async {
+      final backend = PagesPage.backend(
+        row: PagesPage.together,
+        view: PagesPage.v1Talked,
+        questions: [PagesPage.p9],
+      )..tellView(PagesPage.p9.id, PagesPage.p9ViewNoted);
+      loseNextAnswer(backend);
+      await startWithPage(
+        tester,
+        backend,
+        webWith(),
+        frame: FakeFrame(),
+        overrides: builds(backend, app: 1300, server: 1290),
+      );
+      await openP9(tester);
+
+      await editWaitingTo(
+        tester,
+        inThread(find.text(PagesPage.p9Note.text!)),
+        'Would it keep its size?',
+      );
+      final reported = tester.takeException();
+
+      expect(
+        (
+          lost: reported is TimeoutException,
+          words: tester.widget<EditableText>(editBox).controller.text,
+          why: find
+              .text("Not kept: the server didn't take it")
+              .evaluate()
+              .length,
+          sent: backend.noteSendIds.length,
+        ),
+        (lost: true, words: 'Would it keep its size?', why: 1, sent: 1),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given the decisions page going together, P9 open on it in the panel with your note on its option A waiting, n2, the server at the app's build and in reach, and its answers to the next edit and to that edit sent again both lost past the app's wait, "
+    "when your note's words are edited to Would it keep its size?, and the server then takes them, "
+    "then P9's thread reads them once, its box gone, the edit sent twice under one id and taken once.",
+    (tester) async {
+      final backend = PagesPage.backend(
+        row: PagesPage.together,
+        view: PagesPage.v1Talked,
+        questions: [PagesPage.p9],
+      )..tellView(PagesPage.p9.id, PagesPage.p9ViewNoted);
+      final takes = loseNextAnswer(backend);
+      final resent = holdNextAnswer(backend);
+      await startWithPage(
+        tester,
+        backend,
+        webWith(),
+        frame: FakeFrame(),
+        overrides: builds(backend, app: 1300, server: 1300),
+      );
+      await openP9(tester);
+
+      await editWaitingTo(
+        tester,
+        inThread(find.text(PagesPage.p9Note.text!)),
+        'Would it keep its size?',
+      );
+      takes.complete();
+      await letPageSettle(tester);
+      resent.completeError(TimeoutException("the app's wait ended"));
+      await letPageSettle(tester);
+
+      expect(
+        (
+          boxes: editBox.evaluate().length,
+          reads: inThread(
+            drawnWords('Would it keep its size?'),
+          ).evaluate().length,
+          reached: !backend.reach.value.lost,
+        ),
+        (boxes: 0, reads: 1, reached: true),
+      );
+      final [sendId, ...] = backend.noteSendIds;
+      expect(backend.noteSendIds, [sendId, sendId]);
+      expect(backend.decisionNotesEdited, [
+        (PagesPage.p9.id, 'n2', 'Would it keep its size?'),
+      ]);
+    },
+  );
+
+  group(
+    "Given PR #212's review given the window, its Conversation open, your review holding the summary its agent drafted, the server at the app's build, and the server's answer to the next edit lost past the app's wait,",
+    () {
+      late FakeBackend backend;
+      late Completer<void> takes;
+
+      setUp(() {
+        backend = PullReview.backend(
+          thread: [PullReview.summaryAsked, PullReview.summaryDrafted],
+        );
+        takes = loseNextAnswer(backend);
+      });
+
+      Future<void> show(WidgetTester tester) async {
+        await startWithReview(
+          tester,
+          backend,
+          overrides: builds(backend, app: 1300, server: 1300),
+        );
+        await openReviewExpanded(tester);
+        await openConversation(tester);
+      }
+
+      testWidgets(
+        "when the pencil on your review's head is clicked and its words sent as The pick reads well., "
+        "then its box closes on its agent's draft, saying nothing of them not sent, the edit on its way.",
+        (tester) async {
+          await show(tester);
+
+          await editSummaryTo(tester, 'The pick reads well.');
+
+          expect(
+            (
+              boxes: yourReviewBox.evaluate().length,
+              drafted: yourReviewCard(
+                find.textContaining(
+                  PullReview.summaryDrafted.words!,
+                  findRichText: true,
+                ),
+              ).evaluate().length,
+              notSent: yourReviewCard(
+                find.textContaining('Not sent'),
+              ).evaluate().length,
+            ),
+            (boxes: 0, drafted: 1, notSent: 0),
+          );
+        },
+      );
+
+      testWidgets(
+        "when the pencil on your review's head is clicked and its words sent as The pick reads well., and the server then takes them, "
+        'then your review reads them once, the server keeping the one edit of the draft.',
+        (tester) async {
+          await show(tester);
+
+          await editSummaryTo(tester, 'The pick reads well.');
+          takes.complete();
+          await letPageSettle(tester);
+
+          expect(
+            yourReviewCard(
+              find.textContaining('The pick reads well.', findRichText: true),
+            ),
+            findsOneWidget,
+          );
+          expect(
+            [
+              for (final (_, entry) in backend.reviewDrafts)
+                (entry.note, entry.words, entry.byYou),
+            ],
+            [('n8', 'The pick reads well.', true)],
+          );
+        },
+      );
+    },
+  );
+
+  testWidgets(
+    "Given PR #212's review given the window, its Conversation open, your review holding the summary its agent drafted, the server at the app's build, refusing your words on the review as it moved on, "
+    "when the pencil on your review's head is clicked and its words sent as The pick reads well., "
+    'then its box holds them again, with Not sent: the review moved on under them, the edit sent once.',
+    (tester) async {
+      final backend = PullReview.backend(
+        thread: [PullReview.summaryAsked, PullReview.summaryDrafted],
+      )..pageRefusals[ReviewPage.id] = 'the review moved on';
+      await startWithReview(
+        tester,
+        backend,
+        overrides: builds(backend, app: 1300, server: 1300),
+      );
+      await openReviewExpanded(tester);
+      await openConversation(tester);
+
+      await editSummaryTo(tester, 'The pick reads well.');
+
+      expect(
+        (
+          words: tester.widget<EditableText>(yourReviewBox).controller.text,
+          why: yourReviewCard(
+            find.text('Not sent: the review moved on'),
+          ).evaluate().length,
+          sent: backend.noteSendIds.length,
+        ),
+        (words: 'The pick reads well.', why: 1, sent: 1),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given PR #212's review given the window, its Conversation open, your review holding the summary its agent drafted, the server at build 1290, before the app's 1300, and the server's answer to the next edit lost past the app's wait, "
+    "when the pencil on your review's head is clicked and its words sent as The pick reads well., "
+    "then its box holds them again, with Not sent: the server didn't take it under them, the edit sent once.",
+    (tester) async {
+      final backend = PullReview.backend(
+        thread: [PullReview.summaryAsked, PullReview.summaryDrafted],
+      );
+      loseNextAnswer(backend);
+      await startWithReview(
+        tester,
+        backend,
+        overrides: builds(backend, app: 1300, server: 1290),
+      );
+      await openReviewExpanded(tester);
+      await openConversation(tester);
+
+      await editSummaryTo(tester, 'The pick reads well.');
+      final reported = tester.takeException();
+
+      expect(
+        (
+          lost: reported is TimeoutException,
+          words: tester.widget<EditableText>(yourReviewBox).controller.text,
+          why: yourReviewCard(
+            find.text("Not sent: the server didn't take it"),
+          ).evaluate().length,
+          sent: backend.noteSendIds.length,
+        ),
+        (lost: true, words: 'The pick reads well.', why: 1, sent: 1),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given PR #212's review given the window, its Conversation open, your review holding the summary its agent drafted, the server at the app's build, its answer to the next edit coming late and its stream later still, "
+    "when the pencil on your review's head is clicked and its words sent as The pick reads well., the pencil clicked again and There is one more detail. written in its box, and the server's answer then comes, "
+    'then the box stays open, holding There is one more detail.',
+    (tester) async {
+      final backend = PullReview.backend(
+        thread: [PullReview.summaryAsked, PullReview.summaryDrafted],
+      );
+      final answers = holdNextAnswer(backend);
+      backend.notesHeardAfter = Completer<void>().future;
+      await startWithReview(
+        tester,
+        backend,
+        overrides: builds(backend, app: 1300, server: 1300),
+      );
+      await openReviewExpanded(tester);
+      await openConversation(tester);
+
+      await editSummaryTo(tester, 'The pick reads well.');
+      await tester.tap(yourReviewCard(find.bySemanticsLabel('Edit')));
+      await letPageSettle(tester);
+      await tester.enterText(yourReviewBox, 'There is one more detail.');
+      await tester.pump();
+      answers.complete();
+      await letPageSettle(tester);
+
+      expect(yourReviewBox, findsOneWidget);
+      expect(
+        tester.widget<EditableText>(yourReviewBox).controller.text,
+        'There is one more detail.',
+      );
+    },
+  );
+
+  group(
+    "Given PR #212's review given the window, its choice on Comment, tvaldez's thread on GitHub open whole, the server at the app's build, and the server's answer to the next Comment lost past the app's wait,",
+    () {
+      late FakeBackend backend;
+      late Completer<void> takes;
+
+      setUp(() async {
+        backend = PullReview.backend();
+        await backend.setReviewBox(ReviewPage.id, ReviewBox.comment);
+        takes = loseNextAnswer(backend);
+      });
+
+      Future<void> show(WidgetTester tester) async {
+        await startWithReview(
+          tester,
+          backend,
+          overrides: builds(backend, app: 1300, server: 1300),
+        );
+        await openReviewExpanded(tester);
+        await openGitHubThread(tester);
+      }
+
+      testWidgets(
+        'when "It keeps nothing." is sent from its box, '
+        'then its box stays empty, saying nothing of it not sent, the Comment on its way.',
+        (tester) async {
+          await show(tester);
+
+          await sendInGitHubCard(tester, 'It keeps nothing.');
+
+          expect(
+            (
+              box: boxWords(tester),
+              notSent: inGitHubCard(
+                find.textContaining('Not sent'),
+              ).evaluate().length,
+            ),
+            (box: '', notSent: 0),
+          );
+        },
+      );
+
+      testWidgets(
+        'when "It keeps nothing." is sent from its box, and the server then takes it, '
+        "then your reply stands once under tvaldez's comment, the server taking the one Comment.",
+        (tester) async {
+          await show(tester);
+
+          await sendInGitHubCard(tester, 'It keeps nothing.');
+          takes.complete();
+          await letPageSettle(tester);
+
+          expect(
+            inPending(
+              gitHubCard,
+              find.textContaining('It keeps nothing.', findRichText: true),
+            ),
+            findsOneWidget,
+          );
+          expect(backend.reviewComments, [
+            (ReviewPage.id, 501, 'It keeps nothing.'),
+          ]);
+        },
+      );
+
+      testWidgets(
+        'when "It keeps nothing." is sent from its box as the server is out of reach, its stream telling nothing, the server takes it, "Why keep it?" is commented in the thread from another device, the server is reached again, and its stream then tells of both, '
+        "then the Comment goes again under its id, taking nothing, and your reply reads Why keep it?, the other device's.",
+        (tester) async {
+          await show(tester);
+          final told = Completer<void>();
+          backend
+            ..loseServer(after: const Duration(seconds: 5))
+            ..notesHeardAfter = told.future;
+
+          await sendInGitHubCard(tester, 'It keeps nothing.');
+          takes.complete();
+          await backend.commentOnGitHub(ReviewPage.id, 501, 'Why keep it?');
+          backend.reachServer();
+          await letPageSettle(tester);
+          told.complete();
+          await letPageSettle(tester);
+
+          final [sendId, ...] = backend.noteSendIds;
+          expect(backend.noteSendIds, [sendId, sendId]);
+          expect(
+            (
+              newer: inPending(
+                gitHubCard,
+                find.textContaining('Why keep it?', findRichText: true),
+              ).evaluate().length,
+              yours: inPending(
+                gitHubCard,
+                find.textContaining('It keeps nothing.', findRichText: true),
+              ).evaluate().length,
+            ),
+            (newer: 1, yours: 0),
+          );
+          expect(backend.reviewComments, [
+            (ReviewPage.id, 501, 'It keeps nothing.'),
+            (ReviewPage.id, 501, 'Why keep it?'),
+          ]);
+        },
+      );
+    },
+  );
+
+  testWidgets(
+    "Given PR #212's review given the window, its choice on Comment, tvaldez's thread on GitHub open whole, the server at the app's build, refusing your words on the review as it moved on, "
+    'when "It keeps nothing." is sent from its box, '
+    'then its box holds the words again, with Not sent: the review moved on under them, the Comment sent once.',
+    (tester) async {
+      final backend = PullReview.backend()
+        ..pageRefusals[ReviewPage.id] = 'the review moved on';
+      await backend.setReviewBox(ReviewPage.id, ReviewBox.comment);
+      await startWithReview(
+        tester,
+        backend,
+        overrides: builds(backend, app: 1300, server: 1300),
+      );
+      await openReviewExpanded(tester);
+      await openGitHubThread(tester);
+
+      await sendInGitHubCard(tester, 'It keeps nothing.');
+
+      expect(
+        (
+          box: boxWords(tester),
+          why: inGitHubCard(
+            find.text('Not sent: the review moved on'),
+          ).evaluate().length,
+          sent: backend.noteSendIds.length,
+        ),
+        (box: 'It keeps nothing.', why: 1, sent: 1),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given PR #212's review given the window, its choice on Comment, tvaldez's thread on GitHub open whole, the server at build 1290, before the app's 1300, and the server's answer to the next Comment lost past the app's wait, "
+    'when "It keeps nothing." is sent from its box, '
+    "then its box holds the words again, with Not sent: the server didn't take it under them, the Comment sent once.",
+    (tester) async {
+      final backend = PullReview.backend();
+      await backend.setReviewBox(ReviewPage.id, ReviewBox.comment);
+      loseNextAnswer(backend);
+      await startWithReview(
+        tester,
+        backend,
+        overrides: builds(backend, app: 1300, server: 1290),
+      );
+      await openReviewExpanded(tester);
+      await openGitHubThread(tester);
+
+      await sendInGitHubCard(tester, 'It keeps nothing.');
+      final reported = tester.takeException();
+
+      expect(
+        (
+          lost: reported is TimeoutException,
+          box: boxWords(tester),
+          why: inGitHubCard(
+            find.text("Not sent: the server didn't take it"),
+          ).evaluate().length,
+          sent: backend.noteSendIds.length,
+        ),
+        (lost: true, box: 'It keeps nothing.', why: 1, sent: 1),
+      );
     },
   );
 }

@@ -1871,17 +1871,19 @@ final class ServerBackend implements Backend {
 
   /// The server's refusal comes as [Refused], in its words.
   @override
-  Future<void> editDecisionNote(
+  Future<DecisionEntry> editDecisionNote(
     DecisionId id,
     String note,
     String text, {
     List<YourImage> images = const [],
-  }) => _refusedIn(
+    String? sendId,
+  }) => _taken(
     () => _api.editDecisionNote(
       id.value,
       note,
       text,
       images: _noteImagesOf(images),
+      sendId: sendId,
     ),
   );
 
@@ -2147,19 +2149,21 @@ final class ServerBackend implements Backend {
 
   /// The server's refusal comes as [Refused], in its words.
   @override
-  Future<void> editPageNote(
+  Future<PageEntry> editPageNote(
     PageId id,
     String note,
     String words, {
     List<YourImage> images = const [],
     List<MessageChip> chips = const [],
-  }) => _refusedIn(
+    String? sendId,
+  }) => _takenOnPage(
     () => _api.editPageNote(
       id.value,
       note,
       words,
       images: _noteImagesOf(images),
       chips: wireChipsOf(chips),
+      sendId: sendId,
     ),
   );
 
@@ -2767,8 +2771,14 @@ final class ServerBackend implements Backend {
 
   /// The server's refusal comes as [Refused], in its words.
   @override
-  Future<PageEntry> editDraft(PageId page, String note, String words) =>
-      _takenOnPage(() => _api.editDraft(page.value, note, words));
+  Future<PageEntry> editDraft(
+    PageId page,
+    String note,
+    String words, {
+    String? sendId,
+  }) => _takenOnPage(
+    () => _api.editDraft(page.value, note, words, sendId: sendId),
+  );
 
   /// The server's refusal comes as [Refused], in its words.
   @override
@@ -2782,8 +2792,14 @@ final class ServerBackend implements Backend {
 
   /// The server's refusal comes as [Refused], in its words.
   @override
-  Future<PageEntry> commentOnGitHub(PageId page, int thread, String words) =>
-      _takenOnPage(() => _api.commentOnGitHub(page.value, thread, words));
+  Future<PageEntry> commentOnGitHub(
+    PageId page,
+    int thread,
+    String words, {
+    String? sendId,
+  }) => _takenOnPage(
+    () => _api.commentOnGitHub(page.value, thread, words, sendId: sendId),
+  );
 
   /// The server's refusal comes as [Refused], in its words.
   @override
@@ -2907,6 +2923,7 @@ final class ServerBackend implements Backend {
     String block,
     String text, {
     List<YourImage> images = const [],
+    String? sendId,
   }) async {
     final wire.StateEntry entry;
     try {
@@ -2915,6 +2932,7 @@ final class ServerBackend implements Backend {
         block,
         text,
         images: _noteImagesOf(images),
+        sendId: sendId,
       );
     } on wire.AgentException catch (error) {
       throw refusedOf(error);

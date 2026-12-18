@@ -5268,21 +5268,25 @@ class FakeBackend implements Backend {
   }
 
   /// Each note of yours on a decision the window edited, in order, with
-  /// its new words (S136).
+  /// its new words (S136): an edit sent again under an id the server took
+  /// comes to nothing, as the server takes it once (S497).
   final decisionNotesEdited = <(DecisionId, String, String)>[];
 
   /// Edits [note] as the server does while it waits with its page's notes
   /// (S136): its view's thread shows it with [text] and [images], kept with
-  /// the decision's chat's, in place of its own. One that doesn't wait, or
-  /// no note of yours, is refused, in the server's words.
+  /// the decision's chat's, in place of its own, its [sendId] taken once
+  /// (S497). One that doesn't wait, or no note of yours, is refused, in the
+  /// server's words, and so is any on a decision [refusals] names.
   @override
-  Future<void> editDecisionNote(
+  Future<DecisionEntry> editDecisionNote(
     DecisionId id,
     String note,
     String text, {
     List<YourImage> images = const [],
-  }) async {
+    String? sendId,
+  }) => _once(sendId, () async {
     decisionNotesEdited.add((id, note, text));
+    if (refusals[id] case final reason?) throw Refused(reason);
     final decision = _decisions.where((each) => each.id == id).firstOrNull;
     final view = _views[id];
     if (decision == null || view == null) {
@@ -5300,19 +5304,17 @@ class FakeBackend implements Backend {
         'edited',
       );
     }
-    tellView(
-      id,
-      view.gained(
-        DecisionEntry(
-          kind: DecisionEntryKind.edit,
-          at: _clock.now(),
-          edits: note,
-          text: trimmedWithChips(text, const []).text,
-          images: _keptOnDecision(id, images),
-        ),
-      ),
+    final edit = DecisionEntry(
+      kind: DecisionEntryKind.edit,
+      at: _clock.now(),
+      edits: note,
+      text: trimmedWithChips(text, const []).text,
+      images: _keptOnDecision(id, images),
+      sendId: _carried(sendId),
     );
-  }
+    tellView(id, view.gained(edit));
+    return edit;
+  });
 
   /// Your answer on [decision], in its [view], that waits with its page's
   /// notes (S136); null for none.
@@ -5741,9 +5743,10 @@ class FakeBackend implements Backend {
   /// takes them, when set, as over a slow connection.
   Future<void>? notedAfter;
 
-  /// What a page's watchers wait for before they hear of a note or words
-  /// the server took, when set, the server's answer coming first, as its
-  /// stream can lag its answer; a page read again has them at once.
+  /// What a page's watchers wait for before they hear of a note, words, an
+  /// edit or a draft the server took, when set, the server's answer coming
+  /// first, as its stream can lag its answer; a page read again has them at
+  /// once.
   Future<void>? notesHeardAfter;
 
   @override
@@ -5851,20 +5854,23 @@ class FakeBackend implements Backend {
   }
 
   /// The answers the server loses, one for each of your notes, writes,
-  /// answers and Draft comments the window gives next, and each project it
-  /// makes, in order (A338): each call's answer is lost at once, as one past
+  /// answers, Draft comments, edits of a note or a draft, Comments and
+  /// questions on a block the window gives next, and each project it makes,
+  /// in order (A338, A347): each call's answer is lost at once, as one past
   /// the app's wait, and the server takes it once its future comes, as a
   /// server held behind slow reads does (S491's map).
   final answersLost = <Future<void>>[];
 
-  /// The send ids your notes, writes, answers and Draft comments came with,
-  /// each time one came, sent again too, in order (S491).
+  /// The send ids your notes, writes, answers, Draft comments, edits,
+  /// Comments and questions came with, each time one came, sent again too,
+  /// in order (S491, S497).
   final noteSendIds = <String>[];
 
   /// The answers the server holds back once it took a call (A338), one for
-  /// each of the next notes, writes, answers, Draft comments and projects
-  /// whose answer isn't lost, sent again too, in order: each comes once its
-  /// future comes, as an answer slow on the way back does.
+  /// each of the next notes, writes, answers, Draft comments, edits,
+  /// Comments, questions and projects whose answer isn't lost, sent again
+  /// too, in order: each comes once its future comes, as an answer slow on
+  /// the way back does.
   final answersHeld = <Future<void>>[];
 
   /// Whether the entries it makes carry back the send's id they came with,
@@ -5921,18 +5927,23 @@ class FakeBackend implements Backend {
     final number = _nextOnPage(id, view);
     final entry = made(number);
     pageNotes.add((id, entry));
-    final gained = view.gained(entry);
+    _heardOnPage(id, view.gained(entry));
+    if (!page.waits(number)) {
+      write(page.chat, [_lineOf(page, entry, entry.at)]);
+      _giveOwed(page.chat);
+    }
+    return entry;
+  }
+
+  /// Page [id]'s view [gained] what the server took, its watchers hearing
+  /// of it once [notesHeardAfter] lets them, when set.
+  void _heardOnPage(PageId id, AgentPageView gained) {
     if (notesHeardAfter case final heard?) {
       _pageViews[id] = gained;
       unawaited(heard.then((_) => tellPage(id, gained)));
     } else {
       tellPage(id, gained);
     }
-    if (!page.waits(number)) {
-      write(page.chat, [_lineOf(page, entry, entry.at)]);
-      _giveOwed(page.chat);
-    }
-    return entry;
   }
 
   /// [entry]'s line in [page]'s chat, at [at].
@@ -6162,22 +6173,25 @@ class FakeBackend implements Backend {
   }
 
   /// Each note or write of yours on a page the window edited, in order,
-  /// with its new words (S136).
+  /// with its new words (S136): an edit sent again under an id the server
+  /// took comes to nothing, as the server takes it once (S497).
   final pageNotesEdited = <(PageId, String, String)>[];
 
   /// Edits [note], a note or a write of yours on page [id], as the server
   /// does while it waits to be sent (S136): its view's thread shows it with
   /// [words] and [images], kept with the page's chat's, in place of its
-  /// own. One that doesn't wait is refused, in the server's words, and so
-  /// is any on a page [pageRefusals] names, once [notedAfter] lets it go.
+  /// own, its [sendId] taken once (S497). One that doesn't wait is refused,
+  /// in the server's words, and so is any on a page [pageRefusals] names,
+  /// once [notedAfter] lets it go.
   @override
-  Future<void> editPageNote(
+  Future<PageEntry> editPageNote(
     PageId id,
     String note,
     String words, {
     List<YourImage> images = const [],
     List<MessageChip> chips = const [],
-  }) async {
+    String? sendId,
+  }) => _once(sendId, () async {
     pageNotesEdited.add((id, note, words));
     if (chips.isNotEmpty) chipsSent.add((id, chips));
     final kept = trimmedWithChips(words, chips);
@@ -6192,20 +6206,18 @@ class FakeBackend implements Backend {
         'edited',
       );
     }
-    tellPage(
-      id,
-      view.gained(
-        PageEntry(
-          kind: PageEntryKind.edit,
-          at: _clock.now(),
-          edits: note,
-          words: kept.text,
-          images: _keptOnPage(id, images),
-          chips: kept.chips,
-        ),
-      ),
+    final edit = PageEntry(
+      kind: PageEntryKind.edit,
+      at: _clock.now(),
+      edits: note,
+      words: kept.text,
+      images: _keptOnPage(id, images),
+      chips: kept.chips,
+      sendId: _carried(sendId),
     );
-  }
+    _heardOnPage(id, view.gained(edit));
+    return edit;
+  });
 
   /// Each page the window told it you saw, in order, with Seen's version
   /// when it said.
@@ -7562,13 +7574,15 @@ class FakeBackend implements Backend {
   final reviewThreadsResolved = <(PageId, int)>[];
 
   /// Writes [words] as the draft in note [note]'s thread of page [id], its
-  /// agent's ([byYou] for your edit), as `ruddr review draft` does (S258):
-  /// its view's thread gains it. Returns it.
+  /// agent's ([byYou] for your edit, carrying the [sendId] it came with),
+  /// as `ruddr review draft` does (S258): its view's thread gains it, its
+  /// watchers hearing of it as [notesHeardAfter] lets them. Returns it.
   PageEntry draftInPageNote(
     PageId id,
     String note,
     String words, {
     bool byYou = false,
+    String? sendId,
   }) {
     final view = _pageViews[id]!;
     final entry = PageEntry(
@@ -7578,9 +7592,10 @@ class FakeBackend implements Backend {
       note: note,
       words: words,
       byYou: byYou,
+      sendId: sendId,
     );
     reviewDrafts.add((id, entry));
-    tellPage(id, view.gained(entry));
+    _heardOnPage(id, view.gained(entry));
     return entry;
   }
 
@@ -7604,16 +7619,28 @@ class FakeBackend implements Backend {
   }
 
   /// Takes your edit of the draft in note [note]'s thread as the server's
-  /// `reviews.editDraft` does (S258): blank words are refused.
+  /// `reviews.editDraft` does (S258), its [sendId] taken once (S497): blank
+  /// words are refused.
   @override
-  Future<PageEntry> editDraft(PageId page, String note, String words) async {
+  Future<PageEntry> editDraft(
+    PageId page,
+    String note,
+    String words, {
+    String? sendId,
+  }) => _once(sendId, () async {
     await notedAfter;
     if (pageRefusals[page] case final reason?) throw Refused(reason);
     if (words.trim().isEmpty) {
       throw const Refused('a draft needs its words: discard it instead');
     }
-    return draftInPageNote(page, note, words.trim(), byYou: true);
-  }
+    return draftInPageNote(
+      page,
+      note,
+      words.trim(),
+      byYou: true,
+      sendId: _carried(sendId),
+    );
+  });
 
   /// Takes Make it the draft as the server's `reviews.makeDraft` does
   /// (S304): the agent's answer [answer]'s words become the draft of the
@@ -7733,13 +7760,16 @@ class FakeBackend implements Backend {
   /// yours when there's none, holds them as its draft, marked yours, in
   /// place of one that stands. Its agent is told nothing. The review's
   /// Post sheet, when set ([reviewPostSheets]), then holds it as its
-  /// reply to that thread, as the server's reads the thread's draft.
+  /// reply to that thread, as the server's reads the thread's draft. Its
+  /// [sendId] is taken once (S497): a Comment again under it writes
+  /// nothing, a draft written since standing.
   @override
   Future<PageEntry> commentOnGitHub(
     PageId page,
     int thread,
-    String words,
-  ) async {
+    String words, {
+    String? sendId,
+  }) => _once(sendId, () async {
     reviewComments.add((page, thread, words));
     await notedAfter;
     if (pageRefusals[page] case final reason?) throw Refused(reason);
@@ -7752,7 +7782,13 @@ class FakeBackend implements Backend {
     }
     final note =
         _noteInGitHubThread(page, thread) ?? _begunInGitHubThread(page, on);
-    final drafted = draftInPageNote(page, note.id, words.trim(), byYou: true);
+    final drafted = draftInPageNote(
+      page,
+      note.id,
+      words.trim(),
+      byYou: true,
+      sendId: _carried(sendId),
+    );
     if (reviewPostSheets[page] case final sheet?) {
       reviewPostSheets[page] = ReviewPostSheet(
         login: sheet.login,
@@ -7776,7 +7812,7 @@ class FakeBackend implements Backend {
       );
     }
     return drafted;
-  }
+  });
 
   /// Each choice of a review's box the window asked, in order (S492).
   final reviewBoxesSet = <(PageId, ReviewBox)>[];
@@ -8638,16 +8674,28 @@ class FakeBackend implements Backend {
 
   /// Takes your question as the server does, once [questionsAfter] lets it,
   /// numbered after its block's thread, which gains it, its [images] kept
-  /// with the chat's (S192).
+  /// with the chat's (S192), and its [sendId] taken once (S497): a question
+  /// again under it writes nothing and types nothing.
   @override
   Future<StateEntry> askState(
     ChatId chat,
     String block,
     String text, {
     List<YourImage> images = const [],
+    String? sendId,
   }) async {
     await questionsAfter;
     if (questionFailures[chat] case final failure?) throw failure;
+    return _once(sendId, () => _takeQuestion(chat, block, text, images));
+  }
+
+  /// Takes your question [text] on [chat]'s block [block] ([askState]).
+  Future<StateEntry> _takeQuestion(
+    ChatId chat,
+    String block,
+    String text,
+    List<YourImage> images,
+  ) async {
     if (questionRefusals[chat] case final reason?) throw Refused(reason);
     final state = stateOf(chat);
     final asked = state.blockOf(block);

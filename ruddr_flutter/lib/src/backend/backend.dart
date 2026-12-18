@@ -679,13 +679,17 @@ abstract interface class Backend {
   /// it waits to be sent with its page's notes (S136's decisions.edit):
   /// [text] and [images] in place of its own, which its agent gets once
   /// it's sent; the images it had go. The decision's view shows the note
-  /// as edited. One the server refuses, as one sent meanwhile, is
+  /// as edited. With [sendId], it's taken once, as [noteDecision] is
+  /// (S497): sent again with that id, it changes nothing more and answers
+  /// the edit it made. Returns the edit's entry, which the decision's
+  /// thread gains too. One the server refuses, as one sent meanwhile, is
   /// [Refused].
-  Future<void> editDecisionNote(
+  Future<DecisionEntry> editDecisionNote(
     DecisionId id,
     String note,
     String text, {
     List<YourImage> images = const [],
+    String? sendId,
   });
 
   /// Clears decision [id]'s mark for a reply you haven't seen, as the window
@@ -831,14 +835,18 @@ abstract interface class Backend {
   /// Edits your [note], a note or a write as `n3`, on page [id] while it
   /// waits to be sent (S136's pages.edit): [words], [images] and [chips]
   /// in place of its own, which its agent gets once it's sent; the images
-  /// it had go. The page's thread shows it as edited. One the server
-  /// refuses, as one sent meanwhile, is [Refused].
-  Future<void> editPageNote(
+  /// it had go. The page's thread shows it as edited. With [sendId], it's
+  /// taken once, as [noteOnPage] is (S497): sent again with that id, it
+  /// changes nothing more and answers the edit it made. Returns the edit's
+  /// entry, which the page's thread gains too. One the server refuses, as
+  /// one sent meanwhile, is [Refused].
+  Future<PageEntry> editPageNote(
     PageId id,
     String note,
     String words, {
     List<YourImage> images = const [],
     List<MessageChip> chips = const [],
+    String? sendId,
   });
 
   /// Clears page [id]'s mark for a reply you haven't seen, and with
@@ -1099,9 +1107,16 @@ abstract interface class Backend {
 
   /// Your edit of the draft in note [note]'s thread of PR review [page]
   /// (S258's `reviews.editDraft`): [words] in its place, a draft marked
-  /// yours, which Post review sends as it does the agent's. Returns its
-  /// entry, which the page's thread gains too.
-  Future<PageEntry> editDraft(PageId page, String note, String words);
+  /// yours, which Post review sends as it does the agent's. With [sendId],
+  /// it's taken once, as [noteOnPage] is (S497): sent again with that id, it
+  /// changes nothing more and answers the draft it made. Returns its entry,
+  /// which the page's thread gains too.
+  Future<PageEntry> editDraft(
+    PageId page,
+    String note,
+    String words, {
+    String? sendId,
+  });
 
   /// Make it the draft, on the agent's answer [answer], by its id, in PR
   /// review [page] (S304's `reviews.makeDraft`): its words become the draft
@@ -1127,9 +1142,16 @@ abstract interface class Backend {
   /// gh-reply/p1 A): [words] as your reply on GitHub, into your review, the
   /// thread's one draft, marked yours, in place of one that stands. Your
   /// note in it is begun with no words when there's none yet; its agent is
-  /// told nothing. Returns the draft, which the page's thread gains too.
-  /// Blank words are [Refused].
-  Future<PageEntry> commentOnGitHub(PageId page, int thread, String words);
+  /// told nothing. With [sendId], it's taken once, as [editDraft] is
+  /// (S497): sent again with that id, it changes nothing more, a draft
+  /// written since included, and answers the draft it made. Returns the
+  /// draft, which the page's thread gains too. Blank words are [Refused].
+  Future<PageEntry> commentOnGitHub(
+    PageId page,
+    int thread,
+    String words, {
+    String? sendId,
+  });
 
   /// Keeps [box] as PR review [page]'s choice for its GitHub threads' boxes
   /// (S492's `reviews.setBox`): every device following it is told its
@@ -1351,13 +1373,16 @@ abstract interface class Backend {
   /// agent (quiet.md, *Questions on a block*). Its [images], each where its
   /// token stands in [text], are kept with the chat's (S192), and its
   /// agent is given each one's path after it. Returns its entry, which the
-  /// block's thread gains too. One the server refuses, as on a block dropped
-  /// meanwhile, is [Refused].
+  /// block's thread gains too. With [sendId], it's taken once, as a note
+  /// is (S497): sent again with that id, it writes nothing more, types
+  /// nothing, and answers the entry it made. One the server refuses, as on
+  /// a block dropped meanwhile, is [Refused].
   Future<StateEntry> askState(
     ChatId chat,
     String block,
     String text, {
     List<YourImage> images = const [],
+    String? sendId,
   });
 
   /// Chat [chat]'s threads (S94; threads.md), in the order they were

@@ -198,6 +198,13 @@ final class Going {
   );
 }
 
+/// What words of yours on their way from [box] are known by in the one
+/// sender where nothing draws them as they go (A347): an edit of a note
+/// that waits, its box open and empty meanwhile, an edit of a GitHub
+/// draft, or a GitHub thread's Comment, its box empty; apart from what
+/// [box]'s own Send's are.
+Object unshownGoing(Object box) => ('unshown going', box);
+
 /// What's on its way from each box, by the key the box keeps its words by
 /// ([Goings.send]), in the order it went.
 final goingProvider = NotifierProvider<Goings, Map<Object, List<Going>>>(

@@ -1748,15 +1748,27 @@ List<Widget> _usePageEntries(
                     // Never while it waits, which its row says.
                     null => null,
                   },
-                  keep: (words, images, chips) => ref
-                      .read(backendProvider)
-                      .editPageNote(
-                        page,
-                        id,
-                        words,
-                        images: images,
-                        chips: chips,
-                      ),
+                  // On its way until the page's thread holds the edit it
+                  // made, an answer lost on the way sent again under its
+                  // id (A347).
+                  keep: (going, words, images, chips) {
+                    final backend = ref.read(backendProvider);
+                    return ref
+                        .read(goingProvider.notifier)
+                        .send<PageEntry>(
+                          going,
+                          (sendId) => backend.editPageNote(
+                            page,
+                            id,
+                            words,
+                            images: images,
+                            chips: chips,
+                            sendId: sendId,
+                          ),
+                          landed: (sendId, {made}) =>
+                              pageEntrySent(page, sendId, made: made),
+                        );
+                  },
                   shows: (box) => box,
                   // As its note's box lists, for the page's chat.
                   lists: listsForChat(ref, row?.chat),
