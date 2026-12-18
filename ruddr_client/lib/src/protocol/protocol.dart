@@ -246,6 +246,8 @@ import 'reviews/review_blame.dart' as _iky56yb7;
 import 'reviews/review_blame_commit.dart' as _i4a9wbs7;
 import 'reviews/review_box.dart' as _iy3zl9t2;
 import 'reviews/review_change.dart' as _ilnq2her;
+import 'reviews/review_change_commits.dart' as _ikygpuga;
+import 'reviews/review_change_writers.dart' as _iedpuvyy;
 import 'reviews/review_changes.dart' as _i5ivrqxz;
 import 'reviews/review_close.dart' as _iv3tka8d;
 import 'reviews/review_code.dart' as _ioo9tun8;
@@ -554,6 +556,8 @@ export 'reviews/review_blame.dart';
 export 'reviews/review_blame_commit.dart';
 export 'reviews/review_box.dart';
 export 'reviews/review_change.dart';
+export 'reviews/review_change_commits.dart';
+export 'reviews/review_change_writers.dart';
 export 'reviews/review_changes.dart';
 export 'reviews/review_close.dart';
 export 'reviews/review_code.dart';
@@ -877,6 +881,8 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_i4a9wbs7.ReviewBlameCommit>,
           _isc.getType<_iy3zl9t2.ReviewBox>,
           _isc.getType<_ilnq2her.ReviewChange>,
+          _isc.getType<_ikygpuga.ReviewChangeCommits>,
+          _isc.getType<_iedpuvyy.ReviewChangeWriters>,
           _isc.getType<_i5ivrqxz.ReviewChanges>,
           _isc.getType<_iv3tka8d.ReviewClose>,
           _isc.getType<_ioo9tun8.ReviewCode>,
@@ -1185,6 +1191,8 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_i4a9wbs7.ReviewBlameCommit?>,
           _isc.getType<_iy3zl9t2.ReviewBox?>,
           _isc.getType<_ilnq2her.ReviewChange?>,
+          _isc.getType<_ikygpuga.ReviewChangeCommits?>,
+          _isc.getType<_iedpuvyy.ReviewChangeWriters?>,
           _isc.getType<_i5ivrqxz.ReviewChanges?>,
           _isc.getType<_iv3tka8d.ReviewClose?>,
           _isc.getType<_ioo9tun8.ReviewCode?>,
@@ -1394,6 +1402,8 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<List<_ijdh77j4.ReviewLanded>>,
           _isc.getType<List<_ijdh77j4.ReviewLanded>?>,
           _isc.getType<List<_inq9r5xv.ReviewLine>>,
+          _isc.getType<List<_iedpuvyy.ReviewChangeWriters>>,
+          _isc.getType<List<String?>>,
           _isc.getType<List<_ilnq2her.ReviewChange>>,
           _isc.getType<Map<String, String>>,
           _isc.getType<List<_iz4mag5x.ReviewSymbol>?>,
@@ -1672,6 +1682,8 @@ class Protocol extends _isc.SerializationManager
           'ReviewBlameCommit',
           'ReviewBox',
           'ReviewChange',
+          'ReviewChangeCommits',
+          'ReviewChangeWriters',
           'ReviewChanges',
           'ReviewClose',
           'ReviewCode',
@@ -2392,6 +2404,12 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _ilnq2her.ReviewChange) {
       return _ilnq2her.ReviewChange.fromJson(data) as T;
+    }
+    if (t == _ikygpuga.ReviewChangeCommits) {
+      return _ikygpuga.ReviewChangeCommits.fromJson(data) as T;
+    }
+    if (t == _iedpuvyy.ReviewChangeWriters) {
+      return _iedpuvyy.ReviewChangeWriters.fromJson(data) as T;
     }
     if (t == _i5ivrqxz.ReviewChanges) {
       return _i5ivrqxz.ReviewChanges.fromJson(data) as T;
@@ -3405,6 +3423,18 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _isc.getType<_ilnq2her.ReviewChange?>()) {
       return (data != null ? _ilnq2her.ReviewChange.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_ikygpuga.ReviewChangeCommits?>()) {
+      return (data != null
+              ? _ikygpuga.ReviewChangeCommits.fromJson(data)
+              : null)
+          as T;
+    }
+    if (t == _isc.getType<_iedpuvyy.ReviewChangeWriters?>()) {
+      return (data != null
+              ? _iedpuvyy.ReviewChangeWriters.fromJson(data)
+              : null)
+          as T;
     }
     if (t == _isc.getType<_i5ivrqxz.ReviewChanges?>()) {
       return (data != null ? _i5ivrqxz.ReviewChanges.fromJson(data) : null)
@@ -4442,6 +4472,15 @@ class Protocol extends _isc.SerializationManager
               .toList()
           as T;
     }
+    if (t == List<_iedpuvyy.ReviewChangeWriters>) {
+      return (data as List)
+              .map((e) => deserialize<_iedpuvyy.ReviewChangeWriters>(e))
+              .toList()
+          as T;
+    }
+    if (t == List<String?>) {
+      return (data as List).map((e) => deserialize<String?>(e)).toList() as T;
+    }
     if (t == List<_ilnq2her.ReviewChange>) {
       return (data as List)
               .map((e) => deserialize<_ilnq2her.ReviewChange>(e))
@@ -5114,6 +5153,8 @@ class Protocol extends _isc.SerializationManager
       _i4a9wbs7.ReviewBlameCommit => 'ReviewBlameCommit',
       _iy3zl9t2.ReviewBox => 'ReviewBox',
       _ilnq2her.ReviewChange => 'ReviewChange',
+      _ikygpuga.ReviewChangeCommits => 'ReviewChangeCommits',
+      _iedpuvyy.ReviewChangeWriters => 'ReviewChangeWriters',
       _i5ivrqxz.ReviewChanges => 'ReviewChanges',
       _iv3tka8d.ReviewClose => 'ReviewClose',
       _ioo9tun8.ReviewCode => 'ReviewCode',
@@ -5637,6 +5678,10 @@ class Protocol extends _isc.SerializationManager
         return 'ReviewBox';
       case _ilnq2her.ReviewChange():
         return 'ReviewChange';
+      case _ikygpuga.ReviewChangeCommits():
+        return 'ReviewChangeCommits';
+      case _iedpuvyy.ReviewChangeWriters():
+        return 'ReviewChangeWriters';
       case _i5ivrqxz.ReviewChanges():
         return 'ReviewChanges';
       case _iv3tka8d.ReviewClose():
@@ -6467,6 +6512,12 @@ class Protocol extends _isc.SerializationManager
     }
     if (dataClassName == 'ReviewChange') {
       return deserialize<_ilnq2her.ReviewChange>(data['data']);
+    }
+    if (dataClassName == 'ReviewChangeCommits') {
+      return deserialize<_ikygpuga.ReviewChangeCommits>(data['data']);
+    }
+    if (dataClassName == 'ReviewChangeWriters') {
+      return deserialize<_iedpuvyy.ReviewChangeWriters>(data['data']);
     }
     if (dataClassName == 'ReviewChanges') {
       return deserialize<_i5ivrqxz.ReviewChanges>(data['data']);

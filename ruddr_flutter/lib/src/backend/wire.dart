@@ -1517,6 +1517,18 @@ ReviewChangesRead reviewChangesReadOf(wire.ReviewChanges read) => (
   ]),
 );
 
+/// [read], the commits that wrote the lines of a file's changes, as
+/// S517's `reviews.changeCommits` reads them once its lines came bare.
+ReviewCommitsRead reviewCommitsReadOf(wire.ReviewChangeCommits read) => (
+  base: read.base,
+  head: read.head,
+  path: read.path,
+  changes: List.unmodifiable([
+    for (final change in read.changes)
+      (id: change.id, lines: List<String?>.unmodifiable(change.lines)),
+  ]),
+);
+
 /// [read], a commit's lens, as S224's `reviews.commitChanges` reads it as
 /// it's asked.
 ReviewLensRead reviewLensOf(wire.ReviewCommitChanges read) => (

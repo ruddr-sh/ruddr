@@ -903,6 +903,38 @@ void main() {
       );
 
       testWidgets(
+        "when its review opens given the window, the server's blame holding the commits of its lines, Generated is clicked and brake.g.dart is clicked, "
+        'then its two hunks stand, the 7 lines between them folded, its commits asked after them (S517).',
+        (tester) async {
+          final held = Completer<void>();
+          addTearDown(() => held.isCompleted ? null : held.complete());
+          backend.reviewCommitsWait.add(held.future);
+          await startWithReview(tester, backend);
+          await openReviewExpanded(tester);
+
+          await tester.tap(generatedHead);
+          await letPageSettle(tester);
+          await tester.tap(inReviewList(find.text('brake.g.dart')));
+          await letPageSettle(tester);
+
+          expect(
+            [codeShown(tester), backend.reviewChangeCommitsRead],
+            [
+              [
+                "1 part of 'brake.dart';",
+                '2 − class Brake {}',
+                '2 + class Brake { final int force; }',
+                '7 lines',
+                '10 class Pad {}',
+                '11 + class Shoe {}',
+              ],
+              ['lib/brake.g.dart'],
+            ],
+          );
+        },
+      );
+
+      testWidgets(
         'when its review opens given the window, Generated is clicked and brake.g.dart is clicked, '
         'then its two hunks stand, the 7 lines between them folded.',
         (tester) async {

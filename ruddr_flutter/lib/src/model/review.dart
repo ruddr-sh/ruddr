@@ -67,6 +67,84 @@ typedef ReviewChangesRead = ({
   List<ReviewChange> changes,
 });
 
+/// The commits that wrote the lines of a review's file's changes, read
+/// once its lines came bare (S517's `reviews.changeCommits`; review.md,
+/// *Code first*): at the base and head its folder was read at, each
+/// change's by its id, in order, with each of its lines', in its lines'
+/// order, none for a line around it.
+typedef ReviewCommitsRead = ({
+  String base,
+  String head,
+  String path,
+  List<({String id, List<String?> lines})> changes,
+});
+
+/// The commits that wrote a file's lines, each line's by its numbers at
+/// the base and the head ([ReviewLine.oldLine], [ReviewLine.newLine]),
+/// which no two of its lines share: kept beside its lines, never in them,
+/// so that what the window holds of the lines drawn, as how they wrap and
+/// their colours, stands as their commits come (S517).
+typedef ReviewWriters = Map<(int?, int?), String>;
+
+/// Who wrote a review's lines that came bare (S517; review.md, *Code
+/// first*), beside them: each file's lines' commits, by its path, as they
+/// came after its lines ([lines]); and the files whose lines came bare and
+/// whose commits haven't, or failed to ([coming]), which a lens can't tell
+/// apart, and so fades none of.
+@immutable
+final class ReviewWritten {
+  const ReviewWritten({this.lines = const {}, this.coming = const {}});
+
+  final Map<String, ReviewWriters> lines;
+  final Set<String> coming;
+
+  /// None read, none coming.
+  static const none = ReviewWritten();
+
+  /// Whether who wrote [file]'s lines is known: they came with their
+  /// commits, as a review read whole gives them, or their commits came
+  /// after them.
+  bool knows(ReviewFile file) => !coming.contains(file.path);
+
+  /// The commit that wrote [line] of [file], or removed it: its own, as a
+  /// review read whole gives it, else as its file's commits came after
+  /// its lines; null for a line around a change, and while they haven't
+  /// come.
+  String? of(ReviewFile file, ReviewLine line) =>
+      line.commit ?? lines[file.path]?[(line.oldLine, line.newLine)];
+
+  /// It with [path]'s lines come bare, their commits coming.
+  ReviewWritten comingTo(String path) => ReviewWritten(
+    lines: lines.containsKey(path)
+        ? Map.unmodifiable({...lines}..remove(path))
+        : lines,
+    coming: Set.unmodifiable({...coming, path}),
+  );
+
+  /// It with [path]'s lines' commits come, [writers].
+  ReviewWritten cameTo(String path, ReviewWriters writers) => ReviewWritten(
+    lines: Map.unmodifiable({...lines, path: writers}),
+    coming: coming.contains(path)
+        ? Set.unmodifiable({...coming}..remove(path))
+        : coming,
+  );
+
+  @override
+  bool operator ==(Object other) =>
+      other is ReviewWritten &&
+      setEquals(other.coming, coming) &&
+      other.lines.length == lines.length &&
+      lines.entries.every(
+        (each) => mapEquals(other.lines[each.key], each.value),
+      );
+
+  @override
+  int get hashCode => Object.hash(
+    Object.hashAllUnordered(coming),
+    Object.hashAllUnordered(lines.keys),
+  );
+}
+
 /// A commit's lens in a review, read as it's asked (S224's
 /// `reviews.commitChanges`): the ids of the changes it wrote lines in, by
 /// its key ([ReviewCommit.key]), at the base and head its folder was read
@@ -261,8 +339,9 @@ class ReviewLine {
 
   final String text;
 
-  /// The commit that wrote it or removed it; null for a line around the
-  /// change.
+  /// The commit that wrote it or removed it, as a review read whole gives
+  /// it; null for a line around the change, and for one read bare, whose
+  /// commit comes after it, beside it ([Review.writerOf]; S517).
   final String? commit;
 
   /// The number its gutter shows: the head's, a removed line's the base's.
@@ -1147,12 +1226,18 @@ class Review implements ReviewHead {
     this.wslDistro,
     this.linesFailed = const {},
     this.lensesFailed = const {},
+    this.written = ReviewWritten.none,
     this.github,
     this.closed,
     this.scope,
   });
 
   final PageId page;
+
+  /// Who wrote its files' lines that came bare, as their commits came after
+  /// them (S517; [withChangesOf], [withCommitsOf]): what [writerOf] gives a
+  /// line.
+  final ReviewWritten written;
 
   /// The unit a team's review is narrowed to (A297; review.md, *A unit
   /// scopes the review*), by its key ([ReviewUnit.key]), as [scopedTo]
@@ -1322,6 +1407,7 @@ class Review implements ReviewHead {
     List<ReviewCommit>? commits,
     Map<String, Object>? linesFailed,
     Map<String, Object>? lensesFailed,
+    ReviewWritten? written,
     ReviewGitHub? github,
   }) => Review(
     page: page,
@@ -1344,6 +1430,7 @@ class Review implements ReviewHead {
     wslDistro: wslDistro,
     linesFailed: linesFailed ?? this.linesFailed,
     lensesFailed: lensesFailed ?? this.lensesFailed,
+    written: written ?? this.written,
     github: github ?? this.github,
     closed: closed,
     scope: scope,
@@ -1444,6 +1531,7 @@ class Review implements ReviewHead {
       wslDistro: wslDistro,
       linesFailed: linesFailed,
       lensesFailed: lensesFailed,
+      written: written,
       github: github,
       scope: unit,
     );
@@ -1549,8 +1637,10 @@ class Review implements ReviewHead {
   /// they're read once it shows (S224): kept only while they're read at
   /// its file's ends and are its changes, by their ids in order, and its
   /// lines aren't in already. A folded file's are its fold's, which the
-  /// code that opens it holds.
-  Review withChangesOf(ReviewChangesRead read) {
+  /// code that opens it holds. Read [bare] (S517), with none of their
+  /// commits, which come after them ([withCommitsOf]): until then, who
+  /// wrote them isn't known ([ReviewWritten.coming]).
+  Review withChangesOf(ReviewChangesRead read, {bool bare = false}) {
     final at = files.indexWhere((file) => file.path == read.path);
     if (at < 0) return this;
     final file = files[at];
@@ -1569,8 +1659,58 @@ class Review implements ReviewHead {
       linesFailed: linesFailed.containsKey(read.path)
           ? Map.unmodifiable({...linesFailed}..remove(read.path))
           : null,
+      written: bare ? written.comingTo(read.path) : null,
     );
   }
+
+  /// It with [read], the commits that wrote its file's changes, as they're
+  /// read once its lines came bare (S517; review.md, *Code first*): kept
+  /// beside its file's lines, which stand as they are ([written]), only
+  /// while its lines are in and are what they were read for: at its file's
+  /// ends, its changes by their ids in order, each with as many lines.
+  Review withCommitsOf(ReviewCommitsRead read) {
+    final file = fileAt(read.path);
+    if (file == null ||
+        file.folded ||
+        !file.linesIn ||
+        endsOf(read.path) != (base: read.base, head: read.head)) {
+      return this;
+    }
+    final lines = writersOf(file.changes, read);
+    if (lines == null) return this;
+    return _with(written: written.cameTo(read.path, lines));
+  }
+
+  /// The commits [read] says wrote [changes]' lines, by their numbers
+  /// ([ReviewWriters]), a file's changes in the review or a folded file's
+  /// opened (S517); null when they aren't [read]'s, by their ids in order,
+  /// each with as many lines.
+  static ReviewWriters? writersOf(
+    List<ReviewChange> changes,
+    ReviewCommitsRead read,
+  ) {
+    if (changes.length != read.changes.length) return null;
+    final writers = <(int?, int?), String>{};
+    for (final (at, change) in changes.indexed) {
+      final written = read.changes[at];
+      if (written.id != change.id ||
+          written.lines.length != change.lines.length) {
+        return null;
+      }
+      for (final (at, line) in change.lines.indexed) {
+        if (written.lines[at] case final commit?) {
+          writers[(line.oldLine, line.newLine)] = commit;
+        }
+      }
+    }
+    return Map.unmodifiable(writers);
+  }
+
+  /// The commit that wrote [line] of its [file], or removed it: its own, as
+  /// a review read whole gives it, else as its file's commits came after
+  /// its lines ([writers]; S517); null for a line around a change, and
+  /// while they haven't come.
+  String? writerOf(ReviewFile file, ReviewLine line) => written.of(file, line);
 
   /// It with why the lines of its file at [path] couldn't be read, [error],
   /// or, with none, as they're asked again (S224).
@@ -1711,6 +1851,15 @@ class Review implements ReviewHead {
         path: file.path,
         changes: had.changes,
       ));
+      // Who wrote them with them (S517), as their commits came after them,
+      // or are coming.
+      if (kept.fileAt(file.path)?.linesIn ?? false) {
+        if (before.written.lines[file.path] case final writers?) {
+          kept = kept._with(written: kept.written.cameTo(file.path, writers));
+        } else if (before.written.coming.contains(file.path)) {
+          kept = kept._with(written: kept.written.comingTo(file.path));
+        }
+      }
     }
     return kept.withLenses([
       for (final commit in before.commits)
@@ -1810,6 +1959,7 @@ class Review implements ReviewHead {
       other.wslDistro == wslDistro &&
       setEquals(other.linesFailed.keys.toSet(), linesFailed.keys.toSet()) &&
       setEquals(other.lensesFailed.keys.toSet(), lensesFailed.keys.toSet()) &&
+      other.written == written &&
       other.github == github &&
       other.closed == closed &&
       other.scope == scope;
@@ -1835,7 +1985,7 @@ class Review implements ReviewHead {
     wslDistro,
     Object.hashAllUnordered(linesFailed.keys),
     Object.hashAllUnordered(lensesFailed.keys),
-    Object.hash(github, closed, scope),
+    Object.hash(written, github, closed, scope),
   );
 }
 

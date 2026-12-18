@@ -4,6 +4,8 @@ import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/services.dart';
 import 'package:test/test.dart';
 
+import '../hc/support/waits.dart';
+
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../reviews/support/review_repos.dart';
 import '../team/support/team_support.dart';
@@ -196,6 +198,91 @@ void main() {
               ],
               [(noted, false), (noted, false)],
             );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given app, whose lib/sled.sled "chore: Lay the sled out" committed, Files reading git through one that holds an answer,',
+      () {
+        late String app;
+        late int projectId;
+        late HeldGit git;
+
+        setUpAll(() async {
+          git = await HeldGit.make();
+          final world = await FilesWorld.start(
+            sessionBuilder,
+            git: git.git,
+            gitEnvironment: git.environment,
+          );
+          RuddrServices.files = world.files;
+          addTearDown(() => RuddrServices.files = null);
+          app = await gitRepository();
+          await commitChanges(
+            app,
+            'chore: Lay the sled out',
+            branch: 'main',
+            at: '2026-11-25T08:00:00Z',
+            files: {'lib/sled.sled': 'fn brake() {\n  return 0\n}\n'},
+          );
+          projectId = world.projectOf(await world.chatIn(app));
+        });
+
+        group(
+          'when the app asks lib/sled.sled\'s blame while git\'s answer is held, then its text,',
+          () {
+            late String heldCall;
+            late FilesFile file;
+            late bool blameCameFirst;
+
+            setUpAll(() async {
+              final hash = (await endpoints.files.file(
+                asOwner(sessionBuilder),
+                projectId,
+                app,
+                'lib/sled.sled',
+              )).hash!;
+              await git.holdAnswer('lib/sled.sled', command: 'blame');
+              var blameCame = false;
+              final blamed = endpoints.files
+                  .blame(
+                    asOwner(sessionBuilder),
+                    projectId,
+                    app,
+                    'lib/sled.sled',
+                    hash,
+                  )
+                  .whenComplete(() => blameCame = true);
+              await until(
+                () => git.held,
+                what: 'git\'s answer for lib/sled.sled held',
+              );
+              heldCall = (await git.calls()).lastWhere(
+                (call) => call.endsWith(' lib/sled.sled'),
+              );
+              file = await endpoints.files.file(
+                asOwner(sessionBuilder),
+                projectId,
+                app,
+                'lib/sled.sled',
+              );
+              blameCameFirst = blameCame;
+              await git.release();
+              await blamed;
+            });
+
+            test('then the answer held is git\'s blame of lib/sled.sled.', () {
+              expect(heldCall.split(' '), contains('blame'));
+            });
+
+            test('then its text comes while the blame waits.', () {
+              expect(
+                [blameCameFirst, file.text],
+                [false, 'fn brake() {\n  return 0\n}\n'],
+              );
+            });
           },
         );
       },

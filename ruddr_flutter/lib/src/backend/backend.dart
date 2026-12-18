@@ -879,7 +879,9 @@ abstract interface class Backend {
   /// commits (S224), its texts (S172) and its code (S161), which the server
   /// reads only for files shown, are each asked once for its ends, and
   /// come in [watchReview]'s stream; nothing for what's held, or asked
-  /// already. A folded file's code only as it's shown [opened], the lines
+  /// already. Its lines come bare, never waiting for its blame, and their
+  /// commits after them, beside them ([Review.withCommitsOf]; S517); a
+  /// blame that fails leaves its lines as they are, and says nothing. A folded file's code only as it's shown [opened], the lines
   /// its fold read showing, never for its closed divider (S202); its lines
   /// are its fold's to read ([reviewChanges]). Lines whose reading failed
   /// are asked again only [again], as their line's button asks.
@@ -939,12 +941,21 @@ abstract interface class Backend {
   /// ahead, leaves the ask waiting.
   Future<void> openedReview(PageId page);
 
-  /// The changes of review [page]'s file at [path], with their lines and
-  /// the commits that wrote them (S224's `reviews.changes`), as a folded
-  /// file's fold opens ([ReviewFile.folded]), and as [showReviewFile] reads
-  /// any other's: the review carries none of them. Null when its folder
+  /// The changes of review [page]'s file at [path], with their lines
+  /// (S224's `reviews.changes`), as a folded file's fold opens
+  /// ([ReviewFile.folded]), and as [showReviewFile] reads any other's: the
+  /// review carries none of them. Bare (S517): none of their commits, but
+  /// a folded file's one change's, which `git log` gave with the list;
+  /// their lines' come with [reviewChangeCommits]. Null when its folder
   /// moved as it was read, its new head coming.
   Future<ReviewChangesRead?> reviewChanges(PageId page, String path);
+
+  /// The commits that wrote the changes of review [page]'s file at [path]
+  /// (S517's `reviews.changeCommits`), each change's and each of its
+  /// lines', read once its lines came bare ([reviewChanges]), as a folded
+  /// file's fold opens, and as [showReviewFile] reads any other's. Null
+  /// when its folder moved as they were read, its new head coming.
+  Future<ReviewCommitsRead?> reviewChangeCommits(PageId page, String path);
 
   /// The lines [from] to [to] of review [page]'s file at [path], at its
   /// [side] (S117's reviews.lines), as a fold between two changes opens:

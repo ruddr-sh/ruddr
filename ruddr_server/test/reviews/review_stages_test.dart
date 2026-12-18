@@ -1,11 +1,13 @@
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/process_end.dart' show endProcessWithin;
+import 'package:ruddr_server/src/services.dart';
 import 'package:test/test.dart';
 
 import '../agents/support/timer_gate.dart';
 import '../decisions/support/decision_world.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
+import '../support/sessions.dart';
 import '../team/support/team_support.dart';
 import 'support/review_repos.dart';
 import 'support/staged_reads.dart';
@@ -17,7 +19,7 @@ import 'support/staged_reads.dart';
 /// alone as its row shows; and the commits it last read reviewed whole
 /// standing in Reviewed from the list's first moment.
 void main() {
-  withServerpod('A review in stages', (sessionBuilder, _) {
+  withServerpod('A review in stages', (sessionBuilder, endpoints) {
     group(
       'Given the branch "stage" of a repository whose main holds lib/a.txt and lib/b.txt of five lines, docs/d01.txt to docs/d12.txt of three lines each and lib/generated/sled.txt of two, '
       'and whose branch commits "feat: Add the brakes", making line 2 of lib/a.txt "brake 1", the first line of each docs file "page" and adding lib/c.txt, '
@@ -336,6 +338,298 @@ void main() {
               'then git blamed lib/a.txt, lib/b.txt and lib/c.txt alone, never the generated file.',
               () {
                 expect(blamed.toSet(), {'lib/a.txt', 'lib/b.txt', 'lib/c.txt'});
+              },
+            );
+          },
+        );
+
+        group(
+          'when the app asks lib/a.txt\'s commits while git\'s blame of it is held, '
+          'then its lines bare, Whole file\'s texts of it, and its lines as an app built before S517 asks them, '
+          'then lets the blame go and asks the lens of "fix: Mend the brakes",',
+          () {
+            late ReviewFile file;
+            late String bChange;
+            late ReviewChanges? bare;
+            late List<ReviewText> texts;
+            late bool commitsCameFirst;
+            late bool oldCameFirst;
+            late List<String> blamedWhileHeld;
+            late ReviewChangeCommits? commits;
+            late ReviewChanges? old;
+            late List<ReviewCommitChanges> lens;
+
+            setUpAll(() async {
+              final opened = await _reviewOn(sessionBuilder, repository);
+              RuddrServices.decisions = opened.world.decisions;
+              addTearDown(() => RuddrServices.decisions = null);
+              final view = (await opened.world.reviewViewing(
+                opened.pageId,
+              )).first.view!;
+              file = view.files.singleWhere((file) => file.path == 'lib/a.txt');
+              bChange = view.files
+                  .singleWhere((file) => file.path == 'lib/b.txt')
+                  .changes
+                  .single
+                  .id;
+              final before = (await opened.git.calls()).length;
+              await opened.git.holdAnswer('lib/a.txt', command: 'blame');
+              var commitsCame = false;
+              final asked = endpoints.reviews
+                  .changeCommits(
+                    asOwner(sessionBuilder),
+                    opened.pageId,
+                    'lib/a.txt',
+                  )
+                  .whenComplete(() => commitsCame = true);
+              await until(
+                () => opened.git.held,
+                what: 'git\'s blame of lib/a.txt held',
+              );
+              var oldCame = false;
+              final askedOld = endpoints.reviews
+                  .changes(asOwner(sessionBuilder), opened.pageId, 'lib/a.txt')
+                  .whenComplete(() => oldCame = true);
+              bare = await endpoints.reviews.changes(
+                asOwner(sessionBuilder),
+                opened.pageId,
+                'lib/a.txt',
+                bare: true,
+              );
+              texts = await endpoints.reviews.texts(
+                asOwner(sessionBuilder),
+                opened.pageId,
+                [file.oldBlob!, file.newBlob!],
+              );
+              (commitsCameFirst, oldCameFirst) = (commitsCame, oldCame);
+              blamedWhileHeld = _blamedIn(
+                (await opened.git.calls()).skip(before),
+              );
+              await opened.git.release();
+              commits = await asked;
+              old = await askedOld;
+              lens = await endpoints.reviews.commitChanges(
+                asOwner(sessionBuilder),
+                opened.pageId,
+                [mended],
+              );
+            });
+
+            test(
+              'then lib/a.txt\'s lines come bare while the blame waits, none with a commit (review-open/p1 A).',
+              () {
+                expect(
+                  [
+                    commitsCameFirst,
+                    _linesOf(bare!.changes.single),
+                    bare!.changes.single.commits,
+                  ],
+                  [
+                    false,
+                    [
+                      (ReviewLineKind.context, 1, 1, 'line 1', null),
+                      (ReviewLineKind.removed, 2, null, 'line 2', null),
+                      (ReviewLineKind.added, null, 2, 'brake 1', null),
+                      (ReviewLineKind.context, 3, 3, 'line 3', null),
+                      (ReviewLineKind.removed, 4, null, 'line 4', null),
+                      (ReviewLineKind.added, null, 4, 'brake 2', null),
+                      (ReviewLineKind.context, 5, 5, 'line 5', null),
+                    ],
+                    isEmpty,
+                  ],
+                );
+              },
+            );
+
+            test(
+              'then Whole file\'s texts of lib/a.txt come while the blame waits, at the base and at the head.',
+              () {
+                expect(
+                  [
+                    commitsCameFirst,
+                    [for (final text in texts) (text.blob, text.text)],
+                  ],
+                  [
+                    false,
+                    [
+                      (file.oldBlob, numberedLines(5)),
+                      (
+                        file.newBlob,
+                        numberedLines(
+                          5,
+                          replaced: {2: 'brake 1', 4: 'brake 2'},
+                        ),
+                      ),
+                    ],
+                  ],
+                );
+              },
+            );
+
+            test(
+              'then git blamed nothing beside the blame held while it waited.',
+              () {
+                expect(blamedWhileHeld, ['lib/a.txt']);
+              },
+            );
+
+            test(
+              'then, once the blame goes, the commits of each of lib/a.txt\'s change\'s lines come, line for line with its bare lines.',
+              () {
+                expect(
+                  [
+                    commits!.base,
+                    commits!.head,
+                    [
+                      for (final change in commits!.changes)
+                        [change.id, change.lines],
+                    ],
+                  ],
+                  [
+                    bare!.base,
+                    bare!.head,
+                    [
+                      [
+                        file.changes.single.id,
+                        [null, added, added, null, mended, mended, null],
+                      ],
+                    ],
+                  ],
+                );
+              },
+            );
+
+            test(
+              'then the lines asked as an app built before S517 asks them wait for the blame, then come with their commits.',
+              () {
+                expect(
+                  [oldCameFirst, _linesOf(old!.changes.single)],
+                  [
+                    false,
+                    [
+                      (ReviewLineKind.context, 1, 1, 'line 1', null),
+                      (ReviewLineKind.removed, 2, null, 'line 2', added),
+                      (ReviewLineKind.added, null, 2, 'brake 1', added),
+                      (ReviewLineKind.context, 3, 3, 'line 3', null),
+                      (ReviewLineKind.removed, 4, null, 'line 4', mended),
+                      (ReviewLineKind.added, null, 4, 'brake 2', mended),
+                      (ReviewLineKind.context, 5, 5, 'line 5', null),
+                    ],
+                  ],
+                );
+              },
+            );
+
+            test(
+              'then the lens of "fix: Mend the brakes" holds lib/a.txt\'s change and lib/b.txt\'s.',
+              () {
+                expect(
+                  [
+                    for (final each in lens) [each.commit, each.changes],
+                  ],
+                  [
+                    [
+                      mended,
+                      [file.changes.single.id, bChange],
+                    ],
+                  ],
+                );
+              },
+            );
+          },
+        );
+
+        group(
+          'when git can\'t blame lib/a.txt, and the app reads its lines bare, then asks their commits,',
+          () {
+            late ReviewChanges? bare;
+            late ReviewChangeCommits? commits;
+            late AgentException? refused;
+
+            setUpAll(() async {
+              final opened = await _reviewOn(sessionBuilder, repository);
+              RuddrServices.decisions = opened.world.decisions;
+              addTearDown(() => RuddrServices.decisions = null);
+              await opened.world.reviewViewing(opened.pageId);
+              await opened.git.fail('lib/a.txt');
+              bare = await endpoints.reviews.changes(
+                asOwner(sessionBuilder),
+                opened.pageId,
+                'lib/a.txt',
+                bare: true,
+              );
+              commits = null;
+              refused = null;
+              try {
+                commits = await endpoints.reviews.changeCommits(
+                  asOwner(sessionBuilder),
+                  opened.pageId,
+                  'lib/a.txt',
+                );
+              } on AgentException catch (error) {
+                refused = error;
+              }
+            });
+
+            test(
+              'then its seven lines come, and their commits are refused as invalid, as no one can tell who wrote them (S517).',
+              () {
+                expect(
+                  [
+                    bare!.changes.single.lines.length,
+                    commits,
+                    refused?.kind,
+                    refused?.message,
+                  ],
+                  [
+                    7,
+                    null,
+                    AgentErrorKind.invalid,
+                    'git can\'t blame lib/a.txt',
+                  ],
+                );
+              },
+            );
+          },
+        );
+
+        group(
+          'when the app reads lib/generated/sled.txt\'s lines bare, as its fold opens,',
+          () {
+            late ReviewChanges? bare;
+            late List<String> blamed;
+
+            setUpAll(() async {
+              final opened = await _reviewOn(sessionBuilder, repository);
+              RuddrServices.decisions = opened.world.decisions;
+              addTearDown(() => RuddrServices.decisions = null);
+              await opened.world.reviewViewing(opened.pageId);
+              final before = (await opened.git.calls()).length;
+              bare = await endpoints.reviews.changes(
+                asOwner(sessionBuilder),
+                opened.pageId,
+                'lib/generated/sled.txt',
+                bare: true,
+              );
+              blamed = _blamedIn((await opened.git.calls()).skip(before));
+            });
+
+            test(
+              'then its change comes with its lines and "chore: Regenerate the sled", which changed it, and git blamed nothing for it.',
+              () {
+                final change = bare!.changes.single;
+                expect(
+                  [_linesOf(change), change.commits, blamed],
+                  [
+                    [
+                      (ReviewLineKind.removed, 1, null, 'line 1', null),
+                      (ReviewLineKind.added, null, 1, 'made', null),
+                      (ReviewLineKind.context, 2, 2, 'line 2', null),
+                    ],
+                    [regenerated],
+                    isEmpty,
+                  ],
+                );
               },
             );
           },

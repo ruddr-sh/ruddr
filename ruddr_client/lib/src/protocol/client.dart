@@ -121,6 +121,8 @@ import 'package:ruddr_client/src/protocol/projects/project_view.dart'
 import 'package:ruddr_client/src/protocol/reviews/review_blame.dart'
     as _ir2uhvnn;
 import 'package:ruddr_client/src/protocol/reviews/review_box.dart' as _ib6ck6wh;
+import 'package:ruddr_client/src/protocol/reviews/review_change_commits.dart'
+    as _ipelo58l;
 import 'package:ruddr_client/src/protocol/reviews/review_changes.dart'
     as _igkzfo51;
 import 'package:ruddr_client/src/protocol/reviews/review_code.dart'
@@ -3920,14 +3922,36 @@ class EndpointReviews extends _isc.EndpointRef {
   /// The changes of the file at [path] in review [pageId], with their
   /// lines and the commits that wrote them, read for that file alone as it
   /// shows, or as its fold opens (S224; review.md, Code first): the
-  /// review's view carries none of them. Null when its folder moved as it
+  /// review's view carries none of them. With [bare] (S517), their lines at
+  /// once, never waiting for the blame that gives their commits, which
+  /// [changeCommits] reads after; an app built before S517 calls without,
+  /// its lines waiting for their commits. Null when its folder moved as it
   /// was read, asked again at its new head.
   _ida.Future<_igkzfo51.ReviewChanges?> changes(
     int pageId,
-    String path,
-  ) => caller.callServerEndpoint<_igkzfo51.ReviewChanges?>(
+    String path, {
+    bool? bare,
+  }) => caller.callServerEndpoint<_igkzfo51.ReviewChanges?>(
     'reviews',
     'changes',
+    {
+      'pageId': pageId,
+      'path': path,
+      'bare': bare,
+    },
+  );
+
+  /// The commits that wrote the changes of the file at [path] in review
+  /// [pageId], each change's and each of its lines' (S517; review.md, Code
+  /// first), as a device asks them once its lines came bare ([changes]):
+  /// from the blame a commit's lens reads ([commitChanges]). Null when its
+  /// folder moved as it was read, asked again at its new head.
+  _ida.Future<_ipelo58l.ReviewChangeCommits?> changeCommits(
+    int pageId,
+    String path,
+  ) => caller.callServerEndpoint<_ipelo58l.ReviewChangeCommits?>(
+    'reviews',
+    'changeCommits',
     {
       'pageId': pageId,
       'path': path,

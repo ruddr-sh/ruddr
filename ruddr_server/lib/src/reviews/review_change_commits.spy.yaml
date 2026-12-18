@@ -1,0 +1,14 @@
+### The commits that wrote the lines of a file's changes in a review (S517;
+### review.md, Code first), as `reviews.changeCommits` reads them for that
+### file alone once its lines came bare (`reviews.changes` with `bare`):
+### from the same blame a commit's lens reads.
+class: ReviewChangeCommits
+fields:
+  ### The base and the head its folder was read at, as [ReviewChanges]':
+  ### the lines they mark are of these ends alone.
+  base: String
+  head: String
+  ### Its file, as the review's view names it ([ReviewFile.path]).
+  path: String
+  ### Its changes', as the view's, in order.
+  changes: List<ReviewChangeWriters>

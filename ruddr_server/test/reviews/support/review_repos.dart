@@ -93,6 +93,7 @@ String numberedLines(int count, {Map<int, String> replaced = const {}}) => [
 /// `cat-file --batch <name>`, and the first one a hold names, or the next
 /// one when the hold names `--batch`, waits so too, before git reads it
 /// (S205): as a review reads its objects through one long-lived batch.
+/// Every call naming last what [fail] names fails (S517).
 final class HeldGit {
   HeldGit._(this._folder);
 
@@ -139,7 +140,19 @@ final class HeldGit {
           '    exit \$?\n'
           '    ;;\n'
           'esac\n'
+          '# Every call whose last argument "failing" names fails, as git does\n'
+          '# on a path it can\'t read.\n'
+          'failing=\$(cat "\$RUDDR_HOLD/failing" 2>/dev/null)\n'
+          'if [ -n "\$failing" ] && [ "\$last" = "\$failing" ]; then\n'
+          '  echo "fatal: no such path \$last" >&2\n'
+          '  exit 128\n'
+          'fi\n'
           'after=\$(cat "\$RUDDR_HOLD/answered" 2>/dev/null)\n'
+          '# One a command names alone, when "answered-by" names one.\n'
+          'by=\$(cat "\$RUDDR_HOLD/answered-by" 2>/dev/null)\n'
+          'if [ -n "\$by" ]; then\n'
+          '  case " \$* " in *" \$by "*) ;; *) after= ;; esac\n'
+          'fi\n'
           'if [ -n "\$after" ] && [ "\$last" = "\$after" ] &&\n'
           '    mv "\$RUDDR_HOLD/answered" "\$RUDDR_HOLD/taken" 2>/dev/null; then\n'
           '  git "\$@" > "\$RUDDR_HOLD/answer"\n'
@@ -204,8 +217,14 @@ final class HeldGit {
   /// has moved on since (S185), such as a listing of the worktrees with
   /// `-z`. For `--batch`, the next object a batch reads waits before git
   /// reads it (S205): an object read by its id reads the same either way.
-  Future<void> holdAnswer(String last) =>
-      File('$_folder/answered').writeAsString(last);
+  /// With [command], the next such call of that git command alone, as a
+  /// file's `blame` after its `check-ignore` (S517).
+  Future<void> holdAnswer(String last, {String? command}) async {
+    if (command != null) {
+      await File('$_folder/answered-by').writeAsString(command);
+    }
+    await File('$_folder/answered').writeAsString(last);
+  }
 
   /// Holds what the next call whose last argument is [last] answers, as
   /// [holdAnswer] does, its process deaf to SIGTERM as it waits (S229), as
@@ -214,6 +233,12 @@ final class HeldGit {
     await File('$_folder/deaf').writeAsString('');
     await holdAnswer(last);
   }
+
+  /// Fails every call from now on whose last argument is [last], as git
+  /// does on a path it can't read: status 128, its words on stderr (S517),
+  /// as each blame of a file, forward and in reverse, names it last.
+  Future<void> fail(String last) =>
+      File('$_folder/failing').writeAsString(last);
 
   /// Whether the read held waits.
   bool get held => File('$_folder/held').existsSync();

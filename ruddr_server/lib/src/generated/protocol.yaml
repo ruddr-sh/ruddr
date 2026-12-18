@@ -225,6 +225,7 @@ reviews:
   - symbolsNamed:
   - hover:
   - changes:
+  - changeCommits:
   - commitChanges:
   - lines:
   - texts:

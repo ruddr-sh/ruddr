@@ -9,10 +9,13 @@
 // window is that build's, so that it opens the same review, All changes
 // standing in History's place.
 //
-// Run it from ruddr_flutter:
-// `flutter test integration_test/measure_review_test.dart
+// Run it from ruddr_flutter, in flutter_tester, which `-d flutter-tester`
+// names: `flutter test -d flutter-tester
+// integration_test/measure_review_test.dart
 // --dart-define=FIXTURE=<a225.json> --dart-define=MEASURE_OUT=<report>`,
-// with `--dart-define=PICK=true` to pick A225's row first.
+// with `--dart-define=PICK=true` to pick A225's row first. Without it,
+// `flutter test` runs an integration test on the Linux device, whose
+// window WSLg shows on the owner's desktop (S517): never run it there.
 import 'dart:convert';
 import 'dart:io';
 

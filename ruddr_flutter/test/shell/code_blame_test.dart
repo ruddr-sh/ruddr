@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -374,6 +376,35 @@ void main() {
   );
 
   group("Given kestrel's Files with the nested picker open, git blaming it,", () {
+    testWidgets(
+      "when the server's blame of it is held and a click puts the cursor on line 3, "
+      'then its lines stand drawn, line 3 ending with no blame while it waits (S517).',
+      (tester) async {
+        final held = Completer<void>();
+        addTearDown(() => held.isCompleted ? null : held.complete());
+        final backend = NestedCode.filesBackend(
+          blame: NestedCode.blameAt(CodeWork.now),
+        )..filesBlameWait.add(held.future);
+        await showNestedFile(tester, backend);
+
+        await clickWord(tester, filesCode, NestedCode.line(3), 'picked');
+
+        expect(
+          [
+            find
+                .descendant(
+                  of: filesCode,
+                  matching: lineTextReading(NestedCode.line(3)),
+                )
+                .evaluate()
+                .length,
+            blameOn(tester, filesCode, NestedCode.line(3)),
+          ],
+          [1, null],
+        );
+      },
+    );
+
     testWidgets(
       'when a click puts the cursor on line 3, which A152 landed, '
       'then its line ends with its member, when it landed and its subject (review-r5 v2).',

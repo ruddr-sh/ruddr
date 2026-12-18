@@ -136,6 +136,8 @@ import 'package:ruddr_server/src/generated/reviews/review_blame.dart'
     as _i2a16p86;
 import 'package:ruddr_server/src/generated/reviews/review_box.dart'
     as _irs2zuic;
+import 'package:ruddr_server/src/generated/reviews/review_change_commits.dart'
+    as _iagbrq52;
 import 'package:ruddr_server/src/generated/reviews/review_changes.dart'
     as _ik9880b3;
 import 'package:ruddr_server/src/generated/reviews/review_code.dart'
@@ -8013,8 +8015,9 @@ class _ReviewsEndpoint {
   _ida.Future<_ik9880b3.ReviewChanges?> changes(
     _ist.TestSessionBuilder sessionBuilder,
     int pageId,
-    String path,
-  ) async {
+    String path, {
+    bool? bare,
+  }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
           (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
@@ -8029,6 +8032,7 @@ class _ReviewsEndpoint {
           parameters: _ist.testObjectToJson({
             'pageId': pageId,
             'path': path,
+            'bare': bare,
           }),
           serializationManager: _serializationManager,
         );
@@ -8038,6 +8042,41 @@ class _ReviewsEndpoint {
                   _localCallContext.arguments,
                 )
                 as _ida.Future<_ik9880b3.ReviewChanges?>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_iagbrq52.ReviewChangeCommits?> changeCommits(
+    _ist.TestSessionBuilder sessionBuilder,
+    int pageId,
+    String path,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'reviews',
+            method: 'changeCommits',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'reviews',
+          methodName: 'changeCommits',
+          parameters: _ist.testObjectToJson({
+            'pageId': pageId,
+            'path': path,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_iagbrq52.ReviewChangeCommits?>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();

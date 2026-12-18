@@ -1,0 +1,10 @@
+### The commits that wrote the lines of one change of a review's file
+### (S517), as [ReviewChangeCommits] gives them.
+class: ReviewChangeWriters
+fields:
+  ### The change's id ([ReviewChange.id]).
+  id: String
+  ### Each of its lines' commit, in its lines' order ([ReviewLine.commit]):
+  ### null for a line around the change, or one blame gives to none of the
+  ### review's commits.
+  lines: List<String?>

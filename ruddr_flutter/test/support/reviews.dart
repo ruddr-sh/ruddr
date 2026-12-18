@@ -713,7 +713,7 @@ double lineOpacityIn(WidgetTester tester, Finder code, String text) {
         // A line's one piece fades its text as its light goes, and whole as a
         // lens fades it.
         if (widget is LinePaint) {
-          opacity *= widget.light.value * (widget.faded ? .3 : 1);
+          opacity *= widget.light.value * widget.wholeOpacity;
         }
         return widget is! ReviewCode;
       });

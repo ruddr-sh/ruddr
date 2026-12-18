@@ -409,6 +409,93 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   final _folded = <String, ReviewFile>{};
   final _foldedReading = <String>{};
 
+  /// The commits that wrote the lines of the folded files read as they
+  /// opened (S517), by their one change's id: the file read whose lines
+  /// they are, the ends of its folder they were asked at ([Review.endsOf]),
+  /// and the commits once they came after its lines, none while they're
+  /// on their way. What [_writtenOf] gives the code while [_folded] holds
+  /// that file, at those ends.
+  final _foldedWriters =
+      <
+        String,
+        ({
+          ReviewFile read,
+          ({String base, String head}) ends,
+          ReviewWriters? writers,
+        })
+      >{};
+
+  /// Who wrote [review]'s files' lines that came bare, and the folded
+  /// files' whose lines the code holds as they were read when they opened,
+  /// at their folders' ends now; those whose commits haven't come at them
+  /// coming (S517; [fadedIn]).
+  ReviewWritten _writtenOf(Review? review) {
+    var written = review?.written ?? ReviewWritten.none;
+    if (review == null) return written;
+    for (final MapEntry(key: id, value: file) in _folded.entries) {
+      written = switch (_foldedWriters[id]) {
+        (:final read, :final ends, writers: final writers?)
+            when identical(read, file) && ends == review.endsOf(file.path) =>
+          written.cameTo(file.path, writers),
+        _ => written.comingTo(file.path),
+      };
+    }
+    return written;
+  }
+
+  /// Keeps of the folded files read as they opened, and of the commits
+  /// that wrote their lines, those [review] still holds folded, by their
+  /// one change's id ([_foldedIdsOf]): what a new head changed no longer
+  /// stands.
+  void _foldedStanding(Review review) {
+    final ids = _foldedIdsOf(review);
+    _folded.removeWhere((id, _) => !ids.contains(id));
+    _foldedWriters.removeWhere((id, _) => !ids.contains(id));
+  }
+
+  /// The one change's id of each file [review] holds folded (S160, S202),
+  /// which keys its content.
+  static Set<String> _foldedIdsOf(Review review) => {
+    for (final file in review.files)
+      if (file.folded) ?file.changes.firstOrNull?.id,
+  };
+
+  /// What the code went on to once the commits that wrote a file's lines
+  /// came after them ([_onceWritten]), once [review] has them.
+  void _writtenCame(Review? review) {
+    if (_onceWritten case (
+      :final path,
+      :final again,
+      :final read,
+    ) when review != null && !review.written.coming.contains(path)) {
+      _onceWritten = null;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && read.lands) again();
+      });
+    }
+  }
+
+  /// A new head keeps a folded file's lines read as its fold opened, as
+  /// its one change stands, but moves its folder's ends: the commits that
+  /// wrote them are read again at the new ones (S517; SPEC §12.5), those
+  /// read at the old ones no longer standing ([_writtenOf]). A folded file
+  /// whose change it changed, or that it left unfolded, holds them no
+  /// more ([_foldedStanding]): its code is the review's again.
+  void _foldedMoved(Review? review) {
+    if (review == null) return;
+    _foldedStanding(review);
+    for (final MapEntry(key: id, value: opened) in _folded.entries) {
+      if (_foldedWriters[id] case (
+        :final read,
+        :final ends,
+        writers: _,
+      ) when identical(read, opened) && ends == review.endsOf(opened.path)) {
+        continue;
+      }
+      unawaited(_foldedCommits(ref.read(backendProvider), id, opened));
+    }
+  }
+
   /// The generated file shown alone that the code opened by itself, as a
   /// click on its row asks, and its change: each pick, and each new head
   /// that changes it, once.
@@ -464,6 +551,12 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// waits, lands ([_reads]).
   ({String path, VoidCallback again, KeyedRead<Object> read})? _onceRead;
 
+  /// What the code goes on to once the commits that wrote the lines of the
+  /// file at [path] come after them (S517), as History's Go to tells a
+  /// commit's lines apart by them: only while [read], begun as it waits,
+  /// lands ([_reads]).
+  ({String path, VoidCallback again, KeyedRead<Object> read})? _onceWritten;
+
   /// The view's one count now ([ReviewPlace.view]).
   int get _view => ref.read(reviewPlaceProvider(widget.page)).view;
 
@@ -474,14 +567,19 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// §12.5): a fold's lines or a folded file's, each landing only while
   /// the view is the one it began under ([ReviewPlace.view]) and its file
   /// still at the base and head it was read at; what the code goes on to
-  /// once the lines it goes to show, only under that view; and a fold's
-  /// colours, read after its text, only while the fold holds that text.
+  /// once the lines it goes to show, only under that view; a fold's
+  /// colours, read after its text, only while the fold holds that text;
+  /// and the commits that wrote a folded file's lines, read after them
+  /// (S517), only while its file is still at the base and head they were
+  /// asked at, whatever the view.
   late final _reads = KeyedReads<Object>(
     (read) => switch (read) {
       (lines: _, path: final String path) => (
         view: _view,
         ends: ref.read(reviewShownProvider(widget.page)).value?.endsOf(path),
       ),
+      (commitsOf: _, path: final String path) =>
+        ref.read(reviewShownProvider(widget.page)).value?.endsOf(path),
       _ => _view,
     },
   );
@@ -2004,6 +2102,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   void _onceShownWhole(String path, {required VoidCallback again}) {
     _onceShown = null;
     _onceRead = null;
+    _onceWritten = null;
     if (_readingRowOf(path) case final reading?) {
       _goToRow(CodeRowOf(reading.id));
       _onceRead = (path: path, again: again, read: _reads.begin(#onceShown));
@@ -2763,18 +2862,31 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         final changes = await backend.reviewChanges(widget.page, file.path);
         if (!mounted || changes == null) return;
         final opened = file.withChanges(changes.changes);
-        await grammar.readFiles([opened]);
+        // Its lines' commits after them, painted on the lines that stand
+        // (S517): a blame that fails leaves them as they are.
+        unawaited(_foldedCommits(backend, id, opened));
+        // Its colours with its lines when they're short enough to read at
+        // once (A129), else after them, as a file's that shows (S517;
+        // [reviewProvider]): its lines bare first, the code read again as
+        // they come ([reviewColoursProvider]).
+        if (grammar.readsNow([opened])) {
+          await grammar.readFiles([opened]);
+        } else {
+          // Told only while the pane stands, as [reviewProvider] tells its
+          // own once its own stands.
+          unawaited(
+            grammar.readFiles([opened]).then((_) {
+              if (mounted) {
+                ref.read(reviewColoursProvider(widget.page).notifier).came();
+              }
+            }),
+          );
+        }
         if (!mounted) return;
-        final ids = {
-          for (final each
-              in ref.read(reviewScopedProvider(widget.page)).value?.files ??
-                  const <ReviewFile>[])
-            for (final change in each.changes) change.id,
-        };
-        // What a new head changed no longer stands.
-        _folded
-          ..removeWhere((id, _) => !ids.contains(id))
-          ..[id] = opened;
+        final review = ref.read(reviewScopedProvider(widget.page)).value;
+        // What a new head changed as it was read no longer stands.
+        if (review == null || !_foldedIdsOf(review).contains(id)) return;
+        _folded[id] = opened;
         _rowsVersion++;
       } catch (error, stack) {
         if (mounted && read.lands) _onceShown = null;
@@ -2798,6 +2910,40 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       _rowsVersion++;
     });
     unawaited(_foldIn.forward(from: 0));
+  }
+
+  /// The commits that wrote folded file [opened]'s lines, its one change
+  /// [id]'s, read once its lines came bare as its fold opened, or its
+  /// folder's ends moved (S517; [_foldedMoved]), kept beside them while the
+  /// code holds those lines at those ends ([_writtenOf]). Only the newest
+  /// read lands, while its file is still at the ends it was asked at (SPEC
+  /// §12.5); one that fails, or comes for other lines, leaves them as they
+  /// are, and says nothing.
+  Future<void> _foldedCommits(
+    Backend backend,
+    String id,
+    ReviewFile opened,
+  ) async {
+    final ends = ref
+        .read(reviewScopedProvider(widget.page))
+        .value
+        ?.endsOf(opened.path);
+    if (ends == null) return;
+    final read = _reads.begin((commitsOf: id, path: opened.path));
+    _foldedWriters[id] = (read: opened, ends: ends, writers: null);
+    final ReviewCommitsRead? commits;
+    try {
+      commits = await backend.reviewChangeCommits(widget.page, opened.path);
+    } on Object {
+      return;
+    }
+    if (!mounted || !read.lands || commits == null) return;
+    if ((base: commits.base, head: commits.head) != ends) return;
+    final writers = Review.writersOf(opened.changes, commits);
+    if (writers == null) return;
+    setState(
+      () => _foldedWriters[id] = (read: opened, ends: ends, writers: writers),
+    );
   }
 
   /// Why the lines of the file at [path] of [review] couldn't be read,
@@ -3741,10 +3887,12 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     // goes in (review/p5 D): each thread at its new place, folded, as a
     // folded thread stays whatever the commit, and the code where you are,
     // a thread's row in Threads taking you to it.
-    ref.listen(reviewScopedProvider(widget.page), (_, _) {
+    ref.listen(reviewScopedProvider(widget.page), (_, now) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _cursorMoved();
       });
+      _foldedMoved(now.value);
+      _writtenCame(now.value);
     });
     // The review's one card, opened and closed by your hand, in this pane
     // or another (A213).
@@ -4205,6 +4353,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
             bright: review == null || shows == null
                 ? null
                 : brightOf(review, shows),
+            written: _writtenOf(review),
             front: standing.at?.id,
             // The lines of the one rested on, of the open thread, and of
             // each standing open.
@@ -4830,6 +4979,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                       bright: review == null || shows == null
                           ? null
                           : brightOf(review, shows),
+                      written: _writtenOf(review),
                       notes: noted,
                       taken: _composing ? _new : null,
                       onMark: (change, marked) =>
@@ -5152,6 +5302,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   void _goToPile(ReviewFile file, {required VoidCallback again}) {
     _onceShown = null;
     _onceRead = null;
+    _onceWritten = null;
     // Its lines on their way, the pile under where they'll stand moves
     // down as they come: the code goes on to it once they have.
     if (_readingRowOf(file.path) case final reading?) {
@@ -5194,6 +5345,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   }) {
     _onceShown = null;
     _onceRead = null;
+    _onceWritten = null;
     final review = ref.read(reviewScopedProvider(widget.page)).value;
     if (review == null) return;
     final place = ref.read(reviewPlaceProvider(widget.page).notifier);
@@ -5463,7 +5615,8 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
           : null,
       onThread: _openThread,
       // The lines the commit wrote, found again each time it goes on, as
-      // its file's lines come once it shows (S224): before, its change's.
+      // its file's lines come once it shows (S224), and their commits after
+      // them (S517): before, its change's.
       onGoTo: (commit, path) {
         void go() {
           final now = ref.read(reviewScopedProvider(widget.page)).value;
@@ -5474,6 +5627,16 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
             path,
           );
           if (lines != null) _goToLines(lines, again: go, pulses: true);
+          // Its lines in, who wrote them on their way: on to the commit's
+          // own once they come.
+          if (reviewFileOf(now, path) case final file?
+              when file.linesIn && !now.written.knows(file)) {
+            _onceWritten = (
+              path: file.path,
+              again: go,
+              read: _reads.begin(#onceWritten),
+            );
+          }
         }
 
         go();

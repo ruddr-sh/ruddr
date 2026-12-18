@@ -2245,8 +2245,10 @@ final class ServerBackend implements Backend {
     });
 
     // Each file's reads of its changes' lines (S224), by its path, at its
-    // ends: only the newest lands, while they stand.
+    // ends: only the newest lands, while they stand; and of their commits
+    // (S517), the same.
     final linesReads = KeyedReads<String>((path) => review?.endsOf(path));
+    final commitsReads = KeyedReads<String>((path) => review?.endsOf(path));
 
     // Each commit's reads of its lens (S224), by its key, at its folder's
     // ends, as the review's commits name them: only the newest lands, while
@@ -2360,35 +2362,51 @@ final class ServerBackend implements Backend {
       if (!out.isClosed) out.add(read);
     }
 
-    // A file shown: its changes' lines and their commits, read for it alone
-    // at its ends until they come (S224; review.md, *Code first*); a folded
-    // file's are its fold's, read as it opens. One that failed says why,
-    // and is asked again the next time it's shown; one that came for other
-    // ends, as its folder moved, is asked again then too.
+    // A file shown: its changes' lines, read for it alone at its ends until
+    // they come (S224; review.md, *Code first*), bare, and their commits
+    // read beside them, which go in once the lines stand (S517): the blame
+    // they wait for never holds the lines. A folded file's are its fold's,
+    // read as it opens. Lines that failed say why, and are asked again the
+    // next time it's shown; those that came for other ends, as its folder
+    // moved, are asked again then too. Commits that fail leave the lines
+    // as they are, and say nothing.
     void showLines(ReviewFile file, {required bool again}) {
       if (file.folded || file.linesIn || linesReads.reading(file.path)) return;
       if (!again && review!.linesFailed.containsKey(file.path)) return;
       final read = linesReads.begin(file.path);
+      final reading = commitsReads.begin(file.path);
       given(review!.withLinesFailed(file.path, null));
+      final lines = _api.reviewChanges(page.value, file.path);
       unawaited(
-        _api
-            .reviewChanges(page.value, file.path)
-            .then(
-              (changes) {
-                final lands = read.lands;
-                read.end();
-                final shown = review;
-                if (!lands || changes == null || shown == null) return;
-                given(shown.withChangesOf(reviewChangesReadOf(changes)));
-              },
-              onError: (Object error) {
-                final lands = read.lands;
-                read.end();
-                final shown = review;
-                if (!lands || shown == null) return;
-                given(shown.withLinesFailed(file.path, error));
-              },
-            ),
+        lines.then(
+          (changes) {
+            final lands = read.lands;
+            read.end();
+            final shown = review;
+            if (!lands || changes == null || shown == null) return;
+            given(
+              shown.withChangesOf(reviewChangesReadOf(changes), bare: true),
+            );
+          },
+          onError: (Object error) {
+            final lands = read.lands;
+            read.end();
+            final shown = review;
+            if (!lands || shown == null) return;
+            given(shown.withLinesFailed(file.path, error));
+          },
+        ),
+      );
+      unawaited(
+        _api.reviewChangeCommits(page.value, file.path).then((commits) async {
+          // Once the lines stand, whichever came first.
+          await lines.then((_) {}, onError: (Object _) {});
+          final lands = reading.lands;
+          reading.end();
+          final shown = review;
+          if (!lands || commits == null || shown == null) return;
+          given(shown.withCommitsOf(reviewCommitsReadOf(commits)));
+        }, onError: (Object _) => reading.end()),
       );
     }
 
@@ -2630,6 +2648,15 @@ final class ServerBackend implements Backend {
         final read? => reviewChangesReadOf(read),
         null => null,
       };
+
+  @override
+  Future<ReviewCommitsRead?> reviewChangeCommits(
+    PageId page,
+    String path,
+  ) async => switch (await _api.reviewChangeCommits(page.value, path)) {
+    final read? => reviewCommitsReadOf(read),
+    null => null,
+  };
 
   @override
   Future<ReviewLinesRead> reviewLines(

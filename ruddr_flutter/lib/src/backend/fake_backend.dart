@@ -6591,6 +6591,10 @@ class FakeBackend implements Backend {
   /// ([showReviewCommits]). Without it, whole, as before.
   bool sendsStaged = false;
 
+  /// Each review's files whose lines' commits were given after them
+  /// (S517), by their paths.
+  final _commitsSent = <PageId, Set<String>>{};
+
   /// Each review's files whose lines were given, by their paths; those
   /// being read; and why those whose read failed couldn't be read.
   final _linesSent = <PageId, Set<String>>{};
@@ -6665,6 +6669,16 @@ class FakeBackend implements Backend {
       } finally {
         _linesReading.remove((page, path));
       }
+      _tellReviewOf(page);
+      if (!sent.contains(path)) return;
+      // Their commits after them (S517): one that fails leaves the lines
+      // as they are, and says nothing.
+      try {
+        if (await reviewChangeCommits(page, path) == null) return;
+      } on Object {
+        return;
+      }
+      (_commitsSent[page] ??= {}).add(path);
       _tellReviewOf(page);
     }
 
@@ -6852,6 +6866,7 @@ class FakeBackend implements Backend {
       wslDistro: sent.wslDistro,
       linesFailed: sent.linesFailed,
       lensesFailed: sent.lensesFailed,
+      written: sent.written,
     ).withTexts(_textsSent[review.page] ?? const {});
   }
 
@@ -6897,8 +6912,12 @@ class FakeBackend implements Backend {
       head: review.head,
       files: [
         for (final file in review.files)
-          if (file.folded || file.binary || lines.contains(file.path))
+          if (file.folded || file.binary)
             file
+          else if (lines.contains(file.path))
+            file.withChanges([
+              for (final change in file.changes) _linesBareOf(change),
+            ])
           else
             file.withChanges([
               for (final change in file.changes) bare(change),
@@ -6953,6 +6972,77 @@ class FakeBackend implements Backend {
       wslDistro: review.wslDistro,
       linesFailed: Map.unmodifiable(_linesFailed[page] ?? const {}),
       lensesFailed: Map.unmodifiable(_lensesFailed[page] ?? const {}),
+      written: ReviewWritten(
+        lines: Map.unmodifiable({
+          for (final file in review.files)
+            if (_cameBare(page, file) &&
+                (_commitsSent[page]?.contains(file.path) ?? false))
+              file.path: Review.writersOf([
+                for (final change in file.changes) _linesBareOf(change),
+              ], _commitsOf(review, file))!,
+        }),
+        coming: Set.unmodifiable({
+          for (final file in review.files)
+            if (_cameBare(page, file) &&
+                !(_commitsSent[page]?.contains(file.path) ?? false))
+              file.path,
+        }),
+      ),
+    );
+  }
+
+  /// Whether [file]'s lines came bare in review [page], as it was shown
+  /// (S517): those of a file neither folded nor binary.
+  bool _cameBare(PageId page, ReviewFile file) =>
+      !file.folded &&
+      !file.binary &&
+      (_linesSent[page]?.contains(file.path) ?? false);
+
+  /// [change] with its lines bare, as the server reads them before their
+  /// commits (S517): none of their commits, nor its own but with
+  /// [commits], a folded file's one change's, which `git log` gave with
+  /// the list.
+  static ReviewChange _linesBareOf(
+    ReviewChange change, {
+    bool commits = false,
+  }) => ReviewChange(
+    id: change.id,
+    oldStart: change.oldStart,
+    oldCount: change.oldCount,
+    newStart: change.newStart,
+    newCount: change.newCount,
+    lines: [
+      for (final line in change.lines)
+        ReviewLine(
+          kind: line.kind,
+          text: line.text,
+          oldLine: line.oldLine,
+          newLine: line.newLine,
+        ),
+    ],
+    commits: commits ? change.commits : const [],
+    same: change.same,
+    added: change.added,
+    removed: change.removed,
+  );
+
+  /// The commits that wrote the lines of [file]'s changes in [review], as
+  /// the server's `reviews.changeCommits` reads them (S517), a folded
+  /// file's one change's as its fold reads it.
+  static ReviewCommitsRead _commitsOf(Review review, ReviewFile file) {
+    final ends = review.endsOf(file.path);
+    return (
+      base: ends.base,
+      head: ends.head,
+      path: file.path,
+      changes: [
+        for (final change
+            in file.folded ? [_foldedOf(file, lines: true)] : file.changes)
+          (
+            id: change.id,
+            lines: [for (final line in change.lines) line.commit],
+          ),
+      ],
     );
   }
 
@@ -7016,10 +7106,13 @@ class FakeBackend implements Backend {
   /// server that can't read it.
   final reviewChangesFailures = <String, Object>{};
 
-  /// The changes of file [path] with their lines and commits, as the
-  /// server's `reviews.changes` reads them (S224), a folded file's one
-  /// change's as its fold opens (S160, S202); a file the review doesn't
-  /// hold is refused, in its words.
+  /// The changes of file [path] with their lines, as the server's
+  /// `reviews.changes` reads them (S224), a folded file's one change's as
+  /// its fold opens (S160, S202); a file the review doesn't hold is
+  /// refused, in its words. When it [sendsStaged], bare, as the server
+  /// reads them before their commits (S517): a folded file's one change
+  /// with its commits, which `git log` gave with the list, and none of its
+  /// lines'.
   @override
   Future<ReviewChangesRead?> reviewChanges(PageId page, String path) async {
     reviewChangesRead.add(path);
@@ -7031,12 +7124,49 @@ class FakeBackend implements Backend {
       throw Refused('the review holds no file $path');
     }
     final ends = review.endsOf(path);
+    final changes = file.folded ? [_foldedOf(file, lines: true)] : file.changes;
     return (
       base: ends.base,
       head: ends.head,
       path: path,
-      changes: file.folded ? [_foldedOf(file, lines: true)] : file.changes,
+      changes: !sendsStaged
+          ? changes
+          : [
+              for (final change in changes)
+                _linesBareOf(change, commits: file.folded),
+            ],
     );
+  }
+
+  /// Each file whose changes' commits were read ([reviewChangeCommits]), a
+  /// folded one's as its fold opened, in order, by its path.
+  final reviewChangeCommitsRead = <String>[];
+
+  /// What the next reads of a file's changes' commits wait for before the
+  /// server answers them, in order, as a blame held open.
+  final reviewCommitsWait = <Future<void>>[];
+
+  /// What reads of a file's changes' commits fail with, by its path, while
+  /// set, as a blame that fails.
+  final reviewCommitsFailures = <String, Object>{};
+
+  /// The commits that wrote file [path]'s changes, as the server's
+  /// `reviews.changeCommits` reads them once its lines came bare (S517): a
+  /// file the review doesn't hold is refused, in its words.
+  @override
+  Future<ReviewCommitsRead?> reviewChangeCommits(
+    PageId page,
+    String path,
+  ) async {
+    reviewChangeCommitsRead.add(path);
+    await _waitFirst(reviewCommitsWait);
+    if (reviewCommitsFailures[path] case final failure?) throw failure;
+    final review = _reviews[page];
+    final file = review?.fileAt(path);
+    if (review == null || file == null) {
+      throw Refused('the review holds no file $path');
+    }
+    return _commitsOf(review, file);
   }
 
   /// Review [page] as the server reads it now.
@@ -8350,6 +8480,10 @@ class FakeBackend implements Backend {
   /// lines.
   final Map<(String, String), CodeBlame> _filesBlames;
 
+  /// What the next reads of a worktree file's blame wait for before the
+  /// server answers them, in order, as a blame held open (S517).
+  final filesBlameWait = <Future<void>>[];
+
   /// Its blame, while [hash] is still its text's.
   @override
   Future<CodeBlame?> filesBlame(
@@ -8358,6 +8492,7 @@ class FakeBackend implements Backend {
     String path,
     String hash,
   ) async {
+    await _waitFirst(filesBlameWait);
     if (_files[(worktree, path)]?.hash != hash) return null;
     return _filesBlames[(worktree, path)] ?? CodeBlame(path: path);
   }

@@ -5827,6 +5827,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<String>(),
               nullable: false,
             ),
+            'bare': _is.ParameterDescription(
+              name: 'bare',
+              type: _is.getType<bool?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -5834,6 +5839,32 @@ class Endpoints extends _is.EndpointDispatch {
                 Map<String, dynamic> params,
               ) async =>
                   (endpoints['reviews'] as _iiv23w4j.ReviewsEndpoint).changes(
+                    session,
+                    params['pageId'],
+                    params['path'],
+                    bare: params['bare'],
+                  ),
+        ),
+        'changeCommits': _is.MethodConnector(
+          name: 'changeCommits',
+          params: {
+            'pageId': _is.ParameterDescription(
+              name: 'pageId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'path': _is.ParameterDescription(
+              name: 'path',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['reviews'] as _iiv23w4j.ReviewsEndpoint)
+                  .changeCommits(
                     session,
                     params['pageId'],
                     params['path'],

@@ -1548,7 +1548,8 @@ CodeLines? goToLinesOf(Review review, ReviewCommit commit, String path) {
   if (change == null) return null;
   final wrote = [
     for (final line in change.lines)
-      if (line.commit == commit.sha && line.newLine != null) line.newLine!,
+      if (review.writerOf(file, line) == commit.sha && line.newLine != null)
+        line.newLine!,
   ];
   if (wrote.isNotEmpty) {
     return (
@@ -1560,7 +1561,8 @@ CodeLines? goToLinesOf(Review review, ReviewCommit commit, String path) {
   }
   final took = [
     for (final line in change.lines)
-      if (line.commit == commit.sha && line.oldLine != null) line.oldLine!,
+      if (review.writerOf(file, line) == commit.sha && line.oldLine != null)
+        line.oldLine!,
   ];
   if (took.isNotEmpty) {
     return (

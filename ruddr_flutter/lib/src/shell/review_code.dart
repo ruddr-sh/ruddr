@@ -2061,13 +2061,56 @@ bool quotesItsLines(PageNote note, Review? review) =>
 
 /// Whether a lens that keeps [bright] bright fades [row]'s line: one
 /// another commit wrote, by its key in its file's folder
-/// ([ReviewFile.commitKey]), never a line around the changes (page 4's
-/// `f`).
-bool fadedIn(Set<String>? bright, CodeLine row) {
-  final commit = row.line.commit;
-  return bright != null &&
-      row.line.kind != ReviewLineKind.context &&
-      (commit == null || !bright.contains(row.file.commitKey(commit)));
+/// ([ReviewFile.commitKey]), as [written] says beside its lines when they
+/// came bare (S517), never a line around the changes (page 4's `f`), nor
+/// one whose file's commits haven't come, or failed to, which it can't
+/// tell apart ([ReviewWritten.knows]).
+bool fadedIn(Set<String>? bright, CodeLine row, ReviewWritten written) {
+  if (bright == null ||
+      row.line.kind == ReviewLineKind.context ||
+      !written.knows(row.file)) {
+    return false;
+  }
+  final commit = written.of(row.file, row.line);
+  return commit == null || !bright.contains(row.file.commitKey(commit));
+}
+
+/// How a lens's other lines fade as the commits that wrote them come
+/// after them (S517; motion.md, *The rule*: a colour's change at
+/// [Motion.short] on the one curve): those of the files whose commits came
+/// last, from whole to faded, as they stand; any other's at once, as a
+/// lens's pick fades them ([fadedIn]). Its code's state owns it.
+final class WrittenCame {
+  WrittenCame(TickerProvider vsync)
+    : _in = AnimationController(vsync: vsync, value: 1) {
+    _curved = Motion.curved(_in);
+  }
+
+  final AnimationController _in;
+  late final CurvedAnimation _curved;
+  Set<String> _came = const {};
+
+  /// The code's [now] after [was]: the files whose commits came between
+  /// them fade in [motion]'s time.
+  void moved(ReviewWritten was, ReviewWritten now, Motion motion) {
+    final came = {
+      for (final path in was.coming)
+        if (!now.coming.contains(path) && now.lines.containsKey(path)) path,
+    };
+    if (came.isEmpty) return;
+    _came = came;
+    _in.duration = motion.short;
+    unawaited(_in.forward(from: 0));
+  }
+
+  /// How far the fade of a line of the file at [path] has come.
+  Animation<double> of(String path) =>
+      _came.contains(path) ? _curved : kAlwaysCompleteAnimation;
+
+  void dispose() {
+    _curved.dispose();
+    _in.dispose();
+  }
 }
 
 /// Whether [row] is one of [lines].
@@ -2207,6 +2250,7 @@ class ReviewCode extends StatefulWidget {
     this.lightOf,
     this.diffOf,
     this.bright,
+    this.written = ReviewWritten.none,
     this.front,
     this.ringed = const [],
     this.taken,
@@ -2366,6 +2410,11 @@ class ReviewCode extends StatefulWidget {
 
   final Set<String> marked;
   final Set<String>? bright;
+
+  /// Who wrote its files' lines that came bare, as their commits came
+  /// after them ([Review.written]; S517): what a lens fades their lines by
+  /// ([fadedIn]).
+  final ReviewWritten written;
   final String? front;
   final List<CodeLines> ringed;
   final CodeLines? taken;
@@ -2700,6 +2749,10 @@ mixin CodeListFollows<T extends StatefulWidget> on State<T> {
 
 class _ReviewCodeState extends State<ReviewCode>
     with TickerProviderStateMixin, CodeListFollows {
+  /// How its lines fade as their commits come after them (S517): made as
+  /// it starts, so that it goes with it, drawn or not.
+  late final WrittenCame _came;
+
   /// The clock of the cursor's end's row more, growing open and folding
   /// away ([_endCursor]).
   late final CodeClock _clock;
@@ -2757,6 +2810,7 @@ class _ReviewCodeState extends State<ReviewCode>
   void initState() {
     super.initState();
     _clock = CodeClock(this);
+    _came = WrittenCame(this);
     widget.scroll.addListener(_scrolled);
     _sideways.addListener(_scrolled);
     widget.layout.addListener(_laid);
@@ -2770,6 +2824,7 @@ class _ReviewCodeState extends State<ReviewCode>
   @override
   void didUpdateWidget(ReviewCode oldWidget) {
     super.didUpdateWidget(oldWidget);
+    _came.moved(oldWidget.written, widget.written, Motion.of(context));
     if (oldWidget.cursor != widget.cursor) {
       oldWidget.cursor?.removeListener(_cursorMoved);
       widget.cursor?.addListener(_cursorMoved);
@@ -2820,6 +2875,7 @@ class _ReviewCodeState extends State<ReviewCode>
     _own?.dispose();
     _clock.dispose();
     _stops.dispose();
+    _came.dispose();
     super.dispose();
   }
 
@@ -3599,7 +3655,8 @@ class _ReviewCodeState extends State<ReviewCode>
         accepted: look.accepted,
         check: look.check,
         ends: ends,
-        faded: fadedIn(widget.bright, row),
+        faded: fadedIn(widget.bright, row, widget.written),
+        fading: _came.of(row.file.path),
         front: (change != null && widget.front == change.id) || row.edited,
         ringed: _ringedOf(row) != null,
         taken: isIn(row, taken),
@@ -3646,7 +3703,8 @@ class _ReviewCodeState extends State<ReviewCode>
           marked,
           change == null ? null : widget.lightOf?.call(change),
           change == null ? null : widget.diffOf?.call(change),
-          fadedIn(widget.bright, row),
+          fadedIn(widget.bright, row, widget.written),
+          _came.of(row.file.path),
           change != null && widget.front == change.id,
           _ringedOf(row) != null,
           isIn(row, taken),
@@ -4201,7 +4259,8 @@ class _ReviewCodeState extends State<ReviewCode>
               lightOf: widget.lightOf,
               diffOf: widget.diffOf,
             ).light,
-            faded: fadedIn(widget.bright, folding.first),
+            faded: fadedIn(widget.bright, folding.first, widget.written),
+            fading: _came.of(folding.first.file.path),
           ),
         ),
         // Growing from under its line, cut at its foot, as tall as it
@@ -4942,6 +5001,7 @@ class ReviewLineRow extends StatelessWidget {
     required this.marked,
     required this.light,
     required this.faded,
+    this.fading = kAlwaysCompleteAnimation,
     required this.front,
     required this.ringed,
     required this.taken,
@@ -4961,6 +5021,9 @@ class ReviewLineRow extends StatelessWidget {
   final bool marked;
   final Animation<double> light;
   final bool faded;
+
+  /// How far its lens's fade has come ([LinePaint.fading]).
+  final Animation<double> fading;
   final bool front;
   final bool ringed;
   final bool taken;
@@ -5077,6 +5140,7 @@ class ReviewLineRow extends StatelessWidget {
             : null,
         light: light,
         faded: faded,
+        fading: fading,
         texts: rows.count,
         hang: rows.hang,
         children: [
@@ -5142,6 +5206,7 @@ class ReviewFoldingGround extends StatelessWidget {
     required this.stands,
     required this.light,
     required this.faded,
+    this.fading = kAlwaysCompleteAnimation,
     this.gutter = CodeGutter.desktop,
   });
 
@@ -5151,6 +5216,7 @@ class ReviewFoldingGround extends StatelessWidget {
   final int stands;
   final Animation<double> light;
   final bool faded;
+  final Animation<double> fading;
   final CodeGutter gutter;
 
   @override
@@ -5170,6 +5236,7 @@ class ReviewFoldingGround extends StatelessWidget {
       edge: null,
       light: light,
       faded: faded,
+      fading: fading,
       texts: 0,
       children: const [],
     );
@@ -5320,6 +5387,7 @@ class LinePaint extends MultiChildRenderObjectWidget {
     required this.light,
     required this.faded,
     required super.children,
+    this.fading = kAlwaysCompleteAnimation,
     this.fadesGround = false,
     this.band,
     this.accepted = ReviewCode.asDiff,
@@ -5339,7 +5407,15 @@ class LinePaint extends MultiChildRenderObjectWidget {
   final TextScaler textScaler;
   final Border? edge;
   final Animation<double> light;
+
+  /// Whether it fades whole, as a lens's other lines do (`.cl.fade`), and
+  /// how far that fade has come: at once as a lens is picked, over its
+  /// motion as the commits that wrote it came after it ([WrittenCame]).
   final bool faded;
+  final Animation<double> fading;
+
+  /// How much of it shows now as it fades whole ([faded], [fading]).
+  double get wholeOpacity => RenderCodeLine.wholeOpacityOf(faded, fading);
 
   /// Whether its [ground] is its diff's, which fades with its text as its
   /// change is marked ([reviewedGroundOf]), a note's lines' never.
@@ -5386,6 +5462,7 @@ class LinePaint extends MultiChildRenderObjectWidget {
     edge: edge,
     light: light,
     faded: faded,
+    fading: fading,
     fadesGround: fadesGround,
     band: band,
     accepted: accepted,
@@ -5416,6 +5493,7 @@ class LinePaint extends MultiChildRenderObjectWidget {
         ..edge = edge
         ..light = light
         ..faded = faded
+        ..fading = fading
         ..fadesGround = fadesGround
         ..band = band
         ..accepted = accepted;
@@ -5496,6 +5574,7 @@ class RenderCodeLine extends RenderBox
     required this._edge,
     required this._light,
     required this._faded,
+    this._fading = kAlwaysCompleteAnimation,
     this._fadesGround = false,
     this._band,
     this._accepted = ReviewCode.asDiff,
@@ -5664,6 +5743,25 @@ class RenderCodeLine extends RenderBox
     _moved();
   }
 
+  Animation<double> _fading;
+  set fading(Animation<double> value) {
+    if (identical(value, _fading)) return;
+    if (attached) {
+      _fading.removeListener(_moved);
+      value.addListener(_moved);
+    }
+    _fading = value;
+    _moved();
+  }
+
+  /// How much of a lens's other line shows (`.cl.fade`).
+  static const lensOpacity = .3;
+
+  /// How much of a line shows as it fades whole ([faded]), as far as
+  /// [fading] has come.
+  static double wholeOpacityOf(bool faded, Animation<double> fading) =>
+      faded ? 1 - (1 - lensOpacity) * fading.value : 1;
+
   /// How many of its children are its text's rows; how far in those after
   /// the first stand.
   int _texts;
@@ -5743,12 +5841,14 @@ class RenderCodeLine extends RenderBox
     super.attach(owner);
     _light.addListener(_moved);
     _accepted.addListener(_moved);
+    _fading.addListener(_moved);
   }
 
   @override
   void detach() {
     _light.removeListener(_moved);
     _accepted.removeListener(_moved);
+    _fading.removeListener(_moved);
     super.detach();
   }
 
@@ -5799,10 +5899,10 @@ class RenderCodeLine extends RenderBox
   @override
   void paint(PaintingContext context, Offset offset) {
     if (_faded) {
-      // A lens's other lines (`.cl.fade`).
+      // A lens's other lines (`.cl.fade`), as far as their fade has come.
       _fadedLayer.layer = context.pushOpacity(
         offset,
-        (.3 * 255).round(),
+        (wholeOpacityOf(_faded, _fading) * 255).round(),
         _paintLine,
         oldLayer: _fadedLayer.layer,
       );
@@ -7435,6 +7535,7 @@ class ReviewPhoneCode extends StatefulWidget {
     required this.onOpen,
     this.onDiff,
     this.bright,
+    this.written = ReviewWritten.none,
     this.taken,
     this.list,
     this.onShown,
@@ -7521,6 +7622,11 @@ class ReviewPhoneCode extends StatefulWidget {
 
   final Set<String> marked;
   final Set<String>? bright;
+
+  /// Who wrote its files' lines that came bare, as their commits came
+  /// after them ([Review.written]; S517): what a lens fades their lines by
+  /// ([fadedIn]).
+  final ReviewWritten written;
   final List<({String note, CodeLines lines})> notes;
   final CodeLines? taken;
   final void Function(ReviewChange change, bool marked) onMark;
@@ -7557,7 +7663,11 @@ class ReviewPhoneCode extends StatefulWidget {
 }
 
 class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
-    with CodeListFollows {
+    with SingleTickerProviderStateMixin, CodeListFollows {
+  /// How its lines fade as their commits come after them (S517): made as
+  /// it starts, so that it goes with it, drawn or not.
+  late final WrittenCame _came;
+
   ListController? _own;
   ListController get _list => widget.list ?? (_own ??= ListController());
 
@@ -7575,6 +7685,7 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
   @override
   void initState() {
     super.initState();
+    _came = WrittenCame(this);
     widget.layout.addListener(_laid);
     widget.layout.moved.addListener(moving);
     widget.scroll.addListener(viewed);
@@ -7583,6 +7694,7 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
   @override
   void didUpdateWidget(ReviewPhoneCode oldWidget) {
     super.didUpdateWidget(oldWidget);
+    _came.moved(oldWidget.written, widget.written, Motion.of(context));
     if (!identical(oldWidget.layout, widget.layout)) {
       oldWidget.layout.removeListener(_laid);
       oldWidget.layout.moved.removeListener(moving);
@@ -7601,6 +7713,7 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
     widget.layout.moved.removeListener(moving);
     widget.scroll.removeListener(viewed);
     _own?.dispose();
+    _came.dispose();
     super.dispose();
   }
 
@@ -7719,7 +7832,8 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
       accepted: look.accepted,
       check: look.check,
       ends: endsOf(row, onDiff: widget.onDiff),
-      faded: fadedIn(widget.bright, row),
+      faded: fadedIn(widget.bright, row, widget.written),
+      fading: _came.of(row.file.path),
       thread: _threadOn(row),
       taken: isIn(row, widget.taken),
       indent: column,
@@ -7883,7 +7997,8 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
           lightOf: widget.lightOf,
           diffOf: widget.diffOf,
         ).light,
-        faded: fadedIn(widget.bright, folding.first),
+        faded: fadedIn(widget.bright, folding.first, widget.written),
+        fading: _came.of(folding.first.file.path),
         gutter: CodeGutter.phone,
       ),
       final CodeHead head => ReviewHeadRow(
@@ -8005,6 +8120,7 @@ class ReviewPhoneLine extends StatelessWidget {
     required this.row,
     required this.marked,
     required this.faded,
+    this.fading = kAlwaysCompleteAnimation,
     required this.thread,
     required this.taken,
     required this.indent,
@@ -8037,6 +8153,9 @@ class ReviewPhoneLine extends StatelessWidget {
   /// How much of its light it keeps, as its change's mark moves.
   final Animation<double> light;
   final bool faded;
+
+  /// How far its lens's fade has come ([LinePaint.fading]).
+  final Animation<double> fading;
   final String? thread;
   final bool taken;
   final double indent;
@@ -8110,6 +8229,7 @@ class ReviewPhoneLine extends StatelessWidget {
         light: light,
         // A lens's other lines (`.cl.fade`).
         faded: faded,
+        fading: fading,
         bar: thread == null ? null : palette.ink3,
         texts: rows.count,
         hang: rows.hang,

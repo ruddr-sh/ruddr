@@ -898,6 +898,33 @@ void main() {
           );
         },
       );
+
+      testWidgets(
+        "when History opens on the second commit, the server's blame holding the commits of lib/a.dart's lines, its a.dart and its diff's Go to it in this review are clicked, and then the commits come, "
+        'then the code shows line 110, the line the second commit wrote (S517).',
+        (tester) async {
+          final blamed = Completer<void>();
+          addTearDown(() => blamed.isCompleted ? null : blamed.complete());
+          backend.reviewCommitsWait.add(blamed.future);
+          await openHistoryExpanded(tester, backend);
+          await tester.tap(historyFileRow('lib/a.dart'));
+          await letPageSettle(tester);
+          await tester.tap(
+            inHistory(find.bySemanticsLabel('Go to it in this review')),
+          );
+          await letPageSettle(tester);
+
+          blamed.complete();
+          await settle(tester);
+
+          final line = codeLine('final line110 = 110; // By the second.');
+          expect(
+            line.evaluate().isNotEmpty &&
+                tester.getRect(reviewCode).overlaps(tester.getRect(line)),
+            isTrue,
+          );
+        },
+      );
     },
   );
 

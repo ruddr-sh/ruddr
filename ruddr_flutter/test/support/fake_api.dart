@@ -2221,6 +2221,29 @@ class FakeApi implements ServerApi {
         (throw StateError('no file $path in review $pageId'));
   }
 
+  /// Each review's files' changes' commits, by the review and the path, as
+  /// `reviews.changeCommits` reads them once its lines came bare (S517);
+  /// none for one not given, as for a folder that moved as it was read.
+  final reviewChangeCommitsOf = <(int, String), wire.ReviewChangeCommits>{};
+
+  /// Answers to `reviews.changeCommits` whose delivery the scenario
+  /// controls, by the review and the path, ahead of
+  /// [reviewChangeCommitsOf], as a blame held open or one that fails.
+  final reviewChangeCommitsAnswers =
+      <(int, String), Future<wire.ReviewChangeCommits?>>{};
+
+  @override
+  Future<wire.ReviewChangeCommits?> reviewChangeCommits(
+    int pageId,
+    String path,
+  ) async {
+    calls.add(['reviewChangeCommits', pageId, path]);
+    if (reviewChangeCommitsAnswers[(pageId, path)] case final answer?) {
+      return answer;
+    }
+    return reviewChangeCommitsOf[(pageId, path)];
+  }
+
   /// Each review's commits' lenses, by the review and the commit's key, as
   /// `reviews.commitChanges` reads them as each is asked (S224).
   final reviewLenses = <(int, String), wire.ReviewCommitChanges>{};

@@ -507,8 +507,15 @@ abstract interface class ServerApi {
   /// `reviews.opened(pageId)` (A199).
   Future<void> openedReview(int pageId);
 
-  /// `reviews.changes(pageId, path)` (S224).
+  /// `reviews.changes(pageId, path, bare: true)` (S224, S517): its lines
+  /// at once, their commits read after ([reviewChangeCommits]).
   Future<wire.ReviewChanges?> reviewChanges(int pageId, String path);
+
+  /// `reviews.changeCommits(pageId, path)` (S517).
+  Future<wire.ReviewChangeCommits?> reviewChangeCommits(
+    int pageId,
+    String path,
+  );
 
   /// `reviews.commitChanges(pageId, commits)` (S224).
   Future<List<wire.ReviewCommitChanges>> reviewCommitChanges(
@@ -1862,7 +1869,13 @@ class ClientApi implements ServerApi {
 
   @override
   Future<wire.ReviewChanges?> reviewChanges(int pageId, String path) =>
-      client.reviews.changes(pageId, path);
+      client.reviews.changes(pageId, path, bare: true);
+
+  @override
+  Future<wire.ReviewChangeCommits?> reviewChangeCommits(
+    int pageId,
+    String path,
+  ) => client.reviews.changeCommits(pageId, path);
 
   @override
   Future<List<wire.ReviewCommitChanges>> reviewCommitChanges(

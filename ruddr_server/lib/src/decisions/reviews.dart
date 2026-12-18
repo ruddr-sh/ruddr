@@ -4908,12 +4908,74 @@ final class ReviewService {
   /// it shows, or as its fold opens ([ReviewFile.folded]; S160, S202), at
   /// the ends the review was read at ([_readOfFile]); the view's changes
   /// carry none of them. It waits behind none of the review's other work,
-  /// as [texts] doesn't. Null when its folder moved as it read, asked again
-  /// at its new head.
+  /// as [texts] doesn't. With [bare] (S517), their lines alone, never
+  /// waiting for the blame that gives their commits ([changeCommits]): a
+  /// folded file's one change, and one with no lines, with the commits
+  /// `git log` gave with the list, which no blame reads. Null when its
+  /// folder moved as it read, asked again at its new head.
   ///
   /// Throws [AgentException]: `notFound` for no such review; `invalid` for
   /// a file it doesn't hold, or one git can't read.
-  Future<ReviewChanges?> changes(int pageId, String path) async {
+  Future<ReviewChanges?> changes(
+    int pageId,
+    String path, {
+    bool bare = false,
+  }) => _readOfChanges(
+    pageId,
+    path,
+    (read, source, file) async => ReviewChanges(
+      base: source.base,
+      head: source.at,
+      path: path,
+      changes: bare
+          ? await _linesRead(read, source, file)
+          : await _changesRead(read, source, file),
+    ),
+  );
+
+  /// The commits that wrote the lines of the changes of the file at
+  /// [path] in review [pageId] (S517; review.md, Code first), as a device
+  /// asks them once its lines came bare ([changes]): each of its lines',
+  /// from the blame its commit's lens reads too ([_changesRead]), read once
+  /// for its ends. Null when its folder moved as it read, asked again at
+  /// its new head.
+  ///
+  /// Throws [AgentException]: `notFound` for no such review; `invalid` for
+  /// a file it doesn't hold, one git can't read, or one git refuses to
+  /// blame, whose lines' commits no one can tell.
+  Future<ReviewChangeCommits?> changeCommits(int pageId, String path) =>
+      _readOfChanges(pageId, path, (read, source, file) async {
+        final changes = await _changesRead(read, source, file);
+        if (_readOfFile(read, source, file).refused) {
+          throw DecisionService._invalid('git can\'t blame $path');
+        }
+        return ReviewChangeCommits(
+          base: source.base,
+          head: source.at,
+          path: path,
+          changes: [
+            for (final change in changes)
+              ReviewChangeWriters(
+                id: change.id,
+                lines: [for (final line in change.lines) line.commit],
+              ),
+          ],
+        );
+      });
+
+  /// What [reading] reads of the file at [path] in review [pageId] ([changes],
+  /// [changeCommits]): the review's read, its file's folder and its file,
+  /// read at the ends the review was read at; null when its folder moved
+  /// as it read.
+  ///
+  /// Throws [AgentException]: `notFound` for no such review; `invalid` for
+  /// a file it doesn't hold, or one git can't read.
+  Future<T?> _readOfChanges<T>(
+    int pageId,
+    String path,
+    Future<T> Function(_ReadReview read, _Source source, ReviewFile file)
+    reading,
+  ) async {
     await _codeReviewOf(pageId);
     final read =
         _read[pageId] ??
@@ -4930,14 +4992,9 @@ final class ReviewService {
       at: (base: source.base, head: source.at),
     );
     try {
-      final changes = await _changesRead(read, source, file);
+      final made = await reading(read, source, file);
       if (!ends.lands) return null;
-      return ReviewChanges(
-        base: source.base,
-        head: source.at,
-        path: path,
-        changes: changes,
-      );
+      return made;
     } on ReviewGitException catch (error) {
       throw DecisionService._invalid('$path can\'t be read: $error');
     } finally {
@@ -5145,8 +5202,10 @@ final class ReviewService {
   }
 
   /// [file]'s changes in [source], review [read]'s folder it's in, with
-  /// their lines, none of their commits: what its code and its places read
-  /// of it ([code], [_changedAt]), never blamed.
+  /// their lines, never blamed: what its code and its places read of it
+  /// ([code], [_changedAt]), and its bare lines ([changes]). None of their
+  /// commits, but a folded file's one change's, and one's with no lines,
+  /// as `git log` said with the list ([_ReadReview.touching]).
   ///
   /// Throws [ReviewGitException] when git can't read it.
   Future<List<ReviewChange>> _linesRead(
@@ -5158,7 +5217,7 @@ final class ReviewService {
     await _readOfFile(read, source, file).diff,
     blame: null,
     order: const [],
-    touching: const [],
+    touching: read.touching[file.path] ?? const [],
   );
 
   /// [file]'s changes in [source], review [read]'s folder it's in, with
@@ -5181,18 +5240,20 @@ final class ReviewService {
       try {
         final diff = await kept.diff;
         final (:shas, :order) = read.blaming[source.key]!;
+        final blame = diff == null || file.generated || diff.hunks.isEmpty
+            ? null
+            : await _blameOf(
+                source.folder,
+                source.range,
+                diff,
+                shas,
+                read.childOf[source.key] ?? const {},
+              );
+        kept.refused = blame?.refused ?? false;
         return _changesWith(
           file,
           diff,
-          blame: diff == null || file.generated || diff.hunks.isEmpty
-              ? null
-              : await _blameOf(
-                  source.folder,
-                  source.range,
-                  diff,
-                  shas,
-                  read.childOf[source.key] ?? const {},
-                ),
+          blame: blame,
           order: order,
           touching: read.touching[file.path] ?? const [],
         );
@@ -6058,6 +6119,7 @@ final class ReviewService {
                   if (line.kind == ReviewLineKind.removed)
                     line.oldLine!: found.sha,
             },
+            refused: false,
           ),
           commits: [found.sha],
           touching: [found.sha],
@@ -7878,7 +7940,8 @@ final class ReviewService {
   /// Which of [shas] wrote [file]'s lines over [range], [file] a diff's
   /// with hunks: its added lines' by their numbers at the head, by blame;
   /// its removed lines' by their numbers at the base, the commit after the
-  /// last each was in, by blame in reverse.
+  /// last each was in, by blame in reverse; and whether git refused either
+  /// blame, whose lines then have none ([_Blamed]).
   Future<_Blamed> _blameOf(
     String folder,
     String range,
@@ -7888,30 +7951,33 @@ final class ReviewService {
   ) async {
     bool has(ReviewLineKind kind) =>
         file.hunks.any((hunk) => hunk.lines.any((line) => line.kind == kind));
+    var refused = false;
     final added = <int, String>{};
     if (has(ReviewLineKind.added)) {
-      for (final MapEntry(key: line, value: sha) in (await _git.blame(
-        folder,
-        range,
-        file.path,
-      )).entries) {
+      final blamed = await _git.blameOf(folder, file.path, at: range);
+      if (blamed == null) refused = true;
+      for (final MapEntry(key: line, value: sha)
+          in (blamed?.lines ?? const <int, String>{}).entries) {
         if (shas.contains(sha)) added[line] = sha;
       }
     }
     final removed = <int, String>{};
     if (has(ReviewLineKind.removed)) {
-      for (final MapEntry(key: line, value: last) in (await _git.blame(
+      final blamed = await _git.blameOf(
         folder,
-        range,
         file.from ?? file.path,
+        at: range,
         reverse: true,
-      )).entries) {
+      );
+      if (blamed == null) refused = true;
+      for (final MapEntry(key: line, value: last)
+          in (blamed?.lines ?? const <int, String>{}).entries) {
         if (childOf[last] case final child? when shas.contains(child)) {
           removed[line] = child;
         }
       }
     }
-    return (added: added, removed: removed);
+    return (added: added, removed: removed, refused: refused);
   }
 
   /// Review [pageId]'s state now: your marks on its changes at its head,
@@ -9206,6 +9272,11 @@ final class _FileRead {
   /// Its changes with their lines and commits, as they're read; null until
   /// asked, and after a read that failed.
   Future<List<ReviewChange>>? changes;
+
+  /// Whether git refused the blame [changes] were read with, once they
+  /// are (S517; [ReviewService.changeCommits]): their lines then carry
+  /// none of its commits.
+  bool refused = false;
 }
 
 /// git's id of no blob: zeros.
@@ -9401,8 +9472,14 @@ final class _HeadFollow {
 }
 
 /// What blame gave of a file's lines: the commit of each added line by its
-/// number at the head, and of each removed line by its number at the base.
-typedef _Blamed = ({Map<int, String> added, Map<int, String> removed});
+/// number at the head, and of each removed line by its number at the base;
+/// and whether git refused a blame it was asked (S517), as of a file it
+/// can't blame, whose lines then have none of that blame's commits.
+typedef _Blamed = ({
+  Map<int, String> added,
+  Map<int, String> removed,
+  bool refused,
+});
 
 /// What Code's Work counts of a review (S159; [ReviewService._workCountOf]):
 /// its files and their lines added and removed, generated code's left out;

@@ -321,15 +321,33 @@ class ReviewsEndpoint extends Endpoint {
   /// The changes of the file at [path] in review [pageId], with their
   /// lines and the commits that wrote them, read for that file alone as it
   /// shows, or as its fold opens (S224; review.md, Code first): the
-  /// review's view carries none of them. Null when its folder moved as it
+  /// review's view carries none of them. With [bare] (S517), their lines at
+  /// once, never waiting for the blame that gives their commits, which
+  /// [changeCommits] reads after; an app built before S517 calls without,
+  /// its lines waiting for their commits. Null when its folder moved as it
   /// was read, asked again at its new head.
   Future<ReviewChanges?> changes(
+    Session session,
+    int pageId,
+    String path, {
+    bool? bare,
+  }) => RuddrServices.ownerVoice.checked(
+    session,
+    () => RuddrServices.reviews.changes(pageId, path, bare: bare ?? false),
+  );
+
+  /// The commits that wrote the changes of the file at [path] in review
+  /// [pageId], each change's and each of its lines' (S517; review.md, Code
+  /// first), as a device asks them once its lines came bare ([changes]):
+  /// from the blame a commit's lens reads ([commitChanges]). Null when its
+  /// folder moved as it was read, asked again at its new head.
+  Future<ReviewChangeCommits?> changeCommits(
     Session session,
     int pageId,
     String path,
   ) => RuddrServices.ownerVoice.checked(
     session,
-    () => RuddrServices.reviews.changes(pageId, path),
+    () => RuddrServices.reviews.changeCommits(pageId, path),
   );
 
   /// The lenses of [commits] of review [pageId], by their keys or shas, as
