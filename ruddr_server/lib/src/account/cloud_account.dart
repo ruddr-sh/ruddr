@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:ruddr_cloud_client/ruddr_cloud_client.dart' as cloud;
 import 'package:ruddr_pass/ruddr_pass.dart';
@@ -49,6 +50,12 @@ import '../whole_file.dart';
 ///   site signed in, and a sign-in may start for a plan's checkout.
 /// - **A push** through Ruddr's relay ([push], S449) goes with its
 ///   credential, as the calls' pushes ask.
+/// - **What Anywhere tells the cloud** (S480; anywhere.md, What ruddr.sh
+///   does), each with the credential, while signed in, one after another
+///   in the order asked, so the last of each stands: the machine's keys
+///   ([sendKeys]), its home relay ([sendHomeRelay]) and a pairing ticket
+///   ([sendPairingTicket]). One that fails is logged by its kind, and none
+///   is tried again: each is sent again as what it tells comes again.
 ///
 /// Where the machine stands changes at once, and the app's [watch] tells
 /// it then; nothing waits on the cloud to change it. What the cloud answers
@@ -66,6 +73,7 @@ final class CloudAccount {
     required this.machineId,
     required this.name,
     PassCheck? check,
+    Random? random,
     DateTime Function()? now,
     Timer Function(Duration after, void Function() then)? timer,
     this.collectEvery = const Duration(seconds: 3),
@@ -73,6 +81,7 @@ final class CloudAccount {
     this.retryAfter = const Duration(hours: 1),
     void Function(String message)? log,
   }) : check = check ?? const PassCheck(),
+       _random = random ?? Random.secure(),
        _now = now ?? DateTime.now,
        _timer = timer ?? Timer.new,
        _log = log ?? ((_) {});
@@ -103,6 +112,7 @@ final class CloudAccount {
   /// How long after a renewal that failed it's tried again.
   final Duration retryAfter;
 
+  final Random _random;
   final DateTime Function() _now;
   final Timer Function(Duration after, void Function() then) _timer;
   final void Function(String message) _log;
@@ -149,6 +159,9 @@ final class CloudAccount {
   /// The credentials whose renewal is under way, its pass, then its plan:
   /// one at a time for each.
   final _renewing = <String>{};
+
+  /// What Anywhere tells the cloud, one after another (S480).
+  final _tells = Serial();
 
   /// How many plan reads were asked, and which of them was shown last.
   var _planAsks = 0;
@@ -362,6 +375,99 @@ final class CloudAccount {
       );
     }
   }
+
+  /// Tells the cloud the machine's keys, whole (S480; anywhere.md, What
+  /// ruddr.sh does): [server], its Anywhere endpoint's EndpointId, and
+  /// [phones], its paired phones', each as 64 lowercase hex characters,
+  /// which the relays admit while its account holds Anywhere. Whether the
+  /// cloud took them; never while it isn't signed in, when nothing is
+  /// sent.
+  Future<bool> sendKeys({
+    required String server,
+    required List<String> phones,
+  }) => _tell('its keys', (credential) async {
+    await client.machine.setKeys(
+      credential: credential,
+      server: server,
+      phones: phones,
+    );
+    return true;
+  }).then((took) => took ?? false);
+
+  /// Tells the cloud the machine's home relay, [url], as Anywhere's
+  /// endpoint took it (S480): what a phone's lookup finds. Whether the
+  /// cloud took it; never while it isn't signed in, when nothing is sent.
+  /// The cloud takes its own relays alone: one it refuses is no relay of
+  /// its yet, as every one is until they're deployed, and is logged, never
+  /// tried again.
+  Future<bool> sendHomeRelay(String url) => _tell('its home relay', (
+    credential,
+  ) async {
+    try {
+      await client.machine.setHomeRelay(credential: credential, url: url);
+      return true;
+    } on cloud.HomeRelayRefused {
+      _log('Ruddr\'s cloud holds no relay at $url yet: it isn\'t told it');
+      return false;
+    }
+  }).then((took) => took ?? false);
+
+  /// A pairing ticket for a code's QR (S480; anywhere.md, How the two
+  /// meet): while the machine keeps a pass that holds Anywhere, 16 random
+  /// bytes, as 22 base64url characters with no padding, sent to the cloud
+  /// in place of the one before, the ticket once the cloud took it. Null
+  /// when it didn't, as while its account holds Anywhere no more, and when
+  /// it couldn't be reached. With no such pass, none is made: null at
+  /// once, never behind what's told before it, so a code on your Wi-Fi
+  /// never waits on the cloud.
+  Future<String?> sendPairingTicket() {
+    if (!_keepsAnywhere) return Future.value();
+    return _tell<String?>('a pairing ticket', (credential) async {
+      // Its pass may have gone while what came before was told.
+      if (!_keepsAnywhere) return null;
+      final ticket = base64Url
+          .encode([for (var i = 0; i < 16; i++) _random.nextInt(256)])
+          .replaceAll('=', '');
+      final took = await client.machine.setPairingTicket(
+        credential: credential,
+        ticket: ticket,
+      );
+      return took ? ticket : null;
+    });
+  }
+
+  /// Whether the machine keeps a pass that holds Anywhere now.
+  bool get _keepsAnywhere => switch (_stage) {
+    _SignedIn(:final pass?) => pass.read.plan == Plan.anywhere,
+    _ => false,
+  };
+
+  /// [call]'s answer, with the credential the machine holds as its turn
+  /// comes, after every tell asked before it; null while it isn't signed
+  /// in, and when it fails, logged as telling [what], or the cloud refused
+  /// the credential, which forgets the sign-in.
+  Future<T?> _tell<T>(
+    String what,
+    Future<T> Function(String credential) call,
+  ) => _tells.run(() async {
+    final String credential;
+    switch (_stage) {
+      case _SignedIn(credential: final held):
+        credential = held;
+      case _SignedOut() || _SigningIn():
+        return null;
+    }
+    try {
+      return await call(credential);
+    } on cloud.MachineCredentialRefused {
+      await _forget(credential, _noLongerKnown);
+    } on Object catch (error) {
+      if (_heldNow(credential) != null) {
+        _log('Ruddr\'s cloud couldn\'t be told $what now: ${_why(error)}');
+      }
+    }
+    return null;
+  });
 
   /// Stops its timers and its client, and ends every [watch].
   Future<void> close() async {

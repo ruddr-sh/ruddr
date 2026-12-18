@@ -26,15 +26,17 @@ String irohRelay() {
 
 /// The gate a relay asks about each endpoint that connects, through its
 /// `access.http` (anywhere.md, What ruddr.sh does), as ruddr.sh answers
-/// it: `true` to admit, anything else to deny. This one answers [admits]
-/// for every endpoint, and counts its asks about each ([asksAbout]).
+/// it: `true` to admit, anything else to deny. This one answers as its
+/// test says, the same for every endpoint ([start]) or by each one's
+/// EndpointId ([admitting]), and counts its asks about each
+/// ([asksAbout]).
 final class RelayGate {
-  RelayGate._(this._server, this.admits);
+  RelayGate._(this._server, this._admits);
 
   final HttpServer _server;
 
-  /// What it answers every endpoint: admitted or not.
-  final bool admits;
+  /// Whether it admits the endpoint an ask names, by its EndpointId.
+  final bool Function(String endpointId) _admits;
 
   /// The EndpointId each ask named, as [endpointIdOf] writes one.
   final _asked = <String>[];
@@ -46,23 +48,31 @@ final class RelayGate {
   /// The address the relay posts its asks to.
   String get url => 'http://127.0.0.1:${_server.port}/relay/access';
 
-  /// One on a free port of 127.0.0.1, stopped as the test ends.
-  static Future<RelayGate> start({required bool admits}) async {
+  /// One on a free port of 127.0.0.1 that answers [admits] for every
+  /// endpoint, stopped as the test ends.
+  static Future<RelayGate> start({required bool admits}) =>
+      admitting((_) => admits);
+
+  /// One on a free port of 127.0.0.1 that admits each endpoint whose
+  /// EndpointId [admits] takes as it's asked, as ruddr.sh admits the keys
+  /// it holds then, stopped as the test ends.
+  static Future<RelayGate> admitting(
+    bool Function(String endpointId) admits,
+  ) async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     final gate = RelayGate._(server, admits);
     server.listen((request) async {
-      final id = request.headers.value('X-Iroh-Endpoint-Id');
+      final hex = request.headers.value('X-Iroh-Endpoint-Id');
       // The relay names it in lowercase hex.
-      if (id != null) {
-        gate._asked.add(
-          endpointIdOf([
-            for (var at = 0; at < id.length; at += 2)
-              int.parse(id.substring(at, at + 2), radix: 16),
-          ]),
-        );
-      }
+      final id = hex == null
+          ? null
+          : endpointIdOf([
+              for (var at = 0; at < hex.length; at += 2)
+                int.parse(hex.substring(at, at + 2), radix: 16),
+            ]);
+      if (id != null) gate._asked.add(id);
       await request.drain<void>();
-      request.response.write(admits ? 'true' : 'false');
+      request.response.write(id != null && gate._admits(id) ? 'true' : 'false');
       await request.response.close();
     });
     addTearDown(() => server.close(force: true));
@@ -73,12 +83,20 @@ final class RelayGate {
 /// iroh-relay in its development mode, plain http on a free port of
 /// 127.0.0.1, with no QUIC address discovery, asking [gate] about each
 /// endpoint that connects; started once it serves, and stopped by its pid
-/// as the test ends.
+/// as the test ends, or as its test [stop]s it.
 final class LocalRelay {
-  LocalRelay._(this.url);
+  LocalRelay._(this.url, this._process);
 
   /// Its address, as an endpoint's relays name it.
   final String url;
+
+  final Process _process;
+
+  /// Stops it, as a relay that goes down, once it ended.
+  Future<void> stop() async {
+    _process.kill();
+    await untilDone(_process.exitCode, 'the relay to stop');
+  }
 
   static Future<LocalRelay> start(RelayGate gate) async {
     final folder = await Directory.systemTemp.createTemp('iroh-relay.');
@@ -118,6 +136,6 @@ url = "${gate.url}"
       () => '$said'.contains('relay: serving on 127.0.0.1:$port'),
       what: 'the relay to serve',
     );
-    return LocalRelay._(url);
+    return LocalRelay._(url, relay);
   }
 }

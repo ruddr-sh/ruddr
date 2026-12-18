@@ -26,9 +26,14 @@ import 'endpoint_key.dart';
 ///   ended. A relay checks a key only as it connects, so a connection
 ///   open when the plan ends would go on relaying (anywhere.md, The
 ///   relays). The desk is never gated (go-to-market/p1 A).
+/// - **It dials its relays once ruddr.sh holds its keys** ([keysTaken];
+///   S480): a relay admits only the keys ruddr.sh holds, and a sign-in
+///   replaces the machine's record there, its keys with it. Until then,
+///   and after each sign-out, it runs direct alone.
 /// - **A relay's denial** stops its dialing: it binds again with no
-///   relays, direct alone, until the next pass, one with another end, as
-///   each retry would be a call to ruddr.sh.
+///   relays, direct alone, until the next pass, one with another end, or
+///   until ruddr.sh takes its keys again, as each retry would be a call to
+///   ruddr.sh.
 /// - **Whom it admits** ([admits]; Pairing.admitsOnAnywhere): asked as a
 ///   connection opens, and again at each stream it opens. One it doesn't
 ///   admit is closed there, before any of its bytes reach the Wi-Fi
@@ -40,6 +45,9 @@ import 'endpoint_key.dart';
 ///   loopback calls read as this machine (S446).
 /// - **One connection per phone:** every call and every stream of a phone
 ///   is a stream on it.
+/// - **Its home relay,** the one of [relays] it keeps its connection to,
+///   is told as it takes another ([homeRelays]; S480), for ruddr.sh's
+///   lookup.
 final class AnywhereEndpoint {
   AnywhereEndpoint({
     required this.key,
@@ -90,6 +98,11 @@ final class AnywhereEndpoint {
   Endpoint? _endpoint;
   StreamSubscription<RuddrAccount>? _following;
   StreamSubscription<List<RelayStatus>>? _relayStatus;
+  StreamSubscription<EndpointAddr>? _addresses;
+  final _homeRelays = StreamController<String>.broadcast();
+
+  /// The home relay it told last ([homeRelays]).
+  String? _homeRelay;
   var _closed = false;
 
   /// The end of the pass the machine keeps, as [follow] read it last;
@@ -100,6 +113,10 @@ final class AnywhereEndpoint {
   /// pass comes: while set, it dials no relay.
   DateTime? _deniedUnder;
 
+  /// Whether ruddr.sh took the server's keys under the machine's sign-in
+  /// now ([keysTaken]): until then, it dials no relay.
+  var _keysTaken = false;
+
   /// The QUIC error code a connection it doesn't admit is closed with.
   static const _notAdmitted = 1;
 
@@ -109,24 +126,47 @@ final class AnywhereEndpoint {
   /// How many bytes it reads of a stream at once.
   static const _chunk = 64 * 1024;
 
+  /// Each home relay it takes, its URL as iroh writes it, once it's another
+  /// than the one it told before (S480; anywhere.md, What ruddr.sh does):
+  /// what ruddr.sh's lookup gives a phone. None while it dials no relay.
+  Stream<String> get homeRelays => _homeRelays.stream;
+
   /// Binds as [account], the machine's account as the server watches it,
   /// says the machine keeps a pass, and closes as it says it keeps none.
   void follow(Stream<RuddrAccount> account) {
     _following = account.listen((read) {
-      final pass =
-          read.stage == RuddrAccountStage.signedIn &&
-              read.plan == Plan.anywhere.name
+      final signedIn = read.stage == RuddrAccountStage.signedIn;
+      final pass = signedIn && read.plan == Plan.anywhere.name
           ? read.until
           : null;
-      unawaited(_turns.run(() => _passIs(pass)));
+      unawaited(_turns.run(() => _passIs(pass, signedIn: signedIn)));
     });
   }
 
+  /// ruddr.sh took the server's keys under the machine's sign-in now, as
+  /// Anywhere's record told them (AnywhereRecord): its relays are dialed
+  /// from then on, bound again with them where it ran direct alone for want
+  /// of them. Done once that's done. A take after the first under a
+  /// sign-in, as at a claim or a reset, changes nothing: a relay's denial
+  /// holds until the next pass (anywhere.md), and what's connected direct
+  /// stays.
+  Future<void> keysTaken() => _turns.run(() async {
+    if (_keysTaken) return;
+    _keysTaken = true;
+    if (_closed || _deniedUnder != null || relays.isEmpty || _pass == null) {
+      return;
+    }
+    await _shut(null);
+    await _bind();
+  });
+
   /// Binds while [pass], the end of the one the machine keeps, is there,
   /// or closes while none is; and dials the relays again once a pass comes
-  /// that isn't the one a relay denied.
-  Future<void> _passIs(DateTime? pass) async {
+  /// that isn't the one a relay denied. Signed out, [signedIn] false, the
+  /// keys ruddr.sh held for it are gone with its record there.
+  Future<void> _passIs(DateTime? pass, {required bool signedIn}) async {
     _pass = pass;
+    if (!signedIn) _keysTaken = false;
     if (pass == null) {
       return _shut('this machine keeps no pass with Anywhere');
     }
@@ -156,14 +196,18 @@ final class AnywhereEndpoint {
     _closed = true;
     await _following?.cancel();
     await _turns.run(() => _shut(null));
+    await _homeRelays.close();
   }
 
-  /// Binds it, unless it's bound or closed for good, with its relays
-  /// unless one denied it under this pass: logged, and once bound, with
-  /// the sockets a phone reaches it on directly and the relays it dials.
+  /// Binds it, unless it's bound or closed for good, with its relays once
+  /// ruddr.sh took its keys, unless one denied it since: logged, and once
+  /// bound, with the sockets a phone reaches it on directly and the relays
+  /// it dials.
   Future<void> _bind() async {
     if (_closed || _endpoint != null) return;
-    final dialed = _deniedUnder == null ? relays : const <String>[];
+    final dialed = _keysTaken && _deniedUnder == null
+        ? relays
+        : const <String>[];
     final Endpoint endpoint;
     try {
       await Iroh.init(libraryPath: library);
@@ -192,6 +236,15 @@ final class AnywhereEndpoint {
           }
         }
       });
+      // Its address names its home relay once it took one (S480).
+      _addresses = endpoint.watchAddr().listen((address) {
+        final relay = address.relayUrls.firstOrNull?.value;
+        if (relay == null || relay == _homeRelay || _homeRelays.isClosed) {
+          return;
+        }
+        _homeRelay = relay;
+        _homeRelays.add(relay);
+      });
     }
     unawaited(_accept(endpoint));
   }
@@ -203,6 +256,8 @@ final class AnywhereEndpoint {
     _endpoint = null;
     await _relayStatus?.cancel();
     _relayStatus = null;
+    await _addresses?.cancel();
+    _addresses = null;
     await endpoint.close();
     if (why != null) _log('Anywhere\'s endpoint closed: $why');
   }

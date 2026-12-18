@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:cryptography/cryptography.dart';
@@ -68,5 +69,17 @@ final class EndpointKey {
       log?.call('the endpoint\'s key in ${file.path} can\'t be read: $error');
       return null;
     }
+  }
+
+  /// [id], an EndpointId as [endpointIdOf] writes it, as the relays and
+  /// ruddr.sh write one (S480; anywhere.md, What ruddr.sh does): its 32
+  /// bytes in lowercase hex, 64 characters. Null for one that isn't an
+  /// EndpointId ([isEndpointId]).
+  static String? hexOf(String id) {
+    if (!isEndpointId(id)) return null;
+    final bytes = base64Url.decode(base64Url.normalize(id));
+    return [
+      for (final byte in bytes) byte.toRadixString(16).padLeft(2, '0'),
+    ].join();
   }
 }

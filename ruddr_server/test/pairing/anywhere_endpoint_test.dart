@@ -7,8 +7,10 @@ import 'dart:async';
 import 'package:iroh_quic/iroh_quic.dart' show EndpointAddr;
 import 'package:ruddr_client/paired_key.dart';
 import 'package:ruddr_client/ruddr_client.dart';
+import 'package:ruddr_server/src/pairing/endpoint_key.dart';
 import 'package:test/test.dart';
 
+import '../account/support/stand_in_cloud.dart';
 import '../hc/support/waits.dart';
 import '../server_start_test.dart' show StartedServer;
 import 'support/anywhere_phones.dart';
@@ -481,6 +483,85 @@ void main() {
           },
         );
       });
+    },
+  );
+
+  group(
+    'Given the compiled server signed in with a pass that holds Anywhere, with its Wi-Fi listener on a free port, Ruddr\'s cloud answering each call with a failure, '
+    'and a phone that paired on the Wi-Fi with the code your app made, naming its EndpointId, the keys failing to reach ruddr.sh as the server started and at the claim,',
+    () {
+      late StartedServer server;
+      late EndpointAddr at;
+      late String key;
+      late AnywherePhone phone;
+      late String token;
+
+      setUpAll(() async {
+        final cloud = await StandInCloud.start(
+          now: DateTime.now,
+          key: testPassKey,
+        );
+        cloud.failure = (status: 503, body: '');
+        server = await StartedServer.start(
+          listeners: 2,
+          files: await signedInWithAnywhere(),
+          environment: {
+            ...await anywhereEnvironment(),
+            'RUDDR_CLOUD': cloud.address,
+          },
+        );
+        addTearDown(server.stop);
+        at = await anywhereAt(server);
+        await until(
+          () => cloud.keysAsked.isNotEmpty,
+          what: 'ruddr.sh to be asked for the keys as the server started',
+        );
+        final qr = await apiOf(server, await server.appToken).pairing.code();
+        key = qr.key!;
+        phone = await AnywherePhone.make();
+        final wifi = wifiClient(server.wifiPort!, key);
+        addTearDown(wifi.close);
+        token = (await wifi.pairing.claimWithKeys(
+          DevicePlatform.android,
+          qr.code,
+          endpointId: phone.endpointId,
+        )).token;
+        final phoneKey = EndpointKey.hexOf(phone.endpointId)!;
+        await until(
+          () => cloud.keysAsked.any((asked) => asked.phones.contains(phoneKey)),
+          what: 'ruddr.sh to be asked for the keys with the phone\'s',
+        );
+      });
+
+      group(
+        'when it dials Anywhere and calls changes.list with its token through a stream, and calls it on the Wi-Fi too,',
+        () {
+          late Object? throughAnywhere;
+          late Object? onWifi;
+
+          setUpAll(() async {
+            final connection = await phone.dial(at);
+            throughAnywhere = await outcomeOf(
+              () => through(
+                connection,
+                key,
+                token,
+                (client) => client.changes.list(),
+              ),
+            );
+            final wifi = wifiClient(server.wifiPort!, key, token: token);
+            addTearDown(wifi.close);
+            onWifi = await outcomeOf(() => wifi.changes.list());
+          });
+
+          test('then both are answered with the server\'s changes.', () {
+            expect(
+              [throughAnywhere, onWifi],
+              [isA<ServerChanges>(), isA<ServerChanges>()],
+            );
+          });
+        },
+      );
     },
   );
 }

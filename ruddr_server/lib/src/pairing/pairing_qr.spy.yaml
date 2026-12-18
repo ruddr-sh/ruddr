@@ -22,3 +22,9 @@ fields:
   ### which a phone dials through Anywhere and checks a claim's answer by.
   ### Null where the server holds no such key, as one it couldn't make.
   endpointId: String?
+  ### The pairing ticket that lets a phone not paired yet through
+  ### Anywhere's relays to claim (S480; anywhere.md, How the two meet): 16
+  ### random bytes, as base64url, 22 characters, sent to ruddr.sh with
+  ### this code while the machine's plan holds Anywhere. Null when
+  ### ruddr.sh didn't take it, which leaves Anywhere out of this QR.
+  ticket: String?

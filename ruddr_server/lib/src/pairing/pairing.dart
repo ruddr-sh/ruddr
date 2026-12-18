@@ -24,9 +24,9 @@ import '../team/tokens.dart' show newTokenSecret, tokenHashOf;
 ///   ([makeCode], [pairPhone]), good for [codeLife], with what its QR
 ///   carries ([PairingQr]): the Wi-Fi listener's port and key ([wifi]),
 ///   the machine's name ([machineName]) and the server's EndpointId
-///   ([endpointId]; S477). No code is pushed (S449): a push is sealed to a
-///   paired phone's key alone. One the server pushed before still pairs
-///   its phone.
+///   ([endpointId]; S477), and a pairing ticket ruddr.sh took ([ticket];
+///   S480). No code is pushed (S449): a push is sealed to a paired phone's
+///   key alone. One the server pushed before still pairs its phone.
 /// - **Claims through the Wi-Fi listener are limited** (S448; SPEC §15):
 ///   each wrong one counts against every code a paired app made that
 ///   pairs still, which pairs no more at its [wrongTriesPerCode]th, and
@@ -39,7 +39,7 @@ import '../team/tokens.dart' show newTokenSecret, tokenHashOf;
 ///   app claims it at once.
 ///
 /// Claims, codes and resets change it one at a time, and its watchers
-/// ([watch]) are told after each.
+/// ([watch]) are told after each claim and reset, as is [pairingsMoved].
 final class Pairing {
   Pairing({
     required this.withSession,
@@ -88,6 +88,14 @@ final class Pairing {
   /// holds none.
   String? endpointId;
 
+  /// Makes a pairing ticket for a code's QR and sends it to ruddr.sh
+  /// (S480; CloudAccount.sendPairingTicket): the ticket once ruddr.sh took
+  /// it, null when it didn't. Asked for each code, before it's made, in
+  /// the order the codes are asked, so the ticket ruddr.sh keeps is the
+  /// newest code's. None where Anywhere doesn't run, when a QR carries
+  /// none.
+  Future<String?> Function()? ticket;
+
   final Random _random;
   final DateTime Function() _now;
   final void Function(String message) _log;
@@ -102,6 +110,10 @@ final class Pairing {
 
   /// Each [reset], as it unpaired every app and ended every code.
   final _resets = StreamController<void>.broadcast(sync: true);
+
+  /// Each claim and each [reset], once it changed which apps are paired:
+  /// what changes the keys ruddr.sh admits (S480; [phoneEndpointIds]).
+  Stream<void> get pairingsMoved => _changes.stream;
 
   /// The wrong claims through the Wi-Fi listener each code a paired app
   /// made took, by its id.
@@ -336,35 +348,45 @@ final class Pairing {
   /// A code that pairs another device once within [codeLife], as
   /// `8Q3-M7T`, for a paired app to show, with the rest of what its QR
   /// carries. Codes past their time go.
-  Future<PairingQr> makeCode() async => (await _offer()).qr;
+  Future<PairingQr> makeCode() async => (await _offer())!.qr;
 
-  /// A code [makeCode] gives, and its row's id.
-  Future<({int id, PairingQr qr})> _offer() => _serial.run(() async {
-    final code = _letters(6);
-    final now = _now().toUtc();
-    final endsAt = now.add(codeLife);
-    final row = await withSession((session) async {
-      await PairingCode.db.deleteWhere(
-        session,
-        where: (t) => t.expiresAt < now,
-      );
-      return PairingCode.db.insertRow(
-        session,
-        PairingCode(codeHash: tokenHashOf(code), expiresAt: endsAt),
+  /// A code [makeCode] gives, and its row's id, made once its [ticket] is
+  /// answered, the tickets asked in the order the codes are: no code pairs,
+  /// nor lets a phone through Anywhere, before its QR is whole, so a panel
+  /// closed meanwhile leaves none (S480; phone.md, Esc or Cancel ends the
+  /// code). Claims and resets never wait on ruddr.sh. None when [wanted]
+  /// says, as its ticket is answered, that it's wanted no more.
+  Future<({int id, PairingQr qr})?> _offer({bool Function()? wanted}) async {
+    final asked = await (ticket?.call() ?? Future<String?>.value());
+    return _serial.run(() async {
+      if (!(wanted?.call() ?? true)) return null;
+      final code = _letters(6);
+      final now = _now().toUtc();
+      final endsAt = now.add(codeLife);
+      final row = await withSession((session) async {
+        await PairingCode.db.deleteWhere(
+          session,
+          where: (t) => t.expiresAt < now,
+        );
+        return PairingCode.db.insertRow(
+          session,
+          PairingCode(codeHash: tokenHashOf(code), expiresAt: endsAt),
+        );
+      });
+      return (
+        id: row.id!,
+        qr: PairingQr(
+          code: '${code.substring(0, 3)}-${code.substring(3)}',
+          endsAt: endsAt,
+          port: wifi?.port,
+          key: wifi?.key,
+          name: machineName(),
+          endpointId: endpointId,
+          ticket: asked,
+        ),
       );
     });
-    return (
-      id: row.id!,
-      qr: PairingQr(
-        code: '${code.substring(0, 3)}-${code.substring(3)}',
-        endsAt: endsAt,
-        port: wifi?.port,
-        key: wifi?.key,
-        name: machineName(),
-        endpointId: endpointId,
-      ),
-    );
-  });
+  }
 
   /// Ends the code a paired app made whose row is [id], so it pairs no
   /// more.
@@ -408,9 +430,9 @@ final class Pairing {
     void next() {
       made = made.then((_) async {
         if (!giving) return;
-        final ({int id, PairingQr qr}) offer;
+        final ({int id, PairingQr qr})? offer;
         try {
-          offer = await _offer();
+          offer = await _offer(wanted: () => giving);
         } on Object catch (error) {
           _log('could not make a phone\'s pairing code: $error');
           if (giving) {
@@ -419,15 +441,15 @@ final class Pairing {
           }
           return;
         }
-        if (!giving) return _end(offer.id);
-        shown = offer.id;
-        out.add(
-          PhonePairingEvent(kind: PhonePairingEventKind.code, code: offer.qr),
-        );
+        if (offer == null) return;
+        final (:id, :qr) = offer;
+        if (!giving) return _end(id);
+        shown = id;
+        out.add(PhonePairingEvent(kind: PhonePairingEventKind.code, code: qr));
         ends?.cancel();
-        ends = Timer(offer.qr.endsAt.difference(_now().toUtc()), () {
-          if (shown != offer.id) return;
-          made = made.then((_) => _end(offer.id));
+        ends = Timer(qr.endsAt.difference(_now().toUtc()), () {
+          if (shown != id) return;
+          made = made.then((_) => _end(id));
           next();
         });
       });
@@ -639,6 +661,20 @@ final class Pairing {
         where: (t) => t.way.equals(PairingWay.open),
       ) >
       0;
+
+  /// The EndpointIds the paired phones' claims named (S477), as this
+  /// server writes them (endpointIdOf): the keys ruddr.sh admits
+  /// beside the server's own (S480).
+  Future<List<String>> phoneEndpointIds() => withSession(
+    (session) async => [
+      for (final row in await PairedDevice.db.find(
+        session,
+        where: (t) => t.endpointId.notEquals(null),
+        orderBy: (t) => t.id,
+      ))
+        row.endpointId!,
+    ],
+  );
 
   /// Stops telling its watchers.
   Future<void> close() async {

@@ -18,7 +18,8 @@ import 'package:test/test.dart';
 /// cloud's do; its plan is [machinePlan]. Each push it relays (S449) is
 /// sent unless [answerPushes] says otherwise. What it was asked is in
 /// [calls], [starts], [startedFor], [siteLinks], [pushes] and
-/// [credentials].
+/// [credentials]; what Anywhere told it (S480) in [keys], [homeRelays]
+/// and [tickets].
 final class StandInCloud {
   StandInCloud._(this._server, {required this.now, required this.key});
 
@@ -97,6 +98,26 @@ final class StandInCloud {
     ];
   }
 
+  /// Each set of keys it took (S480; `machine.setKeys`), in order: the
+  /// server's EndpointId and its phones', as the client sent them.
+  final keys = <({String server, List<String> phones})>[];
+
+  /// Each set of keys it was asked to take, in order, those it failed or
+  /// refused among them, as [keys] holds those it took.
+  final keysAsked = <({String server, List<String> phones})>[];
+
+  /// The relays it holds as its own, which `machine.setHomeRelay` takes
+  /// alone: none, as before Anywhere's relays are deployed, unless named.
+  final relays = <String>{};
+
+  /// Each home relay it took (S480; `machine.setHomeRelay`), in order.
+  final homeRelays = <String>[];
+
+  /// Each pairing ticket it was sent (S480; `machine.setPairingTicket`),
+  /// in order, and whether it took it: while its account holds Anywhere
+  /// ([holding]), as the cloud's.
+  final tickets = <({String ticket, bool took})>[];
+
   /// The plan the account holds, which its passes name; none while it
   /// holds nothing, and its passes are none.
   Plan? holding;
@@ -139,6 +160,11 @@ final class StandInCloud {
   /// While set as a plan read arrives, its answer, made as it arrives,
   /// waits for it to complete before it's sent, as while Paddle is slow.
   Completer<void>? plansHeld;
+
+  /// While set as a `machine.setKeys` call arrives, the call waits for it
+  /// to complete before the keys are taken ([keys]) and answered, as
+  /// ruddr.sh slow to take them.
+  Completer<void>? keysHeld;
 
   /// The calls answered 503, as by a cloud's server that fails, while
   /// named here, such as `machine.renewPass`.
@@ -184,6 +210,10 @@ final class StandInCloud {
     final arguments =
         jsonDecode(await utf8.decodeStream(request)) as Map<String, dynamic>;
     calls.add(call);
+    if (call == 'machine.setKeys') {
+      keysAsked.add(_keysIn(arguments));
+      await keysHeld?.future;
+    }
     if (!reachable) {
       (await request.response.detachSocket()).destroy();
       return;
@@ -230,6 +260,15 @@ final class StandInCloud {
         'machine.siteLink' => _holding(
           arguments,
           (_) => _siteLink(arguments),
+        ),
+        'machine.setKeys' => _holding(arguments, (_) => _setKeys(arguments)),
+        'machine.setHomeRelay' => _holding(
+          arguments,
+          (_) => _setHomeRelay(arguments),
+        ),
+        'machine.setPairingTicket' => _holding(
+          arguments,
+          (_) => _setPairingTicket(arguments),
         ),
         'machine.push' => _holding(arguments, (_) => _push(arguments)),
         _ => throw StateError('the stand-in has no $call'),
@@ -319,6 +358,61 @@ final class StandInCloud {
     return queued == null || queued.isEmpty
         ? cloud.PushAnswer(outcome: cloud.PushOutcome.sent)
         : queued.removeAt(0);
+  }
+
+  /// Takes the keys the arguments name, each an EndpointId as the relays
+  /// write one, 64 lowercase hex characters; refuses them all else.
+  Object? _setKeys(Map<String, dynamic> arguments) {
+    final (:server, :phones) = _keysIn(arguments);
+    if (![server, ...phones].every(_hexKey.hasMatch)) {
+      throw cloud.MachineKeysRefused(
+        message:
+            'Each key must be an iroh EndpointId, 64 lowercase hex '
+            'characters.',
+      );
+    }
+    keys.add((server: server, phones: phones));
+    return null;
+  }
+
+  static final _hexKey = RegExp(r'^[0-9a-f]{64}$');
+
+  /// The keys a `machine.setKeys` call's [arguments] name.
+  static ({String server, List<String> phones}) _keysIn(
+    Map<String, dynamic> arguments,
+  ) => (
+    server: arguments['server'] as String,
+    phones: (arguments['phones'] as List).cast<String>(),
+  );
+
+  /// Takes the home relay the arguments name when it's one of [relays];
+  /// refuses it else.
+  Object? _setHomeRelay(Map<String, dynamic> arguments) {
+    final url = arguments['url'] as String;
+    if (!relays.contains(url)) {
+      throw cloud.HomeRelayRefused(
+        message: 'That URL is none of Ruddr\'s relays.',
+      );
+    }
+    homeRelays.add(url);
+    return null;
+  }
+
+  /// Takes the pairing ticket the arguments name while its account holds
+  /// Anywhere, and answers whether it did; refuses one that isn't 16
+  /// bytes as 22 base64url characters with no padding.
+  bool _setPairingTicket(Map<String, dynamic> arguments) {
+    final ticket = arguments['ticket'] as String;
+    if (!RegExp(r'^[A-Za-z0-9_-]{21}[AQgw]$').hasMatch(ticket)) {
+      throw cloud.PairingTicketRefused(
+        message:
+            'A pairing ticket must be 16 bytes, as 22 base64url characters '
+            'with no padding.',
+      );
+    }
+    final took = holding == Plan.anywhere;
+    tickets.add((ticket: ticket, took: took));
+    return took;
   }
 
   /// [answer]'s for the sign-in collected, for a call that carries its

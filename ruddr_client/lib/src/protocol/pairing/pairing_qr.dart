@@ -25,6 +25,7 @@ abstract class PairingQr
     this.key,
     required this.name,
     this.endpointId,
+    this.ticket,
   });
 
   factory PairingQr({
@@ -34,6 +35,7 @@ abstract class PairingQr
     String? key,
     required String name,
     String? endpointId,
+    String? ticket,
   }) = _PairingQrImpl;
 
   factory PairingQr.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -44,6 +46,7 @@ abstract class PairingQr
       key: jsonSerialization['key'] as String?,
       name: jsonSerialization['name'] as String,
       endpointId: jsonSerialization['endpointId'] as String?,
+      ticket: jsonSerialization['ticket'] as String?,
     );
   }
 
@@ -71,6 +74,13 @@ abstract class PairingQr
   /// Null where the server holds no such key, as one it couldn't make.
   String? endpointId;
 
+  /// The pairing ticket that lets a phone not paired yet through
+  /// Anywhere's relays to claim (S480; anywhere.md, How the two meet): 16
+  /// random bytes, as base64url, 22 characters, sent to ruddr.sh with
+  /// this code while the machine's plan holds Anywhere. Null when
+  /// ruddr.sh didn't take it, which leaves Anywhere out of this QR.
+  String? ticket;
+
   /// Returns a shallow copy of this [PairingQr]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -81,6 +91,7 @@ abstract class PairingQr
     String? key,
     String? name,
     String? endpointId,
+    String? ticket,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -92,6 +103,7 @@ abstract class PairingQr
       if (key != null) 'key': key,
       'name': name,
       if (endpointId != null) 'endpointId': endpointId,
+      if (ticket != null) 'ticket': ticket,
     };
   }
 
@@ -105,6 +117,7 @@ abstract class PairingQr
       if (key != null) 'key': key,
       'name': name,
       if (endpointId != null) 'endpointId': endpointId,
+      if (ticket != null) 'ticket': ticket,
     };
   }
 
@@ -124,6 +137,7 @@ class _PairingQrImpl extends PairingQr {
     String? key,
     required String name,
     String? endpointId,
+    String? ticket,
   }) : super._(
          code: code,
          endsAt: endsAt,
@@ -131,6 +145,7 @@ class _PairingQrImpl extends PairingQr {
          key: key,
          name: name,
          endpointId: endpointId,
+         ticket: ticket,
        );
 
   /// Returns a shallow copy of this [PairingQr]
@@ -144,6 +159,7 @@ class _PairingQrImpl extends PairingQr {
     Object? key = _Undefined,
     String? name,
     Object? endpointId = _Undefined,
+    Object? ticket = _Undefined,
   }) {
     return PairingQr(
       code: code ?? this.code,
@@ -152,6 +168,7 @@ class _PairingQrImpl extends PairingQr {
       key: key is String? ? key : this.key,
       name: name ?? this.name,
       endpointId: endpointId is String? ? endpointId : this.endpointId,
+      ticket: ticket is String? ? ticket : this.ticket,
     );
   }
 }

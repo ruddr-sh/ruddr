@@ -40,6 +40,7 @@ import 'src/calls/call_service.dart';
 import 'src/calls/devices.dart';
 import 'src/calls/fcm_sender.dart';
 import 'src/pairing/anywhere_endpoint.dart';
+import 'src/pairing/anywhere_record.dart';
 import 'src/pairing/endpoint_key.dart';
 import 'src/pairing/pairing.dart';
 import 'src/pairing/wifi_certificate.dart';
@@ -1344,6 +1345,26 @@ Future<Serverpod> run(List<String> args) async {
       log: (message) => stderr.writeln('anywhere: $message'),
     )..follow(account.watch());
     pod.experimental.shutdownTasks.addTask('Anywhere', anywhere.close);
+    // What ruddr.sh keeps of this machine for Anywhere (S480; anywhere.md,
+    // What ruddr.sh does): its keys at each sign-in, as it starts signed
+    // in, and at each claim and reset, the endpoint dialing its relays
+    // once ruddr.sh took them; its home relay as the endpoint takes
+    // another; and a ticket with each code's QR while its plan holds.
+    final record =
+        AnywhereRecord(
+            account: account,
+            server: key.id,
+            phones: pairing.phoneEndpointIds,
+            keysTaken: anywhere.keysTaken,
+            log: (message) => stderr.writeln('anywhere: $message'),
+          )
+          ..follow(
+            accountWatch: account.watch(),
+            pairings: pairing.pairingsMoved,
+          )
+          ..followRelays(anywhere.homeRelays);
+    pairing.ticket = account.sendPairingTicket;
+    pod.experimental.shutdownTasks.addTask('Anywhere\'s record', record.close);
   }
   // Serverpod's own log tells each call of 100 ms or more, with where its
   // time went (S155; timeCalls).
