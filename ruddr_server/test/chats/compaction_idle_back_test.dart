@@ -57,6 +57,20 @@ void main() {
         ];
       }
 
+      /// What hc's core heard typed into [agentId], once it heard something:
+      /// the record can hold a `/compact` handed a moment before the core
+      /// hears it typed.
+      Future<List<String>> typedHeard(
+        CompactionWorld world,
+        String agentId,
+      ) async {
+        await until(
+          () => world.typedInto(agentId).isNotEmpty,
+          what: 'hc hearing what was typed into $agentId',
+        );
+        return world.typedInto(agentId);
+      }
+
       group(
         'Given a Claude chat at 160000 tokens whose turn ended 51 minutes ago, launched, its first status not in yet,',
         () {
@@ -86,7 +100,7 @@ void main() {
             setUp(() async {
               await world.status(agent.id, 'idle');
               causes = await handedFor(world, agent.chatId);
-              typed = world.typedInto(agent.id);
+              typed = await typedHeard(world, agent.id);
             });
 
             test('then /compact goes in once.', () {
@@ -147,7 +161,7 @@ void main() {
               await world.labelSession(back.id, path);
               await world.status(back.id, 'idle');
               causes = await handedFor(world, agent.chatId);
-              typed = world.typedInto(back.id);
+              typed = await typedHeard(world, back.id);
             });
 
             test('then /compact goes in once.', () {
@@ -233,7 +247,7 @@ void main() {
                 );
                 await world.status(brought.agent.id, 'idle');
                 causes = await handedFor(world, brought.agent.chatId);
-                typed = world.typedInto(brought.agent.id);
+                typed = await typedHeard(world, brought.agent.id);
               });
 
               test('then /compact goes in once.', () {
