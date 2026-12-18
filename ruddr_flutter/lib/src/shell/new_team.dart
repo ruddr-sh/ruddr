@@ -46,7 +46,8 @@ class TeamRow {
 
   /// Its name, role and face, the agent it runs on, and the model and
   /// effort the template names or you picked, each null for its role's,
-  /// else its agent's own.
+  /// else its agent's own; in New team, a model you picked by the id its
+  /// tab showed ([NewTeamNotifier.pickModel]; A350).
   final TeamAgent agent;
 
   /// The agent it stands on, given the registry, [agents] ([agentOn]; A147's
@@ -140,7 +141,8 @@ Role? _roleIn(List<Role> roles, String? name) =>
     rolesToTake(roles).where((role) => role.name == name).firstOrNull;
 
 /// What [row] runs on, standing on [kind], given its agent's [lists]: what
-/// the template names or you picked, else what its role's file names for
+/// the template names or you picked, by its name in [lists] as they are now
+/// ([AgentModels.nameOfPicked]; A350), else what its role's file names for
 /// its agent, else its agent's own, as a new chat's third chip finds it;
 /// none for an effort its model doesn't take ([AgentModels.effortAt]).
 ({String? model, String? effort}) runsOnOf(
@@ -151,7 +153,10 @@ Role? _roleIn(List<Role> roles, String? name) =>
 ) {
   final file = _roleIn(roles, row.agent.role);
   final named = file?.agent == kind ? file : null;
-  final model = row.agent.model ?? named?.model ?? lists?.own?.model;
+  final model = switch (row.agent.model) {
+    final picked? => lists?.nameOfPicked(picked) ?? picked,
+    null => named?.model ?? lists?.own?.model,
+  };
   final effort = row.agent.effort ?? named?.effort ?? lists?.own?.effort;
   return (
     model: model,
@@ -391,12 +396,24 @@ class NewTeamNotifier extends Notifier<NewTeam?> {
         : agent.copyWith(agent: kind, model: null, effort: null),
   );
 
-  /// Runs the agent [key] on [model], at [effort] where it names one
+  /// Runs the agent [key] on [model], picked by its tab's name, and keeps
+  /// it by the id that tab showed, where its agent's lists tell one
+  /// ([AgentModels.pickOf]; A350), as it starts on it; a template's file,
+  /// in Roles and teams, keeps the name. At [effort] where it names one
   /// ([TeamRows.onModel]): `''` for none, as a model that takes none.
-  void pickModel(int key, String model, String? effort) => _change(
-    key,
-    (agent) => agent.copyWith(model: model, effort: effort ?? agent.effort),
-  );
+  void pickModel(int key, String model, String? effort) =>
+      _change(key, (agent) {
+        final kind = agentOn(agent.agent, ref.read(agentsProvider).value);
+        final lists = ref
+            .read(agentModelsProvider)
+            .value
+            ?.where((each) => each.agent == kind)
+            .firstOrNull;
+        return agent.copyWith(
+          model: lists?.pickOf(model) ?? model,
+          effort: effort ?? agent.effort,
+        );
+      });
 
   void pickEffort(int key, String effort) =>
       _change(key, (agent) => agent.copyWith(effort: effort));
@@ -867,8 +884,9 @@ class TeamRows extends StatelessWidget {
   final void Function(int key, String? role) onRole;
   final void Function(int key, AgentKind kind) onKind;
 
-  /// A model picked for the agent [key], with the effort that goes with
-  /// it, null where that's the one it shows, or `''` for none, as one
+  /// A model picked for the agent [key], by its tab's name, as a file
+  /// keeps it, with the effort that goes with it, null where that's the one
+  /// it shows, or `''` for none, as one
   /// that takes none has ([AgentModels.effortWith]): both at once.
   final void Function(int key, String model, String? effort) onModel;
   final void Function(int key, String effort) onEffort;

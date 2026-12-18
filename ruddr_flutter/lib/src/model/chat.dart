@@ -228,17 +228,33 @@ class AgentModels {
   /// model whose id is its id, by its name; its id where none is, as a chat
   /// still on gpt-6.1-astra once astra is gpt-6.2-astra; its [RunsOn.model]
   /// where the server tells no ids, before L428.
-  String nameOf(RunsOn runsOn) {
-    final id = runsOn.id;
-    final ids = this.ids;
-    if (id == null || ids == null) return runsOn.model;
-    for (final (tab, each) in ids.indexed) {
-      if (each == id && tab < models.length) return models[tab];
+  String nameOf(RunsOn runsOn) => switch (runsOn.id) {
+    final id? when ids != null => nameOfPicked(id),
+    _ => runsOn.model,
+  };
+
+  /// How a pick of [name], a tab or a listed one, keeps it, as a new chat's
+  /// draft and a new team's member do (A350): by its id ([idOf]), so a list
+  /// read meanwhile never points it at another model; by [name] where the
+  /// lists tell no ids, before L428.
+  String pickOf(String name) => idOf(name) ?? name;
+
+  /// The model the card marks for [picked], a model as a pick keeps it
+  /// ([pickOf]; A350), worked out against these lists: the tab or the
+  /// listed model whose id it is, by its name, as gpt-6.2-astra is
+  /// GPT-6.2-Astra once astra is gpt-6.3-astra; [picked] itself where none
+  /// is, as a model kept by its name, before L428, or one its agent no
+  /// longer lists.
+  String nameOfPicked(String picked) {
+    if (ids case final ids?) {
+      for (final (tab, each) in ids.indexed) {
+        if (each == picked && tab < models.length) return models[tab];
+      }
+      for (final each in listed ?? const <ListedModel>[]) {
+        if (each.id == picked) return each.name;
+      }
     }
-    for (final each in listed ?? const <ListedModel>[]) {
-      if (each.id == id) return each.name;
-    }
-    return id;
+    return picked;
   }
 
   /// The efforts [model] takes (other-agents.md, *Each model carries its

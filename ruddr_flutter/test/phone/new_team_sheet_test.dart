@@ -9,6 +9,7 @@ import 'package:ruddr_flutter/src/theme/motion.dart';
 import 'package:ruddr_flutter/src/widgets/chips.dart';
 
 import '../shell/agent_card_test.dart' show openRoles, roleValueOf, rolesOf;
+import '../shell/agent_card_models_test.dart' show codexByIds;
 import '../shell/new_team_test.dart' show startedOf;
 import '../shell/team_from_role_test.dart' show moveNewChat;
 import '../support/agents_page_fixtures.dart';
@@ -768,6 +769,35 @@ void main() {
         ),
         (shortOfTop: true, rows: 7, lastWhole: true),
       );
+    },
+  );
+
+  testWidgets(
+    "Given the phone at Home, with page 17's roles and team templates, Codex's lists naming astra gpt-6.2-astra by its id, and a new chat from Chats' + in pebble_sync, its card open, "
+    "when Small team is picked in its Role, astra in its reviewer's card, on Codex · sol · high, Android's Back lowers the card, and Start the team is tapped, "
+    "then reviewer starts on gpt-6.2-astra, the id astra's tab showed (A350).",
+    (tester) async {
+      final backend = TemplatesPage.backend()..models = const [codexByIds];
+      await showAgentsPageOnPhone(tester, backend);
+      await chooseNewChat(tester);
+      await settle(tester);
+
+      await openRoles(tester);
+      await pickInRole(tester, 'Small team');
+      await tester.tap(teamRowOf('reviewer'));
+      await settle(tester);
+      await tester.tap(inMemberCard('reviewer', find.text('astra')));
+      await settle(tester);
+      await tester.binding.handlePopRoute();
+      await settle(tester);
+      await tester.tap(inTeamSheet(buttonSaying('Start the team')));
+      await settle(tester);
+
+      final (_, team) = backend.teamsStarted.last;
+      final reviewer = team.members.singleWhere(
+        (member) => member.name == 'reviewer',
+      );
+      expect(reviewer.model, 'gpt-6.2-astra');
     },
   );
 }

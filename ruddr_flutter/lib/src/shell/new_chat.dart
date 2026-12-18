@@ -47,7 +47,6 @@ class NewChat {
     this.roleChosen = false,
     this.kindChosen = false,
     this.pickedModel,
-    this.pickedModelId,
     this.pickedEffort,
     this.started,
     this.starting,
@@ -116,15 +115,13 @@ class NewChat {
   /// that role's file names then leaves as it is.
   final bool kindChosen;
 
-  /// The model you picked for it, until you send; null for what its role's
+  /// The model you picked for it, until you send, by the id its tab
+  /// showed ([AgentModels.pickOf]; A350), which its start carries, so a
+  /// list read meanwhile never points it at another model; by its name
+  /// where the lists tell no ids, before L428. Null for what its role's
   /// file names for [kind], else [kind]'s own ([modelOf]). Another role or
   /// agent takes it back.
   final String? pickedModel;
-
-  /// The id of the model you picked, as its tab showed it, which its start
-  /// carries (L428), so a list read meanwhile never points it at another
-  /// model; null where the lists tell none, as before L428.
-  final String? pickedModelId;
 
   /// The effort you picked for it, likewise ([effortOf]).
   final String? pickedEffort;
@@ -133,12 +130,16 @@ class NewChat {
   bool get picked => pickedModel != null || pickedEffort != null;
 
   /// The model it starts on, given [kind]'s models and efforts [lists]:
-  /// what you picked, else what its role's file names for [kind], else
-  /// [kind]'s own, each by its name as the server gives it; null where none
-  /// is known, as before the server lists them, and while it knows no
-  /// agent's own.
-  String? modelOf(AgentModels? lists) =>
-      lists == null ? null : pickedModel ?? roleFile?.model ?? lists.own?.model;
+  /// what you picked, by its name in [lists] as they are now
+  /// ([AgentModels.nameOfPicked]; A350), else what its role's file names
+  /// for [kind], else [kind]'s own, each by its name as the server gives
+  /// it; null where none is known, as before the server lists them, and
+  /// while it knows no agent's own.
+  String? modelOf(AgentModels? lists) => switch ((lists, pickedModel)) {
+    (null, _) => null,
+    (final lists?, final picked?) => lists.nameOfPicked(picked),
+    (final lists?, null) => roleFile?.model ?? lists.own?.model,
+  };
 
   /// The effort it starts on, as [modelOf] finds its model; none for an
   /// effort that model doesn't take ([AgentModels.effortAt]).
@@ -222,7 +223,6 @@ class NewChat {
       kind: kind,
       // A pick of another agent's goes with it.
       pickedModel: same ? pickedModel : null,
-      pickedModelId: same ? pickedModelId : null,
       pickedEffort: same ? pickedEffort : null,
     );
   }
@@ -238,7 +238,6 @@ class NewChat {
     bool? roleChosen,
     bool? kindChosen,
     Object? pickedModel = _same,
-    Object? pickedModelId = _same,
     Object? pickedEffort = _same,
     ChatId? started,
     Object? starting = _same,
@@ -260,9 +259,6 @@ class NewChat {
     pickedModel: identical(pickedModel, _same)
         ? this.pickedModel
         : pickedModel as String?,
-    pickedModelId: identical(pickedModelId, _same)
-        ? this.pickedModelId
-        : pickedModelId as String?,
     pickedEffort: identical(pickedEffort, _same)
         ? this.pickedEffort
         : pickedEffort as String?,
@@ -502,7 +498,6 @@ class NewChatNotifier extends Notifier<NewChat?> {
       kind: name == null ? null : file?.agent,
       kindChosen: name == null ? null : false,
       pickedModel: null,
-      pickedModelId: null,
       pickedEffort: null,
     );
   }
@@ -519,17 +514,17 @@ class NewChatNotifier extends Notifier<NewChat?> {
       kind: kind,
       kindChosen: true,
       pickedModel: same ? draft.pickedModel : null,
-      pickedModelId: same ? draft.pickedModelId : null,
       pickedEffort: same ? draft.pickedEffort : null,
     );
   }
 
-  /// Starts it on [model], one of its agent's, by its [id] where its tab
-  /// showed one (L428), until you send, at the effort it starts on else.
-  void pickModel(String model, {String? id}) {
+  /// Starts it on [model], one of its agent's, as a pick keeps it, by the
+  /// id its tab showed where the lists tell one ([AgentModels.pickOf];
+  /// A350), until you send, at the effort it starts on else.
+  void pickModel(String model) {
     final draft = state;
     if (draft == null || draft.starting != null) return;
-    state = draft.copyWith(pickedModel: model, pickedModelId: id);
+    state = draft.copyWith(pickedModel: model);
   }
 
   /// Starts it at [effort], one of its agent's, until you send, on the
@@ -685,8 +680,8 @@ class NewChatNotifier extends Notifier<NewChat?> {
           role: settled.role,
           // What you picked alone: the server takes the rest from the
           // role's file, else the agent's own. A pick by the id its tab
-          // showed (L428).
-          model: settled.pickedModelId ?? settled.pickedModel,
+          // showed (L428; A350).
+          model: settled.pickedModel,
           effort: settled.pickedEffort,
           images: images,
           name: draft.name,

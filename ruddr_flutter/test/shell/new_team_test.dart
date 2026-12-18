@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/backend.dart' show Refused;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/role.dart';
 import 'package:ruddr_flutter/src/shell/agent_card.dart'
     show AgentValue, RunsOnCard;
 import 'package:ruddr_flutter/src/shell/new_team.dart';
@@ -19,7 +20,8 @@ import '../support/motion.dart';
 import '../support/system.dart';
 import '../support/templates.dart';
 import '../support/buttons.dart';
-import 'agent_card_models_test.dart' show claudeBeyondItsTabs, pickFound;
+import 'agent_card_models_test.dart'
+    show claudeBeyondItsTabs, codexAstraPromoted, codexByIds, pickFound;
 import 'lists_glide_test.dart' show scrolledAt, shortWindow;
 
 // New team (A90; agents.md, *Templates*; design page 17, A team; agents/p4
@@ -677,6 +679,104 @@ void main() {
             (member) => member.name == 'app-implementer',
           );
           expect((member.model, member.effort), ('Haiku 4.5', ''));
+        },
+      );
+    },
+  );
+
+  testWidgets(
+    "Given Design pages open in kestrel, with page 17's roles and team templates, Codex's lists naming astra gpt-6.2-astra by its id, "
+    "when you pick Build team in a new chat's Role, astra in navigator's runs-on card, on Codex · terra · high, and Start the team, "
+    "then navigator starts on gpt-6.2-astra, the id astra's tab showed.",
+    (tester) async {
+      final backend = TemplatesPage.backend()..models = const [codexByIds];
+      await showAgentsPage(tester, backend, chat: ChatState.designPages.id);
+      await openNewTeam(tester, 'Build team');
+
+      await tester.tap(
+        inTeamRow('navigator', chipSaying('Codex · terra · high')),
+      );
+      await settle(tester);
+      await tester.tap(inMemberCard(find.text('astra')));
+      await settle(tester);
+      await tester.tap(inTeamSheet(find.text('New team')));
+      await settle(tester);
+      await tester.tap(inTeamSheet(buttonSaying('Start the team')));
+      await settle(tester);
+
+      final (_, team) = backend.teamsStarted.last;
+      final member = team.members.singleWhere(
+        (member) => member.name == 'navigator',
+      );
+      expect(member.model, 'gpt-6.2-astra');
+    },
+  );
+
+  group(
+    "Given Design pages open in kestrel, with page 17's roles and kestrel's Audit team, its auditor a reviewer on gpt-6.2-astra, by its id, at xhigh, "
+    "and Codex's lists naming astra gpt-6.3-astra and GPT-6.2-Astra beyond its tabs, each by its id,",
+    () {
+      late FakeBackend backend;
+
+      setUp(() {
+        backend = TemplatesPage.backend(
+          kestrelTeams: [
+            TeamTemplate(
+              name: 'audit',
+              coordinator: const TeamAgent(role: 'coordinator'),
+              members: const [
+                TeamAgent(
+                  name: 'auditor',
+                  role: 'reviewer',
+                  model: 'gpt-6.2-astra',
+                  effort: 'xhigh',
+                ),
+              ],
+              place: TemplatePlace.project,
+              path: '${Projects.kestrel.folder}/.agents/teams/audit.md',
+            ),
+          ],
+        )..models = const [codexAstraPromoted];
+      });
+
+      testWidgets(
+        "when you pick Audit in a new chat's Role, "
+        "then auditor's row says it runs on GPT-6.2-Astra, its id's name in Codex's lists now.",
+        (tester) async {
+          await showAgentsPage(tester, backend, chat: ChatState.designPages.id);
+
+          await openNewTeam(tester, 'Audit');
+
+          expect(
+            teamRowsOf(tester).last,
+            'auditor · reviewer · Codex · GPT-6.2-Astra · xhigh',
+          );
+        },
+      );
+
+      testWidgets(
+        "when you pick Audit in a new chat's Role, astra in auditor's runs-on card and Start the team, "
+        "then auditor starts on gpt-6.3-astra, the id astra's tab shows now.",
+        (tester) async {
+          await showAgentsPage(tester, backend, chat: ChatState.designPages.id);
+          await openNewTeam(tester, 'Audit');
+
+          await tester.tap(
+            inTeamRow('auditor', chipSaying('Codex · GPT-6.2-Astra · xhigh')),
+          );
+          await settle(tester);
+          await tester.tap(inMemberCard(find.text('astra')));
+          await settle(tester);
+          await tester.tap(inTeamSheet(find.text('New team')));
+          await settle(tester);
+          await tester.tap(inTeamSheet(buttonSaying('Start the team')));
+          await settle(tester);
+
+          final (_, team) = backend.teamsStarted.last;
+          final member = team.members.singleWhere(
+            (member) => member.name == 'auditor',
+          );
+          expect(member.model, 'gpt-6.3-astra');
         },
       );
     },

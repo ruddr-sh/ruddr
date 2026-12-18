@@ -8,7 +8,8 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart' show AgentKind;
 import 'package:ruddr_flutter/src/model/role.dart';
 import 'package:ruddr_flutter/src/phone/roles_screen.dart';
-import 'package:ruddr_flutter/src/shell/agent_card.dart' show NewChatCard;
+import 'package:ruddr_flutter/src/shell/agent_card.dart'
+    show NewChatCard, RunsOnCard;
 import 'package:ruddr_flutter/src/shell/chat_name.dart' show NameField;
 import 'package:ruddr_flutter/src/shell/roles_view.dart';
 import 'package:ruddr_flutter/src/theme/motion.dart';
@@ -23,6 +24,7 @@ import '../shell/agent_card_test.dart'
         rolesOf,
         rowsOf,
         tabOf;
+import '../shell/agent_card_models_test.dart' show codexAstraPromoted;
 import '../shell/team_from_role_test.dart' show moveNewChat;
 import '../support/agents_page_fixtures.dart';
 import '../support/app.dart';
@@ -854,6 +856,40 @@ void main() {
       await settle(tester);
 
       expect(backend.launched.single.$1, AgentKind.claude);
+    },
+  );
+
+  testWidgets(
+    "Given the phone at Home, with page 17's roles and team templates, Codex's lists naming astra gpt-6.3-astra by its id, and Roles and teams opened by Roles and teams… in the Role of a new chat from Chats' + in pebble_sync, "
+    "when Small team is tapped, its reviewer's row tapped, and astra tapped in the card it raises, "
+    "then Small team's file is written with reviewer on astra, by its name, as a file keeps it (A350).",
+    (tester) async {
+      final backend = TemplatesPage.backend()
+        ..models = const [codexAstraPromoted];
+      await openNewChatsRoleIn(
+        tester,
+        backend,
+        project: Projects.pebbleSync.name,
+      );
+      await pickInRole(tester, 'Roles and teams…');
+
+      await tester.tap(on(rolesScreen, find.text('Small team')));
+      await settle(tester);
+      await tester.tap(teamRowOf('reviewer'));
+      await settle(tester);
+      await tester.tap(
+        find.descendant(
+          of: find.byType(RunsOnCard).last,
+          matching: find.text('astra'),
+        ),
+      );
+      await settle(tester);
+
+      final (team, _) = backend.teamsSaved.last;
+      final reviewer = team.members.singleWhere(
+        (member) => member.name == 'reviewer',
+      );
+      expect(reviewer.model, 'astra');
     },
   );
 }

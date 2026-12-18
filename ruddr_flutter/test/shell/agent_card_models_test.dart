@@ -17,13 +17,17 @@ import 'package:ruddr_flutter/src/widgets/section_label.dart';
 
 import '../phone/agent_sheet_test.dart' show openSheet;
 import '../phone/compaction_test.dart' show openOnPhone;
+import '../phone/new_chat_draft_test.dart' show backToHome;
 import '../support/agents.dart' show withGrok;
 import '../support/app.dart';
 import '../support/fixtures.dart';
+import '../support/focus.dart' show chatRowOf;
 import '../support/motion.dart';
+import '../support/phone.dart' show setPhoneDrawingSize;
 import '../support/picker_fixtures.dart';
 import 'agent_card_test.dart'
     show chooseAgent, inCard, openCard, openDesignPages, pick, rowsOf, tabOf;
+import 'new_chat_draft_test.dart' show reopenDraft, showChatIn;
 import 'new_chat_roles_test.dart' show HeldRoles;
 import 'new_chat_runs_on_test.dart'
     show chooseRole, openCoordinatorChat, openNewChat, tapInCard;
@@ -100,6 +104,39 @@ const codexByIds = AgentModels(
     ], id: 'gpt-6.1-terra'),
     ListedModel('sol', ['low', 'medium', 'high', 'xhigh'], id: 'gpt-6.2-sol'),
     ListedModel('astra', [
+      'low',
+      'medium',
+      'high',
+      'xhigh',
+    ], id: 'gpt-6.2-astra'),
+    ListedModel('gpt-5.5', ['low', 'medium', 'high'], id: 'gpt-5.5'),
+  ],
+);
+
+/// Codex's lists once astra moved on to gpt-6.3-astra (L428), each model
+/// by its id: codexByIds' tabs, astra gpt-6.3-astra; and beyond them
+/// GPT-6.2-Astra, the astra before it, and gpt-5.5.
+const codexAstraPromoted = AgentModels(
+  agent: AgentKind.codex,
+  models: ['luna', 'terra', 'sol', 'astra'],
+  ids: ['gpt-6-luna', 'gpt-6.1-terra', 'gpt-6.2-sol', 'gpt-6.3-astra'],
+  efforts: ['low', 'medium', 'high', 'xhigh'],
+  listed: [
+    ListedModel('luna', ['low', 'medium', 'high', 'xhigh'], id: 'gpt-6-luna'),
+    ListedModel('terra', [
+      'low',
+      'medium',
+      'high',
+      'xhigh',
+    ], id: 'gpt-6.1-terra'),
+    ListedModel('sol', ['low', 'medium', 'high', 'xhigh'], id: 'gpt-6.2-sol'),
+    ListedModel('astra', [
+      'low',
+      'medium',
+      'high',
+      'xhigh',
+    ], id: 'gpt-6.3-astra'),
+    ListedModel('GPT-6.2-Astra', [
       'low',
       'medium',
       'high',
@@ -233,6 +270,41 @@ Future<void> pickFound(WidgetTester tester, String label) async {
   );
   await deliver(tester);
   await tester.pump(motionLimit);
+}
+
+/// Opens a new chat from Search on [backend], chooses Codex, picks [model]
+/// on its card, writes [words] in its box and leaves it for Search, its
+/// draft's row standing among the chats.
+Future<void> leaveCodexDraft(
+  WidgetTester tester,
+  FakeBackend backend, {
+  required String model,
+  required String words,
+}) async {
+  await openNewChat(tester, backend);
+  await chooseAgent(tester, 'Codex');
+  await tapInCard(tester, model);
+  await writeInComposer(tester, words);
+  await showChatIn(tester, ChatState.search.id);
+}
+
+/// Starts the app on the phone on [backend], opens a new chat with +,
+/// chooses Codex, picks [model] on its card, writes [words] in its box and
+/// goes back to Home with Android's Back, its draft's row standing there.
+Future<void> leaveCodexDraftOnPhone(
+  WidgetTester tester,
+  FakeBackend backend, {
+  required String model,
+  required String words,
+}) async {
+  setPhoneDrawingSize(tester);
+  await pumpApp(tester, backend: backend, seeds: () => 'as56');
+  await chooseNewChat(tester);
+  await settle(tester);
+  await chooseAgent(tester, 'Codex');
+  await tapInCard(tester, model);
+  await writeInComposer(tester, words);
+  await backToHome(tester);
 }
 
 void main() {
@@ -1180,6 +1252,166 @@ void main() {
       expect(
         [for (final (model, _) in backend.launchedOn) model],
         ['claude-opus-5-6'],
+      );
+    },
+  );
+
+  group(
+    "Given a new chat's draft from Search, on Codex, astra picked on its card while Codex's lists named astra gpt-6.2-astra by its id, its words left for Search, "
+    "and Codex's lists naming astra gpt-6.3-astra since, with GPT-6.2-Astra beyond its tabs, each by its id, on the desktop,",
+    () {
+      late FakeBackend backend;
+
+      setUp(() {
+        backend = FakeBackend(chats: ChatState.atRest)
+          ..models = const [codexByIds];
+      });
+
+      testWidgets(
+        'when the draft is opened again, '
+        'then its card marks GPT-6.2-Astra, the model its pick was, by its id.',
+        (tester) async {
+          await leaveCodexDraft(
+            tester,
+            backend,
+            model: 'astra',
+            words: 'Review the fixture.',
+          );
+          backend.models = const [codexAstraPromoted];
+
+          await reopenDraft(tester, 'Review the fixture.');
+          await settle(tester);
+
+          expect(rowsOf(tester).first.chosen, 'GPT-6.2-Astra');
+        },
+      );
+
+      testWidgets('when the draft is opened again and its first message sent, '
+          'then its agent starts on gpt-6.2-astra, the id its pick was.', (
+        tester,
+      ) async {
+        await leaveCodexDraft(
+          tester,
+          backend,
+          model: 'astra',
+          words: 'Review the fixture.',
+        );
+        backend.models = const [codexAstraPromoted];
+
+        await reopenDraft(tester, 'Review the fixture.');
+        await settle(tester);
+        await sendFromComposer(tester, 'Review the fixture.');
+        await settle(tester);
+
+        expect(
+          [for (final (model, _) in backend.launchedOn) model],
+          ['gpt-6.2-astra'],
+        );
+      });
+
+      testWidgets(
+        'when the draft is opened again, astra picked on its card and its first message sent, '
+        "then its agent starts on gpt-6.3-astra, the id astra's tab shows now.",
+        (tester) async {
+          await leaveCodexDraft(
+            tester,
+            backend,
+            model: 'astra',
+            words: 'Review the fixture.',
+          );
+          backend.models = const [codexAstraPromoted];
+
+          await reopenDraft(tester, 'Review the fixture.');
+          await settle(tester);
+          await tapInCard(tester, 'astra');
+          await sendFromComposer(tester, 'Review the fixture.');
+          await settle(tester);
+
+          expect(
+            [for (final (model, _) in backend.launchedOn) model],
+            ['gpt-6.3-astra'],
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    "Given a new chat's draft on the phone, on Codex, astra picked on its card while Codex's lists named astra gpt-6.2-astra by its id, its words left for Home, "
+    "and Codex's lists naming astra gpt-6.3-astra since, with GPT-6.2-Astra beyond its tabs, each by its id,",
+    () {
+      late FakeBackend backend;
+
+      setUp(() {
+        backend = FakeBackend(chats: ChatState.atRest)
+          ..models = const [codexByIds];
+      });
+
+      testWidgets(
+        'when its row on Home is tapped, '
+        'then its card marks GPT-6.2-Astra, the model its pick was, by its id.',
+        (tester) async {
+          await leaveCodexDraftOnPhone(
+            tester,
+            backend,
+            model: 'astra',
+            words: 'Review the fixture.',
+          );
+          backend.models = const [codexAstraPromoted];
+
+          await tester.tap(chatRowOf('New chat'));
+          await settle(tester);
+
+          expect(rowsOf(tester).first.chosen, 'GPT-6.2-Astra');
+        },
+      );
+
+      testWidgets('when its row on Home is tapped and its first message sent, '
+          'then its agent starts on gpt-6.2-astra, the id its pick was.', (
+        tester,
+      ) async {
+        await leaveCodexDraftOnPhone(
+          tester,
+          backend,
+          model: 'astra',
+          words: 'Review the fixture.',
+        );
+        backend.models = const [codexAstraPromoted];
+
+        await tester.tap(chatRowOf('New chat'));
+        await settle(tester);
+        await sendFromComposer(tester, 'Review the fixture.');
+        await settle(tester);
+
+        expect(
+          [for (final (model, _) in backend.launchedOn) model],
+          ['gpt-6.2-astra'],
+        );
+      });
+
+      testWidgets(
+        'when its row on Home is tapped, astra picked on its card and its first message sent, '
+        "then its agent starts on gpt-6.3-astra, the id astra's tab shows now.",
+        (tester) async {
+          await leaveCodexDraftOnPhone(
+            tester,
+            backend,
+            model: 'astra',
+            words: 'Review the fixture.',
+          );
+          backend.models = const [codexAstraPromoted];
+
+          await tester.tap(chatRowOf('New chat'));
+          await settle(tester);
+          await tapInCard(tester, 'astra');
+          await sendFromComposer(tester, 'Review the fixture.');
+          await settle(tester);
+
+          expect(
+            [for (final (model, _) in backend.launchedOn) model],
+            ['gpt-6.3-astra'],
+          );
+        },
       );
     },
   );

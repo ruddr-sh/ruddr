@@ -647,6 +647,154 @@ codex:
   );
 
   group(
+    'Given Codex\'s list kept listing gpt-6.3-astra and gpt-6.2-astra, named GPT-6.2-Astra, and settings naming its astra as gpt-6.3-astra,',
+    () {
+      late ModelReads reads;
+      late String astra;
+
+      setUp(() async {
+        final kept = '${folder.path}/models.json';
+        File(kept).writeAsStringSync(
+          keptModelsText({
+            AgentKind.codex: [
+              (id: 'gpt-6.3-astra', name: 'GPT-6.3-Astra', efforts: ['high']),
+              (id: 'gpt-6.2-astra', name: 'GPT-6.2-Astra', efforts: ['high']),
+            ],
+          }),
+        );
+        reads = ModelReads(keptAt: kept);
+        addTearDown(reads.close);
+        astra = settings('''
+codex:
+  models:
+    astra: gpt-6.3-astra
+''');
+      });
+
+      test(
+        'and a role naming GPT-6.2-Astra, as a file keeps a model by its name, '
+        'when the card\'s lists are read, '
+        'then the role\'s tab, GPT-6.2-Astra, gives gpt-6.2-astra beside it, the id Codex lists it by (A350).',
+        () async {
+          final lists = ModelLists(
+            path: astra,
+            reads: reads,
+            roles: rolesWith({'navigator': ('codex', 'GPT-6.2-Astra')}),
+          );
+
+          final codex = (await lists.lists()).singleWhere(
+            (each) => each.agent == AgentKind.codex,
+          );
+
+          expect(
+            [codex.models, codex.ids],
+            [
+              ['astra', 'GPT-6.2-Astra'],
+              ['gpt-6.3-astra', 'gpt-6.2-astra'],
+            ],
+          );
+        },
+      );
+
+      test(
+        'and a role naming gpt-5-codex, which Codex doesn\'t list, '
+        'when the card\'s lists are read, '
+        'then the role\'s tab, gpt-5-codex, gives gpt-5-codex beside it, its name as its id (A350).',
+        () async {
+          final lists = ModelLists(
+            path: astra,
+            reads: reads,
+            roles: rolesWith({'reviewer': ('codex', 'gpt-5-codex')}),
+          );
+
+          final codex = (await lists.lists()).singleWhere(
+            (each) => each.agent == AgentKind.codex,
+          );
+
+          expect(
+            [codex.models, codex.ids],
+            [
+              ['astra', 'gpt-5-codex'],
+              ['gpt-6.3-astra', 'gpt-5-codex'],
+            ],
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given Codex\'s list kept listing gpt-6.3-astra and gpt-6.2-astra, named GPT-6.2-Astra, settings naming its astra as gpt-6.3-astra and hiding gpt-6.2-astra, and a role naming GPT-6.2-Astra,',
+    () {
+      late ModelLists lists;
+
+      setUp(() async {
+        final kept = '${folder.path}/models.json';
+        File(kept).writeAsStringSync(
+          keptModelsText({
+            AgentKind.codex: [
+              (id: 'gpt-6.3-astra', name: 'GPT-6.3-Astra', efforts: ['high']),
+              (id: 'gpt-6.2-astra', name: 'GPT-6.2-Astra', efforts: ['high']),
+            ],
+          }),
+        );
+        final reads = ModelReads(keptAt: kept);
+        addTearDown(reads.close);
+        lists = ModelLists(
+          path: settings('''
+codex:
+  models:
+    astra: gpt-6.3-astra
+  hide: [gpt-6.2-astra]
+'''),
+          reads: reads,
+          roles: rolesWith({'navigator': ('codex', 'GPT-6.2-Astra')}),
+        );
+      });
+
+      test(
+        'when the card\'s lists are read, '
+        'then the role\'s tab, GPT-6.2-Astra, gives gpt-6.2-astra beside it, the id Codex lists it by, hidden from the picker as it is (A350).',
+        () async {
+          final codex = (await lists.lists()).singleWhere(
+            (each) => each.agent == AgentKind.codex,
+          );
+
+          expect(
+            [codex.models, codex.ids],
+            [
+              ['astra', 'GPT-6.2-Astra'],
+              ['gpt-6.3-astra', 'gpt-6.2-astra'],
+            ],
+          );
+        },
+      );
+
+      test(
+        'when the id the role\'s tab gives, gpt-6.2-astra, is launched, '
+        'then it launches gpt-6.2-astra (A350).',
+        () async {
+          expect(
+            await lists.idOf(AgentKind.codex, 'gpt-6.2-astra'),
+            'gpt-6.2-astra',
+          );
+        },
+      );
+
+      test(
+        'when the role\'s model is launched by its name, GPT-6.2-Astra, as the file keeps it, '
+        'then it launches gpt-6.2-astra, the id Codex lists it by (A350).',
+        () async {
+          expect(
+            await lists.idOf(AgentKind.codex, 'GPT-6.2-Astra'),
+            'gpt-6.2-astra',
+          );
+        },
+      );
+    },
+  );
+
+  group(
     'Given Codex\'s list kept from when it listed gpt-6-astra alone, and settings naming its astra as gpt-6-astra,',
     () {
       late ModelLists lists;

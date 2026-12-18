@@ -118,10 +118,13 @@ final class ModelLists {
               ...?named[agent],
             ],
             // A model is its id (L428): a role's model none of them is
-            // goes by its id.
+            // goes by the id its agent lists it by, as a role that names
+            // GPT-6.2-Astra has gpt-6.2-astra; by itself where its agent
+            // lists none ([modelIdOf]; A350).
             ids: [
               for (final model in mainOf(agent)) model.id,
-              ...?named[agent],
+              for (final model in named[agent] ?? const <String>[])
+                modelIdOf(agent, model),
             ],
             efforts: {
               for (final model in mainOf(agent))
@@ -243,21 +246,32 @@ final class ModelLists {
   /// its own efforts, those models.yaml hides left out; null while its
   /// list was never read.
   List<ReadModel>? listedOf(AgentKind agent) {
+    final named = _namedOf(agent);
+    if (named == null) return null;
+    final hidden = current[agent]?.hide ?? const <String>{};
+    return [
+      for (final model in named)
+        if (!hidden.any((id) => _hides(id, model.id))) model,
+    ];
+  }
+
+  /// Every model [agent] lists, as [listedOf] names them, those models.yaml
+  /// hides too: a hide keeps a model from the picker, and it is still the
+  /// model it is, by its id (A350). Null while its list was never read.
+  List<ReadModel>? _namedOf(AgentKind agent) {
     final read = reads?.of(agent);
     if (read == null) return null;
     final names = {
       for (final model in _tabsOf(agent, read))
         _listedIdOf(agent, model.id): model.name,
     };
-    final hidden = current[agent]?.hide ?? const <String>{};
     return [
       for (final model in read)
-        if (!hidden.any((id) => _hides(id, model.id)))
-          (
-            id: model.id,
-            name: names[model.id] ?? model.name,
-            efforts: model.efforts,
-          ),
+        (
+          id: model.id,
+          name: names[model.id] ?? model.name,
+          efforts: model.efforts,
+        ),
     ];
   }
 
@@ -371,7 +385,9 @@ final class ModelLists {
 
   /// The id [agent]'s launch passes for the model its card names [name]:
   /// a listed model's, by the id its agent lists it by ([_listedIdOf]), or
-  /// a role's model's own; null for one neither is. A listed model's id is
+  /// a role's model's, by its name or by the id its tab gives
+  /// ([modelIdOf]; A350), as a role's GPT-6.2-Astra that models.yaml hides
+  /// is gpt-6.2-astra; null for one neither is. A listed model's id is
   /// taken as it is, as a card's pick carries the id its tab showed
   /// (L428): a list read meanwhile never points it at another model.
   Future<String?> idOf(AgentKind agent, String name) async {
@@ -385,7 +401,11 @@ final class ModelLists {
     for (final model in models) {
       if (model.name == name) return _listedIdOf(agent, model.id);
     }
-    return (await _roleModels())[agent]?.contains(name) ?? false ? name : null;
+    for (final model in (await _roleModels())[agent] ?? const <String>[]) {
+      final id = modelIdOf(agent, model);
+      if (model == name || id == name) return id;
+    }
+    return null;
   }
 
   /// The id of the model [model] stands for in [agent]'s lists as they
@@ -393,13 +413,17 @@ final class ModelLists {
   /// id or its name: a model is its id (L428). It is the id of the model
   /// [nameOf] names, its tab's or its listed one's ([_listedIdOf]), as
   /// `claude-opus-5-5` and `opus` are Opus's and astra gpt-6.2-astra once
-  /// Codex lists it; else [model]'s own, as gpt-6.1-astra's is once astra
-  /// is gpt-6.2-astra, and a bare id's default context's (S499).
+  /// Codex lists it, one models.yaml hides too (A350); else [model]'s own,
+  /// as gpt-6.1-astra's is once astra is gpt-6.2-astra, and a bare id's
+  /// default context's (S499).
   String modelIdOf(AgentKind agent, String model) {
     final name = nameOf(agent, model);
     for (final each in [
       ..._tabsOf(agent, reads?.of(agent)),
       ...?listedOf(agent)?.map(_listed),
+      // One models.yaml hides, after those it doesn't, as a role's tab
+      // has it (A350).
+      ...?_namedOf(agent)?.map(_listed),
     ]) {
       if (each.name == name) return _listedIdOf(agent, each.id);
     }

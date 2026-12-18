@@ -1707,9 +1707,9 @@ class _NewChatCardState extends ConsumerState<NewChatCard> {
       model: draft.modelOf(lists),
       effort: draft.effortOf(lists),
       // Its effort too, where the model doesn't take the one it shows
-      // (picker.md, *Effort*).
+      // (picker.md, *Effort*). A pick keeps the id its tab showed (A350).
       onModel: (model, effort) {
-        notifier.pickModel(model, id: lists?.idOf(model));
+        notifier.pickModel(lists?.pickOf(model) ?? model);
         if (effort != null && effort != draft.effortOf(lists)) {
           notifier.pickEffort(effort);
         }

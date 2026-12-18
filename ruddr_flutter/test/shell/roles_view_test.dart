@@ -6,6 +6,7 @@ import 'package:ruddr_flutter/src/backend/backend.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/role.dart';
+import 'package:ruddr_flutter/src/shell/agent_card.dart' show RunsOnCard;
 import 'package:ruddr_flutter/src/shell/chat_name.dart';
 import 'package:ruddr_flutter/src/shell/new_team.dart';
 import 'package:ruddr_flutter/src/shell/roles_view.dart';
@@ -19,7 +20,13 @@ import '../support/motion.dart';
 import '../support/system.dart';
 import '../support/templates.dart';
 import 'agent_card_models_test.dart'
-    show claudeBeyondItsTabs, modelMenu, modelSearch, pickFound, searchModels;
+    show
+        claudeBeyondItsTabs,
+        codexAstraPromoted,
+        modelMenu,
+        modelSearch,
+        pickFound,
+        searchModels;
 import 'agent_card_test.dart' show openRoles, tabOf;
 import 'lists_glide_test.dart' show scrolledAt, scrolledIn, shortWindow;
 
@@ -1542,6 +1549,38 @@ void main() {
 
       final (file, _) = backend.rolesSaved.last;
       expect((file.role.model, file.role.effort), ('Opus', 'low'));
+    },
+  );
+
+  testWidgets(
+    "Given Design pages open in kestrel, with page 17's roles and team templates, and Codex's lists naming astra gpt-6.3-astra by its id, "
+    "when you pick Build team and astra in its navigator's card, on Codex · terra · high, "
+    "then kestrel's Build team is written with navigator on astra, by its name, as a file keeps it (A350).",
+    (tester) async {
+      final backend = TemplatesPage.backend()
+        ..models = const [codexAstraPromoted];
+      await showAgentsPage(tester, backend, chat: ChatState.designPages.id);
+      await openRolesAndTeams(tester);
+      await tester.tap(listRowSaying('Build team'));
+      await settle(tester);
+
+      await tester.tap(
+        inTeamRow('navigator', chipSaying('Codex · terra · high')),
+      );
+      await settle(tester);
+      await tester.tap(
+        find.descendant(
+          of: find.byType(RunsOnCard).last,
+          matching: find.text('astra'),
+        ),
+      );
+      await settle(tester);
+
+      final (team, _) = backend.teamsSaved.last;
+      final navigator = team.members.singleWhere(
+        (member) => member.name == 'navigator',
+      );
+      expect(navigator.model, 'astra');
     },
   );
 }
