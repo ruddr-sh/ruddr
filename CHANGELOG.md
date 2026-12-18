@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.299.0
+<!-- at 8facfbc2 -->
+
+- feat: Adds a Grok subscription from the + on Grok's head in Providers, signed in through Grok's own sign-in in a terminal there and named by its account. <!-- 20261217073823-S411.md -->
+- feat: Removes any subscription but Main from the icon on its head in Providers, signing a Grok one out first. <!-- 20261217073823-S411.md -->
+- feat: Combines Grok's subscriptions in one row by the tier Grok reads for each, weighed as Grok's pricing gives Plus, Premium, Super and Ultra. <!-- 20261217073823-S411.md -->
+
 ## 0.298.0
 <!-- at a1409274 -->
 
