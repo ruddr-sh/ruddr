@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.296.3
+<!-- at 881a8246 -->
+
+- fix: Opens a chat as soon as its messages are read, on the desktop and the phone, its cards' decisions and pages, its map and its state each coming as it's read. <!-- 20261217151344-S511.md -->
+- fix: Shows a page of a chat's history as soon as its messages are read as you scroll up, its cards' decisions and pages coming after it. <!-- 20261217151344-S511.md -->
+
 ## 0.296.2
 <!-- at 35c77b11 -->
 
