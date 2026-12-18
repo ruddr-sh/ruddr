@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:ruddr_server/src/agents/launch_recipe.dart';
@@ -14,12 +15,15 @@ import '../machine/support/subscriptions.dart';
 import '../support/sessions.dart';
 
 /// A Grok subscription added by signing in to Grok from Ruddr (S351;
-/// subscriptions.md, One machine for every agent): `grok login` runs in a
-/// terminal the app shows you, with `GROK_AUTH_PATH` naming a new login
+/// subscriptions.md, One machine for every agent, and Grok's
+/// subscriptions): `grok login --device-auth` runs in a terminal the app
+/// shows you (grok-subs/p1 A), with `GROK_AUTH_PATH` naming a new login
 /// file in a folder of its own, and the subscription is kept with that
-/// file once `grok whoami` reads it in. Until then nothing is kept, and a
-/// sign-in left unfinished leaves no file behind: its whole folder goes,
-/// its locks and its sign-in page with it (grok/c3).
+/// file once `grok whoami` reads it in, named by the account it reads, as
+/// nothing is asked (S411; grok-subs/p2 A). Until then nothing is kept, and
+/// a sign-in left unfinished, or one of an account kept already, leaves
+/// no file behind: its whole folder goes, its locks and its sign-in page
+/// with it (grok/c3).
 void main() {
   /// [path]'s mode, as `ls` shows its permissions.
   String modeOf(String path) =>
@@ -27,7 +31,7 @@ void main() {
 
   withServerpod('Signing in to Grok from Ruddr', (builder, endpoints) {
     group(
-      'Given the server\'s sign-ins, and whoami reading any login in,',
+      'Given the server\'s sign-ins, and whoami reading a new login in as second@example.org,',
       () {
         late SignInWorld world;
 
@@ -35,25 +39,44 @@ void main() {
           world = await SignInWorld.make();
           await world.serverStarts(
             await keptSubscriptions(builder, logins: world.folders),
-            readsIn: true,
+            readsAs: 'second@example.org',
           );
           RuddrServices.signIns = world.signIns;
           addTearDown(() => RuddrServices.signIns = null);
         });
 
+        test(
+          'when a sign-in of Grok\'s opens in a view of 45 × 30, a phone\'s, and hc tells its size, '
+          'then its view is never told it\'s narrow, as no reader of the agents\' watches it.',
+          () async {
+            world.hcTellsSize(45, 30);
+            final view = (await world.opens(cols: 45, rows: 30)).view;
+            await until(
+              () => view.sizes.contains((45, 30)),
+              what: 'the terminal at the view\'s size',
+            );
+
+            expect(
+              {
+                for (final event in view.events)
+                  if (event.kind == TerminalEventKind.size) event.narrow,
+              },
+              {false},
+            );
+          },
+        );
+
         group(
-          'when the app signs Grok\'s Second in through its endpoint, its login writes its file, and its program ends,',
+          'when the app signs one of Grok\'s in through its endpoint, its login writes its file, and its program ends,',
           () {
             late TerminalWatch view;
             late Object? ended;
 
             setUp(() async {
               final opened = await world.opens(
-                'Second',
-                through: (view) => endpoints.machine.signIn(
+                through: (view) => endpoints.machine.signInSubscription(
                   asOwner(builder),
                   AgentKind.grok,
-                  'Second',
                   view,
                 ),
               );
@@ -73,22 +96,51 @@ void main() {
               },
             );
 
-            test('then Second is kept.', () {
-              expect(
-                [
-                  for (final row in world.subscriptions.of(AgentKind.grok))
-                    row.name,
-                ],
-                ['Second'],
-              );
-            });
+            test(
+              'then it\'s kept, named second@example.org by its account (grok-subs/p2 A).',
+              () {
+                expect(
+                  [
+                    for (final row in world.subscriptions.of(AgentKind.grok))
+                      row.name,
+                  ],
+                  ['second@example.org'],
+                );
+              },
+            );
+          },
+        );
+
+        test(
+          'when an app signs one of Grok\'s in through S351\'s call, naming it Second, its login writes its file, and its program ends, '
+          'then it\'s kept, named second@example.org by its account, as the call of the last release\'s server still signs in (grok-subs/p2 A).',
+          () async {
+            final opened = await world.opens(
+              through: (view) => endpoints.machine.signIn(
+                asOwner(builder),
+                AgentKind.grok,
+                'Second',
+                view,
+              ),
+            );
+            await world.loginWrites(opened.address);
+            world.programEnds(opened.address);
+            await opened.view.ended;
+
+            expect(
+              [
+                for (final row in world.subscriptions.of(AgentKind.grok))
+                  row.name,
+              ],
+              ['second@example.org'],
+            );
           },
         );
       },
     );
 
     group(
-      'Given Grok\'s sign-in of Second open in a view, and whoami reading its login in,',
+      'Given a sign-in of Grok\'s open in a view, and whoami reading its login in as second@example.org,',
       () {
         late SignInWorld world;
         late TerminalWatch view;
@@ -98,9 +150,9 @@ void main() {
           world = await SignInWorld.make();
           await world.serverStarts(
             await keptSubscriptions(builder, logins: world.folders),
-            readsIn: true,
+            readsAs: 'second@example.org',
           );
-          final opened = await world.opens('Second');
+          final opened = await world.opens();
           view = opened.view;
           address = opened.address;
         });
@@ -129,14 +181,14 @@ void main() {
             );
 
             test(
-              'then Second is kept, its login file the one its terminal named.',
+              'then second@example.org is kept, its login file the one its terminal named (grok-subs/p2 A).',
               () {
                 expect(
                   [
                     for (final row in world.subscriptions.of(AgentKind.grok))
                       (row.name, row.loginFile),
                   ],
-                  [('Second', login)],
+                  [('second@example.org', login)],
                 );
               },
             );
@@ -172,9 +224,9 @@ void main() {
             );
 
             test(
-              'then whoami read the file its terminal named, and none other.',
+              'then whoami read the file its terminal named, then Main\'s, to tell its account from those kept, and none other.',
               () {
-                expect(world.whoamiAsked, [login]);
+                expect(world.whoamiAsked, [login, null]);
               },
             );
 
@@ -205,29 +257,33 @@ void main() {
         );
 
         group(
-          'when its login writes its file, and its view closes while its program still runs,',
+          'when its login writes its file, and its view closes while its program still runs, as Cancel does,',
           () {
-            late String login;
-
             setUp(() async {
-              login = world.loginOf(address);
               await world.loginWrites(address);
               await view.close();
               await until(
-                () => world.subscriptions.of(AgentKind.grok).isNotEmpty,
-                what: 'Second kept',
+                () =>
+                    !world.terminals.records.containsKey(address) &&
+                    world.grokFolders.isEmpty,
+                what: 'its terminal removed, and its folder after it',
               );
+              await world.signIns.close();
             });
 
-            test('then Second is kept, with its file.', () {
-              expect(
-                [
-                  for (final row in world.subscriptions.of(AgentKind.grok))
-                    (row.name, row.loginFile),
-                ],
-                [('Second', login)],
-              );
-            });
+            test(
+              'then nothing is kept, and no folder of Grok\'s stays, its login unread (grok-subs/p1 A).',
+              () {
+                expect(
+                  [
+                    world.subscriptions.of(AgentKind.grok),
+                    world.grokFolders,
+                    world.whoamiAsked,
+                  ],
+                  [isEmpty, isEmpty, isEmpty],
+                );
+              },
+            );
 
             test(
               'then its program is stopped first, and its terminal removed.',
@@ -304,10 +360,10 @@ void main() {
         );
 
         test(
-          'when another sign-in of Second opens, then it is refused, and hc runs no terminal for it.',
+          'when another sign-in of Grok\'s opens, then it is refused, and hc runs no terminal for it.',
           () async {
             final second = TerminalWatch.sized(
-              (view) => world.signIns.signIn(AgentKind.grok, 'Second', view),
+              (view) => world.signIns.signIn(AgentKind.grok, view),
             )..size(120, 40);
             addTearDown(second.close);
 
@@ -319,36 +375,86 @@ void main() {
                 refused?.message,
                 world.ran.length,
               ],
-              [AgentErrorKind.invalid, 'Second is signing in already', 1],
+              [AgentErrorKind.invalid, 'Grok is signing in already', 1],
             );
           },
         );
       },
     );
 
-    group('Given whoami reading any login in,', () {
+    group(
+      'Given a sign-in of Grok\'s open in a view, and whoami reading its login in as second@example.org once it\'s let answer,',
+      () {
+        late SignInWorld world;
+        late TerminalWatch view;
+        late String address;
+        late Completer<void> answers;
+
+        setUp(() async {
+          answers = Completer();
+          world = await SignInWorld.make();
+          await world.serverStarts(
+            await keptSubscriptions(builder, logins: world.folders),
+            readsAs: 'second@example.org',
+            readsAfter: answers.future,
+          );
+          // Its sign-ins close after this, a held whoami let go.
+          addTearDown(() {
+            if (!answers.isCompleted) answers.complete();
+          });
+          final opened = await world.opens();
+          view = opened.view;
+          address = opened.address;
+        });
+
+        test(
+          'when its login writes its file, its program ends, its view closes while whoami reads its login, as Cancel does then, and whoami answers as it closes, '
+          'then nothing is kept, and no folder of Grok\'s stays (grok-subs/p1 A).',
+          () async {
+            final login = world.loginOf(address);
+            await world.loginWrites(address);
+            world.programEnds(address);
+            await until(
+              () => world.whoamiAsked.contains(login),
+              what: 'whoami reading its login',
+            );
+            final closes = view.close();
+            answers.complete();
+            await closes;
+            await world.signIns.close();
+
+            expect(
+              [world.subscriptions.of(AgentKind.grok), world.grokFolders],
+              [isEmpty, isEmpty],
+            );
+          },
+        );
+      },
+    );
+
+    group('Given whoami reading a new login in as second@example.org,', () {
       late SignInWorld world;
 
       setUp(() async {
         world = await SignInWorld.make();
         await world.serverStarts(
           await keptSubscriptions(builder, logins: world.folders),
-          readsIn: true,
+          readsAs: 'second@example.org',
         );
       });
 
       test(
-        'when Grok\'s sign-in of Second opens in a view, '
-        'then hc runs `grok login` through your login shell in its folder, naming its login file there, labelled as a sign-in\'s and no chat\'s.',
+        'when a sign-in of Grok\'s opens in a view, '
+        'then hc runs `grok login --device-auth` through your login shell in its folder, naming its login file there, labelled as a sign-in\'s and no chat\'s (grok-subs/p1 A).',
         () async {
-          final (view: _, :address) = await world.opens('Second');
+          final (view: _, :address) = await world.opens();
           final run = world.runOf(address);
           final folder = File(world.loginOf(address)).parent.path;
 
           expect(
             [run['argv'], run['cwd'], run['env'], run['labels']],
             [
-              [...LoginShell.bash.exec, 'grok', 'login'],
+              [...LoginShell.bash.exec, 'grok', 'login', '--device-auth'],
               folder,
               {'GROK_AUTH_PATH': '$folder/auth.json'},
               {
@@ -362,7 +468,7 @@ void main() {
     });
 
     group(
-      'Given Grok\'s sign-in of Second open in a view, and whoami reading its login out,',
+      'Given a sign-in of Grok\'s open in a view, and whoami reading its login out,',
       () {
         late SignInWorld world;
         late TerminalWatch view;
@@ -372,9 +478,9 @@ void main() {
           world = await SignInWorld.make();
           await world.serverStarts(
             await keptSubscriptions(builder, logins: world.folders),
-            readsIn: false,
+            readsAs: null,
           );
-          final opened = await world.opens('Second');
+          final opened = await world.opens();
           view = opened.view;
           address = opened.address;
         });
@@ -398,10 +504,7 @@ void main() {
                     (ended! as AgentException).kind,
                     (ended! as AgentException).message,
                   ],
-                  [
-                    AgentErrorKind.invalid,
-                    'Grok\'s sign-in didn\'t finish: nothing was kept',
-                  ],
+                  [AgentErrorKind.invalid, 'Grok\'s sign-in didn\'t finish'],
                 );
               },
             );
@@ -421,53 +524,121 @@ void main() {
       },
     );
 
-    group('Given Grok\'s Second kept,', () {
-      late SignInWorld world;
+    group(
+      'Given Grok\'s Main signed in as sam@example.org, and a sign-in of Grok\'s open in a view, whoami reading its login in as SAM@example.org,',
+      () {
+        late SignInWorld world;
+        late TerminalWatch view;
+        late String address;
 
-      setUp(() async {
-        world = await SignInWorld.make();
-        final subscriptions = await keptSubscriptions(
-          builder,
-          logins: world.folders,
-        );
-        await subscriptions.addLogin(
-          AgentKind.grok,
-          'Second',
-          '${world.folder}/second/auth.json',
-        );
-        await world.serverStarts(subscriptions, readsIn: true);
-      });
-
-      test(
-        'when a sign-in of "second" opens, then it is refused, and hc runs no terminal.',
-        () async {
-          final again = TerminalWatch.sized(
-            (view) => world.signIns.signIn(AgentKind.grok, 'second', view),
-          )..size(120, 40);
-          addTearDown(again.close);
-
-          final refused = await again.ended as AgentException?;
-
-          expect(
-            [
-              refused?.kind,
-              refused?.message,
-              world.ran,
-              world.grokFolders,
-            ],
-            [
-              AgentErrorKind.invalid,
-              'there is a subscription named second already',
-              isEmpty,
-              isEmpty,
-            ],
+        setUp(() async {
+          world = await SignInWorld.make();
+          await world.serverStarts(
+            await keptSubscriptions(builder, logins: world.folders),
+            readsAs: 'SAM@example.org',
+            mainReadsAs: 'sam@example.org',
           );
-        },
-      );
-    });
+          final opened = await world.opens();
+          view = opened.view;
+          address = opened.address;
+        });
+
+        group(
+          'when its login writes its file, its locks and its sign-in page, and its program ends,',
+          () {
+            late Object? ended;
+
+            setUp(() async {
+              await world.loginWrites(address);
+              world.programEnds(address);
+              ended = await view.ended;
+            });
+
+            test(
+              'then the stream ends refused, naming the account kept already (S411).',
+              () {
+                expect(
+                  [
+                    (ended! as AgentException).kind,
+                    (ended! as AgentException).message,
+                  ],
+                  [AgentErrorKind.invalid, 'SAM@example.org is added already'],
+                );
+              },
+            );
+
+            test('then nothing is kept.', () {
+              expect(world.subscriptions.of(AgentKind.grok), isEmpty);
+            });
+
+            test('then no folder of Grok\'s stays.', () {
+              expect(world.grokFolders, isEmpty);
+            });
+          },
+        );
+      },
+    );
 
     group(
-      'Given Grok\'s Second signed in from Ruddr, its locks and its sign-in page beside its file,',
+      'Given Grok\'s Second kept, its login reading in as sam@example.org, and a sign-in of Grok\'s open in a view, whoami reading its login in as sam@example.org,',
+      () {
+        late SignInWorld world;
+        late TerminalWatch view;
+        late String address;
+
+        setUp(() async {
+          world = await SignInWorld.make();
+          final subscriptions = await keptSubscriptions(
+            builder,
+            logins: world.folders,
+          );
+          final second = '${world.folder}/second/auth.json';
+          await subscriptions.addLogin(AgentKind.grok, 'Second', second);
+          await world.serverStarts(
+            subscriptions,
+            readsAs: 'sam@example.org',
+            mainReadsAs: 'main@example.org',
+            filesReadAs: {second: 'sam@example.org'},
+          );
+          final opened = await world.opens();
+          view = opened.view;
+          address = opened.address;
+        });
+
+        group('when its login writes its file, and its program ends,', () {
+          late Object? ended;
+
+          setUp(() async {
+            await world.loginWrites(address);
+            world.programEnds(address);
+            ended = await view.ended;
+          });
+
+          test(
+            'then the stream ends refused, naming the account kept already (S411).',
+            () {
+              expect(
+                (ended! as AgentException).message,
+                'sam@example.org is added already',
+              );
+            },
+          );
+
+          test('then Second alone is kept.', () {
+            expect(
+              [
+                for (final row in world.subscriptions.of(AgentKind.grok))
+                  row.name,
+              ],
+              ['Second'],
+            );
+          });
+        });
+      },
+    );
+
+    group(
+      'Given Grok\'s second@example.org signed in from Ruddr, its locks and its sign-in page beside its file,',
       () {
         late SignInWorld world;
 
@@ -475,16 +646,16 @@ void main() {
           world = await SignInWorld.make();
           await world.serverStarts(
             await keptSubscriptions(builder, logins: world.folders),
-            readsIn: true,
+            readsAs: 'second@example.org',
           );
-          final (:view, :address) = await world.opens('Second');
+          final (:view, :address) = await world.opens();
           await world.loginWrites(address);
           world.programEnds(address);
           await view.ended;
         });
 
         test(
-          'when Second is removed, then its folder goes whole.',
+          'when it\'s removed, then its folder goes whole.',
           () async {
             final second = world.subscriptions.of(AgentKind.grok).single;
 

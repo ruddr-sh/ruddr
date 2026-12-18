@@ -1085,41 +1085,47 @@ final class ServerBackend implements Backend {
   ) => _terminal(view, (view) => _api.yourTerminal(address, view));
 
   /// A terminal's watch, [open] opening it with a view's stream, as
-  /// [terminal] tells it.
+  /// [terminal] tells it; opened [once], a drop ends it, as a sign-in's
+  /// does ([signInSubscription]).
   Stream<TerminalEvent> _terminal(
     Stream<TerminalViewEvent> view,
-    Stream<wire.TerminalEvent> Function(Stream<wire.TerminalView> view) open,
-  ) => Stream.multi((listener) {
+    Stream<wire.TerminalEvent> Function(Stream<wire.TerminalView> view) open, {
+    bool once = false,
+  }) => Stream.multi((listener) {
     StreamController<wire.TerminalView>? telling;
     TerminalViewSized? sized;
     final told = view.listen((event) {
       if (event is TerminalViewSized) sized = event;
       telling?.add(terminalViewOf(event));
     });
+    Stream<TerminalEvent> opened() {
+      unawaited(telling?.close());
+      final opening = telling = StreamController<wire.TerminalView>();
+      if (sized case final sized?) opening.add(terminalViewOf(sized));
+      return open(opening.stream).expand((event) => [?terminalEventOf(event)]);
+    }
+
     final events =
-        reconnecting(
-          () {
-            unawaited(telling?.close());
-            final opening = telling = StreamController<wire.TerminalView>();
-            if (sized case final sized?) opening.add(terminalViewOf(sized));
-            return open(
-              opening.stream,
-            ).expand((event) => [?terminalEventOf(event)]);
-          },
-          wait: wait,
-          reach: reach,
-          repaired: _repaired,
-          dropped: TerminalDropped.new,
-          last: (event) => event is TerminalEnded,
-          transient: (error) => error.kind == wire.AgentErrorKind.unavailable,
-        ).listen(
-          listener.add,
-          onError: (Object error, StackTrace stack) => listener.addError(
-            error is wire.AgentException ? refusedOf(error) : error,
-            stack,
-          ),
-          onDone: listener.close,
-        );
+        (once
+                ? opened()
+                : reconnecting(
+                    opened,
+                    wait: wait,
+                    reach: reach,
+                    repaired: _repaired,
+                    dropped: TerminalDropped.new,
+                    last: (event) => event is TerminalEnded,
+                    transient: (error) =>
+                        error.kind == wire.AgentErrorKind.unavailable,
+                  ))
+            .listen(
+              listener.add,
+              onError: (Object error, StackTrace stack) => listener.addError(
+                error is wire.AgentException ? refusedOf(error) : error,
+                stack,
+              ),
+              onDone: listener.close,
+            );
     listener.onCancel = () async {
       await told.cancel();
       await events.cancel();
@@ -3459,6 +3465,24 @@ final class ServerBackend implements Backend {
   @override
   Future<void> setSubscriptionPlan(int id, SubscriptionPlan plan) =>
       _refusedIn(() => _api.setSubscriptionPlan(id, wirePlanOf(plan)));
+
+  /// The server's `machine.signInSubscription`, as [terminal] watches an agent's, but
+  /// opened once: a drop ends it, as the server ends the sign-in its
+  /// stream's close leaves, and the server's refusal ends it as [Refused],
+  /// in its words.
+  @override
+  Stream<TerminalEvent> signInSubscription(
+    AgentKind agent,
+    Stream<TerminalViewEvent> view,
+  ) => _terminal(
+    view,
+    (view) => _api.signInSubscription(wireKindOf(agent), view),
+    once: true,
+  );
+
+  @override
+  Future<void> removeSubscription(int id) =>
+      _refusedIn(() => _api.removeSubscription(id));
 
   /// Each opening of `calls.watch` sends the newest of [places] at once,
   /// since the server routes each call by where the app is, then each place

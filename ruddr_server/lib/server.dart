@@ -690,6 +690,12 @@ Future<Serverpod> run(List<String> args) async {
       for (final program in agentPrograms)
         program.kind: ?accountOf(program, program.account?.loginFlags),
     },
+    // A login file's sign-out as its subscription is removed (S411), as
+    // Grok's `logout`.
+    logouts: {
+      for (final program in agentPrograms)
+        program.kind: ?accountOf(program, program.signOutFlags),
+    },
     // A subscription's token's, read as its launch runs (S371): the
     // token's file read into its variable once your profile ran.
     tokenLogins: {
@@ -716,22 +722,24 @@ Future<Serverpod> run(List<String> args) async {
   final logins = LoginFolders('${thisMachine.dataFolder}/logins');
   // Claude's subscriptions besides Main (S203): each token checked once
   // as it's added, and given to the chats on it as their processes start;
-  // and Grok's (S319), each a login file, which goes with its folder.
+  // and Grok's (S319), each a login file, signed out (S411), then gone
+  // with its folder.
   final subscriptions = RuddrServices.subscriptions = Subscriptions(
     withSession: withSession,
     check: (token) => accounts.checkToken(tokenAgent, token),
     logins: logins,
+    signOut: accounts.signOut,
     log: (message) => stderr.writeln('subscriptions: $message'),
   );
   agents.subscriptions = subscriptions;
   // A new subscription signed in from Ruddr (S351): its login in a
   // terminal the app shows you, launched as the chats' are (S267), kept
-  // once its program reads it logged in.
+  // once its program reads it logged in, named by its account (S411).
   final signIns = RuddrServices.signIns = SignIns(
     gateway: gateway,
     subscriptions: subscriptions,
     folders: logins,
-    loggedIn: accounts.loggedIn,
+    status: accounts.loginStatus,
     sizes: agents.terminalSizes,
     paths: launchPaths,
     log: (message) => stderr.writeln('sign-ins: $message'),

@@ -8,6 +8,8 @@ import 'package:ruddr_server/src/agents/server_hc.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/grok/grok_program.dart';
 import 'package:ruddr_server/src/machine/login_folders.dart';
+import 'package:ruddr_server/src/machine/provider_accounts.dart'
+    show LoginStatus;
 import 'package:ruddr_server/src/machine/sign_ins.dart';
 import 'package:ruddr_server/src/machine/subscriptions.dart';
 import 'package:test/test.dart';
@@ -65,26 +67,36 @@ final class SignInWorld {
   /// Each terminal hc ran, by its address, in order.
   final ran = <String>[];
 
-  /// Each file Grok's whoami was asked to read, in order.
+  /// Each file Grok's whoami was asked to read, in order, null for Main's.
   final whoamiAsked = <String?>[];
 
   /// Starts its server on [subscriptions], as they were read as it started,
-  /// Grok's whoami reading any login file in when [readsIn]: its sign-ins
-  /// sweep what a stop left, then hc's gateway connects, and this waits for
-  /// hc to have told it its terminals. Its sign-ins close after the test or
-  /// group that started it.
+  /// Grok's whoami reading a new login file in as the account [readsAs],
+  /// or out for none, once [readsAfter] is done when given; Main's in as
+  /// [mainReadsAs], or out for none; and each file of [filesReadAs] in as
+  /// its account: its sign-ins sweep what a stop left, then hc's gateway
+  /// connects, and this waits for hc to have told it its terminals. Its
+  /// sign-ins close after the test or group that started it.
   Future<void> serverStarts(
     Subscriptions subscriptions, {
-    required bool readsIn,
+    required String? readsAs,
+    Future<void>? readsAfter,
+    String? mainReadsAs,
+    Map<String, String> filesReadAs = const {},
   }) async {
     this.subscriptions = subscriptions;
     signIns = SignIns(
       gateway: gateway,
       subscriptions: subscriptions,
       folders: folders,
-      loggedIn: (kind, {file}) async {
+      status: (kind, {file}) async {
         whoamiAsked.add(file);
-        return readsIn;
+        final known = file == null || filesReadAs.containsKey(file);
+        if (!known && readsAfter != null) await readsAfter;
+        final account = file == null
+            ? mainReadsAs
+            : filesReadAs[file] ?? readsAs;
+        return LoginStatus(loggedIn: account != null, account: account);
       },
       sizes: TerminalSizes(gateway),
       stopWait: const Duration(milliseconds: 200),
@@ -95,21 +107,37 @@ final class SignInWorld {
     await until(() => gateway.synced, what: 'hc\'s terminals');
   }
 
-  /// Opens [name]'s sign-in of Grok's in a view of 120 × 40, closed after
-  /// the test or group that opened it, and waits for hc to run its
-  /// terminal and the view to watch it: the view and that terminal's
-  /// address. It opens [through] the endpoint when given, else through the
-  /// server's sign-ins.
-  Future<({TerminalWatch view, String address})> opens(
-    String name, {
+  /// Has hc tell each view that attaches a terminal its size, [cols] ×
+  /// [rows], as hc does once a view sized it: hc's own terminals here
+  /// never change their size.
+  void hcTellsSize(int cols, int rows) => core.afterReply['terminal.attach'] = [
+    HcFrame(
+      FakeTerminals.attachChannel,
+      HcFrameKind.resize,
+      (ByteData(4)
+            ..setUint16(0, cols, Endian.little)
+            ..setUint16(2, rows, Endian.little))
+          .buffer
+          .asUint8List(),
+    ),
+  ];
+
+  /// Opens a sign-in of Grok's in a view of [cols] × [rows], 120 × 40
+  /// unless given, closed after the test or group that opened it, and
+  /// waits for hc to run its terminal and the view to watch it: the view
+  /// and that terminal's address. It opens [through] the endpoint when
+  /// given, else through the server's sign-ins.
+  Future<({TerminalWatch view, String address})> opens({
     Stream<TerminalEvent> Function(Stream<TerminalView> view)? through,
+    int cols = 120,
+    int rows = 40,
   }) async {
     final before = ran.length;
     final view = TerminalWatch.sized(
-      through ?? (view) => signIns.signIn(AgentKind.grok, name, view),
-    )..size(120, 40);
+      through ?? (view) => signIns.signIn(AgentKind.grok, view),
+    )..size(cols, rows);
     addTearDown(view.close);
-    await until(() => ran.length > before, what: '$name\'s terminal');
+    await until(() => ran.length > before, what: 'the sign-in\'s terminal');
     final address = ran[before];
     await until(
       () => core.calls.any(
@@ -134,7 +162,7 @@ final class SignInWorld {
       (runOf(address)['env']! as Map)[GrokProgram.loginFileVariable] as String;
 
   /// Has [address]'s login write as `grok login` does once you signed in
-  /// (grok/c3): its file where Grok's variable names, its two locks and its
+  /// (grok/c3): its file where Grok's variable names, its two locks and a
   /// sign-in page beside it, each made up.
   Future<void> loginWrites(String address) async {
     final file = loginOf(address);

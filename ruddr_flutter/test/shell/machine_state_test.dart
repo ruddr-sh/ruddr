@@ -374,7 +374,7 @@ void main() {
           PlansDrawn.mainWith(weekUsed: 99),
           PlansDrawn.secondWith(hoursUsed: 0, weekUsed: 3, plan: null),
         ]),
-        AgentKind.claude,
+        FakeAgents.claude,
       );
 
       expect(
@@ -421,7 +421,7 @@ void main() {
             outUntil: PlansDrawn.hoursReset,
           ),
         ]),
-        AgentKind.claude,
+        FakeAgents.claude,
       );
 
       expect(
@@ -461,7 +461,7 @@ void main() {
           ),
           PlansDrawn.secondWith(hoursUsed: 30, weekUsed: 40),
         ]),
-        AgentKind.claude,
+        FakeAgents.claude,
       );
 
       expect(
@@ -500,7 +500,7 @@ void main() {
             ],
           ),
         ]),
-        AgentKind.claude,
+        FakeAgents.claude,
       );
 
       expect(

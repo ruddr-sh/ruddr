@@ -1549,6 +1549,26 @@ abstract interface class Backend {
   /// as a subscription removed meanwhile, is [Refused].
   Future<void> setSubscriptionPlan(int id, SubscriptionPlan plan);
 
+  /// Signs a new subscription of [agent]'s in (S351, S411; subscriptions.md,
+  /// *Grok's subscriptions*), one whose subscriptions are login files, as
+  /// Grok's: its login runs in a terminal of the server's, which [view]
+  /// sizes and types into as a chat's does ([terminal]), and this streams
+  /// it once, never opened again after a drop, which ends it. It ends done
+  /// once the server kept the subscription, named by its account, which
+  /// comes on [watchMachine]; and [Refused], in the server's words, when
+  /// nothing was kept, as a sign-in that didn't finish or of an account
+  /// kept already. Cancelling it ends the sign-in, and nothing is kept.
+  Stream<TerminalEvent> signInSubscription(
+    AgentKind agent,
+    Stream<TerminalViewEvent> view,
+  );
+
+  /// Removes subscription [id] (S203, S411), any agent's but Main: a login
+  /// file's signed out first, then forgotten; a token just goes. Its chats
+  /// start on Main from their next launch, and [watchMachine] tells it
+  /// gone. One the server refuses, as one removed already, is [Refused].
+  Future<void> removeSubscription(int id);
+
   /// Each call made while the app watches (SPEC §24; calls.md), from
   /// [places], where the app is: it sends one at once, at each change and
   /// every 60 s, and the server routes each call by every app's. There's no

@@ -1,4 +1,5 @@
-import 'package:flutter/gestures.dart' show kDoubleTapTimeout;
+import 'package:flutter/gestures.dart'
+    show PointerDeviceKind, kDoubleTapTimeout;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/shell/live_terminal.dart' show TerminalScreen;
@@ -102,9 +103,15 @@ Rect terminalShows(WidgetTester tester, Finder view) => tester.getRect(
 );
 
 /// Clicks into [view]'s live terminal, in the middle of where it shows,
-/// which takes the keys.
-Future<void> clickIntoTerminal(WidgetTester tester, Finder view) async {
-  await tester.tapAt(terminalShows(tester, view).center);
+/// which takes the keys, with [kind]: a touch, or the mouse, as the desktop
+/// clicks in a panel whose words you select, whose selection takes a
+/// touch's tap where no line is.
+Future<void> clickIntoTerminal(
+  WidgetTester tester,
+  Finder view, {
+  PointerDeviceKind kind = PointerDeviceKind.touch,
+}) async {
+  await tester.tapAt(terminalShows(tester, view).center, kind: kind);
   // Past the terminal's wait for a second click.
   await tester.pump(kDoubleTapTimeout);
 }

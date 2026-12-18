@@ -837,10 +837,12 @@ $out.Flush()
     // them; those of this one alone run (S223).
     tokenReads?.start();
     // A subscription added or removed changes Providers' rows, and one
-    // added is read with no message (S223).
+    // added is read with no message (S223), or under its login file, its
+    // week and its tier (S411).
     _subscriptionChanges = subscriptions?.changes.listen((_) {
       unawaited(_tick());
       unawaited(Future.wait(_readIdle(unread: true)));
+      unawaited(Future.wait(_readLoginsUnread()));
     });
     if (accounts != null) {
       _accountsTimer = Timer.periodic(accountsEvery, (_) {
@@ -1031,6 +1033,18 @@ $out.Flush()
       await _tick();
     }();
   }
+
+  /// Reads each subscription's account under its login file that wasn't
+  /// read yet ([_readLogin]), as one just added (S411; grok-subs/p2 A: its
+  /// week is read as it's added).
+  List<Future<void>> _readLoginsUnread() => [
+    for (final AgentProgram(:kind, :credentialIsFile) in agentPrograms)
+      if (credentialIsFile)
+        for (final row
+            in subscriptions?.of(kind) ?? const <AgentSubscription>[])
+          if (row.loginFile != null && !_loginsRead.contains(row.id))
+            _readLogin(kind, row),
+  ];
 
   /// Reads [vendor]'s subscription [row]'s account under its login file
   /// (S319; AccountReads.readLogin), as Grok's `usage` reads its month
@@ -1396,13 +1410,17 @@ $out.Flush()
     };
     _keep();
     // Each agent's windows: the subscription's its new chats start on, for
-    // one that has them; else its own.
+    // one that has them; else its own. Each carries that subscription, so
+    // the app never takes one's for another's (S411; S383 round 3).
+    final startsNew = {
+      for (final AgentProgram(:kind) in agentPrograms)
+        kind: subscribed[kind]
+            ?.firstWhere((each) => each.startsNew ?? false)
+            .id,
+    };
     final readings = {
       for (final AgentProgram(:kind) in agentPrograms)
-        kind: _windowsOf(
-          kind,
-          subscribed[kind]?.firstWhere((each) => each.startsNew ?? false).id,
-        ),
+        kind: _windowsOf(kind, startsNew[kind]),
     };
     final machine = Machine(
       at: inVm ? windows?.at : (reading == null ? null : now),
@@ -1422,7 +1440,7 @@ $out.Flush()
       remaining: [
         for (final AgentProgram(:kind) in agentPrograms)
           for (final window in readings[kind]?.windows ?? <UsageWindow>[])
-            _asOf(window, now),
+            _asOf(window, now).copyWith(subscriptionId: startsNew[kind]),
       ],
       providers: [
         for (final program in agentPrograms)
@@ -1921,9 +1939,10 @@ $out.Flush()
       return ProviderSubscription(
         id: id,
         name: name,
+        // Each carrying the subscription it was read of (S383 round 3).
         windows: [
           for (final window in reading?.windows ?? const <UsageWindow>[])
-            _asOf(window, now),
+            _asOf(window, now).copyWith(subscriptionId: id),
         ],
         readAt: reading?.at,
         chats: chats[id] ?? 0,
@@ -1995,6 +2014,7 @@ $out.Flush()
       usedPercent: 0,
       minutes: window.minutes,
       readAt: window.readAt,
+      plan: window.plan,
     );
   }
 

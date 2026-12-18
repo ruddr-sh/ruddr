@@ -54,7 +54,13 @@ bool hasLiveTerminal(Chat chat) =>
 /// and whether it's narrower than the agent's screen's readers need.
 @immutable
 class LiveScreen {
-  const LiveScreen({required this.terminal, this.cols = 0, this.narrow});
+  const LiveScreen({
+    required this.terminal,
+    this.cols = 0,
+    this.narrow,
+    this.over = false,
+    this.refusal,
+  });
 
   final xterm.Terminal terminal;
 
@@ -65,6 +71,14 @@ class LiveScreen {
   /// readers need (S228; terminal.md, *Its size*), which the narrow line
   /// says; null until its stream told its size.
   final bool? narrow;
+
+  /// Whether its watch ended, as a sign-in's does once its subscription
+  /// was kept (S411), or was refused ([refusal]).
+  final bool over;
+
+  /// What its watch was refused with, its end, as a sign-in that kept
+  /// nothing ends; none while it runs, or once it ended done.
+  final Object? refusal;
 }
 
 /// [terminal], a chat's agent's or a terminal of yours, watched as soon as
@@ -145,9 +159,17 @@ class LiveTerminal extends Notifier<LiveScreen> {
             address,
             view.stream,
           ),
+          SignInTerminal(:final agent) => backend.signInSubscription(
+            agent,
+            view.stream,
+          ),
         }
-        // A refusal ends it, and what it showed stays.
-        .listen(_heard, onError: (Object _) {});
+        // A refusal ends it, and what it showed stays; its end says so.
+        .listen(
+          _heard,
+          onError: (Object error) => _ended(error),
+          onDone: () => _ended(null),
+        );
     ref.onDispose(() {
       _view = null;
       _waiting.clear();
@@ -302,6 +324,18 @@ class LiveTerminal extends Notifier<LiveScreen> {
         _decoder?.close();
         _decoder = null;
     }
+  }
+
+  /// Its watch ended, refused with [refusal] or done: what it showed stays.
+  void _ended(Object? refusal) {
+    if (state.over) return;
+    state = LiveScreen(
+      terminal: state.terminal,
+      cols: state.cols,
+      narrow: state.narrow,
+      over: true,
+      refusal: refusal,
+    );
   }
 
   /// Tells the watch open how much of its output was drawn, once the frame
@@ -652,9 +686,9 @@ class TerminalScreen extends HookConsumerWidget {
     final cell = useMemoized(() => _cellOf(style, scaler), [fontSize, scaler]);
     // A terminal of yours is a screen of its own, on the screen's ground in
     // either theme, as the side panel and the phone's sheet draw it (design
-    // page 38's `.tside .tw`, `.psheet5 .tw`); the agent's is the chat in
-    // another form.
-    final ownScreen = this.terminal is YourTerminal;
+    // page 38's `.tside .tw`, `.psheet5 .tw`), and so is a sign-in's (design
+    // page 83's `.ga-term`); the agent's is the chat in another form.
+    final ownScreen = this.terminal is! AgentTerminal;
     final theme = useMemoized(
       () => ownScreen ? screenThemeOf(palette) : terminalThemeOf(palette),
       [palette, ownScreen],

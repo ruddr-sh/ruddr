@@ -74,6 +74,14 @@ class Machine {
       if (subscription.vendor == vendor) subscription,
   ];
 
+  /// The id of [vendor]'s subscription its new chats start on, whose
+  /// windows are its own in [remaining] (S383, S411): null for Main, as for
+  /// an agent that takes none.
+  int? startsNewOf(AgentKind vendor) => subscriptions
+      .where((each) => each.vendor == vendor && each.startsNew)
+      .firstOrNull
+      ?.id;
+
   /// The machine's name, as the network knows it (S143; machine.md, *Its
   /// head*).
   final String? host;
@@ -142,10 +150,15 @@ class Machine {
       diskTotal: kept(diskTotal, last.diskTotal, windowsOwn: true),
       diskFree: kept(diskFree, last.diskFree, windowsOwn: true),
       wslDiskHolds: kept(wslDiskHolds, last.wslDiskHolds, windowsOwn: true),
+      // An agent's windows not read now stand as last read while they're
+      // of the subscription its new chats start on now: one new chats
+      // left takes none of another's (S411; S383 round 3).
       remaining: [
         ...remaining,
         for (final window in last.remaining)
-          if (!remaining.any((each) => each.vendor == window.vendor)) window,
+          if (!remaining.any((each) => each.vendor == window.vendor) &&
+              window.subscription == startsNewOf(window.vendor))
+            window,
       ],
       providers: [
         for (final reading in providers)
@@ -327,21 +340,53 @@ class ProviderReading {
 /// bar leave out.
 enum ProviderReadState { read, failed, notHere }
 
-/// A Claude subscription's plan (S222; subscriptions.md, *Providers*), and
-/// its week in Pro's: what its part of Claude's combined bar weighs. This is
-/// the one place the weights live (the owner's plans page, providers/p1).
+/// Grok, as the server's registry names it, whose plans are its tiers.
+const _grok = AgentKind('grok');
+
+/// A subscription's plan (S222; subscriptions.md, *Providers*, *Grok's
+/// subscriptions*), its agent's, and its week in its agent's first plan's:
+/// what its part of its agent's combined bar weighs. This is the one place
+/// the weights live (the owner's plans page, providers/p1; Grok's pricing,
+/// grok-subs/p2 A): Claude's, set on a token's row, and Grok's, its tier as
+/// its account reads it (S411).
 enum SubscriptionPlan {
-  pro('Pro', 1),
-  max('Max', 5),
-  ultra('Ultra', 10);
+  pro(AgentKind.claude, 'Pro', 1),
+  max(AgentKind.claude, 'Max', 5),
+  ultra(AgentKind.claude, 'Ultra', 10),
+  grokPlus(_grok, 'Plus', 1),
+  grokPremium(_grok, 'Premium', 4),
+  grokSuper(_grok, 'Super', 15),
+  grokUltra(_grok, 'Ultra', 50);
 
-  const SubscriptionPlan(this.label, this.weeks);
+  const SubscriptionPlan(this.vendor, this.label, this.weeks);
 
-  /// Its name, as Add and a subscription's row say it.
+  /// The agent whose plan it is.
+  final AgentKind vendor;
+
+  /// Its name, as Add and a subscription's row say it, and as Grok's
+  /// account names its tier.
   final String label;
 
-  /// Its week, in Pro's.
+  /// Its week, in its agent's first plan's: Pro's, Plus's.
   final int weeks;
+
+  /// [vendor]'s plans, in their order, its first the one the others are
+  /// weighed in.
+  static List<SubscriptionPlan> of(AgentKind vendor) => [
+    for (final plan in values)
+      if (plan.vendor == vendor) plan,
+  ];
+
+  /// [vendor]'s plan named [name], case aside, as Grok's account names its
+  /// tier (grok-subs/p2 A); null for none of its plans' names.
+  static SubscriptionPlan? named(AgentKind vendor, String? name) {
+    final lower = name?.toLowerCase();
+    if (lower == null) return null;
+    for (final plan in of(vendor)) {
+      if (plan.label.toLowerCase() == lower) return plan;
+    }
+    return null;
+  }
 }
 
 /// The window whose use leaves a subscription no room, as the server names
@@ -459,17 +504,33 @@ class Subscription {
   final bool startsNew;
 
   /// Its plan (S222): Main's as its login names it, another's as you gave
-  /// it; null while unset, or one this app doesn't know.
+  /// it; null while unset, or one this app doesn't know, and for a login
+  /// file's, whose plan is its [tier]'s.
   final SubscriptionPlan? plan;
+
+  /// Its tier, as its account named it with its newest window that names
+  /// one (S411; grok-subs/p2 A), as Grok's Premium, read since its account's
+  /// last read failed or before it ([stale]); null before any was read.
+  String? get tier => [
+    for (final window in [...windows, ...stale]) ?window.plan,
+  ].firstOrNull;
+
+  /// The plan its part of its agent's combined bar is weighed by: its own
+  /// ([plan]), else the one of its agent's its [tier] names (S411); null
+  /// for neither, as a tier no plan's name names.
+  SubscriptionPlan? get weighedBy =>
+      plan ?? SubscriptionPlan.named(vendor, tier);
 
   /// Its windows read before its agent's account's last read failed
   /// (S286), out of [windows]: no figure counts them, but they still say
   /// which windows it has, as its 5 hours. None while no read failed.
   final List<UsageWindow> stale;
 
-  /// What its week weighs in Claude's combined one, in Pro's: its plan's,
-  /// and Pro's until its plan is set.
-  int get weeks => (plan ?? SubscriptionPlan.pro).weeks;
+  /// What its week weighs in its agent's combined one, in its first plan's,
+  /// Pro's or Plus's: its plan's ([weighedBy]), and the first's until it
+  /// has one.
+  int get weeks =>
+      (weighedBy ?? SubscriptionPlan.of(vendor).firstOrNull)?.weeks ?? 1;
 
   /// It with [windows] as given, and [stale] those a failed read left
   /// stale (S286); the rest as it was.
@@ -851,6 +912,8 @@ class UsageWindow {
     this.resetsAt,
     this.minutes,
     this.readAt,
+    this.plan,
+    this.subscription,
   });
 
   final AgentKind vendor;
@@ -875,6 +938,16 @@ class UsageWindow {
   /// When its share used was read; null when the server didn't say.
   final DateTime? readAt;
 
+  /// The plan its account named as it read it, as Grok's tier, Premium
+  /// (S411); null for a source that names none.
+  final String? plan;
+
+  /// The subscription it was read of, by its id, among the machine's own
+  /// windows ([Machine.remaining]), the one new chats start on (S411;
+  /// S383 round 3): null for Main's, and in a subscription's own windows,
+  /// which are its.
+  final int? subscription;
+
   /// It started over: none of it used, with no reset, as past its reset or
   /// once reset, until a newer reading.
   UsageWindow startedOver() => UsageWindow(
@@ -884,6 +957,8 @@ class UsageWindow {
     name: name,
     minutes: minutes,
     readAt: readAt,
+    plan: plan,
+    subscription: subscription,
   );
 
   @override
@@ -895,9 +970,20 @@ class UsageWindow {
       other.name == name &&
       other.resetsAt == resetsAt &&
       other.minutes == minutes &&
-      other.readAt == readAt;
+      other.readAt == readAt &&
+      other.plan == plan &&
+      other.subscription == subscription;
 
   @override
-  int get hashCode =>
-      Object.hash(vendor, kind, usedPercent, name, resetsAt, minutes, readAt);
+  int get hashCode => Object.hash(
+    vendor,
+    kind,
+    usedPercent,
+    name,
+    resetsAt,
+    minutes,
+    readAt,
+    plan,
+    subscription,
+  );
 }

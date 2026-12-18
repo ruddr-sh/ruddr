@@ -443,10 +443,20 @@ final class GrokProgram extends AgentProgram {
   @override
   bool get credentialIsFile => true;
 
-  /// `grok login`, which writes the login where `GROK_AUTH_PATH` names, its
-  /// locks and its sign-in page beside it (grok/c3).
+  /// `grok login --device-auth`, which writes the login where
+  /// `GROK_AUTH_PATH` names, its locks beside it (grok/c3): it asks in its
+  /// terminal whether you sign in with Cursor or with Grok, then prints a
+  /// link that opens wherever you are, and opens nothing by itself (S411's
+  /// probe of 2.0.21; grok-subs/p1 A).
   @override
-  List<String> get signInFlags => const ['login'];
+  List<String> get signInFlags => const ['login', '--device-auth'];
+
+  /// `grok logout`, which signs the login where `GROK_AUTH_PATH` names out
+  /// (S411): it says "No cached session to log out of." and ends with 0
+  /// for one signed out already, and writes an empty login and its locks
+  /// there, which its folder's removal takes.
+  @override
+  List<String> get signOutFlags => const ['logout'];
 
   // 12. Its skills and commands.
 

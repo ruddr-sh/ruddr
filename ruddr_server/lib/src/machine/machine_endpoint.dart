@@ -117,35 +117,48 @@ class MachineEndpoint extends Endpoint {
     await RuddrServices.subscriptions.add(name, token, plan: plan);
   });
 
-  /// Signs [agent]'s new subscription [name] in from Ruddr (S351;
-  /// subscriptions.md, One machine for every agent), for the owner alone:
-  /// for an agent whose subscriptions are login files, as Grok's, its
-  /// login (`grok login`) runs in a terminal of the server's, its variable
-  /// (`GROK_AUTH_PATH`) naming a new login file in a folder of its own,
-  /// readable by you alone. This streams that terminal as
-  /// `agents.sizedTerminal` streams a chat's, sized by [view] and typed
-  /// into from it: its size, its output, and its end once its program
-  /// ends.
+  /// Signs a new subscription of [agent]'s in from Ruddr (S351;
+  /// subscriptions.md, One machine for every agent, and Grok's
+  /// subscriptions), for the owner alone: for an agent whose subscriptions
+  /// are login files, as Grok's, its login (`grok login --device-auth`)
+  /// runs in a terminal of the server's, its variable (`GROK_AUTH_PATH`)
+  /// naming a new login file in a folder of its own, readable by you
+  /// alone. This streams that terminal as `agents.sizedTerminal` streams a
+  /// chat's, sized by [view] and typed into from it: its size, its output,
+  /// and its end once its program ends.
   ///
   /// The sign-in ends when its program ends, as once you signed in, or
   /// when the stream is cancelled, as its view closing does: its terminal
   /// is stopped, and the subscription is kept, with its file, once its
-  /// program reads the file logged in (`grok whoami`). The stream ends
+  /// program reads the file logged in (`grok whoami`), named by the
+  /// account it reads, its email (S411; grok-subs/p2 A). The stream ends
   /// then, done once it's kept, and with [AgentException] `invalid` when
-  /// it didn't sign in: nothing is kept, and no file stays.
+  /// it didn't sign in, or signed in as an account kept already: nothing
+  /// is kept, and no file stays.
   ///
   /// Fails before any terminal opens with [AgentException]: `unauthorized`
   /// for an agent's process; `invalid` for an agent Ruddr can't sign in,
-  /// no name, Main's, or one of [agent]'s kept or signing in;
-  /// `unavailable` while hc isn't connected.
+  /// or one signing in already; `unavailable` while hc isn't connected.
+  Stream<TerminalEvent> signInSubscription(
+    Session session,
+    AgentKind agent,
+    Stream<TerminalView> view,
+  ) async* {
+    await RuddrServices.ownerVoice.check(session);
+    yield* RuddrServices.signIns.signIn(agent, view);
+  }
+
+  /// S351's sign-in, which took the subscription's [name]: kept as the
+  /// last release's server has it, as the wire only grows (startup.md). A
+  /// subscription is named by its account now (grok-subs/p2 A), so [name]
+  /// goes unread, and it signs in as [signInSubscription] does.
   Stream<TerminalEvent> signIn(
     Session session,
     AgentKind agent,
     String name,
     Stream<TerminalView> view,
   ) async* {
-    await RuddrServices.ownerVoice.check(session);
-    yield* RuddrServices.signIns.signIn(agent, name, view);
+    yield* signInSubscription(session, agent, view);
   }
 
   /// Sets Claude's subscription [id]'s plan to [plan] (S222), as its row
@@ -164,9 +177,9 @@ class MachineEndpoint extends Endpoint {
   });
 
   /// Removes subscription [id] (S203), whichever agent's (S319), for the
-  /// owner alone: its credential goes, a token or a login file with its
-  /// folder, its chats launch on Main from their next launch, and those
-  /// running keep their process until then.
+  /// owner alone: its credential goes, a token, or a login file, signed
+  /// out first (S411), with its folder; its chats launch on Main from
+  /// their next launch, and those running keep their process until then.
   ///
   /// Throws [AgentException] `unauthorized` for an agent's process, and
   /// `notFound` for no such subscription.

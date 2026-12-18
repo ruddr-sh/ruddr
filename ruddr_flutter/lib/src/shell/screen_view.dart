@@ -7,8 +7,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
 import '../model/chat.dart';
-import '../model/live_terminal.dart'
-    show AgentTerminal, TerminalOf, YourTerminal;
+import '../model/live_terminal.dart' show AgentTerminal, TerminalOf;
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/sizes.dart';
@@ -631,7 +630,8 @@ class KeyedTerminal extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final keys = useListenable(focus).hasFocus;
-    final mine = terminal is YourTerminal;
+    // Yours, or a sign-in's (S411): never an agent.
+    final mine = terminal is! AgentTerminal;
     final narrow = ref.watch(
       liveTerminalProvider(terminal).select((screen) => screen.narrow),
     );

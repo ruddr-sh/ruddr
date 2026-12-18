@@ -3649,6 +3649,34 @@ class Endpoints extends _is.EndpointDispatch {
               ) => (endpoints['machine'] as _ir192hjv.MachineEndpoint)
                   .watchDisk(session),
         ),
+        'signInSubscription': _is.MethodStreamConnector(
+          name: 'signInSubscription',
+          params: {
+            'agent': _is.ParameterDescription(
+              name: 'agent',
+              type: _is.getType<_iz9qp2ye.AgentKind>(),
+              nullable: false,
+            ),
+          },
+          streamParams: {
+            'view': _is.StreamParameterDescription<_ibwqvhse.TerminalView>(
+              name: 'view',
+              nullable: false,
+            ),
+          },
+          returnType: _is.MethodStreamReturnType.streamType,
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+                Map<String, Stream> streamParams,
+              ) => (endpoints['machine'] as _ir192hjv.MachineEndpoint)
+                  .signInSubscription(
+                    session,
+                    params['agent'],
+                    streamParams['view']!.cast<_ibwqvhse.TerminalView>(),
+                  ),
+        ),
         'signIn': _is.MethodStreamConnector(
           name: 'signIn',
           params: {

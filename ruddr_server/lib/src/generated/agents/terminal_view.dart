@@ -16,7 +16,7 @@ import '../agents/terminal_view_kind.dart' as _ikdqh5bf;
 
 /// What an app's view of a chat's live terminal tells the server, on
 /// agents.sizedTerminal's stream (S228; terminal.md, Its size), and of a
-/// sign-in's, on machine.signIn's (S351): its size
+/// sign-in's, on machine.signInSubscription's (S351): its size
 /// first, as it opens, and again as it changes; how many bytes of the
 /// output it has drawn, in all, as it draws them; and, from the view that
 /// holds the keys, what it types (terminal/p2 A).

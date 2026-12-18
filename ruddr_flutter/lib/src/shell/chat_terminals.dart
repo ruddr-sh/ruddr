@@ -352,36 +352,43 @@ class TerminalsShows extends HookConsumerWidget {
     // Only while it's on show, its kind the panel's, is its terminal
     // watched, as you looking at it (A280's OnShow).
     if (shown == null || !OnShow.of(context)) return const SizedBox.shrink();
-    return _YourTerminalView(
+    return YourTerminalView(
       key: ValueKey(shown.address),
       terminal: YourTerminal(shown.address, chat: chat),
     );
   }
 }
 
-/// A terminal of yours in the side panel: a click in it takes the keys,
-/// and each press then goes to it as a terminal sends it, a click outside
-/// giving them back, and Ctrl+` giving them back to the chat's box. One
-/// started with the keys asked for takes them as it shows
-/// ([terminalKeysAskProvider]).
-class _YourTerminalView extends HookConsumerWidget {
-  const _YourTerminalView({super.key, required this.terminal});
+/// A terminal you type in, on the desktop: a terminal of yours in the side
+/// panel, or a subscription's sign-in in Add (S411). A click in it takes
+/// the keys, and each press then goes to it as a terminal sends it, a
+/// click outside giving them back, and Ctrl+` giving them back, to its
+/// chat's box where it has a chat. One of yours started with the keys
+/// asked for takes them as it shows ([terminalKeysAskProvider]).
+class YourTerminalView extends HookConsumerWidget {
+  const YourTerminalView({super.key, required this.terminal});
 
-  final YourTerminal terminal;
+  final TerminalOf terminal;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final keys = useTerminalKeys();
     LiveTerminal live() => ref.read(liveTerminalProvider(terminal).notifier);
+    final address = switch (terminal) {
+      YourTerminal(:final address) => address,
+      _ => null,
+    };
     final asked = ref.watch(
-      terminalKeysAskProvider.select((asked) => asked == terminal.address),
+      terminalKeysAskProvider.select(
+        (asked) => address != null && asked == address,
+      ),
     );
     useEffect(() {
       if (!asked) return null;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!context.mounted) return;
         keys.take();
-        ref.read(terminalKeysAskProvider.notifier).taken(terminal.address);
+        ref.read(terminalKeysAskProvider.notifier).taken(address!);
       });
       return null;
     }, [asked]);
@@ -393,7 +400,9 @@ class _YourTerminalView extends HookConsumerWidget {
         onClick: keys.take,
         onGiveBack: () {
           keys.giveBack();
-          ref.read(typeInProvider.notifier).ask(terminal.chat);
+          if (terminal.chat case final chat?) {
+            ref.read(typeInProvider.notifier).ask(chat);
+          }
         },
         onKey: (key) => live().press(key),
         onPaste: (text) => live().paste(text),
@@ -464,7 +473,7 @@ class TerminalsSheet extends ConsumerWidget {
           Expanded(
             child: shown == null
                 ? const SizedBox.shrink()
-                : _PhoneYourTerminal(
+                : PhoneYourTerminal(
                     key: ValueKey(shown.address),
                     terminal: YourTerminal(shown.address, chat: chat),
                   ),
@@ -475,15 +484,15 @@ class TerminalsSheet extends ConsumerWidget {
   }
 }
 
-/// A terminal of yours in the phone's sheet: the phone's view of it
+/// A terminal you type in, in the phone's sheet: one of yours, or a
+/// subscription's sign-in in Add's sheet (S411). The phone's view of it
 /// ([PhoneTerminal]), a tap in it bringing the keyboard up, whose keys go
 /// to it as you type, over the keys a phone's keyboard lacks. Ctrl+C goes
-/// to it at once, as a shell is never an agent, or copies what you
-/// selected.
-class _PhoneYourTerminal extends HookConsumerWidget {
-  const _PhoneYourTerminal({super.key, required this.terminal});
+/// to it at once, as it's never an agent, or copies what you selected.
+class PhoneYourTerminal extends HookConsumerWidget {
+  const PhoneYourTerminal({super.key, required this.terminal});
 
-  final YourTerminal terminal;
+  final TerminalOf terminal;
 
   /// The room above the keys, and under them over the screen's foot.
   static const _keysTop = 8.0;

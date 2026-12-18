@@ -944,6 +944,15 @@ abstract interface class ServerApi {
   /// `machine.setSubscriptionPlan(id, plan)` (S222).
   Future<void> setSubscriptionPlan(int id, wire.SubscriptionPlan plan);
 
+  /// `machine.signInSubscription(agent, view)` (S351, S411).
+  Stream<wire.TerminalEvent> signInSubscription(
+    wire.AgentKind agent,
+    Stream<wire.TerminalView> view,
+  );
+
+  /// `machine.removeSubscription(id)` (S203, S411).
+  Future<void> removeSubscription(int id);
+
   /// `calls.watch(place)`: each call made while the app watches, routed by
   /// where [place] says it is.
   Stream<wire.CallEvent> watchCalls(Stream<wire.AppPlace> place);
@@ -2365,6 +2374,16 @@ class ClientApi implements ServerApi {
   @override
   Future<void> setSubscriptionPlan(int id, wire.SubscriptionPlan plan) =>
       client.machine.setSubscriptionPlan(id, plan);
+
+  @override
+  Stream<wire.TerminalEvent> signInSubscription(
+    wire.AgentKind agent,
+    Stream<wire.TerminalView> view,
+  ) => _watched(() => streams.machine.signInSubscription(agent, view));
+
+  @override
+  Future<void> removeSubscription(int id) =>
+      client.machine.removeSubscription(id);
 
   @override
   Stream<wire.CallEvent> watchCalls(Stream<wire.AppPlace> place) =>

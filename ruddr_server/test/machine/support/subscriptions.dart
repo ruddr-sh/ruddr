@@ -15,13 +15,15 @@ import '../../integration/test_tools/serverpod_test_tools.dart';
 /// (S315), each token checked by [check], none when not given, as on a
 /// machine with no Claude to check one; its log in [log]. Closed, and its
 /// rows gone, after the test or group that started it. With [logins], a
-/// subscription removed takes the folder Ruddr signed it in in (S351).
+/// subscription removed takes the folder Ruddr signed it in in (S351);
+/// with [signOut], its login is signed out first (S411).
 Future<Subscriptions> keptSubscriptions(
   TestSessionBuilder builder, {
   Future<TokenCheck> Function(String token)? check,
   List<String>? log,
   DateTime Function()? now,
   LoginFolders? logins,
+  Future<void> Function(AgentKind kind, String file)? signOut,
 }) async {
   Future<void> cleared() async {
     final session = builder.build();
@@ -42,6 +44,7 @@ Future<Subscriptions> keptSubscriptions(
         action(builder.build()),
     check: check,
     logins: logins,
+    signOut: signOut,
     now: now,
     log: log?.add,
   );

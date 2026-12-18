@@ -28,6 +28,8 @@ abstract class UsageWindow
     this.resetsAt,
     this.minutes,
     this.readAt,
+    this.plan,
+    this.subscriptionId,
   });
 
   factory UsageWindow({
@@ -38,6 +40,8 @@ abstract class UsageWindow
     DateTime? resetsAt,
     int? minutes,
     DateTime? readAt,
+    String? plan,
+    int? subscriptionId,
   }) = _UsageWindowImpl;
 
   factory UsageWindow.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -61,6 +65,8 @@ abstract class UsageWindow
       readAt: jsonSerialization['readAt'] == null
           ? null
           : _isc.DateTimeJsonExtension.fromJson(jsonSerialization['readAt']),
+      plan: jsonSerialization['plan'] as String?,
+      subscriptionId: jsonSerialization['subscriptionId'] as int?,
     );
   }
 
@@ -84,6 +90,17 @@ abstract class UsageWindow
   /// When it was read.
   DateTime? readAt;
 
+  /// The plan its account named as it read it (S411): Grok's tier, as
+  /// Premium, which the app weighs its part of Grok's combined bar by;
+  /// null for a source that names none.
+  String? plan;
+
+  /// The subscription it was read of, by its id (S411; S383 round 3's
+  /// ruling), in the machine's windows (Machine.remaining), which are the
+  /// one's new chats start on, and in each subscription's own: null for
+  /// Main's.
+  int? subscriptionId;
+
   /// Returns a shallow copy of this [UsageWindow]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -95,6 +112,8 @@ abstract class UsageWindow
     DateTime? resetsAt = const _isc.$UndefinedDateTime(),
     int? minutes,
     DateTime? readAt = const _isc.$UndefinedDateTime(),
+    String? plan,
+    int? subscriptionId,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -107,6 +126,8 @@ abstract class UsageWindow
       if (resetsAt != null) 'resetsAt': resetsAt?.toJson(),
       if (minutes != null) 'minutes': minutes,
       if (readAt != null) 'readAt': readAt?.toJson(),
+      if (plan != null) 'plan': plan,
+      if (subscriptionId != null) 'subscriptionId': subscriptionId,
     };
   }
 
@@ -121,6 +142,8 @@ abstract class UsageWindow
       if (resetsAt != null) 'resetsAt': resetsAt?.toJson(),
       if (minutes != null) 'minutes': minutes,
       if (readAt != null) 'readAt': readAt?.toJson(),
+      if (plan != null) 'plan': plan,
+      if (subscriptionId != null) 'subscriptionId': subscriptionId,
     };
   }
 
@@ -141,6 +164,8 @@ class _UsageWindowImpl extends UsageWindow {
     DateTime? resetsAt,
     int? minutes,
     DateTime? readAt,
+    String? plan,
+    int? subscriptionId,
   }) : super._(
          vendor: vendor,
          kind: kind,
@@ -149,6 +174,8 @@ class _UsageWindowImpl extends UsageWindow {
          resetsAt: resetsAt,
          minutes: minutes,
          readAt: readAt,
+         plan: plan,
+         subscriptionId: subscriptionId,
        );
 
   /// Returns a shallow copy of this [UsageWindow]
@@ -163,6 +190,8 @@ class _UsageWindowImpl extends UsageWindow {
     DateTime? resetsAt = const _isc.$UndefinedDateTime(),
     Object? minutes = _Undefined,
     DateTime? readAt = const _isc.$UndefinedDateTime(),
+    Object? plan = _Undefined,
+    Object? subscriptionId = _Undefined,
   }) {
     return UsageWindow(
       vendor: vendor is _i36msw6e.AgentKind? ? vendor : this.vendor,
@@ -172,6 +201,10 @@ class _UsageWindowImpl extends UsageWindow {
       resetsAt: resetsAt is _isc.UndefinedSentinel ? this.resetsAt : resetsAt,
       minutes: minutes is int? ? minutes : this.minutes,
       readAt: readAt is _isc.UndefinedSentinel ? this.readAt : readAt,
+      plan: plan is String? ? plan : this.plan,
+      subscriptionId: subscriptionId is int?
+          ? subscriptionId
+          : this.subscriptionId,
     );
   }
 }

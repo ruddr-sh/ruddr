@@ -42,21 +42,23 @@ final machineProvider = StreamProvider<Machine>((ref) {
 /// for the windows it has, but one read under its own login file, as
 /// Grok's other than Main, which its agent's account's read speaks not
 /// for (S383; [Subscription.readApart]); and so do the status bar's
-/// windows of an agent whose new chats start on one of those, which are
-/// that one's. The server keeps them with their time, as it read them.
+/// windows of one of those, as each says whose it is
+/// ([UsageWindow.subscription]), never its agent's (S411; S383 round 3).
+/// The server keeps them with their time, as it read them.
 Machine standing(Machine machine) {
   final failedAt = _failedAt(machine);
   if (failedAt.isEmpty) return machine;
   bool stands(UsageWindow window) => _stands(failedAt, window);
-  // The agents whose status bar shows a subscription read apart, its new
-  // chats' (S383).
-  final barApart = {
+  // The subscriptions read apart, by their agent and their id (S383).
+  final readApart = {
     for (final subscription in machine.subscriptions)
-      if (subscription.startsNew && subscription.readApart) subscription.vendor,
+      if (subscription.readApart) (subscription.vendor, subscription.id),
   };
   final remaining = [
     for (final window in machine.remaining)
-      if (barApart.contains(window.vendor) || stands(window)) window,
+      if (readApart.contains((window.vendor, window.subscription)) ||
+          stands(window))
+        window,
   ];
   final subscriptions = [
     for (final subscription in machine.subscriptions)
@@ -318,21 +320,38 @@ bool subscribes(AgentDescriptor agent) =>
     agent.can.contains(AgentCan.subscriptions) ||
     agent.can.contains(AgentCan.loginSubscriptions);
 
-/// Whether Providers shows [agent] combined (subscriptions.md,
-/// *Providers*, p2 A): its subscriptions are tokens on plans, whose weeks
-/// weigh their parts of its bars ([AgentCan.subscriptions]), and it has
-/// one beside Main.
+/// Whether Providers and the status bar show [agent] combined
+/// (subscriptions.md, *Providers*, p2 A; *Grok's subscriptions*): it has a
+/// subscription beside Main, and of them one at least is weighed by a plan
+/// ([combining]).
 bool combines(Machine machine, AgentDescriptor agent) =>
-    agent.can.contains(AgentCan.subscriptions) &&
-    machine.subscriptionsOf(agent.kind).length > 1;
+    subscribes(agent) &&
+    machine.subscriptionsOf(agent.kind).length > 1 &&
+    combining(machine, agent).isNotEmpty;
+
+/// [agent]'s subscriptions whose weeks weigh their parts of its combined
+/// bars ([Subscription.weeks]): a token's, on its plan, Pro's until it's
+/// set ([AgentCan.subscriptions]); a login file's, on the plan its tier
+/// names, as Grok's Premium (S411; grok-subs/p2 A), one whose tier names
+/// none, or not read yet, standing apart ([standsApart]).
+List<Subscription> combining(Machine machine, AgentDescriptor agent) => [
+  for (final each in machine.subscriptionsOf(agent.kind))
+    if (!standsApart(agent, each)) each,
+];
+
+/// Whether [each], one of [agent]'s subscriptions, stands apart from its
+/// combined row, with its own bars: a login file's whose tier names none
+/// of its agent's plans, or that wasn't read yet (S411; grok-subs/p2 A).
+bool standsApart(AgentDescriptor agent, Subscription each) =>
+    agent.can.contains(AgentCan.loginSubscriptions) && each.weighedBy == null;
 
 /// Whether Providers shows each of [agent]'s subscriptions apart, with its
-/// own bars (S383): they're login files ([AgentCan.loginSubscriptions]),
-/// on no plan that could weigh them in one bar, as Grok's, whose usage
-/// gives a share alone, and it has one beside Main.
+/// own bars (S383): it has one beside Main, and none is weighed by a plan
+/// that could combine it ([combining]), as Grok's not read yet.
 bool apart(Machine machine, AgentDescriptor agent) =>
-    agent.can.contains(AgentCan.loginSubscriptions) &&
-    machine.subscriptionsOf(agent.kind).length > 1;
+    subscribes(agent) &&
+    machine.subscriptionsOf(agent.kind).length > 1 &&
+    combining(machine, agent).isEmpty;
 
 /// Whether [agent]'s own windows ([windowsOf]), as Providers lists them
 /// uncombined, are those of a subscription that's out (design page 66):
@@ -456,7 +475,7 @@ BarReading barReadingOf(Machine machine, AgentDescriptor agent) {
   if (combines(machine, agent)) {
     return BarReading(
       _leading([
-        for (final row in combinedOf(machine, agent.kind))
+        for (final row in combinedOf(machine, agent))
           (
             BarWindow(
               name: row.name,
@@ -717,9 +736,9 @@ class CombinedWindow {
 /// reading names (A220): the week stands while one is out of it, though none
 /// read it, unless its account's last read failed, which says it's not
 /// reported ([notReported]). One that hasn't read a window stands out of
-/// it.
-List<CombinedWindow> combinedOf(Machine machine, AgentKind vendor) {
-  final subscriptions = machine.subscriptionsOf(vendor);
+/// it. Those that stand apart take no part ([combining]; S411).
+List<CombinedWindow> combinedOf(Machine machine, AgentDescriptor agent) {
+  final subscriptions = combining(machine, agent);
   bool hasWeek(Subscription each) => each.weekOutUntil == null;
   UsageWindow? windowOf(Subscription each, String name) =>
       windowsOfSubscription(
@@ -1127,7 +1146,7 @@ String combinedTip(
   final week = read.lead?.left.shown;
   // The combined week's, as Providers' week names them.
   final whens = [
-    for (final row in combinedOf(machine, vendor.kind))
+    for (final row in combinedOf(machine, vendor))
       if (row.kind == UsageWindowKind.week) ...row.resetsNamed(now),
   ];
   final count = machine.subscriptionsOf(vendor.kind).length;

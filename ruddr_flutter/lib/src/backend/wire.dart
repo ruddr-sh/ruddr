@@ -2149,11 +2149,16 @@ Subscription? subscriptionOf(
   );
 }
 
-/// [plan] as the server takes it (S222).
+/// [plan] as the server takes it (S222): Claude's, set on a token's row;
+/// Grok's, read as its tier and never set (S411), as one it doesn't know.
 wire.SubscriptionPlan wirePlanOf(SubscriptionPlan plan) => switch (plan) {
   SubscriptionPlan.pro => wire.SubscriptionPlan.pro,
   SubscriptionPlan.max => wire.SubscriptionPlan.max,
   SubscriptionPlan.ultra => wire.SubscriptionPlan.ultra,
+  SubscriptionPlan.grokPlus ||
+  SubscriptionPlan.grokPremium ||
+  SubscriptionPlan.grokSuper ||
+  SubscriptionPlan.grokUltra => wire.SubscriptionPlan.unknown,
 };
 
 /// [window] as the window shows it, whatever its agent (other-agents.md,
@@ -2182,6 +2187,8 @@ UsageWindow? usageWindowOf(wire.UsageWindow window) {
     resetsAt: window.resetsAt,
     minutes: window.minutes,
     readAt: window.readAt,
+    plan: window.plan,
+    subscription: window.subscriptionId,
   );
 }
 

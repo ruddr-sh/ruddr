@@ -23,7 +23,12 @@ import '../transcripts/adapter.dart' show stringOf;
 /// Its login's status, `grok whoami --format json`, which starts no
 /// session either: one JSON object over its lines, its `isAuthenticated`
 /// true or false, ending with 0 either way (S318 round 1's probe), and no
-/// time its login runs out; the account it names besides is never read.
+/// time its login runs out; the account it names, by the email of its
+/// `userInfo` (S411's probe of 2.0.21), which names a subscription signed
+/// in from Ruddr.
+///
+/// Its usage names its plan, its tier on Grok's pricing (S411's probe:
+/// `plan`, as Premium), which its window carries ([UsageWindow.plan]).
 final class GrokAccount extends AccountPart {
   const GrokAccount();
 
@@ -40,7 +45,15 @@ final class GrokAccount extends AccountPart {
       throw const AccountException('Grok\'s whoami answered no JSON');
     }
     if (answer case {'isAuthenticated': final bool authenticated}) {
-      return LoginStatus(loggedIn: authenticated);
+      return LoginStatus(
+        loggedIn: authenticated,
+        account: switch (answer['userInfo']) {
+          {'email': final String email}
+              when authenticated && email.isNotEmpty =>
+            email,
+          _ => null,
+        },
+      );
     }
     throw const AccountException(
       'Grok\'s whoami answered in a form Ruddr doesn\'t read',
@@ -77,7 +90,8 @@ final class GrokAccount extends AccountPart {
   /// and length for `weekly` (UsageReading.lengthNamed), and for
   /// `monthly` no kind of its own, its length the month before its reset;
   /// null for another period, one another account names as `5h` too
-  /// (S414 round 1), or no share or reset.
+  /// (S414 round 1), or no share or reset. It carries the plan the answer
+  /// names, its tier (S411), as Grok names it.
   static UsageReading? usageOf(Object? answer, DateTime at) {
     if (answer case {
       'period': final String period,
@@ -104,6 +118,10 @@ final class GrokAccount extends AccountPart {
           resetsAt: reset,
           minutes: minutes,
           readAt: at,
+          plan: switch (answer['plan']) {
+            final String plan when plan.isNotEmpty => plan,
+            _ => null,
+          },
         ),
       ]);
     }

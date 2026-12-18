@@ -37,13 +37,17 @@ final class TokenCheck {
 /// in, and when its login runs out, where its program says, as Claude's
 /// `claude auth status` does.
 final class LoginStatus {
-  const LoginStatus({required this.loggedIn, this.expiresAt});
+  const LoginStatus({required this.loggedIn, this.expiresAt, this.account});
 
   /// Whether it's logged in.
   final bool loggedIn;
 
   /// When its login runs out, in UTC; null where its program doesn't say.
   final DateTime? expiresAt;
+
+  /// The account it's logged in as, by its email, as Grok's `whoami` names
+  /// it (S411); null where its program doesn't say, and logged out.
+  final String? account;
 }
 
 /// A read of an account that failed, and why, in words.
@@ -192,6 +196,7 @@ final class ProviderAccounts implements AccountReads {
     Map<AgentKind, List<String>> reads = const {},
     Map<AgentKind, List<String>> checks = const {},
     this.logins = const {},
+    this.logouts = const {},
     this.tokenLogins = const {},
     this.credentials,
     List<String>? claude,
@@ -223,6 +228,11 @@ final class ProviderAccounts implements AccountReads {
   /// The command line that reads whether each agent's login works (S318),
   /// by its kind; none reads none.
   final Map<AgentKind, List<String>> logins;
+
+  /// The command line that signs one of each agent's subscriptions out as
+  /// it's removed (S411; AgentProgram.signOutFlags), by its kind, as
+  /// Grok's `logout`; none signs none out.
+  final Map<AgentKind, List<String>> logouts;
 
   /// What makes the command line that reads whether a subscription's token
   /// works (S371), by its agent's kind, as its launch runs it: through your
@@ -398,6 +408,37 @@ final class ProviderAccounts implements AccountReads {
       environment: {variable: file},
       part.loginStatus,
     );
+  }
+
+  /// Signs [vendor]'s subscription whose login file is [file] out (S411;
+  /// subscriptions.md, Grok's subscriptions), as its program's sign-out
+  /// does under its variable in the run's own environment
+  /// (AgentProgram.credentialVariable), as `grok logout` under
+  /// `GROK_AUTH_PATH`: done once it ended with 0. Nothing for an agent
+  /// with no command that signs out, or whose subscriptions aren't login
+  /// files.
+  ///
+  /// Throws [AccountException] when it fails, with its last words.
+  Future<void> signOut(AgentKind vendor, String file) async {
+    final command = logouts[vendor];
+    final program = programOf(vendor);
+    final variable = program?.credentialVariable;
+    if (command == null ||
+        program == null ||
+        variable == null ||
+        !program.credentialIsFile) {
+      return;
+    }
+    await _talk(command, program.name, environment: {variable: file}, (
+      talk,
+    ) async {
+      final (:code, :error) = await talk.ended();
+      if (code != 0) {
+        throw AccountException(
+          error ?? '${program.name}\'s sign-out ended with $code',
+        );
+      }
+    });
   }
 
   /// Reset now: has [vendor] use one of its account's resets, when it

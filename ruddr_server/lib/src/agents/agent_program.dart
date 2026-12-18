@@ -637,9 +637,17 @@ abstract base class AgentProgram {
   /// What signs a subscription of its own in from Ruddr (S351;
   /// SignIns), its program's flags, run with [credentialVariable] naming
   /// the new subscription's login file, which it writes there once you
-  /// signed in: Grok's `login`. Null for an agent whose subscriptions
-  /// aren't login files ([credentialIsFile]), or that Ruddr can't sign in.
+  /// signed in: Grok's `login --device-auth` (S411). Null for an agent
+  /// whose subscriptions aren't login files ([credentialIsFile]), or that
+  /// Ruddr can't sign in.
   List<String>? get signInFlags => null;
+
+  /// What signs one of its subscriptions out as it's removed (S411;
+  /// Subscriptions.remove), its program's flags, run with
+  /// [credentialVariable] naming the subscription's login file: Grok's
+  /// `logout`. Null for an agent whose subscriptions aren't login files,
+  /// or whose program signs none out.
+  List<String>? get signOutFlags => null;
 
   /// The plan of its stored login (S222; subscriptions.md, A subscription's
   /// plan), as its own files under [home], the user's, or where

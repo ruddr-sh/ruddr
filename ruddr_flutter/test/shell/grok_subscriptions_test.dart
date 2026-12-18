@@ -21,10 +21,11 @@ import '../support/keys.dart' show findTip;
 // Grok's subscriptions in the app (S383; other-agents.md, *The contract*),
 // as Claude's are: each one's rows in Providers, and a chat's on its card,
 // where a pick moves it, on the desktop and the phone. Grok's are login
-// files, each read on its own: its usage gives each login's month as a
-// share alone, so they're on no plan, each keeps its own bar, with no plan
-// chip, and none is added from Providers yet. Its Second as the server
-// sends it is read apart from its Main's account ([Subscription.readApart]).
+// files, each read on its own: one whose tier wasn't read, as here, is on
+// no plan, and keeps its own bar, with no plan chip; S411's tests add one
+// from Providers, and combine them by their tiers
+// (grok_subscription_add_test.dart). Its Second as the server sends it is
+// read apart from its Main's account ([Subscription.readApart]).
 
 const grok = AgentKind('grok');
 
@@ -32,11 +33,14 @@ const grok = AgentKind('grok');
 final grokFigure = agentMarkOf(FakeAgents.grok);
 
 /// A Grok login's month, [used]% used, resetting at [resetsAt], read at
-/// [readAt], as the server sends it: a window of no name, a month long.
+/// [readAt], as the server sends it: a window of no name, a month long;
+/// among the machine's own, of the subscription [subscription] names by
+/// its id, Main's for none (S411).
 UsageWindow grokMonth(
   double used, {
   required DateTime resetsAt,
   required DateTime readAt,
+  int? subscription,
 }) => UsageWindow(
   vendor: grok,
   kind: UsageWindowKind.other,
@@ -44,6 +48,7 @@ UsageWindow grokMonth(
   resetsAt: resetsAt,
   minutes: 30 * 24 * 60,
   readAt: readAt,
+  subscription: subscription,
 );
 
 /// The PC as drawn with Claude's week, Claude on Main alone, and Grok
@@ -202,23 +207,34 @@ void main() {
         },
       );
 
-      testWidgets('when you open Providers, '
-          "then Add a subscription stands on Claude's head alone.", (
-        tester,
-      ) async {
-        await showDesktop(tester, backend);
+      testWidgets(
+        'when you open Providers, '
+        "then Add a subscription stands on Claude's head and on Grok's (grok-subs/p1 A).",
+        (tester) async {
+          await showDesktop(tester, backend);
 
-        await openProvidersPanel(tester, claudeMark);
+          await shiftClickProviders(tester, claudeMark);
 
-        final claudeLine = tester.getRect(
-          inProvidersPanel(find.text('Claude')),
-        );
-        expect(addSubscriptionButton, findsOneWidget);
-        expect(
-          tester.getCenter(addSubscriptionButton).dy,
-          inInclusiveRange(claudeLine.top, claudeLine.bottom),
-        );
-      });
+          final heads = [
+            for (final vendor in ['Claude', 'Grok'])
+              tester.getRect(inProvidersPanel(find.text(vendor))),
+          ];
+          expect(
+            [
+              for (final element in addSubscriptionButton.evaluate())
+                heads.indexWhere((head) {
+                  final y = tester
+                      .getCenter(
+                        find.byElementPredicate((each) => each == element),
+                      )
+                      .dy;
+                  return y >= head.top && y <= head.bottom;
+                }),
+            ],
+            [0, 1],
+          );
+        },
+      );
 
       testWidgets('when you open Providers, '
           "then no row of Grok's has a plan chip.", (tester) async {
@@ -335,7 +351,10 @@ void main() {
         final secondMonth = grokMonth(20, resetsAt: resetsAt, readAt: readAt);
         final machine = withGrok(
           grokReadAt: readAt,
-          grokWindows: [secondMonth],
+          // The status bar's, Second's, as the server tells them (S411).
+          grokWindows: [
+            grokMonth(20, resetsAt: resetsAt, readAt: readAt, subscription: 4),
+          ],
           grokSubscriptions: [
             Subscription(
               vendor: grok,

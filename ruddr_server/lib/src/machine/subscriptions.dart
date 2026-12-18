@@ -7,7 +7,8 @@ import '../agents/agent_programs.dart';
 import '../generated/protocol.dart';
 import '../serial.dart';
 import 'login_folders.dart';
-import 'provider_accounts.dart' show ProviderAccounts, TokenCheck;
+import 'provider_accounts.dart'
+    show AccountException, ProviderAccounts, TokenCheck;
 import 'usage_reading.dart';
 
 /// The agents' subscriptions (S203, S319; subscriptions.md, One setup):
@@ -38,6 +39,7 @@ final class Subscriptions {
     required this.withSession,
     this.check,
     this.logins,
+    this.signOut,
     DateTime Function()? now,
     void Function(String message)? log,
   }) : _now = now ?? DateTime.now,
@@ -56,6 +58,11 @@ final class Subscriptions {
   /// subscription's goes whole as it's removed, its locks and its sign-in
   /// page with its file. None keeps none.
   final LoginFolders? logins;
+
+  /// Signs a subscription's login file out as it's removed, as its
+  /// agent's program does (S411; ProviderAccounts.signOut), as `grok
+  /// logout` under `GROK_AUTH_PATH`; none signs none out.
+  final Future<void> Function(AgentKind kind, String file)? signOut;
 
   final DateTime Function() _now;
   final void Function(String message) _log;
@@ -352,11 +359,13 @@ final class Subscriptions {
   }
 
   /// Removes the subscription [id]: its credential goes, its token, or its
-  /// login file with its login (S319), the whole folder Ruddr signed it in
+  /// login file with its login (S319), signed out first by its agent's
+  /// program ([signOut]; S411), then the whole folder Ruddr signed it in
   /// in ([logins]; S351), and its row stays, marked removed, so its id is
-  /// never another's. The chats on it launch on Main from their next
-  /// launch, and those running keep their process, until one is added
-  /// again under its name, which takes them up ([standingFor]; S391).
+  /// never another's. A sign-out that fails is logged, and its file goes
+  /// all the same. The chats on it launch on Main from their next launch,
+  /// and those running keep their process, until one is added again under
+  /// its name, which takes them up ([standingFor]; S391).
   ///
   /// Throws [AgentException] `notFound` for no such subscription kept.
   Future<void> remove(int id) => _serial.run(() async {
@@ -364,6 +373,11 @@ final class Subscriptions {
     // Its file first, so no login outlives the row that names it: one that
     // stops in between keeps it, its file gone, for a remove again.
     if (row.loginFile case final file?) {
+      try {
+        await signOut?.call(row.agentKind, file);
+      } on AccountException catch (error) {
+        _log('${row.name} couldn\'t be signed out: ${error.message}');
+      }
       try {
         if (logins?.holding(row.agentKind, file) case final folder?) {
           await logins!.drop(folder);

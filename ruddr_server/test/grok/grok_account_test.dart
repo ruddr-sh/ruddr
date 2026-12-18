@@ -553,4 +553,122 @@ void main() {
       );
     },
   );
+
+  test(
+    'Given Grok printing a usage answer of its week, 40% used, its plan Premium, as 2.0.21 answers it, '
+    'when the server reads its account, '
+    'then its week carries its plan, Premium (S411).',
+    () async {
+      final answer = jsonEncode({
+        'status': 'ok',
+        'plan': 'Premium',
+        'period': 'weekly',
+        'usedPercent': 40,
+        'resetsAt': '2026-12-22T18:00:00Z',
+        'payAsYouGo': {'mode': 'unlimited', 'usedCents': 0},
+        'partialFailure': null,
+      });
+
+      final reading = await talkWith(
+        ['printf', '%s\n', answer],
+        'Grok',
+        programOf(AgentKind.grok)!.account!.readOf(DateTime.now),
+        folder: (await scratchFolder()).path,
+        wait: const Duration(seconds: 10),
+      );
+
+      expect(
+        [
+          for (final window in reading!.windows)
+            (window.kind, window.usedPercent, window.plan),
+        ],
+        [(UsageWindowKind.week, 40.0, 'Premium')],
+      );
+    },
+  );
+
+  test(
+    'Given Grok printing a whoami answer, signed in as sam@example.org, as 2.0.21 answers it, '
+    'when the server reads its login\'s status, '
+    'then it\'s logged in as sam@example.org (S411).',
+    () async {
+      final answer = jsonEncode({
+        'status': 'authenticated',
+        'isAuthenticated': true,
+        'hasAccessToken': true,
+        'hasRefreshToken': true,
+        'userInfo': {
+          'email': 'sam@example.org',
+          'userId': 4242,
+          'firstName': 'Sam',
+          'lastName': 'Example',
+        },
+      });
+
+      final status = await talkWith(
+        ['printf', '%s\n', answer],
+        'Grok',
+        programOf(AgentKind.grok)!.account!.loginStatus,
+        folder: (await scratchFolder()).path,
+        wait: const Duration(seconds: 10),
+      );
+
+      expect((status.loggedIn, status.account), (true, 'sam@example.org'));
+    },
+  );
+
+  test(
+    'Given Grok\'s logout noting the file in GROK_AUTH_PATH and ending with 0, '
+    'when the server signs out Second\'s login file at /srv/ruddr/logins/second/auth.json, '
+    'then Grok ran with that file in GROK_AUTH_PATH (S411).',
+    () async {
+      final named = '${(await scratchFolder()).path}/named';
+      final accounts = ProviderAccounts(
+        logouts: {
+          AgentKind.grok: [
+            'sh',
+            '-c',
+            'printf %s "\$GROK_AUTH_PATH" > "\$0"',
+            named,
+          ],
+        },
+      );
+      addTearDown(accounts.close);
+
+      await accounts.signOut(
+        AgentKind.grok,
+        '/srv/ruddr/logins/second/auth.json',
+      );
+
+      expect(
+        File(named).readAsStringSync(),
+        '/srv/ruddr/logins/second/auth.json',
+      );
+    },
+  );
+
+  test(
+    'Given Grok\'s logout ending with 1, saying "Error: offline", '
+    'when the server signs out Second\'s login file, '
+    'then the sign-out fails with Grok\'s words (S411).',
+    () async {
+      final accounts = ProviderAccounts(
+        logouts: {
+          AgentKind.grok: ['sh', '-c', 'echo "Error: offline" >&2; exit 1'],
+        },
+      );
+      addTearDown(accounts.close);
+
+      await expectLater(
+        accounts.signOut(AgentKind.grok, '/srv/ruddr/logins/second/auth.json'),
+        throwsA(
+          isA<AccountException>().having(
+            (error) => error.message,
+            'message',
+            'Error: offline',
+          ),
+        ),
+      );
+    },
+  );
 }

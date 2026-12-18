@@ -1,6 +1,8 @@
 import 'dart:io';
 
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/machine/provider_accounts.dart'
+    show AccountException;
 import 'package:ruddr_server/src/machine/subscriptions.dart';
 import 'package:test/test.dart';
 
@@ -11,7 +13,8 @@ import 'support/subscriptions.dart';
 /// Grok's subscriptions kept (S319; subscriptions.md, One machine for every
 /// agent): each one by its name and the login file its own login wrote,
 /// with no token; each agent's names its own, Claude's beside Grok's; a
-/// removed one's file goes with it. Claude's are tokens, never login files.
+/// removed one's file goes with it, signed out first (S411), and goes even
+/// when its sign-out fails. Claude's are tokens, never login files.
 void main() {
   final added = DateTime.utc(2026, 12, 6, 8);
 
@@ -105,6 +108,93 @@ void main() {
             );
           },
         );
+      },
+    );
+
+    group(
+      'Given Grok\'s Second kept, its login file made up in a scratch folder, and Grok\'s sign-out noting each login it signs out and whether its file was there,',
+      () {
+        late Subscriptions subscriptions;
+        late File login;
+        late List<(AgentKind, String, bool)> signedOut;
+
+        setUp(() async {
+          signedOut = [];
+          subscriptions = await keptSubscriptions(
+            builder,
+            now: () => added,
+            signOut: (kind, file) async =>
+                signedOut.add((kind, file, File(file).existsSync())),
+          );
+          login = File('${(await scratchFolder()).path}/second/auth.json');
+          await login.create(recursive: true);
+          await login.writeAsString('{"made":"up"}');
+          await subscriptions.addLogin(AgentKind.grok, 'Second', login.path);
+        });
+
+        group('when it\'s removed,', () {
+          setUp(() async {
+            await subscriptions.remove(subscriptions.all.single.id!);
+          });
+
+          test(
+            'then Grok signed its login out first, while its file was still there (S411).',
+            () {
+              expect(signedOut, [(AgentKind.grok, login.path, true)]);
+            },
+          );
+
+          test('then its login file is gone.', () {
+            expect(login.existsSync(), isFalse);
+          });
+        });
+      },
+    );
+
+    group(
+      'Given Grok\'s Second kept, its login file made up in a scratch folder, and Grok\'s sign-out failing, saying "Error: offline",',
+      () {
+        late Subscriptions subscriptions;
+        late File login;
+        late List<String> log;
+
+        setUp(() async {
+          log = [];
+          subscriptions = await keptSubscriptions(
+            builder,
+            now: () => added,
+            log: log,
+            signOut: (kind, file) async =>
+                throw const AccountException('Error: offline'),
+          );
+          login = File('${(await scratchFolder()).path}/second/auth.json');
+          await login.create(recursive: true);
+          await login.writeAsString('{"made":"up"}');
+          await subscriptions.addLogin(AgentKind.grok, 'Second', login.path);
+        });
+
+        group('when it\'s removed,', () {
+          setUp(() async {
+            await subscriptions.remove(subscriptions.all.single.id!);
+          });
+
+          test(
+            'then its login file is gone all the same, and none is kept (S411).',
+            () {
+              expect(
+                [login.existsSync(), subscriptions.all],
+                [false, isEmpty],
+              );
+            },
+          );
+
+          test('then the log says why it wasn\'t signed out.', () {
+            expect(
+              log,
+              contains('Second couldn\'t be signed out: Error: offline'),
+            );
+          });
+        });
       },
     );
 

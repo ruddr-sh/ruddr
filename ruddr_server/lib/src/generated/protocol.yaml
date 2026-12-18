@@ -137,6 +137,7 @@ machine:
   - startLoop:
   - readProviders:
   - addSubscription:
+  - signInSubscription:
   - signIn:
   - setSubscriptionPlan:
   - removeSubscription:

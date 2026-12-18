@@ -62,7 +62,7 @@ void main() {
         test(
           'when the server starts, then the folder stays, its login in it, its subscriptions unread.',
           () async {
-            await world.serverStarts(away, readsIn: true);
+            await world.serverStarts(away, readsAs: null);
 
             expect(
               [
@@ -111,7 +111,7 @@ void main() {
           setUp(() async {
             await world.serverStarts(
               await keptSubscriptions(builder, logins: world.folders),
-              readsIn: true,
+              readsAs: null,
             );
             await until(
               () => !world.grokFolders.contains(left),
@@ -153,7 +153,7 @@ void main() {
           () async {
             await world.serverStarts(
               await keptSubscriptions(builder, logins: world.folders),
-              readsIn: true,
+              readsAs: null,
             );
 
             expect(
@@ -199,7 +199,7 @@ void main() {
           setUp(() async {
             await world.serverStarts(
               await keptAgain(builder, logins: world.folders),
-              readsIn: true,
+              readsAs: null,
             );
           });
 
@@ -281,7 +281,7 @@ void main() {
           setUp(() async {
             await world.serverStarts(
               await keptAgain(builder, logins: world.folders),
-              readsIn: true,
+              readsAs: null,
             );
             await until(
               () => !world.grokFolders.contains(left),
@@ -354,7 +354,7 @@ void main() {
           setUp(() async {
             await world.serverStarts(
               await keptAgain(builder, logins: world.folders),
-              readsIn: true,
+              readsAs: null,
             );
             await until(
               () => !world.grokFolders.contains(left),

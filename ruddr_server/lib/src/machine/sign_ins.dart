@@ -10,19 +10,31 @@ import '../agents/live_terminal.dart';
 import '../agents/server_hc.dart';
 import '../generated/protocol.dart';
 import 'login_folders.dart';
+import 'provider_accounts.dart' show LoginStatus;
 import 'subscriptions.dart';
 
 /// A new subscription signed in from Ruddr (S351; subscriptions.md, One
-/// machine for every agent), for an agent whose subscriptions are login
-/// files Ruddr can sign in (AgentProgram.signInFlags), as Grok's: its
-/// program's login runs in a terminal of hc's that the app shows you, its
-/// credential variable naming the login file in a new folder of
-/// [folders], and the subscription is kept with that file once its program
-/// reads the file logged in ([loggedIn]), as `grok whoami` does.
+/// machine for every agent, and Grok's subscriptions), for an agent whose
+/// subscriptions are login files Ruddr can sign in
+/// (AgentProgram.signInFlags), as Grok's: its program's login runs in a
+/// terminal of hc's that the app shows you, its credential variable naming
+/// the login file in a new folder of [folders], and the subscription is
+/// kept with that file once its program reads the file logged in
+/// ([status]), as `grok whoami` does, named by the account it names, its
+/// email (S411; grok-subs/p2 A: nothing is asked).
 ///
-/// - **It ends** when its program ends, as once you signed in, or when its
-///   view closes: its terminal is stopped and removed, and its login read
-///   then.
+/// - **One at a time** for each agent: another's start while one is open
+///   is refused.
+/// - **An account kept already,** Main's or another's, isn't kept again:
+///   its folder goes with no sign-out, which would sign that one out too.
+///
+/// - **It ends** when its program ends, as once you signed in: its
+///   terminal is removed, and its login read then.
+/// - **Cancel ends it,** as its view closing before its subscription is
+///   kept does, its program running or its login being read: its terminal
+///   is stopped and removed, and nothing is kept, its folder gone, even
+///   with a login its program wrote already (subscriptions.md, *Grok's
+///   subscriptions*; grok-subs/p1 A).
 /// - **Nothing is kept before:** a sign-in whose login doesn't read in
 ///   leaves no file behind, its whole folder gone with its locks and its
 ///   sign-in page.
@@ -40,7 +52,7 @@ final class SignIns {
     required this.gateway,
     required this.subscriptions,
     required this.folders,
-    required this.loggedIn,
+    required this.status,
     required this.sizes,
     this.paths = const LaunchPaths(),
     Duration? stopWait,
@@ -57,10 +69,13 @@ final class SignIns {
   /// Where each sign-in's folder is made.
   final LoginFolders folders;
 
-  /// Whether [kind]'s program reads the login in [file] logged in, as its
-  /// `grok whoami` does under `GROK_AUTH_PATH` (ProviderAccounts.loggedIn);
-  /// null when it couldn't tell.
-  final Future<bool?> Function(AgentKind kind, {String? file}) loggedIn;
+  /// The status of [kind]'s login in [file], Main's for none, as its
+  /// program reads it, as its `grok whoami` does under `GROK_AUTH_PATH`
+  /// (ProviderAccounts.loginStatus): whether it's logged in, and as which
+  /// account; null when there's no program that reads it.
+  ///
+  /// Throws AccountException when the read fails.
+  final Future<LoginStatus?> Function(AgentKind kind, {String? file}) status;
 
   /// The sizes of the views open on the terminals, the chats' own: a
   /// sign-in's view sizes and types into its terminal as a chat's does.
@@ -76,8 +91,8 @@ final class SignIns {
 
   final void Function(String message) _log;
 
-  /// The names signing in now, each with its agent, in lower case.
-  final _signing = <(AgentKind, String)>{};
+  /// The agents signing one in now.
+  final _signing = <AgentKind>{};
 
   /// Each sign-in's end under way.
   final _ends = <Future<void>>{};
@@ -89,39 +104,69 @@ final class SignIns {
   StreamSubscription<HcChange>? _watch;
   Future<void>? _closing;
 
-  /// Signs [kind]'s new subscription [name] in, in a terminal [view] shows,
+  /// Signs a new subscription of [kind]'s in, in a terminal [view] shows,
   /// sizes and types into, as a chat's live terminal's does
   /// (watchTerminal): its events, as it streams them, until its program
   /// ends. The stream ends once its login was read: done when the
-  /// subscription is kept, and with [AgentException] `invalid` when its
-  /// login didn't read in, nothing kept. Cancelling it ends the sign-in, as
-  /// its view closing does.
+  /// subscription is kept, named by its account; with [AgentException]
+  /// `invalid` when its login didn't read in, or its account is kept
+  /// already, nothing kept. Cancelling it before its subscription is kept,
+  /// as its view closing does, while its program runs or its login is
+  /// read, is Cancel's: the sign-in ends, and nothing is kept. Its view
+  /// sizes it as a terminal of yours does, with no word of the agents'
+  /// readers, which never read it.
   ///
   /// Fails before any terminal opens with [AgentException]: `invalid` for
-  /// an agent Ruddr can't sign in, no name, Main's, one of [kind]'s kept or
-  /// signing in; `unavailable` when hc couldn't start it, as with hc
-  /// away; `failed` when its folder couldn't be made.
+  /// an agent Ruddr can't sign in, or one signing in already;
+  /// `unavailable` when hc couldn't start it, as with hc away; `failed`
+  /// when its folder couldn't be made.
   Stream<TerminalEvent> signIn(
     AgentKind kind,
-    String name,
     Stream<TerminalView> view,
   ) async* {
-    final signIn = await _open(kind, name);
-    var watched = false;
+    final signIn = await _open(kind);
     try {
       yield* watchTerminal(
         gateway,
         signIn.address,
         view: view,
         sizes: sizes,
+        readers: false,
         failure: (error) => agentErrorOf(error) ?? error,
       );
-      watched = true;
+      yield* _ending(signIn);
     } finally {
-      // Its view closed: it ends as it does once its program ends.
-      if (!watched) unawaited(_end(signIn).catchError((Object _) {}));
+      // Its view closed while its program ran.
+      _cancel(signIn);
     }
-    await _end(signIn);
+  }
+
+  /// [signIn]'s end once its program ended ([_end]): its login read and
+  /// kept, as a stream with no events, so its view's close cancels it as
+  /// the close comes, while its login is read, until it's kept. An await in
+  /// [signIn]'s generator would hear the close only once the end was over.
+  Stream<TerminalEvent> _ending(_SignIn signIn) {
+    late final StreamController<TerminalEvent> ending;
+    ending = StreamController(
+      onListen: () => _end(signIn).then(
+        (_) => ending.close(),
+        onError: (Object error, StackTrace stack) {
+          ending.addError(error, stack);
+          return ending.close();
+        },
+      ),
+      onCancel: () => _cancel(signIn),
+    );
+    return ending.stream;
+  }
+
+  /// Cancel's end of [signIn], as its view closes before it's kept: it
+  /// ends keeping nothing ([_end]), the end under way's if its login is
+  /// being read. One whose end is over is left as it ended.
+  void _cancel(_SignIn signIn) {
+    if (signIn.over) return;
+    signIn.cancelled = true;
+    unawaited(_end(signIn).catchError((Object _) {}));
   }
 
   /// Removes, once the subscriptions were read ([Subscriptions.read]),
@@ -196,9 +241,9 @@ final class SignIns {
     ]);
   }();
 
-  /// [signIn]'s start: its name taken for it, its folder made, its terminal
-  /// run there and recorded.
-  Future<_SignIn> _open(AgentKind kind, String name) async {
+  /// [signIn]'s start: its agent's turn taken, its folder made, its
+  /// terminal run there and recorded.
+  Future<_SignIn> _open(AgentKind kind) async {
     final program = programOf(kind);
     final flags = program?.signInFlags;
     final variable = program?.credentialVariable;
@@ -217,13 +262,9 @@ final class SignIns {
         message: 'the server is stopping',
       );
     }
-    final named = name.trim();
-    if (named.isEmpty) throw _invalid('a subscription needs a name');
-    final key = (kind, named.toLowerCase());
-    if (subscriptions.taken(kind, named)) {
-      throw _invalid('there is a subscription named $named already');
+    if (!_signing.add(kind)) {
+      throw _invalid('${program.name} is signing in already');
     }
-    if (!_signing.add(key)) throw _invalid('$named is signing in already');
     String? folder;
     try {
       try {
@@ -231,7 +272,9 @@ final class SignIns {
       } on FileSystemException catch (error) {
         throw AgentException(
           kind: AgentErrorKind.failed,
-          message: '$named\'s folder couldn\'t be made: ${error.message}',
+          message:
+              '${program.name}\'s login folder couldn\'t be made: '
+              '${error.message}',
         );
       }
       final file = program.loginFileIn(folder)!;
@@ -251,7 +294,6 @@ final class SignIns {
       }
       final signIn = _SignIn(
         kind,
-        named,
         folder,
         file,
         terminal.address,
@@ -262,28 +304,36 @@ final class SignIns {
       } on FileSystemException catch (error) {
         // Its terminal goes as it ends: a start after a stop before then
         // leaves it running.
-        _log('$named\'s sign-in terminal couldn\'t be recorded: $error');
+        _log('$folder\'s sign-in terminal couldn\'t be recorded: $error');
       }
-      _log('${program.name}\'s $named signs in at ${terminal.address}');
+      _log('${program.name} signs in at ${terminal.address}, in $folder');
       return signIn;
     } on Object {
-      _signing.remove(key);
+      _signing.remove(kind);
       if (folder != null) await _drop(folder);
       rethrow;
     }
   }
 
   /// Ends [signIn], once: its terminal stopped and removed, then its login
-  /// read, its subscription kept when it reads in, and its folder gone
-  /// otherwise. A terminal it couldn't stop, as with hc away, keeps its
-  /// folder and its record, and goes once hc tells its terminals again
-  /// ([_closeLeft]), nothing kept.
+  /// read, its subscription kept when it reads in, named by its account,
+  /// and its folder gone otherwise, or when its account is kept already.
+  /// One Cancel ended ([_SignIn.cancelled]) before it's kept keeps
+  /// nothing, its folder gone, unread if Cancel came first. A terminal it
+  /// couldn't stop, as with hc away, keeps its folder and its record, and
+  /// goes once hc tells its terminals again ([_closeLeft]), nothing kept.
   ///
-  /// Throws [AgentException] `invalid` when its login didn't read in, or
-  /// its terminal couldn't be stopped, and what keeping it threw.
+  /// Throws [AgentException] `invalid` when its login didn't read in, its
+  /// account is kept already, or its terminal couldn't be stopped, and
+  /// what keeping it threw.
   Future<void> _end(_SignIn signIn) {
     if (signIn.ended case final ended?) return ended;
     final ended = signIn.ended = () async {
+      Future<void> cancelled() async {
+        _log('${signIn.folder}\'s sign-in was cancelled');
+        await _drop(signIn.folder);
+      }
+
       try {
         final program = programOf(signIn.kind)!;
         if (!await _stop(signIn.address)) {
@@ -292,27 +342,36 @@ final class SignIns {
             createdMs: signIn.createdMs,
           );
           _closeAtResync();
-          throw _invalid(
-            '${program.name}\'s sign-in didn\'t finish: nothing was kept',
-          );
+          throw _invalid('${program.name}\'s sign-in didn\'t finish');
         }
-        if (!await _readsIn(signIn)) {
-          _log('${program.name}\'s ${signIn.name} didn\'t sign in');
+        if (signIn.cancelled) return await cancelled();
+        final account = await _accountOf(signIn);
+        if (account == null) {
+          _log('${signIn.folder} didn\'t sign in');
           await _drop(signIn.folder);
-          throw _invalid(
-            '${program.name}\'s sign-in didn\'t finish: nothing was kept',
-          );
+          throw _invalid('${program.name}\'s sign-in didn\'t finish');
         }
+        if (await _kept(signIn.kind, account)) {
+          // Its folder goes with no sign-out, which would sign out the one
+          // kept too.
+          _log('${signIn.folder} signed in as an account kept already');
+          await _drop(signIn.folder);
+          throw _invalid('$account is added already');
+        }
+        // Cancel ends it until here, while its login was read; from here
+        // it's kept.
+        if (signIn.cancelled) return await cancelled();
         try {
           await onlyYours('600', signIn.file);
           await folders.forget(signIn.folder);
-          await subscriptions.addLogin(signIn.kind, signIn.name, signIn.file);
+          await subscriptions.addLogin(signIn.kind, account, signIn.file);
         } on Object {
           await _drop(signIn.folder);
           rethrow;
         }
       } finally {
-        _signing.remove((signIn.kind, signIn.name.toLowerCase()));
+        signIn.over = true;
+        _signing.remove(signIn.kind);
       }
     }();
     _ends.add(ended);
@@ -324,16 +383,46 @@ final class SignIns {
     return ended;
   }
 
-  /// Whether [signIn]'s program reads its login file logged in: false for
-  /// no file, or a read that failed, why in the log.
-  Future<bool> _readsIn(_SignIn signIn) async {
+  /// The account [signIn]'s program reads its login file logged in as:
+  /// null for no file, one logged out, one whose account it doesn't name,
+  /// or a read that failed, why in the log.
+  Future<String?> _accountOf(_SignIn signIn) async {
     try {
-      return await File(signIn.file).exists() &&
-          await loggedIn(signIn.kind, file: signIn.file) == true;
+      if (!await File(signIn.file).exists()) return null;
+      final read = await status(signIn.kind, file: signIn.file);
+      if (read == null || !read.loggedIn) return null;
+      if (read.account == null) {
+        _log('${signIn.folder}\'s login names no account');
+      }
+      return read.account;
     } on Object catch (error) {
-      _log('${signIn.name}\'s login couldn\'t be read: $error');
-      return false;
+      _log('${signIn.folder}\'s login couldn\'t be read: $error');
+      return null;
     }
+  }
+
+  /// Whether [kind]'s subscription of [account] is kept, case aside: one
+  /// named by it, or Main or another whose login reads as it. A login
+  /// that couldn't be read isn't, why in the log.
+  Future<bool> _kept(AgentKind kind, String account) async {
+    if (subscriptions.taken(kind, account)) return true;
+    final lower = account.toLowerCase();
+    Future<bool> readsAs(String? file) async {
+      try {
+        final read = await status(kind, file: file);
+        return read?.account?.toLowerCase() == lower;
+      } on Object catch (error) {
+        _log('${file ?? 'Main'}\'s login couldn\'t be read: $error');
+        return false;
+      }
+    }
+
+    final reads = await Future.wait([
+      readsAs(null),
+      for (final row in subscriptions.of(kind))
+        if (row.loginFile case final file?) readsAs(file),
+    ]);
+    return reads.contains(true);
   }
 
   /// Stops and removes each terminal [_left] holds, of those hc holds now,
@@ -385,17 +474,9 @@ final class SignIns {
 
 /// A sign-in under way ([SignIns.signIn]).
 final class _SignIn {
-  _SignIn(
-    this.kind,
-    this.name,
-    this.folder,
-    this.file,
-    this.address,
-    this.createdMs,
-  );
+  _SignIn(this.kind, this.folder, this.file, this.address, this.createdMs);
 
   final AgentKind kind;
-  final String name;
 
   /// Its folder, and the login file its program writes there.
   final String folder;
@@ -407,4 +488,10 @@ final class _SignIn {
 
   /// Its end, once it started ([SignIns._end]).
   Future<void>? ended;
+
+  /// Whether its end is over, its subscription kept or not.
+  bool over = false;
+
+  /// Whether Cancel ended it, its view closing before it was kept.
+  bool cancelled = false;
 }

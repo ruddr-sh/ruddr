@@ -1,6 +1,6 @@
 import 'package:flutter/foundation.dart';
 
-import 'chat.dart' show ChatId;
+import 'chat.dart' show AgentKind, ChatId;
 
 /// What a chat's agent's live terminal tells as it is watched (S142;
 /// shell.md, *The agent's live terminal*): its size first, then its output
@@ -131,14 +131,15 @@ final class TerminalTyped extends TerminalViewEvent {
   int get hashCode => Object.hashAll(bytes);
 }
 
-/// Which terminal a view watches (terminal.md): a chat's agent's, or a
-/// terminal of yours its door shows ([ChatTerminal]). [chat] is the chat a
-/// link in it opens from.
+/// Which terminal a view watches (terminal.md): a chat's agent's, a
+/// terminal of yours its door shows ([ChatTerminal]), or a subscription's
+/// sign-in ([SignInTerminal]). [chat] is the chat a link in it opens from;
+/// none for a sign-in's.
 @immutable
 sealed class TerminalOf {
   const TerminalOf();
 
-  ChatId get chat;
+  ChatId? get chat;
 }
 
 /// Chat [chat]'s agent's live terminal (S142, A124).
@@ -172,6 +173,29 @@ final class YourTerminal extends TerminalOf {
 
   @override
   int get hashCode => Object.hash(YourTerminal, address, chat);
+}
+
+/// The terminal of a new subscription's sign-in of [agent]'s (S411;
+/// subscriptions.md, *Grok's subscriptions*), as Add shows it: its
+/// program's login, run by the server under a new login file. Each Add
+/// opened is an [attempt] of its own, a sign-in of its own.
+final class SignInTerminal extends TerminalOf {
+  const SignInTerminal(this.agent, {required this.attempt});
+
+  final AgentKind agent;
+  final int attempt;
+
+  @override
+  ChatId? get chat => null;
+
+  @override
+  bool operator ==(Object other) =>
+      other is SignInTerminal &&
+      other.agent == agent &&
+      other.attempt == attempt;
+
+  @override
+  int get hashCode => Object.hash(SignInTerminal, agent, attempt);
 }
 
 /// A terminal of yours, started from a chat (S378; terminal.md, *A chat's

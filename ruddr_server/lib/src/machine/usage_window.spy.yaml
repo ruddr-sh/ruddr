@@ -17,3 +17,12 @@ fields:
   minutes: int?
   ### When it was read.
   readAt: DateTime?
+  ### The plan its account named as it read it (S411): Grok's tier, as
+  ### Premium, which the app weighs its part of Grok's combined bar by;
+  ### null for a source that names none.
+  plan: String?
+  ### The subscription it was read of, by its id (S411; S383 round 3's
+  ### ruling), in the machine's windows (Machine.remaining), which are the
+  ### one's new chats start on, and in each subscription's own: null for
+  ### Main's.
+  subscriptionId: int?

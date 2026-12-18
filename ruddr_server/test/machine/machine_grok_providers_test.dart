@@ -1,4 +1,5 @@
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/machine/subscriptions.dart';
 import 'package:test/test.dart';
 
 import '../hc/support/waits.dart';
@@ -13,7 +14,9 @@ import 'support/subscriptions.dart';
 /// each one's last windows are kept across a restart (S381), so Providers
 /// shows them until a newer reading. Grok's are login files, sent apart
 /// from Claude's tokens (ProviderReading.loginSubscriptions), as an app
-/// from before S383 reads every row of those as Claude's.
+/// from before S383 reads every row of those as Claude's. One added is
+/// read as it's added, its week with its plan (S411), and the machine's
+/// own windows, the status bar's, carry the subscription they're of.
 void main() {
   final readAt = DateTime.utc(2026, 12, 8, 10, 20);
   final resetsAt = DateTime.utc(2026, 12, 20);
@@ -161,6 +164,133 @@ void main() {
                     ],
                   ]);
                 },
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a machine started with none of Grok\'s kept but Main, '
+        'and Grok\'s Third\'s login file reading its week 100% left, its plan Plus,',
+        () {
+          late MachineWorld world;
+          late Subscriptions subscriptions;
+          late GivenAccounts accounts;
+
+          setUp(() async {
+            subscriptions = await keptSubscriptions(
+              builder,
+              now: () => readAt,
+            );
+            accounts = GivenAccounts(at: () => readAt)
+              ..logins[login] = [
+                weekWindow(used: 0, resetsAt: resetsAt).copyWith(plan: 'Plus'),
+              ];
+            world = await MachineWorld.start(
+              now: () => readAt,
+              subscriptions: subscriptions,
+              accounts: accounts,
+            );
+          });
+
+          group('when Third is added, and nothing else reads,', () {
+            setUp(() async {
+              await subscriptions.addLogin(AgentKind.grok, 'Third', login);
+              await until(() {
+                final third = rowOf(
+                  world.machine.machine,
+                  AgentKind.grok,
+                )?.loginSubscriptions?.where((row) => row.name == 'Third');
+                return third?.singleOrNull?.windows?.isNotEmpty ?? false;
+              }, what: 'Third\'s week in Providers');
+            });
+
+            test(
+              'then Third\'s week is read as it\'s added, 100% left, read at 10:20 (grok-subs/p2 A).',
+              () {
+                expect(rowsOf(world.machine.machine, AgentKind.grok)!.last, [
+                  'Third',
+                  [(UsageWindowKind.week, 0.0)],
+                  readAt,
+                ]);
+              },
+            );
+
+            test('then its week carries its plan, Plus (S411).', () {
+              final third = rowOf(
+                world.machine.machine,
+                AgentKind.grok,
+              )!.loginSubscriptions!.last;
+
+              expect(
+                [for (final window in third.windows!) window.plan],
+                ['Plus'],
+              );
+            });
+          });
+        },
+      );
+
+      group(
+        'Given Grok\'s Main reading its week all used, and Grok\'s Second, its login file reading its week 20% used, both at 10:20,',
+        () {
+          late MachineWorld world;
+          late int second;
+
+          setUp(() async {
+            final subscriptions = await keptSubscriptions(
+              builder,
+              now: () => readAt,
+            );
+            second = (await subscriptions.addLogin(
+              AgentKind.grok,
+              'Second',
+              login,
+            )).id!;
+            world = await MachineWorld.start(
+              now: () => readAt,
+              subscriptions: subscriptions,
+              accounts: GivenAccounts(
+                grok: [weekWindow(used: 100, resetsAt: resetsAt)],
+                at: () => readAt,
+              )..logins[login] = [weekWindow(used: 20, resetsAt: resetsAt)],
+            );
+          });
+
+          test(
+            'when Providers reads, '
+            'then the machine\'s windows of Grok\'s, the status bar\'s, are Second\'s, where new chats start, each carrying its id (S411; S383 round 3).',
+            () async {
+              await world.machine.readProviders();
+
+              expect(
+                [
+                  for (final window in world.machine.machine.remaining!)
+                    if (window.vendor == AgentKind.grok)
+                      (window.usedPercent, window.subscriptionId),
+                ],
+                [(20.0, second)],
+              );
+            },
+          );
+
+          test(
+            'when Providers reads, '
+            'then each of Grok\'s subscriptions in Providers carries its week with its own id, Main\'s none (S383 round 3).',
+            () async {
+              await world.machine.readProviders();
+
+              expect(
+                [
+                  for (final row in rowOf(
+                    world.machine.machine,
+                    AgentKind.grok,
+                  )!.loginSubscriptions!)
+                    for (final window in row.windows!)
+                      (row.name, window.usedPercent, window.subscriptionId),
+                ],
+                [('Main', 100.0, null), ('Second', 20.0, second)],
               );
             },
           );

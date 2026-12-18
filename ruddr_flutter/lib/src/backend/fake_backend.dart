@@ -9429,6 +9429,172 @@ class FakeBackend implements Backend {
     );
   }
 
+  /// Each sign-in opened (S411), by its agent, in order.
+  final signInsOpened = <AgentKind>[];
+
+  /// Each sign-in whose view let it go before it ended, as Cancel does, by
+  /// its agent, in order: the server ends it, and keeps nothing.
+  final signInsCancelled = <AgentKind>[];
+
+  /// What a sign-in's terminal shows once its view told its size: Grok's
+  /// menu, as 2.0.21 prints it first (S411's probe).
+  String signInScreen =
+      'Choose a sign-in method\r\n'
+      '\u25b6 Sign in with Cursor\r\n'
+      '  Sign in with Grok\r\n\r\n'
+      'Select \u2191/\u2193 | Continue Enter | Cancel Esc\r\n';
+
+  /// What each sign-in's view typed into it, in order.
+  final signInTyped = <String>[];
+
+  /// The sign-in open's end: the refusal it ends with, or none once its
+  /// subscription is kept.
+  Completer<Refused?>? _signInEnds;
+
+  /// What the sign-in open prints next, while it runs.
+  void Function(String text)? _signInPrints;
+
+  /// Has the sign-in open print [text] on its terminal, as Grok's login
+  /// prints its link once you picked how to sign in.
+  void printOnSignIn(String text) => _signInPrints?.call(text);
+
+  /// Signs a new subscription of [agent]'s in, as the server streams its
+  /// terminal: once its view told its size, that size, then
+  /// [signInScreen]; each later size it tells; what it types in
+  /// [signInTyped]. It ends as [keepSignIn] keeps it, done, or as
+  /// [refuseSignIn] refuses it, after its program's end each time; a view
+  /// that lets go before is noted in [signInsCancelled].
+  @override
+  Stream<TerminalEvent> signInSubscription(
+    AgentKind agent,
+    Stream<TerminalViewEvent> view,
+  ) => Stream.multi((listener) {
+    signInsOpened.add(agent);
+    var shown = false;
+    var ended = false;
+    final told = view.listen((event) {
+      switch (event) {
+        case TerminalViewSized(:final cols, :final rows) when !ended:
+          listener.add(TerminalSized(cols: cols, rows: rows, narrow: false));
+          if (!shown) {
+            shown = true;
+            listener.add(TerminalOutput(utf8.encode(signInScreen)));
+          }
+        case TerminalTyped(:final bytes):
+          signInTyped.add(utf8.decode(bytes, allowMalformed: true));
+        default:
+      }
+    });
+    final ends = _signInEnds = Completer<Refused?>();
+    void prints(String text) {
+      if (!ended) listener.add(TerminalOutput(utf8.encode(text)));
+    }
+
+    _signInPrints = prints;
+    unawaited(
+      ends.future.then((refusal) {
+        ended = true;
+        listener.add(const TerminalEnded());
+        if (refusal != null) listener.addError(refusal);
+        listener.closeSync();
+      }),
+    );
+    // It lets go at once, waiting on nothing: a widget test's clock never
+    // runs what a cancel's future waits on.
+    listener.onCancel = () {
+      if (!ended) signInsCancelled.add(agent);
+      if (identical(_signInEnds, ends)) _signInEnds = null;
+      if (identical(_signInPrints, prints)) _signInPrints = null;
+      unawaited(told.cancel());
+    };
+  });
+
+  /// Ends the sign-in open as the server keeps it: Grok's subscription
+  /// [account], after its others, its id after every agent's, on [tier]
+  /// with its week [used]% used, resetting at [resetsAt], read now, as each
+  /// watch of the machine is told; with none before, Main comes first.
+  void keepSignIn({
+    required String account,
+    required String tier,
+    required double used,
+    required DateTime resetsAt,
+  }) {
+    const grok = AgentKind('grok');
+    final subscriptions = _machine.subscriptionsOf(grok);
+    final now = _clock.now();
+    machine = _machine.copyWith(
+      subscriptions: [
+        for (final each in _machine.subscriptions)
+          if (each.vendor != grok) each,
+        if (subscriptions.isEmpty)
+          Subscription(vendor: grok, name: 'Main', login: true),
+        ...subscriptions,
+        Subscription(
+          vendor: grok,
+          name: account,
+          id:
+              [
+                for (final each in _machine.subscriptions) ?each.id,
+              ].fold(0, math.max) +
+              1,
+          readApart: true,
+          windows: [
+            UsageWindow(
+              vendor: grok,
+              kind: UsageWindowKind.week,
+              usedPercent: used,
+              resetsAt: resetsAt,
+              minutes: WindowLength.week,
+              readAt: now,
+              plan: tier,
+            ),
+          ],
+          readAt: now,
+        ),
+      ],
+    );
+    _signInEnds?.complete(null);
+    _signInEnds = null;
+  }
+
+  /// Ends the sign-in open as the server refuses it, with [refusal]'s
+  /// words: nothing is kept.
+  void refuseSignIn(Refused refusal) {
+    _signInEnds?.complete(refusal);
+    _signInEnds = null;
+  }
+
+  /// Each subscription removed, by its id, in order.
+  final removedSubscriptions = <int>[];
+
+  /// What removing a subscription is refused with, while it's set.
+  Refused? removeRefusal;
+
+  /// Removes subscription [id], as each watch of the machine is told: with
+  /// its agent's Main alone left, Main goes too, as the server sends no
+  /// subscription for an agent with none besides it.
+  @override
+  Future<void> removeSubscription(int id) async {
+    if (removeRefusal case final refusal?) throw refusal;
+    removedSubscriptions.add(id);
+    final vendor = _machine.subscriptions
+        .where((each) => each.id == id)
+        .firstOrNull
+        ?.vendor;
+    final left = [
+      for (final each in _machine.subscriptions)
+        if (each.id != id) each,
+    ];
+    machine = _machine.copyWith(
+      subscriptions: [
+        for (final each in left)
+          if (each.vendor != vendor ||
+              left.where((other) => other.vendor == vendor).length > 1)
+            each,
+      ],
+    );
+  }
+
   /// Tells each watch of the disk its new reading, as the server does once
   /// a walk ends, the measure that ran ending with it.
   set disk(DiskReading? disk) {

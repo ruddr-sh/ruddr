@@ -9,6 +9,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import '../backend/backend.dart';
 import '../model/agents.dart';
 import '../model/chat.dart' show AgentKind;
+import '../model/live_terminal.dart' show SignInTerminal;
 import '../model/machine.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
@@ -20,6 +21,7 @@ import '../widgets/glide_size.dart';
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
 import '../widgets/share_bar.dart';
+import '../widgets/shown_fade.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/tip.dart';
 import '../widgets/view_swap.dart';
@@ -27,7 +29,9 @@ import '../widgets/whole_pixels.dart';
 import 'bar_windows.dart';
 import 'bar_panel.dart';
 import 'chat_area.dart' show viewRise;
+import 'chat_terminals.dart' show PhoneYourTerminal, YourTerminalView;
 import 'kept_asks.dart';
+import 'live_terminal.dart' show liveTerminalProvider;
 import 'machine_state.dart';
 import 'on_its_way.dart' show whyOf;
 import 'time.dart';
@@ -138,6 +142,7 @@ class ProvidersPanel extends HookConsumerWidget {
           child: addingTo != null
               ? AddSubscription(
                   key: const ValueKey(AddSubscription),
+                  vendor: addingTo,
                   onDone: () => addTo(null),
                 )
               : vendors,
@@ -268,10 +273,12 @@ const readShown = Duration(minutes: 10);
 
 /// An agent in Providers (design page 24's `.pv`; design page 28's
 /// `#usage`): its head, with its mark, its name and when it was read, and
-/// for an agent whose subscriptions are added with a token, Claude, + to
-/// add one (the providers page's `#plus`); then one row for each of its
-/// windows, each with its eye, combined across its subscriptions on plans,
-/// as Claude's, or each subscription's apart, with its own, as Grok's
+/// for an agent that takes subscriptions, + to add one (the providers
+/// page's `#plus`; design page 83, S411), Claude's by its token, Grok's
+/// signed in; then one row for each of its windows, each with its eye,
+/// combined across its subscriptions on plans, as Claude's and Grok's by
+/// their tiers (S411), each that stands apart under them with its own
+/// ([standsApart]), or each subscription's apart while none combines
 /// (S383); and for one whose account holds resets, as Codex's, those once
 /// its account was read; past a line under the agent before it. Its rows
 /// come and go in place (motion.md).
@@ -320,9 +327,10 @@ class _Vendor extends HookConsumerWidget {
         ? providerOf(machine, kind)
         : null;
     final resets = provider?.resetsLeft;
-    // Tokens are added by pasting one, and each is on a plan; login files
-    // are neither (S383).
+    // Tokens are added by pasting one, and each is on a plan you set; login
+    // files are signed in, each on the plan its tier names (S411).
     final tokens = vendor.can.contains(AgentCan.subscriptions);
+    final logins = vendor.can.contains(AgentCan.loginSubscriptions);
     final combined = combines(machine, vendor);
     final eachApart = apart(machine, vendor);
     final subscriptions = machine.subscriptionsOf(kind);
@@ -390,7 +398,7 @@ class _Vendor extends HookConsumerWidget {
         ),
         // Add a subscription, its words in its tip (the providers page's
         // `#plus`), as every icon button's label is (L270).
-        if (tokens)
+        if (tokens || logins)
           IconButtonGhost(
             glyph: Glyphs.plus,
             label: 'Add a subscription',
@@ -434,7 +442,7 @@ class _Vendor extends HookConsumerWidget {
                 _SubscriptionBlock(
                   key: ValueKey(('subscription', subscription.name)),
                   subscription: subscription,
-                  plans: tokens,
+                  vendor: vendor,
                   // Apart, the one new chats start on holds the eyes, as
                   // its windows are those the status bar shows (S383).
                   eyeOf: eachApart && subscription.startsNew ? eyeOf : null,
@@ -442,7 +450,7 @@ class _Vendor extends HookConsumerWidget {
                   first: index == 0,
                 )
             else if (combined) ...[
-              for (final window in combinedOf(machine, kind))
+              for (final window in combinedOf(machine, vendor))
                 _Window(
                   key: ValueKey(('combined', window.name)),
                   name: window.name,
@@ -454,9 +462,20 @@ class _Vendor extends HookConsumerWidget {
                 ),
               _Runs(
                 key: const ValueKey(_Runs),
-                subscriptions: subscriptions,
+                subscriptions: combining(machine, vendor),
                 now: now,
               ),
+              // Each that stands apart, its tier naming no plan, under
+              // the names its row combines (S411).
+              for (final subscription in subscriptions)
+                if (standsApart(vendor, subscription))
+                  _SubscriptionBlock(
+                    key: ValueKey(('subscription', subscription.name)),
+                    subscription: subscription,
+                    vendor: vendor,
+                    now: now,
+                    first: false,
+                  ),
             ] else
               for (final (name, window) in windowsOf(machine, kind))
                 _Window(
@@ -723,12 +742,23 @@ class _Window extends HookWidget {
 
 /// A row's ground (`.wn.hv`), the raised hover's, reaching [out] past its
 /// ends, fading in while it's [on] as a change of state does (motion.md),
-/// under [child], which stands where it was.
+/// under [child], which stands where it was. A subscription's (design page
+/// 83's `.gs.hv`) takes a [share] of it, with a row's [corner] (S411).
 class _Ground extends StatelessWidget {
-  const _Ground({required this.on, required this.out, required this.child});
+  const _Ground({
+    required this.on,
+    required this.out,
+    this.share = 1,
+    this.corner,
+    required this.child,
+  });
 
   final bool on;
   final double out;
+  final double share;
+
+  /// Its corner; else a control's of its height (ControlDecoration).
+  final double? corner;
   final Widget child;
 
   @override
@@ -744,13 +774,20 @@ class _Ground extends StatelessWidget {
           bottom: 0,
           child: StateFade(
             on: on,
-            builder: (context, t, _) => DecoratedBox(
-              decoration: ControlDecoration(
-                color: palette.hoverRaised.withValues(
-                  alpha: palette.hoverRaised.a * t,
-                ),
-              ),
-            ),
+            builder: (context, t, _) {
+              final color = palette.hoverRaised.withValues(
+                alpha: palette.hoverRaised.a * share * t,
+              );
+              return DecoratedBox(
+                decoration: switch (corner) {
+                  final corner? => BoxDecoration(
+                    color: color,
+                    borderRadius: BorderRadius.circular(corner),
+                  ),
+                  null => ControlDecoration(color: color),
+                },
+              );
+            },
           ),
         ),
         child,
@@ -855,20 +892,23 @@ class _Runs extends StatelessWidget {
 }
 
 /// One of an agent's subscriptions as its combined row opens (the providers
-/// page's `#open`), or as each of an agent's on no plan stands apart, as
-/// Grok's (S383), apart from the one before by space alone (p2 A): its
-/// head, with its name and, on plans, its plan, a token's a chip that
-/// changes it and Main's as its login names it; its token's end within its
-/// last 30 days,
-/// in the warning's ink in its last week, and when it was read once that's
-/// over 10 minutes ago; and how many chats run on it, or until when none
-/// can, while it has no room (p3 A). Then its own windows, muted while it
-/// has no room, each with its eye where it's given one ([eyeOf]).
-class _SubscriptionBlock extends StatelessWidget {
+/// page's `#open`), or as each of an agent's stands apart, as Grok's not
+/// read yet (S383) or on a tier no plan names (S411), apart from the one
+/// before by space alone (p2 A): its head, with its name and, on plans,
+/// its plan, a token's a chip that changes it and Main's as its login names
+/// it, a login file's its tier as read (design page 83), with "not
+/// combined" where no plan's name names it; its token's end within its
+/// last 30 days, in the warning's ink in its last week, and when it was
+/// read once that's over 10 minutes ago; how many chats run on it, or until
+/// when none can, while it has no room (p3 A); and, but for Main, Remove,
+/// shown as the pointer rests on it ([_Remove]). Then its own windows,
+/// muted while it has no room, each with its eye where it's given one
+/// ([eyeOf]).
+class _SubscriptionBlock extends HookWidget {
   const _SubscriptionBlock({
     super.key,
     required this.subscription,
-    required this.plans,
+    required this.vendor,
     required this.now,
     required this.first,
     this.eyeOf,
@@ -876,9 +916,10 @@ class _SubscriptionBlock extends StatelessWidget {
 
   final Subscription subscription;
 
-  /// Whether its agent's subscriptions are on plans, as tokens are
-  /// ([AgentCan.subscriptions]), which its head names.
-  final bool plans;
+  /// Its agent, whose subscriptions are tokens on plans
+  /// ([AgentCan.subscriptions]), which its head names, or login files on
+  /// tiers ([AgentCan.loginSubscriptions]), which it names as read.
+  final AgentDescriptor vendor;
 
   /// The eye of each of its windows, by its name, as its agent's row gives
   /// it: the subscription's whose windows the status bar shows, of an
@@ -894,15 +935,28 @@ class _SubscriptionBlock extends StatelessWidget {
   static const _head = 24.0;
   static const _apart = 12.0;
 
+  /// How much of a row's ground its own takes (design page 83's `.gs.hv`).
+  static const _groundShare = .45;
+
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final sheet = Popover.inSheet(context);
     final small = sheet ? FontSizes.s : FontSizes.xs;
     final subscription = this.subscription;
+    final plans = vendor.can.contains(AgentCan.subscriptions);
+    final tiers = vendor.can.contains(AgentCan.loginSubscriptions);
     final out = subscription.outUntil;
     final ends = subscription.tokenEnds;
     final readAt = subscription.readAt;
+    // Remove shows as the pointer rests on it, and a long press on its
+    // head asks it on the phone (design page 83's `#remove`).
+    final resting = useState(false);
+    final asked = useState(0);
+    // Its icon and its ground stay while its question is open, the pointer
+    // gone to it.
+    final asking = useState(false);
+    final lit = resting.value || asking.value;
     final says = <TextSpan?>[
       if (ends != null)
         switch (ends) {
@@ -924,45 +978,66 @@ class _SubscriptionBlock extends StatelessWidget {
     ].nonNulls.toList();
     final plan = subscription.plan;
     final id = subscription.id;
-    final name = Text(
-      subscription.name,
-      style: const TextStyle(
-        fontSize: FontSizes.s,
-        fontWeight: FontWeight.w600,
+    final tier = subscription.tier;
+    // Its name gives way before what stands after it, as an account's
+    // long email does on the phone: it ends in an ellipsis.
+    final name = Flexible(
+      child: Text(
+        subscription.name,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(
+          fontSize: FontSizes.s,
+          fontWeight: FontWeight.w600,
+        ),
       ),
     );
-    return Padding(
-      padding: EdgeInsets.only(top: first ? 0 : _apart),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SizedBox(
-            height: _head,
-            child: Row(
-              spacing: 8,
-              children: [
-                // A token's plan, which it can't say, is yours to set;
-                // Main's is its login's. The chip's ground reaches into
-                // the room before it, so that its words stand where
-                // Main's do (page 66's `.pc.gh`).
-                if (plans && !subscription.login && id != null)
-                  Row(
+    final quiet = TextStyle(fontSize: small, color: palette.ink3);
+    final head = Row(
+      spacing: 8,
+      children: [
+        Expanded(
+          child: Row(
+            spacing: 8,
+            children: [
+              // A token's plan, which it can't say, is yours to set;
+              // Main's is its login's. The chip's ground reaches into the
+              // room before it, so that its words stand where Main's do
+              // (page 66's `.pc.gh`).
+              if (plans && !subscription.login && id != null)
+                Flexible(
+                  child: Row(
                     mainAxisSize: MainAxisSize.min,
                     spacing: 8 - HeaderChip.bareInset,
                     children: [
                       name,
-                      _PlanChip(id: id, plan: plan, name: subscription.name),
+                      _PlanChip(
+                        id: id,
+                        vendor: vendor.kind,
+                        plan: plan,
+                        name: subscription.name,
+                      ),
                     ],
-                  )
-                else ...[
-                  name,
-                  if (plans && plan != null)
-                    Text(
-                      plan.label,
-                      style: TextStyle(fontSize: small, color: palette.ink3),
+                  ),
+                )
+              else ...[
+                name,
+                if (plans && plan != null) Text(plan.label, style: quiet),
+                // A login file's tier, as read, never asked
+                // (grok-subs/p2 A); one no plan's name names stands apart,
+                // and says so.
+                if (tiers && tier != null) ...[
+                  Text(tier, style: quiet),
+                  if (subscription.weighedBy == null)
+                    Tip(
+                      tip: "${vendor.name}'s pricing gives no room for $tier",
+                      onPhone: true,
+                      child: Text('not combined', style: quiet),
                     ),
                 ],
-                Expanded(
+              ],
+              if (says.isNotEmpty)
+                Flexible(
                   child: Text.rich(
                     TextSpan(
                       children: [
@@ -974,33 +1049,191 @@ class _SubscriptionBlock extends StatelessWidget {
                     ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: small, color: palette.ink3),
+                    style: quiet,
                   ),
                 ),
-                Text(
-                  switch ((out, subscription.chats)) {
-                    (final out?, _) => 'none until ${tryLabel(out, now)}',
-                    (null, 0) => 'no chats',
-                    (null, final chats) => countLabel(chats, 'chat'),
-                  },
-                  style: TextStyle(
-                    fontSize: small,
-                    color: out == null ? palette.ink2 : palette.ink3,
-                  ),
+            ],
+          ),
+        ),
+        Text(
+          switch ((out, subscription.chats)) {
+            (final out?, _) => 'none until ${tryLabel(out, now)}',
+            (null, 0) => 'no chats',
+            (null, final chats) => countLabel(chats, 'chat'),
+          },
+          style: TextStyle(
+            fontSize: small,
+            color: out == null ? palette.ink2 : palette.ink3,
+          ),
+        ),
+        if (id != null)
+          _Remove(
+            id: id,
+            subscription: subscription,
+            vendor: vendor,
+            shown: lit,
+            asked: asked.value,
+            onAsk: (open) => asking.value = open,
+          ),
+      ],
+    );
+    return MouseRegion(
+      onEnter: (_) => resting.value = true,
+      onExit: (_) => resting.value = false,
+      // On its ground while the pointer rests on one that has a Remove, or
+      // its question is open (design page 83's `.gs.hv`), a share of a
+      // row's, with a row's corner (S411).
+      child: Padding(
+        padding: EdgeInsets.only(top: first ? 0 : _apart),
+        child: _Ground(
+          on: id != null && lit,
+          out: _Window._groundOut,
+          share: _groundShare,
+          corner: Radii.control(_Window._height),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SizedBox(
+                height: _head,
+                child: id == null
+                    ? head
+                    : GestureDetector(
+                        behavior: HitTestBehavior.translucent,
+                        onLongPress: sheet ? () => asked.value++ : null,
+                        child: head,
+                      ),
+              ),
+              for (final (name, window) in windowsOfSubscription(subscription))
+                _Window(
+                  name: name,
+                  window: window,
+                  now: now,
+                  cause: ShareCause.itsOwn,
+                  out: out != null,
+                  muted: out != null,
+                  eye: eyeOf?.call(name),
                 ),
-              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Remove on a subscription's head (design page 83's `#remove`;
+/// subscriptions.md, *Grok's subscriptions*): its icon, shown while [shown],
+/// the pointer resting on its subscription, its tip naming it; and its
+/// question, asked once in place, as the icon's click opens it, or as
+/// [asked] changes, a long press on its head on the phone: "Remove
+/// Second?", what goes, a login file's signed out first by its agent, a
+/// token just forgotten, and where its chats start next, while any runs on
+/// it; Cancel, and Remove on the negative, which removes it on the server.
+class _Remove extends ConsumerWidget {
+  const _Remove({
+    required this.id,
+    required this.subscription,
+    required this.vendor,
+    required this.shown,
+    required this.asked,
+    required this.onAsk,
+  });
+
+  final int id;
+  final Subscription subscription;
+  final AgentDescriptor vendor;
+
+  /// Whether its icon shows, the pointer resting on its subscription.
+  final bool shown;
+
+  /// How many times a long press on its head asked it.
+  final int asked;
+
+  /// Told as its question opens, and as it closes.
+  final ValueChanged<bool> onAsk;
+
+  /// How wide its question is, as the page draws it (`.g-ask`).
+  static const _width = 260.0;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final sheet = Popover.inSheet(context);
+    final label = 'Remove ${subscription.name}';
+    final chats = subscription.chats;
+    // A login file's agent signs it out; a token just goes.
+    final goes = vendor.can.contains(AgentCan.loginSubscriptions)
+        ? '${vendor.name} signs it out, and Ruddr forgets its login.'
+        : 'Ruddr forgets its token.';
+    final next = switch (chats) {
+      0 => null,
+      1 => 'Its chat starts on Main from its next launch.',
+      _ => 'Its $chats chats start on Main from their next launch.',
+    };
+    return Popover(
+      openOn: asked,
+      toEnd: true,
+      orAbove: true,
+      onOpen: onAsk,
+      anchor: (context, toggle) => ShownFade(
+        shown: shown,
+        rest: IconButtonAtRest(label: label, onPressed: toggle),
+        child: IconButtonGhost(
+          glyph: Glyphs.trash,
+          label: label,
+          onPressed: toggle,
+        ),
+      ),
+      panel: (context, close) => PopPanel(
+        width: _width,
+        children: [
+          Text('$label?', style: const TextStyle(fontWeight: FontWeight.w600)),
+          Text(
+            [goes, ?next].join(' '),
+            style: TextStyle(
+              fontSize: FontSizes.s,
+              height: 1.45,
+              color: palette.ink3,
             ),
           ),
-          for (final (name, window) in windowsOfSubscription(subscription))
-            _Window(
-              name: name,
-              window: window,
-              now: now,
-              cause: ShareCause.itsOwn,
-              out: out != null,
-              muted: out != null,
-              eye: eyeOf?.call(name),
-            ),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            spacing: 8,
+            children: [
+              Button(
+                label: 'Cancel',
+                look: ButtonLook.ghost,
+                tall: sheet,
+                onPressed: close,
+              ),
+              Button(
+                label: 'Remove',
+                look: ButtonLook.negative,
+                tall: sheet,
+                onPressed: () {
+                  close();
+                  unawaited(
+                    ref
+                        .read(backendProvider)
+                        .removeSubscription(id)
+                        .catchError(
+                          (Object error, StackTrace stack) =>
+                              FlutterError.reportError(
+                                FlutterErrorDetails(
+                                  exception: error,
+                                  stack: stack,
+                                  library: 'ruddr',
+                                  context: ErrorDescription(
+                                    'while removing a subscription',
+                                  ),
+                                ),
+                              ),
+                        ),
+                  );
+                },
+              ),
+            ],
+          ),
         ],
       ),
     );
@@ -1076,12 +1309,20 @@ class KeptPlans extends KeptAsks<int, SubscriptionPlan> {
 /// which tells the machine's next reading. Your pick shows at once, and
 /// the menu checks it, until that reading comes ([keptPlansProvider]).
 class _PlanChip extends ConsumerWidget {
-  const _PlanChip({required this.id, required this.plan, required this.name});
+  const _PlanChip({
+    required this.id,
+    required this.vendor,
+    required this.plan,
+    required this.name,
+  });
 
   /// The subscription's id in the server's store, and its name, as the
   /// phone's sheet titles the menu.
   final int id;
   final String name;
+
+  /// Its agent, whose plans the menu lists.
+  final AgentKind vendor;
 
   /// Its plan, as the machine's reading says it.
   final SubscriptionPlan? plan;
@@ -1102,7 +1343,7 @@ class _PlanChip extends ConsumerWidget {
         width: _width,
         sheetTitle: Text("$name's plan"),
         children: [
-          for (final each in SubscriptionPlan.values)
+          for (final each in SubscriptionPlan.of(vendor))
             MenuItem(
               label: each.label,
               chosen: each == shown,
@@ -1121,18 +1362,200 @@ class _PlanChip extends ConsumerWidget {
   static const _width = 160.0;
 }
 
-/// Add a subscription (design page 32's `#p-add`, and the providers page's
-/// `#open` at its +; subscriptions.md, *Providers*), in Providers' place:
-/// its steps, to run `claude setup-token` in a terminal of yours, sign in
-/// as the other account and paste the token it prints; its name, and its
-/// token, masked; its plan, Pro, Max or Ultra, none picked at first, since
-/// Add guesses nothing (n9), with why it's asked under it; and Add, on the
-/// ink as what you do on your own time is (shell.md), beside Cancel, which
-/// takes all three. Add sends them to the server, which checks the token
-/// once: once it's added, Providers comes back with it, and one refused
-/// says why under the token, Add standing to try again.
-class AddSubscription extends HookConsumerWidget {
-  const AddSubscription({super.key, required this.onDone});
+/// Add a subscription of [vendor]'s, in Providers' place, as its
+/// subscriptions are added: a token's by pasting it ([_AddToken]), as
+/// Claude's; a login file's by signing in in its terminal ([_SignIn]), as
+/// Grok's (S411).
+class AddSubscription extends StatelessWidget {
+  const AddSubscription({
+    super.key,
+    required this.vendor,
+    required this.onDone,
+  });
+
+  /// The agent whose subscription it adds.
+  final AgentDescriptor vendor;
+
+  /// What Cancel does, and what follows once the subscription is added:
+  /// Providers comes back.
+  final VoidCallback onDone;
+
+  @override
+  Widget build(BuildContext context) =>
+      vendor.can.contains(AgentCan.loginSubscriptions)
+      ? _SignIn(vendor: vendor, onDone: onDone)
+      : _AddToken(vendor: vendor, onDone: onDone);
+}
+
+/// How many sign-ins Add opened, each its terminal's of its own
+/// ([SignInTerminal.attempt]).
+var _signIns = 0;
+
+/// Add a Grok subscription (design page 83's `#grok`; subscriptions.md,
+/// *Grok's subscriptions*), in Providers' place: its steps, as Grok's
+/// sign-in goes (S411's probe of 2.0.21: its menu, then a link to open
+/// wherever you are; grok-subs/p1 A); the sign-in's terminal, which the
+/// server runs as its agent's login under a new login file and you type
+/// in, as a terminal of yours (its words as its agent prints them); what
+/// Ruddr keeps of it; and Cancel. Nothing is asked (p2 A): the server names
+/// it by its account.
+///
+/// - **Kept:** once the server kept it, Providers comes back with it.
+/// - **Not kept,** as a sign-in that didn't finish, or an account kept
+///   already: its terminal stays, ended, and why stands under it, as a
+///   token refused says it; Cancel goes back, and + starts again.
+/// - **Cancel,** or ‹, ends the sign-in as its terminal goes: nothing is
+///   kept.
+class _SignIn extends HookConsumerWidget {
+  const _SignIn({required this.vendor, required this.onDone});
+
+  final AgentDescriptor vendor;
+  final VoidCallback onDone;
+
+  /// How tall its terminal is: room for Grok's menu, or its link over
+  /// several lines, with its wait under it.
+  static const _terminal = 224.0;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final sheet = Popover.inSheet(context);
+    final small = sheet ? FontSizes.s : FontSizes.xs;
+    final terminal = useMemoized(
+      () => SignInTerminal(vendor.kind, attempt: _signIns++),
+    );
+    final (over, refusal) = ref.watch(
+      liveTerminalProvider(
+        terminal,
+      ).select((screen) => (screen.over, screen.refusal)),
+    );
+    // Kept: Providers comes back with it, after the frame that read it.
+    useEffect(() {
+      if (!over || refusal != null) return null;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (context.mounted) onDone();
+      });
+      return null;
+    }, [over, refusal]);
+    final name = vendor.name;
+    final why = switch (refusal) {
+      final refusal? => ["Couldn't add it", ?whyOf(refusal)].join(' · '),
+      null => null,
+    };
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 14,
+      children: [
+        _Steps([
+          'Pick how to sign in below, then open the link $name prints, here '
+              'or on your phone.',
+          'Sign in as the other account.',
+          'Ruddr keeps it once $name reads it signed in.',
+        ]),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 6,
+          children: [
+            SizedBox(
+              height: _terminal,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(Radii.card),
+                child: sheet
+                    ? PhoneYourTerminal(terminal: terminal)
+                    : YourTerminalView(terminal: terminal),
+              ),
+            ),
+            if (why != null)
+              Text(
+                why,
+                style: TextStyle(fontSize: small, color: palette.levelBad),
+              ),
+          ],
+        ),
+        Text(
+          'Ruddr keeps its login in a folder of its own and gives it only to '
+          "the chats it starts on this subscription. $name's settings and "
+          'sessions stay one for all.',
+          style: TextStyle(fontSize: small, height: 1.5, color: palette.ink3),
+        ),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.end,
+          children: [
+            Button(
+              label: 'Cancel',
+              look: ButtonLook.ghost,
+              tall: sheet,
+              onPressed: onDone,
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// Add's numbered steps (design page 32's `#p-add`, page 83's `.ga-steps`):
+/// each its number in a round ground, then its words.
+class _Steps extends StatelessWidget {
+  const _Steps(this.steps);
+
+  /// Each step's words, as spans, in order.
+  final List<Object> steps;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 8,
+      children: [
+        for (final (index, words) in steps.indexed)
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 8,
+            children: [
+              Container(
+                width: 20,
+                height: 20,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: palette.hoverRaised,
+                ),
+                child: Text(
+                  '${index + 1}',
+                  style: const TextStyle(fontSize: 11),
+                ),
+              ),
+              Expanded(
+                child: Text.rich(switch (words) {
+                  final List<InlineSpan> spans => TextSpan(children: spans),
+                  _ => TextSpan(text: '$words'),
+                }, style: const TextStyle(height: 1.45)),
+              ),
+            ],
+          ),
+      ],
+    );
+  }
+}
+
+/// Add a Claude subscription (design page 32's `#p-add`, and the providers
+/// page's `#open` at its +; subscriptions.md, *Providers*), in Providers'
+/// place: its steps, to run `claude setup-token` in a terminal of yours,
+/// sign in as the other account and paste the token it prints; its name,
+/// and its token, masked; its plan, Pro, Max or Ultra, none picked at
+/// first, since Add guesses nothing (n9), with why it's asked under it; and
+/// Add, on the ink as what you do on your own time is (shell.md), beside
+/// Cancel, which takes all three. Add sends them to the server, which
+/// checks the token once: once it's added, Providers comes back with it,
+/// and one refused says why under the token, Add standing to try again.
+class _AddToken extends HookConsumerWidget {
+  const _AddToken({required this.vendor, required this.onDone});
+
+  /// The agent whose token it adds, whose plans it offers.
+  final AgentDescriptor vendor;
 
   /// What Cancel does, and Add once the subscription is added: Providers
   /// comes back.
@@ -1183,28 +1606,6 @@ class AddSubscription extends HookConsumerWidget {
       fontSize: 11.5,
       color: palette.ink,
     );
-    Widget step(int number, List<InlineSpan> words) => Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: 8,
-      children: [
-        Container(
-          width: 20,
-          height: 20,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: palette.hoverRaised,
-          ),
-          child: Text('$number', style: const TextStyle(fontSize: 11)),
-        ),
-        Expanded(
-          child: Text.rich(
-            TextSpan(children: words),
-            style: const TextStyle(height: 1.45),
-          ),
-        ),
-      ],
-    );
     Widget field(String label, Widget input, {GlyphData? glyph}) => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 5,
@@ -1250,26 +1651,15 @@ class AddSubscription extends HookConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 14,
       children: [
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 8,
-          children: [
-            step(1, [
-              const TextSpan(text: 'In a terminal of yours, run '),
-              TextSpan(text: 'claude setup-token', style: code),
-              const TextSpan(text: '.'),
-            ]),
-            step(2, const [
-              TextSpan(text: 'Sign in as the other account in the browser '),
-              TextSpan(text: 'it opens.'),
-            ]),
-            step(3, const [
-              TextSpan(
-                text: 'Paste the token it prints here. It lasts a year.',
-              ),
-            ]),
+        _Steps([
+          <InlineSpan>[
+            const TextSpan(text: 'In a terminal of yours, run '),
+            TextSpan(text: 'claude setup-token', style: code),
+            const TextSpan(text: '.'),
           ],
-        ),
+          'Sign in as the other account in the browser it opens.',
+          'Paste the token it prints here. It lasts a year.',
+        ]),
         field(
           'Its name',
           TextField(
@@ -1337,7 +1727,7 @@ class AddSubscription extends HookConsumerWidget {
             Align(
               alignment: Alignment.centerLeft,
               child: Tabs<SubscriptionPlan?>(
-                values: SubscriptionPlan.values,
+                values: SubscriptionPlan.of(vendor.kind),
                 chosen: plan.value,
                 labelOf: (each) => each!.label,
                 onChosen: (each) => plan.value = each,

@@ -2919,6 +2919,39 @@ class FakeApi implements ServerApi {
     if (planFailure case final failure?) throw failure;
   }
 
+  /// Each `machine.signInSubscription` opened, by its agent: its events, which a test
+  /// sends, and what its view told it.
+  final signInWatches =
+      <
+        ({
+          wire.AgentKind agent,
+          StreamController<wire.TerminalEvent> events,
+          List<wire.TerminalView> told,
+        })
+      >[];
+
+  @override
+  Stream<wire.TerminalEvent> signInSubscription(
+    wire.AgentKind agent,
+    Stream<wire.TerminalView> view,
+  ) {
+    calls.add(['signInSubscription', agent]);
+    final events = StreamController<wire.TerminalEvent>();
+    final told = <wire.TerminalView>[];
+    view.listen(told.add);
+    signInWatches.add((agent: agent, events: events, told: told));
+    return events.stream;
+  }
+
+  /// What `machine.removeSubscription()` throws, while it's set.
+  Object? removeFailure;
+
+  @override
+  Future<void> removeSubscription(int id) async {
+    calls.add(['removeSubscription', id]);
+    if (removeFailure case final failure?) throw failure;
+  }
+
   /// Sends [event] on the disk's stream opened last, and lets it arrive.
   Future<void> tellDisk(wire.DiskEvent event) async {
     disks.last.add(event);
