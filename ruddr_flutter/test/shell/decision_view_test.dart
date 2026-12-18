@@ -8,6 +8,7 @@ import 'package:ruddr_flutter/src/shell/decision_view.dart';
 import '../support/app.dart';
 import '../support/decision_fixtures.dart';
 import '../support/decision_panel.dart';
+import '../support/diagrams.dart' show drawnDiagrams;
 import '../support/motion.dart';
 import '../support/pngs.dart';
 import '../support/system.dart';
@@ -923,16 +924,24 @@ void main() {
     },
   );
 
-  testWidgets('Given P10, its context holding a mermaid diagram, '
-      'when it shows in the side panel, '
-      'then the diagram shows as its code.', (tester) async {
-    await showDecision(tester, p10Embeds(), DecisionsPage.p10.id);
+  testWidgets(
+    'Given P10, its context holding a mermaid diagram, '
+    'when it shows in the side panel, '
+    'then the diagram draws as its diagram rather than its code (mermaid/p1 A).',
+    (tester) async {
+      await showDecision(tester, p10Embeds(), DecisionsPage.p10.id);
 
-    expect(
-      inPanel(find.textContaining('flowchart LR', findRichText: true)),
-      findsOneWidget,
-    );
-  });
+      expect(
+        (
+          code: inPanel(
+            find.textContaining('flowchart LR', findRichText: true),
+          ).evaluate().length,
+          diagrams: inPanel(drawnDiagrams).evaluate().length,
+        ),
+        (code: 0, diagrams: 1),
+      );
+    },
+  );
 
   testWidgets('Given P8 in the side panel, '
       'when Expand gives it the window, '

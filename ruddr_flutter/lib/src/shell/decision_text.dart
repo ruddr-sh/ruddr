@@ -17,9 +17,8 @@ sealed class DecisionPart {
   const DecisionPart();
 }
 
-/// Markdown, drawn as the agent's words are on the page; a mermaid block
-/// among it shows as its code until decisions.md's *Unverified* clears
-/// drawing it.
+/// Markdown, drawn as the agent's words are on the page, a mermaid block
+/// among it as its diagram (decisions.md, *Embeds*; A346).
 final class MarkdownPart extends DecisionPart {
   const MarkdownPart(this.text);
 

@@ -101,6 +101,12 @@ dependencies:
   # fast-apple-datapath; the xcframework fixed by its SHA-256 on iOS and
   # the Mac. Pinned to the server's own iroh_quic, never forked.
   iroh_flutter: 1.6.0
+  # A mermaid block drawn as its diagram (decisions.md, *Embeds*; A346):
+  # mermaid_core parses and lays it out, dagre laying out every diagram
+  # (mermaid/p1 A), and mermaid_flutter measures its words and paints it,
+  # pure Dart, MIT. Pinned, as each draws what you read.
+  mermaid_core: 0.8.0
+  mermaid_flutter: 0.8.0
 
 dependency_overrides:
   # The Windows part as the app forks it (L45; its FORK.md): the page drawn
