@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.296.6
+<!-- at 1327d3b2 -->
+
+- fix: Keeps a review's card with the review, worked out once as each push comes, so a chat that points at it opens without waiting for git, and is told the card again only when it changes. <!-- 20261217225807-S512.md -->
+
 ## 0.296.5
 <!-- at 58c2c308 -->
 
