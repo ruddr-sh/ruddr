@@ -144,6 +144,119 @@ void main() {
     );
   });
 
+  group(
+    "Given kestrel's Files with an if open whose condition wraps onto a second line, its opening brace ending that line,",
+    () {
+      testWidgets(
+        'when a click puts the cursor in its body, '
+        "then its guide stands at its closing brace's column, and the line under its opening brace's row runs from there into that brace's box (A355).",
+        (tester) async {
+          await showKestrelFiles(
+            tester,
+            GuideCode.filesBackend(GuideCode.wrapped),
+          );
+          await openFileInFiles(tester, GuideCode.path);
+          final colour = painted(inksOf(tester).bracketAt(1));
+
+          await clickWord(tester, filesCode, '    work();', 'work');
+
+          final guide = guidePaintedOn(
+            tester,
+            filesCode,
+            '    work();',
+            colour,
+          ).down!;
+          final under = guidePaintedOn(
+            tester,
+            filesCode,
+            '      second) {',
+            colour,
+          ).across!;
+          final closing = characterIn(tester, filesCode, '  }', 2);
+          final opening = characterIn(tester, filesCode, '      second) {', 14);
+          expect(
+            [guide.left, under.left, under.overlaps(opening)],
+            [
+              moreOrLessEquals(closing.left),
+              moreOrLessEquals(closing.left),
+              isTrue,
+            ],
+          );
+        },
+      );
+
+      testWidgets(
+        'when a click puts the cursor in its body, '
+        "then its guide runs on from the row above down into its closing brace's box (A355).",
+        (tester) async {
+          await showKestrelFiles(
+            tester,
+            GuideCode.filesBackend(GuideCode.wrapped),
+          );
+          await openFileInFiles(tester, GuideCode.path);
+          final colour = painted(inksOf(tester).bracketAt(1));
+
+          await clickWord(tester, filesCode, '    work();', 'work');
+
+          final body = guidePaintedOn(
+            tester,
+            filesCode,
+            '    work();',
+            colour,
+          ).down!;
+          final closing = guidePaintedOn(
+            tester,
+            filesCode,
+            '  }',
+            colour,
+          ).down!;
+          final brace = characterIn(tester, filesCode, '  }', 2);
+          expect(
+            [closing.left, closing.top, closing.overlaps(brace)],
+            [
+              moreOrLessEquals(body.left),
+              moreOrLessEquals(body.bottom),
+              isTrue,
+            ],
+          );
+        },
+      );
+    },
+  );
+
+  testWidgets(
+    "Given kestrel's Files with a call open whose arguments run over lines, its closing parenthesis after the last, "
+    'when a click puts the cursor on its first argument, '
+    "then the parenthesis's row draws a line along its foot from the guide into its box, the guide running down the row to it (A355).",
+    (tester) async {
+      await showKestrelFiles(tester, GuideCode.filesBackend(GuideCode.call));
+      await openFileInFiles(tester, GuideCode.path);
+      final colour = painted(inksOf(tester).bracketAt(1));
+
+      await clickWord(tester, filesCode, '    a,', 'a');
+
+      final above = guidePaintedOn(tester, filesCode, '    a,', colour).down!;
+      final closing = guidePaintedOn(tester, filesCode, '    b);', colour);
+      final parenthesis = characterIn(tester, filesCode, '    b);', 5);
+      expect(
+        [
+          closing.across!.left,
+          closing.across!.bottom,
+          closing.across!.overlaps(parenthesis),
+          closing.down!.top,
+          closing.down!.bottom,
+        ],
+        [
+          moreOrLessEquals(above.left),
+          moreOrLessEquals(parenthesis.bottom),
+          isTrue,
+          moreOrLessEquals(above.bottom),
+          moreOrLessEquals(closing.across!.bottom),
+        ],
+      );
+    },
+  );
+
   testWidgets(
     "Given kestrel's Files with a Markdown file open, Markdown chosen in its switch, its paragraph on line 3 wrapping into three rows, the cursor clicked on its word decision, "
     'when ↓ is pressed, '

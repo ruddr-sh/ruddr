@@ -375,6 +375,55 @@ List<({Rect rect, Color colour})> _rectsPaintedBy(RenderBox marks) {
   ];
 }
 
+/// What the rows of the code's line reading [text], in the code [code]
+/// finds, paint in [colour], a guide's, in the window's coordinates: the
+/// line across them, wider than high, and the guide down them, higher than
+/// wide; none for none (A355).
+({Rect? across, Rect? down}) guidePaintedOn(
+  WidgetTester tester,
+  Finder code,
+  String text,
+  Color colour,
+) {
+  final drawn = [
+    for (final each in rectsPaintedOn(tester, code, text))
+      if (each.colour == colour) each.rect,
+  ];
+  return (
+    across: drawn.where((rect) => rect.width > rect.height).firstOrNull,
+    down: drawn.where((rect) => rect.height > rect.width).firstOrNull,
+  );
+}
+
+/// The runs the guide in [colour] makes down the rows of the code's line
+/// reading [text], in the code [code] finds, in the window's coordinates:
+/// its pieces higher than wide, from the top, those that meet joined into
+/// one (A355).
+List<Rect> guideRunsOn(
+  WidgetTester tester,
+  Finder code,
+  String text,
+  Color colour,
+) {
+  final pieces = [
+    for (final each in rectsPaintedOn(tester, code, text))
+      if (each.colour == colour && each.rect.height > each.rect.width)
+        each.rect,
+  ]..sort((a, b) => a.top.compareTo(b.top));
+  final runs = <Rect>[];
+  for (final piece in pieces) {
+    final last = runs.lastOrNull;
+    if (last != null &&
+        (piece.left - last.left).abs() < .01 &&
+        piece.top <= last.bottom + .01) {
+      runs.last = last.expandToInclude(piece);
+    } else {
+      runs.add(piece);
+    }
+  }
+  return runs;
+}
+
 /// Where the code unit at [offset] of the code's line reading [text]
 /// stands, in the code [code] finds, in the window's coordinates, on the
 /// row of the line that holds it.

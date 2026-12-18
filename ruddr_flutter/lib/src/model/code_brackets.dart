@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 
 import 'highlight.dart';
@@ -67,11 +69,17 @@ class CodeBrackets {
   /// Every pair, in the order their opening brackets stand.
   final List<CodeBracketPair> pairs;
 
-  /// Where each line starts its words, by its number less one.
-  final List<int> _indents;
+  /// Where each line starts its words, by its number less one; none for a
+  /// line of none.
+  final List<int?> _indents;
 
-  /// The guides of each line, as last worked out.
+  /// The guides of each line, as last worked out, and of each line with a
+  /// block left out.
   final _guides = <int, List<CodeGuide>>{};
+  final _guidesWithout = <(int, int), List<CodeGuide>>{};
+
+  /// The columns of the guides of the cursor's blocks, as last worked out.
+  final _blockColumns = <int, int>{};
 
   /// The brackets of line [line], in order along it; none for none.
   List<CodeBracket> on(int line) => _lines[line] ?? const [];
@@ -110,22 +118,53 @@ class CodeBrackets {
 
   /// The column the guide of pair [pair] stands at: where its opening line
   /// starts its words.
-  int columnOf(int pair) => _indents[pairs[pair].openLine - 1];
+  int columnOf(int pair) => _indents[pairs[pair].openLine - 1]!;
+
+  /// The column the guide of pair [pair] stands at as the cursor's block's
+  /// (A355), as VS Code stands its bracket pair's (`getLinesBracketGuides`):
+  /// the least of its opening bracket's column, its closing one's, and
+  /// where each line after its opening one starts its words, up to its
+  /// closing one, those of none left out.
+  int blockColumnOf(int pair) => _blockColumns[pair] ??= () {
+    final of = pairs[pair];
+    var column = math.min(of.open, of.close);
+    for (var line = of.openLine + 1; line <= of.closeLine; line++) {
+      if (_indents[line - 1] case final indent? when indent < column) {
+        column = indent;
+      }
+    }
+    return column;
+  }();
+
+  /// Whether words stand before pair [pair]'s closing bracket on its line.
+  bool closesAfterWords(int pair) {
+    final of = pairs[pair];
+    return _indents[of.closeLine - 1]! < of.close;
+  }
 
   /// The guides down line [line]: one for each column a block between its
   /// brackets' lines starts its opening line at, the innermost block's at
-  /// each, in the columns' order.
-  List<CodeGuide> guidesOn(int line) => _guides[line] ??= () {
+  /// each, in the columns' order; with block [without] left out, so a block
+  /// around it at its column stands for it there (A355).
+  List<CodeGuide> guidesOn(int line, {int? without}) {
+    final all = _guides[line] ??= _guidesOn(line, null);
+    if (without == null || !all.any((guide) => guide.pair == without)) {
+      return all;
+    }
+    return _guidesWithout[(line, without)] ??= _guidesOn(line, without);
+  }
+
+  List<CodeGuide> _guidesOn(int line, int? without) {
     final byColumn = <int, CodeGuide>{};
     for (final (at, pair) in pairs.indexed) {
       if (pair.openLine >= line) break;
-      if (pair.closeLine <= line) continue;
+      if (pair.closeLine <= line || at == without) continue;
       final column = columnOf(at);
       // Those opened later are inside those before them.
       byColumn[column] = (column: column, depth: pair.depth, pair: at);
     }
     return [...byColumn.values]..sort((a, b) => a.column.compareTo(b.column));
-  }();
+  }
 }
 
 /// The brackets of a text's [lines], each line's [tokens] as its grammar
@@ -137,7 +176,7 @@ CodeBrackets bracketsOf(List<String> lines, CodeTokens tokens) {
   // What stands open, innermost last: its line, where it is in it, its
   // depth and where its bracket stands in its line's list.
   final open = <({int line, int offset, int char, int index})>[];
-  final indents = <int>[];
+  final indents = <int?>[];
   for (final (at, text) in lines.indexed) {
     final number = at + 1;
     indents.add(_indentOf(text));
@@ -240,12 +279,13 @@ int _openerOf(int char) => switch (char) {
   _ => _curly,
 };
 
-/// Where [text] starts its words: its leading spaces and tabs.
-int _indentOf(String text) {
+/// Where [text] starts its words, past its leading spaces and tabs; none
+/// for a line of none.
+int? _indentOf(String text) {
   var at = 0;
   while (at < text.length &&
       (text.codeUnitAt(at) == 0x20 || text.codeUnitAt(at) == 0x09)) {
     at++;
   }
-  return at;
+  return at < text.length ? at : null;
 }

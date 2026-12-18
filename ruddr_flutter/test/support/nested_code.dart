@@ -298,6 +298,96 @@ abstract final class NestedCode {
   );
 }
 
+/// Blocks whose guide VS Code stands apart from where their opening line
+/// starts its words (A355): an `if` whose condition wraps onto a second
+/// line, its opening brace ending that one, and a call whose arguments run
+/// over lines, its closing parenthesis after the last. Every word of it is
+/// made up.
+abstract final class GuideCode {
+  static const path = 'lib/guides.dart';
+
+  /// The `if` in its function: its braces on lines 3 and 5, its body on 4.
+  static const wrapped = [
+    'void check(bool first, bool second) {',
+    '  if (first ||',
+    '      second) {',
+    '    work();',
+    '  }',
+    '}',
+  ];
+
+  /// The call in its function: its parentheses on lines 2 and 4.
+  static const call = ['void run() {', '  foo(', '    a,', '    b);', '}'];
+
+  /// A review whose one change adds [lines], all of the file.
+  static FakeBackend reviewBackend(List<String> lines) =>
+      oneChangeBackend(path: path, lines: lines, first: 1, last: lines.length);
+
+  /// A review whose one change replaces [removed] with [added], the line
+  /// between [opening] and [closing], which stand around it unchanged.
+  static FakeBackend replacedBackend({
+    required String opening,
+    required String removed,
+    required String added,
+    required String closing,
+  }) => ReviewPage.backend(
+    review: ReviewPage.reviewOf(
+      files: [
+        ReviewFile(
+          path: path,
+          changes: [
+            ReviewChange(
+              id: 'replaced',
+              oldStart: 1,
+              oldCount: 3,
+              newStart: 1,
+              newCount: 3,
+              commits: const [ReviewPage.second],
+              lines: [
+                ReviewLine(
+                  kind: ReviewLineKind.context,
+                  oldLine: 1,
+                  newLine: 1,
+                  text: opening,
+                ),
+                ReviewLine(
+                  kind: ReviewLineKind.removed,
+                  oldLine: 2,
+                  text: removed,
+                  commit: ReviewPage.second,
+                ),
+                ReviewLine(
+                  kind: ReviewLineKind.added,
+                  newLine: 2,
+                  text: added,
+                  commit: ReviewPage.second,
+                ),
+                ReviewLine(
+                  kind: ReviewLineKind.context,
+                  oldLine: 3,
+                  newLine: 3,
+                  text: closing,
+                ),
+              ],
+            ),
+          ],
+        ),
+      ],
+    ),
+    files: {
+      (ReviewPage.id, path, CodeSide.base): [opening, removed, closing],
+      (ReviewPage.id, path, CodeSide.head): [opening, added, closing],
+    },
+  )..sendsTexts = true;
+
+  /// kestrel's Code with [lines] among its files.
+  static FakeBackend filesBackend(List<String> lines) => CodeFiles.backend(
+    chats: CodeWork.chats,
+    worktrees: CodeFiles.worktrees,
+    files: [...CodeFiles.files, CodeFiles.dart(path, '${lines.join('\n')}\n')],
+  );
+}
+
 /// A review of one file at [path], its [lines] at the head, whose lines
 /// [first] to [last] were added, the rest standing around them; its code
 /// read with the [symbols] its language's server declares, its text given

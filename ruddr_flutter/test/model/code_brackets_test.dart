@@ -93,4 +93,68 @@ void main() {
       expect(depthsOn(brackets, lines, 1), ['(0', ']-', ')0']);
     },
   );
+
+  test(
+    'Given an if whose condition wraps onto a second line, its opening brace ending that line, '
+    "when its block's guide's column is asked, "
+    "then it is its closing brace's column (A355).",
+    () {
+      const lines = ['  if (first ||', '      second) {', '    work();', '  }'];
+      final brackets = bracketsOf(lines, const {});
+
+      final column = brackets.blockColumnOf(brackets.blockAround(3, 4)!);
+
+      expect(column, 2);
+    },
+  );
+
+  test(
+    'Given a call whose arguments run over lines, its closing parenthesis after the last, '
+    "when its guide's column is asked, "
+    'then it is where its arguments start their words (A355).',
+    () {
+      const lines = ['  foo(', '    a,', '    b);'];
+      final brackets = bracketsOf(lines, const {});
+
+      final column = brackets.blockColumnOf(brackets.blockAround(2, 4)!);
+
+      expect(column, 4);
+    },
+  );
+
+  test(
+    'Given a block whose body holds an empty line, its words further in than its closing brace, '
+    "when its guide's column is asked, "
+    "then the empty line is left out, the column its closing brace's (A355).",
+    () {
+      const lines = ['  if (ready) {', '', '    work();', '  }'];
+      final brackets = bracketsOf(lines, const {});
+
+      final column = brackets.blockColumnOf(brackets.blockAround(3, 4)!);
+
+      expect(column, 2);
+    },
+  );
+
+  test(
+    'Given a call inside another, both opening on one line and closing after their last argument, '
+    "when the guides down the inner call's first argument are asked with the inner call left out, "
+    "then the outer call's guide stands at their opening line's column (A355).",
+    () {
+      const lines = ['  outer(inner(', '    first,', '    second));'];
+      final brackets = bracketsOf(lines, const {});
+      int pairOpenedAt(int offset) => brackets.pairs.indexWhere(
+        (pair) => pair.openLine == 1 && pair.open == offset,
+      );
+      final outer = pairOpenedAt(lines[0].indexOf('('));
+      final inner = pairOpenedAt(lines[0].lastIndexOf('('));
+
+      final guides = brackets.guidesOn(2, without: inner);
+
+      expect(
+        [for (final guide in guides) (column: guide.column, pair: guide.pair)],
+        [(column: 2, pair: outer)],
+      );
+    },
+  );
 }

@@ -3,9 +3,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/review.dart' show CodePart, CodeSymbol;
 import 'package:ruddr_flutter/src/shell/code_path.dart' show CodePathBar;
+import 'package:ruddr_flutter/src/shell/window_frame.dart' show WindowFrame;
 import 'package:ruddr_flutter/src/theme/palette.dart';
+import 'package:ruddr_flutter/src/shell.dart' show Shell;
 import 'package:ruddr_flutter/src/widgets/popover.dart';
+import 'package:ruddr_flutter/src/widgets/zoom.dart';
 
+import '../support/app.dart' show FakeFrame;
 import '../support/builds.dart';
 import '../support/code_cursor.dart';
 import '../support/images.dart' show fakeClipboard;
@@ -31,14 +35,15 @@ import '../support/system.dart';
 Future<void> showNested(WidgetTester tester, FakeBackend backend) =>
     showChanged(tester, backend, 'picker.dart');
 
-/// The review on [backend] given the window, its file [name] picked, its
-/// code shown and its text read.
+/// The review on [backend] given the window, in [frame] when given, its
+/// file [name] picked, its code shown and its text read.
 Future<void> showChanged(
   WidgetTester tester,
   FakeBackend backend,
-  String name,
-) async {
-  await startWithReview(tester, backend);
+  String name, {
+  WindowFrame? frame,
+}) async {
+  await startWithReview(tester, backend, frame: frame);
   await openReviewExpanded(tester);
   await tester.tap(inReviewList(find.text(name)));
   await letPageSettle(tester);
@@ -635,23 +640,25 @@ void main() {
 
     testWidgets(
       "when a click puts the cursor in note's body, "
-      "then the line under note's opening line runs at its foot from the top of note's guide below it to its brace's left edge.",
+      "then the line under note's opening line runs along its brace's foot from note's guide into the brace's box, the guide running down from it to the guide below (A355).",
       (tester) async {
         await showNested(tester, NestedCode.reviewBackend());
         final colour = painted(paletteOf(tester).codeInks.bracketAt(3));
 
         await clickWord(tester, reviewCode, NestedCode.noteLine(10), 'noted');
 
-        final join = rectsPaintedOn(
+        final opening = guidePaintedOn(
           tester,
           reviewCode,
           NestedCode.line(5),
-        ).where((each) => each.rect.width > each.rect.height).single.rect;
-        final guide = rectsPaintedOn(
+          colour,
+        );
+        final below = guidePaintedOn(
           tester,
           reviewCode,
           NestedCode.noteLine(6),
-        ).where((each) => each.colour == colour).single.rect;
+          colour,
+        ).down!;
         final brace = characterIn(
           tester,
           reviewCode,
@@ -659,11 +666,19 @@ void main() {
           NestedCode.line(5).indexOf('{'),
         );
         expect(
-          [join.left, join.right, join.bottom],
           [
-            moreOrLessEquals(guide.left),
-            moreOrLessEquals(brace.left),
-            moreOrLessEquals(guide.top),
+            opening.across!.left,
+            opening.across!.bottom,
+            opening.across!.overlaps(brace),
+            opening.down!.top,
+            opening.down!.bottom,
+          ],
+          [
+            moreOrLessEquals(below.left),
+            moreOrLessEquals(brace.bottom),
+            isTrue,
+            moreOrLessEquals(opening.across!.top),
+            moreOrLessEquals(below.top),
           ],
         );
       },
@@ -704,7 +719,7 @@ void main() {
   testWidgets(
     'Given a block added in the review whose opening line wraps, its brace on its last row, '
     'when a click puts the cursor in its body, '
-    "then the line joining its guide to its brace stands at the foot of the brace's row, from the top of its guide below.",
+    "then the line joining its guide to its brace runs along the brace's foot, on the brace's row, from its guide's column into the brace's box (A355).",
     (tester) async {
       final opening = 'void start(${List.filled(60, 'word').join(', ')}) {';
       final lines = [opening, '  body();', '}'];
@@ -722,16 +737,8 @@ void main() {
 
       await clickWord(tester, reviewCode, lines[1], 'body');
 
-      final join = rectsPaintedOn(
-        tester,
-        reviewCode,
-        opening,
-      ).where((each) => each.rect.width > each.rect.height).single.rect;
-      final guide = rectsPaintedOn(
-        tester,
-        reviewCode,
-        lines[1],
-      ).where((each) => each.colour == colour).single.rect;
+      final join = guidePaintedOn(tester, reviewCode, opening, colour).across!;
+      final guide = guidePaintedOn(tester, reviewCode, lines[1], colour).down!;
       final brace = characterIn(
         tester,
         reviewCode,
@@ -742,15 +749,302 @@ void main() {
         [
           join.top >= characterIn(tester, reviewCode, opening, 0).bottom,
           join.left,
-          join.right,
           join.bottom,
+          join.overlaps(brace),
         ],
         [
           isTrue,
           moreOrLessEquals(guide.left),
-          moreOrLessEquals(brace.left),
-          moreOrLessEquals(guide.top),
+          moreOrLessEquals(brace.bottom),
+          isTrue,
         ],
+      );
+    },
+  );
+
+  group(
+    'Given an if added in the review whose condition wraps onto a second line, its opening brace ending that line,',
+    () {
+      testWidgets(
+        'when a click puts the cursor in its body, '
+        "then its guide stands at its closing brace's column, and the line under its opening brace's row runs from there into that brace's box.",
+        (tester) async {
+          await showChanged(
+            tester,
+            GuideCode.reviewBackend(GuideCode.wrapped),
+            'guides.dart',
+          );
+          final colour = painted(paletteOf(tester).codeInks.bracketAt(1));
+
+          await clickWord(tester, reviewCode, '    work();', 'work');
+
+          final guide = guidePaintedOn(
+            tester,
+            reviewCode,
+            '    work();',
+            colour,
+          ).down!;
+          final under = guidePaintedOn(
+            tester,
+            reviewCode,
+            '      second) {',
+            colour,
+          ).across!;
+          final closing = characterIn(tester, reviewCode, '  }', 2);
+          final opening = characterIn(
+            tester,
+            reviewCode,
+            '      second) {',
+            14,
+          );
+          expect(
+            [guide.left, under.left, under.overlaps(opening)],
+            [
+              moreOrLessEquals(closing.left),
+              moreOrLessEquals(closing.left),
+              isTrue,
+            ],
+          );
+        },
+      );
+
+      testWidgets(
+        "when a click puts the cursor in its body, in the desktop's window at the app's zoom, "
+        "then its guide meets both its braces' boxes, with no ground between them.",
+        (tester) async {
+          await showChanged(
+            tester,
+            GuideCode.reviewBackend(GuideCode.wrapped),
+            'guides.dart',
+            frame: FakeFrame(),
+          );
+          final colour = painted(paletteOf(tester).codeInks.bracketAt(1));
+
+          await clickWord(tester, reviewCode, '    work();', 'work');
+
+          final opening = guidePaintedOn(
+            tester,
+            reviewCode,
+            '      second) {',
+            colour,
+          );
+          final body = guidePaintedOn(
+            tester,
+            reviewCode,
+            '    work();',
+            colour,
+          ).down!;
+          final closing = guidePaintedOn(
+            tester,
+            reviewCode,
+            '  }',
+            colour,
+          ).down!;
+          final openBrace = characterIn(
+            tester,
+            reviewCode,
+            '      second) {',
+            14,
+          );
+          final closeBrace = characterIn(tester, reviewCode, '  }', 2);
+          expect(
+            [
+              Zoom.factorOf(tester.element(reviewCode)),
+              opening.across!.overlaps(openBrace),
+              opening.down!.top,
+              opening.down!.bottom,
+              closing.top,
+              closing.overlaps(closeBrace),
+            ],
+            [
+              Shell.zoom,
+              isTrue,
+              moreOrLessEquals(opening.across!.top),
+              moreOrLessEquals(body.top),
+              moreOrLessEquals(body.bottom),
+              isTrue,
+            ],
+          );
+        },
+      );
+    },
+  );
+
+  testWidgets(
+    'Given a call added in the review whose arguments run over lines, its closing parenthesis after the last, '
+    'when a click puts the cursor on its first argument, '
+    "then the parenthesis's row draws a line along its foot from the guide into its box, the guide running down the row to it.",
+    (tester) async {
+      await showChanged(
+        tester,
+        GuideCode.reviewBackend(GuideCode.call),
+        'guides.dart',
+      );
+      final colour = painted(paletteOf(tester).codeInks.bracketAt(1));
+
+      await clickWord(tester, reviewCode, '    a,', 'a');
+
+      final above = guidePaintedOn(tester, reviewCode, '    a,', colour).down!;
+      final closing = guidePaintedOn(tester, reviewCode, '    b);', colour);
+      final parenthesis = characterIn(tester, reviewCode, '    b);', 5);
+      expect(
+        [
+          closing.across!.left,
+          closing.across!.bottom,
+          closing.across!.overlaps(parenthesis),
+          closing.down!.top,
+          closing.down!.bottom,
+        ],
+        [
+          moreOrLessEquals(above.left),
+          moreOrLessEquals(parenthesis.bottom),
+          isTrue,
+          moreOrLessEquals(above.bottom),
+          moreOrLessEquals(closing.across!.bottom),
+        ],
+      );
+    },
+  );
+
+  testWidgets(
+    'Given a call added in the review whose last argument, further in than its first, wraps onto three rows or more, its closing parenthesis on the last, '
+    'when a click puts the cursor on its first argument, '
+    "then its guide runs unbroken down every row of its last argument's line into the line along the parenthesis's foot.",
+    (tester) async {
+      final last = '    ${List.filled(34, 'longArgument').join(' + ')});';
+      final lines = ['void run() {', '  outer(', '  first,', last, '}'];
+      await showChanged(tester, GuideCode.reviewBackend(lines), 'guides.dart');
+      final colour = painted(paletteOf(tester).codeInks.bracketAt(1));
+
+      await clickWord(tester, reviewCode, lines[2], 'first');
+
+      final above = guidePaintedOn(tester, reviewCode, lines[2], colour).down!;
+      final along = guidePaintedOn(tester, reviewCode, last, colour).across!;
+      final runs = guideRunsOn(tester, reviewCode, last, colour);
+      expect(
+        [
+          rowTopsOf(tester, reviewCode, last).length,
+          runs.length,
+          runs.first.top,
+          runs.first.bottom,
+        ],
+        [
+          greaterThanOrEqualTo(3),
+          1,
+          moreOrLessEquals(above.bottom),
+          moreOrLessEquals(along.bottom),
+        ],
+      );
+    },
+  );
+
+  testWidgets(
+    'Given an if added in the review whose last statement, further in than its braces, wraps onto two rows or more, '
+    'when a click puts the cursor in that statement, '
+    "then its guide runs unbroken down every row of the statement into its closing brace's row.",
+    (tester) async {
+      final statement =
+          '    final total = ${List.filled(34, 'longArgument').join(' + ')};';
+      final lines = ['void run() {', '  if (ready) {', statement, '  }', '}'];
+      await showChanged(tester, GuideCode.reviewBackend(lines), 'guides.dart');
+      final colour = painted(paletteOf(tester).codeInks.bracketAt(1));
+
+      await clickWord(tester, reviewCode, statement, 'total');
+
+      final runs = guideRunsOn(tester, reviewCode, statement, colour);
+      final closing = guidePaintedOn(
+        tester,
+        reviewCode,
+        lines[3],
+        colour,
+      ).down!;
+      expect(
+        [
+          rowTopsOf(tester, reviewCode, statement).length,
+          runs.length,
+          runs.first.bottom,
+        ],
+        [greaterThanOrEqualTo(2), 1, moreOrLessEquals(closing.top)],
+      );
+    },
+  );
+
+  testWidgets(
+    'Given a call added in the review inside another, both opening on one line and closing after their last argument, '
+    "when a click puts the cursor on the inner call's first argument, "
+    "then the outer call's guide stays gray at their opening line's indent, the inner's in its brackets' colour at its arguments' column.",
+    (tester) async {
+      const lines = [
+        'void run() {',
+        '  outer(inner(',
+        '    first,',
+        '    second));',
+        '}',
+      ];
+      await showChanged(tester, GuideCode.reviewBackend(lines), 'guides.dart');
+      final inks = paletteOf(tester).codeInks;
+
+      await clickWord(tester, reviewCode, lines[2], 'first');
+
+      expect(
+        [
+          for (final guide in guidesOn(tester, reviewCode, lines[2]))
+            (column: guide.column, colour: painted(guide.colour)),
+        ],
+        [
+          (column: 0, colour: painted(inks.guide)),
+          (column: 2, colour: painted(inks.guide)),
+          (column: 4, colour: painted(inks.bracketAt(2))),
+        ],
+      );
+    },
+  );
+
+  testWidgets(
+    'Given a function whose one line the review replaces, its braces around it unchanged, '
+    'when a click puts the cursor on the line it removes, '
+    "then its guide meets both braces' boxes, along its opening line and down into its closing one.",
+    (tester) async {
+      const opening = 'void check() {';
+      const removed = '  original();';
+      const closing = '}';
+      await showChanged(
+        tester,
+        GuideCode.replacedBackend(
+          opening: opening,
+          removed: removed,
+          added: '  replacement();',
+          closing: closing,
+        ),
+        'guides.dart',
+      );
+      final colour = painted(paletteOf(tester).codeInks.bracketAt(0));
+
+      await clickWord(tester, reviewCode, removed, 'original');
+
+      final openBrace = characterIn(
+        tester,
+        reviewCode,
+        opening,
+        opening.indexOf('{'),
+      );
+      final closeBrace = characterIn(tester, reviewCode, closing, 0);
+      expect(
+        [
+          guidePaintedOn(
+            tester,
+            reviewCode,
+            opening,
+            colour,
+          ).across?.overlaps(openBrace),
+          guidePaintedOn(
+            tester,
+            reviewCode,
+            closing,
+            colour,
+          ).down?.overlaps(closeBrace),
+        ],
+        [isTrue, isTrue],
       );
     },
   );

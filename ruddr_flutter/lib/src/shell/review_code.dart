@@ -3452,8 +3452,8 @@ class _ReviewCodeState extends State<ReviewCode>
   /// line's edges while the code has the focus, what it selects, the places
   /// of the symbol at it, the pair of brackets around it, and the guides of
   /// the blocks it's in: the cursor's block's in its brackets' colour,
-  /// joined to its opening bracket by a line under its opening line, every
-  /// other one gray (L301).
+  /// joined to both its brackets as VS Code joins its bracket pair's, every
+  /// other one gray (L301, A355).
   CodeLineMarks _marksOf(CodeLine row, int index, Palette palette) {
     final cursor = widget.cursor;
     if (cursor == null) return CodeLineMarks.none;
@@ -3461,7 +3461,6 @@ class _ReviewCodeState extends State<ReviewCode>
     final now = _cursorNow;
     final inks = palette.codeInks;
     final side = sideOf(row.line);
-    final number = numberAt(row.line, side);
     final mine = now != null && now.index == index;
     // Whether [row] shows line [line] of [path] at [at], as a line of
     // that end or one around the changes.
@@ -3504,30 +3503,59 @@ class _ReviewCodeState extends State<ReviewCode>
     }
     final guides = <CodeGuideDrawn>[];
     CodeGuideJoin? joins;
+    // A line around the changes stands at both ends: it reads at the
+    // cursor's while the cursor's in its file, as its brackets' boxes do,
+    // so the cursor's block's guide meets them there too (A355).
+    final reads =
+        now != null &&
+            row.line.kind == ReviewLineKind.context &&
+            pathAt(now.row.file, now.side) == pathAt(row.file, now.side)
+        ? now.side
+        : side;
+    final number = numberAt(row.line, reads);
     if (number != null) {
-      final text = widget.textOf?.call(row.file, side);
+      final text = widget.textOf?.call(row.file, reads);
       final block =
           now != null &&
-              pathAt(now.row.file, now.side) == pathAt(row.file, side) &&
-              now.side == side
+              pathAt(now.row.file, now.side) == pathAt(row.file, reads) &&
+              now.side == reads
           ? now.block
           : null;
-      for (final guide in text?.brackets.guidesOn(number) ?? const []) {
-        guides.add((
-          column: guide.column,
-          colour: guide.pair == block
-              ? inks.bracketAt(guide.depth)
-              : inks.guide,
-        ));
+      // The cursor's block's guide, where VS Code stands its bracket
+      // pair's (A355), in their colour: down the lines between its
+      // brackets, over any gray one at its column, and meeting each of
+      // them on its line. Its gray one gives way to it, a block around it
+      // at that column keeping its own.
+      final brackets = text?.brackets;
+      final pair = block == null ? null : brackets?.pairs[block];
+      final column = block == null ? null : brackets?.blockColumnOf(block);
+      final between =
+          pair != null && pair.openLine < number && number < pair.closeLine;
+      for (final guide
+          in brackets?.guidesOn(number, without: block) ?? const []) {
+        if (between && guide.column == column) continue;
+        guides.add((column: guide.column, colour: inks.guide, hangs: false));
       }
-      // The cursor's block's opening line joins its guide to its bracket.
-      if ((text, block) case (final text?, final block?)) {
-        final pair = text.brackets.pairs[block];
-        if (pair.openLine == number) {
+      if ((brackets, block, pair, column) case (
+        final brackets?,
+        final block?,
+        final pair?,
+        final column?,
+      )) {
+        final colour = inks.bracketAt(pair.depth);
+        if (between) {
+          guides
+            ..add((column: column, colour: colour, hangs: true))
+            ..sort((a, b) => a.column.compareTo(b.column));
+        }
+        if (number == pair.openLine || number == pair.closeLine) {
+          final opens = number == pair.openLine;
           joins = (
-            column: text.brackets.columnOf(block),
-            bracket: pair.open,
-            colour: inks.bracketAt(pair.depth),
+            column: column,
+            bracket: opens ? pair.open : pair.close,
+            opens: opens,
+            foot: opens || brackets.closesAfterWords(block),
+            colour: colour,
           );
         }
       }
