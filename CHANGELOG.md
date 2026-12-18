@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.296.1
+<!-- at 09d085c3 -->
+
+- fix: Keeps History's view still as a commit's files open and close and as another commit opens: what you clicked stays under the pointer, the commit before folding away where it stood, and a file clicked again mid-motion folds back or opens from where it stands. <!-- 20261215091501-A334.md -->
+
 ## 0.296.0
 <!-- at 6ea1316a -->
 
