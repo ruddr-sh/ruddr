@@ -8762,6 +8762,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<String?>(),
               nullable: true,
             ),
+            'tests': _is.ParameterDescription(
+              name: 'tests',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -8772,6 +8777,7 @@ class Endpoints extends _is.EndpointDispatch {
                 params['token'],
                 params['unit'],
                 note: params['note'],
+                tests: params['tests'],
               ),
         ),
         'land': _is.MethodConnector(

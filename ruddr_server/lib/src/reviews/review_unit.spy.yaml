@@ -23,6 +23,10 @@ fields:
   ### [seenHead], a whole one or one its scope asked; null before S459,
   ### where the review's [Review.seenAt] stands for it.
   seenAt: DateTime?
+  ### The sha256 of the patch its round was read as (S513;
+  ### TeamUnit.patchSha): a pass with its reviewer's tests changes it, and
+  ### the round is read again. Null for one read before S513, which stands.
+  patchSha: String?
 indexes:
   review_unit_page_idx:
     fields: pageId, unit

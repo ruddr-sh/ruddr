@@ -94,8 +94,9 @@ abstract class UnitStep
   String? base;
 
   /// A done's: the units it was checked over, the one on the branch
-  /// first, each as `<unit>:<round>`, its round then (S131); null for
-  /// another step, and a done from before.
+  /// first, each as `<unit>:<round>`, its round then (S131), and since
+  /// S513 `:<sha256>`, that of the patch it was checked over then; null
+  /// for another step, and a done from before.
   List<String>? over;
 
   /// Returns a shallow copy of this [UnitStep]

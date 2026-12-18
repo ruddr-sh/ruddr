@@ -716,6 +716,7 @@ void main() {
               "unit": "S79",
               "note":
                   "nit: a comment's typo.\nflag: a restart between two writes.",
+              "tests": null,
             },
           },
         ],
@@ -755,6 +756,48 @@ void main() {
                 "token": "test-token",
                 "unit": "S79",
                 "note": "flag: a restart between two writes.",
+                "tests": null,
+              },
+            },
+          ],
+        });
+      },
+    );
+  });
+
+  group("Given a reviewer's folder holding s79-tests.patch, its tests,", () {
+    late Directory folder;
+
+    setUpAll(() async {
+      folder = await Directory.systemTemp.createTemp("reviewer.");
+      addTearDown(() => folder.delete(recursive: true));
+      await File("${folder.path}/s79-tests.patch").writeAsString(
+        "diff --git a/test/s79_test.dart b/test/s79_test.dart\n",
+      );
+    });
+
+    test(
+      "when unit pass is called from that folder with --tests s79-tests.patch, "
+      "then its request carries the tests patch's absolute path, and the server's line is printed.",
+      () async {
+        final result = await cli.run(
+          ["unit", "pass", "S79", "--tests", "s79-tests.patch"],
+          replies: ["S79 · passed, round 2 · sha256 3b10923f1846"],
+          workingDirectory: folder.path,
+        );
+
+        expect(result, {
+          "code": 0,
+          "out": "S79 · passed, round 2 · sha256 3b10923f1846\n",
+          "err": "",
+          "requests": [
+            {
+              "path": "/units/pass",
+              "body": {
+                "token": "test-token",
+                "unit": "S79",
+                "note": "",
+                "tests": "${folder.resolveSymbolicLinksSync()}/s79-tests.patch",
               },
             },
           ],
@@ -785,7 +828,12 @@ void main() {
         "requests": [
           {
             "path": "/units/pass",
-            "body": {"token": "test-token", "unit": "S79", "note": ""},
+            "body": {
+              "token": "test-token",
+              "unit": "S79",
+              "note": "",
+              "tests": null,
+            },
           },
         ],
       });

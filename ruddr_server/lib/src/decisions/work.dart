@@ -916,7 +916,8 @@ final class _WorkRows {
   /// applied over HEAD and the units it's built over, so its new files'
   /// headers and its own `.review.yaml` are read as it holds them (S160).
   /// Kept while HEAD, its round and those of the units under it stay,
-  /// read again once one moves. Null when its patches apply nowhere.
+  /// each as the patch it lands as (S513; [TeamUnit.patchSha]), read again
+  /// once one moves. Null when its patches apply nowhere.
   Future<_RoundRead?> _roundOf(
     String folder,
     TeamUnit unit,
@@ -925,8 +926,9 @@ final class _WorkRows {
   }) async {
     final at = [
       await _reviews._git.commitOf(folder, 'HEAD'),
-      unit.round,
-      for (final each in teamUnits.overOf(unit)) '${each.name}:${each.round}',
+      '${unit.round}:${unit.patchSha}',
+      for (final each in teamUnits.overOf(unit))
+        '${each.name}:${each.round}:${each.patchSha}',
     ].join(' ');
     // A unit is its coordinator's: two teams may share a folder.
     final key = (folder, chatId, unit.name);

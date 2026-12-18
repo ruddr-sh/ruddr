@@ -13,6 +13,12 @@ abstract interface class TeamUnits {
   /// Where [unit]'s patch of [round] is, as the server copied it.
   String patchOf(TeamUnit unit, int round);
 
+  /// Where [unit]'s patch of [round] is as it lands, what the units built
+  /// over it apply over: the one with its reviewer's tests (S513) when its
+  /// sha256 is [sha], or the unit's own while it's at [round] with none
+  /// given, else [patchOf]'s.
+  Future<String> landingPatchOf(TeamUnit unit, int round, {String? sha});
+
   /// The units [unit] is built over, not landed, whose patches apply
   /// before its own, the one on the branch first.
   List<TeamUnit> overOf(TeamUnit unit);
@@ -24,12 +30,11 @@ abstract interface class TeamUnits {
   /// Where [unit]'s round [round] was checked as it was handed in: the
   /// commit, its place's HEAD then ([UnitStep.base]), and the units it was
   /// checked over, the one on the branch first, each at its round then
-  /// ([UnitStep.over]), a unit landed since among them; null for none
-  /// kept, as a round handed in before they were.
-  Future<({String base, List<({TeamUnit unit, int round})> over})?> checkedOf(
-    TeamUnit unit,
-    int round,
-  );
+  /// with the sha256 of the patch it was checked over, null for a done
+  /// from before S513 ([UnitStep.over]), a unit landed since among them;
+  /// null for none kept, as a round handed in before they were.
+  Future<({String base, List<({TeamUnit unit, int round, String? sha})> over})?>
+  checkedOf(TeamUnit unit, int round);
 
   /// The units each of [commits] landed (S199; review.md, Round 4, Blame
   /// on the cursor's line), by its sha: those of the land that made it, in

@@ -3425,8 +3425,11 @@ final class ReviewService {
   /// in a worktree of its own under `.ruddr/` holding its head's files
   /// ([_unitTree]), where its code is read; at the commit its round was
   /// handed in on once its patches no longer apply at HEAD ([_roundRead]).
-  /// A new round reads it again, the head you last looked at kept; one
-  /// whose patches apply at neither keeps the round before. A land of another unit doesn't move it.
+  /// A new round reads it again, the head you last looked at kept, as does
+  /// a pass with its reviewer's tests, which changes the patch it lands as
+  /// ([ReviewUnit.patchSha]; S513); one whose patches apply at
+  /// neither keeps the round before. A land of another unit doesn't move
+  /// it.
   /// Those landed, dropped or gone leave, their worktrees removed. Returns
   /// whether any joined, moved or left.
   Future<bool> _unitsNow(int pageId, List<TeamUnit> units) async {
@@ -3447,7 +3450,16 @@ final class ReviewService {
         continue;
       }
       final was = kept[unit.name];
-      if (was != null && was.round == unit.round) {
+      // Its round's patch as it lands, the one with its reviewer's tests
+      // once it passed with them (S513): read again once that changes. One
+      // read before S513, which kept no sha, was its member's patch, and
+      // stands until it passes.
+      if (was != null &&
+          was.round == unit.round &&
+          switch (was.patchSha) {
+            null => unit.status != UnitStatus.passed,
+            final sha => sha == unit.patchSha,
+          }) {
         now.add(was);
         continue;
       }
@@ -3549,6 +3561,7 @@ final class ReviewService {
         worktree: worktree,
         seenHead: was?.seenHead,
         seenAt: was?.seenAt,
+        patchSha: unit.patchSha,
       );
       return await _decisions.withSession(
         (session) => was == null
@@ -3572,8 +3585,11 @@ final class ReviewService {
 
   /// [unit]'s round [round] read at [at], a commit of its team's
   /// repository, whose working tree's top is [folder] (S131): its base,
-  /// the patches of the units it's built over, [over], each at its round
-  /// there, applied at [at], and its head, its own patch of [round] over
+  /// the patches of the units it's built over, [over], each at its round,
+  /// as the patch of its [sha] when given, else as it lands
+  /// ([TeamUnits.landingPatchOf]), the one with its reviewer's tests when
+  /// it passed with them (S513), applied at [at], and its head, its own
+  /// patch of [round] as it lands over
   /// that, both commits in the server's store ([ReviewGit.patched]); with
   /// the patches applied, in order.
   ///
@@ -3583,13 +3599,14 @@ final class ReviewService {
     TeamUnit unit,
     int round,
     String at,
-    List<({TeamUnit unit, int round})> over,
+    List<({TeamUnit unit, int round, String? sha})> over,
   ) async {
     final teamUnits = _decisions.teamUnits!;
     final under = [
-      for (final (unit: each, :round) in over) teamUnits.patchOf(each, round),
+      for (final (unit: each, :round, :sha) in over)
+        await teamUnits.landingPatchOf(each, round, sha: sha),
     ];
-    final own = teamUnits.patchOf(unit, round);
+    final own = await teamUnits.landingPatchOf(unit, round);
     final base = over.isEmpty
         ? at
         : await _git.patched(
@@ -3598,7 +3615,7 @@ final class ReviewService {
             under,
             store: _store,
             message:
-                '${[for (final (unit: each, round: _) in over) each.name].join(' and ')}, '
+                '${[for (final (unit: each, round: _, sha: _) in over) each.name].join(' and ')}, '
                 'which ${unit.name} is built over',
             author: unit.member,
           );
@@ -3633,7 +3650,7 @@ final class ReviewService {
     final now = await _git.commitOf(folder, 'HEAD');
     final latest = [
       for (final each in teamUnits.overOf(unit))
-        (unit: each, round: each.round),
+        (unit: each, round: each.round, sha: each.patchSha),
     ];
     final checked = await teamUnits.checkedOf(unit, round);
     final tries = [
@@ -3646,7 +3663,8 @@ final class ReviewService {
     for (final (:at, :over) in tries) {
       final named = [
         at,
-        for (final (unit: each, :round) in over) '${each.name}:$round',
+        for (final (unit: each, :round, :sha) in over)
+          '${each.name}:$round:$sha',
       ].join(' ');
       if (!tried.add(named)) continue;
       try {

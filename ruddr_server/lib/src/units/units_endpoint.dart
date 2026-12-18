@@ -143,14 +143,16 @@ class UnitsEndpoint extends Endpoint {
   ) => RuddrServices.units.findings(token, unit, text, repeats: repeats);
 
   /// `ruddr unit pass <unit>`, its nits and flags the note [note] piped
-  /// in, if any ([Units.pass]; S310). A CLI from before it passes with
-  /// none.
+  /// in, if any ([Units.pass]; S310), and with `--tests`, [tests], the
+  /// absolute path of its reviewer's tests patch (S513). A CLI from before
+  /// them passes with neither.
   Future<String> pass(
     Session session,
     String token,
     String unit, {
     String? note,
-  }) => RuddrServices.units.pass(token, unit, note: note ?? '');
+    String? tests,
+  }) => RuddrServices.units.pass(token, unit, note: note ?? '', tests: tests);
 
   /// `ruddr unit land <unit>…`, the commits' messages [message] piped in
   /// ([Units.land], S80; S227), flags retired (S367); put next with

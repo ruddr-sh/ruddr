@@ -5622,12 +5622,14 @@ class EndpointUnits extends _isc.EndpointRef {
   );
 
   /// `ruddr unit pass <unit>`, its nits and flags the note [note] piped
-  /// in, if any ([Units.pass]; S310). A CLI from before it passes with
-  /// none.
+  /// in, if any ([Units.pass]; S310), and with `--tests`, [tests], the
+  /// absolute path of its reviewer's tests patch (S513). A CLI from before
+  /// them passes with neither.
   _ida.Future<String> pass(
     String token,
     String unit, {
     String? note,
+    String? tests,
   }) => caller.callServerEndpoint<String>(
     'units',
     'pass',
@@ -5635,6 +5637,7 @@ class EndpointUnits extends _isc.EndpointRef {
       'token': token,
       'unit': unit,
       'note': note,
+      'tests': tests,
     },
   );
 

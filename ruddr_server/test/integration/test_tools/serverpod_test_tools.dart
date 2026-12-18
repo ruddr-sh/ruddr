@@ -11452,6 +11452,7 @@ class _UnitsEndpoint {
     String token,
     String unit, {
     String? note,
+    String? tests,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -11468,6 +11469,7 @@ class _UnitsEndpoint {
             'token': token,
             'unit': unit,
             'note': note,
+            'tests': tests,
           }),
           serializationManager: _serializationManager,
         );

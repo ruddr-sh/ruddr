@@ -29,6 +29,7 @@ abstract class ReviewUnit
     required this.worktree,
     this.seenHead,
     this.seenAt,
+    this.patchSha,
   });
 
   factory ReviewUnit({
@@ -41,6 +42,7 @@ abstract class ReviewUnit
     required String worktree,
     String? seenHead,
     DateTime? seenAt,
+    String? patchSha,
   }) = _ReviewUnitImpl;
 
   factory ReviewUnit.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -56,6 +58,7 @@ abstract class ReviewUnit
       seenAt: jsonSerialization['seenAt'] == null
           ? null
           : _is.DateTimeJsonExtension.fromJson(jsonSerialization['seenAt']),
+      patchSha: jsonSerialization['patchSha'] as String?,
     );
   }
 
@@ -91,6 +94,11 @@ abstract class ReviewUnit
   /// where the review's [Review.seenAt] stands for it.
   DateTime? seenAt;
 
+  /// The sha256 of the patch its round was read as (S513;
+  /// TeamUnit.patchSha): a pass with its reviewer's tests changes it, and
+  /// the round is read again. Null for one read before S513, which stands.
+  String? patchSha;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -107,6 +115,7 @@ abstract class ReviewUnit
     String? worktree,
     String? seenHead,
     DateTime? seenAt = const _is.$UndefinedDateTime(),
+    String? patchSha,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -121,6 +130,7 @@ abstract class ReviewUnit
       'worktree': worktree,
       if (seenHead != null) 'seenHead': seenHead,
       if (seenAt != null) 'seenAt': seenAt?.toJson(),
+      if (patchSha != null) 'patchSha': patchSha,
     };
   }
 
@@ -170,6 +180,7 @@ class _ReviewUnitImpl extends ReviewUnit {
     required String worktree,
     String? seenHead,
     DateTime? seenAt,
+    String? patchSha,
   }) : super._(
          id: id,
          pageId: pageId,
@@ -180,6 +191,7 @@ class _ReviewUnitImpl extends ReviewUnit {
          worktree: worktree,
          seenHead: seenHead,
          seenAt: seenAt,
+         patchSha: patchSha,
        );
 
   /// Returns a shallow copy of this [ReviewUnit]
@@ -196,6 +208,7 @@ class _ReviewUnitImpl extends ReviewUnit {
     String? worktree,
     Object? seenHead = _Undefined,
     DateTime? seenAt = const _is.$UndefinedDateTime(),
+    Object? patchSha = _Undefined,
   }) {
     return ReviewUnit(
       id: id is int? ? id : this.id,
@@ -207,6 +220,7 @@ class _ReviewUnitImpl extends ReviewUnit {
       worktree: worktree ?? this.worktree,
       seenHead: seenHead is String? ? seenHead : this.seenHead,
       seenAt: seenAt is _is.UndefinedSentinel ? this.seenAt : seenAt,
+      patchSha: patchSha is String? ? patchSha : this.patchSha,
     );
   }
 }
@@ -254,6 +268,11 @@ class ReviewUnitUpdateTable extends _is.UpdateTable<ReviewUnitTable> {
         table.seenAt,
         value,
       );
+
+  _is.ColumnValue<String, String> patchSha(String? value) => _is.ColumnValue(
+    table.patchSha,
+    value,
+  );
 }
 
 class ReviewUnitTable extends _is.Table<int?> {
@@ -291,6 +310,10 @@ class ReviewUnitTable extends _is.Table<int?> {
       'seenAt',
       this,
     );
+    patchSha = _is.ColumnString(
+      'patchSha',
+      this,
+    );
   }
 
   late final ReviewUnitUpdateTable updateTable;
@@ -320,6 +343,11 @@ class ReviewUnitTable extends _is.Table<int?> {
   /// where the review's [Review.seenAt] stands for it.
   late final _is.ColumnDateTime seenAt;
 
+  /// The sha256 of the patch its round was read as (S513;
+  /// TeamUnit.patchSha): a pass with its reviewer's tests changes it, and
+  /// the round is read again. Null for one read before S513, which stands.
+  late final _is.ColumnString patchSha;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -331,6 +359,7 @@ class ReviewUnitTable extends _is.Table<int?> {
     worktree,
     seenHead,
     seenAt,
+    patchSha,
   ];
 }
 

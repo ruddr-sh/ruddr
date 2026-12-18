@@ -19,8 +19,9 @@ fields:
   ### HEAD moved on (S131); null for another step, and a done from before.
   base: String?
   ### A done's: the units it was checked over, the one on the branch
-  ### first, each as `<unit>:<round>`, its round then (S131); null for
-  ### another step, and a done from before.
+  ### first, each as `<unit>:<round>`, its round then (S131), and since
+  ### S513 `:<sha256>`, that of the patch it was checked over then; null
+  ### for another step, and a done from before.
   over: List<String>?
 indexes:
   unit_step_unit_idx:

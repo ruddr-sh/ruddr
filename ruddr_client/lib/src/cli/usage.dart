@@ -654,13 +654,24 @@ const commandHelps = [
     'pass',
     'Passes a unit you review: it\'s ready to land.',
     '''
-  $cliName unit pass <unit> [<<'MD']
-  $cliName unit pass <unit> --file <note>
+  $cliName unit pass <unit> [--tests <file>] [<<'MD']
+  $cliName unit pass <unit> [--tests <file>] --file <note>
       Passes a unit you review, or a light one at your gate: it's ready to
       land. The note you pipe in, if any, carries its nits and flags to
       your coordinator, under its line, and `unit show` lists it; one
       holding a blocker is refused. With --file, it reads the note from
-      that file in your folder instead, as `unit done` does.''',
+      that file in your folder instead, as `unit done` does.
+      With --tests, a patch in your folder of every test file's changes
+      from HEAD in the unit's review worktree, the ones you rewrote and
+      the rest, it lands with each test file as that patch has it, and the
+      unit's own changes besides: made now, over the units it's built
+      over, your changes merged with what changed under it since its
+      worktree was made, kept beside its patch, and printed by its sha256,
+      as `S79 · passed, round 2 · sha256 <sha>`. It's refused, naming the
+      file, when the patch changes a file that isn't under a test/ or
+      integration_test/ folder, lacks a test file the unit's patch
+      changes, doesn't apply on HEAD, changes a file only the units it's
+      built over change, or doesn't merge.''',
   ),
   CommandHelp(
     'rows',

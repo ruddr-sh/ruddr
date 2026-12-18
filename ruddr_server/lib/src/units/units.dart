@@ -31,6 +31,7 @@ import 'review_worktrees.dart';
 import 'team_check.dart';
 import 'team_settings.dart';
 import 'team_units.dart';
+import 'tests_patch.dart';
 import 'unit_files.dart';
 import 'unit_report.dart';
 import '../serial.dart';
@@ -793,6 +794,23 @@ final class Units implements OwedLines, TeamUnits {
       files.patchOf(unit.coordinatorChatId, unit.name, round);
 
   @override
+  Future<String> landingPatchOf(
+    TeamUnit unit,
+    int round, {
+    String? sha,
+  }) async {
+    final now = _units[unit.id] ?? unit;
+    final kept = sha ?? (round == now.round ? now.patchSha : null);
+    final passed = files.passedPatchOf(
+      now.coordinatorChatId,
+      now.name,
+      round,
+    );
+    if (kept != null && await files.shaOf(passed) == kept) return passed;
+    return patchOf(now, round);
+  }
+
+  @override
   List<TeamUnit> overOf(TeamUnit unit) => _overChain(unit);
 
   @override
@@ -806,10 +824,8 @@ final class Units implements OwedLines, TeamUnits {
   );
 
   @override
-  Future<({String base, List<({TeamUnit unit, int round})> over})?> checkedOf(
-    TeamUnit unit,
-    int round,
-  ) async {
+  Future<({String base, List<({TeamUnit unit, int round, String? sha})> over})?>
+  checkedOf(TeamUnit unit, int round) async {
     final dones = await withSession(
       (session) => UnitStep.db.find(
         session,
@@ -823,24 +839,29 @@ final class Units implements OwedLines, TeamUnits {
     final done = dones.lastOrNull;
     final base = done?.base;
     if (done == null || base == null) return null;
-    final over = <({TeamUnit unit, int round})>[];
+    final over = <({TeamUnit unit, int round, String? sha})>[];
     for (final named in done.over ?? const <String>[]) {
-      final cut = named.lastIndexOf(':');
-      final number = cut < 0 ? null : int.tryParse(named.substring(cut + 1));
-      final under = cut < 0
+      // `<unit>:<round>`, then `:<sha256>` since S513.
+      final match = _checkedOver.firstMatch(named);
+      final under = match == null
           ? null
           : _units.values
                 .where(
                   (each) =>
                       each.coordinatorChatId == unit.coordinatorChatId &&
-                      each.name == named.substring(0, cut),
+                      each.name == match[1],
                 )
                 .firstOrNull;
-      if (under == null || number == null) return null;
-      over.add((unit: under, round: number));
+      if (match == null || under == null) return null;
+      over.add((unit: under, round: int.parse(match[2]!), sha: match[3]));
     }
     return (base: base, over: over);
   }
+
+  /// A unit a done was checked over, as its step keeps it
+  /// ([UnitStep.over]): its name, its round, and the sha256 of its patch
+  /// then, since S513.
+  static final _checkedOver = RegExp(r'^(.+?):([0-9]+)(?::([0-9a-f]{64}))?$');
 
   @override
   Future<Map<String, List<({TeamUnit unit, String patch})>>> landedIn(
@@ -1763,8 +1784,7 @@ final class Units implements OwedLines, TeamUnits {
     return [
       _headOf(shown),
       if (shown.patchSha case final sha?)
-        'patch ${files.patchOf(shown.coordinatorChatId, shown.name, shown.round)} '
-            '· sha256 $sha',
+        'patch ${await _patchToLand(shown)} · sha256 $sha',
       if (remade != null)
         '${remade.migration == null ? 'its migration needs none over ${remade.follows}' : 'its migration made again as ${remade.migration}, after ${remade.follows}'} '
             '· its land applies ${remade.patch} · sha256 ${remade.sha}',
@@ -1786,7 +1806,7 @@ final class Units implements OwedLines, TeamUnits {
         orderBy: (t) => t.id.desc(),
       ),
     );
-    final round = files.patchOf(unit.coordinatorChatId, unit.name, unit.round);
+    final round = await _patchToLand(unit);
     for (final land in lands) {
       for (final entry in land.entries ?? const <LandEntry>[]) {
         if (entry.unit == unit.id && entry.patch == round) return entry.remade;
@@ -1976,7 +1996,7 @@ final class Units implements OwedLines, TeamUnits {
     // again over their own trees.
     final words = await worktrees.check(
       place.folder,
-      [..._patchesOf(chain), patch],
+      [...await _patchesOf(chain), patch],
       at: base ?? 'HEAD',
       what: ReviewWorktrees.reviewOf([named.name]),
       migrations: MigrationRemake.remake,
@@ -2028,7 +2048,11 @@ final class Units implements OwedLines, TeamUnits {
             text: note.trim().isEmpty ? null : note,
             patchSha: kept.sha,
             base: base,
-            over: [for (final each in chain) '${each.name}:${each.round}'],
+            over: [
+              for (final each in chain)
+                '${each.name}:${each.round}'
+                    '${each.patchSha == null ? '' : ':${each.patchSha}'}',
+            ],
           ),
         ],
         lines: [
@@ -2230,9 +2254,32 @@ final class Units implements OwedLines, TeamUnits {
   /// team/p15 A), is kept as the pass's step and comes under the
   /// coordinator's line. Returns the CLI's line, `S79 · passed, round 2`.
   ///
+  /// With [tests], the absolute path of its reviewer's tests patch (S513;
+  /// the reviewer's role, on a shared-state unit), it passes with the
+  /// patch its round lands as with them, over the units it's built over
+  /// ([_withTests]): its reviewer's changes to each test file, read
+  /// against its review worktree as it was made and merged with what
+  /// changed under it since, and its own changes besides. That's the patch
+  /// it lands ([_patchToLand]), kept beside its
+  /// round's with [tests]'s copy ([UnitFiles.keepPassed]); its sha256 is
+  /// the unit's, which the line prints, as
+  /// `S79 · passed, round 2 · sha256 3b10923f1846`. Its tests pinned to a
+  /// decision are read in it, over those units ([_passable]).
+  ///
   /// Throws [AgentException]: as [findings] for the caller and the unit;
-  /// `invalid` for a [note] holding a blocker, which goes as findings.
-  Future<String> pass(String token, String unit, {String note = ''}) async {
+  /// `invalid` for a [note] holding a blocker, which goes as findings; for
+  /// [tests] that can't be read, change a file that isn't a test or a
+  /// test's support, lack a test file its patch changes, don't apply on
+  /// its coordinator's HEAD, change a file only the units under it
+  /// change, or don't merge with what changed under it since its review
+  /// worktree was made, each naming its file; or when its patch doesn't
+  /// apply there over them.
+  Future<String> pass(
+    String token,
+    String unit, {
+    String note = '',
+    String? tests,
+  }) async {
     final caller = await team.callerOf(token);
     if (findingsIn(note).any((item) => item.kind == FindingKind.blocker)) {
       throw _invalid(
@@ -2241,48 +2288,238 @@ final class Units implements OwedLines, TeamUnits {
       );
     }
     final kept = note.trim();
-    await _passable(_reviewedBy(caller, unit), kept);
-    return _locked(() async {
-      final reviewed = _reviewedBy(caller, unit);
-      final by = _nameOf(caller);
-      final saved = await _write(
-        reviewed.copyWith(
-          status: UnitStatus.passed,
-          passedAt: _now().toUtc(),
-          handedAt: null,
-        ),
-        steps: [
-          _stepOf(
-            UnitStepKind.passed,
-            by,
-            text: kept.isEmpty ? null : kept,
-            patchSha: reviewed.patchSha,
-          ),
-        ],
-        lines: [
-          if (reviewed.reviewer != null && _laneOf(reviewed).wakesOnPass)
-            _wakeOf(
-              reviewed,
-              'unit ${reviewed.name} passed, round ${reviewed.round}, by $by '
-              '· sha256 ${reviewed.patchSha?.substring(0, 12)} · ruddr unit '
-              'land ${reviewed.name}${kept.isEmpty ? '' : '\n$kept'}',
+    final reviewed = _reviewedBy(caller, unit);
+    final composed = tests == null ? null : await _withTests(reviewed, tests);
+    try {
+      await _passable(
+        reviewed,
+        kept,
+        composed?.patch ??
+            files.patchOf(
+              reviewed.coordinatorChatId,
+              reviewed.name,
+              reviewed.round,
             ),
-        ],
+        at: composed?.base ?? 'HEAD',
       );
-      _changed(saved);
-      return '${saved.name} · passed, round ${saved.round}';
-    });
+      return await _locked(() async {
+        final current = _reviewedBy(caller, unit);
+        if (current.round != reviewed.round ||
+            current.patchSha != reviewed.patchSha) {
+          throw _invalid(
+            '${current.name}\'s patch changed as you passed it: pass it again',
+          );
+        }
+        final passed = composed == null
+            ? null
+            : await files.keepPassed(
+                current.coordinatorChatId,
+                current.name,
+                current.round,
+                tests: composed.tests,
+                passed: composed.bytes,
+              );
+        final sha = passed ?? current.patchSha;
+        final by = _nameOf(caller);
+        final saved = await _write(
+          current.copyWith(
+            status: UnitStatus.passed,
+            passedAt: _now().toUtc(),
+            handedAt: null,
+            patchSha: sha,
+          ),
+          steps: [
+            _stepOf(
+              UnitStepKind.passed,
+              by,
+              text: kept.isEmpty ? null : kept,
+              patchSha: sha,
+            ),
+          ],
+          lines: [
+            if (current.reviewer != null && _laneOf(current).wakesOnPass)
+              _wakeOf(
+                current,
+                'unit ${current.name} passed, round ${current.round}, by $by '
+                '· sha256 ${sha?.substring(0, 12)} · ruddr unit '
+                'land ${current.name}${kept.isEmpty ? '' : '\n$kept'}',
+              ),
+          ],
+        );
+        _changed(saved);
+        return '${saved.name} · passed, round ${saved.round}'
+            '${passed == null ? '' : ' · sha256 ${passed.substring(0, 12)}'}';
+      });
+    } finally {
+      await composed?.scratch.delete(recursive: true);
+    }
+  }
+
+  /// Keeps the tree [unit]'s round is laid out as in its reviewer's
+  /// worktree, [patches] applied on [head] in [cwd]'s repository, as its
+  /// review worktree has them (S513; [UnitFiles.keepReviewTree]): what a
+  /// pass with its reviewer's tests reads their changes against
+  /// ([_withTests]). One kept before goes when they can't be read so, as
+  /// the worktree was made again.
+  Future<void> _keepReviewTree(
+    String cwd,
+    TeamUnit unit,
+    List<String> patches,
+    String head,
+  ) async {
+    String? tree;
+    final words = await worktrees.check(
+      cwd,
+      patches,
+      at: head,
+      what: ReviewWorktrees.reviewOf([unit.name]),
+      migrations: MigrationRemake.remake,
+      onApplied: (_, trees) async => tree = trees.last,
+    );
+    if (words != null) {
+      _log('${unit.name}\'s review worktree\'s tree isn\'t kept: $words');
+    }
+    await files.keepReviewTree(
+      unit.coordinatorChatId,
+      unit.name,
+      unit.round,
+      switch ((words, tree)) {
+        (null, final tree?) => (tree: tree, head: head),
+        _ => null,
+      },
+    );
+  }
+
+  /// Unit [unit]'s round's patch with its reviewer's tests, the tests
+  /// patch at [tests] (S513; [ReviewWorktrees.withTests]): the bytes of
+  /// [tests]; the patch it lands as, over the units it's built over at its
+  /// coordinator's HEAD, its [base], with its copy in a [scratch] folder of
+  /// its own, at [patch], for its checks before it's kept, which its
+  /// caller deletes.
+  ///
+  /// Throws [AgentException] `invalid` for [tests] that can't be read, or
+  /// whose files [testedFilesOf] refuses, or that don't apply so, or that
+  /// change a file only the units under it change otherwise, each naming
+  /// its file.
+  Future<
+    ({
+      List<int> tests,
+      List<int> bytes,
+      String base,
+      Directory scratch,
+      String patch,
+    })
+  >
+  _withTests(TeamUnit unit, String tests) async {
+    final List<int> theirs;
+    try {
+      theirs = await File(tests).readAsBytes();
+    } on FileSystemException {
+      throw _invalid('no tests patch at $tests');
+    }
+    final own = files.patchOf(unit.coordinatorChatId, unit.name, unit.round);
+    final List<String> tested;
+    try {
+      tested = testedFilesOf(
+        utf8.decode(await File(own).readAsBytes(), allowMalformed: true),
+        utf8.decode(theirs, allowMalformed: true),
+      );
+    } on TestsPatchRefused catch (refused) {
+      throw _invalid(
+        refused.lacks
+            ? '$tests lacks ${refused.path}, which ${unit.name}\'s patch '
+                  'changes: a tests patch holds every test file\'s changes '
+                  'from HEAD, rewritten or not'
+            : '$tests changes ${refused.path}, which isn\'t a test or a '
+                  'test\'s support: a tests patch holds only files under a '
+                  'test/ or integration_test/ folder',
+      );
+    } on FileSystemException {
+      throw _invalid('no patch at $own');
+    }
+    final place = await _placeOf(agents.chat(unit.coordinatorChatId)!);
+    final chain = _overChain(unit);
+    final over = chain.isEmpty ? '' : ' over ${_namesOf(chain)}';
+    final ({
+      List<int> patch,
+      String base,
+      List<String> foreign,
+      List<String> unmerged,
+    })
+    composed;
+    try {
+      composed = await worktrees.withTests(
+        place.folder,
+        chain: await _patchesOf(chain),
+        own: own,
+        tests: tests,
+        files: tested,
+        reviewed: await files.readReviewTree(
+          unit.coordinatorChatId,
+          unit.name,
+          unit.round,
+        ),
+        what: ReviewWorktrees.reviewOf([unit.name]),
+        migrations: MigrationRemake.remake,
+      );
+    } on ReviewWorktreeException catch (error) {
+      throw _invalid(
+        error.patch == tests
+            ? '$tests doesn\'t apply as ${unit.name}\'s review worktree was '
+                  'made: $error'
+            : '${unit.name}\'s patch doesn\'t apply on ${place.head}$over: '
+                  '$error',
+      );
+    }
+    if (composed.foreign.isNotEmpty) {
+      throw _invalid(
+        '$tests changes ${wordList(composed.foreign)}, which '
+        '${unit.name}\'s patch doesn\'t change and ${_namesOf(chain)} '
+        '${chain.length == 1 ? 'changes' : 'change'}: a tests patch '
+        'rewrites its own unit\'s tests, and leaves the files of the units '
+        'under it as its review worktree has them',
+      );
+    }
+    if (composed.unmerged.isNotEmpty) {
+      throw _invalid(
+        '$tests changes ${wordList(composed.unmerged)}, which changed under '
+        '${unit.name} since its review worktree was made$over, and the two '
+        'don\'t merge: make your changes again over ${unit.name} as it '
+        'stands now',
+      );
+    }
+    final scratch = await Directory.systemTemp.createTemp('ruddr-pass.');
+    final patch = '${scratch.path}/${unit.name}.patch';
+    try {
+      await File(patch).writeAsBytes(composed.patch, flush: true);
+    } catch (_) {
+      await scratch.delete(recursive: true);
+      rethrow;
+    }
+    return (
+      tests: theirs,
+      bytes: composed.patch,
+      base: composed.base,
+      scratch: scratch,
+      patch: patch,
+    );
   }
 
   /// Refuses the pass of [unit] with [note] (S373; checks.md, checks 2
   /// and 5): a `Leaves:` line of [note] that names no unit to land
-  /// ([_leftToNone]), or a test pinned to a decision that its patch
-  /// changes or drops, which its done's `Changes:` doesn't name
-  /// ([_unnamedChanges]).
+  /// ([_leftToNone]), or a test pinned to a decision that [patch], the
+  /// patch it passes with, its round's or that with its reviewer's tests
+  /// (S513), changes or drops, which its done's `Changes:` doesn't name
+  /// ([_unnamedChanges]); [patch] applies on [at], a commit or a tree.
   ///
   /// Throws [AgentException] `invalid` for either, or for tests that
   /// can't be read before its patch.
-  Future<void> _passable(TeamUnit unit, String note) async {
+  Future<void> _passable(
+    TeamUnit unit,
+    String note,
+    String patch, {
+    required String at,
+  }) async {
     final left = _leftToNone(unit, [note]);
     if (left.isNotEmpty) {
       throw _invalid(
@@ -2294,8 +2531,9 @@ final class Units implements OwedLines, TeamUnits {
     final coordinator = agents.chat(unit.coordinatorChatId)!;
     final unnamed = await _unnamedChanges(
       (await _placeOf(coordinator, checked: false)).folder,
-      files.patchOf(unit.coordinatorChatId, unit.name, unit.round),
+      patch,
       (await _lastStep(unit, UnitStepKind.done))?.text,
+      at: at,
     );
     if (unnamed.isNotEmpty) {
       throw _invalid(
@@ -2332,24 +2570,26 @@ final class Units implements OwedLines, TeamUnits {
       'no unit of the team still to land';
 
   /// The tests pinned to a decision that the patch at [patch] changes or
-  /// drops, read in [cwd]'s repository ([pinnedChangesOf]), when no
-  /// `Changes:` line of [note], its done's, names a decision, the one that
-  /// changed their rule (S373; checks.md, check 5); none when one does, or
-  /// it changes none. Which decision changed each rule is its reviewer's
-  /// to check.
+  /// drops, read in [cwd]'s repository ([pinnedChangesOf]) as it applies
+  /// on [at], `HEAD` unless given, when no `Changes:` line of [note], its
+  /// done's, names a decision, the one that changed their rule (S373;
+  /// checks.md, check 5); none when one does, or it changes none. Which
+  /// decision changed each rule is its reviewer's to check.
   ///
   /// Throws [AgentException] `invalid` when the patch can't be read, or a
   /// test file's before isn't in the repository.
   Future<List<PinnedChange>> _unnamedChanges(
     String cwd,
     String patch,
-    String? note,
-  ) async {
+    String? note, {
+    String at = 'HEAD',
+  }) async {
     if (_namesChange(note)) return const [];
     try {
       return await pinnedChangesOf(
         utf8.decode(await File(patch).readAsBytes(), allowMalformed: true),
         (blob) => worktrees.blobOf(cwd, blob),
+        at: at,
       );
     } on PinnedTestsException catch (error) {
       throw _invalid('the tests its patch changes can\'t be read: $error');
@@ -2588,7 +2828,7 @@ final class Units implements OwedLines, TeamUnits {
         (throw _invalid('$cwd has no branch ${land.branch} to land on'));
     final entries = <LandEntry>[];
     for (final unit in units) {
-      final patch = files.patchOf(teamId, unit.name, unit.round);
+      final patch = await _patchToLand(unit);
       if (await files.shaOf(patch) != unit.patchSha) {
         throw _invalid('${unit.name}\'s patch changed since its pass: $patch');
       }
@@ -2629,7 +2869,7 @@ final class Units implements OwedLines, TeamUnits {
       var unnamed = const <PinnedChange>[];
       final words = await _tried(
         cwd,
-        _patchesOf([..._overChain(unit), unit]),
+        await _patchesOf([..._overChain(unit), unit]),
         tip,
         ReviewWorktrees.landOf([unit.name]),
         touched,
@@ -8945,11 +9185,17 @@ final class Units implements OwedLines, TeamUnits {
         return null;
       }
       try {
-        final prepared = await worktrees.prepare(place.folder, unit.name, [
-          ..._patchesOf(_overChain(unit)),
+        final patches = [
+          ...await _patchesOf(_overChain(unit)),
           files.patchOf(teamId, unit.name, unit.round),
-        ]);
+        ];
+        final prepared = await worktrees.prepare(
+          place.folder,
+          unit.name,
+          patches,
+        );
         migration = prepared.migrations.lastOrNull;
+        await _keepReviewTree(place.folder, unit, patches, prepared.head);
       } on ReviewWorktreeException catch (error) {
         await _bounce(
           unit,
@@ -10315,11 +10561,17 @@ final class Units implements OwedLines, TeamUnits {
     return chain;
   }
 
-  /// The latest patch of each unit in [chain].
-  List<String> _patchesOf(List<TeamUnit> chain) => [
-    for (final unit in chain)
-      files.patchOf(unit.coordinatorChatId, unit.name, unit.round),
+  /// The patch each unit in [chain] lands now ([_patchToLand]).
+  Future<List<String>> _patchesOf(List<TeamUnit> chain) async => [
+    for (final unit in chain) await _patchToLand(unit),
   ];
+
+  /// The patch [unit] lands, its round's (S513): the one its pass made
+  /// with its reviewer's tests ([UnitFiles.passedPatchOf]) when its sha256
+  /// is the unit's, else its done's ([landingPatchOf]). A member's next
+  /// round builds on it.
+  Future<String> _patchToLand(TeamUnit unit) =>
+      landingPatchOf(unit, unit.round, sha: unit.patchSha);
 
   /// [chain]'s names, as `S79 and S80`.
   static String _namesOf(List<TeamUnit> chain) =>
@@ -10402,6 +10654,12 @@ final class Units implements OwedLines, TeamUnits {
       ] else if (unit.status == UnitStatus.fixing) ...[
         for (final ruled in rulings)
           '${_rulingHead(ruled.round)}\n${ruled.ruling}',
+        // The patch its pass made with its reviewer's tests (S513).
+        if (await _patchToLand(unit) case final passed
+            when passed != files.patchOf(teamId, unit.name, unit.round))
+          'its patch that passed, with its reviewer\'s tests: $passed · '
+              'sha256 ${unit.patchSha?.substring(0, 12)}: build your next '
+              'round on it',
         'findings, round ${unit.round}:\n${last(UnitStepKind.findings) ?? ''}',
       ],
       '',

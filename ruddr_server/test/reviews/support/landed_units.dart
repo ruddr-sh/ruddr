@@ -31,16 +31,18 @@ final class LandedUnits implements TeamUnits {
       throw UnsupportedError('no patches here');
 
   @override
+  Future<String> landingPatchOf(TeamUnit unit, int round, {String? sha}) =>
+      throw UnsupportedError('no patches here');
+
+  @override
   List<TeamUnit> overOf(TeamUnit unit) => const [];
 
   @override
   Future<List<UnitStep>> findingsOf(TeamUnit unit) async => const [];
 
   @override
-  Future<({String base, List<({TeamUnit unit, int round})> over})?> checkedOf(
-    TeamUnit unit,
-    int round,
-  ) async => null;
+  Future<({String base, List<({TeamUnit unit, int round, String? sha})> over})?>
+  checkedOf(TeamUnit unit, int round) async => null;
 
   @override
   Future<String?> folderOf(int chatId) async => null;

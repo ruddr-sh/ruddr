@@ -97,8 +97,9 @@ abstract class UnitStep
   String? base;
 
   /// A done's: the units it was checked over, the one on the branch
-  /// first, each as `<unit>:<round>`, its round then (S131); null for
-  /// another step, and a done from before.
+  /// first, each as `<unit>:<round>`, its round then (S131), and since
+  /// S513 `:<sha256>`, that of the patch it was checked over then; null
+  /// for another step, and a done from before.
   List<String>? over;
 
   @override
@@ -360,8 +361,9 @@ class UnitStepTable extends _is.Table<int?> {
   late final _is.ColumnString base;
 
   /// A done's: the units it was checked over, the one on the branch
-  /// first, each as `<unit>:<round>`, its round then (S131); null for
-  /// another step, and a done from before.
+  /// first, each as `<unit>:<round>`, its round then (S131), and since
+  /// S513 `:<sha256>`, that of the patch it was checked over then; null
+  /// for another step, and a done from before.
   late final _is.ColumnSerializable<List<String>> over;
 
   @override

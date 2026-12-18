@@ -181,6 +181,245 @@ final class ReviewWorktrees {
     }
   });
 
+  /// What a unit lands as with its reviewer's tests (S513), in [cwd]'s
+  /// repository at its HEAD, each patch applied three-way on a scratch
+  /// index, as [check] applies them, nothing in [cwd] changing: its
+  /// [own] patch, over its [chain]'s patches, the units it's built over,
+  /// with its reviewer's changes to [files], what its reviewer's [tests]
+  /// patch changes. [tests] is its review worktree's diff from the commit
+  /// that worktree was made at, so a file's changes are what [tests]
+  /// applied on that commit, [reviewed]'s `head`, holds against the tree
+  /// the worktree was laid out as, its `tree`; when that one isn't known,
+  /// or git no longer holds it, what [tests] applied on HEAD holds against
+  /// [own] applied now. A file [tests] has as the worktree was laid out is
+  /// left as it is now, whatever moved under it since; one changed
+  /// where nothing did since takes [tests]'s; one where the units under
+  /// it moved since takes both, merged as git merges a file, or is
+  /// [unmerged] when they don't merge. A file only [chain] changes that
+  /// [tests] changes is [foreign]: its reviewer's of another unit.
+  /// Returns, with neither, the patch from [chain] applied, its [base], a
+  /// tree, to that, as git writes one, binary files whole, the blobs it
+  /// names written to the repository's objects; with either, no patch.
+  /// Counted as [what]. A patch whose one conflict is its migration
+  /// registry is taken as [migrations] says (S496).
+  ///
+  /// Throws [ReviewWorktreeException] with git's words, naming the patch
+  /// that doesn't apply, [tests] for one that doesn't where it's read.
+  Future<
+    ({
+      List<int> patch,
+      String base,
+      List<String> foreign,
+      List<String> unmerged,
+    })
+  >
+  withTests(
+    String cwd, {
+    required List<String> chain,
+    required String own,
+    required String tests,
+    required List<String> files,
+    ({String tree, String head})? reviewed,
+    required FolderWorkView what,
+    MigrationRemake migrations = MigrationRemake.none,
+  }) => _locked(cwd, what, () async {
+    final scratch = await Directory.systemTemp.createTemp('ruddr-tests.');
+    try {
+      final shown = await _git(cwd, ['rev-parse', '--show-toplevel']);
+      if (shown.exitCode != 0) throw ReviewWorktreeException(_words(shown));
+      final top = '${shown.stdout}'.trim();
+      final folderOfRemakes = migrations == MigrationRemake.none
+          ? null
+          : remakes.of((await _repositoryOf(cwd)).repository);
+      Future<ProcessResult> inIndex(String index, List<String> args) =>
+          _git(top, args, {'GIT_INDEX_FILE': index});
+      // A scratch index at [at], with [patches] applied: the tree each
+      // left, [at]'s first.
+      Future<List<String>> applied(
+        String into,
+        List<String> patches,
+        MigrationRemake migrations, {
+        String at = 'HEAD',
+      }) async {
+        final read = await inIndex(into, ['read-tree', at]);
+        if (read.exitCode != 0) throw ReviewWorktreeException(_words(read));
+        final trees = [await _treeOf(top, index: into)];
+        for (final patch in patches) {
+          try {
+            await applyPatch(
+              (args, {index}) => inIndex(index ?? into, args),
+              patch,
+              index: into,
+              cached: true,
+              migrations: migrations,
+              remakes: folderOfRemakes,
+            );
+          } on PatchConflict catch (error) {
+            throw ReviewWorktreeException(
+              error.message,
+              patch: patch,
+              files: error.files,
+            );
+          }
+          trees.add(await _treeOf(top, index: into));
+        }
+        return trees;
+      }
+
+      final index = '${scratch.path}/index';
+      final unitTrees = await applied(index, [...chain, own], migrations);
+      final head = unitTrees.first;
+      final base = unitTrees[chain.length];
+      final unit = unitTrees.last;
+      // Where its reviewer's worktree was laid out, while git holds it.
+      final made = reviewed == null
+          ? null
+          : await _holds(top, '${reviewed.tree}^{tree}') &&
+                await _holds(top, '${reviewed.head}^{commit}')
+          ? reviewed
+          : null;
+      final theirs = (await applied(
+        '${scratch.path}/tests',
+        [tests],
+        MigrationRemake.none,
+        at: made?.head ?? 'HEAD',
+      )).last;
+      final laidOut = made?.tree ?? unit;
+      final foreign = <String>[];
+      final unmerged = <String>[];
+      for (final file in files) {
+        final taken = await _entryOf(top, theirs, file);
+        final was = await _entryOf(top, laidOut, file);
+        if (taken == was) continue;
+        final under = await _entryOf(top, base, file);
+        final now = await _entryOf(top, unit, file);
+        if (now == under && under != await _entryOf(top, head, file)) {
+          foreign.add(file);
+          continue;
+        }
+        final ({String mode, String object})? into;
+        if (now == was) {
+          into = taken;
+        } else if ((was, now, taken) case (
+          (mode: _, object: final from)?,
+          (:final mode, object: final ours)?,
+          (mode: _, object: final mine)?,
+        )) {
+          final merged = await _merged(top, scratch.path, from, ours, mine);
+          if (merged == null) {
+            unmerged.add(file);
+            continue;
+          }
+          into = (mode: mode, object: merged);
+        } else {
+          unmerged.add(file);
+          continue;
+        }
+        final set = await inIndex(index, switch (into) {
+          null => ['update-index', '--force-remove', '--', file],
+          (:final mode, :final object) => [
+            'update-index',
+            '--add',
+            '--cacheinfo',
+            '$mode,$object,$file',
+          ],
+        });
+        if (set.exitCode != 0) throw ReviewWorktreeException(_words(set));
+      }
+      if (foreign.isNotEmpty || unmerged.isNotEmpty) {
+        return (
+          patch: const <int>[],
+          base: base,
+          foreign: foreign,
+          unmerged: unmerged,
+        );
+      }
+      final diff = await Process.run(
+        git,
+        [
+          '-C',
+          top,
+          'diff',
+          '--binary',
+          '--full-index',
+          '--find-renames',
+          '--no-color',
+          '--no-ext-diff',
+          '--no-textconv',
+          '--no-relative',
+          '--src-prefix=a/',
+          '--dst-prefix=b/',
+          base,
+          await _treeOf(top, index: index),
+        ],
+        environment: environment,
+        stdoutEncoding: null,
+      );
+      if (diff.exitCode != 0) throw ReviewWorktreeException(_words(diff));
+      return (
+        patch: diff.stdout as List<int>,
+        base: base,
+        foreign: const <String>[],
+        unmerged: const <String>[],
+      );
+    } finally {
+      await scratch.delete(recursive: true);
+    }
+  });
+
+  /// The blob of [ours] with what [mine] changes from [from], each a blob
+  /// of [top]'s repository, merged as git merges a file, written to its
+  /// objects, in the folder [scratch]; null when they conflict.
+  ///
+  /// Throws [ReviewWorktreeException] with git's words.
+  Future<String?> _merged(
+    String top,
+    String scratch,
+    String from,
+    String ours,
+    String mine,
+  ) async {
+    final paths = <String>[];
+    for (final (at, blob) in [ours, from, mine].indexed) {
+      final read = await Process.run(
+        git,
+        ['-C', top, 'cat-file', 'blob', blob],
+        environment: environment,
+        stdoutEncoding: null,
+      );
+      if (read.exitCode != 0) throw ReviewWorktreeException(_words(read));
+      final path = '$scratch/merge.$at';
+      await File(path).writeAsBytes(read.stdout as List<int>);
+      paths.add(path);
+    }
+    final merged = await _git(top, ['merge-file', '-q', ...paths]);
+    if (merged.exitCode != 0) return null;
+    final written = await _git(top, ['hash-object', '-w', '--', paths.first]);
+    if (written.exitCode != 0) throw ReviewWorktreeException(_words(written));
+    return '${written.stdout}'.trim();
+  }
+
+  /// Whether [top]'s repository holds [object], as `<sha>^{tree}`.
+  Future<bool> _holds(String top, String object) async =>
+      (await _git(top, ['cat-file', '-e', object])).exitCode == 0;
+
+  /// [file]'s entry in [tree], in [top]'s repository: its mode and its
+  /// object; null for none.
+  ///
+  /// Throws [ReviewWorktreeException] with git's words.
+  Future<({String mode, String object})?> _entryOf(
+    String top,
+    String tree,
+    String file,
+  ) async {
+    final listed = await _git(top, ['ls-tree', '-z', tree, '--', file]);
+    if (listed.exitCode != 0) throw ReviewWorktreeException(_words(listed));
+    final entry = '${listed.stdout}'.split('\x00').first;
+    if (entry.isEmpty) return null;
+    final [mode, _, object] = entry.split('\t').first.split(' ');
+    return (mode: mode, object: object);
+  }
+
   /// Unit [unit]'s review worktree for [cwd]'s repository, made or reset
   /// detached at [cwd]'s HEAD, with [patches] applied in order, each one's
   /// migration made again over HEAD when its registry is its one conflict

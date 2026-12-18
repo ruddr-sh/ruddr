@@ -169,10 +169,11 @@ final class UnitCommand extends RuddrFamily {
     );
     action(
       'pass',
-      // Its nits and flags, if any (S310): none from a terminal.
+      // Its nits and flags, if any (S310): none from a terminal; and its
+      // reviewer's tests patch, if any (S513).
       const ArgumentShape(
         positional: ['unit'],
-        options: {'file': CliOption.value},
+        options: {'file': CliOption.value, 'tests': CliOption.value},
       ),
       (client, token, args) async => client.units.pass(
         token,
@@ -181,7 +182,15 @@ final class UnitCommand extends RuddrFamily {
           final file? => await context.textOf(file),
           null => await context.pipedIfAny(),
         },
+        // As the reviewer names it, from its own folder.
+        tests: switch (args.value('tests')) {
+          final tests? => File(tests).absolute.path,
+          null => null,
+        },
       ),
+      // Its tests patch is tried on the coordinator's HEAD first.
+      timeout: (args) =>
+          args.value('tests') == null ? null : const Duration(minutes: 2),
     );
     action(
       'land',

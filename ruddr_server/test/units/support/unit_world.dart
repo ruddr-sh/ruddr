@@ -617,8 +617,9 @@ final class UnitWorld {
   /// Adds unit [name] for [implementer], a fix when [fix], built over unit
   /// [over] when given, its brief [brief] when given, else one with the
   /// title [title] and the body [body], hands its one round in with the
-  /// patch [patch], and has [reviewer] pass it, each resting after, ready
-  /// for the next (mechanics only).
+  /// patch [patch], and has [reviewer] pass it, with the tests patch
+  /// [tests] when given (S513), each resting after, ready for the next
+  /// (mechanics only).
   Future<void> passedWith(
     Teammate coordinator,
     Teammate implementer,
@@ -630,6 +631,7 @@ final class UnitWorld {
     String body = 'Build it.',
     String? brief,
     bool fix = false,
+    String? tests,
   }) async {
     await units.add(
       coordinator.token,
@@ -642,7 +644,7 @@ final class UnitWorld {
     await units.done(implementer.token, name, patch, '');
     await endTurn(implementer);
     await watchWith(reviewer, 'unit $name to review, round 1');
-    await units.pass(reviewer.token, name);
+    await units.pass(reviewer.token, name, tests: tests);
     await endTurn(reviewer);
   }
 
@@ -777,33 +779,41 @@ final class UnitWorld {
   }
 
   /// A patch of [coordinator]'s repository at its HEAD that writes
-  /// [files], each path's text whole, a new one added (S131), written to a
-  /// file of its own; returns its path. Made in a scratch worktree, so the
-  /// coordinator's folder stays as it was. Over the files [over] writes,
-  /// staged first, as a unit built over another's patch makes it (S298):
-  /// its own changes alone, on the blobs that one's left.
+  /// [files], each path's text whole, a new one added (S131), and removes
+  /// the files [removing] names, written to a file of its own; returns its
+  /// path. Made in a scratch worktree, so the coordinator's folder stays
+  /// as it was. Over the files [over] writes, staged first, as a unit
+  /// built over another's patch makes it (S298): its own changes alone, on
+  /// the blobs that one's left.
   Future<String> patchWriting(
     Teammate coordinator,
     Map<String, String> files, {
     Map<String, String> over = const {},
+    Set<String> removing = const {},
   }) async {
     final repository = repositoryOf(coordinator);
     final folder = await Directory('/dev/shm').createTemp('patch.');
     addTearDown(() => folder.delete(recursive: true));
     final tree = '${folder.path}/tree';
     await git(repository, ['worktree', 'add', '-q', '--detach', tree, 'HEAD']);
-    Future<String> staged(Map<String, String> files) async {
+    Future<String> staged(
+      Map<String, String> files, {
+      Set<String> removing = const {},
+    }) async {
       for (final MapEntry(key: name, value: text) in files.entries) {
         final file = File('$tree/$name');
         await file.parent.create(recursive: true);
         await file.writeAsString(text);
+      }
+      for (final name in removing) {
+        await File('$tree/$name').delete();
       }
       await git(tree, ['add', '-A']);
       return git(tree, ['write-tree']);
     }
 
     final base = over.isEmpty ? null : await staged(over);
-    await staged(files);
+    await staged(files, removing: removing);
     final diff = await git(tree, ['diff', '--cached', ?base]);
     await git(repository, ['worktree', 'remove', '--force', tree]);
     final path = '${folder.path}/unit.patch';
@@ -1257,6 +1267,31 @@ final class UnitWorld {
     ], environment: _landEnvironment);
     if (result.exitCode != 0) throw StateError('${result.stderr}');
     return '${result.stdout}'.trim();
+  }
+
+  /// Commits [files], each path's text whole, on [coordinator]'s branch,
+  /// as its main holds them from then on (mechanics only).
+  Future<void> commitWriting(
+    Teammate coordinator,
+    Map<String, String> files,
+  ) async {
+    final repository = repositoryOf(coordinator);
+    for (final MapEntry(key: name, value: text) in files.entries) {
+      final file = File('$repository/$name');
+      await file.parent.create(recursive: true);
+      await file.writeAsString(text);
+    }
+    await git(repository, ['add', ...files.keys]);
+    await git(repository, [
+      '-c',
+      'user.name=Test',
+      '-c',
+      'user.email=test@example.com',
+      'commit',
+      '-q',
+      '-m',
+      'Lay ${files.keys.join(', ')} out',
+    ]);
   }
 
   /// A bare repository, [coordinator]'s repository's `origin`, which takes
