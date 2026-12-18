@@ -6135,6 +6135,147 @@ class Endpoints extends _is.EndpointDispatch {
                     sendId: params['sendId'],
                   ),
         ),
+        'commentOnLines': _is.MethodConnector(
+          name: 'commentOnLines',
+          params: {
+            'pageId': _is.ParameterDescription(
+              name: 'pageId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'path': _is.ParameterDescription(
+              name: 'path',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'address': _is.ParameterDescription(
+              name: 'address',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+            'text': _is.ParameterDescription(
+              name: 'text',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'sendId': _is.ParameterDescription(
+              name: 'sendId',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['reviews'] as _iiv23w4j.ReviewsEndpoint)
+                  .commentOnLines(
+                    session,
+                    params['pageId'],
+                    params['path'],
+                    params['address'],
+                    params['text'],
+                    sendId: params['sendId'],
+                  ),
+        ),
+        'commentOnLinesNow': _is.MethodConnector(
+          name: 'commentOnLinesNow',
+          params: {
+            'pageId': _is.ParameterDescription(
+              name: 'pageId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'path': _is.ParameterDescription(
+              name: 'path',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'address': _is.ParameterDescription(
+              name: 'address',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+            'text': _is.ParameterDescription(
+              name: 'text',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'sendId': _is.ParameterDescription(
+              name: 'sendId',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['reviews'] as _iiv23w4j.ReviewsEndpoint)
+                  .commentOnLinesNow(
+                    session,
+                    params['pageId'],
+                    params['path'],
+                    params['address'],
+                    params['text'],
+                    sendId: params['sendId'],
+                  ),
+        ),
+        'draftOnLines': _is.MethodConnector(
+          name: 'draftOnLines',
+          params: {
+            'pageId': _is.ParameterDescription(
+              name: 'pageId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'path': _is.ParameterDescription(
+              name: 'path',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'address': _is.ParameterDescription(
+              name: 'address',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+            'text': _is.ParameterDescription(
+              name: 'text',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'images': _is.ParameterDescription(
+              name: 'images',
+              type: _is.getType<List<_iq5rt0mt.ChatImage>?>(),
+              nullable: true,
+            ),
+            'chips': _is.ParameterDescription(
+              name: 'chips',
+              type: _is.getType<List<_ihhibz0x.MessageChip>?>(),
+              nullable: true,
+            ),
+            'sendId': _is.ParameterDescription(
+              name: 'sendId',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['reviews'] as _iiv23w4j.ReviewsEndpoint)
+                  .draftOnLines(
+                    session,
+                    params['pageId'],
+                    params['path'],
+                    params['address'],
+                    params['text'],
+                    images: params['images'],
+                    chips: params['chips'],
+                    sendId: params['sendId'],
+                  ),
+        ),
         'setBox': _is.MethodConnector(
           name: 'setBox',
           params: {

@@ -4120,6 +4120,90 @@ class EndpointReviews extends _isc.EndpointRef {
     },
   );
 
+  /// Start a review, or Add review comment once one waits (S516; review.md,
+  /// A note's card): your [text] as your comment on GitHub on [path], a
+  /// file's lines at the commit [address] names, the review's head when
+  /// null, as `pages.note` takes them, of PR review [pageId], drafted into
+  /// your review, which Post review sends. It stands as the lines' thread,
+  /// Pending, yours to edit or discard, and its agent hears nothing of it.
+  /// Returns the draft's entry. With [sendId], the app's id for it, it's
+  /// taken once, as [commentOnGitHub]'s is. An agent's process is refused.
+  _ida.Future<_ie1o6zhp.PageEntry> commentOnLines(
+    int pageId,
+    String path,
+    String? address,
+    String text, {
+    String? sendId,
+  }) => caller.callServerEndpoint<_ie1o6zhp.PageEntry>(
+    'reviews',
+    'commentOnLines',
+    {
+      'pageId': pageId,
+      'path': path,
+      'address': address,
+      'text': text,
+      'sendId': sendId,
+    },
+  );
+
+  /// Add single comment (S516; review.md, A note's card): your [text] as
+  /// your comment on GitHub on [path]'s lines of PR review [pageId] at
+  /// [address], as [commentOnLines] takes them, posted now, alone, as one
+  /// review comment: the click is its Post, after a Post under way. Its
+  /// thread on GitHub comes with the review's next read. Returns its
+  /// draft's entry, its `posted` entry after it in the page's thread; a
+  /// draft GitHub refused, or didn't answer for, stays one, the call
+  /// failing in GitHub's words. With [sendId], the app's id for it, it's
+  /// taken once: sent again, it posts nothing. An agent's process is
+  /// refused.
+  _ida.Future<_ie1o6zhp.PageEntry> commentOnLinesNow(
+    int pageId,
+    String path,
+    String? address,
+    String text, {
+    String? sendId,
+  }) => caller.callServerEndpoint<_ie1o6zhp.PageEntry>(
+    'reviews',
+    'commentOnLinesNow',
+    {
+      'pageId': pageId,
+      'path': path,
+      'address': address,
+      'text': text,
+      'sendId': sendId,
+    },
+  );
+
+  /// Draft comment from a new note's card (S516; review.md, A note's
+  /// card): your note on [path]'s lines of PR review [pageId] at
+  /// [address], as [commentOnLines] takes them, with its [images] and
+  /// [chips] as `pages.note` takes them, asking its agent for your comment
+  /// on GitHub there, which [text] may leave blank. Its agent's draft
+  /// stands as the lines' draft until Post review. Returns its entry. With
+  /// [sendId], the app's id for it, it's taken once (S491). An agent's
+  /// process is refused.
+  _ida.Future<_ie1o6zhp.PageEntry> draftOnLines(
+    int pageId,
+    String path,
+    String? address,
+    String text, {
+    List<_invvmr0o.ChatImage>? images,
+    List<_ib9qcymk.MessageChip>? chips,
+    String? sendId,
+  }) => caller.callServerEndpoint<_ie1o6zhp.PageEntry>(
+    'reviews',
+    'draftOnLines',
+    {
+      'pageId': pageId,
+      'path': path,
+      'address': address,
+      'text': text,
+      'images': images,
+      'chips': chips,
+      'sendId': sendId,
+    },
+  );
+
   /// What review [pageId]'s GitHub threads' boxes write, [box] Note or
   /// Comment, as their switch sets it (S492; gh-reply/p1 A): the review
   /// keeps it, and every device following it is told its state. An

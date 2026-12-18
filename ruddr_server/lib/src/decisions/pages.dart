@@ -1760,10 +1760,16 @@ final class PageService {
   /// an id taken before writes nothing, and is answered with the entry
   /// that one took ([DecisionService._sentIn]).
   ///
+  /// With [draft], it's Draft comment on a PR's review's lines, from a new
+  /// note's card (S516; [_PullGitHub.draftOnLines]): marked `draft`, it
+  /// asks its agent for your comment on GitHub on them, and [text] may be
+  /// blank. It's on lines, never on the review itself.
+  ///
   /// Throws [AgentException]: `notFound` for no such page or version;
-  /// `invalid` for blank [text] with no image, an image refused, a blank
-  /// [path], a chip refused, or a page its agent dropped; on a review, for
-  /// a [path] of no file's lines, or lines its commit's file doesn't have.
+  /// `invalid` for blank [text] with no image and no [draft], an image
+  /// refused, a blank [path], a chip refused, or a page its agent dropped;
+  /// on a review, for a [path] of no file's lines, or lines its commit's
+  /// file doesn't have.
   Future<PageEntry> note(
     int pageId, {
     required int version,
@@ -1775,8 +1781,9 @@ final class PageService {
     List<ChatImage> images = const [],
     List<MessageChip> chips = const [],
     String? sendId,
+    bool draft = false,
   }) async {
-    if (text.trim().isEmpty && images.isEmpty) {
+    if (text.trim().isEmpty && images.isEmpty && !draft) {
       throw DecisionService._invalid('a note needs its text');
     }
     if (path.trim().isEmpty) {
@@ -1793,7 +1800,7 @@ final class PageService {
       final row = _undropped(page);
       final yours = _yours(row, text, chips);
       if (row.kind == PageKind.review) {
-        final on = path.trim() == reviewItselfPath
+        final on = path.trim() == reviewItselfPath && !draft
             ? const {'path': reviewItselfPath}
             : await _decisions.reviews._linesOf(
                 row,
@@ -1804,6 +1811,7 @@ final class PageService {
           'kind': 'note',
           'id': 'n${_nextNumber(thread)}',
           ...on,
+          if (draft) 'draft': true,
           ...yours,
           'sendId': ?sendId,
         });

@@ -1528,6 +1528,53 @@ final class ReviewService {
     String? sendId,
   }) => _github.commentOnThread(pageId, thread, text, sendId: sendId);
 
+  /// Start a review, or Add review comment once one waits, on [path]'s
+  /// lines of PR review [pageId] at [address] (S516;
+  /// [_PullGitHub.commentOnLines]): your [text] as your comment on GitHub,
+  /// drafted into your review, which Post review sends, its [sendId]
+  /// taken once. Returns the draft's entry.
+  Future<PageEntry> commentOnLines(
+    int pageId,
+    String path,
+    String? address,
+    String text, {
+    String? sendId,
+  }) => _github.commentOnLines(pageId, path, address, text, sendId: sendId);
+
+  /// Add single comment on [path]'s lines of PR review [pageId] at
+  /// [address] (S516; [_PullGitHub.commentOnLinesNow]): your [text] as
+  /// your comment on GitHub, posted now, alone, its [sendId] taken once.
+  /// Returns its draft's entry.
+  Future<PageEntry> commentOnLinesNow(
+    int pageId,
+    String path,
+    String? address,
+    String text, {
+    String? sendId,
+  }) => _github.commentOnLinesNow(pageId, path, address, text, sendId: sendId);
+
+  /// Draft comment from a new note's card on [path]'s lines of PR review
+  /// [pageId] at [address] (S516; [_PullGitHub.draftOnLines]): your note
+  /// on them, its [text], [images] and [chips], asking its agent for your
+  /// comment on GitHub, its [sendId] taken once. Returns its entry.
+  Future<PageEntry> draftOnLines(
+    int pageId,
+    String path,
+    String? address,
+    String text, {
+    List<ChatImage> images = const [],
+    List<MessageChip> chips = const [],
+    String? sendId,
+  }) => _github.draftOnLines(
+    pageId,
+    path,
+    address,
+    text,
+    images: images,
+    chips: chips,
+    sendId: sendId,
+  );
+
   /// Sets what review [pageId]'s GitHub threads' boxes write, [box] Note or
   /// Comment, as their switch does (S492; gh-reply/p1 A; page 88, rule 4:
   /// "The review keeps your last choice, so its next box starts there"):

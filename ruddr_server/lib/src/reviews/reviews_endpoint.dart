@@ -490,6 +490,87 @@ class ReviewsEndpoint extends Endpoint {
     );
   });
 
+  /// Start a review, or Add review comment once one waits (S516; review.md,
+  /// A note's card): your [text] as your comment on GitHub on [path], a
+  /// file's lines at the commit [address] names, the review's head when
+  /// null, as `pages.note` takes them, of PR review [pageId], drafted into
+  /// your review, which Post review sends. It stands as the lines' thread,
+  /// Pending, yours to edit or discard, and its agent hears nothing of it.
+  /// Returns the draft's entry. With [sendId], the app's id for it, it's
+  /// taken once, as [commentOnGitHub]'s is. An agent's process is refused.
+  Future<PageEntry> commentOnLines(
+    Session session,
+    int pageId,
+    String path,
+    String? address,
+    String text, {
+    String? sendId,
+  }) => RuddrServices.ownerVoice.speak(session, () async {
+    return RuddrServices.reviews.commentOnLines(
+      pageId,
+      path,
+      address,
+      text,
+      sendId: sendId,
+    );
+  });
+
+  /// Add single comment (S516; review.md, A note's card): your [text] as
+  /// your comment on GitHub on [path]'s lines of PR review [pageId] at
+  /// [address], as [commentOnLines] takes them, posted now, alone, as one
+  /// review comment: the click is its Post, after a Post under way. Its
+  /// thread on GitHub comes with the review's next read. Returns its
+  /// draft's entry, its `posted` entry after it in the page's thread; a
+  /// draft GitHub refused, or didn't answer for, stays one, the call
+  /// failing in GitHub's words. With [sendId], the app's id for it, it's
+  /// taken once: sent again, it posts nothing. An agent's process is
+  /// refused.
+  Future<PageEntry> commentOnLinesNow(
+    Session session,
+    int pageId,
+    String path,
+    String? address,
+    String text, {
+    String? sendId,
+  }) => RuddrServices.ownerVoice.speak(session, () async {
+    return RuddrServices.reviews.commentOnLinesNow(
+      pageId,
+      path,
+      address,
+      text,
+      sendId: sendId,
+    );
+  });
+
+  /// Draft comment from a new note's card (S516; review.md, A note's
+  /// card): your note on [path]'s lines of PR review [pageId] at
+  /// [address], as [commentOnLines] takes them, with its [images] and
+  /// [chips] as `pages.note` takes them, asking its agent for your comment
+  /// on GitHub there, which [text] may leave blank. Its agent's draft
+  /// stands as the lines' draft until Post review. Returns its entry. With
+  /// [sendId], the app's id for it, it's taken once (S491). An agent's
+  /// process is refused.
+  Future<PageEntry> draftOnLines(
+    Session session,
+    int pageId,
+    String path,
+    String? address,
+    String text, {
+    List<ChatImage>? images,
+    List<MessageChip>? chips,
+    String? sendId,
+  }) => RuddrServices.ownerVoice.speak(session, () async {
+    return RuddrServices.reviews.draftOnLines(
+      pageId,
+      path,
+      address,
+      text,
+      images: images ?? const [],
+      chips: chips ?? const [],
+      sendId: sendId,
+    );
+  });
+
   /// What review [pageId]'s GitHub threads' boxes write, [box] Note or
   /// Comment, as their switch sets it (S492; gh-reply/p1 A): the review
   /// keeps it, and every device following it is told its state. An

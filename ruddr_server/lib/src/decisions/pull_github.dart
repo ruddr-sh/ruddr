@@ -34,8 +34,10 @@ part of 'decision_service.dart';
 /// thread its draft until a `discard` or a `posted` takes it. A draft
 /// stands in a GitHub thread, as a reply; in a note of yours on lines, as
 /// a comment on them; or in your review's summary's thread
-/// ([reviewSummaryPath]). Nothing reaches GitHub until Post review
-/// (review.md, Page 4's rules).
+/// ([reviewSummaryPath]). A comment you write on lines (S516) begins a
+/// note on them with no words of yours, your draft in its thread. Nothing
+/// reaches GitHub until Post review (review.md, Page 4's rules), but Add
+/// single comment, which is its comment's Post.
 ///
 /// **Post review** (github.md, What Post sends; Post shows what leaves),
 /// only on your click in the app: its sheet ([sheet]) reads your pending
@@ -47,7 +49,9 @@ part of 'decision_service.dart';
 /// (`pulls/{n}/reviews`); then each reply, by file and line
 /// (`comments/{id}/replies`). With a review begun on GitHub, your drafts
 /// on lines here wait for your next Post review: GitHub takes one pending
-/// review a person, and no REST call adds to it.
+/// review a person, and no REST call adds to it. Add single comment
+/// ([commentOnLinesNow]) sends one comment on lines alone
+/// (`pulls/{n}/comments`), one at a time with Post's writes.
 final class _PullGitHub {
   _PullGitHub(this._reviews);
 
@@ -87,6 +91,11 @@ final class _PullGitHub {
 
   /// The Posts under way, by their reviews' pages' ids.
   final _posting = <int, Future<ReviewPosted>>{};
+
+  /// Each review's writes to GitHub, its Posts and its single comments
+  /// (S516), one after another, by its page's id: a draft one sends is
+  /// never sent by the other too.
+  final _writes = KeyedSerial<int>();
 
   /// The writes of Posts whose answer was lost, unconfirmed ([_send]), by
   /// their reviews' pages' ids, looked for by the review's next sheet
@@ -927,12 +936,12 @@ query($ids: [ID!]!) {
     String note,
     String text, {
     String? sendId,
-  }) => _writeYourDraft(
+  }) async => (await _writeYourDraft(
     pageId,
     text,
     sendId: sendId,
     noteIn: (row, thread) => _draftThreadOf(row, thread, note),
-  );
+  )).draft;
 
   /// Comment in GitHub's thread [thread] of review [pageId], by its first
   /// comment's id (S492; gh-reply/p1 A; review.md, A GitHub thread:
@@ -960,39 +969,287 @@ query($ids: [ID!]!) {
     int thread,
     String text, {
     String? sendId,
-  }) {
+  }) async {
     late final ReviewGitHubThread on;
+    return (await _writeYourDraft(
+      pageId,
+      text,
+      sendId: sendId,
+      read: (_) async => on = _threadRead(pageId, thread),
+      noteIn: (row, threadNow) => _standingIn(threadNow, thread),
+      begin: (id) => {..._begun(on, id), 'text': ''},
+    )).draft;
+  }
+
+  /// Start a review, or Add review comment once one waits (S516;
+  /// review.md, A note's card: "A comment posts as GitHub does: Add single
+  /// comment now, or Start a review, which Post review sends. Once a
+  /// review waits, Add review comment"): your [text] as your comment on
+  /// GitHub on [path], a file's lines at the commit [address] names, the
+  /// review's head when null, as a note on lines takes them
+  /// ([PageService.note]), drafted into your review. It begins a note on
+  /// those lines with no words of yours, which gives its agent nothing
+  /// ([PageService._givesNothing]), and your draft in its thread, in one
+  /// write, through the writer of Comment's ([commentOnThread];
+  /// [_writeYourDraft]): it stands there as your reply drafted by Comment
+  /// does, yours to edit or discard, and its [sendId] is taken once (S497,
+  /// S504). Post review sends it with your review, on its lines and the
+  /// end its commit is on ([_sideOfDraft]); behind a review begun on
+  /// GitHub, at your next Post (S258's rulings). Returns the draft's entry.
+  ///
+  /// Throws [AgentException]: `notFound` for no such review; `invalid` for
+  /// blank [text], a review of no PR, or one closed with its PR
+  /// ([_refuseClosed]), a [path] of no file's lines, or lines its commit's
+  /// file doesn't have, or a page its agent dropped.
+  Future<PageEntry> commentOnLines(
+    int pageId,
+    String path,
+    String? address,
+    String text, {
+    String? sendId,
+  }) async => (await _commentDrafted(
+    pageId,
+    path,
+    address,
+    text,
+    sendId: sendId,
+  )).draft;
+
+  /// Add single comment (S516; review.md, A note's card): your [text] as
+  /// your comment on GitHub on [path]'s lines at [address], drafted as
+  /// [commentOnLines] drafts it, then sent now, alone, as one review
+  /// comment and no review (`pulls/{n}/comments`): the click is its Post,
+  /// so it goes through Post's writer ([_send]), after Post's writes under
+  /// way and before those that come ([_writes]), and its thread's `posted`
+  /// entry names what GitHub made of it. It goes on the commit it was
+  /// written on, or the PR's head for the base's lines, and the review's
+  /// GitHub parts are read again, bringing its thread on GitHub. A draft
+  /// that's no longer its thread's draft as it goes, a Post or your
+  /// discard having taken it, is sent no more. Its [sendId] is taken once:
+  /// sent again, it drafts nothing and sends nothing, and is answered with
+  /// the draft that send made. Returns the draft's entry.
+  ///
+  /// Throws [AgentException] as [commentOnLines] does, and: `unavailable`
+  /// with GitHub off on this server, drafting nothing; `failed` when
+  /// GitHub can't be read, or refused the comment, which stays your draft,
+  /// or didn't answer, which leaves it unconfirmed, as Post leaves its
+  /// writes, for your next Post review to look for first ([_settle]).
+  Future<PageEntry> commentOnLinesNow(
+    int pageId,
+    String path,
+    String? address,
+    String text, {
+    String? sendId,
+  }) async {
+    if (_decisions.github == null) {
+      throw AgentException(
+        kind: AgentErrorKind.unavailable,
+        message: 'GitHub is off on this server',
+      );
+    }
+    final (:draft, :taken) = await _commentDrafted(
+      pageId,
+      path,
+      address,
+      text,
+      sendId: sendId,
+    );
+    if (!taken) await _writes.run(pageId, () => _sendAlone(pageId, draft));
+    return draft;
+  }
+
+  /// Your comment on [path]'s lines of review [pageId] at [address],
+  /// [text], drafted as [commentOnLines] says; with whether its [sendId]
+  /// was taken already, which drafted nothing.
+  Future<({PageEntry draft, bool taken})> _commentDrafted(
+    int pageId,
+    String path,
+    String? address,
+    String text, {
+    required String? sendId,
+  }) {
+    late final Map<String, Object?> on;
     return _writeYourDraft(
       pageId,
       text,
       sendId: sendId,
-      read: () => on = _threadRead(pageId, thread),
-      noteIn: (row, threadNow) => _standingIn(threadNow, thread),
-      begin: (id) => {..._begun(on, id), 'text': ''},
+      read: (page) async {
+        _refuseClosed(pageId);
+        on = await _reviews._linesOf(page, path: path, address: address);
+      },
+      noteIn: (_, _) => null,
+      begin: (id) => {'kind': 'note', 'id': id, ...on, 'text': ''},
     );
   }
 
-  /// The one writer of your drafts for GitHub (S258, S492, S497): your
-  /// [text]'s words as the draft, marked yours, which Post review sends as
-  /// it does the agent's, in review [pageId]'s thread of the note [noteIn]
-  /// names; with none, and [begin] given, in the thread of the note it
-  /// begins, by its id, written with it in one write. A [sendId] it took
-  /// already writes nothing, and is answered with the draft that send made,
-  /// whatever was written since, and before [read] runs: a send whose
-  /// answer was lost is taken once even when what [read] reads is gone, as
-  /// GitHub's threads are once the server starts again until a device
-  /// reads the review (S504). [read] runs for any other, first. Returns the
-  /// draft's entry.
+  /// Sends [draft], your comment on lines of review [pageId], alone, as
+  /// [commentOnLinesNow] says, when it's still its thread's draft.
+  Future<void> _sendAlone(int pageId, PageEntry draft) async {
+    _refuseClosed(pageId);
+    final github = _decisions.github!;
+    final row = _pullReviewOf(pageId);
+    final page = await _pages._pageById(pageId);
+    final thread = await _decisions._write(() => _pages._threadOf(page));
+    final note = draft.note!;
+    if (draftsIn(thread)[note]?['id'] != draft.id) return;
+    final entry = thread.firstWhere(
+      (entry) => entry['kind'] == 'note' && entry['id'] == note,
+    );
+    final named = fileLinesOf('${entry['path']}')!;
+    final written = '${entry['address']}';
+    final side = await _sideOfDraft(row, written);
+    final address = ReviewService._addressOf(row.url!)!;
+    final _Pull pull;
+    try {
+      pull = await _reviews._pullOf(address);
+    } on AgentException catch (error) {
+      throw AgentException(kind: AgentErrorKind.failed, message: error.message);
+    }
+    _pulls[pageId] = pull;
+    // Its PR merged or closed as the review's read hadn't seen yet (S291).
+    if (pull.closed case (:final how, at: _)?) {
+      throw DecisionService._invalid(
+        'the PR is ${how == ReviewClose.merged ? 'merged' : 'closed'}, so '
+        'its review closes and Add single comment sent nothing: see it on '
+        'GitHub at ${row.url}',
+      );
+    }
+    final Set<int> before;
+    try {
+      before = {
+        for (final comment in (await _commentsOf(
+          github,
+          pageId,
+          address,
+        )).items)
+          if (comment case {'id': final int id}) id,
+      };
+    } on GitHubException catch (error) {
+      throw AgentException(
+        kind: AgentErrorKind.failed,
+        message: 'GitHub can\'t be read: ${error.message}',
+      );
+    }
+    final comment = ReviewPostComment(
+      note: note,
+      path: named.path,
+      line: named.last,
+      startLine: named.first == named.last ? null : named.first,
+      side: side,
+      body: '${draft.text}',
+    );
+    final commit = side == ReviewSide.head ? written : pull.headSha;
+    final lines = _linesNamed(named.path, named.last, named.first);
+    final sent = (
+      what: 'your comment on $lines',
+      drafts: [(note: note, draft: draft.id!)],
+      pendingId: null,
+      commit: commit,
+      to: null,
+      anchor: (
+        commit: commit,
+        path: comment.path,
+        line: named.last,
+        startLine: comment.startLine,
+        side: comment.side,
+      ),
+      body: comment.body,
+      before: before,
+    );
+    final ({int? id, String? url})? answer;
+    try {
+      answer = await _send(
+        pageId,
+        sent,
+        () => github.post(
+          '/repos/${address.owner}/${address.repository}/pulls/'
+          '${address.number}/comments',
+          {'commit_id': commit, ..._commentOf(comment)},
+        ),
+      );
+    } on GitHubException catch (error) {
+      throw AgentException(
+        kind: AgentErrorKind.failed,
+        message:
+            'GitHub didn\'t take your comment on $lines: ${error.message}. '
+            'It stays a draft in your review',
+      );
+    }
+    if (answer == null) {
+      throw AgentException(
+        kind: AgentErrorKind.failed,
+        message:
+            'GitHub didn\'t answer, so it may have taken your comment on '
+            '$lines. Your next Post review looks for it first',
+      );
+    }
+    await _posted(pageId, sent.drafts, github: answer.id, url: answer.url);
+    read(pageId);
+  }
+
+  /// Draft comment from a new note's card on lines (S516; review.md, A
+  /// note's card: "Add note, with Draft comment before it on a PR's
+  /// review"): your note on [path]'s lines of review [pageId] at
+  /// [address], as [PageService.note] writes one, with its [images] and
+  /// [chips], marked `draft`, so it asks the agent for your comment on
+  /// GitHub on those lines, as Draft comment in a GitHub thread asks for
+  /// your reply ([noteOnThread]). [text] may be blank. Its agent's draft
+  /// stands in its thread, as the lines' draft, until Post review; nothing
+  /// reaches GitHub before. Its [sendId] is taken once (S491). Returns its
+  /// entry.
+  ///
+  /// Throws [AgentException]: `notFound` for no such review; `invalid` for
+  /// a review of no PR, or one closed with its PR, a [path] of no file's
+  /// lines, or lines its commit's file doesn't have, an image or a chip
+  /// refused, or a page its agent dropped.
+  Future<PageEntry> draftOnLines(
+    int pageId,
+    String path,
+    String? address,
+    String text, {
+    List<ChatImage> images = const [],
+    List<MessageChip> chips = const [],
+    String? sendId,
+  }) async {
+    await _decisions._read.future;
+    _pullReviewOf(pageId);
+    _refuseClosed(pageId);
+    return _pages.note(
+      pageId,
+      version: 0,
+      path: path,
+      element: '',
+      address: address,
+      text: text,
+      images: images,
+      chips: chips,
+      sendId: sendId,
+      draft: true,
+    );
+  }
+
+  /// The one writer of your drafts for GitHub (S258, S492, S497, S516):
+  /// your [text]'s words as the draft, marked yours, which Post review
+  /// sends as it does the agent's, in review [pageId]'s thread of the note
+  /// [noteIn] names; with none, and [begin] given, in the thread of the
+  /// note it begins, by its id, written with it in one write. A [sendId]
+  /// it took already writes nothing, and is answered with the draft that
+  /// send made, whatever was written since, and before [read] runs: a send
+  /// whose answer was lost is taken once even when what [read] reads is
+  /// gone, as GitHub's threads are once the server starts again until a
+  /// device reads the review (S504). [read] runs for any other, first,
+  /// given the review's page. Returns the draft's entry, with whether its
+  /// [sendId] was taken already.
   ///
   /// Throws [AgentException]: `invalid` for blank [text], or a page its
   /// agent dropped; and whatever [read] and [noteIn] throw.
-  Future<PageEntry> _writeYourDraft(
+  Future<({PageEntry draft, bool taken})> _writeYourDraft(
     int pageId,
     String text, {
     required String? sendId,
     required String? Function(Page row, List<Map<String, Object?>> thread)
     noteIn,
-    void Function()? read,
+    Future<void> Function(Page page)? read,
     Map<String, Object?> Function(String id)? begin,
   }) async {
     final words = _draftWords(text);
@@ -1002,20 +1259,22 @@ query($ids: [ID!]!) {
       final page = await _pages._pageById(pageId);
       final thread = await _pages._threadOf(page);
       if (DecisionService._sentIn(thread, sendId) case final sent?) {
-        return PageService._entryOf(sent);
+        return (draft: PageService._entryOf(sent), taken: true);
       }
-      read?.call();
+      await read?.call(page);
       final row = PageService._undropped(page);
       if (noteIn(row, thread) case final note?) {
-        return _pages._addToThread(
+        final draft = await _pages._addToThread(
           row,
           _yourDraft(thread, note, words, sendId: sendId),
         );
+        return (draft: draft, taken: false);
       }
       final id = 'n${PageService._nextNumber(thread)}';
       final begun = begin!(id);
       final draft = _yourDraft([...thread, begun], id, words, sendId: sendId);
-      return (await _pages._addAllToThread(row, [begun, draft])).last;
+      final written = await _pages._addAllToThread(row, [begun, draft]);
+      return (draft: written.last, taken: false);
     });
   }
 
@@ -1259,7 +1518,11 @@ query($ids: [ID!]!) {
     String stamp,
   ) {
     if (_posting[pageId] case final under?) return under;
-    final posting = _posting[pageId] = _post(pageId, verdict, summary, stamp);
+    // After a single comment under way (S516), so none goes twice.
+    final posting = _posting[pageId] = _writes.run(
+      pageId,
+      () => _post(pageId, verdict, summary, stamp),
+    );
     return posting.whenComplete(() {
       if (identical(_posting[pageId], posting)) _posting.remove(pageId);
     });
@@ -1329,6 +1592,7 @@ query($ids: [ID!]!) {
         pendingId: review.pendingId,
         commit: review.commit,
         to: null,
+        anchor: null,
         body: words,
         before: yours,
       );
@@ -1385,6 +1649,7 @@ query($ids: [ID!]!) {
         pendingId: null,
         commit: null,
         to: reply.to,
+        anchor: null,
         body: reply.body,
         before: comments,
       );
@@ -1487,8 +1752,9 @@ query($ids: [ID!]!) {
   /// [sent] as GitHub holds it, read now, by your login: a review begun
   /// on GitHub no longer pending; a review drafted here on its commit
   /// with its words, none of your reviews before it; a reply to its
-  /// comment with its words, none of the PR's review comments before it.
-  /// Null for none.
+  /// comment, or a single comment that answers none on its commit, its
+  /// file, its lines and their side (S516), with its words, none of the
+  /// PR's review comments before it. Null for none.
   ///
   /// Throws [GitHubException] when GitHub can't be read.
   Future<({int? id, String? url})?> _found(
@@ -1502,11 +1768,15 @@ query($ids: [ID!]!) {
       {'login': final String by} => by.toLowerCase() == me,
       _ => false,
     };
-    if (sent.to case final to?) {
+    if (sent.to != null || sent.anchor != null) {
       final comments = await _commentsOf(github, pageId, address);
       for (final comment in comments.items.whereType<Map<String, Object?>>()) {
-        if (comment case {'id': final int id, 'in_reply_to_id': final int of}
-            when of == to &&
+        if (comment case {'id': final int id}
+            when comment['in_reply_to_id'] == sent.to &&
+                switch (sent.anchor) {
+                  null => true,
+                  final anchor => _anchoredAt(comment, anchor),
+                } &&
                 yours(comment) &&
                 !sent.before.contains(id) &&
                 comment['body'] == sent.body) {
@@ -1536,6 +1806,17 @@ query($ids: [ID!]!) {
     }
     return null;
   }
+
+  /// Whether [comment], a review comment as GitHub gives it, is on
+  /// [anchor]'s commit, file, lines and side, as it was written there.
+  static bool _anchoredAt(Map<String, Object?> comment, _Anchor anchor) =>
+      (comment['original_commit_id'] ?? comment['commit_id']) ==
+          anchor.commit &&
+      comment['path'] == anchor.path &&
+      _int(comment['original_line'] ?? comment['line']) == anchor.line &&
+      _int(comment['original_start_line'] ?? comment['start_line']) ==
+          anchor.startLine &&
+      _sideOf(comment['side']) == anchor.side;
 
   /// The id and URL GitHub's [answer] to a write gives what it wrote.
   static ({int? id, String? url}) _postedAs(Object? answer) => (
@@ -1979,19 +2260,33 @@ query($ids: [ID!]!) {
       side == 'LEFT' ? ReviewSide.base : ReviewSide.head;
 }
 
-/// A write of Post review's (S258's review): what Post calls it, as
-/// "your review"; the drafts it carries, by their notes and their
-/// entries; and what finds it in what GitHub holds ([_PullGitHub._found]):
-/// a review begun on GitHub by its [pendingId]; one drafted here by its
-/// [commit] and [body], none of your reviews [before] it; a reply by the
-/// comment it answers, [to], and its [body], none of the PR's review
-/// comments [before] it, as the sheet read them as Post began.
+/// A write of Post review's (S258's review), or of Add single comment's
+/// (S516): what Post calls it, as "your review"; the drafts it carries,
+/// by their notes and their entries; and what finds it in what GitHub
+/// holds ([_PullGitHub._found]): a review begun on GitHub by its
+/// [pendingId]; one drafted here by its [commit] and [body], none of your
+/// reviews [before] it; a reply by the comment it answers, [to], and its
+/// [body], a single comment by where it was written, its [anchor], and
+/// its [body], none of the PR's review comments [before] it, as read as
+/// it began.
 typedef _Sent = ({
   String what,
   List<({String note, String draft})> drafts,
   int? pendingId,
   String? commit,
   int? to,
+  _Anchor? anchor,
   String body,
   Set<int> before,
+});
+
+/// Where a single comment was written on GitHub (S516): its commit, its
+/// file, its last line and its first when it spans several, and their
+/// side.
+typedef _Anchor = ({
+  String commit,
+  String path,
+  int line,
+  int? startLine,
+  ReviewSide side,
 });

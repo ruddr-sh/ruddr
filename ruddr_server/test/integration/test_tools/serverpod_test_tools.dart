@@ -8357,6 +8357,133 @@ class _ReviewsEndpoint {
     });
   }
 
+  _ida.Future<_imjfxj41.PageEntry> commentOnLines(
+    _ist.TestSessionBuilder sessionBuilder,
+    int pageId,
+    String path,
+    String? address,
+    String text, {
+    String? sendId,
+  }) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'reviews',
+            method: 'commentOnLines',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'reviews',
+          methodName: 'commentOnLines',
+          parameters: _ist.testObjectToJson({
+            'pageId': pageId,
+            'path': path,
+            'address': address,
+            'text': text,
+            'sendId': sendId,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_imjfxj41.PageEntry>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_imjfxj41.PageEntry> commentOnLinesNow(
+    _ist.TestSessionBuilder sessionBuilder,
+    int pageId,
+    String path,
+    String? address,
+    String text, {
+    String? sendId,
+  }) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'reviews',
+            method: 'commentOnLinesNow',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'reviews',
+          methodName: 'commentOnLinesNow',
+          parameters: _ist.testObjectToJson({
+            'pageId': pageId,
+            'path': path,
+            'address': address,
+            'text': text,
+            'sendId': sendId,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_imjfxj41.PageEntry>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_imjfxj41.PageEntry> draftOnLines(
+    _ist.TestSessionBuilder sessionBuilder,
+    int pageId,
+    String path,
+    String? address,
+    String text, {
+    List<_iq5rt0mt.ChatImage>? images,
+    List<_ihhibz0x.MessageChip>? chips,
+    String? sendId,
+  }) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'reviews',
+            method: 'draftOnLines',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'reviews',
+          methodName: 'draftOnLines',
+          parameters: _ist.testObjectToJson({
+            'pageId': pageId,
+            'path': path,
+            'address': address,
+            'text': text,
+            'images': images,
+            'chips': chips,
+            'sendId': sendId,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_imjfxj41.PageEntry>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
   _ida.Future<void> setBox(
     _ist.TestSessionBuilder sessionBuilder,
     int pageId,

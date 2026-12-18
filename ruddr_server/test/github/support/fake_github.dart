@@ -52,8 +52,10 @@ typedef PostedToGitHub = ({
 ///   GitHub documents them, with made-up ids: `POST …/pulls/{n}/reviews`
 ///   and `…/reviews/{id}/events` 200 with the review's `id`, `state` and
 ///   `html_url`, `…/comments/{id}/replies` 201 with the reply's `id` and
-///   `html_url`. [writes] lists them, and the PR's lists hold what they
-///   wrote, as GitHub's do. [loseNextAnswer] loses one's answer.
+///   `html_url`, and Add single comment's `…/pulls/{n}/comments` (S516)
+///   201 with the comment, its review its own. [writes] lists them, and
+///   the PR's lists hold what they wrote, as GitHub's do.
+///   [loseNextAnswer] loses one's answer.
 /// - A compare put with [putCompare] pages its `commits` as GitHub's
 ///   compare does (S374's probe of a public PR's force pushes): the
 ///   compare's object on every page, `per_page` of its commits on each,
@@ -499,7 +501,8 @@ final class FakeGitHub {
   /// documents it, with made-up ids, taken into the PR's lists as GitHub
   /// takes it (S258's review): a review into its reviews, a review begun
   /// and submitted there in its state, a reply into its review comments
-  /// on its thread's lines. Null for no write of Post's.
+  /// on its thread's lines, a single comment into them on the lines it
+  /// names (S516). Null for no write of Post's.
   ({int status, Map<String, Object?> body})? _postReview(
     String path,
     String body,
@@ -582,6 +585,32 @@ final class FakeGitHub {
         'html_url': pageOf(reply, 'discussion_r$id'),
       };
       _listed(comments, (items) => [...items, written]);
+      return (status: HttpStatus.created, body: written);
+    }
+    if (RegExp(
+          r'^/repos/([^/]+/[^/]+)/pulls/(\d+)/comments$',
+        ).firstMatch(path)
+        case final single?) {
+      final written = {
+        'id': id,
+        'pull_request_review_id': id,
+        'user': user,
+        'body': fields['body'],
+        'path': fields['path'],
+        'commit_id': fields['commit_id'],
+        'original_commit_id': fields['commit_id'],
+        'line': fields['line'],
+        'original_line': fields['line'],
+        'start_line': fields['start_line'],
+        'original_start_line': fields['start_line'],
+        'side': fields['side'],
+        'start_side': fields['start_side'],
+        'subject_type': 'line',
+        'created_at': '2026-11-29T12:00:00Z',
+        'updated_at': '2026-11-29T12:00:00Z',
+        'html_url': pageOf(single, 'discussion_r$id'),
+      };
+      _listed(path, (items) => [...items, written]);
       return (status: HttpStatus.created, body: written);
     }
     return null;

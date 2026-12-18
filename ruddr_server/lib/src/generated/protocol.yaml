@@ -233,6 +233,9 @@ reviews:
   - askSummary:
   - editDraft:
   - commentOnGitHub:
+  - commentOnLines:
+  - commentOnLinesNow:
+  - draftOnLines:
   - setBox:
   - makeDraft:
   - resolveHere:
