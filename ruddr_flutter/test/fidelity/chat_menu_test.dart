@@ -40,6 +40,35 @@ Future<void> showFresh(WidgetTester tester) async {
   await settle(tester);
 }
 
+/// Triage open, its agent's shells running, started fresh from its
+/// header's menu: the toast that says it starts fresh once they end
+/// (L445), at the window's foot.
+Future<void> showFreshAtRest(WidgetTester tester) async {
+  await showAgentsPage(
+    tester,
+    AgentsPage.backend()..shellsRunning.add(AgentsPage.triage.id),
+    chat: AgentsPage.triage.id,
+  );
+  await tester.tap(headerMenu);
+  await settle(tester);
+  await tester.tap(menuItem('Start fresh'));
+  await settle(tester);
+}
+
+/// Triage open on the phone, its agent's shells running, started fresh
+/// from its ⋮: the toast that says it starts fresh once they end (L445).
+Future<void> showPhoneFreshAtRest(WidgetTester tester) async {
+  await showAgentsPageOnPhone(
+    tester,
+    AgentsPage.backend()..shellsRunning.add(AgentsPage.triage.id),
+    chat: AgentsPage.triage.id,
+  );
+  await tester.tap(headerMenu);
+  await settle(tester);
+  await tester.tap(menuItem('Start fresh'));
+  await settle(tester);
+}
+
 /// The archived drawing: Retry backoff open, Reopen at its foot, the
 /// archived open at the list's foot.
 Future<void> showArchived(WidgetTester tester) async {
@@ -144,6 +173,34 @@ void main() {
 
     expect(size, desktopDrawing);
   });
+
+  testWidgets(
+    "Given Triage started fresh while its agent's shells run, in the light theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await showFreshAtRest(tester);
+
+      final size = await captureWindow(tester, 'agents-fresh-at-rest.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given Triage started fresh while its agent's shells run, in the dark theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await showFreshAtRest(tester);
+
+      final size = await captureWindow(tester, 'agents-fresh-at-rest.dark');
+
+      expect(size, desktopDrawing);
+    },
+  );
 
   testWidgets('Given the archived drawing in the light theme, '
       'when the window is captured, '
@@ -282,4 +339,32 @@ void main() {
 
     expect(size, phoneDrawing);
   });
+
+  testWidgets(
+    "Given Triage started fresh on the phone while its agent's shells run, in the light theme, "
+    'when the screen is captured, '
+    "then the capture is the size of the phone's drawing.",
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await showPhoneFreshAtRest(tester);
+
+      final size = await captureWindow(tester, 'agents-pfresh-at-rest.light');
+
+      expect(size, phoneDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given Triage started fresh on the phone while its agent's shells run, in the dark theme, "
+    'when the screen is captured, '
+    "then the capture is the size of the phone's drawing.",
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await showPhoneFreshAtRest(tester);
+
+      final size = await captureWindow(tester, 'agents-pfresh-at-rest.dark');
+
+      expect(size, phoneDrawing);
+    },
+  );
 }

@@ -1040,6 +1040,17 @@ abstract final class _Commands {
       // that one, whether or not its fresh agent named its own (S314).
       case _ when kind == MoveKind.fresh && !record.hasSession:
         return const Refused('its agent has named no session yet');
+      // Yours while its agent's own work runs on, which its terminal's end
+      // would end for good: owed as its role's is, it goes at its next rest
+      // once that work ends (L445; compaction.md, *At rest*).
+      case _
+          when kind == MoveKind.fresh &&
+              record.liveTerminal != null &&
+              _Rules._workHoldsFresh(record, record.liveTerminal!):
+        s.record = record.copyWith(
+          choices: record.choices.copyWith(fresh: true),
+        );
+        return null;
       case _ when record.liveTerminal != null:
         final terminal = record.liveTerminal!.address;
         s.pass();

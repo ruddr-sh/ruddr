@@ -1273,11 +1273,14 @@ final class ServerBackend implements Backend {
   @override
   Future<void> resume(ChatId chat) => _refusedIn(() => _api.resume(chat.value));
 
-  /// Answered once the new agent is in: its line comes with the thread.
-  /// The server's refusal comes as [Refused], in its words.
+  /// Answered once the new agent is in, its line coming with the thread;
+  /// at once for one that starts fresh at its next rest, its agent's own
+  /// work running on, as the agent it returns says (L445). The server's
+  /// refusal comes as [Refused], in its words.
   @override
-  Future<void> startFresh(ChatId chat) =>
-      _refusedIn(() => _api.startFresh(chat.value));
+  Future<bool> startFresh(ChatId chat) => _refusedIn(
+    () async => (await _api.startFresh(chat.value)).freshAtRest ?? false,
+  );
 
   /// The server's refusal comes as [Refused], in its words.
   @override

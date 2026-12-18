@@ -8,10 +8,12 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import '../backend/backend.dart';
 import '../model/agents.dart';
 import '../model/chat.dart';
+import '../model/chat_model.dart' show ChatModel;
 import '../model/live_terminal.dart' show ChatTerminal;
 import '../model/page.dart' show PageId;
 import '../model/project.dart' show ProjectId;
 import '../model/role.dart';
+import '../model/thread.dart' show Pause, ThreadItem;
 import '../phone/phone_shell.dart';
 import '../theme/form_factor.dart';
 import '../theme/palette.dart';
@@ -28,6 +30,7 @@ import '../widgets/touch_target.dart';
 import '../widgets/zoom.dart';
 import 'call_toast.dart';
 import 'chat_list.dart';
+import 'chat_models.dart' show chatModelsProvider;
 import 'chat_threads.dart' show newThreadAskProvider;
 import 'chat_terminals.dart'
     show
@@ -75,15 +78,70 @@ class RenameAsk extends Notifier<ChatId?> {
 }
 
 /// The chat whose Start fresh's toast shows, while it does, with how many
-/// times one has, so that another fresh start shows its own.
+/// times one has, so that another fresh start shows its own. It shows as
+/// the chat's line of it comes, for a Start fresh you asked here, at once
+/// or once its agent's shells ended (L445).
 final freshToastProvider =
     NotifierProvider<FreshToast, ({ChatId chat, int shown})?>(FreshToast.new);
 
 class FreshToast extends Notifier<({ChatId chat, int shown})?> {
   var _shown = 0;
 
+  /// The chats whose Start fresh you asked, each with the fresh lines its
+  /// model held as you did, and the waiting toast it showed, if any.
+  final _asked = <ChatId, ({Set<String> lines, int? waits})>{};
+
   @override
-  ({ChatId chat, int shown})? build() => null;
+  ({ChatId chat, int shown})? build() {
+    ref.listen(chatModelsProvider, (_, models) => _heard(models));
+    return null;
+  }
+
+  /// You asked [chat]'s Start fresh: its toast shows once its line comes.
+  void asked(ChatId chat) => _asked[chat] = (
+    lines: _freshLinesOf(chat, ref.read(chatModelsProvider)),
+    waits: null,
+  );
+
+  /// [chat]'s Start fresh was refused: no line of it comes.
+  void refused(ChatId chat) => _asked.remove(chat);
+
+  /// [chat]'s Start fresh waits for its agent's shells to end (L445): the
+  /// toast that says so, which its line's takes down, unless the line came
+  /// first.
+  void waits(ChatId chat) {
+    final asked = _asked[chat];
+    if (asked == null) return;
+    _asked[chat] = (
+      lines: asked.lines,
+      waits: ref.read(menuToastProvider.notifier).showFreshAtRest(chat),
+    );
+  }
+
+  /// A new fresh line in a chat whose Start fresh you asked shows its
+  /// toast, in place of the one that said it waits.
+  void _heard(Map<ChatId, ChatModel> models) {
+    for (final MapEntry(key: chat, value: asked) in [..._asked.entries]) {
+      if (_freshLinesOf(chat, models).difference(asked.lines).isEmpty) {
+        continue;
+      }
+      _asked.remove(chat);
+      if (asked.waits case final waits?) {
+        ref.read(menuToastProvider.notifier).gone(waits);
+      }
+      show(chat);
+    }
+  }
+
+  /// The ids of the lines where [chat]'s agent started fresh, as its model
+  /// among [models] holds them.
+  static Set<String> _freshLinesOf(
+    ChatId chat,
+    Map<ChatId, ChatModel> models,
+  ) => {
+    for (final item in models[chat]?.turn.items ?? const <ThreadItem>[])
+      if (item case Pause(fresh: true)) item.id,
+  };
 
   /// Shows [chat]'s toast.
   void show(ChatId chat) => state = (chat: chat, shown: ++_shown);
@@ -104,13 +162,22 @@ class ChatActions {
   final Ref _ref;
 
   /// A new session in [chat], its name, face, place and role kept; its
-  /// toast shows once the server has started it.
-  void startFresh(ChatId chat) => _ask(
-    chat,
-    (backend) => backend.startFresh(chat),
-    'while starting a chat fresh',
-    then: () => _ref.read(freshToastProvider.notifier).show(chat),
-  );
+  /// toast shows once its line comes, as the server started it. One whose
+  /// agent's shells run on starts fresh once they end, a toast saying so
+  /// at once (L445).
+  void startFresh(ChatId chat) {
+    final fresh = _ref.read(freshToastProvider.notifier)..asked(chat);
+    var waits = false;
+    _ask(
+      chat,
+      (backend) async => waits = await backend.startFresh(chat),
+      'while starting a chat fresh',
+      then: () {
+        if (waits) fresh.waits(chat);
+      },
+      failed: () => fresh.refused(chat),
+    );
+  }
 
   /// Takes [chat]'s latest Start fresh back, its earlier session resuming,
   /// and its toast down.

@@ -21,7 +21,8 @@ typedef MenuToastSaid = ({
 });
 
 /// What a chat's menu says it did, or why it didn't, while its toast shows
-/// (A101, A119), and what Pair a phone says once a phone paired (A308).
+/// (A101, A119), that a Start fresh waits for its agent's shells (L445),
+/// and what Pair a phone says once a phone paired (A308).
 final menuToastProvider = NotifierProvider<MenuToast, MenuToastSaid?>(
   MenuToast.new,
 );
@@ -39,19 +40,33 @@ class MenuToast extends Notifier<MenuToastSaid?> {
   /// Says [refusal]'s words, as the server gave them, under [chat]'s name
   /// as its row has it; alone, once the chat is gone (L320).
   void showRefused(ChatId chat, Refused refusal) {
-    final chats = ref.read(chatsProvider).value;
-    Chat? named(ChatId id) => chats?.where((each) => each.id == id).firstOrNull;
-    final refused = named(chat);
-    final coordinator = switch (refused?.coordinator) {
-      final id? => named(id),
-      null => null,
-    };
-    switch (refused) {
-      case final refused?:
-        show(teamNameOf(refused, coordinator), line: refusal.reason);
+    switch (_nameOf(chat)) {
+      case final name?:
+        show(name, line: refusal.reason);
       case null:
         show(refusal.reason);
     }
+  }
+
+  /// Says that [chat], by its name as its row has it, starts fresh once its
+  /// agent's shells end (L445), with no Undo: its fresh start's toast comes
+  /// then. Returns how many times one has shown, which this one is.
+  int showFreshAtRest(ChatId chat) {
+    show('${_nameOf(chat) ?? 'It'} starts fresh once its shells end');
+    return _shown;
+  }
+
+  /// [chat]'s name as its row has it, in its team; null once it's gone.
+  String? _nameOf(ChatId chat) {
+    final chats = ref.read(chatsProvider).value;
+    Chat? named(ChatId id) => chats?.where((each) => each.id == id).firstOrNull;
+    final chatOf = named(chat);
+    if (chatOf == null) return null;
+    final coordinator = switch (chatOf.coordinator) {
+      final id? => named(id),
+      null => null,
+    };
+    return teamNameOf(chatOf, coordinator);
   }
 
   /// Takes the toast down once its time is up.

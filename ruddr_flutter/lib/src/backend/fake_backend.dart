@@ -3731,10 +3731,35 @@ class FakeBackend implements Backend {
   /// its thread's items before the fresh line.
   final _freshFrom = <ChatId, int>{};
 
+  /// The chats whose agents' own work runs on, their background shells
+  /// (L445): a Start fresh of one waits for their end ([shellsEnd]), as
+  /// the server's does.
+  final shellsRunning = <ChatId>{};
+
+  /// The chats whose Start fresh waits for their shells' end.
+  final _freshAtRest = <ChatId>{};
+
   @override
-  Future<void> startFresh(ChatId chat) async {
+  Future<bool> startFresh(ChatId chat) async {
     freshStarts.add(chat);
     if (chatMenuRefusal case final refusal?) throw refusal;
+    if (shellsRunning.contains(chat)) {
+      _freshAtRest.add(chat);
+      return true;
+    }
+    _startedFresh(chat);
+    return false;
+  }
+
+  /// [chat]'s agent's shells end: its Start fresh that waited for them
+  /// goes now (L445).
+  void shellsEnd(ChatId chat) {
+    shellsRunning.remove(chat);
+    if (_freshAtRest.remove(chat)) _startedFresh(chat);
+  }
+
+  /// [chat]'s agent started fresh, its line in its own chat.
+  void _startedFresh(ChatId chat) {
     final fresh = _chats.where((each) => each.id == chat).firstOrNull;
     if (fresh == null) return;
     final now = _clock.now();

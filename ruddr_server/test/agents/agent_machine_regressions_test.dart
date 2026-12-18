@@ -1322,6 +1322,28 @@ void main() {
           );
         },
       );
+
+      test(
+        'when you start it fresh, '
+        'then it moves to its fresh start at once, its terminal ended, as its role\'s does (L445).',
+        () {
+          final mark = run.effects.length;
+
+          run.ask(const StartFresh());
+
+          expect(
+            [run.record.stand, run.effects.sublist(mark)],
+            [
+              const Moving(
+                MoveKind.fresh,
+                from: Running(),
+                step: MoveStep.stopping,
+              ),
+              [const EndTerminal('t1')],
+            ],
+          );
+        },
+      );
     },
   );
 
@@ -1451,6 +1473,108 @@ void main() {
           final mark = run.effects.length;
 
           run.ask(const BackgroundRead('t1', running: {}));
+
+          expect(
+            [run.record.stand, run.effects.sublist(mark)],
+            [
+              const Moving(
+                MoveKind.fresh,
+                from: Running(),
+                step: MoveStep.stopping,
+              ),
+              [const EndTerminal('t1')],
+            ],
+          );
+        },
+      );
+
+      test(
+        'when you start it fresh, '
+        'then it rests on "t1", its fresh start owed, as its role\'s is (L445).',
+        () {
+          final mark = run.effects.length;
+
+          final asked = run.ask(const StartFresh());
+
+          expect(
+            [
+              asked,
+              run.phase,
+              run.record.choices.fresh,
+              run.effects.sublist(mark),
+            ],
+            [isA<Moved>(), AgentPhase.resting, true, <AgentEffect>[]],
+          );
+        },
+      );
+
+      test(
+        'when you start it fresh and the task then ends, '
+        'then it moves to its fresh start at once, its terminal ended (L445).',
+        () {
+          run.ask(const StartFresh());
+          final mark = run.effects.length;
+
+          run.ask(const BackgroundRead('t1', running: {}));
+
+          expect(
+            [run.record.stand, run.effects.sublist(mark)],
+            [
+              const Moving(
+                MoveKind.fresh,
+                from: Running(),
+                step: MoveStep.stopping,
+              ),
+              [const EndTerminal('t1')],
+            ],
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a Claude agent at work on "t1" with its background task "b1" running,',
+    () {
+      late AgentRun run;
+
+      setUp(() {
+        run = AgentRun.workingOn('t1')
+          ..ask(const BackgroundRead('t1', running: {'b1'}));
+      });
+
+      test(
+        'when you start it fresh and the task then ends, '
+        'then it still works on "t1", its fresh start owed till its turn ends (L445).',
+        () {
+          final mark = run.effects.length;
+
+          run.askAll([
+            const StartFresh(),
+            const BackgroundRead('t1', running: {}),
+          ]);
+
+          expect(
+            [run.phase, run.record.choices.fresh, run.effects.sublist(mark)],
+            [AgentPhase.working, true, <AgentEffect>[]],
+          );
+        },
+      );
+
+      test(
+        'when you start it fresh, the task then ends and its turn then ends, '
+        'then it moves to its fresh start, its terminal ended (L445).',
+        () {
+          run.askAll([
+            const StartFresh(),
+            const BackgroundRead('t1', running: {}),
+          ]);
+          final mark = run.effects.length;
+
+          run.askAll([
+            TurnEnded('t1', at: run.now),
+            const Reported('t1', AgentState.idle),
+          ]);
 
           expect(
             [run.record.stand, run.effects.sublist(mark)],

@@ -986,14 +986,23 @@ abstract final class _Rules {
     return record.turn != null || s.world.hadTurn;
   }
 
+  /// Whether [live]'s agent's own work holds a fresh start of it, yours
+  /// or its role's, for its end (compaction.md, *At rest*: background
+  /// shells must end; L445): a background task of its runs, or a wake it
+  /// set is pending ([TerminalRec.holdsLaunch]), or this server hasn't read
+  /// its tasks yet (S239), for an agent they bring back as they end,
+  /// Claude's. Any other's end with the session it leaves (S368;
+  /// AgentProgram.commandsBringItBack).
+  static bool _workHoldsFresh(AgentRecord record, TerminalRec live) =>
+      (programOf(record.kind)?.commandsBringItBack ?? true) &&
+      (!live.tasksRead || live.holdsLaunch);
+
   /// At rest, what waits for it: its role's Start fresh, a role, a
   /// relaunch, then a pick; a launch never while a background task runs or
   /// a wake it set is pending (S452; [TerminalRec.holdsLaunch]), before
   /// this server read its tasks (S239), or while a rename holds its
-  /// project. Its role's Start fresh waits on its tasks only for an agent
-  /// they bring back as they end, Claude's: any other is idle at rest, and
-  /// they end with the session it leaves, as with your Start fresh (S368;
-  /// AgentProgram.commandsBringItBack).
+  /// project. A Start fresh owed, its role's or yours, waits on its
+  /// agent's own work as [_workHoldsFresh] reads it (S368, L445).
   static void _pending(_Step s) {
     final record = s.record;
     // A pick goes ahead of what's held: what you sent meanwhile goes in on
@@ -1009,9 +1018,7 @@ abstract final class _Rules {
     final live = record.liveTerminal!;
     final free = record.hasSession && !s.world.projectHeld && record.held == 0;
     final launches = free && live.tasksRead && !live.holdsLaunch;
-    final freshes =
-        launches ||
-        (free && !(programOf(record.kind)?.commandsBringItBack ?? true));
+    final freshes = free && !_workHoldsFresh(record, live);
     if (choices.fresh && freshes) {
       s.pass();
       _Commands._open(

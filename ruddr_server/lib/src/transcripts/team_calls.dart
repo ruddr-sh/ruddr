@@ -129,6 +129,12 @@ String sentLine(String name, int chatId) => 'sent to $name, chat $chatId';
 String freshLine(String name, int chatId) =>
     'started $name fresh, chat $chatId';
 
+/// The line `ruddr agent fresh` prints for a member whose own work runs on,
+/// its background shells, which starts fresh at its next rest once they
+/// end (L445): no team line takes it, as nothing started yet.
+String freshAtRestLine(String name, int chatId) =>
+    '$name starts fresh once its shells end, chat $chatId';
+
 final _started = RegExp('^started $_name, chat ([1-9][0-9]{0,17})\$');
 final _sent = RegExp('^sent to $_sendTo, chat ([1-9][0-9]{0,17})\$');
 final _freshened = RegExp('^started $_name fresh, chat ([1-9][0-9]{0,17})\$');

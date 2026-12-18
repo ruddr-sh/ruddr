@@ -81,7 +81,7 @@ abstract interface class ServerApi {
   Future<wire.AgentView> resume(int chatId);
 
   /// `agents.startFresh(chatId)`.
-  Future<void> startFresh(int chatId);
+  Future<wire.AgentView> startFresh(int chatId);
 
   /// `agents.undoFresh(chatId)`.
   Future<void> undoFresh(int chatId);
@@ -1324,7 +1324,8 @@ class ClientApi implements ServerApi {
   Future<wire.AgentView> resume(int chatId) => client.agents.resume(chatId);
 
   @override
-  Future<void> startFresh(int chatId) => client.agents.startFresh(chatId);
+  Future<wire.AgentView> startFresh(int chatId) =>
+      client.agents.startFresh(chatId);
 
   @override
   Future<void> undoFresh(int chatId) => client.agents.undoFresh(chatId);

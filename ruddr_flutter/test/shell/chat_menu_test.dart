@@ -979,6 +979,134 @@ void main() {
   );
 
   group(
+    "Given design page 17's chats, Triage open, its agent's shells running,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () =>
+            backend = AgentsPage.backend()
+              ..shellsRunning.add(AgentsPage.triage.id),
+      );
+
+      testWidgets(
+        'when you choose Start fresh in ⋯, '
+        "then a toast says Triage starts fresh once its shells end, with no Undo, and no fresh start's toast shows (L445).",
+        (tester) async {
+          await showAgentsPage(tester, backend, chat: AgentsPage.triage.id);
+
+          await chooseInHeader(tester, 'Start fresh');
+
+          expect(
+            (
+              waits: inMenuToast(
+                find.text('Triage starts fresh once its shells end'),
+              ).evaluate().length,
+              undo: inMenuToast(find.text('Undo')).evaluate().length,
+              fresh: freshToast.evaluate().length,
+            ),
+            (waits: 1, undo: 0, fresh: 0),
+          );
+        },
+      );
+
+      testWidgets(
+        'when you choose Start fresh in ⋯ and its shells then end, '
+        "then its toast says Triage started fresh, with Undo, in place of the one that said it waits (L445).",
+        (tester) async {
+          await showAgentsPage(tester, backend, chat: AgentsPage.triage.id);
+          await chooseInHeader(tester, 'Start fresh');
+
+          backend.shellsEnd(AgentsPage.triage.id);
+          await settle(tester);
+
+          expect(
+            (
+              head: inFreshToast(
+                find.text('Triage started fresh'),
+              ).evaluate().length,
+              undo: inFreshToast(find.text('Undo')).evaluate().length,
+              waits: find
+                  .text('Triage starts fresh once its shells end')
+                  .evaluate()
+                  .length,
+            ),
+            (head: 1, undo: 1, waits: 0),
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    "Given design page 17's chats on the phone, Triage open, its agent's shells running,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () =>
+            backend = AgentsPage.backend()
+              ..shellsRunning.add(AgentsPage.triage.id),
+      );
+
+      testWidgets(
+        'when you choose Start fresh in ⋮, '
+        "then a toast says Triage starts fresh once its shells end, with no Undo, and no fresh start's toast shows (L445).",
+        (tester) async {
+          await showAgentsPageOnPhone(
+            tester,
+            backend,
+            chat: AgentsPage.triage.id,
+          );
+
+          await chooseInChatMenu(tester, 'Start fresh');
+
+          expect(
+            (
+              waits: inMenuToast(
+                find.text('Triage starts fresh once its shells end'),
+              ).evaluate().length,
+              undo: inMenuToast(find.text('Undo')).evaluate().length,
+              fresh: freshToast.evaluate().length,
+            ),
+            (waits: 1, undo: 0, fresh: 0),
+          );
+        },
+      );
+
+      testWidgets(
+        'when you choose Start fresh in ⋮ and its shells then end, '
+        "then its toast says Triage started fresh, with Undo, in place of the one that said it waits (L445).",
+        (tester) async {
+          await showAgentsPageOnPhone(
+            tester,
+            backend,
+            chat: AgentsPage.triage.id,
+          );
+          await chooseInChatMenu(tester, 'Start fresh');
+
+          backend.shellsEnd(AgentsPage.triage.id);
+          await settle(tester);
+
+          expect(
+            (
+              head: inFreshToast(
+                find.text('Triage started fresh'),
+              ).evaluate().length,
+              undo: inFreshToast(find.text('Undo')).evaluate().length,
+              waits: find
+                  .text('Triage starts fresh once its shells end')
+                  .evaluate()
+                  .length,
+            ),
+            (head: 1, undo: 1, waits: 0),
+          );
+        },
+      );
+    },
+  );
+
+  group(
     "Given design page 17's chats, Triage open and started fresh from ⋯, the server then refusing what its menu asks with \"Triage's earlier session is gone\",",
     () {
       late FakeBackend backend;

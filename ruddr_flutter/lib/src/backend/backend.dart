@@ -362,7 +362,10 @@ abstract interface class Backend {
   /// new session in the same chat, its name, face, place, role, model and
   /// effort kept, from its role's instructions alone; its line comes into
   /// the chat once the new agent is in. A member's coordinator is told.
-  Future<void> startFresh(ChatId chat);
+  /// One whose agent's own work runs on, its background shells, starts
+  /// fresh at its next rest once they end (L445; compaction.md, *At
+  /// rest*): returns whether it waits so.
+  Future<bool> startFresh(ChatId chat);
 
   /// Undo of [chat]'s latest Start fresh: its earlier session resumes, and
   /// the fresh one's messages and its line leave the chat.

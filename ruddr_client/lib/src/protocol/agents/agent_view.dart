@@ -29,6 +29,7 @@ abstract class AgentView
     this.status,
     required this.pendingApprovals,
     this.stopped,
+    this.freshAtRest,
   });
 
   factory AgentView({
@@ -40,6 +41,7 @@ abstract class AgentView
     _ig4x8yqr.AgentStatusView? status,
     required List<_icl7p5qt.ApprovalRequest> pendingApprovals,
     _idkavrtn.AgentStop? stopped,
+    bool? freshAtRest,
   }) = _AgentViewImpl;
 
   factory AgentView.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -63,6 +65,9 @@ abstract class AgentView
           : _idkavrtn.AgentStop.fromJson(
               (jsonSerialization['stopped'] as String),
             ),
+      freshAtRest: jsonSerialization['freshAtRest'] == null
+          ? null
+          : _isc.BoolJsonExtension.fromJson(jsonSerialization['freshAtRest']),
     );
   }
 
@@ -84,6 +89,12 @@ abstract class AgentView
   /// Why it stopped; null while it runs.
   _idkavrtn.AgentStop? stopped;
 
+  /// Whether its Start fresh waits for its next rest, as Start fresh
+  /// returns it (L445; compaction.md, *At rest*): true while its own work
+  /// runs on, its background shells, which its terminal's end would end;
+  /// null for one that started fresh at once, and everywhere else.
+  bool? freshAtRest;
+
   /// Returns a shallow copy of this [AgentView]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -96,6 +107,7 @@ abstract class AgentView
     _ig4x8yqr.AgentStatusView? status = const _UndefinedAgentView$status(),
     List<_icl7p5qt.ApprovalRequest>? pendingApprovals,
     _idkavrtn.AgentStop? stopped,
+    bool? freshAtRest,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -111,6 +123,7 @@ abstract class AgentView
         valueToJson: (v) => v.toJson(),
       ),
       if (stopped != null) 'stopped': stopped?.toJson(),
+      if (freshAtRest != null) 'freshAtRest': freshAtRest,
     };
   }
 
@@ -128,6 +141,7 @@ abstract class AgentView
         valueToJson: (v) => v.toJsonForProtocol(),
       ),
       if (stopped != null) 'stopped': stopped?.toJson(),
+      if (freshAtRest != null) 'freshAtRest': freshAtRest,
     };
   }
 
@@ -154,6 +168,7 @@ class _AgentViewImpl extends AgentView {
     _ig4x8yqr.AgentStatusView? status,
     required List<_icl7p5qt.ApprovalRequest> pendingApprovals,
     _idkavrtn.AgentStop? stopped,
+    bool? freshAtRest,
   }) : super._(
          id: id,
          chatId: chatId,
@@ -163,6 +178,7 @@ class _AgentViewImpl extends AgentView {
          status: status,
          pendingApprovals: pendingApprovals,
          stopped: stopped,
+         freshAtRest: freshAtRest,
        );
 
   /// Returns a shallow copy of this [AgentView]
@@ -178,6 +194,7 @@ class _AgentViewImpl extends AgentView {
     _ig4x8yqr.AgentStatusView? status = const _UndefinedAgentView$status(),
     List<_icl7p5qt.ApprovalRequest>? pendingApprovals,
     Object? stopped = _Undefined,
+    Object? freshAtRest = _Undefined,
   }) {
     return AgentView(
       id: id ?? this.id,
@@ -192,6 +209,7 @@ class _AgentViewImpl extends AgentView {
           pendingApprovals ??
           this.pendingApprovals.map((e0) => e0.copyWith()).toList(),
       stopped: stopped is _idkavrtn.AgentStop? ? stopped : this.stopped,
+      freshAtRest: freshAtRest is bool? ? freshAtRest : this.freshAtRest,
     );
   }
 }

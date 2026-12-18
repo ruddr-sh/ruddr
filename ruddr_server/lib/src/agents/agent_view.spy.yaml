@@ -11,3 +11,8 @@ fields:
   pendingApprovals: List<ApprovalRequest>
   ### Why it stopped; null while it runs.
   stopped: AgentStop?
+  ### Whether its Start fresh waits for its next rest, as Start fresh
+  ### returns it (L445; compaction.md, *At rest*): true while its own work
+  ### runs on, its background shells, which its terminal's end would end;
+  ### null for one that started fresh at once, and everywhere else.
+  freshAtRest: bool?

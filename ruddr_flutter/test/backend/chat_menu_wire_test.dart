@@ -100,6 +100,13 @@ void main() {
       ]);
     });
 
+    test('when you start it fresh, '
+        'then it starts fresh with no wait for its rest (L445).', () async {
+      final waits = await backend.startFresh(ChatState.search.id);
+
+      expect(waits, isFalse);
+    });
+
     test('when you undo its fresh start, '
         "then the server is asked to undo Search's fresh start.", () async {
       await backend.undoFresh(ChatState.search.id);
@@ -136,6 +143,29 @@ void main() {
       ]);
     });
   });
+
+  group(
+    "Given Search listed, the server answering its Start fresh with its agent as it runs, which starts fresh at its rest,",
+    () {
+      late FakeApi api;
+      late ServerBackend backend;
+
+      setUp(() async {
+        api = FakeApi()..freshAtRest = true;
+        backend = backendOver(api);
+        heard(backend.watchChats());
+        await pumpEventQueue();
+        await api.list(snapshotOf([searchRow()]));
+      });
+
+      test('when you start it fresh, '
+          'then it waits for its rest (L445).', () async {
+        final waits = await backend.startFresh(ChatState.search.id);
+
+        expect(waits, isTrue);
+      });
+    },
+  );
 
   group(
     "Given Search listed, the server refusing what its menu asks with \"Search's agent has reported no session yet: start it fresh once it has\",",

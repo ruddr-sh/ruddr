@@ -7660,11 +7660,15 @@ final class AgentService {
   /// role, model and effort kept, from its role's instructions as its file
   /// holds them now, else as it last launched with them. A live agent
   /// ends at once, mid-turn too, nothing more typed; a paused or ended
-  /// chat's starts from there (S156, Moving). Its session stays Claude's
-  /// or Codex's, and the chat keeps it until its next Start fresh, for
-  /// [undoFresh]. Once the new session's agent is in, its line shows, in
-  /// its coordinator's chat too for a member, whose coordinator is owed a
-  /// watch line ([freshOwedTo]). Returns the new agent.
+  /// chat's starts from there (S156, Moving). One whose own work runs on,
+  /// its background shells, starts fresh at its next rest once that ends,
+  /// as its role's fresh start does (L445; compaction.md, *At rest*): it
+  /// returns at once then, its agent as it runs, [AgentView.freshAtRest]
+  /// saying so. Its session stays Claude's or Codex's, and the chat keeps
+  /// it until its next Start fresh, for [undoFresh]. Once the new
+  /// session's agent is in, its line shows, in its coordinator's chat too
+  /// for a member, whose coordinator is owed a watch line ([freshOwedTo]).
+  /// Returns the new agent.
   ///
   /// Throws [AgentException]: `notFound` for a chat this server doesn't
   /// have; `running` for one pausing, coming back, coming in or starting
@@ -7705,7 +7709,20 @@ final class AgentService {
     _log('starting chat $chatId fresh, its session $earlier kept');
     // The fresh session takes the skills it waited for ([waitsForFresh]).
     _freshForSkills.remove(chatId);
-    await _move(chatId, const m.StartFresh(), kind: AgentErrorKind.running);
+    final moved = await _move(
+      chatId,
+      const m.StartFresh(),
+      kind: AgentErrorKind.running,
+    );
+    // Its agent's own work runs on: its record starts it fresh at its next
+    // rest once that ends, as its role's (L445).
+    if (moved.record.openMove?.kind != m.MoveKind.fresh &&
+        moved.record.choices.fresh) {
+      if (_liveAgentOf(chatId) case final live?) {
+        _log('chat $chatId starts fresh at its rest, once its own work ends');
+        return live.copyWith(freshAtRest: true);
+      }
+    }
     return _untilBack(chatId);
   }
 

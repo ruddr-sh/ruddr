@@ -584,10 +584,23 @@ class FakeApi implements ServerApi {
   /// null.
   wire.AgentException? chatMenuRefusal;
 
+  /// What a Start fresh's agent says of its wait for its next rest
+  /// ([wire.AgentView.freshAtRest]); null, as one that started at once.
+  bool? freshAtRest;
+
   @override
-  Future<void> startFresh(int chatId) async {
+  Future<wire.AgentView> startFresh(int chatId) async {
     calls.add(['startFresh', chatId]);
     if (chatMenuRefusal case final refusal?) throw refusal;
+    return wire.AgentView(
+      id: 't14',
+      chatId: chatId,
+      kind: wire.AgentKind.codex,
+      cwd: '/home/you/code/larch',
+      live: true,
+      pendingApprovals: [],
+      freshAtRest: freshAtRest,
+    );
   }
 
   @override

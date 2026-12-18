@@ -11,6 +11,13 @@ import '../integration/test_tools/serverpod_test_tools.dart';
 import '../support/agent_state.dart';
 import '../team/support/team_support.dart';
 import '../transcripts/support/fixtures.dart';
+import 'support/compaction_world.dart'
+    show
+        claudePrompt,
+        claudeReply,
+        claudeTaskNotice,
+        claudeTaskStarted,
+        claudeTurnEnd;
 import 'support/pause_world.dart';
 import 'support/relaunch_fixtures.dart';
 
@@ -349,6 +356,168 @@ void main() {
                 AgentErrorKind.invalid,
                 'only your coordinator starts members fresh',
               ),
+            );
+          },
+        );
+      },
+    );
+
+    /// Starts a world with a coordinator and its member review, in the
+    /// implementer role, idle on session [session], whose Claude started
+    /// background task [task] in a turn it ended: returns them, once
+    /// review's record holds the task, with review's transcript.
+    Future<
+      ({
+        PauseWorld world,
+        AgentView coordinator,
+        Chat member,
+        AgentView agent,
+        String path,
+      })
+    >
+    reviewWithTask({required String session, required String task}) async {
+      final world = await PauseWorld.start(builder, roles: await teamRoles());
+      final coordinator = await world.launch();
+      await world.status(coordinator.id, 'idle');
+      final name = await world.team.start(
+        tokenOf(world.core, coordinator.chatId),
+        role: 'implementer',
+        name: 'review',
+        task: 'Review the change',
+      );
+      final member = world.agents.chats.values.singleWhere(
+        (chat) =>
+            chat.coordinatorChatId == coordinator.chatId &&
+            chat.memberName == name,
+      );
+      await until(
+        () => world.agentOf(member.id!) != null,
+        what: 'review\'s agent',
+      );
+      final agent = world.agentOf(member.id!)!;
+      await world.status(agent.id, 'idle');
+      await until(
+        () => world.agents.waitingCount(member.id!) == 0,
+        what: 'nothing waiting for review',
+      );
+      final path = '${(await scratchFolder()).path}/$session.jsonl';
+      final at = DateTime.now().toUtc();
+      await writeLines(path, [
+        claudePrompt('task', 'Review the change', at),
+        claudeTaskStarted(task, at),
+        claudeReply('checking', 'The check runs.', at, tokens: 40000),
+        claudeTurnEnd('checking-end', at),
+      ]);
+      await world.labelSession(agent.id, sessionId: session, path: path);
+      await until(
+        () =>
+            world.agents.recordOf(member.id!)?.liveTerminal?.tasks.isNotEmpty ??
+            false,
+        what: 'review\'s record to hold its task',
+      );
+      return (
+        world: world,
+        coordinator: coordinator,
+        member: member,
+        agent: agent,
+        path: path,
+      );
+    }
+
+    group(
+      'Given a coordinator and its member review, in the implementer role, idle on session "l445-review" with background task "b1" it started,',
+      () {
+        group(
+          'when the coordinator starts it fresh with `ruddr agent fresh review`,',
+          () {
+            late Chat member;
+            late AgentView agent;
+            late String printed;
+            late AgentView? after;
+            late ChatPage reviewPage;
+
+            setUpAll(() async {
+              final given = await reviewWithTask(
+                session: 'l445-review',
+                task: 'b1',
+              );
+              member = given.member;
+              agent = given.agent;
+              printed = await given.world.team.fresh(
+                tokenOf(given.world.core, given.coordinator.chatId),
+                'review',
+              );
+              after = given.world.agentOf(member.id!);
+              reviewPage = await given.world.streams.page(member.id!);
+            });
+
+            test(
+              'then the CLI prints that review starts fresh once its shells end (L445).',
+              () {
+                expect(
+                  printed,
+                  'review starts fresh once its shells end, chat ${member.id}',
+                );
+              },
+            );
+
+            test(
+              'then review runs on as it was, no Start fresh line in its chat yet (L445).',
+              () {
+                expect(
+                  [after?.id, linesIn(reviewPage)],
+                  [agent.id, <ChatItemKind>[]],
+                );
+              },
+            );
+          },
+        );
+
+        group(
+          'when the coordinator starts it fresh with `ruddr agent fresh review`, and the task then ends, its notice\'s turn ended,',
+          () {
+            late AgentView agent;
+            late AgentView? after;
+            late ChatPage reviewPage;
+
+            setUpAll(() async {
+              final given = await reviewWithTask(
+                session: 'l445-review',
+                task: 'b1',
+              );
+              agent = given.agent;
+              final member = given.member.id!;
+              await given.world.team.fresh(
+                tokenOf(given.world.core, given.coordinator.chatId),
+                'review',
+              );
+              final noticeAt = DateTime.now().toUtc();
+              await appendLines(given.path, [
+                claudeTaskNotice('b1', 'Check completed', noticeAt),
+                claudeTurnEnd(
+                  'b1-notice-end',
+                  noticeAt.add(const Duration(seconds: 1)),
+                ),
+              ]);
+              await until(
+                () => given.world.agents.freshLinesOf(member).isNotEmpty,
+                what: 'review\'s Start fresh line',
+              );
+              after = given.world.agentOf(member);
+              reviewPage = await given.world.streams.page(member);
+            });
+
+            test(
+              'then a new agent runs in review\'s chat, its Start fresh line in it (L445).',
+              () {
+                expect(
+                  [after != null && after!.id != agent.id, linesIn(reviewPage)],
+                  [
+                    true,
+                    [ChatItemKind.startedFresh],
+                  ],
+                );
+              },
             );
           },
         );

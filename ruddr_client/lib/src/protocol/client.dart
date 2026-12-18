@@ -579,10 +579,13 @@ class EndpointAgents extends _isc.EndpointRef {
   /// Start fresh (S101; agents.md, A chat's menu): chat [chatId]'s agent
   /// starts a new session in the same chat, its name, face, place, role,
   /// model and effort kept, from its role's instructions alone; a running
-  /// one ends at once. The earlier session stays Claude's or Codex's, and
-  /// the chat keeps it for [undoFresh] until its next Start fresh. Its line
-  /// shows once the new agent is in; a member's coordinator is told.
-  /// Returns the new agent.
+  /// one ends at once, unless its own work runs on, its background shells:
+  /// then it starts fresh at its next rest once they end, and the agent
+  /// returned, as it runs, says so (AgentView.freshAtRest; L445). The
+  /// earlier session stays Claude's or Codex's, and the chat keeps it for
+  /// [undoFresh] until its next Start fresh. Its line shows once the new
+  /// agent is in; a member's coordinator is told.
+  /// Returns the new agent, or the one that waits.
   _ida.Future<_igaqg2b9.AgentView> startFresh(int chatId) =>
       caller.callServerEndpoint<_igaqg2b9.AgentView>(
         'agents',

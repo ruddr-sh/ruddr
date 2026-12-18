@@ -11,7 +11,8 @@ import '../chats/picks.dart';
 import '../generated/protocol.dart';
 import '../machine/subscriptions.dart' show Subscriptions;
 import '../roles/roles.dart';
-import '../transcripts/team_calls.dart' show chatNumberOf, freshLine;
+import '../transcripts/team_calls.dart'
+    show chatNumberOf, freshAtRestLine, freshLine;
 import 'worktrees.dart';
 
 /// The agents' team, as the agents' CLI drives it (SPEC §19, §20): a
@@ -546,7 +547,9 @@ final class TeamService {
   /// `ruddr agent fresh`: starts the caller's member [name] fresh (S101;
   /// agents.md, Start fresh), as [AgentService.startFresh] does: a new
   /// session in its chat, from its role's instructions alone. Returns the
-  /// CLI's line, as `started review fresh, chat 18`.
+  /// CLI's line, as `started review fresh, chat 18`; for one whose own
+  /// work runs on, `review starts fresh once its shells end, chat 18`
+  /// (L445).
   ///
   /// Throws [AgentException]: `unauthorized` for a [token] of no live
   /// chat; `invalid` for a member as caller; `notFound` for no member
@@ -558,7 +561,8 @@ final class TeamService {
     }
     final member = _memberNamed(caller.chat.id!, name);
     if (member == null) throw _notFound(name);
-    await agents.startFresh(member.id!);
+    final agent = await agents.startFresh(member.id!);
+    if (agent.freshAtRest ?? false) return freshAtRestLine(name, member.id!);
     return freshLine(name, member.id!);
   }
 
