@@ -30,6 +30,46 @@ String kindsIn(String text, CodeTokens tokens) {
 String readOf(String path, String text) =>
     kindsIn(text, CodeGrammar.shared.read(text, grammarOf(path)));
 
+/// Each extension the server's registry names a language by, as
+/// `ruddr_server/lib/src/languages/languages.dart`'s `Languages.usual` lists
+/// them, which the app can't reach: kept with it, so that each of its files
+/// is coloured in its first frame (L448).
+const registryExtensions = [
+  '.dart',
+  '.spy.yaml',
+  '.spy.yml',
+  '.spy',
+  '.yaml',
+  '.yml',
+  '.json',
+  '.jsonc',
+  '.ts',
+  '.tsx',
+  '.mts',
+  '.cts',
+  '.js',
+  '.jsx',
+  '.mjs',
+  '.cjs',
+  '.py',
+  '.pyi',
+  '.go',
+  '.rs',
+  '.c',
+  '.h',
+  '.cc',
+  '.cpp',
+  '.cxx',
+  '.hh',
+  '.hpp',
+  '.hxx',
+  '.m',
+  '.mm',
+  '.swift',
+  '.sh',
+  '.bash',
+];
+
 void main() {
   test(
     "Given pubspec.yaml's name, a comment, its version, a flag and a count, "
@@ -195,6 +235,88 @@ void main() {
         read,
         'for=control f=variable in=control "=string \$@=variable "=string '
         'do=control echo=method "=string \$f=variable "=string done=control',
+      );
+    },
+  );
+
+  test(
+    "Given a file named by each extension the server's registry names a language by, "
+    'when their grammars are picked by their names, '
+    "then each takes its language's grammar.",
+    () {
+      final picked = {
+        for (final extension in registryExtensions)
+          extension: grammarOf('src/file$extension'),
+      };
+
+      expect(picked, {
+        '.dart': 'dart',
+        '.spy.yaml': 'serverpod',
+        '.spy.yml': 'serverpod',
+        '.spy': 'serverpod',
+        '.yaml': 'yaml',
+        '.yml': 'yaml',
+        '.json': 'json',
+        '.jsonc': 'jsonc',
+        '.ts': 'typescript',
+        '.tsx': 'tsx',
+        '.mts': 'typescript',
+        '.cts': 'typescript',
+        '.js': 'javascript',
+        '.jsx': 'jsx',
+        '.mjs': 'javascript',
+        '.cjs': 'javascript',
+        '.py': 'python',
+        '.pyi': 'python',
+        '.go': 'go',
+        '.rs': 'rust',
+        '.c': 'c',
+        '.h': 'cpp',
+        '.cc': 'cpp',
+        '.cpp': 'cpp',
+        '.cxx': 'cpp',
+        '.hh': 'cpp',
+        '.hpp': 'cpp',
+        '.hxx': 'cpp',
+        '.m': 'objective-c',
+        '.mm': 'objective-cpp',
+        '.swift': 'swift',
+        '.sh': 'shellscript',
+        '.bash': 'shellscript',
+      });
+    },
+  );
+
+  test(
+    "Given a file named by each extension the server's registry names a language by, "
+    'when their grammars are picked by their names, '
+    'then none names a grammar the app has none of.',
+    () {
+      final lacking = [
+        for (final extension in registryExtensions)
+          if (grammarOf('src/file$extension') case final grammar
+              when grammar == null || grammarOfFence(grammar) != grammar)
+            extension,
+      ];
+
+      expect(lacking, isEmpty);
+    },
+  );
+
+  test(
+    'Given a Python function returning a string and a name, with a comment, '
+    'when its grammar reads it, '
+    'then its def reads as a keyword, its name a function, its return control flow, its string a string and its comment a comment.',
+    () {
+      final read = readOf(
+        'tool/build.py',
+        'def build(name):\n    return "x" + name  # done\n',
+      );
+
+      expect(
+        read,
+        'def=keyword build=method name=variable / '
+        'return=control "x"=string # done=comment',
       );
     },
   );

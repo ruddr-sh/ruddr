@@ -370,6 +370,53 @@ void main() {
     },
   );
 
+  group(
+    "Given the review given the window of a branch adding tool/build.py, its lines def build(name): and return \"x\" + name, its code not read yet by its language,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = ReviewPage.backend(
+          review: ReviewPage.reviewOf(
+            files: [
+              addedFile('tool/build.py', 'p1', [
+                'def build(name):',
+                '    return "x" + name',
+              ], by: ReviewPage.second),
+            ],
+          ),
+        ),
+      );
+
+      testWidgets(
+        'when it opens and build.py is picked, '
+        "then its def draws in the keywords' colour and its string in the strings' already, as Python's grammar reads them.",
+        (tester) async {
+          await startWithReview(tester, backend);
+          await openReviewExpanded(tester);
+          await tester.tap(inReviewList(find.text('build.py')));
+          await letPageSettle(tester);
+
+          final palette = paletteOf(tester);
+          expect(
+            (
+              def: colourOf(tester, codeTextOf('def build(name):'), 'def'),
+              string: colourOf(
+                tester,
+                codeTextOf('    return "x" + name'),
+                '"x"',
+              ),
+            ),
+            (
+              def: codeColorOf(CodeKind.keyword, palette),
+              string: codeColorOf(CodeKind.string, palette),
+            ),
+          );
+        },
+      );
+    },
+  );
+
   // Its colours from its text at its end (review.md, *Round 5*: every
   // line's colours from one place), as the server gives it once the file
   // shows (S172; A273).

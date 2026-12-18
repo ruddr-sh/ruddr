@@ -17,27 +17,40 @@ import 'seti.dart' show languageOf;
 // refine them as they come ([refinedBy]).
 
 /// The grammars the app reads files with, by their ids: those the review's
-/// first design colours, with Serverpod's for its protocol files.
+/// first design colours, with Serverpod's for its protocol files, and one for
+/// each language the server's registry names (`languages.dart`'s
+/// `Languages.usual`), so that each of its files is coloured in its first
+/// frame, before its server's tokens come.
 final _grammars = <String, shiki.CodeLanguage>{
   for (final language in [
+    shiki.CodeLanguages.c,
+    shiki.CodeLanguages.cpp,
     shiki.CodeLanguages.css,
     shiki.CodeLanguages.dart,
     shiki.CodeLanguages.diff,
     shiki.CodeLanguages.docker,
+    shiki.CodeLanguages.go,
     shiki.CodeLanguages.groovy,
     shiki.CodeLanguages.html,
     shiki.CodeLanguages.ini,
     shiki.CodeLanguages.javascript,
     shiki.CodeLanguages.json,
+    shiki.CodeLanguages.jsonc,
+    shiki.CodeLanguages.jsx,
     shiki.CodeLanguages.kotlin,
     shiki.CodeLanguages.make,
     _markdown,
+    shiki.CodeLanguages.objectiveC,
+    shiki.CodeLanguages.objectiveCpp,
     shiki.CodeLanguages.proto,
+    shiki.CodeLanguages.python,
+    shiki.CodeLanguages.rust,
     _serverpod,
     shiki.CodeLanguages.shellscript,
     shiki.CodeLanguages.sql,
     shiki.CodeLanguages.swift,
     shiki.CodeLanguages.toml,
+    shiki.CodeLanguages.tsx,
     shiki.CodeLanguages.typescript,
     shiki.CodeLanguages.xml,
     shiki.CodeLanguages.yaml,
@@ -88,11 +101,22 @@ String? grammarOf(String path) {
     'dart' => 'dart',
     'yaml' || 'yml' => 'yaml',
     'json' || 'arb' => 'json',
+    'jsonc' => 'jsonc',
     'md' => 'markdown',
     'sql' => 'sql',
     'sh' || 'bash' || 'zsh' => 'shellscript',
     'js' || 'mjs' || 'cjs' => 'javascript',
-    'ts' || 'mts' => 'typescript',
+    'jsx' => 'jsx',
+    'ts' || 'mts' || 'cts' => 'typescript',
+    'tsx' => 'tsx',
+    'py' || 'pyi' => 'python',
+    'go' => 'go',
+    'rs' => 'rust',
+    'c' => 'c',
+    // A header is C++'s, as VS Code and clangd read it.
+    'h' || 'cc' || 'cpp' || 'cxx' || 'hh' || 'hpp' || 'hxx' => 'cpp',
+    'm' => 'objective-c',
+    'mm' => 'objective-cpp',
     'html' || 'htm' => 'html',
     'css' => 'css',
     'xml' || 'plist' => 'xml',

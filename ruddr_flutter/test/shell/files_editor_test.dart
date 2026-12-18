@@ -35,6 +35,13 @@ import 'files_test.dart' show restOn, showKestrelFiles;
 const pubspecPath = 'ruddr_flutter/pubspec.yaml';
 const pubspecText = 'name: ruddr_flutter\n# The app.\nversion: 1.0.0+1\n';
 
+/// A Python script of kestrel's, made up: its first line, which defines
+/// build, and its second, which returns a string.
+const buildPath = 'tool/build.py';
+const buildLine = 'def build(name):';
+const buildReturn = '    return "x" + name';
+const buildText = '$buildLine\n$buildReturn\n';
+
 /// A long Dart file of kestrel's, made up (A134): 7,963 lines, longer than
 /// the window's thread colours at once, and its line [n].
 const longPath = 'lib/src/long_file.dart';
@@ -127,6 +134,43 @@ void main() {
               ),
             ],
             [inks.tag, inks.value],
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    "Given kestrel's Files on the desktop, its tool/build.py among its files, which Python's server has read nothing of,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = CodeFiles.backend(
+          chats: CodeWork.chats,
+          worktrees: CodeFiles.worktrees,
+          files: [
+            ...CodeFiles.files,
+            CodeFiles.inLanguage('python', buildPath, buildText),
+          ],
+        ),
+      );
+
+      testWidgets(
+        'when tool/build.py opens, '
+        "then the first frame that draws it draws its def in the keywords' ink and its string in the strings', as a Dart file's grammar colours it.",
+        (tester) async {
+          await showKestrelFiles(tester, backend);
+
+          await openUntilDrawn(tester, buildPath, buildLine);
+
+          final inks = inksOf(tester);
+          expect(
+            [
+              colourOf(tester, filesLineText(buildLine), 'def'),
+              colourOf(tester, filesLineText(buildReturn), '"x"'),
+            ],
+            [inks.keyword, inks.string],
           );
         },
       );
