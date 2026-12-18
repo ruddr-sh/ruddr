@@ -605,6 +605,7 @@ void main() {
               ),
             );
             await models.modelOf(chatId);
+            await world.chats.transcripts.keptWhole(chatId);
             var page = await world.chats.streams.page(chatId);
             callOnNewest = callIn(page.items) != null;
             final before = (await world.chats.transcripts.turn(chatId)).turn;

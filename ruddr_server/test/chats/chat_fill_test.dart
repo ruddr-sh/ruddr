@@ -8,7 +8,7 @@ import 'package:ruddr_server/src/transcripts/chat_map.dart';
 import 'package:ruddr_server/src/transcripts/pager.dart';
 import 'package:test/test.dart';
 
-import '../hc/support/waits.dart' show until;
+import '../hc/support/waits.dart' show until, untilDone;
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart';
 import '../transcripts/support/counted_reads.dart';
@@ -60,18 +60,21 @@ void main() {
     /// each page counted in [reads], as a long chat's are read in pages;
     /// its chats' maps kept by [maps] when given; after [after], stopped;
     /// its decisions' clock [now] when given; reading [lookAhead] bytes
-    /// past a page's end for its calls' results when given.
+    /// past a page's end for its calls' results when given; each read of a
+    /// chat's recorded lines waiting for [recordedLinesWait] when given.
     Future<ModelWorld> worldOf(
       Reads reads, {
       MapKeeper? maps,
       ModelWorld? after,
       DateTime Function()? now,
       int? lookAhead,
+      Future<void> Function(int chatId)? recordedLinesWait,
     }) async => ModelWorld.start(
       sessionBuilder,
       after: after,
       maps: maps,
       now: now,
+      recordedLinesWait: recordedLinesWait,
       roles: await teamRoles(),
       pager: (TranscriptAdapter adapter) {
         reads.count++;
@@ -166,12 +169,15 @@ void main() {
         });
 
         group(
-          "when a desktop that tells its view 100 high opens the models' stream,",
+          "when a desktop that tells its view 100 high opens the models' stream, and its turn comes kept whole,",
           () {
             late ChatModel model;
 
             setUpAll(() async {
-              model = await world.watch(view: desktop).modelOf(chat.chatId);
+              model = await world.wholeModelOf(
+                world.watch(view: desktop),
+                chat.chatId,
+              );
             });
 
             test(
@@ -267,12 +273,15 @@ void main() {
         });
 
         group(
-          "when a desktop that tells its view 100 high opens the models' stream,",
+          "when a desktop that tells its view 100 high opens the models' stream, and its turn comes kept whole,",
           () {
             late ChatModel model;
 
             setUpAll(() async {
-              model = await world.watch(view: desktop).modelOf(chat.chatId);
+              model = await world.wholeModelOf(
+                world.watch(view: desktop),
+                chat.chatId,
+              );
             });
 
             test(
@@ -330,12 +339,15 @@ void main() {
         });
 
         group(
-          "when a desktop that tells its view 100 high opens the models' stream,",
+          "when a desktop that tells its view 100 high opens the models' stream, and its turn comes kept whole,",
           () {
             late ChatModel model;
 
             setUpAll(() async {
-              model = await world.watch(view: desktop).modelOf(chat.chatId);
+              model = await world.wholeModelOf(
+                world.watch(view: desktop),
+                chat.chatId,
+              );
             });
 
             test(
@@ -358,7 +370,7 @@ void main() {
 
     group(
       'Given a coordinator whose record holds twenty turns of yours, '
-      "and a desktop's stream open on its model for a view 720 high,",
+      "and a desktop's stream open on its model for a view 720 high, its turn come kept whole,",
       () {
         late ModelWorld world;
         late Teammate chat;
@@ -371,18 +383,22 @@ void main() {
             turnsOfYours(1, 20),
             last: 'Answer 20.',
           );
-          tall = await world
-              .watch(view: desktop.copyWith(height: 720))
-              .modelOf(chat.chatId);
+          tall = await world.wholeModelOf(
+            world.watch(view: desktop.copyWith(height: 720)),
+            chat.chatId,
+          );
         });
 
         group(
-          "when a desktop that tells its view 100 high opens the models' stream too,",
+          "when a desktop that tells its view 100 high opens the models' stream too, and its turn comes kept whole,",
           () {
             late ChatModel model;
 
             setUpAll(() async {
-              model = await world.watch(view: desktop).modelOf(chat.chatId);
+              model = await world.wholeModelOf(
+                world.watch(view: desktop),
+                chat.chatId,
+              );
             });
 
             test(
@@ -587,7 +603,7 @@ void main() {
 
         group(
           'when its coordinator lets it go from the team, '
-          "and a desktop opens the models' stream again,",
+          "and a desktop opens the models' stream again, and its turn comes kept whole,",
           () {
             late ChatModel model;
 
@@ -598,7 +614,10 @@ void main() {
                     world.chats.list.rowOf(member.chatId)?.coordinatorChatId ==
                     null,
               );
-              model = await world.watch(view: desktop).modelOf(member.chatId);
+              model = await world.wholeModelOf(
+                world.watch(view: desktop),
+                member.chatId,
+              );
             });
 
             test(
@@ -649,7 +668,8 @@ void main() {
           await stream.modelOf(member.chatId);
         });
 
-        group('when its coordinator lets it go from the team,', () {
+        group('when its coordinator lets it go from the team, '
+            'and its turn comes kept whole,', () {
           late ChatTurn turn;
 
           setUpAll(() async {
@@ -664,10 +684,7 @@ void main() {
                   ),
               what: 'the member\'s turn told again with its fill',
             );
-            turn = stream
-                .after(member.chatId)
-                .lastWhere((event) => event.kind == ChatModelEventKind.turn)
-                .turn!;
+            turn = (await world.wholeModelOf(stream, member.chatId)).turn;
           });
 
           test(
@@ -925,16 +942,16 @@ void main() {
         });
 
         group(
-          "when a desktop that tells its view 100 high opens the models' stream,",
+          "when a desktop that tells its view 100 high opens the models' stream, and its turn comes kept whole,",
           () {
             late List<String> held;
 
             setUpAll(() async {
               held = [
-                for (final item
-                    in (await world.watch(view: desktop).modelOf(chat.chatId))
-                        .turn
-                        .items)
+                for (final item in (await world.wholeModelOf(
+                  world.watch(view: desktop),
+                  chat.chatId,
+                )).turn.items)
                   if (item.kind == ChatItemKind.decisionCard)
                     'card'
                   else if (item.kind == ChatItemKind.toolCall ||
@@ -985,7 +1002,7 @@ void main() {
         });
 
         group(
-          "when a desktop that tells its view 100 high opens the models' stream,",
+          "when a desktop that tells its view 100 high opens the models' stream, and its turn comes kept whole,",
           () {
             late List<String> held;
             late int pagesRead;
@@ -995,9 +1012,10 @@ void main() {
               pagesRead = await fillPagesOf(
                 world,
                 chat.chatId,
-                () async => model = await world
-                    .watch(view: desktop)
-                    .modelOf(chat.chatId),
+                () async => model = await world.wholeModelOf(
+                  world.watch(view: desktop),
+                  chat.chatId,
+                ),
               );
               held = [
                 for (final item in model.turn.items)
@@ -1156,6 +1174,508 @@ void main() {
         );
       },
     );
+
+    group(
+      'Given a coordinator whose record holds two batches, each your message "Run batch n.", forty calls with their outputs and its reply "Batch n done.", its map kept, '
+      'then, while the server was stopped, your message "Run batch 3." and its forty calls with their outputs, its reply still to come, '
+      "and the server started again, its turn's older pages and fill held back (S519),",
+      () {
+        late ModelWorld world;
+        late Teammate chat;
+        late Completer<void> olderHeld;
+
+        setUpAll(() async {
+          final maps = await Directory.systemTemp.createTemp('maps.');
+          addTearDown(() => maps.delete(recursive: true));
+          final before = await worldOf(
+            Reads(),
+            maps: MapKeeper(directory: maps.path),
+          );
+          chat = await before.chatWith('app', [
+            ...batchTurn(1),
+            ...batchTurn(2),
+          ], last: 'Batch 2 done.');
+          await before.chats.transcripts.map(chat.chatId);
+          final record = (await before.chats.transcripts.transcriptsOf(
+            chat.chatId,
+          )).last.path;
+          await before.close();
+          await appendLines(record, batchTurn(3).take(81));
+          world = await worldOf(
+            Reads(),
+            maps: MapKeeper(directory: maps.path),
+            after: before,
+          );
+          olderHeld = Completer<void>();
+          world.chats.transcripts.olderWait = () => olderHeld.future;
+          addTearDown(() {
+            if (!olderHeld.isCompleted) olderHeld.complete();
+          });
+        });
+
+        group(
+          "when a desktop that tells its view 100 high opens the models' stream,",
+          () {
+            late ModelStream stream;
+            late ChatModel model;
+            late int? pagesKept;
+            late int fillsRead;
+
+            setUpAll(() async {
+              stream = world.watch(view: desktop);
+              model = await stream.modelOf(chat.chatId);
+              pagesKept = world.chats.transcripts.keptTurns[chat.chatId]?.pages;
+              fillsRead = world.chats.transcripts.fillReads[chat.chatId] ?? 0;
+            });
+
+            test(
+              "then the chat's model comes with its turn's newest page alone, batch 3's last call.",
+              () {
+                expect(drawnOf(model.turn.items), ['t3b40-call']);
+              },
+            );
+
+            test(
+              'then no page older than its newest is read for it yet, nor its fill.',
+              () {
+                expect((pagesKept, fillsRead), (1, 0));
+              },
+            );
+
+            test(
+              'then its model names no fill to read: its fill comes with its turn kept whole.',
+              () {
+                expect(model.turn.fillKey, isNull);
+              },
+            );
+
+            group('and its turn is asked for again,', () {
+              late ChatTurn again;
+
+              setUpAll(() async {
+                again = (await world.chats.transcripts.turn(chat.chatId)).turn;
+              });
+
+              test(
+                "then it's its newest page still, batch 3's last call.",
+                () {
+                  expect(drawnOf(again.items), ['t3b40-call']);
+                },
+              );
+
+              group('and then its older pages and fill are let go,', () {
+                late ChatModel whole;
+
+                setUpAll(() async {
+                  olderHeld.complete();
+                  whole = await world.wholeModelOf(stream, chat.chatId);
+                });
+
+                test(
+                  'then the stream tells its turn again with its fill above it: batch 1\'s last call and reply, your "Run batch 2.", its last four calls and reply, your "Run batch 3." and its last four calls.',
+                  () {
+                    expect(drawnOf(whole.turn.items), [
+                      't1b40-call',
+                      'r1',
+                      'p2',
+                      't2b37-call',
+                      't2b38-call',
+                      't2b39-call',
+                      't2b40-call',
+                      'r2',
+                      'p3',
+                      't3b37-call',
+                      't3b38-call',
+                      't3b39-call',
+                      't3b40-call',
+                    ]);
+                  },
+                );
+              });
+            });
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a coordinator whose record holds two batches, each your message "Run batch n.", forty calls with their outputs and its reply "Batch n done.", '
+      'then, while the server was stopped, your message "Run batch 3." and its forty calls with their outputs, its reply still to come, '
+      "and the server started again, its map never read, its turn's older pages and fill held back (S519),",
+      () {
+        late ModelWorld world;
+        late Teammate chat;
+        late Completer<void> olderHeld;
+
+        setUpAll(() async {
+          final maps = await Directory.systemTemp.createTemp('maps.');
+          addTearDown(() => maps.delete(recursive: true));
+          final before = await worldOf(
+            Reads(),
+            maps: MapKeeper(directory: maps.path),
+          );
+          chat = await before.chatWith('app', [
+            ...batchTurn(1),
+            ...batchTurn(2),
+          ], last: 'Batch 2 done.');
+          final record = (await before.chats.transcripts.transcriptsOf(
+            chat.chatId,
+          )).last.path;
+          await before.close();
+          await appendLines(record, batchTurn(3).take(81));
+          world = await worldOf(
+            Reads(),
+            maps: MapKeeper(directory: maps.path),
+            after: before,
+          );
+          olderHeld = Completer<void>();
+          world.chats.transcripts.olderWait = () => olderHeld.future;
+          addTearDown(() {
+            if (!olderHeld.isCompleted) olderHeld.complete();
+          });
+        });
+
+        group(
+          "when a desktop that tells its view 100 high opens the models' stream,",
+          () {
+            late ModelStream stream;
+            late ChatModel model;
+
+            setUpAll(() async {
+              stream = world.watch(view: desktop);
+              model = await stream.modelOf(chat.chatId);
+            });
+
+            test(
+              "then the chat's model comes with its turn's newest page alone, batch 3's last call.",
+              () {
+                expect(drawnOf(model.turn.items), ['t3b40-call']);
+              },
+            );
+
+            group('and then its older pages and fill are let go,', () {
+              late ChatModel whole;
+
+              setUpAll(() async {
+                olderHeld.complete();
+                whole = await world.wholeModelOf(stream, chat.chatId);
+              });
+
+              test(
+                'then the stream tells its turn again with its fill above it: batch 1\'s last call and reply, your "Run batch 2.", its last four calls and reply, your "Run batch 3." and its last four calls.',
+                () {
+                  expect(drawnOf(whole.turn.items), [
+                    't1b40-call',
+                    'r1',
+                    'p2',
+                    't2b37-call',
+                    't2b38-call',
+                    't2b39-call',
+                    't2b40-call',
+                    'r2',
+                    'p3',
+                    't3b37-call',
+                    't3b38-call',
+                    't3b39-call',
+                    't3b40-call',
+                  ]);
+                },
+              );
+            });
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a coordinator whose record holds two batches, each your message "Run batch n.", forty calls with their outputs and its reply "Batch n done.", '
+      "and the server's warming done, "
+      'then your message "Run batch 3." and its forty calls with their outputs read by its rail, no device holding the chat, its reply still to come, '
+      'and the server stopped and started again (S519),',
+      () {
+        late ModelWorld world;
+        late Teammate chat;
+
+        setUpAll(() async {
+          final maps = await Directory.systemTemp.createTemp('maps.');
+          addTearDown(() => maps.delete(recursive: true));
+          final before = await worldOf(
+            Reads(),
+            maps: MapKeeper(directory: maps.path),
+          );
+          final lines = [...batchTurn(1), ...batchTurn(2)];
+          chat = await before.chatWith('app', lines, last: 'Batch 2 done.');
+          before.chats.warming.start();
+          await before.chats.warming.warmed;
+          final record = (await before.chats.transcripts.transcriptsOf(
+            chat.chatId,
+          )).last.path;
+          final third = batchTurn(3).take(81).toList();
+          await appendLines(record, third);
+          final kept = File('${maps.path}/${chat.chatId}.json');
+          final thirtieth = lineStartOf([
+            ...lines,
+            ...third,
+          ], callLineOf(batch: 3, call: 30));
+          await until(
+            () => cutToIn(kept) >= thirtieth,
+            what: "the map kept past batch 3's thirtieth call",
+          );
+          await before.close();
+          world = await worldOf(
+            Reads(),
+            maps: MapKeeper(directory: maps.path),
+            after: before,
+          );
+        });
+
+        group('when its turn is asked and kept whole,', () {
+          late int? pagesKept;
+
+          setUpAll(() async {
+            await world.chats.transcripts.turn(chat.chatId);
+            await world.chats.transcripts.keptWhole(chat.chatId);
+            pagesKept = world.chats.transcripts.keptTurns[chat.chatId]?.pages;
+          });
+
+          test(
+            'then it holds no page older than its newest: its map, kept as its rail read, tells its lead.',
+            () {
+              expect(pagesKept, 1);
+            },
+          );
+        });
+      },
+    );
+
+    group(
+      'Given a member of a coordinator, whose record holds three batches, each your message "Run batch n.", forty calls with their outputs and its reply "Batch n done.", '
+      "and its map kept, the server started again, its turn's older pages held back (S519),",
+      () {
+        late ModelWorld world;
+        late Teammate member;
+        late Completer<void> olderHeld;
+
+        setUpAll(() async {
+          final maps = await Directory.systemTemp.createTemp('maps.');
+          addTearDown(() => maps.delete(recursive: true));
+          final before = await worldOf(
+            Reads(),
+            maps: MapKeeper(directory: maps.path),
+          );
+          member = await memberWith(before, [
+            ...batchTurn(1),
+            ...batchTurn(2),
+            ...batchTurn(3),
+          ], last: 'Batch 3 done.');
+          await before.chats.transcripts.map(member.chatId);
+          await before.close();
+          world = await worldOf(
+            Reads(),
+            maps: MapKeeper(directory: maps.path),
+            after: before,
+          );
+          olderHeld = Completer<void>();
+          world.chats.transcripts.olderWait = () => olderHeld.future;
+          addTearDown(() {
+            if (!olderHeld.isCompleted) olderHeld.complete();
+          });
+        });
+
+        group(
+          "when a desktop that tells its view 100 high opens the models' stream, "
+          'and asks for the fill its model names, '
+          'and then its older pages are let go,',
+          () {
+            late String? key;
+            late ChatHistory filled;
+            late ChatModel whole;
+
+            setUpAll(() async {
+              final stream = world.watch(view: desktop);
+              key = (await stream.modelOf(member.chatId)).turn.fillKey;
+              final filling = world.models.fill(member.chatId, key!);
+              olderHeld.complete();
+              filled = await filling;
+              whole = await world.wholeModelOf(stream, member.chatId);
+            });
+
+            test(
+              'then its turn told again names the fill its model came with.',
+              () {
+                expect(whole.turn.fillKey, allOf(isNotNull, key));
+              },
+            );
+
+            test(
+              'then the fill asked for answers under that key, with the history above its turn.',
+              () {
+                expect((filled.fillKey, filled.items.isNotEmpty), (key, true));
+              },
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a coordinator whose record holds your message "Run batch 1." and its forty calls with their outputs, its reply still to come, '
+      "and its turn's older pages and fill held back (S519),",
+      () {
+        late ModelWorld world;
+        late Teammate chat;
+        late Completer<void> olderHeld;
+
+        setUpAll(() async {
+          world = await worldOf(Reads());
+          olderHeld = Completer<void>();
+          world.chats.transcripts.olderWait = () => olderHeld.future;
+          addTearDown(() {
+            if (!olderHeld.isCompleted) olderHeld.complete();
+          });
+          chat = await world.chatWith(
+            'app',
+            batchTurn(1).take(81).toList(),
+            last: 'Run batch 1.',
+          );
+        });
+
+        group(
+          'when its turn is asked, its rail then reads ten more calls with their outputs, more than a page holds, '
+          'and its turn is asked again,',
+          () {
+            late ({ChatTurn turn, int? serial, int told}) first;
+            late ({ChatTurn turn, int? serial, int told}) again;
+
+            setUpAll(() async {
+              final transcripts = world.chats.transcripts;
+              first = await transcripts.turn(chat.chatId);
+              final kept = transcripts.keptTurns[chat.chatId]!.items;
+              final record = (await transcripts.transcriptsOf(
+                chat.chatId,
+              )).last.path;
+              await appendLines(record, [
+                for (var call = 41; call <= 50; call++) ...[
+                  claudeToolUse('t1b$call', 'Bash', {
+                    'command': 'echo $call',
+                  }, at(10, 2 * call - 1)),
+                  claudeOutput(
+                    't1o$call',
+                    't1b$call',
+                    '$call',
+                    at(10, 2 * call),
+                  ),
+                ],
+              ]);
+              await until(
+                () => transcripts.keptTurns[chat.chatId]!.items >= kept + 10,
+                what: 'its kept turn to take the ten calls',
+              );
+              again = await transcripts.turn(chat.chatId);
+            });
+
+            test(
+              'then the second answer is the turn kept first still: the same serial and cursor.',
+              () {
+                expect(
+                  [again.serial, again.turn.before],
+                  [allOf(isNotNull, first.serial), first.turn.before],
+                );
+              },
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a coordinator whose record holds your message "Run the tests.", its Bash call `make test` running, and its replies "Update 1." to "Update 4.", '
+      "and its pages looking 64 bytes past their end for their calls' results, "
+      'and the read of its turn\'s newest page held back (S519),',
+      () {
+        late ModelWorld world;
+        late Teammate chat;
+        late Completer<void> readHeld;
+        late Completer<void> readReached;
+
+        setUpAll(() async {
+          Completer<void>? holding;
+          world = await worldOf(
+            Reads(),
+            lookAhead: 64,
+            recordedLinesWait: (_) async {
+              final held = holding;
+              if (held == null) return;
+              if (!readReached.isCompleted) readReached.complete();
+              await untilDone(held.future, 'the read held back to go on');
+            },
+          );
+          chat = await world.chatWith('app', [
+            claudePrompt('p1', 'Run the tests.', at(1, 0)),
+            claudeToolUse('c1', 'Bash', {'command': 'make test'}, at(1, 10)),
+            for (var n = 1; n <= 4; n++)
+              claudeReply(
+                'u$n',
+                'Update $n.',
+                at(1, 10 + 10 * n),
+                tokens: 1000,
+              ),
+          ], last: 'Update 4.');
+          readReached = Completer<void>();
+          readHeld = holding = Completer<void>();
+          addTearDown(() {
+            if (!readHeld.isCompleted) readHeld.complete();
+          });
+        });
+
+        group(
+          "when a desktop that tells its view 100 high opens the models' stream, "
+          "and the call ends as its turn's newest page is read, "
+          'and its turn comes kept whole,',
+          () {
+            late ChatTurn firstKept;
+            late ChatTurn whole;
+
+            setUpAll(() async {
+              final transcripts = world.chats.transcripts;
+              final stream = world.watch(view: desktop);
+              await untilDone(
+                readReached.future,
+                "the read of its turn's newest page",
+              );
+              final told = transcripts.newestItems.first;
+              final record = (await transcripts.transcriptsOf(
+                chat.chatId,
+              )).last.path;
+              await appendLines(record, [
+                claudeOutput('o1', 'c1', 'ok', at(2, 0)),
+              ]);
+              await untilDone(told, 'its rail to tell the call\'s end');
+              readHeld.complete();
+              firstKept = (await stream.modelOf(chat.chatId)).turn;
+              whole = (await world.wholeModelOf(stream, chat.chatId)).turn;
+            });
+
+            test(
+              'then the call, in the fill above its newest page, shows ended in its whole turn.',
+              () {
+                ChatItem? call(ChatTurn turn) => turn.items
+                    .where(
+                      (item) =>
+                          item.kind == ChatItemKind.toolCall &&
+                          item.toolCallId == 'c1',
+                    )
+                    .singleOrNull;
+                expect(
+                  (call(firstKept), call(whole)?.running),
+                  (null, false),
+                );
+              },
+            );
+          },
+        );
+      },
+    );
   }, rollbackDatabase: RollbackDatabase.disabled);
 }
 
@@ -1199,6 +1719,18 @@ List<Object?> stretchesKeptIn(File kept) =>
 bool leadsKeptIn(File kept) => stretchesKeptIn(
   kept,
 ).every((stretch) => (stretch! as Map).containsKey('lead'));
+
+/// Where the map kept in [kept] is cut to in its transcript, the newest
+/// offset its cut reached.
+int cutToIn(File kept) {
+  final cutTo =
+      (jsonDecode(kept.readAsStringSync()) as Map<String, Object?>)['cutTo']!
+          as Map<String, Object?>;
+  return [
+    for (final value in cutTo.values)
+      (value! as Map<String, Object?>)['offset']! as int,
+  ].fold(0, (most, offset) => offset > most ? offset : most);
+}
 
 /// Where line [index] of [lines], written one a line, starts: the bytes of
 /// the lines before it.

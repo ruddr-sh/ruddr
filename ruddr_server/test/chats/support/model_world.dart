@@ -163,6 +163,39 @@ final class ModelWorld {
   ModelStream watch({ChatView? view, int? app}) =>
       ModelStream(models.watch(view: view, app: app));
 
+  /// Chat [chatId]'s model as [stream]'s device holds it once its turn
+  /// came kept whole (S519): a chat's turn first kept after a start comes
+  /// with its newest page alone, then again with its pages older than it
+  /// and its fill, which the device takes in its place.
+  Future<ChatModel> wholeModelOf(ModelStream stream, int chatId) async {
+    await stream.modelOf(chatId);
+    // Kept, its newest page at least, then whole.
+    await chats.transcripts.turn(chatId);
+    await chats.transcripts.keptWhole(chatId);
+    final whole = [
+      for (final item in (await chats.transcripts.turn(chatId)).turn.items)
+        item.id,
+    ];
+    bool holdsWhole() {
+      final held = stream.heldTurnOf(chatId)?.items ?? const <ChatItem>[];
+      return held.length >= whole.length &&
+          [
+            for (final (index, item) in held.take(whole.length).indexed)
+              item.id == whole[index],
+          ].every((same) => same);
+    }
+
+    await stream.until(
+      (_) => holdsWhole(),
+      what: 'chat $chatId\'s turn kept whole',
+    );
+    return stream
+        .heldModelOf(chatId)!
+        .copyWith(
+          turn: stream.heldTurnOf(chatId),
+        );
+  }
+
   /// [chat]'s agent at rest, as hc tells it, once its record has it: one
   /// still starting isn't archived (S168).
   Future<void> rests(Teammate chat) async {
@@ -273,6 +306,19 @@ final class ModelStream {
       };
     }
     return model.copyWith(follows: const []);
+  }
+
+  /// Chat [chatId]'s turn as the device holds it: the one told after its
+  /// latest model, which the device takes in its place, else that model's
+  /// own; null before its model is held ([heldModelOf]).
+  ChatTurn? heldTurnOf(int chatId) {
+    final model = heldModelOf(chatId);
+    if (model == null) return null;
+    return [
+          for (final event in after(chatId))
+            if (event.kind == ChatModelEventKind.turn) ?event.turn,
+        ].lastOrNull ??
+        model.turn;
   }
 
   /// Chat [chatId]'s latest model as it told it, sent once its turn's

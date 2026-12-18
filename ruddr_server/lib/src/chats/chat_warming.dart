@@ -77,16 +77,18 @@ final class ChatWarming {
 
   /// Once the rows have read their transcripts' ends, builds the current
   /// turn and the map of each chat kept then, the most recently active
-  /// first, one at a time, each after a turn of the event loop: in the
+  /// first, one at a time, each turn whole ([TranscriptService.keptWhole])
+  /// and each after a turn of the event loop: in the
   /// background, so the start never waits for it, and a request never
   /// waits behind it. A chat asked for before its turn reads its own, as
   /// any request does, which its turn then finds kept. Then reads again,
   /// one at a time too, what [TranscriptService.keptStale] tells and the
-  /// chats taken out of the archive; and lets go of a chat's turn as it's
-  /// archived.
+  /// chats taken out of the archive; keeps each kept chat's map as its
+  /// tail reads; and lets go of a chat's turn as it's archived.
   void start() {
     _subscriptions
       ..add(transcripts.keptStale.listen(_readAgain))
+      ..add(transcripts.newestItems.listen((told) => _keepMap(told.chatId)))
       ..add(list.changes.listen(_onRow));
     unawaited(_warm().whenComplete(_warmed.complete));
   }
@@ -106,6 +108,9 @@ final class ChatWarming {
       if (_closed) return;
       try {
         await transcripts.page(chatId);
+        // Its pages older than its newest and its fill too, so no two
+        // chats' reads of them run at once (S519).
+        await transcripts.keptWhole(chatId);
         await transcripts.map(chatId);
       } on Object catch (error) {
         _log('could not warm chat $chatId: $error');
@@ -139,12 +144,54 @@ final class ChatWarming {
           if (_closed || !isKept(next)) continue;
           try {
             await transcripts.page(next);
+            await transcripts.keptWhole(next);
           } on Object catch (error) {
             _log('could not keep chat $next\'s turn: $error');
           }
         }
       } finally {
         _readingAgain = false;
+      }
+    }());
+  }
+
+  /// The chats whose map is to be kept for what their tail read, in the
+  /// order they came, each with how many reads of its map had begun as
+  /// it last read ([TranscriptService.mapReadsBegun]).
+  final _mapsToKeep = <int, int>{};
+  var _keepingMaps = false;
+
+  /// Keeps chat [chatId]'s map as its tail reads (S519): what its
+  /// transcript gained is cut onto it and kept, after the start's warming
+  /// and one chat at a time, each at the server's pace, so that a start
+  /// after a stop mid-turn finds it current, whether a device held the
+  /// chat or not. One whose map a read began on since its tail read, as a
+  /// device's model's, holds it already.
+  void _keepMap(int chatId) {
+    if (_closed) return;
+    _mapsToKeep[chatId] = transcripts.mapReadsBegun(chatId);
+    if (_keepingMaps) return;
+    _keepingMaps = true;
+    unawaited(() async {
+      try {
+        await _warmed.future;
+        while (_mapsToKeep.isNotEmpty && !_closed) {
+          final MapEntry(key: next, value: begun) = _mapsToKeep.entries.first;
+          _mapsToKeep.remove(next);
+          await _pace();
+          if (_closed ||
+              !isKept(next) ||
+              transcripts.mapReadsBegun(next) > begun) {
+            continue;
+          }
+          try {
+            await transcripts.mapRead(next);
+          } on Object catch (error) {
+            _log('could not keep chat $next\'s map: $error');
+          }
+        }
+      } finally {
+        _keepingMaps = false;
       }
     }());
   }

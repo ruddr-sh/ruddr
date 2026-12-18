@@ -164,13 +164,14 @@ void main() {
     }
 
     /// The cursor that asks for the older page of [agent]'s chat in
-    /// [world] that holds call [callId], its pages read from the newest.
+    /// [world] that holds call [callId], once its turn is kept whole.
     Future<String> cursorHolding(
       ChatWorld world,
       AgentView agent,
       String callId,
     ) async {
       var page = await world.streams.page(agent.chatId);
+      await world.transcripts.keptWhole(agent.chatId);
       final holding = <String>[];
       while (page.before != null) {
         final before = page.before!;
@@ -1449,13 +1450,15 @@ void main() {
         });
 
         group(
-          'when its newest page is asked, then each older page by the cursor the newer gave, to the chat\'s start,',
+          'when its newest page is asked once its turn is kept whole, then each older page by the cursor the newer gave, to the chat\'s start,',
           () {
             late ChatPage newest;
             final older = <ChatPage>[];
             late int read;
 
             setUpAll(() async {
+              await world.streams.page(agent.chatId);
+              await world.transcripts.keptWhole(agent.chatId);
               newest = await world.streams.page(agent.chatId);
               reads.count = 0;
               var before = newest.before;
@@ -1565,12 +1568,14 @@ void main() {
         });
 
         group(
-          'when its newest page is asked, then each older page by the cursor the newer gave, to the chat\'s start,',
+          'when its newest page is asked once its turn is kept whole, then each older page by the cursor the newer gave, to the chat\'s start,',
           () {
             late ChatPage newest;
             final readEach = <int>[];
 
             setUpAll(() async {
+              await world.streams.page(agent.chatId);
+              await world.transcripts.keptWhole(agent.chatId);
               newest = await world.streams.page(agent.chatId);
               var before = newest.before;
               while (before != null) {

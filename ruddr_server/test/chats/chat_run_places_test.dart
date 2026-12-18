@@ -239,14 +239,15 @@ void main() {
         });
 
         group(
-          "when a desktop that tells its view 100 high opens the models' stream,",
+          "when a desktop that tells its view 100 high opens the models' stream, and its turn comes kept whole,",
           () {
             late List<ChatItem> turn;
 
             setUpAll(() async {
-              turn = (await world.watch(view: desktop).modelOf(chat.chatId))
-                  .turn
-                  .items;
+              turn = (await world.wholeModelOf(
+                world.watch(view: desktop),
+                chat.chatId,
+              )).turn.items;
             });
 
             test(
@@ -283,16 +284,17 @@ void main() {
         );
 
         group(
-          "when a desktop that tells its view 100 high opens the models' stream, "
+          "when a desktop that tells its view 100 high opens the models' stream, and its turn comes kept whole, "
           "and the run's rest is read whole, page by page back from its cursor to the place it begins at,",
           () {
             late ChatItem rest;
             late List<ChatItem> read;
 
             setUpAll(() async {
-              final model = await world
-                  .watch(view: desktop)
-                  .modelOf(chat.chatId);
+              final model = await world.wholeModelOf(
+                world.watch(view: desktop),
+                chat.chatId,
+              );
               rest = model.turn.items.singleWhere(
                 (item) => item.kind == ChatItemKind.runRest,
               );
@@ -367,14 +369,15 @@ void main() {
         });
 
         group(
-          "when a desktop that tells its view 100 high opens the models' stream,",
+          "when a desktop that tells its view 100 high opens the models' stream, and its turn comes kept whole,",
           () {
             late List<ChatItem> turn;
 
             setUpAll(() async {
-              turn = (await world.watch(view: desktop).modelOf(chat.chatId))
-                  .turn
-                  .items;
+              turn = (await world.wholeModelOf(
+                world.watch(view: desktop),
+                chat.chatId,
+              )).turn.items;
             });
 
             test(
@@ -477,16 +480,15 @@ void main() {
         });
 
         group(
-          "when a desktop that tells its view 30 high opens the models' stream,",
+          "when a desktop that tells its view 30 high opens the models' stream, and its turn comes kept whole,",
           () {
             late ChatTurn turn;
 
             setUpAll(() async {
-              turn =
-                  (await world
-                          .watch(view: desktop.copyWith(height: 30))
-                          .modelOf(chat.chatId))
-                      .turn;
+              turn = (await world.wholeModelOf(
+                world.watch(view: desktop.copyWith(height: 30)),
+                chat.chatId,
+              )).turn;
             });
 
             test(
@@ -1068,7 +1070,7 @@ void main() {
     );
 
     group(
-      'Given a desktop\'s stream, its view 100 high, holding the model of a coordinator whose record holds your message "Draw the picker.", its calls b1 to b20 with their outputs and its reply "Done.", read in pages of two items, its page design opened at 09:00:02, between b1 and b2, and its second version published at 09:00:06, between b3 and b4, both in the run\'s rest its fill holds,',
+      'Given a desktop\'s stream, its view 100 high, holding the model of a coordinator, its turn come kept whole, whose record holds your message "Draw the picker.", its calls b1 to b20 with their outputs and its reply "Done.", read in pages of two items, its page design opened at 09:00:02, between b1 and b2, and its second version published at 09:00:06, between b3 and b4, both in the run\'s rest its fill holds,',
       () {
         late DateTime clock;
         late ModelWorld world;
@@ -1101,7 +1103,7 @@ void main() {
           await writeIn(repository, 'design/index.html', '<p>Revised</p>');
           await world.world.pages.publish(first.token, topic: 'design');
           stream = world.watch(view: desktop);
-          before = (await stream.modelOf(first.chatId)).turn.items;
+          before = (await world.wholeModelOf(stream, first.chatId)).turn.items;
         });
 
         group(
@@ -1465,14 +1467,15 @@ void main() {
         );
 
         group(
-          "when a desktop that tells its view 100 high opens the models' stream,",
+          "when a desktop that tells its view 100 high opens the models' stream, and its turn comes kept whole,",
           () {
             late List<ChatItem> turn;
 
             setUpAll(() async {
-              turn = (await world.watch(view: desktop).modelOf(chat.chatId))
-                  .turn
-                  .items;
+              turn = (await world.wholeModelOf(
+                world.watch(view: desktop),
+                chat.chatId,
+              )).turn.items;
             });
 
             test(
@@ -1499,14 +1502,16 @@ void main() {
         );
 
         group(
-          "when a desktop that tells its view 100 high opens the models' stream, "
+          "when a desktop that tells its view 100 high opens the models' stream, and its turn comes kept whole, "
           "and the run's rest is read back from its cursor,",
           () {
             late List<ChatItem> read;
 
             setUpAll(() async {
-              final turn =
-                  (await world.watch(view: desktop).modelOf(chat.chatId)).turn;
+              final turn = (await world.wholeModelOf(
+                world.watch(view: desktop),
+                chat.chatId,
+              )).turn;
               read = await readBack(
                 world,
                 chat.chatId,

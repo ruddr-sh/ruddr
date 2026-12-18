@@ -428,6 +428,86 @@ void main() {
   );
 
   group(
+    'Given a quiet coordinator whose model holds its turn alone, your "$runTheTests" and one call, its history above still being read as a server keeps its newest page first (S519), '
+    'and its chat opened in a window 1600 px tall,',
+    () {
+      late FilledChats backend;
+      late List<ThreadItem> thread;
+
+      setUp(() {
+        thread = quietThread('Coordinator', 30);
+        backend = FilledChats(
+          chats: [ChatState.search, quietCoordinator],
+          threads: {quietCoordinator.id: thread},
+          turnSize: 2,
+          pageSize: 40,
+        );
+      });
+
+      group(
+        'when its turn comes kept whole, the twenty turns of yours above it with it,',
+        () {
+          testWidgets('then "$runTheTests" stays where it was drawn.', (
+            tester,
+          ) async {
+            setWindowSize(tester, tallWindow);
+            await startOnSearch(tester, backend);
+            await openFromRow(tester, quietCoordinator.id);
+            final drawnAt = lineTop(quietCoordinator.id, tester, runTheTests);
+
+            backend.fills[quietCoordinator.id] = fillOf(
+              thread,
+              from: 20,
+              to: 60,
+            );
+            backend.tellModels(
+              ChatTurnMoved(
+                quietCoordinator.id,
+                backend.modelOf(quietCoordinator.id).turn,
+              ),
+            );
+            await deliver(tester);
+
+            expect(lineTop(quietCoordinator.id, tester, runTheTests), drawnAt);
+          });
+
+          testWidgets(
+            'then the thirtieth turn\'s reply is drawn above "$runTheTests".',
+            (tester) async {
+              setWindowSize(tester, tallWindow);
+              await startOnSearch(tester, backend);
+              await openFromRow(tester, quietCoordinator.id);
+
+              backend.fills[quietCoordinator.id] = fillOf(
+                thread,
+                from: 20,
+                to: 60,
+              );
+              backend.tellModels(
+                ChatTurnMoved(
+                  quietCoordinator.id,
+                  backend.modelOf(quietCoordinator.id).turn,
+                ),
+              );
+              await deliver(tester);
+
+              expect(
+                lineTop(
+                      quietCoordinator.id,
+                      tester,
+                      'Reply 30 of Coordinator',
+                    ) <
+                    lineTop(quietCoordinator.id, tester, runTheTests),
+                isTrue,
+              );
+            },
+          );
+        },
+      );
+    },
+  );
+
+  group(
     'Given a chat whose turn holds your "Go on.", ten calls, "Done.", your "$runTheTests" and a call, opened, in a window 1600 px tall,',
     () {
       late FilledChats backend;
