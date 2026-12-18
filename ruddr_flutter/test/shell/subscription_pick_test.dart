@@ -422,17 +422,24 @@ void main() {
         backend.applySubscriptionPick(PickerPage.designPages.id);
       }
 
-      testWidgets('when its turn ends and it moves there, '
-          'then its card marks Main, with no move waiting.', (tester) async {
-        await openOn(tester, backend, PickerPage.designPages.id);
+      testWidgets(
+        'when its turn ends and it moves there, '
+        'then its card marks Main, with no move waiting, its foot saying when a pick counts (other-agents/p9 C).',
+        (tester) async {
+          await openOn(tester, backend, PickerPage.designPages.id);
 
-        restsAndMoves();
-        await deliver(tester);
-        await openCard(tester);
+          restsAndMoves();
+          await deliver(tester);
+          await openCard(tester);
 
-        expect(subscriptionTabs(tester).chosen, 'Main');
-        expect(footOf(tester), 'From its next turn. Other chats keep theirs.');
-      });
+          expect(subscriptionTabs(tester).chosen, 'Main');
+          expect(
+            footOf(tester),
+            'From its next turn, and becomes your Claude default. '
+            'Other chats keep theirs.',
+          );
+        },
+      );
 
       testWidgets(
         'when its turn ends and it moves there, '
@@ -570,18 +577,23 @@ void main() {
         ),
       );
 
-      testWidgets('when its pin is clicked on its card, '
-          'then its pin is off, and its foot says when a pick counts.', (
-        tester,
-      ) async {
-        await openOn(tester, backend, PickerPage.designPages.id);
-        await openCard(tester);
+      testWidgets(
+        'when its pin is clicked on its card, '
+        'then its pin is off, and its foot says when a pick counts (other-agents/p9 C).',
+        (tester) async {
+          await openOn(tester, backend, PickerPage.designPages.id);
+          await openCard(tester);
 
-        await clickInCard(tester, pinButton);
+          await clickInCard(tester, pinButton);
 
-        expect(pinOn(tester), isFalse);
-        expect(footOf(tester), 'From its next turn. Other chats keep theirs.');
-      });
+          expect(pinOn(tester), isFalse);
+          expect(
+            footOf(tester),
+            'From its next turn, and becomes your Claude default. '
+            'Other chats keep theirs.',
+          );
+        },
+      );
 
       testWidgets(
         'when its pin is clicked on its card, '

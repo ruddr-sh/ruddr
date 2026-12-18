@@ -48,12 +48,15 @@ const ploverMark =
 const withPlover = Agents([FakeAgents.claude, FakeAgents.codex, plover]);
 
 /// Grok, as the server's registry describes it (S318): its name, its
-/// program and its own mark, LobeHub Icons 1.107.0's (MIT, © LobeHub).
+/// program and its own mark, LobeHub Icons 1.107.0's (MIT, © LobeHub), and
+/// that its switch and its launch on a pick each save it as your default
+/// (L446).
 const grok = AgentDescriptor(
   kind: AgentKind('grok'),
   name: 'Grok',
   program: 'Grok Build',
   mark: grokMark,
+  can: {AgentCan.switchSavesDefault, AgentCan.launchSavesDefault},
 );
 
 /// Grok's mark, as the server's registry sends it.

@@ -356,6 +356,16 @@ final class GrokProgram extends AgentProgram {
     ),
   ];
 
+  /// Its `/model` and `/effort` write the pick into `~/.grok/config.toml`
+  /// as your default (2026-12-03; other-agents.md, *A chat's model becomes
+  /// your default*).
+  @override
+  bool get switchSavesDefault => true;
+
+  /// Its launch with `-m` or `--effort` writes the pick there too.
+  @override
+  bool get launchSavesDefault => true;
+
   /// [model], an id as Grok takes it, with [setting] among its settings,
   /// in its one bracket (S499's probe of 2.0.21: `-m` and `/model` take
   /// `grok-4.7[context=500k,fast=false]`): `composer-2.5[fast=false]` for

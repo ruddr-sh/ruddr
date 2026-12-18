@@ -68,8 +68,10 @@ abstract base class AgentProgram {
   /// that's its credential ([credentialIsFile]), its account's resets
   /// (AccountPart.resets), its warm cache ([cacheLife]), its history's
   /// expiry ([historyRule]), its queue's pull ([queuePull]), its lists
-  /// ([shortcuts]), and each of a role's keys its launch leaves out what
-  /// it names by ([leftOutOf] of a role that sets them all, S386).
+  /// ([shortcuts]), each of a role's keys its launch leaves out what it
+  /// names by ([leftOutOf] of a role that sets them all, S386), and where
+  /// a pick saves your default ([switchSavesDefault],
+  /// [launchSavesDefault]).
   @nonVirtual
   Set<AgentCan> get can => {
     if (hasAllowHook) AgentCan.allowHook,
@@ -84,6 +86,8 @@ abstract base class AgentProgram {
     if (queuePull != null) AgentCan.queuePull,
     if (shortcuts != null) AgentCan.lists,
     ...leftOutOf(_everyKey).keysTaken,
+    if (switchSavesDefault) AgentCan.switchSavesDefault,
+    if (launchSavesDefault) AgentCan.launchSavesDefault,
   };
 
   /// A role that sets each key a role's file can leave out by, to a name
@@ -491,6 +495,17 @@ abstract base class AgentProgram {
   /// whose launch names both. False for Claude's and Codex's, which switch
   /// in their session.
   bool get picksByRelaunch => false;
+
+  /// Whether a switch in its session onto a pick ([pickSteps]) saves the
+  /// pick as your default for its every new session, in Ruddr or not, as
+  /// its probes saw (other-agents/p9 C; other-agents.md, *A chat's model
+  /// becomes your default*; L446): a running chat's card says so.
+  bool get switchSavesDefault => false;
+
+  /// Whether its launch on a pick, a paused chat's resume or a new chat's
+  /// start, saves the pick as your default too, as its probes saw (L446):
+  /// a paused or new chat's card says so.
+  bool get launchSavesDefault => false;
 
   /// Whether [screen], its own as hc reads it, asks to confirm a switch of
   /// its model or effort at its foot, which Enter, its first choice,

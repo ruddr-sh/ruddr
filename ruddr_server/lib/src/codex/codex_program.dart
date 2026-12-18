@@ -280,6 +280,11 @@ final class CodexProgram extends AgentProgram {
     ),
   ];
 
+  /// Its `/model` saves the pick as your default (probed; other-agents.md,
+  /// *A chat's model becomes your default*); its launch flags don't.
+  @override
+  bool get switchSavesDefault => true;
+
   // 7. Its models and their efforts.
 
   @override

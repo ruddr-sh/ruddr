@@ -2221,6 +2221,8 @@ AgentCan? agentCanOf(wire.AgentCan can) => switch (can) {
   wire.AgentCan.queuePull => AgentCan.queuePull,
   wire.AgentCan.lists => AgentCan.lists,
   wire.AgentCan.loginSubscriptions => AgentCan.loginSubscriptions,
+  wire.AgentCan.switchSavesDefault => AgentCan.switchSavesDefault,
+  wire.AgentCan.launchSavesDefault => AgentCan.launchSavesDefault,
   wire.AgentCan.skillsOff ||
   wire.AgentCan.toolsOff ||
   wire.AgentCan.connectorsOff ||

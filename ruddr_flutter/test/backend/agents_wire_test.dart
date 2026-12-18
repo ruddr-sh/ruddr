@@ -86,6 +86,21 @@ void main() {
   );
 
   test(
+    "Given the server's word that an agent's switch saves a pick as your default, and that its launch does, "
+    'when the app reads each, '
+    'then it reads them as what the agent can do (L446).',
+    () {
+      expect(
+        [
+          agentCanOf(wire.AgentCan.switchSavesDefault),
+          agentCanOf(wire.AgentCan.launchSavesDefault),
+        ],
+        [AgentCan.switchSavesDefault, AgentCan.launchSavesDefault],
+      );
+    },
+  );
+
+  test(
     "Given the server's registry, Claude with its Allow? hook and a warm cache, compacting when idle, then Codex with resets, "
     'when the app reads it, '
     'then each agent reads its name, its program, its mark, what it can do and its idle rule, in its order.',

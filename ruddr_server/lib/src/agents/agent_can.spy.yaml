@@ -55,4 +55,15 @@ values:
   ### chat's card moves it between them (S383). Apart from [subscriptions],
   ### which an app from before S383 reads as Claude's.
   - loginSubscriptions
+  ### A switch of its model or effort in its session, as a running chat's
+  ### pick is typed ([AgentProgram.pickSteps]), saves the pick as your
+  ### default for its every new session, in Ruddr or not (other-agents/p9
+  ### C; other-agents.md, *A chat's model becomes your default*; L446):
+  ### Claude's `/model` and `/effort`, Codex's `/model`, Grok's.
+  - switchSavesDefault
+  ### A launch on a model or an effort, as a paused chat's resume or a new
+  ### chat's start goes in on its pick, saves it as your default too
+  ### (L446): Grok's `-m` and `--effort`. Claude's and Codex's launch
+  ### flags save nothing.
+  - launchSavesDefault
   - unknown

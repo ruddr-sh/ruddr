@@ -315,6 +315,13 @@ final class ClaudeProgram extends AgentProgram {
       (command: '/effort ${pick.effort}', modelAlone: false, unlessNamed: true),
   ];
 
+  /// Its `/model` and `/effort` save the pick as your default for new
+  /// sessions (probed; AGENTS.md, hc; other-agents.md, *A chat's model
+  /// becomes your default*); its `--model` and `--effort` at a launch
+  /// don't.
+  @override
+  bool get switchSavesDefault => true;
+
   /// Whether [screen], an agent's, shows Claude asking to confirm a switch of
   /// its model or effort (S85's second probe: "Switch model?", "Change effort
   /// level?"), whose first choice, focused, says yes, at its foot: the last

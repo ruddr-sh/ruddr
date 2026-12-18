@@ -153,7 +153,7 @@ void main() {
 
       testWidgets(
         "when the app bar's avatar is tapped, "
-        'then the sheet says a tap picks from its next turn, other chats keeping theirs.',
+        'then the sheet says a tap picks from its next turn and becomes your Claude default, other chats keeping theirs (other-agents/p9 C).',
         (tester) async {
           await openOnPhone(
             tester,
@@ -167,7 +167,8 @@ void main() {
           expect(
             inCard(
               find.text(
-                'A tap picks from its next turn. Other chats keep theirs.',
+                'A tap picks from its next turn, and becomes your Claude '
+                'default. Other chats keep theirs.',
               ),
             ),
             findsOneWidget,

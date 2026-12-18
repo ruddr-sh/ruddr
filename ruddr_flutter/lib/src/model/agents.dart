@@ -43,6 +43,18 @@ enum AgentCan {
   /// per process, each read on its own (S319, S383): Grok's. Providers
   /// shows each apart, with its own bars, and adds none by a token.
   loginSubscriptions,
+
+  /// A switch of its model or effort in its session, as a running chat's
+  /// pick goes in, saves the pick as your default for its every new
+  /// session, in Ruddr or not (L446; other-agents.md, *A chat's model
+  /// becomes your default*): Claude's, Codex's and Grok's. Its card says
+  /// so.
+  switchSavesDefault,
+
+  /// Its launch on a model or an effort, a paused chat's resume or a new
+  /// chat's start, saves it as your default too (L446): Grok's. Its card
+  /// says so.
+  launchSavesDefault,
 }
 
 /// An agent Ruddr runs, as the server's registry describes it (S180, A147;

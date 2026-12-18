@@ -241,6 +241,25 @@ String? subscriptionFoot({
   return says == null ? null : [says, ...out].join(' ');
 }
 
+/// The sentence of a card's foot that says from when a pick counts,
+/// [from], as `From its next turn`, then, for [agent] where the way the
+/// pick goes in saves it as your default for its every new session,
+/// in Ruddr or not, that it becomes yours (other-agents/p9 C: "The picker
+/// says so"; other-agents.md, *A chat's model becomes your default*;
+/// L446): a [launch], a paused chat's resume or a new chat's start, or a
+/// switch in its session, a running chat's. `From its next turn, and
+/// becomes your Claude default.`
+String pickFoot(
+  AgentDescriptor agent, {
+  required String from,
+  required bool launch,
+}) {
+  final saves = agent.can.contains(
+    launch ? AgentCan.launchSavesDefault : AgentCan.switchSavesDefault,
+  );
+  return saves ? '$from, and becomes your ${agent.name} default.' : '$from.';
+}
+
 /// [chat]'s agent's avatar in its header, the door to its card (picker.md,
 /// *It lives with the agent*; design page 28): resting on it names what it
 /// runs on, on the desktop; a click opens the card under it, a tap on the
@@ -398,9 +417,17 @@ class AgentCard extends ConsumerWidget {
       final taken? => taken.role,
       null => row?.role,
     };
-    // When a pick counts (picker.md, When a pick applies).
-    final when = (row?.paused ?? false) ? 'its resume' : 'its next turn';
+    // When a pick counts (picker.md, When a pick applies), and whether it
+    // becomes your default as it goes in: a paused chat's at its resume's
+    // launch, a running one's by a switch (L446).
+    final paused = row?.paused ?? false;
+    final when = paused ? 'its resume' : 'its next turn';
     final sheet = Popover.inSheet(context);
+    final picked = pickFoot(
+      ref.watch(agentProvider(row?.kind ?? AgentKind.unknown)),
+      from: sheet ? 'A tap picks from $when' : 'From $when',
+      launch: paused,
+    );
     // The subscription it runs on, among its agent's it can move to, shown
     // only with two or more, for an agent that takes one, Claude or Grok
     // (the limits page's `#pin`, pin 1; S383): the one you picked marked
@@ -495,11 +522,7 @@ class AgentCard extends ConsumerWidget {
             )
           : null,
       foot: TextSpan(
-        text:
-            subscriptionWords ??
-            (sheet
-                ? 'A tap picks from $when. Other chats keep theirs.'
-                : 'From $when. Other chats keep theirs.'),
+        text: subscriptionWords ?? '$picked Other chats keep theirs.',
       ),
     );
   }
@@ -1731,7 +1754,9 @@ class _NewChatCardState extends ConsumerState<NewChatCard> {
   }
 
   /// Whose model and effort the rows start on, the role's or the agent's
-  /// own, [agent], and from when they count.
+  /// own, [agent], and from when they count; and, for an agent whose
+  /// launch on a model or an effort saves it as your default, that the
+  /// one its launch names becomes yours ([pickFoot]; L446).
   static InlineSpan _whose(
     NewChat draft,
     AgentDescriptor agent,
@@ -1739,6 +1764,11 @@ class _NewChatCardState extends ConsumerState<NewChatCard> {
   ) {
     const first = 'From your first message.';
     final name = agent.name;
+    final named = pickFoot(
+      agent,
+      from: 'From your first message',
+      launch: true,
+    );
     if (draft.roleFile case final role?
         when role.model != null || role.effort != null) {
       return TextSpan(
@@ -1748,20 +1778,20 @@ class _NewChatCardState extends ConsumerState<NewChatCard> {
             text: _labelOf(agent, role.model, role.effort),
             style: TextStyle(fontWeight: FontWeight.w600, color: palette.ink),
           ),
-          const TextSpan(text: '. $first'),
+          TextSpan(text: '. $named'),
         ],
       );
     }
     if (draft.role != null) {
       return TextSpan(
         text: draft.picked
-            ? 'The role names no $name model. $first'
+            ? 'The role names no $name model. $named'
             : 'The role names no $name model, so it starts on '
                   "$name's own. Each model at its latest only. $first",
       );
     }
     return TextSpan(
-      text: draft.picked ? first : "No role: $name's own. $first",
+      text: draft.picked ? named : "No role: $name's own. $first",
     );
   }
 }

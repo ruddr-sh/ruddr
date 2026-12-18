@@ -356,7 +356,7 @@ void main() {
 
       testWidgets(
         'when its avatar is clicked, '
-        'then the card says a pick counts from its next turn, other chats keeping theirs.',
+        'then the card says a pick counts from its next turn and becomes your Claude default, other chats keeping theirs (other-agents/p9 C).',
         (tester) async {
           await openDesignPages(
             tester,
@@ -366,7 +366,12 @@ void main() {
           await openCard(tester);
 
           expect(
-            inCard(find.text('From its next turn. Other chats keep theirs.')),
+            inCard(
+              find.text(
+                'From its next turn, and becomes your Claude default. '
+                'Other chats keep theirs.',
+              ),
+            ),
             findsOneWidget,
           );
         },

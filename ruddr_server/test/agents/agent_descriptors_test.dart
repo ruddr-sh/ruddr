@@ -39,7 +39,7 @@ void main() {
       );
 
       test(
-        'then Claude can do all an agent may lack but reset its usage and leave out a feature (S386).',
+        'then Claude can do all an agent may lack but reset its usage, leave out a feature (S386) and save a launch\'s pick as your default, its switch saving it (other-agents/p9 C).',
         () {
           expect(descriptors.first.can, [
             AgentCan.allowHook,
@@ -54,12 +54,13 @@ void main() {
             AgentCan.skillsOff,
             AgentCan.toolsOff,
             AgentCan.connectorsOff,
+            AgentCan.switchSavesDefault,
           ]);
         },
       );
 
       test(
-        'then Codex can ask through Allow? from its permission hook while it works (S385), reset its usage, list its skills and commands, and leave out skills, its connectors and features (S386), with no Allow? card for a permission it\'s blocked on, whose screen is forwarded.',
+        'then Codex can ask through Allow? from its permission hook while it works (S385), reset its usage, list its skills and commands, and leave out skills, its connectors and features (S386), its switch saving a pick as your default and its launch not (other-agents/p9 C), with no Allow? card for a permission it\'s blocked on, whose screen is forwarded.',
         () {
           expect(descriptors[1].can, [
             AgentCan.permissionHook,
@@ -68,6 +69,7 @@ void main() {
             AgentCan.skillsOff,
             AgentCan.connectorsOff,
             AgentCan.featuresOff,
+            AgentCan.switchSavesDefault,
           ]);
         },
       );
@@ -84,7 +86,7 @@ void main() {
       );
 
       test(
-        'then Grok can only bring its own asking to Allow?\'s card, list its skills and commands, leave out tools and its connectors (S386), and run on its subscriptions, which are login files (S383).',
+        'then Grok can only bring its own asking to Allow?\'s card, list its skills and commands, leave out tools and its connectors (S386), run on its subscriptions, which are login files (S383), and save a pick as your default by its switch and its launch alike (other-agents/p9 C).',
         () {
           expect(descriptors[3].can, [
             AgentCan.allowHook,
@@ -92,6 +94,8 @@ void main() {
             AgentCan.toolsOff,
             AgentCan.connectorsOff,
             AgentCan.loginSubscriptions,
+            AgentCan.switchSavesDefault,
+            AgentCan.launchSavesDefault,
           ]);
         },
       );

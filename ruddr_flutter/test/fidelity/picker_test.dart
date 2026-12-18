@@ -9,7 +9,9 @@ import 'package:ruddr_flutter/src/shell/team.dart';
 import '../phone/agent_sheet_test.dart' show openSheet;
 import '../shell/agent_card_test.dart'
     show agentAvatar, chooseAgent, openCard, openRoles, pick, pickRole;
+import '../shell/agent_card_models_test.dart' show backendOn, grokBeyondItsTabs;
 import '../shell/compaction_test.dart' show restOn;
+import '../shell/new_chat_runs_on_test.dart' show tapInCard;
 import '../shell/new_chat_roles_test.dart' show HeldRoles;
 import '../shell/team_test.dart' show withMember;
 import '../support/app.dart';
@@ -130,6 +132,37 @@ Future<void> drawNewOver(WidgetTester tester, Brightness brightness) async {
 Future<void> drawNewCodex(WidgetTester tester, Brightness brightness) async {
   await drawNew(tester, brightness);
   await chooseAgent(tester, 'Codex');
+}
+
+/// Design pages paused, its card open: a pick counts from its resume,
+/// and a Claude launch saves no default (L446).
+Future<void> drawPausedOpen(WidgetTester tester, Brightness brightness) async {
+  await startDesk(
+    tester,
+    brightness,
+    PickerPage.backend(
+      PickerPage.designPages.copyWith(
+        agentId: null,
+        pausedAt: DateTime(2026, 11, 12, 16, 10),
+      ),
+    ),
+  );
+  await openCard(tester);
+}
+
+/// The new chat's card with Grok chosen as its agent and Grok 4.6 picked:
+/// its launch saves the pick as your Grok default (L446).
+Future<void> drawNewGrok(WidgetTester tester, Brightness brightness) async {
+  await startDesk(
+    tester,
+    brightness,
+    backendOn(PickerPage.designPages, const [grokBeyondItsTabs]),
+  );
+  await tapPlus(tester);
+  await tester.pump(motionLimit);
+  await tester.pump();
+  await chooseAgent(tester, 'Grok');
+  await tapInCard(tester, 'Grok 4.6');
 }
 
 /// Search's team strip: its implementer on terra · high with sol · high
@@ -584,6 +617,52 @@ void main() {
       final size = await captureWindow(tester, 'picker-phone-roles.dark');
 
       expect(size, phoneScreen);
+    },
+  );
+
+  testWidgets("Given the picker's card of a paused chat in the light theme, "
+      'when the window is captured, '
+      'then the capture is the size of a desktop drawing.', (tester) async {
+    await drawPausedOpen(tester, Brightness.light);
+
+    final size = await captureWindow(tester, 'picker-paused-open.light');
+
+    expect(size, desktopDrawing);
+  });
+
+  testWidgets("Given the picker's card of a paused chat in the dark theme, "
+      'when the window is captured, '
+      'then the capture is the size of a desktop drawing.', (tester) async {
+    await drawPausedOpen(tester, Brightness.dark);
+
+    final size = await captureWindow(tester, 'picker-paused-open.dark');
+
+    expect(size, desktopDrawing);
+  });
+
+  testWidgets(
+    "Given a new chat's card on Grok, Grok 4.6 picked, in the light theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      await drawNewGrok(tester, Brightness.light);
+
+      final size = await captureWindow(tester, 'picker-new-grok.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given a new chat's card on Grok, Grok 4.6 picked, in the dark theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      await drawNewGrok(tester, Brightness.dark);
+
+      final size = await captureWindow(tester, 'picker-new-grok.dark');
+
+      expect(size, desktopDrawing);
     },
   );
 }
