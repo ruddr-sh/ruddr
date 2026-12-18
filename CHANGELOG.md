@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.296.2
+<!-- at 35c77b11 -->
+
+- fix: A chat that was waiting on a command or a wake it set when WSL restarted picks up again by itself. <!-- 20261214054525-S452.md -->
+- fix: Ctrl+` opens the agent's terminal and Ctrl+Shift+` starts one of yours while a page has the keys, as they do from anywhere else in the window <!-- 20261217150342-L441.md -->
+
 ## 0.296.1
 <!-- at 09d085c3 -->
 
