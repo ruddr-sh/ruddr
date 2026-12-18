@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.296.4
+<!-- at b15f76d7 -->
+
+- fix: Keeps where each chat's Pages, Decisions, Threads and Code stand, on the desktop and the phone, with the groups you opened in them, the threads you chose to see and Work's Reviewed, so a chat you come back to shows them where you left them, Find leaving that place as it was, and Pages' list where you left it as you come back from a page. <!-- 20261217053201-A344.md -->
+- fix: Keeps the side panel's head to one row, with what each panel holds right under it, so no empty band stands over Pages' Find when the chat's head takes two rows. <!-- 20261217053201-A344.md -->
+- fix: Grows an agent's words opened in a run from where their line stands, with nothing repeated, a click on them folding them alone, and stops a From or To line quoting the words it opens under it. <!-- 20261217053201-A344.md -->
+
 ## 0.296.3
 <!-- at 881a8246 -->
 
