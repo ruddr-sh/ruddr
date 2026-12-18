@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.298.0
+<!-- at a1409274 -->
+
+- feat: A Grok chat waiting on a background command shows it on its row, and goes on after a restart. <!-- 20261214054023-S453.md -->
+- feat: Draws a mermaid block as its diagram in chats, threads, notes and decisions, in the app's light or dark colours, and shows a block it can't read as its code with why under it. <!-- 20261217230448-A346.md -->
+- fix: Draws the cursor's block's guide where VS Code draws it, at its closing bracket's column when its lines stand right of it, meeting both its brackets with no gap. <!-- 20261218010933-A355.md -->
+- feat: Lets a reviewer pass a unit with the tests it rewrote, `ruddr unit pass --tests <file>`, so the unit lands with each test file as the reviewer's patch has it and the member's own changes besides. <!-- 20261218011941-S513.md -->
+- perf: Opens a chat the server hasn't read since it started with its newest messages at once, its history above them coming in after, so a long running turn after an install no longer keeps it blank for seconds. <!-- 20261218112134-S519.md -->
+- perf: Keeps each chat's history map up to date as its agent writes, so a restart in the middle of a long turn doesn't have to read that turn back when the chat opens. <!-- 20261218112134-S519.md -->
+- perf: Shows an opened file's code in a review as soon as its lines are read, its commits marking them once its blame is read, so a slow blame no longer holds the code. <!-- 20261218113945-S517.md -->
+
 ## 0.297.0
 <!-- at 5b6e6214 -->
 
