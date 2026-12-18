@@ -69,8 +69,13 @@ Chat chatOf(
   final interruption = interruptionOf(row.interruption);
   // A usage limit that holds it, in a wait or a move, owns hc's block: its
   // question is the limit's, which Ruddr answers, never a dialog of the
-  // agent's (S219; subscriptions.md, *The switch, at the limit*).
-  final limit = interruption?.cause == InterruptionCause.usageLimit;
+  // agent's (S219; subscriptions.md, *The switch, at the limit*). So does a
+  // model its plan leaves out (S506, A348): its screen is the plan's, which
+  // its interruption words, and which waits for your pick of another model.
+  final ownsBlock = switch (interruption?.cause) {
+    InterruptionCause.usageLimit || InterruptionCause.notInPlan => true,
+    _ => false,
+  };
   // The line its row names at rest, as the server decides it (S380), as
   // its thread has it; none from a server before it.
   final line = switch (row.line) {
@@ -82,11 +87,12 @@ Chat chatOf(
     wire.AgentStop.noStatus => AgentStop.noStatus,
     wire.AgentStop.ownDialog => AgentStop.ownDialog,
     wire.AgentStop.error || wire.AgentStop.unknown => AgentStop.error,
-    null when dialog || (blocked && !limit) => AgentStop.ownDialog,
+    null when dialog || (blocked && !ownsBlock) => AgentStop.ownDialog,
     // Past its 6 hours, its interruption waits for your Resume, as a stop
-    // does (S146): paused too, as a row keeps one only from a restart's
-    // pause, which Ruddr gives up on as on any other (startup.md, *The
-    // agents after a restart*; S233).
+    // does (S146), and a model its plan leaves out at once, for your pick
+    // of another (S506, A348): paused too, as a row keeps one only from a
+    // restart's pause, which Ruddr gives up on as on any other (startup.md,
+    // *The agents after a restart*; S233).
     null when (interruption?.waitsForYou ?? false) && row.archivedAt == null =>
       AgentStop.interrupted,
     null => null,
@@ -293,6 +299,7 @@ InterruptionCause interruptionCauseOf(wire.InterruptionCause? cause) =>
       wire.InterruptionCause.usageLimit => InterruptionCause.usageLimit,
       wire.InterruptionCause.login => InterruptionCause.login,
       wire.InterruptionCause.restart => InterruptionCause.restart,
+      wire.InterruptionCause.notInPlan => InterruptionCause.notInPlan,
       wire.InterruptionCause.unknown || null => InterruptionCause.other,
     };
 

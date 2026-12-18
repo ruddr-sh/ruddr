@@ -553,6 +553,85 @@ grok:
         },
       );
 
+      group(
+        'Given a Grok agent launched on Grok\'s own, on a server listing Grok\'s GPT-6 Luna and its 4.7 256k, at low, medium and high, whose turn stopped on GPT-6 Luna not in its plan, hc\'s error in Grok\'s words, before its session named a model (A348),',
+        () {
+          late ResumeWorld world;
+          late _Agent agent;
+
+          setUp(() async {
+            final home = (await scratchFolder()).path;
+            await grokKeepsAsAt(home, 'grok-not-in-plan-own', grokRest(1));
+            world = await worldNow(
+              models: '''
+grok:
+  models:
+    GPT-6 Luna: gpt-6-luna
+    4.7 256k: grok-4.7[context=256k]
+  efforts: [low, medium, high]
+''',
+              grokHome: home,
+            );
+            agent = await world.idleAgent(
+              'grok-not-in-plan-own',
+              kind: AgentKind.grok,
+            );
+            await stopsIn(world, agent, _notIncluded);
+          });
+
+          test(
+            'when you pick GPT-6 Luna at medium, its effort alone, and the server is watched as long as a test watches for what must not happen, '
+            'then it still waits for you since hc\'s error, with no process of its own launched and nothing typed.',
+            () async {
+              await world.picks!.pick(
+                agent.chatId,
+                model: 'GPT-6 Luna',
+                effort: 'medium',
+              );
+              await watchedFor(world, agent);
+              final told = world.interruptionOf(agent.chatId);
+
+              expect(
+                [
+                  told?.waitsForYouSince,
+                  world.runsFor(agent.chatId),
+                  world.typedInto(agent.agentId),
+                ],
+                [errorAtOf(world, agent.chatId), hasLength(1), isEmpty],
+              );
+            },
+          );
+
+          test(
+            'when you pick 4.7 256k at low, '
+            'then its agent is launched again resuming its session, on Grok 4.7 at its 256k, at low.',
+            () async {
+              await world.picks!.pick(
+                agent.chatId,
+                model: '4.7 256k',
+                effort: 'low',
+              );
+              await until(
+                () => world.runsFor(agent.chatId).length == 2,
+                what: 'its relaunch',
+              );
+
+              expect(
+                world.runsFor(agent.chatId).last,
+                containsAllInOrder([
+                  '-m',
+                  'grok-4.7[context=256k]',
+                  '--effort',
+                  'low',
+                  '--resume',
+                  'grok-not-in-plan-own',
+                ]),
+              );
+            },
+          );
+        },
+      );
+
       group('Given a Grok agent on Grok 4.7 at low, idle,', () {
         late ResumeWorld world;
         late _Agent agent;

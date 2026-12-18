@@ -31,8 +31,9 @@ abstract final class PickerPage {
     seed: 'aa53',
   );
 
-  /// Design pages at rest on [kind]'s agent, running on [runsOn] (L383).
-  static Chat on(AgentKind kind, RunsOn runsOn) => Chat(
+  /// Design pages at rest on [kind]'s agent, running on [runsOn] (L383),
+  /// none where its session named none yet.
+  static Chat on(AgentKind kind, RunsOn? runsOn) => Chat(
     id: designPages.id,
     name: designPages.name,
     project: Projects.kestrel.name,

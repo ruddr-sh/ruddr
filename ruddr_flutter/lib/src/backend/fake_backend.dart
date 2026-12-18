@@ -2113,9 +2113,10 @@ class FakeBackend implements Backend {
   /// Takes [text] as Claude does: queued while its agent works, else a new
   /// turn. As the server does, it keeps what is for an agent that isn't up
   /// (SPEC §21): one paused or pausing, which it resumes, one still
-  /// starting, until [ready], or one an @ in it names among a coordinator's
-  /// paused members; and what comes after a message it keeps waits behind
-  /// it. Either way, it clears the chat's draft (SPEC §6), unless it
+  /// starting, until [ready], one stopped on a model its plan leaves out,
+  /// with no try of its own, until you pick another (S506, A348), or one an
+  /// @ in it names among a coordinator's paused members; and what comes
+  /// after a message it keeps waits behind it. Either way, it clears the chat's draft (SPEC §6), unless it
   /// [keepsDraft] (L156). Its [images] are kept as the server keeps them,
   /// and its message carries their ids (S72).
   @override
@@ -2180,6 +2181,7 @@ class FakeBackend implements Backend {
         (to.paused ||
             to.pausing ||
             _starting.contains(chat) ||
+            _refused(to) ||
             named != null ||
             waiting)) {
       if (sendId != null) fates[sendId] = const SendSaved();
@@ -2901,7 +2903,8 @@ class FakeBackend implements Backend {
   }
 
   /// Whether [chat]'s agent is ready to take what waits for it: at its
-  /// terminal, and neither pausing nor paused.
+  /// terminal, neither pausing nor paused, nor stopped on a model its plan
+  /// leaves out ([_refused]).
   bool _isReady(ChatId chat) =>
       !_starting.contains(chat) &&
       _chats.any(
@@ -2909,8 +2912,15 @@ class FakeBackend implements Backend {
             each.id == chat &&
             each.agentId != null &&
             !each.pausing &&
-            !each.paused,
+            !each.paused &&
+            !_refused(each),
       );
+
+  /// Whether [chat]'s interruption is a model its plan leaves out, which
+  /// holds what you send it, with no try of its own, until you pick
+  /// another (S506, A348).
+  static bool _refused(Chat chat) =>
+      chat.interruption?.cause == InterruptionCause.notInPlan;
 
   /// The chats launched here whose agents haven't reached their first idle,
   /// which [ready] brings: what comes for them waits, their first message
@@ -3274,7 +3284,12 @@ class FakeBackend implements Backend {
   /// Has [chat]'s agent run on [runsOn] as the server does: an idle one at
   /// once, with its line; a working or paused one once its turn ends or it
   /// resumes ([applyPick]), its row carrying the pick until then. What it
-  /// runs on already changes nothing, and takes a waiting pick away.
+  /// runs on already changes nothing, and takes a waiting pick away. One
+  /// whose model its plan leaves out goes on once the pick names another
+  /// model than the one it ran on, as the server's does (S506, A348): its
+  /// interruption goes, and Ruddr's resume, "Continue where you stopped.",
+  /// sets its agent to work, then what you sent meanwhile goes in. An
+  /// effort alone leaves it waiting.
   @override
   Future<void> pick(ChatId chat, RunsOn runsOn) async {
     picks.add((chat, runsOn));
@@ -3289,7 +3304,41 @@ class FakeBackend implements Backend {
       ];
       return;
     }
-    if (runsOn != row.runsOn) _applyPick(chat, runsOn);
+    if (runsOn == row.runsOn) return;
+    _applyPick(chat, runsOn);
+    // Another model than the one it ran on: its session's, else, before
+    // its session named one, the one its plan refused (A348).
+    final ranOn = row.runsOn?.model ?? row.interruption?.model;
+    if (_refused(row) && runsOn.model != ranOn) _resumeOn(chat);
+  }
+
+  /// Ruddr's resume of [chat], "Continue where you stopped.", once you
+  /// picked a model its plan includes (S506, A348): its interruption goes,
+  /// and its agent works on, stopped no more, what you sent meanwhile going
+  /// in after it.
+  void _resumeOn(ChatId chat) {
+    final at = _clock.now();
+    chats = [
+      for (final each in _chats)
+        each.id == chat
+            ? each.copyWith(
+                state: AgentState.working,
+                interruption: null,
+                running: true,
+                word: 'working',
+                since: at,
+              )
+            : each,
+    ];
+    write(chat, [
+      Notice(
+        id: 'resume:${at.microsecondsSinceEpoch}',
+        at: at,
+        text: 'Continue where you stopped.',
+        resume: true,
+      ),
+    ]);
+    _drain(at: at);
   }
 
   /// Applies the pick [chat]'s row carries, as its turn's end or its resume
@@ -4137,18 +4186,29 @@ class FakeBackend implements Backend {
   }
 
   /// Resume all now (S146): every interrupted chat tried at once, in the
-  /// list's order.
+  /// list's order, but those the server's leaves waiting: a usage limit's,
+  /// which goes on at its reset (S219), and a model its plan leaves out,
+  /// which waits for your pick of another (S506, A348).
   @override
   Future<List<ChatId>> resumeAllInterrupted() async {
     resumeAllsInterrupted++;
     final tried = [
       for (final chat in _chats)
-        if (chat.interruption != null) chat.id,
+        if (chat.interruption?.cause case final cause?
+            when !_heldFromAll.contains(cause))
+          chat.id,
     ];
     triedByResumeAll.addAll(tried);
     tried.forEach(_tryAgain);
     return tried;
   }
+
+  /// The causes whose chats Resume all now leaves waiting, as the server's
+  /// do ([resumeAllInterrupted]).
+  static const _heldFromAll = {
+    InterruptionCause.usageLimit,
+    InterruptionCause.notInPlan,
+  };
 
   /// How many times Update all now was asked (S147).
   var updateAlls = 0;

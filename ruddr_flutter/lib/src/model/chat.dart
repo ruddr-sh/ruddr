@@ -474,6 +474,13 @@ enum InterruptionCause {
   /// The login the API refused.
   login,
 
+  /// The model it ran on isn't in its agent's plan (S506, A348): Grok's
+  /// screen that asks you to buy credits or switch, which Ruddr answers
+  /// none of. It waits for you at once, by the model's name as its agent
+  /// names it ([Interruption.model]), until you pick another model in it,
+  /// which Ruddr resumes it on.
+  notInPlan,
+
   /// A restart stopped it in its turn (S233; startup.md, *The agents after
   /// a restart*): its terminal went with WSL or hc, and the restart paused
   /// it. It goes on from that pause by itself, as an interrupted one does.
@@ -580,7 +587,9 @@ class Interruption {
 
   /// The model whose own week [window] or [waitsWindow] is, when either is
   /// [UsageWindowKind.model] (S502), by the name that week goes by, as
-  /// Fable; null for the others, and from a server before S502.
+  /// Fable; for [InterruptionCause.notInPlan], the model its plan leaves
+  /// out, as its agent names it, "GPT-6 Luna" (S506); null for the others,
+  /// and from a server before S502.
   final String? model;
 
   /// Whether it waits for your Resume, past its 6 hours.
@@ -1263,6 +1272,13 @@ class Chat {
   /// shows ([interrupted]): its avatar wears the gray dot wherever it
   /// stands, over news, and Resume all now passes it by.
   bool get heldByLimit => interrupted?.cause == InterruptionCause.usageLimit;
+
+  /// Whether Resume all now passes it by, while its interruption shows
+  /// ([interrupted]): a usage limit holds it ([heldByLimit]), or the model
+  /// it ran on isn't in its plan (A348), which a resume would only meet
+  /// again until you pick another model.
+  bool get resumeAllPasses =>
+      heldByLimit || interrupted?.cause == InterruptionCause.notInPlan;
 
   /// Its [interrupted] while a usage limit holds it in a wait, as the
   /// server decided it (S219): what it waits for and when it goes on, which

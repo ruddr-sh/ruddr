@@ -8336,6 +8336,19 @@ final class AgentService {
         runs.id == _modelId(chat.agentKind, model);
   }
 
+  /// Whether [model], one of [chatId]'s agent's by its id or its name, is
+  /// the one it ran on (S506, A348): what its session runs on
+  /// ([runsOnModel]), else, while its session never named one, as before a
+  /// launch on its agent's own reports it, [stoppedOn], the model its stop
+  /// named; each by its id (L428).
+  bool ranOnModel(int chatId, String model, {String? stoppedOn}) {
+    final chat = _chats[chatId];
+    if (chat == null) return false;
+    if (runsOnOf(chatId) != null) return runsOnModel(chatId, model);
+    return stoppedOn != null &&
+        _modelId(chat.agentKind, stoppedOn) == _modelId(chat.agentKind, model);
+  }
+
   /// The chat whose agent [agentId] is, by hc's address; null for none.
   int? chatIdOfAgent(String agentId) => _views[agentId]?.chatId;
 

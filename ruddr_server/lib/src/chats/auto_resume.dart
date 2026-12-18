@@ -602,13 +602,21 @@ final class AutoResume {
   /// You picked a model for chat [chatId] (S506): one that waits for you
   /// on a model its plan doesn't include is tried now, as your Resume
   /// tries it ([resumeNow]), its new process launched on your pick, once
-  /// the pick names another model. An effort alone leaves it on the model
-  /// its plan doesn't include, and it waits on.
+  /// the pick names another model than the one it ran on, its session's,
+  /// else the one its plan refused (A348). An effort alone leaves it on the
+  /// model its plan doesn't include, and it waits on.
   Future<void> _picked(int chatId) async {
     if (_interruptionOf(chatId) case final interruption?
         when interruption.cause == InterruptionCause.notInPlan) {
       final pick = agents.pickWaiting(chatId);
-      if (pick == null || agents.runsOnModel(chatId, pick.model)) return;
+      if (pick == null ||
+          agents.ranOnModel(
+            chatId,
+            pick.model,
+            stoppedOn: interruption.model,
+          )) {
+        return;
+      }
       await _tryNow(chatId, interruption);
     }
   }

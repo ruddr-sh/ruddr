@@ -350,6 +350,17 @@ class CardDoor extends StatelessWidget {
   );
 }
 
+/// What [row] ran on as its plan refused its model, before its session
+/// named what it runs on, as after a launch on its agent's own (S506,
+/// A348): the model its interruption names, at the agent's own effort
+/// where that model takes it, else none ([AgentModels.effortAt]), so that
+/// its card's Model row offers another; null for any other row.
+RunsOn? _refusedOn(Chat? row, AgentModels? lists) => switch (row?.interrupted) {
+  Interruption(cause: InterruptionCause.notInPlan, model: final model?) =>
+    RunsOn(model, lists?.effortAt(model, lists.own?.effort) ?? ''),
+  _ => null,
+};
+
 /// [chat]'s agent's card ([RunsOnCard]): who it is, in its project, then
 /// its role, its agent, locked with its version, its models and its
 /// efforts, and with two subscriptions or more its subscription; the ones
@@ -374,7 +385,9 @@ class AgentCard extends ConsumerWidget {
     );
     final lists = row == null ? null : _listsOf(ref, row.kind);
     final kept = ref.watch(keptPicksProvider.select((kept) => kept[chat]));
-    final shown = kept ?? row?.pick ?? row?.runsOn;
+    // What it runs on, or the model its plan left out, before its session
+    // named what it runs on (A348).
+    final shown = kept ?? row?.pick ?? row?.runsOn ?? _refusedOn(row, lists);
     // The roles it can be given, null while they're read, and the one
     // marked: what you picked, or what waits, else its own (L215).
     final roles = row == null

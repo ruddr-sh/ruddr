@@ -14,19 +14,31 @@ import 'time.dart';
 // its next try; and the chats interrupted, as the status bar's end and the
 // phone's foot count them.
 
-/// Why [interruption], of [agent], stopped it, by its descriptor's name
-/// (A147): "Lost connection", "Claude is at capacity", "Codex's usage limit
-/// ran out", "Claude's login was refused"; a restart's "Stopped by a
-/// restart" (A180), as Pause all's panel heads them.
-String interruptionCause(InterruptionCause cause, AgentDescriptor agent) =>
-    switch (cause) {
-      InterruptionCause.connection => 'Lost connection',
-      InterruptionCause.capacity => '${agent.name} is at capacity',
-      InterruptionCause.usageLimit => "${agent.name}'s usage limit ran out",
-      InterruptionCause.login => "${agent.name}'s login was refused",
-      InterruptionCause.restart => 'Stopped by a restart',
-      InterruptionCause.other => 'Stopped short',
-    };
+/// Why an interruption of [agent] stopped it, its [cause], by its
+/// descriptor's name (A147): "Lost connection", "Claude is at capacity",
+/// "Codex's usage limit ran out", "Claude's login was refused"; a restart's
+/// "Stopped by a restart" (A180); a model its plan leaves out, [model], as
+/// the agent names it, "GPT-6 Luna isn't in Grok's plan" (A348), as Pause
+/// all's panel heads them.
+String interruptionCause(
+  InterruptionCause cause,
+  AgentDescriptor agent, {
+  String? model,
+}) => switch (cause) {
+  InterruptionCause.connection => 'Lost connection',
+  InterruptionCause.capacity => '${agent.name} is at capacity',
+  InterruptionCause.usageLimit => "${agent.name}'s usage limit ran out",
+  InterruptionCause.login => "${agent.name}'s login was refused",
+  InterruptionCause.notInPlan =>
+    "${model ?? 'Its model'} isn't in ${agent.name}'s plan",
+  InterruptionCause.restart => 'Stopped by a restart',
+  InterruptionCause.other => 'Stopped short',
+};
+
+/// What an interruption whose model its plan leaves out asks of you, after
+/// why it stopped (A348): its stop card's Pick another model opens its
+/// agent's card, whose Model row picks it.
+const pickAnotherModel = 'pick another model';
 
 /// What a chat's working line and its row say while its agent switches to
 /// subscription [name] at a limit (S204; subscriptions.md, *The switch, at
@@ -152,10 +164,16 @@ String? limitWindowWords(UsageWindowKind? window, {String? model}) =>
 /// its reset once Ruddr answered its question, as its agent goes on then
 /// by itself (S182); a login's "resumes once you log in"; a restart's
 /// "goes on at 14:36", from the pause the restart made (A180; startup/p2
-/// A); past its 6 hours, "tried for 6 hours". Null with no next try known.
+/// A); past its 6 hours, "tried for 6 hours"; for a model its plan leaves
+/// out, which no try gets past, "pick another model" while it waits for
+/// you, and once you picked another, its try on it, "trying again at
+/// 16:11" (S506, A348). Null with no next try known.
 String? nextTryWords(Interruption interruption, DateTime now) {
   if (interruption.waitsForYouSince case final gaveUp?) {
-    return 'tried for ${_hoursOf(interruption, gaveUp)}';
+    return switch (interruption.cause) {
+      InterruptionCause.notInPlan => pickAnotherModel,
+      _ => 'tried for ${_hoursOf(interruption, gaveUp)}',
+    };
   }
   final next = interruption.goesOnAt(now);
   return switch ((interruption.cause, next)) {
@@ -185,15 +203,17 @@ String interruptionWords(
   (InterruptionCause.restart, final next?) when !interruption.waitsForYou =>
     '${next[0].toUpperCase()}${next.substring(1)}',
   (final cause, final next) => [
-    interruptionCause(cause, agent),
+    interruptionCause(cause, agent, model: interruption.model),
     ?next,
   ].join(' · '),
 };
 
 /// What a chat whose interruption waits for you says as its stop (its row,
 /// Needs you and its card): "Lost connection for 6 hours", "Claude was at
-/// capacity for 6 hours", or for another cause, its words then how long
-/// Ruddr tried.
+/// capacity for 6 hours"; for a model its plan leaves out, which waits for
+/// you at once, its words then what it asks of you, "GPT-6 Luna isn't in
+/// Grok's plan · pick another model" (A348); or for another cause, its
+/// words then how long Ruddr tried.
 String waitsForYouWords(Interruption interruption, AgentDescriptor agent) {
   final hours = _hoursOf(
     interruption,
@@ -202,7 +222,13 @@ String waitsForYouWords(Interruption interruption, AgentDescriptor agent) {
   return switch (interruption.cause) {
     InterruptionCause.connection => 'Lost connection for $hours',
     InterruptionCause.capacity => '${agent.name} was at capacity for $hours',
-    final cause => '${interruptionCause(cause, agent)} · tried for $hours',
+    final cause => [
+      interruptionCause(cause, agent, model: interruption.model),
+      switch (cause) {
+        InterruptionCause.notInPlan => pickAnotherModel,
+        _ => 'tried for $hours',
+      },
+    ].join(' · '),
   };
 }
 

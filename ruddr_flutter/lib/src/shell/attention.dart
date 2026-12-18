@@ -16,6 +16,7 @@ import '../widgets/buttons.dart';
 import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
 import '../widgets/whole_pixels.dart';
+import 'agent_card.dart' show agentCardAsksProvider;
 import 'info_run.dart';
 import 'interrupted.dart';
 import 'live_terminal.dart' show hasLiveTerminal;
@@ -184,7 +185,15 @@ class AttentionPiece extends ConsumerWidget {
                   },
                   chat: chat,
                   forward: forward,
-                  resumes: stop == AgentStop.interrupted,
+                  resumes:
+                      stop == AgentStop.interrupted &&
+                      interruption?.cause != InterruptionCause.notInPlan,
+                  // A model its plan leaves out, which a resume would only
+                  // meet again, has Pick another model in Resume's place
+                  // (A348).
+                  picksModel:
+                      stop == AgentStop.interrupted &&
+                      interruption?.cause == InterruptionCause.notInPlan,
                   at: at,
                   now: now,
                 ),
@@ -365,6 +374,7 @@ class _ScreenCard extends StatelessWidget {
     this.approval,
     this.forward,
     this.resumes = false,
+    this.picksModel = false,
   });
 
   final String title;
@@ -379,6 +389,10 @@ class _ScreenCard extends StatelessWidget {
 
   /// Whether it offers Resume: an interruption Ruddr gave up on (S146).
   final bool resumes;
+
+  /// Whether it offers Pick another model: an interruption whose model its
+  /// plan leaves out (A348).
+  final bool picksModel;
 
   final DateTime at;
   final DateTime now;
@@ -483,6 +497,7 @@ class _ScreenCard extends StatelessWidget {
                 // (shell.md, *Only what the app can do*).
                 screen: hasLiveTerminal(chat),
                 resumes: resumes,
+                picksModel: picksModel,
               ),
             ],
           ),
@@ -504,6 +519,7 @@ class _CardFoot extends ConsumerWidget {
     required this.now,
     this.forward,
     this.resumes = false,
+    this.picksModel = false,
     this.screen = false,
   });
 
@@ -517,6 +533,10 @@ class _CardFoot extends ConsumerWidget {
 
   /// Whether it offers Resume: an interruption Ruddr gave up on (S146).
   final bool resumes;
+
+  /// Whether it offers Pick another model: an interruption whose model its
+  /// plan leaves out (A348).
+  final bool picksModel;
 
   /// Whether it offers Open screen.
   final bool screen;
@@ -605,7 +625,20 @@ class _CardFoot extends ConsumerWidget {
             ),
             const SizedBox(width: 8),
           ],
-          if (screen)
+          // Pick another model opens its agent's card, as /model in its box
+          // does, whose Model row picks it, and Ruddr resumes it on the one
+          // you pick (S506, A348): its sheet on the phone.
+          if (picksModel) ...[
+            Button(
+              label: 'Pick another model',
+              look: ButtonLook.primary,
+              small: true,
+              onPressed: () =>
+                  ref.read(agentCardAsksProvider.notifier).ask(chat.id),
+            ),
+            const SizedBox(width: 8),
+          ],
+          if (screen) ...[
             Button(
               label: 'Open screen',
               glyph: Glyphs.terminal,
@@ -614,10 +647,20 @@ class _CardFoot extends ConsumerWidget {
               onPressed: () =>
                   ref.read(openScreenProvider.notifier).open(chat.id),
             ),
-          const Spacer(),
-          Text(
-            '${stampLabel(at, now)} · $waits',
-            style: TextStyle(fontSize: 11, height: 1, color: palette.ink3),
+            const SizedBox(width: 8),
+          ],
+          // When it came and where it waits, at the end, its own end cut
+          // short where the buttons leave it too little room, as beside
+          // Pick another model on the phone (A348).
+          Expanded(
+            child: Text(
+              '${stampLabel(at, now)} · $waits',
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.right,
+              style: TextStyle(fontSize: 11, height: 1, color: palette.ink3),
+            ),
           ),
         ],
       ),

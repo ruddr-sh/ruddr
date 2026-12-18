@@ -638,8 +638,8 @@ class PausingSheet extends HookConsumerWidget {
         ],
         // Only while some chat it lists would go on with it: a resume
         // would only meet a usage limit again (S219, A165; the limits
-        // page's `#wait`, pin 4).
-        foot: interrupted.every((chat) => chat.heldByLimit)
+        // page's `#wait`, pin 4), or a model its plan leaves out (A348).
+        foot: interrupted.every((chat) => chat.resumeAllPasses)
             ? null
             : Row(children: [const Spacer(), resume]),
       );
@@ -727,8 +727,9 @@ const answeredLimitNote = 'answered: wait, then go on';
 /// as [agents] give it, as "Claude is at capacity", or those a usage limit
 /// holds by their limit and their wait ([limitHead]; A165), and whether
 /// Ruddr answered their limit's question (S182), those it answered apart
-/// from those it didn't, which a limit's wait never says: a lost
-/// connection first, then capacity, a usage limit, the login and any
+/// from those it didn't, which a limit's wait never says, and a model its
+/// plan leaves out by its model (A348): a lost connection first, then
+/// capacity, a usage limit, the login, a model not in its plan and any
 /// other, the answered after the others of their cause, and in each the
 /// oldest chat first.
 List<(String, bool, List<Chat>)> _byCause(List<Chat> chats, Agents agents) {
@@ -744,9 +745,14 @@ List<(String, bool, List<Chat>)> _byCause(List<Chat> chats, Agents agents) {
         limitHead(wait, agents.of(chat.kind), runsOn: chat.subscription),
         false,
       ),
+      // A model its plan leaves out heads its own, by its name (A348).
       null => (
         cause,
-        interruptionCause(cause, agents.of(chat.kind)),
+        interruptionCause(
+          cause,
+          agents.of(chat.kind),
+          model: interruption.model,
+        ),
         interruption.answered,
       ),
     };
