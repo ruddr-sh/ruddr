@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.296.5
+<!-- at 58c2c308 -->
+
+- fix: Says on a chat stopped on a model its plan doesn't include which model it is, as "GPT-6 Luna isn't in Grok's plan · pick another model", and its stop's Pick another model opens its agent's card. <!-- 20261217082027-A348.md -->
+- fix: Tells on a Grok chat that its plan doesn't include the model it runs on, naming the model, and waits for you, then goes on with the model you pick, where it stopped on an error with no word of why. <!-- 20261217085740-S506.md -->
+- fix: Compacts a big chat resumed or brought in at rest past its idle time once its agent is back, with its line "Compacted after 50 min idle". <!-- 20261218042141-L444.md -->
+
 ## 0.296.4
 <!-- at b15f76d7 -->
 
