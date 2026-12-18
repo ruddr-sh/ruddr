@@ -20,6 +20,7 @@ import '../pairing/support/anywhere_phones.dart'
     show anywhereEnvironment, signedInWithAnywhere;
 import '../support/executables.dart' show writeExecutable;
 import '../support/iroh_library.dart';
+import '../support/scratch_files.dart' show writeFiles;
 
 /// The real `tool/install_service.sh` from this checkout, building the
 /// server's bundle for production and installing it into scratch XDG folders
@@ -285,14 +286,11 @@ void main() {
           late String output;
 
           setUpAll(() async {
-            for (final MapEntry(key: path, value: text)
-                in (await signedInWithAnywhere()).entries) {
-              await File(
-                    '$serviceDir/$path',
-                  )
-                  .create(recursive: true)
-                  .then((file) => file.writeAsString(text));
-            }
+            final account = Directory('$serviceDir/account');
+            addTearDown(() async {
+              if (await account.exists()) await account.delete(recursive: true);
+            });
+            await writeFiles(serviceDir, await signedInWithAnywhere());
             final runtime = await Directory('${root.path}/run').create();
             await Process.run('chmod', ['700', runtime.path]);
             final command = unit['ExecStart']!;

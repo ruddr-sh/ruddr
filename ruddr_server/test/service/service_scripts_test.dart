@@ -1812,11 +1812,13 @@ exec /usr/bin/mv "$@"
         late ProcessResult built;
         late List<String> dartCalls;
         late List<String> cached;
+        late String libraryContents;
 
         setUpAll(() async {
           built = await scripts.run('build_iroh.sh');
           dartCalls = scripts.dartCalls();
           cached = _Scripts.filesIn('${scripts.root}/home/.cache');
+          libraryContents = File(library).readAsStringSync();
         });
 
         test('then it prints where the library is.', () {
@@ -1829,7 +1831,7 @@ exec /usr/bin/mv "$@"
 
         test('then it is the one file in the caches, as it was built.', () {
           expect(
-            [cached, File(library).readAsStringSync()],
+            [cached, libraryContents],
             [
               [library.substring('${scripts.root}/home/.cache/'.length)],
               'from the source',
@@ -1839,16 +1841,18 @@ exec /usr/bin/mv "$@"
 
         group('and it runs again,', () {
           late ProcessResult again;
+          late List<String> secondBuildCalls;
 
           setUpAll(() async {
             scripts.clearCalls();
             again = await scripts.run('build_iroh.sh');
+            secondBuildCalls = scripts.dartCalls();
           });
 
           test('then it prints the same, and builds nothing.', () {
             expect(
-              [again.stdout, scripts.dartCalls()],
-              ['$library\n', isEmpty],
+              [again.exitCode, again.stdout, secondBuildCalls],
+              [0, '$library\n', isEmpty],
             );
           });
         });

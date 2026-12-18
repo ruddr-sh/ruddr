@@ -65,6 +65,7 @@ void main() {
         'when its next renewal answers no pass, as its account holds nothing then,',
         () {
           late String closed;
+          late String closureLog;
 
           setUpAll(() async {
             world.cloud.holding = null;
@@ -77,13 +78,14 @@ void main() {
               () => '$said'.contains('Anywhere\'s endpoint closed'),
               what: 'the endpoint to close',
             );
+            closureLog = '$said';
           });
 
           test(
             'then the endpoint closes, the phone\'s connection with it, as the machine keeps no pass with Anywhere.',
             () {
               expect(
-                [closed, '$said'],
+                [closed, closureLog],
                 [
                   isNotEmpty,
                   contains(
@@ -159,6 +161,8 @@ void main() {
 
       group('when the relay denies it,', () {
         late int asksAtDenial;
+        late int asksAfterRebind;
+        late List<String> denialAndBindLog;
 
         setUpAll(() async {
           await until(
@@ -170,6 +174,8 @@ void main() {
             () => anywhereBound.allMatches('$said').length == 2,
             what: 'the endpoint to bind again, direct',
           );
+          asksAfterRebind = gate.asksAbout(endpoint.key.id);
+          denialAndBindLog = '$said'.split('\n');
         });
 
         test('then the gate was asked about this server\'s key.', () {
@@ -179,8 +185,7 @@ void main() {
         test(
           'then the endpoint says it runs direct, its relays dialed again at the next pass, and binds again.',
           () {
-            final lines = '$said'.split('\n');
-            final denial = lines.indexWhere(
+            final denial = denialAndBindLog.indexWhere(
               (line) => line.contains(
                 'it runs direct, its relays dialed again at the next pass',
               ),
@@ -188,7 +193,9 @@ void main() {
             expect(
               [
                 denial,
-                lines.lastIndexWhere((line) => line.contains(anywhereBound)),
+                denialAndBindLog.lastIndexWhere(
+                  (line) => line.contains(anywhereBound),
+                ),
               ],
               [isNonNegative, greaterThan(denial)],
             );
@@ -198,7 +205,6 @@ void main() {
         group(
           'and another endpoint the gate denies dials the relay four times over,',
           () {
-            late int asksBefore;
             late int asksAfter;
 
             setUpAll(() async {
@@ -207,8 +213,6 @@ void main() {
                 () => gate.asksAbout(other.endpointId) >= times,
                 what: 'the gate\'s ask $times about the other endpoint',
               );
-              await askedAbout(1);
-              asksBefore = gate.asksAbout(endpoint.key.id);
               await askedAbout(4);
               asksAfter = gate.asksAbout(endpoint.key.id);
             });
@@ -216,7 +220,7 @@ void main() {
             test(
               'then the gate isn\'t asked about this server\'s key again.',
               () {
-                expect(asksAfter, asksBefore);
+                expect(asksAfter, asksAfterRebind);
               },
             );
 
