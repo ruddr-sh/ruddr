@@ -16,6 +16,7 @@ import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
 import '../widgets/whole_pixels.dart';
 import 'attention.dart';
+import 'card_comes.dart';
 import 'chat_models.dart';
 import 'decision_card.dart';
 import 'decision_view.dart';
@@ -41,8 +42,9 @@ import 'time.dart';
 /// (round 2 of design page 2, rnext 4). It is kept current from the page.
 /// Open page opens it in the side panel, or on the phone full screen (L56),
 /// at the first question waiting on you in page order, or at its list with
-/// none. Until the window has the page, it draws nothing, and a review's
-/// until the window has the review. A chat's work's review (S130) is a
+/// none. Until the window has the page, it stands as still bars while the
+/// page is on its way, and fills in place as it comes ([CardComes]); one
+/// that doesn't come draws nothing. A chat's work's review (S130) is a
 /// line in its place, as round 3 of design page 4 draws it: Its work, its
 /// folders, how many of your notes wait to be sent on it, and that it
 /// opened beside the chat, which a click on it does.
@@ -71,7 +73,11 @@ class PageCardView extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final held = ref.watch(chatPageProvider((chat, card.page)));
-    if (held == null) return const SizedBox.shrink();
+    if (held == null) {
+      return CardComes(
+        coming: ref.watch(pageComingProvider((chat, card.page))),
+      );
+    }
     final page = held.page;
     // A review's card (A101) draws its head as the model holds it, which
     // says whether it's a chat's work; one git can't read keeps its card.
@@ -107,20 +113,23 @@ class PageCardView extends ConsumerWidget {
         (decision, view.thread),
     ]);
     if (review != null && review.ofWork) {
-      return MouseRegion(
-        cursor: SystemMouseCursors.click,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: open,
-          child: InfoLineRow(
-            glyph: Glyphs.review,
-            what: reviewTitleOf(review),
-            detail: InfoDetail.plain(
-              [
-                foldersLabel(review.folderCount),
-                if (toSend > 0) notesToSendLabel(toSend),
-                'opened beside the chat',
-              ].join(' · '),
+      return CardComes(
+        coming: false,
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: open,
+            child: InfoLineRow(
+              glyph: Glyphs.review,
+              what: reviewTitleOf(review),
+              detail: InfoDetail.plain(
+                [
+                  foldersLabel(review.folderCount),
+                  if (toSend > 0) notesToSendLabel(toSend),
+                  'opened beside the chat',
+                ].join(' · '),
+              ),
             ),
           ),
         ),
@@ -168,121 +177,124 @@ class PageCardView extends ConsumerWidget {
         ),
       ],
     );
-    return Align(
-      alignment: Alignment.topLeft,
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: Sizes.of(context).cardWidth),
-        // Ringed while its page's title went back to it.
-        child: CardRing(
-          on: ringed,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: palette.surface,
-              borderRadius: BorderRadius.circular(Radii.card),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 9,
-                  ),
-                  decoration: BoxDecoration(
-                    border: PixelBorder.of(
-                      context,
-                      bottom: BorderSide(color: palette.line),
+    return CardComes(
+      coming: false,
+      child: Align(
+        alignment: Alignment.topLeft,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: Sizes.of(context).cardWidth),
+          // Ringed while its page's title went back to it.
+          child: CardRing(
+            on: ringed,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: palette.surface,
+                borderRadius: BorderRadius.circular(Radii.card),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 9,
                     ),
-                  ),
-                  child: Row(
-                    children: [
-                      KindTag(
-                        label: page.review ? 'Review' : 'Page',
-                        dot: palette.kind3,
+                    decoration: BoxDecoration(
+                      border: PixelBorder.of(
+                        context,
+                        bottom: BorderSide(color: palette.line),
                       ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          // A review's head and commits (A101), as its bar
-                          // says them given the window.
-                          switch (review) {
-                            final review? => reviewHeadOf(review),
-                            null when page.review => '',
-                            null =>
-                              'topic: ${page.topicLabel} · '
-                                  'v${page.latestVersion}',
-                          },
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: meta,
+                    ),
+                    child: Row(
+                      children: [
+                        KindTag(
+                          label: page.review ? 'Review' : 'Page',
+                          dot: palette.kind3,
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      Text(stampLabel(card.at, now), style: meta),
-                    ],
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
-                  child: Row(
-                    spacing: 8,
-                    children: [
-                      Glyph(
-                        page.review ? Glyphs.branch : Glyphs.web,
-                        size: 14,
-                        color: palette.ink3,
-                      ),
-                      Expanded(
-                        child: Text(
-                          // A review's PR title, or its branch against its
-                          // base.
-                          switch (review) {
-                            Review(:final title?) => title,
-                            final review? =>
-                              '${review.branch} against ${review.baseBranch}',
-                            null when page.review => page.topicLabel,
-                            null => page.file,
-                          },
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontFamily: Fonts.mono,
-                            fontSize: FontSizes.s,
-                            height: 1.35,
-                            color: palette.ink,
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            // A review's head and commits (A101), as its bar
+                            // says them given the window.
+                            switch (review) {
+                              final review? => reviewHeadOf(review),
+                              null when page.review => '',
+                              null =>
+                                'topic: ${page.topicLabel} · '
+                                    'v${page.latestVersion}',
+                            },
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: meta,
                           ),
                         ),
-                      ),
+                        const SizedBox(width: 8),
+                        Text(stampLabel(card.at, now), style: meta),
+                      ],
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
+                    child: Row(
+                      spacing: 8,
+                      children: [
+                        Glyph(
+                          page.review ? Glyphs.branch : Glyphs.web,
+                          size: 14,
+                          color: palette.ink3,
+                        ),
+                        Expanded(
+                          child: Text(
+                            // A review's PR title, or its branch against its
+                            // base.
+                            switch (review) {
+                              Review(:final title?) => title,
+                              final review? =>
+                                '${review.branch} against ${review.baseBranch}',
+                              null when page.review => page.topicLabel,
+                              null => page.file,
+                            },
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontFamily: Fonts.mono,
+                              fontSize: FontSizes.s,
+                              height: 1.35,
+                              color: palette.ink,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  CardFoot(
+                    padding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
+                    child: foot,
+                  ),
+                  // Under today's pill, each question waiting on you, as long
+                  // as it waits: one that settles folds away as the card
+                  // closes up under it (motion.md, *Cards*).
+                  GlideColumn(
+                    children: [
+                      for (final question in questionsInPageOrder(
+                        waiting,
+                        PageReading(questions: placed),
+                      ))
+                        PageCardQuestion(
+                          key: ValueKey(question.id),
+                          code: question.codeLabel,
+                          text: questionTextOf(ref, question),
+                          letters: [
+                            for (final option
+                                in views[question.id]?.options ??
+                                    const <DecisionBlock>[])
+                              option.id,
+                          ],
+                        ),
                     ],
                   ),
-                ),
-                CardFoot(
-                  padding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
-                  child: foot,
-                ),
-                // Under today's pill, each question waiting on you, as long
-                // as it waits: one that settles folds away as the card
-                // closes up under it (motion.md, *Cards*).
-                GlideColumn(
-                  children: [
-                    for (final question in questionsInPageOrder(
-                      waiting,
-                      PageReading(questions: placed),
-                    ))
-                      PageCardQuestion(
-                        key: ValueKey(question.id),
-                        code: question.codeLabel,
-                        text: questionTextOf(ref, question),
-                        letters: [
-                          for (final option
-                              in views[question.id]?.options ??
-                                  const <DecisionBlock>[])
-                            option.id,
-                        ],
-                      ),
-                  ],
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

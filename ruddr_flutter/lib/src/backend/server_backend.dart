@@ -610,8 +610,12 @@ final class ServerBackend implements Backend {
       case wire.ChatModelEventKind.model:
         final model = event.model;
         if (model == null) return const <ChatModelChange>[];
-        _screen(model.chatId, model.screenText);
         final mapped = chatModelOf(model);
+        // Its screen, unless it's on its way (S511): the one held stands
+        // until its own change comes.
+        if (!mapped.follows.contains(ModelPart.screen)) {
+          _screen(model.chatId, model.screenText);
+        }
         if (mapped.state case final state?) states[model.chatId] = state;
         answers[model.chatId] = {...mapped.turn.answers};
         return [
@@ -723,6 +727,17 @@ final class ServerBackend implements Backend {
       case wire.ChatModelEventKind.screen when chat != null:
         _screen(chat, event.screenText);
         return const <ChatModelChange>[];
+      // What of its model, or of a page of its history the app read, is
+      // still on its way, as it shrinks (S511).
+      case wire.ChatModelEventKind.follows when chat != null:
+        return [
+          ChatFollows(
+            ChatId(chat),
+            modelPartsOf(event.follows),
+            before: event.before,
+            fillKey: event.fillKey,
+          ),
+        ];
       default:
         return const <ChatModelChange>[];
     }

@@ -29,6 +29,7 @@ class ChatModel {
     this.expiry,
     this.fillKey,
     this.caughtUp = true,
+    this.follows = const {},
   });
 
   final ChatId chat;
@@ -87,6 +88,15 @@ class ChatModel {
   /// S301 says nothing, which is caught up.
   final bool caughtUp;
 
+  /// Its parts that come after it on the stream, each as its own change
+  /// once it's read (S511; chat-open/p1 A; chat.md, *It opens on its
+  /// items, and each card's record comes on its own*): a part empty here
+  /// and named is on its way, as an empty list of threads or no screen,
+  /// and one empty and not named is none. Told again as its own change
+  /// each time it shrinks ([ChatFollows]); a part's own change takes it
+  /// out. Empty once all have come, and from a server before S511.
+  final Set<ModelPart> follows;
+
   ChatModel copyWith({
     ThreadPage? turn,
     Map<DecisionId, ChatDecision>? decisions,
@@ -98,6 +108,7 @@ class ChatModel {
     List<AnsweredThread>? answered,
     HistoryExpiry? expiry,
     bool? caughtUp,
+    Set<ModelPart>? follows,
   }) => ChatModel(
     chat: chat,
     turn: turn ?? this.turn,
@@ -111,6 +122,7 @@ class ChatModel {
     expiry: expiry ?? this.expiry,
     fillKey: fillKey,
     caughtUp: caughtUp ?? this.caughtUp,
+    follows: follows ?? this.follows,
   );
 
   /// It with [turn] in place of its turn, as the turn moved on or was told
@@ -129,8 +141,15 @@ class ChatModel {
     expiry: expiry,
     fillKey: fillKey,
     caughtUp: caughtUp,
+    follows: follows,
   );
 }
+
+/// A part of a chat's model, or of a page of its history, that comes after
+/// it on the stream (S511; [ChatModel.follows]): the records its cards and
+/// lines point at, its decisions and pages; its map; its state; its
+/// threads; its agent's screen; and its history's expiry.
+enum ModelPart { records, map, state, threads, screen, historyExpiry }
 
 /// A device's largest view of a chat (A170): what fills the first view of
 /// its chat panel at its largest supported width, which it tells the
@@ -215,11 +234,20 @@ class ChatHistory {
     this.decisions = const {},
     this.pages = const {},
     this.fillKey,
+    this.follows = const {},
   });
 
   final ThreadPage page;
   final Map<DecisionId, ChatDecision> decisions;
   final Map<PageId, ChatPageState> pages;
+
+  /// What of it comes after it on the chats' stream (S511): its
+  /// [ModelPart.records] while they're on their way, each as its own
+  /// change, until the stream tells them all in for the page, by the
+  /// `before` it was read at, or a fill's key ([ChatFollows]). Empty from a
+  /// server before S511, and from one that brings them whole, as to a
+  /// device with no stream of its own.
+  final Set<ModelPart> follows;
 
   /// For a fill ([Backend.fill]; A170), the key it filled for, as the
   /// server issues it as it answers; null for a page of history.
@@ -365,6 +393,20 @@ final class ChatCaughtUp extends ChatModelChange {
 
   final ChatId chat;
   final bool caughtUp;
+}
+
+/// What of a chat's model is still on its way, as it shrinks (S511;
+/// [ChatModel.follows]): [follows], the parts to come, none once all have.
+/// With [before], what of the page of its history read at that `before`
+/// is, or with [fillKey], of its fill read for that key (A170)
+/// ([ChatHistory.follows]), which may come before the page itself.
+final class ChatFollows extends ChatModelChange {
+  const ChatFollows(this.chat, this.follows, {this.before, this.fillKey});
+
+  final ChatId chat;
+  final Set<ModelPart> follows;
+  final String? before;
+  final String? fillKey;
 }
 
 /// The stream dropped, and opens again: nothing comes until its list.

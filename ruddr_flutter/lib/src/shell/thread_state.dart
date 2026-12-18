@@ -414,7 +414,9 @@ class ThreadNotifier extends Notifier<Thread> {
     }
     final history = await backend.history(chat, before);
     if (ref.mounted) {
-      ref.read(historyHeldProvider.notifier).read(chat, history);
+      ref
+          .read(historyHeldProvider.notifier)
+          .read(chat, history, key: (before: before, fillKey: null));
     }
     return history.page;
   }

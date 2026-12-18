@@ -86,10 +86,69 @@ class ChatLeft {
 /// cards until the chat leaves the list.
 @immutable
 class HistoryHeld {
-  const HistoryHeld({this.decisions = const {}, this.pages = const {}});
+  const HistoryHeld({
+    this.decisions = const {},
+    this.pages = const {},
+    this.coming = const {},
+    this.told = const {},
+    this.leftComing,
+  });
 
   final Map<DecisionId, ChatDecision> decisions;
   final Map<PageId, ChatPageState> pages;
+
+  /// What the pages read whose records are on their way point at, by the
+  /// `before` each was read at, or a fill's key (S511;
+  /// [ChatHistory.follows]), until the stream tells their records in
+  /// ([ChatFollows]).
+  final Map<HistoryKey, Records> coming;
+
+  /// The pages whose records the stream told in before the page itself
+  /// came, kept for it.
+  final Set<HistoryKey> told;
+
+  /// What the chat's turn pointed at and let go of as it moved on while
+  /// its model's records were on their way (S511), which its thread still
+  /// draws: on their way too, until its model's records are all in
+  /// ([ChatFollows]); none for none.
+  final Records? leftComing;
+
+  HistoryHeld copyWith({
+    Map<DecisionId, ChatDecision>? decisions,
+    Map<PageId, ChatPageState>? pages,
+    Map<HistoryKey, Records>? coming,
+    Set<HistoryKey>? told,
+    Records? Function()? leftComing,
+  }) => HistoryHeld(
+    decisions: decisions ?? this.decisions,
+    pages: pages ?? this.pages,
+    coming: coming ?? this.coming,
+    told: told ?? this.told,
+    leftComing: leftComing == null ? this.leftComing : leftComing(),
+  );
+}
+
+/// The records a chat's cards and lines point at: its decisions and pages.
+typedef Records = ({Set<DecisionId> decisions, Set<PageId> pages});
+
+/// Which page of a chat's history: one read at [before] as you scroll, or
+/// a member's fill read for [fillKey] as its chat opens (A170).
+typedef HistoryKey = ({String? before, String? fillKey});
+
+/// The records [items] point at, by a card or a line.
+Records recordsOf(Iterable<ThreadItem> items) {
+  final decisions = <DecisionId>{};
+  final pages = <PageId>{};
+  for (final item in items) {
+    switch (item) {
+      case DecisionCard(:final decision) || DecisionLine(:final decision):
+        decisions.add(decision);
+      case PageCard(:final page) || PageLine(:final page):
+        pages.add(page);
+      default:
+    }
+  }
+  return (decisions: decisions, pages: pages);
 }
 
 class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
@@ -292,9 +351,48 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
     read.end();
     if (fill != null && fill.fillKey == key && state[chat]?.fillKey == key) {
       _fills[chat] = (key: key, fill: fill);
-      ref.read(historyHeldProvider.notifier).read(chat, fill);
+      ref
+          .read(historyHeldProvider.notifier)
+          .read(chat, fill, key: (before: null, fillKey: key));
     }
     _changes.add(ChatFillRead(chat, failed: failed));
+  }
+
+  /// Reads again each page of [chat]'s history, and its fill, whose records
+  /// were on their way as the stream that would have told them dropped
+  /// (S511): no other stream ends them, so its cards would stand as bars
+  /// for good. Each comes with its records, or with them on their way on
+  /// the streams open now. One that fails leaves them so until the model
+  /// comes whole again.
+  void _readComingAgain(ChatId chat) {
+    final coming = ref.read(historyHeldProvider)[chat]?.coming;
+    for (final key in [...?coming?.keys]) {
+      unawaited(_readAgain(chat, key));
+    }
+  }
+
+  Future<void> _readAgain(ChatId chat, HistoryKey key) async {
+    final backend = ref.read(backendProvider);
+    final ChatHistory history;
+    try {
+      history = switch (key) {
+        (:final before?, fillKey: _) => await backend.history(chat, before),
+        (before: _, :final fillKey?) => await backend.fill(chat, fillKey),
+        _ => const ChatHistory(ThreadPage(items: [])),
+      };
+    } catch (error, stack) {
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: error,
+          stack: stack,
+          library: 'ruddr',
+          context: ErrorDescription("while reading a chat's records again"),
+        ),
+      );
+      return;
+    }
+    if (!ref.mounted || !state.containsKey(chat)) return;
+    ref.read(historyHeldProvider.notifier).read(chat, history, key: key);
   }
 
   /// Where you left [chat], as its thread last told it; null for a chat
@@ -320,10 +418,16 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
         _listing = chats;
         _come.clear();
         _listedIfAll();
-      case ChatModelWhole(:final model):
-        _heardDraft(model.chat, model.draft);
-        _listed.add(model.chat);
-        if (state[model.chat] case final was?) _letGo(model.chat, was, model);
+      case ChatModelWhole(model: final whole):
+        _heardDraft(whole.chat, whole.draft);
+        _listed.add(whole.chat);
+        var model = whole;
+        if (state[whole.chat] case final was?) {
+          _letGo(whole.chat, was, whole);
+          model = _keeping(was, whole);
+          _readComingAgain(whole.chat);
+        }
+        _comingIn(model);
         state = {...state, model.chat: model};
         if (_listing case final listing?) {
           // A chat listed as the listing goes on joins it, as the server
@@ -357,6 +461,7 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
         _change(chat, (model) {
           final held = _held(model.withTurn(turn, fillKey: fillKey));
           _letGo(chat, model, held);
+          _letGoComing(chat, model, held);
           return held;
         });
       case ChatDecisionChanged(:final chat, :final decision):
@@ -385,9 +490,48 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
           return held;
         });
       case ChatStateChanged(:final chat, state: final changed):
-        _change(chat, (model) => model.copyWith(state: changed));
+        _change(
+          chat,
+          (model) => model.copyWith(
+            state: changed,
+            follows: _came(model.follows, ModelPart.state),
+          ),
+        );
+      case ChatFollows(
+        :final chat,
+        :final follows,
+        before: null,
+        fillKey: null,
+      ):
+        // It only shrinks: a part held from before, which its model came
+        // whole again without ([_keeping]), stays in.
+        _change(chat, (model) {
+          final now = model.copyWith(
+            follows: model.follows.intersection(follows),
+          );
+          _comingIn(now);
+          return now;
+        });
+      case ChatFollows(
+        :final chat,
+        :final follows,
+        :final before,
+        :final fillKey,
+      ):
+        if (!follows.contains(ModelPart.records)) {
+          ref.read(historyHeldProvider.notifier).recordsIn(chat, (
+            before: before,
+            fillKey: fillKey,
+          ));
+        }
       case ChatThreadsChanged(:final chat, :final threads):
-        _change(chat, (model) => model.copyWith(threads: threads));
+        _change(
+          chat,
+          (model) => model.copyWith(
+            threads: threads,
+            follows: _came(model.follows, ModelPart.threads),
+          ),
+        );
       case ChatAnsweredChanged(:final chat, :final answered):
         _change(chat, (model) => model.copyWith(answered: answered));
       case ChatCaughtUp(:final chat, :final caughtUp):
@@ -442,6 +586,27 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
               if (!now.pages.containsKey(key)) key: value,
           },
         );
+  }
+
+  /// What [was]'s turn pointed at while its model's records were on their
+  /// way, which [now]'s no longer holds: its thread still draws their
+  /// cards, which stay on their way with them ([HistoryHeld.leftComing]).
+  void _letGoComing(ChatId chat, ChatModel was, ChatModel now) {
+    if (!was.follows.contains(ModelPart.records)) return;
+    final had = recordsOf(was.turn.items);
+    final holds = recordsOf(now.turn.items);
+    ref.read(historyHeldProvider.notifier).leftComing(chat, (
+      decisions: had.decisions.difference(holds.decisions),
+      pages: had.pages.difference(holds.pages),
+    ));
+  }
+
+  /// Once [model]'s records are all in, what its turn let go of on their
+  /// way is in too: a card of it whose record didn't come draws as one
+  /// whose record is gone.
+  void _comingIn(ChatModel model) {
+    if (model.follows.contains(ModelPart.records)) return;
+    ref.read(historyHeldProvider.notifier).leftComingIn(model.chat);
   }
 
   /// Ends the listing under way once every chat it lists has its model.
@@ -512,6 +677,37 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
         null => null,
       },
       expiry: change.expiry,
+      follows: _came(
+        _came(model.follows, change.map == null ? null : ModelPart.map),
+        change.expiry == null ? null : ModelPart.historyExpiry,
+      ),
+    );
+  }
+
+  /// [follows] with [part] come, which its own change brings (S511); as
+  /// it was for none.
+  static Set<ModelPart> _came(Set<ModelPart> follows, ModelPart? part) =>
+      part != null && follows.contains(part)
+      ? Set.unmodifiable({...follows}..remove(part))
+      : follows;
+
+  /// [whole], a model come whole again, with what [was] held of the parts
+  /// it names on their way (S511): each view shows what it had, none
+  /// included, until what changed comes (loading.md), so a part [was] had
+  /// in isn't on its way to it. Its records it let go of stand in the
+  /// history held ([_letGo]), where its cards still find them; those its
+  /// turn holds now are on their way.
+  static ChatModel _keeping(ChatModel was, ChatModel whole) {
+    bool follows(ModelPart part) => whole.follows.contains(part);
+    return whole.copyWith(
+      map: follows(ModelPart.map) ? was.map : null,
+      state: follows(ModelPart.state) ? was.state : null,
+      threads: follows(ModelPart.threads) ? was.threads : null,
+      expiry: follows(ModelPart.historyExpiry) ? was.expiry : null,
+      follows: {
+        for (final part in whole.follows)
+          if (part == ModelPart.records || was.follows.contains(part)) part,
+      },
     );
   }
 
@@ -533,20 +729,13 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
   /// hasn't dropped, as their rows last told say, and their questions
   /// (S166).
   static ChatModel _held(ChatModel model) {
-    final decisions = <DecisionId>{};
+    final turn = recordsOf(model.turn.items);
+    final decisions = turn.decisions;
     final pages = <PageId>{
       for (final MapEntry(:key, :value) in model.pages.entries)
         if (_isOwn(model.chat, value)) key,
+      ...turn.pages,
     };
-    for (final item in model.turn.items) {
-      switch (item) {
-        case DecisionCard(:final decision) || DecisionLine(:final decision):
-          decisions.add(decision);
-        case PageCard(:final page) || PageLine(:final page):
-          pages.add(page);
-        default:
-      }
-    }
     for (final page in model.pages.values) {
       if (pages.contains(page.page.id)) decisions.addAll(page.questions);
     }
@@ -606,22 +795,26 @@ final runRestProvider = FutureProvider.autoDispose
       bool reaches(ThreadItem item) => run != null && from != null
           ? item.runId == run && (item.runAt ?? from + 1) <= from
           : item.id == of.firstId;
-      final pages = <ChatHistory>[];
+      final pages = <({String before, ChatHistory history})>[];
       String? before = of.cursor;
       while (before != null) {
         final history = await backend.history(of.chat, before);
         // A run that folded, or whose rest changed, reads no more.
         if (!ref.mounted) return const [];
-        pages.insert(0, history);
+        pages.insert(0, (before: before, history: history));
         if (history.page.items.any(reaches)) break;
         before = history.page.before;
       }
       final held = ref.read(historyHeldProvider.notifier);
-      for (final page in pages) {
-        held.read(of.chat, page);
+      for (final (:before, :history) in pages) {
+        held.read(of.chat, history, key: (before: before, fillKey: null));
       }
-      final answers = {for (final page in pages) ...page.page.answers};
-      final items = [for (final page in pages) ...page.page.items];
+      final answers = {
+        for (final (:history, before: _) in pages) ...history.page.answers,
+      };
+      final items = [
+        for (final (:history, before: _) in pages) ...history.page.items,
+      ];
       final List<ThreadItem> lines;
       if (run != null && from != null) {
         lines = [
@@ -683,9 +876,67 @@ class HistoryHeldStore extends Notifier<Map<ChatId, HistoryHeld>> {
     };
   }
 
-  /// Takes what [history], a page of [chat]'s history, holds.
-  void read(ChatId chat, ChatHistory history) =>
-      hold(chat, decisions: history.decisions, pages: history.pages);
+  /// Takes what [history], a page of [chat]'s history, holds, and, read
+  /// as [key] says with its records on their way, what they'll be: what
+  /// its items point at, until the stream tells them in ([recordsIn]),
+  /// unless it told them in already. One that brings its records whole
+  /// ends those a read of it before had on their way.
+  void read(ChatId chat, ChatHistory history, {HistoryKey? key}) {
+    hold(chat, decisions: history.decisions, pages: history.pages);
+    if (key == null) return;
+    final held = state[chat] ?? const HistoryHeld();
+    if (!history.follows.contains(ModelPart.records)) {
+      if (held.coming.containsKey(key)) recordsIn(chat, key);
+      return;
+    }
+    state = {
+      ...state,
+      chat: held.told.contains(key)
+          ? held.copyWith(told: {...held.told}..remove(key))
+          : held.copyWith(
+              coming: {...held.coming, key: recordsOf(history.page.items)},
+            ),
+    };
+  }
+
+  /// Keeps [records], which [chat]'s turn let go of as it moved on while
+  /// its model's were on their way, on their way with them.
+  void leftComing(ChatId chat, Records records) {
+    if (records.decisions.isEmpty && records.pages.isEmpty) return;
+    final held = state[chat] ?? const HistoryHeld();
+    final was = held.leftComing;
+    state = {
+      ...state,
+      chat: held.copyWith(
+        leftComing: () => (
+          decisions: {...?was?.decisions, ...records.decisions},
+          pages: {...?was?.pages, ...records.pages},
+        ),
+      ),
+    };
+  }
+
+  /// [chat]'s model's records are all in, and with them what its turn let
+  /// go of on their way ([leftComing]).
+  void leftComingIn(ChatId chat) {
+    final held = state[chat];
+    if (held?.leftComing == null) return;
+    state = {...state, chat: held!.copyWith(leftComing: () => null)};
+  }
+
+  /// The records of the page of [chat]'s history [key] says are all in,
+  /// as the stream tells it (S511; [ChatFollows]): its cards whose record
+  /// didn't come draw as one whose record is gone. Told before the page
+  /// came, it's kept for the page.
+  void recordsIn(ChatId chat, HistoryKey key) {
+    final held = state[chat] ?? const HistoryHeld();
+    state = {
+      ...state,
+      chat: held.coming.containsKey(key)
+          ? held.copyWith(coming: {...held.coming}..remove(key))
+          : held.copyWith(told: {...held.told, key}),
+    };
+  }
 
   /// Holds [decisions] and [pages] for [chat]'s history: of a page of it
   /// read, or let go by its model as its turn moved on.
@@ -698,7 +949,7 @@ class HistoryHeldStore extends Notifier<Map<ChatId, HistoryHeld>> {
     final held = state[chat] ?? const HistoryHeld();
     state = {
       ...state,
-      chat: HistoryHeld(
+      chat: held.copyWith(
         decisions: {...held.decisions, ...decisions},
         pages: {...held.pages, ...pages},
       ),
@@ -731,6 +982,81 @@ final chatDecisionProvider = Provider.autoDispose
           ? read
           : ChatDecision(row, read.view);
     });
+
+/// Whether [ModelPart] of [ChatId]'s model is on its way, with none of it
+/// held meanwhile (S511; chat-open/p1 A): its view says so until it comes,
+/// never that there is none (loading.md, *No empty state before the view
+/// knows*).
+final partComingProvider = Provider.autoDispose
+    .family<bool, (ChatId, ModelPart)>((ref, of) {
+      final (chat, part) = of;
+      return ref.watch(
+        chatModelProvider(
+          chat,
+        ).select((model) => model?.follows.contains(part) ?? false),
+      );
+    });
+
+/// The records [ChatId]'s cards and lines point at that are on their way
+/// (S511; chat-open/p1 A): its turn's while its model names them to come
+/// ([ModelPart.records]), with what its turn let go of meanwhile, and
+/// those of each page of its history read whose records are. Read once for all its cards, and again only as its turn
+/// changes or a page comes or ends, never as each record comes.
+final _recordsComingProvider = Provider.autoDispose.family<Records, ChatId>((
+  ref,
+  chat,
+) {
+  final turn = ref.watch(
+    chatModelProvider(chat).select(
+      (model) => model != null && model.follows.contains(ModelPart.records)
+          ? model.turn.items
+          : null,
+    ),
+  );
+  final history = ref.watch(
+    historyHeldProvider.select((held) => held[chat]?.coming),
+  );
+  final left = ref.watch(
+    historyHeldProvider.select((held) => held[chat]?.leftComing),
+  );
+  final coming = [
+    if (turn != null) recordsOf(turn),
+    ?left,
+    ...?history?.values,
+  ];
+  return (
+    decisions: {for (final records in coming) ...records.decisions},
+    pages: {for (final records in coming) ...records.pages},
+  );
+});
+
+/// Whether decision [DecisionId]'s record, which a card of [ChatId]'s
+/// thread points at, is on its way: what brought the card, the chat's
+/// model or a page of its history read, still names its records to come.
+/// Once neither does, a card whose record didn't come draws as one whose
+/// record is gone.
+final decisionComingProvider = Provider.autoDispose
+    .family<bool, (ChatId, DecisionId)>((ref, of) {
+      final (chat, id) = of;
+      return ref.watch(
+        _recordsComingProvider(
+          chat,
+        ).select((coming) => coming.decisions.contains(id)),
+      );
+    });
+
+/// Whether page [PageId]'s record, which a card of [ChatId]'s thread
+/// points at, is on its way, as [decisionComingProvider] says a
+/// decision's is.
+final pageComingProvider = Provider.autoDispose.family<bool, (ChatId, PageId)>((
+  ref,
+  of,
+) {
+  final (chat, id) = of;
+  return ref.watch(
+    _recordsComingProvider(chat).select((coming) => coming.pages.contains(id)),
+  );
+});
 
 /// Page [PageId] as [ChatId]'s thread draws its card: as the chat's model
 /// holds it, or a page of its history you read, its row kept current by

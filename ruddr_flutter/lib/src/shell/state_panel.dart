@@ -7,6 +7,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/shortcuts.dart' show trimmedWithChips;
+import '../model/chat_model.dart' show ModelPart;
 import '../model/state.dart';
 import '../theme/form_factor.dart';
 import '../theme/motion.dart';
@@ -19,11 +20,14 @@ import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
 import '../widgets/shown_fade.dart';
 import '../widgets/state_fade.dart';
+import '../widgets/still_bars.dart';
 import '../widgets/tip.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
+import 'card_comes.dart';
 import 'chat_avatar.dart';
+import 'chat_models.dart' show partComingProvider;
 import 'composer.dart' show BoxLook, BoxSend, MessageBox;
 import '../model/thread.dart' show YourMessage;
 import 'decision_card.dart' show openDecisionFromChat;
@@ -101,13 +105,16 @@ class StateOverThread extends HookConsumerWidget {
         block,
       _ => null,
     };
-    final shows = open && state != null && (!state.isEmpty || kept != null);
+    // Open before its state came (S511), it stands as bars until it does.
+    final coming = ref.watch(partComingProvider((chat.id, ModelPart.state)));
+    final shows =
+        open && state != null && (coming || !state.isEmpty || kept != null);
     // Open with nothing left to show, as once the history of the done item
     // it kept closes, it closes, its strip gone with it (quiet.md, *No
     // state, no strip*): Back, Escape and a click in the thread find it
     // closed, what comes in next brings its strip back closed, and the
     // server is told you closed it then.
-    final emptied = open && state != null && state.isEmpty && kept == null;
+    final emptied = open && state != null && !shows;
     useEffect(() {
       if (!emptied) return null;
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -139,8 +146,8 @@ class StateOverThread extends HookConsumerWidget {
       return null;
     }, [shows]);
     // What it showed last, kept while it folds away.
-    final last = useRef<StateView?>(null);
-    if (shows) last.value = state;
+    final last = useRef<({StateView state, bool coming})?>(null);
+    if (shows) last.value = (state: state, coming: coming);
     final shown = !shows && status.value.isDismissed ? null : last.value;
     // Escape closes it as the last opened of what takes Escape (A79), while
     // nothing covers the window, nor its thread: a panel given the window,
@@ -200,7 +207,8 @@ class StateOverThread extends HookConsumerWidget {
                 child: StatePanel(
                   key: ValueKey(openings.value),
                   chat: chat,
-                  state: shown,
+                  state: shown.state,
+                  coming: shown.coming,
                   open: shows,
                   opened: opened.id,
                   kept: kept,
@@ -233,12 +241,15 @@ class StateOverThread extends HookConsumerWidget {
 /// on an item opens its history in place, one at a time ([opened]), and
 /// reads it: a done one stays while its history shows ([kept]), though the
 /// read takes it out of the list. Opening the panel reads nothing, and
-/// tells the server it opened.
+/// tells the server it opened. Open before its state came ([coming]), it
+/// stands as still bars where its blocks will be, which fade in over them
+/// as the state comes (loading.md, *Motion*; S511).
 class StatePanel extends HookConsumerWidget {
   const StatePanel({
     super.key,
     required this.chat,
     required this.state,
+    this.coming = false,
     required this.open,
     this.opened,
     this.kept,
@@ -247,6 +258,9 @@ class StatePanel extends HookConsumerWidget {
 
   final Chat chat;
   final StateView state;
+
+  /// Whether its state is on its way, [state] empty until it comes.
+  final bool coming;
 
   /// Whether it shows open, rather than on its way out.
   final bool open;
@@ -264,6 +278,11 @@ class StatePanel extends HookConsumerWidget {
 
   /// How long a pointer rests on a row before it reads it.
   static const restFor = Duration(seconds: 1);
+
+  /// How many bars stand for its blocks until they come, and how tall the
+  /// row of each is, an item's of one line.
+  static const _bars = 4;
+  static const _barRow = 30.0;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -379,37 +398,48 @@ class StatePanel extends HookConsumerWidget {
           padding: phone
               ? const EdgeInsets.fromLTRB(4, 2, 4, 8)
               : const EdgeInsets.fromLTRB(12, 4, 12, 8),
-          child: GlideColumn(
-            children: [
-              if (unread.isNotEmpty || sideways)
-                _NewSince(
-                  key: const ValueKey(_NewSince),
-                  count: unread.length,
-                  since: state.seenAt,
-                  now: now,
-                  onReadAll: () => reader.readAll(state),
-                  full: sideways ? full : null,
-                  onFull: () =>
-                      ref.read(fullStateProvider.notifier).toggle(chat.id),
-                ),
-              if (today) todayAndNext,
-              ?switch (openedUnit) {
-                final block? => item(block),
-                null => null,
-              },
-              if (!team) ...[
-                for (final block in state.underWay)
-                  if (listed(block)) item(block),
-                for (final block in state.upNext)
-                  if (listed(block)) item(block),
-                // What's done, until you've read it, and while its history
-                // shows: then it folds away in place.
-                for (final block in done)
-                  if (isUnread(block, reads) || opened == block.id) item(block),
-              ],
-              if (facts.isNotEmpty)
-                _Pills(key: const ValueKey(_Pills), facts: facts),
-            ],
+          child: CardComes(
+            coming: coming,
+            bars: Padding(
+              padding: EdgeInsets.symmetric(horizontal: phone ? 8 : 10),
+              child: const StillBars(count: _bars, rowHeight: _barRow),
+            ),
+            child: coming
+                ? null
+                : GlideColumn(
+                    children: [
+                      if (unread.isNotEmpty || sideways)
+                        _NewSince(
+                          key: const ValueKey(_NewSince),
+                          count: unread.length,
+                          since: state.seenAt,
+                          now: now,
+                          onReadAll: () => reader.readAll(state),
+                          full: sideways ? full : null,
+                          onFull: () => ref
+                              .read(fullStateProvider.notifier)
+                              .toggle(chat.id),
+                        ),
+                      if (today) todayAndNext,
+                      ?switch (openedUnit) {
+                        final block? => item(block),
+                        null => null,
+                      },
+                      if (!team) ...[
+                        for (final block in state.underWay)
+                          if (listed(block)) item(block),
+                        for (final block in state.upNext)
+                          if (listed(block)) item(block),
+                        // What's done, until you've read it, and while its history
+                        // shows: then it folds away in place.
+                        for (final block in done)
+                          if (isUnread(block, reads) || opened == block.id)
+                            item(block),
+                      ],
+                      if (facts.isNotEmpty)
+                        _Pills(key: const ValueKey(_Pills), facts: facts),
+                    ],
+                  ),
           ),
         ),
       ),

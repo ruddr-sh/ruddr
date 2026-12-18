@@ -56,6 +56,11 @@ class FakeApi implements ServerApi {
     _holds.remove((chatId, before))?.complete();
   }
 
+  /// The parts each chat's model names on their way as it's told whole
+  /// (S511), for the test to tell as the server reads them; none for a
+  /// chat not here.
+  final modelFollows = <int, List<wire.ChatModelPart>>{};
+
   /// What the backend called, in order, with what it passed.
   final calls = <List<Object?>>[];
 
@@ -215,7 +220,11 @@ class FakeApi implements ServerApi {
       wire.ChatModelEvent(
         kind: wire.ChatModelEventKind.model,
         chatId: chat,
-        model: wireModelOf(chat, turn: turn, map: chatMapOf[chat]),
+        model: wireModelOf(
+          chat,
+          turn: turn,
+          map: chatMapOf[chat],
+        ).copyWith(follows: modelFollows[chat]),
       ),
     );
     if (!_following.add((stream, chat))) return;

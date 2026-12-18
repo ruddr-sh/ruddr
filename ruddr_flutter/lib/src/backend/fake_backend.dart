@@ -949,6 +949,109 @@ class FakeBackend implements Backend {
     );
   }
 
+  /// The parts of each chat's model that come after it on the models'
+  /// streams (S511; [ChatModel.follows]), held back from it, as the
+  /// server sends a model as soon as its turn's items are read: told
+  /// empty, and named in its `follows`, until [partsCome] tells them.
+  final modelFollows = <ChatId, Set<ModelPart>>{};
+
+  /// [model] as the models' streams tell it: with the parts of it that
+  /// follow ([modelFollows]) empty, and named.
+  ChatModel _toldOf(ChatModel model) {
+    final follows = modelFollows[model.chat] ?? const <ModelPart>{};
+    if (follows.isEmpty) return model;
+    final records = follows.contains(ModelPart.records);
+    return ChatModel(
+      chat: model.chat,
+      turn: model.turn,
+      decisions: records ? const {} : model.decisions,
+      pages: records ? const {} : model.pages,
+      draft: model.draft,
+      map: follows.contains(ModelPart.map) ? const ChatMap() : model.map,
+      state: follows.contains(ModelPart.state)
+          ? const StateView()
+          : model.state,
+      threads: follows.contains(ModelPart.threads) ? const [] : model.threads,
+      answered: model.answered,
+      expiry: follows.contains(ModelPart.historyExpiry) ? null : model.expiry,
+      fillKey: model.fillKey,
+      caughtUp: model.caughtUp,
+      follows: Set.unmodifiable(follows),
+    );
+  }
+
+  /// Each models' stream open now, told that [parts] of a chat's model
+  /// came, with what still follows.
+  final _partsComing =
+      <
+        void Function(ChatId chat, Set<ModelPart> parts, Set<ModelPart> follows)
+      >{};
+
+  /// [parts] of [chat]'s model, held back ([modelFollows]), are read: each
+  /// comes on every models' stream as its own change, its records each
+  /// decision and page its turn holds, then what still follows, as the
+  /// server tells them (S511).
+  void partsCome(ChatId chat, Set<ModelPart> parts) {
+    final follows = {...?modelFollows[chat]}..removeAll(parts);
+    if (follows.isEmpty) {
+      modelFollows.remove(chat);
+    } else {
+      modelFollows[chat] = follows;
+    }
+    for (final come in [..._partsComing]) {
+      come(chat, parts, follows);
+    }
+  }
+
+  /// Whether each page of a chat's history read ([history]), and a
+  /// member's fill ([fill]), comes with its records after it (S511): told
+  /// empty, and named in its `follows`, until [historyRecordsCome] or
+  /// [fillRecordsCome] tells them. One of a chat no models' stream tells,
+  /// as an archived one, comes with them whole either way.
+  bool historyRecordsFollow = false;
+
+  /// Whether each models' stream open now tells a chat's changes.
+  final _tellsOf = <bool Function(ChatId chat)>{};
+
+  /// Whether the records of [chat]'s history come after it, on the models'
+  /// streams that tell it.
+  bool _recordsFollow(ChatId chat) =>
+      historyRecordsFollow && _tellsOf.any((tells) => tells(chat));
+
+  /// The items of each page of history read whose records follow, by its
+  /// chat and the `before` it was read at, or `fill:` and its fill's key.
+  final _historyHeldBack = <(ChatId, String), List<ThreadItem>>{};
+
+  /// The records of the page of [chat]'s history read at [before] are
+  /// read: each decision and page its items hold comes on every models'
+  /// stream, then that the page's records are all in, by its `before`, as
+  /// the server tells them (S511). One whose page hasn't been read tells
+  /// that alone, as a page whose answer is still on its way.
+  void historyRecordsCome(ChatId chat, String before) {
+    _recordsOfHeldBack(chat, before);
+    tellModels(ChatFollows(chat, const {}, before: before));
+  }
+
+  /// The records of [chat]'s fill read for [key] are read, as
+  /// [historyRecordsCome] tells a page of history's, ended by its key.
+  void fillRecordsCome(ChatId chat, String key) {
+    _recordsOfHeldBack(chat, 'fill:$key');
+    tellModels(ChatFollows(chat, const {}, fillKey: key));
+  }
+
+  /// Tells each decision and page the page of [chat]'s history held back
+  /// at [at] holds on every models' stream.
+  void _recordsOfHeldBack(ChatId chat, String at) {
+    final items = _historyHeldBack.remove((chat, at)) ?? const [];
+    final pages = _pagesIn(items);
+    for (final decision in _decisionsIn(items, pages).values) {
+      tellModels(ChatDecisionChanged(chat, decision));
+    }
+    for (final page in pages.values) {
+      tellModels(ChatPageChanged(chat, page));
+    }
+  }
+
   /// The models' streams open now, each told [drop] to start again.
   final _modelStreams = <void Function()>{};
 
@@ -1010,7 +1113,7 @@ class FakeBackend implements Backend {
           // Started over after a drop, the stream's model comes whole
           // again, with the messages queued now, as the server tells it.
           if (change.resync && change.reread) {
-            final model = modelOf(chat);
+            final model = _toldOf(modelOf(chat));
             told[chat] = (model.decisions, model.pages);
             final items = [
               for (final item in model.turn.items)
@@ -1077,7 +1180,7 @@ class FakeBackend implements Backend {
       told.clear();
       for (final chat in listed) {
         if (modelsHeldBack.contains(chat)) continue;
-        final model = modelOf(chat);
+        final model = _toldOf(modelOf(chat));
         told[chat] = (model.decisions, model.pages);
         listener.add(ChatModelWhole(model));
       }
@@ -1101,7 +1204,7 @@ class FakeBackend implements Backend {
     // A chat held back from the listing comes as its tail follows.
     void tailFollowing(ChatId chat) {
       if (!listed.contains(chat)) return;
-      final model = modelOf(chat);
+      final model = _toldOf(modelOf(chat));
       told[chat] = (model.decisions, model.pages);
       listener.add(ChatModelWhole(model));
       follow(chat);
@@ -1110,6 +1213,8 @@ class FakeBackend implements Backend {
     // What a chat's turn holds that changed since its model was told: each
     // decision and page as it stands now, before what holds it.
     tellHeld = (chat) {
+      // Its records follow: none comes until they're read.
+      if (modelFollows[chat]?.contains(ModelPart.records) ?? false) return;
       final (decisions, pages) = told[chat] ?? (const {}, const {});
       final turn = turnOf(chat);
       final heldPages = _pagesIn(turn.items, of: chat);
@@ -1145,6 +1250,42 @@ class FakeBackend implements Backend {
       told[chat] = now;
     };
 
+    // Parts of a chat's model held back come, each as its own change, then
+    // what still follows.
+    void partsComing(
+      ChatId chat,
+      Set<ModelPart> parts,
+      Set<ModelPart> follows,
+    ) {
+      if (!tells(chat)) return;
+      if (parts.contains(ModelPart.records)) tellHeld(chat);
+      if (parts.contains(ModelPart.map)) {
+        if (chatMaps[chat] case final map?) {
+          listener.add(
+            ChatThreadChanged(
+              chat,
+              ThreadChange(map: ChatMapChange(first: 0, map: map)),
+            ),
+          );
+        }
+      }
+      if (parts.contains(ModelPart.state)) {
+        listener.add(ChatStateChanged(chat, stateOf(chat)));
+      }
+      if (parts.contains(ModelPart.threads)) {
+        listener.add(ChatThreadsChanged(chat, threadsOf(chat)));
+      }
+      if (parts.contains(ModelPart.historyExpiry)) {
+        listener.add(
+          ChatThreadChanged(
+            chat,
+            ThreadChange(expiry: HistoryExpiry(_expiries[chat])),
+          ),
+        );
+      }
+      listener.add(ChatFollows(chat, Set.unmodifiable(follows)));
+    }
+
     void tellEveryHeld() {
       for (final chat in listed) {
         if (tells(chat)) tellHeld(chat);
@@ -1163,7 +1304,7 @@ class FakeBackend implements Backend {
         }
         for (final chat in now) {
           if (listed.contains(chat) || modelsHeldBack.contains(chat)) continue;
-          final model = modelOf(chat);
+          final model = _toldOf(modelOf(chat));
           told[chat] = (model.decisions, model.pages);
           listener.add(ChatModelWhole(model));
           follow(chat);
@@ -1199,9 +1340,13 @@ class FakeBackend implements Backend {
 
     _modelStreams.add(drop);
     _tailsFollowing.add(tailFollowing);
+    _partsComing.add(partsComing);
+    _tellsOf.add(tells);
     listener.onCancel = () {
       _modelStreams.remove(drop);
       _tailsFollowing.remove(tailFollowing);
+      _partsComing.remove(partsComing);
+      _tellsOf.remove(tells);
       for (final tail in tails.values) {
         tail.cancel();
       }
@@ -1236,22 +1381,36 @@ class FakeBackend implements Backend {
         ? fills[chat] ?? const ThreadPage(items: [])
         : const ThreadPage(items: []);
     final pages = _pagesIn(fill.items);
-    final history = ChatHistory(
-      fill,
-      decisions: _decisionsIn(fill.items, pages),
-      pages: pages,
-      fillKey: current,
-    );
+    // Its records follow, as a page of history's do, ended by its key.
+    final follows = _recordsFollow(chat);
+    if (follows) _historyHeldBack[(chat, 'fill:$current')] = fill.items;
+    final history = follows
+        ? ChatHistory(
+            fill,
+            fillKey: current,
+            follows: const {ModelPart.records},
+          )
+        : ChatHistory(
+            fill,
+            decisions: _decisionsIn(fill.items, pages),
+            pages: pages,
+            fillKey: current,
+          );
     if (threadReadsWait.remove(chat) case final wait?) await wait;
     return history;
   }
 
   /// It reads the page that ends there ([page]), and holds the decisions
-  /// and pages its items hold.
+  /// and pages its items hold; while they follow ([historyRecordsFollow]),
+  /// none, its `follows` naming them, until [historyRecordsCome] tells them.
   @override
   Future<ChatHistory> history(ChatId chat, String before) async {
     (historyRead[chat] ??= []).add(before);
     final read = await page(chat, before: before);
+    if (_recordsFollow(chat)) {
+      _historyHeldBack[(chat, before)] = read.items;
+      return ChatHistory(read, follows: const {ModelPart.records});
+    }
     final pages = _pagesIn(read.items);
     return ChatHistory(
       read,

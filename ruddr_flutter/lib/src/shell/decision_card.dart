@@ -19,6 +19,7 @@ import '../widgets/glide_size.dart';
 import '../widgets/glyph.dart';
 import '../widgets/whole_pixels.dart';
 import 'attention.dart';
+import 'card_comes.dart';
 import 'chat_models.dart';
 import 'decision_field.dart';
 import 'decision_text.dart';
@@ -78,10 +79,9 @@ final pageQuestionProvider = Provider.family<bool, DecisionId>(
 /// *Cards*); once its agent withdraws it, it folds the same way, saying
 /// Withdrawn (S83). Try it waits for a project's harness. On the phone, Open
 /// decision opens the decision on its own screen over the chat
-/// ([openDecisionFromChat]). Until the window has read the decision, it draws
-/// nothing.
-/// first frame, never folded first and opened later; one neither holds
-/// draws nothing.
+/// ([openDecisionFromChat]). Until the window has read the decision, it
+/// stands as still bars while the decision is on its way, and fills in
+/// place as it comes ([CardComes]); one that doesn't come draws nothing.
 class DecisionCardView extends ConsumerWidget {
   const DecisionCardView({
     super.key,
@@ -106,7 +106,9 @@ class DecisionCardView extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final id = card.decision;
     final held = ref.watch(chatDecisionProvider((chat, id)));
-    if (held == null) return const SizedBox.shrink();
+    if (held == null) {
+      return CardComes(coming: ref.watch(decisionComingProvider((chat, id))));
+    }
     final ChatDecision(:decision, :view) = held;
     final palette = Palette.of(context);
     final check = decision.kind == DecisionKind.check;
@@ -378,13 +380,20 @@ class DecisionCardView extends ConsumerWidget {
         ),
       ),
     );
-    return Align(
-      alignment: Alignment.topLeft,
-      child: ConstrainedBox(
-        // As wide as the thread on the phone (app.css's `.phone .card`).
-        constraints: BoxConstraints(maxWidth: Sizes.of(context).cardWidth),
-        // Ringed while its decision's head went back to it.
-        child: CardRing(on: ringed, child: framed),
+    return CardComes(
+      coming: false,
+      // A page's question, as its record says once it comes, has no card:
+      // its page's stands for it (round 2 of design page 2, rnext 4), and
+      // the thread folds it away.
+      leaves: decision.onPage,
+      child: Align(
+        alignment: Alignment.topLeft,
+        child: ConstrainedBox(
+          // As wide as the thread on the phone (app.css's `.phone .card`).
+          constraints: BoxConstraints(maxWidth: Sizes.of(context).cardWidth),
+          // Ringed while its decision's head went back to it.
+          child: CardRing(on: ringed, child: framed),
+        ),
       ),
     );
   }
@@ -406,23 +415,8 @@ class CardFoot extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => GlideSize(
-    alignment: Alignment.topLeft,
-    child: AnimatedSwitcher(
-      duration: Motion.of(context).medium,
-      switchInCurve: Motion.curve,
-      switchOutCurve: Motion.reverseCurve,
-      layoutBuilder: (current, previous) => Stack(
-        alignment: Alignment.topLeft,
-        clipBehavior: Clip.none,
-        children: [
-          for (final each in previous)
-            Positioned(left: 0, top: 0, right: 0, child: each),
-          ?current,
-        ],
-      ),
-      child: Padding(key: child.key, padding: padding, child: child),
-    ),
+  Widget build(BuildContext context) => CardSwap(
+    child: Padding(key: child.key, padding: padding, child: child),
   );
 }
 

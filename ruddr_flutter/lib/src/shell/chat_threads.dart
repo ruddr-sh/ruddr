@@ -12,6 +12,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import '../backend/backend.dart';
 import '../backend/keyed_reads.dart';
 import '../model/chat.dart';
+import '../model/chat_model.dart' show ModelPart;
 import '../model/chat_thread.dart';
 import '../model/files.dart' show FilesLines;
 import '../model/quoted_words.dart';
@@ -725,12 +726,14 @@ class ChatThreads extends ConsumerWidget {
     // whose title or words hold what it looks for.
     final find = ref.watch(threadsFindProvider(chat)).trim();
     final listed = _threadsFound(ref, chat, threads, find);
-    // Until the chat's model is in, as an archived chat's is read as it
-    // opens, its agent's face once it has been on its way a while, and no
-    // empty list (loading.md).
+    // Until the chat's threads are in, its model's as an archived chat's is
+    // read as it opens, or come after it (S511), its agent's face once
+    // they've been on their way a while, and no empty list (loading.md).
     final modeled = ref.watch(
       chatModelProvider(chat).select((model) => model != null),
     );
+    final read =
+        modeled && !ref.watch(partComingProvider((chat, ModelPart.threads)));
     final row = ref.watch(drawnChatOf(chat)).chats.firstOrNull;
     return MentionsFor(
       chat: chat,
@@ -748,9 +751,7 @@ class ChatThreads extends ConsumerWidget {
                 ),
               Expanded(
                 child: WaitsFor(
-                  wait: modeled
-                      ? null
-                      : const ViewReading('Reading the threads'),
+                  wait: read ? null : const ViewReading('Reading the threads'),
                   chat: row,
                   builder: (_) => phone
                       ? _PhoneCards(

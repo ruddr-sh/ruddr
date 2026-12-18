@@ -3135,7 +3135,24 @@ ChatModel chatModelOf(wire.ChatModel model) => ChatModel(
   expiry: HistoryExpiry(model.historyExpiresAt),
   fillKey: model.turn.fillKey,
   caughtUp: model.caughtUp ?? true,
+  follows: modelPartsOf(model.follows),
 );
+
+/// [parts], those of a chat's model or of a page of its history still on
+/// their way (S511; chat-open/p1 A), as the app reads them: one of a kind
+/// this app doesn't know left out, none from a server before S511.
+Set<ModelPart> modelPartsOf(List<wire.ChatModelPart>? parts) => {
+  for (final part in parts ?? const <wire.ChatModelPart>[])
+    ?switch (part) {
+      wire.ChatModelPart.records => ModelPart.records,
+      wire.ChatModelPart.map => ModelPart.map,
+      wire.ChatModelPart.state => ModelPart.state,
+      wire.ChatModelPart.threads => ModelPart.threads,
+      wire.ChatModelPart.screen => ModelPart.screen,
+      wire.ChatModelPart.historyExpiry => ModelPart.historyExpiry,
+      wire.ChatModelPart.unknown => null,
+    },
+};
 
 /// What a run's rest's id starts with, before its first line's id (A170).
 const runRestPrefix = 'rest:';
@@ -3341,6 +3358,7 @@ ChatHistory chatHistoryOf(wire.ChatHistory history) {
         held.page.id: held,
     },
     fillKey: history.fillKey,
+    follows: modelPartsOf(history.follows),
   );
 }
 
