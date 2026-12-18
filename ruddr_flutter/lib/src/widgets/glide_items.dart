@@ -98,6 +98,10 @@ class _Fold {
 ///   it wait, opening with them as the list finds room once they have
 ///   heights, and come whole once the others have opened; and new ones
 ///   where the list builds nothing come whole at once.
+///
+/// A child the list's owner moves to it from a list beside it, or from it
+/// to one, in the same group of lists, stands where it stood: it comes
+/// whole, and goes at once ([update]'s `whole`).
 class GlideItems {
   GlideItems({
     required this.vsync,
@@ -135,6 +139,7 @@ class GlideItems {
   late List<GlideItem> _kept;
   bool Function(Key key) _built = _always;
   bool Function(Key key) _keeps = _never;
+  bool Function(Key key) _whole = _never;
   int? Function(Key? after) _room = _anyRoom;
   int? Function(List<Key> opening) _more = _noMore;
 
@@ -160,17 +165,20 @@ class GlideItems {
   /// the top for none, and [more] how many more fit past those [opening]
   /// together, by their heights: null for no end, or not known yet.
   /// [keeps] says which of those that leave stay once folded away, shut
-  /// ([GlideItem.shut]).
+  /// ([GlideItem.shut]); [whole], which come and go moved from or to a list
+  /// beside it, where they stand: they come whole, and go at once.
   void update(
     List<Widget> children, {
     bool Function(Key key) built = _always,
     bool Function(Key key) keeps = _never,
+    bool Function(Key key) whole = _never,
     int? Function(Key? after) room = _anyRoom,
     int? Function(List<Key> opening) more = _noMore,
   }) {
     _children = children;
     _built = built;
     _keeps = keeps;
+    _whole = whole;
     _room = room;
     _more = more;
     _arrange(hold: true);
@@ -233,7 +241,8 @@ class GlideItems {
           kept.add(item);
         case null:
           final item = GlideItem._(child);
-          arriving.add(item);
+          // One moved in from a list beside it stands whole where it came.
+          if (!_whole(child.key!)) arriving.add(item);
           kept.add(item);
       }
     }
@@ -338,7 +347,9 @@ class GlideItems {
         if (_keeps(item.key)) (following[after] ??= []).add(item);
         continue;
       }
-      if (item._goingOff == null && !item._leaving && !_built(item.key)) {
+      if (item._goingOff == null &&
+          !item._leaving &&
+          (!_built(item.key) || _whole(item.key))) {
         _detach(item);
         continue;
       }

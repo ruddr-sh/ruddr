@@ -44,9 +44,22 @@ class GlideList extends StatefulWidget {
     this.selected,
     this.selection,
     this.keepsAlive = false,
+    this.whole = const {},
+    this.extentOf,
   });
 
   final List<Widget> children;
+
+  /// The children moved to it from a list beside it, or from it to one, in
+  /// the same group of lists, which stand where they stood: they come whole
+  /// and go at once ([GlideItems.update]'s `whole`).
+  final Set<Key> whole;
+
+  /// How tall a child stands whole, by its key, as last laid out in any
+  /// list of its group: what the list takes a child it hasn't laid out to
+  /// be, so that one moved to it above the view stands as tall as it does
+  /// and nothing below moves for it; none for one never laid out.
+  final double? Function(Key key)? extentOf;
 
   /// The room over each child, which opens and folds with it.
   final double gap;
@@ -67,6 +80,10 @@ class GlideList extends StatefulWidget {
   @override
   State<GlideList> createState() => _GlideListState();
 }
+
+/// How tall a list's child it has never laid out stands, as
+/// positioned_sliver_list takes it to be.
+const _unknownExtent = 100.0;
 
 class _GlideListState extends State<GlideList> with TickerProviderStateMixin {
   /// Its children as they come and go, their glide and its selection's
@@ -104,6 +121,7 @@ class _GlideListState extends State<GlideList> with TickerProviderStateMixin {
     _motion.items.update(
       widget.children,
       built: (key) => list?.builds(key) ?? false,
+      whole: widget.whole.contains,
       room: (after) => list?.roomAfter(after),
       more: (opening) => list?.moreAfter(opening),
     );
@@ -142,6 +160,19 @@ class _GlideListState extends State<GlideList> with TickerProviderStateMixin {
       // is the list's, so that it glides where the list lays it out, its
       // place kept by its key as the children move.
       sliver: SuperSliverList(
+        extentEstimation: switch (widget.extentOf) {
+          final extentOf? => (index, _) {
+            // None for the list as a whole, so that it asks for each.
+            if (index == null || index >= items.length) return 0;
+            final item = items[index];
+            final whole = extentOf(item.key);
+            return whole == null
+                ? _unknownExtent
+                : (widget.gap + whole) * item.size.value;
+          },
+          null => null,
+        },
+        estimationKey: widget.extentOf == null ? null : _motion.items.changes,
         delegate: SliverChildListDelegate(
           [
             for (final item in items)

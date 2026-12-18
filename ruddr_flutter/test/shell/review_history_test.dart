@@ -3,7 +3,8 @@ import 'dart:async';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
-import 'package:flutter/widgets.dart' show EditableText;
+import 'package:flutter/widgets.dart'
+    show EditableText, Scrollable, Text, ValueKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart' show AgentKind, Member;
@@ -13,12 +14,14 @@ import 'package:ruddr_flutter/src/model/review.dart';
 import 'package:ruddr_flutter/src/shell/code_wrap.dart' show CodeWrapButton;
 import 'package:ruddr_flutter/src/shell/on_its_way.dart' show onItsWayAfter;
 import 'package:ruddr_flutter/src/shell/page_pane.dart' show NoteCard;
-import 'package:ruddr_flutter/src/shell/review_code.dart' show codeLineHeight;
+import 'package:ruddr_flutter/src/shell/review_code.dart'
+    show CodeLine, ReviewLineRow, ReviewPhoneLine, codeLineHeight;
 import 'package:ruddr_flutter/src/shell/review_history.dart' show HistoryRow;
 import 'package:ruddr_flutter/src/theme/motion.dart';
 import 'package:ruddr_flutter/src/theme/palette.dart' show Palette;
 import 'package:ruddr_flutter/src/widgets/buttons.dart' show Button;
 
+import '../support/app.dart' show turnWheel;
 import '../support/code_cursor.dart' show blameOn, clickWord, codeAcrossIn;
 import '../support/decision_fixtures.dart' show DecisionsPage;
 import '../support/fixtures.dart' show TeamState;
@@ -1547,6 +1550,1097 @@ void main() {
   );
 
   testWidgets(
+    "Given the picker's review given the window, git reading its second commit as adding lib/long_list.dart, 2,000 lines long, then changing picker.dart, "
+    "when History opens, long_list.dart is clicked in its files, its code scrolled twenty views and a third of a line down its lines, and its row, pinned under the header, clicked, "
+    "then the row stands where it was clicked in every frame and at rest, and a line in the middle of the view where it stood until the fold cuts it away (A334: what you clicked doesn't move, the room the fold leaves holding History's view).",
+    (tester) async {
+      await openHistoryExpanded(
+        tester,
+        ReviewPage.backend(commitDiffs: [_longThenPicker]),
+      );
+      final row = historyFileRow(LongReview.longList);
+      await tester.tap(row);
+      await letPageSettle(tester);
+      await _scrollDown(tester, views: 20, lines: 1 / 3);
+      final middle = _middleLine(tester);
+      final clicked = tester.getRect(row).top;
+      final stood = tester.getRect(middle).top;
+
+      await tester.tap(row);
+      final frames = await eachFrame(
+        tester,
+        motionLimit,
+        () => (row: tester.getRect(row).top, middle: _topDrawn(tester, middle)),
+      );
+      await letPageSettle(tester);
+      final rest = tester.getRect(row).top;
+
+      expect(
+        (
+          row: [
+            ...frames.map((frame) => frame.row),
+            rest,
+          ].every((top) => (top - clicked).abs() < .01),
+          first: _near(frames.first.middle, stood),
+          moved: frames.any(
+            (frame) => frame.middle != null && !_near(frame.middle, stood),
+          ),
+        ),
+        (row: true, first: true, moved: false),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given the picker's review on the phone, git reading its second commit as adding lib/long_list.dart, 2,000 lines long, then changing picker.dart, "
+    "when History opens, long_list.dart is tapped in its files, its code scrolled twenty views and a third of a line down its lines, and its row, pinned under the header, tapped, "
+    "then the row stands where it was tapped in every frame and at rest, and a line in the middle of the view where it stood until the fold cuts it away (A334: what you tapped doesn't move, the room the fold leaves holding History's view).",
+    (tester) async {
+      await openHistoryOnPhone(
+        tester,
+        ReviewPage.backend(commitDiffs: [_longThenPicker]),
+      );
+      final row = historyFileRow(LongReview.longList);
+      await tester.tap(row);
+      await letPageSettle(tester);
+      await _scrollDown(tester, views: 20, lines: 1 / 3);
+      final middle = _middleLine(tester);
+      final tapped = tester.getRect(row).top;
+      final stood = tester.getRect(middle).top;
+
+      await tester.tap(row);
+      final frames = await eachFrame(
+        tester,
+        motionLimit,
+        () => (row: tester.getRect(row).top, middle: _topDrawn(tester, middle)),
+      );
+      await letPageSettle(tester);
+      final rest = tester.getRect(row).top;
+
+      expect(
+        (
+          row: [
+            ...frames.map((frame) => frame.row),
+            rest,
+          ].every((top) => (top - tapped).abs() < .01),
+          first: _near(frames.first.middle, stood),
+          moved: frames.any(
+            (frame) => frame.middle != null && !_near(frame.middle, stood),
+          ),
+        ),
+        (row: true, first: true, moved: false),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given the picker's review given the window, git reading its second commit as adding lib/long_list.dart, 2,000 lines long, then changing picker.dart, "
+    'when History opens, long_list.dart is clicked in its files, the code taken to its foot and picker.dart clicked, '
+    "then a line in the middle of the view stands where it stood until the fold cuts it away, and picker.dart's row glides up after it, never down, in every frame (A334: nothing in the view moves but the lines folding and what they carry).",
+    (tester) async {
+      await openHistoryExpanded(
+        tester,
+        ReviewPage.backend(commitDiffs: [_longThenPicker]),
+      );
+      await tester.tap(historyFileRow(LongReview.longList));
+      await letPageSettle(tester);
+      await takeCodeInToFoot(tester, historyCode);
+      final middle = _middleLine(tester);
+      final next = historyFileRow(ReviewPage.picker);
+      final stood = tester.getRect(middle).top;
+      final clicked = tester.getRect(next).top;
+
+      await tester.tap(next);
+      final frames = await eachFrame(
+        tester,
+        motionLimit,
+        () =>
+            (next: tester.getRect(next).top, middle: _topDrawn(tester, middle)),
+      );
+      await letPageSettle(tester);
+
+      final tops = [clicked, ...frames.map((frame) => frame.next)];
+      expect(
+        (
+          first: _near(frames.first.middle, stood),
+          moved: frames.any(
+            (frame) => frame.middle != null && !_near(frame.middle, stood),
+          ),
+          down: [
+            for (var at = 1; at < tops.length; at++)
+              if (tops[at] > tops[at - 1] + .01) tops[at],
+          ].join(', '),
+        ),
+        (first: true, moved: false, down: ''),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given the picker's review on the phone, git reading its second commit as adding lib/long_list.dart, 2,000 lines long, then changing picker.dart, "
+    'when History opens, long_list.dart is tapped in its files, the code taken to its foot and picker.dart tapped, '
+    "then a line in the middle of the view stands where it stood until the fold cuts it away, and picker.dart's row glides up after it, never down, in every frame (A334: nothing in the view moves but the lines folding and what they carry).",
+    (tester) async {
+      await openHistoryOnPhone(
+        tester,
+        ReviewPage.backend(commitDiffs: [_longThenPicker]),
+      );
+      await tester.tap(historyFileRow(LongReview.longList));
+      await letPageSettle(tester);
+      await takeCodeInToFoot(tester, historyCode);
+      final middle = _middleLine(tester);
+      final next = historyFileRow(ReviewPage.picker);
+      final stood = tester.getRect(middle).top;
+      final tapped = tester.getRect(next).top;
+
+      await tester.tap(next);
+      final frames = await eachFrame(
+        tester,
+        motionLimit,
+        () =>
+            (next: tester.getRect(next).top, middle: _topDrawn(tester, middle)),
+      );
+      await letPageSettle(tester);
+
+      final tops = [tapped, ...frames.map((frame) => frame.next)];
+      expect(
+        (
+          first: _near(frames.first.middle, stood),
+          moved: frames.any(
+            (frame) => frame.middle != null && !_near(frame.middle, stood),
+          ),
+          down: [
+            for (var at = 1; at < tops.length; at++)
+              if (tops[at] > tops[at - 1] + .01) tops[at],
+          ].join(', '),
+        ),
+        (first: true, moved: false, down: ''),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given the picker's review given the window, git reading its second commit as adding lib/long_list.dart, 2,000 lines long, then changing picker.dart, "
+    "when History opens, long_list.dart is clicked in its files, its code scrolled twenty views and a third of a line down its lines, its row, pinned under the header, clicked, and the wheel turned three lines down over History once its lines have folded, "
+    "then the row stands where it was clicked, History's rows ending at its view's foot (A334: scrolling down finds nothing past the room that holds the view).",
+    (tester) async {
+      await openHistoryExpanded(
+        tester,
+        ReviewPage.backend(commitDiffs: [_longThenPicker]),
+      );
+      final row = historyFileRow(LongReview.longList);
+      await tester.tap(row);
+      await letPageSettle(tester);
+      await _scrollDown(tester, views: 20, lines: 1 / 3);
+      final clicked = tester.getRect(row).top;
+      await tester.tap(row);
+      await letPageSettle(tester);
+
+      await turnWheel(
+        tester,
+        tester.getCenter(historyCode),
+        3 * codeLineHeight,
+      );
+      await letPageSettle(tester);
+
+      expect(tester.getRect(row).top, clicked);
+    },
+  );
+
+  testWidgets(
+    "Given the picker's review given the window, git reading its second commit as adding lib/long_list.dart, 2,000 lines long, then changing picker.dart, "
+    "when History opens, long_list.dart is clicked in its files, its code scrolled twenty views and a third of a line down its lines, its row, pinned under the header, clicked, and the wheel turned three lines up over History once its lines have folded, "
+    "then the row comes down as far as History scrolled up, its rows ending at its view's foot still (A334: scrolling up takes the room away as it goes).",
+    (tester) async {
+      await openHistoryExpanded(
+        tester,
+        ReviewPage.backend(commitDiffs: [_longThenPicker]),
+      );
+      final row = historyFileRow(LongReview.longList);
+      await tester.tap(row);
+      await letPageSettle(tester);
+      await _scrollDown(tester, views: 20, lines: 1 / 3);
+      await tester.tap(row);
+      await letPageSettle(tester);
+      final scroll = codeScrollIn(tester, historyCode);
+      final was = (row: _topInView(tester, row), scroll: scroll.pixels);
+
+      await turnWheel(
+        tester,
+        tester.getCenter(historyCode),
+        -3 * codeLineHeight,
+      );
+      await letPageSettle(tester);
+
+      final scrolled = was.scroll - scroll.pixels;
+      expect(
+        (
+          scrolled: scrolled > 0,
+          row: _near(_topInView(tester, row) - was.row, scrolled),
+          foot: _near(scroll.maxScrollExtent, scroll.pixels),
+        ),
+        (scrolled: true, row: true, foot: true),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given the picker's review on the phone, git reading its second commit as adding lib/long_list.dart, 2,000 lines long, then changing picker.dart, "
+    "when History opens, long_list.dart is tapped in its files, its code scrolled twenty views and a third of a line down its lines, its row, pinned under the header, tapped, and History dragged three lines down once its lines have folded, "
+    "then the row comes down as far as History scrolled up, its rows ending at its view's foot still (A334: scrolling up takes the room away as it goes).",
+    (tester) async {
+      await openHistoryOnPhone(
+        tester,
+        ReviewPage.backend(commitDiffs: [_longThenPicker]),
+      );
+      final row = historyFileRow(LongReview.longList);
+      await tester.tap(row);
+      await letPageSettle(tester);
+      await _scrollDown(tester, views: 20, lines: 1 / 3);
+      await tester.tap(row);
+      await letPageSettle(tester);
+      final scroll = codeScrollIn(tester, historyCode);
+      final was = (row: _topInView(tester, row), scroll: scroll.pixels);
+
+      await tester.drag(historyCode, Offset(0, 3 * codeLineHeight));
+      await letPageSettle(tester);
+
+      final scrolled = was.scroll - scroll.pixels;
+      expect(
+        (
+          scrolled: scrolled > 0,
+          row: _near(_topInView(tester, row) - was.row, scrolled),
+          foot: _near(scroll.maxScrollExtent, scroll.pixels),
+        ),
+        (scrolled: true, row: true, foot: true),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given the picker's review given the window, git reading its second commit as adding lib/long_list.dart, 2,000 lines long, then changing picker.dart, "
+    "when History opens, long_list.dart is clicked in its files, its code scrolled to its end, and the first commit's row clicked, "
+    "then the row stands where it was clicked as the click comes, and rises only as far as the second commit's rows over it fold away, in every frame, standing there at rest (A334: what you clicked moves only as the rows above it fold).",
+    (tester) async {
+      await openHistoryExpanded(
+        tester,
+        ReviewPage.backend(commitDiffs: [_longThenPicker]),
+      );
+      await tester.tap(historyFileRow(LongReview.longList));
+      await letPageSettle(tester);
+      final scroll = codeScrollIn(tester, historyCode);
+      scroll.jumpTo(scroll.maxScrollExtent);
+      await letPageSettle(tester);
+
+      final (:clicked, :frames, :rest) = await _clickFirstCommit(tester);
+
+      expect(_risesAsTheyFold(clicked: clicked, frames: frames, rest: rest), (
+        asClicked: true,
+        folded: true,
+        off: '',
+      ));
+    },
+  );
+
+  testWidgets(
+    "Given the picker's review on the phone, git reading its second commit as adding lib/long_list.dart, 2,000 lines long, then changing picker.dart, "
+    "when History opens, long_list.dart is tapped in its files, its code scrolled to its end, and the first commit's row tapped, "
+    "then the row stands where it was tapped as the tap comes, and rises only as far as the second commit's rows over it fold away, in every frame, standing there at rest (A334: what you tapped moves only as the rows above it fold).",
+    (tester) async {
+      await openHistoryOnPhone(
+        tester,
+        ReviewPage.backend(commitDiffs: [_longThenPicker]),
+      );
+      await tester.tap(historyFileRow(LongReview.longList));
+      await letPageSettle(tester);
+      final scroll = codeScrollIn(tester, historyCode);
+      scroll.jumpTo(scroll.maxScrollExtent);
+      await letPageSettle(tester);
+
+      final (:clicked, :frames, :rest) = await _clickFirstCommit(tester);
+
+      expect(_risesAsTheyFold(clicked: clicked, frames: frames, rest: rest), (
+        asClicked: true,
+        folded: true,
+        off: '',
+      ));
+    },
+  );
+
+  testWidgets(
+    "Given the picker's review given the window, git reading its second commit as adding lib/long_list.dart, 2,000 lines long, then changing picker.dart, "
+    "when History opens, long_list.dart is clicked in its files, its code scrolled twenty views and a third of a line down its lines, its row, pinned under the header, clicked, and the first commit's row clicked once its lines have folded, "
+    "then the row stands where it was clicked as the click comes, and rises only as far as the second commit's rows over it fold away, in every frame, standing there at rest (A334: what you clicked moves only as the rows above it fold).",
+    (tester) async {
+      await openHistoryExpanded(
+        tester,
+        ReviewPage.backend(commitDiffs: [_longThenPicker]),
+      );
+      final row = historyFileRow(LongReview.longList);
+      await tester.tap(row);
+      await letPageSettle(tester);
+      await _scrollDown(tester, views: 20, lines: 1 / 3);
+      await tester.tap(row);
+      await letPageSettle(tester);
+
+      final (:clicked, :frames, :rest) = await _clickFirstCommit(tester);
+
+      expect(_risesAsTheyFold(clicked: clicked, frames: frames, rest: rest), (
+        asClicked: true,
+        folded: true,
+        off: '',
+      ));
+    },
+  );
+
+  testWidgets(
+    "Given the picker's review on the phone, git reading its second commit as adding lib/long_list.dart, 2,000 lines long, then changing picker.dart, "
+    "when History opens, long_list.dart is tapped in its files, its code scrolled twenty views and a third of a line down its lines, its row, pinned under the header, tapped, and the first commit's row tapped once its lines have folded, "
+    "then the row stands where it was tapped as the tap comes, and rises only as far as the second commit's rows over it fold away, in every frame, standing there at rest (A334: what you tapped moves only as the rows above it fold).",
+    (tester) async {
+      await openHistoryOnPhone(
+        tester,
+        ReviewPage.backend(commitDiffs: [_longThenPicker]),
+      );
+      final row = historyFileRow(LongReview.longList);
+      await tester.tap(row);
+      await letPageSettle(tester);
+      await _scrollDown(tester, views: 20, lines: 1 / 3);
+      await tester.tap(row);
+      await letPageSettle(tester);
+
+      final (:clicked, :frames, :rest) = await _clickFirstCommit(tester);
+
+      expect(_risesAsTheyFold(clicked: clicked, frames: frames, rest: rest), (
+        asClicked: true,
+        folded: true,
+        off: '',
+      ));
+    },
+  );
+
+  testWidgets(
+    "Given the picker's review given the window, git reading its second commit as adding lib/long_list.dart, 2,000 lines long, then changing picker.dart, "
+    "when History opens, long_list.dart is clicked in its files, its code scrolled to its end, the first commit's row clicked, and the second's clicked again midway through the first's opening, "
+    "then the first commit's row stands where it stood as the click comes, and the second's where it was clicked, in every frame and at rest (A334: what you clicked doesn't move; what leaves folds away in place).",
+    (tester) async {
+      await openHistoryExpanded(
+        tester,
+        ReviewPage.backend(commitDiffs: [_longThenPicker]),
+      );
+      await tester.tap(historyFileRow(LongReview.longList));
+      await letPageSettle(tester);
+      final scroll = codeScrollIn(tester, historyCode);
+      scroll.jumpTo(scroll.maxScrollExtent);
+      await letPageSettle(tester);
+      await tester.tap(_firstCommitRow.hitTestable());
+      await tester.pump();
+      await tester.pump(midMotion);
+      final second = _secondCommitRow.hitTestable().first;
+      final (:first, :clicked, :frames, :rest) = await _clickAgain(
+        tester,
+        second,
+      );
+
+      expect(
+        (
+          first: _near(frames.first.first, first),
+          off: _offFrom(clicked, frames: frames, rest: rest),
+        ),
+        (first: true, off: ''),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given the picker's review on the phone, git reading its second commit as adding lib/long_list.dart, 2,000 lines long, then changing picker.dart, "
+    "when History opens, long_list.dart is tapped in its files, its code scrolled to its end, the first commit's row tapped, and the second's tapped again midway through the first's opening, "
+    "then the first commit's row stands where it stood as the tap comes, and the second's where it was tapped, in every frame and at rest (A334: what you tapped doesn't move; what leaves folds away in place).",
+    (tester) async {
+      await openHistoryOnPhone(
+        tester,
+        ReviewPage.backend(commitDiffs: [_longThenPicker]),
+      );
+      await tester.tap(historyFileRow(LongReview.longList));
+      await letPageSettle(tester);
+      final scroll = codeScrollIn(tester, historyCode);
+      scroll.jumpTo(scroll.maxScrollExtent);
+      await letPageSettle(tester);
+      await tester.tap(_firstCommitRow.hitTestable());
+      await tester.pump();
+      await tester.pump(midMotion);
+      final second = _secondCommitRow.hitTestable().first;
+      final (:first, :clicked, :frames, :rest) = await _clickAgain(
+        tester,
+        second,
+      );
+
+      expect(
+        (
+          first: _near(frames.first.first, first),
+          off: _offFrom(clicked, frames: frames, rest: rest),
+        ),
+        (first: true, off: ''),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given the picker's review given the window, on a branch of 300 commits, "
+    "when History opens, its rows scrolled ten views down, and the commit in the middle of its view clicked, "
+    "then the row and the commit's row over it stand where they stood in every frame and at rest (A334: a long History's header and commit rows stand still).",
+    (tester) async {
+      await openHistoryExpanded(
+        tester,
+        ReviewPage.backend(review: LongBranch.of(300)),
+      );
+      final scroll = codeScrollIn(tester, historyCode);
+      scroll.jumpTo(scroll.pixels + 10 * scroll.viewportDimension);
+      await letPageSettle(tester);
+      final (:middle, :over) = _middleCommitRows(tester);
+      final stood = (
+        middle: tester.getRect(middle).top,
+        over: tester.getRect(over).top,
+      );
+
+      await tester.tap(middle);
+      final frames = await eachFrame(
+        tester,
+        motionLimit,
+        () => (
+          middle: tester.getRect(middle).top,
+          over: tester.getRect(over).top,
+        ),
+      );
+      await letPageSettle(tester);
+      await tester.pump(motionLimit);
+      final rest = (
+        middle: tester.getRect(middle).top,
+        over: tester.getRect(over).top,
+      );
+
+      expect(
+        [...frames, rest].every(
+          (each) =>
+              _near(each.middle, stood.middle) && _near(each.over, stood.over),
+        ),
+        isTrue,
+      );
+    },
+  );
+
+  testWidgets(
+    "Given the picker's review given the window, with motion reduced, git reading its second commit as adding lib/long_list.dart, 2,000 lines long, then changing picker.dart, "
+    "when History opens, long_list.dart is clicked in its files, its code scrolled to its end, and the first commit's row clicked, "
+    "then in the click's frame the second commit's row stands where its header stood, and the first's right under it, where the motion would leave them (A334; motion.md: under reduced motion, one frame reaches the end state).",
+    (tester) async {
+      setReducedMotion(tester);
+      await openHistoryExpanded(
+        tester,
+        ReviewPage.backend(commitDiffs: [_longThenPicker]),
+      );
+      await tester.tap(historyFileRow(LongReview.longList));
+      await letPageSettle(tester);
+      final scroll = codeScrollIn(tester, historyCode);
+      scroll.jumpTo(scroll.maxScrollExtent);
+      await letPageSettle(tester);
+      final header = tester.getRect(_secondCommitRow.hitTestable().first).top;
+
+      await tester.tap(_firstCommitRow.hitTestable());
+      await tester.pump();
+
+      final second = tester.getRect(_secondCommitRow.first);
+      expect(
+        (
+          second: _near(second.top, header),
+          first: _near(tester.getRect(_firstCommitRow).top, second.bottom),
+        ),
+        (second: true, first: true),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given the picker's review on the phone, with motion reduced, git reading its second commit as adding lib/long_list.dart, 2,000 lines long, then changing picker.dart, "
+    "when History opens, long_list.dart is tapped in its files, its code scrolled to its end, and the first commit's row tapped, "
+    "then in the tap's frame the second commit's row stands where its header stood, and the first's right under it, where the motion would leave them (A334; motion.md: under reduced motion, one frame reaches the end state).",
+    (tester) async {
+      setReducedMotion(tester);
+      await openHistoryOnPhone(
+        tester,
+        ReviewPage.backend(commitDiffs: [_longThenPicker]),
+      );
+      await tester.tap(historyFileRow(LongReview.longList));
+      await letPageSettle(tester);
+      final scroll = codeScrollIn(tester, historyCode);
+      scroll.jumpTo(scroll.maxScrollExtent);
+      await letPageSettle(tester);
+      final header = tester.getRect(_secondCommitRow.hitTestable().first).top;
+
+      await tester.tap(_firstCommitRow.hitTestable());
+      await tester.pump();
+
+      final second = tester.getRect(_secondCommitRow.first);
+      expect(
+        (
+          second: _near(second.top, header),
+          first: _near(tester.getRect(_firstCommitRow).top, second.bottom),
+        ),
+        (second: true, first: true),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given the picker's review given the window, on a branch of five commits, each changing picker.dart, "
+    "when History opens, its fourth commit is clicked, then its third midway through the fourth's opening, "
+    "then in the click's frame the second commit's row stands right under the third's as it's drawn, which opens from its own header (A334; motion.md: what opens grows from where it was asked).",
+    (tester) async {
+      await openHistoryExpanded(
+        tester,
+        ReviewPage.backend(
+          review: _fiveCommits,
+          commitDiffs: _pickerIn(_fiveCommits),
+        ),
+      );
+      await tester.tap(_commitRow(4).hitTestable());
+      await tester.pump();
+      await tester.pump(midMotion);
+
+      await tester.tap(_commitRow(3).hitTestable());
+      await tester.pump();
+
+      final heading = tester.getRect(_commitRow(3));
+      expect(
+        _near(
+          tester.getRect(_commitRow(2)).top,
+          uncutOf(tester, _commitRow(3)).intersect(heading).bottom,
+        ),
+        isTrue,
+      );
+    },
+  );
+
+  testWidgets(
+    "Given the picker's review on the phone, on a branch of five commits, each changing picker.dart, "
+    "when History opens, its fourth commit is tapped, then its third midway through the fourth's opening, "
+    "then in the tap's frame the second commit's row stands right under the third's as it's drawn, which opens from its own header (A334; motion.md: what opens grows from where it was asked).",
+    (tester) async {
+      await openHistoryOnPhone(
+        tester,
+        ReviewPage.backend(
+          review: _fiveCommits,
+          commitDiffs: _pickerIn(_fiveCommits),
+        ),
+      );
+      await tester.tap(_commitRow(4).hitTestable());
+      await tester.pump();
+      await tester.pump(midMotion);
+
+      await tester.tap(_commitRow(3).hitTestable());
+      await tester.pump();
+
+      final heading = tester.getRect(_commitRow(3));
+      expect(
+        _near(
+          tester.getRect(_commitRow(2)).top,
+          uncutOf(tester, _commitRow(3)).intersect(heading).bottom,
+        ),
+        isTrue,
+      );
+    },
+  );
+
+  testWidgets(
+    "Given the picker's review given the window, on a branch of five commits, each changing picker.dart, "
+    "when History opens, its fourth commit is clicked, then its third midway through the fourth's opening, "
+    "then in the click's frame the fifth's, the fourth's and the third's rows stand where they stood as the click came (A334: what you clicked doesn't move; motion.md: nothing in the view jumps).",
+    (tester) async {
+      await openHistoryExpanded(
+        tester,
+        ReviewPage.backend(
+          review: _fiveCommits,
+          commitDiffs: _pickerIn(_fiveCommits),
+        ),
+      );
+      await tester.tap(_commitRow(4).hitTestable());
+      await tester.pump();
+      await tester.pump(midMotion);
+      final rows = {
+        'fifth': _commitRow(5),
+        'fourth': _commitRow(4),
+        'third': _commitRow(3),
+      };
+      final stood = _topsOf(tester, rows);
+      final wasMoving = moving(tester);
+
+      await tester.tap(_commitRow(3).hitTestable());
+      await tester.pump();
+
+      expect(
+        (moving: wasMoving, moved: _movedFrom(tester, rows, stood)),
+        (moving: true, moved: ''),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given the picker's review on the phone, on a branch of five commits, each changing picker.dart, "
+    "when History opens, its fourth commit is tapped, then its third midway through the fourth's opening, "
+    "then in the tap's frame the fifth's, the fourth's and the third's rows stand where they stood as the tap came (A334: what you tapped doesn't move; motion.md: nothing in the view jumps).",
+    (tester) async {
+      await openHistoryOnPhone(
+        tester,
+        ReviewPage.backend(
+          review: _fiveCommits,
+          commitDiffs: _pickerIn(_fiveCommits),
+        ),
+      );
+      await tester.tap(_commitRow(4).hitTestable());
+      await tester.pump();
+      await tester.pump(midMotion);
+      final rows = {
+        'fifth': _commitRow(5),
+        'fourth': _commitRow(4),
+        'third': _commitRow(3),
+      };
+      final stood = _topsOf(tester, rows);
+      final wasMoving = moving(tester);
+
+      await tester.tap(_commitRow(3).hitTestable());
+      await tester.pump();
+
+      expect(
+        (moving: wasMoving, moved: _movedFrom(tester, rows, stood)),
+        (moving: true, moved: ''),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given the picker's review given the window, on a branch of five commits, each changing picker.dart, "
+    "when History opens, its fourth commit is clicked, then picker.dart in its files as it comes into the view, before the fourth's opening ends, "
+    "then in the click's frame the fifth's and the fourth's rows and picker.dart's stand where they stood as the click came (A334: what you clicked doesn't move; motion.md: nothing in the view jumps).",
+    (tester) async {
+      await openHistoryExpanded(
+        tester,
+        ReviewPage.backend(
+          review: _fiveCommits,
+          commitDiffs: _pickerIn(_fiveCommits),
+        ),
+      );
+      await tester.tap(_commitRow(4).hitTestable());
+      await tester.pump();
+      await tester.pump(midMotion);
+      final file = await _comesIntoView(
+        tester,
+        historyFileRow(ReviewPage.picker),
+      );
+      final rows = {
+        'fifth': _commitRow(5),
+        'fourth': _commitRow(4),
+        'picker.dart': file,
+      };
+      final stood = _topsOf(tester, rows);
+      final wasMoving = moving(tester);
+
+      await tester.tap(file);
+      await tester.pump();
+
+      expect(
+        (moving: wasMoving, moved: _movedFrom(tester, rows, stood)),
+        (moving: true, moved: ''),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given the picker's review on the phone, on a branch of five commits, each changing picker.dart, "
+    "when History opens, its fourth commit is tapped, then picker.dart in its files as it comes into the view, before the fourth's opening ends, "
+    "then in the tap's frame the fifth's and the fourth's rows and picker.dart's stand where they stood as the tap came (A334: what you tapped doesn't move; motion.md: nothing in the view jumps).",
+    (tester) async {
+      await openHistoryOnPhone(
+        tester,
+        ReviewPage.backend(
+          review: _fiveCommits,
+          commitDiffs: _pickerIn(_fiveCommits),
+        ),
+      );
+      await tester.tap(_commitRow(4).hitTestable());
+      await tester.pump();
+      await tester.pump(midMotion);
+      final file = await _comesIntoView(
+        tester,
+        historyFileRow(ReviewPage.picker),
+      );
+      final rows = {
+        'fifth': _commitRow(5),
+        'fourth': _commitRow(4),
+        'picker.dart': file,
+      };
+      final stood = _topsOf(tester, rows);
+      final wasMoving = moving(tester);
+
+      await tester.tap(file);
+      await tester.pump();
+
+      expect(
+        (moving: wasMoving, moved: _movedFrom(tester, rows, stood)),
+        (moving: true, moved: ''),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given the picker's review given the window, git reading its second commit as adding sixteen files, then lib/wrapped.dart, whose first line wraps taller than three of its lines, then eight more files, "
+    "when History opens, wrapped.dart's row is scrolled to stand three lines over the view's foot and clicked, "
+    "then midway through its opening only its first line moves, the one that fills the room under its row (A334: a first open moves only the rows that fit below its row).",
+    (tester) async {
+      await openHistoryExpanded(
+        tester,
+        ReviewPage.backend(commitDiffs: [_sixteenThenWrapped]),
+      );
+      final row = historyFileRow(_wrapped);
+      final view = tester.getRect(historyCode);
+      final line = codeLayoutIn(tester, historyCode).metrics.line;
+      final scroll = codeScrollIn(tester, historyCode);
+      scroll.jumpTo(
+        scroll.pixels + tester.getRect(row).bottom - (view.bottom - 3 * line),
+      );
+      await letPageSettle(tester);
+      final room = view.bottom - tester.getRect(row).bottom;
+
+      await tester.tap(row);
+      await tester.pump();
+      await tester.pump(midMotion);
+
+      final layout = codeLayoutIn(tester, historyCode);
+      final first = layout.rows.whereType<CodeLine>().first;
+      expect(
+        (
+          room: room > 2 * line,
+          wraps: layout.restOf(first) > room,
+          moved: [
+            for (final at in layout.moving)
+              if (layout.rows[at] case final CodeLine moving)
+                moving.line.newLine,
+          ].join(', '),
+        ),
+        (room: true, wraps: true, moved: '1'),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given the picker's review on the phone, git reading its second commit as adding sixteen files, then lib/wrapped.dart, whose first line wraps taller than three of its lines, then eight more files, "
+    "when History opens, wrapped.dart's row is scrolled to stand three lines over the view's foot and tapped, "
+    "then midway through its opening only its first line moves, the one that fills the room under its row (A334: a first open moves only the rows that fit below its row).",
+    (tester) async {
+      await openHistoryOnPhone(
+        tester,
+        ReviewPage.backend(commitDiffs: [_sixteenThenWrapped]),
+      );
+      final row = historyFileRow(_wrapped);
+      final view = tester.getRect(historyCode);
+      final line = codeLayoutIn(tester, historyCode).metrics.line;
+      final scroll = codeScrollIn(tester, historyCode);
+      scroll.jumpTo(
+        scroll.pixels + tester.getRect(row).bottom - (view.bottom - 3 * line),
+      );
+      await letPageSettle(tester);
+      final room = view.bottom - tester.getRect(row).bottom;
+
+      await tester.tap(row);
+      await tester.pump();
+      await tester.pump(midMotion);
+
+      final layout = codeLayoutIn(tester, historyCode);
+      final first = layout.rows.whereType<CodeLine>().first;
+      expect(
+        (
+          room: room > 2 * line,
+          wraps: layout.restOf(first) > room,
+          moved: [
+            for (final at in layout.moving)
+              if (layout.rows[at] case final CodeLine moving)
+                moving.line.newLine,
+          ].join(', '),
+        ),
+        (room: true, wraps: true, moved: '1'),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given the picker's review given the window, git reading its second commit as adding helpers.dart, twelve lines long, then changing picker.dart, "
+    'when History opens, helpers.dart is clicked in its files and clicked again midway through its opening, '
+    "then picker.dart's row, under it, glides back up from where it stood, never down, in every frame (A334: a close that cuts into an opening folds back from where it stands).",
+    (tester) async {
+      await openHistoryExpanded(
+        tester,
+        ReviewPage.backend(commitDiffs: [_twelveThenPicker]),
+      );
+      final row = historyFileRow(ReviewPage.helpersFile.path);
+      final next = historyFileRow(ReviewPage.picker);
+      final folded = tester.getRect(next).top;
+      await tester.tap(row);
+      await tester.pump();
+      await tester.pump(midMotion);
+      final stood = tester.getRect(next).top;
+
+      await tester.tap(row);
+      final tops = await eachFrame(
+        tester,
+        motionLimit,
+        () => tester.getRect(next).top,
+      );
+      await letPageSettle(tester);
+
+      expect(
+        (
+          opening: stood > folded,
+          first: _near(tops.first, stood),
+          down: [
+            for (var at = 1; at < tops.length; at++)
+              if (tops[at] > tops[at - 1] + .01) tops[at],
+          ].join(', '),
+          rest: _near(tester.getRect(next).top, folded),
+        ),
+        (opening: true, first: true, down: '', rest: true),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given the picker's review on the phone, git reading its second commit as adding helpers.dart, twelve lines long, then changing picker.dart, "
+    'when History opens, helpers.dart is tapped in its files and tapped again midway through its opening, '
+    "then picker.dart's row, under it, glides back up from where it stood, never down, in every frame (A334: a close that cuts into an opening folds back from where it stands).",
+    (tester) async {
+      await openHistoryOnPhone(
+        tester,
+        ReviewPage.backend(commitDiffs: [_twelveThenPicker]),
+      );
+      final row = historyFileRow(ReviewPage.helpersFile.path);
+      final next = historyFileRow(ReviewPage.picker);
+      final folded = tester.getRect(next).top;
+      await tester.tap(row);
+      await tester.pump();
+      await tester.pump(midMotion);
+      final stood = tester.getRect(next).top;
+
+      await tester.tap(row);
+      final tops = await eachFrame(
+        tester,
+        motionLimit,
+        () => tester.getRect(next).top,
+      );
+      await letPageSettle(tester);
+
+      expect(
+        (
+          opening: stood > folded,
+          first: _near(tops.first, stood),
+          down: [
+            for (var at = 1; at < tops.length; at++)
+              if (tops[at] > tops[at - 1] + .01) tops[at],
+          ].join(', '),
+          rest: _near(tester.getRect(next).top, folded),
+        ),
+        (opening: true, first: true, down: '', rest: true),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given the picker's review given the window, git reading its second commit as adding helpers.dart, twelve lines long, then changing picker.dart, "
+    'when History opens, helpers.dart is clicked in its files, its lines come to rest, and it is clicked again, then once more midway through its folding back, '
+    "then picker.dart's row, under it, glides back down from where it stood, never up, in every frame (A334: an opening that cuts into a close grows from where it stands).",
+    (tester) async {
+      await openHistoryExpanded(
+        tester,
+        ReviewPage.backend(commitDiffs: [_twelveThenPicker]),
+      );
+      final row = historyFileRow(ReviewPage.helpersFile.path);
+      final next = historyFileRow(ReviewPage.picker);
+      await tester.tap(row);
+      await letPageSettle(tester);
+      final open = tester.getRect(next).top;
+      await tester.tap(row);
+      await tester.pump();
+      await tester.pump(midMotion);
+      final stood = tester.getRect(next).top;
+
+      await tester.tap(row);
+      final tops = await eachFrame(
+        tester,
+        motionLimit,
+        () => tester.getRect(next).top,
+      );
+      await letPageSettle(tester);
+
+      expect(
+        (
+          folding: stood < open,
+          first: _near(tops.first, stood),
+          up: [
+            for (var at = 1; at < tops.length; at++)
+              if (tops[at] < tops[at - 1] - .01) tops[at],
+          ].join(', '),
+          rest: _near(tester.getRect(next).top, open),
+        ),
+        (folding: true, first: true, up: '', rest: true),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given the picker's review on the phone, git reading its second commit as adding helpers.dart, twelve lines long, then changing picker.dart, "
+    'when History opens, helpers.dart is tapped in its files, its lines come to rest, and it is tapped again, then once more midway through its folding back, '
+    "then picker.dart's row, under it, glides back down from where it stood, never up, in every frame (A334: an opening that cuts into a close grows from where it stands).",
+    (tester) async {
+      await openHistoryOnPhone(
+        tester,
+        ReviewPage.backend(commitDiffs: [_twelveThenPicker]),
+      );
+      final row = historyFileRow(ReviewPage.helpersFile.path);
+      final next = historyFileRow(ReviewPage.picker);
+      await tester.tap(row);
+      await letPageSettle(tester);
+      final open = tester.getRect(next).top;
+      await tester.tap(row);
+      await tester.pump();
+      await tester.pump(midMotion);
+      final stood = tester.getRect(next).top;
+
+      await tester.tap(row);
+      final tops = await eachFrame(
+        tester,
+        motionLimit,
+        () => tester.getRect(next).top,
+      );
+      await letPageSettle(tester);
+
+      expect(
+        (
+          folding: stood < open,
+          first: _near(tops.first, stood),
+          up: [
+            for (var at = 1; at < tops.length; at++)
+              if (tops[at] < tops[at - 1] - .01) tops[at],
+          ].join(', '),
+          rest: _near(tester.getRect(next).top, open),
+        ),
+        (folding: true, first: true, up: '', rest: true),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given the picker's review given the window, git reading its second commit as adding helpers.dart, twelve lines long, then changing picker.dart, "
+    "when History opens, helpers.dart is clicked in its files, its lines come to rest, and picker.dart is clicked, then once more midway through helpers.dart's folding back, "
+    "then picker.dart's row glides on up from where it stood, never down, helpers.dart's lines folding on from where they stood (A334: a close that cuts into an opening folds back from where it stands).",
+    (tester) async {
+      await openHistoryExpanded(
+        tester,
+        ReviewPage.backend(commitDiffs: [_twelveThenPicker]),
+      );
+      final next = historyFileRow(ReviewPage.picker);
+      final folded = tester.getRect(next).top;
+      await tester.tap(historyFileRow(ReviewPage.helpersFile.path));
+      await letPageSettle(tester);
+      await tester.tap(next);
+      await tester.pump();
+      await tester.pump(midMotion);
+      final stood = tester.getRect(next).top;
+
+      await tester.tap(next);
+      final tops = await eachFrame(
+        tester,
+        motionLimit,
+        () => tester.getRect(next).top,
+      );
+      await letPageSettle(tester);
+
+      expect(
+        (
+          gliding: stood > folded,
+          first: _near(tops.first, stood),
+          down: [
+            for (var at = 1; at < tops.length; at++)
+              if (tops[at] > tops[at - 1] + .01) tops[at],
+          ].join(', '),
+          rest: _near(tester.getRect(next).top, folded),
+        ),
+        (gliding: true, first: true, down: '', rest: true),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given the picker's review given the window, git reading its second commit as adding sixteen files, then lib/long_list.dart, 2,000 lines long, then changing picker.dart, "
+    "when History opens, long_list.dart's row is scrolled to stand near the view's foot and clicked, "
+    "then midway through its opening its lines move, no more of them than fit under its row in the view (A334: a first open moves only the rows that fit below its row).",
+    (tester) async {
+      await openHistoryExpanded(
+        tester,
+        ReviewPage.backend(commitDiffs: [_sixteenThenLong]),
+      );
+      final row = historyFileRow(LongReview.longList);
+      await Scrollable.ensureVisible(tester.element(row), alignment: .9);
+      await letPageSettle(tester);
+      final room =
+          tester.getRect(historyCode).bottom - tester.getRect(row).bottom;
+
+      await tester.tap(row);
+      await tester.pump();
+      await tester.pump(midMotion);
+      final layout = codeLayoutIn(tester, historyCode);
+      final fit = (room / layout.metrics.line).ceil() + 1;
+      final moved = [
+        for (final at in layout.moving)
+          if (layout.rows[at] is CodeLine) at,
+      ].length;
+
+      expect(
+        (room: room > 0, moved: moved > 0, fit: moved <= fit),
+        (room: true, moved: true, fit: true),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given the picker's review on the phone, git reading its second commit as adding sixteen files, then lib/long_list.dart, 2,000 lines long, then changing picker.dart, "
+    "when History opens, long_list.dart's row is scrolled to stand near the view's foot and tapped, "
+    "then midway through its opening its lines move, no more of them than fit under its row in the view (A334: a first open moves only the rows that fit below its row).",
+    (tester) async {
+      await openHistoryOnPhone(
+        tester,
+        ReviewPage.backend(commitDiffs: [_sixteenThenLong]),
+      );
+      final row = historyFileRow(LongReview.longList);
+      await Scrollable.ensureVisible(tester.element(row), alignment: .9);
+      await letPageSettle(tester);
+      final room =
+          tester.getRect(historyCode).bottom - tester.getRect(row).bottom;
+
+      await tester.tap(row);
+      await tester.pump();
+      await tester.pump(midMotion);
+      final layout = codeLayoutIn(tester, historyCode);
+      final fit = (room / layout.metrics.line).ceil() + 1;
+      final moved = [
+        for (final at in layout.moving)
+          if (layout.rows[at] is CodeLine) at,
+      ].length;
+
+      expect(
+        (room: room > 0, moved: moved > 0, fit: moved <= fit),
+        (room: true, moved: true, fit: true),
+      );
+    },
+  );
+
+  testWidgets(
     "Given the picker's review given the window, git reading its second commit as changing docs/long_notes.txt, the long picker's lines in plain text, at both ends of the 300 lines between, and its texts at the first commit and at it, "
     'when History opens, long_notes.txt is clicked in its files and its fold of 300 lines is opened whole, '
     "then those lines show under the fold's place, the code having measured no more of its lines midway than its view and its list's cache hold (A296, as A163 for the review's own; review.md, *Loading*: rows measured only as they show).",
@@ -2523,3 +3617,358 @@ List<double> _endsOf(WidgetTester tester, String text) {
   }
   return ends;
 }
+
+/// The line in the middle of those History's code shows in its view now.
+Finder _middleLine(WidgetTester tester) {
+  final shown = tester
+      .widgetList(
+        find
+            .descendant(
+              of: historyCode,
+              matching: find.byWidgetPredicate(
+                (widget) =>
+                    widget is ReviewLineRow || widget is ReviewPhoneLine,
+              ),
+            )
+            .hitTestable(),
+      )
+      .toList();
+  return historyLine(switch (shown[shown.length ~/ 2]) {
+    ReviewLineRow(:final row) || ReviewPhoneLine(:final row) => row.line.text,
+    final other => throw StateError('Not a line: $other'),
+  });
+}
+
+/// Where [line] stands down the window as this frame draws it; none once a
+/// fold has cut it away.
+double? _topDrawn(WidgetTester tester, Finder line) =>
+    line.evaluate().isEmpty || drawnShareOf(tester, line) <= 0
+    ? null
+    : tester.getRect(line).top;
+
+/// Where [found] stands down History's code view, in the view's own
+/// pixels, as its scroll counts them: the phone's zoom scales them on the
+/// screen.
+double _topInView(WidgetTester tester, Finder found) => tester
+    .renderObject<RenderBox>(
+      find
+          .descendant(
+            of: historyCode,
+            matching: find.byWidgetPredicate(
+              (widget) =>
+                  widget is Scrollable &&
+                  widget.axisDirection == AxisDirection.down,
+            ),
+          )
+          .first,
+    )
+    .globalToLocal(tester.getRect(found).topLeft)
+    .dy;
+
+/// Whether [top] stands where [stood] does, to a hundredth of a pixel.
+bool _near(double? top, double stood) =>
+    top != null && (top - stood).abs() < .01;
+
+/// Scrolls History's code [views] of its view and [lines] of its lines
+/// further down, and waits out what moves.
+Future<void> _scrollDown(
+  WidgetTester tester, {
+  required double views,
+  required double lines,
+}) async {
+  final scroll = codeScrollIn(tester, historyCode);
+  scroll.jumpTo(
+    scroll.pixels +
+        views * scroll.viewportDimension +
+        lines * codeLayoutIn(tester, historyCode).metrics.line,
+  );
+  await letPageSettle(tester);
+}
+
+/// The second commit adding helpers.dart, its first twelve lines, then
+/// changing picker.dart.
+final _twelveThenPicker = ReviewCommitDiff(
+  key: ReviewPage.second,
+  sha: ReviewPage.second,
+  parent: ReviewPage.first,
+  files: [
+    ReviewFile(
+      path: ReviewPage.helpersFile.path,
+      status: ReviewFileStatus.added,
+      changes: [
+        ReviewChange(
+          id: ReviewPage.helpersFile.changes.single.id,
+          newStart: 1,
+          newCount: 12,
+          added: 12,
+          lines: ReviewPage.helpersFile.changes.single.lines.take(12).toList(),
+        ),
+      ],
+    ),
+    ReviewPage.secondDiff.files.first,
+  ],
+);
+
+/// The second commit adding sixteen files of no lines, then
+/// lib/long_list.dart, 2,000 lines long, then changing picker.dart.
+final _sixteenThenLong = ReviewCommitDiff(
+  key: ReviewPage.second,
+  sha: ReviewPage.second,
+  parent: ReviewPage.first,
+  files: [
+    for (var n = 0; n < 16; n++)
+      ReviewFile(path: 'lib/before_$n.dart', changes: const []),
+    LongReview.listFile,
+    ReviewPage.secondDiff.files.first,
+  ],
+);
+
+/// The leaving rows of the second commit, folding away where they stood as
+/// another commit opens.
+final _secondLeaving = find.byKey(
+  const ValueKey(('leaving', ReviewPage.second)),
+);
+
+/// Clicks the first commit's row in History, where it stands, and reads,
+/// frame by frame through a motion, where it stands and where the second
+/// commit's rows folding away over it stand and end, while they show; then
+/// where it stands at rest, and where it stood as it was clicked.
+Future<
+  ({
+    double clicked,
+    List<({double row, ({double top, double foot})? leaving})> frames,
+    double rest,
+  })
+>
+_clickFirstCommit(WidgetTester tester) async {
+  final row = _firstCommitRow.hitTestable();
+  final clicked = tester.getRect(row).top;
+  await tester.tap(row);
+  final frames = await eachFrame(tester, motionLimit, () {
+    final leaving = _secondLeaving.evaluate().isEmpty
+        ? null
+        : tester.getRect(_secondLeaving);
+    return (
+      row: tester.getRect(_firstCommitRow).top,
+      leaving: leaving == null
+          ? null
+          : (
+              top: leaving.top,
+              foot:
+                  leaving.top +
+                  uncutOf(tester, _secondLeaving).intersect(leaving).height,
+            ),
+    );
+  });
+  await letPageSettle(tester);
+  await tester.pump(motionLimit);
+  return (
+    clicked: clicked,
+    frames: frames,
+    rest: tester.getRect(_firstCommitRow).top,
+  );
+}
+
+/// Clicks [row], the second commit's, where it stands, and reads where the
+/// first commit's row stood, [first], and where [row] stood, [clicked];
+/// then, in the click's frame and in each frame the motion takes after it,
+/// the first commit's row's top and the second's; and the second's once at
+/// rest.
+Future<
+  ({
+    double first,
+    double clicked,
+    List<({double first, double second})> frames,
+    double rest,
+  })
+>
+_clickAgain(WidgetTester tester, Finder row) async {
+  final first = tester.getRect(_firstCommitRow).top;
+  final clicked = tester.getRect(row).top;
+  await tester.tap(row);
+  await tester.pump();
+  final asClicked = (
+    first: tester.getRect(_firstCommitRow).top,
+    second: tester.getRect(_secondCommitRow.first).top,
+  );
+  final moving = await eachFrame(
+    tester,
+    motionLimit,
+    () => (
+      first: tester.getRect(_firstCommitRow).top,
+      second: tester.getRect(_secondCommitRow.first).top,
+    ),
+  );
+  await letPageSettle(tester);
+  await tester.pump(motionLimit);
+  return (
+    first: first,
+    clicked: clicked,
+    frames: [asClicked, ...moving],
+    rest: tester.getRect(_secondCommitRow.first).top,
+  );
+}
+
+/// Where each of [rows], by its name, stands down the window.
+Map<String, double> _topsOf(WidgetTester tester, Map<String, Finder> rows) => {
+  for (final MapEntry(key: name, value: row) in rows.entries)
+    name: tester.getRect(row).top,
+};
+
+/// Those of [rows], by their names, that stand anywhere but where [stood]
+/// has them, with where: none for rows that stood still.
+String _movedFrom(
+  WidgetTester tester,
+  Map<String, Finder> rows,
+  Map<String, double> stood,
+) => [
+  for (final MapEntry(key: name, value: top) in stood.entries)
+    if (tester.getRect(rows[name]!).top case final now when !_near(now, top))
+      '$name: $top -> $now',
+].join(', ');
+
+/// [row], hit-testable, once it comes into the view, a frame at a time as
+/// History moves, within motion.md's limit.
+Future<Finder> _comesIntoView(WidgetTester tester, Finder row) async {
+  const frame = Duration(milliseconds: 16);
+  final shown = row.hitTestable();
+  for (
+    var passed = Duration.zero;
+    shown.evaluate().isEmpty && passed < motionLimit;
+    passed += frame
+  ) {
+    await tester.pump(frame);
+  }
+  return shown;
+}
+
+/// The frames, by their index, and "rest", that had the second commit's
+/// row anywhere but [clicked]: none for a row that stood still.
+String _offFrom(
+  double clicked, {
+  required List<({double first, double second})> frames,
+  required double rest,
+}) => [
+  for (final (at, (first: _, :second)) in frames.indexed)
+    if (!_near(second, clicked)) '$at: $second',
+  if (!_near(rest, clicked)) 'rest: $rest',
+].join(', ');
+
+/// Whether the clicked row stood where it was clicked in the click's frame;
+/// whether the rows over it folded; and the frames, by their index, and
+/// "rest", that had it anywhere but as far under those rows' foot as the
+/// first frame had it while they showed; once they'd gone, that moved it
+/// down, or up by more than the frame before them moved it, as their
+/// last step; or that moved it after that: none for a row that moved only
+/// as they folded.
+({bool asClicked, bool folded, String off}) _risesAsTheyFold({
+  required double clicked,
+  required List<({double row, ({double top, double foot})? leaving})> frames,
+  required double rest,
+}) {
+  final first = frames.first;
+  final under = switch (first.leaving) {
+    (:final foot, top: _) => first.row - foot,
+    null => null,
+  };
+  final feet = [for (final frame in frames) ?frame.leaving?.foot];
+  final off = <String>[];
+  final rows = [...frames, (row: rest, leaving: null)];
+  for (final (at, frame) in rows.indexed) {
+    final name = at == frames.length ? 'rest' : '$at';
+    if (frame.leaving case (:final foot, top: _)) {
+      if (under == null || !_near(frame.row, foot + under)) off.add(name);
+      continue;
+    }
+    final before = at == 0 ? null : rows[at - 1];
+    if (before == null) {
+      off.add(name);
+    } else if (before.leaving == null) {
+      // Gone: it stands still.
+      if (!_near(frame.row, before.row)) off.add(name);
+    } else {
+      // The frame they go: at most their last step up.
+      final step = at < 2 ? 0.0 : rows[at - 2].row - before.row;
+      final moved = before.row - frame.row;
+      if (moved < -.01 || moved > step + .01) off.add(name);
+    }
+  }
+  return (
+    asClicked: _near(first.row, clicked),
+    folded: feet.length > 1 && feet.last < feet.first,
+    off: off.join(', '),
+  );
+}
+
+/// The commit's row of the long branch in the middle of History's view
+/// now, by its subject, and the one over it.
+({Finder middle, Finder over}) _middleCommitRows(WidgetTester tester) {
+  final view = tester.getRect(historyCode);
+  Finder rowOf(String subject) => find.ancestor(
+    of: inHistory(find.text(subject)),
+    matching: find.byType(HistoryRow),
+  );
+  final shown =
+      [
+        for (final text in tester.widgetList<Text>(
+          inHistory(find.textContaining('of the long branch')).hitTestable(),
+        ))
+          text.data!,
+      ]..sort(
+        (a, b) => tester
+            .getRect(rowOf(a))
+            .top
+            .compareTo(tester.getRect(rowOf(b)).top),
+      );
+  final at = shown.indexWhere(
+    (subject) => tester.getRect(rowOf(subject)).center.dy >= view.center.dy,
+  );
+  return (middle: rowOf(shown[at]), over: rowOf(shown[at - 1]));
+}
+
+/// The second commit's row in History, its header while it's open.
+final _secondCommitRow = find.ancestor(
+  of: inHistory(find.text('Keep the picked model once')),
+  matching: find.byType(HistoryRow),
+);
+
+/// A branch of five commits, the newest first.
+final _fiveCommits = LongBranch.of(5);
+
+/// Each of [branch]'s commits as git reads it: changing picker.dart.
+List<ReviewCommitDiff> _pickerIn(Review branch) => [
+  for (final commit in branch.commits)
+    ReviewCommitDiff(
+      key: commit.key,
+      sha: commit.sha,
+      parent: commit.parents.single,
+      files: [ReviewPage.secondDiff.files.first],
+    ),
+];
+
+/// The row in History of the long branch's commit [n].
+Finder _commitRow(int n) => find.ancestor(
+  of: inHistory(find.text('Commit $n of the long branch')),
+  matching: find.byType(HistoryRow),
+);
+
+/// A file whose first line wraps over many rows, then 79 short ones.
+const _wrapped = 'lib/wrapped.dart';
+
+/// The second commit as git reads it: sixteen files, then [_wrapped], then
+/// eight more.
+final _sixteenThenWrapped = ReviewCommitDiff(
+  key: ReviewPage.second,
+  sha: ReviewPage.second,
+  parent: ReviewPage.first,
+  files: [
+    for (var n = 0; n < 16; n++)
+      ReviewFile(path: 'lib/before_$n.dart', changes: const []),
+    addedFile(_wrapped, 'wrapped', [
+      '// ${List.filled(400, 'wrapped words').join(' ')}',
+      for (var n = 1; n < 80; n++) '// line $n',
+    ], by: ReviewPage.second),
+    for (var n = 0; n < 8; n++)
+      ReviewFile(path: 'lib/after_$n.dart', changes: const []),
+  ],
+);

@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart'
+    show listEquals, precisionErrorTolerance;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart'
     show HardwareKeyboard, KeyDownEvent, KeyEvent;
@@ -20,7 +22,10 @@ import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
+import '../widgets/fold.dart' show FoldTransition;
+import '../widgets/glide_column.dart';
 import '../widgets/glide_list.dart';
+import '../widgets/window_shots.dart';
 import '../widgets/glyph.dart';
 import '../widgets/in_view.dart';
 import '../widgets/laid_out.dart';

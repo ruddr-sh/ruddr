@@ -90,8 +90,24 @@ const _boxFoot = 13.0;
 /// Which of a file's rows under its box's top move, as it folds back or
 /// grows open: from [from] up to [to], by their places among them; and how
 /// tall its box's top stands over them.
-typedef _Moving = ({int from, int to, double top});
+/// Of a file's rows under its box's top, those that move as it opens or
+/// folds back, [from] up to [to], under its box's [top]; those that take
+/// the [room] under its row, at most, as tall as they stand at rest, the
+/// last one that reaches past it among them, for one that opens near the
+/// view's foot.
+typedef _Moving = ({int from, int to, double top, double? room});
 typedef _Keeps = ({Object row, double at});
+
+/// A file of the open commit folding back into its row as History's one
+/// clock goes ([_ReviewHistoryState._opening]): its rows that move, as far
+/// open as they stand, [growth], from where they stood as it began to fold
+/// back to none, and its folds opened, as they stood.
+typedef _Folding = ({
+  HistoryFileKey file,
+  _Moving? moves,
+  Animation<double> growth,
+  Map<String, CodeFoldOpened> folds,
+});
 
 /// History in the code's place (round 4's `.hv`; A154; review.md, *Round
 /// 5*'s *Commits*): what each mark means and that the newest stands first,
@@ -189,17 +205,56 @@ class _ReviewHistoryState extends ConsumerState<ReviewHistory>
   final _focus = FocusNode();
 
   /// The file open under its row, its lines growing open from under it as
-  /// [_opening] goes; and the one open before it, its lines folding back up
-  /// into its row meanwhile, at once (L279; motion.md: motion never delays
-  /// an action), in the code's own rows ([CodeAside.growth]).
+  /// [_opening] goes, as far open as [_openingGrowth] has them; and those
+  /// open before it, their lines folding back up into their rows meanwhile,
+  /// at once (L279; motion.md: motion never delays an action), in the
+  /// code's own rows ([CodeAside.growth]). Each moves from where it stood
+  /// as the click came, a file still growing open folding back from as far
+  /// as it grew, one still folding back growing open again from as far as
+  /// it stood (A334).
   HistoryFileKey? _shown;
-  HistoryFileKey? _folding;
+  List<_Folding> _foldings = const [];
 
-  /// Which of the rows under its box's top move as a file folds back or
-  /// grows open: those that stand in History's view, of the file folding
-  /// back as it begins to fold, of the one opening as it comes to rest
-  /// ([_inViewOf], [_openingInView]); all of them with no view.
-  _Moving? _foldingMoves;
+  /// The commit whose files stand in the code's rows, as they were last
+  /// laid out: the open one's, folded or open, in every state, History
+  /// standing in one way of rows whatever opens (A334); none with none
+  /// open.
+  ReviewCommit? _inCode;
+
+  /// The open commit's rows under its header, its message and its files,
+  /// growing open from under it as [_opening] goes, as another commit's
+  /// fold away ([_leaving]); whole for none.
+  Animation<double>? _commitGrowth;
+
+  /// The rows of the commits that another opening closed, as they last
+  /// stood in History's view, folding away where they stood as [_opening]
+  /// goes (motion.md: what leaves folds away in place), each from as far as
+  /// it stood.
+  var _leaving = const <_Leaving>[];
+
+  /// How tall each of History's rows stands whole, by its key, as last laid
+  /// out: what its lists take one they haven't laid out to be, as when it
+  /// moves from one to another, and where one that changes as it moves
+  /// glides from ([_Resizes]).
+  final _heights = <Key, double>{};
+
+  /// The list each of History's rows stood in as last built, by its key:
+  /// those that move from one to another come whole and go at once, where
+  /// they stand ([GlideList.whole]).
+  var _listOf = <Key, Object>{};
+
+  /// The open commit's header, where it stands in History's view.
+  final _headKey = GlobalKey();
+
+  /// The rows gliding from a height they had elsewhere to their own, by
+  /// their keys, as they last laid out ([_Resizes]).
+  final _resizing = <Key, _RenderResizes>{};
+
+  /// Which of the rows under its box's top move as the open file grows
+  /// open: those that stand in History's view as it comes to rest
+  /// ([_openingInView]), or those it folded back over, opened again; all of
+  /// them with no view. A file folding back moves its own
+  /// ([_Folding.moves]).
   _Moving? _openingMoves;
 
   /// A row of the code that stands in History's view, by its id, and where
@@ -207,19 +262,39 @@ class _ReviewHistoryState extends ConsumerState<ReviewHistory>
   /// above it, until the code's list next lays it out there ([_layOut]).
   _Keeps? _keeps;
 
-  /// How far the open file's lines stand open under its row, and the one
-  /// before's folded back into its own: both on the code's one clock.
+  /// How far the open file's lines stand open under its row, and those
+  /// before's folded back into their own: all on the code's one clock.
   late final _opening = AnimationController(vsync: this, value: 1)
     ..addStatusListener(_openingMoved);
   late final _openingCurved = Motion.curved(_opening);
-  late final _foldingBack = ReverseAnimation(_openingCurved);
 
-  /// The open file's folds opened, by their keys; those growing open from
-  /// where they stood, as [_foldIn] goes; and the folds of the one folding
-  /// back, as they stood.
+  /// How many times the code's clock has started from its start, for each
+  /// row gliding as it starts again to glide on from as tall as it stands
+  /// ([_Resizes]).
+  var _motions = 0;
+
+  /// Starts the code's clock from its start: what moves goes on from where
+  /// it stands, each row that glides from as tall as it stands.
+  void _startMotion() {
+    _motions++;
+    unawaited(_opening.forward(from: 0));
+  }
+
+  late Animation<double> _openingGrowth = _growing(0, to: 1);
+
+  /// How far open a file's lines stand as the code's clock goes, from
+  /// [from] to [to], on the app's curve.
+  Animation<double> _growing(double from, {required double to}) =>
+      Tween<double>(begin: from, end: to).animate(_openingCurved);
+
+  /// Where History's view stood as a file began to fold back, held at rest
+  /// too, the room its rows leave standing under them ([_HeldRoom]; A334).
+  final _held = _HeldView();
+
+  /// The open file's folds opened, by their keys; and those growing open
+  /// from where they stood, as [_foldIn] goes.
   var _foldsOpen = const <String, CodeFoldOpened>{};
   var _growingFrom = const <String, CodeFoldOpened>{};
-  var _foldingFolds = const <String, CodeFoldOpened>{};
 
   /// Where the code's rows start down History's scroll, and how tall the
   /// commit's header stands pinned over them, as they were last laid out:
@@ -238,7 +313,7 @@ class _ReviewHistoryState extends ConsumerState<ReviewHistory>
   HistoryFileKey? _blameReading;
 
   /// What the rows were last laid out from.
-  Object? _laidFor;
+  List<Object?>? _laidFor;
 
   /// Whether the still bars of the shown file's lines on their way show,
   /// as they have been a while ([onItsWayAfter]; review.md, *Round 5*'s
@@ -272,13 +347,114 @@ class _ReviewHistoryState extends ConsumerState<ReviewHistory>
   @override
   void didUpdateWidget(ReviewHistory oldWidget) {
     super.didUpdateWidget(oldWidget);
-    // Another commit open: its files stand folded, as its own.
+    // Another commit open: its files stand folded, as its own, as the one
+    // open before folds away.
     final open = widget.open ?? newestCommitOf(widget.review);
     final commit = open == null ? null : widget.review.commitOf(open);
-    if ((_shown ?? _folding) case final file? when file.commit != commit?.key) {
-      _close();
+    if (_inCode case final was? when was.key != commit?.key) {
+      _switchFrom(was);
     }
   }
+
+  /// Another commit opens in place of [was]: [was]'s rows under its header,
+  /// its message, its files and their lines, as History's view last drew
+  /// them, fold away where they stood ([_Leaving]), and the new one's grow
+  /// open from under its header, at once and on the code's one clock, so
+  /// that what you clicked moves only as they fold (A334). Those of [was]
+  /// above the view go at once, the view keeping what it shows; its file's
+  /// state goes ([_close]), and History's view stands held where it stands
+  /// ([_HeldView]), as it does as a file folds back.
+  ///
+  /// Those still folding away as it comes fold on from as far as they
+  /// stand, the rows of one that opens again among them, under its rows as
+  /// they grow open from its header (motion.md: what leaves folds away in
+  /// place; what opens grows from where it was asked). So nothing stands
+  /// elsewhere as the click comes, whichever header it was on.
+  void _switchFrom(ReviewCommit was) {
+    final moving = _opening.isAnimating;
+    final leaving = [
+      if (moving)
+        for (final each in _leaving)
+          each.from(_growing(each.growth.value, to: 0)),
+      ?_leavingOf(was),
+    ];
+    if (!moving) _letGo(_leaving);
+    _close();
+    _leaving = leaving;
+    _commitGrowth = _growing(0, to: 1);
+    _held.holdNext();
+    _startMotion();
+  }
+
+  /// [gone]'s pictures go once the frame that drew them last is drawn.
+  void _letGo(List<_Leaving> gone) {
+    if (gone.isEmpty) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      for (final each in gone) {
+        each.shot?.dispose();
+      }
+    });
+  }
+
+  /// [commit]'s rows under its header in History's view, as it last drew
+  /// them: from its header's foot, or the view's top, to its files' box's
+  /// foot, or the view's foot, drawn as they stood, folding away from
+  /// whole; standing, as their place in the rows, where they stood down the
+  /// view. None while History isn't laid out.
+  _Leaving? _leavingOf(ReviewCommit commit) {
+    if (!_scroll.hasClients) return null;
+    final position = _scroll.position;
+    final view = position.context.notificationContext?.findRenderObject();
+    if (view is! RenderBox || !view.hasSize) return null;
+    // Its rows under the header, down the view.
+    final tall = position.viewportDimension;
+    final head = _headKey.currentContext;
+    final headFoot = head == null
+        ? _rowsAt.value - position.pixels
+        : (_inViewAt(head) ?? 0) + _headTall.value;
+    // As far as they stand open, still growing open as another commit opens.
+    final end = switch (_foldAt) {
+      (:final top, :final extent) => top + extent - position.pixels,
+      null => _rowsAt.value + _layout.extent - position.pixels,
+    };
+    final top = headFoot.clamp(0.0, tall);
+    final bottom = end.clamp(top, tall);
+    final origin = Offset(_historyPadding.left, top);
+    final shot = bottom - top < 1
+        ? null
+        : WindowShots.shoot(
+            view,
+            within: Rect.fromLTRB(
+              origin.dx,
+              top,
+              view.size.width - _historyPadding.right,
+              bottom,
+            ),
+          );
+    return _Leaving(
+      key: ValueKey(('leaving', commit.id, _leaves++)),
+      id: commit.id,
+      shot: shot,
+      origin: origin,
+      height: shot == null ? 0 : bottom - top,
+      // Its top where its rows' visible part stood; with none visible, where
+      // the rows after them stood, under the view's top, or where its own
+      // stood, under the view's foot.
+      at: shot != null
+          ? top
+          : end <= top
+          ? end
+          : headFoot,
+      growth: _growing(1, to: 0),
+    );
+  }
+
+  /// How many commits' rows have left, which names each.
+  var _leaves = 0;
+
+  /// Where the open commit's rows under its header start down History's
+  /// rows, and how far they stand open, as last laid out ([_SliverFold]).
+  ({double top, double extent})? _foldAt;
 
   @override
   void dispose() {
@@ -297,59 +473,162 @@ class _ReviewHistoryState extends ConsumerState<ReviewHistory>
     _across.dispose();
     _rowsAt.dispose();
     _headTall.dispose();
+    _held.dispose();
     _scroll.dispose();
+    for (final each in _leaving) {
+      each.shot?.dispose();
+    }
     super.dispose();
   }
 
-  /// No file stands open, nor folds back.
+  /// No file stands open, nor folds back: as another commit opens (A334).
+  /// History's view keeps the room it holds, as a scroll does.
   void _close() {
     _shown = null;
-    _folding = null;
-    _foldingMoves = null;
+    _foldings = const [];
+    _inCode = null;
     _openingMoves = null;
     _keeps = null;
     _foldsOpen = const {};
-    _foldingFolds = const {};
     _growingFrom = const {};
-    _opening.value = 1;
   }
 
-  /// A click on [file]'s row: the one open folds back into its row, and
-  /// [file] opens under its own, at once, unless it was that one (A296).
+  /// A click on [file]'s row, standing [rowAt] down History's view: the one
+  /// open folds back into its row, and [file] opens under its own, at once,
+  /// unless it was that one (A296).
   ///
-  /// Of the file folding back, the rows in the view move, and those above
-  /// them go at once, the code's list laying out its row where it stands
-  /// over those in the view in the same frame, so that nothing in the view
-  /// moves for them, whatever the list had them at ([_keeps]); of the one
-  /// opening, the rows that stand in the view once it comes to rest (the
-  /// coordinator's ruling on A296, round 4). A click on the open file's
-  /// row pinned over its lines folds back those under it, the row coming
-  /// to stand where it was clicked, just under the header.
-  void _toggle(HistoryFileKey file) {
+  /// Of a file folding back from rest, the rows in the view move, and those
+  /// above them go at once, the code's list laying out its row where it
+  /// stands over those in the view in the same frame, so that nothing in
+  /// the view moves for them, whatever the list had them at ([_keeps]); of
+  /// the one opening, the rows that stand in the view once it comes to rest
+  /// (the coordinator's ruling on A296, round 4). A click on the open
+  /// file's row pinned over its lines folds back those under it, the row
+  /// coming to stand where it was clicked, just under the header.
+  ///
+  /// A click as they move moves each from where it stands (A334): the file
+  /// still growing open folds back over the rows it grows, from as far as
+  /// they grew, never from whole; one still folding back that the click
+  /// opens again grows open over the rows it folds, from as far as they
+  /// stood; the others fold on from there. History's view holds where it
+  /// stands as they fold, at rest too ([_held]).
+  void _toggle(HistoryFileKey file, {double? rowAt}) {
     _coming?.cancel();
     _coming = null;
     _comingShown.value = false;
-    final place = _openPlace();
-    final pinned =
-        _shown == file && place != null && place.row < _headTall.value;
-    final folds = _inViewOf(
-      _shown,
-      under: pinned ? _headTall.value + _fileRowHeight : null,
-    );
-    final opens = _shown == file ? null : _openingInView(file, folds);
-    setState(() {
-      _keeps = folds?.keeps;
+    final moving = _opening.isAnimating;
+    final shown = _shown;
+    ({_Moving? moves, _Keeps? keeps, double tall})? folds;
+    if (shown != null && moving) {
+      folds = (moves: _openingMoves, keeps: null, tall: _boxNow(shown.path));
+    } else if (shown != null) {
+      final place = _openPlace();
+      final pinned =
+          shown == file && place != null && place.row < _headTall.value;
+      folds = _inViewOf(
+        shown,
+        under: pinned ? _headTall.value + _fileRowHeight : null,
+      );
+    }
+    final stood = moving ? _foldings : const <_Folding>[];
+    final again = stood.where((each) => each.file == file).firstOrNull;
+    final foldings = <_Folding>[
+      for (final each in stood)
+        if (each != again)
+          (
+            file: each.file,
+            moves: each.moves,
+            growth: _growing(each.growth.value, to: 0),
+            folds: each.folds,
+          ),
       // A file whose rows all stood above the view went with them.
-      _folding = folds?.moves == null ? null : _shown;
-      _foldingMoves = folds?.moves;
+      if (shown != null && (moving || folds?.moves != null))
+        (
+          file: shown,
+          moves: folds?.moves,
+          growth: _growing(moving ? _openingGrowth.value : 1, to: 0),
+          folds: _foldsOpen,
+        ),
+    ];
+    final opens = shown == file
+        ? null
+        : again != null
+        ? again.moves
+        : _openingInView(
+            rowAt == null ? null : rowAt - _goingAbove(file, foldings, folds),
+          );
+    final opensFrom = again?.growth.value ?? 0;
+    setState(() {
+      _keeps = moving ? null : folds?.keeps;
+      _foldings = foldings;
       _openingMoves = opens;
-      _foldingFolds = _foldsOpen;
-      _shown = _shown == file ? null : file;
-      _foldsOpen = const {};
+      _openingGrowth = _growing(opensFrom, to: 1);
+      _shown = shown == file ? null : file;
+      _foldsOpen = again?.folds ?? const {};
       _growingFrom = const {};
       _foldIn.value = 1;
     });
-    unawaited(_opening.forward(from: 0));
+    if (foldings.isNotEmpty && _scroll.hasClients) {
+      _held.hold(_scroll.position.pixels);
+    }
+    // A commit's rows still folding away, or growing open, go on from where
+    // they stand, as the clock starts again.
+    if (moving) {
+      _leaving = [
+        for (final each in _leaving)
+          each.from(_growing(each.growth.value, to: 0)),
+      ];
+      if (_commitGrowth case final growth?) {
+        _commitGrowth = _growing(growth.value, to: 1);
+      }
+    }
+    _startMotion();
+  }
+
+  /// How tall [file]'s lines stand now under its row, its box's top and
+  /// foot with them, as the code lays them out this frame; none for a
+  /// file whose lines don't stand.
+  double _boxNow(String path) {
+    final top = _layout.indexOf(_asideId(('top', path)));
+    final foot = _layout.indexOf(_asideId(('foot', path)));
+    if (top == null || foot == null) return 0;
+    return _layout.offsetOf(foot) +
+        _layout.heightAt(foot) -
+        _layout.offsetOf(top);
+  }
+
+  /// How much of what stands over [file]'s row in History's view goes as
+  /// [foldings] fold back: those over it, the one folding back from rest
+  /// as tall as its rows in the view, [folds] has them, the others as tall
+  /// as they stand now.
+  double _goingAbove(
+    HistoryFileKey file,
+    List<_Folding> foldings,
+    ({_Moving? moves, _Keeps? keeps, double tall})? folds,
+  ) {
+    final row = _layout.indexOf(_asideId(('file', file.path)));
+    if (row == null) return 0;
+    var goes = 0.0;
+    for (final each in foldings) {
+      final over = _layout.indexOf(_asideId(('file', each.file.path)));
+      if (over == null || over >= row) continue;
+      goes += each.file == _shown && !_opening.isAnimating
+          ? folds?.tall ?? 0
+          : _boxNow(each.file.path);
+    }
+    return goes;
+  }
+
+  /// Where the row [row] builds stands down History's view now, as it was
+  /// last laid out: among History's rows or the code's; none for one that
+  /// doesn't stand there.
+  double? _inViewAt(BuildContext row) {
+    final box = row.findRenderObject();
+    final view = !_scroll.hasClients
+        ? null
+        : _scroll.position.context.notificationContext?.findRenderObject();
+    if (box is! RenderBox || !box.hasSize || view is! RenderBox) return null;
+    return view.globalToLocal(box.localToGlobal(Offset.zero)).dy;
   }
 
   /// Where the open file's row stands in the code, and where its lines'
@@ -421,7 +700,7 @@ class _ReviewHistoryState extends ConsumerState<ReviewHistory>
         ? _boxTop
         : _boxTop + math.max(0.0, _layout.offsetOf(from) - shows);
     return (
-      moves: (from: from - first, to: to - first, top: room),
+      moves: (from: from - first, to: to - first, top: room, room: null),
       keeps: from == first
           ? null
           : (
@@ -436,29 +715,20 @@ class _ReviewHistoryState extends ConsumerState<ReviewHistory>
     );
   }
 
-  /// Of [file]'s rows under its box's top, as it opens, those that stand
-  /// in History's view as it comes to rest: down from under its row, where
-  /// it comes to rest once the file [folding] folds back over it, to the
-  /// view's foot, at most [_linesInView], as many as lines take that room;
-  /// all of them with no view.
-  _Moving? _openingInView(
-    HistoryFileKey file,
-    ({_Moving? moves, _Keeps? keeps, double tall})? folding,
-  ) {
+  /// Of a file's rows under its box's top, as it opens, those that stand
+  /// in History's view as it comes to rest: down from under its row, which
+  /// comes to rest [at] down the view once those folding back over it have
+  /// gone, to the view's foot, at most [_linesInView], as many as lines
+  /// take that room; all of them with no view, or with its row nowhere in
+  /// it. Its row stands among History's rows or the code's alike, a file
+  /// opening with none open as one opening with another (A334).
+  _Moving? _openingInView(double? at) {
     final inView = _linesInView;
     if (inView == null) return null;
-    final row = _layout.indexOf(_asideId(('file', file.path)));
-    if (row == null) return (from: 0, to: inView, top: _boxTop);
-    final position = _scroll.position;
-    var at = _rowsAt.value - position.pixels + _layout.offsetOf(row);
-    final before = switch (_shown) {
-      final shown? => _layout.indexOf(_asideId(('file', shown.path))),
-      null => null,
-    };
-    if (folding != null && before != null && before < row) at -= folding.tall;
-    final room = position.viewportDimension - at - _fileRowHeight - _boxTop;
-    final lines = room <= 0 ? 0 : (room / _layout.metrics.line).ceil();
-    return (from: 0, to: math.min(inView, lines), top: _boxTop);
+    if (at == null) return (from: 0, to: inView, top: _boxTop, room: null);
+    final room =
+        _scroll.position.viewportDimension - at - _fileRowHeight - _boxTop;
+    return (from: 0, to: inView, top: _boxTop, room: math.max(0.0, room));
   }
 
   /// How many lines History's view holds, and two more: those of a file
@@ -471,14 +741,35 @@ class _ReviewHistoryState extends ConsumerState<ReviewHistory>
   /// key, among the code's rows.
   static Object _asideId(Object key) => ('aside', key);
 
-  /// The file before folded back into its row: its rows go.
+  /// The files before folded back into their rows, and the commits before
+  /// folded away: their rows go, and the open commit's stand whole.
   void _openingMoved(AnimationStatus status) {
-    if (!mounted || status != AnimationStatus.completed || _folding == null) {
-      return;
-    }
+    if (!mounted || status != AnimationStatus.completed) return;
+    if (_foldings.isEmpty && _leaving.isEmpty && _commitGrowth == null) return;
     setState(() {
-      _folding = null;
-      _foldingFolds = const {};
+      _foldings = const [];
+      _commitGrowth = null;
+    });
+    // The commits' rows that folded away go once a frame has laid them out
+    // folded: with reduced motion, the one that opens the commit, where
+    // they hold History's view as they come ([_LeavingRows]).
+    final gone = _leaving;
+    if (gone.isEmpty) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      // Those another commit's opening let go meanwhile are gone already.
+      final going = [
+        for (final each in _leaving)
+          if (gone.contains(each)) each,
+      ];
+      if (going.isEmpty) return;
+      setState(() {
+        _leaving = [
+          for (final each in _leaving)
+            if (!going.contains(each)) each,
+        ];
+      });
+      _letGo(going);
     });
   }
 
@@ -625,28 +916,37 @@ class _ReviewHistoryState extends ConsumerState<ReviewHistory>
 
   /// Lays the code's rows out: each file of [commit], as [diff] lists
   /// them, its row ([CodeAside]); under the open one's its rows, as [shown]
-  /// reads them, or at their count before; under the one folding back its
-  /// rows as they stood, as [folding] read them, each with its box's foot.
-  /// While [_opening] goes, the open file's grow from under its row and the
-  /// other's fold back up into theirs (A296); while [_foldIn] goes, the
-  /// open file's fold opening grows. A file that moves moves only its rows
-  /// that stand in History's view, between its box's top and foot, which
-  /// stand through the whole motion: those of the file folding back as it
-  /// begins, those of the one growing open as it comes to rest
-  /// ([_foldingMoves], [_openingMoves]; the coordinator's ruling on A296,
-  /// round 4). A fold's lines move as the code's own do ([codeRowsOf]'s
-  /// `inView`; A163). The rest stand once the rows come to rest. Laid out
-  /// again only once what they're made of changes, never for a frame of a
-  /// motion. With no file open nor folding, none: History's rows stand in
-  /// one list.
+  /// reads them, or at their count before; under each folding back its
+  /// rows as they stood, as [folding] read them by their paths, each with
+  /// its box's foot. While [_opening] goes, the open file's grow from under
+  /// its row and the others' fold back up into theirs (A296), each from as
+  /// far as it stood ([_openingGrowth], [_Folding.growth]; A334); while
+  /// [_foldIn] goes, the open file's fold opening grows. A file that moves
+  /// moves only its rows that stand in History's view, between its box's
+  /// top and foot, which stand through the whole motion: those of a file
+  /// folding back as it begins, those of the one growing open as it comes
+  /// to rest ([_Folding.moves], [_openingMoves]; the coordinator's ruling
+  /// on A296, round 4). A fold's lines move as the code's own do
+  /// ([codeRowsOf]'s `inView`; A163). The rest stand once the rows come to
+  /// rest. Laid out again only once what they're made of changes, never for
+  /// a frame of a motion. The open commit's files stand in the code with
+  /// none of them open too, before its diff is read as the files the
+  /// review knows it by ([_inCode]; A334); none with no commit open.
   void _layOut(
     ReviewCommit? commit,
     ReviewCommitDiff? diff, {
     required HistoryFileRead? shown,
-    required HistoryFileRead? folding,
+    required Map<String, HistoryFileRead?> folding,
   }) {
-    final open = _shown, before = _folding;
-    final files = diff?.files ?? const <ReviewFile>[];
+    final reads = folding;
+    final open = _shown;
+    _inCode = commit;
+    final files =
+        diff?.files ??
+        [
+          for (final path in commit?.files ?? const <String>[])
+            ReviewFile(path: path, changes: const []),
+        ];
     final opening = _opening.isAnimating;
     final moves = opening || _foldIn.isAnimating;
     final inView = _linesInView;
@@ -664,32 +964,57 @@ class _ReviewHistoryState extends ConsumerState<ReviewHistory>
       for (final listed in files)
         if (listed.path == open?.path) fileOf(listed, shown),
     ].firstOrNull;
-    final closing = [
-      for (final listed in files)
-        if (listed.path == before?.path) fileOf(listed, folding),
-    ].firstOrNull;
-    final laidFor = (
-      files,
+    final closing = {
+      for (final each in _foldings)
+        for (final listed in files)
+          if (listed.path == each.file.path && each.file.commit == commit?.key)
+            listed.path: (
+              folding: each,
+              file: fileOf(listed, reads[listed.path]),
+            ),
+    };
+    final laidFor = [
+      diff?.files ?? commit?.files,
       opened,
       shown,
-      closing,
-      folding,
+      for (final (:folding, :file) in closing.values) ...[
+        folding,
+        file,
+        reads[file.path],
+      ],
       _foldsOpen,
-      _foldingFolds,
+      commit?.key,
       moves,
       moves ? inView : null,
       opening ? _openingMoves : null,
-      _foldingMoves,
+      _openingGrowth,
       growing == null ? null : _growingFrom,
       [
-        for (final file in [?opened, ?closing])
+        for (final file in [
+          ?opened,
+          for (final each in closing.values) each.file,
+        ])
           for (final thread in threadsOf(file))
             '${thread.note} ${thread.lines} ${identityHashCode(thread.growth)}',
       ].join(','),
-    );
-    if (laidFor == _laidFor) return;
+    ];
+    if (listEquals(laidFor, _laidFor)) return;
     _laidFor = laidFor;
-    if (opened == null && closing == null) return _layout.lay(const []);
+    if (commit == null) return _layout.lay(const []);
+    // Of [lines], those [moves] names, as many as take its room, as tall as
+    // each stands at rest, a line wrapped as many rows as it takes.
+    List<CodeRow> movingOf(List<CodeRow> lines, _Moving moves) {
+      final from = math.min(moves.from, lines.length);
+      var to = from;
+      var taken = 0.0;
+      final room = moves.room ?? double.infinity;
+      while (to < math.min(moves.to, lines.length) && taken < room) {
+        taken += _layout.restOf(lines[to]);
+        to++;
+      }
+      return lines.sublist(from, to);
+    }
+
     // [file]'s rows under its own: its box's top, its lines, and its box's
     // foot; of its lines, those [moves] names while it grows open or folds
     // back.
@@ -719,13 +1044,7 @@ class _ReviewHistoryState extends ConsumerState<ReviewHistory>
           height: moves?.top ?? _boxTop,
           within: true,
         ),
-        if (moves == null)
-          ...lines
-        else
-          ...lines.sublist(
-            math.min(moves.from, lines.length),
-            math.min(moves.to, lines.length),
-          ),
+        if (moves == null) ...lines else ...movingOf(lines, moves),
         CodeAside(file, ('foot', file.path), height: _boxFoot, within: true),
       ];
     }
@@ -740,10 +1059,8 @@ class _ReviewHistoryState extends ConsumerState<ReviewHistory>
           growth: !moving
               ? null
               : listed.path == opened?.path
-              ? _openingCurved
-              : listed.path == closing?.path
-              ? _foldingBack
-              : null,
+              ? _openingGrowth
+              : closing[listed.path]?.folding.growth,
         ),
         if (opened != null && listed.path == opened.path)
           ...linesOf(
@@ -753,8 +1070,13 @@ class _ReviewHistoryState extends ConsumerState<ReviewHistory>
             growing: moving ? growing : null,
             moves: moving && opening ? _openingMoves : null,
           ),
-        if (moving && closing != null && listed.path == closing.path)
-          ...linesOf(closing, folding, _foldingFolds, moves: _foldingMoves),
+        if (closing[listed.path] case (:final folding, :final file) when moving)
+          ...linesOf(
+            file,
+            reads[listed.path],
+            folding.folds,
+            moves: folding.moves,
+          ),
       ],
     ];
     final settled = rowsOf(moving: false);
@@ -836,20 +1158,20 @@ class _ReviewHistoryState extends ConsumerState<ReviewHistory>
     final code = shownKey == null
         ? null
         : ref.watch(historyFileCodeProvider(shownKey)).value;
-    // The file folding back, as it was read, its colours with it.
-    final folding = opened == null || _folding?.commit != opened.key
-        ? null
-        : _folding;
-    final foldingKey = folding == null
-        ? null
-        : (page, folding.commit, folding.path);
-    final foldingRead = foldingKey == null
-        ? null
-        : ref.watch(historyFileProvider(foldingKey)).value;
-    final foldingCode = foldingKey == null
-        ? null
-        : ref.watch(historyFileCodeProvider(foldingKey)).value;
-    _layOut(opened, diff, shown: read, folding: foldingRead);
+    // The files folding back, as they were read, their colours with them.
+    final foldingKeys = [
+      for (final (:file, moves: _, growth: _, folds: _) in _foldings)
+        if (file.commit == opened?.key) (page, file.commit, file.path),
+    ];
+    final foldingReads = {
+      for (final key in foldingKeys)
+        key.$3: ref.watch(historyFileProvider(key)).value,
+    };
+    final foldingCodes = {
+      for (final key in foldingKeys)
+        key.$3: ref.watch(historyFileCodeProvider(key)).value,
+    };
+    _layOut(opened, diff, shown: read, folding: foldingReads);
     // Why the shown file's lines on their way couldn't be read, its first
     // row says, Again reading them again.
     final failed = switch (reading) {
@@ -862,14 +1184,20 @@ class _ReviewHistoryState extends ConsumerState<ReviewHistory>
       _ => null,
     };
     final shownPath = (read?.file ?? shownFile)?.path;
-    final foldingPath = folding?.path;
-    final language = shownPath == null && foldingPath == null
+    final language = shownPath == null && foldingKeys.isEmpty
         ? CodeLanguage.none
         : CodeLanguage(
-            code: {?shownPath: ?code, ?foldingPath: ?foldingCode},
+            code: {
+              ?shownPath: ?code,
+              for (final MapEntry(key: path, value: code)
+                  in foldingCodes.entries)
+                path: ?code,
+            },
             grammar: {
               ?shownPath: ?read?.grammar,
-              ?foldingPath: ?foldingRead?.grammar,
+              for (final MapEntry(key: path, value: read)
+                  in foldingReads.entries)
+                path: ?read?.grammar,
             },
           );
 
@@ -993,76 +1321,182 @@ class _ReviewHistoryState extends ConsumerState<ReviewHistory>
       }
     }
     final last = opened != null && _lastOnItsLine(review, opened);
-    final rowOf = {for (final file in files) file.path: file.row};
-    // The open commit's files stand in the code, its rows, once one opens
-    // or folds back (A296); before, History's rows stand in one list.
-    final inCode = _layout.rows.isNotEmpty;
-    List<Widget> around(Widget rows) {
-      if (!inCode) {
-        // One list, whose rows open and fold in place as a commit opens
-        // (motion.md, *Lists*).
-        return [
-          SliverPadding(
-            padding: _historyPadding,
-            sliver: GlideList(
-              children: [
-                ...before,
-                ?head,
-                ?more,
-                for (final file in files)
-                  _UnderCommit(key: file.row.key, last: last, child: file.row),
-                ...after,
-              ],
-            ),
-          ),
-        ];
+    final rowOf = {
+      for (final file in files)
+        if (file.path.isNotEmpty) file.path: file.row,
+    };
+    // The line that says its files are on their way, under its message.
+    final waiting = [
+      for (final file in files)
+        if (file.path.isEmpty) file.row,
+    ];
+    // Under them all, the room that holds History's view where it stood as
+    // a file folded back, or another commit opened (A334).
+    final room = _HeldRoom(held: _held, scroll: _scroll);
+    // History in one way in every state (A334): its rows in order, in runs,
+    // each a list, the open commit's group among them, its header with its
+    // message, its files and their lines under it, and the rows of the
+    // commits leaving where those stood. A row moving from one run to
+    // another, as a commit opens or closes, comes whole and goes at once,
+    // standing where it stood, as tall as it was laid out.
+    final parts = <Object>[];
+    {
+      final order = <Object>[...before, ?opened, ...after];
+      // Each under its commit's row, or, for the commit that opens again as
+      // they fold, under its rows growing open.
+      for (final each in _leaving) {
+        final at = order.indexWhere(
+          (part) => switch (part) {
+            final Widget row => row.key == ValueKey(('history', each.id)),
+            final ReviewCommit commit => commit.id == each.id,
+            _ => false,
+          },
+        );
+        if (at >= 0) order.insert(at + 1, each);
       }
-      // The commit's header stands over its files and their lines as they
-      // scroll under it (page 72's #commits-c), the open file's row under
-      // it ([_PinnedRow]).
-      return [
-        SliverPadding(
-          padding: _historyPadding,
-          sliver: SliverMainAxisGroup(
-            slivers: [
-              GlideList(children: before),
-              SliverMainAxisGroup(
-                slivers: [
-                  if (head case final head?)
-                    _Stuck(
-                      child: ColoredBox(
-                        color: ground,
-                        child: LaidOut(
-                          onLaidOut: (size) => _headTall.value = size.height,
-                          child: head,
+      var rows = <Widget>[];
+      for (final part in order) {
+        if (part is Widget) {
+          rows.add(part);
+          continue;
+        }
+        if (rows.isNotEmpty) parts.add(rows);
+        rows = [];
+        parts.add(part);
+      }
+      if (rows.isNotEmpty) parts.add(rows);
+    }
+    final listOf = <Key, Object>{
+      for (final part in parts)
+        if (part case final List<Widget> rows)
+          for (final row in rows) row.key!: ('rows', rows.first.key),
+      if (head case final head?) head.key!: 'head',
+    };
+    final moved = {
+      for (final MapEntry(:key, :value) in listOf.entries)
+        if (_listOf[key] case final was? when was != value) key,
+    };
+    _listOf = listOf;
+    // A row, as tall as it stood laid out where it stood before, gliding to
+    // its own height ([_Resizes]); its height kept by its key. One that
+    // moves again as it glides glides on from as tall as it stood where it
+    // was; one that stays as the clock starts again, from as tall as it
+    // stands.
+    Widget measured(Widget row) => KeyedSubtree(
+      key: row.key,
+      child: _Resizes(
+        id: row.key!,
+        from: _resizing[row.key!]?.stands ?? _heights[row.key!],
+        motion: _motions,
+        clock: _openingCurved,
+        resizing: _resizing,
+        child: LaidOut(
+          onLaidOut: (size) => _heights[row.key!] = size.height,
+          child: row,
+        ),
+      ),
+    );
+    GlideList listOfRows(List<Widget> rows, Object key) => GlideList(
+      key: ValueKey(key),
+      whole: moved,
+      extentOf: (key) => _heights[key],
+      children: [for (final row in rows) measured(row)],
+    );
+    List<Widget> around(Widget rows) => [
+      SliverPadding(
+        padding: _historyPadding,
+        sliver: SliverMainAxisGroup(
+          slivers: [
+            for (final part in parts)
+              switch (part) {
+                final List<Widget> run => listOfRows(run, (
+                  'rows',
+                  run.first.key,
+                )),
+                final _Leaving leaving => _LeavingRows(
+                  key: leaving.key,
+                  at: leaving.at,
+                  scroll: _scroll,
+                  grown: () => _grownOver(leaving, parts, head?.key),
+                  child: FoldTransition(
+                    sizeFactor: leaving.growth,
+                    alignment: Alignment.topLeft,
+                    child: SizedBox(
+                      key: ValueKey(('leaving', leaving.id)),
+                      height: leaving.height,
+                      child: switch (leaving.shot) {
+                        final shot? => ClipRect(
+                          child: IgnorePointer(
+                            child: Transform.translate(
+                              offset: -leaving.origin,
+                              child: WindowShotView(shot: shot),
+                            ),
+                          ),
                         ),
-                      ),
-                    ),
-                  GlideList(children: [?more]),
-                  DecoratedSliver(
-                    decoration: _LineBeside(
-                      x: look.lineX,
-                      color: last ? null : historyLineInk(palette),
-                    ),
-                    sliver: SliverPadding(
-                      padding: EdgeInsets.only(left: _underCommit),
-                      sliver: _FileBoxes(
-                        layout: _layout,
-                        ground: ground,
-                        edge: palette.line,
-                        onAt: (at) => _rowsAt.value = at,
-                        sliver: rows,
-                      ),
+                        null => null,
+                      },
                     ),
                   ),
-                ],
-              ),
-              GlideList(children: after),
-            ],
-          ),
+                ),
+                // The commit's header stands over its files and their lines
+                // as they scroll under it (page 72's #commits-c), the open
+                // file's row under it ([_PinnedRow]).
+                _ => SliverMainAxisGroup(
+                  key: ValueKey(('open', opened?.id)),
+                  slivers: [
+                    if (head case final head?)
+                      _Stuck(
+                        child: ColoredBox(
+                          color: ground,
+                          child: LaidOut(
+                            key: _headKey,
+                            onLaidOut: (size) => _headTall.value = size.height,
+                            child: measured(head),
+                          ),
+                        ),
+                      ),
+                    _SliverFold(
+                      growth: _commitGrowth,
+                      onLaid: (top, extent) =>
+                          _foldAt = (top: top, extent: extent),
+                      sliver: SliverMainAxisGroup(
+                        slivers: [
+                          // Its message and the line that says its files are
+                          // on their way, a few rows, all laid out: a column,
+                          // which stands from its top as they come, where a
+                          // list new under a scrolled view would hold its
+                          // foot, scrolling all over it by as much as its
+                          // rows' estimates missed.
+                          SliverToBoxAdapter(
+                            child: GlideColumn(children: [?more, ...waiting]),
+                          ),
+                          DecoratedSliver(
+                            decoration: _LineBeside(
+                              x: look.lineX,
+                              color: last ? null : historyLineInk(palette),
+                            ),
+                            sliver: SliverPadding(
+                              padding: EdgeInsets.only(left: _underCommit),
+                              sliver: _FileBoxes(
+                                layout: _layout,
+                                ground: ground,
+                                edge: palette.line,
+                                onAt: (at) => _rowsAt.value = at,
+                                sliver: rows,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              },
+          ],
         ),
-      ];
-    }
+      ),
+      room,
+    ];
 
     // A commit's file's row in the code; the open one's place there empty,
     // its row drawn over it, pinned once it scrolls under the header
@@ -1073,7 +1507,7 @@ class _ReviewHistoryState extends ConsumerState<ReviewHistory>
       _ => const SizedBox.shrink(),
     };
     final pinnable = switch (shown) {
-      final shown? when inCode => rowOf[shown.path],
+      final shown? => rowOf[shown.path],
       _ => null,
     };
     final indent = EdgeInsets.only(
@@ -1175,6 +1609,28 @@ class _ReviewHistoryState extends ConsumerState<ReviewHistory>
     );
   }
 
+  /// How much taller the rows over [leaving] in [parts], the open commit's
+  /// [head] among them, stand than they came to as it left, those gliding
+  /// from a height they had elsewhere ([_Resizes]): none in the frame it
+  /// leaves, as they glide; all they grew or shrank once they stand at
+  /// their own at once, with no motion, for the view to hold them where the
+  /// motion would leave them.
+  double _grownOver(_Leaving leaving, List<Object> parts, Key? head) {
+    var grown = 0.0;
+    for (final part in parts) {
+      if (identical(part, leaving)) break;
+      final keys = switch (part) {
+        final List<Widget> rows => [for (final row in rows) row.key],
+        _Leaving() => const <Key?>[],
+        _ => [head],
+      };
+      for (final key in keys) {
+        if (_resizing[key] case final rows?) grown += rows.grown;
+      }
+    }
+    return grown;
+  }
+
   /// The code's keys, from it: the arrows, Home, End and the page keys move
   /// the cursor, Shift selecting, Ctrl C copies, Alt Z wraps, and c notes
   /// the cursor's lines, as the review's code's do (A155). Whether [event]
@@ -1248,7 +1704,10 @@ class _ReviewHistoryState extends ConsumerState<ReviewHistory>
             mark: markOf(path),
             open: shown?.path == path,
             onTap: byPath.containsKey(path)
-                ? () => _toggle((commit: commit.key, path: path))
+                ? (row) => _toggle((
+                    commit: commit.key,
+                    path: path,
+                  ), rowAt: _inViewAt(row))
                 : null,
             // Go to it in this review on the open file's row alone.
             onGoTo:
@@ -1299,34 +1758,6 @@ bool _lastOnItsLine(Review review, ReviewCommit commit) {
 Color historyLineInk(Palette palette) =>
     palette.ink4.withValues(alpha: palette.ink4.a * .55);
 
-/// [child], under its commit's row, in from History's line where its
-/// subject starts, the line running on past it but for the [last] of its
-/// line.
-class _UnderCommit extends StatelessWidget {
-  const _UnderCommit({super.key, required this.last, required this.child});
-
-  final bool last;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = Palette.of(context);
-    return CustomPaint(
-      painter: last
-          ? null
-          : LineThrough(
-              x: HistoryLook.page.lineX,
-              width: 2,
-              color: historyLineInk(palette),
-            ),
-      child: Padding(
-        padding: EdgeInsets.only(left: _underCommit),
-        child: child,
-      ),
-    );
-  }
-}
-
 /// The line that says the open commit's files are on their way, once they
 /// have been a while, or why they couldn't be read, the line reading them
 /// again (loading.md).
@@ -1372,7 +1803,9 @@ class _CommitFileRow extends HookWidget {
   final ({int added, int removed})? lines;
   final HistoryMarkKind mark;
   final bool open;
-  final VoidCallback? onTap;
+
+  /// A click on it, as the row [BuildContext] builds it stands.
+  final ValueChanged<BuildContext>? onTap;
   final VoidCallback? onGoTo;
 
   @override
@@ -1430,7 +1863,7 @@ class _CommitFileRow extends HookWidget {
                 hovered: hovered,
                 label: path,
                 expanded: open,
-                onTap: onTap,
+                onTap: () => onTap(context),
                 child: row,
               ),
             ),
@@ -1550,6 +1983,545 @@ String _bodyOf(ReviewCommit commit) {
   final whole = (commit.message ?? commit.subject).trimRight();
   final cut = whole.indexOf('\n');
   return cut < 0 ? '' : whole.substring(cut).trim();
+}
+
+/// Where History's view stood down its scroll as a file began to fold
+/// back, or another commit opened, held (A334; the owner's rule: what you
+/// rest on or clicked doesn't move): its rows end no higher than the view's
+/// foot there, as they fold and at rest, so that the scroll never pulls the
+/// view up to where they end. As the view goes up, the place held goes up
+/// with it, never down again, as a scroll takes it; a view of another size
+/// drops it.
+class _HeldView extends ChangeNotifier {
+  double? _top;
+  Size? _view;
+
+  /// The view stands [top] down the scroll: it's held there.
+  void hold(double top) {
+    _top = top;
+    _next = false;
+    _view = null;
+    notifyListeners();
+  }
+
+  /// The view is held where it stands as it's next laid out: as another
+  /// commit opens, once the rows of the one before above the view went
+  /// ([_LeavingRows]).
+  void holdNext() {
+    _next = true;
+    _view = null;
+    notifyListeners();
+  }
+
+  bool _next = false;
+
+  /// Where the view stands held, as it stands [top] down the scroll now,
+  /// [view] its size: as high as it has gone since it was held; none once
+  /// dropped, or with the view of another size than it was held at.
+  double? heldAt(double top, Size view) {
+    if (_next) {
+      _next = false;
+      _view = view;
+      return _top = top;
+    }
+    final held = _top;
+    if (held == null) return null;
+    if (_view case final was? when was != view) {
+      _top = null;
+      _view = null;
+      return null;
+    }
+    _view = view;
+    return _top = math.min(held, top);
+  }
+}
+
+/// The room under History's rows, past all of them, that holds its view
+/// where [held] has it: as much as keeps the view's foot there, none once
+/// they reach it. It follows [scroll]'s view as it's laid out, the code's
+/// list's own jumps with it, which tell no listener.
+class _HeldRoom extends LeafRenderObjectWidget {
+  const _HeldRoom({required this.held, required this.scroll});
+
+  final _HeldView held;
+  final ScrollController scroll;
+
+  @override
+  _RenderHeldRoom createRenderObject(BuildContext context) =>
+      _RenderHeldRoom(held, scroll);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderHeldRoom room) => room
+    ..held = held
+    ..scroll = scroll;
+}
+
+class _RenderHeldRoom extends RenderSliver {
+  _RenderHeldRoom(this._held, this.scroll);
+
+  ScrollController scroll;
+
+  _HeldView _held;
+  set held(_HeldView value) {
+    if (identical(value, _held)) return;
+    if (attached) {
+      _held.removeListener(markNeedsLayout);
+      value.addListener(markNeedsLayout);
+    }
+    _held = value;
+    markNeedsLayout();
+  }
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _held.addListener(markNeedsLayout);
+  }
+
+  @override
+  void detach() {
+    _held.removeListener(markNeedsLayout);
+    super.detach();
+  }
+
+  @override
+  void performLayout() {
+    final constraints = this.constraints;
+    final at = scroll.hasClients
+        ? _held.heldAt(
+            scroll.position.pixels,
+            Size(
+              constraints.crossAxisExtent,
+              constraints.viewportMainAxisExtent,
+            ),
+          )
+        : null;
+    final extent = at == null
+        ? 0.0
+        : math.max(
+            0.0,
+            at +
+                constraints.viewportMainAxisExtent -
+                constraints.precedingScrollExtent,
+          );
+    geometry = SliverGeometry(
+      scrollExtent: extent,
+      paintExtent: calculatePaintOffset(constraints, from: 0, to: extent),
+      maxPaintExtent: extent,
+      cacheExtent: calculateCacheOffset(constraints, from: 0, to: extent),
+    );
+  }
+}
+
+/// A commit's rows under its header in History's view as another commit
+/// opened, drawn as they stood ([_ReviewHistoryState._leavingOf]), named by
+/// [key], after the row named [row]: [height] tall, its top standing [at]
+/// down the view as it comes, folding away as [growth] goes to none.
+class _Leaving {
+  _Leaving({
+    required this.key,
+    required this.id,
+    required this.shot,
+    required this.origin,
+    required this.height,
+    required this.at,
+    required this.growth,
+  });
+
+  final Key key;
+
+  /// Its commit's.
+  final String id;
+
+  /// What the window drew of its rows, as they stood ([WindowShots]), and
+  /// where in History's view it was taken.
+  final WindowShot? shot;
+  final Offset origin;
+  final double height;
+  final double at;
+  final Animation<double> growth;
+
+  /// It, folding away as [growth] goes instead: from where it stands, as
+  /// another commit opens as it folds.
+  _Leaving from(Animation<double> growth) => _Leaving(
+    key: key,
+    id: id,
+    shot: shot,
+    origin: origin,
+    height: height,
+    at: at,
+    growth: growth,
+  );
+}
+
+/// [child], a commit's rows that left, drawn as they stood, standing [at]
+/// down the view of [scroll] as it's first laid out, so that nothing in the
+/// view moves for those that went from above it: once, as it comes.
+class _LeavingRows extends SingleChildRenderObjectWidget {
+  const _LeavingRows({
+    super.key,
+    required this.at,
+    required this.scroll,
+    required this.grown,
+    required super.child,
+  });
+
+  final double at;
+  final ScrollController scroll;
+
+  /// How much taller the rows over it stand than they came to as it left
+  /// ([_ReviewHistoryState._grownOver]).
+  final double Function() grown;
+
+  @override
+  _RenderLeavingRows createRenderObject(BuildContext context) =>
+      _RenderLeavingRows(at, scroll, grown);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderLeavingRows rows) => rows
+    ..scroll = scroll
+    ..grown = grown;
+}
+
+class _RenderLeavingRows extends RenderSliverToBoxAdapter {
+  _RenderLeavingRows(this._at, this.scroll, this.grown);
+
+  /// Where down the view it comes to stand, as much lower as the rows over
+  /// it grew at once, through the frame it comes in: a list over it that
+  /// lays its rows out anew in that frame moves the view by what its
+  /// estimates missed, and this takes it back.
+  double? _at;
+  ScrollController scroll;
+  double Function() grown;
+  var _coming = false;
+
+  @override
+  void performLayout() {
+    if (_at case final at? when scroll.hasClients) {
+      if (!_coming) {
+        _coming = true;
+        WidgetsBinding.instance.addPostFrameCallback((_) => _at = null);
+      }
+      final by =
+          constraints.precedingScrollExtent -
+          grown() -
+          scroll.position.pixels -
+          at;
+      if (by.abs() > precisionErrorTolerance) {
+        geometry = SliverGeometry(scrollOffsetCorrection: by);
+        return;
+      }
+    }
+    super.performLayout();
+  }
+}
+
+/// [sliver], the open commit's rows under its header, its message and its
+/// files, growing open from under it as [growth] goes, cut at its foot:
+/// as much of them as a view holds, at most, those past it standing once
+/// it's whole (motion.md: what opens grows from where it was asked; the
+/// coordinator's ruling on A296, round 4: a moving run moves the rows in
+/// view). Whole with none.
+class _SliverFold extends SingleChildRenderObjectWidget {
+  const _SliverFold({
+    required this.growth,
+    required this.onLaid,
+    required Widget sliver,
+  }) : super(child: sliver);
+
+  final Animation<double>? growth;
+
+  /// Told where it starts down the rows, and how far it stands open, as
+  /// it's laid out.
+  final void Function(double top, double extent) onLaid;
+
+  @override
+  _RenderSliverFold createRenderObject(BuildContext context) =>
+      _RenderSliverFold(growth, onLaid);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderSliverFold fold) => fold
+    ..growth = growth
+    ..onLaid = onLaid;
+}
+
+class _RenderSliverFold extends RenderProxySliver {
+  _RenderSliverFold(this._growth, this.onLaid);
+
+  void Function(double top, double extent) onLaid;
+
+  Animation<double>? _growth;
+  set growth(Animation<double>? value) {
+    if (value == _growth) return;
+    if (attached) {
+      _growth?.removeListener(markNeedsLayout);
+      value?.addListener(markNeedsLayout);
+    }
+    _growth = value;
+    markNeedsLayout();
+  }
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _growth?.addListener(markNeedsLayout);
+  }
+
+  @override
+  void detach() {
+    _growth?.removeListener(markNeedsLayout);
+    super.detach();
+  }
+
+  /// How far open it stands.
+  double get _open => (_growth?.value ?? 1).clamp(0.0, 1.0);
+
+  @override
+  void performLayout() {
+    final child = this.child!;
+    child.layout(constraints, parentUsesSize: true);
+    final whole = child.geometry!;
+    final open = _open;
+    if (whole.scrollOffsetCorrection != null || open >= 1) {
+      geometry = whole;
+      if (whole.scrollOffsetCorrection == null) {
+        onLaid(constraints.precedingScrollExtent, whole.scrollExtent);
+      }
+      return;
+    }
+    final extent =
+        math.min(whole.scrollExtent, constraints.viewportMainAxisExtent) * open;
+    final paint = calculatePaintOffset(constraints, from: 0, to: extent);
+    geometry = SliverGeometry(
+      scrollExtent: extent,
+      paintExtent: paint,
+      layoutExtent: paint,
+      maxPaintExtent: extent,
+      hitTestExtent: paint,
+      cacheExtent: calculateCacheOffset(constraints, from: 0, to: extent),
+      hasVisualOverflow: true,
+    );
+    onLaid(constraints.precedingScrollExtent, extent);
+  }
+
+  final _clip = LayerHandle<ClipRectLayer>();
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final geometry = this.geometry;
+    if (geometry == null || !geometry.visible) {
+      _clip.layer = null;
+      return;
+    }
+    if (_open >= 1) {
+      _clip.layer = null;
+      return super.paint(context, offset);
+    }
+    _clip.layer = context.pushClipRect(
+      needsCompositing,
+      offset,
+      Offset.zero & Size(constraints.crossAxisExtent, geometry.paintExtent),
+      super.paint,
+      oldLayer: _clip.layer,
+    );
+  }
+
+  @override
+  Rect? describeApproximatePaintClip(RenderObject child) => switch (geometry) {
+    final geometry? when _open < 1 =>
+      Offset.zero & Size(constraints.crossAxisExtent, geometry.paintExtent),
+    _ => null,
+  };
+
+  @override
+  bool hitTestChildren(
+    SliverHitTestResult result, {
+    required double mainAxisPosition,
+    required double crossAxisPosition,
+  }) =>
+      mainAxisPosition < (geometry?.hitTestExtent ?? 0) &&
+      super.hitTestChildren(
+        result,
+        mainAxisPosition: mainAxisPosition,
+        crossAxisPosition: crossAxisPosition,
+      );
+
+  @override
+  void dispose() {
+    _clip.layer = null;
+    super.dispose();
+  }
+}
+
+/// [child], a row of History, as tall as it lays out, but for one that
+/// came to stand [from] tall elsewhere, as a commit's row moving between
+/// its list and its header's place as it opens or closes: it glides from
+/// there to its own height as [clock] goes, cut at its foot or with room
+/// under it meanwhile (motion.md: nothing in the view jumps). One that
+/// stays as the clock starts again, its [motion] another, glides on from
+/// as tall as it stands, rather than from where it came before.
+class _Resizes extends SingleChildRenderObjectWidget {
+  const _Resizes({
+    required this.id,
+    required this.from,
+    required this.motion,
+    required this.clock,
+    required this.resizing,
+    super.child,
+  });
+
+  /// Its row's key, by which [resizing] knows it while it's laid out.
+  final Key id;
+
+  /// How tall it stood elsewhere, for a row that comes from there to glide
+  /// from.
+  final double? from;
+
+  /// How many times [clock] has started from its start.
+  final int motion;
+  final Animation<double> clock;
+  final Map<Key, _RenderResizes> resizing;
+
+  @override
+  _RenderResizes createRenderObject(BuildContext context) =>
+      _RenderResizes(id, from, motion, clock, resizing);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderResizes resizes) =>
+      resizes
+        ..clock = clock
+        ..startAgain(motion);
+}
+
+class _RenderResizes extends RenderProxyBox {
+  _RenderResizes(
+    this._id,
+    this._from,
+    this._motion,
+    this._clock,
+    this._resizing,
+  ) : _came = _from;
+
+  final Key _id;
+  final Map<Key, _RenderResizes> _resizing;
+
+  /// The height it came from, or stood at as its clock last started again.
+  double? _came;
+
+  /// How many times its clock had started from its start as it came, or as
+  /// it last glided on.
+  int _motion;
+
+  /// As its clock starts from its start again, its [motion] another, it
+  /// glides on from as tall as it stands, and grows from there, not from
+  /// where it came before (motion.md: nothing in the view jumps).
+  void startAgain(int motion) {
+    if (motion == _motion) return;
+    _motion = motion;
+    _from = _stands ?? _from;
+    _came = _stands ?? _came;
+    markNeedsLayout();
+  }
+
+  /// How much taller it stands than it came, or than it stood as its clock
+  /// last started again, as last laid out: none for one that came from
+  /// nowhere else. Kept as it lays out, for others to read as they lay out.
+  double get grown => _grown;
+  var _grown = 0.0;
+
+  /// How tall it stood as last laid out, gliding or not: where the row
+  /// glides from as it moves again before it stands at its own height.
+  /// Kept as it lays out, for its row's next to read as it's built.
+  double? get stands => _stands;
+  double? _stands;
+
+  /// The height it glides from, as it first lays out, while it does.
+  double? _from;
+
+  Animation<double> _clock;
+  set clock(Animation<double> value) {
+    if (value == _clock) return;
+    if (attached) {
+      _clock.removeListener(_ticked);
+      value.addListener(_ticked);
+    }
+    _clock = value;
+  }
+
+  void _ticked() {
+    if (_from != null) markNeedsLayout();
+  }
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _clock.addListener(_ticked);
+    _resizing[_id] = this;
+  }
+
+  @override
+  void detach() {
+    _clock.removeListener(_ticked);
+    if (identical(_resizing[_id], this)) _resizing.remove(_id);
+    super.detach();
+  }
+
+  @override
+  void performLayout() {
+    final child = this.child;
+    if (child == null) {
+      size = constraints.smallest;
+      return;
+    }
+    child.layout(constraints, parentUsesSize: true);
+    final own = child.size.height;
+    // From where it came, as it first lays out, while its clock goes; at
+    // its own height once the clock rests, or with nothing to glide.
+    if (_from case final from? when from == own || !_clock.isAnimating) {
+      _from = null;
+    }
+    final tall = switch (_from) {
+      final from? => from + (own - from) * _clock.value,
+      null => own,
+    };
+    size = constraints.constrain(Size(child.size.width, tall));
+    _stands = size.height;
+    _grown = switch (_came) {
+      final came? => size.height - came,
+      null => 0,
+    };
+  }
+
+  final _clip = LayerHandle<ClipRectLayer>();
+
+  @override
+  Rect? describeApproximatePaintClip(RenderObject child) =>
+      child is RenderBox && size.height < child.size.height
+      ? Offset.zero & size
+      : null;
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final child = this.child;
+    if (child == null) return;
+    if (size.height >= child.size.height) {
+      _clip.layer = null;
+      return super.paint(context, offset);
+    }
+    _clip.layer = context.pushClipRect(
+      needsCompositing,
+      offset,
+      Offset.zero & size,
+      super.paint,
+      oldLayer: _clip.layer,
+    );
+  }
+
+  @override
+  void dispose() {
+    _clip.layer = null;
+    super.dispose();
+  }
 }
 
 /// [child], the open commit's header, which History keeps at the top of

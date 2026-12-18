@@ -29,16 +29,17 @@ class WindowShot {
 class WindowShots extends SingleChildRenderObjectWidget {
   const WindowShots({super.key, super.child});
 
-  /// What the window last drew where [box] stands, at the screen's pixels,
-  /// with everything over it: none outside a [WindowShots], or before it
-  /// first painted. Taken at once, from what is on the screen, so that a
-  /// box about to go still holds it.
-  static WindowShot? shoot(RenderBox box) {
+  /// What the window last drew where [box] stands, or the part [within] it,
+  /// in the box's points, at the screen's pixels, with everything over it:
+  /// none outside a [WindowShots], or before it first painted. Taken at
+  /// once, from what is on the screen, so that a box about to go still
+  /// holds it.
+  static WindowShot? shoot(RenderBox box, {Rect? within}) {
     RenderObject? above = box.parent;
     while (above != null && above is! _RenderWindowShots) {
       above = above.parent;
     }
-    return (above as _RenderWindowShots?)?._shoot(box);
+    return (above as _RenderWindowShots?)?._shoot(box, within);
   }
 
   @override
@@ -59,11 +60,14 @@ class _RenderWindowShots extends RenderRepaintBoundary {
   /// The screen's pixels a point, under no zoom.
   double ratio;
 
-  WindowShot? _shoot(RenderBox box) {
+  WindowShot? _shoot(RenderBox box, Rect? within) {
     final drawn = layer;
     if (drawn is! OffsetLayer || !box.attached || !box.hasSize) return null;
     final toBox = box.getTransformTo(this);
-    final here = MatrixUtils.transformRect(toBox, Offset.zero & box.size);
+    final here = MatrixUtils.transformRect(
+      toBox,
+      within ?? Offset.zero & box.size,
+    );
     // Out to the screen's whole pixels, for each of the shot's to land on
     // one of them.
     final pixels = Rect.fromLTRB(
