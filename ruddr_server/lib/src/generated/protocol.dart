@@ -151,6 +151,7 @@ import 'chats/model/chat_history.dart' as _imhwqpuy;
 import 'chats/model/chat_model.dart' as _iea9m5pi;
 import 'chats/model/chat_model_event.dart' as _iha5vow1;
 import 'chats/model/chat_model_event_kind.dart' as _i1ryuxsg;
+import 'chats/model/chat_model_part.dart' as _ia7fzy07;
 import 'chats/model/chat_page_state.dart' as _itdwluik;
 import 'chats/model/chat_review.dart' as _i2ohblrl;
 import 'chats/model/chat_state.dart' as _its2m41i;
@@ -494,6 +495,7 @@ export 'chats/model/chat_history.dart';
 export 'chats/model/chat_model.dart';
 export 'chats/model/chat_model_event.dart';
 export 'chats/model/chat_model_event_kind.dart';
+export 'chats/model/chat_model_part.dart';
 export 'chats/model/chat_page_state.dart';
 export 'chats/model/chat_review.dart';
 export 'chats/model/chat_state.dart';
@@ -851,6 +853,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_iea9m5pi.ChatModel>,
           _is.getType<_iha5vow1.ChatModelEvent>,
           _is.getType<_i1ryuxsg.ChatModelEventKind>,
+          _is.getType<_ia7fzy07.ChatModelPart>,
           _is.getType<_itdwluik.ChatPageState>,
           _is.getType<_i2ohblrl.ChatReview>,
           _is.getType<_its2m41i.ChatState>,
@@ -1194,6 +1197,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_iea9m5pi.ChatModel?>,
           _is.getType<_iha5vow1.ChatModelEvent?>,
           _is.getType<_i1ryuxsg.ChatModelEventKind?>,
+          _is.getType<_ia7fzy07.ChatModelPart?>,
           _is.getType<_itdwluik.ChatPageState?>,
           _is.getType<_i2ohblrl.ChatReview?>,
           _is.getType<_its2m41i.ChatState?>,
@@ -1482,6 +1486,8 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<List<_iir6lv4h.DecisionEntry>>,
           _is.getType<List<_i2qdaurv.ChatDecision>>,
           _is.getType<List<_itdwluik.ChatPageState>>,
+          _is.getType<List<_ia7fzy07.ChatModelPart>>,
+          _is.getType<List<_ia7fzy07.ChatModelPart>?>,
           _is.getType<List<_i57mmuz2.ChatThread>>,
           _is.getType<List<_i57mmuz2.ChatThread>?>,
           _is.getType<List<_i9jqdasl.PageEntry>>,
@@ -1733,6 +1739,7 @@ class Protocol extends _is.DatabaseSerializationManager
           'ChatModel',
           'ChatModelEvent',
           'ChatModelEventKind',
+          'ChatModelPart',
           'ChatPageState',
           'ChatReview',
           'ChatState',
@@ -7703,6 +7710,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _i1ryuxsg.ChatModelEventKind) {
       return _i1ryuxsg.ChatModelEventKind.fromJson(data) as T;
     }
+    if (t == _ia7fzy07.ChatModelPart) {
+      return _ia7fzy07.ChatModelPart.fromJson(data) as T;
+    }
     if (t == _itdwluik.ChatPageState) {
       return _itdwluik.ChatPageState.fromJson(data) as T;
     }
@@ -8767,6 +8777,10 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _is.getType<_i1ryuxsg.ChatModelEventKind?>()) {
       return (data != null ? _i1ryuxsg.ChatModelEventKind.fromJson(data) : null)
+          as T;
+    }
+    if (t == _is.getType<_ia7fzy07.ChatModelPart?>()) {
+      return (data != null ? _ia7fzy07.ChatModelPart.fromJson(data) : null)
           as T;
     }
     if (t == _is.getType<_itdwluik.ChatPageState?>()) {
@@ -9901,6 +9915,20 @@ class Protocol extends _is.DatabaseSerializationManager
               .toList()
           as T;
     }
+    if (t == List<_ia7fzy07.ChatModelPart>) {
+      return (data as List)
+              .map((e) => deserialize<_ia7fzy07.ChatModelPart>(e))
+              .toList()
+          as T;
+    }
+    if (t == _is.getType<List<_ia7fzy07.ChatModelPart>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map((e) => deserialize<_ia7fzy07.ChatModelPart>(e))
+                    .toList()
+              : null)
+          as T;
+    }
     if (t == List<_i57mmuz2.ChatThread>) {
       return (data as List)
               .map((e) => deserialize<_i57mmuz2.ChatThread>(e))
@@ -10982,6 +11010,7 @@ class Protocol extends _is.DatabaseSerializationManager
       _iea9m5pi.ChatModel => 'ChatModel',
       _iha5vow1.ChatModelEvent => 'ChatModelEvent',
       _i1ryuxsg.ChatModelEventKind => 'ChatModelEventKind',
+      _ia7fzy07.ChatModelPart => 'ChatModelPart',
       _itdwluik.ChatPageState => 'ChatPageState',
       _i2ohblrl.ChatReview => 'ChatReview',
       _its2m41i.ChatState => 'ChatState',
@@ -11443,6 +11472,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'ChatModelEvent';
       case _i1ryuxsg.ChatModelEventKind():
         return 'ChatModelEventKind';
+      case _ia7fzy07.ChatModelPart():
+        return 'ChatModelPart';
       case _itdwluik.ChatPageState():
         return 'ChatPageState';
       case _i2ohblrl.ChatReview():
@@ -12250,6 +12281,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'ChatModelEventKind') {
       return deserialize<_i1ryuxsg.ChatModelEventKind>(data['data']);
+    }
+    if (dataClassName == 'ChatModelPart') {
+      return deserialize<_ia7fzy07.ChatModelPart>(data['data']);
     }
     if (dataClassName == 'ChatPageState') {
       return deserialize<_itdwluik.ChatPageState>(data['data']);

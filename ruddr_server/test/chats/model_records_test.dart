@@ -14,7 +14,7 @@ import 'support/noting_git.dart';
 /// A coordinator's model holds what its first screen and its panels draw
 /// (S154, S166, S193), read in its own time (S352): its pages with their
 /// threads and the questions asked on them, each whole, the commits linked
-/// to them read by one run of git for them all, a commit the repository no
+/// to them each read by git once (chat-open/p1 A), a commit the repository no
 /// longer holds taking none of the others down; and its state's items, a
 /// dropped fact left out, each saying whether it changed since you read
 /// it, with none of its lines since. The pages, the questions, the commits
@@ -32,6 +32,7 @@ void main() {
           late ModelWorld world;
           late Teammate chat;
           late File calls;
+          late List<String> linked;
           var stateNow = DateTime.utc(2026, 11, 20, 9);
 
           setUpAll(() async {
@@ -112,6 +113,7 @@ void main() {
             );
             await decisions.link(chat.token, 'design/p2', [blue, green, red]);
             await decisions.link(chat.token, 'design/p3', [inter]);
+            linked = [blue, green, red, inter];
             await forgetIn(repository, 'red');
             final state = world.state;
             await state.seen(chat.chatId, DateTime.utc(2026, 11, 20, 10));
@@ -224,11 +226,16 @@ void main() {
             });
 
             test(
-              'then its records ran git\'s log once for the commits of both.',
+              'then git read each commit linked to "Which color?" and "Which font?" once for its records (chat-open/p1 A).',
               () {
                 expect(
-                  gitCalls.where((call) => call.contains(' log ')),
-                  hasLength(1),
+                  [
+                    for (final call in gitCalls)
+                      if (call.contains(' log '))
+                        for (final sha in linked)
+                          if (call.contains(sha)) sha,
+                  ],
+                  unorderedEquals(linked),
                 );
               },
             );

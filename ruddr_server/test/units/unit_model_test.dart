@@ -46,13 +46,15 @@ void main() {
               round: 1,
             );
             stream = world.models();
+            // Its state comes after its model, as it's read (chat-open/p1 A).
             await stream.until(
-              (events) => events.any(
-                (event) =>
-                    event.model?.chatId == coordinator.chatId &&
-                    _statusIn(event.model!.state.units, 'S79') ==
-                        UnitStatus.review,
-              ),
+              (_) =>
+                  _statusIn(
+                    stream.heldModelOf(coordinator.chatId)?.state.units ??
+                        const [],
+                    'S79',
+                  ) ==
+                  UnitStatus.review,
               what: 'the coordinator\'s model with S79 in review',
             );
           });
@@ -72,11 +74,7 @@ void main() {
             test(
               'then the coordinator\'s model, with the changes its stream told after it, shows S79 passed.',
               () {
-                final model = stream.events
-                    .lastWhere(
-                      (event) => event.model?.chatId == coordinator.chatId,
-                    )
-                    .model!;
+                final model = stream.heldModelOf(coordinator.chatId)!;
                 // The units as the app holds them: each change in place of
                 // the unit of its name.
                 final units = {

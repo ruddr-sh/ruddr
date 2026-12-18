@@ -157,8 +157,11 @@ final class ModelWorld {
 
   /// A device's stream of the models, what it tells kept in order from
   /// its first event, [view] the device's largest view of a chat when
-  /// given (A170); cancelled after the test or group that opened it.
-  ModelStream watch({ChatView? view}) => ModelStream(models.watch(view: view));
+  /// given (A170), the paired app [app]'s when given, which takes the
+  /// records of the pages of history that app reads (chat-open/p1 A);
+  /// cancelled after the test or group that opened it.
+  ModelStream watch({ChatView? view, int? app}) =>
+      ModelStream(models.watch(view: view, app: app));
 
   /// [chat]'s agent at rest, as hc tells it, once its record has it: one
   /// still starting isn't archived (S168).
@@ -215,8 +218,67 @@ final class ModelStream {
     String? what,
   }) => waits.until(() => condition(events), what: what);
 
-  /// Chat [chatId]'s model as it told it, waited for.
+  /// Chat [chatId]'s model as the device holds it once every part its
+  /// latest named on its way came (chat-open/p1 A), waited for
+  /// ([heldModelOf]).
   Future<ChatModel> modelOf(int chatId) async {
+    await until(
+      (_) => heldModelOf(chatId) != null,
+      what: 'chat $chatId\'s model whole',
+    );
+    return heldModelOf(chatId)!;
+  }
+
+  /// Chat [chatId]'s latest model with each part it named on its way as it
+  /// came, as the device holds it once all came (chat-open/p1 A); null
+  /// before.
+  ChatModel? heldModelOf(int chatId) {
+    final latest = _latest(chatId);
+    if (latest == null || !latest.whole) return null;
+    var model = events[latest.at].model!;
+    for (final event in [for (final at in latest.parts) events[at]]) {
+      model = switch (event.kind) {
+        ChatModelEventKind.map => model.copyWith(map: event.map),
+        ChatModelEventKind.state => model.copyWith(
+          state: ChatState(
+            blocks: event.stateChange!.blocks!,
+            seenAt: event.stateChange!.seenAt,
+            units: event.stateChange!.units!,
+            lands: event.stateChange!.lands,
+            closedAt: event.stateChange!.closedAt,
+          ),
+        ),
+        ChatModelEventKind.threads => model.copyWith(threads: event.threads),
+        ChatModelEventKind.screen => model.copyWith(
+          screenText: event.screenText,
+        ),
+        ChatModelEventKind.historyExpiry => model.copyWith(
+          historyExpiresAt: event.historyExpiresAt,
+        ),
+        ChatModelEventKind.decision => model.copyWith(
+          decisions: [
+            for (final held in model.decisions)
+              if (held.decision.id != event.decision!.decision.id) held,
+            event.decision!,
+          ],
+        ),
+        ChatModelEventKind.page => model.copyWith(
+          pages: [
+            for (final held in model.pages)
+              if (held.page.id != event.page!.page.id) held,
+            event.page!,
+          ],
+        ),
+        _ => model,
+      };
+    }
+    return model.copyWith(follows: const []);
+  }
+
+  /// Chat [chatId]'s latest model as it told it, sent once its turn's
+  /// items were read, naming the parts on their way (chat-open/p1 A),
+  /// waited for.
+  Future<ChatModel> modelSentOf(int chatId) async {
     await until(
       (events) => events.any((event) => event.model?.chatId == chatId),
       what: 'chat $chatId\'s model',
@@ -224,14 +286,54 @@ final class ModelStream {
     return events.lastWhere((event) => event.model?.chatId == chatId).model!;
   }
 
-  /// What it told of chat [chatId] after its latest model, in order.
+  /// What it told of chat [chatId] after its latest model, in order, but
+  /// what brought the parts that model named on their way.
   List<ChatModelEvent> after(int chatId) {
-    final model = events.lastIndexWhere(
-      (event) => event.model?.chatId == chatId,
-    );
+    final latest = _latest(chatId);
     return [
-      for (final event in events.skip(model + 1))
-        if (event.chatId == chatId) event,
+      for (final (at, event) in events.indexed.skip((latest?.at ?? -1) + 1))
+        if (event.chatId == chatId && !(latest?.parts.contains(at) ?? false))
+          event,
     ];
+  }
+
+  /// Chat [chatId]'s latest model's place among the events, those after it
+  /// that brought the parts it named on their way (chat-open/p1 A), their
+  /// first of each kind, its records' and the `follows` that shrank them,
+  /// and whether all came; null before its first model.
+  ({int at, List<int> parts, bool whole})? _latest(int chatId) {
+    final at = events.lastIndexWhere((event) => event.model?.chatId == chatId);
+    if (at < 0) return null;
+    final onWay = {...?events[at].model!.follows};
+    final kinds = {
+      ChatModelPart.map: ChatModelEventKind.map,
+      ChatModelPart.state: ChatModelEventKind.state,
+      ChatModelPart.threads: ChatModelEventKind.threads,
+      ChatModelPart.screen: ChatModelEventKind.screen,
+      ChatModelPart.historyExpiry: ChatModelEventKind.historyExpiry,
+    };
+    final came = <ChatModelEventKind>{};
+    final parts = <int>[];
+    for (var next = at + 1; next < events.length && onWay.isNotEmpty; next++) {
+      final event = events[next];
+      if (event.chatId != chatId) continue;
+      final kind = event.kind;
+      if (kind == ChatModelEventKind.follows &&
+          event.before == null &&
+          event.fillKey == null) {
+        parts.add(next);
+        onWay.retainAll(event.follows!);
+      } else if ((kind == ChatModelEventKind.decision ||
+              kind == ChatModelEventKind.page) &&
+          onWay.contains(ChatModelPart.records)) {
+        parts.add(next);
+      } else if (kinds.entries.any(
+            (part) => part.value == kind && onWay.contains(part.key),
+          ) &&
+          came.add(kind)) {
+        parts.add(next);
+      }
+    }
+    return (at: at, parts: parts, whole: onWay.isEmpty);
   }
 }

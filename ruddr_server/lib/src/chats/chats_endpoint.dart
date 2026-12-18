@@ -1,6 +1,7 @@
 import 'package:serverpod/serverpod.dart';
 
 import '../generated/protocol.dart';
+import '../pairing/pairing.dart' show Pairing;
 import '../services.dart';
 
 /// The rail's rows (SPEC §12.3), the chats' names (§19), when you saw
@@ -20,16 +21,24 @@ class ChatsEndpoint extends Endpoint {
       );
 
   /// Every chat not archived as it stands, one stream per device (S154):
-  /// `listed` first, then each chat's model whole, its current turn, the
-  /// decisions and pages it holds, its draft, map, state and threads; then
+  /// `listed` first, then each chat's model, its current turn, its draft
+  /// and the parts read with it, sent as soon as its turn's items are
+  /// read, each other part (the decisions and pages it holds, its map,
+  /// state, threads, screen and history's date) after it as it's read,
+  /// with a `follows` as those on their way shrink (chat-open/p1 A); then
   /// only what changes, in order. Each opening, one after a drop included,
   /// begins again so, for the app to replace what it held. [view], the
   /// device's largest view of a chat, is what each chat's history above
-  /// its turn fills (A170), with the other devices'.
+  /// its turn fills (A170), with the other devices'. The records of the
+  /// pages of history the app reads (`chat.history`, `chat.fill`) come on
+  /// its streams.
   Stream<ChatModelEvent> watchModels(Session session, ChatView? view) =>
       RuddrServices.ownerVoice.checkedStream(
         session,
-        () => RuddrServices.chatModels.watch(view: view),
+        () => RuddrServices.chatModels.watch(
+          view: view,
+          app: Pairing.appOf(session),
+        ),
       );
 
   /// Names chat [chatId] [name], yours: its row shows it over its agent's

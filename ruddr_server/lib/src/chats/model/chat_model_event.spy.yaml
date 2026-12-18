@@ -9,7 +9,10 @@
 ### the one it held. Then only what changes, in
 ### the order it happens, one event a change. No event of a chat comes
 ### before its model, and each applies to the turn its chat's last `model`
-### or `turn` gave.
+### or `turn` gave. A model comes as soon as its turn's items are read
+### (chat-open/p1 A, 2026-12-17): each part its `follows` names comes
+### after it as its own change, as soon as it's read, then a `follows`
+### event names those still to come.
 class: ChatModelEvent
 fields:
   kind: ChatModelEventKind
@@ -18,8 +21,9 @@ fields:
   ### listed: the chats listed now, the most recently active first, whose
   ### models follow in that order.
   chatIds: List<int>?
-  ### model: the chat's model whole: after listed, then as a chat comes to
-  ### the list, made, brought in or taken out of the archive.
+  ### model: the chat's model: after listed, then as a chat comes to the
+  ### list, made, brought in or taken out of the archive; whole but for
+  ### the parts it names on their way (ChatModel.follows).
   model: ChatModel?
   ### turn: the chat's foot whole, in place of the one held, as it moved
   ### on: its newest page grew a page past what the server keeps, or its
@@ -40,24 +44,30 @@ fields:
   ### Claude's input (S57), as ChatEvent.pulledIds.
   pulledIds: List<String>?
   ### decision: one of the turn's decisions as it stands now: as it
-  ### changes, and before the first items or turn that holds it.
+  ### changes, and before the first items or turn that holds it; as the
+  ### model's records come (chat-open/p1 A); and as a page of history the
+  ### device's app read brings its records, before that page's `follows`.
   decision: ChatDecision?
   ### page: one of the model's pages as it stands now, as decision: one
   ### the chat came to hold (S166), its card in the turn or not; and one
   ### that left it, dropped or taken by another chat, told once more, its
   ### row saying so, which then goes from the model unless the turn holds
-  ### its card or line.
+  ### its card or line. Also as the model's records come, and a page of
+  ### history's, as decision, each after its questions.
   page: ChatPageState?
   ### draft: the chat's draft as stored, from any device: each write,
   ### clear, stage, bring back and discard. The highest version holds.
   draft: ChatDraft?
   ### map: what changed in the chat's map (S119), from its first stretch
-  ### that changed on, as ChatEvent.map.
+  ### that changed on, as ChatEvent.map; whole, from its first, as it
+  ### comes after a model that named it on its way.
   map: ChatMap?
   ### state: a change of the chat's state as it happens, as state.watch
-  ### tells it, never the state whole: a block changed, a new one
-  ### included, with its newest line alone (a ChatState's); one gone; the
-  ### seen mark; one of its team's units.
+  ### tells it: a block changed, a new one included, with its newest line
+  ### alone (a ChatState's); one gone; the seen mark; one of its team's
+  ### units. The state whole, as a `snapshot`, only as it comes after a
+  ### model that named it on its way, the changes told after its read
+  ### after it.
   stateChange: StateEvent?
   ### threads: the chat's threads whole, as one changes or comes.
   threads: List<ChatThread>?
@@ -74,3 +84,14 @@ fields:
   ### caughtUp: whether the server is caught up with the chat now, as
   ### ChatModel.caughtUp, as it changes (S301).
   caughtUp: bool?
+  ### follows: the parts of the chat's model still on their way, each
+  ### time they shrink (ChatModel.follows), none once all are in. With
+  ### [before] or [fillKey], the parts of that page of history still on
+  ### their way: none, once its records came (ChatHistory.follows).
+  follows: List<ChatModelPart>?
+  ### follows: the cursor the page of history whose records came was
+  ### read with, as `chat.history` took it.
+  before: String?
+  ### follows: the key the fill whose records came was read for, as
+  ### `chat.fill` took it (A170).
+  fillKey: String?

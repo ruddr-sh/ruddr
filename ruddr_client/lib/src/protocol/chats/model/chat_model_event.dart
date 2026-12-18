@@ -16,6 +16,7 @@ import '../../chats/chat_draft.dart' as _i0a2u4bq;
 import '../../chats/model/chat_decision.dart' as _i7j7082w;
 import '../../chats/model/chat_model.dart' as _i46hvgkb;
 import '../../chats/model/chat_model_event_kind.dart' as _ivb4stvw;
+import '../../chats/model/chat_model_part.dart' as _i7pko1tr;
 import '../../chats/model/chat_page_state.dart' as _i6yt8h2b;
 import '../../chats/model/chat_turn.dart' as _izwcsi8h;
 import '../../decisions/answered_thread.dart' as _i7v2in22;
@@ -35,7 +36,10 @@ import '../../transcripts/chat_map.dart' as _irtejz9b;
 /// the one it held. Then only what changes, in
 /// the order it happens, one event a change. No event of a chat comes
 /// before its model, and each applies to the turn its chat's last `model`
-/// or `turn` gave.
+/// or `turn` gave. A model comes as soon as its turn's items are read
+/// (chat-open/p1 A, 2026-12-17): each part its `follows` names comes
+/// after it as its own change, as soon as it's read, then a `follows`
+/// event names those still to come.
 abstract class ChatModelEvent
     implements _isc.SerializableModel, _isc.ProtocolSerialization {
   ChatModelEvent._({
@@ -57,6 +61,9 @@ abstract class ChatModelEvent
     this.screenText,
     this.historyExpiresAt,
     this.caughtUp,
+    this.follows,
+    this.before,
+    this.fillKey,
   });
 
   factory ChatModelEvent({
@@ -78,6 +85,9 @@ abstract class ChatModelEvent
     String? screenText,
     DateTime? historyExpiresAt,
     bool? caughtUp,
+    List<_i7pko1tr.ChatModelPart>? follows,
+    String? before,
+    String? fillKey,
   }) = _ChatModelEventImpl;
 
   factory ChatModelEvent.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -160,6 +170,13 @@ abstract class ChatModelEvent
       caughtUp: jsonSerialization['caughtUp'] == null
           ? null
           : _isc.BoolJsonExtension.fromJson(jsonSerialization['caughtUp']),
+      follows: jsonSerialization['follows'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<List<_i7pko1tr.ChatModelPart>>(
+              jsonSerialization['follows'],
+            ),
+      before: jsonSerialization['before'] as String?,
+      fillKey: jsonSerialization['fillKey'] as String?,
     );
   }
 
@@ -172,8 +189,9 @@ abstract class ChatModelEvent
   /// models follow in that order.
   List<int>? chatIds;
 
-  /// model: the chat's model whole: after listed, then as a chat comes to
-  /// the list, made, brought in or taken out of the archive.
+  /// model: the chat's model: after listed, then as a chat comes to the
+  /// list, made, brought in or taken out of the archive; whole but for
+  /// the parts it names on their way (ChatModel.follows).
   _i46hvgkb.ChatModel? model;
 
   /// turn: the chat's foot whole, in place of the one held, as it moved
@@ -199,14 +217,17 @@ abstract class ChatModelEvent
   List<String>? pulledIds;
 
   /// decision: one of the turn's decisions as it stands now: as it
-  /// changes, and before the first items or turn that holds it.
+  /// changes, and before the first items or turn that holds it; as the
+  /// model's records come (chat-open/p1 A); and as a page of history the
+  /// device's app read brings its records, before that page's `follows`.
   _i7j7082w.ChatDecision? decision;
 
   /// page: one of the model's pages as it stands now, as decision: one
   /// the chat came to hold (S166), its card in the turn or not; and one
   /// that left it, dropped or taken by another chat, told once more, its
   /// row saying so, which then goes from the model unless the turn holds
-  /// its card or line.
+  /// its card or line. Also as the model's records come, and a page of
+  /// history's, as decision, each after its questions.
   _i6yt8h2b.ChatPageState? page;
 
   /// draft: the chat's draft as stored, from any device: each write,
@@ -214,13 +235,16 @@ abstract class ChatModelEvent
   _i0a2u4bq.ChatDraft? draft;
 
   /// map: what changed in the chat's map (S119), from its first stretch
-  /// that changed on, as ChatEvent.map.
+  /// that changed on, as ChatEvent.map; whole, from its first, as it
+  /// comes after a model that named it on its way.
   _irtejz9b.ChatMap? map;
 
   /// state: a change of the chat's state as it happens, as state.watch
-  /// tells it, never the state whole: a block changed, a new one
-  /// included, with its newest line alone (a ChatState's); one gone; the
-  /// seen mark; one of its team's units.
+  /// tells it: a block changed, a new one included, with its newest line
+  /// alone (a ChatState's); one gone; the seen mark; one of its team's
+  /// units. The state whole, as a `snapshot`, only as it comes after a
+  /// model that named it on its way, the changes told after its read
+  /// after it.
   _i4vfph71.StateEvent? stateChange;
 
   /// threads: the chat's threads whole, as one changes or comes.
@@ -242,6 +266,20 @@ abstract class ChatModelEvent
   /// caughtUp: whether the server is caught up with the chat now, as
   /// ChatModel.caughtUp, as it changes (S301).
   bool? caughtUp;
+
+  /// follows: the parts of the chat's model still on their way, each
+  /// time they shrink (ChatModel.follows), none once all are in. With
+  /// [before] or [fillKey], the parts of that page of history still on
+  /// their way: none, once its records came (ChatHistory.follows).
+  List<_i7pko1tr.ChatModelPart>? follows;
+
+  /// follows: the cursor the page of history whose records came was
+  /// read with, as `chat.history` took it.
+  String? before;
+
+  /// follows: the key the fill whose records came was read for, as
+  /// `chat.fill` took it (A170).
+  String? fillKey;
 
   /// Returns a shallow copy of this [ChatModelEvent]
   /// with some or all fields replaced by the given arguments.
@@ -270,6 +308,10 @@ abstract class ChatModelEvent
     String? screenText,
     DateTime? historyExpiresAt = const _isc.$UndefinedDateTime(),
     bool? caughtUp,
+    List<_i7pko1tr.ChatModelPart>? follows =
+        const _isc.$UndefinedList<_i7pko1tr.ChatModelPart>(),
+    String? before,
+    String? fillKey,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -298,6 +340,10 @@ abstract class ChatModelEvent
       if (historyExpiresAt != null)
         'historyExpiresAt': historyExpiresAt?.toJson(),
       if (caughtUp != null) 'caughtUp': caughtUp,
+      if (follows != null)
+        'follows': follows?.toJson(valueToJson: (v) => v.toJson()),
+      if (before != null) 'before': before,
+      if (fillKey != null) 'fillKey': fillKey,
     };
   }
 
@@ -329,6 +375,10 @@ abstract class ChatModelEvent
       if (historyExpiresAt != null)
         'historyExpiresAt': historyExpiresAt?.toJson(),
       if (caughtUp != null) 'caughtUp': caughtUp,
+      if (follows != null)
+        'follows': follows?.toJson(valueToJson: (v) => v.toJson()),
+      if (before != null) 'before': before,
+      if (fillKey != null) 'fillKey': fillKey,
     };
   }
 
@@ -395,6 +445,9 @@ class _ChatModelEventImpl extends ChatModelEvent {
     String? screenText,
     DateTime? historyExpiresAt,
     bool? caughtUp,
+    List<_i7pko1tr.ChatModelPart>? follows,
+    String? before,
+    String? fillKey,
   }) : super._(
          kind: kind,
          chatId: chatId,
@@ -414,6 +467,9 @@ class _ChatModelEventImpl extends ChatModelEvent {
          screenText: screenText,
          historyExpiresAt: historyExpiresAt,
          caughtUp: caughtUp,
+         follows: follows,
+         before: before,
+         fillKey: fillKey,
        );
 
   /// Returns a shallow copy of this [ChatModelEvent]
@@ -444,6 +500,10 @@ class _ChatModelEventImpl extends ChatModelEvent {
     Object? screenText = _Undefined,
     DateTime? historyExpiresAt = const _isc.$UndefinedDateTime(),
     Object? caughtUp = _Undefined,
+    List<_i7pko1tr.ChatModelPart>? follows =
+        const _isc.$UndefinedList<_i7pko1tr.ChatModelPart>(),
+    Object? before = _Undefined,
+    Object? fillKey = _Undefined,
   }) {
     return ChatModelEvent(
       kind: kind ?? this.kind,
@@ -482,6 +542,11 @@ class _ChatModelEventImpl extends ChatModelEvent {
           ? this.historyExpiresAt
           : historyExpiresAt,
       caughtUp: caughtUp is bool? ? caughtUp : this.caughtUp,
+      follows: follows is _isc.UndefinedSentinel
+          ? this.follows?.map((e0) => e0).toList()
+          : follows,
+      before: before is String? ? before : this.before,
+      fillKey: fillKey is String? ? fillKey : this.fillKey,
     );
   }
 }

@@ -14,7 +14,8 @@ import 'support/model_world.dart';
 /// A chat's model reads its state in its own time after a start (S349):
 /// never behind a write of the state or another chat's read, and holding
 /// the changes told before it and none after, which come after it; and
-/// beside the model's other parts, none of them waiting for it (S352).
+/// beside the model's other parts, none of them waiting for it (S352),
+/// nor its model, which its state follows (chat-open/p1 A).
 void main() {
   /// Your message [prompt] at 09:[minute] and its reply [reply] a minute
   /// later.
@@ -95,20 +96,23 @@ void main() {
 
           group(
             'when a device opens its stream, '
-            'and the write and ben\'s read go on once ada\'s and cy\'s models came,',
+            'and the write and ben\'s read go on once ada\'s and cy\'s models came, and ben\'s was sent,',
             () {
               late List<ChatModelEvent> whileHeld;
               late List<ChatModelEvent> told;
+              late ChatModel adaModel;
+              late ChatModel benModel;
 
               setUpAll(() async {
                 final stream = bens.run(world.watch);
-                await stream.modelOf(ada.chatId);
+                adaModel = await stream.modelOf(ada.chatId);
                 await stream.modelOf(cy.chatId);
+                await stream.modelSentOf(ben.chatId);
                 whileHeld = [...stream.events];
                 write.open();
                 bens.open();
                 await writing;
-                await stream.modelOf(ben.chatId);
+                benModel = await stream.modelOf(ben.chatId);
                 await stream.until(
                   (events) => events.any(
                     (event) =>
@@ -122,15 +126,21 @@ void main() {
               });
 
               test(
-                'then it told ada\'s and cy\'s models while the write and ben\'s read waited.',
+                'then it told ada\'s and cy\'s models whole while the write and ben\'s read waited.',
                 () {
                   final three = {ada.chatId, ben.chatId, cy.chatId};
 
                   expect(
                     {
                       for (final event in whileHeld)
+                        if (event.chatId case final chatId?
+                            when three.contains(chatId) &&
+                                event.follows?.isEmpty == true)
+                          chatId,
+                      for (final event in whileHeld)
                         if (event.model case final model?
-                            when three.contains(model.chatId))
+                            when three.contains(model.chatId) &&
+                                model.follows!.isEmpty)
                           model.chatId,
                     },
                     {ada.chatId, cy.chatId},
@@ -139,15 +149,28 @@ void main() {
               );
 
               test(
-                'then ada\'s model holds its plan at "Planned", without the waiting "Designed".',
+                'then ben\'s model came while its read waited, with no state, its state on its way (chat-open/p1 A).',
                 () {
                   final model = whileHeld
-                      .lastWhere((event) => event.model?.chatId == ada.chatId)
+                      .lastWhere((event) => event.model?.chatId == ben.chatId)
                       .model!;
 
                   expect(
                     [
-                      for (final block in model.state.blocks)
+                      model.state.blocks,
+                      model.follows!.contains(ChatModelPart.state),
+                    ],
+                    [isEmpty, true],
+                  );
+                },
+              );
+
+              test(
+                'then ada\'s model holds its plan at "Planned", without the waiting "Designed".',
+                () {
+                  expect(
+                    [
+                      for (final block in adaModel.state.blocks)
                         for (final line in block.lines) line.text,
                     ],
                     ['Planned'],
@@ -180,13 +203,9 @@ void main() {
               test(
                 'then ben\'s model holds its plan at "Planned".',
                 () {
-                  final model = told
-                      .lastWhere((event) => event.model?.chatId == ben.chatId)
-                      .model!;
-
                   expect(
                     [
-                      for (final block in model.state.blocks)
+                      for (final block in benModel.state.blocks)
                         for (final line in block.lines) line.text,
                     ],
                     ['Planned'],
@@ -229,7 +248,7 @@ void main() {
           group(
             'when a device opens its stream, '
             'and app\'s agent opens the thread "Parser is slow" while app\'s state read waits, '
-            'and the gate opens,',
+            'and the gate opens once app\'s model came,',
             () {
               late List<ChatModelEvent> whileHeld;
               late ChatModel model;
@@ -243,6 +262,7 @@ void main() {
                   'Parser is slow',
                   'It takes a minute a file.',
                 );
+                await stream.modelSentOf(app.chatId);
                 whileHeld = [...stream.events];
                 state.open();
                 model = await stream.modelOf(app.chatId);
@@ -260,14 +280,18 @@ void main() {
               });
 
               test(
-                'then no model of app came while its state read waited.',
+                'then app\'s model came while its state read waited, with no state, its state on its way (chat-open/p1 A).',
                 () {
+                  final model = whileHeld
+                      .lastWhere((event) => event.model?.chatId == app.chatId)
+                      .model!;
+
                   expect(
                     [
-                      for (final event in whileHeld)
-                        if (event.model?.chatId == app.chatId) event.kind,
+                      model.state.blocks,
+                      model.follows!.contains(ChatModelPart.state),
                     ],
-                    isEmpty,
+                    [isEmpty, true],
                   );
                 },
               );

@@ -14,6 +14,7 @@ import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
 import 'package:serverpod/serverpod.dart' as _is;
 import '../../chats/chat_draft.dart' as _i0a2u4bq;
 import '../../chats/model/chat_decision.dart' as _i7j7082w;
+import '../../chats/model/chat_model_part.dart' as _i7pko1tr;
 import '../../chats/model/chat_page_state.dart' as _i6yt8h2b;
 import '../../chats/model/chat_state.dart' as _iq53ikod;
 import '../../chats/model/chat_turn.dart' as _izwcsi8h;
@@ -23,7 +24,9 @@ import '../../transcripts/chat_map.dart' as _irtejz9b;
 
 /// A listed chat as it stands (S154): all its thread draws in its first
 /// frame, built from the server's stores as they stand, never kept apart
-/// from them.
+/// from them. A device's stream sends it as soon as its turn's items are
+/// read (chat-open/p1 A, 2026-12-17): each part still on its way, named
+/// in [follows], comes after it as its own change on the same stream.
 abstract class ChatModel
     implements _is.SerializableModel, _is.ProtocolSerialization {
   ChatModel._({
@@ -39,6 +42,7 @@ abstract class ChatModel
     this.screenText,
     this.historyExpiresAt,
     this.caughtUp,
+    this.follows,
   });
 
   factory ChatModel({
@@ -54,6 +58,7 @@ abstract class ChatModel
     String? screenText,
     DateTime? historyExpiresAt,
     bool? caughtUp,
+    List<_i7pko1tr.ChatModelPart>? follows,
   }) = _ChatModelImpl;
 
   factory ChatModel.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -94,6 +99,11 @@ abstract class ChatModel
       caughtUp: jsonSerialization['caughtUp'] == null
           ? null
           : _is.BoolJsonExtension.fromJson(jsonSerialization['caughtUp']),
+      follows: jsonSerialization['follows'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<List<_i7pko1tr.ChatModelPart>>(
+              jsonSerialization['follows'],
+            ),
     );
   }
 
@@ -103,7 +113,9 @@ abstract class ChatModel
   _izwcsi8h.ChatTurn turn;
 
   /// The decisions whose card or line the turn holds, and the questions
-  /// of its pages, as each stands; exactly those.
+  /// of its pages, as each stands; exactly those. None while [follows]
+  /// names `records`: each comes as a `decision` event as it's read,
+  /// whichever is read first.
   List<_i7j7082w.ChatDecision> decisions;
 
   /// Its pages, as each stands; exactly those: the turn's, whose card or
@@ -111,20 +123,23 @@ abstract class ChatModel
   /// chat holds that its agent hasn't dropped, in the order they were
   /// opened (S166), whose cards stand above the turn. A page of the
   /// turn's stays while it holds its card or line, dropped or held by
-  /// another chat as its row says.
+  /// another chat as its row says. None while [follows] names `records`:
+  /// each comes as a `page` event as it's read, after its questions, so
+  /// in no order.
   List<_i6yt8h2b.ChatPageState> pages;
 
   /// Its draft and its staged messages (SPEC §6; S118).
   _i0a2u4bq.ChatDraft draft;
 
-  /// Its map (S119), whole.
+  /// Its map (S119), whole; empty while [follows] names `map`.
   _irtejz9b.ChatMap map;
 
-  /// Its state as its strip and its State panel draw it.
+  /// Its state as its strip and its State panel draw it; empty while
+  /// [follows] names `state`.
   _iq53ikod.ChatState state;
 
   /// Its threads, in the order they were started (threads.watch's
-  /// snapshot).
+  /// snapshot); none while [follows] names `threads`.
   List<_iz89nmit.ChatThread> threads;
 
   /// The threads where its agent answered words of yours, and you haven't
@@ -133,11 +148,13 @@ abstract class ChatModel
   List<_i7v2in22.AnsweredThread>? answeredThreads;
 
   /// What its agent's screen shows while it blocks on what no card
-  /// answers, or on Claude's own dialog; null otherwise.
+  /// answers, or on Claude's own dialog; null otherwise, and while
+  /// [follows] names `screen`.
   String? screenText;
 
   /// When Claude starts deleting its transcripts (SPEC §9.1); null for a
-  /// Codex chat, or one with none left.
+  /// Codex chat, or one with none left, and while [follows] names
+  /// `historyExpiry`.
   DateTime? historyExpiresAt;
 
   /// Whether the server is caught up with it (S301; startup.md, A message
@@ -146,6 +163,13 @@ abstract class ChatModel
   /// While it isn't, a message of yours waits for its copy with no clock
   /// running. Null from a server before S301.
   bool? caughtUp;
+
+  /// The parts still on their way (chat-open/p1 A), each to come as its
+  /// own change on the stream, after which a `follows` event names those
+  /// still to come: none once all are in. A part named here reads as on
+  /// its way, empty or null; one not named holds what the chat has. None
+  /// for `chat.model`'s, read whole; null from a server before it.
+  List<_i7pko1tr.ChatModelPart>? follows;
 
   /// Returns a shallow copy of this [ChatModel]
   /// with some or all fields replaced by the given arguments.
@@ -164,6 +188,8 @@ abstract class ChatModel
     String? screenText,
     DateTime? historyExpiresAt = const _is.$UndefinedDateTime(),
     bool? caughtUp,
+    List<_i7pko1tr.ChatModelPart>? follows =
+        const _is.$UndefinedList<_i7pko1tr.ChatModelPart>(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -185,6 +211,8 @@ abstract class ChatModel
       if (historyExpiresAt != null)
         'historyExpiresAt': historyExpiresAt?.toJson(),
       if (caughtUp != null) 'caughtUp': caughtUp,
+      if (follows != null)
+        'follows': follows?.toJson(valueToJson: (v) => v.toJson()),
     };
   }
 
@@ -208,6 +236,8 @@ abstract class ChatModel
       if (historyExpiresAt != null)
         'historyExpiresAt': historyExpiresAt?.toJson(),
       if (caughtUp != null) 'caughtUp': caughtUp,
+      if (follows != null)
+        'follows': follows?.toJson(valueToJson: (v) => v.toJson()),
     };
   }
 
@@ -233,6 +263,7 @@ class _ChatModelImpl extends ChatModel {
     String? screenText,
     DateTime? historyExpiresAt,
     bool? caughtUp,
+    List<_i7pko1tr.ChatModelPart>? follows,
   }) : super._(
          chatId: chatId,
          turn: turn,
@@ -246,6 +277,7 @@ class _ChatModelImpl extends ChatModel {
          screenText: screenText,
          historyExpiresAt: historyExpiresAt,
          caughtUp: caughtUp,
+         follows: follows,
        );
 
   /// Returns a shallow copy of this [ChatModel]
@@ -266,6 +298,8 @@ class _ChatModelImpl extends ChatModel {
     Object? screenText = _Undefined,
     DateTime? historyExpiresAt = const _is.$UndefinedDateTime(),
     Object? caughtUp = _Undefined,
+    List<_i7pko1tr.ChatModelPart>? follows =
+        const _is.$UndefinedList<_i7pko1tr.ChatModelPart>(),
   }) {
     return ChatModel(
       chatId: chatId ?? this.chatId,
@@ -285,6 +319,9 @@ class _ChatModelImpl extends ChatModel {
           ? this.historyExpiresAt
           : historyExpiresAt,
       caughtUp: caughtUp is bool? ? caughtUp : this.caughtUp,
+      follows: follows is _is.UndefinedSentinel
+          ? this.follows?.map((e0) => e0).toList()
+          : follows,
     );
   }
 }

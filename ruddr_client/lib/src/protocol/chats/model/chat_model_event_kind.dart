@@ -34,6 +34,10 @@ enum ChatModelEventKind implements _isc.SerializableModel {
   /// The threads where the chat's agent answered words of yours, and you
   /// haven't read its answer, changed (S356).
   answered,
+
+  /// The parts of the chat's model, or of a page of its history, still
+  /// on their way changed (chat-open/p1 A).
+  follows,
   unknown;
 
   static ChatModelEventKind fromJson(String name) {
@@ -68,6 +72,8 @@ enum ChatModelEventKind implements _isc.SerializableModel {
         return ChatModelEventKind.caughtUp;
       case 'answered':
         return ChatModelEventKind.answered;
+      case 'follows':
+        return ChatModelEventKind.follows;
       case 'unknown':
         return ChatModelEventKind.unknown;
       default:

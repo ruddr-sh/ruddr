@@ -1,0 +1,22 @@
+### A part of a chat's model that may come after it on its stream
+### (chat-open/p1 A, 2026-12-17; ChatModel.follows): sent as soon as its
+### turn's items are read, each other part as its own change once it's
+### read.
+enum: ChatModelPart
+serialized: byName
+default: unknown
+values:
+  ### Its decisions and pages: each comes as a `decision` or a `page`
+  ### event; one gone for good never comes.
+  - records
+  ### Its map, whole, as a `map` event from its first stretch.
+  - map
+  ### Its state, whole, as a `state` event whose change is a `snapshot`.
+  - state
+  ### Its threads, as a `threads` event.
+  - threads
+  ### What its agent's screen shows, as a `screen` event.
+  - screen
+  ### When Claude starts deleting its history, as a `historyExpiry` event.
+  - historyExpiry
+  - unknown

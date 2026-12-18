@@ -13,6 +13,7 @@
 import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
 import 'package:serverpod/serverpod.dart' as _is;
 import '../../chats/model/chat_decision.dart' as _i7j7082w;
+import '../../chats/model/chat_model_part.dart' as _i7pko1tr;
 import '../../chats/model/chat_page_state.dart' as _i6yt8h2b;
 import '../../transcripts/chat_item.dart' as _irgn1u0z;
 import '../../transcripts/chat_page_lead.dart' as _ij49d4qn;
@@ -30,6 +31,7 @@ abstract class ChatHistory
     required this.decisions,
     required this.pages,
     this.fillKey,
+    this.follows,
   });
 
   factory ChatHistory({
@@ -39,6 +41,7 @@ abstract class ChatHistory
     required List<_i7j7082w.ChatDecision> decisions,
     required List<_i6yt8h2b.ChatPageState> pages,
     String? fillKey,
+    List<_i7pko1tr.ChatModelPart>? follows,
   }) = _ChatHistoryImpl;
 
   factory ChatHistory.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -59,6 +62,11 @@ abstract class ChatHistory
         jsonSerialization['pages'],
       ),
       fillKey: jsonSerialization['fillKey'] as String?,
+      follows: jsonSerialization['follows'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<List<_i7pko1tr.ChatModelPart>>(
+              jsonSerialization['follows'],
+            ),
     );
   }
 
@@ -75,16 +83,25 @@ abstract class ChatHistory
   _ij49d4qn.ChatPageLead? lead;
 
   /// The decisions whose card or line its items hold, and the questions
-  /// of its pages, as each stands.
+  /// of its pages, as each stands; none while [follows] names `records`.
   List<_i7j7082w.ChatDecision> decisions;
 
-  /// The pages whose card or line its items hold, as each stands.
+  /// The pages whose card or line its items hold, as each stands; none
+  /// while [follows] names `records`.
   List<_i6yt8h2b.ChatPageState> pages;
 
   /// For a fill (`chat.fill`; A170), the key it filled for, as the
   /// server issues it now: the turn's boundary and the view it read with.
   /// Null for a page of history.
   String? fillKey;
+
+  /// The parts still on their way (chat-open/p1 A): `records` when the
+  /// stream of the app that read it, holding the chat, brings its records
+  /// after it, each as a `decision` or `page` event, then a `follows`
+  /// event keyed by the cursor or the fill key the call took; none when
+  /// it holds them whole, as for a chat no stream of that app holds.
+  /// Null from a server before it.
+  List<_i7pko1tr.ChatModelPart>? follows;
 
   /// Returns a shallow copy of this [ChatHistory]
   /// with some or all fields replaced by the given arguments.
@@ -96,6 +113,8 @@ abstract class ChatHistory
     List<_i7j7082w.ChatDecision>? decisions,
     List<_i6yt8h2b.ChatPageState>? pages,
     String? fillKey,
+    List<_i7pko1tr.ChatModelPart>? follows =
+        const _is.$UndefinedList<_i7pko1tr.ChatModelPart>(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -107,6 +126,8 @@ abstract class ChatHistory
       'decisions': decisions.toJson(valueToJson: (v) => v.toJson()),
       'pages': pages.toJson(valueToJson: (v) => v.toJson()),
       if (fillKey != null) 'fillKey': fillKey,
+      if (follows != null)
+        'follows': follows?.toJson(valueToJson: (v) => v.toJson()),
     };
   }
 
@@ -120,6 +141,8 @@ abstract class ChatHistory
       'decisions': decisions.toJson(valueToJson: (v) => v.toJsonForProtocol()),
       'pages': pages.toJson(valueToJson: (v) => v.toJsonForProtocol()),
       if (fillKey != null) 'fillKey': fillKey,
+      if (follows != null)
+        'follows': follows?.toJson(valueToJson: (v) => v.toJson()),
     };
   }
 
@@ -144,6 +167,7 @@ class _ChatHistoryImpl extends ChatHistory {
     required List<_i7j7082w.ChatDecision> decisions,
     required List<_i6yt8h2b.ChatPageState> pages,
     String? fillKey,
+    List<_i7pko1tr.ChatModelPart>? follows,
   }) : super._(
          items: items,
          before: before,
@@ -151,6 +175,7 @@ class _ChatHistoryImpl extends ChatHistory {
          decisions: decisions,
          pages: pages,
          fillKey: fillKey,
+         follows: follows,
        );
 
   /// Returns a shallow copy of this [ChatHistory]
@@ -164,6 +189,8 @@ class _ChatHistoryImpl extends ChatHistory {
     List<_i7j7082w.ChatDecision>? decisions,
     List<_i6yt8h2b.ChatPageState>? pages,
     Object? fillKey = _Undefined,
+    List<_i7pko1tr.ChatModelPart>? follows =
+        const _is.$UndefinedList<_i7pko1tr.ChatModelPart>(),
   }) {
     return ChatHistory(
       items: items ?? this.items.map((e0) => e0.copyWith()).toList(),
@@ -173,6 +200,9 @@ class _ChatHistoryImpl extends ChatHistory {
           decisions ?? this.decisions.map((e0) => e0.copyWith()).toList(),
       pages: pages ?? this.pages.map((e0) => e0.copyWith()).toList(),
       fillKey: fillKey is String? ? fillKey : this.fillKey,
+      follows: follows is _is.UndefinedSentinel
+          ? this.follows?.map((e0) => e0).toList()
+          : follows,
     );
   }
 }

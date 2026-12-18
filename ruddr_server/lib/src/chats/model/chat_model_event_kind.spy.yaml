@@ -21,4 +21,7 @@ values:
   ### The threads where the chat's agent answered words of yours, and you
   ### haven't read its answer, changed (S356).
   - answered
+  ### The parts of the chat's model, or of a page of its history, still
+  ### on their way changed (chat-open/p1 A).
+  - follows
   - unknown

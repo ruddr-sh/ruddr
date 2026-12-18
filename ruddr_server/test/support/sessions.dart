@@ -5,11 +5,11 @@ import '../integration/test_tools/serverpod_test_tools.dart';
 
 /// [sessionBuilder]'s calls as your paired app makes them (S446; SPEC §15):
 /// every call to the server takes a token, and Serverpod's dispatch checks
-/// it before the method runs. Its token is a paired app's, app 1's, its
+/// it before the method runs. Its token is a paired app's, [app]'s, its
 /// scope the owner's ([Pairing.owner]).
-TestSessionBuilder asOwner(TestSessionBuilder sessionBuilder) =>
+TestSessionBuilder asOwner(TestSessionBuilder sessionBuilder, {int app = 1}) =>
     sessionBuilder.copyWith(
-      authentication: AuthenticationOverride.authenticationInfo('1', {
+      authentication: AuthenticationOverride.authenticationInfo('$app', {
         Pairing.owner,
       }),
     );

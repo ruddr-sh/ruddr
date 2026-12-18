@@ -1030,7 +1030,11 @@ class EndpointChat extends _isc.EndpointRef {
   /// The page of chat [chatId]'s history ending at the cursor [before],
   /// above its current turn (S154): its items cut as its model's are, with
   /// the decisions and pages its cards and lines hold, each as it stands.
-  /// The first takes its turn's `before`, each next one the page's.
+  /// The first takes its turn's `before`, each next one the page's. Sent
+  /// as soon as its items are read while a `chats.watchModels` stream of
+  /// the app that calls holds the chat (chat-open/p1 A): its records come
+  /// on that stream, then a `follows` keyed by [before]
+  /// (ChatHistory.follows).
   _ida.Future<_ie7vgn7o.ChatHistory> history(
     int chatId,
     String before,
@@ -1050,8 +1054,9 @@ class EndpointChat extends _isc.EndpointRef {
   /// held as it shows open, with the decisions and pages its cards and
   /// lines hold; its `before` the cursor a scroll up reads on from; its
   /// `fillKey` the key it filled for, the server's now, which a key that
-  /// isn't it gets at once with no items. `notFound` for a chat the server
-  /// doesn't have.
+  /// isn't it gets at once with no items. Its records come as [history]'s
+  /// do, its `follows` keyed by [key] (chat-open/p1 A). `notFound` for a
+  /// chat the server doesn't have.
   _ida.Future<_ie7vgn7o.ChatHistory> fill(
     int chatId,
     String key,
@@ -1255,12 +1260,17 @@ class EndpointChats extends _isc.EndpointRef {
       );
 
   /// Every chat not archived as it stands, one stream per device (S154):
-  /// `listed` first, then each chat's model whole, its current turn, the
-  /// decisions and pages it holds, its draft, map, state and threads; then
+  /// `listed` first, then each chat's model, its current turn, its draft
+  /// and the parts read with it, sent as soon as its turn's items are
+  /// read, each other part (the decisions and pages it holds, its map,
+  /// state, threads, screen and history's date) after it as it's read,
+  /// with a `follows` as those on their way shrink (chat-open/p1 A); then
   /// only what changes, in order. Each opening, one after a drop included,
   /// begins again so, for the app to replace what it held. [view], the
   /// device's largest view of a chat, is what each chat's history above
-  /// its turn fills (A170), with the other devices'.
+  /// its turn fills (A170), with the other devices'. The records of the
+  /// pages of history the app reads (`chat.history`, `chat.fill`) come on
+  /// its streams.
   _ida.Stream<_icvr3ep7.ChatModelEvent> watchModels(_isamarns.ChatView? view) =>
       caller.callStreamingServerEndpoint<
         _ida.Stream<_icvr3ep7.ChatModelEvent>,

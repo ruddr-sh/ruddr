@@ -43,10 +43,11 @@ final planned = [
 ];
 
 /// Every chat not archived as it stands, one stream per device (S154;
-/// chats.watchModels): `listed` first, then each chat's model whole, its
-/// current turn with its lead, the decisions and pages its cards and lines
-/// hold as they stand, its draft, map, state and threads; then only what
-/// changes, never before its chat's model. An archived chat leaves it, its
+/// chats.watchModels): `listed` first, then each chat's model, its current
+/// turn with its lead, the decisions and pages its cards and lines hold as
+/// they stand, its draft, map, state and threads, each part not read with
+/// its turn coming after it (chat-open/p1 A); then only what changes,
+/// never before its chat's model. An archived chat leaves it, its
 /// model read alone (chat.model), and a server started again tells the
 /// same models.
 void main() {
@@ -1458,22 +1459,31 @@ void main() {
 
       test(
         'when the device opens the stream again, as after a drop, '
-        'then it tells listed, then the chat\'s model whole, again.',
+        'then it tells listed, then the chat\'s model, again, then only the parts it named on their way (chat-open/p1 A).',
         () async {
           final again = world.watch();
           await again.modelOf(chat.chatId);
+          final model = again.events.indexWhere(
+            (event) => event.model?.chatId == chat.chatId,
+          );
 
           expect(
             [
-              for (final event in again.events)
-                if (event.kind == ChatModelEventKind.listed)
-                  [event.kind, event.chatIds!.contains(chat.chatId)]
-                else if (event.chatId == chat.chatId)
-                  [event.kind, event.chatId],
+              [
+                for (final event in again.events.take(model + 1))
+                  if (event.kind == ChatModelEventKind.listed)
+                    [event.kind, event.chatIds!.contains(chat.chatId)]
+                  else if (event.chatId == chat.chatId)
+                    [event.kind, event.chatId],
+              ],
+              again.after(chat.chatId),
             ],
             [
-              [ChatModelEventKind.listed, true],
-              [ChatModelEventKind.model, chat.chatId],
+              [
+                [ChatModelEventKind.listed, true],
+                [ChatModelEventKind.model, chat.chatId],
+              ],
+              isEmpty,
             ],
           );
         },

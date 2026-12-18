@@ -13,9 +13,9 @@ import 'support/noting_git.dart';
 /// A decision the chats' models hold is read one read at a time (SPEC
 /// §12.5; S352): a model built while a read of it is under way, as a
 /// second device's beside a first's, waits for that read and reads it
-/// after, never beside it; and each model reads its decisions together,
-/// those it waited for among them, the commits linked to them in one run
-/// of git's log. The page, the questions, the commit and the note are made
+/// after, never beside it; and each model reads a commit linked to several
+/// of its decisions in one run of git's log, those it waited for among
+/// them. The page, the questions, the commit and the note are made
 /// up.
 void main() {
   withServerpod(

@@ -139,6 +139,19 @@ void main() {
           ]);
         });
 
+        test(
+          'when its model is read whole, '
+          'then its pages are design and docs, in the order they were opened, and not old.',
+          () async {
+            final model = await world.models.model(chat.chatId);
+
+            expect(
+              [for (final page in model.pages) page.page.topic],
+              ['design', 'docs'],
+            );
+          },
+        );
+
         group('when a device opens the models\' stream,', () {
           late ChatModel model;
 
@@ -154,11 +167,11 @@ void main() {
           });
 
           test(
-            'then its pages are design and docs, in the order they were opened, and not old.',
+            'then its pages are design and docs, each as it was read, and not old (chat-open/p1 A).',
             () {
               expect(
                 [for (final page in model.pages) page.page.topic],
-                ['design', 'docs'],
+                unorderedEquals(['design', 'docs']),
               );
             },
           );
@@ -455,7 +468,7 @@ void main() {
           });
 
           test(
-            'then its pages are the three its turn draws: design, its own, notes, held by the other chat, and old, dropped.',
+            'then its pages are the three its turn draws, each as it was read: design, its own, notes, held by the other chat, and old, dropped (chat-open/p1 A).',
             () {
               expect(
                 [
@@ -466,11 +479,11 @@ void main() {
                       page.page.droppedAt != null,
                     ],
                 ],
-                [
+                unorderedEquals([
                   ['design', true, false],
                   ['notes', false, false],
                   ['old', true, true],
-                ],
+                ]),
               );
             },
           );
