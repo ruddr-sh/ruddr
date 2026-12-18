@@ -1,6 +1,6 @@
 ---
 name: ruddr
-description: Run your team and ask the owner through Ruddr, the app you run in, with its `ruddr` command. Use when RUDDR_TOKEN is set and you need to put any page before the owner: a report, a plan, a triage, a drawing; or to answer notes on a page, or drop it; or you need a member, a worktree, or the owner's choice or action; to add, order, hold or answer your team's units, or take, hand on, ask about or review your own; to open, patch, settle, withdraw or link a decision or a check; to keep your chat's state or answer a question on it; to open, answer or resolve a thread of your chat; when you open a pull request, to open its review, or the owner asks for one; when the owner asks you to tidy their chats or projects; or when a `<ruddr-watch>` message, or one tagged `[thread t4 · …]`, arrives.
+description: Run your team and ask the owner through Ruddr, the app you run in, with its `ruddr` command. Use when RUDDR_TOKEN is set and you need to put any page before the owner: a report, a plan, a triage, a drawing; or to answer notes on a page, or drop it; or you need a member, a worktree, or the owner's choice or action; to add, order, hold or answer your team's units, or take, hand on, ask about or review your own; to open, patch, settle, withdraw or link a decision or a check; to keep your chat's state or answer a question on it; to open, answer or resolve a thread of your chat; when you open a pull request, to open its review, or the owner asks for one; to review or show a change; when the owner asks you to tidy their chats or projects; or when a `<ruddr-watch>` message, or one tagged `[thread t4 · …]`, arrives.
 ---
 
 # Work through Ruddr
@@ -19,9 +19,13 @@ this machine.
 
 ## Reviews
 
-A pull request you open: open its review in your chat in the same turn, `ruddr review open <URL>`.
-The owner reviews it there; you answer their notes' threads there. A branch's is
-`ruddr review open --branch <name>`. When the owner asks to see a change, open its review.
+A pull request you open: open its review in the same turn, `ruddr review open <URL>`; a branch's,
+`--branch <name>`. A change the owner asks to see or review, or you made for them to see, gets its
+review, never a diff in your chat. To review it, open its review first, then each point is a note
+on its lines, what to change and why:
+`ruddr note open <topic> --on <path>:<first>-<last> [--at <commit>]`; a summary, or that all is
+well, `--on review`. Your chat says only that it's open and how many notes; you answer the owner's
+in their threads.
 
 ## What help can't say
 

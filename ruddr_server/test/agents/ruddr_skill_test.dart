@@ -40,7 +40,7 @@ void main() {
       });
 
       test(
-        'then the calls it names are each unit\'s, a member\'s and a reviewer\'s, and those its rules send to: a mail, a settle, a thread\'s reply, the asks to be woken, at a time too (S297), a page\'s open (L227), a kit\'s page (S208), a review\'s open (L341) and your housekeeping\'s groups (S358).',
+        'then the calls it names are each unit\'s, a member\'s and a reviewer\'s, and those its rules send to: a mail, a settle, a thread\'s reply, the asks to be woken, at a time too (S297), a page\'s open (L227), a kit\'s page (S208), a review\'s open (L341), a note\'s open on a change the owner asks you to review (S514) and your housekeeping\'s groups (S358).',
         () {
           expect(callsIn(skill), {
             'unit next',
@@ -57,6 +57,7 @@ void main() {
             'page open',
             'page new',
             'review open',
+            'note open',
             'chat ls',
             'project new',
           });
@@ -105,18 +106,47 @@ void main() {
       );
 
       test(
-        'then a pull request you open has its review opened in your chat in the same turn, a branch\'s with --branch, and a change the owner asks to see has its review opened (L341).',
+        'then its description names a change to review or to show (S514).',
+        () {
+          expect(
+            skill
+                .split('\n')
+                .firstWhere((line) => line.startsWith('description: ')),
+            contains('or the owner asks for one; to review or show a change;'),
+          );
+        },
+      );
+
+      test(
+        'then a pull request you open has its review opened in the same turn, a branch\'s with --branch, and a change the owner asks to see or review, or you made for them to see, has its review opened, never a diff in your chat (L341, S514).',
         () {
           expect(
             skill,
             allOf(
               contains(
-                'A pull request you open: open its review in your chat in the same turn, `ruddr review open <URL>`.',
+                'A pull request you open: open its review in the same turn, `ruddr review open <URL>`; a branch\'s,\n'
+                '`--branch <name>`.',
               ),
-              contains('`ruddr review open --branch <name>`'),
               contains(
-                'When the owner asks to see a change, open its review.',
+                'A change the owner asks to see or review, or you made for them to see, gets its\n'
+                'review, never a diff in your chat.',
               ),
+            ),
+          );
+        },
+      );
+
+      test(
+        'then a change the owner asks you to review has its review opened first, each point a note on its lines, at a commit with --at, what to change and why, a summary or that all is well on the review itself, and your chat says only that it\'s open and how many notes (S514).',
+        () {
+          expect(
+            skill,
+            contains(
+              'To review it, open its review first, then each point is a note\n'
+              'on its lines, what to change and why:\n'
+              '`ruddr note open <topic> --on <path>:<first>-<last> [--at <commit>]`; a summary, or that all is\n'
+              'well, `--on review`. Your chat says only that it\'s open and how many notes; you answer the owner\'s\n'
+              'in their threads.',
             ),
           );
         },

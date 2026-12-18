@@ -318,8 +318,12 @@ final class LaunchRecipe {
   /// through the claude.ai Docs connector as it does an artifact's
   /// publish, one nudge per session for both, and the CLI's skill names
   /// the doc, which changes Claude's launch alone, as 28 did, Codex taking
-  /// the skill's line by its taught copy, with no such connector to hook.
-  static const version = 39;
+  /// the skill's line by its taught copy, with no such connector to hook;
+  /// 40 a change you ask an agent to review in the CLI's skill (S514), its
+  /// review opened first and each point a note on its lines, which changes
+  /// neither kind's latest, as 36's: a running Claude loads the skill's new
+  /// text as it idles, and Codex's taught copy follows its hash.
+  static const version = 40;
 
   /// The newest [version] that changed [kind]'s launch: an agent of [kind]
   /// launched under an older one is behind (§8.6). Codex's is 38, the
