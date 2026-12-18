@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderMetaData, RendererBinding;
 import 'package:flutter/services.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
@@ -31,6 +32,7 @@ import 'page_card.dart';
 import 'project_menu.dart' show ProjectSwatch;
 import 'file_place.dart';
 import 'interrupted.dart' show limitWaitSays, limitWindowWords;
+import 'margin.dart' show CardClicks, OwnClick;
 import 'message_text.dart';
 import 'on_its_way.dart';
 import 'open_chat.dart';
@@ -88,6 +90,32 @@ class _InfoRunState extends State<InfoRun> with SingleTickerProviderStateMixin {
 
   /// Whether you asked for all of it.
   var _all = false;
+
+  /// Whether the click that ends now landed on a part of a line that takes
+  /// its own click, as words opened whole, which fold alone (A344).
+  var _ownClick = false;
+
+  /// Whether a click at [position], in the window, lands on a part of one
+  /// of its lines that takes its own click ([OwnClick]), past which, in the
+  /// run's own lines, nothing is.
+  bool _ownClickAt(Offset position) {
+    final hit = HitTestResult();
+    RendererBinding.instance.hitTestInView(
+      hit,
+      position,
+      View.of(context).viewId,
+    );
+    for (final entry in hit.path) {
+      switch (entry.target) {
+        case RenderMetaData(:final metaData) when identical(metaData, this):
+          return false;
+        case RenderMetaData(:final metaData)
+            when identical(metaData, OwnClick.mark):
+          return true;
+      }
+    }
+    return false;
+  }
 
   /// How far its frame, the line down its side, has come in.
   late final _frame = AnimationController(
@@ -195,42 +223,57 @@ class _InfoRunState extends State<InfoRun> with SingleTickerProviderStateMixin {
         cursor: toggles ? SystemMouseCursors.click : MouseCursor.defer,
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTap: toggles
-              ? () => setState(() {
-                  _open = !_open;
-                  _all = false;
-                  _frameIt();
-                })
+          // A click on a part that takes its own click is that part's
+          // alone, as words opened whole are: it leaves the run as it is.
+          onTapUp: toggles
+              ? (details) => _ownClick = _ownClickAt(details.globalPosition)
               : null,
-          child: GlideColumn(
-            gap: 5,
-            children: [
-              if (expanded && !_all && shown.length < count)
-                _Rest(
-                  key: const ValueKey(_Rest),
-                  count: count - shown.length,
-                  onTap: () => setState(() {
-                    _open = true;
-                    _all = true;
+          onTap: toggles
+              ? () {
+                  if (_ownClick) {
+                    _ownClick = false;
+                    return;
+                  }
+                  setState(() {
+                    _open = !_open;
+                    _all = false;
                     _frameIt();
-                  }),
-                ),
-              for (final (index, line) in shown.indexed)
-                if (line is RunRest)
-                  _RestLines(
-                    key: ValueKey(line.id),
-                    rest: line,
-                    end: shown.elementAtOrNull(index + 1)?.id,
-                    chat: widget.chat,
-                  )
-                else
-                  InfoLine(
-                    key: ValueKey(line.id),
-                    item: line,
-                    chat: widget.chat,
-                    resting: resting,
+                  });
+                }
+              : null,
+          child: MetaData(
+            metaData: this,
+            behavior: HitTestBehavior.translucent,
+            child: GlideColumn(
+              gap: 5,
+              children: [
+                if (expanded && !_all && shown.length < count)
+                  _Rest(
+                    key: const ValueKey(_Rest),
+                    count: count - shown.length,
+                    onTap: () => setState(() {
+                      _open = true;
+                      _all = true;
+                      _frameIt();
+                    }),
                   ),
-            ],
+                for (final (index, line) in shown.indexed)
+                  if (line is RunRest)
+                    _RestLines(
+                      key: ValueKey(line.id),
+                      rest: line,
+                      end: shown.elementAtOrNull(index + 1)?.id,
+                      chat: widget.chat,
+                    )
+                  else
+                    InfoLine(
+                      key: ValueKey(line.id),
+                      item: line,
+                      chat: widget.chat,
+                      resting: resting,
+                    ),
+              ],
+            ),
           ),
         ),
       ),
@@ -667,7 +710,11 @@ class _InfoLineState extends ConsumerState<InfoLine> {
             ? null
             : _glyphOf(item),
         what: _whatOf(item, ref.watch(agentProvider(widget.chat.kind)).name),
-        detail: _detailOf(item, widget.chat.folder),
+        // Open, its words read whole under it, and its line no longer
+        // quotes them (A344).
+        detail: item is Thinking && _unfolded
+            ? null
+            : _detailOf(item, widget.chat.folder),
       ),
     };
     // A member's start, or its fresh start (S178), opens its chat in place,
@@ -748,25 +795,76 @@ class _InfoLineState extends ConsumerState<InfoLine> {
     // over it. Either keeps its fold, so that what it opened folds away in
     // place.
     final toggles = !widget.resting && !widget.live;
+    void toggle() => setState(() => _unfolded = !_unfolded);
+    final tapped = TouchTarget(
+      active: toggles,
+      child: MouseRegion(
+        cursor: toggles ? SystemMouseCursors.click : MouseCursor.defer,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: toggles ? toggle : null,
+          child: line,
+        ),
+      ),
+    );
+    // The whole message reads as its Markdown, as a message on the page
+    // does, upright and in the run's ink (shell.md, *Information lines pass
+    // by*).
+    final read = DefaultTextStyle.merge(
+      style: TextStyle(
+        fontSize: FontSizes.s,
+        height: _wholeHeight,
+        color: Palette.of(context).ink3,
+      ),
+      child: MessageText(words, onPage: true),
+    );
+    // The agent's words, whose line is its words alone, grow into the whole
+    // of them from where its quote stands, its face kept, and fold back
+    // into the one line: the line folds away as they open in its place,
+    // each fading as it goes or comes. A click on them open folds them, but
+    // on a link, or on words a double click selects (A344).
+    if (item is AgentMessage) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Fold(fades: true, cutsOpen: false, child: _unfolded ? null : tapped),
+          Fold(
+            fades: true,
+            // Their click is theirs: it folds them, never the run.
+            child: _unfolded
+                ? OwnClick(
+                    child: CardClicks(
+                      open: true,
+                      onOpen: () {},
+                      onFold: toggle,
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          SizedBox(
+                            width: _Face._size,
+                            child: LineBox(
+                              fontSize: FontSizes.s,
+                              height: _wholeHeight,
+                              child: _ownFace(),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(child: read),
+                        ],
+                      ),
+                    ),
+                  )
+                : null,
+          ),
+        ],
+      );
+    }
+    // A line with what happened before its words keeps it, and no longer
+    // quotes them while they read whole under it (A344).
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        TouchTarget(
-          active: toggles,
-          child: MouseRegion(
-            cursor: toggles ? SystemMouseCursors.click : MouseCursor.defer,
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: toggles
-                  ? () => setState(() => _unfolded = !_unfolded)
-                  : null,
-              child: line,
-            ),
-          ),
-        ),
-        // The whole message reads as its Markdown, as a message on the page
-        // does, upright and in the run's ink (shell.md, *Information lines
-        // pass by*).
+        tapped,
         Fold(
           child: _unfolded
               ? Padding(
@@ -774,20 +872,23 @@ class _InfoLineState extends ConsumerState<InfoLine> {
                     left: InfoLineRow.lead,
                     top: 4,
                   ),
-                  child: DefaultTextStyle.merge(
-                    style: TextStyle(
-                      fontSize: FontSizes.s,
-                      height: 1.5,
-                      color: Palette.of(context).ink3,
-                    ),
-                    child: MessageText(words, onPage: true),
-                  ),
+                  child: read,
                 )
               : null,
         ),
       ],
     );
   }
+
+  /// How tall the whole message's lines are, as a multiple of its font's
+  /// size.
+  static const _wholeHeight = 1.5;
+
+  /// This chat's face, which the agent's words lead with.
+  Widget _ownFace() => _Face(
+    seed: widget.chat.avatarSeed,
+    colors: AvatarPalettes.of(widget.chat.palette),
+  );
 
   /// The chat [chat], as the rail's rows have it, or null.
   Chat? _chatOf(ChatId? chat) => switch (chat) {
@@ -821,7 +922,9 @@ class _InfoLineState extends ConsumerState<InfoLine> {
         way: Glyphs.messageIn,
       ),
       what: 'From $name',
-      detail: text.isEmpty ? null : InfoDetail.quote(text),
+      // Open, the message reads whole under it, and its line no longer
+      // quotes it (A344).
+      detail: text.isEmpty || _unfolded ? null : InfoDetail.quote(text),
     );
   }
 
@@ -833,10 +936,7 @@ class _InfoLineState extends ConsumerState<InfoLine> {
   /// line keeps the face after its chevron.
   Widget _wordsLine(AgentMessage item) => InfoLineRow(
     glyph: widget.resting ? Glyphs.chevronRight : null,
-    face: _Face(
-      seed: widget.chat.avatarSeed,
-      colors: AvatarPalettes.of(widget.chat.palette),
-    ),
+    face: _ownFace(),
     what: '',
     detail: InfoDetail.quote(item.text),
   );
@@ -902,9 +1002,10 @@ class _InfoLineState extends ConsumerState<InfoLine> {
           lead: label == null ? '' : '$label · ',
         ),
         (TeamCallKind.started, null) => InfoDetail.plain(label ?? ''),
-        (TeamCallKind.sent, null) when first.isNotEmpty => InfoDetail.quote(
-          item.text,
-        ),
+        // Open, the message reads whole under it, and its line no longer
+        // quotes it (A344).
+        (TeamCallKind.sent, null) when first.isNotEmpty && !_unfolded =>
+          InfoDetail.quote(item.text),
         (TeamCallKind.worktree, null) when first.isNotEmpty => InfoDetail.code(
           first,
         ),

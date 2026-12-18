@@ -19,6 +19,7 @@ import '../widgets/state_fade.dart';
 import '../widgets/wheel_glide.dart';
 import 'chat_avatar.dart';
 import 'decisions_state.dart';
+import 'list_spots.dart';
 import 'find_field.dart';
 import 'list_groups.dart';
 import 'message_text.dart';
@@ -462,6 +463,13 @@ class ChatDecisions extends HookConsumerWidget {
                 waits: !shown.finding,
                 child: GlideScrollView.slivers(
                   padding: const EdgeInsets.fromLTRB(10, 2, 10, 10),
+                  // The list stands where you left it, what Find finds from
+                  // its top (A344).
+                  spot: shown.finding
+                      ? null
+                      : ref
+                            .read(listSpotsProvider)
+                            .scrollOf(chat, PanelKind.decisions),
                   slivers: [
                     if (shown.finding)
                       _FoundList(

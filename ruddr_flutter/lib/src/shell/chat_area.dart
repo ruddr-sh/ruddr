@@ -37,7 +37,6 @@ import 'chat_menu.dart';
 import 'chat_models.dart';
 import 'composer.dart';
 import 'empty_states.dart';
-import 'head_level.dart';
 import 'input_while_shown.dart';
 import 'kept_views.dart';
 import 'mentions.dart';
@@ -729,13 +728,9 @@ class _ChatHeadState extends ConsumerState<_ChatHead> {
         ],
       ),
     );
-    // The panel beside it stands as tall as it, in two rows too (A249).
-    return ViewHeadBox(
-      owner: draft == null ? chat.id : draft.started ?? draft.key,
-      child: _HeadForms(
-        twoAfter: _twoAfter,
-        builder: (context, two) => two ? twoRows() : oneLine(),
-      ),
+    return _HeadForms(
+      twoAfter: _twoAfter,
+      builder: (context, two) => two ? twoRows() : oneLine(),
     );
   }
 }

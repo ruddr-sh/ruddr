@@ -10,7 +10,8 @@ import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/shell/decision_field.dart' show DecisionFoot;
 import 'package:ruddr_flutter/src/shell/decision_view.dart' show DecisionPane;
 import 'package:ruddr_flutter/src/shell/decisions_state.dart' show PanelKind;
-import 'package:ruddr_flutter/src/shell/head_level.dart';
+import 'package:ruddr_flutter/src/shell/mentions.dart' show MentionsFor;
+import 'package:ruddr_flutter/src/shell/window_bar.dart' show WindowDrag;
 import 'package:ruddr_flutter/src/shell/page_pane.dart';
 import 'package:ruddr_flutter/src/shell/page_views.dart';
 import 'package:ruddr_flutter/src/shell/project_decisions.dart';
@@ -71,12 +72,19 @@ final keptPagePane = find.byType(PagePane, skipOffstage: false);
 /// kept out of it.
 final keptMargin = find.byType(PageMargin, skipOffstage: false);
 
-/// Design pages' head, in sight or kept out of it, as its panel's head
-/// levels with it ([ViewHeadBox]).
-final designPagesHead = find.byWidgetPredicate((widget) {
-  final Object? designPages = DecisionsPage.designPages.id;
-  return widget is ViewHeadBox && widget.owner == designPages;
-}, skipOffstage: false);
+/// Design pages' head, in sight or kept out of it: the bar at the top of
+/// its chat's view, the first a window's drag takes in it.
+final designPagesHead = find
+    .descendant(
+      of: find.byWidgetPredicate(
+        (widget) =>
+            widget is MentionsFor &&
+            widget.chat == DecisionsPage.designPages.id,
+        skipOffstage: false,
+      ),
+      matching: find.byType(WindowDrag, skipOffstage: false),
+    )
+    .first;
 
 /// How tall Design pages' head stands.
 double headHeight(WidgetTester tester) =>

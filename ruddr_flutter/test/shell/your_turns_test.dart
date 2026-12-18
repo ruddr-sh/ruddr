@@ -217,32 +217,32 @@ void main() {
         },
       );
 
-      testWidgets('when you open its run and click the words\' line, '
-          'then their whole words show under it.', (tester) async {
-        await openSearch(tester, thread, chats: ChatState.atRest);
-        await tapLine(tester, 'To prototyper');
+      // The whole words start where the line's quote stood, which no longer
+      // shows above them (A344).
+      testWidgets(
+        'when you open its run and click the words\' line, '
+        'then their whole words show in its place, from their first line on.',
+        (tester) async {
+          await openSearch(tester, thread, chats: ChatState.atRest);
+          await tapLine(tester, 'To prototyper');
 
-        await tapLine(
-          tester,
-          'B holds with no history: the field stays under the thumb.',
-        );
+          await tapLine(
+            tester,
+            'B holds with no history: the field stays under the thumb.',
+          );
 
-        final whole = inThread(
-          'The prototyper captures it next, at both widths.',
-        );
-        expect(
-          tester.getRect(whole).top,
-          greaterThan(
-            tester
-                .getRect(
-                  lineOf(
-                    'B holds with no history: the field stays under the thumb.',
-                  ),
-                )
-                .bottom,
-          ),
-        );
-      });
+          final first = inThread(
+            'B holds with no history: the field stays under the thumb.',
+          );
+          final rest = inThread(
+            'The prototyper captures it next, at both widths.',
+          );
+          expect(
+            tester.getRect(rest).top,
+            greaterThanOrEqualTo(tester.getRect(first).bottom),
+          );
+        },
+      );
 
       testWidgets('when it opens, '
           'then the agent\'s reply to you stays a bubble.', (tester) async {

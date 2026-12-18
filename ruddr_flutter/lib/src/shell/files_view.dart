@@ -51,6 +51,7 @@ import 'code_peek.dart';
 import 'box_lists.dart';
 import 'composer.dart';
 import 'files_state.dart';
+import 'list_spots.dart';
 import 'find_field.dart';
 import 'list_groups.dart';
 import 'on_its_way.dart';
@@ -847,9 +848,15 @@ class FilesTreeList extends ConsumerWidget {
         container: true,
         label: 'Its tree',
         // A folder's rows open in under it as it opens, and fold away into
-        // it as it closes, the rows below gliding (motion.md, *Lists*).
+        // it as it closes, the rows below gliding (motion.md, *Lists*). A
+        // chat's own stands where you left it (A344).
         child: GlideScrollView(
           padding: const EdgeInsets.fromLTRB(4, 0, 4, 16),
+          spot: switch (files.chat) {
+            final chat? =>
+              ref.read(listSpotsProvider).scrollOf(chat, CodeShows.files),
+            null => null,
+          },
           child: GlideColumn(children: rows),
         ),
       ),

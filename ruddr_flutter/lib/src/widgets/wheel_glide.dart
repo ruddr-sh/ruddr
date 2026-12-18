@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart' show Drag, DragStartDetails;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
@@ -19,11 +20,30 @@ import 'whole_pixels.dart';
 /// the last one glides adds its step to where that one ends. A trackpad's
 /// scroll comes as a drag, and follows the fingers as it did. [opensAtEnd],
 /// its view opens at its end, in its first frame, as a thread's that rests on
-/// its foot does.
+/// its foot does. Given a [spot], it opens where that kept it, and keeps
+/// where it stands there ([ScrollSpot]).
 class WheelGlideController extends ScrollController {
-  WheelGlideController({this.opensAtEnd = false});
+  WheelGlideController({this.opensAtEnd = false, this._spot});
 
   final bool opensAtEnd;
+
+  /// Where it keeps where it stands; none for null.
+  ScrollSpot? get spot => _spot;
+  ScrollSpot? _spot;
+
+  /// Keeps where it stands in [to] from now on, and goes to where [to]
+  /// has it, as a list does that Find stops finding in, or that shows
+  /// another chat's; with none, it keeps nothing and stays where it is, as
+  /// while Find finds. Its position switches, never a new one: a
+  /// scrollable keeps its position when its controller changes, so a
+  /// spot bound to a new controller would never reach it (A344).
+  set spot(ScrollSpot? to) {
+    if (identical(to, _spot)) return;
+    _spot = to;
+    for (final position in positions) {
+      if (position is _WheelGlidePosition) position.keepIn(to);
+    }
+  }
 
   @override
   ScrollPosition createScrollPosition(
@@ -39,16 +59,32 @@ class WheelGlideController extends ScrollController {
       oldPosition: oldPosition,
       debugLabel: debugLabel,
       opensAtEnd: opensAtEnd,
+      spot: _spot,
     );
   }
 }
 
+/// Where a list stood as you last left it (A344): a scroll given it, as a
+/// [GlideScrollView]'s own, opens there once what it scrolls is long enough
+/// to stand there, unless you scroll it first, and keeps where it stands
+/// there as it scrolls. So a list built again, as its chat shows again or
+/// as you come back to it from what it opened, stands where you left it.
+class ScrollSpot {
+  /// How far down it stood.
+  double offset = 0;
+}
+
 /// A [WheelGlideController] of the hook's widget's own, disposed with it,
-/// opening at its end when [opensAtEnd].
-WheelGlideController useWheelGlideController({bool opensAtEnd = false}) {
+/// opening at its end when [opensAtEnd], or where [spot] kept it, and
+/// switching to another [spot] as it's given one.
+WheelGlideController useWheelGlideController({
+  bool opensAtEnd = false,
+  ScrollSpot? spot,
+}) {
   final scroll = useMemoized(
-    () => WheelGlideController(opensAtEnd: opensAtEnd),
+    () => WheelGlideController(opensAtEnd: opensAtEnd, spot: spot),
   );
+  scroll.spot = spot;
   useEffect(() => scroll.dispose, [scroll]);
   return scroll;
 }
@@ -78,6 +114,7 @@ class GlideScrollView extends HookWidget {
     this.scrollbar = false,
     this.bars = BarsAt.none,
     this.lines = true,
+    this.spot,
     this.child,
   }) : slivers = null,
        shrinkWrap = false;
@@ -95,6 +132,7 @@ class GlideScrollView extends HookWidget {
     this.scrollbar = false,
     this.bars = BarsAt.none,
     this.shrinkWrap = false,
+    this.spot,
     required List<Widget> this.slivers,
   }) : scrollDirection = Axis.vertical,
        lines = true,
@@ -126,6 +164,11 @@ class GlideScrollView extends HookWidget {
   /// Whether its own scroll, with no [controller], opens at its end.
   final bool opensAtEnd;
 
+  /// Where its own scroll, with no [controller], opens and is kept as it
+  /// scrolls, as a chat's list keeps where you left it ([ScrollSpot]); none
+  /// for null.
+  final ScrollSpot? spot;
+
   final Widget? child;
 
   /// What its sliver form scrolls down.
@@ -133,7 +176,10 @@ class GlideScrollView extends HookWidget {
 
   @override
   Widget build(BuildContext context) {
-    final own = useWheelGlideController(opensAtEnd: opensAtEnd);
+    final own = useWheelGlideController(
+      opensAtEnd: opensAtEnd,
+      spot: controller == null ? spot : null,
+    );
     final bars = scrollDirection == Axis.vertical ? this.bars : BarsAt.none;
     final under = useState(BarsAt.none);
     final wanted = useRef(BarsAt.none);
@@ -363,9 +409,33 @@ class _WheelGlidePosition extends ScrollPositionWithSingleContext
     super.oldPosition,
     super.debugLabel,
     required this.opensAtEnd,
-  });
+    this.spot,
+  }) : _opening = switch (spot?.offset) {
+         final offset? when offset > 0 => offset,
+         _ => null,
+       };
 
   final bool opensAtEnd;
+
+  /// Where it is kept as it stands ([ScrollSpot]).
+  ScrollSpot? spot;
+
+  /// How far down [spot] has it open, until what it scrolls is long enough
+  /// to stand there, or you or the app scroll it first; meanwhile it
+  /// stands as near there as it can.
+  double? _opening;
+
+  /// Keeps where it stands in [to] from now on, and goes to where [to] has
+  /// it as the next layout lets it ([WheelGlideController.spot]).
+  void keepIn(ScrollSpot? to) {
+    spot = to;
+    _opening = to?.offset;
+  }
+
+  /// Where it stands, in its [spot], once it stands where it was left.
+  void _keep() {
+    if (_opening == null && hasPixels) spot?.offset = pixels;
+  }
 
   @override
   bool applyContentDimensions(double minScrollExtent, double maxScrollExtent) {
@@ -379,7 +449,54 @@ class _WheelGlidePosition extends ScrollPositionWithSingleContext
       correctPixels(maxScrollExtent);
       return false;
     }
+    // Where it was left, or as near there as what it scrolls lets it until
+    // it can stand there: laid out again there, in the same frame.
+    if (_opening case final at? when applied) {
+      final to = clampDouble(at, minScrollExtent, maxScrollExtent);
+      if (maxScrollExtent >= at) _opening = null;
+      if (pixels != to) {
+        correctPixels(to);
+        return false;
+      }
+    }
+    // Where the layout leaves it, as a window grown taller at its foot
+    // pulls it up, telling no one (A344).
+    _keep();
     return applied;
+  }
+
+  @override
+  void notifyListeners() {
+    _keep();
+    super.notifyListeners();
+  }
+
+  @override
+  void pointerScroll(double delta) {
+    _opening = null;
+    super.pointerScroll(delta);
+  }
+
+  @override
+  Drag drag(DragStartDetails details, VoidCallback dragCancelCallback) {
+    _opening = null;
+    return super.drag(details, dragCancelCallback);
+  }
+
+  @override
+  void jumpTo(double value) {
+    _opening = null;
+    super.jumpTo(value);
+  }
+
+  @override
+  Future<void> animateTo(
+    double to, {
+    required Duration duration,
+    required Curve curve,
+  }) {
+    _opening = null;
+    return super.animateTo(to, duration: duration, curve: curve);
   }
 }
 

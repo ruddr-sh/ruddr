@@ -33,6 +33,7 @@ import 'project_kept.dart';
 import 'chat_models.dart'
     show chatDecisionProvider, liveChatModelProvider, liveChatModelsProvider;
 import 'decisions_state.dart';
+import 'list_spots.dart';
 import 'find_field.dart';
 import 'list_groups.dart';
 import 'live_pages.dart';
@@ -1053,7 +1054,12 @@ class ChatPagesList extends HookConsumerWidget {
         if (kept != null) ref.invalidate(projectKeptProvider(kept));
       },
     );
-    final othersOpen = useState(false);
+    // A chat's folds stand as you left them in it (A344); a project's are
+    // its list's own.
+    final folds = chat == null
+        ? null
+        : ref.read(listSpotsProvider).foldsOf(chat);
+    final othersOpen = useKept(folds?.pagesOthers, false);
     final chats = ref.watch(drawnChats).chats;
     final ofChat = chats.where((each) => each.id == chat).firstOrNull;
     final project = ofChat?.project;
@@ -1089,7 +1095,7 @@ class ChatPagesList extends HookConsumerWidget {
         ? _byChat(const [], projectArtifacts)
         : const <_ChatPart>[];
     // The groups opened past their first five, by their keys.
-    final unfolded = useState(const <Object>{});
+    final unfolded = useKept(folds?.pagesGroups, const <Object>{});
     final now = useTime(ref.watch(clockProvider), (now) {
       DateTime? soonest;
       for (final at in [
@@ -1350,6 +1356,11 @@ class ChatPagesList extends HookConsumerWidget {
         );
         return GlideScrollView(
           padding: padding,
+          // A chat's list stands where you left it, what Find finds from
+          // its top (A344).
+          spot: chat == null || finding
+              ? null
+              : ref.read(listSpotsProvider).scrollOf(chat, PanelKind.pages),
           child: Align(
             alignment: Alignment.topCenter,
             child: SizedBox(

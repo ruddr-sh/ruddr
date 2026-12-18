@@ -39,6 +39,7 @@ import 'chat_composer.dart' show ComposerPart, ComposerUnder;
 import 'composer.dart';
 import 'composer_images.dart' show pullBackFrom;
 import 'decisions_state.dart';
+import 'list_spots.dart';
 import 'find_field.dart';
 import 'chat_models.dart';
 import 'history_wait.dart';
@@ -945,7 +946,11 @@ class _MarginThreads extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final rects = useMemoized(() => ValueNotifier<Map<String, Rect>>({}));
     useEffect(() => rects.dispose, [rects]);
-    final filter = useState(ThreadsFilter.open);
+    // The threads it shows stand as you left them in the chat (A344).
+    final filter = useKept(
+      ref.read(listSpotsProvider).foldsOf(chat).threadsFilter,
+      ThreadsFilter.open,
+    );
     final panel = ref.read(sidePanelProvider.notifier);
     final held = ref.watch(heldWaitingProvider(chat));
     final shown = finding ? ThreadsFilter.all : filter.value;
@@ -1026,6 +1031,9 @@ class _MarginThreads extends HookConsumerWidget {
             top: _top,
             elementOf: (_) => const Rect.fromLTWH(0, _top, 0, 1),
             levels: _MarginThreads,
+            // Its piles stepped where you left them, the chat's, but while
+            // Find looks: its steps are Find's alone (A344).
+            spot: finding ? null : ref.read(listSpotsProvider).pilesOf(chat),
             rects: rects,
             cards: cards,
             whole: whole,
@@ -1169,7 +1177,11 @@ class _PhoneCards extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final filter = useState(ThreadsFilter.open);
+    // The threads it shows stand as you left them in the chat (A344).
+    final filter = useKept(
+      ref.read(listSpotsProvider).foldsOf(chat).threadsFilter,
+      ThreadsFilter.open,
+    );
     final held = ref.watch(heldWaitingProvider(chat));
     final shown = finding ? ThreadsFilter.all : filter.value;
     final focused = switch (shows) {
@@ -1195,6 +1207,11 @@ class _PhoneCards extends HookConsumerWidget {
         Expanded(
           child: GlideScrollView(
             padding: const EdgeInsets.fromLTRB(marginSide, 2, marginSide, 10),
+            // Where you left the chat's cards, every thread Find shows from
+            // their top (A344).
+            spot: finding
+                ? null
+                : ref.read(listSpotsProvider).scrollOf(chat, PanelKind.threads),
             child: GlideColumn(
               gap: marginGap,
               children: [

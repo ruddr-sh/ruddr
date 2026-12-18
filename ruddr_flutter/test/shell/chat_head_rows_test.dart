@@ -1,15 +1,29 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/shell.dart' show Shell;
 import 'package:ruddr_flutter/src/model/decision.dart' show DecisionState;
+import 'package:ruddr_flutter/src/model/live_terminal.dart' show ChatTerminal;
+import 'package:ruddr_flutter/src/model/review.dart' show ReviewGroup;
+import 'package:ruddr_flutter/src/model/work.dart' show WorkKind, WorkRow;
+import 'package:ruddr_flutter/src/shell/chat_threads.dart' show ThreadsFind;
+import 'package:ruddr_flutter/src/shell/project_work.dart' show CodeShows;
+import 'package:ruddr_flutter/src/shell/screen_view.dart' show KeyedTerminal;
+import 'package:ruddr_flutter/src/shell/window_bar.dart' show WindowDrag;
+import 'package:ruddr_flutter/src/widgets/chips.dart' show Tabs;
 import 'package:ruddr_flutter/src/shell/chat_doors.dart';
 import 'package:ruddr_flutter/src/shell/chat_name.dart';
+import 'package:ruddr_flutter/src/shell/chat_pages.dart' show PagesFind;
 import 'package:ruddr_flutter/src/shell/chat_area.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart' show PanelKind;
+import 'package:ruddr_flutter/src/shell/project_decisions.dart'
+    show ChatDecisionsFind;
+import 'package:ruddr_flutter/src/shell/side_panel.dart' show SidePanelView;
 import 'package:ruddr_flutter/src/shell/team.dart';
 
 import '../support/app.dart';
+import '../support/fixtures.dart' show Projects;
 import '../support/motion.dart';
 import '../support/pages.dart';
 import '../support/phone_head_fixtures.dart';
@@ -56,6 +70,45 @@ RenderParagraph headName(WidgetTester tester, String name) =>
       find.descendant(of: find.byType(ChatName), matching: find.text(name)),
     );
 
+/// How far below the side panel's head the first row [row] finds in it
+/// stands.
+double belowHead(WidgetTester tester, Finder row) =>
+    tester
+        .getTopLeft(
+          find.descendant(of: find.byType(SidePanelView), matching: row).first,
+        )
+        .dy -
+    panelHeadOf(tester).bottom;
+
+/// How far below the side panel's head the paddings that hold the row [row]
+/// finds in it, and not the head, put it: the room the panel gives its
+/// first row itself, in the window's points.
+double roomAbove(WidgetTester tester, Finder row) {
+  final panel = find.byType(SidePanelView);
+  final overHead = <Element>{};
+  tester
+      .element(find.descendant(of: panel, matching: find.byType(WindowDrag)))
+      .visitAncestorElements((element) => overHead.add(element));
+  var room = 0.0;
+  tester
+      .element(find.descendant(of: panel, matching: row).first)
+      .visitAncestorElements((element) {
+        if (overHead.contains(element)) return false;
+        room += switch (element.widget) {
+          Padding(:final padding) || SliverPadding(:final padding) =>
+            padding.resolve(TextDirection.ltr).top,
+          _ => 0,
+        };
+        return true;
+      });
+  return room * Shell.zoom;
+}
+
+/// Code's switch, between its Work and its Files.
+final codeSwitch = find.byWidgetPredicate(
+  (widget) => widget is Tabs<CodeShows>,
+);
+
 /// Conflict resolution v2's server, with a team of eight and its three
 /// doors.
 FakeBackend teamOfEight() =>
@@ -79,23 +132,6 @@ Future<List<({bool two, String doors})>> formsIn(
               ))
                 door.kind.label,
             ].join(', '),
-          ),
-        ),
-];
-
-/// Where the chat's head and the side panel's end, in each of the next
-/// [frames] frames.
-Future<List<({double chat, double panel})>> headEndsIn(
-  WidgetTester tester, {
-  required int frames,
-}) async => [
-  for (var frame = 0; frame < frames; frame++)
-    await tester
-        .pump(const Duration(milliseconds: 16))
-        .then(
-          (_) => (
-            chat: headerRowOf(tester).bottom,
-            panel: panelHeadOf(tester).bottom,
           ),
         ),
 ];
@@ -311,82 +347,132 @@ void main() {
       });
     },
   );
-  // A249: the side panel's head stands as tall as the chat's beside it, in
-  // two rows too, so that their borders end on one line (L99), in every
-  // frame, whichever of them changes.
+  // The side panel's head is one row, whatever the chat's head beside it
+  // takes: the panel is a column on its own ground, and what it holds
+  // starts right under its head, with no band between them, in each of its
+  // panels (A344, which replaced A249's level borders): its first row
+  // stands below the head by the room its own padding gives it alone.
   group(
-    'Given Conflict resolution v2 with a team of eight and three doors, its head on one line in a window 1400 wide,',
+    'Given Conflict resolution v2 with a team of eight, its work in pebble_sync and a terminal of yours, bash, in a window 1400 wide, its head in two rows,',
     () {
-      testWidgets(
-        'when its Decisions door is clicked, '
-        "then the panel opens beside it, its head taking two rows, and the panel's head ends level with it.",
-        (tester) async {
-          await openInWindow(tester, teamOfEight(), width: 1400);
+      late FakeBackend backend;
 
-          await goThrough(tester, PanelKind.decisions);
-
-          expect(
-            (
-              two: twoRows(),
-              level: panelHeadOf(tester).bottom == headerRowOf(tester).bottom,
+      setUp(() {
+        backend = teamOfEight()
+          ..tellWork(Projects.pebbleSync.id, [
+            WorkRow(
+              key: 'chat:${PhoneHead.alone.id.value}',
+              kind: WorkKind.chat,
+              chat: PhoneHead.alone.id,
+              faces: [PhoneHead.alone.id],
+              group: ReviewGroup.toReview,
             ),
-            (two: true, level: true),
+          ])
+          ..addChatTerminal(
+            ChatTerminal(
+              address: 't-bash',
+              chat: PhoneHead.alone.id,
+              name: 'bash',
+              startedAt: PhoneHead.at(21, 40),
+            ),
+          );
+      });
+
+      testWidgets(
+        'when its Pages door is clicked, '
+        "then Pages' Find stands right under the panel's one-row head, by its own padding alone.",
+        (tester) async {
+          await openInWindow(tester, backend, width: 1400);
+
+          await goThrough(tester, PanelKind.pages);
+
+          expect(twoRows(), isTrue);
+          expect(
+            belowHead(tester, find.byType(PagesFind)),
+            moreOrLessEquals(roomAbove(tester, find.byType(PagesFind))),
           );
         },
       );
 
       testWidgets(
         'when its Decisions door is clicked, '
-        "then in every frame of the panel's coming, the panel's head ends level with the chat's.",
+        "then Decisions' Find stands right under the panel's one-row head, by its own padding alone.",
         (tester) async {
-          await openInWindow(tester, teamOfEight(), width: 1400);
+          await openInWindow(tester, backend, width: 1400);
 
-          await tester.tap(doorTo(PanelKind.decisions));
-          final ends = await headEndsIn(tester, frames: 30);
+          await goThrough(tester, PanelKind.decisions);
 
-          expect(ends.where((end) => end.panel != end.chat), isEmpty);
+          expect(twoRows(), isTrue);
+          expect(
+            belowHead(tester, find.byType(ChatDecisionsFind)),
+            moreOrLessEquals(roomAbove(tester, find.byType(ChatDecisionsFind))),
+          );
+        },
+      );
+
+      testWidgets(
+        'when its Threads door is clicked, '
+        "then Threads' Find stands right under the panel's one-row head, by its own padding alone.",
+        (tester) async {
+          await openInWindow(tester, backend, width: 1400);
+
+          await goThrough(tester, PanelKind.threads);
+
+          expect(twoRows(), isTrue);
+          expect(
+            belowHead(tester, find.byType(ThreadsFind)),
+            moreOrLessEquals(roomAbove(tester, find.byType(ThreadsFind))),
+          );
+        },
+      );
+
+      testWidgets(
+        'when its Code door is clicked, '
+        "then Code's switch stands right under the panel's one-row head, by its own padding alone.",
+        (tester) async {
+          await openInWindow(tester, backend, width: 1400);
+
+          await goThrough(tester, PanelKind.code);
+
+          expect(twoRows(), isTrue);
+          expect(
+            belowHead(tester, codeSwitch),
+            moreOrLessEquals(roomAbove(tester, codeSwitch)),
+          );
+        },
+      );
+
+      testWidgets(
+        'when its Terminals door is clicked, '
+        "then bash stands right under the panel's one-row head, by its own padding alone.",
+        (tester) async {
+          await openInWindow(tester, backend, width: 1400);
+
+          await goThrough(tester, PanelKind.terminals);
+
+          expect(twoRows(), isTrue);
+          expect(
+            belowHead(tester, find.byType(KeyedTerminal)),
+            moreOrLessEquals(roomAbove(tester, find.byType(KeyedTerminal))),
+          );
         },
       );
     },
   );
 
   testWidgets(
-    "Given Conflict resolution v2's head in two rows beside its Decisions in the side panel, in a window 1500 wide, "
-    'when it is renamed Sync, '
-    "then in every frame from the rename the panel's head ends level with the chat's, which comes back to one line.",
-    (tester) async {
-      final backend = teamOfEight();
-      await openInWindow(tester, backend, width: 1500);
-      await goThrough(tester, PanelKind.decisions);
-
-      await backend.rename(PhoneHead.alone.id, 'Sync');
-      final ends = await headEndsIn(tester, frames: 10);
-
-      expect(
-        (
-          apart: ends.where((end) => end.panel != end.chat).length,
-          two: twoRows(),
-        ),
-        (apart: 0, two: false),
-      );
-    },
-  );
-
-  testWidgets(
     "Given Conflict resolution v2's head in two rows beside its Decisions in the side panel, in a window 1400 wide, "
-    "when the panel's Expand is clicked, "
-    "then once the panel has grown over the whole window, its head is a one-line header's height.",
+    'when it opens, '
+    "then the panel's head is a one-line header's height, ending above the chat's head.",
     (tester) async {
       await openInWindow(tester, teamOfEight(), width: 1400);
+
       await goThrough(tester, PanelKind.decisions);
 
-      await tester.tap(find.bySemanticsLabel('Expand'));
-      await letPageSettle(tester);
-
-      expect(
-        panelHeadOf(tester).height,
-        moreOrLessEquals(ChatArea.header * Shell.zoom),
-      );
+      final head = panelHeadOf(tester);
+      expect(twoRows(), isTrue);
+      expect(head.height, moreOrLessEquals(ChatArea.header * Shell.zoom));
+      expect(head.bottom, lessThan(headerRowOf(tester).bottom));
     },
   );
 }

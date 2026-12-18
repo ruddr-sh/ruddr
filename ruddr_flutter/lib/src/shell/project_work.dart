@@ -1,7 +1,6 @@
 import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
-import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
@@ -23,6 +22,7 @@ import 'chat_menu.dart' show chatActionsProvider;
 import 'find_field.dart';
 import 'kept_follow.dart';
 import 'list_groups.dart';
+import 'list_spots.dart';
 import 'on_its_way.dart';
 import 'team.dart' show hasEnded;
 import 'time.dart';
@@ -323,7 +323,14 @@ class ProjectWork extends HookConsumerWidget {
     final find = ref.watch(workFindProvider((project.id, chat)));
     final finding = find.trim().isNotEmpty;
     final groups = workByGroup(rows, workNames(ref, rows), find: find);
-    final reviewedOpen = useState(false);
+    // A chat's Reviewed stands as you left it in it (A344); a project's is
+    // its list's own.
+    final reviewedOpen = useKept(
+      chat == null
+          ? null
+          : ref.read(listSpotsProvider).foldsOf(chat).workReviewed,
+      false,
+    );
     final now = useTime(ref.watch(clockProvider), (now) {
       DateTime? soonest;
       for (final row in rows) {
@@ -382,6 +389,11 @@ class ProjectWork extends HookConsumerWidget {
                 math.max(side, room.maxWidth - side - reading),
                 foot,
               ),
+              // A chat's work in its Code door stands where you left it,
+              // what Find finds from its top (A344).
+              spot: chat == null || finding
+                  ? null
+                  : ref.read(listSpotsProvider).scrollOf(chat, CodeShows.work),
               slivers: [
                 // Built however far the list scrolls, as the rows past what
                 // shows aren't, so that Ctrl+F always finds it (navigation.md,

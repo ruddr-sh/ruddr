@@ -187,6 +187,7 @@ class MarginCards extends StatefulWidget {
     this.resting,
     this.onLevel,
     this.headFoot = 0,
+    this.spot,
   });
 
   final ValueChanged<double>? onLevel;
@@ -195,6 +196,12 @@ class MarginCards extends StatefulWidget {
   /// card nor pile's row is drawn above it, one a peek pushed past [top]
   /// cut there, so that the head never covers one (threads/p9 B).
   final double headFoot;
+
+  /// Where its piles stood stepped as it was last left, which it steps
+  /// them to as it comes, or as it's given another, and keeps as a click
+  /// steps them, as a chat's Threads keeps them for the chat ([PileSpot]);
+  /// none for null, as while Find looks.
+  final PileSpot? spot;
 
   final List<MarginCard> cards;
   final Rect? Function(String key) elementOf;
@@ -227,6 +234,16 @@ class MarginCards extends StatefulWidget {
 
   @override
   State<MarginCards> createState() => _MarginCardsState();
+}
+
+/// How far a margin's piles stood stepped as it was last left (A344): a
+/// [MarginCards] given it steps its piles there as it comes, and keeps
+/// their steps as a click on a pile's row steps them, so that a chat's
+/// Threads, a margin with no scroll of its own, stands where you left it.
+class PileSpot {
+  /// How many cards each pile stood stepped from those nearest the view.
+  int top = 0;
+  int foot = 0;
 }
 
 /// What a margin's card folds itself by ([MarginCards.foldCard]).
@@ -542,6 +559,10 @@ class _MarginCardsState extends State<MarginCards>
   @override
   void initState() {
     super.initState();
+    if (widget.spot case final spot?) {
+      _topPile.standAt(spot.top);
+      _footPile.standAt(spot.foot);
+    }
     _piles.addListener(_toldRows);
     _topPile.span.addListener(_toldRows);
     _footPile.span.addListener(_toldRows);
@@ -607,6 +628,12 @@ class _MarginCardsState extends State<MarginCards>
   @override
   void didUpdateWidget(MarginCards oldWidget) {
     super.didUpdateWidget(oldWidget);
+    // Another spot, as Find clears or another chat's Threads show, stands
+    // its piles where it has them (A344).
+    if (widget.spot case final spot? when !identical(spot, oldWidget.spot)) {
+      _topPile.standAt(spot.top);
+      _footPile.standAt(spot.foot);
+    }
     final now = {for (final card in widget.cards) card.key};
     final was = [
       for (final card in oldWidget.cards)
@@ -991,7 +1018,11 @@ class _MarginCardsState extends State<MarginCards>
     _letAnchorGo();
     final at = math.min(pile.to, most);
     final to = (at + (out ? 1 : -1)).clamp(0, most);
-    if (to != at) pile.stepTo(to);
+    if (to == at) return;
+    pile.stepTo(to);
+    widget.spot
+      ?..top = _topPile.to
+      ..foot = _footPile.to;
   }
 
   /// A click folded [card] ([MarginCards.foldCard]): it no longer peeks,
@@ -2380,6 +2411,14 @@ class _PileStep {
   /// glide's end, so that no card shows cut as it glides (decisions.md, *The
   /// margin's piles*: whole, never a sliver).
   final span = ValueNotifier<_Span>((lo: 0, hi: 0, to: 0));
+
+  /// Stands at [step] at once, as where it was left.
+  void standAt(int step) {
+    _from = step.toDouble();
+    to = step;
+    at.value = _from;
+    span.value = (lo: step, hi: step, to: step);
+  }
 
   /// Glides to [step], from where it stands; at once under reduced motion.
   void stepTo(int step) {

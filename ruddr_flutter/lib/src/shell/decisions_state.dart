@@ -22,6 +22,7 @@ import 'phone_decision.dart';
 import 'project_decisions.dart' show chatDecisionsProvider;
 import '../model/files.dart' show FilesLines;
 import 'files_state.dart' show filesPlaceProvider, FilesOf, FilesPlace;
+import 'list_spots.dart' show ListFolds, listSpotsProvider;
 import 'project_work.dart' show CodeShows, codeShowsProvider;
 import 'rail_state.dart';
 import 'review_state.dart' show reviewCardProvider, ReviewThreadCard;
@@ -2854,17 +2855,38 @@ final decisionsShownProvider = NotifierProvider.autoDispose
 
 /// What chat [ChatId]'s Decisions lists show, while one shows
 /// (navigation.md, *One door per kind*): the topics of Settled you opened,
-/// closed or showed whole, as in a project's view.
+/// closed or showed whole, as in a project's view, which stand as you left
+/// them in the chat while the app runs (A344).
 final chatDecisionsShownProvider = NotifierProvider.autoDispose
     .family<DecisionsShownNotifier, DecisionsShown, ChatId>(
-      (_) => DecisionsShownNotifier(),
+      DecisionsShownNotifier.ofChat,
     );
 
 /// What a list of decisions shows: a project's Decisions view, or a chat's
 /// Decisions.
 class DecisionsShownNotifier extends Notifier<DecisionsShown> {
+  DecisionsShownNotifier() : chat = null;
+
+  /// Chat [chat]'s Decisions, whose topics stand as you left them in it
+  /// ([ListFolds]); its Find starts empty each time it shows.
+  DecisionsShownNotifier.ofChat(ChatId this.chat);
+
+  final ChatId? chat;
+
+  /// Where its chat keeps its topics; none for a project's view.
+  ListFolds? get _folds => switch (chat) {
+    final chat? => ref.read(listSpotsProvider).foldsOf(chat),
+    null => null,
+  };
+
   @override
-  DecisionsShown build() => const DecisionsShown();
+  DecisionsShown build() => switch (_folds) {
+    final folds? => DecisionsShown(
+      opened: folds.decisionTopics.value,
+      whole: folds.wholeTopics.value,
+    ),
+    null => const DecisionsShown(),
+  };
 
   void choose(DecisionsTab tab) => state = state.copyWith(tab: tab);
 
@@ -2876,15 +2898,20 @@ class DecisionsShownNotifier extends Notifier<DecisionsShown> {
       state = state.copyWith(everywhere: everywhere);
 
   /// Opens one of Settled's topics, or closes it.
-  void flip(String topic) => state = state.copyWith(
-    opened: state.opened.contains(topic)
-        ? {...state.opened}.difference({topic})
-        : {...state.opened, topic},
-  );
+  void flip(String topic) {
+    state = state.copyWith(
+      opened: state.opened.contains(topic)
+          ? {...state.opened}.difference({topic})
+          : {...state.opened, topic},
+    );
+    _folds?.decisionTopics.value = state.opened;
+  }
 
   /// Shows every row of one of Settled's topics.
-  void showWhole(String topic) =>
-      state = state.copyWith(whole: {...state.whole, topic});
+  void showWhole(String topic) {
+    state = state.copyWith(whole: {...state.whole, topic});
+    _folds?.wholeTopics.value = state.whole;
+  }
 }
 
 /// The decisions Find finds for a text in a project, or in every project
