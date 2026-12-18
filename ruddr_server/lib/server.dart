@@ -6,6 +6,7 @@ import 'package:ruddr_client/local_server.dart';
 import 'package:ruddr_cloud_client/ruddr_cloud_client.dart'
     as cloud
     show Client;
+import 'package:ruddr_pass/ruddr_pass.dart' show PassCheck, cloudPassKeys;
 import 'package:serverpod/protocol.dart' as serverpod show RuntimeSettings;
 import 'package:serverpod/serverpod.dart';
 // Serverpod's reader of its arguments, which it doesn't export: the run
@@ -38,6 +39,7 @@ import 'src/backups/backups.dart';
 import 'src/calls/call_service.dart';
 import 'src/calls/devices.dart';
 import 'src/calls/fcm_sender.dart';
+import 'src/pairing/anywhere_endpoint.dart';
 import 'src/pairing/endpoint_key.dart';
 import 'src/pairing/pairing.dart';
 import 'src/pairing/wifi_certificate.dart';
@@ -1065,8 +1067,10 @@ Future<Serverpod> run(List<String> args) async {
   team.compactor = compactor;
   // This machine's Ruddr account (S418; payments.md, Signing in and the
   // pass): its sign-in through your browser, and the pass it keeps and
-  // renews, read back as the server starts. Nothing on the machine is gated
-  // by it (go-to-market/p1 A).
+  // renews, read back as the server starts. The desk is never gated by it
+  // (go-to-market/p1 A); Anywhere's endpoint follows it (S479). A
+  // development run checks passes against the keys RUDDR_PASS_KEYS names
+  // too, as a test's stand-in cloud signs them.
   final account = RuddrServices.account = CloudAccount(
     client: cloud.Client(thisMachine.cloud),
     folder: '${thisMachine.dataFolder}/account',
@@ -1076,6 +1080,16 @@ Future<Serverpod> run(List<String> args) async {
       log: (message) => stderr.writeln('account: $message'),
     ).read,
     name: thisMachine.host ?? 'Ruddr',
+    check: PassCheck(
+      keys: {
+        ...cloudPassKeys,
+        if (!installed)
+          ...CloudAccount.passKeysNamed(
+            environment[CloudAccount.passKeysVariable],
+            log: (message) => stderr.writeln('account: $message'),
+          ),
+      },
+    ),
     log: (message) => stderr.writeln('account: $message'),
   );
   await account.start();
@@ -1097,10 +1111,11 @@ Future<Serverpod> run(List<String> args) async {
   // The key of the server's Anywhere endpoint (S477; anywhere.md, How the
   // two meet), made once in the data folder: its EndpointId goes in each
   // pairing's QR and each claim's answer.
-  pairing.endpointId = (await EndpointKey.inFolder(
+  final endpointKey = await EndpointKey.inFolder(
     thisMachine.dataFolder,
     log: (message) => stderr.writeln('anywhere: $message'),
-  ))?.id;
+  );
+  pairing.endpointId = endpointKey?.id;
   final calls = RuddrServices.calls = CallService(
     withSession: withSession,
     agents: agents,
@@ -1305,6 +1320,22 @@ Future<Serverpod> run(List<String> args) async {
   // and pinned by the key a pairing's QR carries.
   if (thisMachine.wifiPort case final port?) {
     await _listenOnWifi(pod, thisMachine, pairing, port);
+  }
+  // Anywhere reaches the server through its own endpoint (S479;
+  // anywhere.md, How the two meet), on its key, while the machine is
+  // signed in: each stream passed on to the Wi-Fi listener, where a phone
+  // on your Wi-Fi arrives too; so only where that listener runs.
+  if ((RuddrServices.wifi, endpointKey) case (final wifi?, final key?)) {
+    final anywhere = AnywhereEndpoint(
+      key: key,
+      wifiPort: wifi.port,
+      admits: pairing.admitsOnAnywhere,
+      library:
+          environment[AnywhereEndpoint.libraryVariable] ??
+          AnywhereEndpoint.libraryBeside(Platform.resolvedExecutable),
+      log: (message) => stderr.writeln('anywhere: $message'),
+    )..follow(account.watch());
+    pod.experimental.shutdownTasks.addTask('Anywhere', anywhere.close);
   }
   // Serverpod's own log tells each call of 100 ms or more, with where its
   // time went (S155; timeCalls).

@@ -20,6 +20,11 @@ dependencies:
   # the tests' TMPDIR is long since 0.5.3 (S484).
   hc_client: ^0.5.3
   http: ^1.6.0
+  # Anywhere's endpoint (S479; anywhere.md, The binding): iroh's QUIC
+  # between the server's Ed25519 key and a phone's, pinned to one exact
+  # version, never forked. Its library is built from this pinned source
+  # (`dart run iroh_quic:build`), never from `setup`'s download.
+  iroh_quic: 1.6.0
   # A checker's guard words split as a POSIX shell splits them, never run
   # (S281; guardSettingsOf), the version the server's packages bring.
   io: ^1.1.0

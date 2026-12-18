@@ -55,9 +55,10 @@ import '../whole_file.dart';
 /// is taken only while the machine stands where it asked from: an answer
 /// to a sign-in cancelled or ended since, or to a credential forgotten
 /// since, is dropped. The file is written one write after another, each
-/// writing where the machine stands as it runs. Nothing on the machine is
-/// gated by the pass (go-to-market/p1 A): what Anywhere holds is the
-/// cloud's to give.
+/// writing where the machine stands as it runs. The desk is never gated by
+/// the pass (go-to-market/p1 A; payments.md: "An ended plan stops those,
+/// never the desk"): Anywhere's endpoint alone follows it, running while
+/// one is kept (S479; AnywhereEndpoint).
 final class CloudAccount {
   CloudAccount({
     required this.client,
@@ -108,6 +109,32 @@ final class CloudAccount {
 
   /// The file the credential and the pass are kept in, in [folder].
   static const fileName = 'account.json';
+
+  /// The variable a development run takes more pass keys from (S479), as
+  /// a test's stand-in cloud signs with its own: a JSON object of each
+  /// key's id to its public key, in base64url, as [PassCheck] takes them.
+  /// An installed server reads none.
+  static const passKeysVariable = 'RUDDR_PASS_KEYS';
+
+  /// The keys [named], [passKeysVariable]'s, gives: none when it names
+  /// none, nor when it holds anything but such an object, which is logged
+  /// to [log].
+  static Map<String, String> passKeysNamed(
+    String? named, {
+    void Function(String message)? log,
+  }) {
+    if (named == null || named.isEmpty) return const {};
+    try {
+      if (jsonDecode(named) case final Map<String, Object?> keys
+          when keys.values.every((key) => key is String)) {
+        return keys.cast<String, String>();
+      }
+    } on FormatException {
+      // Logged below.
+    }
+    log?.call('$passKeysVariable holds no pass keys by their ids; none taken');
+    return const {};
+  }
 
   String get _file => '$folder/$fileName';
 

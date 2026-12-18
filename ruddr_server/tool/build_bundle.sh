@@ -6,7 +6,9 @@
 #   ruddr_server/tool/build_bundle.sh <file>.tar.gz
 #
 # A bundle holds:
-#   bundle/      the server, compiled by `dart build cli`
+#   bundle/      the server, compiled by `dart build cli`, with iroh's
+#                library beside its bundle/bin/main, which Anywhere's
+#                endpoint loads (S479)
 #   ruddr        the agents' CLI (SPEC §20), compiled
 #   config/      production.yaml; models.yaml, the models a chat's card lists;
 #                and changes.json, the build, its number and its changes,
@@ -26,6 +28,12 @@
 # the SDK Grok's reader runs on as it is in grok/node_modules, installing
 # nothing: the Mac app's build, where npm isn't, which carries it from
 # Linux (S308).
+#
+# iroh's library is the one tool/build_iroh.sh built from the source the
+# lock pins (anywhere.md, The binding), once for each version, in a folder
+# it alone writes: never iroh_quic's `setup`'s download. A bundle never goes
+# without it: run that first. RUDDR_IROH_LIBRARY names another file to
+# carry, for tests.
 set -eu
 
 source_dir=$(cd "$(dirname "$0")/.." && pwd)
@@ -60,6 +68,20 @@ if [ -e "$out" ] || [ -L "$out" ]; then
 fi
 [ -d "$client_dir" ] ||
   fail "there's no ruddr_client beside ruddr_server to build $cli from"
+
+# iroh's library for this machine, where build_iroh.sh puts the one it
+# builds.
+case $(uname -s) in
+  Darwin) iroh_file=libirohdart_ffi.dylib ;;
+  *) iroh_file=libirohdart_ffi.so ;;
+esac
+iroh_library=${RUDDR_IROH_LIBRARY:-}
+if [ -z "$iroh_library" ]; then
+  iroh_library=$("$source_dir/tool/build_iroh.sh" --path) ||
+    fail "Anywhere's endpoint has no iroh library"
+fi
+[ -f "$iroh_library" ] ||
+  fail "Anywhere's endpoint has no iroh library at $iroh_library: build it with ruddr_server/tool/build_iroh.sh"
 rm -rf "$work_root" "$out.new"
 mkdir -p "$(dirname "$work")" || fail "making $work_root failed"
 
@@ -67,6 +89,8 @@ printf '%s\n' "Building the server into $work"
 (cd "$source_dir" && "$dart" build cli --target bin/main.dart \
   --output "$work") || fail "the build failed"
 [ -x "$work/bundle/bin/main" ] || fail "the build made no bundle/bin/main"
+cp -p "$iroh_library" "$work/bundle/bin/$iroh_file" ||
+  fail "copying iroh's library beside the server failed"
 mkdir "$work/config" "$work/migrations" "$work/hooks" "$work/grok" \
   "$work/roles" ||
   fail "the build already held config/, migrations/, hooks/, grok/ or roles/"

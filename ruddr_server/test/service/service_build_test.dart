@@ -9,8 +9,17 @@ import 'dart:typed_data';
 
 import 'package:test/test.dart';
 
+import 'package:cryptography/cryptography.dart' show Ed25519;
+import 'package:ruddr_client/endpoint_id.dart';
+import 'package:ruddr_server/src/pairing/anywhere_endpoint.dart';
+import 'package:ruddr_server/src/pairing/endpoint_key.dart';
+
 import '../hc/support/waits.dart' show until;
+import '../server_start_test.dart' show StartedServer;
+import '../pairing/support/anywhere_phones.dart'
+    show anywhereEnvironment, signedInWithAnywhere;
 import '../support/executables.dart' show writeExecutable;
+import '../support/iroh_library.dart';
 
 /// The real `tool/install_service.sh` from this checkout, building the
 /// server's bundle for production and installing it into scratch XDG folders
@@ -56,6 +65,11 @@ void main() {
         // first.
         writeExecutable('${bin.path}/busctl', '#!/bin/sh\nexit 0\n');
         await Directory('${root.path}/home').create();
+        // iroh's library, as this machine built it, where the build looks
+        // for it in the scratch home (S479).
+        final iroh = File(irohLibraryPath(home: '${root.path}/home'));
+        await iroh.parent.create(recursive: true);
+        await File(irohLibrary()).copy(iroh.path);
         await File(
           '${root.path}/home/.profile',
         ).writeAsString('PATH="${bin.path}:\$PATH"\nexport PATH\n');
@@ -260,6 +274,138 @@ void main() {
             'then SIGTERM stops it cleanly, so Restart=on-failure leaves it stopped.',
             () {
               expect(exitCode, 0, reason: output);
+            },
+          );
+        },
+      );
+
+      group(
+        'when the unit\'s command runs signed in with a pass the test\'s key signed, RUDDR_PASS_KEYS naming that key, Ruddr\'s cloud at a port nothing listens on (S479),',
+        () {
+          late String output;
+
+          setUpAll(() async {
+            for (final MapEntry(key: path, value: text)
+                in (await signedInWithAnywhere()).entries) {
+              await File(
+                    '$serviceDir/$path',
+                  )
+                  .create(recursive: true)
+                  .then((file) => file.writeAsString(text));
+            }
+            final runtime = await Directory('${root.path}/run').create();
+            await Process.run('chmod', ['700', runtime.path]);
+            final command = unit['ExecStart']!;
+            final executable =
+                jsonDecode(command.substring(0, command.indexOf('" ') + 1))
+                    as String;
+            final arguments = command
+                .substring(command.indexOf('" ') + 2)
+                .split(' ');
+            final server = await Process.start(
+              executable,
+              arguments,
+              workingDirectory: unit['WorkingDirectory'],
+              environment: {
+                ...unitEnvironment,
+                ...await anywhereEnvironment(),
+                'HOME': '${root.path}/home',
+                'PATH': '/usr/local/bin:/usr/bin:/bin',
+                'XDG_RUNTIME_DIR': runtime.path,
+                'LANG': 'C.UTF-8',
+                'HC_SOCKET': '${runtime.path}/no-core.sock',
+                'SERVERPOD_API_SERVER_PORT': '0',
+                'RUDDR_PROXY_PORT': '0',
+              },
+              includeParentEnvironment: false,
+            );
+            var stopped = false;
+            addTearDown(() async {
+              if (!stopped) {
+                server.kill(ProcessSignal.sigkill);
+                await server.exitCode.timeout(const Duration(seconds: 30));
+              }
+            });
+            final lines = StringBuffer();
+            final done = Future.wait([
+              server.stdout.transform(utf8.decoder).forEach(lines.write),
+              server.stderr.transform(utf8.decoder).forEach(lines.write),
+            ]);
+            await until(
+              () => '$lines'.contains('account: a pass was refused'),
+              within: const Duration(seconds: 60),
+              what: 'its account to read the pass it keeps',
+            );
+            server.kill(ProcessSignal.sigterm);
+            await server.exitCode.timeout(const Duration(seconds: 30));
+            stopped = true;
+            await done.timeout(const Duration(seconds: 30));
+            output = '$lines';
+          });
+
+          test(
+            'then it refuses the pass, its key not the cloud\'s, as an installed server takes no other.',
+            () {
+              expect(
+                output,
+                contains(
+                  'account: a pass was refused, and isn\'t kept: unknownKey',
+                ),
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'when the bundle\'s server runs as a development run in a folder of its own, signed in with a pass the test\'s key signed, its Wi-Fi listener on a free port, naming no iroh library (S479),',
+        () {
+          late List<int> carried;
+          late StartedServer server;
+          late String keyId;
+
+          setUpAll(() async {
+            carried = await File(
+              '$serviceDir/bundle/bin/libirohdart_ffi.so',
+            ).readAsBytes();
+            server = await StartedServer.start(
+              executable: '$serviceDir/bundle/bin/main',
+              listeners: 2,
+              files: await signedInWithAnywhere(),
+              environment: {
+                ...await anywhereEnvironment(),
+              }..remove(AnywhereEndpoint.libraryVariable),
+            );
+            addTearDown(server.stop);
+            await server.untilSaid(
+              'anywhere: your phones reach this server through Anywhere as',
+            );
+            final secret = await File(
+              '${server.folder}/${EndpointKey.folderName}/${EndpointKey.fileName}',
+            ).readAsBytes();
+            final public = await (await Ed25519().newKeyPairFromSeed(
+              secret,
+            )).extractPublicKey();
+            keyId = endpointIdOf(public.bytes);
+          });
+
+          test(
+            'then the bundle carries iroh\'s library beside its server, as this machine built it.',
+            () {
+              expect(carried, File(irohLibrary()).readAsBytesSync());
+            },
+          );
+
+          test(
+            'then its server binds Anywhere\'s endpoint as its key\'s EndpointId, with the library beside it.',
+            () {
+              expect(
+                server.output,
+                contains(
+                  'anywhere: your phones reach this server through Anywhere '
+                  'as $keyId, directly at ',
+                ),
+              );
             },
           );
         },

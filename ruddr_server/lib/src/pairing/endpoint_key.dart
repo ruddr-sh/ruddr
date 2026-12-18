@@ -14,7 +14,7 @@ import '../whole_file.dart';
 /// and a new one would leave every phone paired before unable to reach
 /// it.
 final class EndpointKey {
-  EndpointKey._(this.id);
+  EndpointKey._(this.secret, this.id);
 
   /// The folder of the data folder it's kept in, its own: the listener's
   /// is made again whole when its certificate is.
@@ -26,6 +26,10 @@ final class EndpointKey {
   /// How many bytes it is: the Ed25519 seed iroh loads as an endpoint's
   /// secret key.
   static const length = 32;
+
+  /// Its 32 bytes, the Ed25519 seed Anywhere's endpoint binds with
+  /// (S479; AnywhereEndpoint).
+  final List<int> secret;
 
   /// Its public key, the EndpointId, as base64url, its 43 characters with
   /// no padding.
@@ -59,7 +63,7 @@ final class EndpointKey {
       final public = await (await Ed25519().newKeyPairFromSeed(
         secret,
       )).extractPublicKey();
-      return EndpointKey._(endpointIdOf(public.bytes));
+      return EndpointKey._(secret, endpointIdOf(public.bytes));
     } on Object catch (error) {
       log?.call('the endpoint\'s key in ${file.path} can\'t be read: $error');
       return null;

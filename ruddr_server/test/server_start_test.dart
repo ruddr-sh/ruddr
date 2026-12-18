@@ -15,7 +15,7 @@ import 'support/server_process.dart';
 import 'support/tools_here.dart';
 import 'reviews/support/review_repos.dart';
 import 'support/executables.dart' show copyExecutable, writeExecutable;
-import 'support/scratch_files.dart' show newScratch, textAt;
+import 'support/scratch_files.dart' show newScratch, textAt, writeFiles;
 import 'team/support/team_support.dart';
 
 void main() {
@@ -425,7 +425,10 @@ class StartedServer {
   /// are scripts its hooks folder holds, by name: copies of the paths
   /// given, to run. [programs] are the stand-ins its PATH finds first, by
   /// name: copies of the paths given, in its folder's `bin`, which the
-  /// Linux tests alone run (AGENTS.md).
+  /// Linux tests alone run (AGENTS.md). [files] are in its folder, its
+  /// data folder, before it starts, each a text by its path there, as a
+  /// sign-in it keeps (S479). [executable] runs in place of [entrypoint]'s
+  /// build, such as a bundle's server (S479).
   static Future<StartedServer> start({
     String entrypoint = 'bin/main.dart',
     int listeners = 1,
@@ -435,9 +438,11 @@ class StartedServer {
     Map<String, String> environment = const {},
     Map<String, String> hooks = const {},
     Map<String, String> programs = const {},
+    Map<String, String> files = const {},
+    String? executable,
   }) async {
     final package = Directory.current.path;
-    final executable = await compiledServer(target: entrypoint);
+    executable ??= await compiledServer(target: entrypoint);
     final directory = await Directory.systemTemp.createTemp('ruddr_server.');
     Process? process;
     try {
@@ -458,6 +463,7 @@ class StartedServer {
       for (final MapEntry(key: name, value: source) in programs.entries) {
         copyExecutable(source, '${directory.path}/bin/$name');
       }
+      await writeFiles(directory.path, files);
 
       final runsWith = {
         ...serverEnvironment(

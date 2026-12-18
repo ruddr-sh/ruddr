@@ -110,6 +110,18 @@ void main() {
           },
         );
 
+        test(
+          'then the app carries iroh\'s library beside the server (S479).',
+          () {
+            expect(
+              textAt(
+                '$root/release/Ruddr.app/Contents/Resources/server/bundle/bin/$_irohFile',
+              ),
+              'iroh\'s library\n',
+            );
+          },
+        );
+
         test('then the app carries the server\'s LaunchAgent.', () {
           expect(
             textAt(
@@ -282,13 +294,20 @@ bool _there(String path) =>
     FileSystemEntity.typeSync(path, followLinks: false) !=
     FileSystemEntityType.notFound;
 
+/// iroh's library's file, as build_bundle.sh names it on the machine it
+/// runs on.
+final _irohFile = Platform.isMacOS
+    ? 'libirohdart_ffi.dylib'
+    : 'libirohdart_ffi.so';
+
 /// The checkout's lock of the SDK Grok's reader runs on.
 const _lock = '{"lockfileVersion": 3}\n';
 
 /// A scratch checkout, named for [prefix], as carry_server.sh reaches it:
 /// the server's build scripts and the Mac project's phase and LaunchAgent,
 /// as they are here, with the server's sources each a line; a Dart that
-/// builds each program as a script, and a library beside the server's; an
+/// builds each program as a script, and a library beside the server's;
+/// iroh's library, a stand-in, which [_carry] names as this machine's; an
 /// npm that says it ran, in `npm-ran`; and [tools], each a script's body by
 /// its name, first on PATH. The SDK of Grok's reader isn't there.
 Future<String> _checkout(
@@ -332,6 +351,7 @@ Future<String> _checkout(
     root,
     {
       'tools/npm': '#!/bin/sh\ntouch "$root/npm-ran"\nmkdir -p node_modules\n',
+      'iroh/libirohdart_ffi': 'iroh\'s library\n',
       // `dart build cli … --output <folder>` makes <folder>/bundle/bin/main
       // and a library in <folder>/bundle/lib;
       // `dart compile exe … -o <file>` makes <file>.
@@ -376,6 +396,8 @@ Future<ProcessResult> _carry(
   environment: {
     'PATH': '$root/tools:/usr/bin:/bin',
     'HOME': '$root/home',
+    // iroh's library, a stand-in, as this machine built it (S479).
+    'RUDDR_IROH_LIBRARY': '$root/iroh/libirohdart_ffi',
     'CONFIGURATION': configuration,
     'DART_DEFINES': [
       for (final define in defines) base64.encode(utf8.encode(define)),

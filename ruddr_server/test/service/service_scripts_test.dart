@@ -7,6 +7,7 @@ import 'package:test/test.dart';
 
 import '../backups/support/backup_world.dart' show makeDatabase, rowsOf;
 import '../support/executables.dart' show copyExecutable, writeExecutable;
+import '../support/iroh_library.dart' show irohLibraryPath;
 import '../support/server_process.dart' show compiledServer;
 
 /// tool/build_bundle.sh, tool/install.sh and tool/uninstall.sh (S138), and
@@ -132,6 +133,7 @@ WantedBy=default.target
           'then the service\'s folder holds the server, its production config and model lists, the migrations, the hooks and its uninstall.sh and restore.sh, and nothing half made.',
           () {
             expect(scripts.serviceFiles(), [
+              'bundle/bin/libirohdart_ffi.so',
               'bundle/bin/main',
               'bundle/lib/libsqlite3.so',
               'config/models.yaml',
@@ -206,6 +208,7 @@ WantedBy=default.target
           'then the service\'s folder holds the server\'s changes beside its config, and nothing half made.',
           () {
             expect(scripts.serviceFiles(), [
+              'bundle/bin/libirohdart_ffi.so',
               'bundle/bin/main',
               'bundle/lib/libsqlite3.so',
               'config/changes.json',
@@ -1707,6 +1710,153 @@ exec /usr/bin/mv "$@"
   });
 
   group(
+    'Given a checkout on a machine with no iroh library (S479),',
+    () {
+      late _Scripts scripts;
+      late String library;
+
+      setUpAll(() async {
+        scripts = await _Scripts.create(root, 'no-iroh');
+        library = irohLibraryPath(home: '${scripts.root}/home');
+        await File(library).delete();
+      });
+
+      group('when the service is installed,', () {
+        late ProcessResult installed;
+
+        setUpAll(() async {
+          installed = await scripts.run('install_service.sh');
+        });
+
+        test(
+          'then it is refused, naming where the library goes and what builds it there.',
+          () {
+            expect(
+              (installed.exitCode, installed.stderr),
+              (
+                1,
+                'build_bundle.sh: Anywhere\'s endpoint has no iroh library '
+                    'at $library: build it with '
+                    'ruddr_server/tool/build_iroh.sh; no bundle was made.\n'
+                    'install_service.sh: building the bundle failed; '
+                    'the service is as it was.\n',
+              ),
+            );
+          },
+        );
+
+        test('then nothing was built, written or started.', () {
+          expect(
+            [
+              scripts.dartCalls(),
+              scripts.systemctlCalls(),
+              scripts.unit.existsSync(),
+            ],
+            [isEmpty, isEmpty, isFalse],
+          );
+        });
+      });
+    },
+  );
+
+  group(
+    'Given a checkout on a machine whose one iroh library is iroh_quic\'s download, in iroh_quic\'s own cache, where its build would go too (S479),',
+    () {
+      late _Scripts scripts;
+
+      setUpAll(() async {
+        scripts = await _Scripts.create(root, 'downloaded-iroh');
+        await File(
+          irohLibraryPath(home: '${scripts.root}/home'),
+        ).delete();
+        await File(
+          '${scripts.root}/home/.cache/${scripts.irohQuicCached}',
+        ).create(recursive: true).then((it) => it.writeAsString('a download'));
+      });
+
+      group('when its bundle is built,', () {
+        late ProcessResult built;
+        late String bundle;
+
+        setUpAll(() async {
+          bundle = '${scripts.root}/bundle';
+          built = await scripts.buildBundle(bundle);
+        });
+
+        test('then it is refused, and no bundle is made.', () {
+          expect(
+            [built.exitCode, built.stderr, Directory(bundle).existsSync()],
+            [1, contains('has no iroh library'), isFalse],
+          );
+        });
+      });
+    },
+  );
+
+  group(
+    'Given a checkout on a machine with no iroh library, and an iroh_quic:build that leaves one saying "from the source" in the cache it\'s given (S479),',
+    () {
+      late _Scripts scripts;
+      late String library;
+
+      setUpAll(() async {
+        scripts = await _Scripts.create(root, 'builds-iroh');
+        library = irohLibraryPath(home: '${scripts.root}/home');
+        await File(library).delete();
+        await File(
+          '${scripts.root}/iroh-builds',
+        ).writeAsString(scripts.irohQuicCached);
+      });
+
+      group('when tool/build_iroh.sh runs,', () {
+        late ProcessResult built;
+        late List<String> dartCalls;
+        late List<String> cached;
+
+        setUpAll(() async {
+          built = await scripts.run('build_iroh.sh');
+          dartCalls = scripts.dartCalls();
+          cached = _Scripts.filesIn('${scripts.root}/home/.cache');
+        });
+
+        test('then it prints where the library is.', () {
+          expect((built.exitCode, built.stdout), (0, '$library\n'));
+        });
+
+        test('then iroh_quic built it once, from ruddr_server\'s lock.', () {
+          expect(dartCalls, ['${scripts.source} | run iroh_quic:build']);
+        });
+
+        test('then it is the one file in the caches, as it was built.', () {
+          expect(
+            [cached, File(library).readAsStringSync()],
+            [
+              [library.substring('${scripts.root}/home/.cache/'.length)],
+              'from the source',
+            ],
+          );
+        });
+
+        group('and it runs again,', () {
+          late ProcessResult again;
+
+          setUpAll(() async {
+            scripts.clearCalls();
+            again = await scripts.run('build_iroh.sh');
+          });
+
+          test('then it prints the same, and builds nothing.', () {
+            expect(
+              [again.stdout, scripts.dartCalls()],
+              ['$library\n', isEmpty],
+            );
+          });
+        });
+      });
+    },
+  );
+
+  group(
     'Given an installed service whose move of the agents\' CLI onto PATH will fail,',
     () {
       late _Scripts scripts;
@@ -1795,6 +1945,7 @@ exec /usr/bin/mv "$@"
           'then the folder holds the server, the agents\' CLI, its config, migrations, hooks, roles and team.yaml, and install.sh, uninstall.sh and restore.sh.',
           () {
             expect(_Scripts.filesIn(folder), [
+              'bundle/bin/libirohdart_ffi.so',
               'bundle/bin/main',
               'bundle/lib/libsqlite3.so',
               'config/models.yaml',
@@ -1905,6 +2056,7 @@ exec /usr/bin/mv "$@"
           'then the service\'s folder holds the bundle\'s server, config, migrations, hooks and role, its uninstall.sh and restore.sh and the record of the role as shipped, and nothing it unpacked.',
           () {
             expect(scripts.serviceFiles(), [
+              'bundle/bin/libirohdart_ffi.so',
               'bundle/bin/main',
               'bundle/lib/libsqlite3.so',
               'config/models.yaml',
@@ -3913,6 +4065,7 @@ final class _Scripts {
     }
     for (final script in [
       'build_bundle.sh',
+      'build_iroh.sh',
       'install.sh',
       'uninstall.sh',
       'restore.sh',
@@ -3932,6 +4085,13 @@ final class _Scripts {
     ).copy('$source/config/production.yaml');
     await File('config/models.yaml').copy('$source/config/models.yaml');
     await File('$source/config/development.yaml').writeAsString('dev\n');
+    // The lock, which pins iroh_quic, and iroh's library where
+    // tool/build_iroh.sh puts it in the scratch home's caches, a stand-in,
+    // which the bundle carries beside its server (S479).
+    await File('pubspec.lock').copy('$source/pubspec.lock');
+    await File(irohLibraryPath(home: '$root/home'))
+        .create(recursive: true)
+        .then((library) => library.writeAsString('iroh\'s library\n'));
     await File(
       '$source/migrations/20261107054943678/migration.sql',
     ).writeAsString('-- a migration\n');
@@ -3957,6 +4117,12 @@ printf '{}\n' > node_modules/@cursor/sdk/package.json
     await _script('$root/bin/dart', r'''
 #!/bin/sh
 printf '%s | %s\n' "$PWD" "$*" >> "$LOGS/dart.log"
+if [ "$*" = 'run iroh_quic:build' ]; then
+  built=$IROHDART_CACHE_DIR/$(cat "$LOGS/iroh-builds")
+  mkdir -p "$(dirname "$built")"
+  printf 'from the source' > "$built"
+  exit 0
+fi
 if [ "$1" = run ]; then exec "$REAL_DART" "$@"; fi
 if [ "$1" = compile ]; then
   out=""
@@ -4214,6 +4380,15 @@ esac
   }
 
   List<String> dartCalls() => _lines('$root/dart.log');
+
+  /// Where iroh_quic keeps its library in a cache, whether its `build` made
+  /// it or its `setup` downloaded it: `iroh_quic/v<version>/<target>/`, at
+  /// the version and target Ruddr's own path names (S479).
+  String get irohQuicCached {
+    final parts = irohLibraryPath(home: '$root/home').split('/');
+    final [version, target, file] = parts.sublist(parts.length - 3);
+    return 'iroh_quic/v$version/$target/$file';
+  }
 
   List<String> systemctlCalls() => _lines('$root/systemctl.log');
 

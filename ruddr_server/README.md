@@ -152,6 +152,12 @@ roles Ruddr ships (`roles/`), `team.yaml`, and `install.sh`,
 `ruddr`.
 `build_bundle.sh` builds it beside where it goes and moves it there whole.
 
+The server in it carries iroh's library beside it, which Anywhere's endpoint
+loads (S479). Build that first with `tool/build_iroh.sh`, once for each
+iroh_quic version the lock pins. It needs cargo, and builds from the pinned
+source into `~/.cache/ruddr/iroh/` (`~/Library/Caches/ruddr/iroh/` on a Mac).
+A bundle takes the library from there alone, never iroh_quic's download.
+
 Before it changes anything, `install.sh` makes sure of what the machine
 needs (S139), asking you first:
 

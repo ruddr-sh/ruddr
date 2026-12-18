@@ -32,6 +32,8 @@ import '../team/tokens.dart' show newTokenSecret, tokenHashOf;
 ///   pairs still, which pairs no more at its [wrongTriesPerCode]th, and
 ///   against its source, the address the listener sees, which is held off
 ///   [heldOff] at its [wrongTriesPerSource]th.
+/// - **Anywhere admits** (S479; [admitsOnAnywhere]) a phone whose claim
+///   named its EndpointId, and any while a code a paired app made pairs.
 /// - **A reset** (`ruddr pairing reset`, yours, in your own terminal)
 ///   clears every pairing and code, so the open claim is free again: your
 ///   app claims it at once.
@@ -183,6 +185,29 @@ final class Pairing {
     }
     return token;
   });
+
+  /// Whether Anywhere's endpoint admits a connection from [endpointId]
+  /// (S479; anywhere.md, How the two meet): a paired phone's, the one its
+  /// claim named, or any while a code a paired app made pairs still, for
+  /// its [codeLife]. Asked as each connection opens, and again at each
+  /// stream it opens, so a code that ended and a [reset] hold on one
+  /// already open.
+  Future<bool> admitsOnAnywhere(String endpointId) {
+    final now = _now().toUtc();
+    return withSession(
+      (session) async =>
+          await PairedDevice.db.count(
+                session,
+                where: (t) => t.endpointId.equals(endpointId),
+              ) >
+              0 ||
+          await PairingCode.db.count(
+                session,
+                where: (t) => t.deviceId.equals(null) & (t.expiresAt > now),
+              ) >
+              0,
+    );
+  }
 
   /// Refuses [source]'s claim while it's held off (S448), and lets it go
   /// once its time is over, its count from nothing.
