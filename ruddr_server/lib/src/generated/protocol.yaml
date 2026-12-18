@@ -214,6 +214,8 @@ reviews:
   - mark:
   - markFile:
   - markCommit:
+  - markTests:
+  - tests:
   - commitDiff:
   - seen:
   - definition:

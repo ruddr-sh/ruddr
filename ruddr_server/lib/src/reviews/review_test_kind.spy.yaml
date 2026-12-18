@@ -1,0 +1,11 @@
+### What a test call is (S518): a test, a group, whose title is part of
+### each sentence under it, or a label, a call titled first that holds
+### calls but whose title isn't a clause, as a framework's wrapper is.
+enum: ReviewTestKind
+serialized: byName
+default: unknown
+values:
+  - test
+  - group
+  - label
+  - unknown

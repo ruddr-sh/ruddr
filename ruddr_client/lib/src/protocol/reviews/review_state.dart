@@ -30,6 +30,7 @@ abstract class ReviewState
     this.seen,
     this.box,
     required this.marked,
+    this.parts,
     required this.since,
     required this.files,
     required this.commits,
@@ -46,6 +47,7 @@ abstract class ReviewState
     List<_ihazdymi.ReviewSeen>? seen,
     _iag1cq9h.ReviewBox? box,
     required List<String> marked,
+    List<String>? parts,
     required List<String> since,
     required List<_ioryf38l.ReviewRow> files,
     required List<_ioryf38l.ReviewRow> commits,
@@ -73,6 +75,11 @@ abstract class ReviewState
       marked: _iiuo4gst.Protocol().deserialize<List<String>>(
         jsonSerialization['marked'],
       ),
+      parts: jsonSerialization['parts'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<List<String>>(
+              jsonSerialization['parts'],
+            ),
       since: _iiuo4gst.Protocol().deserialize<List<String>>(
         jsonSerialization['since'],
       ),
@@ -123,6 +130,11 @@ abstract class ReviewState
   /// The ids of the changes you marked reviewed, of those at the head.
   List<String> marked;
 
+  /// The parts you marked reviewed of changes at the head not marked
+  /// whole, through a test call's mark (S518; [ReviewTestCall.parts]), as
+  /// `<id>@<rows>`. Null from a server before S518, as none.
+  List<String>? parts;
+
   /// The commits since your review, oldest first: those the head you
   /// last looked at doesn't hold; none before your first Seen.
   List<String> since;
@@ -164,6 +176,7 @@ abstract class ReviewState
         const _isc.$UndefinedList<_ihazdymi.ReviewSeen>(),
     _iag1cq9h.ReviewBox? box,
     List<String>? marked,
+    List<String>? parts = const _isc.$UndefinedList<String>(),
     List<String>? since,
     List<_ioryf38l.ReviewRow>? files,
     List<_ioryf38l.ReviewRow>? commits,
@@ -183,6 +196,7 @@ abstract class ReviewState
       if (seen != null) 'seen': seen?.toJson(valueToJson: (v) => v.toJson()),
       if (box != null) 'box': box?.toJson(),
       'marked': marked.toJson(),
+      if (parts != null) 'parts': parts?.toJson(),
       'since': since.toJson(),
       'files': files.toJson(valueToJson: (v) => v.toJson()),
       'commits': commits.toJson(valueToJson: (v) => v.toJson()),
@@ -204,6 +218,7 @@ abstract class ReviewState
         'seen': seen?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
       if (box != null) 'box': box?.toJson(),
       'marked': marked.toJson(),
+      if (parts != null) 'parts': parts?.toJson(),
       'since': since.toJson(),
       'files': files.toJson(valueToJson: (v) => v.toJsonForProtocol()),
       'commits': commits.toJson(valueToJson: (v) => v.toJsonForProtocol()),
@@ -231,6 +246,7 @@ class _ReviewStateImpl extends ReviewState {
     List<_ihazdymi.ReviewSeen>? seen,
     _iag1cq9h.ReviewBox? box,
     required List<String> marked,
+    List<String>? parts,
     required List<String> since,
     required List<_ioryf38l.ReviewRow> files,
     required List<_ioryf38l.ReviewRow> commits,
@@ -245,6 +261,7 @@ class _ReviewStateImpl extends ReviewState {
          seen: seen,
          box: box,
          marked: marked,
+         parts: parts,
          since: since,
          files: files,
          commits: commits,
@@ -266,6 +283,7 @@ class _ReviewStateImpl extends ReviewState {
         const _isc.$UndefinedList<_ihazdymi.ReviewSeen>(),
     Object? box = _Undefined,
     List<String>? marked,
+    List<String>? parts = const _isc.$UndefinedList<String>(),
     List<String>? since,
     List<_ioryf38l.ReviewRow>? files,
     List<_ioryf38l.ReviewRow>? commits,
@@ -284,6 +302,9 @@ class _ReviewStateImpl extends ReviewState {
           : seen,
       box: box is _iag1cq9h.ReviewBox? ? box : this.box,
       marked: marked ?? this.marked.map((e0) => e0).toList(),
+      parts: parts is _isc.UndefinedSentinel
+          ? this.parts?.map((e0) => e0).toList()
+          : parts,
       since: since ?? this.since.map((e0) => e0).toList(),
       files: files ?? this.files.map((e0) => e0.copyWith()).toList(),
       commits: commits ?? this.commits.map((e0) => e0.copyWith()).toList(),

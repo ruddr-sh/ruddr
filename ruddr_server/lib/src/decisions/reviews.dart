@@ -134,6 +134,9 @@ final class ReviewService {
   /// from git once (S172).
   late final _texts = BlobTexts(_git);
 
+  /// The readers of the reviews' test files, one per language (S518).
+  static const _testReaders = TestReaders.all;
+
   /// The reviews' files' reads (S224; review.md, Code first), each file's
   /// diff and the blame of its lines, read for that file alone as it's
   /// asked ([_readOfFile]), by its folder, the ends it was read at and its
@@ -2092,6 +2095,153 @@ final class ReviewService {
     }
   });
 
+  /// Review [pageId]'s tests as sentences (S518; review.md, *Tests as
+  /// sentences*; review-tests/p1 A): each of its files a language's reader
+  /// reads ([TestReaders]) that holds a test or a group at either end, in
+  /// the review's order, its calls compared at both ends
+  /// ([reviewTestFileOf]). None for a review whose files no reader reads.
+  /// Its read as it stands, as [texts] takes it, read first when there's
+  /// none yet; each file's read once with it ([_testsOf]).
+  ///
+  /// Throws [AgentException]: `notFound` for no such review.
+  Future<ReviewTests> tests(int pageId) async {
+    await _codeReviewOf(pageId);
+    final read =
+        _read[pageId] ??
+        await _inReview<_ReadReview>(pageId, () => _readOf(pageId));
+    final files = [
+      for (final file in read.view.files) ?await _testsOf(pageId, read, file),
+    ];
+    _refuseClosed(pageId);
+    return ReviewTests(
+      head: read.sources.firstOrNull?.at ?? _rows[pageId]!.head,
+      files: files,
+    );
+  }
+
+  /// Marks the calls [calls] of the test file at [path] in review [pageId]
+  /// reviewed, by their keys ([ReviewTestCall.key]), or with [marked]
+  /// false takes their marks back (S518): each call's parts of the
+  /// review's changes, and those of every call it holds
+  /// ([ReviewTestCall.parts]). A change wholly theirs is marked as [mark]
+  /// marks it; a part of one that runs across calls is kept
+  /// ([ReviewPartMark]), and its change is marked once each of its parts
+  /// is: its rows outside every call ([ReviewTestFile.outside]) too, which
+  /// a call's mark never marks, but a file's or the change's left marked
+  /// when a call's mark was taken back from it. An agent's process is
+  /// refused.
+  ///
+  /// Throws [AgentException] as [mark] does, `invalid` for a file whose
+  /// tests the review doesn't read, or a call it doesn't have.
+  Future<void> markTests(
+    int pageId,
+    String path,
+    List<String> calls, {
+    required bool marked,
+  }) {
+    late final ReviewTestFile tested;
+    late final Set<int> under;
+    Future<void> readTests(_ReadReview read) async {
+      final file =
+          read.view.files.where((file) => file.path == path).firstOrNull ??
+          (throw DecisionService._invalid('the review changes no file $path'));
+      tested =
+          await _testsOf(pageId, read, file) ??
+          (throw DecisionService._invalid(
+            'the review reads no tests in $path',
+          ));
+      try {
+        under = reviewTestCallsUnder(tested, calls);
+      } on ArgumentError catch (error) {
+        throw DecisionService._invalid(
+          '$path has no test call ${error.invalidValue}',
+        );
+      }
+    }
+
+    final parts = <String>{};
+    return _marking(
+      pageId,
+      marked,
+      (read) async {
+        await readTests(read);
+        for (final at in under) {
+          parts.addAll(tested.calls[at].parts);
+        }
+        return [
+          for (final part in parts)
+            if (!part.contains('@')) part,
+        ];
+      },
+      partsOf: (read) async {
+        final split = [
+          for (final part in parts)
+            if (part.split('@') case [final change, final rows])
+              (change: change, rows: rows),
+        ];
+        // Every part of each change across calls, its rows outside every
+        // call too, which no call's mark marks: such a change is marked
+        // whole through its calls only once those rows stood marked, as
+        // taking a call's mark back from it marked whole leaves them.
+        final all = <String, List<String>>{};
+        for (final part in [
+          for (final call in tested.calls) ...call.parts,
+          ...tested.outside,
+        ]) {
+          if (part.split('@') case [final change, final rows]) {
+            (all[change] ??= []).add(rows);
+          }
+        }
+        return (
+          marked: split,
+          all: {
+            for (final (:change, rows: _) in split) change: ?all[change],
+          },
+        );
+      },
+    );
+  }
+
+  /// The test file [file] of [read], review [pageId]'s read, compared as
+  /// sentences (S518; [reviewTestFileOf]): null for one no reader reads, a
+  /// binary, generated or folded one, one with no test or group at either
+  /// end, and one git can't read, logged. Its ends' texts are read as
+  /// [texts] reads them, its changes' lines as its code's
+  /// ([_linesRead]), and both ends' outlines and their comparison off the
+  /// server's own isolate, each once with [read].
+  Future<ReviewTestFile?> _testsOf(
+    int pageId,
+    _ReadReview read,
+    ReviewFile file,
+  ) => read.tests[file.path] ??= () async {
+    final reader = _testReaders.of(file.path);
+    if (reader == null || file.binary || file.generated || file.folded) {
+      return null;
+    }
+    final source = read.sources
+        .where((source) => source.key == file.folder)
+        .firstOrNull;
+    if (source == null) return null;
+    try {
+      final texts = await _texts.textsOf({
+        for (final blob in [?file.oldBlob, ?file.newBlob]) blob: source.folder,
+      });
+      final changes = await _linesRead(read, source, file);
+      return await reviewTestFileRead(
+        reader: reader,
+        path: file.path,
+        was: file.oldBlob == null ? '' : texts[file.oldBlob] ?? '',
+        now: file.newBlob == null ? '' : texts[file.newBlob] ?? '',
+        changes: changes,
+      );
+    } on ReviewGitException catch (error) {
+      _decisions._log('review $pageId: ${file.path}\'s tests not read: $error');
+      // Read again as it's asked next.
+      unawaited(Future(() => read.tests.remove(file.path)));
+      return null;
+    }
+  }();
+
   /// [changes] of [read], with every change that makes the same change as
   /// one of them (S201; [ReviewChange.same]): a mark is the same change's,
   /// wherever it's made from, and so is taking it back.
@@ -2115,38 +2265,145 @@ final class ReviewService {
   /// their marks back, with the changes that make the same change as one
   /// of them ([_withSameIn]), writes its record of the commits read
   /// reviewed whole ([_keepReviewed]; S224), then tells every device the
-  /// review's state.
+  /// review's state. Taking a change's mark back takes back the parts of
+  /// it marked through a test call's mark too (S518).
+  ///
+  /// With [partsOf], the parts of changes that run across a test file's
+  /// calls that a call's mark reaches ([_TestParts]), marked or taken back
+  /// with those changes: a change each of whose parts is marked is marked
+  /// whole, and taking a part back takes its change's mark back.
   Future<void> _marking(
     int pageId,
     bool marked,
-    FutureOr<List<String>> Function(_ReadReview read) changesOf,
-  ) async {
+    FutureOr<List<String>> Function(_ReadReview read) changesOf, {
+    Future<_TestParts> Function(_ReadReview read)? partsOf,
+  }) async {
     await _codeReviewOf(pageId);
     await _inReview(pageId, () async {
       // One that closed while it waited has no code to mark (S291).
       _refuseClosed(pageId);
       final read = await _readOf(pageId);
-      final changes = _withSameIn(read, await changesOf(read));
+      final asked = await changesOf(read);
+      final parted = await partsOf?.call(read);
       final now = _decisions._now().toUtc();
-      await _decisions.withSession((session) async {
-        if (marked) {
-          await ReviewMark.db.insert(session, [
-            for (final change in changes)
-              ReviewMark(
-                pageId: pageId,
-                path: read.pathOf[change]!,
-                change: change,
-                markedAt: now,
-              ),
-          ], ignoreConflicts: true);
-        } else if (changes.isNotEmpty) {
+      // Its marks and its parts written together, so that a server stopped
+      // between them leaves neither a part marked nor its change.
+      final changes = await _decisions.withSession(
+        (session) => session.db.transaction((transaction) async {
+          final split =
+              parted?.marked ?? const <({String change, String rows})>[];
+          if (marked) {
+            await ReviewPartMark.db.insert(
+              session,
+              [
+                for (final (:change, :rows) in split)
+                  ReviewPartMark(pageId: pageId, change: change, rows: rows),
+              ],
+              ignoreConflicts: true,
+              transaction: transaction,
+            );
+            // A change each of whose parts is marked now is marked whole.
+            final whole = [...asked];
+            if (parted != null && split.isNotEmpty) {
+              final kept = {
+                for (final part in await ReviewPartMark.db.find(
+                  session,
+                  where: (t) =>
+                      t.pageId.equals(pageId) &
+                      t.change.inSet({for (final part in split) part.change}),
+                  transaction: transaction,
+                ))
+                  '${part.change}@${part.rows}',
+              };
+              for (final MapEntry(key: change, value: rows)
+                  in parted.all.entries) {
+                if (rows.every((rows) => kept.contains('$change@$rows'))) {
+                  whole.add(change);
+                }
+              }
+            }
+            final changes = _withSameIn(read, whole);
+            await ReviewMark.db.insert(
+              session,
+              [
+                for (final change in changes)
+                  ReviewMark(
+                    pageId: pageId,
+                    path: read.pathOf[change]!,
+                    change: change,
+                    markedAt: now,
+                  ),
+              ],
+              ignoreConflicts: true,
+              transaction: transaction,
+            );
+            return changes;
+          }
+          // A part taken back takes its change's mark, and the same
+          // change's, with it; the change's other parts stay, those of a
+          // change marked whole, as its file's mark marks it, marked now
+          // each as a part.
+          final changes = _withSameIn(read, [
+            ...asked,
+            for (final part in split) part.change,
+          ]);
+          if (changes.isEmpty) return changes;
+          final wholly = _withSameIn(read, asked).toSet();
+          final parting = {
+            for (final (:change, rows: _) in split)
+              if (!wholly.contains(change)) change,
+          };
+          final wasWhole = parting.isEmpty
+              ? const <String>{}
+              : {
+                  for (final mark in await ReviewMark.db.find(
+                    session,
+                    where: (t) =>
+                        t.pageId.equals(pageId) & t.change.inSet(parting),
+                    transaction: transaction,
+                  ))
+                    mark.change,
+                };
           await ReviewMark.db.deleteWhere(
             session,
             where: (t) =>
                 t.pageId.equals(pageId) & t.change.inSet(changes.toSet()),
+            transaction: transaction,
           );
-        }
-      });
+          if (wholly.isNotEmpty) {
+            await ReviewPartMark.db.deleteWhere(
+              session,
+              where: (t) => t.pageId.equals(pageId) & t.change.inSet(wholly),
+              transaction: transaction,
+            );
+          }
+          final takenBack = {
+            for (final (:change, :rows) in split) '$change@$rows',
+          };
+          await ReviewPartMark.db.insert(
+            session,
+            [
+              for (final change in wasWhole)
+                for (final rows in parted?.all[change] ?? const <String>[])
+                  if (!takenBack.contains('$change@$rows'))
+                    ReviewPartMark(pageId: pageId, change: change, rows: rows),
+            ],
+            ignoreConflicts: true,
+            transaction: transaction,
+          );
+          for (final (:change, :rows) in split) {
+            await ReviewPartMark.db.deleteWhere(
+              session,
+              where: (t) =>
+                  t.pageId.equals(pageId) &
+                  t.change.equals(change) &
+                  t.rows.equals(rows),
+              transaction: transaction,
+            );
+          }
+          return changes;
+        }),
+      );
       await _keepReviewed(
         pageId,
         read,
@@ -7662,6 +7919,20 @@ final class ReviewService {
       for (final mark in kept)
         if (read.pathOf.containsKey(mark.change)) mark.change,
     };
+    // The parts of changes marked through a test call's mark (S518), those
+    // not marked whole.
+    final parts = [
+      for (final part in await _decisions.withSession(
+        (session) => ReviewPartMark.db.find(
+          session,
+          where: (t) => t.pageId.equals(pageId),
+          orderBy: (t) => t.id,
+        ),
+      ))
+        if (read.pathOf.containsKey(part.change) &&
+            !marked.contains(part.change))
+          '${part.change}@${part.rows}',
+    ];
     final (:notes, :findings, :waiting) = await _notesNow(pageId);
     final waitingOn = <String>{
       for (final note in waiting) ...?await _commitsOfNote(pageId, note),
@@ -7761,6 +8032,7 @@ final class ReviewService {
           for (final change in file.changes)
             if (marked.contains(change.id)) change.id,
       ],
+      parts: parts,
       since: since,
       files: [
         for (final file in read.view.files)
@@ -8180,15 +8452,20 @@ final class ReviewService {
   });
 
   /// What review [pageId] keeps beside [read], its new read, of a head it
-  /// no longer holds: your marks of changes it doesn't have, its record of
-  /// commits it doesn't hold reviewed whole ([ReviewedCommit]), and the
-  /// commits its notes' lines were read on over ends none of its folders
-  /// is at now ([ReviewNoteCommits]), go.
+  /// no longer holds: your marks of changes it doesn't have, and of their
+  /// parts (S518), its record of commits it doesn't hold reviewed whole
+  /// ([ReviewedCommit]), and the commits its notes' lines were read on over
+  /// ends none of its folders is at now ([ReviewNoteCommits]), go.
   Future<void> _keepOnly(
     int pageId,
     _ReadReview read,
   ) => _decisions.withSession((session) async {
     await ReviewMark.db.deleteWhere(
+      session,
+      where: (t) =>
+          t.pageId.equals(pageId) & t.change.notInSet(read.pathOf.keys.toSet()),
+    );
+    await ReviewPartMark.db.deleteWhere(
       session,
       where: (t) =>
           t.pageId.equals(pageId) & t.change.notInSet(read.pathOf.keys.toSet()),
@@ -8827,6 +9104,15 @@ final class ReviewService {
   }
 }
 
+/// The parts of changes that run across a test file's calls that a call's
+/// mark reaches (S518; [ReviewService.markTests]): those [marked], each its
+/// change's id and its rows, and every part of each of their changes, by
+/// the change's id, their rows outside every call among them.
+typedef _TestParts = ({
+  List<({String change, String rows})> marked,
+  Map<String, List<String>> all,
+});
+
 /// A review as last read from git, its list (S224): what the app draws,
 /// what its state reads from it, and what its files' reads take.
 final class _ReadReview {
@@ -8879,6 +9165,10 @@ final class _ReadReview {
 
   /// The lenses being read, by their commits' keys.
   final lensing = <String, Future<List<String>>>{};
+
+  /// Each test file's tests as sentences ([ReviewService._testsOf]; S518),
+  /// by its path in the review, read once as asked.
+  final tests = <String, Future<ReviewTestFile?>>{};
 }
 
 /// A file's read in a review (S224; [ReviewService._readOfFile]): its diff,

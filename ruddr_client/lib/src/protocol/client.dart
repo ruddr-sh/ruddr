@@ -145,6 +145,8 @@ import 'package:ruddr_client/src/protocol/reviews/review_side.dart'
     as _i959two0;
 import 'package:ruddr_client/src/protocol/reviews/review_symbol_place.dart'
     as _i7wgx76o;
+import 'package:ruddr_client/src/protocol/reviews/review_tests.dart'
+    as _iyn979yo;
 import 'package:ruddr_client/src/protocol/reviews/review_text.dart'
     as _i0jico3z;
 import 'package:ruddr_client/src/protocol/reviews/review_token.dart'
@@ -3700,6 +3702,41 @@ class EndpointReviews extends _isc.EndpointRef {
       'marked': marked,
     },
   );
+
+  /// Marks the calls [calls] of the test file at [path] in review [pageId]
+  /// reviewed, by their keys, each with every call it holds, or with
+  /// [marked] false takes their marks back (S518; review.md, *Tests as
+  /// sentences*): each call's parts of the review's changes
+  /// ([ReviewTestCall.parts]), a change running across calls marked once
+  /// each of its parts is. An agent's process is refused.
+  _ida.Future<void> markTests(
+    int pageId,
+    String path,
+    List<String> calls,
+    bool marked,
+  ) => caller.callServerEndpoint<void>(
+    'reviews',
+    'markTests',
+    {
+      'pageId': pageId,
+      'path': path,
+      'calls': calls,
+      'marked': marked,
+    },
+  );
+
+  /// Review [pageId]'s tests as sentences (S518; review.md, *Tests as
+  /// sentences*): each test file a language's reader reads, its calls at
+  /// the head and those it removed, each with its kind of change, its
+  /// sentence, its words changed, its expects, its lines and its parts of
+  /// the review's changes, and what the file adds and changes. None for a
+  /// review whose files no reader reads, which shows no Tests.
+  _ida.Future<_iyn979yo.ReviewTests> tests(int pageId) =>
+      caller.callServerEndpoint<_iyn979yo.ReviewTests>(
+        'reviews',
+        'tests',
+        {'pageId': pageId},
+      );
 
   /// What commit [commit] of review [pageId], by its key or its sha, alone
   /// changed, from its first parent (S200): Only its changes, and its

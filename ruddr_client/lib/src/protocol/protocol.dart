@@ -287,6 +287,13 @@ import 'reviews/review_symbol_use.dart' as _in6dn2md;
 import 'reviews/review_talk.dart' as _ikcajcoq;
 import 'reviews/review_talk_kind.dart' as _i6hd6g3u;
 import 'reviews/review_talk_state.dart' as _io2u0b8o;
+import 'reviews/review_test_call.dart' as _ihod9vqr;
+import 'reviews/review_test_file.dart' as _iunv6nh4;
+import 'reviews/review_test_kind.dart' as _i2xm3gm4;
+import 'reviews/review_test_status.dart' as _irvzzkm7;
+import 'reviews/review_test_word.dart' as _isxffccd;
+import 'reviews/review_test_word_change.dart' as _ile0005j;
+import 'reviews/review_tests.dart' as _i76fs1b8;
 import 'reviews/review_text.dart' as _i3vt4tuk;
 import 'reviews/review_token.dart' as _igzuigd5;
 import 'reviews/review_token_kind.dart' as _iqz0giyj;
@@ -588,6 +595,13 @@ export 'reviews/review_symbol_use.dart';
 export 'reviews/review_talk.dart';
 export 'reviews/review_talk_kind.dart';
 export 'reviews/review_talk_state.dart';
+export 'reviews/review_test_call.dart';
+export 'reviews/review_test_file.dart';
+export 'reviews/review_test_kind.dart';
+export 'reviews/review_test_status.dart';
+export 'reviews/review_test_word.dart';
+export 'reviews/review_test_word_change.dart';
+export 'reviews/review_tests.dart';
 export 'reviews/review_text.dart';
 export 'reviews/review_token.dart';
 export 'reviews/review_token_kind.dart';
@@ -904,6 +918,13 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_ikcajcoq.ReviewTalk>,
           _isc.getType<_i6hd6g3u.ReviewTalkKind>,
           _isc.getType<_io2u0b8o.ReviewTalkState>,
+          _isc.getType<_ihod9vqr.ReviewTestCall>,
+          _isc.getType<_iunv6nh4.ReviewTestFile>,
+          _isc.getType<_i2xm3gm4.ReviewTestKind>,
+          _isc.getType<_irvzzkm7.ReviewTestStatus>,
+          _isc.getType<_isxffccd.ReviewTestWord>,
+          _isc.getType<_ile0005j.ReviewTestWordChange>,
+          _isc.getType<_i76fs1b8.ReviewTests>,
           _isc.getType<_i3vt4tuk.ReviewText>,
           _isc.getType<_igzuigd5.ReviewToken>,
           _isc.getType<_iqz0giyj.ReviewTokenKind>,
@@ -1205,6 +1226,13 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_ikcajcoq.ReviewTalk?>,
           _isc.getType<_i6hd6g3u.ReviewTalkKind?>,
           _isc.getType<_io2u0b8o.ReviewTalkState?>,
+          _isc.getType<_ihod9vqr.ReviewTestCall?>,
+          _isc.getType<_iunv6nh4.ReviewTestFile?>,
+          _isc.getType<_i2xm3gm4.ReviewTestKind?>,
+          _isc.getType<_irvzzkm7.ReviewTestStatus?>,
+          _isc.getType<_isxffccd.ReviewTestWord?>,
+          _isc.getType<_ile0005j.ReviewTestWordChange?>,
+          _isc.getType<_i76fs1b8.ReviewTests?>,
           _isc.getType<_i3vt4tuk.ReviewText?>,
           _isc.getType<_igzuigd5.ReviewToken?>,
           _isc.getType<_iqz0giyj.ReviewTokenKind?>,
@@ -1383,6 +1411,10 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<List<_i2g2h1sv.ReviewNoteLines>>,
           _isc.getType<List<_i2g2h1sv.ReviewNoteLines>?>,
           _isc.getType<List<_i4a9wbs7.ReviewBlameCommit>?>,
+          _isc.getType<List<_isxffccd.ReviewTestWord>>,
+          _isc.getType<List<_isxffccd.ReviewTestWord>?>,
+          _isc.getType<List<_ihod9vqr.ReviewTestCall>>,
+          _isc.getType<List<_iunv6nh4.ReviewTestFile>>,
           _isc.getType<List<_isdmqnj1.ReviewFolderView>>,
           _isc.getType<List<_isdmqnj1.ReviewFolderView>?>,
           _isc.getType<List<_if1pg745.ReviewUnitView>>,
@@ -1681,6 +1713,13 @@ class Protocol extends _isc.SerializationManager
           'ReviewTalk',
           'ReviewTalkKind',
           'ReviewTalkState',
+          'ReviewTestCall',
+          'ReviewTestFile',
+          'ReviewTestKind',
+          'ReviewTestStatus',
+          'ReviewTestWord',
+          'ReviewTestWordChange',
+          'ReviewTests',
           'ReviewText',
           'ReviewToken',
           'ReviewTokenKind',
@@ -2476,6 +2515,27 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _io2u0b8o.ReviewTalkState) {
       return _io2u0b8o.ReviewTalkState.fromJson(data) as T;
+    }
+    if (t == _ihod9vqr.ReviewTestCall) {
+      return _ihod9vqr.ReviewTestCall.fromJson(data) as T;
+    }
+    if (t == _iunv6nh4.ReviewTestFile) {
+      return _iunv6nh4.ReviewTestFile.fromJson(data) as T;
+    }
+    if (t == _i2xm3gm4.ReviewTestKind) {
+      return _i2xm3gm4.ReviewTestKind.fromJson(data) as T;
+    }
+    if (t == _irvzzkm7.ReviewTestStatus) {
+      return _irvzzkm7.ReviewTestStatus.fromJson(data) as T;
+    }
+    if (t == _isxffccd.ReviewTestWord) {
+      return _isxffccd.ReviewTestWord.fromJson(data) as T;
+    }
+    if (t == _ile0005j.ReviewTestWordChange) {
+      return _ile0005j.ReviewTestWordChange.fromJson(data) as T;
+    }
+    if (t == _i76fs1b8.ReviewTests) {
+      return _i76fs1b8.ReviewTests.fromJson(data) as T;
     }
     if (t == _i3vt4tuk.ReviewText) {
       return _i3vt4tuk.ReviewText.fromJson(data) as T;
@@ -3495,6 +3555,35 @@ class Protocol extends _isc.SerializationManager
       return (data != null ? _io2u0b8o.ReviewTalkState.fromJson(data) : null)
           as T;
     }
+    if (t == _isc.getType<_ihod9vqr.ReviewTestCall?>()) {
+      return (data != null ? _ihod9vqr.ReviewTestCall.fromJson(data) : null)
+          as T;
+    }
+    if (t == _isc.getType<_iunv6nh4.ReviewTestFile?>()) {
+      return (data != null ? _iunv6nh4.ReviewTestFile.fromJson(data) : null)
+          as T;
+    }
+    if (t == _isc.getType<_i2xm3gm4.ReviewTestKind?>()) {
+      return (data != null ? _i2xm3gm4.ReviewTestKind.fromJson(data) : null)
+          as T;
+    }
+    if (t == _isc.getType<_irvzzkm7.ReviewTestStatus?>()) {
+      return (data != null ? _irvzzkm7.ReviewTestStatus.fromJson(data) : null)
+          as T;
+    }
+    if (t == _isc.getType<_isxffccd.ReviewTestWord?>()) {
+      return (data != null ? _isxffccd.ReviewTestWord.fromJson(data) : null)
+          as T;
+    }
+    if (t == _isc.getType<_ile0005j.ReviewTestWordChange?>()) {
+      return (data != null
+              ? _ile0005j.ReviewTestWordChange.fromJson(data)
+              : null)
+          as T;
+    }
+    if (t == _isc.getType<_i76fs1b8.ReviewTests?>()) {
+      return (data != null ? _i76fs1b8.ReviewTests.fromJson(data) : null) as T;
+    }
     if (t == _isc.getType<_i3vt4tuk.ReviewText?>()) {
       return (data != null ? _i3vt4tuk.ReviewText.fromJson(data) : null) as T;
     }
@@ -4465,6 +4554,32 @@ class Protocol extends _isc.SerializationManager
               : null)
           as T;
     }
+    if (t == List<_isxffccd.ReviewTestWord>) {
+      return (data as List)
+              .map((e) => deserialize<_isxffccd.ReviewTestWord>(e))
+              .toList()
+          as T;
+    }
+    if (t == _isc.getType<List<_isxffccd.ReviewTestWord>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map((e) => deserialize<_isxffccd.ReviewTestWord>(e))
+                    .toList()
+              : null)
+          as T;
+    }
+    if (t == List<_ihod9vqr.ReviewTestCall>) {
+      return (data as List)
+              .map((e) => deserialize<_ihod9vqr.ReviewTestCall>(e))
+              .toList()
+          as T;
+    }
+    if (t == List<_iunv6nh4.ReviewTestFile>) {
+      return (data as List)
+              .map((e) => deserialize<_iunv6nh4.ReviewTestFile>(e))
+              .toList()
+          as T;
+    }
     if (t == List<_isdmqnj1.ReviewFolderView>) {
       return (data as List)
               .map((e) => deserialize<_isdmqnj1.ReviewFolderView>(e))
@@ -5040,6 +5155,13 @@ class Protocol extends _isc.SerializationManager
       _ikcajcoq.ReviewTalk => 'ReviewTalk',
       _i6hd6g3u.ReviewTalkKind => 'ReviewTalkKind',
       _io2u0b8o.ReviewTalkState => 'ReviewTalkState',
+      _ihod9vqr.ReviewTestCall => 'ReviewTestCall',
+      _iunv6nh4.ReviewTestFile => 'ReviewTestFile',
+      _i2xm3gm4.ReviewTestKind => 'ReviewTestKind',
+      _irvzzkm7.ReviewTestStatus => 'ReviewTestStatus',
+      _isxffccd.ReviewTestWord => 'ReviewTestWord',
+      _ile0005j.ReviewTestWordChange => 'ReviewTestWordChange',
+      _i76fs1b8.ReviewTests => 'ReviewTests',
       _i3vt4tuk.ReviewText => 'ReviewText',
       _igzuigd5.ReviewToken => 'ReviewToken',
       _iqz0giyj.ReviewTokenKind => 'ReviewTokenKind',
@@ -5597,6 +5719,20 @@ class Protocol extends _isc.SerializationManager
         return 'ReviewTalkKind';
       case _io2u0b8o.ReviewTalkState():
         return 'ReviewTalkState';
+      case _ihod9vqr.ReviewTestCall():
+        return 'ReviewTestCall';
+      case _iunv6nh4.ReviewTestFile():
+        return 'ReviewTestFile';
+      case _i2xm3gm4.ReviewTestKind():
+        return 'ReviewTestKind';
+      case _irvzzkm7.ReviewTestStatus():
+        return 'ReviewTestStatus';
+      case _isxffccd.ReviewTestWord():
+        return 'ReviewTestWord';
+      case _ile0005j.ReviewTestWordChange():
+        return 'ReviewTestWordChange';
+      case _i76fs1b8.ReviewTests():
+        return 'ReviewTests';
       case _i3vt4tuk.ReviewText():
         return 'ReviewText';
       case _igzuigd5.ReviewToken():
@@ -6454,6 +6590,27 @@ class Protocol extends _isc.SerializationManager
     }
     if (dataClassName == 'ReviewTalkState') {
       return deserialize<_io2u0b8o.ReviewTalkState>(data['data']);
+    }
+    if (dataClassName == 'ReviewTestCall') {
+      return deserialize<_ihod9vqr.ReviewTestCall>(data['data']);
+    }
+    if (dataClassName == 'ReviewTestFile') {
+      return deserialize<_iunv6nh4.ReviewTestFile>(data['data']);
+    }
+    if (dataClassName == 'ReviewTestKind') {
+      return deserialize<_i2xm3gm4.ReviewTestKind>(data['data']);
+    }
+    if (dataClassName == 'ReviewTestStatus') {
+      return deserialize<_irvzzkm7.ReviewTestStatus>(data['data']);
+    }
+    if (dataClassName == 'ReviewTestWord') {
+      return deserialize<_isxffccd.ReviewTestWord>(data['data']);
+    }
+    if (dataClassName == 'ReviewTestWordChange') {
+      return deserialize<_ile0005j.ReviewTestWordChange>(data['data']);
+    }
+    if (dataClassName == 'ReviewTests') {
+      return deserialize<_i76fs1b8.ReviewTests>(data['data']);
     }
     if (dataClassName == 'ReviewText') {
       return deserialize<_i3vt4tuk.ReviewText>(data['data']);

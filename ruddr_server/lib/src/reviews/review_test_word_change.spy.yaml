@@ -1,0 +1,9 @@
+### What a rewording did to a word (S518).
+enum: ReviewTestWordChange
+serialized: byName
+default: unknown
+values:
+  - kept
+  - added
+  - removed
+  - unknown

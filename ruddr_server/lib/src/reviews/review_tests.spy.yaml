@@ -1,0 +1,10 @@
+### A review's tests as sentences (S518; review.md, *Tests as sentences*;
+### review-tests/p1 A), as `reviews.tests` gives them: each file of the
+### review a language's reader reads that holds a test or a group at
+### either end, in the review's order, its calls compared at both ends.
+### None for a review whose files no reader reads, which shows no Tests.
+class: ReviewTests
+fields:
+  ### The review's head it was read at, as [ReviewState.head] names it.
+  head: String
+  files: List<ReviewTestFile>

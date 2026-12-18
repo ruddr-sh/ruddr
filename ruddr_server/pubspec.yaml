@@ -6,6 +6,11 @@ environment:
   sdk: ^3.12.2
 
 dependencies:
+  # A review's Dart tests read as outlines (S518; review-tests/p1 A), by its
+  # parser alone; and a test file's library annotations and its main read
+  # as dart test does, for tool/test_batches.dart (S457): test_core's own
+  # parser, its range.
+  analyzer: '>=13.0.0 <15.0.0'
   # SHA-256, for the team's tokens, which the database keeps as a hash only.
   crypto: ^3.0.8
   # Anywhere's endpoint key (S477; anywhere.md, How the two meet): Ed25519,
@@ -61,9 +66,6 @@ dependencies:
   yaml_edit: ^2.2.4
 
 dev_dependencies:
-  # Reads a test file's library annotations and its main as dart test does,
-  # for tool/test_batches.dart (S457): test_core's own parser, its range.
-  analyzer: '>=13.0.0 <15.0.0'
   # A pass naming a plan the cloud no longer sells, signed in the account's
   # tests (S442), as ruddr_pass signs its passes: the version it brings.
   dart_jsonwebtoken: ^3.4.1

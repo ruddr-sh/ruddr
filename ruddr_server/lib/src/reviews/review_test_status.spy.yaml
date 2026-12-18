@@ -1,0 +1,15 @@
+### What a review did to a test call (S518; review.md, *Tests as
+### sentences*): a test is new, reworded (a title on its path changed),
+### regrouped (the same words in new groups), unchanged or removed; a
+### group or a label new, renamed, unchanged or removed.
+enum: ReviewTestStatus
+serialized: byName
+default: unknown
+values:
+  - added
+  - reworded
+  - regrouped
+  - renamed
+  - unchanged
+  - removed
+  - unknown

@@ -5426,6 +5426,62 @@ class Endpoints extends _is.EndpointDispatch {
                     params['marked'],
                   ),
         ),
+        'markTests': _is.MethodConnector(
+          name: 'markTests',
+          params: {
+            'pageId': _is.ParameterDescription(
+              name: 'pageId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'path': _is.ParameterDescription(
+              name: 'path',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'calls': _is.ParameterDescription(
+              name: 'calls',
+              type: _is.getType<List<String>>(),
+              nullable: false,
+            ),
+            'marked': _is.ParameterDescription(
+              name: 'marked',
+              type: _is.getType<bool>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['reviews'] as _iiv23w4j.ReviewsEndpoint).markTests(
+                    session,
+                    params['pageId'],
+                    params['path'],
+                    params['calls'],
+                    params['marked'],
+                  ),
+        ),
+        'tests': _is.MethodConnector(
+          name: 'tests',
+          params: {
+            'pageId': _is.ParameterDescription(
+              name: 'pageId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['reviews'] as _iiv23w4j.ReviewsEndpoint).tests(
+                    session,
+                    params['pageId'],
+                  ),
+        ),
         'commitDiff': _is.MethodConnector(
           name: 'commitDiff',
           params: {

@@ -287,6 +287,7 @@ import 'reviews/review_lines.dart' as _iigtmeow;
 import 'reviews/review_mark.dart' as _i98s306x;
 import 'reviews/review_note_commits.dart' as _i106tj0i;
 import 'reviews/review_note_lines.dart' as _i2g2h1sv;
+import 'reviews/review_part_mark.dart' as _i7dhy9d6;
 import 'reviews/review_pending.dart' as _ihcdp5m2;
 import 'reviews/review_place.dart' as _iuio2prm;
 import 'reviews/review_post_comment.dart' as _ip563wxo;
@@ -307,6 +308,13 @@ import 'reviews/review_symbol_use.dart' as _in6dn2md;
 import 'reviews/review_talk.dart' as _ikcajcoq;
 import 'reviews/review_talk_kind.dart' as _i6hd6g3u;
 import 'reviews/review_talk_state.dart' as _io2u0b8o;
+import 'reviews/review_test_call.dart' as _ihod9vqr;
+import 'reviews/review_test_file.dart' as _iunv6nh4;
+import 'reviews/review_test_kind.dart' as _i2xm3gm4;
+import 'reviews/review_test_status.dart' as _irvzzkm7;
+import 'reviews/review_test_word.dart' as _isxffccd;
+import 'reviews/review_test_word_change.dart' as _ile0005j;
+import 'reviews/review_tests.dart' as _i76fs1b8;
 import 'reviews/review_text.dart' as _i3vt4tuk;
 import 'reviews/review_token.dart' as _igzuigd5;
 import 'reviews/review_token_kind.dart' as _iqz0giyj;
@@ -631,6 +639,7 @@ export 'reviews/review_lines.dart';
 export 'reviews/review_mark.dart';
 export 'reviews/review_note_commits.dart';
 export 'reviews/review_note_lines.dart';
+export 'reviews/review_part_mark.dart';
 export 'reviews/review_pending.dart';
 export 'reviews/review_place.dart';
 export 'reviews/review_post_comment.dart';
@@ -651,6 +660,13 @@ export 'reviews/review_symbol_use.dart';
 export 'reviews/review_talk.dart';
 export 'reviews/review_talk_kind.dart';
 export 'reviews/review_talk_state.dart';
+export 'reviews/review_test_call.dart';
+export 'reviews/review_test_file.dart';
+export 'reviews/review_test_kind.dart';
+export 'reviews/review_test_status.dart';
+export 'reviews/review_test_word.dart';
+export 'reviews/review_test_word_change.dart';
+export 'reviews/review_tests.dart';
 export 'reviews/review_text.dart';
 export 'reviews/review_token.dart';
 export 'reviews/review_token_kind.dart';
@@ -989,6 +1005,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_i98s306x.ReviewMark>,
           _is.getType<_i106tj0i.ReviewNoteCommits>,
           _is.getType<_i2g2h1sv.ReviewNoteLines>,
+          _is.getType<_i7dhy9d6.ReviewPartMark>,
           _is.getType<_ihcdp5m2.ReviewPending>,
           _is.getType<_iuio2prm.ReviewPlace>,
           _is.getType<_ip563wxo.ReviewPostComment>,
@@ -1009,6 +1026,13 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_ikcajcoq.ReviewTalk>,
           _is.getType<_i6hd6g3u.ReviewTalkKind>,
           _is.getType<_io2u0b8o.ReviewTalkState>,
+          _is.getType<_ihod9vqr.ReviewTestCall>,
+          _is.getType<_iunv6nh4.ReviewTestFile>,
+          _is.getType<_i2xm3gm4.ReviewTestKind>,
+          _is.getType<_irvzzkm7.ReviewTestStatus>,
+          _is.getType<_isxffccd.ReviewTestWord>,
+          _is.getType<_ile0005j.ReviewTestWordChange>,
+          _is.getType<_i76fs1b8.ReviewTests>,
           _is.getType<_i3vt4tuk.ReviewText>,
           _is.getType<_igzuigd5.ReviewToken>,
           _is.getType<_iqz0giyj.ReviewTokenKind>,
@@ -1333,6 +1357,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_i98s306x.ReviewMark?>,
           _is.getType<_i106tj0i.ReviewNoteCommits?>,
           _is.getType<_i2g2h1sv.ReviewNoteLines?>,
+          _is.getType<_i7dhy9d6.ReviewPartMark?>,
           _is.getType<_ihcdp5m2.ReviewPending?>,
           _is.getType<_iuio2prm.ReviewPlace?>,
           _is.getType<_ip563wxo.ReviewPostComment?>,
@@ -1353,6 +1378,13 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_ikcajcoq.ReviewTalk?>,
           _is.getType<_i6hd6g3u.ReviewTalkKind?>,
           _is.getType<_io2u0b8o.ReviewTalkState?>,
+          _is.getType<_ihod9vqr.ReviewTestCall?>,
+          _is.getType<_iunv6nh4.ReviewTestFile?>,
+          _is.getType<_i2xm3gm4.ReviewTestKind?>,
+          _is.getType<_irvzzkm7.ReviewTestStatus?>,
+          _is.getType<_isxffccd.ReviewTestWord?>,
+          _is.getType<_ile0005j.ReviewTestWordChange?>,
+          _is.getType<_i76fs1b8.ReviewTests?>,
           _is.getType<_i3vt4tuk.ReviewText?>,
           _is.getType<_igzuigd5.ReviewToken?>,
           _is.getType<_iqz0giyj.ReviewTokenKind?>,
@@ -1561,6 +1593,10 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<List<_i2g2h1sv.ReviewNoteLines>>,
           _is.getType<List<_i2g2h1sv.ReviewNoteLines>?>,
           _is.getType<List<_i4a9wbs7.ReviewBlameCommit>?>,
+          _is.getType<List<_isxffccd.ReviewTestWord>>,
+          _is.getType<List<_isxffccd.ReviewTestWord>?>,
+          _is.getType<List<_ihod9vqr.ReviewTestCall>>,
+          _is.getType<List<_iunv6nh4.ReviewTestFile>>,
           _is.getType<List<_isdmqnj1.ReviewFolderView>>,
           _is.getType<List<_isdmqnj1.ReviewFolderView>?>,
           _is.getType<List<_if1pg745.ReviewUnitView>>,
@@ -1875,6 +1911,7 @@ class Protocol extends _is.DatabaseSerializationManager
           'ReviewMark',
           'ReviewNoteCommits',
           'ReviewNoteLines',
+          'ReviewPartMark',
           'ReviewPending',
           'ReviewPlace',
           'ReviewPostComment',
@@ -1895,6 +1932,13 @@ class Protocol extends _is.DatabaseSerializationManager
           'ReviewTalk',
           'ReviewTalkKind',
           'ReviewTalkState',
+          'ReviewTestCall',
+          'ReviewTestFile',
+          'ReviewTestKind',
+          'ReviewTestStatus',
+          'ReviewTestWord',
+          'ReviewTestWordChange',
+          'ReviewTests',
           'ReviewText',
           'ReviewToken',
           'ReviewTokenKind',
@@ -5162,6 +5206,64 @@ class Protocol extends _is.DatabaseSerializationManager
       managed: true,
     ),
     _isp.TableDefinition(
+      name: 'review_part_mark',
+      dartName: 'ReviewPartMark',
+      schema: 'public',
+      module: 'ruddr',
+      columns: [
+        _isp.ColumnDefinition(
+          name: 'id',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int?',
+          columnDefault: 'serial',
+        ),
+        _isp.ColumnDefinition(
+          name: 'pageId',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'change',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'rows',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+      ],
+      foreignKeys: [],
+      indexes: [
+        _isp.IndexDefinition(
+          indexName: 'review_part_mark_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'pageId',
+            ),
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'change',
+            ),
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'rows',
+            ),
+          ],
+          type: 'btree',
+          isUnique: true,
+          isPrimary: false,
+        ),
+      ],
+      managed: true,
+    ),
+    _isp.TableDefinition(
       name: 'review_push',
       dartName: 'ReviewPush',
       schema: 'public',
@@ -8130,6 +8232,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _i2g2h1sv.ReviewNoteLines) {
       return _i2g2h1sv.ReviewNoteLines.fromJson(data) as T;
     }
+    if (t == _i7dhy9d6.ReviewPartMark) {
+      return _i7dhy9d6.ReviewPartMark.fromJson(data) as T;
+    }
     if (t == _ihcdp5m2.ReviewPending) {
       return _ihcdp5m2.ReviewPending.fromJson(data) as T;
     }
@@ -8189,6 +8294,27 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _io2u0b8o.ReviewTalkState) {
       return _io2u0b8o.ReviewTalkState.fromJson(data) as T;
+    }
+    if (t == _ihod9vqr.ReviewTestCall) {
+      return _ihod9vqr.ReviewTestCall.fromJson(data) as T;
+    }
+    if (t == _iunv6nh4.ReviewTestFile) {
+      return _iunv6nh4.ReviewTestFile.fromJson(data) as T;
+    }
+    if (t == _i2xm3gm4.ReviewTestKind) {
+      return _i2xm3gm4.ReviewTestKind.fromJson(data) as T;
+    }
+    if (t == _irvzzkm7.ReviewTestStatus) {
+      return _irvzzkm7.ReviewTestStatus.fromJson(data) as T;
+    }
+    if (t == _isxffccd.ReviewTestWord) {
+      return _isxffccd.ReviewTestWord.fromJson(data) as T;
+    }
+    if (t == _ile0005j.ReviewTestWordChange) {
+      return _ile0005j.ReviewTestWordChange.fromJson(data) as T;
+    }
+    if (t == _i76fs1b8.ReviewTests) {
+      return _i76fs1b8.ReviewTests.fromJson(data) as T;
     }
     if (t == _i3vt4tuk.ReviewText) {
       return _i3vt4tuk.ReviewText.fromJson(data) as T;
@@ -9275,6 +9401,10 @@ class Protocol extends _is.DatabaseSerializationManager
       return (data != null ? _i2g2h1sv.ReviewNoteLines.fromJson(data) : null)
           as T;
     }
+    if (t == _is.getType<_i7dhy9d6.ReviewPartMark?>()) {
+      return (data != null ? _i7dhy9d6.ReviewPartMark.fromJson(data) : null)
+          as T;
+    }
     if (t == _is.getType<_ihcdp5m2.ReviewPending?>()) {
       return (data != null ? _ihcdp5m2.ReviewPending.fromJson(data) : null)
           as T;
@@ -9344,6 +9474,35 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _is.getType<_io2u0b8o.ReviewTalkState?>()) {
       return (data != null ? _io2u0b8o.ReviewTalkState.fromJson(data) : null)
           as T;
+    }
+    if (t == _is.getType<_ihod9vqr.ReviewTestCall?>()) {
+      return (data != null ? _ihod9vqr.ReviewTestCall.fromJson(data) : null)
+          as T;
+    }
+    if (t == _is.getType<_iunv6nh4.ReviewTestFile?>()) {
+      return (data != null ? _iunv6nh4.ReviewTestFile.fromJson(data) : null)
+          as T;
+    }
+    if (t == _is.getType<_i2xm3gm4.ReviewTestKind?>()) {
+      return (data != null ? _i2xm3gm4.ReviewTestKind.fromJson(data) : null)
+          as T;
+    }
+    if (t == _is.getType<_irvzzkm7.ReviewTestStatus?>()) {
+      return (data != null ? _irvzzkm7.ReviewTestStatus.fromJson(data) : null)
+          as T;
+    }
+    if (t == _is.getType<_isxffccd.ReviewTestWord?>()) {
+      return (data != null ? _isxffccd.ReviewTestWord.fromJson(data) : null)
+          as T;
+    }
+    if (t == _is.getType<_ile0005j.ReviewTestWordChange?>()) {
+      return (data != null
+              ? _ile0005j.ReviewTestWordChange.fromJson(data)
+              : null)
+          as T;
+    }
+    if (t == _is.getType<_i76fs1b8.ReviewTests?>()) {
+      return (data != null ? _i76fs1b8.ReviewTests.fromJson(data) : null) as T;
     }
     if (t == _is.getType<_i3vt4tuk.ReviewText?>()) {
       return (data != null ? _i3vt4tuk.ReviewText.fromJson(data) : null) as T;
@@ -10435,6 +10594,32 @@ class Protocol extends _is.DatabaseSerializationManager
               : null)
           as T;
     }
+    if (t == List<_isxffccd.ReviewTestWord>) {
+      return (data as List)
+              .map((e) => deserialize<_isxffccd.ReviewTestWord>(e))
+              .toList()
+          as T;
+    }
+    if (t == _is.getType<List<_isxffccd.ReviewTestWord>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map((e) => deserialize<_isxffccd.ReviewTestWord>(e))
+                    .toList()
+              : null)
+          as T;
+    }
+    if (t == List<_ihod9vqr.ReviewTestCall>) {
+      return (data as List)
+              .map((e) => deserialize<_ihod9vqr.ReviewTestCall>(e))
+              .toList()
+          as T;
+    }
+    if (t == List<_iunv6nh4.ReviewTestFile>) {
+      return (data as List)
+              .map((e) => deserialize<_iunv6nh4.ReviewTestFile>(e))
+              .toList()
+          as T;
+    }
     if (t == List<_isdmqnj1.ReviewFolderView>) {
       return (data as List)
               .map((e) => deserialize<_isdmqnj1.ReviewFolderView>(e))
@@ -11158,6 +11343,7 @@ class Protocol extends _is.DatabaseSerializationManager
       _i98s306x.ReviewMark => 'ReviewMark',
       _i106tj0i.ReviewNoteCommits => 'ReviewNoteCommits',
       _i2g2h1sv.ReviewNoteLines => 'ReviewNoteLines',
+      _i7dhy9d6.ReviewPartMark => 'ReviewPartMark',
       _ihcdp5m2.ReviewPending => 'ReviewPending',
       _iuio2prm.ReviewPlace => 'ReviewPlace',
       _ip563wxo.ReviewPostComment => 'ReviewPostComment',
@@ -11178,6 +11364,13 @@ class Protocol extends _is.DatabaseSerializationManager
       _ikcajcoq.ReviewTalk => 'ReviewTalk',
       _i6hd6g3u.ReviewTalkKind => 'ReviewTalkKind',
       _io2u0b8o.ReviewTalkState => 'ReviewTalkState',
+      _ihod9vqr.ReviewTestCall => 'ReviewTestCall',
+      _iunv6nh4.ReviewTestFile => 'ReviewTestFile',
+      _i2xm3gm4.ReviewTestKind => 'ReviewTestKind',
+      _irvzzkm7.ReviewTestStatus => 'ReviewTestStatus',
+      _isxffccd.ReviewTestWord => 'ReviewTestWord',
+      _ile0005j.ReviewTestWordChange => 'ReviewTestWordChange',
+      _i76fs1b8.ReviewTests => 'ReviewTests',
       _i3vt4tuk.ReviewText => 'ReviewText',
       _igzuigd5.ReviewToken => 'ReviewToken',
       _iqz0giyj.ReviewTokenKind => 'ReviewTokenKind',
@@ -11756,6 +11949,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'ReviewNoteCommits';
       case _i2g2h1sv.ReviewNoteLines():
         return 'ReviewNoteLines';
+      case _i7dhy9d6.ReviewPartMark():
+        return 'ReviewPartMark';
       case _ihcdp5m2.ReviewPending():
         return 'ReviewPending';
       case _iuio2prm.ReviewPlace():
@@ -11796,6 +11991,20 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'ReviewTalkKind';
       case _io2u0b8o.ReviewTalkState():
         return 'ReviewTalkState';
+      case _ihod9vqr.ReviewTestCall():
+        return 'ReviewTestCall';
+      case _iunv6nh4.ReviewTestFile():
+        return 'ReviewTestFile';
+      case _i2xm3gm4.ReviewTestKind():
+        return 'ReviewTestKind';
+      case _irvzzkm7.ReviewTestStatus():
+        return 'ReviewTestStatus';
+      case _isxffccd.ReviewTestWord():
+        return 'ReviewTestWord';
+      case _ile0005j.ReviewTestWordChange():
+        return 'ReviewTestWordChange';
+      case _i76fs1b8.ReviewTests():
+        return 'ReviewTests';
       case _i3vt4tuk.ReviewText():
         return 'ReviewText';
       case _igzuigd5.ReviewToken():
@@ -12702,6 +12911,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (dataClassName == 'ReviewNoteLines') {
       return deserialize<_i2g2h1sv.ReviewNoteLines>(data['data']);
     }
+    if (dataClassName == 'ReviewPartMark') {
+      return deserialize<_i7dhy9d6.ReviewPartMark>(data['data']);
+    }
     if (dataClassName == 'ReviewPending') {
       return deserialize<_ihcdp5m2.ReviewPending>(data['data']);
     }
@@ -12761,6 +12973,27 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'ReviewTalkState') {
       return deserialize<_io2u0b8o.ReviewTalkState>(data['data']);
+    }
+    if (dataClassName == 'ReviewTestCall') {
+      return deserialize<_ihod9vqr.ReviewTestCall>(data['data']);
+    }
+    if (dataClassName == 'ReviewTestFile') {
+      return deserialize<_iunv6nh4.ReviewTestFile>(data['data']);
+    }
+    if (dataClassName == 'ReviewTestKind') {
+      return deserialize<_i2xm3gm4.ReviewTestKind>(data['data']);
+    }
+    if (dataClassName == 'ReviewTestStatus') {
+      return deserialize<_irvzzkm7.ReviewTestStatus>(data['data']);
+    }
+    if (dataClassName == 'ReviewTestWord') {
+      return deserialize<_isxffccd.ReviewTestWord>(data['data']);
+    }
+    if (dataClassName == 'ReviewTestWordChange') {
+      return deserialize<_ile0005j.ReviewTestWordChange>(data['data']);
+    }
+    if (dataClassName == 'ReviewTests') {
+      return deserialize<_i76fs1b8.ReviewTests>(data['data']);
     }
     if (dataClassName == 'ReviewText') {
       return deserialize<_i3vt4tuk.ReviewText>(data['data']);
@@ -13120,6 +13353,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return _i98s306x.ReviewMark.t;
       case _i106tj0i.ReviewNoteCommits:
         return _i106tj0i.ReviewNoteCommits.t;
+      case _i7dhy9d6.ReviewPartMark:
+        return _i7dhy9d6.ReviewPartMark.t;
       case _i7vyolpv.ReviewPush:
         return _i7vyolpv.ReviewPush.t;
       case _i4zj4y19.ReviewUnit:

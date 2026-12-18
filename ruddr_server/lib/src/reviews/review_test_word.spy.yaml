@@ -1,0 +1,6 @@
+### A word of a reworded sentence or a renamed title (S518): kept, added
+### or removed, from its words at the base to those at the head.
+class: ReviewTestWord
+fields:
+  word: String
+  change: ReviewTestWordChange

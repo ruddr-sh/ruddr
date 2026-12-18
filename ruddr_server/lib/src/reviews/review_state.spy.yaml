@@ -21,6 +21,10 @@ fields:
   box: ReviewBox?
   ### The ids of the changes you marked reviewed, of those at the head.
   marked: List<String>
+  ### The parts you marked reviewed of changes at the head not marked
+  ### whole, through a test call's mark (S518; [ReviewTestCall.parts]), as
+  ### `<id>@<rows>`. Null from a server before S518, as none.
+  parts: List<String>?
   ### The commits since your review, oldest first: those the head you
   ### last looked at doesn't hold; none before your first Seen.
   since: List<String>

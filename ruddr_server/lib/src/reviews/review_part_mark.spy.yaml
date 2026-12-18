@@ -1,0 +1,20 @@
+### A part of a change you marked reviewed through a test call's mark
+### (S518; review.md, *Tests as sentences*): the rows of a change that
+### runs across calls that one of them owns, kept by the change's id and
+### those rows' indexes in its lines, so a head that didn't touch it keeps
+### it as it keeps [ReviewMark]. Once each part of a change is marked, the
+### change is, and taking its mark back takes its parts too.
+class: ReviewPartMark
+serverOnly: true
+table: review_part_mark
+fields:
+  ### The review's page's row.
+  pageId: int
+  ### The change's id ([ReviewChange.id]).
+  change: String
+  ### The rows of its lines the part holds, as `3-5,9`.
+  rows: String
+indexes:
+  review_part_mark_idx:
+    fields: pageId, change, rows
+    unique: true

@@ -132,6 +132,34 @@ class ReviewsEndpoint extends Endpoint {
     await RuddrServices.reviews.markCommit(pageId, sha, marked: marked);
   });
 
+  /// Marks the calls [calls] of the test file at [path] in review [pageId]
+  /// reviewed, by their keys, each with every call it holds, or with
+  /// [marked] false takes their marks back (S518; review.md, *Tests as
+  /// sentences*): each call's parts of the review's changes
+  /// ([ReviewTestCall.parts]), a change running across calls marked once
+  /// each of its parts is. An agent's process is refused.
+  Future<void> markTests(
+    Session session,
+    int pageId,
+    String path,
+    List<String> calls,
+    bool marked,
+  ) => RuddrServices.ownerVoice.speak(session, () async {
+    await RuddrServices.reviews.markTests(pageId, path, calls, marked: marked);
+  });
+
+  /// Review [pageId]'s tests as sentences (S518; review.md, *Tests as
+  /// sentences*): each test file a language's reader reads, its calls at
+  /// the head and those it removed, each with its kind of change, its
+  /// sentence, its words changed, its expects, its lines and its parts of
+  /// the review's changes, and what the file adds and changes. None for a
+  /// review whose files no reader reads, which shows no Tests.
+  Future<ReviewTests> tests(Session session, int pageId) =>
+      RuddrServices.ownerVoice.checked(
+        session,
+        () => RuddrServices.reviews.tests(pageId),
+      );
+
   /// What commit [commit] of review [pageId], by its key or its sha, alone
   /// changed, from its first parent (S200): Only its changes, and its
   /// files' diffs as History opens them, each line with its numbers at both

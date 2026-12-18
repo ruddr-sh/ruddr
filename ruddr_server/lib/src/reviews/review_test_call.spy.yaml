@@ -1,0 +1,55 @@
+### A call of a review's test file (S518; review.md, *Tests as
+### sentences*): a test, a group or a label, at the head or removed, with
+### its sentence, its kind of change, and its lines at both ends.
+class: ReviewTestCall
+fields:
+  ### What its mark names it by (`reviews.markTests`): its kind and its
+  ### titles down from its file's top, numbered among calls read the same.
+  key: String
+  ### The index in its file's calls of the group or label that holds it;
+  ### null for one at the top.
+  parent: int?
+  kind: ReviewTestKind
+  status: ReviewTestStatus
+  ### Its title, at the head, a removed one's at the base.
+  title: String
+  ### A test's sentence, its groups' titles down to it, a label's left
+  ### out; a group's or a label's, the same down to its own title.
+  sentence: String
+  ### A reworded or regrouped test's sentence at the base, a renamed
+  ### group's title there.
+  was: String?
+  ### A rewording's or a renaming's words, from [was] to now, each kept,
+  ### added or removed.
+  words: List<ReviewTestWord>?
+  ### A removed call's sentences: its own, a test's, or those of the
+  ### tests it held.
+  leaves: List<String>?
+  ### A test's expects; null for a group or a label.
+  expects: int?
+  ### Whether a group or a label sets anything up itself, for the calls it
+  ### holds.
+  setsUp: bool
+  ### Its range at the head, its title's first line to its last; null for
+  ### a removed one.
+  line: int?
+  end: int?
+  ### Its range at the base; null for a new one.
+  oldLine: int?
+  oldEnd: int?
+  ### The lines its range adds and removes, at the head and at the base,
+  ### those in its own lines (a group's setup, its title and the calls it
+  ### holds aside), and those in its title. Lines that only close brackets
+  ### don't count, nor blank ones.
+  added: int
+  removed: int
+  ownAdded: int
+  ownRemoved: int
+  titleAdded: int
+  titleRemoved: int
+  ### The parts of the review's changes that are its own: a change's id
+  ### for one wholly its, reviewed once marked; `<id>@<rows>` for its rows
+  ### of one that runs across calls, reviewed once marked or once that
+  ### part is ([ReviewState.parts]). A call is reviewed once each part of
+  ### it and of every call it holds is.
+  parts: List<String>

@@ -1,0 +1,22 @@
+### A test file of a review read as sentences (S518): its calls' tree at
+### the head, each with its kind of change, then the calls it removed, and
+### what it adds and changes.
+class: ReviewTestFile
+fields:
+  ### Its path in the review ([ReviewFile.path]).
+  path: String
+  ### Its tests that are new, reworded, regrouped, and the sentences of
+  ### those it removed.
+  added: int
+  reworded: int
+  regrouped: int
+  removed: int
+  ### Its calls: those at the head, each before the calls it holds, as
+  ### they nest, then each it removed, at its highest removed level.
+  calls: List<ReviewTestCall>
+  ### Its changes' rows outside every call, as an import or a helper, as a
+  ### call's parts are ([ReviewTestCall.parts]): a change wholly outside
+  ### by its id, else `<id>@<rows>`. No call's mark reaches them; a file's
+  ### or a change's does, and taking a call's mark back from a change
+  ### marked whole leaves them marked.
+  outside: List<String>
