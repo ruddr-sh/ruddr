@@ -291,8 +291,11 @@ final class Compactor {
   }
 
   /// Whether the idle rule holds for chat [chatId] idle since [from]
-  /// (§22): it has a live agent to take `/compact`, it is still the row's
-  /// last turn's end, its rule is on, and its context is over [threshold].
+  /// (§22): it has a live agent to take `/compact`, whose record takes the
+  /// rule's ask as it stands, not while it starts or comes back (L444), it
+  /// is still the row's last turn's end, its rule is on, and its context is
+  /// over [threshold]. The record's move that brings the agent back arms
+  /// it.
   bool _idleHolds(int chatId, DateTime from) {
     final row = list.rowOf(chatId);
     final tokens = row?.contextTokens;
@@ -301,7 +304,8 @@ final class Compactor {
         row.lastTurnEndedAt == from &&
         row.autoCompact == true &&
         tokens != null &&
-        tokens > threshold;
+        tokens > threshold &&
+        agents.refusalOf(chatId, const m.IdleCompact()) == null;
   }
 
   /// Whether the idle rule is due for chat [chatId]'s idle stretch since
@@ -363,18 +367,21 @@ final class Compactor {
   /// change of its row timed it again or stopped it, so it still applies.
   /// Its record takes it as an ask that waits for rest within its stretch,
   /// until the next turn starts, and never drops (compaction.md, Each
-  /// compactor).
+  /// compactor). Only an ask its record took spends the stretch (L444):
+  /// one it refused leaves it to the move that lets it take one.
   void _idle(int chatId, DateTime from) {
+    if (!_idleHolds(chatId, from)) return;
     _ran[chatId] = from;
     // A turn its transcript began since, whoever began it, ended its
     // stretch; the machine refuses one typed meanwhile too.
-    if (!_idleHolds(chatId, from) || list.wroteAfter(chatId, from)) return;
+    if (list.wroteAfter(chatId, from)) return;
     unawaited(() async {
       try {
         if (await agents.ask(chatId, const m.IdleCompact()) case m.Refused(
           :final reason,
         )) {
           _logLine('chat $chatId\'s idle compaction wasn\'t asked: $reason');
+          if (_ran[chatId] == from) _ran.remove(chatId);
         }
       } on Object catch (error) {
         _logLine('could not ask chat $chatId\'s idle compaction: $error');

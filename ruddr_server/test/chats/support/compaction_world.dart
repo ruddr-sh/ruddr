@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:hc_client/hc_client.dart';
 import 'package:ruddr_server/src/agents/agent_machine.dart' show AgentMachine;
 import 'package:ruddr_server/src/agents/agent_service.dart';
+import 'package:ruddr_server/src/agents/outside_sessions.dart';
 import 'package:ruddr_server/src/agents/server_hc.dart';
 import 'package:ruddr_server/src/chats/chat_list.dart';
 import 'package:ruddr_server/src/chats/chat_streams.dart';
@@ -50,7 +51,8 @@ final class CompactionWorld {
   /// whose answer was lost waits to settle (§21), and [compactionLimit]
   /// how long a compaction handed to hc waits for its proof before it's
   /// not seen; [now] is the compactor's clock; [mirrors] the transcripts
-  /// the server writes itself, which its rows read caught up (S348).
+  /// the server writes itself, which its rows read caught up (S348);
+  /// [outside] the homes whose sessions it brings in.
   static Future<CompactionWorld> start(
     TestSessionBuilder sessionBuilder, {
     String? settingsPath,
@@ -61,10 +63,11 @@ final class CompactionWorld {
     FakeHcCore? core,
     FakeTerminals? terminals,
     TranscriptMirrors? mirrors,
+    OutsideSessions? outside,
   }) async {
     final hc = core ?? await FakeHcCore.start();
     if (core == null) addTearDown(hc.stop);
-    final fakes = terminals ?? FakeTerminals(hc);
+    final fakes = terminals ?? FakeTerminals(hc, outside: outside);
     final gateway = HcGateway(
       socketPath: hc.socketPath,
       filter: ServerHc.filter,
@@ -85,6 +88,7 @@ final class CompactionWorld {
       settleAfter: settleAfter,
       compactionLimit: compactionLimit,
       now: now,
+      outside: outside,
       log: agentLines.add,
     );
     final log = CompactionLog(withSession: withSession);
