@@ -20,9 +20,14 @@ void main() {
     'then it fails, and Flutter runs no test (S399).',
     () async {
       final checkout = await scratchFolder('checkout');
-      for (final script in ['tool/ci/app.sh', 'tool/ci/fetch.sh']) {
-        copyExecutable(inRepository(script), '$checkout/$script');
-      }
+      copyExecutable(
+        inRepository('tool/ci/app.sh'),
+        '$checkout/tool/ci/app.sh',
+      );
+      copyExecutable(
+        inRepository('tool/ci/fetch.sh'),
+        '$checkout/tool/ci/fetch.sh',
+      );
       await Directory('$checkout/ruddr_client').create();
       for (final folder in [
         'shell',
@@ -110,9 +115,14 @@ void main() {
 
       setUpAll(() async {
         checkout = await scratchFolder('checkout');
-        for (final script in ['tool/ci/server.sh', 'tool/ci/fetch.sh']) {
-          copyExecutable(inRepository(script), '$checkout/$script');
-        }
+        copyExecutable(
+          inRepository('tool/ci/server.sh'),
+          '$checkout/tool/ci/server.sh',
+        );
+        copyExecutable(
+          inRepository('tool/ci/fetch.sh'),
+          '$checkout/tool/ci/fetch.sh',
+        );
         server = '$checkout/ruddr_server';
         await Directory('$checkout/ruddr_client').create();
         await Directory('$server/tool').create(recursive: true);

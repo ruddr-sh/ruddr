@@ -10,15 +10,20 @@
 #
 # Its jobs are RUDDR_TEST_JOBS, 2 unless set, a runner's cores.
 set -euo pipefail
+# The part's tests, in its package's folder: their one list, which
+# ruddr_server/tool/ci_parts.dart reads too, for what they read by path
+# (S466).
+package=ruddr_server
+tests="test/transcripts test/chats test/agents test/machine"
 shard=$1
 total=$2
 cd "$(dirname "$0")/../.."
 tool/ci/fetch.sh ruddr_client ruddr_server
-cd ruddr_server
+cd "$package"
 tool/grok_sdk.sh
 # A path a line, none with a space; a tool that refuses ends the job.
-paths=$(dart run tool/test_batches.dart --batches 40 \
-  test/transcripts test/chats test/agents test/machine)
+# shellcheck disable=SC2086 # each folder a word
+paths=$(dart run tool/test_batches.dart --batches 40 $tests)
 # shellcheck disable=SC2086 # each path a word
 dart test -j "${RUDDR_TEST_JOBS:-2}" -x here \
   --total-shards "$total" --shard-index "$((shard - 1))" --shard-by-suite \

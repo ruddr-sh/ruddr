@@ -29,6 +29,12 @@
 # takes the next batch as it ends one, so a slow batch holds up one process
 # only.
 set -euo pipefail
+# The part's tests, in its package's folder: their one list, which
+# ruddr_server/tool/ci_parts.dart reads too, for what they read by path
+# (S466).
+package=ruddr_flutter
+tests="test/shell test/phone test/widgets test/model test/backend test/runner
+  test/fidelity test/theme test/support test/app_test.dart"
 shard=$1
 total=$2
 cores=$(nproc)
@@ -52,23 +58,17 @@ case $root in
     ;;
 esac
 tool/ci/fetch.sh ruddr_client ruddr_flutter
-cd ruddr_flutter
+cd "$package"
 # A folder or file of the check's that isn't there fails the job, rather
 # than leaving its tests out.
-found=$(
-  find test/shell test/phone test/widgets test/model test/backend test/runner \
-    test/fidelity test/theme test/support -name '*_test.dart'
-)
-[ -f test/app_test.dart ] || {
-  echo "app.sh: no test/app_test.dart" >&2
-  exit 1
-}
+# shellcheck disable=SC2086 # each folder a word
+found=$(find $tests -name '*_test.dart')
 work=$(mktemp -d)
 copies=()
 trap 'rm -rf "$work" "${copies[@]}"' EXIT
 # Through a file, whose pipe fails the job as it fails (pipefail), where
 # mapfile reading it would take no status from it.
-printf '%s\n' "$found" test/app_test.dart | LC_ALL=C sort |
+printf '%s\n' "$found" | LC_ALL=C sort |
   awk -v shard="$shard" -v total="$total" '(NR - shard) % total == 0' \
     > "$work/files"
 mapfile -t files < "$work/files"

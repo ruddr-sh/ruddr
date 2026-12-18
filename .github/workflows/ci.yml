@@ -162,6 +162,9 @@ jobs:
         with:
           needs: grok shells user
           packages: ruddr_client ruddr_server
+      - name: What its tests read by path (S466)
+        if: matrix.shard == 1
+        run: tool/ci/analysis.sh units
       - name: Its tests
         run: tool/ci/units.sh ${{ matrix.shard }} 2
 

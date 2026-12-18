@@ -19,10 +19,11 @@ import 'files_test.dart' show showKestrelFiles;
 // YAML marks: this repository's own model files of Files.
 
 /// This repository's model file of Files named [name], as kestrel's Files
-/// holds it.
+/// holds it. Read by its path from the root, written out, so the app's
+/// part takes the server's folder (S466).
 FilesFile modelFile(String name) {
   final path = 'ruddr_server/lib/src/files/$name';
-  final text = File('../$path').readAsStringSync();
+  final text = File('../ruddr_server/lib/src/files/$name').readAsStringSync();
   return FilesFile(
     worktree: CodeFiles.kestrel,
     path: path,

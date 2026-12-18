@@ -66,7 +66,7 @@ projects:
 
       final text = ciPartsText(parts);
 
-      expect(inRepository(ciPartsFile).readAsStringSync(), text);
+      expect(inRepository('tool/ci/parts.txt').readAsStringSync(), text);
     },
     tags: 'here',
   );
@@ -139,7 +139,7 @@ projects:
     setUpAll(() {
       parts = [
         for (final line in partLines(
-          inRepository(ciPartsFile).readAsStringSync(),
+          inRepository('tool/ci/parts.txt').readAsStringSync(),
         ))
           line.split(' ').first,
       ];

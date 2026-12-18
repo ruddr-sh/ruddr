@@ -251,9 +251,10 @@ Future<({String checkout, String bin})> _checkout({
   bool grok = false,
 }) async {
   final checkout = await gitRepository(name: 'atlas');
-  for (final path in ['nightly.sh', 'units.sh', 'fetch.sh']) {
-    copyExecutable('../tool/ci/$path', '$checkout/tool/ci/$path');
-  }
+  // Each by its path, which the units part's paths hold (S466).
+  copyExecutable('../tool/ci/nightly.sh', '$checkout/tool/ci/nightly.sh');
+  copyExecutable('../tool/ci/units.sh', '$checkout/tool/ci/units.sh');
+  copyExecutable('../tool/ci/fetch.sh', '$checkout/tool/ci/fetch.sh');
   if (units != null) writeExecutable('$checkout/tool/ci/units.sh', units);
   await Directory('$checkout/ruddr_client').create();
   for (final file in files) {

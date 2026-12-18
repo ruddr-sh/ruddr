@@ -37,9 +37,14 @@ void main() {
     String named = 'checkout',
   }) async {
     final checkout = await scratchFolder(named);
-    for (final script in ['tool/ci/units.sh', 'tool/ci/fetch.sh']) {
-      copyExecutable(inRepository(script), '$checkout/$script');
-    }
+    copyExecutable(
+      inRepository('tool/ci/units.sh'),
+      '$checkout/tool/ci/units.sh',
+    );
+    copyExecutable(
+      inRepository('tool/ci/fetch.sh'),
+      '$checkout/tool/ci/fetch.sh',
+    );
     await Directory('$checkout/ruddr_client').create();
     writeExecutable('$checkout/ruddr_server/tool/grok_sdk.sh', '#!/bin/sh\n');
     for (final MapEntry(key: name, value: text) in files.entries) {

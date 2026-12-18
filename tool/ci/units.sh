@@ -47,6 +47,11 @@
 # failed, which fail the job: with the exit of the first a signal ended,
 # past 128, when one did, else 1.
 set -euo pipefail
+# The part's tests, in its package's folder: their one list, which
+# ruddr_server/tool/ci_parts.dart reads too, for what they read by path
+# (S466).
+package=ruddr_server
+tests="test/units"
 here=0
 fail_fast=()
 while :; do
@@ -63,7 +68,7 @@ shift 2
 cd "$(dirname "$0")/../.."
 root=$PWD
 tool/ci/fetch.sh ruddr_client ruddr_server
-cd ruddr_server
+cd "$package"
 tool/grok_sdk.sh
 
 # Each file's seconds in the units part's run of S458, four files at once
@@ -162,7 +167,8 @@ trap stop EXIT
 if [ "$#" != 0 ]; then
   printf '%s\n' "$@" > "$work/found"
 else
-  find test/units -name '*_test.dart' > "$work/found"
+  # shellcheck disable=SC2086 # each folder a word
+  find $tests -name '*_test.dart' > "$work/found"
 fi
 seconds > "$work/seconds"
 awk '
