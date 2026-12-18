@@ -79,6 +79,10 @@ final class ReviewService {
     sync: true,
   );
 
+  /// Each review whose card moved, by its page's id ([_keptRead]), for its
+  /// page to be told again ([PageService.moved]; chat-open/p1 A).
+  final _cards = StreamController<int>.broadcast(sync: true);
+
   /// The reviews whose head is followed, by their pages' ids: those their
   /// chats hold.
   final _follows = <int, _HeadFollow>{};
@@ -371,6 +375,10 @@ final class ReviewService {
   /// How many files' blames run at once.
   static const _blamesAtOnce = 4;
 
+  /// How many of a review's sources its read has under way at once
+  /// ([_compute]).
+  static const _sourcesAtOnce = 4;
+
   /// A change too long to show whole comes folded, with none of its lines
   /// ([ReviewFile.folded]; S202): past this many changed lines, as
   /// the first design's `GENERATED_MAX_LINES`, or past [foldPastBytes] bytes of
@@ -466,6 +474,7 @@ final class ReviewService {
     await _work.close();
     await _github.close();
     await _views.close();
+    await _cards.close();
   }
 
   /// Opens the review of chat [chatId]'s work on it, as Review its work in
@@ -1174,18 +1183,26 @@ final class ReviewService {
   }
 
   /// Review [pageId], open again ([_openRow]), its code read live again
-  /// (review/p7 A): a branch's where its head stands now, before Work
-  /// reads its row. Runs in its review's work.
+  /// (review/p7 A), once anything read it since the server started: a
+  /// branch's where its head stands now, before Work reads its row, so one
+  /// that moved while it was closed is read there alone, never at the head
+  /// it closed on; one that didn't, or a PR's, whose head its follow reads,
+  /// read again where it is. One nothing read is read as it's followed
+  /// ([_cardNow]). Runs in its review's work.
   Future<void> _readOpen(int pageId) async {
     final row = _rows[pageId];
     if (row == null) return;
-    await _readAgain(pageId);
+    final before = _read[pageId];
     if (row.source != ReviewSource.pr) {
       try {
         await _readHead(pageId);
       } on Object catch (error) {
         _decisions._log('could not read review $pageId\'s head: $error');
       }
+    }
+    // Unless its head's read read it.
+    if (before != null && identical(_read[pageId], before)) {
+      await _readAgain(pageId);
     }
     _workMoved(pageId);
   }
@@ -1323,15 +1340,15 @@ final class ReviewService {
   }
 
   /// Review [pageId] read again as it is now, open or closed (S291): what
-  /// was read of it before is read no more, and the devices that follow it
-  /// get the new read, as a head's move tells them. A closed one's read is
-  /// its threads alone, with no git ([_sourcesOf]). None when nothing read
-  /// it since the server started; a read that fails leaves none, logged,
-  /// for the next to read anew.
+  /// was read of it before is read no more, its card is told when it moved
+  /// ([_tellPush]), and the devices that follow it get the new read, as a
+  /// head's move tells them. A closed one's read is its threads alone, with
+  /// no git ([_sourcesOf]). A read that fails leaves none, logged, for the
+  /// next to read anew.
   Future<void> _readAgain(int pageId) async {
-    if (!_read.containsKey(pageId)) return;
     try {
-      final reviewed = _read[pageId] = await _compute(pageId);
+      final (read: reviewed, :cardMoved) = await _readNow(pageId);
+      await _tellPush(pageId, cardMoved: cardMoved);
       _tell(
         pageId,
         ReviewEvent(
@@ -1570,28 +1587,22 @@ final class ReviewService {
     String stamp,
   ) => _github.post(pageId, verdict, summary, stamp);
 
-  /// What review [pageId]'s card draws of it (S154): its view's source,
-  /// title, branches and head, and how many folders, files, units and
-  /// commits it holds, as last read, read now when it wasn't since the
-  /// server started. Read with no open of it, unlike [get]: neither its
-  /// open time nor its language servers move. Null for no such review,
-  /// and one git can't read.
+  /// What review [pageId]'s card draws of it (S154), as the review keeps it
+  /// from its last read ([Review.card]; chat-open/p1 A), so it waits for no
+  /// git, nor for a push being read: that push's card is told once it's in
+  /// ([PageService.moved]). One read for the first time waits for that read
+  /// alone, the review's own, which keeps it for whoever asks next. Neither
+  /// its open time nor its language servers move, unlike [get]'s. Null for
+  /// no such review, and one git can't read.
   Future<ChatReview?> cardOf(int pageId) async {
     await _decisions._read.future;
-    if (!_rows.containsKey(pageId)) return null;
+    if (_rows[pageId] case final row?) {
+      if (row.card case final card?) return card;
+    } else {
+      return null;
+    }
     try {
-      final view = (await _inReview(pageId, () => _readOf(pageId))).view;
-      return ChatReview(
-        source: view.source,
-        title: view.title,
-        branch: view.branch,
-        baseBranch: view.baseBranch,
-        head: view.head,
-        folders: view.folders?.length ?? 0,
-        files: view.files.length,
-        units: view.units?.length ?? 0,
-        commits: view.commits.length,
-      );
+      return _cardIn((await _inReview(pageId, () => _readOf(pageId))).view);
     } on AgentException catch (error) {
       _decisions._log(
         'review $pageId can\'t be read for its card: ${error.message}',
@@ -1599,6 +1610,20 @@ final class ReviewService {
       return null;
     }
   }
+
+  /// What a card draws of [view]: its source, title, branches and head, and
+  /// how many folders, files, units and commits it holds.
+  static ChatReview _cardIn(ReviewView view) => ChatReview(
+    source: view.source,
+    title: view.title,
+    branch: view.branch,
+    baseBranch: view.baseBranch,
+    head: view.head,
+    folders: view.folders?.length ?? 0,
+    files: view.files.length,
+    units: view.units?.length ?? 0,
+    commits: view.commits.length,
+  );
 
   /// Where what's at [start] of line [line], from 1, of the file at [path]
   /// is defined, at the review's [side]: as its language's server says,
@@ -2441,8 +2466,8 @@ final class ReviewService {
   }
 
   /// Follows review [pageId]'s head, unless it is followed already; either
-  /// way, reads it now. A chat's work's folders are each followed as its
-  /// reads find them ([_followFolders]).
+  /// way, reads it now ([_moved]). A chat's work's folders are each followed
+  /// as its reads find them ([_followFolders]).
   void _follow(int pageId) {
     final row = _rows[pageId];
     if (_closed || row == null) return;
@@ -2455,6 +2480,19 @@ final class ReviewService {
       );
     }
     _moved(pageId);
+  }
+
+  /// Reads review [pageId], followed, when its card is of no read of its
+  /// sources as they are now ([Review.cardEnds]): a new one's, one's from
+  /// before its review kept it (chat-open/p1 A), or one whose push's read
+  /// failed, or was cut by the server's stop. Each of its head's checks
+  /// asks it ([_moved]), so a read that failed is read again at the next,
+  /// git back.
+  Future<void> _cardNow(int pageId) async {
+    final row = _rows[pageId];
+    if (_closed || row == null || !_follows.containsKey(pageId)) return;
+    if (row.cardEnds == _endsOf(_shownOf(pageId))) return;
+    await _readAgain(pageId);
   }
 
   /// Follows each folder of the repository review [pageId]'s chat worked
@@ -2738,7 +2776,8 @@ final class ReviewService {
   }
 
   /// Review [pageId]'s head may have moved: read once, and once more for
-  /// all that came during it.
+  /// all that came during it; then its card, when it's of no read of its
+  /// sources as they are now ([_cardNow]).
   void _moved(int pageId) {
     final follow = _follows[pageId];
     if (follow == null || follow.queued) return;
@@ -2747,6 +2786,7 @@ final class ReviewService {
       _inReview(pageId, () async {
         follow.queued = false;
         await _readHead(pageId);
+        await _cardNow(pageId);
       }).catchError((Object error) {
         _decisions._log('could not read review $pageId\'s head: $error');
       }),
@@ -2886,6 +2926,7 @@ final class ReviewService {
       for (final folder in left) folder.folder: folder,
     };
     final first = _folders[pageId]!.firstOrNull ?? bare;
+    final renamed = first != null && first.branch != row.branch;
     if (first != null && _mirrorMoves(row, first)) {
       _rows[pageId] = await _updated(
         row.copyWith(
@@ -2896,11 +2937,6 @@ final class ReviewService {
         ),
         (t) => [t.branch, t.baseBranch, t.base, t.head],
       );
-      if (row.branch != first.branch) {
-        await _decisions._write(() async {
-          if (_pages._rows[pageId] case final page?) await _pages._told(page);
-        });
-      }
     }
     _keepHead(pageId);
     // A folder that came back, from where it stood as it left; one that
@@ -2913,35 +2949,48 @@ final class ReviewService {
       ],
       left: [for (final folder in left) _sourceOf(row, folder)],
     );
-    final reviewed = _read[pageId] = await _compute(pageId);
-    // A folder that left, or a base that moved, leaves its bases (S177).
-    _keepBases(pageId);
-    await _keepOnly(pageId, reviewed);
     final lines = <(String, String?)>[
       for (final folder in moved)
         if (was[folder.folder]!.head != folder.head)
           (folder.folder, folder.head),
       for (final folder in [...back, ...inserted]) (folder.folder, null),
     ];
-    for (final (path, head) in lines) {
-      final folder = now[path]!;
-      final subject = head == null
-          ? null
-          : reviewed.view.commits
-                    .where((commit) => commit.sha == head)
-                    .firstOrNull
-                    ?.subject ??
-                await _git.subjectOf(path, head);
-      await _decisions._write(() async {
-        final page = _pages._rows[pageId];
-        if (page == null || page.droppedAt != null) return;
+    // Each folder's line: a new head's, its subject as [read] lists its
+    // commit, else as git names it, and one that joined.
+    Future<List<_Add>> addsOf(_ReadReview? read) async {
+      final adds = <_Add>[];
+      for (final (path, head) in lines) {
+        final folder = now[path]!;
         if (head == null) {
-          await _pages._addFolder(page, '${_nameOf(path)} · ${folder.branch}');
-        } else {
-          await _pages._addCommit(page, head, subject!);
+          final text = '${_nameOf(path)} · ${folder.branch}';
+          adds.add((page) => _pages._addFolder(page, text));
+          continue;
         }
-      });
+        final subject =
+            read?.view.commits
+                .where((commit) => commit.sha == head)
+                .firstOrNull
+                ?.subject ??
+            await _git.subjectOf(path, head);
+        adds.add((page) => _pages._addCommit(page, head, subject));
+      }
+      return adds;
     }
+
+    final (read: reviewed, :cardMoved) = await _readNow(
+      pageId,
+      renamed: renamed,
+      addsOf: addsOf,
+    );
+    // A folder that left, or a base that moved, leaves its bases (S177).
+    _keepBases(pageId);
+    await _keepOnly(pageId, reviewed);
+    await _tellPush(
+      pageId,
+      cardMoved: cardMoved,
+      renamed: renamed,
+      adds: await addsOf(reviewed),
+    );
     _tell(
       pageId,
       ReviewEvent(
@@ -2971,6 +3020,7 @@ final class ReviewService {
     final units =
         _decisions.teamUnits?.unitsOf(page.chatId) ?? const <TeamUnit>[];
     var moved = false;
+    var renamed = false;
     if (await _teamTopOf(page.chatId, row.folder) case final top?
         when top != row.folder) {
       row = _rows[pageId] = await _updated(
@@ -2994,24 +3044,26 @@ final class ReviewService {
         ),
         (t) => [t.branch, t.baseBranch, t.base, t.head],
       );
-      if (row.branch != landed.branch) {
-        await _decisions._write(() async {
-          if (_pages._rows[pageId] case final page?) await _pages._told(page);
-        });
-      }
+      renamed = row.branch != landed.branch;
       moved = true;
     }
     if (await _unitsNow(pageId, units)) moved = true;
     // Its findings before what it tells, which counts their threads.
     await _findingsIn(pageId, units);
     final read = _read[pageId];
-    if (moved || read == null) {
+    // One no device read since the server started keeps its card, of its
+    // sources as they are: nothing moved, nothing is read (chat-open/p1 A).
+    if (moved) {
       _keepHead(pageId);
       await _keepPushes(pageId, sourcesBefore);
-      final reviewed = _read[pageId] = await _compute(pageId);
+      final (read: reviewed, :cardMoved) = await _readNow(
+        pageId,
+        renamed: renamed,
+      );
       // A unit that left, or a base that moved, leaves its bases (S177).
       _keepBases(pageId);
       await _keepOnly(pageId, reviewed);
+      await _tellPush(pageId, cardMoved: cardMoved, renamed: renamed);
       _tell(
         pageId,
         ReviewEvent(
@@ -3021,8 +3073,8 @@ final class ReviewService {
         ),
       );
     } else if (_unitViews(pageId) case final views
-        when jsonEncode(views) != jsonEncode(read.view.units)) {
-      final now = _read[pageId] = _ReadReview(
+        when read != null && jsonEncode(views) != jsonEncode(read.view.units)) {
+      final now = _ReadReview(
         view: read.view.copyWith(units: views),
         pathOf: read.pathOf,
         childOf: read.childOf,
@@ -3033,6 +3085,7 @@ final class ReviewService {
         blaming: read.blaming,
         lenses: read.lenses,
       );
+      await _tellPush(pageId, cardMoved: await _keptRead(pageId, now));
       _tell(
         pageId,
         ReviewEvent(
@@ -3952,24 +4005,24 @@ final class ReviewService {
       _keepHead(pageId);
     }
     await _keepPushes(pageId, sourcesBefore);
-    final read = _read[pageId] = await _compute(pageId);
-    // A base that moved leaves its bases (S177).
-    _keepBases(pageId);
-    await _keepOnly(pageId, read);
-    if (head != was.head) {
+    // Its new head's line, its subject as [read] lists its commit, else as
+    // git names it.
+    Future<List<_Add>> addsOf(_ReadReview? read) async {
+      if (head == was.head) return const [];
       final subject =
-          read.view.commits
+          read?.view.commits
               .where((commit) => commit.sha == head)
               .firstOrNull
               ?.subject ??
           await _git.subjectOf(moved.folder, head);
-      await _decisions._write(() async {
-        final page = _pages._rows[pageId];
-        if (page != null && page.droppedAt == null) {
-          await _pages._addCommit(page, head, subject);
-        }
-      });
+      return [(page) => _pages._addCommit(page, head, subject)];
     }
+
+    final (:read, :cardMoved) = await _readNow(pageId, addsOf: addsOf);
+    // A base that moved leaves its bases (S177).
+    _keepBases(pageId);
+    await _keepOnly(pageId, read);
+    await _tellPush(pageId, cardMoved: cardMoved, adds: await addsOf(read));
     _tell(
       pageId,
       ReviewEvent(
@@ -6477,8 +6530,105 @@ final class ReviewService {
 
   /// Review [pageId] as last read, read now when it wasn't since the
   /// server started.
-  Future<_ReadReview> _readOf(int pageId) async =>
-      _read[pageId] ??= await _compute(pageId);
+  Future<_ReadReview> _readOf(int pageId) async {
+    if (_read[pageId] case final read?) return read;
+    final (:read, :cardMoved) = await _readNow(pageId);
+    await _tellPush(pageId, cardMoved: cardMoved);
+    return read;
+  }
+
+  /// Review [pageId] read from git now ([_compute]) and kept ([_keptRead]),
+  /// with whether its card moved, which its reader tells ([_tellPush]), as it
+  /// does its name when its branch moved ([renamed]) and the lines its push
+  /// adds to its thread ([addsOf], given the read): told at once when git
+  /// can't read it, the lines as git names their commits, so the chat holds
+  /// what its push took, and its card comes once its sources are read again
+  /// ([_cardNow]). Runs in its review's work.
+  ///
+  /// Throws [AgentException] as [_compute] does.
+  Future<({_ReadReview read, bool cardMoved})> _readNow(
+    int pageId, {
+    bool renamed = false,
+    Future<List<_Add>> Function(_ReadReview? read)? addsOf,
+  }) async {
+    final _ReadReview read;
+    try {
+      read = await _compute(pageId);
+    } on Object {
+      var adds = const <_Add>[];
+      try {
+        adds = await addsOf?.call(null) ?? const [];
+      } on Object catch (error) {
+        _decisions._log('review $pageId: its push\'s lines not told: $error');
+      }
+      await _tellPush(pageId, cardMoved: false, renamed: renamed, adds: adds);
+      rethrow;
+    }
+    return (read: read, cardMoved: await _keptRead(pageId, read));
+  }
+
+  /// Keeps [read] as review [pageId]'s last, and on its row the card it
+  /// gives and the ends it was read at ([Review.card]; chat-open/p1 A), so
+  /// that no chat's read of the card reads git. Returns whether the card
+  /// moved.
+  Future<bool> _keptRead(int pageId, _ReadReview read) async {
+    _read[pageId] = read;
+    final row = _rows[pageId];
+    if (row == null) return false;
+    final card = _cardIn(read.view);
+    final ends = _endsOf(read.sources);
+    final moved = jsonEncode(row.card) != jsonEncode(card);
+    if (moved || row.cardEnds != ends) {
+      _rows[pageId] = await _updated(
+        row.copyWith(card: card, cardEnds: ends),
+        (t) => [t.card, t.cardEnds],
+      );
+    }
+    return moved;
+  }
+
+  /// What [sources] are read as, a line each: each one's key, branch, the
+  /// branch it's against and the ends it's read between, as
+  /// `<key> <branch> <base branch> <base>..<head>`; what a review's card is
+  /// of ([Review.cardEnds]), its names with it, as a PR retargeted to a
+  /// branch at the same commit moves those alone.
+  static String _endsOf(List<_Source> sources) => [
+    for (final source in sources)
+      '${source.key} ${source.branch} ${source.baseBranch} ${source.range}',
+  ].join('\n');
+
+  /// Tells what review [pageId]'s read moved of its page: its card, when
+  /// [cardMoved]; what it [adds] to its thread, unless its agent dropped it
+  /// meanwhile; and its name, when its branch moved with it ([renamed]).
+  /// All in one of the decisions' writes, which a read of the page waits
+  /// for ([PageService.standing]), so a chat that points at it is told it
+  /// once, with all of it (chat-open/p1 A).
+  Future<void> _tellPush(
+    int pageId, {
+    required bool cardMoved,
+    bool renamed = false,
+    List<_Add> adds = const [],
+  }) async {
+    void tellCard() => _decisions._inOrder.tell(() {
+      if (!_cards.isClosed) _cards.add(pageId);
+    });
+    // Its card alone waits for no write.
+    if (!renamed && adds.isEmpty) {
+      if (cardMoved) tellCard();
+      return;
+    }
+    await _decisions._write(() async {
+      if (_pages._rows[pageId] case final page? when renamed) {
+        await _pages._told(page);
+      }
+      for (final add in adds) {
+        final page = _pages._rows[pageId];
+        if (page == null || page.droppedAt != null) break;
+        await add(page);
+      }
+      if (cardMoved) tellCard();
+    });
+  }
 
   /// What review [pageId] reads now, folder by folder ([_Source]): a PR's
   /// clone, from its row; a local branch's worktree, with what isn't
@@ -6567,6 +6717,12 @@ final class ReviewService {
     }
     return [for (final folder in folders) _sourceOf(row, folder)];
   }
+
+  /// The sources of review [pageId] its read reads ([_compute]).
+  List<_Source> _shownOf(int pageId) => [
+    for (final source in _sourcesOf(pageId))
+      if (source.shown) source,
+  ];
 
   /// [folder] of a chat's work, as its review [row] reads it.
   static _Source _sourceOf(Review row, ReviewFolder folder) => _Source(
@@ -6659,10 +6815,7 @@ final class ReviewService {
   /// Throws [AgentException] `invalid` when git can't read it.
   Future<_ReadReview> _compute(int pageId) async {
     final row = _rows[pageId]!;
-    final sources = [
-      for (final source in _sourcesOf(pageId))
-        if (source.shown) source,
-    ];
+    final sources = _shownOf(pageId);
     final listed = <ReviewFile>[];
     final commits = <ReviewCommit>[];
     final pathOf = <String, String>{};
@@ -6671,8 +6824,14 @@ final class ReviewService {
     final diffs = <String, DiffFile>{};
     final touching = <String, List<String>>{};
     final blaming = <String, ({Set<String> shas, List<String> order})>{};
-    for (final source in sources) {
-      final read = await _computeIn(pageId, row, source);
+    // Its sources in one batch, never one after another (chat-open/p1 A).
+    final batch = Pool(_sourcesAtOnce);
+    final reads = await Future.wait([
+      for (final source in sources)
+        batch.withResource(() => _computeIn(pageId, row, source)),
+    ]);
+    for (final (index, read) in reads.indexed) {
+      final source = sources[index];
       listed.addAll(read.files);
       commits.addAll(read.commits);
       pathOf.addAll(read.pathOf);
@@ -8799,6 +8958,9 @@ final class _Source {
 /// The folders a review's language servers serve (S116): its head's, a
 /// PR's worktree or the chat's folder, and its base's, written for it.
 typedef _Folders = ({String head, String base});
+
+/// A line a review's push adds to its page's thread ([_tellPush]).
+typedef _Add = Future<PageEntry> Function(Page page);
 
 /// A file of a review's commit as its diff lists it (S440;
 /// [ReviewService._commitFileOf]): the commit's first parent, null for

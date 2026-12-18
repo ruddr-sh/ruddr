@@ -1544,8 +1544,9 @@ final class PageService {
   /// Page [pageId] as a chat's model holds it (S154): its row as [watch]
   /// has it; its latest version, its thread and the notes with a reply you
   /// haven't read, as [get]'s snapshot has them; the decisions asked on
-  /// it, by id, in the order they were opened; and a review's card's
-  /// ([ReviewService.cardOf]). Read in its own time (S352), never in turn
+  /// it, by id, in the order they were opened; and a review's card, as
+  /// the review keeps it ([ReviewService.cardOf]), with no read of git.
+  /// Read in its own time (S352), never in turn
   /// with another read: its row and its questions taken in one step once
   /// the writes given before it are done, its files read after, within the
   /// server's bound on what its chats' models read
@@ -1587,13 +1588,15 @@ final class PageService {
       }),
     );
     if (state == null || state.page.kind != PageKind.review) return state;
-    // Its review's reads go beside the decisions' writes, never in them.
+    // One never read yet waits for its review's first read, which goes
+    // beside the decisions' writes, never in them.
     return state.copyWith(review: await _decisions.reviews.cardOf(pageId));
   }
 
   /// Each page whose [standing] may have moved, by id, as it moves (S154):
   /// its row told again, a new entry of its thread, a version published,
-  /// and a review's new head or state.
+  /// and a review's card, only once what it draws changed (chat-open/p1 A):
+  /// nothing else of a review's read is on its page.
   Stream<int> get moved {
     late final StreamController<int> controller;
     final subscriptions = <StreamSubscription<Object?>>[];
@@ -1604,9 +1607,7 @@ final class PageService {
           if (event.page?.id case final id?) controller.add(id);
         }),
         _views.stream.listen((told) => controller.add(told.pageId)),
-        _decisions.reviews._views.stream
-            .where((told) => told.event.kind != ReviewEventKind.code)
-            .listen((told) => controller.add(told.pageId)),
+        _decisions.reviews._cards.stream.listen(controller.add),
       ]),
       onCancel: () async {
         for (final subscription in subscriptions) {

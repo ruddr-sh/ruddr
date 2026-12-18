@@ -4919,6 +4919,18 @@ class Protocol extends _is.DatabaseSerializationManager
           dartType: 'protocol:ReviewBox',
           columnDefault: '\'note\'',
         ),
+        _isp.ColumnDefinition(
+          name: 'card',
+          columnType: _isp.ColumnType.json,
+          isNullable: true,
+          dartType: 'protocol:ChatReview?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'cardEnds',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
       ],
       foreignKeys: [],
       indexes: [

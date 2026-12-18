@@ -83,6 +83,15 @@ fields:
   ### chose (S492; gh-reply/p1 A): each device's next box starts there. A
   ### new review, and one from before S492, writes notes.
   box: ReviewBox, default=note
+  ### What its card draws of it (chat-open/p1 A), worked out as each push is
+  ### read and kept here, so a chat that points at it reads it with no git,
+  ### even the first after a restart. Null until its first read.
+  card: ChatReview?
+  ### What [card] was read of, each of its sources' names and ends on a
+  ### line: one that isn't what they are now, as its push's read failed or
+  ### was cut by the server's stop, is read again at its head's next check.
+  ### Null with no card.
+  cardEnds: String?
 indexes:
   review_page_idx:
     fields: pageId

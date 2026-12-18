@@ -11,7 +11,9 @@
 
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'dart:async' as _ida;
+import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
 import 'package:serverpod/serverpod.dart' as _is;
+import '../chats/model/chat_review.dart' as _iuqrv5tz;
 import '../reviews/review_box.dart' as _iag1cq9h;
 import '../reviews/review_close.dart' as _ih3kk91s;
 import '../reviews/review_source.dart' as _ip9be2jv;
@@ -46,6 +48,8 @@ abstract class Review implements _is.TableRow<int?>, _is.ProtocolSerialization {
     this.closed,
     this.pullClosedAt,
     _iag1cq9h.ReviewBox? box,
+    this.card,
+    this.cardEnds,
   }) : box = box ?? _iag1cq9h.ReviewBox.note;
 
   factory Review({
@@ -70,6 +74,8 @@ abstract class Review implements _is.TableRow<int?>, _is.ProtocolSerialization {
     _ih3kk91s.ReviewClose? closed,
     DateTime? pullClosedAt,
     _iag1cq9h.ReviewBox? box,
+    _iuqrv5tz.ChatReview? card,
+    String? cardEnds,
   }) = _ReviewImpl;
 
   factory Review.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -113,6 +119,12 @@ abstract class Review implements _is.TableRow<int?>, _is.ProtocolSerialization {
       box: jsonSerialization['box'] == null
           ? null
           : _iag1cq9h.ReviewBox.fromJson((jsonSerialization['box'] as String)),
+      card: jsonSerialization['card'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<_iuqrv5tz.ChatReview>(
+              jsonSerialization['card'],
+            ),
+      cardEnds: jsonSerialization['cardEnds'] as String?,
     );
   }
 
@@ -217,6 +229,17 @@ abstract class Review implements _is.TableRow<int?>, _is.ProtocolSerialization {
   /// new review, and one from before S492, writes notes.
   _iag1cq9h.ReviewBox box;
 
+  /// What its card draws of it (chat-open/p1 A), worked out as each push is
+  /// read and kept here, so a chat that points at it reads it with no git,
+  /// even the first after a restart. Null until its first read.
+  _iuqrv5tz.ChatReview? card;
+
+  /// What [card] was read of, each of its sources' names and ends on a
+  /// line: one that isn't what they are now, as its push's read failed or
+  /// was cut by the server's stop, is read again at its head's next check.
+  /// Null with no card.
+  String? cardEnds;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -245,6 +268,8 @@ abstract class Review implements _is.TableRow<int?>, _is.ProtocolSerialization {
     _ih3kk91s.ReviewClose? closed,
     DateTime? pullClosedAt = const _is.$UndefinedDateTime(),
     _iag1cq9h.ReviewBox? box,
+    _iuqrv5tz.ChatReview? card = const _UndefinedReview$card(),
+    String? cardEnds,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -271,6 +296,8 @@ abstract class Review implements _is.TableRow<int?>, _is.ProtocolSerialization {
       if (closed != null) 'closed': closed?.toJson(),
       if (pullClosedAt != null) 'pullClosedAt': pullClosedAt?.toJson(),
       'box': box.toJson(),
+      if (card != null) 'card': card?.toJson(),
+      if (cardEnds != null) 'cardEnds': cardEnds,
     };
   }
 
@@ -309,6 +336,11 @@ abstract class Review implements _is.TableRow<int?>, _is.ProtocolSerialization {
 
 class _Undefined {}
 
+class _UndefinedReview$card extends _is.UndefinedSentinel
+    implements _iuqrv5tz.ChatReview {
+  const _UndefinedReview$card();
+}
+
 class _ReviewImpl extends Review {
   _ReviewImpl({
     int? id,
@@ -332,6 +364,8 @@ class _ReviewImpl extends Review {
     _ih3kk91s.ReviewClose? closed,
     DateTime? pullClosedAt,
     _iag1cq9h.ReviewBox? box,
+    _iuqrv5tz.ChatReview? card,
+    String? cardEnds,
   }) : super._(
          id: id,
          pageId: pageId,
@@ -354,6 +388,8 @@ class _ReviewImpl extends Review {
          closed: closed,
          pullClosedAt: pullClosedAt,
          box: box,
+         card: card,
+         cardEnds: cardEnds,
        );
 
   /// Returns a shallow copy of this [Review]
@@ -382,6 +418,8 @@ class _ReviewImpl extends Review {
     Object? closed = _Undefined,
     DateTime? pullClosedAt = const _is.$UndefinedDateTime(),
     _iag1cq9h.ReviewBox? box,
+    _iuqrv5tz.ChatReview? card = const _UndefinedReview$card(),
+    Object? cardEnds = _Undefined,
   }) {
     return Review(
       id: id is int? ? id : this.id,
@@ -407,6 +445,8 @@ class _ReviewImpl extends Review {
           ? this.pullClosedAt
           : pullClosedAt,
       box: box ?? this.box,
+      card: card is _is.UndefinedSentinel ? this.card?.copyWith() : card,
+      cardEnds: cardEnds is String? ? cardEnds : this.cardEnds,
     );
   }
 }
@@ -523,6 +563,18 @@ class ReviewUpdateTable extends _is.UpdateTable<ReviewTable> {
     table.box,
     value,
   );
+
+  _is.ColumnValue<_iuqrv5tz.ChatReview, _iuqrv5tz.ChatReview> card(
+    _iuqrv5tz.ChatReview? value,
+  ) => _is.ColumnValue(
+    table.card,
+    value,
+  );
+
+  _is.ColumnValue<String, String> cardEnds(String? value) => _is.ColumnValue(
+    table.cardEnds,
+    value,
+  );
 }
 
 class ReviewTable extends _is.Table<int?> {
@@ -611,6 +663,14 @@ class ReviewTable extends _is.Table<int?> {
       this,
       _is.EnumSerialization.byName,
       hasDefault: true,
+    );
+    card = _is.ColumnSerializable<_iuqrv5tz.ChatReview>(
+      'card',
+      this,
+    );
+    cardEnds = _is.ColumnString(
+      'cardEnds',
+      this,
     );
   }
 
@@ -710,6 +770,17 @@ class ReviewTable extends _is.Table<int?> {
   /// new review, and one from before S492, writes notes.
   late final _is.ColumnEnum<_iag1cq9h.ReviewBox> box;
 
+  /// What its card draws of it (chat-open/p1 A), worked out as each push is
+  /// read and kept here, so a chat that points at it reads it with no git,
+  /// even the first after a restart. Null until its first read.
+  late final _is.ColumnSerializable<_iuqrv5tz.ChatReview> card;
+
+  /// What [card] was read of, each of its sources' names and ends on a
+  /// line: one that isn't what they are now, as its push's read failed or
+  /// was cut by the server's stop, is read again at its head's next check.
+  /// Null with no card.
+  late final _is.ColumnString cardEnds;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -733,6 +804,8 @@ class ReviewTable extends _is.Table<int?> {
     closed,
     pullClosedAt,
     box,
+    card,
+    cardEnds,
   ];
 }
 

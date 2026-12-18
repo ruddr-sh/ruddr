@@ -4,6 +4,7 @@ import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/languages/languages.dart';
 import 'package:test/test.dart';
 
+import '../../chats/support/noting_git.dart';
 import '../../hc/support/waits.dart';
 import '../../integration/test_tools/serverpod_test_tools.dart';
 import '../../languages/support/fake_languages.dart';
@@ -17,9 +18,9 @@ import 'unit_world.dart';
 
 /// A world of its own with [settings] as team.yaml, its coordinator in
 /// app named [name], with its server-implementer and server-reviewer;
-/// its decisions running [git] when given, reading a review's code in
-/// [languages], none unless given, and telling the time by [now] when
-/// given.
+/// its decisions running [git], or [noting], when given, reading a review's
+/// code in [languages], none unless given, and telling the time by [now]
+/// when given.
 Future<
   ({
     UnitWorld world,
@@ -33,13 +34,14 @@ teamNamed(
   String name, {
   required String settings,
   HeldGit? git,
+  NotingGit? noting,
   Languages languages = Languages.none,
   DateTime Function()? now,
 }) async {
   final world = await UnitWorld.start(
     sessionBuilder,
     team: settings,
-    git: git?.git ?? 'git',
+    git: noting?.path ?? git?.git ?? 'git',
     gitEnvironment: git?.environment ?? const {},
     languages: languages,
     now: now,
@@ -101,9 +103,9 @@ List<(String, int)> unitsOf(List<ReviewEvent> events) => [
 /// with a patch writing its patch's files, then reviewed in turn: given
 /// its findings back, or passed for none; their review opened and
 /// followed, sled served by the fake server, finding symbols by name with
-/// [symbols], the time told by [now] when given (mechanics only): its
-/// world, its coordinator and implementer, its repository, its review's
-/// page and what its device was told.
+/// [symbols], the time told by [now] and its decisions running [noting]
+/// when given (mechanics only): its world, its coordinator and implementer,
+/// its repository, its review's page and what its device was told.
 Future<
   ({
     UnitWorld world,
@@ -124,6 +126,7 @@ sledTeam(
   units,
   bool symbols = false,
   DateTime Function()? now,
+  NotingGit? noting,
 }) async {
   final scratch = await Directory.systemTemp.createTemp('sled.');
   addTearDown(() => scratch.delete(recursive: true));
@@ -139,6 +142,7 @@ sledTeam(
       sledLanguage('${scratch.path}/server.log', symbols: symbols),
     ]),
     now: now,
+    noting: noting,
   );
   final (:world, :coordinator, :implementer, :reviewer) = team;
   final repository = world.repositoryOf(coordinator);
