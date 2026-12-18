@@ -165,7 +165,10 @@ void main() {
             () async {
               await world.agents.sendToChat(agent.chatId, 'Go on.');
               await until(
-                () => world.agents.agentOf(agent.chatId)?.id != agent.id,
+                () => switch (world.agents.agentOf(agent.chatId)) {
+                  final now? => now.id != agent.id,
+                  null => false,
+                },
                 what: 'its agent back',
               );
               final back = world.agents.agentOf(agent.chatId)!;
