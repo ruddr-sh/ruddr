@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.297.0
+<!-- at 5b6e6214 -->
+
+- fix: Draws a chat's cards and its State panel as still bars until they're read, then fills them in place, nothing under a card moving, on the desktop and the phone. <!-- 20261217134829-A351.md -->
+- feat: Teaches agents that a change you ask them to review opens as its review in Ruddr first, each point a note of theirs on its lines saying what to change and why, and a summary or that all is well on the review itself, while their chat says only that it's open and how many notes it holds. <!-- 20261218033824-S514.md -->
+- feat: Teaches a team started from Ruddr's own roles to check a rule in every place it holds: its coordinator's brief lists each place with its test and row, its implementer writes those tests, names the decision each one pins and tests a settled glide's frames, its reviewer checks each place has its test, and its navigator compares a page's drawings with the app once its units have all landed. <!-- 20261218060503-S515.md -->
+- feat: A chat's card says when a pick becomes your default for the agent's every new session: a running Claude, Codex or Grok chat's, and a paused or new Grok chat's <!-- 20261218070139-L446.md -->
+- fix: Keeps the face in sight when a second review, page or file is chosen while the first is still on its way, with no new 500 ms wait before it shows again. <!-- 20261218082849-L447.md -->
+- fix: Colours Python, Go, Rust, C, C++, Objective-C, TSX, JSX and JSONC files in their first frame in Files and in a review, as Dart files are, before their language server's colours come. <!-- 20261218094129-L448.md -->
+- feat: Teaches a team started from Ruddr's own roles to judge each finding before it goes on: its coordinator keeps a finding the owner wouldn't meet in its unit's record, blocks after round 1 only on a regression of the last fix or a defect the owner meets, rules a repeat that parks a unit once, from its root cause, and adds no mechanism for a window the owner wouldn't meet. <!-- 20261218101708-L450.md -->
+
 ## 0.296.8
 <!-- at fb935db5 -->
 
