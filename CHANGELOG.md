@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.296.8
+<!-- at fb935db5 -->
+
+- fix: Start fresh on a chat whose agent runs background shells waits for them to end, its toast saying so at once, then starts fresh at its next rest; `ruddr agent fresh` says the same <!-- 20261218060940-L445.md -->
+
 ## 0.296.7
 <!-- at 4c645f43 -->
 
