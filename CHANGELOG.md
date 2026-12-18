@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.296.0
+<!-- at 6ea1316a -->
+
+- feat: Moves a note to another project from Move to another project, beside Copy and Delete, its pictures with it, and every device's Notes follow. <!-- 20261216231616-S501.md -->
+- fix: Ranks a Grok chat in Files by the shell commands it ran in its own folder, where Grok 4.7 names no folder for them and the chat ranked by when it was made. <!-- 20261217095924-S507.md -->
+- fix: A land's check keeps its notes when a run of its tests ends at once, so it reruns a failing test and goes on rather than failing on a machine under load <!-- 20261217115815-L438.md -->
+
 ## 0.295.3
 <!-- at 9c6a382b -->
 
