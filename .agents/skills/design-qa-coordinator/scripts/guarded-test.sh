@@ -72,6 +72,10 @@
 # which outlasts it, and its summary counts them as oom_kills.
 # Never edit this file in place while a run uses it: bash reads it by offset. Replace it with a rename.
 set -uo pipefail
+# A TERM ends the run wherever it lands (S510). What reads the guard's words may be gone by then, as a land's runner is,
+# stopped with it, and the guard would die of the next one, bash's own on a tool the TERM ended, before it stopped its
+# run: so a broken pipe only fails that write. A handler, never '', which the run would start with too.
+trap : PIPE
 os=$(uname -s)
 log=${1:?log file}; shift
 mkdir -p "$(dirname "$log")"
@@ -377,7 +381,8 @@ else
   cap_follow() {
     now_ticks=$(cpu_ticks)
     if (( cpu_cap < cpus )); then
-      spare=$(( $(idle_between "$ticks" "$now_ticks") / 100 ))
+      spare=$(idle_between "$ticks" "$now_ticks")
+      spare=$(( spare / 100 ))
       if (( spare >= 1 )); then
         cpu_cap=$(( cpu_cap + spare > cpus ? cpus : cpu_cap + spare ))
         systemctl --user set-property --runtime "$scope" "CPUQuota=$((cpu_cap * 100))%" 2>/dev/null
@@ -724,7 +729,11 @@ while kill -0 "$pid" 2>/dev/null; do
     break
   fi
   if (( quiet_limit > 0 )); then
-    quiet=$(( $(date +%s) - $(mtime_of "$log" 2>/dev/null || date +%s) ))
+    # Each read on its own, never inside the arithmetic: bash 5.2 loses a TERM that comes as it reads a command there,
+    # and the loop with it, and then waits for the run to end by itself (S510).
+    wrote=$(mtime_of "$log" 2>/dev/null || date +%s)
+    now=$(date +%s)
+    quiet=$(( now - wrote ))
     if (( quiet >= quiet_limit )); then
       kill_run "the log got nothing for ${quiet} s, as a test spinning past its timeout does"
       break

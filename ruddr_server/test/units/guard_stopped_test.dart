@@ -1,12 +1,17 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:test/test.dart';
 
+import '../hc/support/waits.dart';
 import '../projects/support/folders.dart';
+import '../support/executables.dart' show writeExecutable;
 
 /// The guard's word on a run it stops itself (S438; guarded-test.sh,
 /// `GUARD_STOPPED`): one line, why it stopped it, in the file that names,
-/// which a land's check on another machine reads to check again here.
+/// which a land's check on another machine reads to check again here. And
+/// a TERM to the guard, as a land's check's stop sends its process group,
+/// ends its run with it wherever it lands (S510).
 void main() {
   group(
     'Given the guard, the free memory it keeps above all this machine has, and GUARD_STOPPED naming a file, '
@@ -52,4 +57,149 @@ void main() {
       );
     },
   );
+
+  group(
+    'Given the guard holding a run that goes on till it\'s ended, '
+    'and a sleep that sends the guard a TERM as it next waits a second with it, once armed,',
+    () {
+      late String folder;
+      late Process guard;
+
+      setUp(() async {
+        folder = await scratchFolder('guard');
+        guard = await _guarding(folder, sendsTerm: 'sleep 1');
+      });
+
+      test(
+        'when what reads the guard\'s words goes, and the guard then waits before it looks at its run again, '
+        'then it ends, and its run with it.',
+        () async {
+          // Its end closes the pipes the guard writes its words to.
+          await guard.stdout.listen(null).cancel();
+          await guard.stderr.listen(null).cancel();
+          await _armed(folder, guard);
+
+          expect(_runs(_runOf(folder)), isFalse);
+        },
+      );
+    },
+  );
+
+  group(
+    'Given the guard holding a run that goes on till it\'s ended, '
+    'and a date that sends the guard a TERM as it next asks it the time in seconds, once armed,',
+    () {
+      late String folder;
+      late Process guard;
+
+      setUp(() async {
+        folder = await scratchFolder('guard');
+        guard = await _guarding(folder, sendsTerm: 'date +%s');
+        unawaited(guard.stdout.drain<void>());
+        unawaited(guard.stderr.drain<void>());
+      });
+
+      test(
+        'when the guard asks how long its run\'s log has been quiet, '
+        'then it ends, and its run with it.',
+        () async {
+          await _armed(folder, guard);
+
+          expect(_runs(_runOf(folder)), isFalse);
+        },
+      );
+    },
+  );
+}
+
+/// Arms the tool [_guarding] put in [folder], and waits for [guard], which
+/// takes a TERM as it next runs it, to end (mechanics only).
+Future<void> _armed(String folder, Process guard) async {
+  await File('$folder/armed').writeAsString(_groupOf(guard));
+  await until(
+    () => !File('$folder/armed').existsSync(),
+    what: 'the guard running its tool',
+  );
+  await until(() => !_runs(guard.pid), what: 'the guard\'s end');
+}
+
+/// Starts the guard in a process group of its own, as a land's runner is,
+/// over a run that goes on till it's ended, which writes its pid to
+/// [folder]'s `run`, and waits for it. The tool [sendsTerm] runs is a
+/// script that, once [folder]'s `armed` names the guard's process group and
+/// it's run with [sendsTerm]'s words, sends the group a TERM and goes on a
+/// while, else runs the tool itself. The guard starts as one a land's
+/// runner starts through its login shell does, its broken pipes ending it
+/// unless it says otherwise: Dart's own children ignore them (mechanics
+/// only).
+Future<Process> _guarding(String folder, {required String sendsTerm}) async {
+  final path = Platform.environment['PATH']!;
+  final tool = sendsTerm.split(' ').first;
+  writeExecutable(
+    '$folder/tools/$tool',
+    '#!/bin/bash\n'
+        'PATH=\'$path\'\n'
+        'if [ "$tool \$*" = "$sendsTerm" ] && [ -s $folder/armed ]; then\n'
+        '  guard=\$(cat $folder/armed); rm $folder/armed\n'
+        '  kill -TERM -- "-\$guard"; sleep 5\n'
+        'fi\n'
+        'exec $tool "\$@"\n',
+  );
+  final guard = await Process.start(
+    'perl',
+    [
+      '-e',
+      r'$SIG{PIPE} = "DEFAULT"; exec @ARGV or exit 127',
+      File(
+        '../.agents/skills/design-qa-coordinator/scripts/guarded-test.sh',
+      ).absolute.path,
+      '$folder/run.log',
+      '/bin/sh',
+      '-c',
+      'PATH=\'$path\'; echo \$\$ > $folder/run; while :; do sleep 0.2; done',
+    ],
+    workingDirectory: folder,
+    environment: {
+      'GUARD_STATE': '$folder/state',
+      'GUARD_TMP_ROOT': folder,
+      'GUARD_PROFILE': 'small',
+      'MAX_MEMORY': '256M',
+      'MAX_CPUS': '1',
+      'GUARD_WAIT': '0',
+      'GUARD_CPU_WAIT': '0',
+      'SAMPLE_SECONDS': '1',
+      'MIN_DISK_MB': '0',
+      'MIN_AVAILABLE_MB': '0',
+      'PATH': '$folder/tools:$path',
+    },
+    mode: ProcessStartMode.detachedWithStdio,
+  );
+  addTearDown(() {
+    for (final pid in [guard.pid, _runOf(folder)]) {
+      if (_runs(pid)) Process.killPid(pid, ProcessSignal.sigkill);
+    }
+  });
+  await until(
+    () => File('$folder/run').existsSync() && _runOf(folder) > 0,
+    what: 'the guard\'s run',
+  );
+  return guard;
+}
+
+/// The pid of the run [_guarding] started in [folder], 0 before it wrote
+/// it.
+int _runOf(String folder) =>
+    int.tryParse(File('$folder/run').readAsStringSync().trim()) ?? 0;
+
+/// [guard]'s process group, its own ([_guarding]).
+String _groupOf(Process guard) {
+  final shown = Process.runSync('ps', ['-o', 'pgid=', '-p', '${guard.pid}']);
+  return '${shown.stdout}'.trim();
+}
+
+/// Whether process [pid] runs, neither gone nor waiting to be reaped.
+bool _runs(int pid) {
+  final shown = Process.runSync('ps', ['-o', 'stat=', '-p', '$pid']);
+  final state = '${shown.stdout}'.trim();
+  return state.isNotEmpty && !state.startsWith('Z');
 }

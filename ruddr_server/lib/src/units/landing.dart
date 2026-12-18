@@ -6,9 +6,11 @@ import 'dart:math' show max, min;
 
 import '../agents/launch_recipe.dart' show LaunchPaths;
 import '../machine/login_shell.dart';
+import '../machine/system_reader.dart';
 import '../git_folder.dart';
 import '../shell_word.dart';
 import 'land_runner.dart';
+import 'land_steps.dart' show landRunsVariable, landStartVariable;
 import 'remote_checks.dart';
 import 'team_settings.dart' show LandHost, guardSettingsOf;
 
@@ -76,6 +78,7 @@ final class Landing {
     this.ssh = 'ssh',
     this.gh,
     this.ghWait = const Duration(minutes: 2),
+    this.stopWait = const Duration(seconds: 30),
     this.environment,
     this.lowered = const [],
     this.shell = LoginShell.bash,
@@ -1303,7 +1306,9 @@ final class Landing {
   /// agent's launch is (LaunchPaths), with [environment] beside it, as a
   /// checker's (S280); its output, the shell's own startup left out, goes
   /// to [files]' output. Returns once the runner holds its lock; [outcome]
-  /// waits for its end.
+  /// waits for its end. One [stops] can end (S510), a land's check here,
+  /// is given the file its script notes its process groups in
+  /// ([landStepsScript]), for [stop] to end them.
   ///
   /// Throws [LandException] for a runner that ended before it held it.
   Future<void> start(
@@ -1312,6 +1317,7 @@ final class Landing {
     List<String> args,
     LandFiles files, {
     Map<String, String> environment = const {},
+    bool stops = false,
   }) async {
     final [program, ...rest] = [
       ...lowered,
@@ -1330,13 +1336,22 @@ final class Landing {
     ];
     final pidFile = File(_pidOf(files));
     if (await pidFile.exists()) await pidFile.delete();
+    final start = _wordNow();
+    if (stops) await _noteRun(files, 'start $start');
     final Process process;
     try {
       process = await Process.start(
         program,
         rest,
         workingDirectory: cwd,
-        environment: {...runnerEnvironment, ...environment},
+        environment: {
+          ...runnerEnvironment,
+          ...environment,
+          if (stops) ...{
+            landRunsVariable: _runsOf(files),
+            landStartVariable: start,
+          },
+        },
         includeParentEnvironment: false,
         mode: ProcessStartMode.detachedWithStdio,
       );
@@ -1366,51 +1381,165 @@ final class Landing {
   /// (S456): beside its lock, named by it.
   static String _pidOf(LandFiles files) => '${files.lock}.pid';
 
-  /// How long a stopped runner's process group may take to end before
-  /// it's killed (S456; [stop]): a guard's own stop of its run's, and its
-  /// cleanup, take seconds.
-  static const stopWait = Duration(seconds: 30);
+  /// Where the checks [start] started with [files] note what they run in,
+  /// and their stops ([stop]; S510), a line each, in their order: `start`
+  /// with the word of each start; `group` with that word, a process group
+  /// of its script's ([landStepsScript]) and when that group's leader
+  /// started; `ended` with that word and a group that did; and `stopped`
+  /// with the word of each stop. Beside their lock, named by it. Lines are
+  /// only added, so one written as another is read is in one of the two
+  /// reads.
+  static String _runsOf(LandFiles files) => '${files.lock}.runs';
 
-  /// Stops the command the runner [start] started with [files] runs, while
-  /// it runs (S456; SPEC §19, Checkers, a pool: a land checked over one
-  /// that left starts again), by the runner's pid as [start] kept it: its
-  /// process group, which [start] made its own, is sent TERM, so a guard
-  /// stops its run, then KILL once [stopWait] passed. Returns once the
-  /// group ended. A pid whose process is no runner of [files], as one
-  /// that ended and whose pid was given again, is left alone, as is one
-  /// in the server's own group.
+  static Future<void> _noteRun(LandFiles files, String line) => File(
+    _runsOf(files),
+  ).writeAsString('$line\n', mode: FileMode.append, flush: true);
+
+  /// The word of a start or a stop [_noteRun] notes, apart from each other.
+  static String _wordNow() => '${DateTime.now().microsecondsSinceEpoch}';
+
+  /// How long the process groups of a check stopped may take to end before
+  /// they're killed (S456; [stop]): its script ends its tests' run, a guard
+  /// its own and its cleanup, in seconds.
+  final Duration stopWait;
+
+  /// What tells when the leader of a group a check noted started ([stop]).
+  late final _system = SystemReader.here();
+
+  /// Ends the check [start] started with [files], whole (S456, S510; SPEC
+  /// §19, Checkers, a pool: a land checked over one that left starts
+  /// again): the process groups its script noted, its own and its tests'
+  /// runs', then its runner's, where a guard ends what's left of its run,
+  /// each sent TERM, then KILL once [stopWait] passed. So a check runs on
+  /// for no guard that ends without its run, whose session and cgroup are
+  /// its own. What its script starts meanwhile ends at once, as it sees
+  /// the stop. A check's runner on another machine's checker stops it
+  /// there, whole, before it ends (`remoteRun`). Returns once none of them is left, so nothing of the check
+  /// runs in its worktree as the next is made there; at once for one with
+  /// none. A group whose leader isn't the one that noted it, or a pid whose
+  /// process is no runner of [files], as one that ended and whose pid was
+  /// given again, is left alone, as are a check started since and the
+  /// server's own group.
   Future<void> stop(LandFiles files) async {
+    // Noted first: what its script starts from here on sees it.
+    final stop = _wordNow();
+    if (await File(_runsOf(files)).exists()) {
+      await _noteRun(files, 'stopped $stop');
+    }
+    final runner = await _runnerOf(files);
+    final own = await _groupOf('$pid');
+    Future<List<String>> left() async => [
+      for (final group in await _groupsBefore(stop, files))
+        if (group != runner && group != own) group,
+      if (runner != null && runner != own && await _isThere(runner)) runner,
+    ];
+
+    // Its script's and its tests', then its runner's.
+    await _end([
+      for (final group in await left())
+        if (group != runner) group,
+    ], 'TERM');
+    if (runner != null && runner != own) await _end([runner], 'TERM');
+    var still = await left();
+    while (still.isNotEmpty) {
+      await _end(still, 'KILL');
+      still = await left();
+    }
+  }
+
+  /// Sends each of [groups] [signal], and returns once none is there, or
+  /// [stopWait] passed.
+  Future<void> _end(List<String> groups, String signal) async {
+    for (final group in groups) {
+      await Process.run('kill', ['-$signal', '--', '-$group']);
+    }
+    final ends = DateTime.now().add(stopWait);
+    for (final group in groups) {
+      while (await _isThere(group)) {
+        if (DateTime.now().isAfter(ends)) return;
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+    }
+  }
+
+  /// Whether a process of [group] still runs: one that ended and waits for
+  /// its parent to read so doesn't.
+  static Future<bool> _isThere(String group) async {
+    final all = await Process.run('ps', ['-A', '-o', 'pgid=,stat=']);
+    return RegExp(
+      '^ *$group +[^Z ]',
+      multiLine: true,
+    ).hasMatch('${all.stdout}');
+  }
+
+  /// The process group of process [pid]; null for none.
+  static Future<String?> _groupOf(String pid) async {
+    final shown = await Process.run('ps', ['-o', 'pgid=', '-p', pid]);
+    final group = '${shown.stdout}'.trim();
+    return group.isEmpty ? null : group;
+  }
+
+  /// The process group of the runner [start] started with [files], while
+  /// it runs, as its pid, kept, and its command say; null for none.
+  Future<String?> _runnerOf(LandFiles files) async {
     final String runner;
     try {
       runner = (await File(_pidOf(files)).readAsString()).trim();
     } on FileSystemException {
-      return;
+      return null;
     }
-    if (runner.isEmpty) return;
+    if (runner.isEmpty) return null;
     final shown = await Process.run('ps', [
       '-ww',
       '-o',
-      'pgid=,command=',
+      'command=',
       '-p',
       runner,
     ]);
-    final said = '${shown.stdout}'.trim();
-    final space = said.indexOf(' ');
-    if (shown.exitCode != 0 || space < 0) return;
-    final group = said.substring(0, space).trim();
-    if (!said.substring(space).contains(files.lock)) return;
-    final own = await Process.run('ps', ['-o', 'pgid=', '-p', '$pid']);
-    if ('${own.stdout}'.trim() == group) return;
-    await Process.run('kill', ['-TERM', '--', '-$group']);
-    final ends = DateTime.now().add(stopWait);
-    while ((await Process.run('kill', ['-0', '--', '-$group'])).exitCode == 0) {
-      if (DateTime.now().isAfter(ends)) {
-        await Process.run('kill', ['-KILL', '--', '-$group']);
-        return;
-      }
-      await Future<void>.delayed(const Duration(milliseconds: 100));
-    }
+    return '${shown.stdout}'.contains(files.lock) ? _groupOf(runner) : null;
   }
+
+  /// The process groups noted ([_runsOf]) by the checks [start] started
+  /// with [files] before stop [stop] that are still there: none that its
+  /// script says ended, nor one whose leader started at another time than
+  /// noted, another's now. A group with no leader left is the one noted, as
+  /// its id is given to no other while it's there.
+  Future<List<String>> _groupsBefore(String stop, LandFiles files) async {
+    final List<String> lines;
+    try {
+      lines = await File(_runsOf(files)).readAsLines();
+    } on FileSystemException {
+      return const [];
+    }
+    final starts = {
+      for (final line in lines.takeWhile((line) => line != 'stopped $stop'))
+        if (line.split(' ') case ['start', final start]) start,
+    };
+    final noted = <String, String>{};
+    for (final line in lines) {
+      switch (line.split(' ')) {
+        case ['group', final start, final group, final since]
+            when starts.contains(start):
+          noted[group] = since;
+        case ['ended', final start, final group] when starts.contains(start):
+          noted.remove(group);
+      }
+    }
+    return [
+      for (final MapEntry(key: group, value: since) in noted.entries)
+        if (await _isThere(group))
+          if (_startedAt(group) case final now when now == null || now == since)
+            group,
+    ];
+  }
+
+  /// When process [pid] started, as a check's script notes it
+  /// ([landStepsScript]), as the system tells it ([SystemReader.startOf]):
+  /// its ticks since the machine's start, which no change of the clock
+  /// moves, or on a Mac its date in UTC, its words joined by `_`; null for
+  /// none there.
+  String? _startedAt(String pid) =>
+      _system.startOf(int.parse(pid))?.split(RegExp(r'\s+')).join('_');
 
   /// What the command its runner runs with [files] did (S164), once the
   /// runner ended, which frees its lock: its exit and its output's last

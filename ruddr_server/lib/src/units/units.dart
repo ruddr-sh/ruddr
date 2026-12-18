@@ -5493,7 +5493,7 @@ final class Units implements OwedLines, TeamUnits {
         ),
       );
       // One a stop between a stop and its way back left running (S456).
-      await landing.stop(_checkFiles(land).run);
+      await _unlessClosed(landing.stop(_checkFiles(land).run));
       final ahead = [for (final each in over) ...each.patches];
       final String worktree;
       final String base;
@@ -5631,7 +5631,9 @@ final class Units implements OwedLines, TeamUnits {
           );
         }
         // One a land it's over left as it started (S456; [_overLeft]).
-        if (_restarts.contains(land.key)) await landing.stop(run);
+        if (_restarts.contains(land.key)) {
+          await _unlessClosed(landing.stop(run));
+        }
       }
     }
     if (land.phase != LandPhase.checking) return land;
@@ -5679,8 +5681,10 @@ final class Units implements OwedLines, TeamUnits {
         );
         if (_overUnpassed(land).isNotEmpty) {
           await _failsOverWait(land, names);
-          if (_restarts.remove(land.key)) return _startsAgain(land);
         }
+        // One a land it's over left as its log was read checks again: its
+        // failure may be that land's (S510).
+        if (_restarts.remove(land.key)) return _startsAgain(land);
         throw failure;
       }
     } else if (_restarts.remove(land.key)) {
@@ -5770,7 +5774,7 @@ final class Units implements OwedLines, TeamUnits {
   /// again over the lands under way then: one never passed with its checks
   /// chosen again, one that passed with those it went back with.
   Future<UnitLand> _startsAgain(UnitLand land) async {
-    await _stops.remove(land.key);
+    if (_stops.remove(land.key) case final stop?) await _unlessClosed(stop);
     final passed = land.committingAt != null;
     return _saveLand(
       land.copyWith(
@@ -6018,6 +6022,7 @@ final class Units implements OwedLines, TeamUnits {
     guard == null ? const [] : [log, '/bin/bash', '-c', command],
     run,
     environment: environment,
+    stops: true,
   );
 
   /// What [checker]'s checks run with beside the server's environment
@@ -6222,7 +6227,7 @@ final class Units implements OwedLines, TeamUnits {
     List<String> checks,
   ) async {
     final (:log, :run) = _checkFiles(land);
-    await landing.stop(run);
+    await _unlessClosed(landing.stop(run));
     // Its check's status is this check's alone, never one before it.
     await _deleteIfThere(run.status);
     final at = await _saveLand(

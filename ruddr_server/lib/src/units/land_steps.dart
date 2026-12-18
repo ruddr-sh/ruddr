@@ -162,6 +162,12 @@ const outputDrain = 30;
 /// alone that runs no test, its exit 79, passes (L439).
 /// A TERM, a HUP or an INT the check gets ends their run too.
 ///
+/// A check its stop can end (Landing.start, its [landRunsVariable]) notes
+/// each process group it runs in, its own, and each run's of tests that
+/// stop at their first failure and its output's reader's, as it starts and
+/// as it ended (S510): so a stop ends them itself, whatever the guard over
+/// the check does, and what starts as it's stopped ends at once.
+///
 /// With [alone], as a project's nightly runs its tests (S473;
 /// lands-speed/p5 C), tests run to their end whatever fails, and their
 /// reports, never their exits, say whether they passed (the ruling on
@@ -215,12 +221,48 @@ String landStepsScript(
   ].join('\n');
 }
 
+/// The variables a check its stop can end starts with (S510;
+/// Landing.start): the file it notes its process groups in, and the word of
+/// its start there. Its steps run without them.
+const landRunsVariable = 'RUDDR_LAND_RUNS';
+const landStartVariable = 'RUDDR_LAND_START';
+
 /// What [landStepsScript] runs, its steps given before it.
 const _stepsBody = r'''
 _tab=$(printf '\t')
 _mark() { printf 'ruddr-land-%s: %s\n' "$_key" "$*"; }
 _scratch=$(mktemp -d "${TMPDIR:-/tmp}/ruddr-land.XXXXXX") || exit 70
 trap 'rm -rf -- "$_scratch"' EXIT
+_runs=${RUDDR_LAND_RUNS:-}
+_start=${RUDDR_LAND_START:-}
+unset RUDDR_LAND_RUNS RUDDR_LAND_START
+# Notes the process group process $1 is in, with when its leader started,
+# in file $_runs, under the check's start $_start, then fails if a stop came
+# since that start (S510): a shell of this check's runs it first for its
+# own, and for each job it starts in a group of its own. A stop notes itself
+# there before it reads the groups, so each group is one it sees or one
+# that sees it. The leader's start is its clock ticks since boot, else, on
+# a Mac, its date in UTC (SystemReader.startOf). Nothing with no such file.
+_joins='
+_noted() {
+  [ -n "$_runs" ] || return 0
+  _group=$(ps -o pgid= -p "$1" | tr -d " ")
+  [ -n "$_group" ] || return 0
+  if [ -r "/proc/$_group/stat" ]; then
+    _since=$(sed "s/^.*) //" "/proc/$_group/stat" | cut -d " " -f 20)
+  else
+    _since=$(echo $(LC_ALL=C TZ=UTC ps -o lstart= -p "$_group") | tr " " _)
+  fi
+  printf "group %s %s %s\\n" "$_start" "$_group" "$_since" >> "$_runs"
+  awk -v start="$_start" '"'"'
+    $1 == "start" && $2 == start { runs = 1 }
+    $1 == "stopped" { runs = 0 }
+    END { exit !runs }
+  '"'"' "$_runs"
+}
+'
+eval "$_joins"
+_noted $$ || exit 143
 # The worktree's paths, a line each, from its top, the repository's own
 # left out.
 _paths() { find . -path ./.git -prune -o -print | LC_ALL=C sort; }
@@ -443,12 +485,31 @@ _run() {
     return 0
   fi
   mkfifo "$_scratch/pipe" || exit 70
+  # A stop's TERM till its output's reader is noted waits for the note to
+  # see the stop (S510): ended then, this shell would leave the reader, in
+  # a group no stop knows of yet, and its run's open of the pipe, to run
+  # on.
+  _term=
+  trap '_term=1' TERM
   set -m
-  /bin/bash -c "$_line" ruddr-land "$@" < /dev/null > "$_scratch/pipe" 2>&1 &
+  _runs=$_runs _start=$_start /bin/bash -c "$_joins"'
+_noted $$ || exit 143
+unset -f _noted
+unset _runs _start _group _since
+'"$_line" ruddr-land "$@" < /dev/null > "$_scratch/pipe" 2>&1 &
   _pid=$!
   { _watched < "$_scratch/pipe" | tee "$_out"; } &
   _reader=$!
   set +m
+  # Its output's reader writes the check's log: a stop ends it too.
+  _noted "$_reader"
+  _seen=$?
+  trap - TERM
+  if [ "$_seen" != 0 ] || [ -n "$_term" ]; then
+    _endGroup "$_pid" TERM
+    _endGroup "$_reader" ''
+    exit 143
+  fi
   _ender "$_pid" &
   _ending=$!
   wait "$_pid"
@@ -456,10 +517,16 @@ _run() {
   : > "$_scratch/ran"
   wait "$_ending" 2> /dev/null
   _endGroup "$_pid" TERM
+  if [ -n "$_runs" ]; then
+    echo "ended $_start $_pid" >> "$_runs"
+  fi
   _pid=
   _awhile "$_reader" "$_drain"
   _endGroup "$_reader" ''
   wait "$_reader" 2> /dev/null
+  if [ -n "$_runs" ]; then
+    echo "ended $_start $_reader" >> "$_runs"
+  fi
   if [ -e "$_scratch/stopped" ]; then
     _status=1
   fi

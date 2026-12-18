@@ -141,22 +141,87 @@ expected=$(awk -v p="$profile" -v cap="$cap" '
 echo "checker $load $free $expected $floor $ram"
 ''';
 
+/// What ends the process groups a checker's folder's checks noted there
+/// (S510), as `bash` 3.2 reads it, in the folder: each check's script notes
+/// in `.git/ruddr/runs` the groups it runs in, its own and its tests' runs'
+/// ([landStepsScript]), one a guard may have put in a session of its own, so
+/// a stop ends them there whatever the guard does.
+const _remoteStops = r'''
+# Whether a process of group $1 still runs: one that ended and waits for
+# its parent to read so doesn't.
+group_there() {
+  ps -A -o pgid=,stat= | awk -v g="$1" '$1 == g && $2 !~ /^Z/ { found = 1 } END { exit !found }'
+}
+# When process $1 started, as a check's script notes it: its clock ticks
+# since boot, else, on a Mac, its date in UTC; nothing once it's gone.
+started_at() {
+  if [[ -r /proc/$1/stat ]]; then
+    sed 's/^.*) //' "/proc/$1/stat" | cut -d ' ' -f 20
+  else
+    echo $(LC_ALL=C TZ=UTC ps -o lstart= -p "$1") | tr ' ' _
+  fi
+}
+# The groups this folder's checks noted, a line each, that are still
+# there: none their script says ended, nor one whose leader started at
+# another time than noted, another's now.
+runs_left() {
+  local group since now
+  [[ -f $ruddr/runs ]] || return 0
+  awk '
+    $1 == "group" { since[$3] = $4 }
+    $1 == "ended" { delete since[$3] }
+    END { for (group in since) print group, since[group] }
+  ' "$ruddr/runs" | while read -r group since; do
+    group_there "$group" || continue
+    now=$(started_at "$group")
+    [[ -z $now || $now == "$since" ]] && echo "$group"
+  done
+}
+# Ends what this folder's checks noted: TERM, then KILL after ten seconds,
+# till none is left. The stop is noted first, so a group noted after it
+# sees it and ends itself.
+stop_runs() {
+  local groups group waited=0
+  [[ -f $ruddr/runs ]] || return 0
+  echo "stopped $(date +%s)-$$" >> "$ruddr/runs"
+  groups=$(runs_left)
+  for group in $groups; do kill -TERM -- "-$group" 2>/dev/null; done
+  while [[ -n $groups ]]; do
+    if (( waited >= 10 )); then
+      for group in $groups; do kill -KILL -- "-$group" 2>/dev/null; done
+    fi
+    sleep 1
+    waited=$(( waited + 1 ))
+    groups=$(runs_left)
+  done
+  return 0
+}
+''';
+
 /// What makes a land's check ready in a checker's folder there (S281), as
 /// `bash` 3.2 reads it, macOS's own: given the folder, from its home or
 /// absolute, and the folder its shipment came to, it makes the checker's
 /// folder a repository of Ruddr's, marked `ruddr.checker`, if it's missing
 /// or empty, and refuses one that holds what isn't a checker's; stops the
 /// check the folder's last left running, as one whose connection dropped
-/// may run on; and moves the shipment to `.git/ruddr/ship`. Given
-/// `--stop` alone, in the folder, it only stops that check.
-const remotePrepare = r'''
+/// may run on, whole, the groups its script noted too (S510), as a guard
+/// may have given its run a session of its own; and moves the shipment to
+/// `.git/ruddr/ship`. Given `--stop` alone, in the folder, it only stops
+/// that check.
+const remotePrepare =
+    r'''
 set -u
 ruddr=.git/ruddr
-# Stops the check this folder's last left running, by its process group's
-# id, while that group's first is still that check: TERM, then KILL after
-# ten seconds, as its guard stops its run on TERM.
+''' +
+    _remoteStops +
+    r'''
+# Stops the check this folder's last left running, whole: the groups its
+# script noted ([stop_runs]), then its own by its process group's id, while
+# that group's first is still that check: TERM, then KILL after ten seconds,
+# as its guard stops its run on TERM.
 stop_left() {
   local group
+  stop_runs
   group=$(cat "$ruddr/check.pgid" 2>/dev/null) || return 0
   [[ $group =~ ^[0-9]+$ ]] || return 0
   ps -o command= -p "$group" 2>/dev/null | grep -q 'ruddr/ship/check.sh' || return 0
@@ -187,7 +252,8 @@ fi
 mkdir -p "$ruddr" || exit 1
 stop_left
 rm -rf "$ruddr/ship" "$ruddr/exit" "$ruddr/check.log" "$ruddr/check.pgid" \
-  "$ruddr/stopped" "$ruddr/away" "$ruddr/prepare.log" "$ruddr/prepared"
+  "$ruddr/stopped" "$ruddr/away" "$ruddr/prepare.log" "$ruddr/prepared" \
+  "$ruddr/runs"
 mv "$shipped" "$ruddr/ship"
 ''';
 
@@ -210,13 +276,18 @@ mv "$shipped" "$ruddr/ship"
 /// Its runner here beats on the session's input every [heartbeat]
 /// ([remoteRun]): once it hears no beat for four of them, or the input
 /// ends, it stops its own process group, as a check whose runner lost the
-/// host, or whose host slept, would run on with no one to hear it.
+/// host, or whose host slept, would run on with no one to hear it. Its
+/// command's script notes its groups in `runs` beside its log, under the
+/// word of this check's start (S510; [landStepsScript]), for the next
+/// check's prepare to stop them whole ([remotePrepare]).
 const remoteCheck = r'''
 set -u
 root=$PWD
 ruddr=.git/ruddr
 ship=$ruddr/ship
 echo $$ > "$ruddr/check.pgid"
+start=$(date +%s)-$$
+echo "start $start" >> "$ruddr/runs"
 exec 3<&0
 (
   while read -r -t "$(( $(cat "$ship/heartbeat") * 4 ))" _ <&3; do :; done
@@ -252,6 +323,7 @@ if (( status == 0 )); then
   fi
 fi
 if (( status == 0 )); then
+  export RUDDR_LAND_RUNS=$root/$ruddr/runs RUDDR_LAND_START=$start
   if [[ -s $ship/guard ]]; then
     GUARD_STOPPED=$root/$ruddr/stopped \
       /bin/bash -c "$(cat "$ship/guard") \"\$@\"" ruddr-land "$root/$ruddr/check.log" /bin/bash -c "$command"
@@ -282,8 +354,11 @@ exit "$status"
 /// stopping it (S438), for memory or the disk, writes why to its away
 /// file, its run stopped there if the host answers, its log brought back
 /// if it ran, and exits 75, `EX_TEMPFAIL`, which reads as no pass. A
-/// stop's TERM ends it at once, what it made here gone with it (S456;
-/// `Landing.stop`). What it has the host
+/// stop's TERM ends it, what it made here gone with it (S456;
+/// `Landing.stop`), once it has stopped its check there whole, as one that
+/// went away mid-check does (S510; [remotePrepare]'s `--stop`): the host
+/// runs on what its guard started apart, and its land may be checked next
+/// on another checker, whose prepare never reaches this one. What it has the host
 /// run goes through `/bin/sh` there, as any login shell, `fish` too, runs
 /// a `sh -c` whose words are in single quotes, the folder's too, which
 /// holds none ([LandHost]).
@@ -297,13 +372,26 @@ there="'$folder'"
 # What it makes here goes as it ends, by a stop's TERM too (S456;
 # Landing.stop), as bash runs its exit trap then, 3.2 too; no subshell
 # takes it.
-beats= said=
+beats= said= run= beat=
 trap '[[ -z $beats ]] || rm -rf "$beats"; [[ -z $said ]] || rm -f "$said"' EXIT
 gone() {
   printf '%s\n' "$*" > "$away"
   echo "ruddr: $address: $*" >&2
   exit 75
 }
+# Stops the check this folder ran there, whole (remotePrepare's --stop).
+stop_there() {
+  on_host "/bin/sh -c 'cd \"\$1\" && exec /bin/bash .git/ruddr/ship/prepare.sh --stop' sh $there" > /dev/null 2>&1
+}
+# A stop's TERM (S510): its check there ends whole before this does.
+stopped() {
+  trap - TERM
+  [[ -z $beat ]] || kill "$beat" 2> /dev/null
+  [[ -z $run ]] || kill "$run" 2> /dev/null
+  stop_there
+  exit 143
+}
+trap stopped TERM
 tar -C "$ship" -cf - . | on_host "/bin/sh -c 'd=\$(mktemp -d \"\${TMPDIR:-/tmp}/ruddr-ship.XXXXXX\") && tar -C \"\$d\" -xf - && exec /bin/bash \"\$d/prepare.sh\" \"\$1\" \"\$d\"' sh $there"
 made=$?
 (( made == 0 )) || gone "its folder $folder wasn't made ready there (exit $made)"
@@ -334,7 +422,7 @@ if on_host "/bin/sh -c 'cd \"\$1/.git/ruddr\" && cat exit && { if [ -s away ]; t
   exit "$status"
 fi
 rm -f "$said"
-on_host "/bin/sh -c 'cd \"\$1\" && exec /bin/bash .git/ruddr/ship/prepare.sh --stop' sh $there" > /dev/null 2>&1
+stop_there
 gone "it went away mid-check (exit $ran)"
 ''';
 
