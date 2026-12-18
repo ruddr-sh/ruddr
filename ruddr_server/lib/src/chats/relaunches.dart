@@ -24,9 +24,10 @@ import 'skill_lines.dart';
 /// approval waiting is a turn hc says is `blocked`); nothing waits on it,
 /// nothing held or typed going in, no pause and no compaction
 /// (Compactor.settled); and nothing it started still runs, a background
-/// task included ([backgroundRunning]): its record's tasks, the one source
-/// that holds a fresh start, a relaunch and a version move, read again
-/// from its transcript before each look decides (S239). Looked at as
+/// task included, and no wake it set is pending ([backgroundRunning]): its
+/// record's tasks and wakes, the one source that holds a fresh start, a
+/// relaunch and a version move, read again from its transcript before
+/// each look decides (S239, S452). Looked at as
 /// hc reports the agent and each time it, its chat or its row in the chat
 /// list changes, a turn's end among them, and again in its lane just
 /// before the mark; a chat in a role, too, as the server writes the role
@@ -62,8 +63,7 @@ final class Relaunches {
            backgroundRunning ??
            ((chatId) async {
              await agents.readBackground(chatId);
-             return agents.recordOf(chatId)?.liveTerminal?.tasks.isNotEmpty ??
-                 false;
+             return agents.recordOf(chatId)?.liveTerminal?.holdsLaunch ?? false;
            }),
        _logLine = logLine ?? ((_) {});
 
@@ -71,8 +71,9 @@ final class Relaunches {
   final Compactor compactor;
 
   /// Whether a background task chat `chatId`'s live agent started still
-  /// runs: by default, whether its record holds one on its live terminal
-  /// once its transcript was read again (S239).
+  /// runs, or a wake it set is pending: by default, whether its record
+  /// holds one on its live terminal once its transcript was read again
+  /// (S239, S452; TerminalRec.holdsLaunch).
   final Future<bool> Function(int chatId) backgroundRunning;
 
   /// The roles the server writes, by name (Roles.written, S121): their

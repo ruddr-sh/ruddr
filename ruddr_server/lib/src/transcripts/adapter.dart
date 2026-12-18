@@ -456,8 +456,18 @@ const resumeLine = 'Continue where you stopped.';
 /// the turn it stopped (S146's probe).
 const resumeNote = '<ruddr-resume>\n$resumeLine\n</ruddr-resume>';
 
-/// Whether [text] is the server's resume ([resumeNote]), whole.
-bool isResumeNote(String text) => text.trim() == resumeNote;
+/// The server's resume of [line], as [resumeNote] types [resumeLine]: a
+/// restart's names what it ended in its own line (S452; restartLine).
+String resumeNoteOf(String line) => '<ruddr-resume>\n$line\n</ruddr-resume>';
+
+/// The line of the server's resume [text] is, whole ([resumeNoteOf]):
+/// one line between its tags; null for any other text.
+String? resumeLineIn(String text) => _resumeNote.firstMatch(text.trim())?[1];
+
+final _resumeNote = RegExp(r'^<ruddr-resume>\n([^\n]+)\n</ruddr-resume>$');
+
+/// Whether [text] is the server's resume ([resumeNoteOf]), whole.
+bool isResumeNote(String text) => resumeLineIn(text) != null;
 
 /// The quiet skill's end of a turn the owner didn't start (quiet.md, The
 /// lone `·`): an agent's message whose whole text, trimmed, is `·`
@@ -560,8 +570,8 @@ ChatItem? joinedItem({
 /// inside hc's wrapper; hc's own notice, an information line
 /// ([ChatItemKind.notice]) with the text inside; the server's typed
 /// skills ([skillsNote]), an information line saying so ([skillsLine]);
-/// the server's resume ([resumeNote]), Ruddr's information line of what
-/// it asked ([resumeLine]), labelled as its resume ([ChatItem.ruddrResume])
+/// the server's resume ([resumeNoteOf]), Ruddr's information line of what
+/// it asked ([resumeLineIn]), labelled as its resume ([ChatItem.ruddrResume])
 /// so the app knows it by that label; else yours, as written.
 ChatItem messageItem({
   required String id,
@@ -579,12 +589,12 @@ ChatItem messageItem({
   if (isRoleNote(text)) {
     return chatItem(id: id, kind: ChatItemKind.notice, at: at, text: roleLine);
   }
-  if (isResumeNote(text)) {
+  if (resumeLineIn(text) case final line?) {
     return chatItem(
       id: id,
       kind: ChatItemKind.notice,
       at: at,
-      text: resumeLine,
+      text: line,
       ruddrResume: true,
     );
   }

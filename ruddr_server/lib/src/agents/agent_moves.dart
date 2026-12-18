@@ -213,11 +213,16 @@ final class AgentMoves {
     // each change to an ask's transcript evidence and each turn's end that
     // proves one over, every time (S207).
     // So is each change to its background tasks (S239): a restart starts
-    // from the tasks its last read showed. So is one that opens or closes
-    // its live terminal's turn, or has it wait on you or no more, which a
-    // restart that finds it lost goes on with (S233). So is each change to
-    // what it holds (S296): a restart that read a batch open whose
-    // messages went in kept its agent at work for good.
+    // from the tasks its last read showed; and to its wakes and its crons,
+    // which a restart that finds it lost goes on with too, on its latest
+    // terminal, live or lost as its transcript was read, and to when hc
+    // made it, which a read after its loss filters by (S452), and to
+    // whether its loss waits on that read, which a start makes for one a
+    // server stopped before deciding. So is one
+    // that opens or closes its live terminal's turn, or has it wait on you
+    // or no more, which a restart that finds it lost goes on with (S233).
+    // So is each change to what it holds (S296): a restart that read a
+    // batch open whose messages went in kept its agent at work for good.
     return before.phase != moved.record.phase ||
         before.held != moved.record.held ||
         before.lastTurn != moved.record.lastTurn ||
@@ -225,15 +230,27 @@ final class AgentMoves {
         before.liveTerminal?.waitedOnYou !=
             moved.record.liveTerminal?.waitedOnYou ||
         !_sameTasks(
-          before.liveTerminal?.tasks,
-          moved.record.liveTerminal?.tasks,
+          before.latestTerminal?.tasks,
+          moved.record.latestTerminal?.tasks,
         ) ||
+        !_sameTasks(
+          before.latestTerminal?.wakes,
+          moved.record.latestTerminal?.wakes,
+        ) ||
+        !_sameTasks(
+          before.latestTerminal?.crons,
+          moved.record.latestTerminal?.crons,
+        ) ||
+        before.latestTerminal?.createdAt !=
+            moved.record.latestTerminal?.createdAt ||
+        before.latestTerminal?.lossUnread !=
+            moved.record.latestTerminal?.lossUnread ||
         AgentMachine.rowOf(before) != AgentMachine.rowOf(moved.record) ||
         _compactionsMoved(before.compactions, moved.record.compactions) ||
         _proof(before) != _proof(moved.record);
   }
 
-  /// Whether [a] and [b] hold the same tasks.
+  /// Whether [a] and [b] hold the same tasks, wakes or crons.
   static bool _sameTasks(Set<String>? a, Set<String>? b) =>
       (a ?? const {}).length == (b ?? const {}).length &&
       (a ?? const {}).containsAll(b ?? const {});

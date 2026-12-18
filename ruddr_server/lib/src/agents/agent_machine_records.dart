@@ -179,7 +179,11 @@ final class TerminalRec extends AgentRec {
     this.session = false,
     this.queued = false,
     this.tasks = const {},
+    this.wakes = const {},
+    this.crons = const {},
+    this.createdAt,
     this.tasksRead = true,
+    this.lossUnread = false,
     this.reports = 0,
     this.readies = 0,
     this.lastWorking = 0,
@@ -324,11 +328,36 @@ final class TerminalRec extends AgentRec {
   /// record from before S239 kept those it ended apart, read and dropped.
   final Set<String> tasks;
 
+  /// The ScheduleWakeup wakes its process holds that haven't come, by when
+  /// each is due: those its transcript's latest read showed set, every one,
+  /// as [tasks] are (S452; BackgroundRead). A resume doesn't bring them
+  /// back.
+  final Set<String> wakes;
+
+  /// The crons its agent's session holds, by id, as its transcript's latest
+  /// read showed them (S452; BackgroundRead): Claude's resume brings them
+  /// back on its own.
+  final Set<String> crons;
+
+  /// When hc made it, as its reads of [tasks] and [wakes] took it (S452;
+  /// BackgroundRead): what its process started is from then on. A read of
+  /// its transcript once it was lost takes it from here, hc listing it no
+  /// more after a restart. Null before its first read.
+  final DateTime? createdAt;
+
   /// Whether this server has read its tasks (S239): a terminal it launched
   /// has, its process new; one a restart found has not until its first
   /// read, its stored [tasks] what a server before it last read, and no
   /// launch at its rest goes by them meanwhile.
   final bool tasksRead;
+
+  /// Whether the restart that lost it waits on a read of its transcript to
+  /// decide what goes on (S452; startup.md, The agents after a restart):
+  /// from its loss, as the server pauses it, until that read tells whether
+  /// its turn was open and what it left running, or, giving no answer,
+  /// what its record last heard decides. Stored, so a loss a server
+  /// stopped before deciding is read at the next start.
+  final bool lossUnread;
 
   /// How many status reports it gave, in order: [lastWorking] and
   /// [lastReady] are the latest working and ready ones among them.
@@ -375,6 +404,24 @@ final class TerminalRec extends AgentRec {
     return begun != null && (ended == null || begun.isAfter(ended));
   }
 
+  /// Whether its agent left its own work running past its turn, as its
+  /// record kept it once hc lost it (S452; startup.md, The agents after a
+  /// restart): background tasks its transcript's latest read showed
+  /// running ([tasks]), or wakes it set for itself that hadn't come
+  /// ([wakes], [crons]), with no wait on you ([waitedOnYou]). A restart
+  /// that ends them resumes it, as it resumes a turn it cut short
+  /// ([inTurn]).
+  bool get leftRunning =>
+      (tasks.isNotEmpty || wakes.isNotEmpty || crons.isNotEmpty) &&
+      !waitedOnYou;
+
+  /// Whether a launch now would end its agent's own work for good (S239,
+  /// S452): a background task its transcript's latest read showed running
+  /// ([tasks]), or a wake it set with ScheduleWakeup that hadn't come
+  /// ([wakes]), neither of which a resume brings back. Its crons come back
+  /// with its session ([crons]). A launch at its rest waits for none.
+  bool get holdsLaunch => tasks.isNotEmpty || wakes.isNotEmpty;
+
   /// When its agent goes back to work from a wait on you by hc's word
   /// [status], an ask of its open as [asks], dated [since] or else [now]
   /// (S404; chat.md, *Its next step*, 4): hc's word before it said it
@@ -399,7 +446,11 @@ final class TerminalRec extends AgentRec {
     bool? session,
     bool? queued,
     Set<String>? tasks,
+    Set<String>? wakes,
+    Set<String>? crons,
+    DateTime? createdAt,
     bool? tasksRead,
+    bool? lossUnread,
     int? reports,
     int? readies,
     int? lastWorking,
@@ -453,7 +504,11 @@ final class TerminalRec extends AgentRec {
     named: named ?? this.named,
     queued: queued ?? this.queued,
     tasks: tasks ?? this.tasks,
+    wakes: wakes ?? this.wakes,
+    crons: crons ?? this.crons,
+    createdAt: createdAt ?? this.createdAt,
     tasksRead: tasksRead ?? this.tasksRead,
+    lossUnread: lossUnread ?? this.lossUnread,
     reports: reports ?? this.reports,
     readies: readies ?? this.readies,
     lastWorking: lastWorking ?? this.lastWorking,
@@ -477,7 +532,11 @@ final class TerminalRec extends AgentRec {
     if (named) 'named': true,
     if (queued) 'queued': true,
     if (tasks.isNotEmpty) 'tasks': [...tasks],
+    if (wakes.isNotEmpty) 'wakes': [...wakes],
+    if (crons.isNotEmpty) 'crons': [...crons],
+    'createdAt': ?createdAt?.toUtc().toIso8601String(),
     if (!tasksRead) 'tasksRead': false,
+    if (lossUnread) 'lossUnread': true,
     if (reports != 0) 'reports': reports,
     if (readies != 0) 'readies': readies,
     if (lastWorking != 0) 'lastWorking': lastWorking,
@@ -525,7 +584,11 @@ final class TerminalRec extends AgentRec {
     named: json['named'] == true,
     queued: json['queued'] == true,
     tasks: {...?(json['tasks'] as List?)?.cast<String>()},
+    wakes: {...?(json['wakes'] as List?)?.cast<String>()},
+    crons: {...?(json['crons'] as List?)?.cast<String>()},
+    createdAt: _time(json['createdAt']),
     tasksRead: json['tasksRead'] != false,
+    lossUnread: json['lossUnread'] == true,
     reports: json['reports'] as int? ?? 0,
     readies: json['readies'] as int? ?? 0,
     lastWorking: json['lastWorking'] as int? ?? 0,
@@ -1366,6 +1429,13 @@ final class PauseRec extends AgentRec {
 
 enum InterruptionPhase { trying, waiting, closed }
 
+/// What a restart ended of its agent's work (S452; startup.md, The agents
+/// after a restart): its [turn], open as hc lost its terminal, and what it
+/// left running past its turn ([TerminalRec.leftRunning]): the [commands]
+/// running in the background, the [wakes] it set that hadn't come, and its
+/// [crons], which its resume brings back. Its try's line says which.
+enum RestartEnded { turn, commands, wakes, crons }
+
 /// An interruption (A1): opened by a turn's failure, or a lost terminal's
 /// with its session kept; waiting for you once given up; closed when a
 /// later turn ends, a pause takes it, or you resume.
@@ -1374,10 +1444,15 @@ final class InterruptionRec extends AgentRec {
     super.id, {
     required this.interruption,
     this.phase = InterruptionPhase.trying,
+    this.ended = const {},
   });
 
   final Interruption interruption;
   final InterruptionPhase phase;
+
+  /// A restart's (S452): what it ended of its agent's work, which its
+  /// try's line names. None for any other interruption.
+  final Set<RestartEnded> ended;
 
   @override
   bool get open => phase != InterruptionPhase.closed;
@@ -1385,10 +1460,12 @@ final class InterruptionRec extends AgentRec {
   InterruptionRec copyWith({
     Interruption? interruption,
     InterruptionPhase? phase,
+    Set<RestartEnded>? ended,
   }) => InterruptionRec(
     id,
     interruption: interruption ?? this.interruption,
     phase: phase ?? this.phase,
+    ended: ended ?? this.ended,
   );
 
   @override
@@ -1396,6 +1473,7 @@ final class InterruptionRec extends AgentRec {
     'id': id,
     'interruption': interruption.toJson(),
     'phase': phase.name,
+    if (ended.isNotEmpty) 'ended': [for (final it in ended) it.name],
   };
 
   static InterruptionRec fromJson(Map<String, Object?> json) => InterruptionRec(
@@ -1404,6 +1482,10 @@ final class InterruptionRec extends AgentRec {
       (json['interruption']! as Map).cast(),
     ),
     phase: InterruptionPhase.values.byName(json['phase']! as String),
+    ended: {
+      for (final name in (json['ended'] as List? ?? const []).cast<String>())
+        RestartEnded.values.byName(name),
+    },
   );
 }
 

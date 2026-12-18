@@ -146,6 +146,7 @@ final class AutoResume {
     this.loginEvery = const Duration(seconds: 30),
     this.statusEvery = const Duration(days: 1),
     this.aheadOf = const Duration(days: 3),
+    this.lossReadWithin = const Duration(seconds: 10),
     DateTime Function()? now,
     TimerOf? timer,
     void Function(String message)? log,
@@ -256,6 +257,11 @@ final class AutoResume {
   /// (S371): three days.
   final Duration aheadOf;
 
+  /// How long the read of a lost terminal's transcript has before its
+  /// restart goes by what its record last heard (S452; startup.md, The
+  /// agents after a restart): one stuck read never holds the others.
+  final Duration lossReadWithin;
+
   final DateTime Function() _now;
   final TimerOf _timer;
   final void Function(String message) _log;
@@ -290,6 +296,11 @@ final class AutoResume {
 
   /// The tries under way, which [close] waits for.
   final _trying = <Future<void>>{};
+
+  /// The reads under way of the transcripts of the terminals hc lost, by
+  /// their chats ([_readLosses]; S452): no restart's try is timed until
+  /// they're all in.
+  final _lossReads = <int, Future<void>>{};
 
   /// When a resume of each cause last went in: the next of its cause goes
   /// a minute after it, whatever its time said.
@@ -348,15 +359,28 @@ final class AutoResume {
       if (event.kind == FleetEventKind.snapshot) _readyMaybe(null);
     });
     // Its record decides when it's ready (S168): hc's word and the lanes
-    // show in the fleet before the record takes them.
+    // show in the fleet before the record takes them. A loss its record
+    // stored to wait on its transcript's read has that read begin now, as
+    // hc tells one at a restart or while it stays up (S452).
     follow(agents.moved, (event) {
+      _readLossOf(event.chatId);
       _restartMissed(event.chatId);
       _readyMaybe(event.chatId);
       _relaunched(event);
     });
     // The terminals one restart of hc lost go on in order once all of
-    // theirs are in, whatever each record took to store its loss (S233).
-    follow(agents.resynced, (_) => _track(_inTurn(_restartsFirst)));
+    // theirs are in, whatever each record took to store its loss (S233),
+    // and their transcripts read since (S452): the reads begin at once,
+    // and no try is timed before they're all in.
+    follow(agents.resynced, (_) {
+      final reading = _readLosses();
+      _track(
+        _inTurn(() async {
+          await reading;
+          await _restartsFirst();
+        }),
+      );
+    });
     follow(
       agents.lanesAnswered,
       (agentId) => _readyMaybe(agents.agents[agentId]?.chatId),
@@ -396,7 +420,13 @@ final class AutoResume {
       return;
     }
     if (_closed) return;
-    await _inTurn(_takeUp);
+    // The terminals a restart lost, as at this start, or as hc lost them
+    // before the last server stopped, are read first (S452).
+    final reading = _readLosses();
+    await _inTurn(() async {
+      await reading;
+      await _takeUp();
+    });
     _watchLogins();
     // Each login's status, ahead of any agent's stop (S371).
     _track(_readLogins());
@@ -409,13 +439,11 @@ final class AutoResume {
   /// now too, those of one cause a minute apart as each goes in
   /// ([_goesIn]).
   Future<void> _takeUp() async {
-    // A restart's goes on with a turn its transcripts still read open,
-    // which its record learns once they're read (S233), and a run whose
-    // interruption went ends at the turn's end they read (S346): they're
-    // read first, as the rows read them once.
-    if (agents.chats.values.any(
-      (chat) => _restartOf(chat.id) != null || _runLeft(chat.id!),
-    )) {
+    // A run whose interruption went ends at the turn's end its transcripts
+    // read (S346): they're read first, as the rows read them once. A
+    // restart's, which they decide, was read before this ([_readLosses];
+    // S452).
+    if (agents.chats.values.any((chat) => _runLeft(chat.id!))) {
       await list.summarized;
     }
     final now = _now().toUtc();
@@ -2087,12 +2115,6 @@ final class AutoResume {
     return LostConnectionEnd.back;
   }
 
-  /// Chat [chatId]'s restart's interruption (S233), untried, or null.
-  Interruption? _restartOf(int? chatId) => switch (_interruptionOf(chatId)) {
-    final interruption? when _untried(interruption) => interruption,
-    _ => null,
-  };
-
   /// Whether chat [chatId]'s agent takes a resume now: live, its turn
   /// ended, and nothing waits, but what waits behind the compaction its
   /// coordinator asked for, which waits for the turn the resume takes up
@@ -2478,8 +2500,11 @@ final class AutoResume {
   /// Each restart's interruption untried and untimed, as its record opened
   /// it while the server ran (S233; startup/p2 A), timed from now,
   /// coordinators before members, a minute apart: hc lost their terminals
-  /// together. A start takes its own up ([_takeUp]).
+  /// together. None while a lost terminal's transcript is still read
+  /// ([_readLosses]; S452), whose restart may open one to go first. A
+  /// start takes its own up ([_takeUp]).
   Future<void> _restartsFirst() async {
+    if (_lossReads.isNotEmpty) return;
     final now = _now().toUtc();
     final untimed = [
       for (final chat in agents.chats.values)
@@ -2501,6 +2526,71 @@ final class AutoResume {
       );
     }
   }
+
+  /// Reads, together, the transcript of each terminal hc lost whose restart
+  /// waits on that read ([m.TerminalRec.lossUnread]; S452; startup.md, The
+  /// agents after a restart): each one's record decides from it what goes
+  /// on. Returns once every read under way is in, those begun before
+  /// included.
+  Future<void> _readLosses() {
+    for (final chat in agents.chats.values) {
+      _readLossOf(chat.id!);
+    }
+    return Future.wait([..._lossReads.values]);
+  }
+
+  /// Begins chat [chatId]'s read of its transcript for the terminal hc
+  /// lost whose restart waits on it ([m.TerminalRec.lossUnread]), unless
+  /// one is under way: at a start or a resync of hc ([_readLosses]), and as
+  /// its record stores a loss hc told while it stayed up, a holder's
+  /// (S452). What its record decides from it goes on as any of its moves
+  /// does; and once the last one under way is in, the restarts that waited
+  /// on it are timed ([_restartsFirst]), as a resync's are, whether it
+  /// opened one or not.
+  void _readLossOf(int chatId) {
+    if (_lossReads.containsKey(chatId)) return;
+    final lost = _unreadLoss(chatId);
+    if (lost == null) return;
+    final read = _readLoss(chatId, lost);
+    _lossReads[chatId] = read;
+    unawaited(
+      read.whenComplete(() {
+        _lossReads.remove(chatId);
+        if (_lossReads.isEmpty && !agents.resyncing) {
+          _track(_inTurn(_restartsFirst));
+        }
+      }),
+    );
+  }
+
+  /// Chat [chatId]'s read of its transcript for its terminal [lost], which
+  /// hc lost: one that gives no answer, as one that failed, one that
+  /// couldn't tell whether its turn was open, or one past
+  /// [lossReadWithin], goes by what its record last heard instead
+  /// ([AgentService.tellLossUnread]). One that answers later tells
+  /// nothing more.
+  Future<void> _readLoss(int chatId, String lost) async {
+    final bound = Completer<void>();
+    final timer = _timer(lossReadWithin, () {
+      if (!bound.isCompleted) bound.complete();
+    });
+    try {
+      await Future.any([list.readLoss(chatId), bound.future]);
+    } on Object catch (error) {
+      _log('auto resume: chat $chatId\'s transcript wasn\'t read: $error');
+    } finally {
+      timer.cancel();
+    }
+    if (_unreadLoss(chatId) == lost) await agents.tellLossUnread(chatId, lost);
+  }
+
+  /// Chat [chatId]'s terminal hc lost whose restart waits on a read of its
+  /// transcript ([m.TerminalRec.lossUnread]), or null.
+  String? _unreadLoss(int chatId) =>
+      switch (agents.recordOf(chatId)?.latestTerminal) {
+        final t? when !t.live && t.lossUnread => t.address,
+        _ => null,
+      };
 
   /// Chat [chatId]'s try didn't go in: unless what came meanwhile changed
   /// it, its interruption is as it was, tried again once something changes.

@@ -459,6 +459,268 @@ String claudeTaskStarted(String id, DateTime at) => jsonEncode({
   },
 });
 
+/// Claude's line of Monitor call [id], at [at], that watches [command], as
+/// [description] says: [claudeMonitorStarted] of [id] is its result (S452's
+/// probe, on Claude Code 2.1.346).
+String claudeMonitorCall(
+  String id,
+  String command,
+  DateTime at, {
+  required String description,
+}) => jsonEncode({
+  'type': 'assistant',
+  'uuid': 'call-$id',
+  'timestamp': at.toUtc().toIso8601String(),
+  'message': {
+    'id': 'msg_call-$id',
+    'content': [
+      {
+        'type': 'tool_use',
+        'id': 'toolu_$id',
+        'name': 'Monitor',
+        'input': {
+          'command': command,
+          'description': description,
+          'timeout_ms': 1800000,
+        },
+      },
+    ],
+  },
+});
+
+/// The result of Claude's Monitor call [id], at [at], naming its task:
+/// [claudeTaskNotice] of [id] ends it, [claudeMonitorEvent] doesn't.
+String claudeMonitorStarted(String id, DateTime at) => jsonEncode({
+  'type': 'user',
+  'uuid': 'started-$id',
+  'timestamp': at.toUtc().toIso8601String(),
+  'message': {
+    'content': [
+      {
+        'type': 'tool_result',
+        'tool_use_id': 'toolu_$id',
+        'content': 'Monitor started (task task-$id).',
+      },
+    ],
+  },
+  'toolUseResult': {
+    'taskId': 'task-$id',
+    'timeoutMs': 1800000,
+    'persistent': false,
+  },
+});
+
+/// Claude Code's notice of a line [event] that Monitor task [id]'s command
+/// printed, as Claude takes one at rest (S452's probe): it names the task,
+/// and says no status.
+String claudeMonitorEvent(String id, String event, DateTime at) => jsonEncode({
+  'type': 'user',
+  'uuid': 'event-$id-${at.millisecondsSinceEpoch}',
+  'timestamp': at.toUtc().toIso8601String(),
+  'message': {
+    'role': 'user',
+    'content':
+        '<task-notification>\n'
+        '<task-id>task-$id</task-id>\n'
+        '<summary>Monitor event: "probe ticks"</summary>\n'
+        '<event>$event</event>\n'
+        '</task-notification>',
+  },
+  'origin': {'kind': 'task-notification', 'producer': 'session-task'},
+  'promptSource': 'system',
+  'turnOrigin': 'task_notification',
+});
+
+/// Claude's line of Agent call [id], at [at], run in the background, as
+/// [description] says: [claudeAgentStarted] of [id] is its result.
+String claudeAgentCall(String id, String description, DateTime at) =>
+    jsonEncode({
+      'type': 'assistant',
+      'uuid': 'call-$id',
+      'timestamp': at.toUtc().toIso8601String(),
+      'message': {
+        'id': 'msg_call-$id',
+        'content': [
+          {
+            'type': 'tool_use',
+            'id': 'toolu_$id',
+            'name': 'Agent',
+            'input': {
+              'description': description,
+              'prompt': 'Check the parser.',
+              'run_in_background': 'true',
+            },
+          },
+        ],
+      },
+    });
+
+/// The result of Claude's background Agent call [id], at [at], naming its
+/// task (S452's probe): [claudeTaskNotice] of [id] ends it.
+String claudeAgentStarted(String id, DateTime at) => jsonEncode({
+  'type': 'user',
+  'uuid': 'started-$id',
+  'timestamp': at.toUtc().toIso8601String(),
+  'message': {
+    'content': [
+      {
+        'type': 'tool_result',
+        'tool_use_id': 'toolu_$id',
+        'content': [
+          {'type': 'text', 'text': 'Async agent launched successfully.'},
+        ],
+      },
+    ],
+  },
+  'toolUseResult': {
+    'isAsync': true,
+    'status': 'async_launched',
+    'agentId': 'task-$id',
+  },
+});
+
+/// The result of Claude's ScheduleWakeup call [id], at [at], setting a wake
+/// due at [due], as Claude Code 2.1.346 writes it (S452's probe): its
+/// result names no task, only when the wake is due.
+String claudeWakeSet(String id, DateTime due, DateTime at) => jsonEncode({
+  'type': 'user',
+  'uuid': 'wake-$id',
+  'timestamp': at.toUtc().toIso8601String(),
+  'message': {
+    'content': [
+      {
+        'type': 'tool_result',
+        'tool_use_id': 'toolu_$id',
+        'content': 'Next wakeup scheduled.',
+      },
+    ],
+  },
+  'toolUseResult': {
+    'scheduledFor': due.millisecondsSinceEpoch,
+    'clampedDelaySeconds': due.difference(at).inSeconds,
+    'wasClamped': false,
+  },
+});
+
+/// The result of Claude's ScheduleWakeup call [id], at [at], that stopped
+/// its loop, cancelling each wake it had set (S452's probe).
+String claudeLoopStopped(String id, DateTime at) => jsonEncode({
+  'type': 'user',
+  'uuid': 'stop-$id',
+  'timestamp': at.toUtc().toIso8601String(),
+  'message': {
+    'content': [
+      {
+        'type': 'tool_result',
+        'tool_use_id': 'toolu_$id',
+        'content': 'Loop stopped.',
+      },
+    ],
+  },
+  'toolUseResult': {
+    'scheduledFor': 0,
+    'clampedDelaySeconds': 0,
+    'wasClamped': false,
+    'stopped': true,
+    'cancelledWakeups': 1,
+  },
+});
+
+/// The fire of Claude's loop wake at [at], with its prompt [prompt], as
+/// Claude Code 2.1.346 writes it (S452's probe): a task of its own, which
+/// no ScheduleWakeup result names.
+String claudeLoopFired(String id, String prompt, DateTime at) => jsonEncode({
+  'type': 'system',
+  'subtype': 'scheduled_task_fire',
+  'uuid': 'fire-$id',
+  'content': 'Claude resuming /loop wakeup',
+  'isMeta': false,
+  'timestamp': at.toUtc().toIso8601String(),
+  'taskId': 'loop-$id',
+  'prompt': prompt,
+  'taskKind': 'loop',
+  'cronKind': 'loop',
+});
+
+/// The result of Claude's CronCreate call [id], at [at], setting cron
+/// [cron], every minute, or once when [once] (S452's probe).
+String claudeCronSet(
+  String id,
+  String cron,
+  DateTime at, {
+  bool once = false,
+}) => jsonEncode({
+  'type': 'user',
+  'uuid': 'cron-$id',
+  'timestamp': at.toUtc().toIso8601String(),
+  'message': {
+    'content': [
+      {
+        'type': 'tool_result',
+        'tool_use_id': 'toolu_$id',
+        'content': 'Scheduled job $cron.',
+      },
+    ],
+  },
+  'toolUseResult': {
+    'id': cron,
+    'humanSchedule': 'Every minute',
+    'recurring': !once,
+    'durable': false,
+  },
+});
+
+/// The fire of Claude's cron [cron] at [at], with its prompt [prompt]
+/// (S452's probe): it names its cron.
+String claudeCronFired(String cron, String prompt, DateTime at) => jsonEncode({
+  'type': 'system',
+  'subtype': 'scheduled_task_fire',
+  'uuid': 'fire-$cron-${at.millisecondsSinceEpoch}',
+  'content': 'Running scheduled task',
+  'isMeta': false,
+  'timestamp': at.toUtc().toIso8601String(),
+  'taskId': cron,
+  'cron': '* * * * *',
+  'prompt': prompt,
+});
+
+/// Claude's line of CronDelete call [id], at [at], of cron [cron]:
+/// [claudeCronDeleted] of [id] is its result.
+String claudeCronDeleteCall(String id, String cron, DateTime at) => jsonEncode({
+  'type': 'assistant',
+  'uuid': 'call-$id',
+  'timestamp': at.toUtc().toIso8601String(),
+  'message': {
+    'id': 'msg_call-$id',
+    'content': [
+      {
+        'type': 'tool_use',
+        'id': 'toolu_$id',
+        'name': 'CronDelete',
+        'input': {'id': cron},
+      },
+    ],
+  },
+});
+
+/// The result of Claude's CronDelete call [id], at [at], naming the cron
+/// [cron] it cancelled (S452's probe).
+String claudeCronDeleted(String id, String cron, DateTime at) => jsonEncode({
+  'type': 'user',
+  'uuid': 'deleted-$id',
+  'timestamp': at.toUtc().toIso8601String(),
+  'message': {
+    'content': [
+      {
+        'type': 'tool_result',
+        'tool_use_id': 'toolu_$id',
+        'content': 'Cancelled job $cron.',
+      },
+    ],
+  },
+  'toolUseResult': {'id': cron},
+});
+
 /// The end of Claude's turn.
 String claudeTurnEnd(String id, DateTime at) => jsonEncode({
   'type': 'system',

@@ -308,15 +308,19 @@ final class _Generator {
       TurnFailed(terminal, interruption),
       Compacted(terminal),
       ContextDropped(terminal),
-      BackgroundRead(
-        terminal,
-        running: pick(const [
-          <String>{},
-          {'b1'},
-          {'b1', 'b2'},
-          {'b3'},
-        ]),
-      ),
+      switch (pick(const [
+        (<String>{}, <String>{}, <String>{}),
+        ({'b1'}, <String>{}, <String>{}),
+        ({'b1', 'b2'}, <String>{}, {'c1'}),
+        ({'b3'}, {'w1'}, <String>{}),
+      ])) {
+        (final running, final wakes, final crons) => BackgroundRead(
+          terminal,
+          running: running,
+          wakes: wakes,
+          crons: crons,
+        ),
+      },
       SessionKnown(terminal),
       ProcessEnded(terminal),
       // Its program's exits and someone's end (S213).
@@ -1318,8 +1322,8 @@ String _describe(AgentMove move) => switch (move) {
   TurnBegan(:final terminal) => 'turnBegan($terminal)',
   TurnFailed(:final terminal, :final interruption) =>
     'turnFailed($terminal, ${interruption.cause?.name})',
-  BackgroundRead(:final terminal, :final running) =>
-    'backgroundRead($terminal, ${running.join(', ')})',
+  BackgroundRead(:final terminal, :final running, :final wakes, :final crons) =>
+    'backgroundRead($terminal, ${[...running, ...wakes, ...crons].join(', ')})',
   VersionRead(:final terminal, :final version, :final launched) =>
     'versionRead($terminal, $version${launched ? ', launched' : ''})',
   TerminalMove(:final terminal) => '${move.name}($terminal)',

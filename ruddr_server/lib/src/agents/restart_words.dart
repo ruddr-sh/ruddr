@@ -21,3 +21,59 @@ String? restartWords(String? reason, {required bool onWsl}) => switch (reason) {
   'holder_lost' => "hc's holder stopped",
   _ => null,
 };
+
+/// The line a restart's try types into its agent, in place of "Continue
+/// where you stopped." (S452; startup.md, The agents after a restart):
+/// what the restart, in [words] ([restartWords]) at [at], the time of its
+/// pause as its pause line reads it, ended of its agent's work, its [turn],
+/// the [commands] it left running past it and the [wakes] it had set, and
+/// what that asks of it; and its [crons], which its resume brought back on
+/// their own (S452's probe), so it sets none of them again. A restart
+/// [words] can't name is "A restart":
+///
+/// - "WSL restarted at 22:17, ending the commands you had running: run
+///   again what was in flight."
+/// - "WSL restarted at 22:17, ending your turn, the commands you had
+///   running and the wakes you had set: run again what was in flight, set
+///   those wakes again, then continue where you stopped."
+/// - "A restart at 22:17 ended the wakes you had set: set those wakes
+///   again."
+/// - "WSL restarted at 22:17. Your cron jobs came back with your session."
+String restartLine({
+  required String? words,
+  required DateTime at,
+  required bool turn,
+  required bool commands,
+  bool wakes = false,
+  bool crons = false,
+}) {
+  String two(int n) => n.toString().padLeft(2, '0');
+  String joined(List<String> items, String last) => items.length < 2
+      ? items.join()
+      : '${items.sublist(0, items.length - 1).join(', ')}$last${items.last}';
+  final clock = '${two(at.hour)}:${two(at.minute)}';
+  final ended = joined([
+    if (turn) 'your turn',
+    if (commands) 'the commands you had running',
+    if (wakes) 'the wakes you had set',
+  ], ' and ');
+  final asks = joined([
+    if (commands) 'run again what was in flight',
+    if (wakes) 'set those wakes again',
+    if (turn) 'continue where you stopped',
+  ], ', then ');
+  final named = switch (words) {
+    null => null,
+    _ when words.startsWith('hc') => words,
+    _ => '${words[0].toUpperCase()}${words.substring(1)}',
+  };
+  final restart = switch ((named, ended)) {
+    (null, '') => 'A restart came at $clock.',
+    (null, _) => 'A restart at $clock ended $ended: $asks.',
+    (_, '') => '$named at $clock.',
+    _ => '$named at $clock, ending $ended: $asks.',
+  };
+  return crons
+      ? '$restart Your cron jobs came back with your session.'
+      : restart;
+}

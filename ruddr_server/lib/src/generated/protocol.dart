@@ -378,6 +378,7 @@ import 'transcripts/scanned_call.dart' as _izp3iumo;
 import 'transcripts/scanned_command.dart' as _imas31zy;
 import 'transcripts/scanned_script.dart' as _ix3g5ccn;
 import 'transcripts/scanned_skill.dart' as _iv1p218m;
+import 'transcripts/scanned_wake.dart' as _i47bjhfp;
 import 'transcripts/subscription_line.dart' as _i9oje0rk;
 import 'transcripts/tool_kind.dart' as _ix9yl91h;
 import 'units/land_entry.dart' as _igor8ojn;
@@ -720,6 +721,7 @@ export 'transcripts/scanned_call.dart';
 export 'transcripts/scanned_command.dart';
 export 'transcripts/scanned_script.dart';
 export 'transcripts/scanned_skill.dart';
+export 'transcripts/scanned_wake.dart';
 export 'transcripts/subscription_line.dart';
 export 'transcripts/tool_kind.dart';
 export 'units/land_entry.dart';
@@ -1076,6 +1078,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_imas31zy.ScannedCommand>,
           _is.getType<_ix3g5ccn.ScannedScript>,
           _is.getType<_iv1p218m.ScannedSkill>,
+          _is.getType<_i47bjhfp.ScannedWake>,
           _is.getType<_i9oje0rk.SubscriptionLine>,
           _is.getType<_ix9yl91h.ToolKind>,
           _is.getType<_igor8ojn.LandEntry>,
@@ -1418,6 +1421,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_imas31zy.ScannedCommand?>,
           _is.getType<_ix3g5ccn.ScannedScript?>,
           _is.getType<_iv1p218m.ScannedSkill?>,
+          _is.getType<_i47bjhfp.ScannedWake?>,
           _is.getType<_i9oje0rk.SubscriptionLine?>,
           _is.getType<_ix9yl91h.ToolKind?>,
           _is.getType<_igor8ojn.LandEntry?>,
@@ -1574,6 +1578,8 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<List<_i39r3be9.MapStretch>>,
           _is.getType<List<_i5wtag5m.MapDay>>,
           _is.getType<List<_imas31zy.ScannedCommand>>,
+          _is.getType<List<_i47bjhfp.ScannedWake>>,
+          _is.getType<List<_i47bjhfp.ScannedWake>?>,
           _is.getType<List<_iv1p218m.ScannedSkill>>,
           _is.getType<List<_iv1p218m.ScannedSkill>?>,
           _is.getType<Map<String, _ix3g5ccn.ScannedScript>>,
@@ -1954,6 +1960,7 @@ class Protocol extends _is.DatabaseSerializationManager
           'ScannedCommand',
           'ScannedScript',
           'ScannedSkill',
+          'ScannedWake',
           'SubscriptionLine',
           'ToolKind',
           'LandEntry',
@@ -6486,6 +6493,12 @@ class Protocol extends _is.DatabaseSerializationManager
           dartType: 'List<String>?',
         ),
         _isp.ColumnDefinition(
+          name: 'wakes',
+          columnType: _isp.ColumnType.json,
+          isNullable: true,
+          dartType: 'List<protocol:ScannedWake>?',
+        ),
+        _isp.ColumnDefinition(
           name: 'skills',
           columnType: _isp.ColumnType.json,
           isNullable: true,
@@ -8371,6 +8384,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _iv1p218m.ScannedSkill) {
       return _iv1p218m.ScannedSkill.fromJson(data) as T;
     }
+    if (t == _i47bjhfp.ScannedWake) {
+      return _i47bjhfp.ScannedWake.fromJson(data) as T;
+    }
     if (t == _i9oje0rk.SubscriptionLine) {
       return _i9oje0rk.SubscriptionLine.fromJson(data) as T;
     }
@@ -9543,6 +9559,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _is.getType<_iv1p218m.ScannedSkill?>()) {
       return (data != null ? _iv1p218m.ScannedSkill.fromJson(data) : null) as T;
     }
+    if (t == _is.getType<_i47bjhfp.ScannedWake?>()) {
+      return (data != null ? _i47bjhfp.ScannedWake.fromJson(data) : null) as T;
+    }
     if (t == _is.getType<_i9oje0rk.SubscriptionLine?>()) {
       return (data != null ? _i9oje0rk.SubscriptionLine.fromJson(data) : null)
           as T;
@@ -10528,6 +10547,20 @@ class Protocol extends _is.DatabaseSerializationManager
               .toList()
           as T;
     }
+    if (t == List<_i47bjhfp.ScannedWake>) {
+      return (data as List)
+              .map((e) => deserialize<_i47bjhfp.ScannedWake>(e))
+              .toList()
+          as T;
+    }
+    if (t == _is.getType<List<_i47bjhfp.ScannedWake>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map((e) => deserialize<_i47bjhfp.ScannedWake>(e))
+                    .toList()
+              : null)
+          as T;
+    }
     if (t == List<_iv1p218m.ScannedSkill>) {
       return (data as List)
               .map((e) => deserialize<_iv1p218m.ScannedSkill>(e))
@@ -11176,6 +11209,7 @@ class Protocol extends _is.DatabaseSerializationManager
       _imas31zy.ScannedCommand => 'ScannedCommand',
       _ix3g5ccn.ScannedScript => 'ScannedScript',
       _iv1p218m.ScannedSkill => 'ScannedSkill',
+      _i47bjhfp.ScannedWake => 'ScannedWake',
       _i9oje0rk.SubscriptionLine => 'SubscriptionLine',
       _ix9yl91h.ToolKind => 'ToolKind',
       _igor8ojn.LandEntry => 'LandEntry',
@@ -11863,6 +11897,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'ScannedScript';
       case _iv1p218m.ScannedSkill():
         return 'ScannedSkill';
+      case _i47bjhfp.ScannedWake():
+        return 'ScannedWake';
       case _i9oje0rk.SubscriptionLine():
         return 'SubscriptionLine';
       case _ix9yl91h.ToolKind():
@@ -12895,6 +12931,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'ScannedSkill') {
       return deserialize<_iv1p218m.ScannedSkill>(data['data']);
+    }
+    if (dataClassName == 'ScannedWake') {
+      return deserialize<_i47bjhfp.ScannedWake>(data['data']);
     }
     if (dataClassName == 'SubscriptionLine') {
       return deserialize<_i9oje0rk.SubscriptionLine>(data['data']);

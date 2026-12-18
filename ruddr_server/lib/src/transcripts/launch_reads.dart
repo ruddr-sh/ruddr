@@ -120,6 +120,20 @@ DateTime? jsonTimeOf(Map<String, Object?>? json) =>
 /// (S336); its mark null for one a scan kept before S426.
 typedef BackgroundCommand = ({String? command, bool? code, DateTime since});
 
+/// A wake an agent set for itself that hasn't come (S452): a ScheduleWakeup's,
+/// by when it's [due], which a resume doesn't bring back, or a [cron]'s, by
+/// its id, which Claude's resume brings back on its own (S452's probe, on
+/// Claude Code 2.1.346); and when its call's result set it.
+typedef PendingWake = ({String? cron, DateTime? due, DateTime since});
+
+/// What an agent left running past its turn, as its transcript tells at a
+/// read (S452): the commands it left running in the background, and the
+/// wakes it set for itself that haven't come.
+typedef LeftRunning = ({
+  List<BackgroundCommand> commands,
+  List<PendingWake> wakes,
+});
+
 /// The skills an agent's session holds as it loaded them, and the lines
 /// that told it they changed since, as its transcript tells (S289):
 /// [held], each skill's folder, with the hash of its body
@@ -202,9 +216,15 @@ abstract base class BackgroundReader {
     );
   }
 
-  /// The ones running now, oldest first, by the transcript as it is now.
-  Future<List<BackgroundCommand>> running() =>
-      _readNow().then((_) => List.unmodifiable(_scan.commands));
+  /// The ones running now, oldest first, and the wakes its agent set that
+  /// haven't come ([TranscriptScan.wakes]), by the transcript as it is now,
+  /// in one read (S452).
+  Future<LeftRunning> left() => _readNow().then(
+    (_) => (
+      commands: List<BackgroundCommand>.unmodifiable(_scan.commands),
+      wakes: List<PendingWake>.unmodifiable(_scan.wakes),
+    ),
+  );
 
   /// Its transcript's one record of the commands its agent left running,
   /// by the transcript as it is now (S336; TranscriptScan.ledger): the one
@@ -427,6 +447,11 @@ abstract base class TranscriptScan {
 
   /// The ones running, oldest first.
   Iterable<BackgroundCommand> get commands;
+
+  /// The wakes its agent set for itself that haven't come, as the lines
+  /// read so far tell (S452): its ScheduleWakeup's, then its crons, each
+  /// oldest first; none for an agent whose transcript tells none.
+  Iterable<PendingWake> get wakes => const [];
 
   /// The one record of the commands its agent left running, as the lines
   /// read so far tell (S336); null for an agent whose transcript keeps

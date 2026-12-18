@@ -842,7 +842,8 @@ final class AgentRecord {
   /// due on its live terminal, or at its current rest for the relaunch it
   /// owes the launch, which goes with it; at its rest as a relaunch at rest
   /// is, with a session to resume and nothing it started still running or
-  /// held, as this server read its tasks (S239). Null otherwise.
+  /// held, as this server read its tasks (S239), its wakes pending
+  /// included (S452; [TerminalRec.holdsLaunch]). Null otherwise.
   VersionRec? get admissible {
     final it = openVersionMove;
     final live = liveTerminal;
@@ -857,7 +858,7 @@ final class AgentRecord {
             (choices.relaunch != null && choices.role == null)) ||
         !hasSession ||
         !live.tasksRead ||
-        live.tasks.isNotEmpty ||
+        live.holdsLaunch ||
         held != 0) {
       return null;
     }

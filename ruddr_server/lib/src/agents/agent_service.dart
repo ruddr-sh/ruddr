@@ -26,7 +26,8 @@ import '../transcripts/adapter.dart'
         leadingImagePlaceholders,
         lineForm,
         messageItem,
-        resumeNote,
+        resumeLine,
+        resumeNoteOf,
         roleLine,
         roleNote,
         skillsNote,
@@ -2067,7 +2068,12 @@ final class AgentService {
             }
           case m.Typing.resumeNote:
             // Its try waits for it ([tryAgain]), as before.
-            final typing = _typeAsked(chatId, terminal, resumeNote, ask: ask);
+            final typing = _typeAsked(
+              chatId,
+              terminal,
+              resumeNoteOf(_resumeLineOf(chatId)),
+              ask: ask,
+            );
             _tries[chatId] = typing;
             await typing;
             _tries.removeWhere((id, it) => id == chatId && it == typing);
@@ -2089,6 +2095,26 @@ final class AgentService {
         // Its pause at its end is stored: its resume comes after it.
         _report(chatId, m.Resume(why: why));
     }
+  }
+
+  /// What chat [chatId]'s try of its open interruption asks of its agent:
+  /// "Continue where you stopped."; or, for a restart that ended commands
+  /// its agent left running past its turn (S452; RestartEnded), the line
+  /// naming that restart, at the time of its pause, as its pause line
+  /// reads it, and what it ended ([restartLine]).
+  String _resumeLineOf(int chatId) {
+    final ended = _moves.recordOf(chatId)?.openInterruption?.ended ?? const {};
+    if (ended.difference({m.RestartEnded.turn}).isEmpty) return resumeLine;
+    final pause = _pauses[chatId]?.lastOrNull;
+    final at = pause?.pausedAt ?? _now();
+    return restartLine(
+      words: restartWords(pause?.reason, onWsl: onWsl),
+      at: _now().isUtc ? at.toUtc() : at.toLocal(),
+      turn: ended.contains(m.RestartEnded.turn),
+      commands: ended.contains(m.RestartEnded.commands),
+      wakes: ended.contains(m.RestartEnded.wakes),
+      crons: ended.contains(m.RestartEnded.crons),
+    );
   }
 
   /// Types [text], the server's own, into [terminal] for chat [chatId]'s
@@ -2595,10 +2621,12 @@ final class AgentService {
     _report(chatId, of(live.address));
   }
 
-  /// What chat `chatId`'s live agent left running in the background, as
-  /// its current transcript tells now (S58; TranscriptService's): the
-  /// list's, set once it's made. None without it.
-  Future<List<BackgroundCommand>> Function(int chatId)? backgroundCommands;
+  /// What chat `chatId`'s agent in `terminal`, live or lost, left running
+  /// in the background, and the wakes it set for itself that haven't come,
+  /// as the transcript hc labels that terminal with tells now (S58, S452;
+  /// TranscriptService's): the list's, set once it's made. Null for none
+  /// named yet; none read without it.
+  Future<LeftRunning?> Function(int chatId, String terminal)? leftRunning;
 
   /// Each chat's newest read of its background commands begun: its
   /// number, and what it returns.
@@ -2608,7 +2636,10 @@ final class AgentService {
   /// Reads what chat [chatId]'s live terminal's process runs in the
   /// background now, and tells its record all of it, every one (S239;
   /// BackgroundRead): of the commands its agent's transcript shows running,
-  /// those the process started, from hc's creation of its terminal on. One
+  /// those the process started, from hc's creation of its terminal on; and
+  /// of the wakes it shows set, its ScheduleWakeup's that the process set,
+  /// as its commands, and its crons, every one, which a resume brings back
+  /// (S452). One
   /// its record held that the read doesn't show ends there, whatever end it
   /// missed, as a restart's or a session switch's; and one an earlier
   /// process left, its end never written, as a relaunch's over the same
@@ -2626,7 +2657,7 @@ final class AgentService {
   /// took them; none with no live terminal; null for a read a switch or a
   /// new terminal overtook, or that failed.
   Future<List<BackgroundCommand>?> readBackground(int chatId) {
-    final read = backgroundCommands;
+    final read = leftRunning;
     final live = _moves.recordOf(chatId)?.liveTerminal;
     if (read == null || live == null) return Future.value(const []);
     final number = (_backgroundReads[chatId]?.number ?? 0) + 1;
@@ -2641,14 +2672,17 @@ final class AgentService {
     int chatId,
     int number,
     String terminal,
-    Future<List<BackgroundCommand>> Function(int chatId) read,
+    Future<LeftRunning?> Function(int chatId, String terminal) read,
   ) async {
     String? transcript() =>
         gateway.terminals[terminal]?.labels['ruddr.transcript'];
     final from = transcript();
-    final List<BackgroundCommand> commands;
+    final LeftRunning left;
     try {
-      commands = await read(chatId);
+      // One whose transcript hc names none yet runs none.
+      left =
+          await read(chatId, terminal) ??
+          (commands: const <BackgroundCommand>[], wakes: const <PendingWake>[]);
     } on Object catch (error) {
       // A read that failed tells nothing: its record waits for the next.
       _log('chat $chatId\'s background commands weren\'t read: $error');
@@ -2660,23 +2694,65 @@ final class AgentService {
         transcript() != from) {
       return null;
     }
-    final created = gateway.terminals[terminal]?.createdMs ?? 0;
-    final running = [
-      for (final command in commands)
-        if (command.since.millisecondsSinceEpoch >= created) command,
-    ];
+    final (:running, :work) = _leftBy(chatId, terminal, left);
+    final created = gateway.terminals[terminal]?.createdMs;
     try {
       await _moves.ask(
         chatId,
         m.BackgroundRead(
           terminal,
-          running: {for (final command in running) taskOf(command)},
+          running: work.running,
+          wakes: work.wakes,
+          crons: work.crons,
+          createdAt: created == null
+              ? null
+              : DateTime.fromMillisecondsSinceEpoch(created, isUtc: true),
         ),
       );
     } on Object catch (error) {
       _log('chat $chatId\'s backgroundRead wasn\'t kept: $error');
     }
     return running;
+  }
+
+  /// What [left] shows chat [chatId]'s terminal [terminal]'s process left
+  /// running ([readBackground]; S239, S452): of its commands and its
+  /// ScheduleWakeup's wakes, those the process started, from hc's creation
+  /// of the terminal on, as hc tells it, else as its record kept it from
+  /// its reads ([m.TerminalRec.createdAt]), as for one a restart lost; the
+  /// commands oldest first, as the row shows them; and its session's
+  /// crons, every one, which a resume brings back.
+  ({List<BackgroundCommand> running, m.WorkLeft work}) _leftBy(
+    int chatId,
+    String terminal,
+    LeftRunning left,
+  ) {
+    final created =
+        gateway.terminals[terminal]?.createdMs ??
+        _moves
+            .recordOf(chatId)
+            ?.terminalAt(terminal)
+            ?.createdAt
+            ?.millisecondsSinceEpoch ??
+        0;
+    final running = [
+      for (final command in left.commands)
+        if (command.since.millisecondsSinceEpoch >= created) command,
+    ];
+    return (
+      running: running,
+      work: (
+        running: {for (final command in running) taskOf(command)},
+        wakes: {
+          for (final (:cron, :due, :since) in left.wakes)
+            if (cron == null &&
+                due != null &&
+                since.millisecondsSinceEpoch >= created)
+              due.toUtc().toIso8601String(),
+        },
+        crons: {for (final (:cron, due: _, since: _) in left.wakes) ?cron},
+      ),
+    );
   }
 
   /// A background command's task, as its record counts it: when it
@@ -2696,15 +2772,66 @@ final class AgentService {
   /// server started (S133, S233): its live terminal's turns as they told
   /// them; one with none, or whose live one is [lost], which hc ran no
   /// more as the read began, its loss told before this, whether its
-  /// session's transcript ends [atRest] once that terminal was lost.
-  void tellTurnsRead(int chatId, {String? lost, bool? atRest}) {
-    final live = _moves.recordOf(chatId)?.liveTerminal;
-    _report(
+  /// session's transcript ends [atRest] once that terminal was lost, and,
+  /// for a loss whose restart waits on this read
+  /// ([m.TerminalRec.lossUnread]), what its agent left running there, read
+  /// from it now (S452; [leftRunning]): what ended, or was set, while the
+  /// server was down included, which decide that restart. Its record says
+  /// whether it waits as that loss is stored: a read that began while it
+  /// was being stored is told as one not made for it
+  /// ([m.TranscriptsRead.forLoss]), and the read made for it decides. A
+  /// terminal that ended, or a loss decided before, has its transcript read
+  /// for nothing more. Returns once its record took it.
+  Future<void> tellTurnsRead(int chatId, {String? lost, bool? atRest}) async {
+    final record = _moves.recordOf(chatId);
+    final live = record?.liveTerminal;
+    if (live != null && live.address != lost) {
+      _report(chatId, m.TurnsRead(live.address));
+      return;
+    }
+    final read = leftRunning;
+    final waits = switch (record?.latestTerminal) {
+      final t? => t.address == lost && !t.live && t.lossUnread,
+      null => false,
+    };
+    m.WorkLeft? left;
+    if (lost != null && atRest != null && read != null && waits) {
+      try {
+        if (await read(chatId, lost) case final found?) {
+          left = _leftBy(chatId, lost, found).work;
+        }
+      } on Object catch (error) {
+        // A read that failed tells nothing: its record's stands.
+        _log('chat $chatId\'s work left running wasn\'t read: $error');
+      }
+    }
+    await _told(
       chatId,
-      live == null || live.address == lost
-          ? m.TranscriptsRead(lost: lost, atRest: atRest)
-          : m.TurnsRead(live.address),
+      m.TranscriptsRead(
+        lost: lost,
+        atRest: atRest,
+        left: left,
+        forLoss: waits,
+      ),
     );
+  }
+
+  /// Tells chat [chatId]'s record that the read of its transcript once hc
+  /// lost its terminal [lost] gave no answer (S452; [m.LossUnread]): that
+  /// loss's restart goes by what its record last heard. Returns once its
+  /// record took it.
+  Future<void> tellLossUnread(int chatId, String lost) =>
+      _told(chatId, m.LossUnread(lost));
+
+  /// Asks [move] of chat [chatId]'s record for what it tells, as
+  /// [_report] does, and returns once its record took it.
+  Future<void> _told(int chatId, m.AgentMove move) async {
+    if (_moves.recordOf(chatId) == null) return;
+    try {
+      await _moves.ask(chatId, move);
+    } on Object catch (error) {
+      _log('chat $chatId\'s ${move.name} wasn\'t kept: $error');
+    }
   }
 
   /// Tells chat [chatId]'s record whether Claude's queue holds what was
@@ -11865,12 +11992,13 @@ final class AgentService {
   };
 
   /// [item]'s message, before it's read in a line's form: yours or another
-  /// agent's, the server's resume as it was typed ([resumeNote]), by its
+  /// agent's, the server's resume as it was typed ([resumeNoteOf]), by its
   /// line's label ([ChatItem.ruddrResume]), or the role it typed
   /// (other-agents/p8 B), whose line reads [roleLine], as [_lineOf] reads
   /// it typed; null for any other line.
   static String? _takenText(ChatItem item) => switch (item) {
-    ChatItem(kind: ChatItemKind.notice, ruddrResume: true) => resumeNote,
+    ChatItem(kind: ChatItemKind.notice, ruddrResume: true, :final text?) =>
+      resumeNoteOf(text),
     ChatItem(kind: ChatItemKind.notice, text: roleLine) => roleLine,
     ChatItem(
       kind: ChatItemKind.userText || ChatItemKind.fromAgent,

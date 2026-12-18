@@ -176,6 +176,13 @@ Future<String?> pluginSkillNameOf(String folder) async {
 /// newest Bash calls when its result names the task, at once for one run in
 /// the background, and once Ctrl+B sends a running one there.
 ///
+/// A Monitor and a background Agent are tasks too (S452's probe, on Claude
+/// Code 2.1.346): a Monitor's result names its task in
+/// `toolUseResult.taskId`, a background Agent's in `agentId` (`isAsync`),
+/// each its call's summary as its card's. Each ends with a notice of its
+/// task as a Bash task does, one that says its `<status>`: a Monitor's
+/// notice of each line its command prints says none, and ends nothing.
+///
 /// The same read tells the skills its session holds (S289), as Claude Code
 /// 2.1.333 writes them: a skill it loads, by its Skill tool or a slash
 /// command, is a meta user line whose text is the skill's
@@ -187,6 +194,15 @@ Future<String?> pluginSkillNameOf(String folder) async {
 /// lines that told it a skill changed since it loaded it (TaughtSkills
 /// .changedLine): the server's typed note's, as Claude took it, at rest
 /// or mid-turn, its paste marks put back as sent (sentText).
+///
+/// And so do the wakes its agent set for itself that haven't come (S452's
+/// probe, on Claude Code 2.1.346): a ScheduleWakeup's, its result naming
+/// when it's due (`toolUseResult.scheduledFor`), until a loop's fire at or
+/// after then (a `scheduled_task_fire` of `taskKind` loop, which names no
+/// call of its) or a ScheduleWakeup that stops the loop, which cancels each
+/// of them; and a CronCreate's, by the id its result names, until its
+/// CronDelete's result names it, or, for one that fires once, its fire,
+/// which names it (`taskId`).
 final class BackgroundTasks extends BackgroundReader {
   BackgroundTasks(String path) : super(path, _TaskScan());
 }
@@ -196,12 +212,22 @@ final class _TaskScan extends TranscriptScan {
   /// The tasks that haven't ended, by task id, oldest first.
   final _running = <String, BackgroundCommand>{};
 
-  /// The agent's newest Bash calls, by call id, at most [_keptCalls].
+  /// The agent's newest Bash, Monitor and Agent calls, by call id, at most
+  /// [_keptCalls].
   final _calls = <String, BackgroundCommand>{};
   static const _keptCalls = 64;
 
-  /// The ids of the agent's TaskStop calls whose result hasn't come yet.
+  /// The ids of the agent's TaskStop and CronDelete calls whose result
+  /// hasn't come yet.
   final _stops = <String>{};
+
+  /// The agent's ScheduleWakeup wakes that haven't come, oldest first: when
+  /// each is due, and when its call's result set it (S452).
+  final _wakes = <({DateTime due, DateTime since})>[];
+
+  /// The agent's crons that haven't gone, by id, oldest first: whether each
+  /// fires once, and when its call's result set it (S452).
+  final _crons = <String, ({bool once, DateTime since})>{};
 
   /// The skills the session holds, by their folders: each one's hash,
   /// and the place of the newest line that put that copy in its context,
@@ -216,10 +242,16 @@ final class _TaskScan extends TranscriptScan {
   /// lines they read.
   var _place = 0;
 
-  static final _taskId = RegExp(r'<task-id>([^<]+)</task-id>');
+  /// A notice's task, and what it says before its summary: an end's
+  /// `<status>`, which a Monitor's event never has (S452's probe).
+  static final _taskId = RegExp(
+    r'<task-id>([^<]+)</task-id>((?:(?!<summary>|</task-notification>).)*)',
+  );
 
+  /// Its second reads the wakes, the crons, and the Monitor and Agent
+  /// tasks too (S452): a scan the first kept holds none of them.
   @override
-  String get reading => 'claude 1';
+  String get reading => 'claude 2';
 
   @override
   KeptScan kept(KeptScan row) => row.copyWith(
@@ -232,6 +264,11 @@ final class _TaskScan extends TranscriptScan {
         ScannedCommand(task: task, command: command, code: code, since: since),
     ],
     stopping: [..._stops],
+    wakes: [
+      for (final (:due, :since) in _wakes) ScannedWake(due: due, since: since),
+      for (final MapEntry(key: cron, value: (:once, :since)) in _crons.entries)
+        ScannedWake(cron: cron, once: once, since: since),
+    ],
     skills: [
       for (final MapEntry(key: folder, value: (:hash, :at)) in _skills.entries)
         ScannedSkill(skill: folder, hash: hash, at: at),
@@ -270,6 +307,16 @@ final class _TaskScan extends TranscriptScan {
     _stops
       ..clear()
       ..addAll(row.stopping ?? const []);
+    _wakes.clear();
+    _crons.clear();
+    for (final wake in row.wakes ?? const <ScannedWake>[]) {
+      switch (wake) {
+        case ScannedWake(:final cron?):
+          _crons[cron] = (once: wake.once ?? false, since: wake.since);
+        case ScannedWake(:final due?):
+          _wakes.add((due: due, since: wake.since));
+      }
+    }
     _skills
       ..clear()
       ..addAll({
@@ -287,16 +334,32 @@ final class _TaskScan extends TranscriptScan {
 
   static final _needles = ScanNeedles([
     '"name":"Bash"',
+    '"name":"Monitor"',
+    '"name":"Agent"',
     'backgroundTaskId',
+    '"toolUseResult":{"taskId":',
+    '"async_launched"',
     '<task-notification>',
     '"TaskStop"',
     '"task_id"',
+    '"scheduledFor"',
+    '"scheduled_task_fire"',
+    '"humanSchedule"',
+    '"name":"CronDelete"',
+    '"toolUseResult":{"id":',
     skillFolderMark,
     TaughtSkills.changedMark,
   ]);
 
   @override
   Iterable<BackgroundCommand> get commands => _running.values;
+
+  @override
+  Iterable<PendingWake> get wakes => [
+    for (final (:due, :since) in _wakes) (cron: null, due: due, since: since),
+    for (final MapEntry(key: cron, value: (once: _, :since)) in _crons.entries)
+      (cron: cron, due: null, since: since),
+  ];
 
   @override
   SkillsHeld get skillsHeld => (held: _skills, told: _told);
@@ -306,14 +369,35 @@ final class _TaskScan extends TranscriptScan {
 
   @override
   void read(String line) {
-    final calls = line.contains('"name":"Bash"');
-    final starts = line.contains('backgroundTaskId');
+    final calls =
+        line.contains('"name":"Bash"') ||
+        line.contains('"name":"Monitor"') ||
+        line.contains('"name":"Agent"');
+    final starts =
+        line.contains('backgroundTaskId') ||
+        line.contains('"toolUseResult":{"taskId":') ||
+        line.contains('"async_launched"');
     final ends = line.contains('<task-notification>');
-    final stops = line.contains('"TaskStop"');
-    final stopped = _stops.isNotEmpty && line.contains('"task_id"');
+    final stops =
+        line.contains('"TaskStop"') || line.contains('"name":"CronDelete"');
+    final stopped =
+        _stops.isNotEmpty &&
+        (line.contains('"task_id"') || line.contains('"toolUseResult":{"id":'));
     final loads = line.contains(skillFolderMark);
     final tells = line.contains(TaughtSkills.changedMark);
-    if (!calls && !starts && !ends && !stops && !stopped && !loads && !tells) {
+    final wakes = line.contains('"scheduledFor"');
+    final crons = line.contains('"humanSchedule"');
+    final fires = line.contains('"scheduled_task_fire"');
+    if (!calls &&
+        !starts &&
+        !ends &&
+        !stops &&
+        !stopped &&
+        !loads &&
+        !tells &&
+        !wakes &&
+        !crons &&
+        !fires) {
       return;
     }
     final json = jsonObject(line);
@@ -327,11 +411,17 @@ final class _TaskScan extends TranscriptScan {
             _stops.add(id);
           case {
             'type': 'tool_use',
-            'name': 'Bash',
+            'name': 'CronDelete',
+            'id': final String id,
+          }:
+            _stops.add(id);
+          case {
+            'type': 'tool_use',
+            'name': final String name && ('Bash' || 'Monitor' || 'Agent'),
             'id': final String id,
             'input': final Object? input,
           }:
-            final (:text, :code) = _summary('Bash', input);
+            final (:text, :code) = _summary(name, input);
             _calls[id] = (
               command: text,
               code: code,
@@ -343,9 +433,17 @@ final class _TaskScan extends TranscriptScan {
     }
     if (json['type'] == 'user') {
       if (starts) {
-        if (json['toolUseResult'] case {
-          'backgroundTaskId': final String id,
-        } when id.isNotEmpty) {
+        // A Bash call's task, a Monitor's, or a background Agent's (S452).
+        final (task, tool) = switch (json['toolUseResult']) {
+          {'backgroundTaskId': final String id} when id.isNotEmpty => (
+            id,
+            'Bash',
+          ),
+          {'taskId': final String id, 'timeoutMs': num _} => (id, 'Monitor'),
+          {'isAsync': true, 'agentId': final String id} => (id, 'Agent'),
+          _ => (null, null),
+        };
+        if ((task, tool) case (final String id, final String tool)) {
           final call = [
             for (final block in _blocksOf(json))
               if (block case {
@@ -357,26 +455,33 @@ final class _TaskScan extends TranscriptScan {
           _running[id] =
               _calls.remove(call) ??
               (
-                command: 'Bash',
+                command: tool,
                 code: false,
                 since: entryTime(json['timestamp']),
               );
         }
       }
       if (stopped) {
-        // A stop that failed has no task in its result: the task runs on.
+        // A stop that failed names nothing in its result: what it stopped
+        // runs on.
         for (final block in _blocksOf(json)) {
           if (block case {
             'type': 'tool_result',
             'tool_use_id': final String call,
           } when _stops.remove(call)) {
-            if (json['toolUseResult'] case {'task_id': final String id}) {
-              _running.remove(id);
+            switch (json['toolUseResult']) {
+              case {'task_id': final String id}:
+                _running.remove(id);
+              case {'id': final String id}:
+                _crons.remove(id);
             }
           }
         }
       }
+      if (wakes) _readWake(json);
+      if (crons) _readCron(json);
     }
+    if (fires) _readFire(json);
     if (!ends) return;
     // Where the agent takes it: not its enqueue, which it may not take yet.
     final taken = switch (json['type']) {
@@ -386,7 +491,48 @@ final class _TaskScan extends TranscriptScan {
     };
     if (!taken) return;
     for (final match in _taskId.allMatches(line)) {
-      _running.remove(match[1]);
+      if (match[2]!.contains('<status>')) _running.remove(match[1]);
+    }
+  }
+
+  /// Keeps the wake a ScheduleWakeup's result [json] set, or drops each
+  /// one it holds for the one that stopped the loop (S452).
+  void _readWake(Map<String, Object?> json) {
+    switch (json['toolUseResult']) {
+      case {'stopped': true}:
+        _wakes.clear();
+      case {'scheduledFor': final num due, 'clampedDelaySeconds': num _}
+          when due > 0:
+        _wakes.add((
+          due: DateTime.fromMillisecondsSinceEpoch(due.toInt(), isUtc: true),
+          since: entryTime(json['timestamp']),
+        ));
+    }
+  }
+
+  /// Keeps the cron a CronCreate's result [json] names (S452).
+  void _readCron(Map<String, Object?> json) {
+    if (json['toolUseResult'] case {
+      'id': final String id,
+      'humanSchedule': String _,
+      'recurring': final bool recurring,
+    }) {
+      _crons[id] = (once: !recurring, since: entryTime(json['timestamp']));
+    }
+  }
+
+  /// Drops what a scheduled fire [json] ends (S452): a loop's fire, each
+  /// ScheduleWakeup wake due by its time; a cron's that fires once, that
+  /// cron.
+  void _readFire(Map<String, Object?> json) {
+    if (json case {'type': 'system', 'subtype': 'scheduled_task_fire'}) {
+      if (json['taskKind'] == 'loop') {
+        final at = entryTime(json['timestamp']);
+        _wakes.removeWhere((wake) => !wake.due.isAfter(at));
+      } else if (json['taskId'] case final String id
+          when _crons[id]?.once ?? false) {
+        _crons.remove(id);
+      }
     }
   }
 

@@ -1,0 +1,13 @@
+### A wake a Claude transcript's scan found its agent set for itself that
+### hasn't come (S452; KeptScan.wakes): a ScheduleWakeup's, by when it's
+### due, or a cron's, by its id; and when its call's result set it.
+class: ScannedWake
+serverOnly: true
+fields:
+  ### Its cron's id, CronCreate's; none for a ScheduleWakeup's.
+  cron: String?
+  ### Whether its cron fires once, and is gone once it fired.
+  once: bool?
+  ### When a ScheduleWakeup's is due; none for a cron's.
+  due: DateTime?
+  since: DateTime

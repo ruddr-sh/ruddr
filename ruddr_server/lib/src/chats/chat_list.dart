@@ -90,7 +90,7 @@ final class ChatList {
     agents
       ..hadTurn = ((chatId) => rowOf(chatId)?.lastTurnEndedAt != null)
       ..turnsRead = transcriptsRead
-      ..backgroundCommands = transcripts.backgroundCommands;
+      ..leftRunning = transcripts.leftRunning;
   }
 
   final AgentService agents;
@@ -2026,11 +2026,33 @@ final class ChatList {
     }
   }
 
+  /// Reads chat [chatId]'s transcripts' end again, changed or not, as
+  /// [_summarize] reads them, for the terminal hc lost (S452; startup.md,
+  /// The agents after a restart): its record takes whether its turn was
+  /// open then and what it left running, which decide what goes on. It
+  /// reads them only past where its reads before reached, as every read
+  /// does (S301, S328): what they found there, its tail's word included,
+  /// stands for what it doesn't read again ([afterLoss]). Returns once its
+  /// record took them, or the read gave up.
+  Future<void> readLoss(int chatId) async {
+    if (agents.chat(chatId) case final chat?) {
+      await _summarize(chat, afterLoss: true);
+    }
+  }
+
   /// Fills [chat]'s row from its transcripts' end, where the live tail has
   /// not told newer, unless a summary begun after it landed first
   /// ([_summaryLanded]); [unlessUnchanged], only when they changed since
-  /// the last read.
-  Future<void> _summarize(Chat chat, {bool unlessUnchanged = false}) async {
+  /// the last read; [afterLoss], for its terminal hc lost, whose record
+  /// takes whether its session's transcript ends at rest, as the first read
+  /// after a start does: from what it reads past where its reads before
+  /// reached, else as they and its tail had it for that session (S301,
+  /// S452).
+  Future<void> _summarize(
+    Chat chat, {
+    bool unlessUnchanged = false,
+    bool afterLoss = false,
+  }) async {
     final begun = _summariesBegun[chat.id!] =
         (_summariesBegun[chat.id!] ?? 0) + 1;
     // Its session's start is read from the files it takes, a read begun as
@@ -2102,8 +2124,12 @@ final class ChatList {
           ? (await agents.outside?.find(chat.agentKind, chat.cwd, held))?.title
           : null;
       // What its live agent runs, as its newest transcript names it, while
-      // its record knows none (S147).
-      final terminal = agents.recordOf(chat.id!)?.liveTerminal;
+      // its record knows none (S147): none for a terminal hc runs no more
+      // ([lost]), which its record still holds live while it stores that
+      // loss (S452).
+      final terminal = lost == null
+          ? agents.recordOf(chat.id!)?.liveTerminal
+          : null;
       final version = terminal != null && terminal.version == null
           ? await transcripts.versionIn(chat.id!)
           : null;
@@ -2230,18 +2256,19 @@ final class ChatList {
       // Its record takes what they told of its turns (S133), as one whose
       // terminal was lost does: whether its session's transcript ends at
       // rest, read back from its end by place (S233); for the first read,
-      // as its kept read had it for that session, where what it read past
-      // that tells none (S301).
+      // and the read after a loss (S452), as its kept read and its tail had
+      // it for that session, where what it read past them tells none
+      // (S301).
       final rest = _atRest[chat.id];
       if (summary.sessionAtRest case final atRest?) {
         _atRest[chat.id!] = (atRest: atRest, of: sessionId);
       }
-      agents.tellTurnsRead(
+      await agents.tellTurnsRead(
         chat.id!,
         lost: lost,
         atRest:
             summary.sessionAtRest ??
-            (firstRead && rest != null && rest.of == sessionId
+            ((firstRead || afterLoss) && rest != null && rest.of == sessionId
                 ? rest.atRest
                 : null),
       );
@@ -2255,9 +2282,11 @@ final class ChatList {
       // overtaken.
       _keep(chat.id!);
       // When its session began, read once its newest transcript is one its
-      // kept read didn't read it from (S301).
+      // kept read didn't read it from (S301); for the read after a loss, as
+      // for the first, once it's one the reads before didn't read it from
+      // (S452): it reads its transcripts again, changed or not.
       final newest = files.lastOrNull?.key;
-      if (!firstRead ||
+      if ((!firstRead && !afterLoss) ||
           newest == null ||
           _sinceOf[chat.id] != newest ||
           _rows[chat.id]?.sessionSince == null) {

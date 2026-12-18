@@ -62,6 +62,8 @@ final class ResumeWorld {
   /// with [waitsForHc] false, it starts before hc's first snapshot comes,
   /// as the server's services do, and its auto resume takes up what was
   /// kept once the server's state is whole (S216). With [onWsl], it runs as a server in WSL does (S233).
+  /// With [keepsReads] and [keepsScans], it keeps its rows' reads and its
+  /// transcripts' scans, as the server does (S301, S354; ChatWorld.start).
   /// With `checks`, its chats start in [roles] when given, and with
   /// [calls] too, the calls run on its chats as `run` wires them, a
   /// member's stop its coordinator's line (S55). With [tailPace], each
@@ -93,6 +95,8 @@ final class ResumeWorld {
     WithSession? agentSessions,
     bool waitsForHc = true,
     bool onWsl = false,
+    bool keepsReads = false,
+    bool keepsScans = false,
     Roles? roles,
     bool calls = false,
     Future<void>? Function(int chatId)? tailPace,
@@ -212,6 +216,8 @@ final class ResumeWorld {
         agentSessions: agentSessions,
         waitsForHc: waitsForHc,
         onWsl: onWsl,
+        keepsReads: keepsReads,
+        keepsScans: keepsScans,
         homes: homes,
         // AutoResume follows the rows' tails before they open, as `run`
         // starts it (S343): a tail tells the turn its transcript holds

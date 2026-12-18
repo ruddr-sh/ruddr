@@ -421,13 +421,28 @@ final class TranscriptService {
     return versionNamedIn(chat.agentKind, transcripts.last.path);
   }
 
-  /// The commands chat [chatId]'s live agent left running in the
-  /// background that haven't reported back, oldest first, as its current
-  /// transcript tells (S58): Claude's background tasks (BackgroundTasks),
-  /// Codex's commands that outlived their exec call (CodexCommands). None
-  /// with no live agent, or one with no transcript yet.
-  Future<List<BackgroundCommand>> backgroundCommands(int chatId) async =>
-      await _backgroundOf(chatId)?.running() ?? const [];
+  /// The commands chat [chatId]'s agent in [terminal], live or lost, left
+  /// running in the background that haven't reported back, oldest first,
+  /// as its transcript tells now (S58): Claude's background tasks
+  /// (BackgroundTasks), Codex's commands that outlived their exec call
+  /// (CodexCommands); and, in the same read, the wakes it set for itself
+  /// that haven't come, Claude's (S452). Its transcript is the one hc
+  /// labels it with; for one hc lists no more, as one a restart lost, the
+  /// chat's newest, which it wrote last (S452). Null for one hc names no
+  /// transcript of yet, or that isn't the chat's.
+  Future<LeftRunning?> leftRunning(int chatId, String terminal) async {
+    final chat = chatOf(chatId);
+    if (chat == null) return null;
+    final String? path;
+    if (gateway.terminals[terminal] case final named?) {
+      if (chatIdOf(named) != chatId) return null;
+      path = named.labels['ruddr.transcript'];
+    } else {
+      path = (await transcriptsOf(chatId)).lastOrNull?.path;
+    }
+    if (path == null) return null;
+    return _readerAt(chat, path)?.left();
+  }
 
   /// The skills chat [chatId]'s live agent's session holds, and the lines
   /// that told it they changed since, as its current transcript tells
@@ -463,12 +478,18 @@ final class TranscriptService {
       _background.remove(chatId);
       return null;
     }
-    if (_background[chatId] case final reader? when reader.path == path) {
+    return _readerAt(chat, path);
+  }
+
+  /// The reader of [chat]'s transcript at [path], its current one's when
+  /// that's the one: a new one otherwise, which takes its place.
+  BackgroundReader? _readerAt(Chat chat, String path) {
+    if (_background[chat.id] case final reader? when reader.path == path) {
       return reader;
     }
     final reader = _backgroundReaderOf(chat, path);
     if (reader == null) return null;
-    return _background[chatId] = reader;
+    return _background[chat.id!] = reader;
   }
 
   /// A new reader of [chat]'s transcript at [path], its scan kept in

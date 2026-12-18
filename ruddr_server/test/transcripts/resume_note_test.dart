@@ -4,7 +4,8 @@ import 'dart:io';
 import 'package:ruddr_server/src/claude/claude_adapter.dart';
 import 'package:ruddr_server/src/codex/codex_adapter.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
-import 'package:ruddr_server/src/transcripts/adapter.dart' show resumeNote;
+import 'package:ruddr_server/src/transcripts/adapter.dart'
+    show resumeNote, resumeNoteOf;
 import 'package:ruddr_server/src/transcripts/entry.dart';
 import 'package:ruddr_server/src/transcripts/page_lead.dart';
 import 'package:ruddr_server/src/transcripts/pager.dart';
@@ -69,6 +70,44 @@ void main() {
       expect(
         (item.kind, item.text, item.ruddrResume),
         (ChatItemKind.notice, 'Continue where you stopped.', true),
+      );
+    },
+  );
+
+  test(
+    "Given the server's typed resume of a restart that ended your commands, "
+    "when Claude's user line for it is read, "
+    "then it is Ruddr's resume, an information line saying what the restart ended (S452).",
+    () {
+      const line =
+          'WSL restarted at 22:17, ending the commands you had running: '
+          'run again what was in flight.';
+      final item =
+          (claude.parse(claudePrompt(lineId, resumeNoteOf(line), at))
+                  as ItemEntry)
+              .item;
+
+      expect(
+        (item.kind, item.text, item.ruddrResume),
+        (ChatItemKind.notice, line, true),
+      );
+    },
+  );
+
+  test(
+    "Given the server's typed resume of a restart that ended your commands, "
+    "when Codex's line for it is read, "
+    "then it is Ruddr's resume, the same information line (S452).",
+    () {
+      const line =
+          'WSL restarted at 22:17, ending the commands you had running: '
+          'run again what was in flight.';
+      final item =
+          (codex.parse(codexLine(resumeNoteOf(line))) as ItemEntry).item;
+
+      expect(
+        (item.kind, item.text, item.ruddrResume),
+        (ChatItemKind.notice, line, true),
       );
     },
   );

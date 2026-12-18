@@ -26,8 +26,12 @@ fields:
   ### calls; each command Codex's ledger holds, once, which its links below
   ### name by their place here (CommandLedger).
   commands: List<ScannedCommand>
-  ### Claude's TaskStop calls whose result hasn't come, by their ids.
+  ### Claude's TaskStop and CronDelete calls whose result hasn't come, by
+  ### their ids.
   stopping: List<String>?
+  ### The wakes Claude's agent set for itself that haven't come, oldest
+  ### first (S452): its ScheduleWakeup's and its crons.
+  wakes: List<ScannedWake>?
   ### The skills Claude's session holds, each its folder, the hash of its
   ### body and the place of the newest line that put that copy in its
   ### context (S289, L348).

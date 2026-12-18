@@ -513,11 +513,37 @@ final class ContextDropped extends TerminalMove {
 /// that the process started, by its id. The terminal holds these and no
 /// other: one it held that a read doesn't show has ended, whatever end it
 /// missed, as across a restart or a session switch.
+/// What a read of its transcript shows a terminal's process left running
+/// past its turn (S239, S452), as a [BackgroundRead] tells it: its tasks,
+/// its ScheduleWakeup's wakes and its session's crons.
+typedef WorkLeft = ({
+  Set<String> running,
+  Set<String> wakes,
+  Set<String> crons,
+});
+
 final class BackgroundRead extends TerminalMove {
-  const BackgroundRead(super.terminal, {required this.running});
+  const BackgroundRead(
+    super.terminal, {
+    required this.running,
+    this.wakes = const {},
+    this.crons = const {},
+    this.createdAt,
+  });
 
   /// The tasks' ids.
   final Set<String> running;
+
+  /// When hc made the terminal, as the read took it to tell the process's
+  /// own from what an earlier one left (S452); null when hc didn't say.
+  final DateTime? createdAt;
+
+  /// The ScheduleWakeup wakes the process holds that haven't come, by when
+  /// each is due, and the crons its session holds, by id, as the same read
+  /// shows them (S452): the terminal holds these and no other, as it holds
+  /// its tasks.
+  final Set<String> wakes;
+  final Set<String> crons;
 
   @override
   Cause get cause => const Cause(Asker.agent, 'background tasks read');
@@ -1064,10 +1090,17 @@ final class RoomChanged extends AgentMove {
 /// Its transcripts were read (S233), told to a record with no live
 /// terminal to hear them, the rules looking again: with [lost] and
 /// [atRest], its session's transcript, read back from its end once that
-/// terminal was lost, tells whether a turn was open then, which the
-/// restart's interruption follows.
+/// terminal was lost, tells whether a turn was open then, and with [left]
+/// what its agent left running past its turn there (S452), which decide
+/// that loss's restart while it waits on them
+/// ([TerminalRec.lossUnread]), when it was read [forLoss].
 final class TranscriptsRead extends AgentMove {
-  const TranscriptsRead({this.lost, this.atRest});
+  const TranscriptsRead({
+    this.lost,
+    this.atRest,
+    this.left,
+    this.forLoss = false,
+  });
 
   /// Its record's latest terminal, which hc ran no more as the read began;
   /// null for a read that began while hc ran it.
@@ -1079,6 +1112,21 @@ final class TranscriptsRead extends AgentMove {
   /// `sessionAtRest`); null when it tells neither.
   final bool? atRest;
 
+  /// What the same transcript shows [lost]'s process left running past its
+  /// turn as that terminal was lost, as a [BackgroundRead] tells it (S452):
+  /// what ended, or was set, while the server was down included, which its
+  /// record, as it last heard that terminal, doesn't know. Null when none
+  /// was read: its record's stands.
+  final WorkLeft? left;
+
+  /// Whether it began once its record waited on it for [lost]'s loss
+  /// ([TerminalRec.lossUnread]), as stored, so that it read [left] for it
+  /// (S452). One begun before, while that loss was still being stored,
+  /// tells it nothing, whenever its record takes it: what was left running
+  /// wasn't read, and its record's word, older than the transcript, would
+  /// stand for it. The read made for that loss decides it.
+  final bool forLoss;
+
   @override
   bool get turn => true;
 
@@ -1087,6 +1135,26 @@ final class TranscriptsRead extends AgentMove {
 
   @override
   String get name => 'transcriptsRead';
+}
+
+/// The read of its transcript once hc lost its terminal [lost] gave no
+/// answer (S452; startup.md, The agents after a restart): it failed, it
+/// couldn't tell whether a turn was open, or it took longer than its
+/// bound. That loss's restart goes by what its record last heard of that
+/// terminal instead: its turn and the work it left running.
+final class LossUnread extends AgentMove {
+  const LossUnread(this.lost);
+
+  final String lost;
+
+  @override
+  bool get turn => true;
+
+  @override
+  Cause get cause => const Cause(Asker.server, 'its loss unread');
+
+  @override
+  String get name => 'lossUnread';
 }
 
 /// Its usage limit's question showed on its screen as a `/compact` of

@@ -11,7 +11,13 @@ import '../integration/test_tools/serverpod_test_tools.dart';
 import '../transcripts/support/fixtures.dart';
 import '../transcripts/support/held_reads.dart';
 import 'support/compaction_world.dart'
-    show claudePrompt, claudeTaskNotice, claudeTaskStarted, claudeTurnEnd;
+    show
+        claudeLoopFired,
+        claudePrompt,
+        claudeTaskNotice,
+        claudeTaskStarted,
+        claudeTurnEnd,
+        claudeWakeSet;
 import 'support/installed_programs.dart';
 import 'support/pause_world.dart';
 import 'support/relaunch_fixtures.dart';
@@ -22,9 +28,10 @@ import 'support/version_moves.dart';
 /// runs, and a task the record held that the read doesn't show has ended,
 /// whatever end it missed, a restart's or a session switch's; one an
 /// earlier process left, its end never written, is none. The record's
-/// tasks alone hold a fresh start, a relaunch and a version move, and none
-/// goes after a restart before this server read them; a read overtaken by
-/// a newer one, or by a switch of its terminal or transcript, tells nothing.
+/// tasks alone hold a fresh start, a relaunch and a version move, with the
+/// wakes its agent set that haven't come (S452), and none goes after a
+/// restart before this server read them; a read overtaken by a newer one,
+/// or by a switch of its terminal or transcript, tells nothing.
 void main() {
   withServerpod(
     'An agent\'s background tasks as its transcript shows them now',
@@ -55,6 +62,30 @@ void main() {
         await until(
           () => tasksOf(world, agent.chatId).isNotEmpty,
           what: 'its record to hold its task',
+        );
+      }
+
+      /// Has [agent]'s process set a wake with ScheduleWakeup, its call
+      /// [id], due as it sets it, its transcript writing it, and waits for
+      /// its record to hold it (S452).
+      Future<void> setsWake(
+        PauseWorld world,
+        AgentView agent,
+        String id,
+      ) async {
+        final at = DateTime.now().toUtc();
+        await appendLines(transcriptOf(world, agent), [
+          claudeWakeSet(id, at, at),
+        ]);
+        await until(
+          () =>
+              world.agents
+                  .recordOf(agent.chatId)
+                  ?.liveTerminal
+                  ?.wakes
+                  .isNotEmpty ??
+              false,
+          what: 'its record to hold its wake',
         );
       }
 
@@ -727,6 +758,134 @@ void main() {
                 'then its record opens no move: the running task holds its version move.',
                 () {
                   expect(record.openMove, isNull);
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given Claude resting on Claude Code 2.1.300, reporting session "s452-move", with a wake it set with ScheduleWakeup pending, and Claude Code 2.1.330 found installed since,',
+        () {
+          late PauseWorld world;
+          late AgentView agent;
+          late InstalledPrograms programs;
+
+          setUpAll(() async {
+            programs = InstalledPrograms(
+              claude: '2.1.300 (Claude Code)',
+              codex: 'codex-cli 0.169.0',
+            );
+            final versions = await versionsOf(programs);
+            world = await PauseWorld.start(
+              builder,
+              relaunching: true,
+              versions: versions,
+            );
+            agent = await claudeIn(world, session: 's452-move', state: 'idle');
+            await setsWake(world, agent, 'move');
+            programs.claude = '2.1.330 (Claude Code)';
+            await versions.read();
+          });
+
+          group(
+            'when its next turn ends, and after it the wake comes and the turn it begins ends,',
+            () {
+              late DateTime cameAt;
+              late List<VersionMove> moves;
+
+              setUpAll(() async {
+                await turnEnds(world, agent, replyModel: 'claude-haiku-5-5');
+                cameAt = DateTime.now().toUtc();
+                await world.status(agent.id, 'working');
+                await appendLines(transcriptOf(world, agent), [
+                  claudeLoopFired('move', 'Check the parser.', cameAt),
+                  claudeTurnEnd(
+                    's452-move-wake-end',
+                    cameAt.add(const Duration(milliseconds: 1)),
+                  ),
+                ]);
+                world.terminals.status(agent.id, 'idle');
+                await until(
+                  () => stopped(world, agent.id),
+                  what: 'its move to stop its agent',
+                );
+                moves = await VersionMove.db.find(
+                  builder.build(),
+                  where: (t) => t.chatId.equals(agent.chatId),
+                );
+              });
+
+              test(
+                'then it moved once onto 2.1.330, not while its wake was pending, once it had come.',
+                () {
+                  expect(
+                    [
+                      for (final move in moves)
+                        (move.version, !move.startedAt.isBefore(cameAt)),
+                    ],
+                    [('2.1.330', true)],
+                  );
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a Claude chat resting on session "s452-fresh" with a wake it set with ScheduleWakeup pending,',
+        () {
+          late PauseWorld world;
+          late AgentView agent;
+
+          setUpAll(() async {
+            world = await PauseWorld.start(builder);
+            agent = await claudeIn(world, session: 's452-fresh', state: 'idle');
+            await setsWake(world, agent, 'fresh');
+          });
+
+          group(
+            'when its role\'s fresh start is owed, and after it the wake comes and the turn it begins ends,',
+            () {
+              late m.MoveRec? whilePending;
+              late m.AgentRecord record;
+
+              setUpAll(() async {
+                await world.agents.startFreshByRole(agent.chatId);
+                whilePending = world.agents.recordOf(agent.chatId)!.openMove;
+                final cameAt = DateTime.now().toUtc();
+                await world.status(agent.id, 'working');
+                await appendLines(transcriptOf(world, agent), [
+                  claudeLoopFired('fresh', 'Check the parser.', cameAt),
+                  claudeTurnEnd(
+                    's452-fresh-wake-end',
+                    cameAt.add(const Duration(milliseconds: 1)),
+                  ),
+                ]);
+                world.terminals.status(agent.id, 'idle');
+                record = (await world.agents.until(
+                  agent.chatId,
+                  (record) => record.openMove?.kind == m.MoveKind.fresh,
+                  timeout: hangAfter,
+                ))!;
+              });
+
+              test(
+                'then its fresh start waits while its wake is pending.',
+                () {
+                  expect(whilePending, isNull);
+                },
+              );
+
+              test(
+                'then its role\'s fresh start goes in at its rest once the wake came.',
+                () {
+                  expect(
+                    record.cause,
+                    const m.Cause(m.Asker.server, 'its role starts fresh'),
+                  );
                 },
               );
             },

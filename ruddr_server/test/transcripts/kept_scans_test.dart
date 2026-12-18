@@ -20,11 +20,13 @@ import 'package:test/test.dart';
 import '../chats/support/compaction_world.dart'
     show
         claudeBackgroundCall,
+        claudeCronSet,
         claudePrompt,
         claudeReply,
         claudeSkillLoad,
         claudeTaskStarted,
-        claudeTurnEnd;
+        claudeTurnEnd,
+        claudeWakeSet;
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../support/agent_state.dart';
@@ -175,7 +177,7 @@ void main() {
               claudeTurnEnd('e1', at(3)),
             ]);
             final keeping = keepingIn([]);
-            await (BackgroundTasks(path)..keepIn(keeping, chatId)).running();
+            await (BackgroundTasks(path)..keepIn(keeping, chatId)).left();
             await keeping.keepNow();
           });
 
@@ -194,12 +196,12 @@ void main() {
                   ..keepIn(keepingIn([]), chatId);
                 (running, skills) = await reads.run(
                   () async => (
-                    await reader.running(),
+                    (await reader.left()).commands,
                     await reader.skillsHeld(),
                   ),
                 );
                 final whole = BackgroundTasks(path);
-                wholeRunning = await whole.running();
+                wholeRunning = (await whole.left()).commands;
                 wholeSkills = await whole.skillsHeld();
               });
 
@@ -271,6 +273,7 @@ void main() {
                       'mark',
                       'commands',
                       'stopping',
+                      'wakes',
                       'skills',
                       'told',
                       'place',
@@ -314,7 +317,7 @@ void main() {
             path = '${(await scratchFolder()).path}/rollout.jsonl';
             await writeLines(path, probeLines(1, 28));
             final keeping = keepingIn([]);
-            await (CodexCommands(path)..keepIn(keeping, chatId)).running();
+            await (CodexCommands(path)..keepIn(keeping, chatId)).left();
             await keeping.keepNow();
             readTo = await File(path).length();
             await appendLines(path, [probeLine(29)]);
@@ -329,7 +332,9 @@ void main() {
             setUpAll(() async {
               reads = CountedReads(only: (read) => read == path);
               final reader = CodexCommands(path)..keepIn(keepingIn([]), chatId);
-              running = await reads.run(reader.running);
+              running = await reads.run(
+                () async => (await reader.left()).commands,
+              );
               restored = linksOf((await reader.ledger())!, probeLines(1, 56));
               whole = linksOf(
                 (await CodexCommands(path).ledger())!,
@@ -415,7 +420,9 @@ void main() {
             setUpAll(() async {
               reads = CountedReads(only: (read) => read == path);
               final reader = CodexCommands(path)..keepIn(keepingIn([]), chatId);
-              running = await reads.run(reader.running);
+              running = await reads.run(
+                () async => (await reader.left()).commands,
+              );
             });
 
             test('then none runs.', () {
@@ -451,7 +458,7 @@ void main() {
             path = '${(await scratchFolder()).path}/rollout.jsonl';
             await writeLines(path, probeLines(1, 28));
             final before = keepingIn([]);
-            await (CodexCommands(path)..keepIn(before, chatId)).running();
+            await (CodexCommands(path)..keepIn(before, chatId)).left();
             await before.keepNow();
             written = [];
             keeping = KeptScans(
@@ -527,7 +534,7 @@ void main() {
 
               setUpAll(() async {
                 final keeping = keepingIn([]);
-                await (CodexCommands(path)..keepIn(keeping, chatId)).running();
+                await (CodexCommands(path)..keepIn(keeping, chatId)).left();
                 await keeping.keepNow();
                 kept = await keptOf(path);
               });
@@ -562,7 +569,7 @@ void main() {
               claudeTurnEnd('e1', at(2)),
             ]);
             final keeping = keepingIn([]);
-            await (BackgroundTasks(path)..keepIn(keeping, chatId)).running();
+            await (BackgroundTasks(path)..keepIn(keeping, chatId)).left();
             await keeping.keepNow();
             await writeLines(path, [
               claudeBackgroundCall(
@@ -580,9 +587,9 @@ void main() {
             late List<BackgroundCommand> running;
 
             setUpAll(() async {
-              running = await (BackgroundTasks(
+              running = (await (BackgroundTasks(
                 path,
-              )..keepIn(keepingIn(logs), chatId)).running();
+              )..keepIn(keepingIn(logs), chatId)).left()).commands;
             });
 
             test(
@@ -631,7 +638,7 @@ void main() {
             ];
             await writeLines(path, waiting('Wait five minutes'));
             final keeping = keepingIn([]);
-            await (BackgroundTasks(path)..keepIn(keeping, chatId)).running();
+            await (BackgroundTasks(path)..keepIn(keeping, chatId)).left();
             await keeping.keepNow();
             await writeLines(path, waiting('Wait nine minutes'));
           });
@@ -641,9 +648,9 @@ void main() {
             late List<BackgroundCommand> running;
 
             setUpAll(() async {
-              running = await (BackgroundTasks(
+              running = (await (BackgroundTasks(
                 path,
-              )..keepIn(keepingIn(logs), chatId)).running();
+              )..keepIn(keepingIn(logs), chatId)).left()).commands;
             });
 
             test(
@@ -667,6 +674,66 @@ void main() {
               },
             );
           });
+        },
+      );
+
+      group(
+        'Given a Claude transcript where its agent set a wake due at 9:10 and the cron "bf38a3fb" at 9:01, scanned to its end and kept as the server stopped, '
+        'and its turn\'s end written while the server was down,',
+        () {
+          late int chatId;
+          late String path;
+          late int readTo;
+
+          setUpAll(() async {
+            chatId = await chatOf(AgentKind.claude);
+            path = '${(await scratchFolder()).path}/wakes.jsonl';
+            await writeLines(path, [
+              claudePrompt('u1', 'Check back at 9:10.', at(1)),
+              claudeWakeSet('w1', at(10), at(1)),
+              claudeCronSet('c1', 'bf38a3fb', at(1)),
+            ]);
+            final keeping = keepingIn([]);
+            await (BackgroundTasks(path)..keepIn(keeping, chatId)).left();
+            await keeping.keepNow();
+            readTo = await File(path).length();
+            await appendLines(path, [claudeTurnEnd('e1', at(2))]);
+          });
+
+          group(
+            'when the server starts again and reads what its agent left running,',
+            () {
+              late CountedReads reads;
+              late List<PendingWake> wakes;
+
+              setUpAll(() async {
+                reads = CountedReads(only: (read) => read == path);
+                final reader = BackgroundTasks(path)
+                  ..keepIn(keepingIn([]), chatId);
+                wakes = (await reads.run(reader.left)).wakes;
+              });
+
+              test(
+                'then its wake due at 9:10 and its cron "bf38a3fb" are pending, each set at 9:01.',
+                () {
+                  expect(wakes, [
+                    (cron: null, due: at(10), since: at(1)),
+                    (cron: 'bf38a3fb', due: null, since: at(1)),
+                  ]);
+                },
+              );
+
+              test(
+                'then it reads none of the transcript before where its scan stopped but the bytes its mark checks.',
+                () {
+                  expect([
+                    for (final range in reads.ranges)
+                      if (range.start < readTo - FileTail.checked) range,
+                  ], isEmpty);
+                },
+              );
+            },
+          );
         },
       );
 
@@ -716,9 +783,9 @@ void main() {
               late List<BackgroundCommand> running;
 
               setUpAll(() async {
-                running = await (BackgroundTasks(
+                running = (await (BackgroundTasks(
                   path,
-                )..keepIn(keepingIn(logs), chatId)).running();
+                )..keepIn(keepingIn(logs), chatId)).left()).commands;
               });
 
               test('then none runs, as a whole read finds.', () {
@@ -732,6 +799,72 @@ void main() {
                     logs,
                     contains(
                       'reading $path whole: kept by another reading, claude 0',
+                    ),
+                  );
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a Claude transcript to a wake it set with ScheduleWakeup due at 9:40, and a scan of it kept there by the reading before S452\'s, "claude 1", which read no wakes,',
+        () {
+          late int chatId;
+          late String path;
+
+          setUpAll(() async {
+            chatId = await chatOf(AgentKind.claude);
+            path = '${(await scratchFolder()).path}/wake.jsonl';
+            await writeLines(path, [
+              claudePrompt('p1', 'Check back at 9:40.', at(0)),
+              claudeWakeSet('w1', at(40), at(1)),
+            ]);
+            final bytes = await File(path).readAsBytes();
+            await DatabaseScanKeeps(withSession).keep([
+              KeptScan(
+                chatId: chatId,
+                path: path,
+                reading: 'claude 1',
+                readTo: bytes.length,
+                mark: FileTail.markOf(
+                  bytes.sublist(
+                    bytes.length > FileTail.checked
+                        ? bytes.length - FileTail.checked
+                        : 0,
+                  ),
+                ),
+                commands: const [],
+                at: at(2),
+              ),
+            ]);
+          });
+
+          group(
+            'when its turn\'s end is written, and the server starts again and reads what its agent left running,',
+            () {
+              final logs = <String>[];
+              late LeftRunning left;
+
+              setUpAll(() async {
+                await appendLines(path, [claudeTurnEnd('e1', at(3))]);
+                left = await (BackgroundTasks(
+                  path,
+                )..keepIn(keepingIn(logs), chatId)).left();
+              });
+
+              test('then its wake is pending, as a whole read finds.', () {
+                expect(left.wakes, [(cron: null, due: at(40), since: at(1))]);
+              });
+
+              test(
+                'then it says it reads the transcript whole, as kept by another reading.',
+                () {
+                  expect(
+                    logs,
+                    contains(
+                      'reading $path whole: kept by another reading, claude 1',
                     ),
                   );
                 },
@@ -761,7 +894,7 @@ void main() {
               ),
             ]);
             final keeping = keepingIn([]);
-            await (BackgroundTasks(path)..keepIn(keeping, chatId)).running();
+            await (BackgroundTasks(path)..keepIn(keeping, chatId)).left();
             await keeping.keepNow();
             await appendLines(path, [claudeTaskStarted('b1', at(1))]);
           });
@@ -772,9 +905,9 @@ void main() {
               late List<BackgroundCommand> running;
 
               setUpAll(() async {
-                running = await (BackgroundTasks(
+                running = (await (BackgroundTasks(
                   path,
-                )..keepIn(keepingIn([]), chatId)).running();
+                )..keepIn(keepingIn([]), chatId)).left()).commands;
               });
 
               test(
@@ -803,7 +936,7 @@ void main() {
             path = '${(await scratchFolder()).path}/task_stop.jsonl';
             await writeLines(path, probe.sublist(0, 109));
             final keeping = keepingIn([]);
-            await (BackgroundTasks(path)..keepIn(keeping, chatId)).running();
+            await (BackgroundTasks(path)..keepIn(keeping, chatId)).left();
             await keeping.keepNow();
             await appendLines(path, probe.sublist(109));
           });
@@ -814,9 +947,9 @@ void main() {
               late List<BackgroundCommand> running;
 
               setUpAll(() async {
-                running = await (BackgroundTasks(
+                running = (await (BackgroundTasks(
                   path,
-                )..keepIn(keepingIn([]), chatId)).running();
+                )..keepIn(keepingIn([]), chatId)).left()).commands;
               });
 
               test('then none runs, as a whole read finds.', () {
@@ -999,7 +1132,9 @@ void main() {
                 await appendLines(path, probeLines(21, 29));
                 final held = HeldReads(path)..holdNext();
                 addTearDown(held.release);
-                final read = held.run(reader.running);
+                final read = held.run(
+                  () async => (await reader.left()).commands,
+                );
                 await untilDone(
                   held.held,
                   'the reader\'s read of lines 21 to 29 to wait',
@@ -1086,7 +1221,7 @@ void main() {
             path = '${(await scratchFolder()).path}/rollout.jsonl';
             await writeLines(path, cellLines(1, 34));
             final keeping = keepingIn([]);
-            await (CodexCommands(path)..keepIn(keeping, chatId)).running();
+            await (CodexCommands(path)..keepIn(keeping, chatId)).left();
             await keeping.keepNow();
             readTo = await File(path).length();
             await appendLines(path, cellLines(35, 49));
@@ -1172,7 +1307,9 @@ void main() {
             setUpAll(() async {
               reads = CountedReads(only: (read) => read == path);
               final reader = CodexCommands(path)..keepIn(keepingIn([]), chatId);
-              running = await reads.run(reader.running);
+              running = await reads.run(
+                () async => (await reader.left()).commands,
+              );
               restored = (await reader.ledger())!;
               whole = (await CodexCommands(path).ledger())!;
             });
@@ -1220,7 +1357,7 @@ void main() {
             path = '${(await scratchFolder()).path}/rollout.jsonl';
             await writeLines(path, probeLines(1, 41));
             final keeping = keepingIn([]);
-            await (CodexCommands(path)..keepIn(keeping, chatId)).running();
+            await (CodexCommands(path)..keepIn(keeping, chatId)).left();
             await keeping.keepNow();
             final keeps = DatabaseScanKeeps(withSession);
             final kept = (await keeps.load(path))!;
@@ -1240,9 +1377,9 @@ void main() {
             late List<BackgroundCommand> running;
 
             setUpAll(() async {
-              running = await (CodexCommands(
+              running = (await (CodexCommands(
                 path,
-              )..keepIn(keepingIn(logs), chatId)).running();
+              )..keepIn(keepingIn(logs), chatId)).left()).commands;
             });
 
             test(
@@ -1285,7 +1422,7 @@ void main() {
             path = '${(await scratchFolder()).path}/rollout.jsonl';
             await writeLines(path, cellLines(1, 38));
             final keeping = keepingIn([]);
-            await (CodexCommands(path)..keepIn(keeping, chatId)).running();
+            await (CodexCommands(path)..keepIn(keeping, chatId)).left();
             await keeping.keepNow();
             await appendLines(path, cellLines(39, 49));
           });
@@ -1297,7 +1434,7 @@ void main() {
 
             setUpAll(() async {
               final reader = CodexCommands(path)..keepIn(keepingIn([]), chatId);
-              running = await reader.running();
+              running = (await reader.left()).commands;
               restored = (await reader.ledger())!;
               whole = (await CodexCommands(path).ledger())!;
             });
@@ -1338,7 +1475,7 @@ void main() {
             path = '${(await scratchFolder()).path}/rollout.jsonl';
             await writeLines(path, cellLines(1, 38));
             final keeping = keepingIn([]);
-            await (CodexCommands(path)..keepIn(keeping, chatId)).running();
+            await (CodexCommands(path)..keepIn(keeping, chatId)).left();
             await keeping.keepNow();
             await appendLines(path, cellLines(39, 40));
           });
@@ -1350,7 +1487,7 @@ void main() {
 
             setUpAll(() async {
               final reader = CodexCommands(path)..keepIn(keepingIn([]), chatId);
-              running = await reader.running();
+              running = (await reader.left()).commands;
               restored = (await reader.ledger())!;
               whole = (await CodexCommands(path).ledger())!;
             });
@@ -1391,7 +1528,7 @@ void main() {
               }),
             ]);
             final keeping = keepingIn([]);
-            await (CodexCommands(path)..keepIn(keeping, chatId)).running();
+            await (CodexCommands(path)..keepIn(keeping, chatId)).left();
             await keeping.keepNow();
             await appendLines(path, [
               swapped(probe[19], {
@@ -1406,10 +1543,10 @@ void main() {
             late List<BackgroundCommand> wholeRunning;
 
             setUpAll(() async {
-              running = await (CodexCommands(
+              running = (await (CodexCommands(
                 path,
-              )..keepIn(keepingIn([]), chatId)).running();
-              wholeRunning = await CodexCommands(path).running();
+              )..keepIn(keepingIn([]), chatId)).left()).commands;
+              wholeRunning = (await CodexCommands(path).left()).commands;
             });
 
             test(
@@ -1445,7 +1582,7 @@ void main() {
             path = '${(await scratchFolder()).path}/rollout.jsonl';
             await writeLines(path, cellLines(1, 41));
             final keeping = keepingIn([]);
-            await (CodexCommands(path)..keepIn(keeping, chatId)).running();
+            await (CodexCommands(path)..keepIn(keeping, chatId)).left();
             await keeping.keepNow();
             await appendLines(path, cellLines(42, 49));
           });
@@ -1494,7 +1631,7 @@ void main() {
             path = '${(await scratchFolder()).path}/rollout.jsonl';
             await writeLines(path, probe.sublist(0, 2));
             final keeping = keepingIn([]);
-            await (CodexCommands(path)..keepIn(keeping, chatId)).running();
+            await (CodexCommands(path)..keepIn(keeping, chatId)).left();
             await keeping.keepNow();
             await appendLines(path, probe.sublist(2));
           });
@@ -1503,9 +1640,9 @@ void main() {
             late List<BackgroundCommand> running;
 
             setUpAll(() async {
-              running = await (CodexCommands(
+              running = (await (CodexCommands(
                 path,
-              )..keepIn(keepingIn([]), chatId)).running();
+              )..keepIn(keepingIn([]), chatId)).left()).commands;
             });
 
             test('then none runs, as a whole read finds.', () {

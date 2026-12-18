@@ -1273,4 +1273,52 @@ void main() {
       });
     },
   );
+
+  group(
+    'Given an agent in its turn on "t1", with `b1` it left running in the background, hc losing "t1" as it restarted,',
+    () {
+      late AgentRun run;
+
+      setUp(() {
+        run = AgentRun.workingOn('t1')
+          ..askAll([
+            const BackgroundRead('t1', running: {'b1'}),
+            const TerminalLost('t1'),
+          ]);
+      });
+
+      test(
+        'when a read of its transcript begun as that loss was still being stored tells its turn open, '
+        'then it decides nothing: no interruption opens, and the loss still waits on the read made for it (S452).',
+        () {
+          run.ask(const TranscriptsRead(lost: 't1', atRest: false));
+
+          expect(
+            (
+              run.record.openInterruption,
+              run.record.latestTerminal?.lossUnread,
+            ),
+            (null, true),
+          );
+        },
+      );
+
+      test(
+        'when the read made for that loss tells its turn open and `b1` ended, '
+        'then the restart\'s interruption opens for its turn alone.',
+        () {
+          run.ask(
+            const TranscriptsRead(
+              lost: 't1',
+              atRest: false,
+              left: (running: {}, wakes: {}, crons: {}),
+              forLoss: true,
+            ),
+          );
+
+          expect(run.record.openInterruption?.ended, {RestartEnded.turn});
+        },
+      );
+    },
+  );
 }

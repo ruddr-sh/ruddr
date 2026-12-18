@@ -803,12 +803,16 @@ abstract final class _Rules {
     // session (S99; the coordinator's ruling 2026-11-24, row 16 corrected).
     // What was under way goes on from that pause by itself (S233;
     // startup/p2 A): an interruption open then stays as it is, its cause
-    // and its time; a turn open then, by its transcript and not blocked on
-    // you, opens one of its own, the restart's. Auto resume tries either,
-    // its try resuming it from the pause; an archived chat's goes. An
-    // interruption a turn took up since, its try's or yours, is that
-    // turn's, which the loss cut short: it goes, and that turn decides as
-    // any turn does, so one blocked on your Allow? stays paused.
+    // and its time; else a read of its transcript since decides whether
+    // the restart's opens, for a turn open then or its own work it left
+    // running past its turn (S452; AgentMachine._readAfterLoss): what its
+    // record last heard may be overtaken, a command's end or a turn's as
+    // hc went down. Its loss waits on that read
+    // ([TerminalRec.lossUnread]), which auto resume makes before it times
+    // any try; an archived chat's goes, and one that waited on you, as on
+    // your Allow?, waits for you. An interruption a turn took up since,
+    // its try's or yours, is that turn's, which the loss cut short: it
+    // goes, and that turn decides as any turn does.
     final closed = t.closedSeq ?? 0;
     final since = [
       ...record.moves,
@@ -831,16 +835,35 @@ abstract final class _Rules {
         open != null &&
         s.record.turns.any((it) => it.id > open.id && it.id < closed);
     if (s.record.archived || takenUp) s.closeInterruption();
-    if (!s.record.archived && s.record.openInterruption == null && t.inTurn) {
-      restartOpens(s);
+    if (!s.record.archived &&
+        s.record.openInterruption == null &&
+        !t.waitedOnYou) {
+      s.terminal(t.copyWith(lossUnread: true));
     }
   }
 
-  /// The restart's interruption opens, untried, for a turn its lost
-  /// terminal cut short (S233): as that terminal closed with its turn open
-  /// ([_terminalClosed]), or as its transcript, read once it was lost,
-  /// tells one open then ([AgentMachine._readAfterLoss]).
-  static void restartOpens(_Step s) {
+  /// What the restart that lost [t] ended of its agent's work (S452): its
+  /// turn, when [turn] tells it was open, and what it left running past its
+  /// turn ([TerminalRec.leftRunning]): its commands, its wakes and its
+  /// crons.
+  static Set<RestartEnded> restartEnded(
+    TerminalRec t, {
+    required bool turn,
+  }) => {
+    if (turn) RestartEnded.turn,
+    if (t.leftRunning) ...{
+      if (t.tasks.isNotEmpty) RestartEnded.commands,
+      if (t.wakes.isNotEmpty) RestartEnded.wakes,
+      if (t.crons.isNotEmpty) RestartEnded.crons,
+    },
+  };
+
+  /// The restart's interruption opens, untried, for what its lost
+  /// terminal's restart [ended] (S233, S452), as its transcript, read once
+  /// it was lost, tells its turn open then or its own work running, or as
+  /// its record last heard them, the read giving no answer
+  /// ([AgentMachine._readAfterLoss]).
+  static void restartOpens(_Step s, Set<RestartEnded> ended) {
     final at = s.now.toUtc();
     s.interruption(
       InterruptionRec(
@@ -851,6 +874,7 @@ abstract final class _Rules {
           lastAt: at,
           attempt: 0,
         ),
+        ended: ended,
       ),
     );
   }
@@ -960,8 +984,9 @@ abstract final class _Rules {
   }
 
   /// At rest, what waits for it: its role's Start fresh, a role, a
-  /// relaunch, then a pick; a launch never while a background task runs,
-  /// before this server read its tasks (S239), or while a rename holds its
+  /// relaunch, then a pick; a launch never while a background task runs or
+  /// a wake it set is pending (S452; [TerminalRec.holdsLaunch]), before
+  /// this server read its tasks (S239), or while a rename holds its
   /// project. Its role's Start fresh waits on its tasks only for an agent
   /// they bring back as they end, Claude's: any other is idle at rest, and
   /// they end with the session it leaves, as with your Start fresh (S368;
@@ -980,7 +1005,7 @@ abstract final class _Rules {
     final choices = record.choices;
     final live = record.liveTerminal!;
     final free = record.hasSession && !s.world.projectHeld && record.held == 0;
-    final launches = free && live.tasksRead && live.tasks.isEmpty;
+    final launches = free && live.tasksRead && !live.holdsLaunch;
     final freshes =
         launches ||
         (free && !(programOf(record.kind)?.commandsBringItBack ?? true));

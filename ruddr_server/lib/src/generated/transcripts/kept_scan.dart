@@ -17,6 +17,7 @@ import '../transcripts/scanned_call.dart' as _i17a5imi;
 import '../transcripts/scanned_command.dart' as _idt81obj;
 import '../transcripts/scanned_script.dart' as _ifvs5ddp;
 import '../transcripts/scanned_skill.dart' as _igrhm170;
+import '../transcripts/scanned_wake.dart' as _i1x50y1h;
 
 /// A transcript's scan as it was last kept (S354; startup.md, *It keeps
 /// each transcript's scan too*): where it stopped, the mark of the bytes
@@ -35,6 +36,7 @@ abstract class KeptScan
     required this.mark,
     required this.commands,
     this.stopping,
+    this.wakes,
     this.skills,
     this.told,
     this.place,
@@ -57,6 +59,7 @@ abstract class KeptScan
     required int mark,
     required List<_idt81obj.ScannedCommand> commands,
     List<String>? stopping,
+    List<_i1x50y1h.ScannedWake>? wakes,
     List<_igrhm170.ScannedSkill>? skills,
     List<_igrhm170.ScannedSkill>? told,
     int? place,
@@ -86,6 +89,11 @@ abstract class KeptScan
           ? null
           : _i9eg9cwp.Protocol().deserialize<List<String>>(
               jsonSerialization['stopping'],
+            ),
+      wakes: jsonSerialization['wakes'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<List<_i1x50y1h.ScannedWake>>(
+              jsonSerialization['wakes'],
             ),
       skills: jsonSerialization['skills'] == null
           ? null
@@ -171,8 +179,13 @@ abstract class KeptScan
   /// name by their place here (CommandLedger).
   List<_idt81obj.ScannedCommand> commands;
 
-  /// Claude's TaskStop calls whose result hasn't come, by their ids.
+  /// Claude's TaskStop and CronDelete calls whose result hasn't come, by
+  /// their ids.
   List<String>? stopping;
+
+  /// The wakes Claude's agent set for itself that haven't come, oldest
+  /// first (S452): its ScheduleWakeup's and its crons.
+  List<_i1x50y1h.ScannedWake>? wakes;
 
   /// The skills Claude's session holds, each its folder, the hash of its
   /// body and the place of the newest line that put that copy in its
@@ -233,6 +246,8 @@ abstract class KeptScan
     int? mark,
     List<_idt81obj.ScannedCommand>? commands,
     List<String>? stopping = const _is.$UndefinedList<String>(),
+    List<_i1x50y1h.ScannedWake>? wakes =
+        const _is.$UndefinedList<_i1x50y1h.ScannedWake>(),
     List<_igrhm170.ScannedSkill>? skills =
         const _is.$UndefinedList<_igrhm170.ScannedSkill>(),
     List<_igrhm170.ScannedSkill>? told =
@@ -262,6 +277,7 @@ abstract class KeptScan
       'mark': mark,
       'commands': commands.toJson(valueToJson: (v) => v.toJson()),
       if (stopping != null) 'stopping': stopping?.toJson(),
+      if (wakes != null) 'wakes': wakes?.toJson(valueToJson: (v) => v.toJson()),
       if (skills != null)
         'skills': skills?.toJson(valueToJson: (v) => v.toJson()),
       if (told != null) 'told': told?.toJson(valueToJson: (v) => v.toJson()),
@@ -323,6 +339,7 @@ class _KeptScanImpl extends KeptScan {
     required int mark,
     required List<_idt81obj.ScannedCommand> commands,
     List<String>? stopping,
+    List<_i1x50y1h.ScannedWake>? wakes,
     List<_igrhm170.ScannedSkill>? skills,
     List<_igrhm170.ScannedSkill>? told,
     int? place,
@@ -343,6 +360,7 @@ class _KeptScanImpl extends KeptScan {
          mark: mark,
          commands: commands,
          stopping: stopping,
+         wakes: wakes,
          skills: skills,
          told: told,
          place: place,
@@ -369,6 +387,8 @@ class _KeptScanImpl extends KeptScan {
     int? mark,
     List<_idt81obj.ScannedCommand>? commands,
     List<String>? stopping = const _is.$UndefinedList<String>(),
+    List<_i1x50y1h.ScannedWake>? wakes =
+        const _is.$UndefinedList<_i1x50y1h.ScannedWake>(),
     List<_igrhm170.ScannedSkill>? skills =
         const _is.$UndefinedList<_igrhm170.ScannedSkill>(),
     List<_igrhm170.ScannedSkill>? told =
@@ -397,6 +417,9 @@ class _KeptScanImpl extends KeptScan {
       stopping: stopping is _is.UndefinedSentinel
           ? this.stopping?.map((e0) => e0).toList()
           : stopping,
+      wakes: wakes is _is.UndefinedSentinel
+          ? this.wakes?.map((e0) => e0.copyWith()).toList()
+          : wakes,
       skills: skills is _is.UndefinedSentinel
           ? this.skills?.map((e0) => e0.copyWith()).toList()
           : skills,
@@ -529,6 +552,12 @@ class KeptScanUpdateTable extends _is.UpdateTable<KeptScanTable> {
         value,
       );
 
+  _is.ColumnValue<List<_i1x50y1h.ScannedWake>, List<_i1x50y1h.ScannedWake>>
+  wakes(List<_i1x50y1h.ScannedWake>? value) => _is.ColumnValue(
+    table.wakes,
+    value,
+  );
+
   _is.ColumnValue<List<_igrhm170.ScannedSkill>, List<_igrhm170.ScannedSkill>>
   skills(List<_igrhm170.ScannedSkill>? value) => _is.ColumnValue(
     table.skills,
@@ -638,6 +667,10 @@ class KeptScanTable extends _is.Table<int?> {
       'stopping',
       this,
     );
+    wakes = _is.ColumnSerializable<List<_i1x50y1h.ScannedWake>>(
+      'wakes',
+      this,
+    );
     skills = _is.ColumnSerializable<List<_igrhm170.ScannedSkill>>(
       'skills',
       this,
@@ -710,8 +743,13 @@ class KeptScanTable extends _is.Table<int?> {
   /// name by their place here (CommandLedger).
   late final _is.ColumnSerializable<List<_idt81obj.ScannedCommand>> commands;
 
-  /// Claude's TaskStop calls whose result hasn't come, by their ids.
+  /// Claude's TaskStop and CronDelete calls whose result hasn't come, by
+  /// their ids.
   late final _is.ColumnSerializable<List<String>> stopping;
+
+  /// The wakes Claude's agent set for itself that haven't come, oldest
+  /// first (S452): its ScheduleWakeup's and its crons.
+  late final _is.ColumnSerializable<List<_i1x50y1h.ScannedWake>> wakes;
 
   /// The skills Claude's session holds, each its folder, the hash of its
   /// body and the place of the newest line that put that copy in its
@@ -768,6 +806,7 @@ class KeptScanTable extends _is.Table<int?> {
     mark,
     commands,
     stopping,
+    wakes,
     skills,
     told,
     place,

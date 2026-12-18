@@ -4,6 +4,14 @@ import 'dart:io';
 import 'package:ruddr_server/src/claude/claude_reads.dart';
 import 'package:test/test.dart';
 
+import '../chats/support/compaction_world.dart'
+    show
+        claudeAgentCall,
+        claudeAgentStarted,
+        claudeMonitorCall,
+        claudeMonitorEvent,
+        claudeMonitorStarted,
+        claudeTaskNotice;
 import 'support/fixtures.dart';
 
 /// Claude's background tasks as its transcript tells them (SPEC §8.6;
@@ -92,7 +100,7 @@ void main() {
     () async {
       final tasks = BackgroundTasks(await transcriptOf([started('b1')]));
 
-      expect(await tasks.running(), isNotEmpty);
+      expect((await tasks.left()).commands, isNotEmpty);
     },
   );
 
@@ -105,7 +113,7 @@ void main() {
         await transcriptOf([started('b1'), enqueued('b1')]),
       );
 
-      expect(await tasks.running(), isNotEmpty);
+      expect((await tasks.left()).commands, isNotEmpty);
     },
   );
 
@@ -118,7 +126,7 @@ void main() {
         await transcriptOf([started('b1'), enqueued('b1'), takenMidTurn('b1')]),
       );
 
-      expect(await tasks.running(), isEmpty);
+      expect((await tasks.left()).commands, isEmpty);
     },
   );
 
@@ -131,7 +139,7 @@ void main() {
         await transcriptOf([started('b1'), takenAtRest('b1')]),
       );
 
-      expect(await tasks.running(), isEmpty);
+      expect((await tasks.left()).commands, isEmpty);
     },
   );
 
@@ -144,7 +152,7 @@ void main() {
         await transcriptOf([started('b1'), started('b2'), takenAtRest('b1')]),
       );
 
-      expect(await tasks.running(), isNotEmpty);
+      expect((await tasks.left()).commands, isNotEmpty);
     },
   );
 
@@ -155,7 +163,7 @@ void main() {
     setUp(() async {
       path = await transcriptOf([started('b1')]);
       tasks = BackgroundTasks(path);
-      await tasks.running();
+      await tasks.left();
     });
 
     test(
@@ -164,7 +172,7 @@ void main() {
       () async {
         await appendLines(path, [takenAtRest('b1')]);
 
-        expect(await tasks.running(), isEmpty);
+        expect((await tasks.left()).commands, isEmpty);
       },
     );
   });
@@ -181,7 +189,7 @@ void main() {
         path = await transcriptOf([]);
         await File(path).writeAsString(line.substring(0, line.length ~/ 2));
         tasks = BackgroundTasks(path);
-        await tasks.running();
+        await tasks.left();
       });
 
       test(
@@ -193,7 +201,7 @@ void main() {
             mode: FileMode.append,
           );
 
-          expect(await tasks.running(), isNotEmpty);
+          expect((await tasks.left()).commands, isNotEmpty);
         },
       );
     },
@@ -209,7 +217,7 @@ void main() {
         await transcriptOf(lines.sublist(0, stopResultOf(lines))),
       );
 
-      expect(await tasks.running(), isNotEmpty);
+      expect((await tasks.left()).commands, isNotEmpty);
     },
   );
 
@@ -220,7 +228,7 @@ void main() {
     () async {
       final tasks = BackgroundTasks(await transcriptOf(probeLines()));
 
-      expect(await tasks.running(), isEmpty);
+      expect((await tasks.left()).commands, isEmpty);
     },
   );
 
@@ -235,7 +243,7 @@ void main() {
         lines = probeLines();
         path = await transcriptOf(lines.sublist(0, stopResultOf(lines)));
         tasks = BackgroundTasks(path);
-        await tasks.running();
+        await tasks.left();
       });
 
       test(
@@ -244,7 +252,114 @@ void main() {
         () async {
           await appendLines(path, lines.sublist(stopResultOf(lines)));
 
-          expect(await tasks.running(), isEmpty);
+          expect((await tasks.left()).commands, isEmpty);
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a transcript where a Monitor of `for i in 1 2 3; do echo tick-\$i; sleep 15; done` started task "m1" at 17:52, read once (S452),',
+    () {
+      final startedAt = DateTime.utc(2026, 12, 14, 17, 52, 39);
+      late String path;
+      late BackgroundTasks tasks;
+
+      setUp(() async {
+        path = await transcriptOf([
+          claudeMonitorCall(
+            'm1',
+            r'for i in 1 2 3; do echo tick-$i; sleep 15; done',
+            startedAt,
+            description: 'probe ticks',
+          ),
+          claudeMonitorStarted('m1', startedAt),
+        ]);
+        tasks = BackgroundTasks(path);
+        await tasks.left();
+      });
+
+      test(
+        'when its notice of the line tick-1 is taken and it is read again, '
+        'then its task runs, as its Monitor call shows it.',
+        () async {
+          await appendLines(path, [
+            claudeMonitorEvent(
+              'm1',
+              'tick-1',
+              startedAt.add(const Duration(seconds: 1)),
+            ),
+          ]);
+
+          expect((await tasks.left()).commands, [
+            (
+              command: r'for i in 1 2 3; do echo tick-$i; sleep 15; done',
+              code: false,
+              since: startedAt,
+            ),
+          ]);
+        },
+      );
+
+      test(
+        'when its notice of its end is taken and it is read again, '
+        'then no task runs.',
+        () async {
+          await appendLines(path, [
+            claudeTaskNotice(
+              'm1',
+              'Monitor "probe ticks" stream ended',
+              startedAt.add(const Duration(seconds: 47)),
+              call: 'toolu_m1',
+            ),
+          ]);
+
+          expect((await tasks.left()).commands, isEmpty);
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a transcript where a background Agent "Check the parser" started task "a1" at 17:54, read once (S452),',
+    () {
+      final startedAt = DateTime.utc(2026, 12, 14, 17, 54, 40);
+      late String path;
+      late BackgroundTasks tasks;
+
+      setUp(() async {
+        path = await transcriptOf([
+          claudeAgentCall('a1', 'Check the parser', startedAt),
+          claudeAgentStarted('a1', startedAt),
+        ]);
+        tasks = BackgroundTasks(path);
+        await tasks.left();
+      });
+
+      test(
+        'when it is read again with nothing after it, '
+        'then its task runs, as its Agent call shows it.',
+        () async {
+          expect((await tasks.left()).commands, [
+            (command: 'Check the parser', code: false, since: startedAt),
+          ]);
+        },
+      );
+
+      test(
+        'when its notice of its end is taken and it is read again, '
+        'then no task runs.',
+        () async {
+          await appendLines(path, [
+            claudeTaskNotice(
+              'a1',
+              'Agent "Check the parser" finished',
+              startedAt.add(const Duration(seconds: 9)),
+              call: 'toolu_a1',
+            ),
+          ]);
+
+          expect((await tasks.left()).commands, isEmpty);
         },
       );
     },

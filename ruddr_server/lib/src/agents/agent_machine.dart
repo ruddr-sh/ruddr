@@ -263,10 +263,17 @@ abstract final class AgentMachine {
       _Recovery.apply(step, recovered);
     } else if (move is TeamMoved || move is RoomChanged) {
       // Nothing of its own: the rules look again.
-    } else if (move case TranscriptsRead(:final lost?, :final atRest?)) {
-      _readAfterLoss(step, lost, atRest: atRest);
+    } else if (move case TranscriptsRead(
+      :final lost?,
+      :final atRest?,
+      :final left,
+      forLoss: true,
+    )) {
+      _readAfterLoss(step, lost, atRest: atRest, left: left);
     } else if (move is TranscriptsRead) {
       // Nothing of its own: the rules look again.
+    } else if (move case LossUnread(:final lost)) {
+      _readAfterLoss(step, lost);
     } else if (move is LimitMet) {
       _limitMet(step);
     } else if (_Commands.apply(step) case final refused?) {
@@ -276,37 +283,54 @@ abstract final class AgentMachine {
     return step.finish(reported);
   }
 
-  /// Its session's transcript, read back from its end once its terminal
-  /// [lost] was lost, tells whether a turn was open when it was lost
-  /// (S233; [TranscriptsRead]), which its record, as it last heard that
-  /// terminal, may not know: a turn ended, or begun, while the server was
-  /// down, such as one a background job's completion started. The
-  /// restart's interruption follows it: an untried one goes for a turn
-  /// [atRest]; for one open, an interruption opens as `_terminalClosed`
-  /// opens one for a turn its record knew open, while nothing came after
-  /// that loss but the server's pause of it, unless that terminal last
-  /// waited on you, as on your Allow?, as its record kept it
-  /// ([TerminalRec.waitedOnYou], what [TerminalRec.turnOpen] reads of hc's
-  /// word): its turn goes on once you answer, never by itself.
+  /// The restart that lost its terminal [lost] decides what goes on, once
+  /// a read of its session's transcript since tells it (S452; startup.md,
+  /// The agents after a restart; [TranscriptsRead]): whether its turn was
+  /// open then ([atRest]), as its record may not know, a turn ended, or
+  /// begun, while the server was down, and what its agent left running
+  /// past its turn there ([left]), a command that ended or a wake set
+  /// meanwhile included. Only a read made for that loss tells it
+  /// ([TranscriptsRead.forLoss]): one begun while the loss was still being
+  /// stored read nothing of [left]. A read that gives no answer, either of
+  /// them, goes by what its record last heard of that terminal
+  /// ([LossUnread]).
+  /// Its loss decides once ([TerminalRec.lossUnread]): a read that comes
+  /// later tells nothing more. A turn open, or its own work left running
+  /// past its turn ([TerminalRec.leftRunning]), opens the restart's
+  /// interruption for what it ended, its try resuming it from the pause,
+  /// while nothing came after that loss but the server's pause of it and
+  /// no other interruption is open, unless that terminal last waited on
+  /// you, as on your Allow? ([TerminalRec.waitedOnYou]): its turn goes on
+  /// once you answer, never by itself. Else it stays paused.
   static void _readAfterLoss(
     _Step step,
     String lost, {
-    required bool atRest,
+    bool? atRest,
+    WorkLeft? left,
   }) {
     final record = step.record;
-    final t = record.latestTerminal;
-    if (t == null || t.live || t.address != lost) return;
-    final open = record.openInterruption?.interruption;
-    if (atRest) {
-      if (open != null &&
-          open.cause == InterruptionCause.restart &&
-          (open.attempt ?? 0) == 0) {
-        step.closeInterruption();
-      }
+    final heard = record.latestTerminal;
+    if (heard == null ||
+        heard.live ||
+        heard.address != lost ||
+        !heard.lossUnread) {
       return;
     }
+    final rest = atRest ?? !heard.inTurn;
+    final t =
+        (left == null
+                ? heard
+                : _Handle.tasksRead(
+                    heard,
+                    left.running,
+                    left.wakes,
+                    left.crons,
+                  ))
+            .copyWith(lossUnread: false);
+    step.terminal(t);
+    if (rest && !t.leftRunning) return;
     final closed = t.closedSeq ?? 0;
-    if (open != null ||
+    if (record.openInterruption != null ||
         record.archived ||
         record.openMove != null ||
         record.openPause != null ||
@@ -320,7 +344,7 @@ abstract final class AgentMachine {
         )) {
       return;
     }
-    _Rules.restartOpens(step);
+    _Rules.restartOpens(step, _Rules.restartEnded(t, turn: !rest));
   }
 
   /// Its usage limit's question met a `/compact` of Ruddr's under way

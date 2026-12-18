@@ -37,7 +37,8 @@ Future<ChatTail> followHeld(
 /// The reads of the transcript at [path] that what [run] starts makes, as
 /// a world started in it makes its rail's tails' (S140): once [hold] is
 /// called, each read that finds bytes waits until [release], and [held]
-/// tells one waits. A read made outside [run], as a request's, goes on.
+/// tells one waits; once [fail] is called, each one fails. A read made
+/// outside [run], as a request's, goes on.
 final class HeldReads {
   HeldReads(this.path);
 
@@ -47,6 +48,7 @@ final class HeldReads {
   var _holding = false;
   var _once = false;
   var _took = false;
+  var _failing = false;
 
   /// Done once a read waits.
   Future<void> get held => _held.future;
@@ -66,8 +68,12 @@ final class HeldReads {
     if (!_released.isCompleted) _released.complete();
   }
 
+  /// Fails the reads from now on, as of a transcript that can't be read
+  /// (S452): each read that finds bytes throws.
+  void fail() => _failing = true;
+
   /// Runs [body], each file at [path] that it, or what it starts, makes
-  /// read as [hold] says.
+  /// read as [hold] and [fail] say.
   T run<T>(T Function() body) {
     final outside = Zone.current;
     return IOOverrides.runZoned(
@@ -81,6 +87,7 @@ final class HeldReads {
   }
 
   Future<void> _beforeRead() async {
+    if (_failing) throw FileSystemException('cannot read it', path);
     if (!_holding || _released.isCompleted) return;
     if (_once) {
       if (_took) return;

@@ -59,7 +59,7 @@ void main() {
         'when its commands are read, '
         'then `sleep 15; echo probe-done` runs since its exec call.',
         () async {
-          final running = await reader.running();
+          final running = (await reader.left()).commands;
 
           expect(running, [
             (
@@ -75,10 +75,10 @@ void main() {
         'when its CommandExecution comes (line 29), '
         'then none runs.',
         () async {
-          await reader.running();
+          await reader.left();
           await appendLines(path, [line(29)]);
 
-          expect(await reader.running(), isEmpty);
+          expect((await reader.left()).commands, isEmpty);
         },
       );
     },
@@ -114,7 +114,7 @@ void main() {
             swapped(line(29), {'"process_id":"81943"': '"process_id":"81944"'}),
           ]);
 
-          expect(await reader.running(), [
+          expect((await reader.left()).commands, [
             (
               command: 'sleep 15; echo probe-done',
               code: true,
@@ -136,7 +136,7 @@ void main() {
         swapped(line(20), {sessionOutput: ''}),
       ]);
 
-      expect(await reader.running(), isEmpty);
+      expect((await reader.left()).commands, isEmpty);
     },
   );
 
@@ -152,7 +152,7 @@ void main() {
         swapped(line(48), {r'\"exit_code\":0,': r'\"session_id\":9292,'}),
       ]);
 
-      expect(await reader.running(), isEmpty);
+      expect((await reader.left()).commands, isEmpty);
     },
   );
 
@@ -181,7 +181,7 @@ void main() {
             swapped(line(29), {'"process_id":"81943"': '"process_id":"81950"'}),
           ]);
 
-          expect(await reader.running(), [
+          expect((await reader.left()).commands, [
             (
               command: 'sleep 15; echo probe-done',
               code: true,
@@ -202,7 +202,7 @@ void main() {
         fixtureLines('codex/refused_command.jsonl'),
       );
 
-      expect(await reader.running(), isEmpty);
+      expect((await reader.left()).commands, isEmpty);
     },
   );
 
@@ -215,7 +215,7 @@ void main() {
         fixtureLines('codex/caught_refusal.jsonl'),
       );
 
-      expect(await reader.running(), isEmpty);
+      expect((await reader.left()).commands, isEmpty);
     },
   );
 
@@ -228,7 +228,7 @@ void main() {
         fixtureLines('codex/end_before_output.jsonl'),
       );
 
-      expect(await reader.running(), isEmpty);
+      expect((await reader.left()).commands, isEmpty);
     },
   );
 
@@ -241,7 +241,7 @@ void main() {
       setUp(() async {
         final probe = fixtureLines('codex/end_before_output.jsonl');
         (reader, path) = await rolloutOf(probe.sublist(0, 2));
-        await reader.running();
+        await reader.left();
       });
 
       test(
@@ -253,7 +253,7 @@ void main() {
             fixtureLines('codex/end_before_output.jsonl').sublist(2),
           );
 
-          expect(await reader.running(), isEmpty);
+          expect((await reader.left()).commands, isEmpty);
         },
       );
     },
@@ -273,10 +273,10 @@ void main() {
         'when the command ends and the poll\'s output comes (lines 46 to 48), '
         'then none runs.',
         () async {
-          await reader.running();
+          await reader.left();
           await appendLines(path, lines(46, 48));
 
-          expect(await reader.running(), isEmpty);
+          expect((await reader.left()).commands, isEmpty);
         },
       );
     },
@@ -298,7 +298,7 @@ void main() {
         line(56),
       ]);
 
-      final running = await reader.running();
+      final running = (await reader.left()).commands;
 
       expect(running, [
         (
@@ -331,7 +331,7 @@ void main() {
             [filler, line(39), line(41), ''].join('\n'),
             mode: FileMode.append,
           );
-          final read = await reader.running();
+          final read = (await reader.left()).commands;
 
           expect(
             (taken.leftRunning(secondCall), read.single.command),
@@ -364,7 +364,7 @@ void main() {
     () async {
       final (reader, _) = await rolloutOf(fixtureLines(completed));
 
-      expect(await reader.running(), isEmpty);
+      expect((await reader.left()).commands, isEmpty);
     },
   );
 
@@ -386,7 +386,7 @@ void main() {
         }),
       ]);
 
-      expect(await reader.running(), [
+      expect((await reader.left()).commands, [
         (
           command: sleep20,
           code: true,
@@ -412,7 +412,7 @@ void main() {
         'when its commands are read, '
         'then `sleep 30; echo finished > done.txt` runs since its exec call.',
         () async {
-          final running = await reader.running();
+          final running = (await reader.left()).commands;
 
           expect(running, [
             (
@@ -428,10 +428,10 @@ void main() {
         'when the command\'s CommandExecution comes, after its turn\'s end (line 33), '
         'then none runs.',
         () async {
-          await reader.running();
+          await reader.left();
           await appendLines(path, fixtureLines(leftRunning).sublist(32));
 
-          expect(await reader.running(), isEmpty);
+          expect((await reader.left()).commands, isEmpty);
         },
       );
     },
@@ -449,7 +449,7 @@ void main() {
         ...probe.sublist(18),
       ]);
 
-      expect(await reader.running(), [
+      expect((await reader.left()).commands, [
         (
           command: sleep30,
           code: true,

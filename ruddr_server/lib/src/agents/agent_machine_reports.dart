@@ -273,10 +273,16 @@ abstract final class _Reports {
         record.typedCompaction,
         (it, _) => _Handle.compacted(it),
       ),
-      BackgroundRead(:final running) => _Own(
-        [t],
-        (_) => [_Handle.tasksRead(t, running)],
-      ),
+      BackgroundRead(
+        :final running,
+        :final wakes,
+        :final crons,
+        :final createdAt,
+      ) =>
+        _Own(
+          [t],
+          (_) => [_Handle.tasksRead(t, running, wakes, crons, createdAt)],
+        ),
       SessionKnown() => _Own([t], (_) => [_Handle.sessionKnown(t)]),
       // The version its terminal runs (S147).
       VersionRead(:final version, :final launched)
@@ -1304,13 +1310,31 @@ abstract final class _Handle {
       it.copyWith(phase: CompactionPhase.notSeen, deadline: null);
 
   /// Its tasks are those a read shows running now, and no other, and they
-  /// are read (S239).
-  static TerminalRec tasksRead(TerminalRec t, Set<String> running) =>
-      t.tasksRead &&
-          t.tasks.length == running.length &&
-          t.tasks.containsAll(running)
-      ? t
-      : t.copyWith(tasks: {...running}, tasksRead: true);
+  /// are read (S239); so are its wakes and its crons, and it keeps when hc
+  /// made it, as the read took it ([createdAt]; S452).
+  static TerminalRec tasksRead(
+    TerminalRec t,
+    Set<String> running,
+    Set<String> wakes,
+    Set<String> crons, [
+    DateTime? createdAt,
+  ]) {
+    bool same(Set<String> held, Set<String> read) =>
+        held.length == read.length && held.containsAll(read);
+    return t.tasksRead &&
+            same(t.tasks, running) &&
+            same(t.wakes, wakes) &&
+            same(t.crons, crons) &&
+            (createdAt == null || createdAt == t.createdAt)
+        ? t
+        : t.copyWith(
+            tasks: {...running},
+            wakes: {...wakes},
+            crons: {...crons},
+            createdAt: createdAt,
+            tasksRead: true,
+          );
+  }
 
   static TerminalRec sessionKnown(TerminalRec t) =>
       t.copyWith(session: true, named: true);
