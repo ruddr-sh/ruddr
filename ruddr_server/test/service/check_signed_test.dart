@@ -1,3 +1,7 @@
+// A Mac's alone (L449): it signs and checks apps with macOS's codesign.
+@TestOn('mac-os')
+library;
+
 import 'dart:io';
 
 import 'package:test/test.dart';
@@ -36,7 +40,6 @@ void main() {
         },
       );
     },
-    testOn: 'mac-os',
   );
 
   group(
@@ -65,7 +68,6 @@ void main() {
         },
       );
     },
-    testOn: 'mac-os',
   );
 
   group(
@@ -104,7 +106,6 @@ void main() {
         },
       );
     },
-    testOn: 'mac-os',
   );
 
   group(
@@ -137,7 +138,6 @@ void main() {
         },
       );
     },
-    testOn: 'mac-os',
   );
 
   group(
@@ -178,7 +178,6 @@ void main() {
         },
       );
     },
-    testOn: 'mac-os',
   );
 
   group(
@@ -216,7 +215,6 @@ void main() {
         },
       );
     },
-    testOn: 'mac-os',
   );
 }
 

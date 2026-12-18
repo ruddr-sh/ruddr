@@ -31,6 +31,14 @@
 // group, as dart test read them. A file runs alone when dart test skips
 // its tags whole (dart_test.yaml's hc and service), and when where it
 // loads or how it runs depends on the platform (@TestOn, @OnPlatform).
+// With --here, as the nightly lists its files (S473; L449), it writes no
+// batch and prints the folders' test files, sorted by path, but each whose
+// @TestOn this machine doesn't meet, as dart test decides it: a file of
+// another platform's alone, as a Mac's on Linux, runs no test here, and
+// would read as never run.
+//
+//   dart run tool/test_batches.dart --here test
+//
 // It exits 1, saying why, on a folder with no test file, on any other
 // library annotation, on one of those six dart test couldn't read either,
 // and on a main a group can't run: one that's async, gives a future or
@@ -40,6 +48,11 @@ import 'dart:math';
 
 import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
+// The platform dart test runs a file on names its system so, and
+// backend.dart, which gives the rest, doesn't export it.
+// ignore: implementation_imports
+import 'package:test_api/src/backend/operating_system.dart';
+import 'package:test_api/backend.dart';
 import 'package:yaml/yaml.dart';
 
 /// Where the batches go, from the package's folder.
@@ -106,6 +119,74 @@ List<String> batchesHolding(
     for (final file in leftOut)
       if (wanted.contains(file)) file,
   ];
+}
+
+/// The test files of [folders], each from [root], the package's folder,
+/// sorted by path, but each whose library `@TestOn` a vm on the system
+/// [os], named as [Platform.operatingSystem] names it, this machine's
+/// unless given, doesn't meet, as dart test reads and decides it (L449):
+/// what runs on it.
+///
+/// Throws [TestBatchesException] for a folder that isn't there or holds no
+/// test file, and for a `@TestOn` dart test couldn't read either.
+List<String> testFilesOn(
+  String root,
+  List<String> folders, {
+  String? os,
+}) {
+  final platform = SuitePlatform(
+    Runtime.vm,
+    compiler: Runtime.vm.defaultCompiler,
+    os: OperatingSystem.findByIoName(os ?? Platform.operatingSystem),
+  );
+  final paths = <String>{};
+  for (final folder in folders) {
+    final found = _testFilesIn(root, folder);
+    if (found.isEmpty) {
+      throw TestBatchesException('$folder holds no test file');
+    }
+    paths.addAll(found);
+  }
+  return [
+    for (final path in paths.toList()..sort())
+      if (_testOn(path, File('$root/$path').readAsStringSync())
+          case final selector
+          when selector == null || selector.evaluate(platform))
+        path,
+  ];
+}
+
+/// The platforms the test file at [path], which holds [text], runs on, by
+/// its library `@TestOn`; null for none.
+PlatformSelector? _testOn(String path, String text) {
+  final directives = parseString(
+    content: text,
+    path: path,
+    throwIfDiagnostics: false,
+  ).unit.directives;
+  if (directives.isEmpty) return null;
+  for (final annotation in directives.first.metadata) {
+    final name = switch (annotation.name) {
+      PrefixedIdentifier(:final identifier) => identifier.name,
+      final name => name.name,
+    };
+    if (name != 'TestOn') continue;
+    final arguments = annotation.arguments?.arguments ?? const [];
+    try {
+      return switch (arguments.firstOrNull?.argumentExpression) {
+        StringLiteral(:final String stringValue) => PlatformSelector.parse(
+          stringValue,
+        ),
+        _ => throw const FormatException('not a string literal'),
+      };
+    } on FormatException catch (error) {
+      throw TestBatchesException(
+        '$path: its @TestOn, which dart test couldn\'t read either: '
+        '${error.message}',
+      );
+    }
+  }
+  return null;
 }
 
 /// Writes [writeTestBatches]' batches: each its name and the files it
@@ -464,6 +545,23 @@ String _quoted(String value) => [
 ].join();
 
 void main(List<String> args) {
+  if (args.firstOrNull == '--here') {
+    if (args.length < 2) {
+      stderr.writeln(
+        'usage: dart run tool/test_batches.dart --here <folder>...',
+      );
+      exit(64);
+    }
+    final List<String> here;
+    try {
+      here = testFilesOn(Directory.current.path, args.skip(1).toList());
+    } on TestBatchesException catch (error) {
+      stderr.writeln('test_batches: $error');
+      exit(1);
+    }
+    here.forEach(stdout.writeln);
+    return;
+  }
   int? batches;
   final folders = <String>[];
   // The files after `--`, whose batches it gives (S469); null for none.

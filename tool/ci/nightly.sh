@@ -10,9 +10,12 @@
 #
 # With --files, it prints the files it runs, a path a line from
 # ruddr_server, as the nightly's files line lists them before they start:
-# each test file of ruddr_server/test. Only the json reports of their runs
-# say whether the night is clean (the ruling on S473's round 3): each file
-# the list holds must pass whole in one.
+# each test file of ruddr_server/test that runs on this machine, sorted,
+# as tool/test_batches.dart --here gives them, so a file whose @TestOn
+# names another platform, as a Mac's on Linux, runs no test here and isn't
+# listed (L449). Only the json reports of their runs say whether the night
+# is clean (the ruling on S473's round 3): each file the list holds must
+# pass whole in one.
 #
 # With no file, every folder of ruddr_server/test but units, in
 # test_batches' 40 batches, with the files at its top, in one dart test;
@@ -33,9 +36,13 @@ set -uo pipefail
 cd "$(dirname "$0")/../.." || exit 70
 jobs=${RUDDR_TEST_JOBS:-5}
 
-# Each test file of ruddr_server/test, a line each, from ruddr_server.
+# Each test file of ruddr_server/test that runs on this machine, a line
+# each, from ruddr_server, its packages fetched first, as the files line
+# runs before the tests do.
 files() {
-  (cd ruddr_server && find -L test -name '*_test.dart' | LC_ALL=C sort)
+  (cd ruddr_client && dart pub get --offline > /dev/null) || return 70
+  (cd ruddr_server && dart pub get --offline > /dev/null &&
+    dart run tool/test_batches.dart --here test)
 }
 
 # Runs dart test from ruddr_server with the words given, its json report

@@ -1,10 +1,12 @@
 import 'dart:io';
 
 import 'package:ruddr_server/src/units/land_steps.dart';
+import 'package:ruddr_server/src/shell_word.dart';
 import 'package:test/test.dart';
 
 import '../chats/support/chat_world.dart' show scratchGit;
 import '../support/executables.dart';
+import '../support/kernel_programs.dart';
 import '../team/support/team_support.dart' show gitRepository;
 
 /// tool/ci/nightly.sh, the nightly's tests (S473; lands-speed/p5 C), as a
@@ -16,12 +18,24 @@ import '../team/support/team_support.dart' show gitRepository;
 /// it stops, leaves its files unrun, and the night fails though a server
 /// file that flaked passes alone: server-reviewer's three repros.
 void main() {
+  setUpAll(() async {
+    final folder = await Directory.systemTemp.createTemp('atlas-listing.');
+    addTearDown(() => folder.delete(recursive: true));
+    // The files line's tool, compiled once, as the tests that run the CLI
+    // compile it (S486).
+    _listing = await kernelProgram(
+      'tool/test_batches.dart',
+      packages: '.dart_tool/package_config.json',
+      folder: folder.path,
+    );
+  });
+
   test(
     'Given a checkout whose ruddr_server holds test/notes/a_test.dart, test/b_test.dart at the top and test/units/c_test.dart, '
     'when nightly.sh lists its files, '
     'then it prints each of the three from ruddr_server, sorted (S473).',
     () async {
-      final (:checkout, bin: _) = await _checkout(
+      final (:checkout, :bin) = await _checkout(
         files: [
           'test/notes/a_test.dart',
           'test/b_test.dart',
@@ -30,16 +44,83 @@ void main() {
         dart: _dart(''),
       );
 
-      final listed = await Process.run('/bin/bash', [
-        '-c',
-        'cd ruddr_server && ../tool/ci/nightly.sh --files',
-      ], workingDirectory: checkout);
+      final listed = await _listed(checkout, bin);
 
       expect(listed.stdout, '''
 test/b_test.dart
 test/notes/a_test.dart
 test/units/c_test.dart
 ''');
+    },
+  );
+
+  test(
+    "Given a checkout whose ruddr_server holds test/notes/a_test.dart, test/units/c_test.dart and test/machine/mac_test.dart, which has the library annotation @TestOn('mac-os'), "
+    'when nightly.sh lists its files on Linux, '
+    'then it prints test/notes/a_test.dart and test/units/c_test.dart alone, as test/machine/mac_test.dart runs no test here (L449).',
+    () async {
+      final (:checkout, :bin) = await _checkout(
+        files: ['test/notes/a_test.dart', 'test/units/c_test.dart'],
+        texts: {
+          'test/machine/mac_test.dart': """
+@TestOn('mac-os')
+library;
+
+import 'package:test/test.dart';
+
+void main() {
+  test('a Mac', () {});
+}
+""",
+        },
+        dart: _dart(''),
+      );
+
+      final listed = await _listed(checkout, bin);
+
+      expect(listed.stdout, '''
+test/notes/a_test.dart
+test/units/c_test.dart
+''');
+    },
+    testOn: 'linux',
+  );
+
+  group(
+    'Given a checkout whose server test test/notes/a_test.dart fails in its batch, then fails again alone, and whose units.sh runs no file, passing,',
+    () {
+      late ({String checkout, String bin}) checkout;
+
+      setUpAll(() async {
+        checkout = await _checkout(
+          files: ['test/notes/a_test.dart'],
+          dart: _dart('''
+      *.dart_tool/test_batches/*)
+        echo '+0 -1: .dart_tool/test_batches/batch_000_test.dart: test/notes/a_test.dart a note [E]'
+        exit 1 ;;
+      *test/notes/a_test.dart*)
+        echo '+0 -1: test/notes/a_test.dart: a note [E]'
+        exit 1 ;;
+'''),
+          units: '#!/bin/bash\nexit 0\n',
+        );
+      });
+
+      test(
+        "when its nightly's check runs, "
+        "then test/notes/a_test.dart is said failing, so the night didn't pass whole (L449).",
+        () async {
+          final steps = await _night(checkout);
+
+          expect(
+            [steps.notWhole, steps.passedWhole],
+            [
+              [(file: 'test/notes/a_test.dart', failing: true)],
+              false,
+            ],
+          );
+        },
+      );
     },
   );
 
@@ -239,13 +320,15 @@ mkdir -p node_modules
 
 /// A checkout holding this repository's nightly.sh, units.sh and fetch.sh,
 /// with an empty ruddr_client and a ruddr_server whose test folder holds
-/// [files], empty, as paths from it, and whose grok_sdk.sh does nothing;
+/// [files], empty, as paths from it, and [texts], each holding its text,
+/// and whose grok_sdk.sh does nothing;
 /// with [grok], the real one, over a lock of no package. [units], when
 /// given, stands in for units.sh; [dart] for dart, in a bin folder beside
 /// it, first on its PATH, where nothing the check puts back reaches
 /// (mechanics only).
 Future<({String checkout, String bin})> _checkout({
   required List<String> files,
+  Map<String, String> texts = const {},
   required String dart,
   String? units,
   bool grok = false,
@@ -259,6 +342,11 @@ Future<({String checkout, String bin})> _checkout({
   await Directory('$checkout/ruddr_client').create();
   for (final file in files) {
     await File('$checkout/ruddr_server/$file').create(recursive: true);
+  }
+  for (final MapEntry(key: file, value: text) in texts.entries) {
+    final at = File('$checkout/ruddr_server/$file');
+    await at.create(recursive: true);
+    await at.writeAsString(text);
   }
   if (grok) {
     copyExecutable(
@@ -280,8 +368,13 @@ Future<({String checkout, String bin})> _checkout({
   return (checkout: checkout, bin: bin.path);
 }
 
+/// This package's tool/test_batches.dart, compiled once.
+late final String _listing;
+
 /// A stand-in dart (mechanics only): `pub` passes; `run`, as test_batches
-/// is run, prints one batch; `test` runs [cases], a case statement's
+/// is run, prints one batch, or with `--here`, as the files line lists the
+/// files, runs this package's own tool/test_batches.dart, the real one,
+/// compiled once, there; `test` runs [cases], a case statement's
 /// branches on its words, and exits 71 on any other. `passed` writes each
 /// test file of its words into the json report its `--file-reporter`
 /// names, as passing whole, its one test done, as dart test writes it.
@@ -309,13 +402,29 @@ passed() {
 }
 case "\$1" in
   pub) exit 0 ;;
-  run) echo .dart_tool/test_batches/batch_000_test.dart; exit 0 ;;
+  run)
+    case "\$*" in
+      *--here*)
+        shift 2
+        exec ${shellWord(Platform.resolvedExecutable)} ${shellWord('--packages=${Directory.current.path}/.dart_tool/package_config.json')} ${shellWord(_listing)} "\$@" ;;
+      *) echo .dart_tool/test_batches/batch_000_test.dart ;;
+    esac
+    exit 0 ;;
   test)
     case "\$*" in
 $cases    esac ;;
 esac
 exit 71
 ''';
+
+/// What nightly.sh's files line prints in [checkout], its stand-ins in
+/// [bin] first on its PATH (mechanics only).
+Future<ProcessResult> _listed(String checkout, String bin) => Process.run(
+  '/bin/bash',
+  ['-c', 'cd ruddr_server && ../tool/ci/nightly.sh --files'],
+  workingDirectory: checkout,
+  environment: {'PATH': '$bin:${Platform.environment['PATH']}'},
+);
 
 /// How [checkout]'s nightly ran, as its check runs it, each failing file
 /// again by itself, as its log says (mechanics only).

@@ -1,3 +1,8 @@
+// A Mac's alone (L449): Linux's hc looks in /run/user/<uid> first where no
+// runtime folder is named, so a Mac's environment is a Mac's only on a Mac.
+@TestOn('mac-os')
+library;
+
 import 'package:ruddr_server/src/machine/core_start.dart';
 import 'package:test/test.dart';
 
@@ -22,8 +27,5 @@ void main() {
         '/Users/me/.local/state/herdr-core/default/default.sock',
       );
     },
-    // Linux's hc looks in /run/user/<uid> first where no runtime folder is
-    // named, so a Mac's environment is a Mac's only on a Mac.
-    testOn: 'mac-os',
   );
 }

@@ -4,7 +4,12 @@ import 'dart:io';
 import 'package:test/test.dart';
 
 import '../../tool/test_batches.dart'
-    show TestBatchesException, batchesFolder, batchesHolding, writeTestBatches;
+    show
+        TestBatchesException,
+        batchesFolder,
+        batchesHolding,
+        testFilesOn,
+        writeTestBatches;
 import '../projects/support/folders.dart';
 
 /// The server part's test files in batches (S457): each batch a test file
@@ -650,6 +655,50 @@ void main() {
           );
         },
       );
+    },
+  );
+
+  /// A test file whose one test, named [name], passes, and whose library
+  /// annotation says it runs on [platforms] alone.
+  String passingOn(String platforms, String name) =>
+      '''
+@TestOn('$platforms')
+library;
+
+${passing(name)}''';
+
+  test(
+    "Given a package whose folder test holds test/a_test.dart, test/notes/b_test.dart, test/mac_test.dart, which has the library annotation @TestOn('mac-os'), and test/posix_test.dart, which has @TestOn('posix'), "
+    'when the tool lists its test folder for a vm on Linux, as the nightly does there, '
+    'then it gives every file but test/mac_test.dart, sorted by path (L449).',
+    () async {
+      final package = await scratchFolder('package');
+      writeFile(package, 'test/a_test.dart', passing('a'));
+      writeFile(package, 'test/notes/b_test.dart', passing('b'));
+      writeFile(package, 'test/mac_test.dart', passingOn('mac-os', 'mac'));
+      writeFile(package, 'test/posix_test.dart', passingOn('posix', 'posix'));
+
+      final listed = testFilesOn(package, ['test'], os: 'linux');
+
+      expect(listed, [
+        'test/a_test.dart',
+        'test/notes/b_test.dart',
+        'test/posix_test.dart',
+      ]);
+    },
+  );
+
+  test(
+    "Given a package whose folder test holds test/vm_test.dart, which has the library annotation @TestOn('vm'), "
+    'when the tool lists its test folder for this machine, '
+    'then it gives test/vm_test.dart (L449).',
+    () async {
+      final package = await scratchFolder('package');
+      writeFile(package, 'test/vm_test.dart', passingOn('vm', 'vm'));
+
+      final listed = testFilesOn(package, ['test']);
+
+      expect(listed, ['test/vm_test.dart']);
     },
   );
 }
