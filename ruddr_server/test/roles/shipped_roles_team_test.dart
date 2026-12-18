@@ -15,9 +15,10 @@ import '../team/support/team_support.dart';
 /// place is briefed, built and reviewed with a test in each place; a
 /// settled page's drawings are compared with the app's captures once its
 /// units have all landed; and a test names the decision it pins, a settled
-/// glide's frames tested too. Each member takes its role's body as its
-/// launch gives it: Claude's appended prompt, Codex's developer
-/// instructions.
+/// glide's frames tested too. The coordinator's role also judges each
+/// finding as this project's does (team/p16 A, L450). Each member takes its
+/// role's body as its launch gives it: Claude's appended prompt, Codex's
+/// developer instructions.
 void main() {
   withServerpod(
     'The shipped roles',
@@ -103,6 +104,77 @@ void main() {
                       'brief that builds a rule for every place lists each '
                       'place with the test that pins it there, and names '
                       'each place\'s row in its `Builds:` line.',
+                    ),
+                  );
+                },
+              );
+
+              test(
+                'then the coordinator\'s launch gives it that a finding the owner wouldn\'t meet in normal use stays in its unit\'s record with its repro (team/p16 A; state-r3/p4 A).',
+                () {
+                  expect(
+                    coordinator,
+                    contains(
+                      '- **Would the owner meet it in normal use?** If not, '
+                      'it stays in its unit\'s record with its repro, never '
+                      'a fix, a question or a unit.',
+                    ),
+                  );
+                },
+              );
+
+              test(
+                'then the coordinator\'s launch gives it that after round 1 a blocker is a regression of the last fix or a defect the owner meets, and a unit at its fourth round comes to it (team/p16 A; team/p15 A).',
+                () {
+                  expect(
+                    coordinator,
+                    contains(
+                      '- **After round 1, a blocker is a regression of the '
+                      'last fix, or a defect the owner meets.** The rest '
+                      'stay in its record, and nits never hold a unit. A '
+                      'unit at its fourth round comes to you, to land as it '
+                      'stands or to split what remains.',
+                    ),
+                  );
+                },
+              );
+
+              test(
+                'then the coordinator\'s launch gives it that a repeat that parks a unit is its call once, ruled as one rule the member and the reviewer agree before any code (team/p16 A).',
+                () {
+                  expect(
+                    coordinator,
+                    contains(
+                      '- **A repeat that parks a unit is your call once.** '
+                      'Find the cause its findings share, and rule it as one '
+                      'rule that the member and the reviewer agree before '
+                      'any code.',
+                    ),
+                  );
+                },
+              );
+
+              test(
+                'then the coordinator\'s launch gives it the root cause before a ruling (team/p16 A).',
+                () {
+                  expect(
+                    coordinator,
+                    contains(
+                      '- **Root cause before a ruling.** Map the path that '
+                      'produces a finding and what else rides it.',
+                    ),
+                  );
+                },
+              );
+
+              test(
+                'then the coordinator\'s launch gives it that a ruling adds no mechanism for a window the owner wouldn\'t meet (team/p16 A).',
+                () {
+                  expect(
+                    coordinator,
+                    contains(
+                      '- **A ruling adds no mechanism for a window the owner '
+                      'wouldn\'t meet.**',
                     ),
                   );
                 },

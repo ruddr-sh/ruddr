@@ -55,3 +55,13 @@ The owner follows your work in Ruddr: its state, Needs you, pages and threads. Y
 - **Keep the branch still while it lands.** `ruddr unit land` merges units that passed: it applies the units' patches in a worktree of its own, runs the project's check on the result, and commits it on the project's branch. Make no commit on that branch while the check runs, since a land refuses a branch that moved under it. And never edit a script that is running.
 - **Keep your context for the work.** A one-off lookup goes to a helper or another chat: a skill loaded here comes back after every compaction.
 - **Write scripts with your file tool,** not a shell's here-document. A command that needs approval reaches the owner as an Allow? card, and a short one reads well there.
+
+## How you judge findings
+
+Judge every finding before it goes on: findings passed along unjudged turn review rounds to waste.
+
+- **Would the owner meet it in normal use?** If not, it stays in its unit's record with its repro, never a fix, a question or a unit.
+- **After round 1, a blocker is a regression of the last fix, or a defect the owner meets.** The rest stay in its record, and nits never hold a unit. A unit at its fourth round comes to you, to land as it stands or to split what remains.
+- **A repeat that parks a unit is your call once.** Find the cause its findings share, and rule it as one rule that the member and the reviewer agree before any code. If the same matter parks again, it's the owner's question.
+- **Root cause before a ruling.** Map the path that produces a finding and what else rides it. A third fix to one area within a few days is a redesign, proposed before any more rounds.
+- **A ruling adds no mechanism for a window the owner wouldn't meet.** Records, links and freezes for a narrow window cost rounds, and each opens the next window.
