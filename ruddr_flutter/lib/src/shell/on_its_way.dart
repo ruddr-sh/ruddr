@@ -39,25 +39,112 @@ const onItsWayAfter = Duration(milliseconds: 500);
 /// one holds since, whatever it waits for; null until then, and from when
 /// none holds. A wait that began before what shows it, as a sheet's read
 /// asked as it opened, has held for [held] as it first shows.
-T? useOnItsWay<T extends Object>(T? wait, {Duration held = Duration.zero}) {
-  final shown = useRef(false);
-  final rebuild = useState(0);
-  if (wait != null && !shown.value && held >= onItsWayAfter) {
-    shown.value = true;
-  }
+T? useOnItsWay<T extends Object>(T? wait, {Duration held = Duration.zero}) =>
+    _useOnItsWayIn(wait, held: held);
+
+/// [useOnItsWay] in [place], whose waits take turns: one that holds as
+/// another goes, as the view that takes its place, has held since the first
+/// did.
+T? _useOnItsWayIn<T extends Object>(
+  T? wait, {
+  Duration held = Duration.zero,
+  _PlaceWaits? place,
+}) {
+  final own = useMemoized(_PlaceWaits.new);
+  // First, so that it goes last, once nothing holds it.
+  useEffect(() => own.dispose, [own]);
+  final waits = place ?? own;
+  useListenable(waits);
   useEffect(() {
-    if (wait == null) {
-      shown.value = false;
-      return null;
+    if (wait == null) return null;
+    waits.hold(held);
+    return waits.release;
+  }, [wait == null, waits]);
+  return waits.shown ? wait : null;
+}
+
+/// Whether the waits that hold in one place have held for
+/// [onItsWayAfter]: since the first of them began, while one holds, however
+/// many take turns.
+class _PlaceWaits extends ChangeNotifier {
+  var _holds = 0;
+  Timer? _timer;
+
+  /// Whether they have.
+  bool shown = false;
+
+  /// A wait holds, having held for [held] already.
+  void hold(Duration held) {
+    _holds++;
+    if (shown || _timer != null) return;
+    if (held >= onItsWayAfter) {
+      shown = true;
+      return;
     }
-    if (shown.value) return null;
-    final timer = Timer(onItsWayAfter - held, () {
-      shown.value = true;
-      rebuild.value++;
+    _timer = Timer(onItsWayAfter - held, () {
+      _timer = null;
+      shown = true;
+      notifyListeners();
     });
-    return timer.cancel;
-  }, [wait == null]);
-  return shown.value ? wait : null;
+  }
+
+  /// A wait holds no more: once none does, the next starts afresh.
+  void release() {
+    if (--_holds > 0) return;
+    _timer?.cancel();
+    _timer = null;
+    shown = false;
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+}
+
+/// Where a view keyed by what it shows stands, such as the side panel's
+/// review, whose state starts afresh for each: its [WaitsFor]'s wait that
+/// takes the place of one whose face showed keeps the face in sight, with
+/// no new [onItsWayAfter], and one that takes the place of one still on
+/// its way shows its face once the first has held that long (loading.md,
+/// *A view with nothing yet*; loading/p4 A). The view's own [WaitsFor],
+/// [WaitsFor.placed], holds it; any other waits on its own.
+class FacePlace extends StatefulWidget {
+  const FacePlace({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  State<FacePlace> createState() => _FacePlaceState();
+}
+
+class _FacePlaceState extends State<FacePlace> {
+  final _waits = _PlaceWaits();
+
+  @override
+  void dispose() {
+    _waits.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      _FacePlaceScope(waits: _waits, child: widget.child);
+}
+
+/// The waits of the [FacePlace] over what it holds.
+class _FacePlaceScope extends InheritedWidget {
+  const _FacePlaceScope({required this.waits, required super.child});
+
+  final _PlaceWaits waits;
+
+  static _PlaceWaits? of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_FacePlaceScope>()?.waits;
+
+  @override
+  bool updateShouldNotify(_FacePlaceScope oldWidget) =>
+      oldWidget.waits != waits;
 }
 
 /// The whole seconds from [now] to [at], at least 1 while it is ahead.
@@ -518,6 +605,9 @@ class OnItsWayLine extends HookConsumerWidget {
 /// pieces rise in as they come ([RisesIn]). Once the wait ends, the face
 /// rises ahead of them and leaves at the top as it fades, over
 /// [Motion.long] on the one curve ([FaceLeaves]).
+///
+/// One [placed] in a [FacePlace] takes over the wait it takes the place
+/// of: a face that showed stays in sight, with no new [onItsWayAfter].
 class WaitsFor extends HookWidget {
   const WaitsFor({
     super.key,
@@ -527,12 +617,16 @@ class WaitsFor extends HookWidget {
     this.frame,
     this.keeps = false,
     this.rises = false,
+    this.placed = false,
     required this.builder,
   });
 
   final ViewWait? wait;
   final Chat? chat;
   final bool expand;
+
+  /// Whether it's the view's own, which waits in its [FacePlace].
+  final bool placed;
   final Widget Function(Widget face)? frame;
   final bool keeps;
   final bool rises;
@@ -541,7 +635,12 @@ class WaitsFor extends HookWidget {
   @override
   Widget build(BuildContext context) {
     final wait = this.wait;
-    final long = useOnItsWay(wait) != null;
+    final long =
+        _useOnItsWayIn(
+          wait,
+          place: placed ? _FacePlaceScope.of(context) : null,
+        ) !=
+        null;
     final faced = useRef(false);
     final face = switch (wait) {
       final wait? when long || wait is ViewFailed || faced.value =>

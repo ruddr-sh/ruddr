@@ -1643,6 +1643,7 @@ class _PagePaneState extends ConsumerState<PagePane>
                               child: IgnorePointer(
                                 ignoring: wait == null,
                                 child: WaitsFor(
+                                  placed: true,
                                   wait: wait,
                                   frame: (face) => ColoredBox(
                                     color: palette.well,

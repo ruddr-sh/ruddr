@@ -586,20 +586,27 @@ class ProjectFiles extends ConsumerWidget {
             ),
           ),
           Expanded(
-            child: switch ((worktree, path)) {
-              (final worktree?, final path?) => FilesCode(
-                key: ValueKey((worktree.path, path)),
-                files: files,
-                worktree: worktree,
-                path: path,
-              ),
-              _ => Center(
-                child: Text(
-                  'Pick a file, or find one',
-                  style: TextStyle(fontSize: FontSizes.s, color: palette.ink3),
+            // Each file's own, its face kept as the next takes its place
+            // (loading/p4 A).
+            child: FacePlace(
+              child: switch ((worktree, path)) {
+                (final worktree?, final path?) => FilesCode(
+                  key: ValueKey((worktree.path, path)),
+                  files: files,
+                  worktree: worktree,
+                  path: path,
                 ),
-              ),
-            },
+                _ => Center(
+                  child: Text(
+                    'Pick a file, or find one',
+                    style: TextStyle(
+                      fontSize: FontSizes.s,
+                      color: palette.ink3,
+                    ),
+                  ),
+                ),
+              },
+            ),
           ),
         ],
       ),
@@ -2511,6 +2518,7 @@ class _FilesCodeState extends ConsumerState<FilesCode>
       };
     }
     final body = WaitsFor(
+      placed: true,
       wait: read == null
           ? waitOf(
               file,

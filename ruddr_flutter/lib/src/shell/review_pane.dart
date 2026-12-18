@@ -4657,6 +4657,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                           child: _WithChat(
                             wait == null ? null : ofChat,
                             (chat) => WaitsFor(
+                              placed: true,
                               wait: wait,
                               chat: chat,
                               builder: (_) => body,

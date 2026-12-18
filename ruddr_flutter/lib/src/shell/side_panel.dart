@@ -25,7 +25,7 @@ import '../widgets/least_height.dart';
 import '../widgets/out_of_sight.dart';
 import '../widgets/whole_pixels.dart';
 import '../widgets/zoom.dart';
-import 'on_its_way.dart' show ViewReading, WaitsFor;
+import 'on_its_way.dart' show FacePlace, ViewReading, WaitsFor;
 import 'chat_area.dart';
 import 'chat_pages.dart';
 import 'chat_terminals.dart' show TerminalTabs, TerminalsShows;
@@ -2000,15 +2000,19 @@ class _HeldShows extends HookConsumerWidget {
             key: const ValueKey(PagePane),
             on: !siteShows,
             fadesIn: fromSite,
-            child: PagePane(
-              key: ValueKey(page),
-              page: page,
-              expanded: shown.expanded,
-              threads: shown.pageThreads,
-              shows: shown.pageShows,
-              goes: shown.pageGoes,
-              spot: shown.spot,
-              owner: owner,
+            // Each page's own, its face kept as the next takes its place
+            // (loading/p4 A).
+            child: FacePlace(
+              child: PagePane(
+                key: ValueKey(page),
+                page: page,
+                expanded: shown.expanded,
+                threads: shown.pageThreads,
+                shows: shown.pageShows,
+                goes: shown.pageGoes,
+                spot: shown.spot,
+                owner: owner,
+              ),
             ),
           ),
         if (siteHeld.value)
@@ -2069,19 +2073,23 @@ class _CodeShows extends ConsumerWidget {
             builder: (_) => const SizedBox(),
           ),
         ),
+        // Each review's own, its face kept as the next takes its place
+        // (loading/p4 A).
         (null, final review?, _) => KeyedSubtree(
           key: const ValueKey(ReviewPane),
-          child: ReviewPane(
-            key: ValueKey(review),
-            page: review,
-            expanded: shown.expanded,
-            threads: code.reviewThreads,
-            shows: code.reviewShows,
-            goes: code.reviewGoes,
-            onBack: back ? () => panel.collapseOr(panel.leave) : null,
-            backTip: code.of != null || code.from != null
-                ? "Back to the chat's work"
-                : "Back to Code's Work",
+          child: FacePlace(
+            child: ReviewPane(
+              key: ValueKey(review),
+              page: review,
+              expanded: shown.expanded,
+              threads: code.reviewThreads,
+              shows: code.reviewShows,
+              goes: code.reviewGoes,
+              onBack: back ? () => panel.collapseOr(panel.leave) : null,
+              backTip: code.of != null || code.from != null
+                  ? "Back to the chat's work"
+                  : "Back to Code's Work",
+            ),
           ),
         ),
         (null, null, final chat?) => ChatCode(
