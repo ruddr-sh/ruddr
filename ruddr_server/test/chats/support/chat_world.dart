@@ -61,6 +61,8 @@ final class ChatWorld {
     RowReads? reads,
     Timer Function(Duration duration, void Function() callback)? keepTimer,
     Future<void>? Function(int chatId)? tailPace,
+    int? startReadsAtOnce,
+    Future<void> Function()? startPace,
   }) : streams = ChatStreams(
          agents: agents,
          transcripts: transcripts,
@@ -77,6 +79,8 @@ final class ChatWorld {
       keepAfter: const Duration(milliseconds: 10),
       timer: keepTimer,
       tailPace: tailPace,
+      startReadsAtOnce: startReadsAtOnce,
+      startPace: startPace,
     );
     warming = ChatWarming(
       list: list,
@@ -135,7 +139,9 @@ final class ChatWorld {
   /// [reads], in what it keeps them in, and with [keepTimer], each row's
   /// change waits on the timer it makes before its read is kept, as a test
   /// holds one (S461); each live chat's tail waits for
-  /// [tailPace] before it opens, when given. hc's gateway subscribes
+  /// [tailPace] before it opens, when given. The start's reads run
+  /// [startReadsAtOnce] at a time when given, as many as the machine's
+  /// cores else, each taken once [startPace] says when given (S520). hc's gateway subscribes
   /// again, a snapshot squaring every record, each time nothing comes for
   /// [heartbeatTimeout], hc's own wait unless given. With [keepsScans],
   /// each transcript's scan is kept
@@ -195,6 +201,8 @@ final class ChatWorld {
     Timer Function(Duration duration, void Function() callback)? keepTimer,
     bool keepsScans = false,
     Future<void>? Function(int chatId)? tailPace,
+    int? startReadsAtOnce,
+    Future<void> Function()? startPace,
     Duration heartbeatTimeout = const Duration(seconds: 45),
     String? rulesFolders,
     TaughtSkills? taughtSkills,
@@ -304,6 +312,8 @@ final class ChatWorld {
       reads: reads,
       keepTimer: keepTimer,
       tailPace: tailPace,
+      startReadsAtOnce: startReadsAtOnce,
+      startPace: startPace,
     );
     transcripts.start();
     await projects?.start();

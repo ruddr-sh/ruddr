@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:ruddr_server/src/chats/chat_images.dart';
@@ -9,6 +10,7 @@ import '../chats/support/compaction_world.dart'
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart' show agentError, failureOf;
+import '../transcripts/support/counted_reads.dart';
 import '../transcripts/support/fixtures.dart';
 import 'support/held_messages.dart';
 import 'support/pull_world.dart';
@@ -66,6 +68,54 @@ void main() {
           test('then nothing is typed back.', () {
             expect(world.typed, isEmpty);
           });
+        });
+      },
+    );
+
+    group(
+      'Given a working Claude chat with your "Fix the typo." queued, '
+      'and its tail following its transcript to its end, its box empty,',
+      () {
+        late PullWorld world;
+        late int reach;
+
+        setUpAll(() async {
+          world = await PullWorld.start(
+            sessionBuilder,
+            typedByRuddr: typedThroughHcIn,
+          );
+          await appendLines(world.path, [
+            claudeEnqueue('Fix the typo.', second(1)),
+          ]);
+          await world.chats.readThrough(world.agent.chatId, world.path);
+          reach = File(world.path).lengthSync();
+          world.showBox('Press up to edit queued messages');
+        });
+
+        group('when you pull its queue, what it reads counted, '
+            'and Up pulls it back,', () {
+          late PulledMessages? answer;
+          late List<({String path, int start, int end})> read;
+
+          setUpAll(() async {
+            world.onUp([claudePopAll('Fix the typo.', second(2))]);
+            final counted = CountedReads(only: (path) => path == world.path);
+            answer = await counted.run(
+              () => world.pulls.pull(world.agent.chatId),
+            );
+            read = [...counted.ranges];
+          });
+
+          test('then it answers "Fix the typo.".', () {
+            expect(answer?.text, 'Fix the typo.');
+          });
+
+          test(
+            'then nothing it reads is of the transcript its tail had read (S520).',
+            () {
+              expect(read.where((range) => range.start < reach), isEmpty);
+            },
+          );
         });
       },
     );

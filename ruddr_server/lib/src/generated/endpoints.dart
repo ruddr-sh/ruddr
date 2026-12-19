@@ -1720,6 +1720,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<int>(),
               nullable: false,
             ),
+            'shows': _is.ParameterDescription(
+              name: 'shows',
+              type: _is.getType<bool?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -1728,6 +1733,7 @@ class Endpoints extends _is.EndpointDispatch {
               ) async => (endpoints['chats'] as _itdgmvvj.ChatsEndpoint).seen(
                 session,
                 params['chatId'],
+                shows: params['shows'],
               ),
         ),
         'compact': _is.MethodConnector(

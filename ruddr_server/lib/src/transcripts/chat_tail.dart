@@ -537,6 +537,14 @@ final class ChatTail {
   /// Where it started in [path]: what came before, it never told.
   int get startedAt => _startedAt;
 
+  /// Done once each switch asked so far is done ([switchTo]), and it read
+  /// the transcript it follows then to its end ([caughtUp]): where a view
+  /// of it starts (S520; TranscriptService.tailOf).
+  Future<void> settled() async {
+    await _switching;
+    await caughtUp();
+  }
+
   /// What its items' ids name its transcript by.
   String get key => _key;
 

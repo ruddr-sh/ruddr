@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:ruddr_server/src/chats/chat_list.dart';
 import 'package:ruddr_server/src/chats/chat_streams.dart';
 import 'package:ruddr_server/src/chats/history_expiry.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
@@ -52,6 +53,13 @@ void main() {
               },
             )..start();
             addTearDown(transcripts.close);
+            // The chat's one tail, which its stream follows (S520), as `run`
+            // has it.
+            final list = ChatList(
+              agents: world.agents,
+              transcripts: transcripts,
+            )..start();
+            addTearDown(list.close);
             final history = HistoryExpiry(
               transcripts: transcripts,
               chatOf: world.agents.chat,

@@ -1,4 +1,4 @@
-import 'dart:convert';
+import 'dart:async';
 
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
@@ -18,6 +18,7 @@ void main() {
           late ChatWorld world;
           late AgentView own;
           late List<ChatEvent> events;
+          late Completer<void> ended;
 
           setUpAll(() async {
             world = await ChatWorld.start(builder);
@@ -26,7 +27,10 @@ void main() {
             await writeLines(path, []);
             await world.labelSession(own.id, sessionId: 'own', path: path);
             events = <ChatEvent>[];
-            final watching = world.streams.watch(own.chatId).listen(events.add);
+            ended = Completer<void>();
+            final watching = world.streams
+                .watch(own.chatId)
+                .listen(events.add, onDone: ended.complete);
             addTearDown(watching.cancel);
             await until(() => events.isNotEmpty);
             await world.agents.gateway.kill(own.id);
@@ -34,9 +38,9 @@ void main() {
           });
 
           group(
-            'when another live terminal for the chat labels a new transcript and keeps writing to it,',
+            'when another live terminal for the chat labels a new transcript,',
             () {
-              late List<String> shown;
+              late bool endedInTime;
 
               setUpAll(() async {
                 final later = await world.agents.gateway.run(
@@ -54,41 +58,17 @@ void main() {
                   sessionId: 'later',
                   path: path,
                 );
-                // A switch reads a transcript from its last whole line once
-                // it gets there: the agent writes on, a line every 100 ms,
-                // until one shows or a test's wait passes (hangAfter).
-                bool showsLater() => events.any(
-                  (event) =>
-                      event.items?.any(
-                        (item) => item.id.startsWith('later-'),
-                      ) ??
-                      false,
-                );
-                final deadline = DateTime.now().add(hangAfter);
-                for (
-                  var line = 0;
-                  !showsLater() && DateTime.now().isBefore(deadline);
-                  line++
-                ) {
-                  await appendLines(path, [
-                    jsonEncode({
-                      'type': 'user',
-                      'uuid': 'later-$line',
-                      'timestamp': '2026-11-08T15:00:00Z',
-                      'message': {'content': 'In the later transcript'},
-                    }),
-                  ]);
-                  await Future<void>.delayed(const Duration(milliseconds: 100));
-                }
-                shown = [
-                  for (final event in events)
-                    for (final item in event.items ?? <ChatItem>[]) ?item.text,
-                ];
+                endedInTime = await ended.future
+                    .then((_) => true)
+                    .timeout(hangAfter, onTimeout: () => false);
               });
 
-              test('then the chat\'s stream follows that transcript.', () {
-                expect(shown, contains('In the later transcript'));
-              });
+              test(
+                'then the chat\'s stream ends, for the app to watch it again: it followed the chat\'s one tail, which ended with its own agent (S520).',
+                () {
+                  expect(endedInTime, isTrue);
+                },
+              );
             },
           );
         },

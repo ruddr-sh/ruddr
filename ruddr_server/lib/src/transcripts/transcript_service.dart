@@ -26,6 +26,7 @@ import 'lost_connection_lines.dart';
 import 'page_lead.dart';
 import 'pager.dart';
 import 'summary.dart' show summaryScan;
+import 'tail_view.dart';
 import 'team_calls.dart';
 import 'thread_routing.dart';
 import 'turn_fill.dart';
@@ -250,24 +251,44 @@ final class TranscriptService {
   /// current one, by path, the newest [_keptReaders]: what keeps each
   /// one's record of the commands its agent left running (S336), read once.
   final _otherReaders = <String, BackgroundReader>{};
+
   static const _keptReaders = 8;
 
   /// The names other Claude sessions' messages gave their sockets in each
   /// chat's transcripts, as any of its reads found them (S49): a name holds
   /// for the whole transcript, whatever read finds a reply to its socket.
   final _peerNames = <int, Map<String, String>>{};
+
   StreamSubscription<HcChange>? _changes;
 
   /// Follows hc. Call it before the gateway starts, so the first snapshot
   /// counts.
   void start() {
-    _changes = gateway.changes.listen(_onChange);
+    _changes = gateway.changes.listen((change) {
+      _onChange(change);
+      // A view waiting for its chat's one tail looks again (S520).
+      for (final chatId in switch (change) {
+        HcResync(:final terminals) => [
+          for (final terminal in terminals.values) ?chatIdOf(terminal),
+          ..._tails.keys,
+        ],
+        HcAdded(:final terminal) => [?chatIdOf(terminal)],
+        HcChanged(:final before, :final terminal) => [
+          ?chatIdOf(before),
+          ?chatIdOf(terminal),
+        ],
+        HcRemoved(:final terminal) => [?chatIdOf(terminal)],
+      }) {
+        _railMoves.add(chatId);
+      }
+    });
   }
 
   /// Stops following hc and ends the live tails.
   Future<void> close() async {
     _closing = true;
     await _changes?.cancel();
+    await _railMoves.close();
     await _stale.close();
     await _fillsStale.close();
     await _kept.close();
@@ -1488,6 +1509,7 @@ final class TranscriptService {
   /// over, its transcript switched, or its agent ended with lines its tail
   /// hadn't read. ChatWarming reads each again in the background.
   Stream<int> get keptStale => _stale.stream;
+
   final _stale = StreamController<int>.broadcast();
 
   /// Each chat's turn as it's kept anew (S154), by the [ChatTurn]'s
@@ -1495,6 +1517,7 @@ final class TranscriptService {
   /// took another's place, grown a page past it, its transcript switched
   /// or written anew. A chat's model's turn moves on with it.
   Stream<({int chatId, int serial})> get turnKept => _kept.stream;
+
   final _kept = StreamController<({int chatId, int serial})>.broadcast(
     sync: true,
   );
@@ -1538,7 +1561,13 @@ final class TranscriptService {
   /// (S521; [fillsMoved]): ChatWarming fills each again ([refill]). Told
   /// as the view moves.
   Stream<int> get fillsStale => _fillsStale.stream;
+
   final _fillsStale = StreamController<int>.broadcast(sync: true);
+
+  /// Each chat whose rail's tail came or went, or whose agent's terminal
+  /// moved (S520): what a view waiting for its chat's one tail looks again
+  /// at ([tailOf]).
+  final _railMoves = StreamController<int>.broadcast(sync: true);
 
   /// Whether [kept]'s fill fills [view]: read for a view that needs no
   /// less ([FillView.within]).
@@ -2211,6 +2240,7 @@ final class TranscriptService {
   /// a turn holds, so that a chat's model takes only those after.
   Stream<({int chatId, TailItems event, int told})> get newestItems =>
       _newestItems.stream;
+
   final _newestItems =
       StreamController<({int chatId, TailItems event, int told})>.broadcast(
         sync: true,
@@ -2307,6 +2337,7 @@ final class TranscriptService {
   /// that began after its transcript gained lines holds them (S519;
   /// ChatWarming keeps each map as its tail reads).
   int mapReadsBegun(int chatId) => _mapReadsBegun[chatId] ?? 0;
+
   final _mapReadsBegun = <int, int>{};
 
   /// Runs [read] after chat [chatId]'s map reads before it, one at a time.
@@ -2381,6 +2412,7 @@ final class TranscriptService {
   final _recutOnce = <int>{};
 
   var _recutting = false;
+
   var _closing = false;
 
   /// What each map's cut anew in the background waits for before it
@@ -3457,16 +3489,28 @@ final class TranscriptService {
           },
         _ => null,
       },
-      heard: feedsNewest ? (event) => _newestHeard(chatId, tail, event) : null,
+      heard: feedsNewest
+          ? (event) {
+              _newestHeard(chatId, tail, event);
+              // The devices' views of the chat's one tail (S520).
+              for (final view in [...?_views[tail]]) {
+                view.tell(event);
+              }
+            }
+          : null,
       onClose: (tail) {
         _tails[chatId]?.remove(tail);
         final tails = _resends[chatId]?..remove(resends);
         if (tails != null && tails.isEmpty) _resends.remove(chatId);
+        for (final view in _views.remove(tail) ?? const <TailView>{}) {
+          view.end();
+        }
         // An ended chat keeps its turn (S151): what its tail hadn't read
         // yet is read again in the background.
         if (identical(_feeding[chatId], tail)) {
           _feeding.remove(chatId);
           _readAgain(chatId);
+          if (!_railMoves.isClosed) _railMoves.add(chatId);
         }
       },
     );
@@ -3477,10 +3521,68 @@ final class TranscriptService {
         _letGoNewest(chatId, readAgain: true);
       }
       _feeding[chatId] = tail;
+      if (!_railMoves.isClosed) _railMoves.add(chatId);
     }
     (_tails[chatId] ??= {}).add(tail);
     await tail.ready;
     return tail;
+  }
+
+  /// The devices' views of each rail's tail (S520; [tailOf]), by that
+  /// tail: each told what it tells, and ended as it closes.
+  final _views = <ChatTail, Set<TailView>>{};
+
+  /// A view of chat [chatId]'s one live tail (S520; AGENTS.md, Code: one
+  /// thread, never a second), a device's stream's or a pull's: its rail's,
+  /// which the chat list opened ([follow]'s `feedsNewest`), once it read
+  /// back its open turn and read on to its transcript's end, told from
+  /// there. It waits while the chat's agent is live and that tail isn't
+  /// open yet, as among the start's reads, where an open goes first
+  /// ([opening]). Null when the chat has no live agent, as [follow]'s, or
+  /// the service closes first. Close it when done: the tail goes on.
+  Future<TailView?> tailOf(int chatId) async {
+    final rail = await _railOf(chatId);
+    if (rail == null) return null;
+    final view = TailView(rail, onClose: (view) => _views[rail]?.remove(view));
+    (_views[rail] ??= {}).add(view);
+    return view;
+  }
+
+  /// Chat [chatId]'s rail's tail once it read back its open turn, made
+  /// each switch asked of it, and read on to its transcript's end now
+  /// ([ChatTail.settled]), waited for while its agent is live; null when
+  /// it has no live agent, or the service closes first.
+  Future<ChatTail?> _railOf(int chatId) async {
+    while (!_closing) {
+      final terminal = _terminalOf(chatId, gateway.terminals);
+      if (chatOf(chatId) == null || terminal == null || !terminal.live) {
+        return null;
+      }
+      if (_feeding[chatId] case final rail?) {
+        await rail.settled();
+        if (identical(_feeding[chatId], rail)) return rail;
+        continue;
+      }
+      try {
+        await _railMoves.stream.firstWhere((moved) => moved == chatId);
+      } on StateError {
+        return null;
+      }
+    }
+    return null;
+  }
+
+  /// Chat [chatId]'s turn as a device shows it (S520): once its one tail
+  /// read back its open turn, its turn kept, as its model reads it
+  /// ([turn]), for a chat that keeps one; the model then finds it kept.
+  /// One that can't be read is logged: the model reads it again.
+  Future<void> openTurn(int chatId) async {
+    try {
+      await _railOf(chatId);
+      if (_keeps(chatId)) await _turn(chatId);
+    } on Object catch (error) {
+      _log('could not read chat $chatId\'s turn as it opened: $error');
+    }
   }
 
   void _onChange(HcChange change) {

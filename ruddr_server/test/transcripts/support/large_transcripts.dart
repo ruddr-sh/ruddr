@@ -50,8 +50,21 @@ Future<void> writeLargeTranscript(
   required int mib,
   String? leftRunning,
   Duration endedAgo = const Duration(minutes: 5),
+}) => writeTurns(
+  path,
+  turns: (mib * 1024 * 1024 / _turn(2, DateTime.now()).length).ceil(),
+  leftRunning: leftRunning,
+  endedAgo: endedAgo,
+);
+
+/// Writes a Claude transcript of [turns] turns at [path], each as
+/// [writeLargeTranscript]'s, every one ended, the last [endedAgo] ago.
+Future<void> writeTurns(
+  String path, {
+  required int turns,
+  String? leftRunning,
+  Duration endedAgo = const Duration(minutes: 5),
 }) async {
-  final turns = (mib * 1024 * 1024 / _turn(2, DateTime.now()).length).ceil();
   final first = DateTime.now().toUtc().subtract(
     endedAgo + _turnLength * turns,
   );
@@ -71,6 +84,53 @@ Future<void> writeLargeTranscript(
     }
   }
   sink.write(chunk);
+  await sink.close();
+}
+
+/// Appends to the Claude transcript at [path] a turn still running: its
+/// prompt, the agent's words and [calls] Bash calls, each with its output,
+/// in the shapes of [writeLargeTranscript]'s turns, its first line at
+/// [startedAt], each after it [_step] later (L451's probe's long turn).
+Future<void> appendRunningTurn(
+  String path, {
+  required int calls,
+  required DateTime startedAt,
+}) async {
+  var at = startedAt.toUtc();
+  String stamp() {
+    final stamped = at.toIso8601String();
+    at = at.add(_step);
+    return stamped;
+  }
+
+  final sink = File(path).openWrite(mode: FileMode.append)
+    ..writeln(
+      '{"isSidechain":false,"type":"user","message":{"role":"user",'
+      '"content":"Work through every part of the plan."},"uuid":"u-long",'
+      '"timestamp":"${stamp()}"}',
+    )
+    ..writeln(
+      _assistant('a-long', stamp(), '{"type":"text","text":"$_words"}'),
+    );
+  for (var call = 0; call < calls; call++) {
+    final id = 'toolu_long_$call';
+    sink
+      ..writeln(
+        _assistant(
+          'c-long_$call',
+          stamp(),
+          '{"type":"tool_use","id":"$id","name":"Bash",'
+              '"input":{"command":"ls step$call","description":"List it"}}',
+        ),
+      )
+      ..writeln(
+        '{"isSidechain":false,"type":"user","message":{"role":"user",'
+        '"content":[{"tool_use_id":"$id","type":"tool_result",'
+        '"content":"$_output"}]},"uuid":"r-long_$call",'
+        '"timestamp":"${stamp()}","toolUseResult":{"stdout":"$_words",'
+        '"stderr":"","interrupted":false}}',
+      );
+  }
   await sink.close();
 }
 

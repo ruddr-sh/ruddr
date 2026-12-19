@@ -90,7 +90,9 @@ final class DecisionWorld {
   /// [work] keep it, when given, else in memory alone; their pages are read
   /// by what [pager] makes, their maps kept by [maps] and their rows' reads
   /// by [reads], when given; with [keepsScans], their transcripts' scans
-  /// are kept in the database, as `run` keeps them (S354).
+  /// are kept in the database, as `run` keeps them (S354); their start's
+  /// reads run [startReadsAtOnce] at a time, each taken once [startPace]
+  /// says, as [ChatWorld.start]'s (S520).
   /// [beforeRows] runs once the agents start, before the rail's rows, as
   /// [ChatWorld.start]'s does, and [waitsForHc] as its own. On [core] and
   /// its [terminals], with the data
@@ -136,6 +138,8 @@ final class DecisionWorld {
     LanguageServer Function(Language language, String root)? serve,
     String? wslDistro,
     Future<void>? Function(int chatId)? tailPace,
+    int? startReadsAtOnce,
+    Future<void> Function()? startPace,
     RowReads? reads,
     bool keepsScans = false,
     Map<AgentKind, String> homes = const {},
@@ -170,6 +174,8 @@ final class DecisionWorld {
       pager: pager,
       maps: maps,
       tailPace: tailPace,
+      startReadsAtOnce: startReadsAtOnce,
+      startPace: startPace,
       reads: reads,
       keepsScans: keepsScans,
       homes: homes,

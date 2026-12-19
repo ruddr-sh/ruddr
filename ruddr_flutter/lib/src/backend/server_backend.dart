@@ -570,7 +570,9 @@ final class ServerBackend implements Backend {
 
   /// After a drop, the stream opens again with the list and every model
   /// whole, which take the place of those held (S154). A kind the server
-  /// adds later changes nothing.
+  /// adds later changes nothing. As it lists again, the server is told
+  /// again the chat that shows ([seeChat]; S520), which a restarted server
+  /// reads first.
   @override
   Stream<ChatModelChange> watchModels({LargestChatView? view}) {
     // Each chat's state as it last stood, which its changes fold into, and
@@ -578,13 +580,33 @@ final class ServerBackend implements Backend {
     // line the stream brings after them reads.
     final states = <int, StateView>{};
     final answers = <int, Map<String, CliAnswer>>{};
-    return _watched<ChatModelChange>(
-      () => _api
+    var opened = 0;
+    return _watched<ChatModelChange>(() {
+      final again = opened++ > 0;
+      return _api
           .watchModels(view == null ? null : wireChatViewOf(view))
-          .expand(
-            (event) => _modelChangesOf(event, states: states, answers: answers),
+          .expand((event) {
+            if (again && event.kind == wire.ChatModelEventKind.listed) {
+              _tellShows();
+            }
+            return _modelChangesOf(event, states: states, answers: answers);
+          });
+    }, dropped: () => const ChatModelsDropped());
+  }
+
+  /// Tells the server again the chat that shows, if one does ([_shows]); a
+  /// call that doesn't go is let go, as the window's.
+  void _tellShows() {
+    final shows = _shows;
+    if (shows == null) return;
+    unawaited(
+      _api
+          .seenChat(shows, shows: true)
+          .then<void>(
+            (_) {},
+            onError: (Object error) =>
+                debugPrint('chats.seen for $shows: $error'),
           ),
-      dropped: () => const ChatModelsDropped(),
     );
   }
 
@@ -1913,13 +1935,23 @@ final class ServerBackend implements Backend {
       _api.seen(id.value, version: version);
 
   /// Its row takes the time at once, on this device ([_seenHere]), and the
-  /// server's echo agrees with it.
+  /// server's echo agrees with it. The chat that shows is kept ([_shows]),
+  /// for the models' stream to tell again as it opens again.
   @override
-  Future<void> seeChat(ChatId id) {
+  Future<void> seeChat(ChatId id, {required bool shows}) {
     _seenHere[id.value] = _clock.now();
     _seenChanged.add(id.value);
-    return _api.seenChat(id.value);
+    if (shows) {
+      _shows = id.value;
+    } else if (_shows == id.value) {
+      _shows = null;
+    }
+    return _api.seenChat(id.value, shows: shows);
   }
+
+  /// The chat the window said shows last ([seeChat]), until it said it
+  /// stopped showing; null for none.
+  int? _shows;
 
   /// [row] with the later of its seenAt and when you last saw its chat
   /// here, the same row when its own is the later.

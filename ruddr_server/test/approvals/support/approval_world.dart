@@ -8,6 +8,7 @@ import 'package:ruddr_server/src/agents/server_hc.dart';
 import 'package:ruddr_server/src/approvals/approval_lines.dart';
 import 'package:ruddr_server/src/approvals/approval_service.dart';
 import 'package:ruddr_server/src/approvals/pending_approvals.dart';
+import 'package:ruddr_server/src/chats/chat_list.dart';
 import 'package:ruddr_server/src/chats/chat_streams.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/transcripts/transcript_service.dart';
@@ -21,8 +22,9 @@ import '../../hc/support/waits.dart';
 import '../../integration/test_tools/serverpod_test_tools.dart';
 
 /// A server's approval services on a fake core, as `run` wires them: the
-/// agents, their transcripts, the approvals, the lines of those that went
-/// and the chat streams. Stopped after the test or group that started it;
+/// agents, their transcripts, the approvals, the lines of those that went,
+/// the chat list, whose tails the chat streams follow (S520), and the chat
+/// streams. Stopped after the test or group that started it;
 /// [restart] starts another server on the same core.
 final class ApprovalWorld {
   ApprovalWorld._(
@@ -31,6 +33,7 @@ final class ApprovalWorld {
     this.terminals,
     this.agents,
     this.transcripts,
+    this.list,
     this.approvals,
     this.lines,
     this.ackWait,
@@ -116,12 +119,15 @@ final class ApprovalWorld {
       ackWait: ackWait,
       now: now,
     );
+    // Each live chat's one tail, which its streams follow (S520).
+    final list = ChatList(agents: agents, transcripts: transcripts);
     final world = ApprovalWorld._(
       sessionBuilder,
       core,
       terminals,
       agents,
       transcripts,
+      list,
       approvals,
       lines,
       ackWait,
@@ -133,6 +139,7 @@ final class ApprovalWorld {
     approvals.start();
     await lines.start();
     await agents.start();
+    list.start();
     addTearDown(world.stop);
     await until(() => gateway.connected);
     return world;
@@ -146,6 +153,7 @@ final class ApprovalWorld {
   final FakeTerminals terminals;
   final AgentService agents;
   final TranscriptService transcripts;
+  final ChatList list;
   final ApprovalService approvals;
   final ApprovalLines lines;
   final ChatStreams streams;
@@ -163,6 +171,7 @@ final class ApprovalWorld {
     _lineWrites.held?.complete();
     _lineWrites.held = null;
     await lines.close();
+    await list.close();
     await transcripts.close();
     await agents.close();
   }

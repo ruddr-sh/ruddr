@@ -2840,8 +2840,9 @@ class _ChatsEndpoint {
 
   _ida.Future<void> seen(
     _ist.TestSessionBuilder sessionBuilder,
-    int chatId,
-  ) async {
+    int chatId, {
+    bool? shows,
+  }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
           (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
@@ -2853,7 +2854,10 @@ class _ChatsEndpoint {
           createSessionCallback: (_) => _localUniqueSession,
           endpointPath: 'chats',
           methodName: 'seen',
-          parameters: _ist.testObjectToJson({'chatId': chatId}),
+          parameters: _ist.testObjectToJson({
+            'chatId': chatId,
+            'shows': shows,
+          }),
           serializationManager: _serializationManager,
         );
         var _localReturnValue =

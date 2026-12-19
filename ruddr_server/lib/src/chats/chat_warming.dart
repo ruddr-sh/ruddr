@@ -27,7 +27,8 @@ final class ChatWarming {
   final ChatList list;
   final TranscriptService transcripts;
 
-  /// What the warming waits for before each chat: [spare] unless given.
+  /// What the warming waits for before each chat, after the start's reads
+  /// and each open's ([_turn]): [spare] unless given.
   final Future<void> Function() _pace;
   final void Function(String message) _log;
 
@@ -64,6 +65,16 @@ final class ChatWarming {
     await CallTiming.idle;
   }
 
+  /// Its turn for its next chat (S520): once none of the start's reads
+  /// waits or runs, nor a device's open's (StartReads.idle), then at its
+  /// pace, and again while one came meanwhile.
+  Future<void> _turn() async {
+    do {
+      await list.startReads.idle;
+      await _pace();
+    } while (!list.startReads.isIdle);
+  }
+
   /// Whether chat [chatId] keeps its current turn (S151): every chat but
   /// an archived one.
   bool isKept(int chatId) {
@@ -86,7 +97,8 @@ final class ChatWarming {
   /// Once the rows have read their transcripts' ends, builds the current
   /// turn and the map of each chat kept then, the most recently active
   /// first, one at a time, each turn whole ([TranscriptService.keptWhole])
-  /// and each after a turn of the event loop: in the
+  /// and each behind the start's reads and each device's open (S520;
+  /// StartReads.idle), then after a turn of the event loop: in the
   /// background, so the start never waits for it, and a request never
   /// waits behind it. A chat asked for before its turn reads its own, as
   /// any request does, which its turn then finds kept. Then reads again,
@@ -116,7 +128,7 @@ final class ChatWarming {
       if (row.coordinatorChatId != null) _members.add(row.chatId);
     }
     for (final chatId in kept) {
-      await _pace();
+      await _turn();
       if (_closed) return;
       try {
         await transcripts.page(chatId);
@@ -165,7 +177,7 @@ final class ChatWarming {
           final MapEntry(key: next, value: (:read, :fill)) =
               _again.entries.first;
           _again.remove(next);
-          await _pace();
+          await _turn();
           if (_closed || !isKept(next)) continue;
           try {
             if (read) {
@@ -207,7 +219,7 @@ final class ChatWarming {
         while (_mapsToKeep.isNotEmpty && !_closed) {
           final MapEntry(key: next, value: begun) = _mapsToKeep.entries.first;
           _mapsToKeep.remove(next);
-          await _pace();
+          await _turn();
           if (_closed ||
               !isKept(next) ||
               transcripts.mapReadsBegun(next) > begun) {

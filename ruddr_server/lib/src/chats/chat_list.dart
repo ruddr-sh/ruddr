@@ -21,6 +21,7 @@ import '../transcripts/summary.dart';
 import '../transcripts/transcript_service.dart';
 import '../transcripts/turn_failures.dart' show TurnFailure;
 import 'chat_artifacts.dart';
+import 'start_reads.dart';
 import 'row_reads.dart';
 import '../agents/agent_programs.dart';
 import '../agents/settings_file.dart';
@@ -79,12 +80,22 @@ final class ChatList {
     this.reads,
     this.keepAfter = const Duration(seconds: 2),
     this.tailPace,
+    int? startReadsAtOnce,
+    Future<void> Function()? startPace,
     DateTime Function()? now,
     Timer Function(Duration duration, void Function() callback)? timer,
     void Function(String message)? log,
   }) : _now = now ?? DateTime.now,
        _timer = timer ?? Timer.new,
        _log = log ?? ((_) {}) {
+    startReads = StartReads(
+      activityOf: (chatId) => switch (_rows[chatId]) {
+        final row? => _activity(row),
+        null => null,
+      },
+      atOnce: startReadsAtOnce,
+      pace: startPace,
+    );
     // What its rules read of a session's turns (S85, S133): one that has
     // had none has nothing to compact, as its transcripts, once read, tell.
     agents
@@ -131,6 +142,17 @@ final class ChatList {
   /// Waited for before each live chat's tail opens, as a test holds one
   /// opening; none waits in the server.
   final Future<void>? Function(int chatId)? tailPace;
+
+  /// The start's reads of the chats' transcripts, in one order (S520):
+  /// each live chat's tail as it opens, and each row's reads of its
+  /// transcripts' end, the most recently active chat's first, as many at
+  /// once as the machine's cores unless a test gives how many
+  /// (`startReadsAtOnce`), a chat a device shows going first ([seen]),
+  /// each device's stream's builds of the chats' models in an order alike
+  /// (StartReads.alike). A test's
+  /// `startPace` is waited for before each is taken. The warming waits
+  /// for them (ChatWarming).
+  late final StartReads startReads;
 
   final DateTime Function() _now;
 
@@ -468,6 +490,35 @@ final class ChatList {
   /// [read] encoded but for when it was kept, which tells nothing of it.
   static String _encoded(ChatRowRead read) =>
       jsonEncode(read.copyWith(id: null, at: DateTime.utc(0)).toJson());
+
+  /// Marks chat [chatId] seen by you now (S82; AgentService.seen), as a
+  /// device shows it and as it stops showing it. With [shows], one that
+  /// shows from now on (S520): its reads go first among the start's
+  /// ([startReads]), and the warming waits for its tail to open and its
+  /// turn, as its model reads it, to be read
+  /// (TranscriptService.openTurn); one that stopped showing takes its
+  /// place among the others' again. Each [device], the paired app that
+  /// sees it (null for none), shows one chat at a time, its stream's
+  /// models built by it alone (ChatModels).
+  ///
+  /// Throws [AgentException] `notFound` for a chat that isn't this
+  /// server's.
+  Future<void> seen(int chatId, {bool? shows, int? device}) async {
+    if (!agents.isLoaded) await agents.loaded;
+    if (agents.chat(chatId) != null) {
+      switch (shows) {
+        case true:
+          startReads.show(chatId, device: device);
+          unawaited(
+            startReads.opening(chatId, () => transcripts.openTurn(chatId)),
+          );
+        case false:
+          startReads.hide(chatId, device: device);
+        case null:
+      }
+    }
+    await agents.seen(chatId);
+  }
 
   /// Builds the rows and starts following the fleet and the headlines.
   /// Call it after the agent service started.
@@ -1420,8 +1471,12 @@ final class ChatList {
     unawaited(() async {
       try {
         await tailPace?.call(chatId);
-        // Its lines keep the chat's newest page too (S140).
-        final tail = await transcripts.follow(chatId, feedsNewest: true);
+        // Its lines keep the chat's newest page too (S140). Its read back
+        // of its open turn goes in the start's order (S520).
+        final tail = await startReads.run(
+          chatId,
+          () => transcripts.follow(chatId, feedsNewest: true),
+        );
         if (tail == null) return;
         if (_closed || !_rows.containsKey(chatId)) {
           await tail.close();
@@ -1447,9 +1502,15 @@ final class ChatList {
         // of a chat brought in or adopted late reads past (S113).
         _readArtifactsOf(chatId);
         // What was written after the row was read and before the tail
-        // started, which only the transcript's end tells (S96).
+        // started, which only the transcript's end tells (S96), in the
+        // start's order (S520).
         if (agents.chat(chatId) case final chat?) {
-          unawaited(_summarize(chat, unlessUnchanged: true));
+          unawaited(
+            startReads.run(
+              chatId,
+              () => _summarize(chat, unlessUnchanged: true),
+            ),
+          );
         }
         // What its agent took or had pulled back before the tail started,
         // as while the server was down: its record's open asks proved
@@ -2012,14 +2073,19 @@ final class ChatList {
     try {
       do {
         _summarizeAgain = false;
-        for (final chat in agents.chats.values.toList()) {
-          if (_closed) return;
-          if (_stateOf(chat.id!).endedAt != null &&
-              _readFrom.containsKey(chat.id)) {
-            continue;
-          }
-          await _summarize(chat, unlessUnchanged: true);
-        }
+        // Every chat's, in the start's order (S520; StartReads): the most
+        // recently active first, a few at a time, a device's open first.
+        await Future.wait([
+          for (final chat in agents.chats.values.toList())
+            startReads.run(chat.id!, () async {
+              if (_closed) return;
+              if (_stateOf(chat.id!).endedAt != null &&
+                  _readFrom.containsKey(chat.id)) {
+                return;
+              }
+              await _summarize(chat, unlessUnchanged: true);
+            }),
+        ]);
       } while (_summarizeAgain);
     } finally {
       _summarizing = false;

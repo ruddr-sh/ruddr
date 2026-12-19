@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:ruddr_server/src/chats/chat_models.dart';
+import 'package:ruddr_server/src/chats/row_reads.dart';
 import 'package:ruddr_server/src/chats/chat_views.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/roles/roles.dart';
@@ -40,7 +41,12 @@ final class ModelWorld {
   /// [recordedLinesWait], given that chat's id, first when given, its
   /// team's [roles] when given, its chats' maps kept by [maps] when given,
   /// each model a device's stream builds keeping its time in [times] when
-  /// given (S342), a read of an agent's screen waiting up to [screenWait],
+  /// given (S342), its start's reads [startReadsAtOnce] at a time and each
+  /// taken once [startPace] says, each device's stream's models built
+  /// [buildsAtOnce] at a time, each taken once [buildPace] says (S520),
+  /// its rows' reads kept in [reads]
+  /// and its transcripts' scans kept with [keepsScans], as [ChatWorld]'s,
+  /// a read of an agent's screen waiting up to [screenWait],
   /// its decisions running [git], its chats in no project in [home] when
   /// given (S353), its chats' warming, once started, waiting for
   /// [warmingPace] before each chat when given; after [after], stopped, as
@@ -57,6 +63,12 @@ final class ModelWorld {
     Roles? roles,
     MapKeeper? maps,
     Future<void>? Function(int chatId)? tailPace,
+    int? startReadsAtOnce,
+    Future<void> Function()? startPace,
+    int? buildsAtOnce,
+    Future<void> Function()? buildPace,
+    RowReads? reads,
+    bool keepsScans = false,
     CallTimes? times,
     Duration screenWait = const Duration(seconds: 2),
     String git = 'git',
@@ -78,6 +90,10 @@ final class ModelWorld {
       roles: roles,
       maps: maps,
       tailPace: tailPace,
+      startReadsAtOnce: startReadsAtOnce,
+      startPace: startPace,
+      reads: reads,
+      keepsScans: keepsScans,
       git: git,
       home: serverHome,
       warmingPace: warmingPace,
@@ -122,6 +138,8 @@ final class ModelWorld {
       views: views,
       times: times,
       screenWait: screenWait,
+      buildsAtOnce: buildsAtOnce,
+      buildPace: buildPace,
       log: logLines.add,
     )..start();
     final started = ModelWorld._(

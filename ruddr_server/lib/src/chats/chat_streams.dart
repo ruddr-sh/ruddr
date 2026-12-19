@@ -13,6 +13,7 @@ import '../threads/thread_service.dart';
 import '../transcripts/chat_links.dart' show linkKey;
 import '../transcripts/chat_tail.dart';
 import '../transcripts/entry.dart' show RunningCalls;
+import '../transcripts/tail_view.dart';
 import '../transcripts/transcript_service.dart';
 import 'auto_resume.dart' show heldForLostConnection;
 import 'chat_list.dart';
@@ -204,7 +205,7 @@ final class ChatStreams {
     if (!agents.isLoaded) return _onceLoaded(() => watch(chatId));
     _chat(chatId);
     final subscriptions = <StreamSubscription<Object?>>[];
-    ChatTail? tail;
+    TailView? tail;
     HistoryFollow? expiry;
     var cancelled = false;
     late final StreamController<ChatEvent> controller;
@@ -260,7 +261,9 @@ final class ChatStreams {
     controller = StreamController<ChatEvent>(
       onListen: () async {
         try {
-          tail = await transcripts.follow(chatId);
+          // The chat's one tail, its rail's, from where that tail stands
+          // (S520; TranscriptService.tailOf): never a second.
+          tail = await transcripts.tailOf(chatId);
           expiry = await history?.follow(chatId);
         } on Object catch (error, stack) {
           controller.addError(error, stack);

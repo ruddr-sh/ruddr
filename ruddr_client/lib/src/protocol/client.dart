@@ -1338,12 +1338,22 @@ class EndpointChats extends _isc.EndpointRef {
 
   /// Marks chat [chatId] seen by you now (S82), as the app shows it and as
   /// it stops showing it: its row's seenAt takes the server's clock, kept
-  /// across restarts, on every device. An agent's process is refused (§20,
-  /// Only the app speaks for you).
-  _ida.Future<void> seen(int chatId) => caller.callServerEndpoint<void>(
+  /// across restarts, on every device. With [shows], whether it shows from
+  /// now on on the device that calls (S520): one that shows has its reads
+  /// go first among the start's, and its model first on that device's
+  /// stream, told again as the app's connection comes back. An app from
+  /// before names none. An agent's process is refused (§20, Only the
+  /// app speaks for you).
+  _ida.Future<void> seen(
+    int chatId, {
+    bool? shows,
+  }) => caller.callServerEndpoint<void>(
     'chats',
     'seen',
-    {'chatId': chatId},
+    {
+      'chatId': chatId,
+      'shows': shows,
+    },
   );
 
   /// Compacts chat [chatId]'s agent: `/compact` goes in once its turn has

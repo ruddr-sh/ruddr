@@ -147,12 +147,13 @@ class SeesChat extends HookConsumerWidget {
 /// Tells the server you see a chat as it shows and as it stops showing
 /// (S82's chats.seen), so that its row's seenAt, on every device, is when
 /// you last saw it: news that comes while it shows leaves no dot (round 2,
-/// rback 2, "Its chat gets the dot if it isn't open"). A call that doesn't
-/// go is let go: the next one tells it.
+/// rback 2, "Its chat gets the dot if it isn't open"). Each says which
+/// (S520): the server reads a chat that shows first as it starts. A call
+/// that doesn't go is let go: the next one tells it.
 final chatSeenProvider = Provider<void>((ref) {
-  Future<void> see(ChatId id) async {
+  Future<void> see(ChatId id, {required bool shows}) async {
     try {
-      await ref.read(backendProvider).seeChat(id);
+      await ref.read(backendProvider).seeChat(id, shows: shows);
     } on Object catch (error, stack) {
       debugPrint('chats.seen for $id: $error\n$stack');
     }
@@ -169,8 +170,8 @@ final chatSeenProvider = Provider<void>((ref) {
       onScreen: ref.read(chatsOnScreenProvider),
     );
     if (showing == told) return;
-    if (told case final shown?) unawaited(see(shown));
-    if (showing != null) unawaited(see(showing));
+    if (told case final shown?) unawaited(see(shown, shows: false));
+    if (showing != null) unawaited(see(showing, shows: true));
     told = showing;
   }
 

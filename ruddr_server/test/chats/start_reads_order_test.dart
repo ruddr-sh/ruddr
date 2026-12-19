@@ -1,0 +1,461 @@
+import 'dart:async';
+
+import 'package:ruddr_server/src/chats/start_reads.dart';
+import 'package:test/test.dart';
+
+import '../hc/support/waits.dart';
+
+/// A chat that shows holds back the reads not begun until its own ends
+/// (S520; StartReads): the start's reads and each device's stream's builds
+/// of the chats' models, the chat you look at first, then the rest, the
+/// most recently active first, a few at a time.
+void main() {
+  const leastRecent = 1;
+  const middle = 2;
+  const newest = 3;
+
+  group(
+    'Given the reads of three chats asked, two at a time, the least recently active chat shown, its read held,',
+    () {
+      late StartReads reads;
+      late Completer<void> shownRead;
+      late List<int> begun;
+
+      setUp(() {
+        final activity = {
+          leastRecent: DateTime.utc(2026, 12, 18, 9),
+          middle: DateTime.utc(2026, 12, 18, 10),
+          newest: DateTime.utc(2026, 12, 18, 11),
+        };
+        reads = StartReads(
+          activityOf: (chatId) => activity[chatId],
+          atOnce: 2,
+        )..show(leastRecent);
+        shownRead = Completer<void>();
+        begun = <int>[];
+        for (final chatId in [leastRecent, middle, newest]) {
+          unawaited(
+            reads.run(chatId, () async {
+              begun.add(chatId);
+              if (chatId == leastRecent) {
+                await untilDone(shownRead.future, 'the shown read to end');
+              }
+            }),
+          );
+        }
+      });
+
+      test(
+        'when the reads are taken, '
+        'then only the shown chat\'s begins, though two may run at once.',
+        () async {
+          await pumpEventQueue();
+
+          expect(begun, [leastRecent]);
+        },
+      );
+
+      test(
+        'when the reads are taken, and the shown chat\'s ends, '
+        'then the other two begin, the most recently active chat\'s first.',
+        () async {
+          await pumpEventQueue();
+          shownRead.complete();
+          await reads.idle;
+
+          expect(begun, [leastRecent, newest, middle]);
+        },
+      );
+    },
+  );
+
+  group(
+    'Given the reads of two chats asked, one at a time, the first asked in one zone and held, the second in another,',
+    () {
+      late Completer<void> firstRead;
+      late Future<Object?> secondsZone;
+
+      setUp(() {
+        final reads = StartReads(activityOf: (_) => null, atOnce: 1);
+        firstRead = Completer<void>();
+        runZoned(
+          () => unawaited(
+            reads.run(1, () async {
+              await untilDone(firstRead.future, 'the first read to end');
+            }),
+          ),
+          zoneValues: {#asker: 'first'},
+        );
+        secondsZone = runZoned(
+          () => reads.run(2, () async => Zone.current[#asker]),
+          zoneValues: {#asker: 'second'},
+        );
+      });
+
+      test(
+        'when the first read ends, '
+        'then the second runs in the zone it was asked in.',
+        () async {
+          firstRead.complete();
+          final zone = await untilDone(secondsZone, 'the second read');
+
+          expect(zone, 'second');
+        },
+      );
+    },
+  );
+
+  group(
+    'Given the least recently active chat shown, its own read of its turn running and held, and a newer chat\'s read asked, one at a time,',
+    () {
+      late StartReads reads;
+      late Completer<void> turnRead;
+      late List<int> begun;
+      late Future<void> opening;
+
+      setUp(() {
+        reads = StartReads(
+          activityOf: (chatId) => chatId == newest
+              ? DateTime.utc(2026, 12, 18, 11)
+              : DateTime.utc(2026, 12, 18, 9),
+          atOnce: 1,
+        )..show(leastRecent);
+        turnRead = Completer<void>();
+        begun = <int>[];
+        opening = reads.opening(leastRecent, () async {
+          await untilDone(turnRead.future, 'the shown turn\'s read to end');
+        });
+        unawaited(reads.run(newest, () async => begun.add(newest)));
+      });
+
+      test(
+        'when the reads are taken, '
+        'then the newer chat\'s waits while the shown chat\'s own read runs.',
+        () async {
+          await pumpEventQueue();
+
+          expect(begun, isEmpty);
+        },
+      );
+
+      test(
+        'when the reads are taken, and the shown chat\'s own read ends, '
+        'then the newer chat\'s begins.',
+        () async {
+          await pumpEventQueue();
+          turnRead.complete();
+          await untilDone(opening, 'the shown turn\'s read');
+          await reads.idle;
+
+          expect(begun, [newest]);
+        },
+      );
+    },
+  );
+
+  group(
+    'Given the least recently active chat shown, its read running and held, and a newer chat\'s read asked, two at a time,',
+    () {
+      late StartReads reads;
+      late Completer<void> shownRead;
+      late List<int> begun;
+
+      setUp(() {
+        reads = StartReads(activityOf: (_) => null, atOnce: 2)
+          ..show(leastRecent);
+        shownRead = Completer<void>();
+        begun = <int>[];
+        unawaited(
+          reads.run(leastRecent, () async {
+            await untilDone(shownRead.future, 'the shown read to end');
+          }),
+        );
+        unawaited(reads.run(newest, () async => begun.add(newest)));
+      });
+
+      tearDown(() {
+        if (!shownRead.isCompleted) shownRead.complete();
+      });
+
+      test(
+        'when the chat stops showing, its read still running, '
+        'then the newer chat\'s begins.',
+        () async {
+          await pumpEventQueue();
+          reads.hide(leastRecent);
+          await pumpEventQueue();
+
+          expect(begun, [newest]);
+        },
+      );
+    },
+  );
+
+  group(
+    'Given the least recently active chat shown, its read waiting to be ready, as for its tail to open, and a newer chat\'s read ready, two at a time,',
+    () {
+      late StartReads reads;
+      late Completer<void> tailOpens;
+      late List<int> begun;
+
+      setUp(() {
+        reads = StartReads(
+          activityOf: (chatId) => chatId == newest
+              ? DateTime.utc(2026, 12, 18, 11)
+              : DateTime.utc(2026, 12, 18, 9),
+          atOnce: 2,
+        )..show(leastRecent);
+        tailOpens = Completer<void>();
+        begun = <int>[];
+        unawaited(
+          reads.run(
+            leastRecent,
+            () async => begun.add(leastRecent),
+            ready: tailOpens.future,
+          ),
+        );
+        unawaited(reads.run(newest, () async => begun.add(newest)));
+      });
+
+      test(
+        'when the reads are taken, and the shown chat\'s gets ready, '
+        'then the shown chat\'s begins first, the newer one\'s waiting until then.',
+        () async {
+          await pumpEventQueue();
+          final beforeReady = [...begun];
+          tailOpens.complete();
+          await reads.idle;
+
+          expect(
+            [beforeReady, begun],
+            [
+              isEmpty,
+              [leastRecent, newest],
+            ],
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given the least recently active chat shown, its read waiting to be ready, as for its tail to open, and a newer chat\'s read ready, one at a time,',
+    () {
+      late StartReads reads;
+      late Completer<void> tailOpens;
+      late List<int> begun;
+
+      setUp(() {
+        reads = StartReads(
+          activityOf: (chatId) => chatId == newest
+              ? DateTime.utc(2026, 12, 18, 11)
+              : DateTime.utc(2026, 12, 18, 9),
+          atOnce: 1,
+        )..show(leastRecent);
+        tailOpens = Completer<void>();
+        begun = <int>[];
+        unawaited(
+          reads.run(
+            leastRecent,
+            () async => begun.add(leastRecent),
+            ready: tailOpens.future,
+          ),
+        );
+        unawaited(reads.run(newest, () async => begun.add(newest)));
+      });
+
+      test(
+        'when the newer chat shows in its place before it gets ready, and it gets ready then, '
+        'then the newer chat\'s read begins first.',
+        () async {
+          await pumpEventQueue();
+          reads.show(newest);
+          tailOpens.complete();
+          await reads.idle;
+
+          expect(begun, [newest, leastRecent]);
+        },
+      );
+    },
+  );
+
+  group(
+    'Given the least recently active chat shown, its read waiting to be ready, as for its tail to open, two at a time,',
+    () {
+      late StartReads reads;
+      late Completer<void> tailOpens;
+      late Completer<void> newerRead;
+      late List<int> begun;
+
+      setUp(() {
+        reads = StartReads(
+          activityOf: (chatId) => chatId == newest
+              ? DateTime.utc(2026, 12, 18, 11)
+              : DateTime.utc(2026, 12, 18, 9),
+          atOnce: 2,
+        )..show(leastRecent);
+        tailOpens = Completer<void>();
+        newerRead = Completer<void>();
+        begun = <int>[];
+        unawaited(
+          reads.run(
+            leastRecent,
+            () async => begun.add(leastRecent),
+            ready: tailOpens.future,
+          ),
+        );
+      });
+
+      tearDown(() {
+        if (!newerRead.isCompleted) newerRead.complete();
+      });
+
+      test(
+        'when a newer chat shows in its place, its read asked and running, held, and the first gets ready then, '
+        'then the first chat\'s read waits for the newer one\'s to end.',
+        () async {
+          reads.show(newest);
+          unawaited(
+            reads.run(newest, () async {
+              begun.add(newest);
+              await untilDone(newerRead.future, 'the newer read to end');
+            }),
+          );
+          await pumpEventQueue();
+          tailOpens.complete();
+          await pumpEventQueue();
+          final whileNewerRan = [...begun];
+          newerRead.complete();
+          await reads.idle;
+
+          expect(
+            [whileNewerRan, begun],
+            [
+              [newest],
+              [newest, leastRecent],
+            ],
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given two devices\' orders of the same reads, alike, one at a time, the desktop showing the least recently active chat and the phone the middle one,',
+    () {
+      late List<int> desktopBegun;
+      late List<int> phoneBegun;
+      late StartReads desktop;
+      late StartReads phone;
+
+      setUp(() {
+        final activity = {
+          leastRecent: DateTime.utc(2026, 12, 18, 9),
+          middle: DateTime.utc(2026, 12, 18, 10),
+          newest: DateTime.utc(2026, 12, 18, 11),
+        };
+        const desktopApp = 1;
+        const phoneApp = 2;
+        final start = StartReads(activityOf: (chatId) => activity[chatId])
+          ..show(leastRecent, device: desktopApp)
+          ..show(middle, device: phoneApp);
+        desktop = start.alike(device: desktopApp, atOnce: 1);
+        phone = start.alike(device: phoneApp, atOnce: 1);
+        desktopBegun = <int>[];
+        phoneBegun = <int>[];
+        for (final chatId in [leastRecent, middle, newest]) {
+          unawaited(desktop.run(chatId, () async => desktopBegun.add(chatId)));
+          unawaited(phone.run(chatId, () async => phoneBegun.add(chatId)));
+        }
+      });
+
+      test(
+        'when each takes its reads, '
+        'then each takes its own device\'s shown chat first, then the most recently active.',
+        () async {
+          await desktop.idle;
+          await phone.idle;
+
+          expect(
+            [desktopBegun, phoneBegun],
+            [
+              [leastRecent, newest, middle],
+              [middle, newest, leastRecent],
+            ],
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given the desktop showing the least recently active chat, its stream\'s order of reads open,',
+    () {
+      late StartReads start;
+      late StartReads stream;
+
+      setUp(() {
+        const desktopApp = 1;
+        start = StartReads(
+          activityOf: (chatId) => chatId == newest
+              ? DateTime.utc(2026, 12, 18, 11)
+              : DateTime.utc(2026, 12, 18, 9),
+          atOnce: 1,
+        )..show(leastRecent, device: desktopApp);
+        stream = start.alike(device: desktopApp);
+      });
+
+      test(
+        'when its stream ends, as its connection drops, and the start reads both chats, '
+        'then the newer chat\'s goes first: the desktop shows none.',
+        () async {
+          stream.close();
+          final begun = <int>[];
+          for (final chatId in [leastRecent, newest]) {
+            unawaited(start.run(chatId, () async => begun.add(chatId)));
+          }
+          await start.idle;
+
+          expect(begun, [newest, leastRecent]);
+        },
+      );
+    },
+  );
+
+  group(
+    'Given the phone showing the least recently active chat, its stream\'s order of reads open,',
+    () {
+      const phoneApp = 2;
+      late StartReads start;
+      late StartReads stream;
+
+      setUp(() {
+        start = StartReads(
+          activityOf: (chatId) => chatId == newest
+              ? DateTime.utc(2026, 12, 18, 11)
+              : DateTime.utc(2026, 12, 18, 9),
+          atOnce: 1,
+        )..show(leastRecent, device: phoneApp);
+        stream = start.alike(device: phoneApp);
+      });
+
+      test(
+        'when another stream of the phone\'s opens, as its connection comes back before the server sees it drop, '
+        'and the old one ends then, and the start reads both chats, '
+        'then the newer chat\'s goes first: the phone shows none till it tells again.',
+        () async {
+          final again = start.alike(device: phoneApp);
+          addTearDown(again.close);
+          stream.close();
+          final begun = <int>[];
+          for (final chatId in [leastRecent, newest]) {
+            unawaited(start.run(chatId, () async => begun.add(chatId)));
+          }
+          await start.idle;
+
+          expect(begun, [newest, leastRecent]);
+        },
+      );
+    },
+  );
+}

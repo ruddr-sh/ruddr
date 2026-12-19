@@ -6,6 +6,7 @@ import 'package:hc_client/hc_client.dart';
 import 'package:ruddr_server/src/agents/agent_machine.dart' show AgentColumns;
 import 'package:ruddr_server/src/agents/agent_service.dart';
 import 'package:ruddr_server/src/agents/server_hc.dart';
+import 'package:ruddr_server/src/chats/chat_list.dart';
 import 'package:ruddr_server/src/chats/chat_streams.dart';
 import 'package:ruddr_server/src/chats/history_expiry.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
@@ -87,6 +88,10 @@ void main() {
             },
           )..start();
           await agents.start();
+          // Each live chat's one tail, which its stream follows (S520), as
+          // `run` has it.
+          final list = ChatList(agents: agents, transcripts: transcripts)
+            ..start();
           await until(() => agents.gateway.connected);
           final history = HistoryExpiry(
             transcripts: transcripts,
@@ -101,6 +106,7 @@ void main() {
           );
           addTearDown(() async {
             await history.close();
+            await list.close();
             await transcripts.close();
             await agents.close();
           });
@@ -198,16 +204,20 @@ void main() {
     );
 
     group(
-      'Given a live chat whose watch is still opening its transcript,',
+      'Given a live chat whose one tail is still opening, and a watch of it waiting for that tail,',
       () {
-        late ChatWorld world;
         late StreamSubscription<ChatEvent> watch;
-        late Completer<void> releaseOpen;
-        late HistoryExpiry history;
+        late Completer<void> tailOpens;
         Timer? recheck;
 
         setUpAll(() async {
-          world = await ChatWorld.start(sessionBuilder);
+          tailOpens = Completer<void>();
+          // The chat's one tail, its rail's, opens once the test lets it
+          // (S520): the watch follows it, never a tail of its own.
+          final world = await ChatWorld.start(
+            sessionBuilder,
+            tailPace: (_) => tailOpens.future,
+          );
           final agent = await world.launch();
           final folder = (await scratchFolder()).path;
           final transcript = File('$folder/history.jsonl');
@@ -218,7 +228,7 @@ void main() {
             path: transcript.path,
           );
           await world.transcripts.transcriptsOf(agent.chatId);
-          history = HistoryExpiry(
+          final history = HistoryExpiry(
             transcripts: world.transcripts,
             chatOf: world.agents.chat,
             home: folder,
@@ -231,26 +241,9 @@ void main() {
             transcripts: world.transcripts,
             history: history,
           );
-          final opening = Completer<void>();
-          releaseOpen = Completer<void>();
-          final outside = Zone.current;
-          var held = false;
-          // The tail's first look at its transcript waits until the test
-          // lets it go; the history's hourly recheck is the follow's timer.
+          // The history's hourly recheck is the follow's timer.
           watch = runZoned(
-            () => IOOverrides.runZoned(
-              () => streams.watch(agent.chatId).listen((_) {}),
-              createFile: (path) {
-                final file = outside.run(() => File(path));
-                if (path != transcript.path) return file;
-                return _HeldFile(file, () async {
-                  if (held) return;
-                  held = true;
-                  opening.complete();
-                  await releaseOpen.future;
-                });
-              },
-            ),
+            () => streams.watch(agent.chatId).listen((_) {}),
             zoneSpecification: ZoneSpecification(
               createPeriodicTimer: (self, parent, zone, duration, callback) {
                 final timer = parent.createPeriodicTimer(
@@ -263,15 +256,14 @@ void main() {
               },
             ),
           );
-          await opening.future;
         });
 
-        group('when the app cancels it before the transcript opens,', () {
+        group('when the app cancels it before the tail opens,', () {
           late bool leftRunning;
 
           setUpAll(() async {
             await watch.cancel();
-            releaseOpen.complete();
+            tailOpens.complete();
             await until(() => recheck != null);
             try {
               await until(() => !recheck!.isActive);
@@ -288,39 +280,4 @@ void main() {
       },
     );
   }, rollbackDatabase: RollbackDatabase.disabled);
-}
-
-/// [file], whose `exists` waits for [beforeExists] once it has looked.
-final class _HeldFile implements File {
-  _HeldFile(this.file, this.beforeExists);
-
-  final File file;
-  final Future<void> Function() beforeExists;
-
-  @override
-  String get path => file.path;
-
-  @override
-  Future<bool> exists() async {
-    final exists = await file.exists();
-    await beforeExists();
-    return exists;
-  }
-
-  @override
-  Future<RandomAccessFile> open({FileMode mode = FileMode.read}) =>
-      file.open(mode: mode);
-
-  @override
-  Stream<FileSystemEvent> watch({
-    int events = FileSystemEvent.all,
-    bool recursive = false,
-  }) => file.watch(events: events, recursive: recursive);
-
-  @override
-  DateTime lastModifiedSync() => file.lastModifiedSync();
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) =>
-      throw UnsupportedError('${invocation.memberName}');
 }

@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:hc_client/hc_client.dart';
 import 'package:ruddr_server/src/agents/agent_service.dart';
 import 'package:ruddr_server/src/agents/server_hc.dart';
+import 'package:ruddr_server/src/chats/chat_list.dart';
 import 'package:ruddr_server/src/chats/chat_streams.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/transcripts/transcript_service.dart';
@@ -91,6 +92,11 @@ void main() {
           );
           final streams = ChatStreams(agents: agents, transcripts: transcripts);
           addTearDown(transcripts.close);
+          // The chat's one tail, which its stream follows (S520), as `run`
+          // has it.
+          final list = ChatList(agents: agents, transcripts: transcripts)
+            ..start();
+          addTearDown(list.close);
           events = [];
           final watch = streams.watch(agent.chatId).listen(events.add);
           addTearDown(watch.cancel);

@@ -3,6 +3,7 @@ import 'package:ruddr_server/src/agents/agent_service.dart';
 import 'package:ruddr_server/src/agents/server_hc.dart';
 import 'package:ruddr_server/src/approvals/approval_lines.dart';
 import 'package:ruddr_server/src/approvals/approval_service.dart';
+import 'package:ruddr_server/src/chats/chat_list.dart';
 import 'package:ruddr_server/src/chats/chat_streams.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/transcripts/transcript_service.dart';
@@ -68,6 +69,11 @@ void main() {
             addTearDown(approvals.close);
             await lines.start();
             await agents.start();
+            // Each live chat's one tail, which its streams follow (S520), as
+            // `run` has it.
+            final list = ChatList(agents: agents, transcripts: transcripts)
+              ..start();
+            addTearDown(list.close);
             streams = ChatStreams(
               agents: agents,
               transcripts: transcripts,

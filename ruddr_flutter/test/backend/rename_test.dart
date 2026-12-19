@@ -21,14 +21,14 @@ void main() {
   });
 
   test('Given Search listed, '
-      'when the window says you see it, '
-      'then the server is told you saw its chat.', () async {
+      'when the window says you see it, as it shows, '
+      'then the server is told you saw its chat, which shows.', () async {
     final api = FakeApi();
 
-    await backendOver(api).seeChat(ChatState.search.id);
+    await backendOver(api).seeChat(ChatState.search.id, shows: true);
 
     expect(api.calls, [
-      ['seenChat', 2],
+      ['seenChat', 2, true],
     ]);
   });
 

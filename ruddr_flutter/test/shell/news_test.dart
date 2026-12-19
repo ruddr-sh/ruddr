@@ -148,6 +148,23 @@ void main() {
         ChatState.triage.id,
       ]);
     });
+
+    testWidgets(
+      'when you open Brief, and then Triage, '
+      'then the server hears Brief shows, that it stopped showing as it goes, and that Triage shows (S520).',
+      (tester) async {
+        await startOn(tester, backend);
+
+        await showChat(tester, DecisionsPage.brief.id);
+        await showChat(tester, ChatState.triage.id);
+
+        expect(backend.seens, [
+          (chat: DecisionsPage.brief.id, shows: true),
+          (chat: DecisionsPage.brief.id, shows: false),
+          (chat: ChatState.triage.id, shows: true),
+        ]);
+      },
+    );
   });
 
   testWidgets(

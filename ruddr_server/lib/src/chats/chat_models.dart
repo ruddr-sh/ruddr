@@ -19,6 +19,7 @@ import '../transcripts/transcript_service.dart';
 import '../transcripts/whole_at.dart';
 import 'auto_resume.dart' show heldForLostConnection;
 import 'chat_list.dart';
+import 'start_reads.dart';
 import 'chat_streams.dart' show attentionOf, mapChange;
 import 'chat_views.dart';
 import 'history_expiry.dart';
@@ -51,6 +52,8 @@ final class ChatModels {
     this.views,
     this.times,
     this.screenWait = const Duration(seconds: 2),
+    this.buildsAtOnce,
+    this.buildPace,
     void Function(String message)? log,
   }) : _log = log ?? ((_) {});
 
@@ -86,6 +89,12 @@ final class ChatModels {
 
   /// How long a read of an agent's screen waits before it goes without.
   final Duration screenWait;
+
+  /// How many models each device's stream builds at once, as many as the
+  /// machine's cores unless a test gives how many, and what a test's
+  /// stream waits for before each is taken (S520; [_Client._builds]).
+  final int? buildsAtOnce;
+  final Future<void> Function()? buildPace;
 
   final void Function(String message) _log;
 
@@ -1083,7 +1092,17 @@ final class _Client {
   /// it, then its going. A chat's steps never wait for another's, so each
   /// model is told once it's built, whatever another's build costs.
   final _steps = KeyedSerial<int>();
+
+  /// Its models' builds, in the start's order (S520; StartReads.alike): the
+  /// chat its device shows first, the others' held back until its model is
+  /// told, its tail's opening waited for, then the most recently active
+  /// chat's, a few at a time. A chat shown while it builds goes before
+  /// every build not begun.
+  /// Made as it begins, and closed as it ends: the last of its device's
+  /// to end lets go of the chat that device shows (StartReads.close).
+  late final StartReads _builds;
   var _ended = false;
+  var _began = false;
 
   /// Whether a chat of it holds decision [decisionId], or it's on its way
   /// to one, as to a page of history.
@@ -1097,11 +1116,17 @@ final class _Client {
     (chat) => chat.holdsPage(pageId) || chat.awaitsPage(pageId),
   );
 
-  /// Tells the chats listed now, then begins each one's model, the most
-  /// recently active first, each in its chat's steps, following what moves
-  /// from now on; [ready], what the stream waited for the server before, is
-  /// each one's first part (S342).
+  /// Tells the chats listed now, then begins each one's model, in its
+  /// builds' order ([_builds]), each in its chat's steps, following what
+  /// moves from now on; [ready], what the stream waited for the server
+  /// before, is each one's first part (S342).
   void begin({Duration ready = Duration.zero}) {
+    _builds = models.list.startReads.alike(
+      device: app,
+      atOnce: models.buildsAtOnce,
+      pace: models.buildPace,
+    );
+    _began = true;
     models._clients.add(this);
     _facts = models._facts.stream.listen(_onFact, onDone: _close);
     final listed = [
@@ -1118,10 +1143,11 @@ final class _Client {
     }
   }
 
-  /// Builds chat [chatId]'s model in its steps, once its live tail follows
-  /// its transcript or settles not to (S301; startup.md, *What the app shows
-  /// stays until the server has it whole again*): one whose tail is
-  /// opening waits for it, never holding up the others' models, and the
+  /// Builds chat [chatId]'s model in its steps, in its builds' order, once
+  /// its live tail follows its transcript or settles not to (S301;
+  /// startup.md, *What the app shows stays until the server has it whole
+  /// again*): one whose tail is opening waits for it, never holding up the
+  /// others' models unless it's the chat its device shows (S520), and the
   /// app keeps the one it held meanwhile.
   void _buildOnce(int chatId) {
     final chat = told[chatId];
@@ -1130,17 +1156,33 @@ final class _Client {
     if (models.list.opening(chatId)) {
       chat.deferred = true;
       clock.waitsForTail();
-      return;
+    } else {
+      clock.queued();
     }
+    _step(
+      chatId,
+      () => _builds.run(chatId, () async {
+        if (!_ended && identical(told[chatId], chat)) await _build(chatId);
+      }, ready: chat.deferred ? chat.tailOpened.future : null),
+    );
+  }
+
+  /// [chat]'s tail opened or settled not to: its build waits no more.
+  static void _tailOpened(_Told chat) {
+    if (!chat.deferred) return;
     chat.deferred = false;
-    clock.queued();
-    _step(chatId, () => _build(chatId));
+    chat.clock?.queued();
+    chat.tailOpened.complete();
   }
 
   /// Ends the stream's following: a step under way is let go, never
   /// waited for, as one may wait on a service that stopped.
   Future<void> end() async {
     _ended = true;
+    if (_began) _builds.close();
+    for (final chat in told.values) {
+      _tailOpened(chat);
+    }
     models._clients.remove(this);
     models._letGoStampers();
     await _facts?.cancel();
@@ -1536,7 +1578,9 @@ final class _Client {
           if (told.containsKey(chatId)) return;
           told[chatId] = _Told();
           _buildOnce(chatId);
-        } else if (told.remove(chatId) != null) {
+        } else if (told.remove(chatId) case final gone?) {
+          // Its build, waiting for its tail, waits no more: it builds none.
+          _tailOpened(gone);
           _step(chatId, () async {
             if (told.containsKey(chatId)) return;
             _add(ChatModelEvent(kind: ChatModelEventKind.gone, chatId: chatId));
@@ -1549,8 +1593,8 @@ final class _Client {
       // A tail that opened lets a model waiting for it be built; one built
       // hears whether the server is caught up with its chat now (S301).
       case _TailMoved(:final chatId):
-        if (told[chatId]?.deferred ?? false) {
-          _buildOnce(chatId);
+        if (told[chatId] case final chat? when chat.deferred) {
+          if (!models.list.opening(chatId)) _tailOpened(chat);
         } else {
           _toChat(chatId, fact);
         }
@@ -1915,8 +1959,10 @@ final class _Told {
   var modeled = false;
   final waiting = <_Fact>[];
 
-  /// Whether its model waits for its live tail to open (S301).
+  /// Whether its model waits for its live tail to open (S301), and done
+  /// once it did or settled not to.
   var deferred = false;
+  final tailOpened = Completer<void>();
 
   /// Its model's build's clock, from when its stream wanted it to its model
   /// told (S342).

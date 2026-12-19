@@ -100,7 +100,9 @@ final class QueuePulls {
     String name,
     QueuePull queue,
   ) async {
-    final tail = await transcripts.follow(chatId);
+    // The chat's one tail, its rail's, from where it stands (S520): what
+    // was queued is never read back again for a pull.
+    final tail = await transcripts.tailOf(chatId);
     if (tail == null) {
       throw AgentException(
         kind: AgentErrorKind.stopped,
@@ -119,7 +121,6 @@ final class QueuePulls {
       }
     });
     try {
-      await tail.ready;
       if (tail.queued.isEmpty) return null;
       // A dialog's screen holds no box: it answers blocked at once, and
       // again should one open as the box empties.

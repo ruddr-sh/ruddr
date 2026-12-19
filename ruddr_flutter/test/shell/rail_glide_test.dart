@@ -386,7 +386,7 @@ void main() {
         await showChat(tester, ChatState.search.id);
 
         final work = await workUnder(find.byType(ThreadView), () async {
-          await backend.seeChat(ChatState.search.id);
+          await backend.seeChat(ChatState.search.id, shows: true);
           await deliver(tester);
         });
 
@@ -401,7 +401,7 @@ void main() {
         await showChat(tester, ChatState.search.id);
 
         final work = await workUnder(keptRow('Search'), () async {
-          await backend.seeChat(ChatState.search.id);
+          await backend.seeChat(ChatState.search.id, shows: true);
           await deliver(tester);
         });
 
@@ -452,7 +452,7 @@ void main() {
       await pumpApp(tester, backend: backend);
 
       final rows = await builtOf<ChatRow>(() async {
-        await backend.seeChat(working.id);
+        await backend.seeChat(working.id, shows: true);
         await deliver(tester);
       });
 

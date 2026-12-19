@@ -1,0 +1,317 @@
+import 'dart:async';
+import 'dart:io';
+
+/// The chats' reads of their transcripts a start makes, in one order
+/// (S520; chat.md, *The server keeps every chat's current turn in memory*:
+/// "A page never waits on older ones, even after the app or the phone
+/// restarts"): each live chat's tail as it opens, reading back the turn its
+/// transcript holds open, and each chat's row as it reads its transcripts'
+/// end; and, in an order of their own alike ([alike]), each device's
+/// stream's builds of the chats' models (ChatModels). Nothing is read more
+/// or less for it: only the order moves.
+///
+/// - **Newest first, a few at a time:** [atOnce] reads run at once, as
+///   many as the machine's cores unless given, each next one the chat most
+///   recently active's as [activityOf] says it then.
+/// - **A chat that shows goes first** ([show]): a device's showing a chat
+///   (`chats.seen`) puts the chat's reads before every read not begun, the
+///   chat shown latest first, and holds back every other read not begun
+///   while one of its reads, or its own ([opening]), runs or waits to be
+///   ready; until it stops showing ([hide]). A read under way goes on.
+///   Each device shows one chat at a time: the start's reads go by every
+///   device's, a device's stream's builds by its own ([alike]). A device
+///   whose streams all ended shows none, and one whose stream opens while
+///   another of its own is still open shows none till it tells again.
+/// - **A read waits to be ready** when asked so ([run]'s `ready`), as a
+///   model's build waits for its chat's tail to open, and is taken only
+///   once it is: none of the [atOnce] waits with it. The others go on
+///   meanwhile, unless it's a shown chat's, which holds them back while it
+///   shows; a chat shown in its place goes first.
+/// - **What waits behind them** ([idle]), as the warming does: the reads
+///   waiting and under way, and each shown chat's own reads ([opening]).
+///
+/// Each read runs in the zone it was asked in. [pace], when given, is
+/// waited for before each read is taken, as a test holds them; none waits
+/// in the server.
+final class StartReads {
+  StartReads({
+    required DateTime? Function(int chatId) activityOf,
+    int? atOnce,
+    Future<void> Function()? pace,
+  }) : this._(activityOf, atOnce, pace, _Shown(), false, null);
+
+  StartReads._(
+    this.activityOf,
+    int? atOnce,
+    this.pace,
+    this._shown,
+    this._forDevice,
+    this._device,
+  ) : atOnce = atOnce ?? Platform.numberOfProcessors {
+    _shown.orders.add(this);
+    if (!_forDevice) return;
+    final open = _shown.streams[_device] ?? 0;
+    _shown.streams[_device] = open + 1;
+    // Another of its device's still open is one whose connection dropped
+    // unseen, as the device's came back: what it showed then may show no
+    // longer, and the device tells again what shows now (S520;
+    // ServerBackend.watchModels).
+    if (open > 0 && _shown.devices.remove(_device) != null) _shown.moved();
+  }
+
+  /// Another order of reads, as this one's, by what [device] shows alone,
+  /// the paired app whose stream it is (null for none): its own [atOnce]
+  /// at a time unless given as many as the machine's cores, and its own
+  /// [pace], as each device's stream's builds of the chats' models take
+  /// theirs (ChatModels). [close] it once its reads are let go.
+  StartReads alike({
+    int? device,
+    int? atOnce,
+    Future<void> Function()? pace,
+  }) => StartReads._(activityOf, atOnce, pace, _shown, true, device);
+
+  /// How many reads run at once.
+  final int atOnce;
+
+  /// When chat [chatId] was last active, as its row says; null for a chat
+  /// it has no row of, taken last.
+  final DateTime? Function(int chatId) activityOf;
+
+  /// Waited for before each read is taken, when given.
+  final Future<void> Function()? pace;
+
+  final _waiting = <_Read>[];
+  var _running = 0;
+
+  /// How many reads were asked, each read's place among them: of two
+  /// reads alike, the one asked first goes first.
+  var _asked = 0;
+
+  /// What every device shows, shared by the orders alike.
+  final _Shown _shown;
+
+  /// Whether it goes by one device's shown chat alone, [_device]'s.
+  final bool _forDevice;
+  final int? _device;
+
+  /// The chats whose reads are taken and haven't ended, by how many.
+  final _runningChats = <int, int>{};
+
+  /// The chats whose own reads ([opening]) run, by how many.
+  final _openingChats = <int, int>{};
+
+  Completer<void>? _moved;
+
+  /// [read], a read of chat [chatId]'s transcripts a start makes, once its
+  /// turn comes and [ready], when given, is done, in the zone it was asked
+  /// in, whichever read's end takes it: its result, or its error.
+  Future<T> run<T>(
+    int chatId,
+    Future<T> Function() read, {
+    Future<void>? ready,
+  }) {
+    final done = Completer<T>();
+    final zone = Zone.current;
+    final waiting = _Read(chatId, ++_asked, ready, () async {
+      try {
+        done.complete(await zone.run(read));
+      } on Object catch (error, stack) {
+        done.completeError(error, stack);
+      }
+    });
+    _waiting.add(waiting);
+    if (ready != null) {
+      unawaited(
+        waiting.ready.then((_) {
+          waiting.isReady = true;
+          _next();
+        }),
+      );
+    }
+    _next();
+    return done.future;
+  }
+
+  /// [device] shows chat [chatId] (ChatList.seen), in place of the one it
+  /// showed: its reads not begun go before every other read not begun, and
+  /// before those of a chat shown before it.
+  void show(int chatId, {int? device}) {
+    _shown.devices[device] = (chatId: chatId, place: ++_shown.shows);
+    _shown.moved();
+  }
+
+  /// [device]'s chat [chatId] stopped showing (ChatList.seen): its reads
+  /// not begun take their place among the others' again, and its reads
+  /// under way hold back none.
+  void hide(int chatId, {int? device}) {
+    if (_shown.devices[device]?.chatId != chatId) return;
+    _shown.devices.remove(device);
+    _shown.moved();
+  }
+
+  /// [read], a shown chat's own reads of chat [chatId], which hold back
+  /// the reads not begun while it shows, and which [idle] waits for too,
+  /// its chat's start reads gone first ([show]).
+  Future<T> opening<T>(int chatId, Future<T> Function() read) async {
+    _count(_openingChats, chatId, 1);
+    try {
+      return await read();
+    } finally {
+      _count(_openingChats, chatId, -1);
+      _tellMoved();
+      _next();
+    }
+  }
+
+  /// Lets go of what every device shows, its reads not begun left as they
+  /// are. The last order of its device's to close lets go of the chat that
+  /// device shows: a device shows none once its streams ended, as when its
+  /// connection drops, and tells it again as it comes back (S520).
+  void close() {
+    if (!_shown.orders.remove(this) || !_forDevice) return;
+    final left = _shown.streams[_device]! - 1;
+    if (left > 0) {
+      _shown.streams[_device] = left;
+      return;
+    }
+    _shown.streams.remove(_device);
+    if (_shown.devices.remove(_device) != null) _shown.moved();
+  }
+
+  /// Whether no read waits or runs, and no shown chat's own reads run.
+  bool get isIdle => _running == 0 && _waiting.isEmpty && _openingChats.isEmpty;
+
+  /// Done once [isIdle]: what the warming waits for before each chat
+  /// (ChatWarming).
+  Future<void> get idle async {
+    while (!isIdle) {
+      await (_moved ??= Completer<void>()).future;
+    }
+  }
+
+  /// Where chat [chatId] stands among the chats that show: the later the
+  /// show, the higher; 0 for one that doesn't.
+  int _placeOf(int chatId) {
+    if (_forDevice) {
+      final shown = _shown.devices[_device];
+      return shown != null && shown.chatId == chatId ? shown.place : 0;
+    }
+    var place = 0;
+    for (final shown in _shown.devices.values) {
+      if (shown.chatId == chatId && shown.place > place) place = shown.place;
+    }
+    return place;
+  }
+
+  bool _shows(int chatId) => _placeOf(chatId) > 0;
+
+  /// Whether a shown chat's read, or its own, runs, or a shown chat's read
+  /// waits to be ready: the others wait.
+  bool get _holding =>
+      _runningChats.keys.any(_shows) ||
+      _openingChats.keys.any(_shows) ||
+      _waiting.any((read) => !read.isReady && _shows(read.chatId));
+
+  /// The reads that may be taken now: those ready, only a shown chat's
+  /// while one holds the others back.
+  Iterable<_Read> get _takeable {
+    final holding = _holding;
+    return _waiting.where(
+      (read) => read.isReady && (!holding || _shows(read.chatId)),
+    );
+  }
+
+  /// Takes the next reads while fewer than [atOnce] run and one may be
+  /// taken.
+  void _next() {
+    while (_running < atOnce && _takeable.isNotEmpty) {
+      _running++;
+      unawaited(_take());
+    }
+  }
+
+  /// Takes the read that goes first now among those that may be taken,
+  /// once [pace] says, and runs it; none, for none.
+  Future<void> _take() async {
+    try {
+      await pace?.call();
+      final takeable = _takeable;
+      if (takeable.isEmpty) return;
+      final read = takeable.reduce(_first);
+      _waiting.remove(read);
+      _count(_runningChats, read.chatId, 1);
+      try {
+        await read.run();
+      } finally {
+        _count(_runningChats, read.chatId, -1);
+      }
+    } finally {
+      _running--;
+      _tellMoved();
+      _next();
+    }
+  }
+
+  /// Which of [a] and [b] goes first: the chat shown latest, then the most
+  /// recently active, then the one asked first.
+  _Read _first(_Read a, _Read b) {
+    final shown = _placeOf(a.chatId).compareTo(_placeOf(b.chatId));
+    if (shown != 0) return shown > 0 ? a : b;
+    final active = switch ((activityOf(a.chatId), activityOf(b.chatId))) {
+      (final at?, final bt?) => at.compareTo(bt),
+      (_?, null) => 1,
+      (null, _?) => -1,
+      (null, null) => 0,
+    };
+    if (active != 0) return active > 0 ? a : b;
+    return a.asked < b.asked ? a : b;
+  }
+
+  static void _count(Map<int, int> counts, int chatId, int by) {
+    final now = (counts[chatId] ?? 0) + by;
+    if (now == 0) {
+      counts.remove(chatId);
+    } else {
+      counts[chatId] = now;
+    }
+  }
+
+  void _tellMoved() {
+    final moved = _moved;
+    _moved = null;
+    moved?.complete();
+  }
+}
+
+/// The chat each device shows, by the paired app it is (null for none),
+/// each with how many shows came up to it: the chat shown latest goes
+/// first. Each order alike is told as it moves. How many of each device's
+/// orders are open, its streams'.
+final class _Shown {
+  final devices = <int?, ({int chatId, int place})>{};
+  final streams = <int?, int>{};
+  var shows = 0;
+  final orders = <StartReads>{};
+
+  void moved() {
+    for (final order in orders.toList()) {
+      order._next();
+    }
+  }
+}
+
+/// A read waiting its turn: its chat's, the [asked]th asked, taken once
+/// [ready], when given, is done, its error or not.
+final class _Read {
+  _Read(this.chatId, this.asked, Future<void>? ready, this.run)
+    : ready =
+          ready?.then<void>((_) {}, onError: (Object _) {}) ??
+          Future<void>.value(),
+      isReady = ready == null;
+
+  final int chatId;
+  final int asked;
+  final Future<void> ready;
+  bool isReady;
+  final Future<void> Function() run;
+}
