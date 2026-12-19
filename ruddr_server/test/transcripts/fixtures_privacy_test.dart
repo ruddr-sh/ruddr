@@ -39,8 +39,8 @@ void main() {
     ];
 
     test('when they are listed, '
-        'then there are eighty-two of them.', () {
-      expect(fixtures.length, 82);
+        'then there are eighty-four of them.', () {
+      expect(fixtures.length, 84);
     });
 
     test(
@@ -103,7 +103,7 @@ void main() {
 
     test(
       'when every field in them is read, '
-      'then each is one the adapters read to classify or draw a line, or one that tells a background task, a command or a goal.',
+      'then each is one the adapters read to classify or draw a line, or one that tells a background task, a command, a goal or a loop.',
       () {
         // Paths: `.` between keys, `[]` for a list's elements, `.*` for
         // anything below (a tool call's input, which its card reads).
@@ -176,6 +176,30 @@ void main() {
           'origin.from',
           'origin.verifiedPeerPid',
           'origin.body',
+          // A loop's (L461): a scheduled task's firing, its task, cron and
+          // kind; the turn it starts, its task and what woke it; and a
+          // CronCreate, CronList or ScheduleWakeup result, each task, its
+          // schedule and its next firing, or that the loop stopped.
+          'taskId',
+          'cron',
+          'taskKind',
+          'cronKind',
+          'scheduledTaskId',
+          'wakeupSource',
+          'turnOrigin',
+          'toolUseResult.id',
+          'toolUseResult.humanSchedule',
+          'toolUseResult.recurring',
+          'toolUseResult.nextFireAt',
+          'toolUseResult.maxAgeMs',
+          'toolUseResult.jobs[].id',
+          'toolUseResult.jobs[].cron',
+          'toolUseResult.jobs[].recurring',
+          'toolUseResult.jobs[].nextFireAt',
+          'toolUseResult.scheduledFor',
+          'toolUseResult.clampedDelaySeconds',
+          'toolUseResult.wasClamped',
+          'toolUseResult.stopped',
           // Why a turn ended short (S146).
           'isApiErrorMessage',
           'error',

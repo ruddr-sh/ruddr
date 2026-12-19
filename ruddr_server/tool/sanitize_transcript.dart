@@ -135,6 +135,36 @@ const claudeGoals = {
   'attachment.tokens',
 };
 
+/// The fields that tell a Claude agent's loop (L461), kept on its loop's
+/// lines alone: a scheduled task's firing, which names its task, its cron
+/// and, for a self-paced `/loop`'s wakeup, its kind; the turn that firing
+/// starts, which names its task and what woke it; and a `CronCreate`,
+/// `CronList` or `ScheduleWakeup` result, which names each task, its
+/// schedule and its next firing, or that the loop stopped. Never a task's
+/// prompt, whose words its queued line keeps.
+const claudeLoops = {
+  'taskId',
+  'cron',
+  'taskKind',
+  'cronKind',
+  'scheduledTaskId',
+  'wakeupSource',
+  'turnOrigin',
+  'toolUseResult.id',
+  'toolUseResult.humanSchedule',
+  'toolUseResult.recurring',
+  'toolUseResult.nextFireAt',
+  'toolUseResult.maxAgeMs',
+  'toolUseResult.jobs[].id',
+  'toolUseResult.jobs[].cron',
+  'toolUseResult.jobs[].recurring',
+  'toolUseResult.jobs[].nextFireAt',
+  'toolUseResult.scheduledFor',
+  'toolUseResult.clampedDelaySeconds',
+  'toolUseResult.wasClamped',
+  'toolUseResult.stopped',
+};
+
 /// The fields the Codex adapter reads to draw a line.
 const codexDrawn = {
   'timestamp',
@@ -349,6 +379,14 @@ String sanitizeLine(AgentKind kind, String line) {
     {'type': 'goal_status'} => claudeGoals,
     _ => const <String>{},
   };
+  final loop = switch (json) {
+    {'subtype': 'scheduled_task_fire'} ||
+    {'scheduledTaskId': String()} ||
+    {'toolUseResult': {'nextFireAt': _}} ||
+    {'toolUseResult': {'jobs': _}} ||
+    {'toolUseResult': {'scheduledFor': _}} => claudeLoops,
+    _ => const <String>{},
+  };
   return jsonEncode(
     project(
       json,
@@ -366,6 +404,7 @@ String sanitizeLine(AgentKind kind, String line) {
           ...claudeTasks,
           ...claudeCommands,
           ...goal,
+          ...loop,
           ...claudeFailures,
         },
         (false, false) => {
@@ -373,6 +412,7 @@ String sanitizeLine(AgentKind kind, String line) {
           ...claudeTasks,
           ...claudeCommands,
           ...goal,
+          ...loop,
         },
       },
     ),

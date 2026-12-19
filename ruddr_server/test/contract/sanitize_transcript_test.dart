@@ -13,7 +13,8 @@ import '../grok/support/grok_mirrors.dart' show grokRunsOn;
 /// kits' readers (S189, S246; tool/sanitize_transcript.dart,
 /// tool/recordings_hold.dart): whether a call's result is an error, which
 /// tells a command you denied never ran; and the window a Grok session
-/// runs with (S348).
+/// runs with (S348); and a loop's task, its schedule and its next firing,
+/// never its prompt (L461).
 void main() {
   test(
     'Given Grok\'s reader\'s line that its session runs gpt-6-luna with a 272k context, '
@@ -71,6 +72,89 @@ void main() {
           },
           'status': 'completed',
         },
+      });
+    },
+  );
+
+  test(
+    'Given Claude\'s line that its loop\'s task a0832b5c fired, a self-paced /loop\'s wakeup at 9:03, with its prompt, '
+    'when the sanitizer keeps it for a kit, '
+    'then it keeps the task, its cron and its kind, and not its prompt (L461).',
+    () {
+      final kept = sanitizer.sanitizeLine(
+        AgentKind.claude,
+        jsonEncode({
+          'isSidechain': false,
+          'type': 'system',
+          'subtype': 'scheduled_task_fire',
+          'content': 'Claude resuming /loop wakeup (Dec 19 9:03am)',
+          'isMeta': false,
+          'timestamp': '2026-12-19T12:03:00.000Z',
+          'uuid': 'fire-1',
+          'taskId': 'a0832b5c',
+          'cron': '3 9 * * *',
+          'prompt': '/loop Reply with the one word tock.',
+          'taskKind': 'loop',
+          'cronKind': 'loop',
+          'cwd': '/work',
+        }),
+      );
+
+      expect(jsonDecode(kept), {
+        'isSidechain': false,
+        'type': 'system',
+        'subtype': 'scheduled_task_fire',
+        'content': 'Claude resuming /loop wakeup (Dec 19 9:03am)',
+        'isMeta': false,
+        'timestamp': '2026-12-19T12:03:00.000Z',
+        'uuid': 'fire-1',
+        'taskId': 'a0832b5c',
+        'cron': '3 9 * * *',
+        'taskKind': 'loop',
+        'cronKind': 'loop',
+      });
+    },
+  );
+
+  test(
+    'Given Claude\'s result of a CronCreate call that set task bd19b933 every minute, its next firing at 8:54, with its prompt, '
+    'when the sanitizer keeps it for a kit, '
+    'then it keeps the task, its schedule and its next firing, and not its prompt (L461).',
+    () {
+      final kept = sanitizer.sanitizeLine(
+        AgentKind.claude,
+        jsonEncode({
+          'type': 'user',
+          'uuid': 'result-1',
+          'timestamp': '2026-12-19T11:53:24.000Z',
+          'message': {
+            'role': 'user',
+            'content': [
+              {
+                'type': 'tool_result',
+                'tool_use_id': 'toolu_cron',
+                'content': 'Scheduled recurring job bd19b933 (Every minute).',
+              },
+            ],
+          },
+          'toolUseResult': {
+            'id': 'bd19b933',
+            'humanSchedule': 'Every minute',
+            'recurring': true,
+            'durable': false,
+            'nextFireAt': 1797681262160,
+            'maxAgeMs': 2592000000,
+            'prompt': 'Reply with the one word tick.',
+          },
+        }),
+      );
+
+      expect((jsonDecode(kept) as Map)['toolUseResult'], {
+        'id': 'bd19b933',
+        'humanSchedule': 'Every minute',
+        'recurring': true,
+        'nextFireAt': 1797681262160,
+        'maxAgeMs': 2592000000,
       });
     },
   );
