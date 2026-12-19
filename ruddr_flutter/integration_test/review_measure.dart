@@ -24,6 +24,8 @@ import 'package:ruddr_flutter/src/shell/decisions_state.dart'
 import 'package:ruddr_flutter/src/shell/open_chat.dart';
 import 'package:ruddr_flutter/src/shell/review_code.dart';
 import 'package:ruddr_flutter/src/shell/review_list.dart' show ReviewList;
+import 'package:ruddr_flutter/src/shell/review_state.dart'
+    show ReviewAllShows, reviewPlaceProvider, reviewScopedProvider, shownOf;
 
 import '../test/support/fixtures.dart' show Projects;
 import '../test/support/review_fixtures.dart';
@@ -204,14 +206,22 @@ Rect rectOf(Element element) {
   return box.localToGlobal(Offset.zero) & box.size;
 }
 
+/// How a click's and a wheel's events reach the app, as the framework
+/// takes a pointer's: on the Windows build, as a device's; in
+/// flutter_tester, as its test's own, since the live binding it runs
+/// `integration_test/` in drops a device's.
+typedef SendPointer = void Function(PointerEvent event);
+
 var _pointer = 40;
 
-/// A click at [at], as the framework takes it, [frame] between its down
-/// and its up.
-Future<void> tapAt(Offset at, Future<void> Function() frame) async {
-  final binding = GestureBinding.instance;
+/// A click at [at], sent by [send], [frame] between its down and its up.
+Future<void> tapAt(
+  Offset at,
+  Future<void> Function() frame,
+  SendPointer send,
+) async {
   final pointer = ++_pointer;
-  binding.handlePointerEvent(
+  send(
     PointerDownEvent(
       pointer: pointer,
       position: at,
@@ -219,7 +229,7 @@ Future<void> tapAt(Offset at, Future<void> Function() frame) async {
     ),
   );
   await frame();
-  binding.handlePointerEvent(
+  send(
     PointerUpEvent(
       pointer: pointer,
       position: at,
@@ -234,6 +244,7 @@ Future<void> tapAt(Offset at, Future<void> Function() frame) async {
 Future<bool> tapInList(
   String text,
   Future<void> Function() frame, {
+  required SendPointer send,
   bool inList = true,
 }) async {
   bool listed(Element element) {
@@ -249,17 +260,20 @@ Future<bool> tapInList(
     (widget) => widget is RichText && widget.text.toPlainText() == text,
   ).where((element) => !inList || listed(element));
   if (found.isEmpty) return false;
-  await tapAt(rectOf(found.first).center, frame);
+  await tapAt(rectOf(found.first).center, frame, send);
   return true;
 }
 
 /// Opens the team's review in [container] given the window, its list on
 /// Commits and its code on All changes, after A225's row is clicked when
-/// [pick] says; each step's word in the notes it gives back.
+/// [pick] says; each step's word in the notes it gives back, and last
+/// whether the code shows All changes then, which Commits shows first
+/// where there's no All changes to click.
 Future<List<String>> openMeasuredReview(
   ProviderContainer container, {
   required bool pick,
   required Future<void> Function(int count) frames,
+  required SendPointer send,
 }) async {
   Future<void> frame() => frames(1);
   await frames(120);
@@ -272,21 +286,47 @@ Future<List<String>> openMeasuredReview(
   await frames(90);
   final notes = <String>[];
   if (pick) {
-    notes.add('units: ${await tapInList('Units', frame)}');
+    notes.add('units: ${await tapInList('Units', frame, send: send)}');
     await frames(60);
-    notes.add('picked: ${await tapInList(measuredRow, frame)}');
+    notes.add('picked: ${await tapInList(measuredRow, frame, send: send)}');
     await frames(90);
   }
-  notes.add('commits: ${await tapInList('Commits', frame)}');
+  notes.add('commits: ${await tapInList('Commits', frame, send: send)}');
   await frames(60);
   notes.add(
-    'all changes: ${await tapInList('All changes', frame, inList: false)}',
+    'all changes: ${await tapInList('All changes', frame, send: send, inList: false)}',
   );
   await frames(90);
   if (allLaidOut((widget) => widget is ReviewCode).isEmpty) {
     notes.add('no code');
   }
+  final review = container.read(reviewScopedProvider(TeamReview.id)).value;
+  final place = container.read(reviewPlaceProvider(TeamReview.id));
+  notes.add(
+    'shows all changes: ${review != null && shownOf(review, place, whole: true) is ReviewAllShows}',
+  );
   return notes;
+}
+
+/// How far down the code's view stands scrolled, so that a report shows
+/// its wheel turned it; null where no code shows.
+double? codeScrolled() {
+  double? found;
+  void visit(Element element) {
+    if (found != null) return;
+    if (element case StatefulElement(
+      :final ScrollableState state,
+    ) when state.widget.axisDirection == AxisDirection.down) {
+      found = state.position.pixels;
+      return;
+    }
+    element.visitChildren(visit);
+  }
+
+  for (final code in allLaidOut((widget) => widget is ReviewCode)) {
+    code.visitChildren(visit);
+  }
+  return found;
 }
 
 /// Where the code's middle stands, which the wheel turns over.
@@ -295,25 +335,25 @@ Offset codeMiddle() {
   return code.isEmpty ? Offset.zero : rectOf(code.first).center;
 }
 
-/// A notch of the wheel over [at], down by [by].
-void turnWheel(Offset at, {double by = 90}) =>
-    GestureBinding.instance.handlePointerEvent(
-      PointerScrollEvent(
-        position: at,
-        scrollDelta: Offset(0, by),
-        kind: PointerDeviceKind.mouse,
-      ),
-    );
+/// A notch of the wheel over [at], down by [by], sent by [send].
+void turnWheel(Offset at, SendPointer send, {double by = 90}) => send(
+  PointerScrollEvent(
+    position: at,
+    scrollDelta: Offset(0, by),
+    kind: PointerDeviceKind.mouse,
+  ),
+);
 
 /// The scroll A273 timed: 160 notches down All changes, one each other
 /// frame, the next file's lines coming each eight notches.
 Future<void> scrollWhileLinesCome(
   Held held, {
   required Future<void> Function(int count) frames,
+  required SendPointer send,
 }) async {
   final at = codeMiddle();
   for (var notch = 0; notch < 160; notch++) {
-    turnWheel(at);
+    turnWheel(at, send);
     if (notch % 8 == 7) held.release();
     await frames(2);
   }
@@ -341,10 +381,11 @@ Future<Map<String, Object>> holdStillWhileLinesCome(
   int files, {
   required Size window,
   required Future<void> Function(int count) frames,
+  required SendPointer send,
 }) async {
   final at = codeMiddle();
   for (var notch = 0; notch < 12; notch++) {
-    turnWheel(at);
+    turnWheel(at, send);
     await frames(2);
   }
   await frames(30);

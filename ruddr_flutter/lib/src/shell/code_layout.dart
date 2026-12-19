@@ -44,17 +44,16 @@ import 'review_code.dart';
 typedef CodeCursorRoom = ({Object id, double room, double lead});
 
 /// The row the code's view's top stands in ([CodeLayout.landingAt]): its
-/// id, [row], its file's [path], for a row of a change whose lines are on
-/// their way its [place] among its file's rows, the [place]th of those
-/// that stand as many as its lines will once they come, and none for
-/// another; how far above the view's top its top stands, [at], and that
+/// id, [row]; what finds it, or the row that takes its place, once its
+/// file's lines come, [into] ([codeRowKeyOf]): for a row of a change whose
+/// lines are on their way, the row of its change it stood for, whatever
+/// the folds around it open to as they come; how far above the view's top its top stands, [at], and that
 /// as a share of its height, [share]; how many rows of lines on their way
 /// stood then, [coming]; and at which of its wraps its lines stood then,
 /// [wrapped].
 typedef CodeLanding = ({
   Object row,
-  String path,
-  int? place,
+  CodeRowKey into,
   double at,
   double share,
   int coming,
@@ -1013,22 +1012,11 @@ class CodeLayout extends ChangeNotifier {
     final at = rowAt(top);
     if (at == null) return null;
     final row = _rows[at];
-    int? place;
-    if (row is CodeComing) {
-      var before = 0;
-      for (var each = at - 1; each >= 0; each--) {
-        final above = _rows[each];
-        if (above.file.path != row.file.path) break;
-        if (_standsForLines(above)) before++;
-      }
-      place = before;
-    }
     final down = top - offsetOf(at);
     final tall = offsetOf(at + 1) - offsetOf(at);
     return (
       row: row.id,
-      path: row.file.path,
-      place: place,
+      into: codeRowKeyOf(_rows, at),
       at: -down,
       share: tall > 0 ? down / tall : 0,
       coming: _coming,
@@ -1040,19 +1028,13 @@ class CodeLayout extends ChangeNotifier {
   /// the one that took its place once its file's lines came, stands where
   /// it stood, as lines on their way came or more went on their way above
   /// it or in its place (review.md, *Round 5*'s *Loading*: nothing above
-  /// what you're reading moves as they come); none while the same rows of
-  /// lines stand on their way, or with its row and its file gone.
+  /// what you're reading moves as they come), whatever the folds above it
+  /// opened to as they came; none while the same rows of lines stand on
+  /// their way, or with its row and the one taking its place gone.
   double? landedAt(CodeLanding landing) {
     if (_coming == landing.coming) return null;
-    if (indexOf(landing.row) case final at?) return offsetOf(at) - landing.at;
-    final place = landing.place;
-    if (place == null) return null;
-    var each = 0;
-    for (var at = 0; at < _rows.length; at++) {
-      final row = _rows[at];
-      if (row.file.path != landing.path || !_standsForLines(row)) continue;
-      if (each == place) return offsetOf(at) - landing.at;
-      each++;
+    if ((indexOf(landing.row) ?? landing.into.indexIn(this)) case final at?) {
+      return offsetOf(at) - landing.at;
     }
     return null;
   }
@@ -1072,14 +1054,6 @@ class CodeLayout extends ChangeNotifier {
     final top = offsetOf(at);
     return top + landing.share * (offsetOf(at + 1) - top);
   }
-
-  /// Whether [row] is one of those a file stands as many of as its lines
-  /// take, before they come and once they have: not its head, nor a thread,
-  /// a pile or a peek, which stand over or under them.
-  static bool _standsForLines(CodeRow row) => switch (row) {
-    CodeHead() || CodeThread() || CodePile() || CodePeek() => false,
-    _ => true,
-  };
 
   /// How far down [position]'s view can stand, as the code stands now:
   /// past its list's extent while the list hasn't laid out the lines just

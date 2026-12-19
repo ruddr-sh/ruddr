@@ -174,10 +174,15 @@ Future<void> main(List<String> args) async {
     container,
     pick: pick,
     frames: _frames,
+    send: binding.handlePointerEvent,
   );
   await _frames(2);
   final from = _now;
-  await scrollWhileLinesCome(held, frames: _frames);
+  await scrollWhileLinesCome(
+    held,
+    frames: _frames,
+    send: binding.handlePointerEvent,
+  );
   final span = (from, _now);
   held.releaseAll();
   await _frames(30);

@@ -539,6 +539,11 @@ class ReviewFile {
   /// folded one's are read as its fold opens, in the code that opened it.
   final bool linesIn;
 
+  /// Whether its changes' lines are on their way, as its code stands
+  /// waiting for them (S224; review.md, *Round 6*'s *A file opening*): not
+  /// in yet, and not folded, whose lines its fold reads.
+  bool get linesComing => !folded && !linesIn;
+
   /// It with [changes] for its own, as its changes with their lines once
   /// they're read (S224), or a folded file's one change with its lines once
   /// its fold opens (S160, S202); [linesIn] none for changes whose lines

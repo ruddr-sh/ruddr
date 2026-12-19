@@ -33,7 +33,7 @@ import 'package:ruddr_flutter/src/widgets/still_bars.dart';
 import 'app.dart' show showChat;
 import 'captures.dart';
 import 'code_cursor.dart' show keptScopes;
-import 'motion.dart' show motionLimit;
+import 'motion.dart' show drawnOpacityOf, motionLimit;
 import 'descendant.dart';
 import 'pages.dart';
 import 'review_fixtures.dart';
@@ -1053,6 +1053,34 @@ Finder get foldsStanding => inReview(
     (widget) => widget is ReviewFoldRow && widget.fold is CodeFold,
   ),
 );
+
+/// What the folds standing in the review's code draw: each of their words,
+/// their buttons' and the name after them.
+Finder get foldWords =>
+    find.descendant(of: foldsStanding, matching: find.byType(RichText));
+
+/// How many pairs of the folds in the review's code draw their words over
+/// each other in the frame that shows: rows that cross, each drawn
+/// through every fade and opacity around it.
+int foldsOverEachOther(WidgetTester tester) {
+  final drawn = <Rect>[];
+  for (final element in foldsStanding.evaluate()) {
+    final fold = find.byElementPredicate((each) => each == element);
+    final words = find.descendant(of: fold, matching: find.byType(RichText));
+    if (words.evaluate().isEmpty || drawnOpacityOf(tester, fold) == 0) {
+      continue;
+    }
+    drawn.add(tester.getRect(fold));
+  }
+  var pairs = 0;
+  for (final (at, rect) in drawn.indexed) {
+    for (final other in drawn.skip(at + 1)) {
+      final cut = rect.intersect(other);
+      if (cut.width > 0 && cut.height > 0) pairs++;
+    }
+  }
+  return pairs;
+}
 
 /// The review's code on the phone, and what [finder] finds in it.
 Finder get phoneCode => inReview(find.byType(ReviewPhoneCode));

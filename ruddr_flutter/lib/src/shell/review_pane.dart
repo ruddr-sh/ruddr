@@ -3558,11 +3558,12 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
 
   /// The row under the bar, the code's top line under the scopes kept over
   /// it ([CodeCursor.keptOver]), and how far down the code's view its
-  /// leading edge stands now: a line by its number, which a fold opening
-  /// over it or folding back takes in its place ([CodeLineAt]); a fold by
-  /// its first line, which stands in its place as it opens, so that a view
-  /// at the file's top stays there; any other row by its own. None with
-  /// no code laid out.
+  /// leading edge stands now: as [codeRowKeyOf] finds it again, a line by
+  /// its number, which a fold opening over it or folding back takes in its
+  /// place; a fold by its first line, which stands in its place as it
+  /// opens, so that a view at the file's top stays there; a row of a
+  /// change whose lines are on their way by its place among its change's,
+  /// as they come; any other row by its own. None with no code laid out.
   ({CodeRowKey key, double at})? _underTheBarNow() {
     if (!_list.isAttached) return null;
     // From the row the list has at the view's top, as it laid it out, down
@@ -3578,14 +3579,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       at += _layout.heightAt(index);
       index++;
     }
-    return (
-      key: switch (rows[index]) {
-        final CodeLine line => CodeLineAt.of(line),
-        final CodeFold fold => CodeLineAt.firstOf(fold),
-        final row => CodeRowOf(row.id),
-      },
-      at: at,
-    );
+    return (key: codeRowKeyOf(rows, index), at: at);
   }
 
   /// Holds [under], the row under the bar, where it stands in the code's

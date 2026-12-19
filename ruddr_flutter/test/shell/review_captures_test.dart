@@ -165,8 +165,9 @@ Future<void> showWhole(WidgetTester tester) async {
 }
 
 /// The review given the window, sent in stages, All changes shown, the
-/// picker's lines read and its test's on their way a while, as page 72's
-/// #code-d draws lines on their way.
+/// picker's lines and its test's on their way a while, as page 72's
+/// #code-d draws lines on their way, and page 93's #code-k the picker's
+/// folds, empty until they come.
 Future<void> showComing(WidgetTester tester) async {
   final backend =
       ReviewPage.backend(
@@ -176,10 +177,10 @@ Future<void> showComing(WidgetTester tester) async {
         )
         ..sendsStaged = true
         ..sendsTexts = true;
-  // The picker's lines come at once, as it opens on it; its test's wait.
+  // The picker's lines wait, as it opens on it, and its test's.
   final held = Completer<void>();
   addTearDown(() => held.isCompleted ? null : held.complete());
-  backend.reviewChangesWait.addAll([Future.value(), held.future]);
+  backend.reviewChangesWait.addAll([held.future, held.future]);
   await startWithReview(tester, backend);
   await openReviewExpanded(tester);
   await tester.tap(inReviewList(find.text('Commits')));
@@ -439,7 +440,7 @@ void main() {
   );
 
   testWidgets(
-    "Given the review given the window, the picker's first change reviewed, All changes shown, the picker's test's lines on their way a while, as page 72's #code-d draws them, in the light theme, "
+    "Given the review given the window, the picker's first change reviewed, All changes shown, the picker's lines and its test's on their way a while, as page 72's #code-d draws them, the picker's folds empty as page 93's #code-k draws them, in the light theme, "
     'when the window is captured, '
     'then the capture is the size of a desktop drawing.',
     (tester) async {
@@ -453,7 +454,7 @@ void main() {
   );
 
   testWidgets(
-    "Given the review given the window, the picker's first change reviewed, All changes shown, the picker's test's lines on their way a while, as page 72's #code-d draws them, in the dark theme, "
+    "Given the review given the window, the picker's first change reviewed, All changes shown, the picker's lines and its test's on their way a while, as page 72's #code-d draws them, the picker's folds empty as page 93's #code-k draws them, in the dark theme, "
     'when the window is captured, '
     'then the capture is the size of a desktop drawing.',
     (tester) async {

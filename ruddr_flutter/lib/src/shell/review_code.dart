@@ -254,6 +254,10 @@ const CodeFoldOpened codeFoldShut = (down: 0, up: 0);
 /// so, once the wait has held; once their reading failed, [failed], what
 /// failed and why, which reads them again (loading.md). As it opens part
 /// of the way, it stands for what's still folded, its [key] the same.
+/// While its file's lines are on their way, [coming], it stands shut and
+/// empty at its height beside their still bars, whatever opened it, and
+/// comes with them, its [key] the same (review.md, *Round 6*'s *A file
+/// opening*).
 final class CodeFold extends CodeRow {
   const CodeFold(
     super.file, {
@@ -275,6 +279,9 @@ final class CodeFold extends CodeRow {
   final CodeFoldAt at;
   final bool reading;
   final ViewFailed? failed;
+
+  /// Whether its file's lines are on their way ([ReviewFile.linesComing]).
+  bool get coming => file.linesComing;
 
   /// The change over it, none for one above its file's first.
   final ReviewChange? before;
@@ -1353,10 +1360,14 @@ List<CodeRow> codeRowsOf(
   // [fold], open as far as [opened] has it, or whole for a file [whole]
   // names: the lines it shows from its top, then what's still folded, then
   // the lines it shows from its foot; folded whole while any line it would
-  // show isn't there to read.
+  // show isn't there to read, or while its file's lines are on their way,
+  // its text read or not, so that none of it shows before them.
   void foldOf(CodeFold fold) {
     final count = fold.lines;
     if (count <= 0) return;
+    if (fold.coming) {
+      return rows.add(_foldAsRead(fold, reading: reading, failed: failed));
+    }
     CodeFoldOpened within(CodeFoldOpened open) {
       final down = open.down.clamp(0, count);
       return (down: down, up: open.up.clamp(0, count - down));
@@ -1675,7 +1686,7 @@ List<CodeRow> codeRowsOf(
     // Its lines on their way, read as it shows (S224): a row for each; one
     // for a file whose changes count none, as one renamed with no line
     // changed, so that it shows, and reads them.
-    final coming = !file.folded && !file.linesIn;
+    final coming = file.linesComing;
     final none =
         coming &&
         changes.every(
@@ -2603,6 +2614,52 @@ final class CodeChangeRow extends CodeRowKey {
   int get hashCode => Object.hash(path, change);
 }
 
+/// The [place]th row, from 0, of those [change] stands as ([CodeChangeRow
+/// .holds]): one of the rows its lines on their way stand as
+/// ([CodeComing]), one for each row they'll stand as, or, once they've
+/// come, the row that took its place, however many rows the folds around
+/// them stand as meanwhile, as Whole file opens them as the lines come.
+final class CodeChangeRowAt extends CodeRowKey {
+  const CodeChangeRowAt(this.change, this.place);
+
+  /// [row]'s, a row of a change whose lines are on their way, the rows of
+  /// its change over it in [rows], where it stands [at], counted.
+  factory CodeChangeRowAt.of(CodeComing row, List<CodeRow> rows, int at) {
+    final change = CodeChangeRow(row.file.path, row.change.id);
+    var place = 0;
+    for (var each = at - 1; each >= 0; each--) {
+      final above = rows[each];
+      if (above.file.path != row.file.path) break;
+      if (change.holds(above)) place++;
+    }
+    return CodeChangeRowAt(change, place);
+  }
+
+  final CodeChangeRow change;
+  final int place;
+
+  @override
+  int? indexIn(CodeLayout layout) {
+    final rows = layout.rows;
+    var each = 0;
+    for (var at = 0; at < rows.length; at++) {
+      if (!change.holds(rows[at])) continue;
+      if (each == place) return at;
+      each++;
+    }
+    return null;
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is CodeChangeRowAt &&
+      other.change == change &&
+      other.place == place;
+
+  @override
+  int get hashCode => Object.hash(change, place);
+}
+
 /// The first row of the file at [path], as a note whose lines its code
 /// doesn't reach goes to it.
 final class CodeFileRow extends CodeRowKey {
@@ -2692,6 +2749,22 @@ final class CodeLineAt extends CodeRowKey {
   @override
   int get hashCode => Object.hash(id, path, side, number);
 }
+
+/// What finds row [at] of [rows] again as the rows stand anew around it,
+/// as folds open or fold back, or its file's lines come: a line by its
+/// number, which a fold opening over it or folding back takes in its place
+/// ([CodeLineAt]); a fold by its first line, which stands in its place as
+/// it opens; a row of a change whose lines are on their way by its place
+/// among its change's rows, which the row that takes its place keeps
+/// ([CodeChangeRowAt]); any other row by its own ([CodeRowOf]). The one
+/// way a row is kept in the view, held under the bar as Whole file opens
+/// ([holdCodeRow]) or at its top as lines come ([CodeLayout.landingAt]).
+CodeRowKey codeRowKeyOf(List<CodeRow> rows, int at) => switch (rows[at]) {
+  final CodeLine line => CodeLineAt.of(line),
+  final CodeFold fold => CodeLineAt.firstOf(fold),
+  final CodeComing coming => CodeChangeRowAt.of(coming, rows, at),
+  final row => CodeRowOf(row.id),
+};
 
 /// Takes the code's view to the row [key] names among [layout]'s rows, the
 /// one way every jump to a row goes, in Files and Review, the desktop's and
@@ -4648,6 +4721,7 @@ class _ReviewCodeState extends State<ReviewCode>
           child: ReviewHeadRow(
             head,
             symbol: widget.language.symbolOf(head.file, head.first),
+            rise: widget.riseOf?.call(head.file.path),
           ),
         ),
         final CodeFold fold => CodeRealSize(
@@ -4743,13 +4817,21 @@ class _ReviewCodeState extends State<ReviewCode>
 /// and how many of its changes show; a unit's file in a team's review, by
 /// its path in its own repository, not the review's key, with the round
 /// whose patch it is (S131; round 3's `.sec-h`).
+///
+/// Its first change's symbol stands only once its file's lines came, and
+/// fades in with them as they [rise] where their still bars stood: no name
+/// shows before its code (review.md, *Round 6*'s *A file opening*).
 class ReviewHeadRow extends StatelessWidget {
-  const ReviewHeadRow(this.head, {super.key, this.symbol});
+  const ReviewHeadRow(this.head, {super.key, this.symbol, this.rise});
 
   final CodeHead head;
 
   /// Its first change's symbol, once its language read it (A102).
   final String? symbol;
+
+  /// How its file's lines fade in where their still bars stood, as they
+  /// came after those showed; none for lines that stand.
+  final Animation<double>? rise;
 
   /// The room over its words and under them, and its path's type.
   static const room = 8.0;
@@ -4785,7 +4867,16 @@ class ReviewHeadRow extends StatelessWidget {
             ].join(' · '),
             style: TextStyle(fontSize: FontSizes.s, color: palette.ink3),
           ),
-          if (symbol case final symbol?) Flexible(child: SymbolName(symbol)),
+          if (symbol case final symbol? when !head.file.linesComing)
+            Flexible(
+              child: switch (rise) {
+                final rise? => FadeTransition(
+                  opacity: rise,
+                  child: SymbolName(symbol),
+                ),
+                null => SymbolName(symbol),
+              },
+            ),
         ],
       ),
     );
@@ -4947,8 +5038,10 @@ class ReviewFoldRow extends StatelessWidget {
   }
 
   /// [fold]'s buttons, or, while its lines are read or once their reading
-  /// failed, what it says of them.
+  /// failed, what it says of them; nothing while its file's lines are on
+  /// their way, as their rows stand empty until their bars show.
   Widget _foldOf(CodeFold fold, Palette palette) {
+    if (fold.coming) return const SizedBox.expand();
     final count = fold.lines;
     final lines = '${withThousands(count)} ${_linesWord(count)}';
     final few = count <= codeFoldStep;
@@ -8509,6 +8602,7 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
       final CodeHead head => ReviewHeadRow(
         head,
         symbol: language.symbolOf(head.file, head.first),
+        rise: widget.riseOf?.call(head.file.path),
       ),
       final CodeFold fold => ReviewFoldRow(
         fold,

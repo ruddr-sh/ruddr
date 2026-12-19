@@ -40,13 +40,27 @@ const _window = Size(2544, 1001);
 /// What each test reports, by its name, written to [_out] once all ran.
 final _report = <String, Object>{'pick': _pick};
 
-/// Starts the app on the measured review, and gives back what holds its
-/// files' lines, with the frames the test draws by.
-Future<(Held, Future<void> Function(int))> _start(WidgetTester tester) async {
+/// Starts the app on the measured review, its setup's notes reported as
+/// [run]'s, and gives back what holds its files' lines, with the frames the
+/// test draws by and how its clicks and wheel reach the app.
+Future<(Held, Future<void> Function(int), SendPointer)> _start(
+  WidgetTester tester,
+  String run,
+) async {
   tester.view
     ..physicalSize = _window
     ..devicePixelRatio = 1;
   addTearDown(tester.view.reset);
+  // flutter_tester's live binding, which runs what's under integration_test,
+  // lays the app out 800 by 600 whatever its view's size, unless told its
+  // surface's: there the review stands docked, with no All changes. It
+  // drops a device's pointer events too, so the test sends its own.
+  await tester.binding.setSurfaceSize(_window);
+  addTearDown(() => tester.binding.setSurfaceSize(null));
+  void send(PointerEvent event) => tester.binding.handlePointerEventForSource(
+    event,
+    source: TestBindingEventSource.test,
+  );
   final fixture = readFixture(_fixturePath);
   final backend = measuredBackend(fixture);
   final held = Held(backend, filesIn(fixture));
@@ -74,12 +88,13 @@ Future<(Held, Future<void> Function(int))> _start(WidgetTester tester) async {
     }
   }
 
-  _report['notes'] = await openMeasuredReview(
+  _report['$run notes'] = await openMeasuredReview(
     container,
     pick: _pick,
     frames: frames,
+    send: send,
   );
-  return (held, frames);
+  return (held, frames, send);
 }
 
 void main() {
@@ -90,7 +105,7 @@ void main() {
   testWidgets('the scroll as the lines come, built frame by frame', (
     tester,
   ) async {
-    final (held, frames) = await _start(tester);
+    final (held, frames, send) = await _start(tester, 'scroll');
     final built = <int>[];
     var now = 0;
     debugOnRebuildDirtyWidget = (_, _) => now++;
@@ -103,7 +118,7 @@ void main() {
         }
       }
 
-      await scrollWhileLinesCome(held, frames: counted);
+      await scrollWhileLinesCome(held, frames: counted, send: send);
     } finally {
       debugOnRebuildDirtyWidget = null;
     }
@@ -119,17 +134,20 @@ void main() {
       ),
       'p90Built': sorted[((sorted.length - 1) * .9).round()],
       'mostBuilt': sorted.last,
+      'scrolledPx': ?codeScrolled()?.round(),
     };
   });
 
   testWidgets('held still as each file comes', (tester) async {
-    final (held, frames) = await _start(tester);
+    final (held, frames, send) = await _start(tester, 'still');
     final view = tester.view;
-    _report['still'] = await holdStillWhileLinesCome(
+    final still = await holdStillWhileLinesCome(
       held,
       filesIn(readFixture(_fixturePath)),
       window: view.physicalSize / view.devicePixelRatio,
       frames: frames,
+      send: send,
     );
+    _report['still'] = {...still, 'scrolledPx': ?codeScrolled()?.round()};
   });
 }

@@ -1284,4 +1284,78 @@ void main() {
       );
     },
   );
+
+  group(
+    "Given kestrel's Files on the desktop, the server holding its read of gateway.dart,",
+    () {
+      late FakeBackend backend;
+
+      setUp(() {
+        backend = CodeFiles.backend(
+          chats: CodeWork.chats,
+          worktrees: CodeFiles.worktrees,
+          files: CodeFiles.files,
+        );
+      });
+
+      testWidgets(
+        'when gateway.dart opens and its read has held a while, '
+        "then no line of its code stands in Files' code (review.md, *Round 6*'s *A file opening*).",
+        (tester) async {
+          final held = Completer<void>();
+          addTearDown(() => held.isCompleted ? null : held.complete());
+          backend.filesHeld[(CodeFiles.kestrel, CodeFiles.gateway)] =
+              held.future;
+          await showKestrelFiles(tester, backend);
+
+          containerOf(tester)
+              .read(
+                filesPlaceProvider((
+                  project: Projects.kestrel.id,
+                  chat: null,
+                )).notifier,
+              )
+              .openFile(CodeFiles.gateway);
+          await tester.pump();
+          await tester.pump(onItsWayAfter);
+
+          expect(inFilesCode(find.byType(ReviewLineRow)).evaluate(), isEmpty);
+        },
+      );
+
+      testWidgets(
+        'when gateway.dart opens, its read holds until its face shows, and then it comes, '
+        'then its first line fades in once, a step each frame from faded to whole.',
+        (tester) async {
+          final held = Completer<void>();
+          addTearDown(() => held.isCompleted ? null : held.complete());
+          backend.filesHeld[(CodeFiles.kestrel, CodeFiles.gateway)] =
+              held.future;
+          await showKestrelFiles(tester, backend);
+          containerOf(tester)
+              .read(
+                filesPlaceProvider((
+                  project: Projects.kestrel.id,
+                  chat: null,
+                )).notifier,
+              )
+              .openFile(CodeFiles.gateway);
+          await tester.pump();
+          await tester.pump(onItsWayAfter);
+
+          held.complete();
+          await tester.pump();
+          await tester.pump();
+          final seen = await eachFrame(
+            tester,
+            motionLimit,
+            () =>
+                opacityOf(tester, filesLineText("import 'socket_path.dart';")),
+          );
+
+          expect(seen, stepsEachFrameTo(1));
+        },
+      );
+    },
+  );
 }

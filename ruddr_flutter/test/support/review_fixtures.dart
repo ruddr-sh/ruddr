@@ -1944,6 +1944,36 @@ ReviewFile addedFile(
   ],
 );
 
+/// A file at [path] whose one change, [id], adds the line [text] at its
+/// line [at], written by commit [by], under the lines over it it leaves,
+/// folded.
+ReviewFile changedFile(
+  String path,
+  String id,
+  String text, {
+  required int at,
+  required String by,
+}) => ReviewFile(
+  path: path,
+  changes: [
+    ReviewChange(
+      id: id,
+      oldStart: at,
+      newStart: at,
+      newCount: 1,
+      commits: [by],
+      lines: [
+        ReviewLine(
+          kind: ReviewLineKind.added,
+          newLine: at,
+          text: text,
+          commit: by,
+        ),
+      ],
+    ),
+  ],
+);
+
 /// The review of the branch "stages" of [files], written by [commits], the
 /// commits [since] your review by their keys, on a server that sends it
 /// in stages (S224), History reading each commit's own diff as
