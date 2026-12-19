@@ -16,6 +16,7 @@ import '../support/app.dart' show mouseIn;
 import '../support/motion.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
+import '../support/semantics.dart';
 import '../support/system.dart';
 import 'page_margin_test.dart'
     show
@@ -96,6 +97,8 @@ Future<TestGesture> restOn(WidgetTester tester, Finder card) async {
 }
 
 void main() {
+  readsSemantics();
+
   group(
     'Given v1 given the window, P9 and P10 open on it, P10 at the Try it state, and your two open notes,',
     () {

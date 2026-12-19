@@ -25,6 +25,7 @@ import '../support/phone.dart';
 import '../support/pull_review_fixtures.dart';
 import '../support/review_fixtures.dart' show ReviewPage;
 import '../support/reviews.dart';
+import '../support/semantics.dart';
 import '../support/work_fixtures.dart';
 import 'projects_test.dart' show screenTitle, viewNames;
 
@@ -38,6 +39,8 @@ Finder inReviewPane(Finder finder) =>
     find.descendant(of: find.byType(ReviewPane), matching: finder);
 
 void main() {
+  readsSemantics();
+
   group(
     "Given kestrel's work: Optimizer's waiting on you, Design pages' team's and Brief's to review, and app-implementer-2's reviewed, Home in Projects on kestrel on the phone,",
     () {

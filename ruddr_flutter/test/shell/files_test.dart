@@ -33,6 +33,7 @@ import '../support/mentions.dart' show linesListed;
 import '../support/motion.dart';
 import '../support/pages.dart';
 import '../support/reviews.dart' show theHover, wordIn;
+import '../support/semantics.dart';
 import '../support/system.dart';
 import '../support/threads.dart' show boxFieldIn, cardOf, pressUpIn, textIn;
 import '../support/work_fixtures.dart';
@@ -93,6 +94,8 @@ Future<TestGesture> restOn(
 }
 
 void main() {
+  readsSemantics();
+
   group(
     "Given kestrel's Files on the desktop: kestrel on projects, where Design pages works, the Optimizer's worktree, Ruddr's review of A117 and a member's check folded under kestrel, and your note on socket_path.dart 7–13,",
     () {

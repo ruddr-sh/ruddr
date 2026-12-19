@@ -8,6 +8,7 @@ import '../support/chat_menu.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
+import '../support/semantics.dart';
 import '../support/system.dart';
 
 // Design page 17's states for a chat's menu and leaving (A89a): menu,
@@ -130,6 +131,8 @@ Future<void> showPhoneMenu(WidgetTester tester) async {
 }
 
 void main() {
+  readsSemantics();
+
   testWidgets('Given the menu drawing in the light theme, '
       'when the window is captured, '
       'then the capture is the size of a desktop drawing.', (tester) async {

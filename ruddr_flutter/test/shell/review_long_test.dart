@@ -32,6 +32,7 @@ import '../support/motion.dart' show midMotion;
 import '../support/pages.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
+import '../support/semantics.dart';
 import '../support/work_fixtures.dart';
 import 'code_wrap_test.dart' show wrapButton;
 import 'files_test.dart' show showKestrelFiles;
@@ -126,6 +127,8 @@ Finder get removedDivider => inReviewCode(
 int foldsAsRows(int holds) => (1 + 2 * codeViewsBeyond) * holds;
 
 void main() {
+  readsSemantics();
+
   group(
     "Given the review of the branch \"bench\" given the window, its one file benchmark/results/sync.json added, its 80,781 lines folded as too long to show whole, its symbols read by its language's server, one for each property, git blaming it, Go to finding its last sample's sample, and its colours read by its grammar,",
     () {

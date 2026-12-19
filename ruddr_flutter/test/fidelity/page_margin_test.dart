@@ -8,6 +8,7 @@ import '../support/captures.dart';
 import '../support/motion.dart';
 import '../support/pages.dart';
 import '../support/phone.dart' show phoneDrawing;
+import '../support/semantics.dart';
 import 'doors_test.dart' show navigationDrawing;
 import 'pages_test.dart' show drawPage, drawPhonePage, phoneRule;
 
@@ -96,6 +97,8 @@ Future<void> drawPhoneQuestion(
 }
 
 void main() {
+  readsSemantics();
+
   testWidgets(
     'Given the margin with the pointer resting on P9 in the light theme, '
     'when the window is captured, '

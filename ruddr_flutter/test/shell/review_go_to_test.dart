@@ -19,6 +19,7 @@ import '../support/pages.dart';
 import '../support/review_details.dart' show peekHeadOf;
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
+import '../support/semantics.dart';
 import '../support/system.dart';
 import 'review_notes_test.dart' show newNote;
 import 'review_threads_test.dart' show card;
@@ -49,6 +50,8 @@ Future<void> openInCode(WidgetTester tester, FakeBackend backend) async {
 }
 
 void main() {
+  readsSemantics();
+
   group(
     "Given the picker's review given the window, its repository's symbols pick and ModelPicker, your note on the picker's lines 42–43, and the picker's line 12 clicked,",
     () {

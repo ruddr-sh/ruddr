@@ -24,6 +24,7 @@ import '../support/chat_menu.dart'
 import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/pages.dart';
+import '../support/semantics.dart';
 import '../support/system.dart';
 import '../support/thread_fixtures.dart';
 import '../support/threads.dart';
@@ -92,6 +93,8 @@ ChatThread answered(ChatThread thread) => ChatThread(
 );
 
 void main() {
+  readsSemantics();
+
   group('Given Design pages with no thread yet,', () {
     late FakeBackend backend;
 

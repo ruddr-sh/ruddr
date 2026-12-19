@@ -12,6 +12,7 @@ import '../support/buttons.dart' show barButtonFaceOf, goldFace, paletteOf;
 import '../support/descendant.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
+import '../support/semantics.dart';
 
 // A page's notes going together on the phone (S81): the notes' switch and
 // Send notes at the head of the list in the page's sheet, gold while notes
@@ -26,6 +27,8 @@ const n1OnPhone = Rect.fromLTWH(24, 82, 340, 22);
 Finder inSheet(Finder finder) => descendant(of: theSheet, matching: finder);
 
 void main() {
+  readsSemantics();
+
   group(
     'Given Design pages open on the phone, the decisions page going together with n4 and your write in it waiting, P9 open on it,',
     () {

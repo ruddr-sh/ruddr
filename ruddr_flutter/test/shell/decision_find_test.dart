@@ -13,6 +13,7 @@ import '../support/decisions_view.dart';
 import '../support/decisions_view_fixtures.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
+import '../support/semantics.dart';
 
 /// The questions of what Find finds for `thread` in kestrel, newest first.
 const threadQuestions = [
@@ -36,6 +37,8 @@ final briefFound = [
 ];
 
 void main() {
+  readsSemantics();
+
   group(
     "Given the view state's decisions, Find finding Brief's two by their codes for 'brief', "
     "then Prototypes' P1, opened before them, in its context,",

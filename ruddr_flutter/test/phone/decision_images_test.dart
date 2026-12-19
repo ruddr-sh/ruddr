@@ -9,6 +9,7 @@ import '../support/decision_fixtures.dart';
 import '../support/images.dart';
 import '../support/phone_decision.dart';
 import '../support/phone_decision_fixtures.dart';
+import '../support/semantics.dart';
 
 // A decision's own boxes take images on the phone too (S192): its screen's
 // note field and its answer sheet's, each its clip attaching an image that
@@ -28,6 +29,8 @@ Future<void> attachWith(WidgetTester tester, Finder clip) async {
 }
 
 void main() {
+  readsSemantics();
+
   group(
     'Given P13 the one decision waiting on you, open on its own screen, the clip picking a screenshot,',
     () {

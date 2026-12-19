@@ -22,6 +22,7 @@ import '../support/pull_review_fixtures.dart';
 import '../support/review_details.dart' show flashesAsFramesPass, flashesOnce;
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
+import '../support/semantics.dart';
 import '../support/threads.dart' show iconNamed;
 import 'review_notes_test.dart' show standsBetween;
 
@@ -118,6 +119,8 @@ Future<void> takeListToItsFoot(WidgetTester tester, Finder list) async {
 );
 
 void main() {
+  readsSemantics();
+
   group(
     "Given the review given the window, a file of sixty lines before the picker, and your note on the picker's line 40 as its first commit left it, which the second pushed down to 41,",
     () {

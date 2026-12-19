@@ -6,6 +6,7 @@ import '../shell/head_beside_page_test.dart'
 import '../shell/new_page_test.dart' show drift, testing;
 import '../support/app.dart';
 import '../support/captures.dart';
+import '../support/semantics.dart';
 import '../support/system.dart';
 import 'pages_test.dart' show decodeStill;
 
@@ -30,6 +31,8 @@ Future<void> drawBeside(
 }
 
 void main() {
+  readsSemantics();
+
   testWidgets(
     "Given the page on screen beside drift's and the testing docs' tabs, in the light theme, "
     'when the window is captured, '

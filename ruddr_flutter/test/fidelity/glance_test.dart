@@ -9,6 +9,7 @@ import '../shell/site_clicks_test.dart'
 import '../support/app.dart';
 import '../support/captures.dart';
 import '../support/pages.dart';
+import '../support/semantics.dart';
 import '../support/system.dart';
 import 'pages_test.dart' show decodeStill;
 
@@ -35,6 +36,8 @@ Future<void> drawGlance(WidgetTester tester, Brightness brightness) async {
 }
 
 void main() {
+  readsSemantics();
+
   testWidgets(
     "Given a Glance of drift's transactions page over drift, in the light theme, "
     'when the window is captured, '

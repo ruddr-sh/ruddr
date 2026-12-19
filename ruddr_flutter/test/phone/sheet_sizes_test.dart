@@ -25,6 +25,7 @@ import '../support/page_fixtures.dart';
 import '../support/pages.dart';
 import '../support/phone.dart';
 import '../support/picker_fixtures.dart';
+import '../support/semantics.dart';
 import '../support/system.dart';
 import 'agent_sheet_test.dart' show openSheet;
 import 'compaction_test.dart' show openOnPhone;
@@ -65,6 +66,8 @@ Finder glyphOf(String label) =>
     find.descendant(of: menuItem(label), matching: find.byType(Glyph));
 
 void main() {
+  readsSemantics();
+
   group(
     "Given design page 17's chats on the phone over a navigation bar 48 px tall, Triage open,",
     () {

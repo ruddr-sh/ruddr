@@ -27,6 +27,7 @@ import '../support/fixtures.dart' show Projects;
 import '../support/motion.dart';
 import '../support/pages.dart';
 import '../support/phone_head_fixtures.dart';
+import '../support/semantics.dart';
 import 'window_bar_test.dart' show headerRowOf, panelHeadOf;
 
 // On the desktop, a chat's head takes the phone's two rows where one line
@@ -137,6 +138,8 @@ Future<List<({bool two, String doors})>> formsIn(
 ];
 
 void main() {
+  readsSemantics();
+
   testWidgets(
     'Given Conflict resolution v2 with a team of eight and three doors, in a window 1000 wide, '
     'when it opens, '

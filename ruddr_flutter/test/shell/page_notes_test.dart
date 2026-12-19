@@ -22,6 +22,7 @@ import '../support/keys.dart';
 import '../support/motion.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
+import '../support/semantics.dart';
 import '../support/system.dart';
 import 'page_margin_test.dart' show n1Card, n4Card, webWith;
 import 'page_pane_test.dart' show pageSend, pageWords, ruleClicked, sendNote;
@@ -154,6 +155,8 @@ FakeBackend waitingBackend() => PagesPage.backend(
 );
 
 void main() {
+  readsSemantics();
+
   group(
     'Given the decisions page going together, n1 sent and n4 and your write in it, n5, waiting, beside Design pages,',
     () {

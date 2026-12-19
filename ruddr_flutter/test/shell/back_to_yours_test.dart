@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import '../support/app.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
+import '../support/semantics.dart';
 import '../support/system.dart';
 import 'to_the_latest_test.dart' show scrollUp, scrolledUp, toTheLatest;
 
@@ -85,6 +86,8 @@ final answeredAtLength = <ThreadItem>[
 ];
 
 void main() {
+  readsSemantics();
+
   group('Given Search open at the end of three questions of yours, '
       'each answered at more length than the view holds,', () {
     late FakeBackend backend;

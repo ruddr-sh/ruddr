@@ -18,6 +18,7 @@ import '../support/pages.dart';
 import '../support/pull_review_fixtures.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
+import '../support/semantics.dart';
 import 'review_notes_test.dart' show line43, line44, standsBetween;
 import 'review_outdated_test.dart'
     show clickRowInThreads, line45, quotedIn, short;
@@ -179,6 +180,8 @@ final exchange = [
 ];
 
 void main() {
+  readsSemantics();
+
   group(
     'Given the review given the window, your note on lines 42 to 43 answered twice by its agent, your note on the removed line 12, and your note on line 11, resolved,',
     () {

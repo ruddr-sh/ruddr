@@ -14,6 +14,7 @@ import '../support/pages.dart';
 import '../support/review_fixtures.dart';
 import '../support/review_lists.dart' show historyListShown;
 import '../support/reviews.dart';
+import '../support/semantics.dart';
 import 'review_notes_test.dart' show ctrlClick;
 
 // A chat's review holds every folder its agent wrote in (A116; review.md,
@@ -63,6 +64,8 @@ List<String> notesWritten(FakeBackend backend) => [
 ];
 
 void main() {
+  readsSemantics();
+
   group(
     "Given Design pages' work in two folders: kestrel, where it started, its line in SAVINGS.md not committed, and kestrel-optimizer, a worktree it made, its measure, the measure's test and the measure's use in two commits,",
     () {

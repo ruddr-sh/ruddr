@@ -8,12 +8,15 @@ import '../shell/page_pane_test.dart' show threadOn;
 import '../support/app.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
+import '../support/semantics.dart';
 import 'page_notes_test.dart' show inSheet, n1OnPhone, n4OnPhone;
 
 // You resolve a page's thread on the phone (L117), from its head in the
 // page's sheet, as on the desktop.
 
 void main() {
+  readsSemantics();
+
   group(
     "Given Design pages open on the phone, the decisions page with P9 and P10 open on it and your two open notes, n4 its agent's reply its last word,",
     () {

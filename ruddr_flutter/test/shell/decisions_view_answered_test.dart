@@ -8,6 +8,7 @@ import '../support/decision_fixtures.dart';
 import '../support/decisions_view.dart';
 import '../support/decisions_view_fixtures.dart';
 import '../support/fixtures.dart';
+import '../support/semantics.dart';
 
 // kestrel's Decisions view in round 2 of design page 2 (round2.html, rview),
 // in the three groups of design page 14 (navigation.md, Every list in three
@@ -46,6 +47,8 @@ List<double> headingTops(WidgetTester tester, List<String> headings) => [
 ];
 
 void main() {
+  readsSemantics();
+
   group(
     "Given kestrel's decisions as the view state has them, with P10 and P3 waiting on you, and P8 answered A,",
     () {

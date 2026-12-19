@@ -10,6 +10,7 @@ import '../support/captures.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/pages.dart';
+import '../support/semantics.dart';
 import '../support/system.dart';
 import 'box_grows_test.dart' show showSearch;
 import 'message_boxes_test.dart' show chatField, n4Field;
@@ -62,6 +63,8 @@ const replyWords =
     'over what the program draws';
 
 void main() {
+  readsSemantics();
+
   group(
     'Given Search open in a desktop window 1280 by 800, in the light theme,',
     () {

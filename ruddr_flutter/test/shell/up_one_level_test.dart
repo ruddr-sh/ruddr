@@ -35,6 +35,7 @@ import '../support/motion.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
 import '../support/quiet_fixtures.dart';
+import '../support/semantics.dart';
 import '../support/state_strip.dart';
 import '../support/system.dart';
 import '../support/terminal.dart';
@@ -105,6 +106,8 @@ ChatId? openChatOf(WidgetTester tester) => ProviderScope.containerOf(
 ).read(openChatIdProvider);
 
 void main() {
+  readsSemantics();
+
   group(
     "Given Design pages holding the decisions page, with P9 waiting on you on it, and P8's card in its thread, P8 waiting on you,",
     () {

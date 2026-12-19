@@ -8,6 +8,7 @@ import '../support/captures.dart';
 import '../support/motion.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
+import '../support/semantics.dart';
 import 'page_margin_test.dart' show n1Card, p9Card, twoNotesBackend, webWith;
 
 // The line between a page and its margin, palette.line one pixel wide, as
@@ -135,6 +136,8 @@ Future<void> noteTheRule(
 }
 
 void main() {
+  readsSemantics();
+
   group(
     'Given v1 given the window, its threads beside it, P9 and your two open notes,',
     () {

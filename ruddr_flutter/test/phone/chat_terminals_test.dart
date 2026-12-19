@@ -11,6 +11,7 @@ import '../support/chat_menu.dart' show chooseInChatMenu;
 import '../support/chat_terminals.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
+import '../support/semantics.dart';
 import '../support/terminal.dart';
 
 // A chat's own terminals on the phone (A257; terminal.md, *A chat's own
@@ -29,6 +30,8 @@ Finder sheetKey(String label) =>
     find.descendant(of: terminalsSheet, matching: find.text(label));
 
 void main() {
+  readsSemantics();
+
   group(
     'Given Search, with no other door, and two terminals of yours, flutter run, then bash, which printed while hidden, on the phone,',
     () {

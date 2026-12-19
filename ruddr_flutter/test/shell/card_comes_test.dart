@@ -27,6 +27,7 @@ import '../support/motion.dart';
 import '../support/page_fixtures.dart';
 import '../support/quiet_fixtures.dart';
 import '../support/review_fixtures.dart';
+import '../support/semantics.dart';
 import '../support/state_page_fixtures.dart';
 import '../support/state_strip.dart';
 import '../support/system.dart';
@@ -45,6 +46,8 @@ import 'scrollbar_test.dart'
 // state come the same way, each shown as it was until it comes.
 
 void main() {
+  readsSemantics();
+
   group(
     "Given Design pages on the desktop, P8's card over your message, P8's record on its way,",
     () {

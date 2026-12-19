@@ -11,6 +11,7 @@ import '../support/decision_panel.dart';
 import '../support/motion.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
+import '../support/semantics.dart';
 import '../support/system.dart' show setSystemBrightness;
 import '../support/thread_fixtures.dart';
 import '../support/threads.dart';
@@ -27,6 +28,8 @@ import 'thread_foot_test.dart'
 // reply you hadn't read, and a decision's reply with its Copy.
 
 void main() {
+  readsSemantics();
+
   testWidgets(
     "Given v1 given the window, its threads beside it, in the light theme, "
     "when n4's card is clicked whole and the window is captured, "

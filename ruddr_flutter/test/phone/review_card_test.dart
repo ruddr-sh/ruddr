@@ -13,6 +13,7 @@ import '../support/pages.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
 import '../shell/review_outdated_test.dart' show line42;
+import '../support/semantics.dart';
 import 'review_itself_test.dart' show boxInSheet, phoneNote;
 import 'review_outdated_test.dart' show openRowOnPhone, sheetThread;
 import 'review_phone_test.dart' show phoneThreads;
@@ -26,6 +27,8 @@ Finder get grabOfSheet =>
     find.descendant(of: reviewSheet, matching: find.byType(SheetGrab));
 
 void main() {
+  readsSemantics();
+
   group(
     "Given Design pages open on the phone, your note on the picker's line 41, and its thread open in the sheet from its row in Threads,",
     () {

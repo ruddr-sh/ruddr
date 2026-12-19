@@ -6,6 +6,7 @@ import '../support/captures.dart';
 import '../support/pages.dart' show letPageSettle;
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
+import '../support/semantics.dart';
 import '../support/system.dart';
 import 'code_size_test.dart'
     show longFileBackend, openInFilesInWindow, openPickerInWindow;
@@ -24,6 +25,8 @@ import 'review_language_test.dart' show line42;
 // lines wider than the code, wrapped, and unwrapped scrolled across.
 
 void main() {
+  readsSemantics();
+
   testWidgets(
     "Given the review given a desktop window at its 1.1, the picker's code shown, in the light theme, "
     'when the window is captured, '

@@ -20,6 +20,7 @@ import '../support/chat_menu.dart';
 import '../support/motion.dart';
 import '../support/pages.dart' show doorTipOf, doorTo;
 import '../support/phone_head_fixtures.dart';
+import '../support/semantics.dart';
 import '../support/system.dart' show setReducedMotion;
 import 'compaction_test.dart' show openOnPhone;
 
@@ -64,6 +65,8 @@ Future<List<String>> pagesDoorIn(
 ];
 
 void main() {
+  readsSemantics();
+
   testWidgets(
     'Given Conflict resolution v2 on the phone, with its team of eight, which leaves its doors their icons alone, three pages, two threads and its decision settled, open, '
     'when its decision comes to wait on you, '

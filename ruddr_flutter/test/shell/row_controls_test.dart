@@ -22,6 +22,7 @@ import '../support/fixtures.dart';
 import '../support/machine.dart';
 import '../support/machine_fixtures.dart';
 import '../support/selection.dart' show paragraphOf;
+import '../support/semantics.dart';
 import '../support/templates.dart' show openChatOf;
 import '../support/motion.dart';
 import '../support/phone.dart';
@@ -91,6 +92,8 @@ final appTree = FilesTree.ofPaths(const [
 ]);
 
 void main() {
+  readsSemantics();
+
   group('Given a list row, Overview, on the desktop,', () {
     final row = find.byType(ListRowGround);
 

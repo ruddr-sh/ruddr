@@ -20,6 +20,7 @@ import '../support/go_to.dart';
 import '../support/pages.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
+import '../support/semantics.dart';
 import '../support/state_page_fixtures.dart';
 import '../support/state_strip.dart';
 import 'reopen_view_test.dart' show clickReopen;
@@ -193,6 +194,8 @@ Future<void> boxWhileCommitWaits(
 }
 
 void main() {
+  readsSemantics();
+
   group(
     "Given Sync v2's team's work: what landed on sync-v2, A110 in review in round 2 adding two lines to card.dart, and S128 fixing round 1's findings adding a line to each of timing_test.dart and clock_test.dart, the reviewer's open finding on A110's card.dart line 1 and on S128's clock_test.dart line 1,",
     () {

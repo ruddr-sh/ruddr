@@ -12,6 +12,7 @@ import '../support/pull_review_fixtures.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
 import '../support/keys.dart' show findTip;
+import '../support/semantics.dart';
 
 // A PR's threads on GitHub on the phone (A197; review.md, *The phone*: "a
 // tap on ringed lines opens their thread as the phone's sheet, with reply,
@@ -24,6 +25,8 @@ Finder inSheetThread(Finder finder) =>
     find.descendant(of: sheetGitHubThread, matching: finder);
 
 void main() {
+  readsSemantics();
+
   group(
     "Given PR #212's review open on the phone, tvaldez's thread on GitHub on the picker's lines 42 to 43,",
     () {

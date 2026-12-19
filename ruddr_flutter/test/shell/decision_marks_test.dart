@@ -8,6 +8,7 @@ import '../support/captures.dart';
 import '../support/decision_fixtures.dart';
 import '../support/decision_panel.dart';
 import '../support/motion.dart';
+import '../support/semantics.dart';
 import '../support/system.dart';
 
 /// How strongly the patch's flash shows over what [words] are in, in the
@@ -55,6 +56,8 @@ Future<void> agentPatchesA(WidgetTester tester, FakeBackend backend) async {
 }
 
 void main() {
+  readsSemantics();
+
   group('Given P8 at v2, A patched since the v1 you had seen,', () {
     late FakeBackend backend;
 

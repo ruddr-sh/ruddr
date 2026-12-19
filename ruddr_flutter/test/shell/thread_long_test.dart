@@ -9,6 +9,7 @@ import 'package:ruddr_flutter/src/widgets/unselected.dart';
 
 import '../support/app.dart';
 import '../support/motion.dart';
+import '../support/semantics.dart';
 import '../support/thread_fixtures.dart';
 import '../support/threads.dart';
 import 'chat_threads_test.dart' show longReply, noteOf;
@@ -43,6 +44,8 @@ Future<void> showContextLong(WidgetTester tester) async {
 }
 
 void main() {
+  readsSemantics();
+
   group(
     'Given A context with no window open, its last message a 40-line reply of yours, '
     'when the Threads panel shows,',

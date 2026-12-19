@@ -18,6 +18,7 @@ import '../support/pages.dart';
 import '../support/phone.dart' show phoneDrawing;
 import '../support/phone_decision.dart' as decision;
 import '../support/phone_decision_fixtures.dart';
+import '../support/semantics.dart';
 import 'page_notes_test.dart' show inSheet, n1OnPhone, n4OnPhone;
 
 // The box grows to half its place on the phone too (polish.md, *4*; A176's
@@ -77,6 +78,8 @@ Future<void> openAnswerSheet(
 }
 
 void main() {
+  readsSemantics();
+
   group(
     "Given Design pages open on the phone, the decisions page with your open note n4 in its sheet, and a keyboard 300 tall,",
     () {

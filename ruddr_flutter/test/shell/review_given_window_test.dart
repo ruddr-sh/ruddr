@@ -17,6 +17,7 @@ import '../support/page_fixtures.dart';
 import '../support/pages.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
+import '../support/semantics.dart';
 import '../support/threads.dart' show iconNamed;
 import 'projects_rail_test.dart' show showView;
 import 'review_fold_test.dart' show allOfTheFold, theFold;
@@ -95,6 +96,8 @@ Future<void> _click(WidgetTester tester, String button) async {
 }
 
 void main() {
+  readsSemantics();
+
   group(
     'Given the review docked beside Design pages in a window 500 high, its fold of 26 lines opened, the code scrolled down into it, and "er\'s li" of line 30 selected,',
     () {

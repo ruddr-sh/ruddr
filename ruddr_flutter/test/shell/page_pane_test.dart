@@ -29,6 +29,7 @@ import '../support/decision_fixtures.dart';
 import '../support/motion.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
+import '../support/semantics.dart';
 import '../support/system.dart';
 import '../support/selection.dart' show paragraphOf;
 import 'page_margin_test.dart' show newNoteCard, onScreen;
@@ -121,6 +122,8 @@ Color cssColor(String css) {
 }
 
 void main() {
+  readsSemantics();
+
   group('Given a page its agent opened, never seen, and its card in the chat,', () {
     late FakeBackend backend;
     late FakePageWeb web;

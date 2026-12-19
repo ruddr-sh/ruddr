@@ -19,6 +19,7 @@ import '../support/review_details.dart'
     show flashesOnce, linesFlashAsFramesPass;
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
+import '../support/semantics.dart';
 import 'page_one_margin_test.dart' show groundOf;
 import 'review_fold_test.dart' show theFold;
 import 'review_notes_test.dart'
@@ -61,6 +62,8 @@ final _resolved = PageEntry(
 );
 
 void main() {
+  readsSemantics();
+
   group(
     "Given the review given the window, your note on lines 42 to 43 and its agent's reply, resolved,",
     () {

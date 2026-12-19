@@ -9,9 +9,12 @@ import '../support/app.dart';
 import '../support/chat_menu.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
+import '../support/semantics.dart';
 import 'compaction_test.dart' show openOnPhone;
 
 void main() {
+  readsSemantics();
+
   group(
     'Given Search on the phone, at rest with its team, its agent at its terminal, and the clock at 15:12,',
     () {

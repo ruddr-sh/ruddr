@@ -19,6 +19,7 @@ import '../support/captures.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
+import '../support/semantics.dart';
 
 /// What a screen reader is told of the open dropdown's choice that reads
 /// [label], beside a card that may read it too.
@@ -37,6 +38,8 @@ SemanticsNode readItem(WidgetTester tester, String label) =>
     );
 
 void main() {
+  readsSemantics();
+
   group('Given a new chat opened from Search on the phone,', () {
     testWidgets(
       'when a screen reader reads its project sheet, '

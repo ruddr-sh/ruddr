@@ -17,6 +17,7 @@ import '../support/chat_menu.dart' show chooseInChatMenu;
 import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
+import '../support/semantics.dart';
 import '../support/system.dart';
 import '../support/terminal.dart';
 import 'package:xterm2/xterm.dart' show TerminalThemes;
@@ -130,6 +131,8 @@ Finder get enterKey => find
 Finder get box => onScreen(find.byType(MessageBox));
 
 void main() {
+  readsSemantics();
+
   group(
     'Given Retry fix\'s chat pushed, with its agent stopped at Claude\'s dialog,',
     () {

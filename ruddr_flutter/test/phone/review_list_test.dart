@@ -12,6 +12,7 @@ import '../support/pages.dart';
 import '../support/review_fixtures.dart';
 import '../support/review_lists.dart';
 import '../support/reviews.dart';
+import '../support/semantics.dart';
 import 'review_phone_test.dart' show line10, phoneBoxOn, removed12;
 
 // The review's list on the phone as page 4 drew it (A135): its progress,
@@ -20,6 +21,8 @@ import 'review_phone_test.dart' show line10, phoneBoxOn, removed12;
 // the phone having no pointer to rest on its row (A149; round 4's *Files*).
 
 void main() {
+  readsSemantics();
+
   group(
     "Given Design pages open on the phone, the picker's review in its chat, none of its 3 changes marked,",
     () {

@@ -14,6 +14,7 @@ import '../support/decision_fixtures.dart';
 import '../support/decision_panel.dart';
 import '../support/list_find.dart';
 import '../support/motion.dart';
+import '../support/semantics.dart';
 import '../support/system.dart';
 import 'team_lines_test.dart' show clipboardOf;
 import '../support/keys.dart' show findTip;
@@ -86,6 +87,8 @@ bool struckThrough(WidgetTester tester, Finder finder) {
 }
 
 void main() {
+  readsSemantics();
+
   group(
     'Given P8 at v2 in the side panel, its agent having patched A after your note,',
     () {

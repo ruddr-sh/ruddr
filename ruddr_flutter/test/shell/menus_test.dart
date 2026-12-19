@@ -20,6 +20,7 @@ import '../support/fixtures.dart' show Projects;
 import '../support/motion.dart' show settle;
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
+import '../support/semantics.dart';
 import '../support/templates.dart' show openChatOf;
 import '../support/threads.dart';
 import 'icon_tips_test.dart' show inChat, keyBeside, menuItem;
@@ -59,6 +60,8 @@ Future<void> upToPages(WidgetTester tester) async {
 }
 
 void main() {
+  readsSemantics();
+
   group(
     'Given Design pages open on the desktop, with its page, decisions and threads,',
     () {

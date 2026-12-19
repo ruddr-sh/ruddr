@@ -16,6 +16,7 @@ import '../support/page_fixtures.dart';
 import '../support/pages.dart';
 import '../support/phone_decision.dart';
 import '../support/selection.dart' show inMenu, longPressAt;
+import '../support/semantics.dart';
 import 'copy_test.dart' show pressCopy;
 import 'formatted_bubble_test.dart' show linesOf;
 import 'page_docked_test.dart' show n4Row;
@@ -142,6 +143,8 @@ Future<void> pressNumberThenDragToStart(
 }
 
 void main() {
+  readsSemantics();
+
   testWidgets(
     "Given v1 given the window on the desktop, its threads beside it, your note n4 holding its agent's reply of thirty paragraphs, n4's element 400 points down the page, "
     "and the page scrolled 300 down, n4's card clicked open at its thread's foot, "

@@ -6,6 +6,7 @@ import 'package:ruddr_flutter/src/theme/motion.dart' show Motion;
 import '../support/captures.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
+import '../support/semantics.dart';
 import 'review_folded_test.dart' show benchReview, linesOf;
 
 // Captures of show diff opening a reviewed deletion of 1,000 lines back in
@@ -47,6 +48,8 @@ Future<void> showDiffIn(WidgetTester tester, FakeBackend backend) async {
 }
 
 void main() {
+  readsSemantics();
+
   group(
     'Given the review of the branch "bench" given the window, its one file bench/results.txt removed whole, its 1,000 lines reviewed,',
     () {

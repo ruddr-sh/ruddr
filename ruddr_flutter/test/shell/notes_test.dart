@@ -18,6 +18,7 @@ import 'copy_test.dart' show aMouse, click;
 import 'formatted_composer_test.dart' show Look, charsOfSpan, looksOf;
 import 'team_lines_test.dart' show clipboardOf;
 import '../support/keys.dart' show findTip;
+import '../support/semantics.dart';
 
 /// A backend with every chat at rest and kestrel's three notes.
 FakeBackend kestrelsNotes() => FakeBackend(
@@ -126,6 +127,8 @@ Future<void> clickAway(WidgetTester tester) async {
 }
 
 void main() {
+  readsSemantics();
+
   group("Given kestrel's three notes,", () {
     testWidgets('when its Notes opens, '
         'then they read the last updated first.', (tester) async {

@@ -9,6 +9,7 @@ import '../support/pages.dart';
 import '../support/review_fixtures.dart';
 import '../support/review_lists.dart';
 import '../support/reviews.dart';
+import '../support/semantics.dart';
 import '../support/system.dart';
 import 'review_code_test.dart' show firstWrote, lensHeads, pickBox, secondWrote;
 import 'review_generated_test.dart' show generatedHead;
@@ -23,6 +24,8 @@ import 'review_generated_test.dart' show generatedHead;
 // tree gives (L281).
 
 void main() {
+  readsSemantics();
+
   group("Given the picker's review given the window, none of its 3 changes marked,", () {
     late FakeBackend backend;
 

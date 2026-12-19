@@ -19,6 +19,7 @@ import '../support/motion.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
 import '../support/phone_decision.dart' as phone;
+import '../support/semantics.dart';
 import 'page_notes_test.dart' show inSheet, n1OnPhone, n4OnPhone;
 
 // A page's answers waiting with its notes on the phone (S136): your answer
@@ -128,6 +129,8 @@ Finder get editSend => find.descendant(
 );
 
 void main() {
+  readsSemantics();
+
   group(
     'Given the decisions page going together on the phone, n4 and your write in it, n5, waiting, and P9 open on it waiting on you, the newest in Design pages,',
     () {

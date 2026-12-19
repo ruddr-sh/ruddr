@@ -18,6 +18,7 @@ import '../support/fixtures.dart';
 import '../support/machine_fixtures.dart';
 import '../support/motion.dart';
 import '../support/pair_with_pc.dart';
+import '../support/semantics.dart';
 
 /// [text] on the toast of words alone.
 Finder onToast(String text) =>
@@ -69,6 +70,8 @@ Future<void> cameraReads(
 /// Scan and Type it, Paired, and Scan again once its PC moved, with the
 /// coordinator's answers on A315 for what the page doesn't draw.
 void main() {
+  readsSemantics();
+
   testWidgets('Given a phone that keeps nothing, '
       'when it starts, '
       'then it opens on Pair with your PC, with no Home under it.', (

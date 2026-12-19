@@ -12,6 +12,7 @@ import '../support/app.dart';
 import '../support/mentions.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
+import '../support/semantics.dart';
 import '../support/shortcuts.dart';
 import 'mention_picker_test.dart' show fieldHolds, press;
 import 'on_its_way_test.dart' show Unwritten;
@@ -50,6 +51,8 @@ double sendOpacity(WidgetTester tester) => tester
     .opacity;
 
 void main() {
+  readsSemantics();
+
   group(
     "Given Ruddr Coordinator open on the desktop, Claude Code listing its own simplify, your test and dart-test-coverage-review, and the project's design-qa-coordinator as its skills,",
     () {

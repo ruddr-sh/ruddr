@@ -13,6 +13,7 @@ import '../support/captures.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
 import '../support/phone.dart';
+import '../support/semantics.dart';
 import 'page_screen_test.dart' show n1OnPhone, n4OnPhone, openAtQuestion;
 import 'page_sheet_test.dart' show sheetGrab;
 
@@ -105,6 +106,8 @@ Set<Element> rowsMounted() => {
 };
 
 void main() {
+  readsSemantics();
+
   group('Given the decisions page on the phone from its card, '
       'and P9 whole in its sheet with a thread of thirty,', () {
     testWidgets('when you swipe its grab down and back, '

@@ -15,6 +15,7 @@ import '../support/motion.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
 import '../support/phone.dart';
+import '../support/semantics.dart';
 import '../support/system.dart';
 
 // A phone turned sideways keeps the phone's frame: one screen at a time, no
@@ -50,6 +51,8 @@ Future<void> showPageSideways(WidgetTester tester) async {
 }
 
 void main() {
+  readsSemantics();
+
   testWidgets('Given a phone turned sideways in the light theme, '
       'when Home is captured, '
       "then it shows in the phone's frame, with no rail.", (tester) async {

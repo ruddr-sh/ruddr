@@ -8,6 +8,7 @@ import 'package:ruddr_flutter/src/shell/page_web.dart';
 
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
+import '../support/semantics.dart';
 import 'page_margin_test.dart'
     show endsBeside, lineOf, n1Card, n1Rule, newNoteCard, onScreen, webWith;
 import 'page_pane_test.dart' show sendNote;
@@ -47,6 +48,8 @@ Finder inNewNote(Finder finder) =>
     find.descendant(of: newNoteCard, matching: finder);
 
 void main() {
+  readsSemantics();
+
   group(
     "Given v1 given the window, its threads beside it, n1's card open whole beside its rule, Try it opens that option in the App tab, 420 points down the page's window,",
     () {

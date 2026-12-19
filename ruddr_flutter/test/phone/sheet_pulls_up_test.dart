@@ -12,6 +12,7 @@ import '../shell/page_margin_test.dart' show webWith;
 import '../support/motion.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
+import '../support/semantics.dart';
 import '../support/system.dart';
 import 'page_screen_test.dart'
     show n1OnPhone, n4OnPhone, openAtQuestion, openFromCard;
@@ -105,6 +106,8 @@ double toTheTop(WidgetTester tester) =>
     pulledTopOf(tester) - sheetTopOf(tester);
 
 void main() {
+  readsSemantics();
+
   group(
     'Given the decisions page full screen on the phone with your ten notes, its threads up in the sheet, longer than it,',
     () {

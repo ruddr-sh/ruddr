@@ -5,6 +5,7 @@ import '../shell/page_question_options_test.dart' show drawnBackend;
 import '../support/motion.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
+import '../support/semantics.dart';
 import 'page_answers_test.dart' show openP9InItsSheet;
 import 'page_notes_test.dart' show inSheet, n1OnPhone, n4OnPhone;
 
@@ -14,6 +15,8 @@ import 'page_notes_test.dart' show inSheet, n1OnPhone, n4OnPhone;
 // sheet.
 
 void main() {
+  readsSemantics();
+
   testWidgets(
     'Given the phone, the decisions page open with P9 whole in its sheet, its A drawn at #d-card and its B at #d-tryit, '
     'when B is picked in the sheet, '

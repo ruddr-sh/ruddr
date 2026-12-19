@@ -22,6 +22,7 @@ import '../support/motion.dart';
 import '../support/phone.dart';
 import '../support/phone_decision.dart';
 import '../support/phone_decision_fixtures.dart';
+import '../support/semantics.dart';
 import '../support/system.dart';
 import '../support/buttons.dart';
 import '../support/templates.dart' show buttonSaying;
@@ -49,6 +50,8 @@ Future<void> callOpensP13(WidgetTester tester) => showOverChat(
 final afterTheSettle = DateTime(2026, 11, 6, 14, 35);
 
 void main() {
+  readsSemantics();
+
   group('Given P13 waiting on you, Home showing,', () {
     late FakeBackend backend;
 

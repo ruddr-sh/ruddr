@@ -13,6 +13,7 @@ import '../support/decision_fixtures.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
 import '../support/phone.dart';
+import '../support/semantics.dart';
 
 // A chat's doors on the phone (navigation.md, The phone): the row under its
 // app bar carries Pages and Decisions, each its icon with its count on its
@@ -24,6 +25,8 @@ Finder onDecisionsScreen(Finder finder) =>
     find.descendant(of: find.byType(DecisionsScreen), matching: finder);
 
 void main() {
+  readsSemantics();
+
   group(
     'Given Design pages open on the phone, P8 waiting on you, and P9 on the decisions page,',
     () {

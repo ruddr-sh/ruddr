@@ -8,6 +8,7 @@ import '../support/captures.dart';
 import '../support/motion.dart';
 import '../support/pages.dart';
 import '../support/phone.dart';
+import '../support/semantics.dart';
 import 'pages_test.dart' show drawPhonePage, phoneRule, putThreadsAway;
 
 // Design page 21's sheet that pulls up (A96): A page's threads, the
@@ -38,6 +39,8 @@ Future<void> drawPulledUp(WidgetTester tester, Brightness brightness) async {
 }
 
 void main() {
+  readsSemantics();
+
   testWidgets("Given the page's threads drawing in the light theme, "
       'when the screen is captured, '
       "then the capture is the size of the phone's drawing.", (tester) async {

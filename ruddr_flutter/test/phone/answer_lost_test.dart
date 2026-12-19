@@ -15,6 +15,7 @@ import '../support/pages.dart';
 import '../support/pull_review_fixtures.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
+import '../support/semantics.dart';
 import 'review_github_comment_test.dart' show sheetBoxWords;
 import 'review_github_threads_test.dart' show inSheetThread, sheetGitHubThread;
 
@@ -49,6 +50,8 @@ Future<void> sendInSheetThread(WidgetTester tester, String words) async {
 }
 
 void main() {
+  readsSemantics();
+
   group(
     "Given PR #212's review open on the phone, tvaldez's thread on GitHub in its sheet, no words of yours in it, the server at the app's build, and the server's answer to the next words lost past the app's wait,",
     () {

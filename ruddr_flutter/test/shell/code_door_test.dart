@@ -37,6 +37,7 @@ import '../support/motion.dart';
 import '../support/pages.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
+import '../support/semantics.dart';
 import '../support/system.dart';
 import '../support/work_fixtures.dart';
 import 'chat_doors_test.dart' show doorRead;
@@ -84,6 +85,8 @@ Future<void> showDoorsFiles(WidgetTester tester) async {
 }
 
 void main() {
+  readsSemantics();
+
   group(
     "Given kestrel's work: Optimizer's waiting on you, Brief's to review, and app-implementer with none, kestrel's worktrees and their files, on the desktop,",
     () {

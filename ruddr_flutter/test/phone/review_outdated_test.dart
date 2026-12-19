@@ -8,6 +8,7 @@ import '../support/motion.dart' show settle;
 import '../support/pages.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
+import '../support/semantics.dart';
 
 // A review's threads on lines a later commit moved past, on the phone
 // (A196): a row in the list's Threads opens each in the page's sheet, as
@@ -32,6 +33,8 @@ Future<void> openRowOnPhone(
 }
 
 void main() {
+  readsSemantics();
+
   testWidgets(
     "Given Design pages open on the phone, and your note on the picker's line 40 as its first commit left it, which the second pushed down to 41, "
     "when Open review, its list's Threads and your note's row are tapped, "

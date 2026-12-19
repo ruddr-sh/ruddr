@@ -14,6 +14,7 @@ import '../support/motion.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
 import '../support/phone.dart';
+import '../support/semantics.dart';
 import '../support/system.dart';
 import 'page_notes_test.dart' show inSheet, n1OnPhone, n4OnPhone;
 
@@ -43,6 +44,8 @@ Future<void> openList(WidgetTester tester, FakeBackend backend) async {
 }
 
 void main() {
+  readsSemantics();
+
   group(
     'Given Design pages open on the phone, the decisions page with P9 and P10 open on it and your two open notes, its sheet at its list,',
     () {

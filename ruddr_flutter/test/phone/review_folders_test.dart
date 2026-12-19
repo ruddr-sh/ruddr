@@ -9,6 +9,7 @@ import '../support/chat_menu.dart';
 import '../support/pages.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
+import '../support/semantics.dart';
 
 // A chat's review of its work on the phone (A116; review.md, *Round 3*):
 // Review its work in the chat's ⋮, and its line in the chat, open it over
@@ -24,6 +25,8 @@ Future<void> showDesignPagesOnPhone(
 }
 
 void main() {
+  readsSemantics();
+
   group(
     "Given Design pages' work in two folders on the phone: kestrel, where it started, its line in SAVINGS.md not committed, and kestrel-optimizer, a worktree it made, its measure, the measure's test and the measure's use in two commits,",
     () {

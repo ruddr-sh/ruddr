@@ -8,6 +8,7 @@ import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
 import '../support/phone_screen.dart';
+import '../support/semantics.dart';
 import '../support/system.dart';
 import '../shell/on_its_way_test.dart' show Unwritten;
 import '../shell/queue_test.dart' show asked;
@@ -51,6 +52,8 @@ Unwritten searchAtRest() => Unwritten(
 );
 
 void main() {
+  readsSemantics();
+
   testWidgets(
     'Given your message on its way to Design pages while its agent works, in the light theme, '
     'when the window is captured, '

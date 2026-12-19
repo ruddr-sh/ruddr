@@ -12,6 +12,7 @@ import '../support/pages.dart'
     show FakePageWeb, letPageSettle, startPhoneWithPage, theSheet;
 import '../support/phone_decision.dart';
 import '../support/phone_decision_fixtures.dart';
+import '../support/semantics.dart';
 
 // On the phone, the keyboard closes once the server takes your answer to a
 // decision: an option, an option with a note, or a check's Done; a refused
@@ -50,6 +51,8 @@ Future<void> pickP9sA(WidgetTester tester) async {
 }
 
 void main() {
+  readsSemantics();
+
   group('Given P13 the one decision waiting on you, on its screen,', () {
     late FakeBackend backend;
 

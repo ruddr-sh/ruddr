@@ -19,6 +19,7 @@ import '../support/calls.dart' show containerOf;
 import '../support/pages.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
+import '../support/semantics.dart';
 import '../support/state_page_fixtures.dart';
 import '../support/state_strip.dart';
 import '../support/tabs.dart' show tabRectOf;
@@ -80,6 +81,8 @@ ReviewChange added(String id, List<String> lines, String commit) =>
     FoldersReview.added(id, lines, commit);
 
 void main() {
+  readsSemantics();
+
   group(
     "Given Sync v2's team's work: sync-v2's commit that landed beyond main, and five units, A110 in review in round 2 with your note on it answered, S125 passed in round 4, L167 a light unit done in round 1, S128 fixing round 1's findings, and S124 reviewed,",
     () {

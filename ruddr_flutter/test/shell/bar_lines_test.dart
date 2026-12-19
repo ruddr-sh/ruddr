@@ -13,6 +13,7 @@ import '../support/mention_fixtures.dart';
 import '../support/mentions.dart';
 import '../support/motion.dart';
 import '../support/pages.dart';
+import '../support/semantics.dart';
 import '../widgets/quiet_scrollbar_test.dart' show bandOf, thumbOf;
 import 'mention_picker_test.dart' show showDesignPages, writeAndSettle;
 import 'page_margin_test.dart' show n4Card, webWith;
@@ -23,6 +24,8 @@ import 'thread_foot_test.dart' show n4TalkedBackend, scrollUpFromFoot, talkIn;
 // and none once nothing does (polish.md, *13*; L251).
 
 void main() {
+  readsSemantics();
+
   testWidgets("Given design page 17's chats in a window 1280 by 480, "
       "when you point at the rail's chats and turn the wheel down over them, "
       'then the rail draws no thumb.', (tester) async {

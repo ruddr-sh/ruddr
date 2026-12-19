@@ -13,6 +13,7 @@ import '../support/captures.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
+import '../support/semantics.dart';
 import '../support/state_strip.dart' show openedOf;
 import '../support/system.dart';
 
@@ -78,6 +79,8 @@ class FailingSends extends FakeBackend {
 }
 
 void main() {
+  readsSemantics();
+
   testWidgets('Given Search open, '
       'when the chat is on screen, '
       'then its composer offers to message Search.', (tester) async {

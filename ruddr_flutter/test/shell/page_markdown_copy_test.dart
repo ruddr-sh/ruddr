@@ -6,6 +6,7 @@ import 'package:ruddr_flutter/src/shell/web_page_pane.dart';
 import '../support/code_cursor.dart';
 import '../support/images.dart';
 import '../support/pages.dart';
+import '../support/semantics.dart';
 import 'page_markdown_rows_test.dart';
 
 // Ctrl+C in a page's Markdown view (L424; docs.md, *Read, Edit,
@@ -45,6 +46,8 @@ Future<void> _dragAndCopy(
 }
 
 void main() {
+  readsSemantics();
+
   testWidgets(
     'Given Design pages\' Markdown page in Markdown, its line 3 reading "Alpha orchard bravo meadow charlie river delta.", line 3 clicked on Alpha, the clipboard holding "earlier", '
     "when line 3 is dragged over from Alpha's middle to bravo's, from charlie's to delta's and from orchard's to meadow's, each drag followed by Ctrl+C, "

@@ -21,6 +21,7 @@ import '../support/images.dart';
 import '../support/motion.dart' show settle;
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
+import '../support/semantics.dart';
 import 'page_notes_test.dart' show inSheet, n1OnPhone, n4OnPhone;
 
 // A page's notes take images on the phone as on the desktop (S191): its
@@ -64,6 +65,8 @@ Future<void> sendWithClip(WidgetTester tester, String words) async {
 }
 
 void main() {
+  readsSemantics();
+
   group(
     "Given Design pages open on the phone, the decisions page with your open note n4, the clip picking a screenshot,",
     () {

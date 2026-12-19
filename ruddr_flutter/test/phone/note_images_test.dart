@@ -11,6 +11,7 @@ import '../support/app.dart';
 import '../support/fixtures.dart';
 import '../support/images.dart';
 import '../support/phone.dart';
+import '../support/semantics.dart';
 import 'projects_test.dart' show tapAndSettle;
 
 // The phone's Notes are the desktop's (L114): a note shows its images under
@@ -55,6 +56,8 @@ Future<void> openNotesOnPhone(
 }
 
 void main() {
+  readsSemantics();
+
   group("Given Larch's note carrying a picture, on the phone,", () {
     final card = noteCard("Search's empty state");
 

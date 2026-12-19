@@ -9,6 +9,7 @@ import '../support/app.dart' show inChatArea;
 import '../support/pages.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
+import '../support/semantics.dart';
 import 'review_notes_test.dart' show noteBackend;
 
 // Note writes a note on the review itself, for what belongs to no line
@@ -60,6 +61,8 @@ Future<void> openItsThread(WidgetTester tester) async {
 }
 
 void main() {
+  readsSemantics();
+
   group(
     "Given the review given the window, your note on lines 42 to 43 and its agent's reply,",
     () {

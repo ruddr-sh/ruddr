@@ -17,6 +17,7 @@ import '../support/mentions.dart';
 import '../support/motion.dart';
 import '../support/pages.dart';
 import '../support/phone.dart';
+import '../support/semantics.dart';
 import '../support/shortcuts.dart';
 import '../support/system.dart';
 import '../support/work_fixtures.dart';
@@ -101,6 +102,8 @@ Future<void> showNote(WidgetTester tester) async {
 }
 
 void main() {
+  readsSemantics();
+
   testWidgets(
     'Given Ruddr Coordinator in the light theme, '
     r'when Use $te is typed and the window captured, '

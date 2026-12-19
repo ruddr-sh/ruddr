@@ -7,6 +7,7 @@ import '../support/app.dart' show showChat;
 import '../support/files_fixtures.dart';
 import '../support/pages.dart' show doorTo, letPageSettle;
 import '../support/reviews.dart' show lineTextReading;
+import '../support/semantics.dart';
 import '../support/thread_on_file.dart';
 import '../support/threads.dart' show cardOf;
 import '../support/work_fixtures.dart';
@@ -29,6 +30,8 @@ Future<void> openDesignPagesThreads(
 }
 
 void main() {
+  readsSemantics();
+
   group(
     "Given Design pages' Threads open on the desktop, its note on picker.dart 92–93 and a thread on no file's lines,",
     () {

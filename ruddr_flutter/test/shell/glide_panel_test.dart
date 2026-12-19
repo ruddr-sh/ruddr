@@ -28,6 +28,7 @@ import '../support/pages.dart'
         viewsDrawn;
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
+import '../support/semantics.dart';
 import '../support/side_lines.dart';
 import 'page_edit_test.dart' show changeFirstItem, yourItem;
 import 'page_pane_test.dart' show pageWords, ruleClicked;
@@ -59,6 +60,8 @@ Finder get codeWithKeys => find.ancestor(
 );
 
 void main() {
+  readsSemantics();
+
   group("Given the review docked beside Design pages, and Projects shown,", () {
     testWidgets('when you click Chats, '
         'then the review comes back as it stood, nothing in it made anew.', (

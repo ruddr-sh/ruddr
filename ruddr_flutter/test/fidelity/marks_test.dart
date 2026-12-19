@@ -29,6 +29,7 @@ import '../support/phone.dart';
 import '../support/phone_decision.dart';
 import '../support/phone_decision_fixtures.dart';
 import '../support/quiet_fixtures.dart';
+import '../support/semantics.dart';
 import '../support/state_strip.dart';
 import '../support/system.dart';
 
@@ -437,6 +438,8 @@ Future<void> _showToast(WidgetTester tester) async {
 }
 
 void main() {
+  readsSemantics();
+
   testWidgets(
     "Given Search in the light theme, its row, its strip, what it does and its thread's lines written with marks, "
     'when the window is captured, '

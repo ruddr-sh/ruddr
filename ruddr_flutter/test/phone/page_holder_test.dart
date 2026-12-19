@@ -4,6 +4,7 @@ import 'package:ruddr_flutter/src/phone/app_bar.dart';
 import '../support/decision_panel.dart' show wordsIn;
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
+import '../support/semantics.dart';
 import 'page_screen_test.dart' show firstRulePressed;
 
 // A page names the chat that holds it on the phone too (navigation/p6 A):
@@ -12,6 +13,8 @@ import 'page_screen_test.dart' show firstRulePressed;
 // chat (page-bar/p1 A).
 
 void main() {
+  readsSemantics();
+
   group('Given Design pages holding the decisions page, on the phone,', () {
     late FakePageWeb web;
 

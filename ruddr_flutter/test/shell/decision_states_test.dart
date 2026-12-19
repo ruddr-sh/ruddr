@@ -17,6 +17,7 @@ import '../support/decision_panel.dart';
 import '../support/fixtures.dart';
 import '../support/focus.dart';
 import '../support/motion.dart';
+import '../support/semantics.dart';
 
 // A decision's states in round 2 of design page 2 (round2.html): waiting
 // on you, answered and waiting on its agent with its options locked, back
@@ -113,6 +114,8 @@ Future<void> openAgain(WidgetTester tester, DecisionId id) async {
 }
 
 void main() {
+  readsSemantics();
+
   group(
     'Given P8 the one decision waiting on you, in the side panel, at 14:41,',
     () {

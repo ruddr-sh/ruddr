@@ -19,6 +19,7 @@ import '../support/captures.dart';
 import '../support/fixtures.dart';
 import '../support/images.dart';
 import '../support/motion.dart';
+import '../support/semantics.dart';
 import '../support/system.dart';
 import 'copy_test.dart' show aMouse, click;
 import 'note_images_test.dart' show notesWithPicture, openNotes, picture;
@@ -306,6 +307,8 @@ Future<void> openSendTo(
 }
 
 void main() {
+  readsSemantics();
+
   group(
     "Given kestrel's chats Design pages and its member, Release notes, and Old spike archived, "
     'and its three notes open on its Notes,',

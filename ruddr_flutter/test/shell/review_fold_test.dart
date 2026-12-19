@@ -15,6 +15,7 @@ import '../support/motion.dart';
 import '../support/pages.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
+import '../support/semantics.dart';
 import '../support/system.dart';
 
 // The lines between two changes of a file stand folded, as how many; a
@@ -91,6 +92,8 @@ List<String> shownFrom(WidgetTester tester, String from, int count) {
 }
 
 void main() {
+  readsSemantics();
+
   group(
     'Given the review given a full-HD window, the picker shown, its 26 lines between its changes folded,',
     () {

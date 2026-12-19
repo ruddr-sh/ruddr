@@ -6,6 +6,7 @@ import 'package:ruddr_flutter/src/widgets/quiet_scrollbar.dart';
 
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
+import '../support/semantics.dart';
 import 'page_margin_test.dart' show lineOf;
 import 'page_one_margin_test.dart' show marginBackend, marginWeb;
 
@@ -54,6 +55,8 @@ Future<void> showTall(WidgetTester tester, {required PageShows shows}) async {
 }
 
 void main() {
+  readsSemantics();
+
   testWidgets('Given v1 given the window on Windows, P9 opened in the '
       "margin, its element 300 points down the page's window, "
       'when the page scrolls 400 points down, '

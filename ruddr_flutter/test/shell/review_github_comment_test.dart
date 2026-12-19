@@ -18,6 +18,7 @@ import '../support/pull_review_fixtures.dart';
 import '../support/pull_reviews.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
+import '../support/semantics.dart';
 import '../support/system.dart' show setReducedMotion;
 import 'review_github_threads_test.dart'
     show
@@ -108,6 +109,8 @@ final watchThread = ReviewGitHubThread(
 );
 
 void main() {
+  readsSemantics();
+
   group(
     "Given PR #212's review given the window, tvaldez's thread on GitHub on the picker's lines 42 to 43,",
     () {

@@ -26,6 +26,7 @@ import '../support/pages.dart';
 import '../support/phone.dart' show setPhoneDrawingSize;
 import '../support/review_fixtures.dart' show ReviewPage;
 import '../support/reviews.dart' show openReviewExpanded, startWithReview;
+import '../support/semantics.dart';
 import '../support/state_strip.dart' show restMouseOn;
 import 'icon_tips_test.dart' show keyBeside;
 import 'head_beside_page_test.dart'
@@ -179,6 +180,8 @@ final notesSwitch = find.byWidgetPredicate(
 );
 
 void main() {
+  readsSemantics();
+
   group(
     "Given the page .ruddr/pages/how-a-decision-opens.md, a Markdown page in Ruddr's own folder headed How a decision opens, in Design pages on the desktop,",
     () {

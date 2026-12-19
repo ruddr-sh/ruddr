@@ -19,6 +19,7 @@ import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/pages.dart' show FakePageWeb;
 import '../support/phone.dart';
+import '../support/semantics.dart';
 import '../support/system.dart';
 import '../support/threads.dart' show replyInThread;
 import 'formatted_bubble_test.dart' show rangeOf;
@@ -200,6 +201,8 @@ double markOf(WidgetTester tester, String text) => opacityOf(
 );
 
 void main() {
+  readsSemantics();
+
   group('Given Search open on its formatted thread,', () {
     late FakeBackend backend;
 

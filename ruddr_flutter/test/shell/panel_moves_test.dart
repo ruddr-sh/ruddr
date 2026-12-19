@@ -35,6 +35,7 @@ import '../support/pages.dart'
         theMargin;
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
+import '../support/semantics.dart';
 import 'decisions_newest_first_test.dart' show showDesignPagesDecisions;
 import 'page_margin_test.dart' show twoNotesBackend, webWith;
 import 'panel_bars_test.dart' show openDesignPagesWith, panelBarOf;
@@ -97,6 +98,8 @@ Object? pageViewShown(WidgetTester tester) => ProviderScope.containerOf(
 ).read(pageViewsProvider).shownOf(PagesPage.chat.id, PagesPage.id);
 
 void main() {
+  readsSemantics();
+
   group(
     'Given Design pages open in a desktop window beside its Decisions listing 120 decisions, and Projects shown,',
     () {

@@ -15,6 +15,7 @@ import '../support/motion.dart'
 import '../support/pages.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
+import '../support/semantics.dart';
 import '../support/state_page_fixtures.dart' show StatePage;
 import 'code_colours_test.dart' show fourHundredClasses;
 import 'review_notes_test.dart' show line43, line44, noteBackend, standsBetween;
@@ -182,6 +183,8 @@ Set<String> threadRowsIn(WidgetTester tester, List<Widget> built) {
 }
 
 void main() {
+  readsSemantics();
+
   group(
     'Given the review given the window, its list on Threads, and your note on lines 42 to 43, which the review holds,',
     () {

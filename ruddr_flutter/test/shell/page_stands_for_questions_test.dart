@@ -23,6 +23,7 @@ import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
+import '../support/semantics.dart';
 import '../support/system.dart';
 
 // A page's questions come as the page (round 2 of design page 2,
@@ -80,6 +81,8 @@ SidePanel panelOf(WidgetTester tester) => ProviderScope.containerOf(
 ).read(sidePanelProvider);
 
 void main() {
+  readsSemantics();
+
   group(
     "Given Design pages holding the decisions page, P9 and P10 waiting on you on it, P9's card and P8's in its chat,",
     () {

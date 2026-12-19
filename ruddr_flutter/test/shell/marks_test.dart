@@ -43,6 +43,7 @@ import '../support/pages.dart';
 import '../support/phone_decision.dart';
 import '../support/phone_decision_fixtures.dart';
 import '../support/quiet_fixtures.dart';
+import '../support/semantics.dart';
 import '../support/state_strip.dart';
 import 'call_toast_test.dart' show callIn, readSearchOnDesktop;
 import 'from_agents_test.dart' show lineOf;
@@ -234,6 +235,8 @@ final markedCall = Call(
 );
 
 void main() {
+  readsSemantics();
+
   testWidgets(
     "Given Search's latest message written with bold, code, a link, a list and a code block, "
     'when the app shows the rail, '

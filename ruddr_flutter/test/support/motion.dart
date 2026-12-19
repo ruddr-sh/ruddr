@@ -21,6 +21,10 @@ const motionLimit = Duration(milliseconds: 300);
 /// waits the same way after each frame while what it floats shows
 /// (Floating's menus and cards, a tooltip), to follow its anchor whenever a
 /// frame comes, but asks for none.
+///
+/// It builds the semantics tree only for a file or a test that reads it
+/// ([readsSemantics]), as building it each frame costs a test about a tenth
+/// of its time (A325, item 4).
 class MotionBinding extends AutomatedTestWidgetsFlutterBinding {
   MotionBinding._();
 
@@ -28,6 +32,22 @@ class MotionBinding extends AutomatedTestWidgetsFlutterBinding {
 
   /// The binding, made once.
   static MotionBinding ensureInitialized() => _instance ??= MotionBinding._();
+
+  /// Whether every test of the file builds the semantics tree
+  /// ([readsSemantics]).
+  var semanticsInEveryTest = false;
+
+  /// The semantics tree, asked for by a test as it runs, or by `testWidgets`
+  /// itself before each test, which it asks for unless told not to. Before
+  /// the test it is built only for a file that reads it
+  /// ([semanticsInEveryTest]); a test reading it in any other file turns it
+  /// on itself, with `tester.ensureSemantics()`. Without it,
+  /// `find.bySemanticsLabel`, `tester.getSemantics` and `tester.semantics`
+  /// throw, and `find.semantics` finds nothing.
+  @override
+  SemanticsHandle ensureSemantics() => inTest || semanticsInEveryTest
+      ? super.ensureSemantics()
+      : const _NoSemantics();
 
   /// The callbacks waiting for the next frame that asked for none.
   final _quiet = <int>{};
@@ -89,6 +109,15 @@ class MotionBinding extends AutomatedTestWidgetsFlutterBinding {
     _asked = false;
     super.handleDrawFrame();
   }
+}
+
+/// The handle of a semantics tree `testWidgets` asked for before a test of
+/// a file that reads none ([MotionBinding.ensureSemantics]): none is built.
+class _NoSemantics implements SemanticsHandle {
+  const _NoSemantics();
+
+  @override
+  void dispose() {}
 }
 
 /// Whether anything moves: whether a callback waits for the next frame

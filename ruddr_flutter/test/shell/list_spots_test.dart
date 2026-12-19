@@ -12,6 +12,7 @@ import '../support/list_spots_fixtures.dart';
 import '../support/motion.dart';
 import '../support/pages.dart';
 import '../support/fixtures.dart' show Projects;
+import '../support/semantics.dart';
 import '../support/work_fixtures.dart';
 import 'code_door_test.dart' show showDoorsFiles;
 
@@ -103,6 +104,8 @@ Future<void> growWindow(WidgetTester tester, double by) async {
 }
 
 void main() {
+  readsSemantics();
+
   group(
     'Given Design pages and Brief in kestrel on the desktop, each with 40 pages, 40 decisions and 40 threads, and 40 files more at the top of the worktree both work in,',
     () {

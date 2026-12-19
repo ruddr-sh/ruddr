@@ -23,6 +23,7 @@ import '../support/app.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
+import '../support/semantics.dart';
 import '../support/system.dart';
 
 // Projects on the phone (the shell page's phone, its Projects state; A83):
@@ -58,6 +59,8 @@ List<String> viewNames(WidgetTester tester) => [
 }
 
 void main() {
+  readsSemantics();
+
   group(
     "Given the chats of five projects on the phone, pebble_sync's Retry fix asking an Allow?, Home in Chats,",
     () {

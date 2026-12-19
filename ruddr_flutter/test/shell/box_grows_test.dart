@@ -15,6 +15,7 @@ import '../support/decision_panel.dart';
 import '../support/fixtures.dart';
 import '../support/images.dart';
 import '../support/motion.dart';
+import '../support/semantics.dart';
 import '../support/system.dart';
 import '../support/pages.dart';
 import 'composer_images_test.dart' show openSearch;
@@ -76,6 +77,8 @@ Future<void> clickOn(WidgetTester tester, Finder finder) async {
 }
 
 void main() {
+  readsSemantics();
+
   group('Given Search open in a desktop window 1280 by 800,', () {
     testWidgets('when twenty lines are written in its composer, '
         'then its box grows past its 10 lines.', (tester) async {

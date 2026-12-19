@@ -6,12 +6,15 @@ import 'package:flutter_test/flutter_test.dart';
 import '../support/app.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
+import '../support/semantics.dart';
 import '../support/system.dart';
 import 'composer_regressions_test.dart' show HeldSend;
 import 'composer_test.dart' as composer;
 import 'new_chat_test.dart' as fresh;
 
 void main() {
+  readsSemantics();
+
   testWidgets('Given Search open with a message and a server that holds sends, '
       'when Send is tapped twice before the next frame, '
       'then the message is sent once.', (tester) async {

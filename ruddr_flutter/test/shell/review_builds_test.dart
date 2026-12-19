@@ -15,6 +15,7 @@ import '../support/builds.dart';
 import '../support/code_cursor.dart' show scrollNotches;
 import '../support/motion.dart' show settle;
 import '../support/review_details.dart' show flashOn;
+import '../support/semantics.dart';
 import '../support/system.dart' show setReducedMotion;
 import '../support/pages.dart';
 import '../support/review_fixtures.dart';
@@ -35,6 +36,8 @@ import 'review_outdated_test.dart'
 // nothing that stands.
 
 void main() {
+  readsSemantics();
+
   testWidgets(
     'Given the review given a full-HD window, the picker shown, its 26 lines between its changes folded, '
     "when the fold's All 26 lines is clicked and its lines come, "

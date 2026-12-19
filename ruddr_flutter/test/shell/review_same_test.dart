@@ -15,6 +15,7 @@ import '../support/pages.dart';
 import '../support/review_fixtures.dart';
 import '../support/review_lists.dart';
 import '../support/reviews.dart';
+import '../support/semantics.dart';
 import '../support/system.dart';
 import 'review_code_test.dart' show keepBox, marksAsked, pickBox;
 
@@ -25,6 +26,8 @@ import 'review_code_test.dart' show keepBox, marksAsked, pickBox;
 // the pill and Space pass by the places a mark already took.
 
 void main() {
+  readsSemantics();
+
   group(
     "Given the review given the window, the picker's two changes one same change, nothing marked yet,",
     () {

@@ -14,6 +14,7 @@ import '../support/list_find.dart';
 import '../support/motion.dart' show settle;
 import '../support/pages.dart';
 import '../support/phone_decision.dart';
+import '../support/semantics.dart';
 import '../support/system.dart';
 import '../support/work_fixtures.dart';
 import 'chat_head_test.dart' show onScreen;
@@ -69,6 +70,8 @@ Future<void> openP8History(WidgetTester tester, Brightness brightness) async {
 }
 
 void main() {
+  readsSemantics();
+
   testWidgets(
     "Given Design pages' Code on the phone, on its own work, its team's and its review of PR #77, in the light theme, "
     'when the window is captured, '

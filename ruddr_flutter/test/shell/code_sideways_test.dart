@@ -10,6 +10,7 @@ import '../support/files_fixtures.dart';
 import '../support/pages.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
+import '../support/semantics.dart';
 import '../support/work_fixtures.dart';
 import '../widgets/quiet_scrollbar_test.dart' show bandOf;
 import 'code_wrap_test.dart' show wrapButton;
@@ -109,6 +110,8 @@ Future<void> openUnwrappedReview(
 }
 
 void main() {
+  readsSemantics();
+
   const path = 'ruddr_server/lib/src/hc/rows.dart';
 
   group(

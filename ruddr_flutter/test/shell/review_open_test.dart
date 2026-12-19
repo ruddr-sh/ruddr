@@ -18,6 +18,7 @@ import '../support/pages.dart';
 import '../support/pull_review_fixtures.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
+import '../support/semantics.dart';
 
 // A review stands behind its chat's Code door, never in its Pages (A156;
 // review.md, *Round 4*, Where a review opens): opened by Review its work in
@@ -27,6 +28,8 @@ import '../support/reviews.dart';
 // your notes sent and of its close (S291), each opening the review there.
 
 void main() {
+  readsSemantics();
+
   group(
     'Given Design pages, whose branch has a commit beyond main, and no review yet,',
     () {

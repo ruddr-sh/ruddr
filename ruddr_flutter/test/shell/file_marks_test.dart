@@ -22,6 +22,7 @@ import '../support/pages.dart' show letPageSettle;
 import '../support/review_fixtures.dart';
 import '../support/review_lists.dart';
 import '../support/reviews.dart';
+import '../support/semantics.dart';
 import '../support/system.dart';
 import '../support/work_fixtures.dart';
 import 'files_test.dart' show showKestrelFiles;
@@ -114,6 +115,8 @@ FakeBackend reviewAdding(List<String> paths) {
 }
 
 void main() {
+  readsSemantics();
+
   group(
     "Given kestrel's Files on the desktop, its worktree holding picker.dart, pubspec.yaml, protocol.spy.yaml and picker.orig at its root,",
     () {

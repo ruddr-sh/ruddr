@@ -11,6 +11,7 @@ import 'package:ruddr_flutter/src/shell/page_web.dart';
 import '../support/decision_panel.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
+import '../support/semantics.dart';
 import 'page_margin_test.dart' show newNoteCard;
 import 'page_pane_test.dart' show sendNote, threadOn;
 
@@ -33,6 +34,8 @@ const decisionsViewRowClicked = PageNoteClick(
 );
 
 void main() {
+  readsSemantics();
+
   group(
     "Given the page's v2 seen, and the Decisions view row of P10's built list clicked to note at the page's Try it state,",
     () {

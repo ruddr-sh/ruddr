@@ -8,6 +8,7 @@ import '../shell/page_question_options_test.dart'
 import '../support/captures.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
+import '../support/semantics.dart';
 import '../support/system.dart';
 import 'pages_test.dart' show drawPage;
 
@@ -48,6 +49,8 @@ Future<void> drawPicked(
 }
 
 void main() {
+  readsSemantics();
+
   testWidgets(
     "Given the decisions page's card in Design pages, P9 and P10 waiting on you, in the light theme, "
     'when the window is captured, '

@@ -17,6 +17,7 @@ import '../support/review_fixtures.dart';
 import '../support/review_lists.dart'
     show historyFileRow, inHistory, openHistoryExpanded;
 import '../support/reviews.dart';
+import '../support/semantics.dart';
 import '../support/system.dart';
 import '../support/templates.dart';
 import 'team_from_role_test.dart' show openNewChatsRoles, pickTeam;
@@ -34,6 +35,8 @@ Finder saidByFace(String text) =>
     find.descendant(of: find.byType(OnItsWayFace), matching: find.text(text));
 
 void main() {
+  readsSemantics();
+
   setUpAll(startCodeThread);
 
   testWidgets(

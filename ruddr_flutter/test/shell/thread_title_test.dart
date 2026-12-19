@@ -13,6 +13,7 @@ import '../support/chat_menu.dart' show chooseInChatMenu;
 import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/pages.dart' show goThrough;
+import '../support/semantics.dart';
 import '../support/thread_fixtures.dart';
 import '../support/threads.dart';
 
@@ -95,6 +96,8 @@ Future<void> keepTitle(
 }
 
 void main() {
+  readsSemantics();
+
   group('Given Design pages with no thread yet,', () {
     late FakeBackend backend;
 

@@ -12,6 +12,7 @@ import '../support/buttons.dart';
 import '../support/captures.dart' show setDesktopDrawingSize;
 import '../support/fixtures.dart';
 import '../support/motion.dart';
+import '../support/semantics.dart';
 import 'copy_test.dart' show aMouse, click;
 import 'note_undo_test.dart' show toastWords;
 import 'notes_test.dart' show noteCard, textField, titles;
@@ -103,6 +104,8 @@ Future<void> openPost(WidgetTester tester, Finder card) async {
 }
 
 void main() {
+  readsSemantics();
+
   group('Given kestrel on GitHub, with your three notes,', () {
     testWidgets(
       'when the pointer rests on your first note, '

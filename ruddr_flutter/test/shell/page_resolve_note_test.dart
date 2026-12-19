@@ -15,6 +15,7 @@ import 'page_one_margin_test.dart'
         restOn;
 import 'page_pane_test.dart' show sendNote;
 import '../support/keys.dart' show findTip;
+import '../support/semantics.dart';
 
 // You resolve a page's thread from its card's head (L117; decisions.md,
 // *The agent resolves a note with the version that answers it*): Resolve,
@@ -27,6 +28,8 @@ Finder resolveOf(Finder card) =>
     find.descendant(of: card, matching: findTip('Resolve'));
 
 void main() {
+  readsSemantics();
+
   group(
     "Given v1 given the window, its threads beside it, P9 and P10 open on it, and your two open notes, n4 its agent's reply its last word,",
     () {

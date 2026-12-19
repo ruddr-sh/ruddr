@@ -28,6 +28,7 @@ import '../support/review_lists.dart'
         openHistoryExpanded,
         reviewHistory;
 import '../support/reviews.dart';
+import '../support/semantics.dart';
 import '../support/system.dart' show setReducedMotion;
 import '../phone/review_folders_test.dart' show showDesignPagesOnPhone;
 import 'review_folders_test.dart' show inWorkLine;
@@ -96,6 +97,8 @@ Set<String> lensesAsked(FakeBackend backend) => {
 };
 
 void main() {
+  readsSemantics();
+
   setUpAll(startCodeThread);
 
   group(

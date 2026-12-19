@@ -23,6 +23,7 @@ import '../support/decision_panel.dart'
 import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
+import '../support/semantics.dart';
 import '../support/system.dart';
 
 /// Where the side panel is drawn.
@@ -72,6 +73,8 @@ Future<void> showP8(WidgetTester tester, {bool expanded = false}) async {
 }
 
 void main() {
+  readsSemantics();
+
   testWidgets(
     'Given Design pages open in a window as wide as a drawing, '
     'when P8 opens in the side panel, '

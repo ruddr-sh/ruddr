@@ -29,6 +29,7 @@ import '../support/review_lists.dart'
         inHistory,
         openHistoryExpanded;
 import '../support/reviews.dart';
+import '../support/semantics.dart';
 import '../support/system.dart' show setReducedMotion;
 import 'review_fold_test.dart' show allOfTheFold;
 
@@ -82,6 +83,8 @@ Completer<void> holdLines(FakeBackend backend) {
 }
 
 void main() {
+  readsSemantics();
+
   setUpAll(startCodeThread);
 
   group(

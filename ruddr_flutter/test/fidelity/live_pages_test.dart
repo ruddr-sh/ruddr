@@ -13,6 +13,7 @@ import '../support/captures.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
 import '../support/phone.dart';
+import '../support/semantics.dart';
 import '../support/system.dart';
 
 // Live pages as design page 19 draws them (L105): the head at rest and its
@@ -113,6 +114,8 @@ List<LivePage> get manyKept => [
 ];
 
 void main() {
+  readsSemantics();
+
   testWidgets("Given a live page's ⋯ open in the light theme, "
       'when the window is captured, '
       'then the capture is the size of a desktop drawing.', (tester) async {

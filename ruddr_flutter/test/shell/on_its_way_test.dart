@@ -24,6 +24,7 @@ import '../support/app.dart';
 import '../support/fixtures.dart';
 import '../support/images.dart';
 import '../support/motion.dart';
+import '../support/semantics.dart';
 import '../support/system.dart';
 import 'composer_test.dart' show notSentUnderBox, written;
 import 'queue_test.dart' as queue;
@@ -227,6 +228,8 @@ List<double> groundsTopDown(WidgetTester tester, String text) {
 }
 
 void main() {
+  readsSemantics();
+
   group('Given Search open with its agent done,', () {
     testWidgets('when you send a command for the agent\'s screen, "/compact", '
         'then no bubble of it shows.', (tester) async {

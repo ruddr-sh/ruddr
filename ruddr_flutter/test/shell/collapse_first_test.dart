@@ -15,6 +15,7 @@ import '../support/decision_fixtures.dart';
 import '../support/motion.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
+import '../support/semantics.dart';
 import 'up_one_level_test.dart'
     show decisionBack, decisionsList, openP8FromItsCard, pressEscape, sidePanel;
 
@@ -59,6 +60,8 @@ Future<double> widthMidway(
 }
 
 void main() {
+  readsSemantics();
+
   group(
     'Given Design pages holding the decisions page, the page open in the side panel, given the window,',
     () {

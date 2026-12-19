@@ -6,6 +6,7 @@ import '../support/pages.dart';
 import '../support/review_fixtures.dart';
 import '../support/review_lists.dart';
 import '../support/reviews.dart';
+import '../support/semantics.dart';
 import 'reopen_view_test.dart' show clickReopen;
 import 'review_code_test.dart' show lensHeads;
 
@@ -15,6 +16,8 @@ import 'review_code_test.dart' show lensHeads;
 // the place of.
 
 void main() {
+  readsSemantics();
+
   group(
     'Given the review given the window, its second commit landed since your review, in a desktop window with another build installed,',
     () {

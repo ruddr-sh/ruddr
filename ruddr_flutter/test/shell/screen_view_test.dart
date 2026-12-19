@@ -15,6 +15,7 @@ import 'package:flutter_test/flutter_test.dart';
 import '../support/app.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
+import '../support/semantics.dart';
 import '../support/system.dart' show setReducedMotion;
 import '../support/keys.dart';
 import '../support/terminal.dart';
@@ -150,6 +151,8 @@ Future<void> pressAltGr(
 }
 
 void main() {
+  readsSemantics();
+
   testWidgets('Given Retry fix\'s screen open, '
       'when it shows, '
       'then its live terminal holds the agent\'s screen.', (tester) async {

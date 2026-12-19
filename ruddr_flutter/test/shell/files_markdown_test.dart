@@ -27,6 +27,7 @@ import '../support/files_fixtures.dart';
 import '../support/fixtures.dart' show Projects;
 import '../support/pages.dart';
 import '../support/phone.dart' show setWindowSize;
+import '../support/semantics.dart';
 import '../support/thread_on_file.dart' show onFileOf;
 import '../support/threads.dart' show iconNamed;
 import '../support/work_fixtures.dart';
@@ -310,6 +311,8 @@ FakeBackend filesBackend(
 );
 
 void main() {
+  readsSemantics();
+
   group('Given kestrel\'s Files holding docs/features/threads.md, a Markdown file,', () {
     late FakeBackend backend;
     late FakePageWeb web;

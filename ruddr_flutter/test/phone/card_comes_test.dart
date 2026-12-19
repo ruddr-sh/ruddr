@@ -25,6 +25,7 @@ import '../support/page_fixtures.dart';
 import '../support/phone.dart';
 import '../support/quiet_fixtures.dart';
 import '../support/review_fixtures.dart';
+import '../support/semantics.dart';
 import '../support/state_page_fixtures.dart';
 import '../support/state_strip.dart';
 import '../support/system.dart';
@@ -37,6 +38,8 @@ import '../support/threads.dart' show cardOf, startThreadedPhone;
 // the same card pieces; the map and the state come the same way.
 
 void main() {
+  readsSemantics();
+
   group(
     "Given Design pages on the phone, P8's card over your message, P8's record on its way,",
     () {

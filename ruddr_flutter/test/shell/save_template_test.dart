@@ -13,6 +13,7 @@ import '../support/app.dart';
 import '../support/chat_menu.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
+import '../support/semantics.dart';
 import '../support/system.dart';
 import '../support/templates.dart';
 import '../support/buttons.dart';
@@ -65,6 +66,8 @@ Future<void> chooseEverywhere(WidgetTester tester) async {
 }
 
 void main() {
+  readsSemantics();
+
   group(
     "Given Design pages open in kestrel, with its two reviewers and page 17's roles and team templates,",
     () {

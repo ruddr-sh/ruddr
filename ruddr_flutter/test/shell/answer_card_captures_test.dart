@@ -8,6 +8,7 @@ import '../support/app.dart' show FakeFrame, deliver;
 import '../support/captures.dart';
 import '../support/motion.dart';
 import '../support/pages.dart';
+import '../support/semantics.dart';
 import '../support/system.dart' show setSystemBrightness;
 import 'margin_rules_test.dart' show tellN4;
 import 'page_margin_test.dart' show n4Card;
@@ -63,6 +64,8 @@ Future<FakeBackend> _showN4Whole(
 }
 
 void main() {
+  readsSemantics();
+
   testWidgets(
     'Given v1 given the window, its threads beside it in a margin 470 wide, n4 clicked whole, in the light theme, '
     "when its agent's long answer comes in, resolving it, and the window is captured, "

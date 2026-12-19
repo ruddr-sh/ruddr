@@ -13,6 +13,7 @@ import '../support/kept_chats.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
 import '../support/motion.dart';
+import '../support/semantics.dart';
 import 'warm_chat_test.dart' show rowOf;
 
 // L194, A131: every chat opens at once, as its model stands, with nothing
@@ -97,6 +98,8 @@ double drawnOpacity(WidgetTester tester, Finder finder) {
 }
 
 void main() {
+  readsSemantics();
+
   group(
     "Given the decisions page, which loads in 300 ms, in Design pages' panel, 1200 px down, and Search open,",
     () {

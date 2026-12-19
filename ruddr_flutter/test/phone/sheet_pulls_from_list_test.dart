@@ -8,6 +8,7 @@ import '../shell/page_pane_test.dart' show threadOn;
 import '../support/motion.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
+import '../support/semantics.dart';
 import 'page_screen_test.dart' show n1OnPhone, n4OnPhone, openFromCard;
 import 'page_sheet_test.dart' show sheetGrab;
 import 'sheet_pulls_up_test.dart'
@@ -50,6 +51,8 @@ Future<TestGesture> pullInMoves(
 }
 
 void main() {
+  readsSemantics();
+
   group(
     'Given the decisions page full screen on the phone with your six notes, its threads at rest in the sheet, a little longer than it,',
     () {

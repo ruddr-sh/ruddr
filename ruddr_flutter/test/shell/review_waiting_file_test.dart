@@ -10,6 +10,7 @@ import 'package:ruddr_flutter/src/shell/path_tree.dart' show PathTreeRow;
 import '../support/pages.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
+import '../support/semantics.dart';
 import 'review_outdated_test.dart' show card, pile;
 import 'review_beside_test.dart' show testRow;
 import 'review_fold_test.dart' show allOfTheFold;
@@ -154,6 +155,8 @@ const pickerPutInAbove = ReviewFile(
 );
 
 void main() {
+  readsSemantics();
+
   group(
     "Given the review given the window, a file of sixty lines before the picker, the picker under Waiting on you for its agent's answer to your note on its line 12 as the first commit wrote it, which you haven't read, the agent having resolved the note, and the second commit having changed the line since,",
     () {

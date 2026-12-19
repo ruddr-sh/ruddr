@@ -5,6 +5,7 @@ import '../shell/page_docked_test.dart' show n4Row;
 import '../shell/page_margin_test.dart' show webWith;
 import '../support/motion.dart';
 import '../support/pages.dart';
+import '../support/semantics.dart';
 import '../support/system.dart';
 import 'page_screen_test.dart' show n1OnPhone, n4OnPhone, openFromCard;
 
@@ -25,6 +26,8 @@ Offset pageAbove(WidgetTester tester) {
 }
 
 void main() {
+  readsSemantics();
+
   group(
     'Given the decisions page full screen on the phone from its card, its threads up in the sheet,',
     () {

@@ -11,6 +11,7 @@ import '../support/pages.dart';
 import '../support/review_details.dart' show wordsMarkedOn;
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
+import '../support/semantics.dart';
 import '../support/system.dart';
 import 'review_code_test.dart'
     show firstWrote, pickAccepted, pickBox, pickFirst, pickerAbove, pickerShown;
@@ -137,6 +138,8 @@ Future<void> openFillingTwoRows(
 Finder get removedRow => inReviewCode(find.byType(ReviewRemovedRow));
 
 void main() {
+  readsSemantics();
+
   group("Given the picker's review given the window, none of its 3 changes marked,", () {
     late FakeBackend backend;
 

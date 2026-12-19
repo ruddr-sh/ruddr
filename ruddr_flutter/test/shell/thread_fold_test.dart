@@ -14,6 +14,7 @@ import 'package:ruddr_flutter/src/theme/motion.dart';
 import '../support/app.dart';
 import '../support/motion.dart';
 import '../support/pages.dart';
+import '../support/semantics.dart';
 import '../support/thread_fixtures.dart';
 import '../support/threads.dart';
 import 'chat_threads_test.dart' show headingOf, longReply;
@@ -114,6 +115,8 @@ Future<void> showN4Whole(WidgetTester tester) async {
 Finder get n4Head => find.descendant(of: n4Card, matching: find.byType(CardOn));
 
 void main() {
+  readsSemantics();
+
   group(
     "Given Design pages with Done until Clear all whole in its card, taller than the panel,",
     () {

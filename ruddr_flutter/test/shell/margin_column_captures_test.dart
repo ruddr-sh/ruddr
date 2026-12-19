@@ -6,6 +6,7 @@ import '../support/app.dart' show mouseIn;
 import '../support/captures.dart';
 import '../support/motion.dart';
 import '../support/pages.dart';
+import '../support/semantics.dart';
 import '../support/system.dart';
 import 'margin_column_test.dart' show elsewhereBackend, farRow, showElsewhere;
 import 'page_margin_piles_test.dart' show elsewhereCard;
@@ -20,6 +21,8 @@ import 'page_margin_piles_test.dart' show elsewhereCard;
 const _page89Window = Size(1280, 820);
 
 void main() {
+  readsSemantics();
+
   testWidgets(
     "Given v1 given the window page 89 draws the margin in, with six notes of yours on its Try it state, which the page doesn't show, in the light theme, "
     'when its threads open beside it and the margin is captured, '

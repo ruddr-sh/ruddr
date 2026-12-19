@@ -7,6 +7,7 @@ import '../support/app.dart';
 import '../support/captures.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
+import '../support/semantics.dart';
 import '../support/side_lines.dart';
 import '../support/system.dart';
 import 'side_panel_test.dart'
@@ -24,6 +25,8 @@ final drawnRailWidth = onScreen(SideWidths.drawnRail);
 Matcher near(double value) => moreOrLessEquals(value, epsilon: 1e-9);
 
 void main() {
+  readsSemantics();
+
   group('Given Design pages open in a window as wide as a drawing,', () {
     testWidgets(
       'when the line between the rail and the chat is dragged 40 px left, '

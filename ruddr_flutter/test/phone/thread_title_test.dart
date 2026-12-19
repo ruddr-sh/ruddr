@@ -11,6 +11,7 @@ import '../shell/thread_title_test.dart'
     show messageIn, noThreadYet, question, shownIn, startUntitled;
 import '../support/app.dart';
 import '../support/motion.dart';
+import '../support/semantics.dart';
 import '../support/threads.dart';
 
 // A thread's title on the phone (threads.md, *A title that holds its first
@@ -37,6 +38,8 @@ int messagesOnScreen(String text) => find
     .length;
 
 void main() {
+  readsSemantics();
+
   group('Given Design pages with no thread yet, on the phone,', () {
     late FakeBackend backend;
 

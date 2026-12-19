@@ -16,6 +16,7 @@ import '../phone/review_folders_test.dart' show showDesignPagesOnPhone;
 import '../support/pages.dart' show letPageSettle, wideWindow;
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
+import '../support/semantics.dart';
 import 'review_fold_test.dart' show linesOf;
 import 'review_folders_test.dart' show inWorkLine;
 
@@ -115,6 +116,8 @@ class HeldFoldedColours extends ChangesGrammar {
 }
 
 void main() {
+  readsSemantics();
+
   setUpAll(startCodeThread);
 
   group(

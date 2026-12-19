@@ -15,6 +15,7 @@ import '../support/app.dart';
 import '../support/decision_fixtures.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
+import '../support/semantics.dart';
 import 'page_margin_test.dart'
     show endsBeside, lineOf, n1Card, n1Rule, onScreen, twoNotesBackend, webWith;
 import 'reopen_test.dart' show reopen;
@@ -41,6 +42,8 @@ void closePage(FakeBackend backend, PageId page) => backend.agentPages = [
 ];
 
 void main() {
+  readsSemantics();
+
   group(
     "Given the decisions page docked beside Design pages, P9's thread over it, the page gone on to its Try it state, 340 px down, in a desktop window with another build installed,",
     () {

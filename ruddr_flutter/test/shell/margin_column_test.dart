@@ -10,6 +10,7 @@ import '../support/captures.dart' show desktopDrawing;
 import '../support/motion.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
+import '../support/semantics.dart';
 import 'page_margin_piles_test.dart'
     show
         allCards,
@@ -35,6 +36,8 @@ import 'page_one_margin_test.dart' show marginBackend, p10Card;
 // (threads.md, *Beside a page*).
 
 void main() {
+  readsSemantics();
+
   testWidgets(
     "Given v1 given the window, with six notes of yours on its Try it state, which the page doesn't show, "
     'when its threads open beside it, '

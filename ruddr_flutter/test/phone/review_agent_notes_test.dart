@@ -12,6 +12,7 @@ import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
 import 'review_phone_test.dart' show phoneThreads;
 import '../support/keys.dart' show findTip;
+import '../support/semantics.dart';
 
 // Its agent's own note on a review on the phone (S333; A231): the same
 // thread as on the desktop, in the review's sheet, with the face of the
@@ -22,6 +23,8 @@ import '../support/keys.dart' show findTip;
 Finder get sheetThread => inReviewSheet(find.byType(SheetThread));
 
 void main() {
+  readsSemantics();
+
   group(
     "Given Design pages open on the phone, and its agent's own note on the review's lines 42 to 43, which you haven't read,",
     () {

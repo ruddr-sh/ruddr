@@ -9,6 +9,7 @@ import 'package:ruddr_flutter/src/shell/side_widths.dart';
 import '../support/motion.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
+import '../support/semantics.dart';
 import '../support/system.dart';
 import 'page_margin_test.dart'
     show
@@ -59,6 +60,8 @@ Finder get n4Row =>
     inPage(find.text('On “${PagesPage.n4.text}” · From the card'));
 
 void main() {
+  readsSemantics();
+
   group('Given v1 docked beside the chat in a full-HD window, P9 and your '
       'two open notes,', () {
     late FakePageWeb web;

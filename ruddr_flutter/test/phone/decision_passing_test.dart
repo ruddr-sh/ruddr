@@ -24,6 +24,7 @@ import '../support/pages.dart'
 import '../support/phone.dart';
 import '../support/phone_decision.dart';
 import '../support/phone_decision_fixtures.dart';
+import '../support/semantics.dart';
 import '../support/system.dart';
 
 // The phone's decision screen in round 2 of design page 2 (round2.html, On
@@ -111,6 +112,8 @@ Future<void> openFromNotification(
 }
 
 void main() {
+  readsSemantics();
+
   group(
     'Given P13, and P10 at 14:40 and P8 at 14:45 opened after it, waiting on you in Design pages, P13 on its screen over Home,',
     () {

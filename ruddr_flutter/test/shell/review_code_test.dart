@@ -14,6 +14,7 @@ import '../support/review_fixtures.dart';
 import '../support/review_lists.dart'
     show historyListShown, markShown, reviewCommitOf;
 import '../support/reviews.dart';
+import '../support/semantics.dart';
 import '../support/system.dart';
 import '../support/keys.dart';
 import '../support/threads.dart' show iconNamed, restOn;
@@ -96,6 +97,8 @@ List<String> lensHeads(WidgetTester tester) => [
 ];
 
 void main() {
+  readsSemantics();
+
   group(
     'Given the review given the window, the picker waiting on you for a thread on it, and its test and first commit reviewed,',
     () {

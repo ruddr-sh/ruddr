@@ -12,6 +12,7 @@ import '../support/files_fixtures.dart';
 import '../support/pages.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
+import '../support/semantics.dart';
 import '../support/work_fixtures.dart';
 import 'project_code_test.dart' show openCode;
 import 'review_code_test.dart' show keepBox, marksAsked, pickBox;
@@ -140,6 +141,8 @@ bool cardReads(String words) =>
     1;
 
 void main() {
+  readsSemantics();
+
   group(
     "Given the review given a desktop window at its 1.1, the picker's code shown,",
     () {

@@ -15,6 +15,7 @@ import '../support/phone_decision.dart';
 import '../support/phone_decision_fixtures.dart';
 import '../support/phone.dart';
 import '../support/quiet_fixtures.dart';
+import '../support/semantics.dart';
 import '../support/state_strip.dart' show inState;
 import '../support/system.dart';
 import 'decisions_test.dart' show decodeCaptures;
@@ -94,6 +95,8 @@ Future<void> drawPhone(WidgetTester tester, Brightness brightness) async {
 }
 
 void main() {
+  readsSemantics();
+
   testWidgets(
     'Given P8 in the side panel with your note carrying a screenshot, in the light theme, '
     'when the window is captured, '

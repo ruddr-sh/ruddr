@@ -25,6 +25,7 @@ import '../support/pull_review_fixtures.dart';
 import '../support/pull_reviews.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
+import '../support/semantics.dart';
 import '../support/threads.dart' show iconNamed;
 import 'review_itself_test.dart' show cardAlone, itselfLine, itselfRow;
 import 'review_notes_test.dart' show ctrlClick, standsBetween;
@@ -87,6 +88,8 @@ Offset underCardAlone(WidgetTester tester) => Offset(
 );
 
 void main() {
+  readsSemantics();
+
   group(
     "Given the review given a window 480 tall, your note on the picker's line 40 as its first commit left it, which the second pushed down to 41, and its thread open from its row in Threads,",
     () {

@@ -21,6 +21,7 @@ import '../support/buttons.dart';
 import '../support/motion.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
+import '../support/semantics.dart';
 import '../support/system.dart';
 import 'new_page_test.dart'
     show drift, googleDrift, livePagesOf, newPageField, pressCtrlT, testing;
@@ -244,6 +245,8 @@ Future<void> typeAndGo(WidgetTester tester, String typed) async {
 }
 
 void main() {
+  readsSemantics();
+
   group('Given the decisions page given the window beside Design pages,', () {
     testWidgets(
       'when no site is open, '

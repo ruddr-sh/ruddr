@@ -12,6 +12,7 @@ import '../support/calls.dart' show containerOf;
 import '../support/decision_fixtures.dart' show DecisionsPage;
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
+import '../support/semantics.dart';
 import 'waits_for_test.dart' show faceSays;
 
 // A page's Threads says how many there are, or that there are none, only
@@ -82,6 +83,8 @@ const marginNone =
 const sheetNone = 'Long-press anything on the page to pin a note to it.';
 
 void main() {
+  readsSemantics();
+
   group(
     "Given Design pages on the desktop, kestrel's Projects page, which no chat's model holds,",
     () {

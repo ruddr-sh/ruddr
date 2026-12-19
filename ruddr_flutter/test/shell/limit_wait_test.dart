@@ -23,6 +23,7 @@ import '../support/machine.dart' show machineFoot;
 import '../support/motion.dart';
 import '../support/pause_all.dart';
 import '../support/phone.dart';
+import '../support/semantics.dart';
 import 'team_test.dart' show openStrip, stripAvatarOf, stripRowOf, withMember;
 
 // A usage limit's wait reads the same everywhere (S219, A165; the limits
@@ -101,6 +102,8 @@ Finder resumeNowOf(ChatId chat) => find.descendant(
 );
 
 void main() {
+  readsSemantics();
+
   group(
     "Given Search's prototyper held by Claude's usage limit on Second, waiting for its 5 hours, which reset at 16:00, hc's word for it error,",
     () {

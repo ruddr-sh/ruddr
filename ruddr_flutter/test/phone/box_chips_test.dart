@@ -18,6 +18,7 @@ import 'note_images_test.dart' show larchNote, openNotesOnPhone;
 import 'page_note_images_test.dart' show openN4;
 import 'page_notes_test.dart' show inSheet;
 import '../shell/note_images_test.dart' show openAtEnd;
+import '../support/semantics.dart';
 
 // Every message box on the phone keeps each chip a word of its own, so that
 // its keyboard never reads one as a letter of the word you type, and a
@@ -68,6 +69,8 @@ Future<void> tapPictureWhole(WidgetTester tester) async {
     (find.byType(WholeImage).evaluate().length, hasKeys(tester, field));
 
 void main() {
+  readsSemantics();
+
   group('Given Search pushed on the phone,', () {
     Future<void> pushIt(WidgetTester tester) => pushSearch(
       tester,

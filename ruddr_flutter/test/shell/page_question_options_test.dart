@@ -9,6 +9,7 @@ import '../support/decision_panel.dart' show clickFoot, inOption, optionOf;
 import '../support/motion.dart' show midMotion;
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
+import '../support/semantics.dart';
 import '../support/system.dart';
 import 'page_margin_test.dart' show lineOf;
 import 'page_one_margin_test.dart' show marginWeb;
@@ -62,6 +63,8 @@ int onThePage(String option) =>
 final moment = Motion.full.short + Motion.holdFor + Motion.full.short;
 
 void main() {
+  readsSemantics();
+
   group(
     'Given the decisions page given the window, P9 open beside it, its A drawn at #d-card, its own state, and its B at #d-tryit,',
     () {

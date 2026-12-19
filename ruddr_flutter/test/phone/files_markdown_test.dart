@@ -18,6 +18,7 @@ import '../shell/files_markdown_test.dart' show firstDrawn, threadsDoc;
 import '../support/files_fixtures.dart';
 import '../support/pages.dart';
 import '../support/reviews.dart' show lineTextReading;
+import '../support/semantics.dart';
 import '../support/work_fixtures.dart';
 import 'files_test.dart' show inFileScreen, inFileSheet, showFilesOnPhone;
 
@@ -62,6 +63,8 @@ final longDoc = CodeFiles.markdown(
 const paragraphOnPhone = Rect.fromLTWH(24, 60, 364, 46);
 
 void main() {
+  readsSemantics();
+
   group(
     "Given kestrel's Files on the phone holding docs/features/threads.md, a Markdown file, its paragraph at line 3, where Design pages works,",
     () {

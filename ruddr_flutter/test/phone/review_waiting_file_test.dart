@@ -7,6 +7,7 @@ import '../shell/review_waiting_file_test.dart'
 import '../support/pages.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
+import '../support/semantics.dart';
 
 // A file under Waiting on you on the phone (A215; the coordinator's answer,
 // 2026-12-04): its row opens the file at its first thread that waits on
@@ -17,6 +18,8 @@ import '../support/reviews.dart';
 const line42 = '    if (model == state) return;';
 
 void main() {
+  readsSemantics();
+
   testWidgets(
     "Given the review open on the phone, the picker under Waiting on you for its agent's answer to your note on its lines 42 to 43, which you haven't read, "
     'when its row under Waiting on you is tapped, '

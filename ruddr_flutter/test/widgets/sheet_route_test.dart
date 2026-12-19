@@ -20,6 +20,7 @@ import '../support/app.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
+import '../support/semantics.dart';
 
 /// The header chip that reads [label].
 Finder chip(String label) => find.widgetWithText(HeaderChip, label);
@@ -37,6 +38,8 @@ List<String> readLabels(WidgetTester tester) => [
 ];
 
 void main() {
+  readsSemantics();
+
   testWidgets(
     'Given a new chat pushed over Home with a screen reader on, '
     'when you open its project menu, '

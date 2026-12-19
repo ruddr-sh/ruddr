@@ -15,6 +15,7 @@ import '../support/decision_panel.dart';
 import '../support/motion.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
+import '../support/semantics.dart';
 import '../support/system.dart';
 import 'page_docked_test.dart' show n4Docked;
 import 'page_margin_test.dart' show n4Card, webWith;
@@ -136,6 +137,8 @@ DecisionEntry longP8Reply(String end) => DecisionEntry(
 const p8ReplyEnd = 'Collapse docks it again, where it was.';
 
 void main() {
+  readsSemantics();
+
   group('Given v1 given the window, n4 whole in its card, its talk longer '
       'than the card holds, scrolled to its foot,', () {
     late FakeBackend backend;

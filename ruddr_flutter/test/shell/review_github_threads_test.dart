@@ -27,6 +27,7 @@ import '../support/pull_review_fixtures.dart';
 import '../support/pull_reviews.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
+import '../support/semantics.dart';
 import 'review_github_comment_test.dart' show inPending, switchedIn;
 import 'review_go_to_test.dart' show openInCode;
 import 'review_notes_test.dart' show line43, line44, standsBetween;
@@ -88,6 +89,8 @@ Future<void> restOn(WidgetTester tester, Finder finder) async {
 }
 
 void main() {
+  readsSemantics();
+
   group(
     "Given PR #212's review given the window, tvaldez's thread on GitHub on the picker's lines 42 to 43,",
     () {

@@ -26,6 +26,7 @@ import '../support/motion.dart';
 import '../support/pause_all.dart';
 import '../support/pause_all_fixtures.dart';
 import '../support/phone.dart';
+import '../support/semantics.dart';
 import '../support/system.dart';
 import '../support/buttons.dart';
 
@@ -124,6 +125,8 @@ Button sheetButton(WidgetTester tester, String label) => tester.widget<Button>(
 );
 
 void main() {
+  readsSemantics();
+
   group('Given every agent at rest,', () {
     testWidgets('when Pause all is pressed and held half its second, '
         'then it fills as it is held, linearly, half full.', (tester) async {

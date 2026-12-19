@@ -19,6 +19,7 @@ import '../support/page_fixtures.dart';
 import '../support/pages.dart';
 import '../support/phone.dart';
 import '../support/phone_decision.dart';
+import '../support/semantics.dart';
 import '../support/system.dart';
 import '../shell/up_one_level_test.dart' show pressEscape;
 
@@ -717,6 +718,8 @@ Future<void> drawPhoneNote(WidgetTester tester, Brightness brightness) async {
 }
 
 void main() {
+  readsSemantics();
+
   testWidgets('Given the page drawing in the light theme, '
       'when the window is captured, '
       'then the capture is the size of a desktop drawing.', (tester) async {

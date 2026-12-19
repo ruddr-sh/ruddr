@@ -25,6 +25,7 @@ import 'agent_card_test.dart'
     show agentValue, chooseAgent, openAgents, openRoles;
 import '../support/fixtures.dart';
 import '../support/motion.dart';
+import '../support/semantics.dart';
 import '../support/system.dart';
 
 /// Finds [text] in the chat area.
@@ -187,6 +188,8 @@ class FailingStarts extends FakeBackend {
 }
 
 void main() {
+  readsSemantics();
+
   group('Given Search open,', () {
     testWidgets(
       'when you tap +, '

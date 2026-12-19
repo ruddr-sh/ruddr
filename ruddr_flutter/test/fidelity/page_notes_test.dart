@@ -7,6 +7,7 @@ import '../support/captures.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
 import '../support/phone.dart' show phoneDrawing;
+import '../support/semantics.dart';
 import 'pages_test.dart'
     show
         besideMargin,
@@ -87,6 +88,8 @@ Future<void> drawPhone(WidgetTester tester, Brightness brightness) async {
 }
 
 void main() {
+  readsSemantics();
+
   testWidgets('Given the notes given the window in the light theme, '
       'when the window is captured, '
       'then the capture is the size of a desktop drawing.', (tester) async {

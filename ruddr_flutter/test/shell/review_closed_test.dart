@@ -20,6 +20,7 @@ import '../support/pull_review_fixtures.dart';
 import '../support/pull_reviews.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
+import '../support/semantics.dart';
 import 'review_itself_test.dart' show itselfRow;
 import 'review_outdated_test.dart' show quotedIn;
 import 'review_waiting_file_test.dart' show replyOf, viewWith;
@@ -51,6 +52,8 @@ Finder get reopenOnHead => find.descendant(
 );
 
 void main() {
+  readsSemantics();
+
   group(
     "Given the review of PR #212, closed as the PR merged, keeping your note on the picker's lines 42 to 43 and none of its code, as the server reads a closed one,",
     () {

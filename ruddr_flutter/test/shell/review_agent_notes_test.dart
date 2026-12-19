@@ -22,6 +22,7 @@ import 'review_beside_test.dart' show testRow;
 import 'review_notes_test.dart' show line42, line43, line44, standsBetween;
 import 'review_waiting_file_test.dart' show cardsOpen, pickerRows;
 import '../support/keys.dart' show findTip;
+import '../support/semantics.dart';
 
 // Its agent's own note on a review (S333; `ruddr note open`; A231), as the
 // server sends it: the same thread as yours, standing open under the lines
@@ -88,6 +89,8 @@ double topInCard(WidgetTester tester, String words) => tester
     .dy;
 
 void main() {
+  readsSemantics();
+
   group('Given the review given the window, with no note on it yet,', () {
     late FakeBackend backend;
 

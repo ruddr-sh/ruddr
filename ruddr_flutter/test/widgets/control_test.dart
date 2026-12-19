@@ -12,6 +12,7 @@ import '../support/buttons.dart' show paletteOf;
 import '../support/keys.dart' show tipSays;
 import '../support/motion.dart';
 import '../support/phone.dart';
+import '../support/semantics.dart';
 import 'touch_target_test.dart' show pumpOnGround;
 
 // Each button stands on the one control piece (A322): its tap, secondary
@@ -145,6 +146,8 @@ Finder groundOf(Finder copy, Color ground) => find.descendant(
 );
 
 void main() {
+  readsSemantics();
+
   group('Given an icon button, Pin, on the desktop,', () {
     final pin = find.byType(IconButtonGhost);
 

@@ -19,6 +19,7 @@ import '../support/motion.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
 import '../support/phone.dart';
+import '../support/semantics.dart';
 import '../support/state_page_fixtures.dart';
 import '../support/state_strip.dart';
 import '../support/system.dart';
@@ -168,6 +169,8 @@ Future<void> openShortRail(WidgetTester tester) async {
 }
 
 void main() {
+  readsSemantics();
+
   group(
     "Given kestrel's Notes holding twelve notes, in a window 480 high,",
     () {

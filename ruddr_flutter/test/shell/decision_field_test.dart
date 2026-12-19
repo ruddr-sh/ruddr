@@ -17,6 +17,7 @@ import '../support/decision_fixtures.dart';
 import '../support/decision_panel.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
+import '../support/semantics.dart';
 import '../support/system.dart';
 
 /// What the server took from the window, in order: each entry's kind, the
@@ -28,6 +29,8 @@ List<List<Object?>> takenBy(FakeBackend backend) => [
 ];
 
 void main() {
+  readsSemantics();
+
   group('Given P8 in the side panel, nothing picked or written,', () {
     late FakeBackend backend;
 

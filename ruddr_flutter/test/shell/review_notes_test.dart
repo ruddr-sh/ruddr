@@ -13,6 +13,7 @@ import '../support/calls.dart' show containerOf;
 import '../support/pages.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
+import '../support/semantics.dart';
 import 'review_code_test.dart' show pickerShown;
 import 'review_folded_test.dart' show benchReview;
 
@@ -87,6 +88,8 @@ FakeBackend noteBackend({List<PageEntry> thread = const [], AgentPage? row}) =>
     );
 
 void main() {
+  readsSemantics();
+
   group('Given the review given the window, no note on it yet,', () {
     late FakeBackend backend;
 

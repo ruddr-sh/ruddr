@@ -19,6 +19,7 @@ import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/phone_decision.dart';
 import '../support/phone_decision_fixtures.dart';
+import '../support/semantics.dart';
 import 'decisions_rail_test.dart' show rowsUnder;
 
 // A decision its agent withdrew, opened by mistake (S83's app half, A72):
@@ -49,6 +50,8 @@ Finder inCard(Finder finder) =>
     find.descendant(of: find.byType(DecisionCardView), matching: finder);
 
 void main() {
+  readsSemantics();
+
   group('Given P8 waiting on you, open in the side panel,', () {
     late FakeBackend backend;
 

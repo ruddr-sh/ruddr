@@ -17,6 +17,7 @@ import '../support/pages.dart' show doorTo;
 import '../support/phone.dart';
 import '../support/phone_head_fixtures.dart';
 import '../shell/chat_doors_test.dart' show drawnInDoor;
+import '../support/semantics.dart';
 import 'chat_head_test.dart' show doorsOf, iconsOf, onScreen, wordsOf;
 
 // A chat's doors and team on its title's line wherever the width holds
@@ -74,6 +75,8 @@ int doorRowsUnder(WidgetTester tester) {
 }
 
 void main() {
+  readsSemantics();
+
   group(
     'Given Conflict resolution v2 in the phone\'s frame, with its team of three, three pages, two threads and a decision waiting on you,',
     () {

@@ -17,6 +17,7 @@ import '../support/pages.dart';
 import '../support/phone.dart';
 import '../support/phone_decision.dart';
 import '../support/quiet_fixtures.dart';
+import '../support/semantics.dart';
 import '../support/state_strip.dart';
 import '../support/system.dart';
 
@@ -116,6 +117,8 @@ Future<void> drawAsk(WidgetTester tester, Brightness brightness) async {
 }
 
 void main() {
+  readsSemantics();
+
   testWidgets('Given Search in the light theme, three lines in its composer, '
       'when the window is captured, '
       'then the capture is the size of the desktop drawing.', (tester) async {

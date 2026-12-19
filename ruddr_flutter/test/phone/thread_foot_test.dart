@@ -11,6 +11,7 @@ import '../support/motion.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
 import '../support/phone_decision.dart';
+import '../support/semantics.dart';
 import 'page_screen_test.dart' show n1OnPhone, n4OnPhone;
 
 // On the phone, a thread open at its foot follows what comes in, as the
@@ -18,6 +19,8 @@ import 'page_screen_test.dart' show n1OnPhone, n4OnPhone;
 // thread on its screen.
 
 void main() {
+  readsSemantics();
+
   testWidgets(
     "Given the decisions page full screen on the phone from its card, n4 picked in the threads its sheet's ‹ Threads brings up, its sheet holding all of its thread, "
     'when its agent replies at more length than the sheet holds, '

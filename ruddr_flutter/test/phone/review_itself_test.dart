@@ -9,6 +9,7 @@ import '../support/motion.dart' show midMotion, motionLimit;
 import '../support/pages.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
+import '../support/semantics.dart';
 import '../support/system.dart' show setReducedMotion;
 import 'review_phone_test.dart' show phoneThreads, sheetSendNotes;
 import '../support/keys.dart' show findTip;
@@ -70,6 +71,8 @@ List<String> sheetTexts(WidgetTester tester) => [
 ];
 
 void main() {
+  readsSemantics();
+
   testWidgets(
     'Given Design pages open on the phone, twenty notes on the review itself, its sheet on Threads scrolled to their foot, '
     'when Note is tapped and what it moves settles, '

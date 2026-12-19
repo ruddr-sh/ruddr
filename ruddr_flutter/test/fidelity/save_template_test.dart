@@ -7,6 +7,7 @@ import '../support/chat_menu.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
+import '../support/semantics.dart';
 import '../support/system.dart';
 
 // Save as a template (A97), beside design page 17's menu: a coordinator's
@@ -56,6 +57,8 @@ Future<void> showPhoneSaveSheet(WidgetTester tester) async {
 }
 
 void main() {
+  readsSemantics();
+
   testWidgets("Given the team's ⋮ on the phone in the light theme, "
       'when the screen is captured, '
       "then the capture is the size of the phone's drawing.", (tester) async {

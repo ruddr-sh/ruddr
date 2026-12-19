@@ -31,6 +31,7 @@ import '../support/review_details.dart' show flashesAsFramesPass, flashesOnce;
 import '../support/review_fixtures.dart';
 import '../support/review_lists.dart';
 import '../support/reviews.dart';
+import '../support/semantics.dart';
 import '../support/system.dart';
 import '../support/work_fixtures.dart' show CodeWork, withMembers;
 import 'code_ground_test.dart' show groundUnder;
@@ -70,6 +71,8 @@ double _openUnder(WidgetTester tester, String path, double folded) {
 }
 
 void main() {
+  readsSemantics();
+
   group(
     "Given the picker's review given the window, its first commit's change reviewed, your last review after it,",
     () {

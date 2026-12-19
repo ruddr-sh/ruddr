@@ -22,6 +22,7 @@ import '../support/phone.dart';
 import '../support/phone_decision.dart';
 import '../support/retry_fix.dart';
 import '../support/focus.dart';
+import '../support/semantics.dart';
 import '../support/system.dart' show moveAppTo;
 import '../support/thread_fixtures.dart';
 import '../support/wire_fixtures.dart';
@@ -88,6 +89,8 @@ Future<void> tellRetryFix(
 }
 
 void main() {
+  readsSemantics();
+
   group('Given Brief open in the desktop window, which has the focus,', () {
     late FakeBackend backend;
     late FakeFrame frame;

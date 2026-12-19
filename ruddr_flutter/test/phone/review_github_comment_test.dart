@@ -24,6 +24,7 @@ import '../support/pull_reviews.dart' show inPostSheet;
 import '../support/pull_review_fixtures.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
+import '../support/semantics.dart';
 import 'review_github_threads_test.dart' show inSheetThread, sheetGitHubThread;
 import 'review_pull_test.dart' show postAtFoot;
 
@@ -68,6 +69,8 @@ Future<void> sendOnSheet(WidgetTester tester, String words) async {
 }
 
 void main() {
+  readsSemantics();
+
   group(
     "Given PR #212's review open on the phone, tvaldez's thread on GitHub on the picker's lines 42 to 43,",
     () {

@@ -22,6 +22,7 @@ import '../support/page_fixtures.dart';
 import '../support/pages.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
+import '../support/semantics.dart';
 import 'page_answers_test.dart' show actionOf, editBox, openP9;
 import 'page_margin_test.dart' show newNoteCard, webWith;
 import 'page_notes_test.dart' show restOn, wordsIn;
@@ -209,6 +210,8 @@ Finder lineSaying(String line) =>
     find.ancestor(of: find.text(line), matching: find.byType(PageLineView));
 
 void main() {
+  readsSemantics();
+
   group(
     "Given the answered note's thread open on v2, a screenshot on the clipboard,",
     () {

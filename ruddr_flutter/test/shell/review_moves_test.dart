@@ -8,6 +8,7 @@ import '../support/keys.dart' show pressKey;
 import '../support/pages.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
+import '../support/semantics.dart';
 import 'review_itself_test.dart' show cardAlone, cardInList, openItsThread;
 import 'review_notes_test.dart' show standsBetween;
 import 'review_outdated_test.dart'
@@ -45,6 +46,8 @@ Future<void> pickFromPath(
 }
 
 void main() {
+  readsSemantics();
+
   group(
     "Given the review given the window, helpers.dart before the picker, and your note on the picker's line 41, its thread open from its row in Threads,",
     () {

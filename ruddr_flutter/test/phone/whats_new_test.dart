@@ -15,6 +15,7 @@ import '../support/fixtures.dart';
 import '../support/machine.dart' show openMachineSheet;
 import '../support/motion.dart';
 import '../support/phone.dart';
+import '../support/semantics.dart';
 import '../support/system.dart';
 
 /// Finds What's new's sheet.
@@ -49,6 +50,8 @@ Future<void> startWith(
 }
 
 void main() {
+  readsSemantics();
+
   group('Given the phone starting after the update that brought 5ecfe92,', () {
     testWidgets('when it starts, '
         'then What\'s new\'s sheet stands over Home, with what 5ecfe92 '

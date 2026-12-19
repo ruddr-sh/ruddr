@@ -16,6 +16,7 @@ import '../support/app.dart';
 import '../support/motion.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
+import '../support/semantics.dart';
 import '../support/side_lines.dart';
 import '../support/selection.dart' show paragraphOf;
 import 'page_docked_test.dart' show n4Docked;
@@ -88,6 +89,8 @@ Future<void> turnWheel(WidgetTester tester, Offset at, double by) async {
 }
 
 void main() {
+  readsSemantics();
+
   group('Given v1 docked beside the chat in a full-HD desktop window, P9 '
       'and your two open notes, its threads beside it,', () {
     late FakePageWeb web;

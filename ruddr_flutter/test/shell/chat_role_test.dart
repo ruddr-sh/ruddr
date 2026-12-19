@@ -11,6 +11,7 @@ import '../support/app.dart' show deliver, drawingClock;
 import '../support/chat_menu.dart';
 import '../support/motion.dart';
 import '../support/picker_fixtures.dart';
+import '../support/semantics.dart';
 import 'agent_card_test.dart'
     show
         agentAvatar,
@@ -46,6 +47,8 @@ const yourRoles = [
 ];
 
 void main() {
+  readsSemantics();
+
   group(
     "Given Design pages open at rest, kestrel's coordinator, with your roles coordinator, implementer and reviewer, on the desktop,",
     () {

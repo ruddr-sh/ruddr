@@ -14,6 +14,7 @@ import '../support/keys.dart';
 import '../support/machine.dart';
 import '../support/machine_fixtures.dart';
 import '../support/motion.dart';
+import '../support/semantics.dart';
 import '../support/system.dart';
 import '../support/threads.dart' show restOn;
 import '../support/buttons.dart';
@@ -56,6 +57,8 @@ List<String> confirmWords(WidgetTester tester) => [
 ];
 
 void main() {
+  readsSemantics();
+
   group("Given design page 24's providers, Codex's account holding 2 resets,", () {
     late FakeBackend backend;
 

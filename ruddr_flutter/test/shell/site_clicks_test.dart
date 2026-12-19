@@ -13,6 +13,7 @@ import 'package:ruddr_flutter/src/theme/motion.dart';
 import '../support/motion.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
+import '../support/semantics.dart';
 import 'head_beside_page_test.dart' show siteOnScreen, siteTab;
 import 'new_page_test.dart' show drift, livePagesOf, testing, transactions;
 import 'up_one_level_test.dart' show pressEscape;
@@ -112,6 +113,8 @@ Future<void> restOnGlanceEdge(WidgetTester tester) async {
 }
 
 void main() {
+  readsSemantics();
+
   group(
     "Given drift and Flutter's testing docs open from Design pages' links, drift on screen again,",
     () {

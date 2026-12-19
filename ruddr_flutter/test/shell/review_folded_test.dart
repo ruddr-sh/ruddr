@@ -12,6 +12,7 @@ import '../support/review_fixtures.dart';
 import '../support/review_lists.dart'
     show listRowOf, markShown, reviewCommitOf, treeRowOf, treeShown;
 import '../support/reviews.dart';
+import '../support/semantics.dart';
 import '../support/system.dart';
 import 'review_language_test.dart' show line42, modelAt, openPicker;
 
@@ -86,6 +87,8 @@ Finder get resultsDivider => inReviewCode(
 );
 
 void main() {
+  readsSemantics();
+
   group(
     'Given the review of the branch "bench", nothing marked, whose files are bench/results.json, folded as too long to show whole, its one change adding the 3 lines "{", "  \\"runs\\": 3" and "}", and lib/bench.dart, adding "void bench() {}",',
     () {

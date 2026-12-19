@@ -9,6 +9,7 @@ import '../support/app.dart';
 import '../support/captures.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
+import '../support/semantics.dart';
 import 'pages_test.dart' show drawPage;
 
 // A question whole in the page's margin on Windows, beside the owner's
@@ -52,6 +53,8 @@ Future<void> drawWhole(
 }
 
 void main() {
+  readsSemantics();
+
   testWidgets(
     'Given P9 whole beside the page given the window, in the light theme, '
     'when the window is captured, '

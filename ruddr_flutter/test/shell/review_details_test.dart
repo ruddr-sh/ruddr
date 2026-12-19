@@ -15,6 +15,7 @@ import '../support/review_details.dart';
 import '../support/review_fixtures.dart';
 import '../support/review_lists.dart' show reviewCommitOf;
 import '../support/reviews.dart';
+import '../support/semantics.dart';
 import '../support/system.dart';
 import 'review_code_test.dart' show keepFirst, pickFirst, testFirst;
 import 'team_review_test.dart' show added, openTeamReview;
@@ -371,6 +372,8 @@ FakeBackend teamBackend() => TeamReview.backend(
 Finder get headVsCode => inReview(find.bySemanticsLabel('Open in VS Code'));
 
 void main() {
+  readsSemantics();
+
   group(
     "Given the picker's review given the window, none of its changes marked,",
     () {

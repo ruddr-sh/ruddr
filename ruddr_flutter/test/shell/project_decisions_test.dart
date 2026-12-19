@@ -17,6 +17,7 @@ import '../support/decisions_view.dart';
 import '../support/decisions_view_fixtures.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
+import '../support/semantics.dart';
 import '../support/system.dart';
 import 'projects_rail_test.dart' show projectView;
 
@@ -36,6 +37,8 @@ final kestrelQuestions = [
 ];
 
 void main() {
+  readsSemantics();
+
   group(
     "Given Projects open on kestrel's Overview, the view state's decisions,",
     () {

@@ -32,6 +32,7 @@ import '../support/pages.dart';
 import '../support/pull_review_fixtures.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
+import '../support/semantics.dart';
 import '../support/system.dart';
 import '../support/work_fixtures.dart';
 import 'chat_doors_test.dart' show doorRead;
@@ -135,6 +136,8 @@ heldTwice() {
 }
 
 void main() {
+  readsSemantics();
+
   group(
     "Given kestrel's work: Optimizer's waiting on you, Design pages' team's and Brief's to review, and app-implementer-2's reviewed, Projects open on kestrel's Overview on the desktop,",
     () {

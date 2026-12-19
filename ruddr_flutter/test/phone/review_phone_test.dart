@@ -21,6 +21,7 @@ import '../support/pull_review_fixtures.dart';
 import '../support/review_fixtures.dart';
 import '../support/review_details.dart' show flashesOnce, phoneFlashOn;
 import '../support/reviews.dart';
+import '../support/semantics.dart';
 import '../support/system.dart';
 import 'package:ruddr_flutter/src/widgets/tip.dart' show Tip;
 
@@ -171,6 +172,8 @@ FakeBackend pickerNotedOn(
 );
 
 void main() {
+  readsSemantics();
+
   // Changes or Whole file on the phone's head: one button, as Wrap is,
   // Whole file, in the accent's ink while the file shows whole (review.md,
   // *Changes or Whole file*).

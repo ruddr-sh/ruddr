@@ -19,6 +19,7 @@ import '../support/reviews.dart';
 import 'review_language_test.dart'
     show line10, line12, line42, modelAt, openPicker, watchAt;
 import '../support/keys.dart' show findTip;
+import '../support/semantics.dart';
 
 // The code's popups, one at a time (A133; the review's speed page, causes
 // 11 and 12): a definition takes the tip's place, and no tip opens while it
@@ -138,6 +139,8 @@ double definitionLineOpacityOf(WidgetTester tester) {
 }
 
 void main() {
+  readsSemantics();
+
   group(
     "Given the review given the window, the picker picked, its code read by its language, which says of model on line 42 what it is,",
     () {

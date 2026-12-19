@@ -10,6 +10,7 @@ import '../support/captures.dart';
 import '../support/pages.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
+import '../support/semantics.dart';
 import '../support/system.dart';
 import 'review_agent_notes_test.dart'
     show answerInCard, card, clickCard, countIn, onLines42To43;
@@ -49,6 +50,8 @@ Future<void> showAgentNoteAnswered(WidgetTester tester) async {
 }
 
 void main() {
+  readsSemantics();
+
   testWidgets(
     "Given the review given the window, Design pages' agent's own note on lines 42 to 43 standing open, which you haven't read, in the light theme, "
     'when the window is captured, '

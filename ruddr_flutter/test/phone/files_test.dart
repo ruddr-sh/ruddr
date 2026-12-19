@@ -21,6 +21,7 @@ import '../support/reviews.dart' show colourOf, lineTextReading;
 import '../support/files_fixtures.dart';
 import '../support/pages.dart';
 import '../support/selection.dart' show longPressAt;
+import '../support/semantics.dart';
 import '../support/threads.dart' show boxFieldIn, cardOf;
 import '../support/work_fixtures.dart';
 
@@ -55,6 +56,8 @@ Future<void> showFilesOnPhone(
 }
 
 void main() {
+  readsSemantics();
+
   group(
     "Given kestrel's Files on the phone: kestrel on projects, where Design pages works, and your note on socket_path.dart 7–13,",
     () {

@@ -20,6 +20,7 @@ import '../support/phone.dart';
 import '../support/phone_screen.dart';
 import 'chat_pages_test.dart' show headingsAndRows;
 import '../support/keys.dart' show findTip;
+import '../support/semantics.dart';
 import 'package:ruddr_flutter/src/widgets/tip.dart' show Tip;
 
 // A web page by its address in the side panel (decisions.md, *Any page by
@@ -67,6 +68,8 @@ MenuItem moreItem(WidgetTester tester, String label) => tester.widget<MenuItem>(
 );
 
 void main() {
+  readsSemantics();
+
   group("Given Design pages with the artifact's line, on the desktop,", () {
     late FakePageWeb web;
     late OpenedLinks links;

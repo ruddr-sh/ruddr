@@ -26,6 +26,7 @@ import '../support/captures.dart';
 import '../support/images.dart';
 import '../support/pages.dart';
 import '../support/phone.dart';
+import '../support/semantics.dart';
 import '../support/system.dart';
 import 'decisions_test.dart' show decodeCaptures;
 
@@ -99,6 +100,8 @@ Future<void> drawPhone(WidgetTester tester, Brightness brightness) async {
 }
 
 void main() {
+  readsSemantics();
+
   testWidgets(
     "Given the answered note's thread on v2 with your reply carrying a screenshot, in the light theme, "
     'when the window is captured, '

@@ -12,6 +12,7 @@ import '../support/pages.dart';
 import '../support/review_fixtures.dart';
 import '../support/review_lists.dart' show historyCode, historyFileRow;
 import '../support/reviews.dart';
+import '../support/semantics.dart';
 import '../support/system.dart';
 
 // Captures of the review beside round 2's states (A101): its chain state,
@@ -254,6 +255,8 @@ Future<void> showHistoryScrolled(WidgetTester tester) async {
 }
 
 void main() {
+  readsSemantics();
+
   testWidgets(
     "Given History in the code's place, the review given the window, the second commit's picker.dart open under its row, in the light theme, "
     'when the window is captured, '

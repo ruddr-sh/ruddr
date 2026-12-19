@@ -11,6 +11,7 @@ import '../support/focus.dart';
 import '../support/pages.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
+import '../support/semantics.dart';
 import '../support/system.dart' show setReducedMotion;
 import '../support/work_fixtures.dart';
 import 'project_code_test.dart' show openCode, workRow;
@@ -87,6 +88,8 @@ Future<void> openFromItsEntry(WidgetTester tester, String why) async {
 }
 
 void main() {
+  readsSemantics();
+
   group(
     "Given Design pages' review, waiting on you since 15:41 for its agent's answer to your note n1 on the picker's lines 42 to 43, which you haven't read,",
     () {

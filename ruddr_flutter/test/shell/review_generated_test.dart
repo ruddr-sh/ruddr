@@ -20,6 +20,7 @@ import '../support/pages.dart';
 import '../support/review_fixtures.dart';
 import '../support/review_lists.dart' show historyListShown;
 import '../support/reviews.dart';
+import '../support/semantics.dart';
 import '../support/state_page_fixtures.dart';
 import '../support/system.dart';
 import 'review_language_test.dart' show paletteOf;
@@ -51,6 +52,8 @@ Finder get rowDivider =>
 const rowClass = 'class ChatListRow {';
 
 void main() {
+  readsSemantics();
+
   group(
     "Given Sync v2's team's work of two units, nothing marked: S147, in review in round 1, whose patch changes lib/src/chats/chat_list.dart and the generated ruddr_client/lib/src/protocol/chats/chat_list_row.dart, and S150, passed in round 1, whose patch changes the generated ruddr_server/lib/src/generated/protocol.dart alone,",
     () {

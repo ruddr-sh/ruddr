@@ -22,6 +22,7 @@ import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
+import '../support/semantics.dart';
 import '../support/system.dart';
 
 // A chat's doors in its header (navigation.md, One door per kind; design
@@ -106,6 +107,8 @@ DecisionId? decisionShown(WidgetTester tester) =>
     : tester.widget<DecisionPane>(find.byType(DecisionPane)).id;
 
 void main() {
+  readsSemantics();
+
   group(
     'Given Design pages holding the decisions page, with P9 waiting on you on it, Where things stand, which asks nothing, and P8, waiting on you,',
     () {

@@ -14,6 +14,7 @@ import '../support/app.dart' show mouseIn;
 import '../support/keys.dart' show shownTip;
 import '../support/motion.dart' show eachFrame, motionLimit, settle;
 import '../support/phone.dart' show setPhoneDrawingSize, setWindowSize;
+import '../support/semantics.dart';
 import '../support/system.dart' show setReducedMotion;
 import 'control_test.dart' show placed;
 import 'touch_target_test.dart' show pumpOnGround;
@@ -45,6 +46,8 @@ FontWeight? weightIn(WidgetTester tester, String part) {
 }
 
 void main() {
+  readsSemantics();
+
   group(
     "Given Left and Right side by side, each under its own tip, Left's and Right's, on the desktop,",
     () {

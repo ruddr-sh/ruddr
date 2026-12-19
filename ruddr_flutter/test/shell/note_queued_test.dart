@@ -11,6 +11,7 @@ import '../support/decision_panel.dart';
 import '../support/motion.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
+import '../support/semantics.dart';
 import 'page_margin_test.dart' show n1Card, n4Card, webWith;
 import 'page_notes_test.dart' show drawnAt, noteTheRule, threadWordsIn;
 import 'page_pane_test.dart' show sendNote;
@@ -44,6 +45,8 @@ Finder queuedInPage(String line) => inPage(
 );
 
 void main() {
+  readsSemantics();
+
   group(
     "Given the decisions page going at once, Design pages' agent live in t3 "
     'and taking no notes yet,',

@@ -24,6 +24,7 @@ import '../support/chat_menu.dart';
 import '../support/fixtures.dart';
 import '../support/machine_fixtures.dart';
 import '../support/motion.dart';
+import '../support/semantics.dart';
 import '../support/state_strip.dart' show openedOf;
 import '../support/system.dart';
 import '../support/buttons.dart';
@@ -90,6 +91,8 @@ Future<void> chooseInHeader(WidgetTester tester, String item) async {
 }
 
 void main() {
+  readsSemantics();
+
   group("Given design page 17's chats, Design pages open,", () {
     late FakeBackend backend;
 

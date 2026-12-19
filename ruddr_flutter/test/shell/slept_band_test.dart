@@ -6,6 +6,7 @@ import '../support/app.dart';
 import '../support/decision_fixtures.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
+import '../support/semantics.dart';
 
 // The band over a page that slept (L289; live.md, *Round 2*; design page
 // 50, rule 12): it floats over the page, which never moves under the
@@ -31,6 +32,8 @@ Future<void> comeBackAfterItSlept(WidgetTester tester) async {
 }
 
 void main() {
+  readsSemantics();
+
   group(
     'Given the artifact opened from Design pages, asleep after 30 minutes away, on the desktop,',
     () {

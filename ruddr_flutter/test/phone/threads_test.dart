@@ -13,6 +13,7 @@ import '../support/chat_menu.dart' show chooseInChatMenu;
 import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/pages.dart';
+import '../support/semantics.dart';
 import '../support/thread_fixtures.dart';
 import '../support/threads.dart';
 
@@ -45,6 +46,8 @@ List<ChatThreadId> shownIds(WidgetTester tester) => [
 ];
 
 void main() {
+  readsSemantics();
+
   group('Given Design pages with no thread yet, on the phone,', () {
     late FakeBackend backend;
 

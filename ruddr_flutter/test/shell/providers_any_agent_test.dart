@@ -12,6 +12,7 @@ import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import '../support/machine.dart';
 import '../support/machine_fixtures.dart';
 import '../support/motion.dart';
+import '../support/semantics.dart';
 import '../support/system.dart';
 import '../support/threads.dart' show restOn;
 
@@ -53,6 +54,8 @@ final everyWindow = {
 };
 
 void main() {
+  readsSemantics();
+
   group(
     "Given Claude, Codex and Antigravity in the registry, with design page 28's windows: Claude's 5 h, its week and Fable's, Codex's 5 h and its week, and Antigravity's Auto and API pools of a 30-day month,",
     () {

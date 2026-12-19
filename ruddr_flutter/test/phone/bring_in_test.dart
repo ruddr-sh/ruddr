@@ -14,10 +14,13 @@ import '../support/fixtures.dart';
 import '../support/list_find.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
+import '../support/semantics.dart';
 import '../support/system.dart';
 import '../support/buttons.dart';
 
 void main() {
+  readsSemantics();
+
   group(
     "Given a first start on the phone, no chat and page 17's sessions found,",
     () {

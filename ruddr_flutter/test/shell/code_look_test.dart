@@ -14,6 +14,7 @@ import '../support/pages.dart' show letPageSettle;
 import '../support/review_fixtures.dart';
 import '../support/review_lists.dart';
 import '../support/reviews.dart';
+import '../support/semantics.dart';
 import '../support/system.dart';
 import '../support/work_fixtures.dart' show CodeWork;
 import 'files_cursor_test.dart' show showNestedFile;
@@ -160,6 +161,8 @@ Future<void> showPickerIn(WidgetTester tester, Brightness brightness) async {
 }
 
 void main() {
+  readsSemantics();
+
   testWidgets(
     "Given the review given the window, the picker's first change shown, in the dark theme, "
     'when it shows, '

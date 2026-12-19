@@ -27,6 +27,7 @@ import '../support/review_details.dart'
     show flashesAsFramesPass, flashesOnce, linesFlashAsFramesPass;
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
+import '../support/semantics.dart';
 import 'review_itself_test.dart' show cardInList, itselfLine, openItsThread;
 import 'review_threads_test.dart' show line13, tall;
 
@@ -57,6 +58,8 @@ Future<void> editSummaryTo(WidgetTester tester, String words) async {
 }
 
 void main() {
+  readsSemantics();
+
   group("Given PR #212's review, its Conversation as GitHub keeps it,", () {
     late FakeBackend backend;
 

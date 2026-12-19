@@ -19,6 +19,7 @@ import '../support/focus.dart' show countsOn;
 import '../support/motion.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
+import '../support/semantics.dart';
 import 'decision_passing_test.dart' show answerWith;
 import 'page_margin_test.dart' show webWith;
 import 'page_notes_test.dart'
@@ -111,6 +112,8 @@ Future<void> answerWithAll(
 }
 
 void main() {
+  readsSemantics();
+
   group(
     'Given the decisions page going together beside Design pages, n4 and your write in it, n5, waiting, and P9 open on it waiting on you, the newest in Design pages,',
     () {

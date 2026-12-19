@@ -19,6 +19,7 @@ import '../support/links.dart';
 import '../support/motion.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
+import '../support/semantics.dart';
 import '../support/system.dart';
 
 // A live page on the phone (live.md, *The phone*; design page 19 v6's
@@ -126,6 +127,8 @@ FakePageWeb threeSitesWeb() => siteWeb()
   });
 
 void main() {
+  readsSemantics();
+
   group("Given Design pages on the phone, the artifact's line in its chat,", () {
     late FakePageWeb web;
 

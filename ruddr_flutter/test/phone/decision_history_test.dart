@@ -8,6 +8,7 @@ import '../support/decision_fixtures.dart';
 import '../support/decision_panel.dart' show historyLines;
 import '../support/list_find.dart';
 import '../support/phone_decision.dart';
+import '../support/semantics.dart';
 import 'menus_test.dart' show chooseInSheet, openDecisionMenu;
 
 // A decision's history on the phone (A114; navigation.md, *Doors, menus
@@ -19,6 +20,8 @@ import 'menus_test.dart' show chooseInSheet, openDecisionMenu;
 Finder get historyScreen => find.byType(DecisionHistoryScreen);
 
 void main() {
+  readsSemantics();
+
   group(
     'Given P8 at v3 on its own screen on the phone, its agent having patched A after your note as v2, then B as v3,',
     () {

@@ -18,6 +18,7 @@ import '../support/motion.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
 import '../support/app.dart';
+import '../support/semantics.dart';
 import '../support/shortcuts.dart';
 import '../support/thread_fixtures.dart';
 import '../support/threads.dart';
@@ -83,6 +84,8 @@ Future<void> showWithDoorOn(
 }
 
 void main() {
+  readsSemantics();
+
   group(
     "Given kestrel's Files on the desktop with socket_path.dart open, Design pages answering there on Claude Code, which lists simplify, and the Optimizer on Codex, which lists review-agent, skill-creator and test,",
     () {

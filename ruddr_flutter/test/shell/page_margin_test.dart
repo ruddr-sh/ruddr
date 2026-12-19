@@ -12,6 +12,7 @@ import 'package:ruddr_flutter/src/theme/palette.dart';
 import '../support/motion.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
+import '../support/semantics.dart';
 import '../support/system.dart';
 import 'page_pane_test.dart' show sendNote;
 
@@ -117,6 +118,8 @@ Matcher endsBeside(Rect element) => predicate<Offset>(
 );
 
 void main() {
+  readsSemantics();
+
   group(
     "Given v1 given the window, its threads beside it, P9 and your two open notes, n4 the newer, their elements 100, 300 and 420 points down the page's window,",
     () {

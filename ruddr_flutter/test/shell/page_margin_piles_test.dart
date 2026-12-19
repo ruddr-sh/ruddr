@@ -11,6 +11,7 @@ import 'package:ruddr_flutter/src/theme/motion.dart';
 import '../support/motion.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
+import '../support/semantics.dart';
 import 'page_margin_test.dart'
     show n1Card, newNoteCard, twoNotesBackend, webWith;
 import 'page_one_margin_test.dart' show restOn, turnWheelOver;
@@ -202,6 +203,8 @@ Finder topRow(WidgetTester tester) => pileRows.at(
 );
 
 void main() {
+  readsSemantics();
+
   group(
     'Given v1 given the full-HD window, its threads beside it, twenty-two notes on it: twelve on its rules, one every 100 pixels down a page 1,300 pixels tall, and ten on the Try it state,',
     () {

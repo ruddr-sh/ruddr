@@ -32,6 +32,7 @@ import '../support/pull_reviews.dart' show openConversation;
 import '../support/quiet_fixtures.dart' show QuietPage;
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
+import '../support/semantics.dart';
 import '../support/state_strip.dart'
     show inState, letMotionEnd, openState, showRound2, tapAndLetEnd;
 import 'decision_field_test.dart' show takenBy;
@@ -187,6 +188,8 @@ Future<void> editWaitingTo(WidgetTester tester, Finder words, String to) async {
 }
 
 void main() {
+  readsSemantics();
+
   group(
     "Given a send to a server that takes its id once, whose answer is lost twice on its way, the second time as the server can't be reached,",
     () {

@@ -8,6 +8,7 @@ import 'package:ruddr_flutter/src/shell/path_tree.dart' show PathTreeRow;
 import '../support/pages.dart' show letPageSettle;
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
+import '../support/semantics.dart';
 import 'review_generated_test.dart' show generatedHead;
 
 // A file's name in the review's list stands on one line, however long,
@@ -84,6 +85,8 @@ int _linesOf(RenderParagraph paragraph) => {
 }.length;
 
 void main() {
+  readsSemantics();
+
   testWidgets(
     'Given the review of a generated file whose name is longer than its list is wide, given the window, '
     'when its Generated is opened, '

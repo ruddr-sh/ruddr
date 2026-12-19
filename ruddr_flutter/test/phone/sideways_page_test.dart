@@ -7,6 +7,7 @@ import '../shell/page_margin_test.dart' show twoNotesBackend, webWith;
 import '../support/app.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
+import '../support/semantics.dart';
 import 'page_screen_test.dart' show n1OnPhone, n4OnPhone;
 import 'sideways_test.dart' show bars, setKeyboard;
 
@@ -79,6 +80,8 @@ bool wholeInTheSheet(WidgetTester tester, Finder finder) {
 }
 
 void main() {
+  readsSemantics();
+
   testWidgets(
     "Given Design pages' page on a phone turned sideways, its sheet on the page's threads, "
     "when P9's row in the sheet is tapped, "

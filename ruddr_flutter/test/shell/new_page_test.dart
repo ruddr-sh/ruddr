@@ -27,6 +27,7 @@ import '../support/keys.dart';
 import '../support/motion.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
+import '../support/semantics.dart';
 import '../support/system.dart';
 import 'copy_test.dart' show selectWithMouse;
 import '../support/threads.dart' show restOn;
@@ -171,6 +172,8 @@ Finder get plusInPages => find.descendant(
 );
 
 void main() {
+  readsSemantics();
+
   group("Given drift's page live in Design pages' panel,", () {
     testWidgets(
       'when Ctrl+T is pressed in it, an address typed and Enter pressed, '

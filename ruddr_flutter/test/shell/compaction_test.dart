@@ -16,6 +16,7 @@ import 'package:ruddr_flutter/src/widgets/toggle_switch.dart';
 import '../support/app.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
+import '../support/semantics.dart';
 import '../support/system.dart';
 import '../support/keys.dart' show findTip;
 
@@ -140,6 +141,8 @@ class LateRules extends FakeBackend {
 }
 
 void main() {
+  readsSemantics();
+
   group(
     "Given Search compacted by the idle rule from 212k to 31k of Claude's 600k window at 15:20, its cache warm for the hour after, its idle rule on, and the clock at 15:21,",
     () {

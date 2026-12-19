@@ -11,6 +11,7 @@ import 'package:ruddr_flutter/src/widgets/buttons.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart' show Glyph;
 
 import '../support/buttons.dart';
+import '../support/semantics.dart';
 import '../support/templates.dart' show buttonSaying;
 import '../support/motion.dart';
 
@@ -47,6 +48,8 @@ Color? groundUnder(WidgetTester tester, Finder finder) =>
         .color;
 
 void main() {
+  readsSemantics();
+
   testWidgets(
     'Given Save, an ink button, in the light theme, '
     'when it is drawn, '

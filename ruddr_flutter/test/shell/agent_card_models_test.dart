@@ -25,6 +25,7 @@ import '../support/focus.dart' show chatRowOf;
 import '../support/motion.dart';
 import '../support/phone.dart' show setPhoneDrawingSize;
 import '../support/picker_fixtures.dart';
+import '../support/semantics.dart';
 import 'agent_card_test.dart'
     show chooseAgent, inCard, openCard, openDesignPages, pick, rowsOf, tabOf;
 import 'new_chat_draft_test.dart' show reopenDraft, showChatIn;
@@ -308,6 +309,8 @@ Future<void> leaveCodexDraftOnPhone(
 }
 
 void main() {
+  readsSemantics();
+
   testWidgets(
     'Given Design pages open at rest on Opus · max, its card opened and closed while Claude listed Opus 4.8 and Haiku 4.5 beyond its tabs, on the desktop, '
     'when Claude lists Opus 5.5 beyond its tabs too, as its tab Opus moved on to Opus 5.6, and the card opens again and ⋯ is clicked, '

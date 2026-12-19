@@ -8,6 +8,7 @@ import '../shell/chat_role_test.dart' show yourRoles;
 import '../support/chat_menu.dart';
 import '../support/motion.dart';
 import '../support/picker_fixtures.dart';
+import '../support/semantics.dart';
 import 'agent_sheet_test.dart' show openSheet;
 import 'compaction_test.dart' show openOnPhone;
 
@@ -17,6 +18,8 @@ import 'compaction_test.dart' show openOnPhone;
 // holds no Role….
 
 void main() {
+  readsSemantics();
+
   group(
     "Given Design pages on the phone at rest, kestrel's coordinator, with your roles coordinator, implementer and reviewer,",
     () {

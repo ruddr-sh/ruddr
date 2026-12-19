@@ -17,6 +17,7 @@ import '../support/focus.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
 import '../support/phone_screen.dart';
+import '../support/semantics.dart';
 import 'chat_avatar_test.dart' show avatarOf;
 import 'projects_rail_test.dart' show footValue, showView;
 
@@ -76,6 +77,8 @@ final askingNothing = [
 ];
 
 void main() {
+  readsSemantics();
+
   testWidgets(
     "Given the card state, with Retry fix's Allow? and three decisions waiting since 10:24, 14:29 and 14:31, "
     'when Focus lists Needs you, '

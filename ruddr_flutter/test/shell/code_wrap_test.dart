@@ -23,6 +23,7 @@ import 'package:ruddr_flutter/src/shell/review_code.dart'
 import '../support/files_fixtures.dart';
 import '../support/pages.dart' show letPageSettle;
 import '../support/reviews.dart' show wordIn;
+import '../support/semantics.dart';
 import '../support/side_lines.dart' show mouseCursor;
 import '../phone/files_test.dart' show fileScreen, showFilesOnPhone;
 import '../support/work_fixtures.dart';
@@ -179,6 +180,8 @@ Future<void> pressAltZ(WidgetTester tester) async {
 }
 
 void main() {
+  readsSemantics();
+
   group('Given a line of four words, each of six letters,', () {
     const line = 'alpha1 bravo2 charl3 delta4';
 

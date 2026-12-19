@@ -25,6 +25,7 @@ import '../support/pages.dart';
 import '../support/phone.dart' show phoneSideways;
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
+import '../support/semantics.dart';
 
 // A chat says where its agent answered your notes (review-threads/p2 B,
 // design page 62's *Where its agent answered*, state b; threads.md, *A
@@ -100,6 +101,8 @@ void addNotedPage(FakeBackend backend, PageId id, String topic) {
 }
 
 void main() {
+  readsSemantics();
+
   group(
     "Given Design pages, your notes on its review's picker lines 42 to 43, on the decisions page's rule and on P8's A,",
     () {

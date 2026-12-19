@@ -16,6 +16,7 @@ import '../support/app.dart' show deliver, mouseIn, turnWheel;
 import '../support/motion.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
+import '../support/semantics.dart';
 import '../support/system.dart' show setReducedMotion;
 import '../support/thread_fixtures.dart';
 import '../support/threads.dart' hide lineOf;
@@ -78,6 +79,8 @@ Finder panelTab(String label) =>
     find.descendant(of: find.byType(ChatThreads), matching: find.text(label));
 
 void main() {
+  readsSemantics();
+
   group(
     'Given v1 given the window, its threads beside it, P9 and P10 open on it, P10 at the Try it state, and your two open notes, n1 pushed down under P9,',
     () {

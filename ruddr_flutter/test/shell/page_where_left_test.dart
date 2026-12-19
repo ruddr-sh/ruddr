@@ -6,6 +6,7 @@ import '../support/app.dart';
 import '../support/fixtures.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
+import '../support/semantics.dart';
 
 // A page in the side panel shows where you left it when you come back to its
 // chat (pages.md, *A page stays where you left it*; L192): the frame it first
@@ -37,6 +38,8 @@ Future<List<double?>> comeBack(
 }
 
 void main() {
+  readsSemantics();
+
   group(
     "Given the decisions page, which loads in 300 ms, in Design pages' panel, 1200 px down, and Search open,",
     () {

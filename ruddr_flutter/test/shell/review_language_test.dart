@@ -32,6 +32,7 @@ import '../support/pages.dart';
 import '../support/review_fixtures.dart';
 import '../support/review_lists.dart' show reviewCommitOf;
 import '../support/reviews.dart';
+import '../support/semantics.dart';
 import '../support/system.dart';
 import 'review_fold_test.dart' show allOfTheFold;
 
@@ -89,6 +90,8 @@ Palette paletteOf(WidgetTester tester) =>
     Palette.of(tester.element(reviewCode));
 
 void main() {
+  readsSemantics();
+
   setUpAll(startCodeThread);
 
   group(

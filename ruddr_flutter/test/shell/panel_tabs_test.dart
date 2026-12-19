@@ -15,6 +15,7 @@ import '../support/files_fixtures.dart';
 import '../support/pages.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
+import '../support/semantics.dart';
 import '../support/state_page_fixtures.dart';
 import '../support/state_strip.dart' show zoomTab;
 import '../support/tabs.dart';
@@ -117,6 +118,8 @@ Finder panelTab(String label) =>
     find.descendant(of: find.byType(ChatThreads), matching: find.text(label));
 
 void main() {
+  readsSemantics();
+
   testWidgets('Given v1 given the window, '
       'when its threads show beside it, '
       "then its margin's filter's Open stands as the rail's tabs do.", (

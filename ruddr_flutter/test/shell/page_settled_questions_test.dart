@@ -11,6 +11,7 @@ import '../support/captures.dart';
 import '../support/motion.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
+import '../support/semantics.dart';
 import '../support/system.dart';
 import 'page_margin_test.dart' show n1Card, p9Card;
 import 'page_one_margin_test.dart'
@@ -66,6 +67,8 @@ double grownOf(WidgetTester tester, Finder card) => tester
     .height;
 
 void main() {
+  readsSemantics();
+
   group(
     'Given v1 given the window, its threads beside it, P9 and P10 open on it, and your two open notes,',
     () {

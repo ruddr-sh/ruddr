@@ -16,6 +16,7 @@ import '../support/mentions.dart';
 import '../support/keys.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
+import '../support/semantics.dart';
 import 'title_bar_test.dart' show narrowWindow;
 import 'window_keys_test.dart' show clickComposer;
 
@@ -50,6 +51,8 @@ String titleBarOf(WidgetTester tester) => tester
     .single;
 
 void main() {
+  readsSemantics();
+
   group(
     "Given Design pages, chat 3, whose team's server-reviewer, chat 9, the server names by the first prompt that started it,",
     () {

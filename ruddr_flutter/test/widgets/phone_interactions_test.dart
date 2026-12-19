@@ -11,9 +11,12 @@ import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
 import '../shell/agent_card_test.dart' show openAgents;
+import '../support/semantics.dart';
 import 'popover_sheet_test.dart' as sheet;
 
 void main() {
+  readsSemantics();
+
   testWidgets('Given a project sheet open on the phone, '
       'when a downward swipe is cancelled, '
       'then the sheet settles open or closed within the motion limit.', (

@@ -20,6 +20,7 @@ import '../support/captures.dart';
 import '../support/fixtures.dart';
 import '../support/keys.dart' show pressKey;
 import '../support/motion.dart';
+import '../support/semantics.dart';
 import '../support/system.dart';
 
 /// The rail's header link to the view named [label].
@@ -138,6 +139,8 @@ double footRowShown(WidgetTester tester, String name) => tester
     .height;
 
 void main() {
+  readsSemantics();
+
   group('Given the chats of five projects, Search open,', () {
     testWidgets('when you click Projects, '
         "then the chat area shows Larch's Overview.", (tester) async {

@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import '../support/app.dart';
 import '../support/links.dart';
 import '../support/pages.dart';
+import '../support/semantics.dart';
 import 'page_docked_test.dart' show n4Docked;
 import 'page_margin_test.dart'
     show n1Card, n1Rule, onScreen, twoNotesBackend, webWith;
@@ -17,6 +18,8 @@ import 'page_margin_test.dart'
 // shows.
 
 void main() {
+  readsSemantics();
+
   group(
     'Given v1 docked beside the chat in a full-HD desktop window, P9 and your two open notes, its threads beside it,',
     () {

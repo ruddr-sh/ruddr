@@ -8,6 +8,7 @@ import '../support/captures.dart';
 import '../support/pages.dart';
 import '../support/phone.dart' show phoneDrawing;
 import '../support/reviews.dart';
+import '../support/semantics.dart';
 import '../support/system.dart';
 
 // A capture of a PR's thread on GitHub on the phone (A197), for the
@@ -20,6 +21,8 @@ import '../support/system.dart';
 // test/shell/review_github_threads_captures_test.dart.
 
 void main() {
+  readsSemantics();
+
   testWidgets(
     "Given PR #212's review open on the phone, tvaldez's thread on GitHub with your talk and a draft, in the light theme, "
     "when its list's Threads and the thread's row are tapped and the window is captured, "

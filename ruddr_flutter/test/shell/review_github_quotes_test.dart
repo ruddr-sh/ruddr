@@ -7,6 +7,7 @@ import '../support/pages.dart' show letPageSettle;
 import '../support/pull_review_fixtures.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
+import '../support/semantics.dart';
 import 'review_github_threads_test.dart' show gitHubCard, openGitHubThread;
 import 'review_outdated_test.dart' show clickRowInThreads, quotedIn;
 
@@ -18,6 +19,8 @@ import 'review_outdated_test.dart' show clickRowInThreads, quotedIn;
 // whose lines still stand in the code quotes none.
 
 void main() {
+  readsSemantics();
+
   group(
     "Given PR #212's review given the window, and tvaldez's thread on GitHub outdated, written on the picker's lines 12 to 13 at the first commit, which the second changed since,",
     () {

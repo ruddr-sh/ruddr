@@ -7,6 +7,7 @@ import '../support/captures.dart';
 import '../support/pages.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
+import '../support/semantics.dart';
 import '../support/system.dart';
 import 'review_agent_notes_test.dart' show sheetThread;
 
@@ -31,6 +32,8 @@ Future<void> showAgentNoteOnPhone(WidgetTester tester) async {
 }
 
 void main() {
+  readsSemantics();
+
   testWidgets(
     "Given the review on the phone, its sheet on Design pages' agent's own note on lines 42 to 43, in the light theme, "
     'when the window is captured, '

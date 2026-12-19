@@ -31,6 +31,7 @@ import '../support/keys.dart' show findTip, justAbove, tipSays;
 import '../support/motion.dart';
 import '../shell/team_lines_test.dart' show clipboardOf;
 import '../support/phone.dart';
+import '../support/semantics.dart';
 import 'quiet_scrollbar_test.dart' show thumbRect;
 
 /// A 24 px button, labelled [label], whose presses go into [presses].
@@ -121,6 +122,8 @@ Future<void> pumpNewChat(WidgetTester tester) async {
 }
 
 void main() {
+  readsSemantics();
+
   group('Given a 24 px button on the phone,', () {
     testWidgets('when you tap 20 px right of its centre, '
         'then the button is pressed.', (tester) async {

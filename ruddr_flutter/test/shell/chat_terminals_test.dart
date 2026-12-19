@@ -25,6 +25,7 @@ import '../support/motion.dart';
 import '../support/chat_menu.dart' show inMenuToast;
 import '../support/page_fixtures.dart' show PagesPage;
 import '../support/pages.dart' show doorTipOf, doorTo, pagesList;
+import '../support/semantics.dart';
 import '../support/terminal.dart';
 import 'warm_chat_test.dart' show panelOf, previewOf, restOn, rowOf;
 
@@ -54,6 +55,8 @@ Future<void> letStart(WidgetTester tester) async {
 }
 
 void main() {
+  readsSemantics();
+
   group(
     'Given Search with two terminals of yours, flutter run, then bash, which printed while hidden,',
     () {

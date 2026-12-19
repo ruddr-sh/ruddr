@@ -11,6 +11,7 @@ import '../support/links.dart';
 import '../support/motion.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
+import '../support/semantics.dart';
 import 'page_pane_test.dart' show ruleClicked, sendNote;
 
 // A page's view in the side panel has one life (pages.md, *One controller
@@ -91,6 +92,8 @@ List<String> runsOf(List<String> frames) => [
 ];
 
 void main() {
+  readsSemantics();
+
   group(
     "Given the decisions page in Design pages' panel at its From the card state, 340 px down, its views loading in 300 ms,",
     () {

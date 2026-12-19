@@ -20,6 +20,7 @@ import '../support/chat_menu.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
+import '../support/semantics.dart';
 import '../support/terminal.dart';
 import 'attention_test.dart' show inThread;
 
@@ -144,6 +145,8 @@ Finder get narrowLine => find.descendant(
 );
 
 void main() {
+  readsSemantics();
+
   testWidgets("Given Retry fix's screen open, "
       'when its agent prints a line on its terminal, '
       'then its terminal shows the line under its screen.', (tester) async {

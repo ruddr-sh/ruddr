@@ -11,6 +11,7 @@ import '../support/decision_panel.dart';
 import '../support/diagrams.dart' show drawnDiagrams;
 import '../support/motion.dart';
 import '../support/pngs.dart';
+import '../support/semantics.dart';
 import '../support/system.dart';
 
 /// The words of what [finder] finds in the panel, in order.
@@ -78,6 +79,8 @@ FakeBackend p10Embeds() => DecisionsPage.backend(
 );
 
 void main() {
+  readsSemantics();
+
   testWidgets('Given P8 waiting at v1, '
       'when it shows in the side panel, '
       'then its header reads P8, Shell, v1 and Waits on you.', (tester) async {

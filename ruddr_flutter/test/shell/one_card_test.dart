@@ -20,6 +20,7 @@ import '../support/phone_decision.dart' show showPhoneDecision, wordsOnDecision;
 import '../support/motion.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
+import '../support/semantics.dart';
 import '../support/system.dart';
 import '../support/thread_fixtures.dart';
 import '../support/threads.dart';
@@ -114,6 +115,8 @@ Finder contextReply(String text) => find.ancestor(
 );
 
 void main() {
+  readsSemantics();
+
   group(
     "Given v1 given the window, its threads beside it, and n1's card clicked whole,",
     () {

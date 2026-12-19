@@ -8,6 +8,7 @@ import '../support/motion.dart';
 import '../support/pages.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
+import '../support/semantics.dart';
 import '../support/system.dart';
 
 // Docked beside the chat, at a panel's width, a review shows its code, its
@@ -47,6 +48,8 @@ Future<void> startNoteOn42(WidgetTester tester) async {
 }
 
 void main() {
+  readsSemantics();
+
   group('Given the review docked beside the chat,', () {
     late FakeBackend backend;
 

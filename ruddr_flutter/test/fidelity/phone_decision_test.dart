@@ -7,6 +7,7 @@ import '../support/decision_fixtures.dart';
 import '../support/phone.dart';
 import '../support/phone_decision.dart';
 import '../support/phone_decision_fixtures.dart';
+import '../support/semantics.dart';
 import '../support/system.dart';
 import 'decisions_test.dart' show decodeCaptures;
 
@@ -39,6 +40,8 @@ List<Decision> get p13SettledRows => PhoneDecisionPage.decisionsWith(
 );
 
 void main() {
+  readsSemantics();
+
   testWidgets(
     "Given P13's question on its own screen on the phone, in the light theme, "
     'when the screen is captured, '

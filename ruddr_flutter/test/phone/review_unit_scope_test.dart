@@ -8,6 +8,7 @@ import '../support/chat_menu.dart';
 import '../support/pages.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
+import '../support/semantics.dart';
 import '../support/state_page_fixtures.dart';
 import '../support/state_strip.dart';
 import 'review_itself_test.dart' show sheetTexts;
@@ -52,6 +53,8 @@ String listHeadOf(WidgetTester tester) {
 }
 
 void main() {
+  readsSemantics();
+
   group(
     "Given Sync v2's team's work on the phone, its review open from Review its work: what landed on sync-v2, A110 in review in round 2 adding two lines to card.dart, and S128 fixing round 1's findings adding a line to each of timing_test.dart and clock_test.dart,",
     () {

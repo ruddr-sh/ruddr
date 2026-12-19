@@ -24,6 +24,7 @@ import '../support/focus.dart';
 import '../support/motion.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
+import '../support/semantics.dart';
 import '../support/system.dart';
 import 'page_margin_test.dart' show n4Card;
 import 'page_one_margin_test.dart' show marginBackend, marginWeb;
@@ -57,6 +58,8 @@ Finder get kestrelsOtherPages => find.descendant(
 );
 
 void main() {
+  readsSemantics();
+
   group(
     "Given Design pages holding the decisions page, at v2 with P9 open, and Where things stand, opened after it, its v2 earlier, with two notes open, and Brief holding kestrel's untitled Projects page,",
     () {

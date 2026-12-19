@@ -19,6 +19,7 @@ import '../support/motion.dart';
 import '../support/phone_decision.dart';
 import '../support/phone.dart' show setPhoneDrawingSize;
 import '../support/phone_head_fixtures.dart';
+import '../support/semantics.dart';
 import 'chat_head_test.dart' show openTheChat;
 import 'live_page_test.dart'
     show liveUp, openArtifact, openOpenPages, showDesignPages;
@@ -70,6 +71,8 @@ Future<void> chooseInSheet(WidgetTester tester, String item) async {
 }
 
 void main() {
+  readsSemantics();
+
   group(
     'Given Conflict resolution v2 on the phone, with its team of three, three pages, two threads and a decision waiting on you,',
     () {

@@ -14,6 +14,7 @@ import '../support/chat_menu.dart';
 import '../support/pages.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
+import '../support/semantics.dart';
 import '../support/state_page_fixtures.dart';
 import '../support/state_strip.dart';
 import '../support/tabs.dart' show tabRectOf;
@@ -26,6 +27,8 @@ import 'state_today_test.dart' show openTodayOnPhone;
 // the reviewer's, with no field, as its card in the desktop's margin.
 
 void main() {
+  readsSemantics();
+
   group(
     "Given Sync v2's state on the phone with Conflict resolution, A1, in review in its third round, and its team's review holding A1's patch,",
     () {

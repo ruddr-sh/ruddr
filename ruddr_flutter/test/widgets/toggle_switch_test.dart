@@ -4,6 +4,7 @@ import 'package:ruddr_flutter/src/theme/theme.dart';
 import 'package:ruddr_flutter/src/widgets/toggle_switch.dart';
 
 import '../support/motion.dart';
+import '../support/semantics.dart';
 import '../support/system.dart';
 
 /// Compact when idle, [on] or off, which turns as it is tapped.
@@ -38,6 +39,8 @@ Rect trackOf(WidgetTester tester) =>
     tester.getRect(find.byType(AnimatedContainer));
 
 void main() {
+  readsSemantics();
+
   testWidgets(
     'Given Compact when idle off, '
     'when it is tapped, '

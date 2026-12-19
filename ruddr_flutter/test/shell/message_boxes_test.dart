@@ -15,6 +15,7 @@ import '../support/motion.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
 import '../support/quiet_fixtures.dart';
+import '../support/semantics.dart';
 import '../support/state_strip.dart';
 import '../support/system.dart';
 import 'page_margin_test.dart' show n1Card, n4Card, twoNotesBackend, webWith;
@@ -95,6 +96,8 @@ Future<void> showS25(
 }
 
 void main() {
+  readsSemantics();
+
   testWidgets(
     "Given Search open in a desktop window, 'One line' in its composer, "
     'when a second line is written, '

@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import '../support/app.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
+import '../support/semantics.dart';
 
 class PendingAnswers extends FakeBackend {
   PendingAnswers({super.chats});
@@ -33,6 +34,8 @@ Future<void> showChat(WidgetTester tester, ChatId chat) async {
 }
 
 void main() {
+  readsSemantics();
+
   testWidgets('Given an unanswered Allow? in Retry fix, '
       'when Allow and Deny are tapped before the next frame, '
       'then only the first answer goes to the server.', (tester) async {

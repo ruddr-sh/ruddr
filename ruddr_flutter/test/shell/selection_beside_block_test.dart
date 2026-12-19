@@ -15,6 +15,7 @@ import '../support/fixtures.dart' show Projects;
 import '../support/motion.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
+import '../support/semantics.dart';
 import '../support/thread_fixtures.dart';
 import '../support/threads.dart'
     show cardOf, lineOf, startThreaded, tapThenSettle;
@@ -65,6 +66,8 @@ Offset leftOfBlock(
 }
 
 void main() {
+  readsSemantics();
+
   group(
     'Given Search on the desktop, its answer a one-line command in a code block between two paragraphs,',
     () {

@@ -11,6 +11,7 @@ import '../support/app.dart';
 import '../support/decision_fixtures.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
+import '../support/semantics.dart';
 import 'reopen_view_test.dart' show clickReopen;
 
 // Live pages (live.md; design page 19; L105): a chat's web page lasts as
@@ -55,6 +56,8 @@ String timeNow(WidgetTester tester) {
 }
 
 void main() {
+  readsSemantics();
+
   group("Given the artifact opened from Design pages' line, "
       'its own link gone on to its share page, on the desktop,', () {
     late FakePageWeb web;

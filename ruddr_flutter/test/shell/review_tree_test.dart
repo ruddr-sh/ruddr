@@ -11,6 +11,7 @@ import '../support/pages.dart';
 import '../support/review_fixtures.dart';
 import '../support/review_lists.dart';
 import '../support/reviews.dart';
+import '../support/semantics.dart';
 import 'review_code_test.dart' show keepBox, pickBox;
 
 // The review's files as the review's first design draws them (review.md, round
@@ -21,6 +22,8 @@ import 'review_code_test.dart' show keepBox, pickBox;
 // it; your open threads' count beside a file's name.
 
 void main() {
+  readsSemantics();
+
   group("Given the picker's review given the window, none of its 3 changes marked,", () {
     late FakeBackend backend;
 

@@ -21,6 +21,7 @@ import '../support/pages.dart';
 import '../support/phone.dart' show setWindowSize;
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
+import '../support/semantics.dart';
 import '../support/work_fixtures.dart';
 import 'code_door_test.dart' show openCodeDoor;
 import 'project_code_test.dart' show openCode, workRow;
@@ -33,6 +34,8 @@ import 'review_code_test.dart' show lensHeads;
 // review given the window included, beside each chat's panel.
 
 void main() {
+  readsSemantics();
+
   group("Given kestrel's work, in a desktop window with another build installed,", () {
     late FakeBackend backend;
     late FakeInstall install;
