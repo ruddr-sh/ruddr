@@ -1,0 +1,491 @@
+@Tags(['server'])
+@Timeout(Duration(minutes: 3))
+library;
+
+import 'dart:async';
+import 'dart:isolate';
+
+import 'package:flutter/foundation.dart' show TargetPlatform;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_client/endpoint_id.dart';
+import 'package:ruddr_client/ruddr_client.dart' as wire;
+import 'package:ruddr_flutter/src/backend/phone_key.dart';
+import 'package:ruddr_flutter/src/backend/phone_ways.dart';
+import 'package:ruddr_flutter/src/backend/server_api.dart';
+import 'package:ruddr_flutter/src/backend/server_backend.dart';
+import 'package:ruddr_flutter/src/backend/token_keep.dart';
+import 'package:ruddr_flutter/src/model/phone_pairing.dart';
+
+import '../support/iroh.dart';
+import '../support/local_servers.dart';
+import '../support/on_phone.dart';
+import '../support/pc_tls.dart';
+
+/// The phone's third way to its PC through iroh (A332; anywhere.md, *How
+/// the two meet*): its calls and streams as streams of one connection to
+/// its server's EndpointId, the address it kept, else ruddr.sh's lookup of
+/// its home relay, a relay's denial, and a pairing by its QR's ticket.
+/// Each runs on this machine's iroh library and iroh-relay, with an
+/// endpoint in the test's own process in the server's place, its streams
+/// passed on to a test PC on loopback over https, and a stand-in of
+/// ruddr.sh.
+void main() {
+  // PhoneWays makes its https the app's own: each test puts back the one
+  // before.
+  setUp(reachLoopback);
+
+  group(
+    "Given an endpoint in the server's place, passing each stream to the test PC behind it, which answers with its build anywhere, "
+    "and the phone keeping the PC Studio-PC, with that endpoint's EndpointId and where it reached it directly, its ways in answering at neither,",
+    () {
+      late EndpointBehind endpoint;
+      late StandInRuddrSh ruddrSh;
+      late MemoryTokens keep;
+
+      setUp(() async {
+        final [port, behind] = await freePorts(2);
+        await fakeRuddr(behind, build: 'anywhere', secure: testPcSecurity());
+        endpoint = await EndpointBehind.bind(behind: behind);
+        ruddrSh = await StandInRuddrSh.start();
+        keep = MemoryTokens(
+          'phone-token',
+          PairedPc(
+            addresses: const ['127.0.0.2', '127.0.0.1'],
+            port: port,
+            key: testPcKey,
+            name: 'Studio-PC',
+            endpointId: endpoint.id,
+          ),
+        )..anywhere = (server: endpoint.id, at: endpoint.direct);
+      });
+
+      test(
+        'when the phone asks for its changes and watches the machine at once, '
+        'then both answer, through the one connection the endpoint took.',
+        () async {
+          final (build, heard) = await withPhoneWays(
+            keep,
+            _changesAndWatchAtOnce,
+            anywhere: throughIroh(ruddrSh: ruddrSh.address),
+          );
+
+          expect(
+            [build, heard, endpoint.taken],
+            ['anywhere', wire.MachineEventKind.reading, 1],
+          );
+        },
+      );
+
+      test(
+        'when the endpoint closes its connection as the phone watches the machine, '
+        'then the watch opened again hears its reading, through a connection the phone dialled again.',
+        () async {
+          final heard = ReceivePort();
+          final closed = heard.first.then((_) => endpoint.closeConnections());
+
+          final again = await withPhoneWays(
+            keep,
+            _watchedAgainOnceLost(heard.sendPort),
+            anywhere: throughIroh(ruddrSh: ruddrSh.address),
+          );
+          await closed.timeout(_watchWithin);
+
+          expect([again, endpoint.taken], [wire.MachineEventKind.reading, 2]);
+        },
+      );
+
+      test(
+        'when the phone looks for its PC again while its connection stands, '
+        'then it finds the server through Anywhere, on the one connection the endpoint took.',
+        () async {
+          final found = await withPhoneWays(
+            keep,
+            _looksAgain,
+            anywhere: throughIroh(ruddrSh: ruddrSh.address),
+          );
+
+          expect([found, endpoint.taken], [true, 1]);
+        },
+      );
+    },
+  );
+
+  group(
+    "Given a relay, and an endpoint in the server's place at it, passing each stream to the test PC behind it, which answers with its build anywhere, "
+    'and ruddr.sh naming that relay its home relay, '
+    'and the phone keeping the PC Studio-PC with its EndpointId, and where it reached it once, which answers no more, its ways in answering at neither, '
+    'and each of its dials through Anywhere waiting two seconds at most,',
+    () {
+      late LocalRelay relay;
+      late EndpointBehind endpoint;
+      late MemoryTokens keep;
+      late StandInRuddrSh ruddrSh;
+      late ClientApi api;
+
+      setUp(() async {
+        final [port, behind, gone] = await freePorts(3);
+        await fakeRuddr(behind, build: 'anywhere', secure: testPcSecurity());
+        relay = await LocalRelay.start(await RelayGate.admitting((_) => true));
+        endpoint = await EndpointBehind.bind(
+          behind: behind,
+          relays: [relay.url],
+        );
+        await endpoint.untilAtItsRelay();
+        ruddrSh = await StandInRuddrSh.start();
+        ruddrSh.homeRelays[endpointIdHex(endpoint.id)!] = relay.url;
+        keep =
+            MemoryTokens(
+                'phone-token',
+                PairedPc(
+                  addresses: const ['127.0.0.2', '127.0.0.1'],
+                  port: port,
+                  key: testPcKey,
+                  name: 'Studio-PC',
+                  endpointId: endpoint.id,
+                ),
+              )
+              ..anywhere = (
+                server: endpoint.id,
+                at: (relays: const [], directs: ['127.0.0.1:$gone']),
+              );
+        final ways = await PhoneWays.start(
+          keep: keep,
+          built: null,
+          anywhere: irohAnywhere(
+            keep: keep,
+            ruddrSh: ruddrSh.address,
+            relays: [relay.url],
+            dialWithin: const Duration(seconds: 2),
+          ),
+        );
+        api = ClientApi.local(ways.server)..pairedTokenLoading = keep.read();
+        addTearDown(() => api.client.close());
+      });
+
+      test(
+        'when the phone asks for its changes, '
+        'then the PC answers through the relay ruddr.sh named, which the phone keeps as where it reached it.',
+        () async {
+          final changes = await api.changes();
+
+          expect(
+            [changes.build, ruddrSh.calls, keep.anywhere?.at.relays],
+            [
+              'anywhere',
+              ['anywhere.homeRelay'],
+              [relay.url],
+            ],
+          );
+        },
+      );
+
+      test(
+        'when the phone asks for its changes, and iroh opens a direct path to the server beside the relay\'s, '
+        'then the phone keeps the relay and that path\'s address, one of the server\'s own, as where the server stands.',
+        () async {
+          await api.changes();
+          final at = await _keptWithDirect(keep);
+
+          expect(
+            [
+              at?.relays,
+              at?.directs.isNotEmpty,
+              at?.directs.every(endpoint.directs.contains),
+            ],
+            [
+              [relay.url],
+              true,
+              true,
+            ],
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    "Given a relay whose gate denies the phone's key, ruddr.sh naming it the home relay of the PC's server, "
+    "and the phone keeping the PC Studio-PC with that server's EndpointId, its ways in answering at neither,",
+    () {
+      late RelayGate gate;
+      late LocalRelay relay;
+      late StandInRuddrSh ruddrSh;
+      late PhoneKey key;
+      late MemoryTokens keep;
+
+      setUp(() async {
+        final [port] = await freePorts(1);
+        key = await PhoneKey.make();
+        keep = MemoryTokens(
+          'phone-token',
+          PairedPc(
+            addresses: const ['127.0.0.2', '127.0.0.1'],
+            port: port,
+            key: testPcKey,
+            name: 'Studio-PC',
+            endpointId: _denyingServer,
+          ),
+          key,
+        );
+        gate = await RelayGate.admitting((id) => id != key.endpointId);
+        relay = await LocalRelay.start(gate);
+        ruddrSh = await StandInRuddrSh.start();
+        ruddrSh.homeRelays[endpointIdHex(_denyingServer)!] = relay.url;
+      });
+
+      test(
+        'when the phone starts, each of its dials and tries through Anywhere waiting a minute at most, '
+        'then its first look ends at the relay\'s denial, before its dial would give up, finding no way in.',
+        () async {
+          const dialWithin = Duration(minutes: 1);
+          final looking = Stopwatch()..start();
+
+          final found = await withPhoneWays(
+            keep,
+            _foundAtFirst,
+            anywhere: throughIroh(
+              ruddrSh: ruddrSh.address,
+              relays: [relay.url],
+              dialWithin: dialWithin,
+            ),
+            anywhereWithin: dialWithin,
+          );
+          final took = looking.elapsed;
+
+          expect([took < dialWithin, found], [true, false]);
+        },
+      );
+
+      test(
+        "when the phone starts, waits past its endpoint's close and then past iroh's redials, looks again and waits past the close once more, "
+        "then the gate was asked about the phone's key at each look and never between them, and the phone found no way in.",
+        () async {
+          final said = ReceivePort();
+          final asks = <int>[];
+          said.listen((_) => asks.add(gate.asksAbout(key.endpointId)));
+
+          final found = await withPhoneWays(
+            keep,
+            _looksTwiceDenied(said.sendPort),
+            anywhere: throughIroh(
+              ruddrSh: ruddrSh.address,
+              relays: [relay.url],
+            ),
+          );
+          said.close();
+
+          final [atFirst, beforeSecond, atSecond] = asks;
+          expect(
+            [atFirst, beforeSecond - atFirst, atSecond - beforeSecond, found],
+            [greaterThan(0), 0, greaterThan(0), false],
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    "Given a relay that admits the server's key, and a phone's once ruddr.sh admitted it by a pairing's ticket, "
+    "and an endpoint in the server's place at it, passing each stream to the test PC behind it, which gives the token \"phone-token\" for the code KTF4QX, "
+    "and ruddr.sh naming that relay its home relay, and a phone that keeps nothing, the PC's Wi-Fi's way in answering nothing,",
+    () {
+      late int port;
+      late EndpointBehind endpoint;
+      late StandInRuddrSh ruddrSh;
+      late MemoryTokens keep;
+      late PhoneWays ways;
+      late ServerBackend backend;
+      late List<Object?> codes;
+
+      setUp(() async {
+        final [wifi, behind, nowhere] = await freePorts(3);
+        port = wifi;
+        codes = [];
+        await fakeRuddr(
+          behind,
+          secure: testPcSecurity(),
+          calls: {
+            '/pairing/claimWithKeys': (arguments) {
+              codes.add(arguments['code']);
+              return arguments['code'] == 'KTF4QX'
+                  ? wire.PairingToken(
+                      token: 'phone-token',
+                      endpointId: endpoint.id,
+                    ).toJson()
+                  : null;
+            },
+          },
+        );
+        final admitted = <String>{};
+        ruddrSh = await StandInRuddrSh.start()
+          ..onAdmit = (phone) => admitted.add(phone);
+        final relay = await LocalRelay.start(
+          await RelayGate.admitting(
+            (id) => id == endpoint.id || admitted.contains(endpointIdHex(id)),
+          ),
+        );
+        endpoint = await EndpointBehind.bind(
+          behind: behind,
+          relays: [relay.url],
+        );
+        await endpoint.untilAtItsRelay();
+        ruddrSh.homeRelays[endpointIdHex(endpoint.id)!] = relay.url;
+        keep = MemoryTokens();
+        ways = await PhoneWays.start(
+          keep: keep,
+          built: Uri.parse('http://127.0.0.1:$nowhere/'),
+          anywhere: irohAnywhere(
+            keep: keep,
+            ruddrSh: ruddrSh.address,
+            relays: [relay.url],
+          ),
+        );
+        final api = ClientApi.local(ways.server);
+        addTearDown(() => api.client.close());
+        backend = ServerBackend(api);
+        await backend.startPairing(
+          keep: keep,
+          platform: TargetPlatform.android,
+          phone: true,
+          ways: ways,
+        );
+      });
+
+      test(
+        "when the phone pairs by the QR of 127.0.0.2, its port, KTF4QX, its key, Studio-PC, the server's EndpointId and the ticket 8tWqf3vZ…, "
+        'then ruddr.sh admitted its key by that ticket, and it claimed with KTF4QX through Anywhere, keeping "phone-token".',
+        () async {
+          final phone = endpointIdHex((await keep.phoneKey()).endpointId)!;
+
+          await backend.pairOnWiFi(
+            PairingQr(
+              addresses: const ['127.0.0.2'],
+              port: port,
+              code: 'KTF4QX',
+              key: testPcKey,
+              name: 'Studio-PC',
+              endpointId: endpoint.id,
+              ticket: '8tWqf3vZ0kQx1RmE7yH2Lg',
+            ),
+          );
+
+          expect(
+            [ruddrSh.admissions, codes, await keep.read(), ways.server.address],
+            [
+              [
+                (
+                  server: endpointIdHex(endpoint.id)!,
+                  ticket: '8tWqf3vZ0kQx1RmE7yH2Lg',
+                  phone: phone,
+                ),
+              ],
+              ['KTF4QX'],
+              'phone-token',
+              PhoneWays.anywhere,
+            ],
+          );
+        },
+      );
+    },
+  );
+}
+
+/// Where [keep] keeps Anywhere's server standing once it keeps a direct
+/// address of it: at once where it does already, else as it keeps one
+/// within [_pathWithin]; none where it keeps none.
+Future<AnywhereAt?> _keptWithDirect(MemoryTokens keep) async {
+  if (keep.anywhere?.at case final at? when at.directs.isNotEmpty) return at;
+  return keep.anywhereKept
+      .firstWhere((at) => at.directs.isNotEmpty)
+      .then<AnywhereAt?>((at) => at)
+      .timeout(_pathWithin, onTimeout: () => null);
+}
+
+/// Longer than iroh takes to open a direct path beside a relay's on one
+/// machine: at once, in the same report as the relay's (measured, iroh
+/// 1.6.0).
+const _pathWithin = Duration(seconds: 10);
+
+/// A server's EndpointId no endpoint holds, as a PC that's off.
+const _denyingServer = '11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo';
+
+/// Longer than iroh takes to stop dialling a relay that denied the
+/// phone's key once its endpoint closes: about a second, its redials
+/// meanwhile a few tens of milliseconds apart (measured, iroh 1.6.0).
+const _pastItsClose = Duration(seconds: 3);
+
+/// Longer than iroh waits between its redials of a relay that denied the
+/// phone's key while its endpoint stands, past its first: about 1, 2, 3.5
+/// and 6 s, each a call to ruddr.sh (measured, iroh 1.6.0; anywhere.md,
+/// *How the two meet*: "Each try they'd make is a call to ruddr.sh, about
+/// every 2 s"). A redial between two looks comes within it.
+const _pastItsRedials = Duration(seconds: 7);
+
+/// How long a watch waits for what it hears, its connection dialled.
+const _watchWithin = Duration(minutes: 1);
+
+/// The phone's changes and its machine's first event, asked at once.
+Future<(String, wire.MachineEventKind)> _changesAndWatchAtOnce(
+  PhoneWays _,
+  ClientApi api,
+) async {
+  final (changes, event) = await (
+    api.changes(),
+    api.watchMachine().first.timeout(_watchWithin),
+  ).wait;
+  return (changes.build, event.kind);
+}
+
+/// The first event of a watch of the phone's machine opened again once the
+/// one it opened first is lost, as the backend's reconnect opens it: that
+/// first one told [heard] once it heard its first reading, for the test to
+/// close the connection it came through.
+Future<wire.MachineEventKind> Function(PhoneWays ways, ClientApi api)
+_watchedAgainOnceLost(SendPort heard) => (_, api) async {
+  final first = Completer<void>();
+  final lost = Completer<void>();
+  void ends([Object? _]) {
+    if (!lost.isCompleted) lost.complete();
+  }
+
+  final watch = api.watchMachine().listen(
+    (_) {
+      if (!first.isCompleted) first.complete();
+    },
+    onError: ends,
+    onDone: ends,
+  );
+  await first.future.timeout(_watchWithin);
+  heard.send(null);
+  await lost.future.timeout(_watchWithin);
+  await watch.cancel();
+  return (await api.watchMachine().first.timeout(_watchWithin)).kind;
+};
+
+/// Whether the phone found its PC again, once it looked again.
+Future<bool> _looksAgain(PhoneWays ways, ClientApi _) async {
+  await ways.server.lookAgain();
+  return ways.server.found;
+}
+
+/// Whether the phone's first look, as it started, found a way in.
+Future<bool> _foundAtFirst(PhoneWays ways, ClientApi _) async =>
+    ways.server.found;
+
+/// Whether the phone found a way in, once it started and waited past its
+/// endpoint's close, waited past iroh's redials, then looked again and
+/// waited past the close once more; [said] told at the end of each wait,
+/// for the test to count the relay's asks there. iroh's clock is its own,
+/// so the test waits it out.
+Future<bool> Function(PhoneWays ways, ClientApi api) _looksTwiceDenied(
+  SendPort said,
+) => (ways, _) async {
+  await Future<void>.delayed(_pastItsClose);
+  said.send(null);
+  await Future<void>.delayed(_pastItsRedials);
+  said.send(null);
+  await ways.server.lookAgain();
+  await Future<void>.delayed(_pastItsClose);
+  said.send(null);
+  return ways.server.found;
+};

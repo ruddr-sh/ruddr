@@ -94,14 +94,21 @@ final class LocalServer {
   LocalServer({required this.find, required this.fallback})
     : _address = fallback;
 
-  /// Finds it once, as the app starts, before its window opens.
+  /// Finds it once, as the app starts, before its window opens: once its
+  /// first look has ended; or, given [opens], once [opens] has, the look
+  /// going on, as a phone's window opens on the look at its ways in while
+  /// its Anywhere still dials (A332's review). Until the look ends, it
+  /// isn't [trusted], so each stream waits for it.
   static Future<LocalServer> start({
     required Future<Uri?> Function() find,
     required Uri fallback,
+    Future<void>? opens,
   }) async {
     final server = LocalServer(find: find, fallback: fallback);
-    await server.lookAgain();
-    server._trusted = server._found.value;
+    final first = server.lookAgain().then((_) {
+      server._trusted = server._found.value;
+    });
+    await (opens == null ? first : Future.any([first, opens]));
     return server;
   }
 

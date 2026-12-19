@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:cryptography/cryptography.dart';
@@ -75,11 +74,5 @@ final class EndpointKey {
   /// ruddr.sh write one (S480; anywhere.md, What ruddr.sh does): its 32
   /// bytes in lowercase hex, 64 characters. Null for one that isn't an
   /// EndpointId ([isEndpointId]).
-  static String? hexOf(String id) {
-    if (!isEndpointId(id)) return null;
-    final bytes = base64Url.decode(base64Url.normalize(id));
-    return [
-      for (final byte in bytes) byte.toRadixString(16).padLeft(2, '0'),
-    ].join();
-  }
+  static String? hexOf(String id) => endpointIdHex(id);
 }

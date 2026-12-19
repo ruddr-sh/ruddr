@@ -58,7 +58,20 @@ abstract interface class TokenKeep {
   /// neither a token forgotten nor a new pairing: it's the phone's, not a
   /// pairing's.
   Future<PhoneKey> phoneKey();
+
+  /// Where Anywhere last reached the server whose EndpointId is [server]
+  /// (anywhere.md, *What ruddr.sh does*; A332); none before it did, or for
+  /// another server than the one it reached last.
+  Future<AnywhereAt?> anywhereAt(String server);
+
+  /// Keeps [at] as where Anywhere last reached [server], in place of what
+  /// was kept.
+  Future<void> keepAnywhereAt(String server, AnywhereAt at);
 }
+
+/// Where Anywhere reached a server (A332): the [relays] and the direct
+/// addresses, as `host:port`, it dialled it at.
+typedef AnywhereAt = ({List<String> relays, List<String> directs});
 
 /// The token in this device's own keychain, through flutter_secure_storage:
 /// Android's Keystore, the Mac's Keychain, Windows' Credential Manager and
@@ -88,6 +101,9 @@ final class KeychainTokens implements TokenKeep {
 
   /// The phone's own key, an entry of its own.
   static const _phoneKey = 'ruddr.phone.key';
+
+  /// Where Anywhere last reached its server, and which server that was.
+  static const _anywhereAt = 'ruddr.anywhere.at';
 
   /// The phone's key as this keychain read or made it: two claims that ask
   /// at once, as Scan reopened while its first claims, are given the same.
@@ -185,6 +201,39 @@ final class KeychainTokens implements TokenKeep {
     await _storage.write(key: _phoneKey, value: made.kept);
     return made;
   }
+
+  @override
+  Future<AnywhereAt?> anywhereAt(String server) async {
+    final kept = await _storage.read(key: _anywhereAt);
+    if (kept == null) return null;
+    try {
+      return switch (jsonDecode(kept)) {
+        {
+          'server': final String keptFor,
+          'relays': final List<Object?> relays,
+          'directs': final List<Object?> directs,
+        }
+            when keptFor == server =>
+          (
+            relays: [for (final relay in relays) '$relay'],
+            directs: [for (final direct in directs) '$direct'],
+          ),
+        _ => null,
+      };
+    } on FormatException {
+      return null;
+    }
+  }
+
+  @override
+  Future<void> keepAnywhereAt(String server, AnywhereAt at) => _storage.write(
+    key: _anywhereAt,
+    value: jsonEncode({
+      'server': server,
+      'relays': at.relays,
+      'directs': at.directs,
+    }),
+  );
 }
 
 /// A PC paired with on the Wi-Fi and the token it gave, as the keychain
@@ -278,6 +327,25 @@ final class MemoryTokens implements TokenKeep {
   @override
   Future<PhoneKey> phoneKey() async =>
       key ??= await (_making ??= PhoneKey.make());
+
+  /// Where Anywhere last reached its server, and which server that was.
+  ({String server, AnywhereAt at})? anywhere;
+
+  @override
+  Future<AnywhereAt?> anywhereAt(String server) async => switch (anywhere) {
+    (server: final keptFor, :final at) when keptFor == server => at,
+    _ => null,
+  };
+
+  @override
+  Future<void> keepAnywhereAt(String server, AnywhereAt at) async {
+    anywhere = (server: server, at: at);
+    _anywhereKept.add(at);
+  }
+
+  /// Each place Anywhere keeps, as it keeps it.
+  Stream<AnywhereAt> get anywhereKept => _anywhereKept.stream;
+  final _anywhereKept = StreamController<AnywhereAt>.broadcast(sync: true);
 }
 
 /// A token kept behind the app in front (S269), as the phone's push handler

@@ -12,6 +12,11 @@ dependencies:
   # The server's generated client (SPEC §12.3), and the runtime it calls with.
   ruddr_client:
     path: ../ruddr_client
+  # Ruddr's cloud's client, for what the phone asks ruddr.sh of Anywhere
+  # with no credential: its server's home relay, and a pairing's admission
+  # (anywhere.md, What ruddr.sh does; A332).
+  ruddr_cloud_client:
+    path: ../ruddr_cloud/ruddr_cloud_client
   flutter:
     sdk: flutter
   flutter_hooks: ^0.21.3+1
@@ -131,6 +136,10 @@ dev_dependencies:
   # What the leak tracker finds left undisposed (A244); flutter_test pins
   # its version.
   leak_tracker: any
+  # A pass the tests sign for the server they start with Anywhere (A332),
+  # as the cloud signs one.
+  ruddr_pass:
+    path: ../ruddr_cloud/ruddr_pass
 
 flutter:
   uses-material-design: true

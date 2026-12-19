@@ -20,11 +20,19 @@ import 'scratch_core.dart';
 /// the service, and never the owner's core or transcripts. [stop] ends it
 /// by its pid.
 final class StartedServer {
-  StartedServer._(this._core, this._directory, this._executable);
+  StartedServer._(
+    this._core,
+    this._directory,
+    this._executable,
+    this._environment,
+  );
 
   final ScratchCore _core;
   final Directory _directory;
   final String _executable;
+
+  /// What its environment holds beside the clean one it runs in.
+  final Map<String, String> _environment;
   Process? _process;
   int? _port;
   final _output = StringBuffer();
@@ -42,12 +50,23 @@ final class StartedServer {
   static String get package =>
       Directory('${Directory.current.path}/../ruddr_server').absolute.path;
 
-  /// Starts the server over [core].
-  static Future<StartedServer> start({required ScratchCore core}) async {
+  /// Starts the server over [core], [environment] added to its clean one,
+  /// and [files] in its folder, its data folder, before it starts, each a
+  /// text by its path there, as a sign-in it keeps (A332).
+  static Future<StartedServer> start({
+    required ScratchCore core,
+    Map<String, String> environment = const {},
+    Map<String, String> files = const {},
+  }) async {
     final executable = await _compiled();
     final directory = await Directory.systemTemp.createTemp('ruddr_server.');
-    final server = StartedServer._(core, directory, executable);
+    final server = StartedServer._(core, directory, executable, environment);
     try {
+      for (final MapEntry(key: path, value: text) in files.entries) {
+        final file = File('${directory.path}/$path');
+        await file.parent.create(recursive: true);
+        await file.writeAsString(text);
+      }
       await Directory('${directory.path}/config').create();
       await File(
         '$package/config/development.yaml',
@@ -98,6 +117,7 @@ final class StartedServer {
         'SERVERPOD_API_SERVER_PORT': '${_port ?? 0}',
         'SERVERPOD_SERVICE_SECRET': 'ruddr-test-only-service-secret',
         'HC_SOCKET': _core.socketPath,
+        ..._environment,
       },
       includeParentEnvironment: false,
     );

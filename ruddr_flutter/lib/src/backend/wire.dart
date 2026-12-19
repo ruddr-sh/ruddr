@@ -2010,11 +2010,12 @@ Machine machineOf(wire.Machine machine) => Machine(
 
 /// [event] as Pair a phone shows it (S448; phone.md, *On your own Wi-Fi*):
 /// a code, its letters alone as you type them, with when it ends and its
-/// QR's port, key and the server's EndpointId (S477; A331), none from a
-/// server that holds none; or the phone that paired, on the system its claim
-/// named. Null for a kind the app doesn't know (SPEC §12.1), and for a code
-/// that comes without the listener's port or key, which no QR shows
-/// (the coordinator on A308, 1).
+/// QR's port, key, the server's EndpointId (S477; A331), none from a
+/// server that holds none, and the pairing ticket ruddr.sh took (S480;
+/// A332), none while it took none; or the phone that paired, on the system
+/// its claim named. Null for a kind the app doesn't know (SPEC §12.1), and
+/// for a code that comes without the listener's port or key, which no QR
+/// shows (the coordinator on A308, 1).
 PhonePairing? phonePairingOf(wire.PhonePairingEvent event) => switch (event) {
   wire.PhonePairingEvent(
     kind: wire.PhonePairingEventKind.code,
@@ -2024,6 +2025,7 @@ PhonePairing? phonePairingOf(wire.PhonePairingEvent event) => switch (event) {
       :final port?,
       :final key?,
       :final endpointId,
+      :final ticket,
     )?,
   ) =>
     PairingOffer(
@@ -2032,6 +2034,7 @@ PhonePairing? phonePairingOf(wire.PhonePairingEvent event) => switch (event) {
       port: port,
       key: key,
       endpointId: endpointId,
+      ticket: ticket,
     ),
   wire.PhonePairingEvent(kind: wire.PhonePairingEventKind.paired) =>
     PhonePaired(

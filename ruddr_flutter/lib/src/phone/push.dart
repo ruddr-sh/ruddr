@@ -10,6 +10,7 @@ import 'package:ruddr_client/local_server.dart' show findWithin;
 import 'package:ruddr_client/push_note.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 
+import '../backend/anywhere_way.dart';
 import '../backend/backend.dart';
 import '../backend/phone_ways.dart';
 import '../backend/server_address.dart';
@@ -260,16 +261,14 @@ Future<void> onPushBehind(RemoteMessage message) async {
   if (data == null) return;
   // A pairing code (S269) pairs the phone here, its token kept in its
   // keychain, where the app finds it as it starts or as its watch says.
+  // One that fails, the next code, pushed at the server's next start,
+  // pairs.
   if (pairingCodeOf(data) case final code?) {
-    ClientApi? api;
-    try {
-      api = await apiBehind(keep: keep, built: _built());
-      await pairBehind(code, api: api, keep: keep);
-    } catch (_) {
-      // The next code, pushed at the server's next start, pairs it.
-    } finally {
-      api?.close();
-    }
+    await withServerBehind(
+      (api) => pairBehind(code, api: api, keep: keep),
+      keep: keep,
+      built: _built,
+    );
     return;
   }
   if (goneOf(data) case final gone?) {
@@ -280,16 +279,12 @@ Future<void> onPushBehind(RemoteMessage message) async {
   }
   final item = CallItem.fromData(data);
   if (item == null) return;
-  Call? call;
-  ClientApi? api;
-  try {
-    api = await apiBehind(keep: keep, built: _built());
-    call = await readCallBehind(item, api: api, keep: keep);
-  } catch (_) {
-    // A build with no server it may reach posts the kind alone.
-  } finally {
-    api?.close();
-  }
+  // A build with no server it may reach posts the kind alone.
+  final call = await withServerBehind(
+    (api) => readCallBehind(item, api: api, keep: keep),
+    keep: keep,
+    built: _built,
+  );
   final notifications = CallNotifications(FlutterLocalNotificationsPlugin());
   await notifications.start();
   await notifications.post(item, call, posted: DateTime.now());
@@ -305,16 +300,74 @@ Uri? _built() => serverAddress(
 
 /// The phone's server behind the app (A309; SPEC §24), as the app in front
 /// finds it ([PhoneWays]): the first of the kept PC's ways in that answers
-/// within [within], its https taking that PC's key alone through this
-/// isolate's own [HttpOverrides], as the app's doesn't reach it; with none
-/// kept, [built], the build's, when it names one.
+/// within [within], else, given [anywhere], Anywhere's (A332), the app's
+/// own while it runs and the handler's own while it doesn't
+/// ([AnywhereBehind]), which its caller closes ([withServerBehind]); its
+/// https taking that PC's key alone through this isolate's own
+/// [HttpOverrides], as the app's doesn't reach it; with none kept,
+/// [built], the build's, when it names one.
 Future<ClientApi> apiBehind({
   required TokenKeep keep,
   required Uri? built,
   Duration within = findWithin,
+  AnywhereWay? anywhere,
 }) async {
-  final ways = await PhoneWays.start(keep: keep, built: built, within: within);
+  final ways = await PhoneWays.start(
+    keep: keep,
+    built: built,
+    within: within,
+    anywhere: anywhere,
+  );
   return ClientApi.local(ways.server);
+}
+
+/// How long the push handler gives what it does at the phone's server,
+/// its look for it included (A332's review): the look at its ways in,
+/// Anywhere's try and a call's read, each within its own time, so that its
+/// notification always posts, with its call's words or its kind alone.
+final behindWithin = findWithin + IrohAnywhere.dialsWithin + readWithin;
+
+/// What [use] makes of the phone's server behind the app ([apiBehind]),
+/// the build's address [built] gives, within [within] of its look's start,
+/// [behindWithin] unless told another: none where it fails, or takes
+/// longer. Its way through Anywhere, [anywhere], the handler's own dial
+/// ([AnywhereBehind]) unless told another, closes as it ends, the
+/// handler's endpoint with it, where it bound one, so that none stands
+/// beside the app's on the phone's key once its push is done (A332's
+/// review).
+Future<T?> withServerBehind<T>(
+  Future<T> Function(ClientApi api) use, {
+  required TokenKeep keep,
+  required Uri? Function() built,
+  AnywhereWay? anywhere,
+  Duration? within,
+}) async {
+  final way =
+      anywhere ??
+      AnywhereBehind(
+        own: () => IrohAnywhere(keep: keep, cloud: RuddrSh(RuddrSh.defined)),
+      );
+  var ended = false;
+  ClientApi? api;
+  Future<T> using() async {
+    final made = await apiBehind(keep: keep, built: built(), anywhere: way);
+    if (ended) {
+      made.close();
+      throw StateError('Its time ended before the server was found');
+    }
+    api = made;
+    return use(made);
+  }
+
+  try {
+    return await using().timeout(within ?? behindWithin);
+  } catch (_) {
+    return null;
+  } finally {
+    ended = true;
+    api?.close();
+    await way.close();
+  }
 }
 
 /// [item]'s call, read behind the app as [readCallWithin] reads it, its

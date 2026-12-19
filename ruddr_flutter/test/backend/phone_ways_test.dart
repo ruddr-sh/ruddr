@@ -11,7 +11,9 @@ import 'package:ruddr_flutter/src/backend/server_api.dart';
 import 'package:ruddr_flutter/src/backend/server_backend.dart';
 import 'package:ruddr_flutter/src/backend/token_keep.dart';
 import 'package:ruddr_flutter/src/model/phone_pairing.dart';
+import '../support/anywhere_ways.dart';
 import '../support/local_servers.dart';
+import '../support/on_phone.dart';
 import '../support/pc_tls.dart';
 import 'package:ruddr_flutter/src/model/pairing.dart';
 import '../support/fake_api.dart';
@@ -1506,6 +1508,398 @@ void main() {
       );
     },
   );
+
+  // Anywhere, the third way in (A332; phone.md, *On your own Wi-Fi*: "The
+  // phone tries its ways in in order: the Wi-Fi, then the tailnet, then
+  // Anywhere. Its foot speaks only when none answers."), through a
+  // stand-in of its way whose streams reach a test PC behind it.
+  group("Given the phone keeping the PC Studio-PC with its server's EndpointId, its Wi-Fi's way in at 127.0.0.2 and its tailnet's at 127.0.0.1 on one port, "
+      'and Anywhere reaching the test PC behind it, which answers with its build anywhere,', () {
+    late int port;
+    late StandInAnywhere anywhere;
+    late PairedPc kept;
+
+    setUp(() async {
+      final [ways, behind] = await freePorts(2);
+      port = ways;
+      await fakeRuddr(behind, build: 'anywhere', secure: testPcSecurity());
+      anywhere = StandInAnywhere(behind: behind);
+      kept = PairedPc(
+        addresses: const ['127.0.0.2', '127.0.0.1'],
+        port: port,
+        key: testPcKey,
+        name: 'Studio-PC',
+        endpointId: testServerId,
+      );
+    });
+
+    group("and the PC answering at the Wi-Fi's too,", () {
+      setUp(() async {
+        await fakeRuddr(
+          port,
+          build: 'wifi',
+          address: InternetAddress('127.0.0.2'),
+          secure: testPcSecurity(),
+        );
+      });
+
+      test('when the phone starts, '
+          "then it never dials Anywhere, and goes to the Wi-Fi's.", () async {
+        final ways = await PhoneWays.start(
+          keep: MemoryTokens('phone-token', kept),
+          built: null,
+          anywhere: anywhere,
+        );
+
+        expect(
+          (anywhere.reached.length, ways.server.address),
+          (0, Uri.parse('https://127.0.0.2:$port/')),
+        );
+      });
+    });
+
+    group("and the PC answering at the tailnet's alone,", () {
+      setUp(() async {
+        await fakeRuddr(port, build: 'tailnet', secure: testPcSecurity());
+      });
+
+      test('when the phone starts, '
+          "then it never dials Anywhere, and goes to the tailnet's.", () async {
+        final ways = await PhoneWays.start(
+          keep: MemoryTokens('phone-token', kept),
+          built: null,
+          anywhere: anywhere,
+        );
+
+        expect(
+          (anywhere.reached.length, ways.server.address),
+          (0, Uri.parse('https://127.0.0.1:$port/')),
+        );
+      });
+    });
+
+    group('and the PC answering at neither of its ways in,', () {
+      test(
+        'when the phone starts, '
+        'then it dials Anywhere once, and goes there, its foot saying nothing.',
+        () async {
+          final ways = await PhoneWays.start(
+            keep: MemoryTokens('phone-token', kept),
+            built: null,
+            anywhere: anywhere,
+          );
+
+          expect(
+            (anywhere.reached.length, ways.server.address, ways.server.found),
+            (1, PhoneWays.anywhere, true),
+          );
+        },
+      );
+
+      test(
+        'when the phone asks for its changes, '
+        'then the PC behind Anywhere answers with its build anywhere.',
+        () async {
+          final behind = anywhere.behind;
+
+          final build = await onPhone(
+            kept,
+            (api) async => (await api.changes()).build,
+            token: 'phone-token',
+            anywhere: (_) => StandInAnywhere(behind: behind),
+          );
+
+          expect(build, 'anywhere');
+        },
+      );
+
+      test('when the phone watches the machine, '
+          'then it hears its reading through Anywhere.', () async {
+        final behind = anywhere.behind;
+
+        final kind = await onPhone(
+          kept,
+          (api) async => (await api.watchMachine().first.timeout(
+            const Duration(minutes: 1),
+          )).kind,
+          token: 'phone-token',
+          anywhere: (_) => StandInAnywhere(behind: behind),
+        );
+
+        expect(kind, wire.MachineEventKind.reading);
+      });
+
+      group(
+        "and Anywhere's dial answering only once the test lets it, each try through it taking a minute at most,",
+        () {
+          late Completer<void> lets;
+
+          setUp(() {
+            lets = Completer<void>();
+            anywhere = StandInAnywhere(
+              behind: anywhere.behind,
+              answering: lets.future,
+            );
+          });
+
+          test(
+            'when the phone starts as the app does, its window opening before Anywhere, '
+            'then it starts while Anywhere dials, having found none yet.',
+            () async {
+              final ways = await PhoneWays.start(
+                keep: MemoryTokens('phone-token', kept),
+                built: null,
+                anywhere: anywhere,
+                anywhereWithin: const Duration(minutes: 1),
+                beforeAnywhere: true,
+              );
+
+              expect((anywhere.reached.length, ways.server.found), (1, false));
+            },
+          );
+
+          test(
+            'when the phone starts as the app does, its window opening before Anywhere, and Anywhere answers after, '
+            'then the look it started with ends there, and the PC behind Anywhere answers its changes.',
+            () async {
+              final ways = await PhoneWays.start(
+                keep: MemoryTokens('phone-token', kept),
+                built: null,
+                anywhere: anywhere,
+                anywhereWithin: const Duration(minutes: 1),
+                beforeAnywhere: true,
+              );
+              final firstLook = ways.server.lookAgain();
+              lets.complete();
+              await firstLook;
+              final api = ClientApi.local(ways.server);
+              addTearDown(() => api.client.close());
+              final build = (await api.changes()).build;
+
+              expect(
+                (anywhere.reached.length, ways.server.address, build),
+                (1, PhoneWays.anywhere, 'anywhere'),
+              );
+            },
+          );
+        },
+      );
+
+      group("and Anywhere's dial never answering,", () {
+        setUp(() {
+          anywhere = StandInAnywhere(
+            behind: anywhere.behind,
+            answering: Completer<void>().future,
+          );
+        });
+
+        test(
+          'when the phone starts, each try through Anywhere taking a tenth of a second at most, '
+          'then it starts, having dialled Anywhere once, its foot saying it found none.',
+          () async {
+            final ways = await PhoneWays.start(
+              keep: MemoryTokens('phone-token', kept),
+              built: null,
+              anywhere: anywhere,
+              anywhereWithin: const Duration(milliseconds: 100),
+            );
+
+            expect((anywhere.reached.length, ways.server.found), (1, false));
+          },
+        );
+      });
+    });
+  });
+
+  test(
+    "Given the phone keeping the PC Studio-PC with its server's EndpointId and another key than the test PC's, its Wi-Fi's way in at 127.0.0.2 and its tailnet's at 127.0.0.1 on one port, answering at neither, "
+    'and Anywhere reaching the test PC behind it, '
+    'when the phone starts, '
+    'then it finds none, its foot saying so, as the certificate inside refuses.',
+    () async {
+      final [port, behind] = await freePorts(2);
+      await fakeRuddr(behind, secure: testPcSecurity());
+      final anywhere = StandInAnywhere(behind: behind);
+
+      final ways = await PhoneWays.start(
+        keep: MemoryTokens(
+          'phone-token',
+          PairedPc(
+            addresses: const ['127.0.0.2', '127.0.0.1'],
+            port: port,
+            key: otherPcKey,
+            name: 'Studio-PC',
+            endpointId: testServerId,
+          ),
+        ),
+        built: null,
+        anywhere: anywhere,
+      );
+
+      expect((anywhere.reached.length, ways.server.found), (1, false));
+    },
+  );
+
+  group(
+    "Given the phone keeping the PC Studio-PC with its server's EndpointId, its Wi-Fi's way in at 127.0.0.2 and its tailnet's at 127.0.0.1 on one port, answering at neither, "
+    "and a relay denying the phone's key, so Anywhere reaches nothing,",
+    () {
+      late StandInAnywhere anywhere;
+      late PhoneWays ways;
+
+      setUp(() async {
+        final [port, behind] = await freePorts(2);
+        anywhere = StandInAnywhere(behind: behind, reaches: false);
+        ways = await PhoneWays.start(
+          keep: MemoryTokens(
+            'phone-token',
+            PairedPc(
+              addresses: const ['127.0.0.2', '127.0.0.1'],
+              port: port,
+              key: testPcKey,
+              name: 'Studio-PC',
+              endpointId: testServerId,
+            ),
+          ),
+          built: null,
+          anywhere: anywhere,
+        );
+      });
+
+      test(
+        'when the phone looks again once after it started, '
+        'then it dialled Anywhere once at each look, and its foot says it found none.',
+        () async {
+          await ways.server.lookAgain();
+
+          expect((anywhere.reached.length, ways.server.found), (2, false));
+        },
+      );
+    },
+  );
+
+  group(
+    "Given the test PC behind Anywhere, its server's EndpointId 11qYAYKx…, which gives the token \"phone-token\" for the code KTF4QX, "
+    "and a phone that keeps nothing, the PC's Wi-Fi's way in at 127.0.0.2 answering nothing,",
+    () {
+      late int port;
+      late List<Object?> codes;
+      late StandInAnywhere anywhere;
+      late MemoryTokens keep;
+      late PhoneWays ways;
+      late ServerBackend backend;
+
+      setUp(() async {
+        final [wifi, behind, nowhere] = await freePorts(3);
+        port = wifi;
+        codes = [];
+        await fakeRuddr(
+          behind,
+          secure: testPcSecurity(),
+          calls: {
+            '/pairing/claimWithKeys': (arguments) {
+              codes.add(arguments['code']);
+              return arguments['code'] == 'KTF4QX'
+                  ? wire.PairingToken(
+                      token: 'phone-token',
+                      endpointId: testServerId,
+                    ).toJson()
+                  : null;
+            },
+          },
+        );
+        anywhere = StandInAnywhere(behind: behind);
+        keep = MemoryTokens();
+        ways = await PhoneWays.start(
+          keep: keep,
+          built: Uri.parse('http://127.0.0.1:$nowhere/'),
+          anywhere: anywhere,
+        );
+        final api = ClientApi.local(ways.server);
+        addTearDown(() => api.client.close());
+        backend = ServerBackend(api);
+        await backend.startPairing(
+          keep: keep,
+          platform: TargetPlatform.android,
+          phone: true,
+          ways: ways,
+        );
+      });
+
+      group(
+        "when the phone pairs by the QR of 127.0.0.2, its port, KTF4QX, its key, Studio-PC, the server's EndpointId and the pairing ticket 8tWqf3vZ…,",
+        () {
+          setUp(() async {
+            await backend.pairOnWiFi(
+              PairingQr(
+                addresses: const ['127.0.0.2'],
+                port: port,
+                code: 'KTF4QX',
+                key: testPcKey,
+                name: 'Studio-PC',
+                endpointId: testServerId,
+                ticket: '8tWqf3vZ0kQx1RmE7yH2Lg',
+              ),
+            );
+          });
+
+          test('then ruddr.sh was asked to let it through by that ticket.', () {
+            expect(anywhere.admitted, ['8tWqf3vZ0kQx1RmE7yH2Lg']);
+          });
+
+          test('then it claimed with KTF4QX through Anywhere.', () {
+            expect(codes, ['KTF4QX']);
+          });
+
+          test(
+            'then the keychain keeps "phone-token", and its calls go through Anywhere.',
+            () async {
+              expect(
+                (await keep.read(), ways.server.address),
+                ('phone-token', PhoneWays.anywhere),
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        "when the phone pairs by the QR of 127.0.0.2, its port, KTF4QX, its key, Studio-PC and the server's EndpointId, with no ticket,",
+        () {
+          late Object? failure;
+
+          setUp(() async {
+            failure = null;
+            try {
+              await backend.pairOnWiFi(
+                PairingQr(
+                  addresses: const ['127.0.0.2'],
+                  port: port,
+                  code: 'KTF4QX',
+                  key: testPcKey,
+                  name: 'Studio-PC',
+                  endpointId: testServerId,
+                ),
+              );
+            } catch (error) {
+              failure = error;
+            }
+          });
+
+          test('then no way in answers.', () {
+            expect(failure, isA<NoWayIn>());
+          });
+
+          test('then it never dialled Anywhere, nor claimed.', () {
+            expect(
+              [anywhere.admitted, anywhere.reached, codes],
+              [isEmpty, isEmpty, isEmpty],
+            );
+          });
+        },
+      );
+    },
+  );
 }
 
 /// The build its next call reaches, on a phone that keeps the PC [kept],
@@ -1544,28 +1938,3 @@ Future<String> afterItsWatchIsLost(PairedPc kept, {required SendPort heard}) =>
         api.client.close();
       }
     });
-
-/// What [read] reads through the API of a phone that keeps the PC [kept]
-/// and [token], each call carrying that token as the app's do
-/// ([ServerApi.pairedTokenLoading]), in an isolate of its own, as the
-/// phone's main isolate and its push handler's are: there, the phone's
-/// https stands before the isolate's first WebSocket, which keeps the https
-/// that stood then ([PinnedHttps]), where a test's isolate opened one
-/// first, the test runner's own.
-Future<T> onPhone<T>(
-  PairedPc kept,
-  Future<T> Function(ClientApi api) read, {
-  required String token,
-}) => Isolate.run(() async {
-  final keep = MemoryTokens(token, kept);
-  final ways = await PhoneWays.start(
-    keep: keep,
-    built: Uri.parse('http://127.0.0.1:1/'),
-  );
-  final api = ClientApi.local(ways.server)..pairedTokenLoading = keep.read();
-  try {
-    return await read(api);
-  } finally {
-    api.client.close();
-  }
-});

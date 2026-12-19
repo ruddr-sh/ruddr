@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'src/app.dart';
+import 'src/backend/anywhere_way.dart';
 import 'src/backend/backend.dart';
 import 'src/backend/phone_ways.dart';
 import 'src/backend/server_address.dart';
@@ -176,9 +177,20 @@ Future<void> main(List<String> args) async {
   };
   final keep = KeychainTokens();
   // A phone goes to the PC it paired with on the Wi-Fi, at the first of
-  // its ways in that answers, its https taking that PC's key alone; one
-  // paired before, at its build's address (A309).
-  final ways = phone ? await PhoneWays.start(keep: keep, built: server) : null;
+  // its ways in that answers, else through Anywhere (A332), its https
+  // taking that PC's key alone; one paired before, at its build's address
+  // (A309). Its way through Anywhere is lent to the push handler while the
+  // app runs, so that the two dial once, and its window opens on the look
+  // at its ways in, Anywhere's try going on behind it (A332's review).
+  final ways = phone
+      ? await PhoneWays.start(
+          keep: keep,
+          built: server,
+          anywhere: IrohAnywhere(keep: keep, cloud: RuddrSh(RuddrSh.defined))
+            ..lendBehind(),
+          beforeAnywhere: true,
+        )
+      : null;
   final backend = ServerBackend(switch ((local, ways)) {
     (final local?, _) => ClientApi.local(local),
     (_, final ways?) => ClientApi.local(ways.server),

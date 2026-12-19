@@ -114,6 +114,32 @@ void main() {
       },
     );
 
+    test(
+      "when the server gives the code 8Q3-M7T with its EndpointId 11qYAYKx… and the pairing ticket 8tWqf3vZ…, "
+      "then Pair a phone's offer carries the ticket for its QR (A332).",
+      () async {
+        await api.tellPhonePairing(
+          wire.PhonePairingEvent(
+            kind: wire.PhonePairingEventKind.code,
+            code: wire.PairingQr(
+              code: '8Q3-M7T',
+              endsAt: DateTime.utc(2026, 12, 13, 10, 5),
+              port: 8744,
+              key: key,
+              name: 'Studio-PC',
+              endpointId: '11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo',
+              ticket: '8tWqf3vZ0kQx1RmE7yH2Lg',
+            ),
+          ),
+        );
+
+        expect(
+          (pairings.said.single as PairingOffer).ticket,
+          '8tWqf3vZ0kQx1RmE7yH2Lg',
+        );
+      },
+    );
+
     test('when the server gives the code 8Q3-M7T, then H2W-Z9C as it ends, '
         'then Pair a phone shows 8Q3M7T, then H2WZ9C.', () async {
       await api.tellPhonePairing(

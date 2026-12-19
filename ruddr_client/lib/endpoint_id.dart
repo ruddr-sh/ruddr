@@ -23,5 +23,18 @@ bool isEndpointId(String words) {
   return bytes.length == _publicKeyBytes && endpointIdOf(bytes) == words;
 }
 
+/// [id], an EndpointId as [endpointIdOf] writes it, as the relays and
+/// ruddr.sh write one (S480; anywhere.md, What ruddr.sh does): its 32
+/// bytes in lowercase hex, 64 characters. Null for one that isn't an
+/// EndpointId ([isEndpointId]). Lifted from the server's endpoint key
+/// (A332), as the phone names the keys too.
+String? endpointIdHex(String id) {
+  if (!isEndpointId(id)) return null;
+  final bytes = base64Url.decode(base64Url.normalize(id));
+  return [
+    for (final byte in bytes) byte.toRadixString(16).padLeft(2, '0'),
+  ].join();
+}
+
 /// How many bytes an Ed25519 public key is.
 const _publicKeyBytes = 32;

@@ -1,0 +1,595 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:isolate';
+import 'dart:typed_data';
+import 'dart:ui' show IsolateNameServer;
+
+import 'package:flutter/foundation.dart' show listEquals;
+import 'package:iroh_flutter/iroh_flutter.dart';
+import 'package:ruddr_client/anywhere.dart';
+import 'package:ruddr_client/endpoint_id.dart';
+import 'package:ruddr_client/socket_pass.dart';
+import 'package:ruddr_cloud_client/ruddr_cloud_client.dart' as cloud;
+
+import '../model/phone_pairing.dart';
+import 'token_keep.dart';
+
+// The phone's third way to its PC (anywhere.md, *How the two meet*;
+// phone.md, *On your own Wi-Fi*; A332): iroh's QUIC to its server's
+// EndpointId, directly where the networks allow, else through a relay,
+// one connection to each server, every call and stream a stream on it.
+
+/// The phone's way to its PC's server through Anywhere (anywhere.md, *How
+/// the two meet*; A332), which [PhoneWays] tries after the Wi-Fi's and the
+/// tailnet's: one connection to each server, by the server's EndpointId,
+/// each of the phone's https connections a stream on it.
+abstract interface class AnywhereWay {
+  /// Whether the phone reaches [pc]'s server through Anywhere now: the
+  /// connection that stands to it, else one dialled now, once; never for a
+  /// PC whose server's EndpointId it doesn't keep.
+  Future<bool> reach(PairedPc pc);
+
+  /// A connection to [pc]'s server's Wi-Fi listener, as a socket of the
+  /// phone's own, over the connection [reach] stands: TLS is the https's,
+  /// inside it, pinned by the QR's key ([PinnedHttps]). Fails while none
+  /// stands.
+  Future<Socket> open(PairedPc pc);
+
+  /// Asks ruddr.sh to let the phone through Anywhere's relays to [pc]'s
+  /// server with the pairing [ticket] its QR carried (S480; anywhere.md,
+  /// *What ruddr.sh does*), as a phone not paired yet does before it
+  /// dials: whether ruddr.sh admitted it.
+  Future<bool> admit(PairedPc pc, String ticket);
+
+  /// Ends its connections, and its endpoint where it bound one: the push
+  /// handler's own, once its push is done, so that no endpoint of its
+  /// stands beside the app's on the phone's key (A332's review). It
+  /// reaches nothing after.
+  Future<void> close();
+}
+
+/// What the phone asks ruddr.sh of Anywhere, with no credential
+/// (anywhere.md, *What ruddr.sh does*; C34, C35), each key as 64 lowercase
+/// hex characters ([endpointIdHex]).
+abstract interface class AnywhereCloud {
+  /// The home relay of the server whose EndpointId is [server]: none for
+  /// a key no machine names its server's, while its account holds nothing,
+  /// or before the server set one.
+  Future<String?> homeRelay(String server);
+
+  /// Whether ruddr.sh admits the phone [phone] through the relays to the
+  /// server [server] by [ticket], until the ticket ends.
+  Future<bool> admitPairing({
+    required String server,
+    required String ticket,
+    required String phone,
+  });
+}
+
+/// ruddr.sh at [address] (`ThisMachine.defaultCloud`'s,
+/// `https://api.ruddr.sh/`, unless a build names another), through the
+/// cloud's own client. A call it refuses, as past its limit, or can't make,
+/// answers none: the phone goes on as if it named no relay, or admitted no
+/// one.
+final class RuddrSh implements AnywhereCloud {
+  RuddrSh(this.address);
+
+  /// Where ruddr.sh answers, ending in `/`.
+  final String address;
+
+  /// What a build names ruddr.sh by: `--dart-define=RUDDR_CLOUD=<url>`, as
+  /// a development build's does; else ruddr.sh's own.
+  static const defined = String.fromEnvironment(
+    'RUDDR_CLOUD',
+    defaultValue: 'https://api.ruddr.sh/',
+  );
+
+  @override
+  Future<String?> homeRelay(String server) =>
+      _asking((client) => client.anywhere.homeRelay(server: server), null);
+
+  @override
+  Future<bool> admitPairing({
+    required String server,
+    required String ticket,
+    required String phone,
+  }) => _asking(
+    (client) => client.anywhere.admitPairing(
+      server: server,
+      ticket: ticket,
+      phone: phone,
+    ),
+    false,
+  );
+
+  Future<T> _asking<T>(
+    Future<T> Function(cloud.Client client) ask,
+    T otherwise,
+  ) async {
+    final client = cloud.Client(address);
+    try {
+      return await ask(client);
+    } catch (_) {
+      return otherwise;
+    } finally {
+      client.close();
+    }
+  }
+}
+
+/// Anywhere's way through iroh (anywhere.md, *The binding*; A332): one
+/// endpoint on the phone's own key ([TokenKeep.phoneKey]), bound with an
+/// address lookup of the app's own, never iroh's plain `bind`, so nothing
+/// reaches n0's servers, and dialling [relays]; and one connection to each
+/// server.
+///
+/// - **Finding the server:** where it last stood for the phone, as iroh
+///   reported the paths of their connection, its relay's and the direct
+///   ones', which the keychain keeps ([TokenKeep.anywhereAt]); only when
+///   that fails, or with none kept, ruddr.sh's lookup of its home relay
+///   ([cloud]).
+/// - **One connection to each server:** a stream on it for each https
+///   connection ([open]). When it closes, the next [reach] dials again.
+/// - **A relay's denial** of the phone's key closes its endpoint, its
+///   connections with it, so that iroh redials no relay, each redial a
+///   call to ruddr.sh: the phone dials Anywhere again at its next try.
+final class IrohAnywhere implements AnywhereWay {
+  IrohAnywhere({
+    required this.keep,
+    required this.cloud,
+    this.relays = anywhereRelays,
+    Future<void> Function()? init,
+    this.dialWithin = dialsWithin,
+  }) : _init = init ?? Iroh.init;
+
+  /// How long a dial waits for its connection, unless told another.
+  static const dialsWithin = Duration(seconds: 10);
+
+  /// Where the phone's key and the address it last reached each server at
+  /// are kept.
+  final TokenKeep keep;
+
+  /// Where it asks for a server's home relay, and a pairing's admission.
+  final AnywhereCloud cloud;
+
+  /// The relays it dials.
+  final List<String> relays;
+
+  /// How long a dial waits for its connection.
+  final Duration dialWithin;
+
+  /// Loads iroh's library: the app's own, which its build carries.
+  final Future<void> Function() _init;
+
+  /// Its endpoint, bound as it first dials; none again once a relay
+  /// denied it.
+  Future<Endpoint?>? _endpoint;
+
+  /// Whether it was closed ([close]): it dials nothing more.
+  var _closed = false;
+
+  /// The connection that stands to each server, by its EndpointId.
+  final _connections = <String, Connection>{};
+
+  /// The dial under way to each server, which a [reach] meanwhile shares.
+  final _dialing = <String, Future<bool>>{};
+
+  /// The address each server was last reached at, as the keychain gave it
+  /// for the dial under way: what the endpoint's lookup gives iroh.
+  final _addresses = <String, EndpointAddr>{};
+
+  @override
+  Future<bool> reach(PairedPc pc) => switch (pc.endpointId) {
+    final server? => _reach(server),
+    null => Future.value(false),
+  };
+
+  @override
+  Future<Socket> open(PairedPc pc) async =>
+      pairedOver(await _stream(pc.endpointId, pc.name));
+
+  /// Reaches the server whose EndpointId is [server] ([reach]).
+  Future<bool> _reach(String server) {
+    if (_connections.containsKey(server)) return Future.value(true);
+    // Its end forgets it, a block so that it doesn't wait on itself, the
+    // future the map gives back.
+    return _dialing[server] ??= _dial(server).whenComplete(() {
+      _dialing.remove(server);
+    });
+  }
+
+  /// A stream of the connection that stands to the server whose
+  /// EndpointId is [server], [name]'s.
+  Future<PassSide> _stream(String? server, String name) async {
+    final connection = _connections[server];
+    if (connection == null) {
+      throw SocketException('Anywhere reaches no server of $name now');
+    }
+    final (send, received) = await connection.openBi();
+    return quicStreamSide(send, received);
+  }
+
+  /// Lends it to the push handler's isolate while the app runs ([AnywhereBehind];
+  /// anywhere.md, *How the two meet*): the handler's reach and each of its
+  /// streams go through this isolate's endpoint and its connections, so
+  /// that the two never dial the relay on one key at once. The handler
+  /// runs in an engine of its own, so what goes between them is what any
+  /// isolate takes: strings, ports and bytes.
+  void lendBehind() {
+    final asks = ReceivePort();
+    IsolateNameServer.removePortNameMapping(AnywhereBehind.portName);
+    IsolateNameServer.registerPortWithName(
+      asks.sendPort,
+      AnywhereBehind.portName,
+    );
+    asks.listen((ask) {
+      switch (ask) {
+        case [_reachAsk, final String server, final SendPort reply]:
+          reply.send(_here);
+          unawaited(
+            _reach(
+              server,
+            ).then<void>(reply.send, onError: (Object _) => reply.send(false)),
+          );
+        case [
+          _openAsk,
+          final String server,
+          final SendPort reply,
+          final SendPort theirs,
+        ]:
+          reply.send(_here);
+          unawaited(() async {
+            final PassSide stream;
+            try {
+              stream = await _stream(server, 'the push');
+            } on Object {
+              reply.send(null);
+              return;
+            }
+            final ours = ReceivePort();
+            reply.send(ours.sendPort);
+            await passBetween(stream, portSide(ours, theirs));
+          }());
+      }
+    });
+  }
+
+  @override
+  Future<bool> admit(PairedPc pc, String ticket) async {
+    final server = endpointIdHex(pc.endpointId ?? '');
+    final phone = endpointIdHex((await keep.phoneKey()).endpointId);
+    if (server == null || phone == null) return false;
+    return cloud.admitPairing(server: server, ticket: ticket, phone: phone);
+  }
+
+  /// Dials [server], once: at the address it last stood at, else at the
+  /// home relay ruddr.sh names; and keeps where it stands, as iroh reports
+  /// the connection's paths, as they open and close while it stands
+  /// ([_keepWhereItStands]).
+  Future<bool> _dial(String server) async {
+    if (_closed) return false;
+    final endpoint = await (_endpoint ??= _bind());
+    if (endpoint == null) {
+      _endpoint = null;
+      return false;
+    }
+    final id = PublicKey.fromBytes(
+      base64Url.decode(base64Url.normalize(server)),
+    );
+    final kept = await keep.anywhereAt(server);
+    if (kept != null) {
+      _addresses[server] = EndpointAddr(
+        id,
+        relayUrls: [for (final relay in kept.relays) RelayUrl.parse(relay)],
+        ipAddrs: kept.directs,
+      );
+    }
+    // The endpoint's lookup gives iroh the address kept.
+    var reached = kept == null
+        ? null
+        : await _connect(endpoint, EndpointAddr(id));
+    if (reached == null && !endpoint.isClosed) {
+      final relay = await cloud.homeRelay(endpointIdHex(server)!);
+      if (relay != null && !endpoint.isClosed) {
+        reached = await _connect(
+          endpoint,
+          EndpointAddr(id, relayUrls: [RelayUrl.parse(relay)]),
+        );
+      }
+    }
+    _addresses.remove(server);
+    if (reached == null) return false;
+    final connection = reached;
+    _connections[server] = connection;
+    unawaited(
+      connection
+          .closed()
+          .then<void>((_) {}, onError: (Object _) {})
+          .whenComplete(() {
+            if (identical(_connections[server], connection)) {
+              _connections.remove(server);
+            }
+          }),
+    );
+    final at = _anywhereAtOf(connection.paths);
+    if (at != null) await keep.keepAnywhereAt(server, at);
+    unawaited(_keepWhereItStands(server, connection, at));
+    return true;
+  }
+
+  /// Keeps where [server] stands for the phone each time iroh reports
+  /// [connection]'s paths moved, while it stands, as once a direct path
+  /// opens beside the relay's: what the next dial goes to first. [kept] is
+  /// what's kept already; a report of the same, or of no path, keeps
+  /// nothing.
+  Future<void> _keepWhereItStands(
+    String server,
+    Connection connection,
+    AnywhereAt? kept,
+  ) async {
+    try {
+      await for (final paths in connection.pathsStream()) {
+        final at = _anywhereAtOf(paths);
+        if (at == null ||
+            kept != null &&
+                listEquals(at.relays, kept.relays) &&
+                listEquals(at.directs, kept.directs)) {
+          continue;
+        }
+        kept = at;
+        await keep.keepAnywhereAt(server, at);
+      }
+    } on Object {
+      // A connection that ends reports no more.
+    }
+  }
+
+  @override
+  Future<void> close() async {
+    _closed = true;
+    final bound = _endpoint;
+    _endpoint = null;
+    _connections.clear();
+    try {
+      await (await bound)?.close();
+    } on Object {
+      // One that's closed already ended its connections.
+    }
+  }
+
+  /// The connection [endpoint] makes to [address] within [dialWithin]:
+  /// none where it fails, as at an address that answers no more, or where
+  /// a relay's denial closed [endpoint].
+  Future<Connection?> _connect(Endpoint endpoint, EndpointAddr address) async {
+    try {
+      return await endpoint
+          .connect(address, utf8.encode(anywhereAlpn))
+          .timeout(dialWithin);
+    } on Object {
+      return null;
+    }
+  }
+
+  /// The phone's endpoint, bound on its key with the app's own lookup,
+  /// and closed once a relay denies its key; none where it can't bind.
+  Future<Endpoint?> _bind() async {
+    final Endpoint endpoint;
+    try {
+      await _init();
+      final key = await keep.phoneKey();
+      endpoint = await Endpoint.bindWithAddressLookup(
+        resolve: (id) => _addresses[endpointIdOf(id.asBytes())],
+        secretKey: SecretKey.fromBytes(key.seed),
+        relayMode: RelayMode.custom(RelayMap.fromUrls(relays)),
+      );
+    } on Object {
+      return null;
+    }
+    if (relays.isNotEmpty) {
+      late final StreamSubscription<List<RelayStatus>> watching;
+      watching = endpoint.homeRelayStatus().listen((statuses) {
+        if (statuses.any((status) => status.authDeniedReason != null)) {
+          unawaited(watching.cancel());
+          unawaited(_denied(endpoint));
+        }
+      });
+    }
+    return endpoint;
+  }
+
+  /// A relay denied the phone's key: its endpoint closes, its connections
+  /// with it, and the next dial binds anew.
+  Future<void> _denied(Endpoint endpoint) async {
+    final bound = _endpoint;
+    if (bound != null && identical(await bound, endpoint)) _endpoint = null;
+    _connections.clear();
+    await endpoint.close();
+  }
+}
+
+/// Where a server stands for the phone as iroh reports their connection's
+/// [paths] (A332's review): the relay of each relay path and the address
+/// of each direct one, each told as iroh's text tells it, `Relay(<url>)`
+/// and `Ip(<host>:<port>)`; none where it reports neither.
+AnywhereAt? _anywhereAtOf(List<PathInfo> paths) {
+  final relays = <String>[];
+  final directs = <String>[];
+  for (final path in paths) {
+    final address = RegExp(r'^\w+\((.+)\)$').firstMatch(path.remoteAddr)?[1];
+    if (address == null) continue;
+    if (path.isRelay) relays.add(address);
+    if (path.isIp) directs.add(address);
+  }
+  if (relays.isEmpty && directs.isEmpty) return null;
+  return (relays: relays, directs: directs);
+}
+
+/// [stream] as a socket of the phone's own (chat 26's map, part 4, B): a
+/// loopback pair made for it, its other end passed both ways to [stream],
+/// so dart:io's TLS secures a real socket. Only the pair's own end is
+/// taken: another app on the phone that connects in that moment fails it.
+Future<Socket> pairedOver(PassSide stream) async {
+  final listener = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+  try {
+    final accepting = listener.first;
+    final Socket ours;
+    try {
+      ours = await Socket.connect(InternetAddress.loopbackIPv4, listener.port);
+    } on Object {
+      stream.destroy();
+      rethrow;
+    }
+    final accepted = await accepting;
+    if (accepted.remotePort != ours.port) {
+      accepted.destroy();
+      ours.destroy();
+      stream.destroy();
+      throw const SocketException('Another connection took the pair\'s end');
+    }
+    unawaited(passBetween(stream, socketSide(accepted)));
+    return ours;
+  } finally {
+    await listener.close();
+  }
+}
+
+/// What the push handler asks the app's way ([IrohAnywhere.lendBehind]).
+const _reachAsk = 'reach';
+const _openAsk = 'open';
+
+/// What the app's way answers at once, before what it was asked: that it
+/// runs.
+const _here = 'here';
+
+/// Anywhere's way of the push handler's isolate (SPEC §24; anywhere.md,
+/// *How the two meet*: "The phone tries your Wi-Fi, then your tailnet, then
+/// Anywhere"): while the app runs, the app's own ([IrohAnywhere.lendBehind]),
+/// its reach and each of its streams through the app's endpoint, which
+/// dials for both, once; while it doesn't, [own], dialled here on the
+/// phone's key. An app that runs says so within [answerWithin] of each
+/// ask; one that doesn't is gone, though its name stands.
+final class AnywhereBehind implements AnywhereWay {
+  AnywhereBehind({
+    required AnywhereWay Function() own,
+    this.answerWithin = const Duration(seconds: 2),
+  }) : _makeOwn = own;
+
+  /// The name the app's way is lent under.
+  static const portName = 'ruddr.anywhere';
+
+  final AnywhereWay Function() _makeOwn;
+
+  /// How long an ask waits for the app to say it runs.
+  final Duration answerWithin;
+
+  /// Its own way, made as it first dials one: none while the app's
+  /// answered every ask.
+  AnywhereWay? _made;
+  AnywhereWay get _own => _made ??= _makeOwn();
+
+  /// Whether the app's way answered its last reach, which its streams then
+  /// go through.
+  bool _lent = false;
+
+  @override
+  Future<bool> reach(PairedPc pc) async {
+    final server = pc.endpointId;
+    if (server == null) return false;
+    // Once the app tried, the handler dials nothing of its own: the app's
+    // dial is the one there is.
+    if (await _ask(_reachAsk, server) case (:final answer)) {
+      _lent = true;
+      return answer == true;
+    }
+    _lent = false;
+    return _own.reach(pc);
+  }
+
+  @override
+  Future<Socket> open(PairedPc pc) async {
+    final server = pc.endpointId;
+    if (!_lent || server == null) return _own.open(pc);
+    final ours = ReceivePort();
+    if (await _ask(_openAsk, server, also: ours.sendPort) case (
+      answer: final SendPort theirs,
+    )) {
+      return pairedOver(portSide(ours, theirs));
+    }
+    ours.close();
+    throw SocketException('Anywhere reaches no server of ${pc.name} now');
+  }
+
+  /// A pairing's admission asks ruddr.sh alone, which dials nothing.
+  @override
+  Future<bool> admit(PairedPc pc, String ticket) => _own.admit(pc, ticket);
+
+  /// Closes its own way, where it made one; never the app's, which goes on
+  /// as the app does.
+  @override
+  Future<void> close() async => _made?.close();
+
+  /// What the app's way answers [what] of [server], [also] given with it;
+  /// none where no app runs to answer it.
+  Future<({Object? answer})?> _ask(
+    String what,
+    String server, {
+    SendPort? also,
+  }) async {
+    final app = IsolateNameServer.lookupPortByName(portName);
+    if (app == null) return null;
+    final reply = ReceivePort();
+    final answers = StreamIterator<Object?>(reply);
+    try {
+      app.send([what, server, reply.sendPort, ?also]);
+      final runs = await answers.moveNext().timeout(
+        answerWithin,
+        onTimeout: () => false,
+      );
+      if (!runs || answers.current != _here) return null;
+      if (!await answers.moveNext()) return null;
+      return (answer: answers.current);
+    } finally {
+      await answers.cancel();
+    }
+  }
+}
+
+/// A side of a pass ([passBetween]) between two isolates: the bytes that
+/// come to [inbox] until their end, and what it takes, sent to [outbox],
+/// then its end. Bytes go as [TransferableTypedData], its end as null, and
+/// a break as false, as any isolate takes them.
+PassSide portSide(ReceivePort inbox, SendPort outbox) {
+  final sends = StreamController<List<int>>();
+  inbox.listen((message) {
+    switch (message) {
+      case final TransferableTypedData bytes:
+        sends.add(bytes.materialize().asUint8List());
+      case null:
+        inbox.close();
+        unawaited(sends.close());
+      default:
+        inbox.close();
+        sends.addError(const SocketException('Anywhere\'s stream broke'));
+        unawaited(sends.close());
+    }
+  });
+  return (
+    sends: sends.stream,
+    take: (bytes) async {
+      await for (final chunk in bytes) {
+        outbox.send(
+          TransferableTypedData.fromList([
+            chunk is Uint8List ? chunk : Uint8List.fromList(chunk),
+          ]),
+        );
+      }
+    },
+    end: () async => outbox.send(null),
+    destroy: () {
+      outbox.send(false);
+      inbox.close();
+      if (!sends.isClosed) unawaited(sends.close());
+    },
+  );
+}

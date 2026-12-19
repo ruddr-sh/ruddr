@@ -80,6 +80,13 @@ final class SlowKeychain implements TokenKeep {
 
   @override
   Future<PhoneKey> phoneKey() => _kept.phoneKey();
+
+  @override
+  Future<AnywhereAt?> anywhereAt(String server) => _kept.anywhereAt(server);
+
+  @override
+  Future<void> keepAnywhereAt(String server, AnywhereAt at) =>
+      _kept.keepAnywhereAt(server, at);
 }
 
 /// The phone's key whose 32 bytes [seed] names in hex, as RFC 8032's test

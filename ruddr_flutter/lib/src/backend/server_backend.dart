@@ -3993,7 +3993,9 @@ final class ServerBackend implements Backend {
   /// PC's key. The answer names the server's EndpointId, which must be the
   /// QR's; a QR that names none, as Type it's, takes the answer's, which
   /// came over the https its typed key pinned (anywhere.md, *How the two
-  /// meet*; A331). Paired, the PC, with that EndpointId, and its token are
+  /// meet*; A331). Where none of its ways in answers, a QR's pairing
+  /// ticket takes it through Anywhere (A332). Paired, the PC, with that
+  /// EndpointId, and its token are
   /// kept as one, then the calls and streams go to that way in with that
   /// token; else nothing changed. Of two claims, as Scan's reopened while
   /// its first still claims, the newest wins: one that ends after a newer
@@ -4021,6 +4023,7 @@ final class ServerBackend implements Backend {
           qr.code,
           endpointId: endpointId,
         ),
+        ticket: qr.ticket,
       );
       if (newer()) return;
       // The claim's answer names the server's EndpointId, which a QR naming

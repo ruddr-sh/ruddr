@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -219,4 +220,39 @@ void main() {
       expect(words, (title: 'Decision', body: null));
     },
   );
+
+  test(
+    "Given the phone keeping the PC Studio-PC, answering at its one way in, which never answers a pairing's claim, "
+    "when a push's code pairs the phone behind the app, within a second, "
+    "then it ends long before the claim's own wait would, the phone keeping no token.",
+    () async {
+      final [port] = await freePorts(1);
+      await fakeRuddr(
+        port,
+        secure: testPcSecurity(),
+        calls: {'/pairing/claimWithKeys': (_) => Completer<Object?>().future},
+      );
+      final keep = MemoryTokens(
+        null,
+        PairedPc(
+          addresses: const ['127.0.0.1'],
+          port: port,
+          key: testPcKey,
+          name: 'Studio-PC',
+        ),
+      );
+
+      await withServerBehind(
+        (api) => pairBehind('KTF4QX', api: api, keep: keep),
+        keep: keep,
+        built: () => null,
+        within: const Duration(seconds: 1),
+      ).timeout(_wellBeforeTheClaimsWait);
+
+      expect(await keep.read(), isNull);
+    },
+  );
 }
+
+/// Well before a claim's own wait ends, Serverpod's client's 20 s.
+const _wellBeforeTheClaimsWait = Duration(seconds: 5);

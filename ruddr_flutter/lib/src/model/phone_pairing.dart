@@ -13,10 +13,11 @@ sealed class PhonePairing {
 
 /// A code a phone pairs with once, until [endsAt], with what the QR carries
 /// of the server beside it: the [port] its Wi-Fi listener answers on, the
-/// SHA-256 of its certificate, its [key], in hex, and the server's
-/// [endpointId] (S477; A331), none from a server that holds none. The name
-/// the phone calls this machine is the machine's info's (`Machine.name`),
-/// which a rename changes as the code stands.
+/// SHA-256 of its certificate, its [key], in hex, the server's
+/// [endpointId] (S477; A331), none from a server that holds none, and the
+/// pairing [ticket] ruddr.sh took with the code (S480; A332), none while
+/// it took none. The name the phone calls this machine is the machine's
+/// info's (`Machine.name`), which a rename changes as the code stands.
 final class PairingOffer extends PhonePairing {
   const PairingOffer({
     required this.code,
@@ -24,6 +25,7 @@ final class PairingOffer extends PhonePairing {
     required this.port,
     required this.key,
     this.endpointId,
+    this.ticket,
   });
 
   /// Its six letters, as you type them, with no dash or space.
@@ -33,6 +35,7 @@ final class PairingOffer extends PhonePairing {
   final int port;
   final String key;
   final String? endpointId;
+  final String? ticket;
 
   @override
   bool operator ==(Object other) =>
@@ -41,10 +44,11 @@ final class PairingOffer extends PhonePairing {
       other.endsAt == endsAt &&
       other.port == port &&
       other.key == key &&
-      other.endpointId == endpointId;
+      other.endpointId == endpointId &&
+      other.ticket == ticket;
 
   @override
-  int get hashCode => Object.hash(code, endsAt, port, key, endpointId);
+  int get hashCode => Object.hash(code, endsAt, port, key, endpointId, ticket);
 }
 
 /// A phone paired with the code given last, on the [system] its claim
@@ -67,9 +71,11 @@ final class PhonePaired extends PhonePairing {
 /// network to choose, [addresses] in the order the phone tries them, this
 /// PC's Wi-Fi first, then its tailnet's; the [port]; the one-time [code];
 /// the SHA-256 of the server's certificate, its [key], in hex, which the
-/// phone talks to alone; the [name] it calls this PC; and the server's
+/// phone talks to alone; the [name] it calls this PC; the server's
 /// [endpointId] (anywhere.md, *How the two meet*; A331), which its claim's
-/// answer must name. Type it, which reads no QR, has none.
+/// answer must name; and the pairing [ticket] ruddr.sh took (S480; A332),
+/// which lets the phone through Anywhere's relays to claim, none while it
+/// took none. Type it, which reads no QR, has neither.
 ///
 /// The QR holds its [payload], which [read] reads back, as the phone's scan
 /// does (A309).
@@ -82,6 +88,7 @@ final class PairingQr {
     required this.key,
     required this.name,
     this.endpointId,
+    this.ticket,
   });
 
   /// The QR of [offer], for a phone that reaches this PC at [addresses] and
@@ -93,7 +100,8 @@ final class PairingQr {
   }) : port = offer.port,
        code = offer.code,
        key = offer.key,
-       endpointId = offer.endpointId;
+       endpointId = offer.endpointId,
+       ticket = offer.ticket;
 
   final List<String> addresses;
   final int port;
@@ -101,10 +109,12 @@ final class PairingQr {
   final String key;
   final String name;
   final String? endpointId;
+  final String? ticket;
 
   /// What the QR holds, as
-  /// `ruddr://pair?a=192.168.1.23&a=100.101.102.103&p=8744&c=KTF4QX&k=…&n=Studio-PC&e=…`:
-  /// one `a` for each address, in order, and `e` with an [endpointId].
+  /// `ruddr://pair?a=192.168.1.23&a=100.101.102.103&p=8744&c=KTF4QX&k=…&n=Studio-PC&e=…&t=…`:
+  /// one `a` for each address, in order, `e` with an [endpointId], and `t`
+  /// with a [ticket].
   String get payload => Uri(
     scheme: _scheme,
     host: _host,
@@ -115,12 +125,13 @@ final class PairingQr {
       'k': key,
       'n': name,
       'e': ?endpointId,
+      't': ?ticket,
     },
   ).toString();
 
   /// [payload] read back: none for anything else, or for one that lacks an
-  /// address, its port, its code or its key, or whose `e` names no
-  /// EndpointId ([isEndpointId]).
+  /// address, its port, its code or its key, whose `e` names no EndpointId
+  /// ([isEndpointId]), or whose `t` is no ticket ([isTicket]).
   static PairingQr? read(String payload) {
     final uri = Uri.tryParse(payload);
     if (uri == null || !uri.isScheme(_scheme) || uri.host != _host) {
@@ -136,13 +147,15 @@ final class PairingQr {
     final code = one('c');
     final key = one('k');
     final endpointId = all['e']?.first;
+    final ticket = all['t']?.first;
     if (addresses.isEmpty ||
         port == null ||
         port < 1 ||
         port > 65535 ||
         code == null ||
         key == null ||
-        (endpointId != null && !isEndpointId(endpointId))) {
+        (endpointId != null && !isEndpointId(endpointId)) ||
+        (ticket != null && !isTicket(ticket))) {
       return null;
     }
     return PairingQr(
@@ -152,8 +165,24 @@ final class PairingQr {
       key: key,
       name: one('n') ?? '',
       endpointId: endpointId,
+      ticket: ticket,
     );
   }
+
+  /// Whether [words] are a pairing ticket as the server writes one (S480):
+  /// 16 bytes, as base64url with no padding, 22 characters.
+  static bool isTicket(String words) {
+    final List<int> bytes;
+    try {
+      bytes = base64Url.decode(base64Url.normalize(words));
+    } on FormatException {
+      return false;
+    }
+    return bytes.length == _ticketBytes &&
+        base64Url.encode(bytes).replaceAll('=', '') == words;
+  }
+
+  static const _ticketBytes = 16;
 
   static const _scheme = 'ruddr';
   static const _host = 'pair';
@@ -166,11 +195,19 @@ final class PairingQr {
       other.code == code &&
       other.key == key &&
       other.name == name &&
-      other.endpointId == endpointId;
+      other.endpointId == endpointId &&
+      other.ticket == ticket;
 
   @override
-  int get hashCode =>
-      Object.hash(Object.hashAll(addresses), port, code, key, name, endpointId);
+  int get hashCode => Object.hash(
+    Object.hashAll(addresses),
+    port,
+    code,
+    key,
+    name,
+    endpointId,
+    ticket,
+  );
 
   @override
   String toString() => payload;

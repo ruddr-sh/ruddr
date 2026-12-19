@@ -4,16 +4,18 @@ import 'dart:isolate' show Isolate;
 
 import 'package:crypto/crypto.dart' show sha256;
 import 'package:flutter/foundation.dart' show ValueListenable, ValueNotifier;
-import 'package:ruddr_client/local_server.dart' show findWithin, firstAnswering;
+import 'package:ruddr_client/local_server.dart'
+    show answersAsRuddr, findWithin, firstAnswering;
 
 import '../model/phone_pairing.dart';
+import 'anywhere_way.dart';
 import 'backend.dart' show KeyChanged, NoWayIn;
 import 'server_address.dart';
 import 'token_keep.dart';
 
 // The phone's ways to its PC (phone.md, *On your own Wi-Fi*; design page
-// 84; A309): the ways in it paired with, tried in order, over an https
-// that takes its PC's key alone.
+// 84; A309): the ways in it paired with, tried in order, then Anywhere
+// (A332), over an https that takes its PC's key alone.
 
 /// The phone's https to its PC (phone.md, *On your own Wi-Fi*, phone-net/p1
 /// A): dart:io follows none of Android's network security config, so each
@@ -21,6 +23,8 @@ import 'token_keep.dart';
 /// its own connections ([HttpClient.connectionFactory]). At one of [pc]'s
 /// ways in, on its port, it takes a certificate by its SHA-256 alone, the
 /// PC's key, whatever the platform's roots say of it, and over no proxy;
+/// at [PhoneWays.anywhere], over a stream of [anywhere]'s connection to
+/// [pc]'s server, under the same pin (A332; chat 26's map, part 3);
 /// [PhoneWays.nowhere] it never reaches; any other host's as the
 /// platform's roots say, as before. A client's own `badCertificateCallback`
 /// goes unheard: a certificate the roots refuse elsewhere stays refused.
@@ -61,6 +65,10 @@ final class PinnedHttps extends HttpOverrides {
   /// Wi-Fi.
   PairedPc? pc;
 
+  /// Anywhere's way to [pc]'s server, which [PhoneWays.anywhere]'s
+  /// connections take; none where the phone dials no Anywhere.
+  AnywhereWay? anywhere;
+
   /// The ways in of [pc] whose certificate held another key than its own,
   /// by their host: a PC whose key changed, or another server at its
   /// address, as a pairing meets it (A315).
@@ -80,14 +88,17 @@ final class PinnedHttps extends HttpOverrides {
     return client;
   }
 
-  /// Whether [url] is at one of the PC's ways in.
+  /// Whether [url] is at one of the PC's ways in, Anywhere's included.
   bool _pinned(Uri url) => switch (pc) {
     final pc? =>
       url.isScheme('https') &&
-          pc.port == url.port &&
-          pc.addresses.contains(url.host),
+          (_throughAnywhere(url) ||
+              pc.port == url.port && pc.addresses.contains(url.host)),
     null => false,
   };
+
+  /// Whether [url] goes through Anywhere ([PhoneWays.anywhere]).
+  static bool _throughAnywhere(Uri url) => url.host == PhoneWays.anywhere.host;
 
   Future<ConnectionTask<Socket>> _connect(
     Uri url,
@@ -100,6 +111,7 @@ final class PinnedHttps extends HttpOverrides {
         SocketException('A phone that paired with no PC reaches none'),
       );
     }
+    if (_throughAnywhere(url)) return _overAnywhere(url);
     if (_pinned(url)) {
       return SecureSocket.startConnect(
         url.host,
@@ -118,12 +130,43 @@ final class PinnedHttps extends HttpOverrides {
         : Socket.startConnect(url.host, url.port);
   }
 
+  /// A connection to [url], Anywhere's: a stream of the connection to
+  /// [pc]'s server, under TLS that takes [pc]'s key alone, as its Wi-Fi's
+  /// does; none while the phone keeps no PC, or dials no Anywhere.
+  Future<ConnectionTask<Socket>> _overAnywhere(Uri url) {
+    final (pc, anywhere) = (this.pc, this.anywhere);
+    if (pc == null || anywhere == null) {
+      return Future.error(
+        SocketException('This phone reaches no PC through Anywhere'),
+      );
+    }
+    final secured = anywhere
+        .open(pc)
+        .then(
+          (stream) => SecureSocket.secure(
+            stream,
+            host: url.host,
+            context: _noRoots,
+            onBadCertificate: (certificate) =>
+                takes(certificate.der, host: url.host, port: url.port),
+          ),
+        );
+    return Future.value(
+      ConnectionTask.fromSocket(
+        secured,
+        () => secured.then((socket) => socket.destroy(), onError: (_) {}),
+      ),
+    );
+  }
+
   /// Whether it takes the certificate [der] from [host] on [port]: only at
-  /// [pc]'s ways in, and only its key. Another key there is noted
-  /// ([otherKeyAt]).
+  /// [pc]'s ways in, Anywhere's included, and only its key. Another key
+  /// there is noted ([otherKeyAt]).
   bool takes(List<int> der, {required String host, required int port}) {
     final pc = this.pc;
-    if (pc == null || port != pc.port || !pc.addresses.contains(host)) {
+    if (pc == null ||
+        host != PhoneWays.anywhere.host &&
+            (port != pc.port || !pc.addresses.contains(host))) {
       return false;
     }
     final taken = '${sha256.convert(der)}' == pc.key.toLowerCase();
@@ -140,10 +183,10 @@ final class PinnedHttps extends HttpOverrides {
 const wifiAhead = Duration(milliseconds: 300);
 
 /// Where the phone finds its server (A309): at the PC [keep] holds, the
-/// first of its ways in that answers ([firstAnswering]), its https taking
-/// that PC's key alone ([PinnedHttps]); or, with none kept, as a phone
-/// paired before A309, at the address its build names, [built]; with
-/// neither, [nowhere].
+/// first of its ways in that answers ([firstAnswering]), else Anywhere
+/// ([anywhere]; A332), its https taking that PC's key alone
+/// ([PinnedHttps]); or, with none kept, as a phone paired before A309, at
+/// the address its build names, [built]; with neither, [nowhere].
 ///
 /// Its [server] is where the phone's calls and streams go
 /// ([ClientApi.local]), looked for once before they go, as the app starts:
@@ -152,7 +195,15 @@ const wifiAhead = Duration(milliseconds: 300);
 /// look found none says so ([LocalServer.found]). While a look finds none,
 /// they go to the PC's first way in, the Wi-Fi's.
 final class PhoneWays {
-  PhoneWays._(this._keep, this.pins, this.built, this._pc, this._within);
+  PhoneWays._(
+    this._keep,
+    this.pins,
+    this.built,
+    this._pc,
+    this._within,
+    this._anywhere,
+    this._anywhereWithin,
+  );
 
   /// The phone's ways, with the PC [keep] holds, its https made the app's
   /// own ([HttpOverrides.global]): that of the isolate it starts in, as
@@ -160,11 +211,18 @@ final class PhoneWays {
   /// the isolate's first WebSocket, which keeps the https that stood then
   /// ([PinnedHttps]), and ends once its first look, which every way in is
   /// asked in at once within [within], has: away from the Wi-Fi, the
-  /// tailnet's way in [wifiAhead] after it answered ([_find]).
+  /// tailnet's way in [wifiAhead] after it answered ([_find]), then
+  /// [anywhere]'s, when given, within [anywhereWithin]. With
+  /// [beforeAnywhere], as the app's window opens (A332's review), it ends
+  /// once none of the ways in answered, while Anywhere's try goes on: the
+  /// calls and streams go there once it answers ([LocalServer.start]).
   static Future<PhoneWays> start({
     required TokenKeep keep,
     required Uri? built,
     Duration within = findWithin,
+    AnywhereWay? anywhere,
+    Duration anywhereWithin = IrohAnywhere.dialsWithin,
+    bool beforeAnywhere = false,
   }) async {
     PairedPc? pc;
     try {
@@ -172,11 +230,20 @@ final class PhoneWays {
     } catch (_) {
       // A keychain it can't read holds none it may go to.
     }
-    final pins = PinnedHttps.standFor(pc);
-    final ways = PhoneWays._(keep, pins, built, pc, within);
+    final pins = PinnedHttps.standFor(pc)..anywhere = anywhere;
+    final ways = PhoneWays._(
+      keep,
+      pins,
+      built,
+      pc,
+      within,
+      anywhere,
+      anywhereWithin,
+    );
     ways.server = await LocalServer.start(
       find: ways._find,
       fallback: pc?.ways.first ?? built ?? nowhere,
+      opens: beforeAnywhere ? ways._anywhereDials.future : null,
     );
     return ways;
   }
@@ -185,6 +252,11 @@ final class PhoneWays {
   /// its https reaches ([PinnedHttps]), so that each call and stream fails
   /// at once until it pairs.
   static final nowhere = Uri.parse('https://nowhere.invalid/');
+
+  /// Where the phone's calls and streams go through Anywhere (A332): a host
+  /// no network names, whose connections are streams of the connection to
+  /// its PC's server ([PinnedHttps]).
+  static final anywhere = Uri.parse('https://anywhere.invalid/');
 
   final TokenKeep _keep;
 
@@ -196,6 +268,18 @@ final class PhoneWays {
   final Uri? built;
 
   final Duration _within;
+
+  /// Anywhere's way to the PC's server; none where the phone dials no
+  /// Anywhere.
+  final AnywhereWay? _anywhere;
+
+  /// How long each try through Anywhere takes at most, its dial, its ask
+  /// of ruddr.sh and its answer as Ruddr's included (A332's review).
+  final Duration _anywhereWithin;
+
+  /// Told as the first look goes on to Anywhere, none of the PC's ways in
+  /// having answered: where the app's window opens ([start]).
+  final _anywhereDials = Completer<void>();
 
   /// Where the phone's calls and streams go.
   late final LocalServer server;
@@ -213,32 +297,71 @@ final class PhoneWays {
   /// Where a look finds it: the first of the PC's ways in that answers, the
   /// Wi-Fi's whenever it answers, at once as at home, else the tailnet's,
   /// within [wifiAhead] of its answer while the Wi-Fi's hasn't, as away
-  /// from home; each look again goes back to the Wi-Fi's as it answers. Or,
-  /// with none kept, the build's address.
-  Future<Uri?> _find() async => switch (_pc) {
-    final pc? => firstAnswering(pc.ways, within: _within, ahead: wifiAhead),
-    null => built,
-  };
+  /// from home; each look again goes back to the Wi-Fi's as it answers;
+  /// only when neither answers, Anywhere's ([_overAnywhere]). Or, with none
+  /// kept, the build's address.
+  Future<Uri?> _find() async {
+    final pc = _pc;
+    if (pc == null) return built;
+    final wayIn = await firstAnswering(
+      pc.ways,
+      within: _within,
+      ahead: wifiAhead,
+    );
+    if (wayIn != null || _anywhere == null) return wayIn;
+    if (!_anywhereDials.isCompleted) _anywhereDials.complete();
+    return _overAnywhere(pc);
+  }
+
+  /// [anywhere], where the phone reaches [pc]'s server through Anywhere and
+  /// it answers there as Ruddr's, over the https the look runs under,
+  /// within [_anywhereWithin]; none where it doesn't, or where the phone
+  /// dials no Anywhere. A dial that takes longer goes on, for the next look
+  /// to take.
+  Future<Uri?> _overAnywhere(PairedPc pc) async {
+    final way = _anywhere;
+    if (way == null) return null;
+    Future<Uri?> trying() async {
+      if (!await way.reach(pc)) return null;
+      return await answersAsRuddr(anywhere, within: _within) ? anywhere : null;
+    }
+
+    return trying().timeout(_anywhereWithin, onTimeout: () => null);
+  }
 
   /// Pairs with [pc] by [claim]: at the first of its ways in that answers,
   /// found and claimed at over an https of their own that takes [pc]'s key
   /// alone ([HttpOverrides.runWithHttpOverrides]), while the phone's calls
   /// and streams go on to the PC before it, over this isolate's, which
-  /// takes that one's key alone, the looks for it included. None of its
-  /// ways in answering is [NoWayIn], and [KeyChanged] when one answered
-  /// with another key (A315). The way in it claimed at, and what the
-  /// claim gave.
+  /// takes that one's key alone, the looks for it included. With a
+  /// [ticket] its QR carried, when none of its ways in answers, through
+  /// Anywhere once ruddr.sh admitted the phone by it ([AnywhereWay.admit];
+  /// anywhere.md, *How the two meet*; A332); with none, on its Wi-Fi or
+  /// its tailnet alone. None of them answering is [NoWayIn], and
+  /// [KeyChanged] when one answered with another key (A315). The way in it
+  /// claimed at, and what the claim gave.
   Future<({Uri address, T claimed})> pairingWith<T>(
     PairedPc pc,
-    Future<T> Function(Uri address) claim,
-  ) {
-    final pins = PinnedHttps._(pc);
+    Future<T> Function(Uri address) claim, {
+    String? ticket,
+  }) {
+    final pins = PinnedHttps._(pc)..anywhere = _anywhere;
     return HttpOverrides.runWithHttpOverrides(() async {
       final address =
           await firstAnswering(pc.ways, within: _within) ??
+          await _pairingOverAnywhere(pc, ticket) ??
           (throw pins.otherKeyAt.isEmpty ? NoWayIn(pc) : KeyChanged(pc));
       return (address: address, claimed: await claim(address));
     }, pins);
+  }
+
+  /// [anywhere], where ruddr.sh admits the phone by [ticket] and Anywhere
+  /// reaches [pc]'s server ([_overAnywhere]); none with no ticket.
+  Future<Uri?> _pairingOverAnywhere(PairedPc pc, String? ticket) async {
+    final way = _anywhere;
+    if (way == null || ticket == null || pc.endpointId == null) return null;
+    if (!await way.admit(pc, ticket)) return null;
+    return _overAnywhere(pc);
   }
 
   /// The phone paired with [pc] at [address], the way in [pairingWith]

@@ -970,14 +970,14 @@ packages:
     source: path
     version: "0.0.0"
   ruddr_cloud_client:
-    dependency: transitive
+    dependency: "direct main"
     description:
       path: "../ruddr_cloud/ruddr_cloud_client"
       relative: true
     source: path
     version: "0.0.0"
   ruddr_pass:
-    dependency: transitive
+    dependency: "direct dev"
     description:
       path: "../ruddr_cloud/ruddr_pass"
       relative: true

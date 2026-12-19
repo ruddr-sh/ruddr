@@ -187,6 +187,65 @@ void main() {
       expect(restarted, kept);
     },
   );
+
+  test(
+    'Given the phone keeping where Anywhere reached the server 11qYAYKx…, its relay https://relay.example/ and its direct address 203.0.113.7:41641, '
+    'when the phone restarts and asks where that server stands, '
+    'then it is given that relay and that direct address.',
+    () async {
+      final entries = <String, String>{};
+      await KeychainTokens(_Entries(entries)).keepAnywhereAt(
+        '11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo',
+        (relays: ['https://relay.example/'], directs: ['203.0.113.7:41641']),
+      );
+
+      final at = await KeychainTokens(
+        _Entries(entries),
+      ).anywhereAt('11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo');
+
+      expect(
+        [at?.relays, at?.directs],
+        [
+          ['https://relay.example/'],
+          ['203.0.113.7:41641'],
+        ],
+      );
+    },
+  );
+
+  test('Given the phone keeping where Anywhere reached the server 11qYAYKx…, '
+      'when the phone asks where another server stands, 22rZBZLy…, '
+      'then it is given none.', () async {
+    final entries = <String, String>{};
+    await KeychainTokens(_Entries(entries)).keepAnywhereAt(
+      '11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo',
+      (relays: ['https://relay.example/'], directs: ['203.0.113.7:41641']),
+    );
+
+    final at = await KeychainTokens(
+      _Entries(entries),
+    ).anywhereAt('22rZBZLyDsgWT_8UzXRIPh8idwQbqjNmsxJbbQdIVSp');
+
+    expect(at, isNull);
+  });
+
+  test(
+    'Given the keychain keeping where Anywhere reached the server 11qYAYKx… as text that is not JSON, '
+    'when the phone asks where that server stands, '
+    'then it is given none.',
+    () async {
+      final entries = {
+        'ruddr.anywhere.at':
+            '{"server":"11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo","rel',
+      };
+
+      final at = await KeychainTokens(
+        _Entries(entries),
+      ).anywhereAt('11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo');
+
+      expect(at, isNull);
+    },
+  );
 }
 
 /// A keychain whose [entries] the test holds: each write and delete is

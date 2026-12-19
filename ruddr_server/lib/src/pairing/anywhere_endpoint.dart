@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:iroh_quic/iroh_quic.dart';
+import 'package:ruddr_client/anywhere.dart';
 import 'package:ruddr_client/endpoint_id.dart';
 import 'package:ruddr_client/socket_pass.dart';
 import 'package:ruddr_pass/ruddr_pass.dart' show Plan;
@@ -58,13 +59,12 @@ final class AnywhereEndpoint {
     void Function(String message)? log,
   }) : _log = log ?? ((_) {});
 
-  /// The protocol a phone dials it with.
-  static const alpn = 'ruddr/1';
+  /// The protocol a phone dials it with ([anywhereAlpn]).
+  static const alpn = anywhereAlpn;
 
-  /// The relays a phone reaches it through where no direct path opens,
-  /// iroh-relay's at Linode (anywhere/p2 A), which chat 26 deploys: none
-  /// yet, so it runs direct alone.
-  static const deployedRelays = <String>[];
+  /// The relays a phone reaches it through where no direct path opens
+  /// ([anywhereRelays]).
+  static const deployedRelays = anywhereRelays;
 
   /// The variable that names the file of iroh's library to load, in place
   /// of the one beside the server's program ([libraryBeside]).
@@ -119,12 +119,6 @@ final class AnywhereEndpoint {
 
   /// The QUIC error code a connection it doesn't admit is closed with.
   static const _notAdmitted = 1;
-
-  /// The QUIC error code a stream whose socket broke is ended with.
-  static const _broken = 2;
-
-  /// How many bytes it reads of a stream at once.
-  static const _chunk = 64 * 1024;
 
   /// Each home relay it takes, its URL as iroh writes it, once it's another
   /// than the one it told before (S480; anywhere.md, What ruddr.sh does):
@@ -336,39 +330,7 @@ final class AnywhereEndpoint {
     await passBetween(stream, socketSide(socket));
   }
 
-  /// A QUIC stream as a side of a pass (passBetween): the bytes [received]
-  /// gives until its end, and [send], which takes the other side's, each
-  /// written once the one before it is, then finished. Broken, each half
-  /// not ended yet is ended at once, so the other end knows.
-  static PassSide streamSide(SendStream send, RecvStream received) {
-    var finished = false;
-    var readAll = false;
-    Stream<List<int>> bytes() async* {
-      while (true) {
-        final read = await received.read(_chunk);
-        if (read == null) {
-          readAll = true;
-          return;
-        }
-        yield read;
-      }
-    }
-
-    return (
-      sends: bytes(),
-      take: (socketBytes) async {
-        await for (final chunk in socketBytes) {
-          await send.writeAll(chunk);
-        }
-      },
-      end: () async {
-        await send.finish();
-        finished = true;
-      },
-      destroy: () {
-        if (!finished) unawaited(send.reset(_broken).catchError((_) {}));
-        if (!readAll) unawaited(received.stop(_broken).catchError((_) {}));
-      },
-    );
-  }
+  /// A QUIC stream as a side of a pass ([quicStreamSide]).
+  static PassSide streamSide(SendStream send, RecvStream received) =>
+      quicStreamSide(send, received);
 }

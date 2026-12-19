@@ -9,6 +9,10 @@ dependencies:
   args: ^2.7.0
   cli_tools: 0.13.2
   config: ^0.9.0
+  # Anywhere's QUIC streams, as both its ends pass them on (anywhere.md,
+  # The binding; A332): the server's and the app's own pin, one exact
+  # version, never forked.
+  iroh_quic: 1.6.0
   # The sealed note a push carries through the relay (L402): libsodium's
   # sealed box, in pure Dart, under the MIT license.
   pinenacl: 0.6.0
