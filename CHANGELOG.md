@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.302.0
+<!-- at 403af32f -->
+
+- feat: Adds ↑ and ↓ to a review's path bar, which step through every change of the file in view, reviewed ones too, each landing under the bar with a short amber mark at its edge. <!-- 20261218063032-A360.md -->
+- feat: Makes Whole file an icon toggle beside Wrap, pressed while the file shows whole, its tip saying what a click does, and Wrap takes the same pressed look in place of its gold. <!-- 20261218063032-A360.md -->
+- fix: Keeps the line under the bar where it was as Whole file opens a file whole or shows only its changes again, on the desktop and the phone, instead of opening at the file's top. <!-- 20261218063032-A360.md -->
+- feat: Lets the code of a review and of Files, where it's taller than its view, scroll past its last line, as far as the view less a line, as VS Code's does, so that the pill, Go to, ↑ and ↓ land a file's last change where they land every other one. <!-- 20261218063032-A360.md -->
+
 ## 0.301.0
 <!-- at e083e951 -->
 
