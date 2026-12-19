@@ -267,11 +267,7 @@ class _PageNamed extends StatelessWidget {
       onPressed: onTitle,
       child: Text(
         title ?? page.titleLabel,
-        style: TextStyle(
-          fontSize: FontSizes.m,
-          fontWeight: FontWeight.w600,
-          color: palette.ink,
-        ),
+        style: PageHeadTitle._titleType.copyWith(color: palette.ink),
       ),
     );
     if (_holderTip(chatName: chatName, file: page.file) case final tip?) {
@@ -407,6 +403,7 @@ class _PageButtons extends ConsumerWidget {
     required this.onNoting,
     this.post,
     this.headFolds,
+    this.folds,
   });
 
   final AgentPage? page;
@@ -424,6 +421,10 @@ class _PageButtons extends ConsumerWidget {
   /// What its head folded into ⋯ ([PageHeadButtons.headFolds]).
   final List<Widget> Function(VoidCallback close)? headFolds;
 
+  /// What its row folded and how wide it stood, as it last laid out
+  /// ([PageHeadButtons.folds]); its own while none is given.
+  final RowFolds? folds;
+
   /// Where each tool folds into ⋯, the first to fold first.
   static const _noteFolds = 1;
   static const _sendFolds = 2;
@@ -436,7 +437,7 @@ class _PageButtons extends ConsumerWidget {
     final page = this.page;
     final onSeen = this.onSeen;
     final onNoting = this.onNoting;
-    final folds = RowFolds();
+    final folds = this.folds ?? RowFolds();
     // Send notes stands while notes wait to go together (S81).
     final sends =
         page != null && page.notes == PageNotes.together && toSend > 0;
@@ -651,37 +652,77 @@ class PageHeadTitle extends HookConsumerWidget {
   static const _endAfterClose = 4.0;
   static const _closeGap = 7.0;
 
-  /// The least it takes in the panel's head ([LiveHead]): its title cut to
-  /// nothing, and the version it [shown] whole after it, as a page's bar
-  /// names it (page-bar/p1 A), the version as [context]'s type sets it;
-  /// while it [closes], its × whole beside them. With neither, none, so
-  /// that it gives its room to the head's end first.
+  /// The least it takes in the panel's head ([LiveHead]): its [title] cut
+  /// to its first letter and its ellipsis, which it never folds past
+  /// (L452), and the version it [shown] whole after it, as a page's bar
+  /// names it (page-bar/p1 A), each as [context]'s type sets it; while it
+  /// [closes], its × whole beside them. With neither, none, so that it
+  /// gives its room to the head's end first.
   static double least(
     BuildContext context, {
     required bool closes,
     required bool expanded,
     required int? shown,
+    required String title,
   }) {
-    final version = shown == null ? 0.0 : _versionWidth(context, shown);
     if (!closes && shown == null) return 0;
-    return _start +
-        (shown == null ? 0 : (expanded ? 10 : 8) + version) +
-        (closes
-            ? _closeGap +
-                  IconButtonGhost.sideOf(small: true, least: true) +
-                  _endAfterClose
-            : _end);
+    return _around(context, closes: closes, expanded: expanded, shown: shown) +
+        (title.isEmpty
+            ? 0
+            : _widthOf(context, '${title.characters.first}…', _titleType));
   }
 
-  /// How wide the version [shown] stands, as its bar sets it: in the small
-  /// type, out to a whole point.
-  static double _versionWidth(BuildContext context, int shown) {
+  /// What it takes in the panel's head with its [title] whole, at its
+  /// size, beside what [least] keeps: what the head folds its sites, +,
+  /// Reload and the page's tools for before it cuts the title
+  /// (page-bar/p1 A; L452).
+  static double whole(
+    BuildContext context, {
+    required bool closes,
+    required bool expanded,
+    required int? shown,
+    required String title,
+  }) =>
+      _around(context, closes: closes, expanded: expanded, shown: shown) +
+      _widthOf(context, title, _titleType);
+
+  /// The type its title stands in, over the head's, as its bar's
+  /// ([_PageNamed]) sets it.
+  static const _titleType = TextStyle(
+    fontSize: FontSizes.m,
+    fontWeight: FontWeight.w600,
+  );
+
+  /// What stands around its title: the room before it, the version
+  /// [shown] after it, and its × while it [closes], or the room after it.
+  static double _around(
+    BuildContext context, {
+    required bool closes,
+    required bool expanded,
+    required int? shown,
+  }) =>
+      _start +
+      (shown == null
+          ? 0
+          : (expanded ? 10 : 8) +
+                _widthOf(
+                  context,
+                  'v$shown',
+                  const TextStyle(fontSize: FontSizes.s),
+                )) +
+      (closes
+          ? _closeGap +
+                IconButtonGhost.sideOf(small: true, least: true) +
+                _endAfterClose
+          : _end);
+
+  /// How wide [words] stand in [style] over its type, as its bar sets
+  /// them, out to a whole point.
+  static double _widthOf(BuildContext context, String words, TextStyle style) {
     final painter = TextPainter(
       text: TextSpan(
-        text: 'v$shown',
-        style: DefaultTextStyle.of(
-          context,
-        ).style.merge(const TextStyle(fontSize: FontSizes.s)),
+        text: words,
+        style: DefaultTextStyle.of(context).style.merge(style),
       ),
       textDirection: Directionality.of(context),
       textScaler: MediaQuery.textScalerOf(context),
@@ -795,10 +836,11 @@ class PageHeadTitle extends HookConsumerWidget {
 }
 
 /// Builds [builder] with the least the page of Ruddr's at the panel's
-/// head's left takes there ([PageHeadTitle.least]), for the version the
-/// pane of [page] in [owner]'s panel shows, null until a pane takes one;
-/// again only as that version changes, as the pane takes another and as
-/// the life moves, not at each of its other moves.
+/// head's left takes there ([PageHeadTitle.least]), and what it takes with
+/// its title whole ([PageHeadTitle.whole]), for the version and the title
+/// the pane of [page] in [owner]'s panel shows, null until a pane takes
+/// one; again only as those change, as the pane takes another and as the
+/// life moves, not at each of its other moves.
 class PageHeadLeast extends HookConsumerWidget {
   const PageHeadLeast({
     super.key,
@@ -815,16 +857,26 @@ class PageHeadLeast extends HookConsumerWidget {
   /// Whether the title carries its own × ([PageHeadTitle.onClose]).
   final bool closes;
   final bool expanded;
-  final Widget Function(BuildContext context, double least) builder;
+  final Widget Function(BuildContext context, double least, double whole)
+  builder;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final views = ref.watch(pageViewsProvider);
+    final label = ref.watch(
+      agentPageProvider(page).select((row) => row?.titleLabel),
+    );
     final life = useListenableSelector(
       views.panes,
       () => views.shownOf(owner, page),
     );
     final shown = useListenableSelector(life, () => life?.shown);
+    // Its title as [PageHeadTitle] names it: as its view read it, else as
+    // the server saved it; none before its row comes.
+    final read = useListenableSelector(life, () => life?.title);
+    final title = label == null
+        ? ''
+        : (read == null || read.isEmpty ? label : read);
     return builder(
       context,
       PageHeadTitle.least(
@@ -832,6 +884,14 @@ class PageHeadLeast extends HookConsumerWidget {
         closes: closes,
         expanded: expanded,
         shown: shown,
+        title: title,
+      ),
+      PageHeadTitle.whole(
+        context,
+        closes: closes,
+        expanded: expanded,
+        shown: shown,
+        title: title,
       ),
     );
   }
@@ -1100,6 +1160,7 @@ class PageHeadButtons extends ConsumerWidget {
     required this.owner,
     required this.expanded,
     this.headFolds,
+    this.folds,
   });
 
   final PageId page;
@@ -1110,6 +1171,10 @@ class PageHeadButtons extends ConsumerWidget {
   /// sites (L361), first in it, given what closes it; null while it folded
   /// none, ⋯ then standing only for what its tools fold.
   final List<Widget> Function(VoidCallback close)? headFolds;
+
+  /// What its tools folded and how wide they stood, as they last laid out,
+  /// for its head to read (L452).
+  final RowFolds? folds;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1151,6 +1216,7 @@ class PageHeadButtons extends ConsumerWidget {
                   'while turning Note',
                 ),
           headFolds: headFolds,
+          folds: folds,
         );
       },
     );

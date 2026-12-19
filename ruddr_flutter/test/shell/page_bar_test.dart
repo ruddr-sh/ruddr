@@ -366,7 +366,7 @@ void main() {
 
       testWidgets(
         'when it opens docked in the panel and ⋯ is clicked, '
-        "then the tools are ⋯ alone inside the head, which holds Seen, the notes' switch, Threads and Note, + keeping its room (L361).",
+        "then the tools are ⋯ alone inside the head, which holds New page, Seen, the notes' switch, Threads and Note, + going into it before the page's title is cut (page-bar/p1 A; L452).",
         (tester) async {
           await openAtLeast(tester, backend, web, update: true);
 
@@ -383,7 +383,7 @@ void main() {
             (
               tools: 'More',
               inside: true,
-              menu: 'Seen / Notes go together / Threads / Note',
+              menu: 'New page / Seen / Notes go together / Threads / Note',
             ),
           );
         },
@@ -463,7 +463,7 @@ void main() {
 
       testWidgets(
         'when it opens docked in the panel and ⋯ is clicked, '
-        "then ⋯ stands alone among the tools, holding Seen, the notes' switch, Send notes, Threads and Note.",
+        "then ⋯ stands alone among the tools, holding New page, Seen, the notes' switch, Send notes, Threads and Note (page-bar/p1 A; L452).",
         (tester) async {
           await openAtLeast(tester, backend, FakePageWeb(), update: true);
 
@@ -477,7 +477,8 @@ void main() {
             ),
             (
               tools: 'More',
-              menu: 'Seen / Notes go together / Send notes / Threads / Note',
+              menu:
+                  'New page / Seen / Notes go together / Send notes / Threads / Note',
             ),
           );
         },
@@ -518,7 +519,7 @@ void main() {
   testWidgets(
     'Given the decisions page at v2, changed since the v1 you saw, no notes of yours waiting to go, docked in Design pages with drift open beside it, its panel 40 points wider than its least, in a desktop window with another build installed, '
     "when the page's title is clicked, "
-    "then the tools are ⋯ alone, drift's tab and + keeping their room (L361).",
+    "then the tools are Threads, as its icon, and ⋯, + going into ⋯ before the page's title is cut (page-bar/p1 A; L452).",
     (tester) async {
       await startWithPage(
         tester,
@@ -537,7 +538,7 @@ void main() {
 
       await clickPageTitle(tester);
 
-      expect(toolsShown(tester).join(' / '), 'More');
+      expect(toolsShown(tester).join(' / '), 'Threads / More');
     },
   );
 
@@ -589,7 +590,7 @@ void main() {
   testWidgets(
     'Given the decisions page at v2, changed since the v1 you saw, in Design pages, its panel 38 points wider than its least, '
     'when it opens docked in the panel, '
-    "then the tools are the notes' switch and Threads, as their icons with their tips, then ⋯, + keeping its room (L361).",
+    "then the tools are Seen, the notes' switch and Threads, as their icons with their tips, then ⋯, + going into ⋯ before them (page-bar/p1 A; L452).",
     (tester) async {
       await startWithPage(
         tester,
@@ -605,7 +606,12 @@ void main() {
 
       await openPageIn(tester);
 
-      expect(toolsShown(tester), ['Notes go at once', 'Threads', 'More']);
+      expect(toolsShown(tester), [
+        'Seen',
+        'Notes go at once',
+        'Threads',
+        'More',
+      ]);
     },
   );
 
@@ -772,7 +778,7 @@ void main() {
   testWidgets(
     'Given the decisions page in Design pages, no site open, its panel at its least, '
     'when it opens docked in the panel, '
-    'then + stands whole where a click reaches it, nothing in the head cut (L361).',
+    "then + goes into ⋯, out of the head, before the page's title is cut, nothing in the head cut (L361; page-bar/p1 A; L452).",
     (tester) async {
       await startWithPage(
         tester,
@@ -785,20 +791,17 @@ void main() {
 
       await openPageIn(tester);
 
-      expect(
-        [
-          for (final _ in headButton('New page').hitTestable().evaluate()) '+',
-          ...cutInHead(tester),
-        ],
-        ['+'],
-      );
+      expect([
+        for (final _ in headButton('New page').hitTestable().evaluate()) '+',
+        ...cutInHead(tester),
+      ], <String>[]);
     },
   );
 
   testWidgets(
     'Given the decisions page docked beside Design pages with drift open from its links, its panel at its least, '
     "when the page's title is clicked, "
-    'then + stands whole where a click reaches it, nothing in the head cut (L361).',
+    "then + goes into ⋯, out of the head, before the page's title is cut, nothing in the head cut (L361; page-bar/p1 A; L452).",
     (tester) async {
       await openBeside(
         tester,
@@ -811,13 +814,10 @@ void main() {
 
       await clickPageTitle(tester);
 
-      expect(
-        [
-          for (final _ in headButton('New page').hitTestable().evaluate()) '+',
-          ...cutInHead(tester),
-        ],
-        ['+'],
-      );
+      expect([
+        for (final _ in headButton('New page').hitTestable().evaluate()) '+',
+        ...cutInHead(tester),
+      ], <String>[]);
     },
   );
 

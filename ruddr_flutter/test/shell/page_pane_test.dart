@@ -24,6 +24,7 @@ import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
 
+import '../support/keys.dart' show findTip;
 import '../support/app.dart';
 import '../support/decision_fixtures.dart';
 import '../support/motion.dart';
@@ -644,7 +645,7 @@ void main() {
           inPageBar(find.text('3 changes since you looked')),
           findsOneWidget,
         );
-        expect(inPageBar(find.widgetWithText(Button, 'Seen')), findsOneWidget);
+        expect(inPageBar(findTip('Seen')), findsOneWidget);
       });
 
       testWidgets('when v2 is published, '
@@ -662,7 +663,7 @@ void main() {
           'then the server is told you saw v2.', (tester) async {
         await publishV2(tester);
 
-        await tester.tap(inPageBar(find.widgetWithText(Button, 'Seen')));
+        await tester.tap(inPageBar(findTip('Seen')));
         await letPageSettle(tester);
 
         expect(backend.pagesSeen.last, (PagesPage.id, 2));
@@ -674,7 +675,7 @@ void main() {
       ) async {
         await publishV2(tester);
 
-        await tester.tap(inPageBar(find.widgetWithText(Button, 'Seen')));
+        await tester.tap(inPageBar(findTip('Seen')));
         await letPageSettle(tester);
 
         expect(web.shown.layers.last.changes, isEmpty);

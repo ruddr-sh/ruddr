@@ -739,7 +739,7 @@ void main() {
   testWidgets(
     "Given the decisions page docked beside Design pages, drift, Flutter's testing docs and its widget testing cookbook open beside it, "
     "when the page's title is clicked, "
-    "then + still stands in the head, where no ⋯ stands to take it.",
+    "then + goes into the ⋯ that stands to take it, before the page's title is cut (page-bar/p1 A; L452).",
     (tester) async {
       await openBeside(tester, [drift, testing, widgetTests], expanded: false);
 
@@ -750,7 +750,7 @@ void main() {
           'adds': headButton('New page').evaluate().length,
           'more': headButton('More').evaluate().length,
         },
-        {'adds': 1, 'more': 0},
+        {'adds': 0, 'more': 1},
       );
     },
   );

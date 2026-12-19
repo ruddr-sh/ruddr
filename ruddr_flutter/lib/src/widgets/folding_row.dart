@@ -16,6 +16,13 @@ class RowFolds {
   /// Whether each stood whole, its words with it, as it last laid out,
   /// for what stands beside the row to give way before it does.
   bool whole = true;
+
+  /// How wide the row stands with each whole, and with each at its least,
+  /// its words folded to its icon, nothing in its more, as it last laid
+  /// out: what stands beside it gives way to the one or to the other
+  /// (L452).
+  double most = 0;
+  double least = 0;
 }
 
 /// A row of tools [spacing] apart, as the room it's given has them
@@ -299,9 +306,19 @@ class _RenderFoldingRow extends RenderBox
   @override
   void performLayout() {
     final (:folded, :whole) = _foldsIn(constraints);
+    final height = constraints.maxHeight;
+    bool nothingFolded(_RowPlace place) => _showsWith(place, const {});
     _folds
       ..folded = folded
-      ..whole = whole;
+      ..whole = whole
+      ..most = _rowOf(
+        (child) => child.getMaxIntrinsicWidth(height),
+        nothingFolded,
+      )
+      ..least = _rowOf(
+        (child) => child.getMinIntrinsicWidth(height),
+        nothingFolded,
+      );
     if (!setEquals(folded, _told)) {
       _told = folded;
       if (onFolds case final told?) {
