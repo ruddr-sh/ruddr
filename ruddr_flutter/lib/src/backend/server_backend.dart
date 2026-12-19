@@ -29,6 +29,7 @@ import '../model/project.dart';
 import '../model/project_kept.dart';
 import '../model/quoted_words.dart';
 import '../model/review.dart';
+import '../model/review_tests.dart';
 import '../model/role.dart';
 import '../model/shortcuts.dart';
 import '../model/state.dart';
@@ -2669,6 +2670,18 @@ final class ServerBackend implements Backend {
   @override
   Future<void> markReviewCommit(PageId page, String sha, bool marked) =>
       _refusedIn(() => _api.markReviewCommit(page.value, sha, marked));
+
+  @override
+  Future<ReviewTests> reviewTests(PageId page) async =>
+      reviewTestsOf(await _api.reviewTests(page.value));
+
+  @override
+  Future<void> markReviewTests(
+    PageId page,
+    String path,
+    List<String> calls,
+    bool marked,
+  ) => _refusedIn(() => _api.markReviewTests(page.value, path, calls, marked));
 
   @override
   Future<void> seeReview(PageId page, {String? folder}) =>

@@ -731,6 +731,19 @@ final class ReviewConversationShows extends ReviewShows {
   int get hashCode => (ReviewConversationShows).hashCode;
 }
 
+/// The review's Tests in the code's place (S518, A364; review.md, *Tests
+/// as sentences*): its tests read as the sentences they assert, file by
+/// file.
+final class ReviewTestsShows extends ReviewShows {
+  const ReviewTestsShows();
+
+  @override
+  bool operator ==(Object other) => other is ReviewTestsShows;
+
+  @override
+  int get hashCode => (ReviewTestsShows).hashCode;
+}
+
 /// Whether [shows] is a lens on the bar, Since your review or Landed since
 /// main, which Escape and ‹ turn off first, back to what it took the place
 /// of.
@@ -952,6 +965,11 @@ class ReviewPlaceNotifier extends Notifier<ReviewPlace> {
   /// staying.
   void showConversation() =>
       _set(state._with(shows: const ReviewConversationShows(), goes: true));
+
+  /// Shows the review's Tests in the code's place (A364), the list's key
+  /// staying.
+  void showTests() =>
+      _set(state._with(shows: const ReviewTestsShows(), goes: true));
 
   /// Shows unit [unit]'s patch, its files each whole, the list on its
   /// units (S131), the review narrowed to it (A297), as its row and its
@@ -1389,8 +1407,10 @@ List<ReviewSection> sectionsOf(Review review, ReviewShows shows) {
     case ReviewAllShows():
       takes = (_, _) => true;
     // History lists the commits in the code's place, with no code, as
-    // Conversation stands there.
-    case ReviewHistoryShows() || ReviewConversationShows():
+    // Conversation and Tests stand there.
+    case ReviewHistoryShows() ||
+        ReviewConversationShows() ||
+        ReviewTestsShows():
       return const [];
   }
   return [
@@ -1430,7 +1450,8 @@ Set<String>? brightOf(Review review, ReviewShows shows) => switch (shows) {
   ReviewUnitShows() ||
   ReviewAllShows() ||
   ReviewHistoryShows() ||
-  ReviewConversationShows() => null,
+  ReviewConversationShows() ||
+  ReviewTestsShows() => null,
   ReviewCommitShows(:final commit) => {review.commitOf(commit)?.key ?? commit},
   ReviewSinceShows() => {...review.state.since},
   ReviewLandedShows() => {for (final commit in review.landed) commit.key},

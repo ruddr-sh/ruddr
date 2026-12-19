@@ -5039,7 +5039,7 @@ class ReviewFoldRow extends StatelessWidget {
           SizedBox(
             width: _boxColumn,
             child: Center(
-              child: _MarkBox(
+              child: ReviewMarkBox(
                 marked: box.marked,
                 front: box.front,
                 onMark: box.onMark,
@@ -5332,7 +5332,7 @@ class ReviewRemovedRow extends StatelessWidget {
           SizedBox(width: gutter.boxFrom),
           SizedBox(
             width: gutter.box,
-            child: Center(child: _MarkBox(marked: true, onMark: onMark)),
+            child: Center(child: ReviewMarkBox(marked: true, onMark: onMark)),
           ),
           SizedBox(width: gutter.number + gutter.sign),
           Flexible(
@@ -5695,7 +5695,12 @@ class ReviewLineRow extends HookWidget {
                 last: at == rows.count - 1,
               ),
           if (row.first)
-            _MarkBox(marked: marked, front: front, fill: check, onMark: onMark),
+            ReviewMarkBox(
+              marked: marked,
+              front: front,
+              fill: check,
+              onMark: onMark,
+            ),
         ],
       ),
     );
@@ -8068,11 +8073,15 @@ class ReviewCheck extends StatelessWidget {
 /// around it (A103). The change in front of you, [front], rings it in the
 /// accent (round 5's `.ck.front`): its edge in the accent, and the accent's
 /// halo around it, fading in and out as it comes to be in front and leaves.
-class _MarkBox extends StatelessWidget {
-  const _MarkBox({
+/// A test's and a group's in the Tests view too (A364; page 94's `.mk2`),
+/// a group [partly] reviewed showing a dash.
+class ReviewMarkBox extends StatelessWidget {
+  const ReviewMarkBox({
+    super.key,
     required this.marked,
     required this.onMark,
     this.front = false,
+    this.partly = false,
     this.fill,
   });
 
@@ -8080,12 +8089,20 @@ class _MarkBox extends StatelessWidget {
   final ValueChanged<bool> onMark;
   final bool front;
 
+  /// Whether what it marks is partly reviewed, a dash in its box while it
+  /// isn't [marked] (page 94's `.mk2.dash`).
+  final bool partly;
+
   /// How far it stands checked as its change's mark moves ([lookOf]); as
   /// [marked] says, fading as it turns, for none.
   final Animation<double>? fill;
 
   /// How wide its side is.
   static const _side = 13.0;
+
+  /// How far in from its sides its dash stands, and how thick it is.
+  static const _dashIn = 3.0;
+  static const _dashThick = 1.2;
 
   /// How wide the halo around it stands, in front of you, and how much of
   /// the accent it takes (`.ck.front`'s shadow).
@@ -8098,7 +8115,11 @@ class _MarkBox extends StatelessWidget {
     return Semantics(
       container: true,
       checked: marked,
-      label: marked ? 'Reviewed' : 'Mark reviewed',
+      label: marked
+          ? 'Reviewed'
+          : partly
+          ? 'Partly reviewed'
+          : 'Mark reviewed',
       onTap: () => onMark(!marked),
       child: TouchTarget(
         child: MouseRegion(
@@ -8128,11 +8149,30 @@ class _MarkBox extends StatelessWidget {
                     size: 12,
                     before: SizedBox.square(
                       dimension: _side,
-                      child: ChoiceMark(
-                        several: true,
-                        picked: false,
-                        color: palette.positive,
-                        edge: Color.lerp(palette.ink4, palette.accent, t),
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          ChoiceMark(
+                            several: true,
+                            picked: false,
+                            color: palette.positive,
+                            edge: Color.lerp(palette.ink4, palette.accent, t),
+                          ),
+                          // Its dash, partly reviewed, fading as it comes
+                          // and goes.
+                          StateFade(
+                            on: partly,
+                            builder: (context, shown, _) => Center(
+                              child: Container(
+                                width: _side - 2 * _dashIn,
+                                height: _dashThick,
+                                color: palette.ink2.withValues(
+                                  alpha: palette.ink2.a * shown,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
@@ -8946,7 +8986,8 @@ class ReviewPhoneLine extends StatelessWidget {
                 softWrap: false,
                 overflow: TextOverflow.clip,
               ),
-          if (row.first) _MarkBox(marked: marked, fill: check, onMark: onMark),
+          if (row.first)
+            ReviewMarkBox(marked: marked, fill: check, onMark: onMark),
         ],
       ),
     );

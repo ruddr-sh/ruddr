@@ -974,6 +974,28 @@ abstract final class Glyphs {
     ),
   ]);
 
+  /// `#g-tests` (design page 94): a review's Tests, a flask.
+  static const tests = GlyphData([
+    PathMark(
+      'M6 2.2h4M6.7 2.2v4.4L3.4 12.6a1 1 0 0 0 .9 1.5h7.4a1 1 0 0 0 .9-1.5'
+      'L9.3 6.6V2.2M4.8 10h6.4',
+      stroke: 1.3,
+      cap: StrokeCap.round,
+      join: StrokeJoin.round,
+    ),
+  ]);
+
+  /// `#g-ext` (design page 94): what opens a test's file at its call, an
+  /// arrow up and out.
+  static const outward = GlyphData([
+    PathMark(
+      'M6.5 3.5h6v6M12.5 3.5L4 12',
+      stroke: 1.4,
+      cap: StrokeCap.round,
+      join: StrokeJoin.round,
+    ),
+  ]);
+
   /// `#g-up`: what opens upward, as a fold's next lines over the change
   /// under it (round 5's `.cf.x`).
   static const arrowUp = GlyphData([

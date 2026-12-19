@@ -127,11 +127,12 @@ ReviewTestFile? reviewTestFileOf({
     if (found != null) pair(node, found);
   }
 
+  // Every call of the base none of the head's matched, each a removed
+  // call of its own, before those it held (A364): a removed group's or
+  // label's tests and groups under it, as the head's are under theirs.
   final gone = [
     for (final was in before)
-      if (!back.containsKey(was) &&
-          (was.parent == null || back.containsKey(was.parent)))
-        was,
+      if (!back.containsKey(was)) was,
   ];
   final index = <_Node, int>{
     for (final (at, node) in after.indexed) node: at,
@@ -140,7 +141,7 @@ ReviewTestFile? reviewTestFileOf({
 
   // Whose each changed row is: the innermost call that holds it, at the
   // head for an added row, at the base for a removed one, there as the
-  // call it matched, or the removed call it's under; none outside them.
+  // call it matched, or as the removed call it is; none outside them.
   _Node? ownerAt(List<_Node> nodes, int line) {
     _Node? owner;
     for (final node in nodes) {
@@ -150,13 +151,9 @@ ReviewTestFile? reviewTestFileOf({
   }
 
   _Node? removedOwner(int line) {
-    var owner = ownerAt(before, line);
+    final owner = ownerAt(before, line);
     if (owner == null) return null;
-    if (back[owner] case final now?) return now;
-    while (owner!.parent != null && !back.containsKey(owner.parent)) {
-      owner = owner.parent;
-    }
-    return owner;
+    return back[owner] ?? owner;
   }
 
   final parts = <_Node, List<String>>{};
@@ -314,14 +311,17 @@ ReviewTestFile? reviewTestFileOf({
   for (final was in gone) {
     final call = was.call;
     final leaves = [for (final node in removedWith(was)) node.sentence];
-    removed += leaves.length;
+    if (call.kind == TestCallKind.test) removed++;
     final range = count(null, was, inRange);
     final owned = count(null, was, own);
     final title = count(null, was, inTitle);
+    // Under the call its parent matched at the head, or the removed one
+    // its parent is.
+    final parent = was.parent;
     calls.add(
       ReviewTestCall(
         key: keyOf('removed ${call.kind.name} ${was.path}'),
-        parent: was.parent == null ? null : index[back[was.parent!]],
+        parent: parent == null ? null : index[back[parent] ?? parent],
         kind: _kindOf(call.kind),
         status: ReviewTestStatus.removed,
         title: call.title,

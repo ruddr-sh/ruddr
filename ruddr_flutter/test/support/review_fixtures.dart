@@ -1078,7 +1078,8 @@ abstract final class ReviewPage {
 
   /// A backend with Design pages' chats, the review's [row] on its chat
   /// with [view] as its thread, [review] as the server reads it, the
-  /// picker as its head holds it, and the review's card in the chat with
+  /// picker as its head holds it, with the other [files] and their
+  /// [tokens], and the review's card in the chat with
   /// [lines] after it; with [opens], Review in the chat's ⋮ opens it,
   /// listing its page then, else the server refuses it. Its language
   /// knows the picker's [definitions], and says [hovers], [ReviewPage.hovers]
@@ -1099,6 +1100,7 @@ abstract final class ReviewPage {
     Map<ReviewPosition, String>? hovers,
     Map<ReviewPosition, List<ReviewDefinition>>? definitions,
     Map<(PageId, String, CodeSide), List<String>> files = const {},
+    Map<(PageId, String, CodeSide), CodeTokens> tokens = const {},
     Map<(CodeUses, ReviewPosition), List<CodeUse>> uses = const {},
     Map<ReviewPosition, List<CodePlace>> places = const {},
     Map<String, CodeBlame> blames = const {},
@@ -1122,7 +1124,10 @@ abstract final class ReviewPage {
           reviews: {id: review ?? reviewOf()},
           reviewOpens: {if (opens) chat.id: row ?? ReviewPage.row},
           reviewFiles: {(id, picker, CodeSide.head): pickerAtHead, ...files},
-          reviewTokens: {(id, picker, CodeSide.head): pickerTokensAtHead},
+          reviewTokens: {
+            (id, picker, CodeSide.head): pickerTokensAtHead,
+            ...tokens,
+          },
           reviewDefinitions: definitions ?? ReviewPage.definitions,
           reviewHovers: hovers ?? ReviewPage.hovers,
           reviewUses: uses,

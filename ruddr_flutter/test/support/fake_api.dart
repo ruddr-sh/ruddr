@@ -1875,6 +1875,27 @@ class FakeApi implements ServerApi {
     if (reviewRefusal case final refusal?) throw refusal;
   }
 
+  /// Each review's tests as `reviews.tests` reads them (S518), by its
+  /// page; none read for one not here.
+  final reviewTestsRead = <int, wire.ReviewTests>{};
+
+  @override
+  Future<wire.ReviewTests> reviewTests(int pageId) async {
+    calls.add(['reviewTests', pageId]);
+    return reviewTestsRead[pageId] ?? wire.ReviewTests(head: '', files: []);
+  }
+
+  @override
+  Future<void> markReviewTests(
+    int pageId,
+    String path,
+    List<String> marks,
+    bool marked,
+  ) async {
+    calls.add(['markReviewTests', pageId, path, marks, marked]);
+    if (reviewRefusal case final refusal?) throw refusal;
+  }
+
   /// Noted with its folder after its page, when a unit's scope gives one
   /// (S459).
   @override

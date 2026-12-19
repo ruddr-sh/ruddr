@@ -1,0 +1,278 @@
+import 'dart:math' as math;
+
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/shell/list_groups.dart' show ListButton;
+import 'package:ruddr_flutter/src/shell/review_code.dart';
+import 'package:ruddr_flutter/src/shell/review_tests.dart';
+import 'package:ruddr_flutter/src/widgets/glyph.dart' show Glyph;
+
+import 'descendant.dart';
+import 'pages.dart';
+import 'reviews.dart';
+
+// The review's Tests view, as its tests read it (A364).
+
+/// The Tests view in the review's code's place, and what [finder] finds
+/// in it.
+Finder get testsView => inReview(find.byType(ReviewTestsView));
+Finder inTests(Finder finder) => descendant(of: testsView, matching: finder);
+
+/// The Tests view's code, the desktop's or the phone's, its rows and the
+/// lines open under them.
+Finder get testsCode => inTests(
+  find.byWidgetPredicate(
+    (widget) => widget is ReviewCode || widget is ReviewPhoneCode,
+  ),
+);
+
+/// The Tests row of the review's list, above its keys.
+Finder get testsListRow => inReviewList(find.text('Tests'));
+
+/// Whether the list's Tests row stands selected.
+bool testsListRowSelected(WidgetTester tester) =>
+    tester
+        .widget<ListButton>(
+          find.ancestor(of: testsListRow, matching: find.byType(ListButton)),
+        )
+        .selected ??
+    false;
+
+/// Starts the app on [backend], opens the review given the window, and
+/// clicks the list's Tests row, which shows the Tests view in the code's
+/// place, waiting out what each moves.
+Future<void> openTestsExpanded(WidgetTester tester, FakeBackend backend) async {
+  await startWithReview(tester, backend);
+  await openReviewExpanded(tester);
+  await tester.tap(testsListRow);
+  await letPageSettle(tester);
+}
+
+/// Opens the review on the phone on [backend], and taps its list's Tests
+/// row, which shows the Tests view in the code's place there, waiting out
+/// what each moves.
+Future<void> openTestsOnPhone(WidgetTester tester, FakeBackend backend) async {
+  await openReviewOnPhone(tester, backend);
+  await tester.tap(testsListRow);
+  await letPageSettle(tester);
+}
+
+/// What the code itself is heard as, around all its rows.
+const _codeItself = "The review's code";
+
+/// Whether [element] is one of the Tests view's rows: what its code holds
+/// that a reader hears by its words, but within another row or a line.
+bool _isRow(Element element) {
+  final widget = element.widget;
+  if (widget is! Semantics ||
+      (widget.properties.label ?? '').isEmpty ||
+      widget.properties.label == _codeItself) {
+    return false;
+  }
+  var outer = true;
+  element.visitAncestorElements((up) {
+    switch (up.widget) {
+      case ReviewCode() || ReviewPhoneCode():
+        return false;
+      case ReviewLineRow() || ReviewPhoneLine():
+        outer = false;
+        return false;
+      case Semantics(:final properties)
+          when (properties.label ?? '').isNotEmpty &&
+              properties.label != _codeItself:
+        outer = false;
+        return false;
+    }
+    return true;
+  });
+  return outer;
+}
+
+/// The Tests view's rows: each file's head, each group's and test's row,
+/// and each fold of tests reviewed.
+Finder get _testsRows =>
+    find.descendant(of: testsCode, matching: find.byElementPredicate(_isRow));
+
+/// The words a row of the Tests view is heard by.
+String _labelOf(WidgetTester tester, Finder row) =>
+    tester.widget<Semantics>(row).properties.label!;
+
+/// The row of the Tests view that reads [words]: a test's or a group's
+/// title, or a test's whole sentence in Sentences; a file's head by its
+/// path; a fold of tests reviewed by what it says, as `2 tests reviewed`.
+Finder testRow(String words) => find.descendant(
+  of: testsCode,
+  matching: find.byElementPredicate(
+    (element) =>
+        _isRow(element) &&
+        (element.widget as Semantics).properties.label == words,
+  ),
+);
+
+/// The mark of the Tests view's row that reads [words], or of its file's
+/// head at [words], its path.
+Finder markOf(String words) =>
+    find.descendant(of: testRow(words), matching: find.byType(ReviewMarkBox));
+
+/// What the mark of the row that reads [words] says it marks:
+/// `Mark reviewed`, `Reviewed`, or `Partly reviewed` with its dash.
+String markSaid(WidgetTester tester, String words) => _labelOf(
+  tester,
+  find.descendant(of: markOf(words), matching: find.byType(Semantics)).first,
+);
+
+/// The signs a row leads with: new, reworded, regrouped and removed.
+const _signs = {'+', '~', '↳', '−'};
+
+/// Each row of the Tests view, down it, as it reads: a file's head by its
+/// path; any other row two spaces in for each depth it stands at, as its
+/// words, or a fold's check, start further in, then its sign, then its
+/// words; a fold by what it says.
+List<String> testsShown(WidgetTester tester) {
+  final found = [
+    for (var at = 0; at < _testsRows.evaluate().length; at++) _testsRows.at(at),
+  ]..sort((a, b) => tester.getRect(a).top.compareTo(tester.getRect(b).top));
+  bool isHead(Finder row) =>
+      tester.widget<Semantics>(row).properties.header ?? false;
+  String? signOf(Finder row) => [
+    for (final text in tester.widgetList<RichText>(
+      find.descendant(of: row, matching: find.byType(RichText)),
+    ))
+      text.text.toPlainText(),
+  ].where(_signs.contains).firstOrNull;
+  // Where what it draws past its sign starts: its words, or a fold's check.
+  double startOf(Finder row) {
+    final drawn = find.descendant(
+      of: row,
+      matching: find.byWidgetPredicate(
+        (widget) =>
+            widget is Glyph ||
+            widget is RichText && !_signs.contains(widget.text.toPlainText()),
+      ),
+    );
+    return [
+      for (var at = 0; at < drawn.evaluate().length; at++)
+        tester.getTopLeft(drawn.at(at)).dx,
+    ].reduce(math.min);
+  }
+
+  final starts = {
+    for (final row in found)
+      if (!isHead(row)) startOf(row),
+  }.toList()..sort();
+  return [
+    for (final row in found)
+      if (isHead(row))
+        _labelOf(tester, row)
+      else
+        '${'  ' * starts.indexOf(startOf(row))}'
+            '${switch (signOf(row)) {
+              final sign? => '$sign ',
+              null => '',
+            }}'
+            '${_labelOf(tester, row)}',
+  ];
+}
+
+/// The rows of the Tests view that stand selected, the test in front of
+/// you, by their words.
+List<String> testsSelected(WidgetTester tester) => [
+  for (var at = 0; at < _testsRows.evaluate().length; at++)
+    if (tester.widget<Semantics>(_testsRows.at(at)).properties.selected ??
+        false)
+      _labelOf(tester, _testsRows.at(at)),
+];
+
+/// Each row of the Tests view with a red dot, a Given or a when that sets
+/// nothing up, by its words.
+List<String> dotsShown(WidgetTester tester) => [
+  for (var at = 0; at < _testsRows.evaluate().length; at++)
+    if (find
+        .descendant(
+          of: _testsRows.at(at),
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is Semantics &&
+                widget.properties.label == 'Sets nothing up',
+          ),
+        )
+        .evaluate()
+        .isNotEmpty)
+      _labelOf(tester, _testsRows.at(at)),
+];
+
+/// Each row of the Tests view that says its setup, a group whose own lines
+/// changed, by its words and what it says, as
+/// `Given a picker, setup +2 −1`.
+List<String> setupsShown(WidgetTester tester) => [
+  for (var at = 0; at < _testsRows.evaluate().length; at++)
+    for (final text in tester.widgetList<RichText>(
+      find.descendant(of: _testsRows.at(at), matching: find.byType(RichText)),
+    ))
+      if (text.text.toPlainText().startsWith('setup'))
+        '${_labelOf(tester, _testsRows.at(at))} ${text.text.toPlainText()}',
+];
+
+/// What the Tests view's row that reads [words] says past its sign and its
+/// words, in its order: what it says under the pointer, as `1 expect`,
+/// `+2 −2`, or its setup.
+List<String> saidOn(WidgetTester tester, String words) => [
+  for (final text in tester.widgetList<RichText>(
+    find.descendant(of: testRow(words), matching: find.byType(RichText)),
+  ))
+    if (text.text.toPlainText(includePlaceholders: false) case final said
+        when !_signs.contains(said) && said.trim().isNotEmpty)
+      said,
+].skip(1).toList();
+
+/// The words of the Tests view's row that reads [words], as its text draws
+/// them, past its sign.
+Finder testWordsOf(WidgetTester tester, String words) {
+  final texts = find.descendant(
+    of: testRow(words),
+    matching: find.byType(RichText),
+  );
+  for (var at = 0; at < texts.evaluate().length; at++) {
+    final text = tester.widget<RichText>(texts.at(at)).text.toPlainText();
+    if (!_signs.contains(text) && text.trim().isNotEmpty) return texts.at(at);
+  }
+  return find.byWidgetPredicate((_) => false);
+}
+
+/// The ↗ of the Tests view's row that reads [words], which opens its file
+/// at its call.
+Finder openAtOf(String words) => find.descendant(
+  of: testRow(words),
+  matching: find.bySemanticsLabel('Open the file at it'),
+);
+
+/// The text of the Tests view's row that reads [words], as it draws it,
+/// its sign first: each of its words with what styles it, `~old~` for
+/// one struck, `+new+` for one marked new.
+String testRowDrawn(WidgetTester tester, String words) {
+  final out = <String>[];
+  void walk(InlineSpan span, TextStyle? over) {
+    if (span is! TextSpan) return;
+    final style = over?.merge(span.style) ?? span.style;
+    if (span.text case final text? when text.trim().isNotEmpty) {
+      for (final word in text.trim().split(RegExp(r'\s+'))) {
+        out.add(switch (style) {
+          TextStyle(decoration: TextDecoration.lineThrough) => '~$word~',
+          TextStyle(backgroundColor: _?) => '+$word+',
+          _ => word,
+        });
+      }
+    }
+    for (final child in span.children ?? const <InlineSpan>[]) {
+      walk(child, style);
+    }
+  }
+
+  for (final text in tester.widgetList<RichText>(
+    find.descendant(of: testRow(words), matching: find.byType(RichText)),
+  )) {
+    walk(text.text, null);
+  }
+  return out.join(' ');
+}

@@ -29,6 +29,7 @@ import '../model/project.dart';
 import '../model/project_kept.dart';
 import '../model/quoted_words.dart';
 import '../model/review.dart';
+import '../model/review_tests.dart';
 import '../model/role.dart';
 import '../model/shortcuts.dart';
 import '../model/state.dart';
@@ -925,6 +926,23 @@ abstract interface class Backend {
   /// Marks each change of review [page] that commit [sha] wrote lines in,
   /// as [markReview].
   Future<void> markReviewCommit(PageId page, String sha, bool marked);
+
+  /// Review [page]'s tests as sentences (S518's `reviews.tests`;
+  /// review.md, *Tests as sentences*): each test file a language's reader
+  /// reads, its calls compared at both ends. None for a review whose files
+  /// no reader reads, which shows no Tests.
+  Future<ReviewTests> reviewTests(PageId page);
+
+  /// Marks the calls [calls] of review [page]'s test file at [path]
+  /// reviewed, by their keys, each with every call it holds, or with
+  /// [marked] false takes their marks back (S518's `reviews.markTests`):
+  /// each call's parts of the review's changes, as [markReview].
+  Future<void> markReviewTests(
+    PageId page,
+    String path,
+    List<String> calls,
+    bool marked,
+  );
 
   /// Seen: review [page]'s head is the one you last looked at, so the
   /// commits since your review start after it. Given [folder], a unit's

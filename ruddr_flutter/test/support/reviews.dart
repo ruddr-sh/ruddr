@@ -21,6 +21,7 @@ import 'package:ruddr_flutter/src/shell/review_code.dart';
 import 'package:ruddr_flutter/src/shell/review_history.dart' show ReviewHistory;
 import 'package:ruddr_flutter/src/shell/review_list.dart';
 import 'package:ruddr_flutter/src/shell/review_pane.dart';
+import 'package:ruddr_flutter/src/shell/review_tests.dart' show ReviewTestsView;
 import 'package:ruddr_flutter/src/shell/window_frame.dart' show WindowFrame;
 import 'package:ruddr_flutter/src/shell/decision_view.dart' show ChoiceMark;
 import 'package:ruddr_flutter/src/shell/info_run.dart' show FileName;
@@ -133,12 +134,14 @@ Finder findWords(String words) => find.byWidgetPredicate(
 );
 
 /// The review's code, and what [finder] finds in it: its own, not the code
-/// view History opens a commit's file in under its row (A296).
+/// view History opens a commit's file in under its row (A296), nor the one
+/// the Tests view opens a test's lines in (A364).
 Finder get reviewCode => inReview(
   find.byElementPredicate(
     (element) =>
         element.widget is ReviewCode &&
-        element.findAncestorWidgetOfExactType<ReviewHistory>() == null,
+        element.findAncestorWidgetOfExactType<ReviewHistory>() == null &&
+        element.findAncestorWidgetOfExactType<ReviewTestsView>() == null,
   ),
 );
 

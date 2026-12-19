@@ -33,6 +33,7 @@ import 'review_code.dart' show CodeLines, ReviewCheck, pathAt;
 import 'review_history.dart';
 import 'review_conversation.dart' show DraftChip;
 import 'review_state.dart';
+import 'review_tests.dart' show reviewScopedTestsProvider;
 import 'review_threads.dart';
 import 'side_widths.dart' show SideWidths;
 import 'state_panel.dart' show StateMarker;
@@ -134,6 +135,7 @@ class ReviewList extends HookConsumerWidget {
     this.newNote,
     this.yourMarks = 0,
     this.onConversation,
+    this.onTests,
     this.footRoom = 0,
   });
 
@@ -149,6 +151,11 @@ class ReviewList extends HookConsumerWidget {
   /// A PR's Conversation, its row first in the list (S258; review.md, *The
   /// list*), which shows it in the code's place.
   final VoidCallback? onConversation;
+
+  /// The review's Tests, its row above the keys (A364; review.md, *Tests
+  /// as sentences*), which shows them in the code's place; a review with
+  /// no tests a reader reads has no row.
+  final VoidCallback? onTests;
 
   /// The room it leaves under its rows for what stands over its foot, as
   /// Post review on the phone (round 2's `pfoot`).
@@ -211,6 +218,10 @@ class ReviewList extends HookConsumerWidget {
     // each file's lines, by its path, which Files alone counts. Opening a
     // thread under Resolved leaves Resolved as it stands.
     final placed = ref.watch(reviewScopedThreadsProvider(review.page));
+    // The review's tests as sentences, once read, where you stand (A364).
+    final tests = onTests == null
+        ? null
+        : ref.watch(reviewScopedTestsProvider(review.page));
     final threads = placed.all;
     final pageRow = ref.watch(agentPageProvider(review.page));
     final standing = placed.standing;
@@ -728,6 +739,37 @@ class ReviewList extends HookConsumerWidget {
                     all: progress.all,
                     cause: progressCause,
                   ),
+                // Tests, above the keys (page 94's `.tsr`): what the
+                // review's tests add and change.
+                if (onTests case final onTests?)
+                  if (tests case final tests? when tests.all > 0)
+                    _Row(
+                      key: const ValueKey('tests'),
+                      label: 'Tests',
+                      group: null,
+                      selected: shows is ReviewTestsShows,
+                      onTap: onTests,
+                      leading: Glyph(
+                        Glyphs.tests,
+                        size: 14,
+                        color: palette.ink2,
+                      ),
+                      trailing: Text(
+                        '${tests.all}',
+                        style: TextStyle(
+                          fontFamily: Fonts.mono,
+                          fontSize: FontSizes.xs,
+                          color: palette.ink3,
+                        ),
+                      ),
+                      child: Text(
+                        'Tests',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w500,
+                          color: palette.ink,
+                        ),
+                      ),
+                    ),
                 Padding(
                   key: const ValueKey('keys'),
                   padding: const EdgeInsets.fromLTRB(

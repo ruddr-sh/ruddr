@@ -59,6 +59,7 @@ import '../model/project.dart';
 import '../model/quoted_words.dart';
 import '../model/project_kept.dart';
 import '../model/review.dart';
+import '../model/review_tests.dart';
 import '../model/role.dart';
 import '../model/shortcuts.dart';
 import '../model/state.dart';
@@ -6971,6 +6972,7 @@ class FakeBackend implements Backend {
         seenAt: state.seenAt,
         seen: state.seen,
         marked: state.marked,
+        parts: state.parts,
         since: state.since,
         files: state.files,
         commits: [
@@ -7310,11 +7312,102 @@ class FakeBackend implements Backend {
     return _marking(page, changes, marked);
   }
 
+  /// Each review's tests as sentences (S518), by its page, as
+  /// `reviews.tests` reads them; none for a review not here, which shows no
+  /// Tests.
+  final reviewTestsGiven = <PageId, ReviewTests>{};
+
+  /// Each mark of tests asked for, in order: its review, its file, the
+  /// calls it names and whether it marks.
+  final reviewTestMarks =
+      <({PageId page, String path, List<String> calls, bool marked})>[];
+
+  @override
+  Future<ReviewTests> reviewTests(PageId page) async =>
+      reviewTestsGiven[page] ?? const ReviewTests(head: '');
+
+  /// Marks [calls] of review [page]'s test file at [path], each with every
+  /// call it holds, as the server does (S518): a part of a change that
+  /// runs across calls marked alone, the change whole once each of its
+  /// parts is; one taken back from a change marked whole leaving its other
+  /// parts marked.
+  @override
+  Future<void> markReviewTests(
+    PageId page,
+    String path,
+    List<String> calls,
+    bool marked,
+  ) {
+    final review = _reviews[page];
+    final file = reviewTestsGiven[page]?.files
+        .where((each) => each.path == path)
+        .firstOrNull;
+    if (review == null || file == null) {
+      throw Refused('the review has no tests at $path');
+    }
+    reviewTestMarks.add((page: page, path: path, calls: calls, marked: marked));
+    final named = <String>{};
+    void partsOf(int at) {
+      named.addAll(file.calls[at].parts);
+      for (final kid in file.kidsOf(at)) {
+        partsOf(kid);
+      }
+    }
+
+    for (final key in calls) {
+      final at = file.calls.indexWhere((call) => call.key == key);
+      if (at < 0) throw Refused('$path has no call $key');
+      partsOf(at);
+    }
+    String idOf(String part) => part.substring(0, part.indexOf('@'));
+    // Each change's parts across the file, its calls' and those outside.
+    final partsOfChange = <String, Set<String>>{};
+    for (final part in [
+      for (final call in file.calls) ...call.parts,
+      ...file.outside,
+    ]) {
+      if (part.contains('@')) (partsOfChange[idOf(part)] ??= {}).add(part);
+    }
+    final state = review.state;
+    final parts = {...state.parts};
+    final changes = [
+      for (final part in named)
+        if (!part.contains('@')) part,
+    ];
+    for (final part in named.where((part) => part.contains('@'))) {
+      final id = idOf(part);
+      if (marked) {
+        parts.add(part);
+      } else {
+        if (state.marked.contains(id)) {
+          changes.add(id);
+          parts.addAll(partsOfChange[id]!.difference(named));
+        }
+        parts.remove(part);
+      }
+    }
+    if (marked) {
+      for (final MapEntry(key: id, value: all) in partsOfChange.entries) {
+        if (all.every(parts.contains)) {
+          changes.add(id);
+          parts.removeAll(all);
+        }
+      }
+    }
+    return _marking(page, changes, marked, parts: parts);
+  }
+
   /// Marks [changes] of review [page], or takes their marks back, as the
   /// server does, with the changes that make the same change as one of
   /// them: each file's and commit's row counts its marks again
-  /// ([reviewRowOf]), a thread on it that waits on you staying.
-  Future<void> _marking(PageId page, List<String> changes, bool marked) async {
+  /// ([reviewRowOf]), a thread on it that waits on you staying. Given
+  /// [parts], the parts marked through tests' marks stand as it says.
+  Future<void> _marking(
+    PageId page,
+    List<String> changes,
+    bool marked, {
+    Set<String>? parts,
+  }) async {
     final review = _reviews[page];
     if (review == null) throw Refused('no review ${page.value}');
     final state = review.state;
@@ -7352,6 +7445,7 @@ class FakeBackend implements Backend {
           head: state.head,
           seenHead: state.seenHead,
           marked: Set.unmodifiable(marks),
+          parts: Set.unmodifiable(parts ?? state.parts),
           since: state.since,
           changed: state.changed,
           places: state.places,
@@ -7437,6 +7531,7 @@ class FakeBackend implements Backend {
               ),
             ],
             marked: state.marked,
+            parts: state.parts,
             since: [
               for (final key in state.since)
                 if (review.commitOf(key)?.folderKey != folder) key,
@@ -7458,6 +7553,7 @@ class FakeBackend implements Backend {
           head: state.head,
           seenHead: state.head,
           marked: state.marked,
+          parts: state.parts,
           files: state.files,
           commits: state.commits,
           changed: state.changed,
@@ -8295,6 +8391,7 @@ class FakeBackend implements Backend {
           seenAt: state.seenAt,
           seen: state.seen,
           marked: state.marked,
+          parts: state.parts,
           since: state.since,
           files: state.files,
           commits: state.commits,

@@ -244,6 +244,21 @@ class ReviewFileCode {
   List<CodeSymbol> symbolsAt(CodeSide side) =>
       side == CodeSide.base ? baseSymbols : headSymbols;
 
+  /// It with [tokens], those of lines read at [side] past what the review
+  /// holds (S224's `reviews.lines`), under those it has: the colours of
+  /// lines a fold or a test's row opens, as the language's server read
+  /// them, from one place with its own (A364).
+  ReviewFileCode withRead(CodeSide side, CodeTokens tokens) => tokens.isEmpty
+      ? this
+      : ReviewFileCode(
+          base: side == CodeSide.base ? {...tokens, ...base} : base,
+          head: side == CodeSide.head ? {...tokens, ...head} : head,
+          symbols: symbols,
+          baseSymbols: baseSymbols,
+          headSymbols: headSymbols,
+          lacks: lacks,
+        );
+
   @override
   bool operator ==(Object other) =>
       other is ReviewFileCode &&
@@ -1039,6 +1054,7 @@ class ReviewState {
     this.seenAt,
     this.seen = const [],
     this.marked = const {},
+    this.parts = const {},
     this.since = const [],
     this.files = const [],
     this.commits = const [],
@@ -1063,6 +1079,10 @@ class ReviewState {
 
   /// The ids of the changes you marked reviewed.
   final Set<String> marked;
+
+  /// The parts you marked reviewed of changes not marked whole, through a
+  /// test's mark (S518), each as `<id>@<rows>`.
+  final Set<String> parts;
 
   /// The commits since your review, by their keys, oldest first.
   final List<String> since;
@@ -1096,6 +1116,7 @@ class ReviewState {
       other.seenAt == seenAt &&
       listEquals(other.seen, seen) &&
       setEquals(other.marked, marked) &&
+      setEquals(other.parts, parts) &&
       listEquals(other.since, since) &&
       listEquals(other.files, files) &&
       listEquals(other.commits, commits) &&
@@ -1111,6 +1132,7 @@ class ReviewState {
     seenAt,
     Object.hashAll(seen),
     Object.hashAllUnordered(marked),
+    Object.hashAllUnordered(parts),
     Object.hashAll(since),
     Object.hashAll(files),
     Object.hashAll(commits),
@@ -1595,6 +1617,7 @@ class Review implements ReviewHead {
           if (seen.folderKey == unit) seen,
       ]),
       marked: state.marked,
+      parts: state.parts,
       since: List.unmodifiable([
         for (final key in state.since)
           if (keys.contains(key)) key,

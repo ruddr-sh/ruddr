@@ -412,6 +412,7 @@ String _named(ReviewShows shows) => switch (shows) {
   ReviewHistoryShows(commit: null) => 'history',
   ReviewHistoryShows(:final commit?) => 'history:$commit',
   ReviewConversationShows() => 'conversation',
+  ReviewTestsShows() => 'tests',
 };
 
 /// What a review's code shows as [named] names it ([_named]); null for
@@ -435,6 +436,7 @@ ReviewShows? _shownIn(String? named) {
       commit: commit,
     ),
     ('conversation', null) => const ReviewConversationShows(),
+    ('tests', null) => const ReviewTestsShows(),
     _ => null,
   };
 }

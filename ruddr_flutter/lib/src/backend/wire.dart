@@ -26,6 +26,7 @@ import '../model/phone_pairing.dart';
 import '../model/project.dart';
 import '../model/quoted_words.dart';
 import '../model/review.dart';
+import '../model/review_tests.dart';
 import '../model/role.dart';
 import '../model/shortcuts.dart';
 import '../model/state.dart';
@@ -1538,6 +1539,98 @@ ReviewLensRead reviewLensOf(wire.ReviewCommitChanges read) => (
   changes: List.unmodifiable(read.changes),
 );
 
+/// [tests], a review's tests as sentences as S518's `reviews.tests` reads
+/// them: a call of a kind or a status the app doesn't know yet is left
+/// out, with the calls it holds.
+ReviewTests reviewTestsOf(wire.ReviewTests tests) => ReviewTests(
+  head: tests.head,
+  files: List.unmodifiable([
+    for (final file in tests.files) reviewTestFileOf(file),
+  ]),
+);
+
+/// [file], a review's test file as S518 reads it.
+ReviewTestFile reviewTestFileOf(wire.ReviewTestFile file) {
+  ReviewTestKind? kindOf(wire.ReviewTestKind kind) => switch (kind) {
+    wire.ReviewTestKind.test => ReviewTestKind.test,
+    wire.ReviewTestKind.group => ReviewTestKind.group,
+    wire.ReviewTestKind.label => ReviewTestKind.label,
+    wire.ReviewTestKind.unknown => null,
+  };
+  ReviewTestStatus? statusOf(wire.ReviewTestStatus status) => switch (status) {
+    wire.ReviewTestStatus.added => ReviewTestStatus.added,
+    wire.ReviewTestStatus.reworded => ReviewTestStatus.reworded,
+    wire.ReviewTestStatus.regrouped => ReviewTestStatus.regrouped,
+    wire.ReviewTestStatus.renamed => ReviewTestStatus.renamed,
+    wire.ReviewTestStatus.unchanged => ReviewTestStatus.unchanged,
+    wire.ReviewTestStatus.removed => ReviewTestStatus.removed,
+    wire.ReviewTestStatus.unknown => null,
+  };
+  ReviewTestWordChange changeOf(wire.ReviewTestWordChange change) =>
+      switch (change) {
+        wire.ReviewTestWordChange.added => ReviewTestWordChange.added,
+        wire.ReviewTestWordChange.removed => ReviewTestWordChange.removed,
+        _ => ReviewTestWordChange.kept,
+      };
+  // Each call's index among those kept, a call left out taking those it
+  // holds with it.
+  final kept = <int, int>{};
+  final calls = <ReviewTestCall>[];
+  for (final (at, call) in file.calls.indexed) {
+    final kind = kindOf(call.kind);
+    final status = statusOf(call.status);
+    final parent = call.parent;
+    if (kind == null ||
+        status == null ||
+        (parent != null && !kept.containsKey(parent))) {
+      continue;
+    }
+    kept[at] = calls.length;
+    calls.add(
+      ReviewTestCall(
+        key: call.key,
+        parent: parent == null ? null : kept[parent],
+        kind: kind,
+        status: status,
+        title: call.title,
+        sentence: call.sentence,
+        was: call.was,
+        words: switch (call.words) {
+          final words? => List.unmodifiable([
+            for (final word in words)
+              (word: word.word, change: changeOf(word.change)),
+          ]),
+          null => null,
+        },
+        leaves: switch (call.leaves) {
+          final leaves? => List.unmodifiable(leaves),
+          null => null,
+        },
+        expects: call.expects,
+        setsUp: call.setsUp,
+        line: call.line,
+        end: call.end,
+        oldLine: call.oldLine,
+        oldEnd: call.oldEnd,
+        added: call.added,
+        removed: call.removed,
+        ownAdded: call.ownAdded,
+        ownRemoved: call.ownRemoved,
+        parts: List.unmodifiable(call.parts),
+      ),
+    );
+  }
+  return ReviewTestFile(
+    path: file.path,
+    added: file.added,
+    reworded: file.reworded,
+    regrouped: file.regrouped,
+    removed: file.removed,
+    calls: List.unmodifiable(calls),
+    outside: List.unmodifiable(file.outside),
+  );
+}
+
 ReviewState reviewStateOf(wire.ReviewState state) {
   ReviewRow rowOf(wire.ReviewRow row) => ReviewRow(
     key: row.key,
@@ -1565,6 +1658,9 @@ ReviewState reviewStateOf(wire.ReviewState state) {
         ),
     ]),
     marked: Set.unmodifiable(state.marked),
+    // The parts marked through a test's mark (S518): none from a server
+    // before it.
+    parts: Set.unmodifiable(state.parts ?? const <String>[]),
     since: List.unmodifiable(state.since),
     files: List.unmodifiable([for (final row in state.files) rowOf(row)]),
     commits: List.unmodifiable([for (final row in state.commits) rowOf(row)]),

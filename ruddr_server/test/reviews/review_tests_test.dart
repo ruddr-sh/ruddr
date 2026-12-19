@@ -761,6 +761,172 @@ void main() {
     );
 
     group(
+      'Given the review of a branch whose test file removes the Given "a closed picker," with its two tests, and the label "Picker integration" with its one test, and keeps "Given a picker,",',
+      () {
+        late int pageId;
+
+        setUpAll(() async {
+          final world = await DecisionWorld.start(sessionBuilder);
+          RuddrServices.decisions = world.decisions;
+          addTearDown(() => RuddrServices.decisions = null);
+          final review = await branchReview(
+            world,
+            branch: 'closed',
+            message: 'test: Drop the closed picker',
+            base: {
+              'test/picker_test.dart': '''
+import 'package:test/test.dart';
+
+void main() {
+  group('Given a picker,', () {
+    test('when it opens, then it lists its models.', () {
+      expect(2, isPositive);
+    });
+  });
+
+  group('Given a closed picker,', () {
+    final picker = Picker.closed();
+
+    test('when it opens, then it says so.', () {
+      expect(picker.says, 'closed');
+    });
+
+    test('when it closes, then nothing is kept.', () {
+      expect(picker.kept, isEmpty);
+    });
+  });
+
+  harness('Picker integration', () {
+    test('Given a harness, when it runs, then it passes.', () {
+      expect(harnessRuns(), isTrue);
+    });
+  });
+}
+''',
+            },
+            head: {
+              'test/picker_test.dart': '''
+import 'package:test/test.dart';
+
+void main() {
+  group('Given a picker,', () {
+    test('when it opens, then it lists its models.', () {
+      expect(2, isPositive);
+    });
+  });
+}
+''',
+            },
+          );
+          pageId = review.pageId;
+        });
+
+        group('when the app reads the review\'s tests,', () {
+          late ReviewTestFile file;
+
+          setUpAll(() async {
+            file = (await endpoints.reviews.tests(
+              asOwner(sessionBuilder),
+              pageId,
+            )).files.single;
+          });
+
+          test(
+            'then each removed test comes as a removed call of its own under its group\'s or its label\'s, with its lines at the base (A364).',
+            () {
+              final calls = file.calls;
+
+              expect(
+                [
+                  for (final call in calls)
+                    if (call.status == ReviewTestStatus.removed)
+                      (
+                        call.kind,
+                        call.parent == null ? null : calls[call.parent!].title,
+                        call.title,
+                        call.oldLine,
+                        call.oldEnd,
+                      ),
+                ],
+                [
+                  (
+                    ReviewTestKind.group,
+                    null,
+                    'Given a closed picker,',
+                    10,
+                    20,
+                  ),
+                  (
+                    ReviewTestKind.test,
+                    'Given a closed picker,',
+                    'when it opens, then it says so.',
+                    13,
+                    15,
+                  ),
+                  (
+                    ReviewTestKind.test,
+                    'Given a closed picker,',
+                    'when it closes, then nothing is kept.',
+                    17,
+                    19,
+                  ),
+                  (ReviewTestKind.label, null, 'Picker integration', 22, 26),
+                  (
+                    ReviewTestKind.test,
+                    'Picker integration',
+                    'Given a harness, when it runs, then it passes.',
+                    23,
+                    25,
+                  ),
+                ],
+              );
+            },
+          );
+
+          test(
+            'then each removed call owns rows of the change of its own, the group its own line alone, none shared (A364).',
+            () {
+              // Each removed call's rows of the change, from its parts.
+              List<int> rowsOf(ReviewTestCall call) => [
+                for (final part in call.parts)
+                  for (final run in part.split('@').last.split(','))
+                    for (
+                      var row = int.parse(run.split('-').first);
+                      row <= int.parse(run.split('-').last);
+                      row++
+                    )
+                      row,
+              ];
+              final removed = [
+                for (final call in file.calls)
+                  if (call.status == ReviewTestStatus.removed) call,
+              ];
+              final all = [for (final call in removed) ...rowsOf(call)];
+
+              expect(
+                [
+                  for (final call in removed) (call.title, rowsOf(call).length),
+                ],
+                [
+                  ('Given a closed picker,', 2),
+                  ('when it opens, then it says so.', 2),
+                  ('when it closes, then nothing is kept.', 2),
+                  ('Picker integration', 1),
+                  ('Given a harness, when it runs, then it passes.', 2),
+                ],
+              );
+              expect(all.length - all.toSet().length, 0);
+            },
+          );
+
+          test('then the file counts three tests removed.', () {
+            expect(file.removed, 3);
+          });
+        });
+      },
+    );
+
+    group(
       'Given the review of a branch whose test file inlines its one Given, "a run,", into its test with the sentence unchanged,',
       () {
         late int pageId;

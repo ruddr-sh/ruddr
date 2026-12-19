@@ -497,6 +497,17 @@ abstract interface class ServerApi {
   /// `reviews.markCommit(pageId, sha, marked)`.
   Future<void> markReviewCommit(int pageId, String sha, bool marked);
 
+  /// `reviews.tests(pageId)` (S518).
+  Future<wire.ReviewTests> reviewTests(int pageId);
+
+  /// `reviews.markTests(pageId, path, calls, marked)` (S518).
+  Future<void> markReviewTests(
+    int pageId,
+    String path,
+    List<String> calls,
+    bool marked,
+  );
+
   /// `reviews.seen(pageId, folder:)`: of [folder], a unit's scope, alone
   /// when given (S459).
   Future<void> seenReview(int pageId, {String? folder});
@@ -1896,6 +1907,18 @@ class ClientApi implements ServerApi {
   @override
   Future<void> markReviewCommit(int pageId, String sha, bool marked) =>
       client.reviews.markCommit(pageId, sha, marked);
+
+  @override
+  Future<wire.ReviewTests> reviewTests(int pageId) =>
+      client.reviews.tests(pageId);
+
+  @override
+  Future<void> markReviewTests(
+    int pageId,
+    String path,
+    List<String> calls,
+    bool marked,
+  ) => client.reviews.markTests(pageId, path, calls, marked);
 
   @override
   Future<void> seenReview(int pageId, {String? folder}) =>

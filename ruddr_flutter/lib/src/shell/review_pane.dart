@@ -17,6 +17,7 @@ import '../model/code_grammar.dart';
 import '../model/highlight.dart';
 import '../model/page.dart';
 import '../model/review.dart';
+import '../model/review_tests.dart' show ReviewTests;
 import '../model/shortcuts.dart';
 import '../model/thread.dart' show YourImage;
 import '../model/work.dart' show WorkWaits;
@@ -64,6 +65,7 @@ import 'side_widths.dart';
 import 'window_frame.dart' show windowFrameProvider;
 import 'review_post.dart';
 import 'review_state.dart';
+import 'review_tests.dart';
 import 'vs_code.dart';
 import 'out_of_reach.dart' show serverReachProvider;
 import 'warm_chat.dart' show WarmScope;
@@ -1322,6 +1324,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     ReviewCommitShows() ||
     ReviewUnitShows() ||
     ReviewHistoryShows() ||
+    ReviewTestsShows() ||
     ReviewSinceShows() ||
     ReviewLandedShows() => true,
     ReviewAllShows() || ReviewConversationShows() || null => false,
@@ -2272,6 +2275,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
 
   @override
   void dispose() {
+    _testsReading.dispose();
     _leaveEscapes();
     _listWidth.dispose();
     _scroll.dispose();
@@ -3672,18 +3676,9 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       if (value.tokens.isEmpty || value.head != review.endsOf(path).head) {
         continue;
       }
-      final held = code[path] ?? const ReviewFileCode();
-      code[path] = ReviewFileCode(
-        base: side == CodeSide.base
-            ? {...value.tokens, ...held.base}
-            : held.base,
-        head: side == CodeSide.head
-            ? {...value.tokens, ...held.head}
-            : held.head,
-        symbols: held.symbols,
-        baseSymbols: held.baseSymbols,
-        headSymbols: held.headSymbols,
-        lacks: held.lacks,
+      code[path] = (code[path] ?? const ReviewFileCode()).withRead(
+        side,
+        value.tokens,
       );
     }
     return code;
@@ -4362,9 +4357,15 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     // Read again only once its code, its sections or its folds' lines
     // change, or the colours of lines that showed bare come (S224), so that
     // each line's colours stand as they were until its own change (A133).
+    // While Tests shows in the code's place, its test files, whose lines
+    // open under their rows there (A364).
+    final testsShown = shows is ReviewTestsShows
+        ? ref.watch(reviewScopedTestsProvider(widget.page))
+        : null;
     final languageFor = (
       review?.code,
       sections,
+      testsShown,
       _rowsVersion,
       ref.watch(reviewColoursProvider(widget.page)),
     );
@@ -4375,10 +4376,15 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
           : CodeLanguage(
               code: _codeWithReads(review),
               // Its files as their grammars read them, whole once the
-              // review holds their texts (A129; round 5).
+              // review holds their texts (A129; round 5); the test files
+              // Tests shows, so that a test's lines take the colours they
+              // take in the file.
               grammar: {
                 for (final section in sections)
                   section.file.path: grammar.of(section.file),
+                for (final tests in testsShown?.files ?? const [])
+                  if (review.fileAt(tests.path) case final file?)
+                    file.path: grammar.of(file),
               },
             );
       // Its language's server's tokens name what the cursor stands on:
@@ -4636,6 +4642,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       final scroll = _scroll;
       final codeList = _codeList;
       final head = _CodeHead(
+        tests: _testsHeadOf(shows),
         alone: switch ((threadAlone, review)) {
           (final thread?, final review?) => (
             path: _alonePathOf(review, thread),
@@ -4917,6 +4924,11 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                                 // (S258).
                                 (ReviewConversationShows(), final review?) =>
                                   _conversationOf(review, threads, agent),
+                                // The review's Tests in the code's place
+                                // (A364).
+                                (ReviewTestsShows(), final review?) => _testsOf(
+                                  review,
+                                ),
                                 // Its lens on its way (S224): its agent's
                                 // face in the code's middle, its code
                                 // fading in as it comes (loading.md).
@@ -5038,6 +5050,13 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                 ? () => _openOnGitHub(review)
                 : () {
                     places.showConversation();
+                    _foldBesideChat();
+                  },
+            // Tests, above the keys, in the code's place (A364).
+            onTests: review.closed != null
+                ? null
+                : () {
+                    places.showTests();
                     _foldBesideChat();
                   },
             // Post review, or a closed review's Reopen, stands over the
@@ -5332,6 +5351,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _CodeHead(
+          tests: _testsHeadOf(shows),
           review: review,
           now: ref.read(clockProvider).now(),
           onSince: ref
@@ -5367,6 +5387,8 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                   reviewThreads,
                   agent,
                 ),
+                // The review's Tests in the code's place (A364).
+                (ReviewTestsShows(), final review?) => _testsOf(review),
                 // Its lens on its way (S224), as on the desktop.
                 _ => _WithChat(
                   ofChat,
@@ -5906,6 +5928,64 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     );
   }
 
+  /// Which test file the Tests view reads, for the code's head to say
+  /// (A364).
+  final _testsReading = TestsReading();
+
+  /// What the code's head says of the review's tests while [shows] is
+  /// Tests, once read; none otherwise.
+  ({ReviewTests tests, TestsReading reading})? _testsHeadOf(
+    ReviewShows? shows,
+  ) {
+    if (shows is! ReviewTestsShows) return null;
+    final tests = ref.watch(reviewScopedTestsProvider(widget.page));
+    return tests == null ? null : (tests: tests, reading: _testsReading);
+  }
+
+  /// The review's Tests in the code's place (A364; review.md, *Tests as
+  /// sentences*), once read: a row's mark reviews its test, a group's
+  /// everything under it, a file's head's its file whole, and a row's ↗
+  /// takes the code to its file at its call, pulsing it.
+  Widget _testsOf(Review review) {
+    final tests = ref.watch(reviewScopedTestsProvider(widget.page));
+    if (tests == null) {
+      return ColoredBox(color: Palette.of(context).surface);
+    }
+    return ReviewTestsView(
+      key: const ValueKey(ReviewTestsView),
+      review: review,
+      tests: tests,
+      reading: _testsReading,
+      language: _language,
+      takesKeys: widget.expanded,
+      onMark: (path, calls, marked) {
+        _yourMarks++;
+        unawaited(
+          _quietly(
+            ref
+                .read(backendProvider)
+                .markReviewTests(widget.page, path, calls, marked),
+            "while marking a review's tests",
+          ),
+        );
+      },
+      onMarkFile: (path, marked) {
+        _yourMarks++;
+        unawaited(
+          _quietly(
+            ref.read(backendProvider).markReviewFile(widget.page, path, marked),
+            "while marking a review's file",
+          ),
+        );
+      },
+      onOpenAt: (path, line, side) {
+        final lines = (file: path, first: line, last: line, side: side);
+        void go() => _goToLines(lines, again: go, pulses: true);
+        go();
+      },
+    );
+  }
+
   /// A PR's Conversation in the code's place (S258; review.md, *The
   /// list*), its threads on the review itself at its top, each standing as
   /// the code's do (review-threads/p1 A): open while not resolved, else on
@@ -6343,9 +6423,15 @@ class _CodeHead extends StatelessWidget {
     this.steps,
     this.onSince,
     this.alone,
+    this.tests,
   });
 
   final Review? review;
+
+  /// The review's tests, as the Tests view's head says them (A364; page
+  /// 94's `.tvh`): what they add and change and their files, then the file
+  /// the view reads, its place among them, and ↑ and ↓ to the next.
+  final ({ReviewTests tests, TestsReading reading})? tests;
 
   /// A thread alone in the code's place (review.md, *Round 5*'s
   /// *Threads*; page 72's #threads-b): the [path] bar of its file as its
@@ -6529,6 +6615,17 @@ class _CodeHead extends StatelessWidget {
         }
       // The PR on GitHub and the people in its Conversation (S258; round
       // 4's `.cnv-h`).
+      // What the review's tests add and change, and their files (A364;
+      // page 94's `.tvh`).
+      case ReviewTestsShows():
+        what = (
+          name: 'Tests',
+          style: strong.copyWith(fontFamily: Fonts.ui),
+          rest: switch (tests) {
+            (:final tests, reading: _) => testsHeadOf(tests),
+            null => '',
+          },
+        );
       case ReviewConversationShows():
         what = (
           name: 'Conversation',
@@ -6547,7 +6644,9 @@ class _CodeHead extends StatelessWidget {
     // History and Conversation stand in the code's place, with no code to
     // wrap nor a file to open.
     final codeless =
-        shows is ReviewHistoryShows || shows is ReviewConversationShows;
+        shows is ReviewHistoryShows ||
+        shows is ReviewConversationShows ||
+        shows is ReviewTestsShows;
     final onBack = this.onBack;
     if (alone case (:final path)) {
       return _framed(
@@ -6674,6 +6773,13 @@ class _CodeHead extends StatelessWidget {
             if (what != null && !codeless) CodeWrapButton(phone: phone),
             if (vsCode case final vsCode? when !codeless)
               VsCodeButton(link: vsCode.link, line: vsCode.line),
+            // Reading, its file and its place, and ↑ and ↓ (page 94's
+            // `.rd`).
+            if (tests case (
+              tests: _,
+              :final reading,
+            ) when shows is ReviewTestsShows)
+              TestsReadingHead(reading: reading),
             if (news case (:final count, :final onPressed))
               // Its count's lenses read as it shows (S224).
               AsksLenses(
