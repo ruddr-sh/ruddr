@@ -8,8 +8,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart' show SchedulerBinding, Ticker;
 import 'package:flutter/widgets.dart';
 
-import '../model/review.dart'
-    show ReviewChange, ReviewFile, ReviewLine, ReviewLineKind;
+import '../model/review.dart' show ReviewChange, ReviewFile, ReviewLineKind;
 import '../theme/motion.dart';
 import '../widgets/wheel_glide.dart' show WheelGlidePosition;
 import 'code_wrap.dart';
@@ -148,10 +147,11 @@ class CodeLayout extends ChangeNotifier {
   /// what it ends with already ([withEndsRoom]).
   bool _rowMoreOf(CodeLine row, double lead) {
     if (!_wrap.wraps || lead <= 0) return false;
-    final rows = rowsOf(row.line);
+    final rows = rowsOf(row);
+    final wrap = _wrapOf(row);
     final ends = (row.endsRoom != null ? _ends.diff : 0) + _sameRoomOf(row);
-    return withEndsRoom(rows, row.line.text, _wrap, ends + lead).count >
-        withEndsRoom(rows, row.line.text, _wrap, ends).count;
+    return withEndsRoom(rows, row.line.text, wrap, ends + lead).count >
+        withEndsRoom(rows, row.line.text, wrap, ends).count;
   }
 
   /// Each line's rows, as worked out for the wrap they were ([rowsOf]);
@@ -211,7 +211,7 @@ class CodeLayout extends ChangeNotifier {
     final at = end == null ? null : indexOf(end.id);
     final row = at == null ? null : _rows[at];
     if (end == null || row is! CodeLine) return _widest;
-    return math.max(_widest, _widthOf(row, rowsOf(row.line)) + end.room);
+    return math.max(_widest, _widthOf(row, rowsOf(row)) + end.room);
   }
 
   /// Which of its heights stand: a new one each time they change, but for
@@ -281,45 +281,70 @@ class CodeLayout extends ChangeNotifier {
   /// heights change with the wrap.
   Listenable get moved => _moved;
 
-  /// [line]'s rows as its pane wraps it now, measured once for each wrap.
-  CodeRows rowsOf(ReviewLine line) {
+  /// [row]'s line's rows as its pane wraps it now, at the room its inset
+  /// leaves it ([CodeLine.inset]), measured once for each wrap.
+  CodeRows rowsOf(CodeLine row) {
+    final line = row.line;
+    final wrap = _wrapOf(row);
     final kept = _lineRows[line];
     if (kept != null) {
-      if (identical(kept.$1, _wrap)) return kept.$2;
+      if (identical(kept.$1, wrap)) return kept.$2;
       // Kept for the same wrap as it stood before, as it's turned off and
       // on again: kept for this one, as it's asked again.
-      if (kept.$1 == _wrap) {
-        _lineRows[line] = (_wrap, kept.$2);
+      if (kept.$1 == wrap) {
+        _lineRows[line] = (wrap, kept.$2);
         return kept.$2;
       }
     }
-    final rows = lineRowsOf(line.text, _wrap);
-    _lineRows[line] = (_wrap, rows);
+    final rows = lineRowsOf(line.text, wrap);
+    _lineRows[line] = (wrap, rows);
     _linesMeasured++;
     return rows;
   }
 
-  /// Whether [line] was measured as its pane wraps now: a plain line
-  /// stands as it measured then, wherever it stands, so that the rows
+  /// How [row]'s line wraps: as its pane's lines do, at the room its inset
+  /// leaves it ([CodeWrap.within]; A365), worked out once for each wrap and
+  /// inset.
+  CodeWrap _wrapOf(CodeLine row) {
+    final inset = row.inset;
+    if (inset.horizontal <= 0) return _wrap;
+    return _within[inset.horizontal] ??= _wrap.within(inset);
+  }
+
+  final _within = <double, CodeWrap>{};
+
+  /// Whether [row]'s line was measured as its pane wraps it now: a plain
+  /// line stands as it measured then, wherever it stands, so that the rows
   /// stand as tall once rows stand anew as before it, and a jump that
   /// measured the rows it landed among stays where they put it (A164).
-  bool _known(ReviewLine line) => _lineRows[line]?.$1 == _wrap;
+  bool _known(CodeLine row) => _lineRows[row.line]?.$1 == _wrapOf(row);
 
   /// How many rows a line of [length] code units takes, as far as it's
   /// known without measuring it, reading nothing of it but its length: as
   /// many as that takes in its type's columns, which are its own
   /// unwrapped, and theirs, or one fewer, wrapped, a row breaking where it
-  /// can.
-  int _rowsOfLength(int length) => !_wrap.wraps || length <= _columns
-      ? 1
-      : (length + _columns - 1) ~/ _columns;
+  /// can; in [columns], a row's own at its inset, for one standing in.
+  int _rowsOfLength(int length, [int? columns]) {
+    final room = columns ?? _columns;
+    return !_wrap.wraps || length <= room ? 1 : (length + room - 1) ~/ room;
+  }
+
+  /// How many rows [row]'s line takes as far as its length says
+  /// ([_rowsOfLength]), at the room its inset leaves it.
+  int _rowsOfLineLength(CodeLine row) => _rowsOfLength(
+    row.line.text.length,
+    row.inset.horizontal <= 0 ? null : _wrapOf(row).columns,
+  );
 
   /// How wide [row] stands unwrapped, its line's [rows] whole, with show
   /// diff at its end, past its text, on its check's line, and the same
-  /// change's count before it: what the lines scroll sideways to take in
-  /// ([widest]).
+  /// change's count before it, and its inset's room ([CodeLine.inset]):
+  /// what the lines scroll sideways to take in ([widest]).
   double _widthOf(CodeLine row, CodeRows rows) =>
-      rows.width + (row.saysDiff ? _ends.diff : 0) + _sameRoomOf(row);
+      rows.width +
+      (row.saysDiff ? _ends.diff : 0) +
+      _sameRoomOf(row) +
+      row.inset.horizontal / _wrap.zoom;
 
   /// [row]'s rows as its pane draws it now: its line's ([rowsOf]), with
   /// the row of its own show diff takes past its text on the line that says
@@ -328,7 +353,7 @@ class CodeLayout extends ChangeNotifier {
       (row.saysDiff || row.same != null || _cursorLeadOf(row) > 0) &&
           endsRowOf(row)
       ? _withEnds(row)
-      : rowsOf(row.line);
+      : rowsOf(row);
 
   /// Whether show diff's room past [row]'s text takes a row of its own, its
   /// text's last row not holding it ([withEndsRoom]), on a line that has
@@ -336,16 +361,16 @@ class CodeLayout extends ChangeNotifier {
   bool endsRowOf(CodeLine row) =>
       (row.endsRoom != null || row.same != null || _cursorLeadOf(row) > 0) &&
       _wrapRoomOf(row) > 0 &&
-      _withEnds(row).count > rowsOf(row.line).count;
+      _withEnds(row).count > rowsOf(row).count;
 
   CodeRows _withEnds(CodeLine row) {
-    final rows = rowsOf(row.line);
+    final rows = rowsOf(row);
     final ends = _wrapRoomOf(row);
     final kept = _endsRows[row.line];
     if (kept != null && identical(kept.$1, rows) && kept.$2 == ends) {
       return kept.$3;
     }
-    final room = withEndsRoom(rows, row.line.text, _wrap, ends);
+    final room = withEndsRoom(rows, row.line.text, _wrapOf(row), ends);
     _endsRows[row.line] = (rows, ends, room);
     return room;
   }
@@ -451,6 +476,7 @@ class CodeLayout extends ChangeNotifier {
     }
     _wrap = wrap;
     _columns = wrap.columns;
+    _within.clear();
     _peekWrap = peekWrapOf(wrap);
     _metrics = metrics;
     _ends = ends;
@@ -639,8 +665,8 @@ class CodeLayout extends ChangeNotifier {
         continue;
       }
       index.line(at, row);
-      if (_plain(row) && !_known(row.line)) {
-        own[at] = _rowsOfLength(row.line.text.length) * tall;
+      if (_plain(row) && !_known(row)) {
+        own[at] = _rowsOfLineLength(row) * tall;
         continue;
       }
       _measureLine(at, row);
@@ -762,13 +788,18 @@ class CodeLayout extends ChangeNotifier {
   /// wide it stands whole, with show diff at its end, past its text, on its
   /// check's line, and the same change's count before it ([widest]).
   void _measureLine(int at, CodeLine row) {
-    final lineRows = rowsOf(row.line);
+    final lineRows = rowsOf(row);
     _own[at] = lineRows.count * _metrics.line;
     _measured[at] = 1;
     if (endsRowOf(row)) {
       (_endsRow ??= Float64List(_rows.length))[at] = 1;
       if (row.same != null &&
-          withEndsRoom(lineRows, row.line.text, _wrap, _sameRoomOf(row)).count >
+          withEndsRoom(
+                lineRows,
+                row.line.text,
+                _wrapOf(row),
+                _sameRoomOf(row),
+              ).count >
               lineRows.count) {
         (_sameRow ??= Float64List(_rows.length))[at] = 1;
       }
@@ -1073,8 +1104,8 @@ class CodeLayout extends ChangeNotifier {
       var y = _metrics.top;
       for (final (at, row) in _settled.indexed) {
         offsets[at] = y;
-        y += row is CodeLine && _plain(row) && !_known(row.line)
-            ? _rowsOfLength(row.line.text.length) * _metrics.line
+        y += row is CodeLine && _plain(row) && !_known(row)
+            ? _rowsOfLineLength(row) * _metrics.line
             : restOf(row);
       }
       offsets[_settled.length] = y;

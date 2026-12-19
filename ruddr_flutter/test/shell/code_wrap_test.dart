@@ -16,6 +16,7 @@ import 'package:ruddr_flutter/src/shell/review_code.dart'
         LinePaint,
         RenderCodeLine,
         ReviewCode,
+        ReviewLineRow,
         ReviewPeek,
         ReviewPeekLine,
         ReviewPhoneCode,
@@ -26,7 +27,8 @@ import '../support/buttons.dart' show pressedFace, toggleFaceOf;
 import '../support/files_fixtures.dart';
 import '../support/pages.dart' show letPageSettle;
 import '../support/semantics.dart';
-import '../support/reviews.dart' show codeFootIn, wordIn;
+import '../support/reviews.dart'
+    show codeFootIn, codeRowsIn, rectInCode, wordIn;
 import '../support/side_lines.dart' show mouseCursor;
 import '../phone/files_test.dart' show fileScreen, showFilesOnPhone;
 import '../support/work_fixtures.dart';
@@ -291,6 +293,35 @@ void main() {
           (wraps: true, text: wideLine(1), under: true),
         );
       });
+
+      testWidgets(
+        'when wide_rows.dart opens, '
+        'then its line 1 stands across the code, from its left to its right, no character of its rows past it (A365).',
+        (tester) async {
+          await showKestrelFiles(tester, backend);
+
+          await openUntilDrawn(tester, widePath, wideLine(1).substring(0, 20));
+          await letPageSettle(tester);
+
+          final code = find.descendant(
+            of: filesCode,
+            matching: find.byType(ReviewCode),
+          );
+          final line = find.ancestor(
+            of: lineNumberedAs(1),
+            matching: find.byType(ReviewLineRow),
+          );
+          final across = rectInCode(tester, code, line);
+          final rows = codeRowsIn(tester, code, line);
+          final width = tester.renderObject<RenderBox>(code).size.width;
+          expect(across.left, moreOrLessEquals(0));
+          expect(across.right, moreOrLessEquals(width));
+          expect(rows, hasLength(greaterThan(1)));
+          expect([
+            for (final row in rows) row.end,
+          ], everyElement(lessThanOrEqualTo(across.right)));
+        },
+      );
 
       testWidgets(
         'when wide_rows.dart opens, its lines wrapping, '
@@ -585,6 +616,39 @@ void main() {
           (wraps: true, text: wideLine(1).trimLeft(), tall: 0, under: true),
         );
       });
+
+      testWidgets(
+        'when wide_rows.dart is tapped in the tree, '
+        'then its line 1 stands across the code, from its left to its right, no character of its rows past it (A365).',
+        (tester) async {
+          await showFilesOnPhone(tester, backend);
+
+          await openInTree(tester, [
+            'ruddr_server',
+            'lib',
+            'hc',
+            'wide_rows.dart',
+          ]);
+
+          final code = find.descendant(
+            of: fileScreen,
+            matching: find.byType(ReviewPhoneCode),
+          );
+          final line = find.ancestor(
+            of: lineNumberedAs(1, within: fileScreen),
+            matching: find.byType(ReviewPhoneLine),
+          );
+          final across = rectInCode(tester, code, line);
+          final rows = codeRowsIn(tester, code, line);
+          final width = tester.renderObject<RenderBox>(code).size.width;
+          expect(across.left, moreOrLessEquals(0));
+          expect(across.right, moreOrLessEquals(width));
+          expect(rows, hasLength(greaterThan(1)));
+          expect([
+            for (final row in rows) row.end,
+          ], everyElement(lessThanOrEqualTo(across.right)));
+        },
+      );
 
       testWidgets('when wide_rows.dart is tapped in the tree, Wrap is tapped, '
           'and its code is dragged to the left, '

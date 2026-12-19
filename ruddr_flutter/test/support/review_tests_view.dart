@@ -27,6 +27,50 @@ Finder get testsCode => inTests(
   ),
 );
 
+/// The line of the Tests view's code reading [text], open under a row, the
+/// desktop's or the phone's.
+Finder testsLine(String text) => find.descendant(
+  of: testsCode,
+  matching: find.byWidgetPredicate(
+    (widget) => switch (widget) {
+      ReviewLineRow(:final row) ||
+      ReviewPhoneLine(:final row) => row.line.text == text,
+      _ => false,
+    },
+  ),
+);
+
+/// The rows of the Tests view's line reading [text], in order, as it
+/// wraps, in the code's own pixels ([codeRowsIn]).
+List<({String text, Rect room, double end})> testsLineRows(
+  WidgetTester tester,
+  String text,
+) => codeRowsIn(tester, testsCode, testsLine(text));
+
+/// Where what [finder] finds stands in the Tests view's code, in its own
+/// pixels ([rectInCode]).
+Rect inTestsCode(WidgetTester tester, Finder finder) =>
+    rectInCode(tester, testsCode, finder);
+
+/// Where each line open in the Tests view's code stands in it
+/// ([inTestsCode]), in order.
+List<Rect> testsLines(WidgetTester tester) {
+  final lines = find.descendant(
+    of: testsCode,
+    matching: find.byWidgetPredicate(
+      (widget) => widget is ReviewLineRow || widget is ReviewPhoneLine,
+    ),
+  );
+  return [
+    for (var at = 0; at < lines.evaluate().length; at++)
+      inTestsCode(tester, lines.at(at)),
+  ];
+}
+
+/// How wide the Tests view's code stands, in its own pixels.
+double testsCodeWidth(WidgetTester tester) =>
+    tester.renderObject<RenderBox>(testsCode).size.width;
+
 /// The Tests row of the review's list, above its keys.
 Finder get testsListRow => inReviewList(find.text('Tests'));
 
@@ -276,3 +320,11 @@ String testRowDrawn(WidgetTester tester, String words) {
   }
   return out.join(' ');
 }
+
+/// The ground the code [code] finds stands on, the desktop's or the
+/// phone's, under its lines and its gutter.
+Color groundOf(WidgetTester tester, Finder code) =>
+    switch (tester.widget(code)) {
+      ReviewCode(:final ground) || ReviewPhoneCode(:final ground) => ground,
+      final other => throw StateError('$other is no code view'),
+    };

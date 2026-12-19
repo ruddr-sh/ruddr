@@ -36,9 +36,17 @@ abstract final class TestsPage {
   static const promoted =
       'when a model is promoted, then its tab follows the latest.';
 
+  /// The line of the test over no models that expects its throw.
+  static const throwsExpect =
+      '      expect(() => Picker([]).pick(atlas), throwsStateError);';
+
   /// picker_test.dart's one change: its Given's setup on three lines, a new
   /// group of two tests, a test reworded, a new test, and a new Given.
-  static final pickerChange = ReviewChange(
+  static final pickerChange = pickerChangeExpecting(throwsExpect);
+
+  /// picker_test.dart's one change, its test over no models expecting its
+  /// throw on [throwing]'s line.
+  static ReviewChange pickerChangeExpecting(String throwing) => ReviewChange(
     id: 'c4',
     oldStart: 3,
     oldCount: 12,
@@ -80,10 +88,7 @@ abstract final class TestsPage {
       _kept(13, 31, '  });'),
       _added(32, "  group('$noModels', () {"),
       _added(33, "    test('$throws', () {"),
-      _added(
-        34,
-        '      expect(() => Picker([]).pick(atlas), throwsStateError);',
-      ),
+      _added(34, throwing),
       _added(35, '    });'),
       _added(36, '  });'),
       _kept(14, 37, '}'),

@@ -612,6 +612,12 @@ class ReviewTestsView extends ConsumerStatefulWidget {
   /// line at the end it's given: a removed call's at the base.
   final void Function(String path, int line, CodeSide side) onOpenAt;
 
+  /// How far before a row's words the box of the lines a click opens under
+  /// it starts, at the row's depth, and how far in from the view's right it
+  /// ends (A365; page 94's `.tcode`).
+  static const boxBefore = 12.0;
+  static const boxIn = 42.0;
+
   @override
   ConsumerState<ReviewTestsView> createState() => _ReviewTestsViewState();
 }
@@ -1062,8 +1068,28 @@ class _ReviewTestsViewState extends ConsumerState<ReviewTestsView>
           out.add(
             CodeAside(file, ('top', row.key), height: _codeTop, within: true),
           );
-          for (final line in opened) {
-            out.add(CodeLine(file, change, line, first: false));
+          // In their box at the row's depth (page 94's `.tcode`): from a
+          // little before its words to near the view's right, its corners
+          // round.
+          final depth = row is _CallRow ? row.depth : 0;
+          final inset = EdgeInsets.only(
+            left: _textAt + depth * _step - ReviewTestsView.boxBefore,
+            right: ReviewTestsView.boxIn,
+          );
+          for (final (at, line) in opened.indexed) {
+            out.add(
+              CodeLine(
+                file,
+                change,
+                line,
+                first: false,
+                inset: inset,
+                corners: BorderRadius.vertical(
+                  top: at == 0 ? _boxCorner : Radius.zero,
+                  bottom: at == opened.length - 1 ? _boxCorner : Radius.zero,
+                ),
+              ),
+            );
           }
           out.add(
             CodeAside(file, ('foot', row.key), height: _codeFoot, within: true),
@@ -1138,6 +1164,9 @@ class _ReviewTestsViewState extends ConsumerState<ReviewTestsView>
       },
     };
     final wraps = ref.watch(codeWrapsProvider);
+    // On the code's ground, in the code's place, as page 94's `.tv` stands
+    // (`--cg`), a test's lines in their box on it.
+    final ground = palette.codeInks.ground;
     final view = Focus(
       focusNode: _focus,
       onKeyEvent: (_, event) => _keyed(event, left, keyed)
@@ -1147,7 +1176,7 @@ class _ReviewTestsViewState extends ConsumerState<ReviewTestsView>
       child: phone
           ? ReviewPhoneCode(
               layout: _layout,
-              ground: palette.surface,
+              ground: ground,
               scroll: _scroll,
               list: _list,
               language: language,
@@ -1165,7 +1194,7 @@ class _ReviewTestsViewState extends ConsumerState<ReviewTestsView>
               popups: _popups,
               scroll: _scroll,
               list: _list,
-              ground: palette.surface,
+              ground: ground,
               // Room at its foot for the pill, as the code keeps.
               metrics: CodeMetrics.desktop,
               language: language,
@@ -1183,7 +1212,7 @@ class _ReviewTestsViewState extends ConsumerState<ReviewTestsView>
       container: true,
       label: 'Tests',
       child: ColoredBox(
-        color: palette.surface,
+        color: ground,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -1372,10 +1401,12 @@ class _ReviewTestsViewState extends ConsumerState<ReviewTestsView>
   }
 }
 
-/// The room a row's lines take over and under them in their box (page 94's
-/// `.tcode`).
+/// The room a row's lines take over and under their box (page 94's
+/// `.tcode`), and its corners: a code block's, as every box in the page
+/// takes its kind's (look.md, *Corners*; p2 A).
 const _codeTop = 2.0;
 const _codeFoot = 6.0;
+const _boxCorner = Radius.circular(Radii.card);
 
 /// How tall the view's rows stand: a finger's height on the phone.
 typedef _HeightsOf = ({double row, double head});

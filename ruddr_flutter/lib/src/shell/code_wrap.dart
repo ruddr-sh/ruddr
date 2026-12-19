@@ -27,7 +27,9 @@ import 'window_place.dart';
 /// after its gutter, or not, as [wraps] has it; a column of its type
 /// [advance] wide, both in a line's own pixels; and its type, [style] at
 /// [scaler], which a line with a character outside [isOneColumn]'s is
-/// measured in.
+/// measured in; and how many of its pane's pixels a line's pixel stands,
+/// [zoom]: the desktop's at the review's real size ([codeScale]), the
+/// phone's at its own.
 @immutable
 class CodeWrap {
   const CodeWrap({
@@ -36,6 +38,7 @@ class CodeWrap {
     required this.advance,
     this.style,
     this.scaler = TextScaler.noScaling,
+    this.zoom = 1,
   });
 
   /// Before its pane is laid out: each line one row, none measured.
@@ -50,11 +53,25 @@ class CodeWrap {
   final double advance;
   final TextStyle? style;
   final TextScaler scaler;
+  final double zoom;
 
   /// How many columns of its type a row holds: one at least.
   int get columns => advance <= 0 || !width.isFinite
       ? 1 << 30
       : math.max(1, (width / advance + 1e-6).floor());
+
+  /// As it wraps a row standing [inset] in from its pane's sides, in the
+  /// pane's pixels ([CodeLine.inset]; A365): at the room the row leaves.
+  CodeWrap within(EdgeInsets inset) => inset.horizontal <= 0 || !width.isFinite
+      ? this
+      : CodeWrap(
+          wraps: wraps,
+          width: math.max(0, width - inset.horizontal / zoom),
+          advance: advance,
+          style: style,
+          scaler: scaler,
+          zoom: zoom,
+        );
 
   @override
   bool operator ==(Object other) =>
@@ -63,10 +80,11 @@ class CodeWrap {
       other.width == width &&
       other.advance == advance &&
       other.style == style &&
-      other.scaler == scaler;
+      other.scaler == scaler &&
+      other.zoom == zoom;
 
   @override
-  int get hashCode => Object.hash(wraps, width, advance, style, scaler);
+  int get hashCode => Object.hash(wraps, width, advance, style, scaler, zoom);
 }
 
 /// A line's rows as its pane wraps it ([CodeWrap]): where each after its

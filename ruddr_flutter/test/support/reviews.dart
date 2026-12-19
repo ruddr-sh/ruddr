@@ -505,6 +505,59 @@ Finder codeLine(String text) => inReviewCode(
   ),
 );
 
+/// Where what [finder] finds stands in the code [code] finds, from its top
+/// left, in the code's own pixels: the window's zoom left out, as the
+/// drawings measure them.
+Rect rectInCode(WidgetTester tester, Finder code, Finder finder) {
+  final box = tester.renderObject<RenderBox>(code);
+  final at = tester.getRect(finder);
+  return Rect.fromPoints(
+    box.globalToLocal(at.topLeft),
+    box.globalToLocal(at.bottomRight),
+  );
+}
+
+/// The rows of the line of code [line] finds, the desktop's or the
+/// phone's, in order, as it wraps, in [code]'s own pixels ([rectInCode]):
+/// each one's text, the room its row gives it, and where its last
+/// character ends.
+List<({String text, Rect room, double end})> codeRowsIn(
+  WidgetTester tester,
+  Finder code,
+  Finder line,
+) {
+  final rows = find.descendant(
+    of: find.descendant(of: line, matching: find.byType(LinePaint)),
+    matching: find.byType(RichText),
+  );
+  return [
+    for (var at = 0; at < rows.evaluate().length; at++)
+      _codeRowOf(tester, code, rows.at(at)),
+  ];
+}
+
+({String text, Rect room, double end}) _codeRowOf(
+  WidgetTester tester,
+  Finder code,
+  Finder row,
+) {
+  final paragraph = tester.renderObject<RenderParagraph>(row);
+  final text = paragraph.text.toPlainText();
+  final right = paragraph
+      .getBoxesForSelection(
+        TextSelection(baseOffset: 0, extentOffset: text.length),
+      )
+      .fold(0.0, (end, each) => math.max(end, each.right));
+  return (
+    text: text,
+    room: rectInCode(tester, code, row),
+    end: tester
+        .renderObject<RenderBox>(code)
+        .globalToLocal(paragraph.localToGlobal(Offset(right, 0)))
+        .dx,
+  );
+}
+
 /// The line row of the code at line [number] of [path], at its head: the
 /// review's, or the one [code] finds, as History's.
 Finder codeLineAt(String path, int number, {Finder? code}) => descendant(

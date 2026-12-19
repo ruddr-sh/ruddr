@@ -986,6 +986,7 @@ CodeWrap peekWrapOf(CodeWrap code) => !code.width.isFinite
         advance: code.advance,
         style: code.style,
         scaler: code.scaler,
+        zoom: code.zoom,
       );
 
 /// How many lines a definition in the review's repository shows: 4 above
@@ -1021,6 +1022,12 @@ const peekRoom =
 /// ([CodeReviewed]) over its first removed line, the [divider], which grows
 /// to the divider's height as the divider fades in over it. As a fold
 /// opens, it grows open with the lines around it, where [opens] places it.
+///
+/// It stands [inset] in from the code's sides, its left and right alone,
+/// its ground, its gutter and its text alike, its text wrapping at the room
+/// left ([CodeWrap.within]), and cut to [corners] (A365): a test's lines in
+/// their box under their row (page 94's `.tcode`). The code's own lines
+/// stand across it.
 final class CodeLine extends CodeRow {
   const CodeLine(
     super.file,
@@ -1035,6 +1042,8 @@ final class CodeLine extends CodeRow {
     this.endsRoom,
     this.same,
     this.edited = false,
+    this.inset = EdgeInsets.zero,
+    this.corners = BorderRadius.zero,
   }) : assert(folding == null || opens == null);
 
   final ReviewChange? change;
@@ -1042,6 +1051,8 @@ final class CodeLine extends CodeRow {
   final bool first;
   final bool marked;
   final bool accepted;
+  final EdgeInsets inset;
+  final BorderRadius corners;
 
   /// Whether you changed it, in a Markdown page's whole Markdown (A268;
   /// design page 73's `.cr.chl`): marked at its start as the change in
@@ -3303,6 +3314,7 @@ class _ReviewCodeState extends State<ReviewCode>
     final shown =
         position.viewportDimension -
         widget.indent.horizontal -
+        row.inset.horizontal -
         _gutterEnd -
         room;
     final double to;
@@ -3333,6 +3345,7 @@ class _ReviewCodeState extends State<ReviewCode>
         advance: _advanceAt(scaler),
         style: codeMeasureStyle,
         scaler: scaler,
+        zoom: codeScale,
       ),
       metrics: widget.metrics,
       ends: _endsAt(scaler, DefaultTextStyle.of(context).style),
@@ -3540,7 +3553,10 @@ class _ReviewCodeState extends State<ReviewCode>
     final top =
         widget.layout.offsetOf(index) - _scrolledDown + within * codeLineHeight;
     final start =
-        _gutterEnd + (within > 0 ? rows.hang : 0) * codeScale - _across;
+        row.inset.left +
+        _gutterEnd +
+        (within > 0 ? rows.hang : 0) * codeScale -
+        _across;
     return Rect.fromLTRB(
       start + left.dx * codeScale,
       top,
@@ -3549,8 +3565,16 @@ class _ReviewCodeState extends State<ReviewCode>
     );
   }
 
-  /// [at], down and across the pane, as its rows stand in from its side.
-  Offset _inRows(Offset at) => at.translate(-widget.indent.left, 0);
+  /// [at], down and across the pane, as its rows stand in from its side,
+  /// and the line at it from there ([CodeLine.inset]; A365).
+  Offset _inRows(Offset at) {
+    final index = _underKept(at) ? null : _rowAt(at.dy);
+    final inset = switch (index == null ? null : widget.layout.rows[index]) {
+      final CodeLine line => line.inset.left,
+      _ => 0.0,
+    };
+    return at.translate(-widget.indent.left - inset, 0);
+  }
 
   void _hovered(PointerHoverEvent event) {
     final local = _inRows(event.localPosition);
@@ -4205,6 +4229,8 @@ class _ReviewCodeState extends State<ReviewCode>
           row.marked,
           row.accepted,
           row.edited,
+          row.inset,
+          row.corners,
           marked,
           change == null ? null : widget.lightOf?.call(change),
           change == null ? null : widget.diffOf?.call(change),
@@ -4839,50 +4865,68 @@ class _ReviewCodeState extends State<ReviewCode>
         // A line stands in one way, folding, opening or not, so that what
         // it draws keeps its own fades as it folds away or into its divider
         // and stays built as a fold opens: cut to its height, the divider
-        // fading in over the line it folds into.
-        final CodeLine row => Stack(
-          clipBehavior: Clip.hardEdge,
-          children: [
-            if (row.opens == null)
-              OverflowBox(
-                alignment: Alignment.topCenter,
-                minHeight: 0,
-                maxHeight: widget.layout.restOf(row),
-                child: _lineOf(row, taken, palette),
-              )
-            else
-              CodeOpened(
-                builder: () => OverflowBox(
+        // fading in over the line it folds into; at its inset.
+        final CodeLine row => _insetLine(
+          row,
+          Stack(
+            clipBehavior: Clip.hardEdge,
+            children: [
+              if (row.opens == null)
+                OverflowBox(
                   alignment: Alignment.topCenter,
                   minHeight: 0,
                   maxHeight: widget.layout.restOf(row),
                   child: _lineOf(row, taken, palette),
+                )
+              else
+                CodeOpened(
+                  builder: () => OverflowBox(
+                    alignment: Alignment.topCenter,
+                    minHeight: 0,
+                    maxHeight: widget.layout.restOf(row),
+                    child: _lineOf(row, taken, palette),
+                  ),
                 ),
-              ),
-            if (row case CodeLine(
-              divider: true,
-              :final folding?,
-              :final change?,
-            ))
-              Positioned(
-                left: 0,
-                right: 0,
-                top: 0,
-                height: codeFoldHeight,
-                child: _DividerOver(
-                  folding: folding,
-                  child: CodeRealSize(
-                    child: ReviewRemovedRow(
-                      CodeReviewed(row.file, change, same: row.same),
-                      onMark: (_) {},
-                      onDiff: () {},
+              if (row case CodeLine(
+                divider: true,
+                :final folding?,
+                :final change?,
+              ))
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  top: 0,
+                  height: codeFoldHeight,
+                  child: _DividerOver(
+                    folding: folding,
+                    child: CodeRealSize(
+                      child: ReviewRemovedRow(
+                        CodeReviewed(row.file, change, same: row.same),
+                        onMark: (_) {},
+                        onDiff: () {},
+                      ),
                     ),
                   ),
                 ),
-              ),
-          ],
+            ],
+          ),
         ),
       };
+}
+
+/// [drawn], [row] as the code draws it, [CodeLine.inset] in from the code's
+/// sides and cut to its [CodeLine.corners] (A365); as it is for a line
+/// standing across the code, as the code's own do.
+Widget _insetLine(CodeLine row, Widget drawn) {
+  if (row.inset == EdgeInsets.zero && row.corners == BorderRadius.zero) {
+    return drawn;
+  }
+  return Padding(
+    padding: EdgeInsets.only(left: row.inset.left, right: row.inset.right),
+    child: row.corners == BorderRadius.zero
+        ? drawn
+        : ClipRRect(borderRadius: row.corners, child: drawn),
+  );
 }
 
 /// A file's head in a lens (`.sec-h`): its name, bold in the code's font,
@@ -9014,43 +9058,50 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
       // A line stands in one way, folding, opening or not, as the
       // desktop's: cut to its height, built once given room as a fold
       // opens, and its change's divider fading in over it as its change
-      // folds into it.
-      final CodeLine row => Stack(
-        clipBehavior: Clip.hardEdge,
-        children: [
-          if (row.opens == null)
-            OverflowBox(
-              alignment: Alignment.topCenter,
-              minHeight: 0,
-              maxHeight: widget.layout.restOf(row),
-              child: _lineOf(row, column, palette),
-            )
-          else
-            CodeOpened(
-              builder: () => OverflowBox(
+      // folds into it; at its inset.
+      final CodeLine row => _insetLine(
+        row,
+        Stack(
+          clipBehavior: Clip.hardEdge,
+          children: [
+            if (row.opens == null)
+              OverflowBox(
                 alignment: Alignment.topCenter,
                 minHeight: 0,
                 maxHeight: widget.layout.restOf(row),
                 child: _lineOf(row, column, palette),
-              ),
-            ),
-          if (row case CodeLine(divider: true, :final folding?, :final change?))
-            Positioned(
-              left: 0,
-              right: 0,
-              top: 0,
-              height: ReviewPhoneCode.foldHeight,
-              child: _DividerOver(
-                folding: folding,
-                child: ReviewRemovedRow(
-                  CodeReviewed(row.file, change, same: row.same),
-                  gutter: CodeGutter.phone,
-                  onMark: (_) {},
-                  onDiff: () {},
+              )
+            else
+              CodeOpened(
+                builder: () => OverflowBox(
+                  alignment: Alignment.topCenter,
+                  minHeight: 0,
+                  maxHeight: widget.layout.restOf(row),
+                  child: _lineOf(row, column, palette),
                 ),
               ),
-            ),
-        ],
+            if (row case CodeLine(
+              divider: true,
+              :final folding?,
+              :final change?,
+            ))
+              Positioned(
+                left: 0,
+                right: 0,
+                top: 0,
+                height: ReviewPhoneCode.foldHeight,
+                child: _DividerOver(
+                  folding: folding,
+                  child: ReviewRemovedRow(
+                    CodeReviewed(row.file, change, same: row.same),
+                    gutter: CodeGutter.phone,
+                    onMark: (_) {},
+                    onDiff: () {},
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
     };
   }

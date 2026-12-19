@@ -1,10 +1,12 @@
+import 'package:flutter/foundation.dart' show precisionErrorTolerance;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
-import 'package:flutter/widgets.dart' show Size;
+import 'package:flutter/widgets.dart' show RenderBox, Size;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/review_tests.dart' show ReviewTests;
-import 'package:ruddr_flutter/src/shell/review_code.dart' show ReviewLineRow;
+import 'package:ruddr_flutter/src/shell/review_tests.dart' show ReviewTestsView;
 import 'package:ruddr_flutter/src/theme/motion.dart';
+import 'package:ruddr_flutter/src/theme/palette.dart' show Palette;
 
 import '../support/motion.dart';
 import '../support/pages.dart';
@@ -26,16 +28,19 @@ import '../support/threads.dart' show restOn;
 /// The reworded test's first line, at the head.
 const _pickedAgainLine = "      test('${TestsPage.pickedAgain}', () {";
 
-/// The Tests view's line of code reading [text], given the window.
-Finder _testsLine(String text) => find.descendant(
-  of: testsCode,
-  matching: find.byWidgetPredicate(
-    (widget) => widget is ReviewLineRow && widget.row.line.text == text,
-  ),
-);
-
 /// The reworded test's last line, which its rows' lines end on.
 const _pickedAgainEnd = '      });';
+
+/// The first line of the test picking another, two Givens in; the phone's
+/// height holds its lines and the next Given's test's at once (A365).
+const _anotherLine = "      test('${TestsPage.another}', () {";
+
+/// The first line of the test over no models, a Given in (A365).
+const _throwsLine = "    test('${TestsPage.throws}', () {";
+
+/// A line wider than the code, for the test over no models to expect its
+/// throw on (A365).
+final _wide = "      expect(picker.digest, '${'a1b2c3d4e5' * 24}');";
 
 void main() {
   readsSemantics();
@@ -292,10 +297,10 @@ void main() {
         await tester.tap(testRow(TestsPage.pickedAgain));
         await letPageSettle(tester);
 
-        final first = _testsLine(
+        final first = testsLine(
           "      test('${TestsPage.pickedAgainWas}', () {",
         );
-        final last = _testsLine(_pickedAgainEnd);
+        final last = testsLine(_pickedAgainEnd);
         expect(
           (
             underIt:
@@ -307,6 +312,92 @@ void main() {
           ),
           (underIt: true, overTheNext: true),
         );
+      });
+
+      testWidgets(
+        'when Tests is clicked, '
+        "then its view stands on the code's ground, as the review's code and Files' do (page 94's .tv; review.md, *One ground for the code*; A365).",
+        (tester) async {
+          await openTestsExpanded(tester, backend);
+
+          expect(
+            groundOf(tester, testsCode),
+            Palette.of(tester.element(testsCode)).codeInks.ground,
+          );
+        },
+      );
+
+      testWidgets(
+        "when Tests and then the reworded test's row are clicked, "
+        "then each of its lines stands in its box, from the box's lead before the test's words to the box's room from the code's right (page 94, rule 8; A365).",
+        (tester) async {
+          await openTestsExpanded(tester, backend);
+
+          await tester.tap(testRow(TestsPage.pickedAgain));
+          await letPageSettle(tester);
+
+          final words = inTestsCode(
+            tester,
+            testWordsOf(tester, TestsPage.pickedAgain),
+          );
+          final lines = testsLines(tester);
+          expect(lines, hasLength(6));
+          for (final line in lines) {
+            expect(
+              line.left,
+              moreOrLessEquals(words.left - ReviewTestsView.boxBefore),
+            );
+            expect(
+              line.right,
+              moreOrLessEquals(testsCodeWidth(tester) - ReviewTestsView.boxIn),
+            );
+          }
+        },
+      );
+
+      testWidgets(
+        "when Tests, the reworded test's row and the row of the test over no models are clicked, "
+        'then the reworded test, two Givens in, opens its box further in than the one a Given in (page 94, rule 8; A365).',
+        (tester) async {
+          await openTestsExpanded(tester, backend);
+
+          await tester.tap(testRow(TestsPage.pickedAgain));
+          await letPageSettle(tester);
+          await tester.tap(testRow(TestsPage.throws));
+          await letPageSettle(tester);
+
+          expect(
+            inTestsCode(tester, testsLine(_pickedAgainLine)).left,
+            greaterThan(
+              inTestsCode(tester, testsLine(TestsPage.throwsExpect)).left,
+            ),
+          );
+        },
+      );
+
+      testWidgets("when Tests and then the reworded test's row are clicked, "
+          'then every row above it stands where it stood (A365).', (
+        tester,
+      ) async {
+        await openTestsExpanded(tester, backend);
+        final above = [
+          TestsPage.twoModels,
+          TestsPage.nothingPicked,
+          TestsPage.keptOne,
+          TestsPage.keptOnce,
+          TestsPage.modelPicked,
+          TestsPage.pickedAgain,
+        ];
+        final stood = [
+          for (final words in above) tester.getRect(testRow(words)),
+        ];
+
+        await tester.tap(testRow(TestsPage.pickedAgain));
+        await letPageSettle(tester);
+
+        expect([
+          for (final words in above) tester.getRect(testRow(words)),
+        ], stood);
       });
 
       testWidgets(
@@ -442,11 +533,81 @@ void main() {
             inTime: moved <= motionLimit,
             under:
                 tester.getRect(testRow(TestsPage.another)).top >=
-                tester.getRect(_testsLine(_pickedAgainEnd)).bottom,
+                tester.getRect(testsLine(_pickedAgainEnd)).bottom,
           ),
           (inTime: true, under: true),
         );
       });
+    },
+  );
+
+  group(
+    'Given a review whose tests add six and reword one, the test over no models expecting its throw on a line wider than the code, given the window,',
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = TestsPage.backend(
+          review: TestsPage.reviewOf(
+            picker: TestsPage.pickerChangeExpecting(_wide),
+          ),
+        ),
+      );
+
+      testWidgets(
+        'when Tests and then the row of the test over no models are clicked, '
+        'then the wide line wraps into rows inside its box, each row\'s characters within its room, the widest ending within a column of its room\'s end (page 94, rule 8; A365).',
+        (tester) async {
+          await openTestsExpanded(tester, backend);
+
+          await tester.tap(testRow(TestsPage.throws));
+          await letPageSettle(tester);
+
+          final box = inTestsCode(tester, testsLine(_wide));
+          final rows = testsLineRows(tester, _wide);
+          final widest = rows.reduce(
+            (one, other) => other.text.length > one.text.length ? other : one,
+          );
+          final column = (widest.end - widest.room.left) / widest.text.length;
+          expect(
+            (
+              text: rows.map((row) => row.text).join(),
+              wraps: rows.length > 1,
+              inside: rows.every(
+                (row) =>
+                    row.room.left >= box.left && row.room.right <= box.right,
+              ),
+              uncut: rows.every(
+                (row) => row.end <= row.room.right + precisionErrorTolerance,
+              ),
+              fills: widest.room.right - widest.end < column,
+            ),
+            (text: _wide, wraps: true, inside: true, uncut: true, fills: true),
+          );
+        },
+      );
+
+      testWidgets(
+        "when Tests is clicked, the ↗ of the test over no models is clicked under the pointer, and what it moves settles, "
+        "then the review's code's wide line stands across the code, from its left to its right, no character of its rows past it (A365).",
+        (tester) async {
+          await openTestsExpanded(tester, backend);
+          await restOn(tester, testRow(TestsPage.throws));
+
+          await tester.tap(openAtOf(TestsPage.throws));
+          await letPageSettle(tester);
+
+          final across = rectInCode(tester, reviewCode, codeLine(_wide));
+          final rows = codeRowsIn(tester, reviewCode, codeLine(_wide));
+          final width = tester.renderObject<RenderBox>(reviewCode).size.width;
+          expect(across.left, moreOrLessEquals(0));
+          expect(across.right, moreOrLessEquals(width));
+          expect(rows, hasLength(greaterThan(1)));
+          expect([
+            for (final row in rows) row.end,
+          ], everyElement(lessThanOrEqualTo(across.right)));
+        },
+      );
     },
   );
 
@@ -610,7 +771,7 @@ void main() {
               moving: moving(tester),
               under:
                   tester.getRect(testRow(TestsPage.another)).top >=
-                  tester.getRect(_testsLine(_pickedAgainEnd)).bottom,
+                  tester.getRect(testsLine(_pickedAgainEnd)).bottom,
             ),
             (moving: false, under: true),
           );
@@ -697,6 +858,88 @@ void main() {
     });
 
     testWidgets(
+      'when Tests is tapped, '
+      "then its view stands on the code's ground, as the review's code and Files' do (page 94's .tv; review.md, *One ground for the code*; A365).",
+      (tester) async {
+        await openTestsOnPhone(tester, backend);
+
+        expect(
+          groundOf(tester, testsCode),
+          Palette.of(tester.element(testsCode)).codeInks.ground,
+        );
+      },
+    );
+
+    testWidgets(
+      "when Tests and then the reworded test's row are tapped, "
+      "then each of its lines stands in its box, from the box's lead before the test's words to the box's room from the code's right (page 94, rule 8; A365).",
+      (tester) async {
+        await openTestsOnPhone(tester, backend);
+
+        await tester.tap(testRow(TestsPage.pickedAgain));
+        await letPageSettle(tester);
+
+        final words = inTestsCode(
+          tester,
+          testWordsOf(tester, TestsPage.pickedAgain),
+        );
+        final lines = testsLines(tester);
+        expect(lines, hasLength(6));
+        for (final line in lines) {
+          expect(
+            line.left,
+            moreOrLessEquals(words.left - ReviewTestsView.boxBefore),
+          );
+          expect(
+            line.right,
+            moreOrLessEquals(testsCodeWidth(tester) - ReviewTestsView.boxIn),
+          );
+        }
+      },
+    );
+
+    testWidgets(
+      'when Tests, the row of the test picking another and the row of the test over no models are tapped, '
+      'then the test picking another, two Givens in, opens its box further in than the one a Given in (page 94, rule 8; A365).',
+      (tester) async {
+        await openTestsOnPhone(tester, backend);
+
+        await tester.tap(testRow(TestsPage.another));
+        await letPageSettle(tester);
+        await tester.tap(testRow(TestsPage.throws));
+        await letPageSettle(tester);
+
+        expect(
+          inTestsCode(tester, testsLine(_anotherLine)).left,
+          greaterThan(inTestsCode(tester, testsLine(_throwsLine)).left),
+        );
+      },
+    );
+
+    testWidgets("when Tests and then the reworded test's row are tapped, "
+        'then every row above it stands where it stood (A365).', (
+      tester,
+    ) async {
+      await openTestsOnPhone(tester, backend);
+      final above = [
+        TestsPage.twoModels,
+        TestsPage.nothingPicked,
+        TestsPage.keptOne,
+        TestsPage.keptOnce,
+        TestsPage.modelPicked,
+        TestsPage.pickedAgain,
+      ];
+      final stood = [for (final words in above) tester.getRect(testRow(words))];
+
+      await tester.tap(testRow(TestsPage.pickedAgain));
+      await letPageSettle(tester);
+
+      expect([
+        for (final words in above) tester.getRect(testRow(words)),
+      ], stood);
+    });
+
+    testWidgets(
       "when Tests and then the reworded test's row are tapped, "
       'then it says its one expect and the lines it adds and removes, with its ↗, no pointer on it.',
       (tester) async {
@@ -715,6 +958,84 @@ void main() {
       },
     );
   });
+
+  group(
+    'Given a review whose tests add six and reword one, the test over no models expecting its throw on a line wider than the code, on the phone,',
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = TestsPage.backend(
+          review: TestsPage.reviewOf(
+            picker: TestsPage.pickerChangeExpecting(_wide),
+          ),
+        ),
+      );
+
+      testWidgets(
+        'when Tests and then the row of the test over no models are tapped, '
+        'then the wide line wraps into rows inside its box, each row\'s characters within its room, the widest ending within a column of its room\'s end (page 94, rule 8; A365).',
+        (tester) async {
+          await openTestsOnPhone(tester, backend);
+
+          await tester.tap(testRow(TestsPage.throws));
+          await letPageSettle(tester);
+
+          final box = inTestsCode(tester, testsLine(_wide));
+          final rows = testsLineRows(tester, _wide);
+          final widest = rows.reduce(
+            (one, other) => other.text.length > one.text.length ? other : one,
+          );
+          final column = (widest.end - widest.room.left) / widest.text.length;
+          expect(
+            (
+              text: rows.map((row) => row.text).join(),
+              wraps: rows.length > 1,
+              inside: rows.every(
+                (row) =>
+                    row.room.left >= box.left && row.room.right <= box.right,
+              ),
+              uncut: rows.every(
+                (row) => row.end <= row.room.right + precisionErrorTolerance,
+              ),
+              fills: widest.room.right - widest.end < column,
+            ),
+            (
+              text: _wide.trimLeft(),
+              wraps: true,
+              inside: true,
+              uncut: true,
+              fills: true,
+            ),
+          );
+        },
+      );
+
+      testWidgets(
+        'when Tests, then the row of the test over no models, and then its ↗ are tapped, '
+        "then the review's code's wide line stands across the code, from its left to its right, no character of its rows past it (A365).",
+        (tester) async {
+          await openTestsOnPhone(tester, backend);
+          await tester.tap(testRow(TestsPage.throws));
+          await letPageSettle(tester);
+
+          await tester.tap(openAtOf(TestsPage.throws));
+          await letPageSettle(tester);
+
+          final line = phoneLine(_wide.trimLeft());
+          final across = rectInCode(tester, phoneCode, line);
+          final rows = codeRowsIn(tester, phoneCode, line);
+          final width = tester.renderObject<RenderBox>(phoneCode).size.width;
+          expect(across.left, moreOrLessEquals(0));
+          expect(across.right, moreOrLessEquals(width));
+          expect(rows, hasLength(greaterThan(1)));
+          expect([
+            for (final row in rows) row.end,
+          ], everyElement(lessThanOrEqualTo(across.right)));
+        },
+      );
+    },
+  );
 }
 
 /// A window too short for the Tests view's every row, the drawing's width.
