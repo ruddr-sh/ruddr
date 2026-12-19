@@ -5,6 +5,8 @@ import 'package:http/io_client.dart';
 import 'package:ruddr_client/paired_key.dart';
 import 'package:ruddr_client/ruddr_client.dart';
 
+import '../../hc/support/waits.dart' show hangAfter;
+
 /// The SHA-256 of [certificate], its DER bytes, in hex: the key a phone
 /// pins the Wi-Fi listener by (S448).
 String keyOf(X509Certificate certificate) =>
@@ -29,9 +31,12 @@ Future<String> keyServedOn(int port) async {
 /// A client of the Wi-Fi listener on [port] whose calls take only the
 /// certificate whose key is [key], as a phone pins the key its pairing QR
 /// carries; with [token], a paired app's, else none. Its streams take the
-/// key [pinStreams] gave for [port].
+/// key [pinStreams] gave for [port], and their handshake waits as long as
+/// a test waits for what it expects ([hangAfter]), not Serverpod's 5 s,
+/// which a loaded machine outlasts through Anywhere (L466).
 Client wifiClient(int port, String key, {String? token}) => Client(
   'https://127.0.0.1:$port/',
+  streamingConnectionTimeout: hangAfter,
   httpClientOverride: IOClient(
     HttpClient()
       ..badCertificateCallback = (certificate, _, _) =>

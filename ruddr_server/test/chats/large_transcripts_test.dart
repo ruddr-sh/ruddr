@@ -233,10 +233,14 @@ void main() {
             }
             String? shown(int chatId) =>
                 world.chats.list.rowOf(chatId)?.runningCommand;
+            // 96 MiB read behind the server's other reads (S91) outlasts
+            // the 2 minutes of a usual wait at load 41 (L466).
             await until(
               () =>
                   shown(coordinator.chatId) == 'Follow the build' &&
                   shown(second.chatId) == 'Follow the build',
+              within: const Duration(minutes: 6),
+              what: 'both chats\' rows to show "Follow the build"',
             );
             await world.chats.pause(second.chatId, session: 'second');
             await until(() => shown(second.chatId) == null);
