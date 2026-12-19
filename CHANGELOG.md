@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.302.1
+<!-- at 96873796 -->
+
+- fix: Names a chat's agent the same way everywhere: coordinator only for a chat with members, a member by its name in its team, and any other chat by its own name, in its thread's replies, its threads, its resolved band and its row. <!-- 20261219042351-L454.md -->
+
 ## 0.302.0
 <!-- at 403af32f -->
 
