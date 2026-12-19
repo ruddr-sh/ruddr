@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.302.3
+<!-- at 0eecf85b -->
+
+- fix: A page's title in the side panel's head gives up its words last: New page goes into ⋯ first, then the tools' words fold to their icons, and in the narrowest panel the tools go into ⋯, Threads last, before the title loses its first letter <!-- 20261219064645-L452.md -->
+
 ## 0.302.2
 <!-- at fd9f5dc9 -->
 
