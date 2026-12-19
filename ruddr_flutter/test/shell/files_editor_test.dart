@@ -12,6 +12,7 @@ import 'package:ruddr_flutter/src/shell/files_state.dart';
 import 'package:ruddr_flutter/src/shell/files_view.dart';
 import 'package:ruddr_flutter/src/shell/review_code.dart'
     show ReviewPeek, ReviewPeekLine;
+import 'package:ruddr_flutter/src/theme/highlight.dart' show codeColorOf;
 import 'package:ruddr_flutter/src/theme/palette.dart';
 
 import '../support/code_cursor.dart' show pathSegment;
@@ -20,7 +21,8 @@ import '../support/files_fixtures.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart' show midMotion, moving;
 import '../support/pages.dart';
-import '../support/reviews.dart' show colourOf, decorationOf, wordIn;
+import '../support/reviews.dart'
+    show colourOf, decorationOf, wordIn, wordStyleOf;
 import '../support/side_lines.dart' show mouseCursor;
 import '../support/system.dart' show setReducedMotion;
 import '../support/work_fixtures.dart';
@@ -512,7 +514,7 @@ void main() {
 
       testWidgets(
         'when gateway.dart opens, the pointer rests on hcSocketPath, and Ctrl goes down and up again, '
-        'then hcSocketPath is no longer underlined.',
+        "then hcSocketPath is no longer the link, drawn in its own colour again and underlined in it, as the name under the pointer (review.md, Round 6's Under the pointer).",
         (tester) async {
           await showKestrelFiles(tester, backend);
           await openFileInFiles(tester, CodeFiles.gateway);
@@ -524,9 +526,59 @@ void main() {
           await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
           await letPageSettle(tester);
 
+          final style = wordStyleOf(
+            tester,
+            filesLineText(gatewayCall),
+            'hcSocketPath',
+          );
+          final own = codeColorOf(
+            CodeKind.method,
+            Palette.of(tester.element(filesCode)),
+          );
           expect(
-            decorationOf(tester, filesLineText(gatewayCall), 'hcSocketPath'),
-            TextDecoration.none,
+            (
+              ink: style.color,
+              decoration: style.decoration,
+              underline: style.decorationColor,
+            ),
+            (ink: own, decoration: TextDecoration.underline, underline: own),
+          );
+        },
+      );
+
+      testWidgets(
+        'when gateway.dart opens and the pointer comes onto hcSocketPath, '
+        'then the next frame draws hcSocketPath underlined in its own colour, on a ground of its own.',
+        (tester) async {
+          await showKestrelFiles(tester, backend);
+          await openFileInFiles(tester, CodeFiles.gateway);
+
+          final mouse = await restOn(tester, gatewayCall, 'hcSocketPath');
+          addTearDown(mouse.removePointer);
+          await tester.pump();
+
+          final style = wordStyleOf(
+            tester,
+            filesLineText(gatewayCall),
+            'hcSocketPath',
+          );
+          final own = codeColorOf(
+            CodeKind.method,
+            Palette.of(tester.element(filesCode)),
+          );
+          expect(
+            (
+              ink: style.color,
+              decoration: style.decoration,
+              underline: style.decorationColor,
+              ground: style.backgroundColor != null,
+            ),
+            (
+              ink: own,
+              decoration: TextDecoration.underline,
+              underline: own,
+              ground: true,
+            ),
           );
         },
       );

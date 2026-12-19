@@ -174,26 +174,6 @@ void main() {
       });
 
       testWidgets(
-        "when its language's code comes, "
-        'then the fold above its second change names that change’s symbol, PickerView.pick.',
-        (tester) async {
-          await openPicker(tester, backend);
-
-          backend.tellReview(
-            backend
-                .reviewOf(ReviewPage.id)!
-                .withCode(ReviewPage.picker, ReviewPage.pickerCode),
-          );
-          await letPageSettle(tester);
-
-          expect(
-            inReviewCode(find.bySemanticsLabel('26 lines, PickerView.pick')),
-            findsOneWidget,
-          );
-        },
-      );
-
-      testWidgets(
         "when its language's code comes with the picker's symbols, "
         "then the path bar names those around the code's top line, PickerView and build.",
         (tester) async {

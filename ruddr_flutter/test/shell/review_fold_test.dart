@@ -42,9 +42,18 @@ Finder foldAt(CodeFoldAt at) => inReviewCode(
 /// The fold between the picker's two changes.
 Finder get theFold => foldAt(CodeFoldAt.between);
 
-/// The button of the fold [fold] finds reading [words], as "All 26 lines".
-Finder buttonOf(Finder fold, String words) =>
-    find.descendant(of: fold, matching: find.text(words));
+/// The button of the fold [fold] finds that screen readers find as
+/// [label], as "All 26 lines" or "9 lines, up": its words, and which way
+/// it opens.
+Finder buttonOf(Finder fold, String label) => find.descendant(
+  of: fold,
+  matching: find.byWidgetPredicate(
+    (widget) =>
+        widget is Semantics &&
+        (widget.properties.button ?? false) &&
+        widget.properties.label == label,
+  ),
+);
 
 /// The fold's button that opens all of its 26 lines.
 Finder get allOfTheFold => buttonOf(theFold, 'All 26 lines');
@@ -63,7 +72,7 @@ String get line15 => ReviewPage.pickerAtHead[14];
 String get line40 => ReviewPage.pickerAtHead[39];
 
 /// What each button of the fold [fold] finds says, as its words and
-/// which way it opens: "9 lines, up", "20 more, down", "All 26 lines".
+/// which way it opens: "9 lines, up", "20 lines, down", "All 26 lines".
 List<String> buttonsOf(WidgetTester tester, Finder fold) => [
   for (final element
       in find
@@ -394,7 +403,7 @@ void main() {
 
       testWidgets(
         'when the review opens, '
-        "then the fold above the first change opens its 9 lines up, the one between 20 more down, 20 more up or all 26, and the one under the second 20 more down or all 30 (page 72's #code-b).",
+        "then the fold above the first change opens its 9 lines up, the one between 20 lines down, 20 lines up or all 26, and the one under the second 20 lines down or all 30 (page 93's #code-e).",
         (tester) async {
           await startWithReview(tester, backend, size: wideWindow);
 
@@ -411,8 +420,8 @@ void main() {
             ),
             (
               above: '9 lines, up',
-              between: '20 more, down / 20 more, up / All 26 lines',
-              below: '20 more, down / All 30 lines',
+              between: '20 lines, down / 20 lines, up / All 26 lines',
+              below: '20 lines, down / All 30 lines',
             ),
           );
         },
@@ -425,14 +434,14 @@ void main() {
         await startWithReview(tester, backend, size: wideWindow);
         await openReviewExpanded(tester);
 
-        await tester.tap(buttonOf(foldAt(CodeFoldAt.above), '9 lines'));
+        await tester.tap(buttonOf(foldAt(CodeFoldAt.above), '9 lines, up'));
         await letPageSettle(tester);
 
         expect(codeShown(tester).take(10), linesOf(pickerLonger, 1, 10));
       });
 
       testWidgets(
-        "when the fold between the changes' 20 more down is clicked, "
+        "when the fold between the changes' 20 lines down is clicked, "
         'then lines 15 to 34 stand under line 14, over the fold of the 6 lines left, which opens them all at once.',
         (tester) async {
           await startWithReview(tester, backend, size: wideWindow);
@@ -441,7 +450,7 @@ void main() {
           await tester.tap(
             find.descendant(
               of: theFold,
-              matching: find.bySemanticsLabel('20 more, down'),
+              matching: find.bySemanticsLabel('20 lines, down'),
             ),
           );
           await letPageSettle(tester);
@@ -460,7 +469,7 @@ void main() {
       );
 
       testWidgets(
-        "when the fold between the changes' 20 more up is clicked, "
+        "when the fold between the changes' 20 lines up is clicked, "
         'then lines 21 to 40 stand over line 41, under the fold of the 6 lines left.',
         (tester) async {
           await startWithReview(tester, backend, size: wideWindow);
@@ -469,7 +478,7 @@ void main() {
           await tester.tap(
             find.descendant(
               of: theFold,
-              matching: find.bySemanticsLabel('20 more, up'),
+              matching: find.bySemanticsLabel('20 lines, up'),
             ),
           );
           await letPageSettle(tester);
@@ -483,7 +492,7 @@ void main() {
       );
 
       testWidgets(
-        "when the fold between the changes' 20 more down is clicked, then its 6 lines left, "
+        "when the fold between the changes' 20 lines down is clicked, then its 6 lines left, "
         'then lines 15 to 40 stand between lines 14 and 41, with no fold left between them.',
         (tester) async {
           await startWithReview(tester, backend, size: wideWindow);
@@ -491,7 +500,7 @@ void main() {
           await tester.tap(
             find.descendant(
               of: theFold,
-              matching: find.bySemanticsLabel('20 more, down'),
+              matching: find.bySemanticsLabel('20 lines, down'),
             ),
           );
           await letPageSettle(tester);
@@ -517,7 +526,7 @@ void main() {
       );
 
       testWidgets(
-        "when the fold under the second change's 20 more down is clicked, "
+        "when the fold under the second change's 20 lines down is clicked, "
         'then lines 46 to 65 stand under line 45, over the fold of the 10 lines left.',
         (tester) async {
           await startWithReview(tester, backend, size: wideWindow);
@@ -526,7 +535,7 @@ void main() {
           await tester.tap(
             find.descendant(
               of: foldAt(CodeFoldAt.below),
-              matching: find.bySemanticsLabel('20 more, down'),
+              matching: find.bySemanticsLabel('20 lines, down'),
             ),
           );
           await letPageSettle(tester);
@@ -565,7 +574,7 @@ void main() {
       );
 
       testWidgets(
-        "when the fold between the changes' 20 more down is clicked, "
+        "when the fold between the changes' 20 lines down is clicked, "
         'then midway its lines are growing open under line 14, line 41 between where it stood and where it comes to rest.',
         (tester) async {
           await startWithReview(tester, backend, size: wideWindow);
@@ -577,7 +586,7 @@ void main() {
           await tester.tap(
             find.descendant(
               of: theFold,
-              matching: find.bySemanticsLabel('20 more, down'),
+              matching: find.bySemanticsLabel('20 lines, down'),
             ),
           );
           await tester.pump();
@@ -949,7 +958,7 @@ void main() {
       );
 
       testWidgets(
-        "when the fold's 20 more down is clicked, Whole file is clicked while those 20 lines are on their way, and they then come, "
+        "when the fold's 20 lines down is clicked, Whole file is clicked while those 20 lines are on their way, and they then come, "
         'then the fold between its changes is gone, its 26 lines standing between them.',
         (tester) async {
           final held = Completer<void>();
@@ -961,7 +970,7 @@ void main() {
           await tester.tap(
             find.descendant(
               of: theFold,
-              matching: find.bySemanticsLabel('20 more, down'),
+              matching: find.bySemanticsLabel('20 lines, down'),
             ),
           );
           await letPageSettle(tester);

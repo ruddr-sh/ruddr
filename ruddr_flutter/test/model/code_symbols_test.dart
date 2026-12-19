@@ -2,11 +2,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/model/code_symbols.dart';
 
 import '../support/bench_json.dart';
+import '../support/nested_code.dart';
 
 // The symbols around a line of a file (A152), as the path bar names them
 // and the code keeps them over its top line: found among each level's by
 // their first lines (A164), however many stand side by side, the last of
-// them holding it, as before.
+// them holding it, as before. And the scope a fold of lines hides
+// (review.md, *Round 6*'s *Under the pointer*): the innermost symbol
+// holding every one of them.
 
 void main() {
   test(
@@ -115,5 +118,45 @@ void main() {
     ], 3);
 
     expect([for (final symbol in around) symbol.name], ['earlier']);
+  });
+
+  group(
+    "Given the nested picker's symbols, Picker on its lines 1 to 73 holding pick, lines 2 to 70, which holds keep, lines 4 to 68, which holds note, lines 5 to 66,",
+    () {
+      test('when the scope of its lines 7 to 60 is read, '
+          'then it is note, the innermost holding them all.', () {
+        final scope = scopeHolding(NestedCode.symbols, 7, 60);
+
+        expect(scope?.name, 'note');
+      });
+
+      test('when the scope of its lines 3 to 71 is read, '
+          'then it is Picker, as pick ends on line 70.', () {
+        final scope = scopeHolding(NestedCode.symbols, 3, 71);
+
+        expect(scope?.name, 'Picker');
+      });
+    },
+  );
+
+  test('Given inner on lines 10 to 20 alone, '
+      'when the scope of lines 5 to 15 is read, '
+      'then there is none, as no symbol holds them whole.', () {
+    final scope = scopeHolding(
+      const [
+        CodeSymbol(
+          name: 'inner',
+          kind: 12,
+          line: 10,
+          endLine: 20,
+          nameLine: 10,
+          nameStart: 5,
+        ),
+      ],
+      5,
+      15,
+    );
+
+    expect(scope, isNull);
   });
 }

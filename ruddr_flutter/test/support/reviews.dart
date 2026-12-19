@@ -27,6 +27,7 @@ import 'package:ruddr_flutter/src/shell/decision_view.dart' show ChoiceMark;
 import 'package:ruddr_flutter/src/shell/info_run.dart' show FileName;
 import 'package:ruddr_flutter/src/theme/motion.dart' show Motion;
 import 'package:ruddr_flutter/src/theme/palette.dart';
+import 'package:ruddr_flutter/src/theme/tokens.dart' show Fonts;
 import 'package:ruddr_flutter/src/widgets/fold.dart' show Fold;
 import 'package:ruddr_flutter/src/widgets/buttons.dart'
     show Button, IconButtonGhost;
@@ -405,13 +406,28 @@ bool isCutAway(Element text) {
       text.findAncestorWidgetOfExactType<FileName>()?.name != cut.text;
 }
 
-/// Every text of [finder]'s, joined by spaces, but the empty ones.
-String _textsOf(WidgetTester tester, Finder finder) => [
-  for (final text in tester.widgetList<Text>(
-    find.descendant(of: finder, matching: find.byType(Text)),
-  ))
-    text.data ?? text.textSpan!.toPlainText(includePlaceholders: false),
-].where((text) => text.trim().isNotEmpty).join(' ');
+/// Every text of [finder]'s, joined by spaces, but the empty ones and the
+/// + a line under the pointer shows in its gutter ([NotePlus]), which is
+/// the pointer's, not the line's.
+String _textsOf(WidgetTester tester, Finder finder) {
+  final plus = find
+      .descendant(
+        of: find.descendant(of: finder, matching: find.byType(NotePlus)),
+        matching: find.byType(Text),
+      )
+      .evaluate()
+      .toSet();
+  return [
+    for (final element
+        in find.descendant(of: finder, matching: find.byType(Text)).evaluate())
+      if (!plus.contains(element))
+        switch (element.widget) {
+          final Text text =>
+            text.data ?? text.textSpan!.toPlainText(includePlaceholders: false),
+          _ => '',
+        },
+  ].where((text) => text.trim().isNotEmpty).join(' ');
+}
 
 /// Each row of the code, in its order: a line as its gutter's number, its
 /// sign and its text read, then what stands at its end, as show diff; a
@@ -442,17 +458,18 @@ List<String> codeShownIn(WidgetTester tester, Finder code) {
 /// ones: a line's number and sign as its one piece draws them
 /// ([RenderCodeLine]), then its text.
 String _rowTextsOf(WidgetTester tester, Finder row) {
-  // A fold, as how many lines it folds and the symbol after it, its
-  // buttons aside; what it says as its lines are read, as said.
+  // A fold, as how many lines it folds and the line that opens the scope
+  // it hides, or the phone's, the symbol after it, its buttons aside; what
+  // it says as its lines are read, as said.
   if (tester.widget(row)
-      case ReviewFoldRow(fold: final CodeFold fold, :final symbol)
+      case ReviewFoldRow(fold: final CodeFold fold, :final symbol, :final scope)
       when find
           .descendant(of: row, matching: find.byType(OnItsWayLine))
           .evaluate()
           .isEmpty) {
     return [
       '${withThousands(fold.lines)} ${fold.lines == 1 ? 'line' : 'lines'}',
-      ?symbol,
+      ?(scope?.trim() ?? symbol),
     ].join(' ');
   }
   final drawn = find.descendant(of: row, matching: find.byType(LinePaint));
@@ -833,6 +850,32 @@ TextDecoration? decorationOf(WidgetTester tester, Finder line, String word) {
   return found;
 }
 
+/// The style [word], its first, is drawn in, in the text [line] finds:
+/// its own span's over those around it.
+TextStyle wordStyleOf(WidgetTester tester, Finder line, String word) {
+  final root = tester.widget<RichText>(line).text;
+  final at = root.toPlainText().indexOf(word);
+  TextStyle? found;
+  var offset = 0;
+  void walk(InlineSpan span, TextStyle around) {
+    if (found != null || span is! TextSpan) return;
+    final style = around.merge(span.style);
+    if (span.text case final text?) {
+      if (at >= offset && at < offset + text.length) {
+        found = style;
+        return;
+      }
+      offset += text.length;
+    }
+    for (final child in span.children ?? const <InlineSpan>[]) {
+      walk(child, style);
+    }
+  }
+
+  walk(root, const TextStyle());
+  return found ?? const TextStyle();
+}
+
 /// The middle of [word], its first, in the text [line] finds, on the
 /// screen.
 Offset wordIn(WidgetTester tester, Finder line, String word) {
@@ -1057,6 +1100,36 @@ Color? glyphInkOf(WidgetTester tester, Finder button) => tester
 Finder get foldsStanding => inReview(
   find.byWidgetPredicate(
     (widget) => widget is ReviewFoldRow && widget.fold is CodeFold,
+  ),
+);
+
+/// What the fold [fold] finds reads as where a pointer reaches it, in
+/// the code's type: the line that opens the scope it hides, or how many
+/// lines it folds; none for none.
+String? foldReadsAs(WidgetTester tester, Finder fold) => find
+    .descendant(
+      of: fold,
+      matching: find.byWidgetPredicate(
+        (widget) => widget is Text && widget.style?.fontFamily == Fonts.code,
+      ),
+    )
+    .evaluate()
+    .map((element) => (element.widget as Text).data)
+    .singleOrNull;
+
+/// The buttons of the fold [fold] finds, each as screen readers find it.
+Finder foldButtonsIn(Finder fold) => find.descendant(
+  of: fold,
+  matching: find.byWidgetPredicate(
+    (widget) => widget is Semantics && (widget.properties.button ?? false),
+  ),
+);
+
+/// The chevron of the fold [fold] finds.
+Finder foldChevronIn(Finder fold) => find.descendant(
+  of: fold,
+  matching: find.byWidgetPredicate(
+    (widget) => widget is Glyph && widget.data == Glyphs.chevronRight,
   ),
 );
 

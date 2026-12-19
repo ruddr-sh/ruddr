@@ -166,6 +166,16 @@ CodeSymbol? symbolNamedAt(List<CodeSymbol> symbols, int line, int start) {
   return null;
 }
 
+/// The scope that lines [first] to [last] stand in, as a fold of them hides
+/// it (review.md, *Round 6*'s *Under the pointer*): the innermost of
+/// [symbols] holding every one of them; none for lines no symbol holds
+/// whole.
+CodeSymbol? scopeHolding(List<CodeSymbol> symbols, int first, int last) =>
+    symbolsAround(
+      symbols,
+      first,
+    ).where((symbol) => symbol.endLine >= last).lastOrNull;
+
 /// The scopes kept over the code's top line, [line] (round 4's `.cv-stk`):
 /// those of [symbols] holding it that open on a line above it, the
 /// outermost first, the innermost [most] of them.

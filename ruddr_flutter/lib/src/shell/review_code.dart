@@ -3393,6 +3393,8 @@ class _ReviewCodeState extends State<ReviewCode>
     viewed();
     _linkAt(_pointer);
     widget.popups.moved();
+    // The name it was on moved from under it.
+    _point(null);
   }
 
   /// Ctrl went down or up, ⌘ on macOS: the name under the pointer shows as
@@ -3563,8 +3565,32 @@ class _ReviewCodeState extends State<ReviewCode>
       row is CodeLine && name != null ? (row, name) : null,
       at: event.position,
     );
+    _point(row is CodeLine && name != null ? (row: row.id, name: name) : null);
     _linkAt(_pointer);
   }
+
+  /// The name under the pointer, by its row's id, underlined at once in
+  /// its own colour on a faint ground (review.md, *Round 6*'s *Under the
+  /// pointer*); none off every name, as the code moves from under it, or in
+  /// code whose names neither say what they are nor go to their
+  /// definitions.
+  CodeName? _pointed;
+
+  /// The pointer came onto [name], or off every name ([_pointed]): the
+  /// lines it leaves and comes to draw it again.
+  void _point(CodeName? name) {
+    final named = widget.hoverOf != null || widget.onName != null;
+    final now = named ? name : null;
+    if (CodePopups.sameName(now, _pointed)) return;
+    setState(() => _pointed = now);
+  }
+
+  /// The name of [row]'s line under the pointer ([_pointed]); none for a
+  /// line it's off.
+  CodeToken? _pointedOn(CodeLine row) => switch (_pointed) {
+    final pointed? when pointed.row == row.id => pointed.name,
+    _ => null,
+  };
 
   /// The pointer moves, at [at] in the window, onto [on], a name of a line,
   /// or off every name ([CodePopups.restOn]).
@@ -3584,6 +3610,7 @@ class _ReviewCodeState extends State<ReviewCode>
     _pointer = null;
     _under.value = null;
     _restOn(null, at: event.position);
+    _point(null);
     _linkAt(null);
   }
 
@@ -3833,6 +3860,22 @@ class _ReviewCodeState extends State<ReviewCode>
     null => widget.onOpen(fold),
   };
 
+  /// The line that opens the scope [fold] hides, as its file's text at its
+  /// end holds it, the scope as its language's server read its symbols
+  /// there ([scopeHolding]); none for lines no symbol holds whole, or
+  /// until both came.
+  String? _scopeOf(CodeFold fold) {
+    final text = widget.textOf?.call(fold.file, fold.side)?.lines;
+    if (text == null) return null;
+    final scope = scopeHolding(
+      widget.symbolsOf?.call(fold.file, fold.side) ?? const [],
+      fold.from,
+      fold.to,
+    );
+    if (scope == null || scope.line > text.length) return null;
+    return text[scope.line - 1];
+  }
+
   /// The ringed lines [row] is in, the first given; none for none.
   CodeRing? _ringedOf(CodeRow row) =>
       widget.ringed.where((ring) => isIn(row, ring.lines)).firstOrNull;
@@ -3852,23 +3895,30 @@ class _ReviewCodeState extends State<ReviewCode>
 
   /// [row]'s text as drawn, its tokens in their colours: worked out again
   /// only once its text, its tokens or the theme changed; with links, as
-  /// far as each is shown now.
-  TextSpan _spanOf(CodeLine row, Palette palette, {bool links = false}) {
+  /// far as each is shown now, and with the name under the pointer,
+  /// [pointed], each time.
+  TextSpan _spanOf(
+    CodeLine row,
+    Palette palette, {
+    bool links = false,
+    CodeToken? pointed,
+  }) {
     final text = row.line.text.isEmpty ? ' ' : row.line.text;
     final tokens = _tokensOf(row);
     final words = wordsChangedOn(row);
     final ground = wordsGroundOf(row.line, palette);
     final brackets = _bracketsOn(row);
-    if (links) {
+    if (links || pointed != null) {
       return codeSpan(
         text,
         tokens,
         codeLineStyle(palette),
         palette,
-        links: widget.popups.linksOf(row.id),
+        links: links ? widget.popups.linksOf(row.id) : const [],
         words: words,
         wordsGround: ground,
         brackets: brackets,
+        pointed: pointed,
       );
     }
     return widget.layout.lines.spanOf(
@@ -4122,12 +4172,14 @@ class _ReviewCodeState extends State<ReviewCode>
       ),
     );
     // A name shown as a link, or fading back, follows its motion alone.
+    final pointed = _pointedOn(row);
     final line = widget.popups.linksOn(row.id)
         ? ListenableBuilder(
             listenable: widget.popups.linkShowing,
-            builder: (context, _) => drawn(_spanOf(row, palette, links: true)),
+            builder: (context, _) =>
+                drawn(_spanOf(row, palette, links: true, pointed: pointed)),
           )
-        : drawn(_spanOf(row, palette));
+        : drawn(_spanOf(row, palette, pointed: pointed));
     return _pulsed(row, line);
   }
 
@@ -4163,6 +4215,7 @@ class _ReviewCodeState extends State<ReviewCode>
           isIn(row, taken) ? widget.takenKind : null,
           _tokensOf(row),
           widget.popups.linksOn(row.id) ? Object() : null,
+          _pointedOn(row),
           palette,
           widget.layout.rowsAt(row),
           widget.wraps,
@@ -4200,6 +4253,9 @@ class _ReviewCodeState extends State<ReviewCode>
           widget.language,
           widget.front == changes.singleOrNull?.id,
         );
+      // And the line it reads as, once its file's text and symbols came.
+      case CodeFold():
+        return (row, palette, _scopeOf(row));
       default:
         return (row, palette, widget.language);
     }
@@ -4743,7 +4799,8 @@ class _ReviewCodeState extends State<ReviewCode>
           child: ReviewFoldRow(
             fold,
             ground: widget.ground,
-            symbol: widget.language.symbolOf(fold.file, fold.next),
+            scope: _scopeOf(fold),
+            pointer: true,
             onOpen: (how) => _openFold(fold, how),
           ),
         ),
@@ -4934,6 +4991,15 @@ String changesLabel(int count) => '$count ${count == 1 ? 'change' : 'changes'}';
 /// its chevron and how many, opens on a click; a change too long to show
 /// whole says so, and with [box], has its box in the boxes' column, which
 /// marks it.
+///
+/// Where a pointer reaches it, [pointer], a fold reads as the line that
+/// opens the scope it hides, [scope], else as how many lines it folds,
+/// muted and uncoloured in the code's type, after its chevron, which opens
+/// it all; its buttons, "↓ 20 lines", "↑ 20 lines" and "All 26 lines",
+/// show only under the pointer, at its right end, each a pill on the
+/// raised hover's ground (review.md, *Round 6*'s *Under the pointer*;
+/// page 93's #code-e). On the phone, which has none, its buttons stay in
+/// view.
 class ReviewFoldRow extends StatelessWidget {
   const ReviewFoldRow(
     this.fold, {
@@ -4942,6 +5008,8 @@ class ReviewFoldRow extends StatelessWidget {
     required this.onOpen,
     this.symbol,
     this.box,
+    this.scope,
+    this.pointer = false,
   });
 
   /// A [CodeFold] or a [CodeFoldedFile].
@@ -4959,6 +5027,15 @@ class ReviewFoldRow extends StatelessWidget {
   /// The symbol of the change after a fold, after its count (A102); none
   /// until its language read it.
   final String? symbol;
+
+  /// The line that opens the scope a fold hides, as its file's text holds
+  /// it, which it reads as where a pointer reaches it; none for lines no
+  /// symbol holds whole, or until its text and symbols came.
+  final String? scope;
+
+  /// Whether a pointer reaches it: it reads as [scope], its buttons
+  /// showing only under the pointer.
+  final bool pointer;
 
   /// The room between a fold's buttons, and how far in the first stands
   /// (`.cf.x`), in a line's own pixels.
@@ -5060,22 +5137,40 @@ class ReviewFoldRow extends StatelessWidget {
     final count = fold.lines;
     final lines = '${withThousands(count)} ${_linesWord(count)}';
     final few = count <= codeFoldStep;
+    // A step's words: how many lines it opens, where a pointer reaches the
+    // fold (page 93's #code-e), else how many more.
+    final step = pointer ? '$codeFoldStep lines' : '$codeFoldStep more';
     final buttons = [
       ...switch ((fold.at, few)) {
         (CodeFoldAt.above, true) => [(CodeFoldOpen.up, lines)],
         (CodeFoldAt.below, true) => [(CodeFoldOpen.down, lines)],
         (CodeFoldAt.between, true) => [(CodeFoldOpen.all, lines)],
-        (CodeFoldAt.above, false) => [(CodeFoldOpen.up, '$codeFoldStep more')],
-        (CodeFoldAt.below, false) => [
-          (CodeFoldOpen.down, '$codeFoldStep more'),
-        ],
+        (CodeFoldAt.above, false) => [(CodeFoldOpen.up, step)],
+        (CodeFoldAt.below, false) => [(CodeFoldOpen.down, step)],
         (CodeFoldAt.between, false) => [
-          (CodeFoldOpen.down, '$codeFoldStep more'),
-          (CodeFoldOpen.up, '$codeFoldStep more'),
+          (CodeFoldOpen.down, step),
+          (CodeFoldOpen.up, step),
         ],
       },
       if (!few) (CodeFoldOpen.all, 'All $lines'),
     ];
+    if (pointer) {
+      final read = _FoldUnderPointer(
+        lines: lines,
+        scope: scope,
+        ground: ground,
+        buttons: buttons,
+        onOpen: onOpen,
+      );
+      if (!fold.reading && fold.failed == null) return read;
+      return _FoldReading(
+        words: lines,
+        reading: fold.reading,
+        failed: fold.failed,
+        ground: ground,
+        child: read,
+      );
+    }
     final symbol = this.symbol;
     // Cut where a narrow pane ends, as a docked review's is; read as how
     // many lines it folds and the symbol after it, then its buttons.
@@ -5126,17 +5221,21 @@ class ReviewFoldRow extends StatelessWidget {
 
 /// A fold's button (`.cf.x .xb`): its arrow, toward its change, or the
 /// mark of all of its lines, then its [words], on the raised hover's ground
-/// while the pointer rests on it; a click opens what it says, [onTap].
+/// while the pointer rests on it; a click opens what it says, [onTap]. As a
+/// [pill], a fold's under the pointer (page 93's `.xs.new .xb`), it stands
+/// on that ground, its ends round, its words in the ink under the pointer.
 class _FoldButton extends HookWidget {
   const _FoldButton({
     required this.how,
     required this.words,
     required this.onTap,
+    this.pill = false,
   });
 
   final CodeFoldOpen how;
   final String words;
   final VoidCallback onTap;
+  final bool pill;
 
   @override
   Widget build(BuildContext context) {
@@ -5160,17 +5259,24 @@ class _FoldButton extends HookWidget {
           behavior: HitTestBehavior.opaque,
           onTap: onTap,
           // Page 72's `.xb`, and `.xb.hv` as hovered: its words from the
-          // second ink to the ink, on the raised hover's ground.
+          // second ink to the ink, on the raised hover's ground, which a
+          // pill stands on throughout.
           child: StateFade(
             on: hovered.value,
             builder: (context, t, _) => Container(
               height: 22,
-              padding: const EdgeInsets.symmetric(horizontal: 8),
+              padding: pill
+                  ? const EdgeInsets.fromLTRB(7, 0, 9, 0)
+                  : const EdgeInsets.symmetric(horizontal: 8),
               decoration: BoxDecoration(
-                color: palette.hoverRaised.withValues(
-                  alpha: palette.hoverRaised.a * t,
+                color: pill
+                    ? palette.hoverRaised
+                    : palette.hoverRaised.withValues(
+                        alpha: palette.hoverRaised.a * t,
+                      ),
+                borderRadius: BorderRadius.circular(
+                  pill ? Radii.round : Radii.control(22),
                 ),
-                borderRadius: BorderRadius.circular(Radii.control(22)),
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
@@ -5196,6 +5302,180 @@ class _FoldButton extends HookWidget {
                   ),
                 ],
               ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A fold where a pointer reaches it (review.md, *Round 6*'s *Under the
+/// pointer*; page 93's #code-e): its chevron, which opens it all, then the
+/// line that opens the scope it hides, [scope], else how many [lines] it
+/// folds, muted and uncoloured in the code's type, where its lines' text
+/// stands; and its [buttons] at its right end, which fade in under the
+/// pointer over motion.md's quickest change, its [ground], the code's,
+/// rising a step with them, and fade back as it leaves. Faded out, they still take a click,
+/// as nothing but a pointer shows them, and screen readers still find them.
+class _FoldUnderPointer extends HookWidget {
+  const _FoldUnderPointer({
+    required this.lines,
+    required this.scope,
+    required this.ground,
+    required this.buttons,
+    required this.onOpen,
+  });
+
+  final String lines;
+  final String? scope;
+  final Color ground;
+  final List<(CodeFoldOpen, String)> buttons;
+  final ValueChanged<CodeFoldOpen> onOpen;
+
+  /// How far in its chevron stands, and how wide; the room between its
+  /// buttons, and how far in from its right end the last stands, in a
+  /// line's own pixels (page 93's `.cf .chev` and `.xs.new`).
+  static const _chevronIn = 4.4;
+  static const _chevron = 20.0;
+  static const _buttonsGap = 6.0;
+  static const _buttonsIn = 13.0;
+
+  /// How much of the ink its ground takes under the pointer (`.cf:hover`).
+  static const _groundInk = 0.03;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final time = Motion.of(context).quick;
+    final under = useState(false);
+    final showing = useAnimationController(duration: time);
+    // Reduced motion reaches a fade that starts after it.
+    showing.duration = time;
+    final shown = useMemoized(() => Motion.curved(showing), [showing]);
+    useEffect(() => shown.dispose, [shown]);
+    useEffect(() {
+      under.value ? showing.forward() : showing.reverse();
+      return null;
+    }, [under.value]);
+    final raised = Color.alphaBlend(
+      palette.ink.withValues(alpha: _groundInk),
+      ground,
+    );
+    final scope = this.scope;
+    return Semantics(
+      container: true,
+      explicitChildNodes: true,
+      label: scope == null ? lines : '$lines, ${scope.trim()}',
+      child: MouseRegion(
+        onEnter: (_) => under.value = true,
+        onExit: (_) => under.value = false,
+        child: AnimatedBuilder(
+          animation: shown,
+          builder: (context, child) => ColoredBox(
+            color: Color.lerp(ground, raised, shown.value)!,
+            child: child,
+          ),
+          child: Stack(
+            children: [
+              Positioned(
+                left: RenderCodeLine.textStart,
+                right: 0,
+                top: 0,
+                bottom: 0,
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: ExcludeSemantics(
+                    child: Text(
+                      scope ?? lines,
+                      maxLines: 1,
+                      softWrap: false,
+                      overflow: TextOverflow.clip,
+                      style: codeLineStyle(
+                        palette,
+                      ).copyWith(color: palette.ink4),
+                    ),
+                  ),
+                ),
+              ),
+              Positioned(
+                left: _chevronIn,
+                top: 0,
+                bottom: 0,
+                child: Center(
+                  child: ExcludeSemantics(
+                    child: _FoldChevron(onTap: () => onOpen(CodeFoldOpen.all)),
+                  ),
+                ),
+              ),
+              Positioned(
+                right: _buttonsIn,
+                top: 0,
+                bottom: 0,
+                // Screen readers find them faded out too, and take their
+                // press.
+                child: FadeTransition(
+                  opacity: shown,
+                  alwaysIncludeSemantics: true,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: _buttonsGap,
+                    children: [
+                      for (final (how, words) in buttons)
+                        _FoldButton(
+                          how: how,
+                          words: words,
+                          pill: true,
+                          onTap: () => onOpen(how),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A fold's chevron (page 93's `.cf .chev`): its glyph in the third ink,
+/// in the ink on the raised hover's ground under the pointer; a click opens
+/// all of its lines, [onTap].
+class _FoldChevron extends HookWidget {
+  const _FoldChevron({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final hovered = useState(false);
+    const side = _FoldUnderPointer._chevron;
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => hovered.value = true,
+      onExit: (_) => hovered.value = false,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: StateFade(
+          on: hovered.value,
+          builder: (context, t, _) => Container(
+            width: side,
+            height: side,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: palette.hoverRaised.withValues(
+                alpha: palette.hoverRaised.a * t,
+              ),
+              borderRadius: BorderRadius.circular(Radii.control(side)),
+            ),
+            child: Glyph(
+              Glyphs.chevronRight,
+              size: 11,
+              color: Color.lerp(palette.ink3, palette.ink, t),
             ),
           ),
         ),

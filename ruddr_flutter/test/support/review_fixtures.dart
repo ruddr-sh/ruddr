@@ -172,6 +172,54 @@ abstract final class ReviewPage {
       },
   ];
 
+  /// The line that opens the picker's class, PickerView.
+  static const pickerClassLine = 'class PickerView extends ConsumerWidget {';
+
+  /// The picker's 45 lines at the head, its line 9 opening its class
+  /// ([pickerClassLine]), whose scope [pickerScopes] reads.
+  static final pickerInClass = [
+    for (final (at, line) in pickerAtHead.indexed)
+      at + 1 == 9 ? pickerClassLine : line,
+  ];
+
+  /// The picker's symbols at the head as Dart's server reads them, when
+  /// its line 9 opens its class ([pickerInClass]): PickerView, from its
+  /// line 9 to its last, holding build, lines 10 to 14, and pick, lines 41
+  /// to 45.
+  static const pickerScopes = [
+    CodeSymbol(
+      name: 'PickerView',
+      kind: 5,
+      line: 9,
+      endLine: 45,
+      nameLine: 9,
+      nameStart: 6,
+      nameLength: 10,
+      children: [
+        CodeSymbol(
+          name: 'build',
+          kind: 6,
+          line: 10,
+          start: 2,
+          endLine: 14,
+          nameLine: 10,
+          nameStart: 9,
+          nameLength: 5,
+        ),
+        CodeSymbol(
+          name: 'pick',
+          kind: 6,
+          line: 41,
+          start: 2,
+          endLine: 45,
+          nameLine: 41,
+          nameStart: 7,
+          nameLength: 4,
+        ),
+      ],
+    ),
+  ];
+
   /// The picker's code as Dart's language server reads it (A102): the
   /// tokens of its changes' lines at both ends, and each change's
   /// enclosing symbol.

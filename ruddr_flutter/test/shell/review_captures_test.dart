@@ -6,6 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/review.dart';
 import 'package:ruddr_flutter/src/shell/on_its_way.dart' show onItsWayAfter;
+import 'package:ruddr_flutter/src/shell/review_code.dart'
+    show CodeFold, CodeFoldAt, ReviewFoldRow;
 
 import '../support/app.dart' show mouseIn;
 import '../support/captures.dart';
@@ -157,6 +159,64 @@ Future<void> showFolds(WidgetTester tester) async {
   await openReviewExpanded(tester);
   await tester.tap(inReviewList(find.text('Files')));
   await letPageSettle(tester);
+}
+
+/// The review given the window, its list on Files, the picker's first
+/// change reviewed, its class opening on its line 9, which its language
+/// reads as holding its lines 9 to 45, its code read and its texts given,
+/// as page 93's #code-e draws its folds.
+Future<void> showScopes(WidgetTester tester) async {
+  await startWithReview(
+    tester,
+    ReviewPage.backend(
+      review: ReviewPage.reviewOf(state: ReviewPage.stateOf(marked: {'c1'}))
+          .withCode(
+            ReviewPage.picker,
+            ReviewFileCode(
+              head: ReviewPage.pickerCode.head,
+              base: ReviewPage.pickerCode.base,
+              symbols: ReviewPage.pickerCode.symbols,
+              headSymbols: ReviewPage.pickerScopes,
+            ),
+          ),
+      files: {
+        (ReviewPage.id, ReviewPage.picker, CodeSide.head):
+            ReviewPage.pickerInClass,
+      },
+    )..sendsTexts = true,
+  );
+  await openReviewExpanded(tester);
+  await tester.tap(inReviewList(find.text('Files')));
+  await letPageSettle(tester);
+}
+
+/// The same, the pointer on the fold between the picker's changes, its
+/// buttons shown, as page 93's #code-e draws it.
+Future<void> showFoldUnderPointer(WidgetTester tester) async {
+  await showScopes(tester);
+  final mouse = await mouseIn(tester);
+  await mouse.moveTo(
+    tester.getCenter(
+      inReviewCode(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is ReviewFoldRow &&
+              widget.fold is CodeFold &&
+              (widget.fold as CodeFold).at == CodeFoldAt.between,
+        ),
+      ),
+    ),
+  );
+  await letPageSettle(tester);
+}
+
+/// The same, the pointer on _keep, on the picker's line 44, as page 93's
+/// #code-f draws it, before its card would open.
+Future<void> showNameUnderPointer(WidgetTester tester) async {
+  await showScopes(tester);
+  final mouse = await mouseIn(tester);
+  await mouse.moveTo(wordIn(tester, codeTextOf('    _keep(model);'), '_keep'));
+  await tester.pump();
 }
 
 /// The same, the picker shown whole, as page 72's #code-c draws it.
@@ -448,6 +508,68 @@ void main() {
       await showFolds(tester);
 
       final size = await captureWindow(tester, 'review-code-folds.dark');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given the review given the window, the picker's first change reviewed, its class opening on its line 9, the pointer on the fold between its changes, its buttons shown, as page 93's #code-e draws it, in the light theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await showFoldUnderPointer(tester);
+
+      final size = await captureWindow(
+        tester,
+        'review-code-fold-pointer.light',
+      );
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given the review given the window, the picker's first change reviewed, its class opening on its line 9, the pointer on the fold between its changes, its buttons shown, as page 93's #code-e draws it, in the dark theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await showFoldUnderPointer(tester);
+
+      final size = await captureWindow(tester, 'review-code-fold-pointer.dark');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given the review given the window, the picker's first change reviewed, its class opening on its line 9, the pointer on _keep on its line 44, as page 93's #code-f draws it, in the light theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await showNameUnderPointer(tester);
+
+      final size = await captureWindow(
+        tester,
+        'review-code-name-pointer.light',
+      );
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given the review given the window, the picker's first change reviewed, its class opening on its line 9, the pointer on _keep on its line 44, as page 93's #code-f draws it, in the dark theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await showNameUnderPointer(tester);
+
+      final size = await captureWindow(tester, 'review-code-name-pointer.dark');
 
       expect(size, desktopDrawing);
     },

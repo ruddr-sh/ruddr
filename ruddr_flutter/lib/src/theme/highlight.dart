@@ -60,7 +60,10 @@ TextStyle codeStyleOf(CodeKind kind, Palette palette) => TextStyle(
 /// in order along it, stand on [wordsGround] (A136; page 4's `--add-hi`
 /// and `--del-hi`), the line's own ground under them. Its [brackets], in
 /// order along it, each take their depth's colour (A152; round 4's
-/// brackets by depth); one that closes none keeps its own.
+/// brackets by depth); one that closes none keeps its own. The name under
+/// the pointer, [pointed], is underlined in its own colour, or as far
+/// toward the link's ink as it's shown as a link, on a faint ground
+/// (review.md, *Round 6*'s *Under the pointer*; page 93's `.ref:hover`).
 TextSpan codeSpan(
   String text,
   List<CodeToken> tokens,
@@ -71,6 +74,7 @@ TextSpan codeSpan(
   List<WordRange> words = const [],
   Color? wordsGround,
   List<CodeBracket> brackets = const [],
+  CodeToken? pointed,
 }) {
   if (tokens.isEmpty &&
       (words.isEmpty || wordsGround == null) &&
@@ -85,17 +89,25 @@ TextSpan codeSpan(
     final end = token.end.clamp(start, text.length);
     if (end <= start) continue;
     if (start > at) pieces.add((at, start, null));
+    final shown = links
+        .where(
+          (link) =>
+              link.name.start == token.start &&
+              link.name.length == token.length,
+        )
+        .firstOrNull
+        ?.shown;
+    final drawn = shown != null && shown > 0
+        ? _linkStyleOf(token.kind, palette, shown)
+        : codeStyleOf(token.kind, palette);
     pieces.add((
       start,
       end,
-      switch (links.where(
-        (link) =>
-            link.name.start == token.start && link.name.length == token.length,
-      )) {
-        final shown when shown.isNotEmpty && shown.first.shown > 0 =>
-          _linkStyleOf(token.kind, palette, shown.first.shown),
-        _ => codeStyleOf(token.kind, palette),
-      },
+      pointed != null &&
+              pointed.start == token.start &&
+              pointed.length == token.length
+          ? _pointedStyleOf(drawn, token.kind, palette, shown ?? 0)
+          : drawn,
     ));
     at = end;
   }
@@ -201,6 +213,28 @@ Iterable<TextSpan> _onWords(
 /// shown, from 0, its kind's colour, to 1, the link's ink and underline,
 /// as its motion goes (A129; motion.md, a colour over Motion.short).
 typedef CodeLinkShown = ({CodeToken name, double shown});
+
+/// How much of the ink the ground of the name under the pointer takes
+/// (page 93's `.ref:hover`).
+const _pointedGround = 0.08;
+
+/// [drawn], a name of [kind] under the pointer, as far as [shown] as a
+/// link: underlined in its own colour, toward the link's ink as far as
+/// it's shown as a link, on a faint ground.
+TextStyle _pointedStyleOf(
+  TextStyle drawn,
+  CodeKind kind,
+  Palette palette,
+  double shown,
+) => drawn.copyWith(
+  decoration: TextDecoration.underline,
+  decorationColor: Color.lerp(
+    codeStyleOf(kind, palette).color ?? palette.codeInks.ink,
+    palette.codeInks.link,
+    shown,
+  ),
+  backgroundColor: palette.ink.withValues(alpha: _pointedGround),
+);
 
 /// A name of [kind] as a link, [shown] of the way from its kind's style.
 TextStyle _linkStyleOf(CodeKind kind, Palette palette, double shown) {

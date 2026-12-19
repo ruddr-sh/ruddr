@@ -18,6 +18,7 @@ import '../support/semantics.dart';
 import '../support/system.dart';
 import '../support/work_fixtures.dart' show CodeWork;
 import 'files_cursor_test.dart' show showNestedFile;
+import 'review_fold_test.dart' show foldAt;
 import 'review_cursor_test.dart' show showNested;
 import 'review_outdated_test.dart' show showThreads;
 import 'review_thread_places_test.dart' show clickThreadRow;
@@ -185,6 +186,21 @@ void main() {
           added: both(const Color(0xFF16231B)),
           removed: both(const Color(0xFF29181A)),
         ),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given the review given the window, the picker's first change shown, in the dark theme, "
+    'when it shows, '
+    'then the fold above its change stands on #121215, as its lines do (review-r6/p1 A).',
+    (tester) async {
+      await showPickerIn(tester, Brightness.dark);
+      final window = await paintWindow(tester);
+
+      expect(
+        groundsUnder(tester, window, foldAt(CodeFoldAt.above)),
+        both(const Color(0xFF121215)),
       );
     },
   );
