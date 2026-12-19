@@ -17,8 +17,10 @@ import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
 import '../widgets/whole_pixels.dart';
 import 'agent_card.dart' show agentCardAsksProvider;
+import 'decision_card.dart' show CardRefusal;
 import 'info_run.dart';
 import 'interrupted.dart';
+import 'kept_asks.dart';
 import 'live_terminal.dart' show hasLiveTerminal;
 import 'message_text.dart';
 import 'open_chat.dart';
@@ -167,6 +169,7 @@ class AttentionPiece extends ConsumerWidget {
         when: stampLabel(approval.requestedAt, now),
       ),
       Stopped(
+        :final id,
         :final stop,
         :final screen,
         :final forward,
@@ -194,6 +197,14 @@ class AttentionPiece extends ConsumerWidget {
                   picksModel:
                       stop == AgentStop.interrupted &&
                       interruption?.cause == InterruptionCause.notInPlan,
+                  // An error's, an exit's and no status's come back on
+                  // their session (unbuilt/p1 (4)).
+                  resumesStop: switch (stop) {
+                    AgentStop.error ||
+                    AgentStop.exited ||
+                    AgentStop.noStatus => id,
+                    AgentStop.ownDialog || AgentStop.interrupted => null,
+                  },
                   at: at,
                   now: now,
                 ),
@@ -375,6 +386,7 @@ class _ScreenCard extends StatelessWidget {
     this.forward,
     this.resumes = false,
     this.picksModel = false,
+    this.resumesStop,
   });
 
   final String title;
@@ -394,6 +406,11 @@ class _ScreenCard extends StatelessWidget {
   /// plan leaves out (A348).
   final bool picksModel;
 
+  /// The stop whose agent Resume brings back on its session, by its card
+  /// ([Stopped.id]): an error's, an exit's or no status's (unbuilt/p1
+  /// (4)); null for any other.
+  final String? resumesStop;
+
   final DateTime at;
   final DateTime now;
 
@@ -401,6 +418,7 @@ class _ScreenCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final screen = this.screen;
+    final resumesStop = this.resumesStop;
     return Align(
       alignment: Alignment.topLeft,
       child: ConstrainedBox(
@@ -498,7 +516,9 @@ class _ScreenCard extends StatelessWidget {
                 screen: hasLiveTerminal(chat),
                 resumes: resumes,
                 picksModel: picksModel,
+                resumesStop: resumesStop,
               ),
+              if (resumesStop != null) _NotResumed(stop: resumesStop),
             ],
           ),
         ),
@@ -521,6 +541,7 @@ class _CardFoot extends ConsumerWidget {
     this.resumes = false,
     this.picksModel = false,
     this.screen = false,
+    this.resumesStop,
   });
 
   final Chat chat;
@@ -540,6 +561,10 @@ class _CardFoot extends ConsumerWidget {
 
   /// Whether it offers Open screen.
   final bool screen;
+
+  /// The stop whose agent its Resume brings back on its session
+  /// ([_ScreenCard.resumesStop]).
+  final String? resumesStop;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -576,6 +601,16 @@ class _CardFoot extends ConsumerWidget {
     }
 
     final answerable = approval != null && !answered;
+    final resumesStop = this.resumesStop;
+    // Its Resume on its way, or taken, until its card goes.
+    final resuming =
+        resumesStop != null &&
+        ref.watch(
+          stopResumesProvider.select(
+            (asked) =>
+                asked.containsKey(resumesStop) && asked[resumesStop] == null,
+          ),
+        );
     // A member's waits on its coordinator until the coordinator forwards it.
     final waits = chat.reachesYou(forward)
         ? 'in Needs you'
@@ -600,6 +635,22 @@ class _CardFoot extends ConsumerWidget {
               onPressed: answerable
                   ? () => answer(approval, allow: false)
                   : null,
+            ),
+            const SizedBox(width: 8),
+          ],
+          // Resume brings an error's, an exit's or no status's agent back
+          // on its session (unbuilt/p1 (4)), once: the card takes no other
+          // press until it goes as the agent runs, or the server refuses.
+          if (resumesStop case final stop?) ...[
+            Button(
+              label: 'Resume',
+              look: ButtonLook.primary,
+              small: true,
+              onPressed: resuming
+                  ? null
+                  : () => ref
+                        .read(stopResumesProvider.notifier)
+                        .resume(chat.id, stop),
             ),
             const SizedBox(width: 8),
           ],
@@ -666,6 +717,53 @@ class _CardFoot extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// The resumes of stops you asked for on this device, by the stop's card
+/// ([Stopped.id]; unbuilt/p1 (4)): null while one is on its way, and once
+/// the server took it, until its card goes as its agent runs; the server's
+/// reason once it refused it, which its card says under its foot until you
+/// press Resume again. A later stop has a card of its own.
+final stopResumesProvider = NotifierProvider<StopResumes, Map<String, String?>>(
+  StopResumes.new,
+);
+
+class StopResumes extends KeptAsks<String, String?> {
+  /// Resumes [chat]'s agent on its session, from the card of its [stop].
+  void resume(ChatId chat, String stop) => ask(
+    stop,
+    null,
+    () => ref.read(backendProvider).resume(chat),
+    doing: 'while resuming a stopped agent',
+  );
+
+  /// Taken, it stays until the card goes, as the rows tell its agent runs.
+  @override
+  void answered(String key) {}
+
+  @override
+  void refused(String key, Refused refusal) =>
+      state = {...state, key: refusal.reason};
+}
+
+/// Why a stop's Resume didn't go, under its card's foot, in the server's
+/// words, as a check's Done says it ([CardRefusal]): it folds away as you
+/// press Resume again.
+class _NotResumed extends ConsumerWidget {
+  const _NotResumed({required this.stop});
+
+  /// The stop's card ([Stopped.id]).
+  final String stop;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => CardRefusal(
+    words: switch (ref.watch(
+      stopResumesProvider.select((asked) => asked[stop]),
+    )) {
+      final reason? => 'Not resumed: $reason',
+      null => null,
+    },
+  );
 }
 
 /// Why a member's Allow? or stop reaches you, on its card in the member's

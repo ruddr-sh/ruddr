@@ -355,7 +355,8 @@ abstract interface class Backend {
 
   /// Resumes [chat]'s paused agent with its session, in its folder (SPEC
   /// §21). A coordinator comes back alone: a member resumes when something
-  /// writes to it.
+  /// writes to it. A stop after an error, an exit or no status comes back
+  /// on its session too (unbuilt/p1 (4)), its stop's card going as it runs.
   Future<void> resume(ChatId chat);
 
   /// Start fresh (S101; agents.md, *Start fresh*): [chat]'s agent starts a

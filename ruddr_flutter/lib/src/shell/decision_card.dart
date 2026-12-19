@@ -359,19 +359,9 @@ class DecisionCardView extends ConsumerWidget {
               CardFoot(child: foot),
               // Why its Done didn't go, as its field says it, opening in
               // as it comes and folding away as you give again (L197).
-              Fold(
-                child: switch (refusal) {
-                  final reason? when check && !settled => Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
-                    child: Text(
-                      'Not sent: $reason',
-                      style: TextStyle(
-                        fontSize: FontSizes.xs,
-                        height: 1.35,
-                        color: palette.ink3,
-                      ),
-                    ),
-                  ),
+              CardRefusal(
+                words: switch (refusal) {
+                  final reason? when check && !settled => 'Not sent: $reason',
                   _ => null,
                 },
               ),
@@ -418,6 +408,37 @@ class CardFoot extends StatelessWidget {
   Widget build(BuildContext context) => CardSwap(
     child: Padding(key: child.key, padding: padding, child: child),
   );
+}
+
+/// Why what a card's foot asked didn't go, under the foot, [words], in
+/// the server's reason: it opens in as the refusal comes, and folds away as
+/// you ask again, none while [words] is null. A check's Done's (L197), and
+/// a stop's Resume's (unbuilt/p1 (4)).
+class CardRefusal extends StatelessWidget {
+  const CardRefusal({super.key, required this.words});
+
+  final String? words;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    return Fold(
+      child: switch (words) {
+        final words? => Padding(
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+          child: Text(
+            words,
+            style: TextStyle(
+              fontSize: FontSizes.xs,
+              height: 1.35,
+              color: palette.ink3,
+            ),
+          ),
+        ),
+        null => null,
+      },
+    );
+  }
 }
 
 /// One of the card's options (app.css's `.opt`): its letter or number on

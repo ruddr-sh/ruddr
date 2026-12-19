@@ -3837,7 +3837,7 @@ class FakeBackend implements Backend {
   /// Resumes [chat]'s agent as the server does once it is up: its line in its
   /// chat and its coordinator's, then what waited for it, in order. The
   /// server's row says resuming until a terminal joins (SPEC §21); here one
-  /// has by then.
+  /// has by then. A stopped one runs again on its session.
   @override
   Future<void> resume(ChatId chat) async {
     resumes.add(chat);
@@ -3852,6 +3852,23 @@ class FakeBackend implements Backend {
 
   void _resume(ChatId chat) {
     final paused = _chats.where((each) => each.id == chat).firstOrNull;
+    // A stop after an error, an exit or no status comes back on its
+    // session, as the server resumes it (unbuilt/p1 (4)): its agent runs
+    // again, and its stop goes.
+    if (paused != null &&
+        paused.state == AgentState.stopped &&
+        paused.stop != AgentStop.interrupted) {
+      chats = [
+        for (final each in _chats)
+          each.id == chat
+              ? each.copyWith(
+                  state: AgentState.idle,
+                  agentId: 'resumed:${chat.value}',
+                )
+              : each,
+      ];
+      return;
+    }
     if (paused == null || !paused.paused) return;
     final now = _clock.now();
     chats = [
