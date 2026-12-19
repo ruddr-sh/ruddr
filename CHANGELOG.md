@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.300.1
+<!-- at 89555935 -->
+
+- perf: Opens a chat on a device that just connected from the turn the server keeps, whatever that device's view, the history its larger view needs read after it, so the phone's first open after an install no longer reads every chat again. <!-- 20261218185322-S521.md -->
+
 ## 0.300.0
 <!-- at 010cccfb -->
 
