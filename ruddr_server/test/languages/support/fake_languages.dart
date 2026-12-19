@@ -7,9 +7,11 @@ import 'package:ruddr_server/src/languages/languages.dart';
 /// [deafToShutdown], one that never answers `shutdown`; with [analyzes],
 /// one that analyzes each document it opens for that long, in the
 /// background, reporting its work, and with [analysisGate] too, on until
-/// that file is there; with [tokensHeld], one that answers a document's
-/// tokens, asked while it holds that text, once the gate file is there;
-/// with [logCloses], one that writes each document it closes to [log]; with
+/// that file is there, with [beginsAfter] too, its begin reported that
+/// long after the open, and with [oneAnalysis] too, one analysis for every
+/// document, as Dart's (L464); with [tokensHeld], one that answers a
+/// document's tokens, asked while it holds that text, once the gate file
+/// is there; with [logCloses], one that writes each document it closes to [log]; with
 /// [logAsks], one that writes each call on a document to it (S160); with
 /// [hoversHeld], one that answers a hover on that word once the gate file
 /// is there, with [logCancels], one that writes each call cancelled to
@@ -27,6 +29,8 @@ List<String> fakeServerCommand(
   bool deafToShutdown = false,
   Duration? analyzes,
   String? analysisGate,
+  Duration? beginsAfter,
+  bool oneAnalysis = false,
   ({String text, String gate})? tokensHeld,
   ({String word, String gate})? hoversHeld,
   bool highlights = false,
@@ -44,6 +48,11 @@ List<String> fakeServerCommand(
   if (deafToShutdown) '--deaf-to-shutdown',
   if (analyzes != null) ...['--analyzes', '${analyzes.inMilliseconds}'],
   if (analysisGate != null) ...['--analysis-gate', analysisGate],
+  if (beginsAfter != null) ...[
+    '--begins-after',
+    '${beginsAfter.inMilliseconds}',
+  ],
+  if (oneAnalysis) '--one-analysis',
   if (tokensHeld != null) ...[
     '--tokens-held',
     tokensHeld.text,
@@ -66,9 +75,11 @@ List<String> fakeServerCommand(
 /// which writes its lines to [log]; with [deafToShutdown], one that never
 /// answers `shutdown`; with [analyzes], one that analyzes each document it
 /// opens for that long, in the background, reporting its work, and with
-/// [analysisGate] too, on until that file is there; with [tokensHeld], one
-/// that answers a document's tokens, asked while it holds that text, once
-/// the gate file is there; with [logCloses], one that writes each document
+/// [analysisGate], [beginsAfter] and [oneAnalysis] too, as
+/// [fakeServerCommand] says, and with [reportsAnalysis], its language says
+/// it reports them (L464); with [tokensHeld], one that answers a
+/// document's tokens, asked while it holds that text, once the gate file
+/// is there; with [logCloses], one that writes each document
 /// it closes to [log]; with [logAsks], one that writes each call on a
 /// document to it (S160); with [hoversHeld] and [logCancels], as
 /// [fakeServerCommand] says (S172), and [highlights], [symbols],
@@ -81,6 +92,8 @@ Language sledLanguage(
   bool deafToShutdown = false,
   Duration? analyzes,
   String? analysisGate,
+  Duration? beginsAfter,
+  bool oneAnalysis = false,
   ({String text, String gate})? tokensHeld,
   ({String word, String gate})? hoversHeld,
   bool highlights = false,
@@ -88,9 +101,11 @@ Language sledLanguage(
   bool oddKind = false,
   bool failSymbols = false,
   ({String method, String name})? held,
+  bool reportsAnalysis = false,
 }) => Language(
   id: 'sled',
   extensions: const ['.sled'],
+  reportsAnalysis: reportsAnalysis,
   command: fakeServerCommand(
     log,
     logCloses: logCloses,
@@ -99,6 +114,8 @@ Language sledLanguage(
     deafToShutdown: deafToShutdown,
     analyzes: analyzes,
     analysisGate: analysisGate,
+    beginsAfter: beginsAfter,
+    oneAnalysis: oneAnalysis,
     tokensHeld: tokensHeld,
     hoversHeld: hoversHeld,
     highlights: highlights,

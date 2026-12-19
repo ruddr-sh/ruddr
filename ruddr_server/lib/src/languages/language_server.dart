@@ -671,6 +671,7 @@ final class LspLanguageServer implements LanguageServer {
       initializationOptions: language.initializationOptions,
       settings: language.settings,
       deadline: deadline,
+      reportsAnalysis: language.reportsAnalysis,
     );
     if (_stopped) {
       await client.stop();

@@ -61,6 +61,7 @@ final class Language {
     this.configuration = const [],
     this.configuring,
     this.rootOf,
+    this.reportsAnalysis = false,
   });
 
   /// Its id, as the settings file's `languages` names it, and as LSP names
@@ -111,6 +112,13 @@ final class Language {
   /// none for a language whose server serves the folder asked of.
   final String Function(String folder, String path)? rootOf;
 
+  /// Whether its server reports its analysis of each document it's given
+  /// by `$/progress`, as Dart's does (L464), so a document opened is asked
+  /// of once that analysis ended, however late it begins
+  /// (`LspClient.settled`); for one that doesn't say, its first report is
+  /// waited for a moment only.
+  final bool reportsAnalysis;
+
   /// The folder its server is started at for the file at [path], asked of
   /// in [folder]: [rootOf]'s, else [folder].
   String rootIn(String folder, String path) =>
@@ -144,6 +152,7 @@ final class Language {
     configuration: configuration ?? this.configuration,
     configuring: configuring,
     rootOf: rootOf,
+    reportsAnalysis: reportsAnalysis,
   );
 }
 
@@ -183,6 +192,10 @@ final class Languages {
     },
     untracked: {'.dart_tool/package_config.json': movedPackageConfig},
     configuration: ['pubspec.lock', '.dart_tool/package_config.json'],
+    // Each document it's given is analyzed under its `ANALYZING` token,
+    // begun once its `window/workDoneProgress/create` is answered: a
+    // moment after, or later on a busy machine (L464).
+    reportsAnalysis: true,
     configuring: Configuring(
       root: 'pubspec.yaml',
       writes: '.dart_tool/package_config.json',

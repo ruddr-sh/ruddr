@@ -370,6 +370,115 @@ void main() {
   );
 
   test(
+    'Given a language server of sled whose language says its server reports each document\'s analysis, as Dart\'s does, and whose server begins it 800 ms after the open, as a busy machine\'s Dart server can, and ends it 300 ms later, '
+    'when lib/sled.sled is opened and its tokens asked at once, '
+    'then they are the document\'s, its late analysis waited for (L464).',
+    () async {
+      final folder = await Directory.systemTemp.createTemp('lsp.');
+      addTearDown(() => folder.delete(recursive: true));
+      final server = LspLanguageServer(
+        sledLanguage(
+          '${folder.path}/server.log',
+          analyzes: const Duration(milliseconds: 300),
+          beginsAfter: const Duration(milliseconds: 800),
+          reportsAnalysis: true,
+        ),
+        root: folder.path,
+      );
+      addTearDown(server.stop);
+      final uri = Uri.file('${folder.path}/lib/sled.sled').toString();
+
+      await server.open(uri, 'fn slow(grip) {\n  return 1\n}\n');
+      final tokens = await server.tokensOf(uri);
+
+      expect(
+        [
+          for (final token in tokens)
+            (token.line, token.start, token.length, token.type),
+        ],
+        [
+          (0, 0, 2, 'keyword'),
+          (0, 3, 4, 'function'),
+          (0, 8, 4, 'variable'),
+          (1, 2, 6, 'keyword'),
+          (1, 9, 1, 'number'),
+        ],
+      );
+    },
+  );
+
+  test(
+    'Given a language server of sled whose language says its server reports each document\'s analysis, as Dart\'s does, and whose server begins each one 800 ms after its open and ends it 300 ms later, '
+    'when lib/a.sled is opened, and after it lib/b.sled holding "let speed = 1234", whose tokens are asked at once, '
+    'then they are b\'s, a number among them, the first open\'s late analysis leaving the second\'s waited for too (L464).',
+    () async {
+      final folder = await Directory.systemTemp.createTemp('lsp.');
+      addTearDown(() => folder.delete(recursive: true));
+      final server = LspLanguageServer(
+        sledLanguage(
+          '${folder.path}/server.log',
+          analyzes: const Duration(milliseconds: 300),
+          beginsAfter: const Duration(milliseconds: 800),
+          reportsAnalysis: true,
+        ),
+        root: folder.path,
+      );
+      addTearDown(server.stop);
+      final a = Uri.file('${folder.path}/lib/a.sled').toString();
+      final b = Uri.file('${folder.path}/lib/b.sled').toString();
+
+      await server.open(a, 'fn slow(grip) {\n  return 1\n}\n');
+      await server.open(b, 'let speed = 1234\n');
+      final tokens = await server.tokensOf(b);
+
+      expect(
+        [for (final token in tokens) token.type],
+        ['keyword', 'variable', 'number'],
+      );
+    },
+  );
+
+  test(
+    'Given the fake server, started by the client as one that reports each document\'s analysis, which analyzes each for 800 ms in one analysis, as Dart\'s does, its analysis of lib/a.sled under way, '
+    'when lib/b.sled is opened and its analysis settled, '
+    'then b\'s tokens are given, the analysis under way at its open waited for to its end (L464).',
+    () async {
+      final folder = await Directory.systemTemp.createTemp('lsp.');
+      addTearDown(() => folder.delete(recursive: true));
+      final client = await LspClient.start(
+        fakeServerCommand(
+          '${folder.path}/server.log',
+          analyzes: const Duration(milliseconds: 800),
+          oneAnalysis: true,
+        ),
+        root: folder.path,
+        reportsAnalysis: true,
+      );
+      addTearDown(client.stop);
+      final a = Uri.file('${folder.path}/lib/a.sled').toString();
+      final b = Uri.file('${folder.path}/lib/b.sled').toString();
+      // Answered once the analysis of a began, its begin reported first.
+      await client.request('test/analyze', {'uri': a});
+
+      final since = client.begun;
+      client.notify('textDocument/didOpen', {
+        'textDocument': {
+          'uri': b,
+          'languageId': 'sled',
+          'version': 1,
+          'text': 'let speed = 1234\n',
+        },
+      });
+      await client.settled(since);
+      final tokens = await client.request('textDocument/semanticTokens/full', {
+        'textDocument': {'uri': b},
+      });
+
+      expect(tokens, {'data': isNotEmpty});
+    },
+  );
+
+  test(
     'Given a language server of sled whose server analyzes each document it opens in the background until the file "analyzed" is there, reporting its work, '
     'when one reader reads the tokens of lib/sled.sled holding "let speed = 1234", and a second, while the first\'s analysis is held, those of it holding "let speed = \\"old\\"", '
     'then each gets its own text\'s: a number, then a string.',

@@ -72,12 +72,18 @@ final class LspCancel {
 /// next need ([LanguageServer]). It's stopped by its own pid ([stop]),
 /// asked to shut down first.
 final class LspClient {
-  LspClient._(this._process, this.deadline);
+  LspClient._(this._process, this.deadline, this.reportsAnalysis);
 
   final Process _process;
 
   /// How long a call waits for its answer, unless it says.
   final Duration deadline;
+
+  /// Whether its server reports its analysis of each document it's given
+  /// by `$/progress` (L464), as Dart's does under its `ANALYZING` token,
+  /// in place of its `$/analyzerStatus`: [settled] waits for it, however
+  /// late it comes.
+  final bool reportsAnalysis;
 
   /// What the server said it can do, as its `initialize` answered.
   Map<String, Object?> capabilities = const {};
@@ -176,6 +182,8 @@ final class LspClient {
   /// workspace's too, [environment] over the server's own variables, and
   /// initializes it with [initializationOptions], then tells it [settings],
   /// when there are any; each call waits for [deadline] unless it says.
+  /// With [reportsAnalysis], its server reports its analysis of each
+  /// document it's given ([settled]).
   ///
   /// Throws [LspUnstarted] for a command that can't start, or a server
   /// that doesn't initialize.
@@ -187,6 +195,7 @@ final class LspClient {
     Map<String, Object?> initializationOptions = const {},
     Map<String, Object?> settings = const {},
     Duration deadline = const Duration(seconds: 60),
+    bool reportsAnalysis = false,
   }) async {
     final Process process;
     try {
@@ -199,7 +208,7 @@ final class LspClient {
     } on ProcessException catch (error) {
       throw LspUnstarted('${command.first} can\'t start: ${error.message}');
     }
-    final client = LspClient._(process, deadline).._listen();
+    final client = LspClient._(process, deadline, reportsAnalysis).._listen();
     try {
       final answer = await client.request('initialize', {
         'processId': io.pid,
@@ -302,27 +311,37 @@ final class LspClient {
   /// Completes once the work the server reported begun after [since], a
   /// [begun] read before, ended, as its analysis of a document just
   /// opened: a call before it may be answered as though the document had
-  /// no project yet. A server that reports no work within [first] isn't
-  /// waited for, nor ever again once it reported none at all; none is
-  /// waited for longer than [within].
+  /// no project yet, as Dart's answers a definition with none.
+  ///
+  /// One that [reportsAnalysis] is waited for until its analysis begun
+  /// after [since], or under way as it's called, ended, however late it
+  /// begins (L464): Dart's stays under way until nothing waits, so its end
+  /// comes after the document's. Any other isn't waited for once it
+  /// reported no work within [first], nor ever again once it reported
+  /// none at all. None is waited for longer than [within].
   Future<void> settled(
     int since, {
     Duration first = const Duration(milliseconds: 500),
     Duration within = const Duration(seconds: 30),
   }) async {
     final waited = Stopwatch()..start();
+    final underWay = _working.isNotEmpty;
     while (!ended) {
       final began = _begun > since;
-      if (began && _working.isEmpty) return;
-      if (!began && (_reportsNone || waited.elapsed >= first)) {
-        if (_begun == 0) _reportsNone = true;
-        return;
+      if (reportsAnalysis) {
+        if ((began || underWay) && _working.isEmpty) return;
+      } else {
+        if (began && _working.isEmpty) return;
+        if (!began && (_reportsNone || waited.elapsed >= first)) {
+          if (_begun == 0) _reportsNone = true;
+          return;
+        }
       }
       if (waited.elapsed >= within) return;
       final moved = Completer<void>();
       _settling.add(moved);
       await moved.future.timeout(
-        (began ? within : first) - waited.elapsed,
+        (began || reportsAnalysis ? within : first) - waited.elapsed,
         onTimeout: () {},
       );
     }

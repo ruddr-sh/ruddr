@@ -11,7 +11,9 @@
 // Beside LSP's calls, for the client's tests: `test/echo` answers its
 // params; `test/split` too, written in three parts with a pause between;
 // `test/wait` answers `{"waited": ms}` after its `ms`; `test/die` ends the
-// server, answering nothing. At `initialize` it asks the client for its
+// server, answering nothing; `test/analyze`, with `--analyzes`, analyzes
+// the document its `uri` names as an open does, its begin reported at
+// once, before its answer (L464). At `initialize` it asks the client for its
 // configuration and answers once the client did. Each answer goes in one
 // write with a log notification before it. With `--log`, it writes a line
 // to that file for each start, document opened or changed, shutdown and
@@ -27,7 +29,12 @@
 // reported by `$/progress` a moment after the open, its end <ms> later,
 // and the document's tokens and definitions none until then. With
 // `--analysis-gate <file>` too, an analysis ends only once that file is
-// there, so a test holds it for as long as it needs.
+// there, so a test holds it for as long as it needs. With
+// `--begins-after <ms>` too, its begin is reported <ms> after the open, as
+// a busy machine's Dart server does, not a moment after (L464). With
+// `--one-analysis` too, it's one analysis for every document, as Dart's
+// `ANALYZING`: begun as the first document waits for it, joined by each
+// opened while it's under way, and ended once none waits.
 // With `--tokens-held <text> <gate>`, a document's tokens, asked while it
 // holds <text>, are answered only once the file <gate> is there, as they
 // were when asked: it writes `held tokens <pid> <uri>` to the log as it
@@ -62,6 +69,8 @@ late final bool _logCloses;
 late final bool _logAsks;
 late final int? _analyzes;
 late final String? _analysisGate;
+late final int _beginsAfter;
+late final bool _oneAnalysis;
 late final ({String text, String gate})? _tokensHeld;
 late final ({String word, String gate})? _hoversHeld;
 late final bool _logCancels;
@@ -74,6 +83,9 @@ final _documents = <String, String>{};
 
 /// The documents opened whose analysis hasn't ended yet.
 final _unanalyzed = <String>{};
+
+/// Whether the one analysis (`--one-analysis`) is under way.
+var _underWay = false;
 var _root = '';
 
 /// The workspace folders, each path ending with `/`: the root's alone
@@ -91,6 +103,9 @@ Future<void> main(List<String> args) async {
   _analyzes = analyzes >= 0 ? int.parse(args[analyzes + 1]) : null;
   final gate = args.indexOf('--analysis-gate');
   _analysisGate = gate >= 0 ? args[gate + 1] : null;
+  final begins = args.indexOf('--begins-after');
+  _beginsAfter = begins >= 0 ? int.parse(args[begins + 1]) : 20;
+  _oneAnalysis = args.contains('--one-analysis');
   final held = args.indexOf('--tokens-held');
   _tokensHeld = held >= 0 ? (text: args[held + 1], gate: args[held + 2]) : null;
   final hovers = args.indexOf('--hovers-held');
@@ -335,6 +350,9 @@ Future<void> _handle(Map<String, Object?> message) async {
     case 'test/die':
       _logged('died $pid');
       exit(3);
+    case 'test/analyze':
+      unawaited(_analyze(params!['uri'] as String, _analyzes!, now: true));
+      _answer(id, null);
     default:
       if (id != null) {
         stdout.add(
@@ -350,28 +368,40 @@ Future<void> _handle(Map<String, Object?> message) async {
 
 /// Analyzes the document at [uri] in the background, for [ms], and on
 /// until the analysis gate is there when it has one: its work's begin and
-/// end reported by `$/progress`, its begin a moment after.
-Future<void> _analyze(String uri, int ms) async {
+/// end reported by `$/progress`, its begin `--begins-after` after, or at
+/// once when [now]. With `--one-analysis`, one joining the analysis under
+/// way reports no begin, and only the last to end reports the end.
+Future<void> _analyze(String uri, int ms, {bool now = false}) async {
   _unanalyzed.add(uri);
   void report(String kind) => stdout.add(
     _framed({
       'jsonrpc': '2.0',
       'method': r'$/progress',
       'params': {
-        'token': 'analyzing $uri',
+        'token': _oneAnalysis ? 'ANALYZING' : 'analyzing $uri',
         'value': {'kind': kind, if (kind == 'begin') 'title': 'Analyzing'},
       },
     }),
   );
-  await Future<void>.delayed(const Duration(milliseconds: 20));
-  report('begin');
+  if (!_oneAnalysis || !_underWay) {
+    _underWay = true;
+    if (!now) {
+      await Future<void>.delayed(Duration(milliseconds: _beginsAfter));
+    }
+    report('begin');
+  }
   await Future<void>.delayed(Duration(milliseconds: ms));
   final gate = _analysisGate;
   while (gate != null && !File(gate).existsSync()) {
     await Future<void>.delayed(const Duration(milliseconds: 10));
   }
   _unanalyzed.remove(uri);
-  report('end');
+  if (!_oneAnalysis) {
+    report('end');
+  } else if (_unanalyzed.isEmpty) {
+    _underWay = false;
+    report('end');
+  }
 }
 
 /// Whether the document [params] name was analyzed.

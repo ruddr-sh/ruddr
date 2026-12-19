@@ -284,6 +284,82 @@ void main() {
     );
 
     group(
+      'Given the review of the branch "stop" of the package "brakes", its packages got, whose commit renames slow in lib/b.dart to stop, and its call in lib/a.dart, which imports it as package:brakes/b.dart, read by Dart\'s server, '
+      'when the app asks where stop, called in lib/a.dart at the head, is defined as the review opens, nothing asked of it before,',
+      () {
+        late List<ReviewPlace> places;
+
+        setUpAll(() async {
+          final world = await DecisionWorld.start(
+            sessionBuilder,
+            languages: const Languages([Languages.dart]),
+          );
+          final repository = await gitRepository(name: 'brakes');
+          await commitChanges(
+            repository,
+            'chore: Lay the brakes out',
+            branch: 'main',
+            at: '2026-11-15T08:00:00Z',
+            files: {
+              'pubspec.yaml':
+                  'name: brakes\n'
+                  'environment:\n'
+                  '  sdk: ^3.0.0\n',
+              'lib/a.dart':
+                  'import \'package:brakes/b.dart\';\n'
+                  '\n'
+                  'int brake() => slow();\n',
+              'lib/b.dart': 'int slow() => 1;\n',
+            },
+          );
+          await commitChanges(
+            repository,
+            'refactor: Say stop',
+            branch: 'stop',
+            at: '2026-11-15T09:00:00Z',
+            files: {
+              'lib/a.dart':
+                  'import \'package:brakes/b.dart\';\n'
+                  '\n'
+                  'int brake() => stop();\n',
+              'lib/b.dart': 'int stop() => 1;\n',
+            },
+          );
+          final got = await Process.run('dart', [
+            'pub',
+            'get',
+            '--offline',
+          ], workingDirectory: repository);
+          if (got.exitCode != 0) throw StateError('pub get: ${got.stderr}');
+          final first = await world.coordinatorInRepository(repository);
+
+          final pageId = (await world.reviews.openForChat(first.chatId)).id!;
+          places = await world.reviews.definition(
+            pageId,
+            'lib/a.dart',
+            ReviewSide.head,
+            3,
+            15,
+          );
+        });
+
+        test(
+          'then it is stop\'s name in lib/b.dart at the head, the analysis of its package waited for (L464).',
+          () {
+            expect(
+              [
+                for (final place in places)
+                  (place.path, place.side, place.line, place.text),
+              ],
+              [('lib/b.dart', ReviewSide.head, 1, 'int stop() => 1;')],
+            );
+          },
+        );
+      },
+      skip: noDartHere,
+    );
+
+    group(
       'Given the review of the branch "double" of the package "sled", its packages got, which depends on the package "grip" in the folder ../grip beside its repository, and whose commit doubles what lib/a.dart\'s brake returns of grip, read by Dart\'s server,',
       () {
         late DecisionWorld world;
