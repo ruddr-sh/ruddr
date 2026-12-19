@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.302.2
+<!-- at fd9f5dc9 -->
+
+- perf: Loads the chat you open first on every device, as the app connects or reconnects and right after the server starts, ahead of the other chats, which follow newest first a few at a time. <!-- 20261218163401-S520.md -->
+- perf: Reads a chat's running turn once for its list row, its open thread and Up. <!-- 20261218163401-S520.md -->
+
 ## 0.302.1
 <!-- at 96873796 -->
 
