@@ -2154,6 +2154,89 @@ class FakeApi implements ServerApi {
   }
 
   @override
+  Future<wire.PageEntry> commentOnLines(
+    int pageId,
+    String path,
+    String? address,
+    String text, {
+    String? sendId,
+  }) async {
+    calls.add([
+      'commentOnLines',
+      pageId,
+      path,
+      address,
+      text,
+      ?_sendIdNamed(sendId),
+    ]);
+    return wire.PageEntry(
+      id: 'n2',
+      kind: wire.PageEntryKind.draft,
+      at: DateTime.utc(2026, 12, 1),
+      note: 'n1',
+      text: text,
+      yours: true,
+      sendId: sendId,
+    );
+  }
+
+  @override
+  Future<wire.PageEntry> commentOnLinesNow(
+    int pageId,
+    String path,
+    String? address,
+    String text, {
+    String? sendId,
+  }) async {
+    calls.add([
+      'commentOnLinesNow',
+      pageId,
+      path,
+      address,
+      text,
+      ?_sendIdNamed(sendId),
+    ]);
+    return wire.PageEntry(
+      id: 'n2',
+      kind: wire.PageEntryKind.draft,
+      at: DateTime.utc(2026, 12, 1),
+      note: 'n1',
+      text: text,
+      yours: true,
+      sendId: sendId,
+    );
+  }
+
+  @override
+  Future<wire.PageEntry> draftOnLines(
+    int pageId,
+    String path,
+    String? address,
+    String text, {
+    List<wire.ChatImage>? images,
+    List<wire.MessageChip>? chips,
+    String? sendId,
+  }) async {
+    calls.add([
+      'draftOnLines',
+      pageId,
+      path,
+      address,
+      text,
+      ?_sendIdNamed(sendId),
+    ]);
+    return wire.PageEntry(
+      id: 'n1',
+      kind: wire.PageEntryKind.note,
+      at: DateTime.utc(2026, 12, 1),
+      note: 'n1',
+      text: text,
+      draft: true,
+      sendId: sendId,
+    );
+  }
+
+  @override
   Future<void> setReviewBox(int pageId, wire.ReviewBox box) async {
     calls.add(['setReviewBox', pageId, box]);
   }

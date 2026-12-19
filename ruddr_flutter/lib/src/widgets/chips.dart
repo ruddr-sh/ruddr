@@ -267,6 +267,7 @@ class Tabs<T> extends StatelessWidget {
     this.takes,
     this.tipOf,
     this.glyphOf,
+    this.dotOf,
     this.held,
     this.end,
   });
@@ -323,6 +324,14 @@ class Tabs<T> extends StatelessWidget {
   /// The glyph before each one's label, in its ink, as GitHub's mark before
   /// Comment on a GitHub thread's box (page 88's `.gsw`); none for null.
   final GlyphData? Function(T value)? glyphOf;
+
+  /// The dot of its kind's colour before each one's label, as a review's
+  /// Note and Comment wear theirs (review.md, *Round 6*'s *A note's card*;
+  /// page 93's `.dn`, `.dc`); none for null.
+  final Color? Function(T value)? dotOf;
+
+  /// How large a label's dot is.
+  static const _dot = 6.0;
 
   /// How large a label's glyph is, and how far from its words.
   static const _glyph = 12.0;
@@ -560,7 +569,9 @@ class Tabs<T> extends StatelessWidget {
   /// How wide [value]'s words are, in its label's style, with its glyph
   /// before them ([glyphOf]).
   double _wordsWidthOf(BuildContext context, T value) {
-    final glyph = glyphOf?.call(value) == null ? 0.0 : _glyph + _glyphGap;
+    final glyph =
+        (glyphOf?.call(value) == null ? 0.0 : _glyph + _glyphGap) +
+        (dotOf?.call(value) == null ? 0.0 : _dot + _glyphGap);
     final painter = TextPainter(
       text: TextSpan(
         text: _wordsOf(value),
@@ -614,6 +625,7 @@ class Tabs<T> extends StatelessWidget {
     final brightness = Theme.of(context).brightness;
     final takes = this.takes?.call(value) ?? true;
     final glyph = glyphOf?.call(value);
+    final dot = dotOf?.call(value);
     Widget words(Color ink) => Text.rich(
       TextSpan(
         text: labelOf(value),
@@ -630,13 +642,19 @@ class Tabs<T> extends StatelessWidget {
       overflow: TextOverflow.ellipsis,
       style: _labelStyle().copyWith(color: ink),
     );
-    Widget label(Color ink) => glyph == null
+    Widget label(Color ink) => glyph == null && dot == null
         ? words(ink)
         : Row(
             mainAxisSize: MainAxisSize.min,
             spacing: _glyphGap,
             children: [
-              Glyph(glyph, size: _glyph, color: ink),
+              if (dot != null)
+                Container(
+                  width: _dot,
+                  height: _dot,
+                  decoration: BoxDecoration(color: dot, shape: BoxShape.circle),
+                ),
+              if (glyph != null) Glyph(glyph, size: _glyph, color: ink),
               Flexible(child: words(ink)),
             ],
           );

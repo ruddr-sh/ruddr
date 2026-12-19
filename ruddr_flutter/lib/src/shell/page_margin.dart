@@ -1103,61 +1103,70 @@ class NoteCard extends HookConsumerWidget {
     );
     final small = TextStyle(fontSize: FontSizes.xs, color: palette.ink3);
     // The margin's one card, a chat's thread's too (threads.md, *One core*;
-    // A187), folded in page 9's own look.
-    return MarginThreadCard(
-      label: threadLabelOf(ref, note, noteOnOf(ref, page, note).element),
-      look: look,
-      focused: focused,
-      raised: raised,
-      onOpen: onFocus,
-      onFold: onFold,
-      line: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 2,
-          children: [
-            Row(
-              spacing: 10,
-              children: [
-                Expanded(
-                  child: MessageLine(
-                    note.words,
-                    maxLines: 1,
-                    softWrap: false,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: FontSizes.s,
-                      height: 1.45,
-                      color: faded ? palette.ink3 : palette.ink,
+    // A187), folded in page 9's own look; in a review, its left side in its
+    // kind's colour (review-r6/p3 A).
+    return _withSuggested(
+      ref,
+      page,
+      ReviewThread.ofNote(note),
+      MarginThreadCard(
+        label: threadLabelOf(ref, note, noteOnOf(ref, page, note).element),
+        edge: (row?.review ?? false)
+            ? kindColourOf(ReviewThread.ofNote(note).kind, palette)
+            : null,
+        look: look,
+        focused: focused,
+        raised: raised,
+        onOpen: onFocus,
+        onFold: onFold,
+        line: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 2,
+            children: [
+              Row(
+                spacing: 10,
+                children: [
+                  Expanded(
+                    child: MessageLine(
+                      note.words,
+                      maxLines: 1,
+                      softWrap: false,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: FontSizes.s,
+                        height: 1.45,
+                        color: faded ? palette.ink3 : palette.ink,
+                      ),
                     ),
                   ),
-                ),
-                ?ThreadReplies.of(replies, unread: note.unread, style: small),
-              ],
-            ),
-            if (on case final on?)
-              Text(
-                on,
-                maxLines: 1,
-                softWrap: false,
-                overflow: TextOverflow.ellipsis,
-                style: small,
+                  ?ThreadReplies.of(replies, unread: note.unread, style: small),
+                ],
               ),
-          ],
+              if (on case final on?)
+                Text(
+                  on,
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.ellipsis,
+                  style: small,
+                ),
+            ],
+          ),
         ),
-      ),
-      body: _NoteBody(
-        page: page,
-        note: note,
-        unread: unread,
-        answers: answers,
-        whole: whole,
-        onHead: onHead,
-        onMore: onMore,
-        onSeen: readsWhenSeen ? onSeen : null,
-        onShowVersion: onShowVersion,
+        body: _NoteBody(
+          page: page,
+          note: note,
+          unread: unread,
+          answers: answers,
+          whole: whole,
+          onHead: onHead,
+          onMore: onMore,
+          onSeen: readsWhenSeen ? onSeen : null,
+          onShowVersion: onShowVersion,
+        ),
       ),
     );
   }
@@ -1214,7 +1223,11 @@ class _NoteBody extends HookConsumerWidget {
       padding: ThreadCardBody.notePadding,
       toFoot: ask.toFoot,
       onToFoot: ask.onToFoot,
-      head: _NoteHead(page: page, note: note),
+      head: _NoteHead(
+        page: page,
+        note: note,
+        previews: answers && !note.finding,
+      ),
       onHead: onHead,
       before: [?_quoteOf(ref, page, ReviewThread.ofNote(note))],
       entries: _usePageEntries(
@@ -1234,12 +1247,7 @@ class _NoteBody extends HookConsumerWidget {
             reply: draft.id,
             unread: unread,
             onSeen: onSeen,
-            child: ThreadDraft(
-              page: page,
-              note: note,
-              draft: draft,
-              box: noteBoxOf(page, note),
-            ),
+            child: _drawnDraftOf(page, note, draft),
           ),
       ],
       calls: _callsIn(note),
@@ -1461,10 +1469,19 @@ class NoteFold extends ConsumerWidget {
 /// card's, shown only rested on, clicked or tapped (shell.md, *An item's
 /// actions are icons*; L117).
 class _NoteHead extends HookConsumerWidget {
-  const _NoteHead({super.key, required this.page, required this.note});
+  const _NoteHead({
+    super.key,
+    required this.page,
+    required this.note,
+    this.previews = false,
+  });
 
   final PageId page;
   final PageNote note;
+
+  /// Whether its thread's box stands under it, whose Preview it holds in a
+  /// review (review.md, *Round 6*'s *A note's card*).
+  final bool previews;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1481,6 +1498,11 @@ class _NoteHead extends HookConsumerWidget {
         ),
       },
       actions: [
+        if (previews &&
+            ref.watch(
+              agentPageProvider(page).select((row) => row?.review ?? false),
+            ))
+          PreviewToggle(box: noteBoxOf(page, note)),
         if (note.open && !note.finding)
           ResolveButton(
             onResolve: () => unawaited(
@@ -1530,7 +1552,12 @@ class _CardThread extends HookConsumerWidget {
     return GlideColumn(
       gap: 8,
       children: [
-        _NoteHead(key: const ValueKey('on'), page: page, note: note),
+        _NoteHead(
+          key: const ValueKey('on'),
+          page: page,
+          note: note,
+          previews: !note.finding,
+        ),
         ?_quoteOf(ref, page, ReviewThread.ofNote(note)),
         ..._usePageEntries(
           ref,
@@ -1541,17 +1568,33 @@ class _CardThread extends HookConsumerWidget {
           drafts: drafting,
         ),
         if (draft != null)
-          ThreadDraft(
-            key: const ValueKey('draft'),
-            page: page,
-            note: note,
-            draft: draft,
-            box: noteBoxOf(page, note),
-          ),
+          _drawnDraftOf(page, note, draft, key: const ValueKey('draft')),
       ],
     );
   }
 }
+
+/// [note]'s draft for GitHub, [draft], as its thread draws it: your
+/// comment on its lines, which Start a review drafted into your pending
+/// review, Pending, as a reply Comment drafted in GitHub's thread is
+/// (S516; [PendingReply]); a draft its agent was asked for, as the draft
+/// it is ([ThreadDraft]).
+Widget _drawnDraftOf(PageId page, PageNote note, PageEntry draft, {Key? key}) =>
+    ReviewThread.ofNote(note).kind == ReviewBox.comment
+    ? PendingReply(
+        key: key,
+        page: page,
+        note: note,
+        draft: draft,
+        box: noteBoxOf(page, note),
+      )
+    : ThreadDraft(
+        key: key,
+        page: page,
+        note: note,
+        draft: draft,
+        box: noteBoxOf(page, note),
+      );
 
 /// What [thread]'s card, on [page], quotes of its lines as they were
 /// (S284; A196; A223), in a review alone: your note's outdated, its lines
@@ -2061,7 +2104,32 @@ class NewNoteCard extends StatelessWidget {
     required this.onClose,
     this.boxed = true,
     this.onWords = false,
+    this.hint,
+    this.edge,
+    this.actions = const [],
+    this.foot,
+    this.preview,
   });
+
+  /// What its empty box says, where it goes; [agent]'s note's when null.
+  final String? hint;
+
+  /// Its left side's colour, its kind's, as a review's card wears it
+  /// (review.md, *Round 6*'s *A note's card*; [CardGround.edge]).
+  final Color? edge;
+
+  /// What stands at its head's right, after what it notes on: a review's
+  /// Preview and its Note and Comment.
+  final List<Widget> actions;
+
+  /// Its tools and buttons under its words, in its box, as a review's card
+  /// has them ([MessageBox.foot]), where Enter gives what its [onSend]
+  /// takes and no Send stands; none for Send's arrow.
+  final Widget Function(BoxTools tools)? foot;
+
+  /// What stands in its words' place as Preview shows them
+  /// ([MessageBox.preview]).
+  final Widget? preview;
 
   /// The page it notes on, whose new note its box keeps.
   final PageId page;
@@ -2121,7 +2189,18 @@ class NewNoteCard extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 8,
       children: [
-        CardOn(element: element, rest: name),
+        if (actions.isEmpty)
+          CardOn(element: element, rest: name)
+        else
+          Row(
+            spacing: 6,
+            children: [
+              Expanded(
+                child: CardOn(element: element, rest: name),
+              ),
+              ...actions,
+            ],
+          ),
         // The one message box (A70), its words kept for the page, listing
         // for the page's chat's agent (shortcuts.md, *Whose lists*); once
         // they went, your note on its way in its place, as its thread's
@@ -2144,18 +2223,23 @@ class NewNoteCard extends StatelessWidget {
             return MessageBox(
               lists: listsForChat(ref, chat),
               draft: newNoteDraft(page),
-              look: BoxLook.card,
-              send: BoxSend.whileWritten,
+              look: foot == null ? BoxLook.card : BoxLook.noteCard,
+              send: foot == null ? BoxSend.whileWritten : BoxSend.none,
               growsUp: false,
               focus: focus,
-              hint: switch (agent) {
-                _ when onWords => 'Your note on these words…',
-                final agent? => 'Write a note for $agent',
-                null => 'Write a note',
-              },
+              hint:
+                  hint ??
+                  switch (agent) {
+                    _ when onWords => 'Your note on these words…',
+                    final agent? => 'Write a note for $agent',
+                    null => 'Write a note',
+                  },
               ready: ready,
               onSend: onSend,
               onNotSent: onNotSent,
+              foot: foot,
+              footAtRest: true,
+              preview: preview,
             );
           },
         ),
@@ -2180,19 +2264,23 @@ class NewNoteCard extends StatelessWidget {
         child: boxed
             ? CardGround(
                 focused: true,
+                edge: edge,
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(12, 9, 12, 9),
                   child: note,
                 ),
               )
-            : Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  _onSheetSide,
-                  _onSheetTop,
-                  _onSheetSide,
-                  0,
+            : KindEdge(
+                edge: edge,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    _onSheetSide,
+                    _onSheetTop,
+                    _onSheetSide,
+                    0,
+                  ),
+                  child: note,
                 ),
-                child: note,
               ),
       ),
     );

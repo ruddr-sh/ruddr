@@ -779,7 +779,7 @@ void main() {
       setUp(() => backend = ReviewPage.backend());
 
       testWidgets(
-        'when line 42 is clicked with Ctrl held, Why here? written, the screenshot pasted with Ctrl+V and Send clicked, '
+        'when line 42 is clicked with Ctrl held, Why here? written, the screenshot pasted with Ctrl+V and Add note clicked, '
         "then the server keeps your note on line 42, the screenshot with it, by its name, the space after its token kept.",
         (tester) async {
           await startWithReview(
@@ -796,7 +796,7 @@ void main() {
           );
           await tester.pump();
           await pasteWithCtrlV(tester);
-          await tester.tap(inReview(find.bySemanticsLabel('Send')));
+          await tester.tap(inReview(find.text('Add note')));
           await letPageSettle(tester);
 
           final (_, entry) = backend.pageNotes.single;

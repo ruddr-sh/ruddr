@@ -179,7 +179,7 @@ void main() {
         await tester.pump();
         backend.tellReview(ReviewPage.atThird());
         await settle(tester);
-        await tester.tap(inReviewSheet(find.bySemanticsLabel('Send')));
+        await tester.tap(inReviewSheet(find.text('Add note')));
         await settle(tester);
 
         expect(

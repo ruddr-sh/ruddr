@@ -2312,6 +2312,7 @@ class ReviewCode extends StatefulWidget {
     this.ringed = const [],
     this.taken,
     this.composing = false,
+    this.takenKind = ReviewBox.note,
     this.threadOf,
     this.asideOf,
     this.onPile,
@@ -2474,7 +2475,7 @@ class ReviewCode extends StatefulWidget {
   /// ([fadedIn]).
   final ReviewWritten written;
   final String? front;
-  final List<CodeLines> ringed;
+  final List<CodeRing> ringed;
   final CodeLines? taken;
 
   /// Whether a new note's card is open, as its place holds it, on lines,
@@ -2483,6 +2484,10 @@ class ReviewCode extends StatefulWidget {
   /// another note, and widens it only on a line of [taken]'s change
   /// (review.md, *Round 6*'s *Under the pointer*).
   final bool composing;
+
+  /// The kind of the new note that takes [taken], whose colour shades its
+  /// lines and rings them ([kindColourOf]).
+  final ReviewBox takenKind;
 
   /// What a thread inline shows, folded and open ([CodeThread]).
   final Widget Function(CodeThread thread)? threadOf;
@@ -3814,7 +3819,7 @@ class _ReviewCodeState extends State<ReviewCode>
     // card stays on its own (review.md, *Round 6*'s *Under the pointer*).
     final widening =
         HardwareKeyboard.instance.isShiftPressed && widget.composing;
-    if (_ringedOf(row) case final lines? when !widening) {
+    if (_ringedOf(row) case (:final lines, kind: _)? when !widening) {
       return widget.onRinged?.call(lines);
     }
     if (row.change case final change?) return widget.onStand(change);
@@ -3829,8 +3834,16 @@ class _ReviewCodeState extends State<ReviewCode>
   };
 
   /// The ringed lines [row] is in, the first given; none for none.
-  CodeLines? _ringedOf(CodeRow row) =>
-      widget.ringed.where((lines) => isIn(row, lines)).firstOrNull;
+  CodeRing? _ringedOf(CodeRow row) =>
+      widget.ringed.where((ring) => isIn(row, ring.lines)).firstOrNull;
+
+  /// The colour [row]'s ring stands in, its kind's, or the accent's for a
+  /// ring of no kind; none for a row no ring holds.
+  Color? _ringOf(CodeRow row, Palette palette) => switch (_ringedOf(row)) {
+    (lines: _, kind: final kind?) => kindColourOf(kind, palette),
+    (lines: _, kind: null) => palette.accent,
+    null => null,
+  };
 
   /// [row]'s tokens: its grammar's, refined by its language's server's,
   /// worked out again only once one of their sources changed.
@@ -4091,8 +4104,10 @@ class _ReviewCodeState extends State<ReviewCode>
         faded: fadedIn(widget.bright, row, widget.written),
         fading: _came.of(row.file.path),
         front: (change != null && widget.front == change.id) || row.edited,
-        ringed: _ringedOf(row) != null,
-        taken: isIn(row, taken),
+        ringed: _ringOf(row, palette),
+        taken: isIn(row, taken)
+            ? kindColourOf(widget.takenKind, palette)
+            : null,
         span: span,
         rows: widget.layout.rowsAt(row),
         sideways: widget.wraps ? null : _sideways,
@@ -4144,8 +4159,8 @@ class _ReviewCodeState extends State<ReviewCode>
           fadedIn(widget.bright, row, widget.written),
           _came.of(row.file.path),
           change != null && widget.front == change.id,
-          _ringedOf(row) != null,
-          isIn(row, taken),
+          _ringOf(row, palette),
+          isIn(row, taken) ? widget.takenKind : null,
           _tokensOf(row),
           widget.popups.linksOn(row.id) ? Object() : null,
           palette,
@@ -4644,8 +4659,8 @@ class _ReviewCodeState extends State<ReviewCode>
           light: ReviewCode.lit,
           faded: false,
           front: false,
-          ringed: false,
-          taken: false,
+          ringed: null,
+          taken: null,
           span: codeSpan(
             words.isEmpty ? ' ' : words,
             text.tokens[scope.line] ?? const [],
@@ -5498,8 +5513,16 @@ class ReviewLineRow extends HookWidget {
   /// How far its lens's fade has come ([LinePaint.fading]).
   final Animation<double> fading;
   final bool front;
-  final bool ringed;
-  final bool taken;
+
+  /// The colour its ring stands in at the gutter's edge, as a thread's
+  /// lines are ringed (`.cl.ring > .no`): its thread's kind's in a review
+  /// ([kindColourOf]); none for no ring.
+  final Color? ringed;
+
+  /// The colour of the kind of the new note that takes it, its lines
+  /// shaded in it and ringed in it ([notedGround]); none for a line no new
+  /// note takes.
+  final Color? taken;
   final ValueChanged<bool> onMark;
   final VoidCallback onTap;
 
@@ -5558,7 +5581,7 @@ class ReviewLineRow extends HookWidget {
     final under = this.under;
     final hovered = useListenableSelector(under, () => under?.value == row.id);
     final line = row.line;
-    final edge = ringed || taken;
+    final edge = taken ?? ringed;
     // Each row of its text with what it draws of the cursor.
     Widget withMarks(Widget text, {required int row, required bool last}) {
       final (from, to) = rows.rangeOf(row, line.text);
@@ -5587,8 +5610,8 @@ class ReviewLineRow extends HookWidget {
             (row.edited ? editedGround(palette) : null) ??
             (hovered ? palette.codeInks.hovered : null),
         cursorEdge: marks.cursorLine ? palette.codeInks.cursorEdge : null,
-        fadesGround: !taken,
-        band: bandOf(line, palette, taken: taken),
+        fadesGround: taken == null,
+        band: bandOf(line, palette, taken: taken != null),
         accepted: accepted,
         number: TextSpan(
           text: '${line.number ?? ''}',
@@ -5596,7 +5619,7 @@ class ReviewLineRow extends HookWidget {
             fontFamily: Fonts.code,
             fontSize: 11.5,
             fontFeatures: const [FontFeature.tabularFigures()],
-            color: edge
+            color: edge != null
                 ? palette.ink
                 : marks.cursorLine
                 ? palette.ink2
@@ -5617,13 +5640,15 @@ class ReviewLineRow extends HookWidget {
         ),
         style: DefaultTextStyle.of(context).style,
         textScaler: MediaQuery.textScalerOf(context),
-        // Ringed, as its thread's lines are (`.cl.ring > .no`).
-        edge: edge
-            ? PixelBorder.of(
-                context,
-                right: BorderSide(color: palette.accent, width: 2),
-              )
-            : null,
+        // Ringed, as its thread's lines are (`.cl.ring > .no`), in its
+        // kind's colour.
+        edge: switch (edge) {
+          final edge? => PixelBorder.of(
+            context,
+            right: BorderSide(color: edge, width: 2),
+          ),
+          null => null,
+        },
         light: light,
         faded: faded,
         fading: fading,
@@ -5794,7 +5819,7 @@ class ReviewFoldingGround extends StatelessWidget {
     return LinePaint(
       stands: stands,
       gutter: gutter,
-      ground: lineGroundOf(line, palette, taken: false),
+      ground: lineGroundOf(line, palette),
       fadesGround: true,
       band: bandOf(line, palette, taken: false),
       number: const TextSpan(),
@@ -7830,16 +7855,45 @@ class PulsedLine extends HookWidget {
 Color addedGround(Palette palette) => palette.codeInks.added;
 Color removedGround(Palette palette) => palette.codeInks.removed;
 
-/// [line]'s ground on either device: an added or a removed line's, the
-/// accent's soft ground on the lines a new note [taken] takes, none around
-/// a change.
-Color? lineGroundOf(ReviewLine line, Palette palette, {required bool taken}) =>
+/// [line]'s ground on either device: an added or a removed line's, shaded
+/// in [taken], the colour of the new note's kind, on the lines it takes
+/// ([notedGround]), none around a change.
+Color? lineGroundOf(ReviewLine line, Palette palette, {Color? taken}) =>
     switch (line.kind) {
-      _ when taken => palette.accentSoft,
+      _ when taken != null => notedGround(line, palette, taken),
       ReviewLineKind.added => addedGround(palette),
       ReviewLineKind.removed => removedGround(palette),
       ReviewLineKind.context => null,
     };
+
+/// Lines a code view rings at its gutter's edge, as a thread's are
+/// (`.cl.ring > .no`): in their thread's kind's colour in a review, a
+/// note's pink or GitHub's blue (review.md, *Round 6*'s *A note's card*),
+/// or in the accent where it has none, as a page's notes in Files.
+typedef CodeRing = ({CodeLines lines, ReviewBox? kind});
+
+/// The colour a review's [kind] of words wears where gold stood (review.md,
+/// *Round 6*'s *A note's card*; review-r6/p3 A): a note Ruddr's third kind
+/// colour, the pink the tree's count of notes wears, and a comment for
+/// GitHub GitHub's blue. Gold stays for what needs you.
+Color kindColourOf(ReviewBox kind, Palette palette) => switch (kind) {
+  ReviewBox.note => palette.kind3,
+  ReviewBox.comment => palette.github,
+};
+
+/// The ground of [line] as a new note in [colour], its kind's, takes it:
+/// shaded in that colour over its own ground, the code's, an added line's
+/// or a removed one's, the whole range (page 93's `.cr.noted`).
+Color notedGround(ReviewLine line, Palette palette, Color colour) =>
+    Color.alphaBlend(colour.withValues(alpha: _notedShare), switch (line.kind) {
+      ReviewLineKind.added => addedGround(palette),
+      ReviewLineKind.removed => removedGround(palette),
+      ReviewLineKind.context => palette.codeInks.ground,
+    });
+
+/// How much of its kind's colour a new note's lines take (page 93's
+/// `.cr.noted`, 13% to 16%).
+const _notedShare = .14;
 
 /// The ground of a line you changed in a Markdown page's whole Markdown
 /// (A268; design page 73's `.cr.chl`): the accent's, faint.
@@ -8101,8 +8155,8 @@ class _MarkBox extends StatelessWidget {
 /// desktop's do. The lines of your threads, [notes], are ringed in the
 /// gutter, and a tap on them opens their thread, [onThread]; a long press
 /// on a line starts a note on it, [onNote], at the head, or at the base
-/// for a line a change removed, its lines on the accent's soft ground while
-/// it's written, [taken].
+/// for a line a change removed, its lines shaded in its kind's colour,
+/// [takenKind], while it's written, [taken].
 ///
 /// It is the desktop's one list, its rows [layout]'s at the phone's own
 /// sizes ([CodeMetrics.phone]), wrapped by the same breaker at its width:
@@ -8125,6 +8179,7 @@ class ReviewPhoneCode extends StatefulWidget {
     this.bright,
     this.written = ReviewWritten.none,
     this.taken,
+    this.takenKind = ReviewBox.note,
     this.list,
     this.onShown,
     this.lightOf,
@@ -8221,6 +8276,9 @@ class ReviewPhoneCode extends StatefulWidget {
   final ReviewWritten written;
   final List<({String note, CodeLines lines})> notes;
   final CodeLines? taken;
+
+  /// The kind of the new note that takes [taken] ([kindColourOf]).
+  final ReviewBox takenKind;
   final void Function(ReviewChange change, bool marked) onMark;
   final ValueChanged<CodeLines> onNote;
   final ValueChanged<String> onThread;
@@ -8427,7 +8485,9 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
       faded: fadedIn(widget.bright, row, widget.written),
       fading: _came.of(row.file.path),
       thread: _threadOn(row),
-      taken: isIn(row, widget.taken),
+      taken: isIn(row, widget.taken)
+          ? kindColourOf(widget.takenKind, palette)
+          : null,
       indent: column,
       across: widget.wraps ? null : widget.across,
       onMark: (marked) {
@@ -8758,7 +8818,10 @@ class ReviewPhoneLine extends StatelessWidget {
   /// How far its lens's fade has come ([LinePaint.fading]).
   final Animation<double> fading;
   final String? thread;
-  final bool taken;
+
+  /// The colour of the kind of the new note that takes it
+  /// ([ReviewLineRow.taken]); none for a line no new note takes.
+  final Color? taken;
   final double indent;
 
   /// Its text, highlighted as the desktop's line is (A102), past its spaces
@@ -8800,8 +8863,8 @@ class ReviewPhoneLine extends StatelessWidget {
       child: LinePaint(
         gutter: CodeGutter.phone,
         ground: lineGroundOf(line, palette, taken: taken),
-        fadesGround: !taken,
-        band: bandOf(line, palette, taken: taken),
+        fadesGround: taken == null,
+        band: bandOf(line, palette, taken: taken != null),
         accepted: accepted,
         number: TextSpan(
           text: '${line.number ?? ''}',
@@ -8826,7 +8889,15 @@ class ReviewPhoneLine extends StatelessWidget {
         ),
         style: DefaultTextStyle.of(context).style,
         textScaler: MediaQuery.textScalerOf(context),
-        edge: null,
+        // The bar at the gutter of the lines a new note takes, in its
+        // kind's colour, as the desktop's code draws it.
+        edge: switch (taken) {
+          final taken? => PixelBorder.of(
+            context,
+            right: BorderSide(color: taken, width: 2),
+          ),
+          null => null,
+        },
         light: light,
         // A lens's other lines (`.cl.fade`).
         faded: faded,

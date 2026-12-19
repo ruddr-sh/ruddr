@@ -67,17 +67,15 @@ Future<void> clickCard(WidgetTester tester) async {
   await letPageSettle(tester);
 }
 
-/// Writes [words] in the open card's box and sends them, and waits out
-/// what that moves.
+/// Writes [words] in the open card's box, clicks Reply in the foot that
+/// opens under them, and waits out what that moves.
 Future<void> answerInCard(WidgetTester tester, String words) async {
   await tester.enterText(
     find.descendant(of: card, matching: find.byType(EditableText)),
     words,
   );
-  await tester.pump();
-  await tester.tap(
-    find.descendant(of: card, matching: find.bySemanticsLabel('Send')),
-  );
+  await letFootOpen(tester);
+  await tester.tap(find.descendant(of: card, matching: find.text('Reply')));
   await letPageSettle(tester);
 }
 

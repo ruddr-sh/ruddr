@@ -20,7 +20,7 @@ import '../model/project.dart';
 import '../model/review.dart' show CodeTokens;
 import '../model/shortcuts.dart';
 import '../model/thread.dart';
-import '../theme/highlight.dart' show codeLinesSpan;
+import '../theme/highlight.dart' show codeLinesSpan, codeSpan;
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/cross_fade.dart';
@@ -955,6 +955,7 @@ class _MessageTextState extends ConsumerState<MessageText>
     ChatShortcuts?,
     ProjectId?,
     String?,
+    ({String? text, String? grammar}),
   )?
   _drawnFrom;
 
@@ -1023,6 +1024,10 @@ class _MessageTextState extends ConsumerState<MessageText>
       lists,
       project,
       widget.codeGrammar,
+      switch (SuggestedLines.of(context)) {
+        final lines? => (text: lines.text, grammar: lines.grammar),
+        null => (text: null, grammar: null),
+      },
     );
     if (_blocks == null || _drawnFrom != from) {
       _forgetLinks();
@@ -1030,7 +1035,7 @@ class _MessageTextState extends ConsumerState<MessageText>
       _agent = agent;
       _lists = lists;
       _project = project;
-      _blocks = _draw(text, palette, ratio);
+      _blocks = _draw(text, palette, ratio, from.$13);
       _drawnFrom = from;
     }
     // CSS sets a line's extra height evenly above and below its glyphs, and
@@ -1051,7 +1056,12 @@ class _MessageTextState extends ConsumerState<MessageText>
 
   /// The blocks of the message, in [text]'s type on a screen that draws
   /// [ratio] pixels a point.
-  List<Widget> _draw(TextStyle text, Palette palette, double ratio) {
+  List<Widget> _draw(
+    TextStyle text,
+    Palette palette,
+    double ratio,
+    ({String? text, String? grammar}) suggested,
+  ) {
     final onPage = widget.onPage;
     final sheet = _sheet(text, palette, ratio);
     // A builder builds one run of blocks at a time: a diagram's code, drawn
@@ -1125,11 +1135,24 @@ class _MessageTextState extends ConsumerState<MessageText>
         if (blocks.isNotEmpty) {
           blocks.add(const SizedBox(height: MessageText.blockGap));
         }
-        blocks.add(switch (tag) {
-          'pre' => _codeBlock(block, node.textContent, palette),
+        blocks.add(switch (node) {
+          // A suggestion as the change it makes to its thread's lines
+          // (review.md, *Round 6*'s *A note's card*).
+          md.Element(tag: 'pre') when _fenceOf(node) == suggestionFence =>
+            _onPageWhole(
+              SuggestedChange(
+                was: suggested.text,
+                now: node.textContent.replaceFirst(RegExp(r'\n$'), ''),
+                grammar: suggested.grammar,
+                style: _CodeSpan.block(
+                  text,
+                ).copyWith(color: palette.codeInks.ink),
+              ),
+            ),
+          _ when tag == 'pre' => _codeBlock(block, node.textContent, palette),
           // Its lines whole, scrolling sideways when it is wider than the
           // room it has.
-          'table' => _onPageWhole(
+          _ when tag == 'table' => _onPageWhole(
             _onSurface(
               _SideScroll(
                 child: CustomPaint(
@@ -2073,4 +2096,176 @@ class _SideScrollState extends State<_SideScroll> {
       child: widget.child,
     ),
   );
+}
+
+/// The fence a suggestion's block goes by, as GitHub reads it
+/// (```` ```suggestion ````): the lines that would stand in place of its
+/// thread's (review.md, *Round 6*'s *A note's card*).
+const suggestionFence = 'suggestion';
+
+/// [lines], a thread's, in a ```` ```suggestion ```` block, as a note's
+/// card's suggestion puts them in (review.md, *A note's card*); and where
+/// the caret stands in it, at the end of their last line, to change them.
+({String block, int caret}) suggestionOf(String lines) {
+  final open = '```$suggestionFence\n$lines';
+  return (block: '$open\n```', caret: open.length);
+}
+
+/// The lines of the thread a message is written in, as they read where it
+/// was written, and the grammar their file is read with: what a suggestion
+/// in it would change, drawn as removed before its own lines
+/// ([SuggestedChange]). None outside a review's thread or card.
+class SuggestedLines extends InheritedWidget {
+  const SuggestedLines({
+    super.key,
+    required this.text,
+    this.grammar,
+    required super.child,
+  });
+
+  final String? text;
+  final String? grammar;
+
+  static SuggestedLines? of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<SuggestedLines>();
+
+  @override
+  bool updateShouldNotify(SuggestedLines oldWidget) =>
+      oldWidget.text != text || oldWidget.grammar != grammar;
+}
+
+/// A suggestion drawn as the change it makes, as the thread will draw it
+/// and Preview does (review.md, *Round 6*'s *A note's card*; page 93's
+/// `.sugg`): under its head, Suggested change, the lines it changes,
+/// [was], removed, then its own, [now], added, on the code's grounds and
+/// signs, in their file's [grammar]'s colours. With no lines known, as
+/// outside a review, its own stand alone.
+class SuggestedChange extends StatelessWidget {
+  const SuggestedChange({
+    super.key,
+    required this.was,
+    required this.now,
+    required this.style,
+    this.grammar,
+  });
+
+  final String? was;
+  final String now;
+  final String? grammar;
+
+  /// Its lines' type, a code block's in the message.
+  final TextStyle style;
+
+  /// What its head says.
+  static const label = 'Suggested change';
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    List<Widget> side(String text, {required bool added}) {
+      final grammar = this.grammar;
+      final tokens = grammar == null
+          ? null
+          : CodeGrammar.shared.readNow(text, grammar);
+      return [
+        for (final (at, line) in text.split('\n').indexed)
+          SuggestedLine(
+            key: ValueKey((added, at)),
+            text: line,
+            added: added,
+            style: style,
+            span: codeSpan(
+              line.isEmpty ? ' ' : line,
+              tokens?[at + 1] ?? const [],
+              style,
+              palette,
+            ),
+          ),
+      ];
+    }
+
+    return Container(
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: palette.codeInks.ground,
+        borderRadius: BorderRadius.circular(Radii.control(26)),
+        border: PixelBorder.allOf(context, color: palette.line),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            decoration: BoxDecoration(
+              border: PixelBorder.of(
+                context,
+                bottom: BorderSide(color: palette.line),
+              ),
+            ),
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: FontSizes.xs,
+                fontWeight: FontWeight.w500,
+                color: palette.ink3,
+              ),
+            ),
+          ),
+          if (was case final was?) ...side(was, added: false),
+          ...side(now, added: true),
+        ],
+      ),
+    );
+  }
+}
+
+/// One line of a [SuggestedChange], [added] or removed: its sign, − or +,
+/// and its [text], on an added line's ground or a removed one's, as the
+/// code draws them ([CodeInks.added], [CodeInks.removed]).
+class SuggestedLine extends StatelessWidget {
+  const SuggestedLine({
+    super.key,
+    required this.text,
+    required this.added,
+    required this.style,
+    required this.span,
+  });
+
+  final String text;
+  final bool added;
+  final TextStyle style;
+  final TextSpan span;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    return Semantics(
+      label: '${added ? 'Added' : 'Removed'}: $text',
+      excludeSemantics: true,
+      child: Container(
+        color: added ? palette.codeInks.added : palette.codeInks.removed,
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(
+              width: 14,
+              child: Text(
+                added ? '+' : '−',
+                style: style.copyWith(
+                  color: added ? palette.positive : palette.negative,
+                ),
+              ),
+            ),
+            Expanded(
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Text.rich(span, maxLines: 1, softWrap: false),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }

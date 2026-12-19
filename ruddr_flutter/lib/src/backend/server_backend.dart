@@ -2883,6 +2883,59 @@ final class ServerBackend implements Backend {
 
   /// The server's refusal comes as [Refused], in its words.
   @override
+  Future<PageEntry> commentOnLines(
+    PageId page,
+    String path,
+    String address,
+    String words, {
+    String? sendId,
+  }) => _takenOnPage(
+    () => _api.commentOnLines(page.value, path, address, words, sendId: sendId),
+  );
+
+  /// The server's refusal comes as [Refused], in its words: GitHub's, for
+  /// a comment it refused.
+  @override
+  Future<PageEntry> commentOnLinesNow(
+    PageId page,
+    String path,
+    String address,
+    String words, {
+    String? sendId,
+  }) => _takenOnPage(
+    () => _api.commentOnLinesNow(
+      page.value,
+      path,
+      address,
+      words,
+      sendId: sendId,
+    ),
+  );
+
+  /// The server's refusal comes as [Refused], in its words.
+  @override
+  Future<PageEntry> draftOnLines(
+    PageId page,
+    String path,
+    String address,
+    String words, {
+    List<YourImage> images = const [],
+    List<MessageChip> chips = const [],
+    String? sendId,
+  }) => _takenOnPage(
+    () => _api.draftOnLines(
+      page.value,
+      path,
+      address,
+      words,
+      images: _noteImagesOf(images),
+      chips: wireChipsOf(chips),
+      sendId: sendId,
+    ),
+  );
+
+  /// The server's refusal comes as [Refused], in its words.
+  @override
   Future<void> setReviewBox(PageId page, ReviewBox box) => _refusedIn(
     () => _api.setReviewBox(page.value, switch (box) {
       ReviewBox.note => wire.ReviewBox.note,

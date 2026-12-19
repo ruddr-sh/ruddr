@@ -38,7 +38,8 @@ import 'files_state.dart' show FilesTree;
 import 'list_groups.dart' show ChangedLines;
 import 'margin.dart' show CardShift, ThreadCardLook;
 import 'mentions.dart';
-import 'message_text.dart' show launchLinkProvider;
+import 'message_text.dart'
+    show SuggestedLines, launchLinkProvider, suggestionOf;
 import 'on_show.dart';
 import 'page_pane.dart';
 import 'pages_state.dart';
@@ -1159,6 +1160,36 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     setState(() {});
   }
 
+  /// Whether the new note's card, as it's written, can be a comment for
+  /// GitHub (review.md, *Round 6*'s *A note's card*): on a PR's review not
+  /// closed, on lines GitHub places, at the head or at the review's own
+  /// base; never on the review itself, nor on a History commit's removed
+  /// lines, which GitHub would place against the PR's base rather than the
+  /// commit's parent.
+  bool _commentsOn(Review? review, {required bool closed}) {
+    final lines = _new;
+    if (review == null ||
+        lines == null ||
+        _newOnItself ||
+        !review.ofPull ||
+        closed) {
+      return false;
+    }
+    return lines.side == CodeSide.head ||
+        _newAt == review.endsOf(lines.file).base;
+  }
+
+  /// The kind of the new note's card, whose colour its lines and its edge
+  /// wear: the review's choice where it can be a comment ([_comments];
+  /// gh-reply/p1 A), else a note.
+  ReviewBox _kindOf(Review? review) =>
+      _commentsOn(
+        review,
+        closed: ref.watch(reviewClosedProvider(widget.page)) != null,
+      )
+      ? ref.watch(reviewBoxProvider(widget.page))
+      : ReviewBox.note;
+
   /// Draws [box], the new note's box open, as it's written.
   void _takeBox(ReviewNoteBox box) {
     _new = box.lines;
@@ -1808,6 +1839,16 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// under the lines it takes, first in the list's Threads for one on the
   /// review itself, or in the phone's sheet, not [boxed] there for one on
   /// lines.
+  ///
+  /// It's the app's thread card in its kind's colour, a note pink and a
+  /// comment for GitHub blue, its edge and its lines shaded in it (review.md,
+  /// *Round 6*'s *A note's card*; review-r6/p3 A): its head names its lines,
+  /// with Preview, and on a PR's review Note and Comment, at its right; the
+  /// one composer, with the clip and, on lines of the new side, the
+  /// suggestion, which puts them in as a suggestion block; and Cancel, then
+  /// its own buttons: Add note, Draft comment before it on a PR's review;
+  /// on Comment, Add single comment while no review waits, and Start a
+  /// review, Add review comment once one does (S516). Enter gives its last.
   Widget _newNoteCard({
     Key? key,
     required String? agent,
@@ -1817,20 +1858,101 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     key: key,
     // A pointer down in it keeps it, the review's card (A213).
     onPointerDown: _downInCard,
-    child: NewNoteCard(
-      page: widget.page,
-      // Its own card's, the box on the lines it opened on (A338).
-      going: newNoteGoing(widget.page, _card ?? widget.page as Object),
-      agent: agent,
-      element: element,
-      name: null,
-      focus: _focus,
-      refusal: _refusal,
-      ready: _canSend,
-      onSend: _send,
-      onNotSent: _notSent,
-      onClose: _closeComposer,
-      boxed: boxed,
+    child: Consumer(
+      builder: (context, ref, _) {
+        final page = widget.page;
+        final palette = Palette.of(context);
+        final review = ref.watch(reviewScopedProvider(page)).value;
+        final closed = ref.watch(reviewClosedProvider(page)) != null;
+        final comments = _commentsOn(review, closed: closed);
+        final kind = comments
+            ? ref.watch(reviewBoxProvider(page))
+            : ReviewBox.note;
+        final pull =
+            review != null && review.ofPull && !closed && !_newOnItself;
+        final waits = comments && reviewWaits(ref, page);
+        final box = newNoteDraft(page);
+        final previewing = ref.watch(
+          boxPreviewsProvider.select((all) => all.contains(box)),
+        );
+        final lines = review == null ? null : _newLinesText(ref, review);
+        final grammar = switch (_new) {
+          final lines? => grammarOf(lines.file),
+          null => null,
+        };
+        final comment = kind == ReviewBox.comment;
+        Future<void> Function(String, List<YourImage>, List<MessageChip>) via(
+          _NewVia via,
+        ) =>
+            (words, images, chips) => _sendVia(via, words, images, chips);
+        final last = comment ? _NewVia.comment : _NewVia.note;
+        return SuggestedLines(
+          text: lines,
+          grammar: grammar,
+          child: NewNoteCard(
+            page: page,
+            // Its own card's, the box on the lines it opened on (A338).
+            going: newNoteGoing(page, _card ?? page as Object),
+            agent: agent,
+            element: element,
+            name: null,
+            focus: _focus,
+            refusal: _refusal,
+            ready: _canSend,
+            onSend: via(last),
+            onNotSent: _notSent,
+            onClose: _closeComposer,
+            boxed: boxed,
+            hint: comment ? 'Write a comment for GitHub' : null,
+            edge: kindColourOf(kind, palette),
+            actions: [
+              PreviewToggle(box: box),
+              if (comments) BoxSwitch(page: page),
+            ],
+            preview: previewing ? BoxPreview(box: box) : null,
+            foot: (tools) => CardFoot(
+              tools: tools,
+              // GitHub takes a comment's words alone (S516).
+              pictures: !comment,
+              suggestion: switch (lines) {
+                final lines? => suggestionOf(lines),
+                null => null,
+              },
+              buttons: [
+                Button(
+                  label: cancelLabel,
+                  look: ButtonLook.ghost,
+                  small: true,
+                  onPressed: _closeComposer,
+                ),
+                if (!comment && pull)
+                  DraftCommentChip(
+                    drafted: false,
+                    onAsk: () => tools.send(via(_NewVia.draft), blank: true),
+                  ),
+                if (comment && !waits)
+                  Button(
+                    label: singleLabel,
+                    small: true,
+                    onPressed: tools.written
+                        ? () => tools.send(via(_NewVia.single))
+                        : null,
+                  ),
+                Button(
+                  label: switch ((comment, waits)) {
+                    (false, _) => addNoteLabel,
+                    (true, false) => CardFoot.startLabel,
+                    (true, true) => CardFoot.addLabel,
+                  },
+                  look: ButtonLook.ink,
+                  small: true,
+                  onPressed: tools.written ? () => tools.send(via(last)) : null,
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     ),
   );
 
@@ -2597,19 +2719,56 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       (_new != null || _newOnItself) &&
       ref.read(reviewScopedProvider(widget.page)).hasValue;
 
+  /// What a new note's card's buttons say (review.md, *Round 6*'s *A
+  /// note's card*).
+  static const cancelLabel = 'Cancel';
+  static const addNoteLabel = 'Add note';
+  static const singleLabel = 'Add single comment';
+
+  /// The text of the new note's lines on the new side, as they read where
+  /// it's written: at the review's head, or at History's commit, once that
+  /// came ([historyFileProvider]); none on removed lines, on the review
+  /// itself, or before it came. What its suggestion puts in, and what
+  /// Preview draws a suggestion against.
+  String? _newLinesText(WidgetRef ref, Review review) {
+    final lines = _new;
+    if (lines == null || _newOnItself || lines.side != CodeSide.head) {
+      return null;
+    }
+    final at = _newAt;
+    if (at == null || at == review.endsOf(lines.file).head) {
+      return headLinesOf(review, lines.file, lines.first, lines.last);
+    }
+    final text = ref
+        .watch(historyFileProvider((widget.page, at, lines.file)))
+        .value
+        ?.head;
+    if (text == null || lines.first < 1 || lines.last > text.length) {
+      return null;
+    }
+    return text.sublist(lines.first - 1, lines.last).join('\n');
+  }
+
   /// Sends [words], the new note's, with the [images] they carry, on the
   /// lines it takes at the commit it was written on, as the server keeps
   /// them, or on the review itself, with no lines and no commit (S206); its
   /// thread opens inline once it went, one on the review itself under its
   /// row in Threads, and on the phone the sheet goes with one on lines, as
   /// a page's does, and shows one on the review itself.
-  Future<void> _send(
+  Future<void> _sendVia(
+    _NewVia via,
     String words,
     List<YourImage> images,
     List<MessageChip> chips,
   ) async {
     final box = _card;
     if (box is! ReviewNoteBox) return;
+    // GitHub takes a comment's words alone (S516): what you attached comes
+    // back to the box with them.
+    if ((via == _NewVia.comment || via == _NewVia.single) &&
+        images.isNotEmpty) {
+      throw const Refused('a comment on GitHub takes words alone');
+    }
     final (:lines, :at, :onItself) = (
       lines: box.lines,
       at: box.at,
@@ -2637,22 +2796,55 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     final backend = ref.read(backendProvider);
     // On its way until the server takes it or refuses it, an answer lost
     // on the way sent again under its id (A338).
+    final previews = ref.read(boxPreviewsProvider.notifier);
     final entry = await ref
         .read(goingProvider.notifier)
         .send(
           newNoteGoing(page, box),
-          (sendId) => backend.noteOnPage(
-            page,
-            version: 0,
-            path: path,
-            text: '',
-            address: address,
-            words: kept.text,
-            images: images,
-            chips: kept.chips,
-            sendId: sendId,
-          ),
-          landed: (sendId, {made}) => pageEntrySent(page, sendId, made: made),
+          // As its button says (S516); a note on the review itself is a
+          // note alone.
+          (sendId) => switch (via) {
+            _NewVia.draft when !onItself => backend.draftOnLines(
+              page,
+              path,
+              address,
+              kept.text,
+              images: images,
+              chips: kept.chips,
+              sendId: sendId,
+            ),
+            _NewVia.comment when !onItself => backend.commentOnLines(
+              page,
+              path,
+              address,
+              kept.text,
+              sendId: sendId,
+            ),
+            _NewVia.single when !onItself => backend.commentOnLinesNow(
+              page,
+              path,
+              address,
+              kept.text,
+              sendId: sendId,
+            ),
+            _ => backend.noteOnPage(
+              page,
+              version: 0,
+              path: path,
+              text: '',
+              address: address,
+              words: kept.text,
+              images: images,
+              chips: kept.chips,
+              sendId: sendId,
+            ),
+          },
+          // Add single comment ends once the server answered alone: its
+          // draft comes before GitHub takes the post, which GitHub may
+          // still refuse (S516).
+          landed: (sendId, {made}) => via == _NewVia.single && made == null
+              ? _answeredFirst
+              : pageEntrySent(page, sendId, made: made),
           words: kept.text,
           images: images,
           chips: kept.chips,
@@ -2661,6 +2853,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     // its box, closed the review or picked another card stands folded
     // (A213; review.md, *The thread you're in holds still*). Its box still
     // open, its thread opens in its place, and holds as it did.
+    previews.done(newNoteDraft(page));
     if (container.read(reviewCardProvider(page)) != box) return;
     final note = entry.note;
     if (note == null) {
@@ -4285,9 +4478,17 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         _openFirstWaiting();
       });
     }
-    // The lines of the thread open or rested on.
+    // The lines of the thread open or rested on, ringed in its kind's
+    // colour.
     CodeLines? linesOf(String? note) => switch (_threadNamed(note)) {
       final thread? => reviewThreadLinesOf(thread, review),
+      null => null,
+    };
+    CodeRing? ringOf(String? note) => switch (_threadNamed(note)) {
+      final thread? => switch (reviewThreadLinesOf(thread, review)) {
+        final lines? => (lines: lines, kind: thread.kind),
+        null => null,
+      },
       null => null,
     };
     // And those of each thread standing open (page 62's `.rg`).
@@ -4555,12 +4756,16 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
             // The lines of the one rested on, of the open thread, and of
             // each standing open.
             ringed: [
-              ?linesOf(rested),
-              ?linesOf(focused),
-              for (final each in standingLines) each.lines,
+              ?ringOf(rested),
+              ?ringOf(focused),
+              for (final (:thread, :lines, outdated: _, place: _)
+                  in _threadsPlaced.onLines)
+                if (reviewThreadOpen(thread))
+                  (lines: lines!, kind: thread.kind),
             ],
             taken: _composing ? _new : null,
             composing: _composing,
+            takenKind: _kindOf(review),
             threadOf: (thread) => _threadOf(thread, agent: agent),
             onPile: _togglePile,
             cursor: _cursor,
@@ -5196,6 +5401,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                       written: _writtenOf(review),
                       notes: noted,
                       taken: _composing ? _new : null,
+                      takenKind: _kindOf(review),
                       onMark: (change, marked) =>
                           unawaited(_mark([change.id], marked)),
                       onDiff: _showDiff,
@@ -5813,6 +6019,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       // code has them, which Shift and a click widen (A358).
       takenOf: (commit) => _composing ? _newLinesAt(commit) : null,
       composing: _composing,
+      takenKind: _kindOf(review),
       threadsOf: _phone
           ? null
           : (commit, file) => _historyThreads(commit, file, threads),
@@ -6577,3 +6784,13 @@ Widget _ledByMark(ReviewShows? shows, Widget words) => switch (shows) {
   ),
   _ => words,
 };
+
+/// Where a new note's card's words go, as its buttons say (review.md,
+/// *Round 6*'s *A note's card*; S516): a note for its agent, Add note;
+/// Draft comment, asking it for your comment on GitHub; Start a review or
+/// Add review comment, into your review; Add single comment, on GitHub now.
+enum _NewVia { note, draft, comment, single }
+
+/// What a send whose end only the server's answer says reads before that
+/// answer: nothing, as no entry of the review's ends it first.
+final _answeredFirst = Provider<PageEntry?>((_) => null);

@@ -10,9 +10,8 @@ import 'package:ruddr_flutter/src/shell/review_conversation.dart'
     show DraftChip;
 import 'package:ruddr_flutter/src/widgets/buttons.dart' show Button;
 import 'package:ruddr_flutter/src/widgets/chips.dart' show Tabs;
-import 'package:ruddr_flutter/src/widgets/glide_size.dart' show GlideSize;
 
-import '../support/motion.dart' show midMotion, motionLimit;
+import '../support/motion.dart' show eachFrame, midMotion, motionLimit, moving;
 import '../support/pages.dart' show letPageSettle;
 import '../support/pull_review_fixtures.dart';
 import '../support/pull_reviews.dart';
@@ -54,23 +53,14 @@ Future<void> switchTo(WidgetTester tester, Finder card, String label) async {
   await letPageSettle(tester);
 }
 
-/// Writes [words] in the open thread's box and clicks its Send, and waits
-/// out what that moves.
+/// Writes [words] in the open thread's box and clicks the last button of
+/// its foot, and waits out what that moves.
 Future<void> sendInCard(WidgetTester tester, String words) async {
   await writeInCard(tester, words);
-  // Send glides in beside the switch as words come.
-  await letPageSettle(tester);
-  await tester.tap(inGitHubCard(find.bySemanticsLabel('Send')));
+  await letFootOpen(tester);
+  await tester.tap(lastInFoot(gitHubCard));
   await letPageSettle(tester);
 }
-
-/// The glide Send comes in by beside the switch on the open thread's box.
-Finder get sendGlide => find
-    .ancestor(
-      of: inGitHubCard(find.bySemanticsLabel('Send')),
-      matching: find.byType(GlideSize),
-    )
-    .first;
 
 /// Your reply in your review in [card], and what [finder] finds in it.
 Finder pendingIn(Finder card) =>
@@ -78,7 +68,8 @@ Finder pendingIn(Finder card) =>
 Finder inPending(Finder card, Finder finder) =>
     find.descendant(of: pendingIn(card), matching: finder);
 
-/// What the line under [card]'s box says of where its words go.
+/// What [card]'s box's placeholder says of where its words go, no words
+/// standing under it any more (review-r6/p3 A).
 Finder goesIn(Finder card, String words) => find.descendant(
   of: card,
   matching: find.textContaining(words, findRichText: true),
@@ -120,7 +111,7 @@ void main() {
 
       testWidgets(
         'when it is opened whole, '
-        "then its box's switch stands on Note, and the line under it says your words go here only, for Design pages (gh-reply/p1 A).",
+        "then the switch on its head stands on Note, and its box's placeholder says your words are a note for Design pages (gh-reply/p1 A, as review-r6/p3 A moves them).",
         (tester) async {
           await startWithReview(tester, backend);
           await openReviewExpanded(tester);
@@ -132,7 +123,7 @@ void main() {
               box: switchedIn(tester, gitHubCard),
               goes: goesIn(
                 gitHubCard,
-                'Here only, for Design pages',
+                'Write a note for Design pages',
               ).evaluate().length,
             ),
             (box: ReviewBox.note, goes: 1),
@@ -238,7 +229,7 @@ void main() {
           );
 
           testWidgets(
-            'then its box is empty, and the line under it says your words go to GitHub, in your review.',
+            "then its box is empty, and its placeholder says your words go to GitHub.",
             (tester) async {
               await commented(tester);
 
@@ -247,7 +238,7 @@ void main() {
                   box: boxWords(tester),
                   goes: goesIn(
                     gitHubCard,
-                    'Your reply on GitHub, in your review',
+                    'Write a reply for GitHub',
                   ).evaluate().length,
                 ),
                 (box: '', goes: 1),
@@ -399,7 +390,7 @@ void main() {
   testWidgets(
     "Given PR #212's review given the window, its choice on Comment, kept from before, "
     "when tvaldez's thread on GitHub is opened whole, "
-    "then its box's switch stands on Comment, and the line under it says your words go to GitHub (gh-reply/p1 A).",
+    "then the switch on its head stands on Comment, and its box's placeholder says your words go to GitHub (gh-reply/p1 A, as review-r6/p3 A moves them).",
     (tester) async {
       final backend = PullReview.backend();
       await backend.setReviewBox(ReviewPage.id, ReviewBox.comment);
@@ -413,7 +404,7 @@ void main() {
           box: switchedIn(tester, gitHubCard),
           goes: goesIn(
             gitHubCard,
-            'Your reply on GitHub, in your review',
+            'Write a reply for GitHub',
           ).evaluate().length,
         ),
         (box: ReviewBox.comment, goes: 1),
@@ -476,7 +467,7 @@ void main() {
   );
 
   group(
-    "Given PR #212's review given the window, tvaldez's thread on GitHub opened whole, its box empty beside the switch,",
+    "Given PR #212's review given the window, tvaldez's thread on GitHub opened whole, its box empty, you not in it,",
     () {
       late FakeBackend backend;
 
@@ -484,7 +475,7 @@ void main() {
 
       testWidgets(
         'when words are written in its box, '
-        "then halfway through, Send's room beside the switch is between none and its whole.",
+        "then halfway through, its foot's room under them is between none and its whole (review-r6/p3 A).",
         (tester) async {
           await startWithReview(tester, backend);
           await openReviewExpanded(tester);
@@ -493,9 +484,9 @@ void main() {
           await tester.enterText(cardBox, 'Does a second pick write it?');
           await tester.pump();
           await tester.pump(midMotion);
-          final halfway = tester.getSize(sendGlide).width;
+          final halfway = tester.getSize(footRoomIn(gitHubCard)).height;
           await letPageSettle(tester);
-          final whole = tester.getSize(sendGlide).width;
+          final whole = tester.getSize(footRoomIn(gitHubCard)).height;
 
           expect(halfway, inExclusiveRange(0, whole));
         },
@@ -510,18 +501,23 @@ void main() {
         await openGitHubThread(tester);
 
         await tester.enterText(cardBox, 'Does a second pick write it?');
-        await tester.pump();
-        await tester.pump(motionLimit);
+        // Frame by frame, as the screen draws them: the card follows its
+        // foot as it opens, each frame.
+        final moves = await eachFrame(
+          tester,
+          motionLimit,
+          () => moving(tester),
+        );
 
-        expect(tester.hasRunningAnimations, isFalse);
+        expect(moves.last, isFalse);
       });
     },
   );
 
   testWidgets(
-    "Given reduced motion, PR #212's review given the window, and tvaldez's thread on GitHub opened whole, its box empty beside the switch, "
+    "Given reduced motion, PR #212's review given the window, and tvaldez's thread on GitHub opened whole, its box empty, you not in it, "
     'when words are written in its box, '
-    'then one frame gives Send its whole room beside the switch.',
+    'then one frame gives its foot its whole room under them.',
     (tester) async {
       setReducedMotion(tester);
       await startWithReview(tester, PullReview.backend());
@@ -530,9 +526,9 @@ void main() {
 
       await tester.enterText(cardBox, 'Does a second pick write it?');
       await tester.pump();
-      final first = tester.getSize(sendGlide).width;
+      final first = tester.getSize(footRoomIn(gitHubCard)).height;
       await letPageSettle(tester);
-      final whole = tester.getSize(sendGlide).width;
+      final whole = tester.getSize(footRoomIn(gitHubCard)).height;
 
       expect((first: first, shown: whole > 0), (first: whole, shown: true));
     },

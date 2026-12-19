@@ -524,11 +524,15 @@ void main() {
   });
 
   testWidgets(
-    "Given the picker's review given a full-HD window, shown whole, a new note begun on its line 12 by a click with Ctrl held, "
+    "Given the picker's review given a window 1920 by 1400, shown whole, a new note begun on its line 12 by a click with Ctrl held, "
     "when line 42, of the picker's other change, is clicked with Shift held, "
     "then the note's card stays open on line 12.",
     (tester) async {
-      await startWithReview(tester, ReviewPage.backend(), size: wideWindow);
+      await startWithReview(
+        tester,
+        ReviewPage.backend(),
+        size: const Size(1920, 1400),
+      );
       await openReviewExpanded(tester);
       await tester.tap(inReview(find.bySemanticsLabel(wholeFileLabel)));
       await letPageSettle(tester);

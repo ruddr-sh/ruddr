@@ -11,7 +11,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/code_grammar.dart' show CodeGrammar;
 import 'package:ruddr_flutter/src/shell/on_its_way.dart' show OnItsWayLine;
-import 'package:ruddr_flutter/src/shell/page_pane.dart' show NoteCard, PageBar;
+import 'package:ruddr_flutter/src/shell/page_pane.dart'
+    show CardFoot, NoteCard, PageBar;
 import 'package:ruddr_flutter/src/shell/margin.dart' show CardHead, MoreRow;
 import 'package:ruddr_flutter/src/shell/code_wrap.dart' show CodeWrapButton;
 import 'package:ruddr_flutter/src/shell/code_layout.dart'
@@ -25,7 +26,9 @@ import 'package:ruddr_flutter/src/shell/decision_view.dart' show ChoiceMark;
 import 'package:ruddr_flutter/src/shell/info_run.dart' show FileName;
 import 'package:ruddr_flutter/src/theme/motion.dart' show Motion;
 import 'package:ruddr_flutter/src/theme/palette.dart';
-import 'package:ruddr_flutter/src/widgets/buttons.dart' show IconButtonGhost;
+import 'package:ruddr_flutter/src/widgets/fold.dart' show Fold;
+import 'package:ruddr_flutter/src/widgets/buttons.dart'
+    show Button, IconButtonGhost;
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:ruddr_flutter/src/widgets/middle_cut.dart';
 import 'package:ruddr_flutter/src/widgets/still_bars.dart';
@@ -633,7 +636,7 @@ List<int?> ringedLines(WidgetTester tester) => [
   for (final row in tester.widgetList<ReviewLineRow>(
     inReviewCode(find.byType(ReviewLineRow)),
   ))
-    if (row.ringed) row.row.line.number,
+    if (row.ringed != null) row.row.line.number,
 ];
 
 /// What the code's lines say of their same change (S201; [CodeSameChange]),
@@ -1102,3 +1105,25 @@ Finder phoneText(String text) => inPhoneCode(lineTextReading(text));
 Finder get reviewSheet => inReview(find.bySemanticsLabel("The page's sheet"));
 Finder inReviewSheet(Finder finder) =>
     descendant(of: reviewSheet, matching: finder);
+
+/// The foot of the box in [card], its tools and buttons (review.md, *Round
+/// 6*'s *A note's card*), and the room it opens in by as you come into the
+/// box.
+Finder footIn(Finder card) =>
+    find.descendant(of: card, matching: find.byType(CardFoot));
+Finder footRoomIn(Finder card) =>
+    find.ancestor(of: footIn(card), matching: find.byType(Fold)).first;
+
+/// The last of the buttons in the foot of the box in [card], what Enter
+/// gives: Add note, Reply, Start a review or Add review comment, as the
+/// box stands.
+Finder lastInFoot(Finder card) =>
+    find.descendant(of: footIn(card), matching: find.byType(Button)).last;
+
+/// Waits out a box's foot opening in as you come into it, and then the
+/// card that holds it growing to take it, which follows the foot as it
+/// opens, as the card glides to its height (review-r6/p3 A).
+Future<void> letFootOpen(WidgetTester tester) async {
+  await letPageSettle(tester);
+  await letPageSettle(tester);
+}

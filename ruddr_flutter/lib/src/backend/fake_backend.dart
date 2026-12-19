@@ -8125,6 +8125,147 @@ class FakeBackend implements Backend {
     return drafted;
   });
 
+  /// Each comment on GitHub from a new card on lines, by its page, its
+  /// lines, the commit it was written at and its words, and whether it
+  /// went now, Add single comment's, in order (S516).
+  final reviewLineComments = <(PageId, String, String, String, {bool now})>[];
+
+  /// Each Draft comment from a new card on lines, by its page, its lines,
+  /// the commit and its words, in order (S516).
+  final reviewLineDrafts = <(PageId, String, String, String)>[];
+
+  /// GitHub's refusal of Add single comment, in its words, while it's set:
+  /// the comment stays your draft, as the server's does (S516).
+  String? singleCommentRefusal;
+
+  /// What GitHub's answer to Add single comment waits for, once its draft
+  /// is written, when set, as GitHub's call takes its time while the draft
+  /// streams to the review's watchers.
+  Future<void>? singleCommentAnsweredAfter;
+
+  /// Takes Start a review and Add review comment as the server's
+  /// `reviews.commentOnLines` does (S516): blank words are refused; your
+  /// note on the lines, begun with no words of yours, holds them as its
+  /// draft, marked yours, Pending until Post review. Its agent is told
+  /// nothing. Its [sendId] is taken once.
+  @override
+  Future<PageEntry> commentOnLines(
+    PageId page,
+    String path,
+    String address,
+    String words, {
+    String? sendId,
+  }) => _once(sendId, () async {
+    reviewLineComments.add((page, path, address, words, now: false));
+    await notedAfter;
+    return _commentOnLines(page, path, address, words, sendId: sendId);
+  });
+
+  /// Takes Add single comment as the server's `reviews.commentOnLinesNow`
+  /// does (S516): written as [commentOnLines] writes it, then posted, its
+  /// thread gaining the post; one GitHub refuses, [singleCommentRefusal],
+  /// stays your draft, and the call is refused in GitHub's words.
+  @override
+  Future<PageEntry> commentOnLinesNow(
+    PageId page,
+    String path,
+    String address,
+    String words, {
+    String? sendId,
+  }) => _once(sendId, () async {
+    reviewLineComments.add((page, path, address, words, now: true));
+    await notedAfter;
+    final drafted = _commentOnLines(page, path, address, words, sendId: sendId);
+    await singleCommentAnsweredAfter;
+    if (singleCommentRefusal case final reason?) throw Refused(reason);
+    postedInPageNote(
+      page,
+      drafted.note!,
+      url: 'https://github.com/atlas/review/pull/1#discussion_r1',
+    );
+    return drafted;
+  });
+
+  /// Your comment's draft on review [page]'s lines [path] at [address],
+  /// in a note begun on them with no words of yours (S516).
+  PageEntry _commentOnLines(
+    PageId page,
+    String path,
+    String address,
+    String words, {
+    String? sendId,
+  }) {
+    if (pageRefusals[page] case final reason?) throw Refused(reason);
+    if (words.trim().isEmpty) {
+      throw const Refused('a comment needs its words');
+    }
+    final view = _pageViews[page];
+    if (view == null) throw Refused('no review $page');
+    final number = _nextOnPage(page, view);
+    tellPage(
+      page,
+      view.gained(
+        PageEntry(
+          kind: PageEntryKind.note,
+          at: _clock.now(),
+          id: 'n$number',
+          note: 'n$number',
+          words: '',
+          version: 0,
+          path: path,
+          text: '',
+          address: address,
+        ),
+      ),
+    );
+    return draftInPageNote(
+      page,
+      'n$number',
+      words.trim(),
+      byYou: true,
+      sendId: _carried(sendId),
+    );
+  }
+
+  /// Takes Draft comment from a new card on lines as the server's
+  /// `reviews.draftOnLines` does (S516): your note on the lines, its words
+  /// blank or not, asking its agent for your comment on GitHub there. Its
+  /// [sendId] is taken once.
+  @override
+  Future<PageEntry> draftOnLines(
+    PageId page,
+    String path,
+    String address,
+    String words, {
+    List<YourImage> images = const [],
+    List<MessageChip> chips = const [],
+    String? sendId,
+  }) => _once(sendId, () async {
+    reviewLineDrafts.add((page, path, address, words));
+    await notedAfter;
+    if (pageRefusals[page] case final reason?) throw Refused(reason);
+    if (chips.isNotEmpty) chipsSent.add((page, chips));
+    final kept = trimmedWithChips(words, chips);
+    return _takeOnPage(
+      page,
+      (number) => PageEntry(
+        kind: PageEntryKind.note,
+        at: _clock.now(),
+        id: 'n$number',
+        note: 'n$number',
+        words: kept.text,
+        images: _keptOnPage(page, images),
+        chips: kept.chips,
+        version: 0,
+        path: path,
+        text: '',
+        address: address,
+        asksDraft: true,
+        sendId: _carried(sendId),
+      ),
+    );
+  });
+
   /// Each choice of a review's box the window asked, in order (S492).
   final reviewBoxesSet = <(PageId, ReviewBox)>[];
 

@@ -609,7 +609,7 @@ class SheetThread extends HookConsumerWidget {
     // Your note on a PR's lines holds a draft for GitHub, as its card in
     // the margin does ([_NoteBody]).
     final drafts = found != null && _holdsDraft(ref, page, found);
-    return Column(
+    final sheet = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -678,6 +678,9 @@ class SheetThread extends HookConsumerWidget {
         ],
       ],
     );
+    return found == null
+        ? sheet
+        : _withSuggested(ref, page, ReviewThread.ofNote(found), sheet);
   }
 }
 
@@ -991,11 +994,20 @@ class _Dropped extends HookConsumerWidget {
 /// stands, [draft]: the words in the box go with it, asking the agent
 /// for your words on GitHub. Once Edit put a draft's words in it, its Send
 /// keeps them as your edit of the draft, until they go or you empty it
-/// ([threadBoxesProvider]). GitHub's thread's box holds a switch before
-/// Send, Note or Comment ([BoxSwitch]; gh-reply/p1 A; page 88), and says
-/// at the end of its foot where its words go ([BoxGoes]): Note sends them
-/// to its agent as above, and Comment makes them your reply on GitHub,
-/// into your review ([Backend.commentOnGitHub]), the thread's one draft.
+/// ([threadBoxesProvider]). In GitHub's thread, Note and Comment on its
+/// card's head say where its words go (gh-reply/p1 A; review-r6/p3 A):
+/// Note sends them to its agent as above, and Comment makes them your
+/// reply on GitHub, into your review ([Backend.commentOnGitHub]), the
+/// thread's one draft.
+///
+/// It's the one composer, its card's (review.md, *Round 6*'s *A note's
+/// card*): at rest one row, Reply…; once you're in it, its foot opens
+/// under its words ([CardFoot]), with the clip, the suggestion where its
+/// lines on the new side take one ([SuggestedLines]), and its buttons:
+/// Draft comment where it drafts, then Reply, or on Comment Start a
+/// review, Add review comment once a review waits. Its placeholder says
+/// where its words go, and no words stand under it. Preview on its card's
+/// head shows its words as the thread will draw them ([BoxPreview]).
 class _NoteField extends HookConsumerWidget {
   const _NoteField({
     required this.page,
@@ -1005,6 +1017,7 @@ class _NoteField extends HookConsumerWidget {
     this.github,
     this.drafts = false,
     this.draft,
+    this.inCard = true,
   });
 
   final PageId page;
@@ -1022,12 +1035,17 @@ class _NoteField extends HookConsumerWidget {
   final int? github;
 
   /// Whether its thread holds a draft for GitHub, where Draft comment
-  /// stands under it.
+  /// stands in its foot.
   final bool drafts;
 
   /// The draft for GitHub that stands in its thread, by its entry's id;
   /// none before it's asked for, or once it went.
   final String? draft;
+
+  /// Whether it's the box of a thread's card or sheet, a review's the one
+  /// composer with its foot; else a draft edited where it stands, as your
+  /// review's summary is, which keeps its Send.
+  final bool inCard;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1038,7 +1056,8 @@ class _NoteField extends HookConsumerWidget {
     final key = box;
     final ask = ref.watch(threadBoxesProvider.select((all) => all[key]));
     final draft = this.draft;
-    // In GitHub's thread, its switch says where its Send goes (page 88).
+    // In GitHub's thread, its head's Note and Comment say where its words
+    // go (page 88; review-r6/p3 A).
     final comments =
         github != null &&
         ref.watch(reviewBoxProvider(page)) == ReviewBox.comment;
@@ -1054,6 +1073,22 @@ class _NoteField extends HookConsumerWidget {
       },
     );
     final backend = ref.read(backendProvider);
+    final chat = ref.watch(agentPageProvider(page).select((row) => row?.chat));
+    final agent = chat == null ? null : ref.watch(agentNameProvider(chat));
+    final previewing = ref.watch(
+      boxPreviewsProvider.select((all) => all.contains(key)),
+    );
+    // A review waits once anything does for Post review (S516).
+    final waits = comments && reviewWaits(ref, page);
+    final suggested = SuggestedLines.of(context)?.text;
+    // A review thread's box is the one composer, its card's; a page's
+    // elsewhere keeps its Send, as a draft edited in place does (review.md,
+    // *Round 6*'s *A note's card*).
+    final composes =
+        inCard &&
+        ref.watch(
+          agentPageProvider(page).select((row) => row?.review ?? false),
+        );
     final refused = switch (refusal.value) {
       final reason? => Padding(
         padding: const EdgeInsets.only(top: 6),
@@ -1068,6 +1103,134 @@ class _NoteField extends HookConsumerWidget {
       ),
       null => null,
     };
+    Future<void> send(
+      String words,
+      List<YourImage> images,
+      List<MessageChip> chips,
+    ) async {
+      refusal.value = null;
+      final kept = trimmedWithChips(words, chips);
+      // Read before the send: you may leave the thread while it goes, its
+      // box gone before the server answers.
+      final boxes = ref.read(threadBoxesProvider.notifier);
+      final goings = ref.read(goingProvider.notifier);
+      final previews = ref.read(boxPreviewsProvider.notifier);
+      // The box emptied as its words went, which ended its edit of a
+      // draft: once they're taken, it may edit another you opened since,
+      // which stays.
+      if (comments) {
+        // GitHub takes a reply's words alone: what you attached comes back
+        // to the box with them.
+        if (images.isNotEmpty) {
+          throw const Refused('a comment on GitHub takes words alone');
+        }
+        // On its way until the page's thread holds the draft it made, an
+        // answer lost on the way sent again under its id, which the server
+        // takes once, a Comment from another device since standing (A347).
+        await goings.send(
+          unshownGoing(key),
+          (sendId) =>
+              backend.commentOnGitHub(page, github, kept.text, sendId: sendId),
+          landed: (sendId, {made}) => pageEntrySent(page, sendId, made: made),
+        );
+      } else if (editsDraft) {
+        try {
+          // As Comment goes (A347).
+          await goings.send(
+            unshownGoing(key),
+            (sendId) =>
+                backend.editDraft(page, note, kept.text, sendId: sendId),
+            landed: (sendId, {made}) => pageEntrySent(page, sendId, made: made),
+          );
+        } catch (_) {
+          // Its words come back to the box ([MessageBox.onSend]), still
+          // your edit of the draft.
+          boxes.editsAgain(key, draft);
+          rethrow;
+        }
+      } else {
+        // On its way in its thread until the server takes it or refuses
+        // it, an answer lost on the way sent again under its id (A338).
+        await goings.send(
+          key,
+          (sendId) => note == null && github != null
+              ? backend.noteOnGitHub(
+                  page,
+                  github,
+                  kept.text,
+                  draft: false,
+                  images: images,
+                  chips: kept.chips,
+                  sendId: sendId,
+                )
+              : backend.writeInPageNote(
+                  page,
+                  note ?? '',
+                  kept.text,
+                  images: images,
+                  chips: kept.chips,
+                  sendId: sendId,
+                ),
+          landed: (sendId, {made}) => pageEntrySent(page, sendId, made: made),
+          words: kept.text,
+          images: images,
+          chips: kept.chips,
+        );
+      }
+      previews.done(key);
+    }
+
+    Future<void> askDraft() async {
+      refusal.value = null;
+      // Its words go as you click, as Send's do, so what you write while
+      // the server takes them stays in the box. They stay out of it until
+      // the server takes them, an answer lost on the way sent again under
+      // its id, and come back only as the server refuses them, or as their
+      // answer is lost where they can't go again (A338).
+      final composer = ref.read(composerDraftsProvider.notifier);
+      final words = (ref.read(composerDraftsProvider)[key] ?? '').trim();
+      final goings = ref.read(goingProvider.notifier);
+      composer.sent(key);
+      try {
+        // On its way in the one sender, as Send's words are, which goes
+        // again with nothing of this card's: you may have left the review
+        // by then.
+        await goings.send(
+          draftCommentGoing(key),
+          (sendId) => note == null && github != null
+              ? backend.noteOnGitHub(
+                  page,
+                  github,
+                  words,
+                  draft: true,
+                  sendId: sendId,
+                )
+              : backend.askDraft(page, note ?? '', words, sendId: sendId),
+          landed: (sendId, {made}) => pageEntrySent(page, sendId, made: made),
+        );
+      } catch (error, stack) {
+        // Back ahead of what you wrote since, as a message that didn't go
+        // ([ComposerDrafts.restore]).
+        composer.restore(key, words);
+        if (context.mounted) {
+          refusal.value = switch (error) {
+            Refused(:final reason) => reason,
+            _ => "the server didn't take it",
+          };
+        }
+        if (error is! Refused) {
+          FlutterError.reportError(
+            FlutterErrorDetails(
+              exception: error,
+              stack: stack,
+              library: 'ruddr',
+              context: ErrorDescription('while asking for a draft'),
+            ),
+          );
+        }
+      }
+    }
+
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1075,183 +1238,65 @@ class _NoteField extends HookConsumerWidget {
         MessageBox(
           draft: key,
           look: BoxLook.card,
-          send: BoxSend.whileWritten,
+          send: composes ? BoxSend.none : BoxSend.whileWritten,
           growsUp: false,
           typeIn: ask?.typeIn,
-          hint: open ? 'Reply…' : 'Write here and the note opens again',
-          // For the page's chat's agent (shortcuts.md, *Whose lists*).
-          lists: listsForChat(
-            ref,
-            ref.watch(agentPageProvider(page).select((row) => row?.chat)),
-          ),
-          beside: github == null ? null : BoxSwitch(page: page),
-          onSend: (words, images, chips) async {
-            refusal.value = null;
-            final kept = trimmedWithChips(words, chips);
-            // Read before the send: you may leave the thread while it
-            // goes, its box gone before the server answers.
-            final boxes = ref.read(threadBoxesProvider.notifier);
-            final goings = ref.read(goingProvider.notifier);
-            // The box emptied as its words went, which ended its edit of a
-            // draft: once they're taken, it may edit another you opened
-            // since, which stays.
-            if (comments) {
-              // GitHub takes a reply's words alone: what you attached
-              // comes back to the box with them.
-              if (images.isNotEmpty) {
-                throw const Refused('a reply on GitHub takes words alone');
-              }
-              // On its way until the page's thread holds the draft it made,
-              // an answer lost on the way sent again under its id, which
-              // the server takes once, a Comment from another device since
-              // standing (A347).
-              await goings.send(
-                unshownGoing(key),
-                (sendId) => backend.commentOnGitHub(
-                  page,
-                  github,
-                  kept.text,
-                  sendId: sendId,
-                ),
-                landed: (sendId, {made}) =>
-                    pageEntrySent(page, sendId, made: made),
-              );
-            } else if (editsDraft) {
-              try {
-                // As Comment goes (A347).
-                await goings.send(
-                  unshownGoing(key),
-                  (sendId) =>
-                      backend.editDraft(page, note, kept.text, sendId: sendId),
-                  landed: (sendId, {made}) =>
-                      pageEntrySent(page, sendId, made: made),
-                );
-              } catch (_) {
-                // Its words come back to the box ([MessageBox.onSend]),
-                // still your edit of the draft.
-                boxes.editsAgain(key, draft);
-                rethrow;
-              }
-            } else {
-              // On its way in its thread until the server takes it or
-              // refuses it, an answer lost on the way sent again under its
-              // id (A338).
-              await goings.send(
-                key,
-                (sendId) => note == null && github != null
-                    ? backend.noteOnGitHub(
-                        page,
-                        github,
-                        kept.text,
-                        draft: false,
-                        images: images,
-                        chips: kept.chips,
-                        sendId: sendId,
-                      )
-                    : backend.writeInPageNote(
-                        page,
-                        note ?? '',
-                        kept.text,
-                        images: images,
-                        chips: kept.chips,
-                        sendId: sendId,
-                      ),
-                landed: (sendId, {made}) =>
-                    pageEntrySent(page, sendId, made: made),
-                words: kept.text,
-                images: images,
-                chips: kept.chips,
-              );
-            }
+          hint: switch ((github, comments)) {
+            (_?, true) => 'Write a reply for GitHub',
+            (_?, false) => 'Write a note for ${agent ?? 'its agent'}',
+            _ when open => 'Reply…',
+            _ => 'Write here and the note opens again',
           },
+          // For the page's chat's agent (shortcuts.md, *Whose lists*).
+          lists: listsForChat(ref, chat),
+          onSend: send,
           onNotSent: (reason) {
             if (context.mounted) refusal.value = reason;
           },
+          preview: composes && previewing ? BoxPreview(box: key) : null,
+          foot: !composes
+              ? null
+              : (tools) => CardFoot(
+                  tools: tools,
+                  // GitHub takes a comment's words alone (S516).
+                  pictures: !comments,
+                  suggestion: switch (suggested) {
+                    final lines? => suggestionOf(lines),
+                    null => null,
+                  },
+                  buttons: [
+                    if (drafts && !comments)
+                      DraftCommentChip(
+                        drafted: draft != null,
+                        onAsk: () => unawaited(askDraft()),
+                      ),
+                    Button(
+                      label: comments
+                          ? (waits ? CardFoot.addLabel : CardFoot.startLabel)
+                          : CardFoot.replyLabel,
+                      look: ButtonLook.ink,
+                      small: true,
+                      onPressed: tools.written ? () => tools.send(send) : null,
+                    ),
+                  ],
+                ),
         ),
         ?refused,
-        if (drafts)
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: _withGoes(
-              DraftCommentChip(
-                drafted: draft != null,
-                onAsk: () async {
-                  refusal.value = null;
-                  // Its words go as you click, as Send's do, so what you
-                  // write while the server takes them stays in the box. They
-                  // stay out of it until the server takes them, an answer
-                  // lost on the way sent again under its id, and come back
-                  // only as the server refuses them, or as their answer is
-                  // lost where they can't go again (A338).
-                  final composer = ref.read(composerDraftsProvider.notifier);
-                  final words = (ref.read(composerDraftsProvider)[key] ?? '')
-                      .trim();
-                  final goings = ref.read(goingProvider.notifier);
-                  composer.sent(key);
-                  try {
-                    // On its way in the one sender, as Send's words are, which
-                    // goes again with nothing of this card's: you may have
-                    // left the review by then.
-                    await goings.send(
-                      draftCommentGoing(key),
-                      (sendId) => note == null && github != null
-                          ? backend.noteOnGitHub(
-                              page,
-                              github,
-                              words,
-                              draft: true,
-                              sendId: sendId,
-                            )
-                          : backend.askDraft(
-                              page,
-                              note ?? '',
-                              words,
-                              sendId: sendId,
-                            ),
-                      landed: (sendId, {made}) =>
-                          pageEntrySent(page, sendId, made: made),
-                    );
-                  } catch (error, stack) {
-                    // Back ahead of what you wrote since, as a message that
-                    // didn't go ([ComposerDrafts.restore]).
-                    composer.restore(key, words);
-                    if (context.mounted) {
-                      refusal.value = switch (error) {
-                        Refused(:final reason) => reason,
-                        _ => "the server didn't take it",
-                      };
-                    }
-                    if (error is! Refused) {
-                      FlutterError.reportError(
-                        FlutterErrorDetails(
-                          exception: error,
-                          stack: stack,
-                          library: 'ruddr',
-                          context: ErrorDescription('while asking for a draft'),
-                        ),
-                      );
-                    }
-                  }
-                },
-              ),
-            ),
-          ),
       ],
     );
   }
+}
 
-  /// [chip], Draft comment, and in GitHub's thread where its words go at
-  /// the end of its foot, beside it (page 88's `.gfoot`).
-  Widget _withGoes(Widget chip) => switch (github) {
-    null => chip,
-    _ => Row(
-      spacing: 10,
-      children: [
-        chip,
-        Expanded(child: BoxGoes(page: page)),
-      ],
-    ),
-  };
+/// Whether PR review [page] waits for Post review, a draft of anything in
+/// it (S516; [ReviewToPost.waits]): where Start a review says Add review
+/// comment.
+bool reviewWaits(WidgetRef ref, PageId page) {
+  final review = ref.watch(reviewShownProvider(page).select((r) => r.value));
+  if (review == null) return false;
+  final thread = ref.watch(
+    pageViewProvider(page).select((view) => view.value?.thread),
+  );
+  return ReviewToPost.of(review, thread ?? const []).waits;
 }
 
 /// What the box a reply to [page]'s note [note] is written in is known

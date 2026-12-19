@@ -1,3 +1,4 @@
+import 'package:flutter/widgets.dart' show EditableText;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/review.dart'
@@ -32,7 +33,7 @@ void main() {
     () {
       testWidgets(
         "when its list's Threads and the thread's row are tapped, "
-        "then the sheet comes up on the thread, tvaldez's comment on GitHub, with Draft comment under its box.",
+        "then the sheet comes up on the thread, tvaldez's comment on GitHub, and its box at rest, no Draft comment shown until you're in it (review-r6/p3 A).",
         (tester) async {
           await openReviewOnPhone(tester, PullReview.backend());
 
@@ -50,11 +51,12 @@ void main() {
                 ),
               ).evaluate().length,
               onGitHub: inSheetThread(find.text('on GitHub')).evaluate().length,
+              box: inSheetThread(find.byType(EditableText)).evaluate().length,
               draft: inReviewSheet(
                 find.text(DraftCommentChip.label),
               ).evaluate().length,
             ),
-            (comment: 1, onGitHub: 1, draft: 1),
+            (comment: 1, onGitHub: 1, box: 1, draft: 0),
           );
         },
       );
@@ -74,8 +76,8 @@ void main() {
 
   testWidgets(
     "Given PR #212's review open on the phone, your note on the picker's lines 42 to 43 and the comment its agent drafted on them, "
-    "when its list's Threads and the note's row are tapped, "
-    'then the sheet shows the draft as your comment, drafted by its agent, and Drafted under its box.',
+    "when its list's Threads, the note's row and its sheet's box are tapped, "
+    "then the sheet shows the draft as your comment, drafted by its agent, and Drafted in the box's foot.",
     (tester) async {
       await openReviewOnPhone(
         tester,
@@ -90,6 +92,8 @@ void main() {
         ),
       );
       await letPageSettle(tester);
+      await tester.tap(inReviewSheet(find.byType(EditableText)));
+      await letFootOpen(tester);
 
       expect(
         (

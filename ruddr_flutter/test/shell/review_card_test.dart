@@ -904,7 +904,7 @@ void main() {
             'Why here?',
           );
           await tester.pump();
-          await tester.tap(inReview(find.bySemanticsLabel('Send')));
+          await tester.tap(inReview(find.text('Add note')));
           await settle(tester);
 
           expect(
@@ -940,7 +940,7 @@ void main() {
             'Why here?',
           );
           await tester.pump();
-          await tester.tap(inReview(find.bySemanticsLabel('Send')));
+          await tester.tap(inReview(find.text('Add note')));
           await settle(tester);
           heard.complete();
           await settle(tester);
@@ -976,7 +976,7 @@ void main() {
             'Why here?',
           );
           await tester.pump();
-          await tester.tap(inReview(find.bySemanticsLabel('Send')));
+          await tester.tap(inReview(find.text('Add note')));
           await settle(tester);
           await tester.tap(codeLine(line44));
           await letPageSettle(tester);
@@ -1005,7 +1005,7 @@ void main() {
             'Why here?',
           );
           await tester.pump();
-          await tester.tap(inReview(find.bySemanticsLabel('Send')));
+          await tester.tap(inReview(find.text('Add note')));
           await tester.pump();
           await tester.tap(codeLine(line44));
           await letPageSettle(tester);

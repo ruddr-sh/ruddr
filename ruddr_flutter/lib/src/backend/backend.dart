@@ -1168,6 +1168,53 @@ abstract interface class Backend {
     String? sendId,
   });
 
+  /// Start a review, or Add review comment once one waits, from a new
+  /// card on lines of PR review [page] (S516's `reviews.commentOnLines`;
+  /// review.md, *A note's card*): [words] as your comment on GitHub on
+  /// [path], a file's lines as [noteOnPage] takes them, at the commit
+  /// [address] names, drafted into your review, which Post review sends.
+  /// It stands as the lines' thread, Pending, and its agent is told
+  /// nothing. With [sendId], it's taken once, as [commentOnGitHub] is.
+  /// Returns the draft's entry, which the page's thread gains too.
+  Future<PageEntry> commentOnLines(
+    PageId page,
+    String path,
+    String address,
+    String words, {
+    String? sendId,
+  });
+
+  /// Add single comment, from a new card on lines of PR review [page]
+  /// (S516's `reviews.commentOnLinesNow`): [words] as your comment on
+  /// GitHub on [path]'s lines at [address], as [commentOnLines] takes
+  /// them, posted now, alone, as one review comment. One GitHub refused
+  /// stays your draft, and the call is [Refused] in GitHub's words. With
+  /// [sendId], it's taken once: sent again, it posts nothing. Returns its
+  /// draft's entry, which the page's thread gains too.
+  Future<PageEntry> commentOnLinesNow(
+    PageId page,
+    String path,
+    String address,
+    String words, {
+    String? sendId,
+  });
+
+  /// Draft comment, from a new card on lines of PR review [page] (S516's
+  /// `reviews.draftOnLines`): your note on [path]'s lines at [address], as
+  /// [commentOnLines] takes them, with the [images] and the [chips] it
+  /// carries, asking its agent for your comment on GitHub there, which
+  /// [words] may leave blank. With [sendId], it's taken once, as
+  /// [noteOnPage] is. Returns its entry, which the page's thread gains too.
+  Future<PageEntry> draftOnLines(
+    PageId page,
+    String path,
+    String address,
+    String words, {
+    List<YourImage> images = const [],
+    List<MessageChip> chips = const [],
+    String? sendId,
+  });
+
   /// Keeps [box] as PR review [page]'s choice for its GitHub threads' boxes
   /// (S492's `reviews.setBox`): every device following it is told its
   /// state.

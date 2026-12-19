@@ -58,13 +58,12 @@ Future<void> editOnSheetTo(WidgetTester tester, String words) async {
   await sendOnSheet(tester, words);
 }
 
-/// Writes [words] in the sheet's box and taps its Send, and waits out
-/// what that moves.
+/// Writes [words] in the sheet's box and taps the last button of the foot
+/// that opens under them, and waits out what that moves.
 Future<void> sendOnSheet(WidgetTester tester, String words) async {
   await tester.enterText(inSheetThread(find.byType(EditableText)), words);
-  // Send glides in beside the switch as words come.
-  await letPageSettle(tester);
-  await tester.tap(inSheetThread(find.bySemanticsLabel('Send')));
+  await letFootOpen(tester);
+  await tester.tap(lastInFoot(sheetGitHubThread));
   await letPageSettle(tester);
 }
 
@@ -80,7 +79,7 @@ void main() {
 
       testWidgets(
         "when its list's Threads and the thread's row are tapped, "
-        "then the sheet's box's switch stands on Note, and the line under it says your words go here only, for Design pages (gh-reply/p1 A).",
+        "then the switch on the sheet's head stands on Note, and its box's placeholder says your words are a note for Design pages (gh-reply/p1 A, as review-r6/p3 A moves them).",
         (tester) async {
           await openReviewOnPhone(tester, backend);
 
@@ -91,7 +90,7 @@ void main() {
               box: switchedIn(tester, sheetGitHubThread),
               goes: goesIn(
                 sheetGitHubThread,
-                'Here only, for Design pages',
+                'Write a note for Design pages',
               ).evaluate().length,
             ),
             (box: ReviewBox.note, goes: 1),

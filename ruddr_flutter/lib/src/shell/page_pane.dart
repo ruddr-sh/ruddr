@@ -102,7 +102,7 @@ import 'page_web.dart';
 import 'list_groups.dart' show Standing;
 import 'pages_state.dart';
 import 'queue_link.dart';
-import 'review_code.dart' show ReviewPeekLine, threadFoldHeight;
+import 'review_code.dart' show ReviewPeekLine, kindColourOf, threadFoldHeight;
 import 'review_conversation.dart' show DraftChip;
 import 'review_threads.dart';
 import 'sent_once.dart';
@@ -124,7 +124,13 @@ import '../widgets/unselected.dart';
 import 'read_selection.dart';
 import '../widgets/primary_key.dart';
 import 'composer.dart'
-    show BoxLook, BoxPlace, BoxSend, MessageBox, composerDraftsProvider;
+    show
+        BoxLook,
+        BoxPlace,
+        BoxSend,
+        BoxTools,
+        MessageBox,
+        composerDraftsProvider;
 
 part 'page_bar.dart';
 part 'page_threads.dart';

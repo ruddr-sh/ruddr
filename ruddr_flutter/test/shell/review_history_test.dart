@@ -959,7 +959,7 @@ void main() {
             'Why here?',
           );
           await tester.pump();
-          await tester.tap(inHistory(find.bySemanticsLabel('Send')));
+          await tester.tap(inHistory(find.text('Add note')));
           await letPageSettle(tester);
 
           expect(

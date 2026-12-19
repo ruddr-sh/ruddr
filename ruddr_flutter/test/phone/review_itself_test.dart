@@ -221,10 +221,7 @@ void main() {
           );
           await tester.pump();
           await tester.tap(
-            find.descendant(
-              of: boxInSheet,
-              matching: find.bySemanticsLabel('Send'),
-            ),
+            find.descendant(of: boxInSheet, matching: find.text('Add note')),
           );
           await letPageSettle(tester);
 
@@ -255,10 +252,7 @@ void main() {
           );
           await tester.pump();
           await tester.tap(
-            find.descendant(
-              of: boxInSheet,
-              matching: find.bySemanticsLabel('Send'),
-            ),
+            find.descendant(of: boxInSheet, matching: find.text('Add note')),
           );
           await letPageSettle(tester);
 

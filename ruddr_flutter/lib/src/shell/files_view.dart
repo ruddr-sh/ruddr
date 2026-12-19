@@ -2458,7 +2458,10 @@ class _FilesCodeState extends ConsumerState<FilesCode>
             scroll: _scroll,
             list: _list,
             marked: const {},
-            ringed: [?(linesOf(rested) ?? linesOf(focusedKey))],
+            ringed: [
+              if (linesOf(rested) ?? linesOf(focusedKey) case final lines?)
+                (lines: lines, kind: null),
+            ],
             taken: _composing ? _new : null,
             composing: _composing,
             cursor: _cursor,

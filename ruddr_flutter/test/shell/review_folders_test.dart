@@ -54,7 +54,7 @@ String codeHeadOf(WidgetTester tester, String shown) => tester
 Future<void> writeNote(WidgetTester tester, String words) async {
   await tester.enterText(inReview(find.byType(EditableText)), words);
   await tester.pump();
-  await tester.tap(inReview(find.bySemanticsLabel('Send')));
+  await tester.tap(inReview(find.text('Add note')));
   await letPageSettle(tester);
 }
 

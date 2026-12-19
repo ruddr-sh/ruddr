@@ -491,7 +491,7 @@ void main() {
             'Why here?',
           );
           await tester.pump();
-          await tester.tap(inReviewSheet(find.bySemanticsLabel('Send')));
+          await tester.tap(inReviewSheet(find.text('Add note')));
           await letPageSettle(tester);
 
           expect(

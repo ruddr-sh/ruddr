@@ -131,9 +131,8 @@ final yourGitHubNote = PageEntry(
 /// waits out what that moves.
 Future<void> sendInGitHubCard(WidgetTester tester, String words) async {
   await writeInCard(tester, words);
-  // Send glides in beside the box's switch as words come (A339).
-  await letPageSettle(tester);
-  await tester.tap(inGitHubCard(find.bySemanticsLabel('Send')));
+  await letFootOpen(tester);
+  await tester.tap(lastInFoot(gitHubCard));
   await letPageSettle(tester);
 }
 
@@ -143,7 +142,7 @@ Future<void> sendNoteOnLine42(WidgetTester tester, String words) async {
   await ctrlClick(tester, line42);
   await tester.enterText(inReview(find.byType(EditableText)), words);
   await tester.pump();
-  await tester.tap(inReview(find.bySemanticsLabel('Send')));
+  await tester.tap(inReview(find.text('Add note')));
   await letPageSettle(tester);
 }
 

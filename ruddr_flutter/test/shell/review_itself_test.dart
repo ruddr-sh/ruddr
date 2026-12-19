@@ -43,7 +43,7 @@ Future<void> noteOnTheReview(WidgetTester tester, String words) async {
   );
   await tester.pump();
   await tester.tap(
-    find.descendant(of: boxInList, matching: find.bySemanticsLabel('Send')),
+    find.descendant(of: boxInList, matching: find.text('Add note')),
   );
   await letPageSettle(tester);
 }
@@ -329,12 +329,9 @@ void main() {
             find.descendant(of: cardAlone, matching: find.byType(EditableText)),
             'Then split it.',
           );
-          await tester.pump();
+          await letFootOpen(tester);
           await tester.tap(
-            find.descendant(
-              of: cardAlone,
-              matching: find.bySemanticsLabel('Send'),
-            ),
+            find.descendant(of: cardAlone, matching: find.text('Reply')),
           );
           await letPageSettle(tester);
 

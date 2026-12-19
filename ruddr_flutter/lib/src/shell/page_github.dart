@@ -412,71 +412,79 @@ class GitHubThreadCard extends HookConsumerWidget {
       seesAll: note == null || note.unreadReplies.every(seen.contains),
     );
     final ask = note == null ? null : footAskOf(ref, noteThread(page, note.id));
-    return MarginThreadCard(
-      label: gitHubThreadLabelOf(thread),
-      look: look,
-      focused: focused,
-      raised: raised,
-      onOpen: onOpen ?? () {},
-      line: const SizedBox.shrink(),
-      body: ThreadCardBody(
-        padding: ThreadCardBody.notePadding,
-        // A chip of a chat's answers brings its newest reply into sight
-        // (A236).
-        toFoot: ask?.toFoot,
-        onToFoot: ask?.onToFoot,
-        head: _GitHubHead(page: page, thread: thread),
-        onHead: onHead,
-        whole: whole,
-        onMore: onMore,
-        // Open, it stands under a review's lines alone (review-threads/p1 A).
-        openRoom: 1,
-        before: [?quote],
-        entries: [
-          ..._gitHubCommentsOf(ref, page, thread),
-          if (draft case final draft?)
-            _SeenIn(
-              key: const ValueKey('draft'),
-              reply: draft.id,
+    return _withSuggested(
+      ref,
+      page,
+      thread,
+      MarginThreadCard(
+        label: gitHubThreadLabelOf(thread),
+        // In GitHub's blue, as a comment's lines are (review-r6/p3 A).
+        edge: Palette.of(context).github,
+        look: look,
+        focused: focused,
+        raised: raised,
+        onOpen: onOpen ?? () {},
+        line: const SizedBox.shrink(),
+        body: ThreadCardBody(
+          padding: ThreadCardBody.notePadding,
+          // A chip of a chat's answers brings its newest reply into sight
+          // (A236).
+          toFoot: ask?.toFoot,
+          onToFoot: ask?.onToFoot,
+          head: _GitHubHead(page: page, thread: thread),
+          onHead: onHead,
+          whole: whole,
+          onMore: onMore,
+          // Open, it stands under a review's lines alone (review-threads/p1 A).
+          openRoom: 1,
+          before: [?quote],
+          entries: [
+            ..._gitHubCommentsOf(ref, page, thread),
+            if (draft case final draft?)
+              _SeenIn(
+                key: const ValueKey('draft'),
+                reply: draft.id,
+                unread: unread,
+                onSeen: onSeen,
+                child: PendingReply(
+                  page: page,
+                  note: note!,
+                  draft: draft,
+                  box: threadBoxOf(page, thread),
+                ),
+              ),
+            ..._hereOnlyOf(
+              context,
+              ref,
+              page,
+              thread,
               unread: unread,
               onSeen: onSeen,
-              child: PendingReply(
-                page: page,
-                note: note!,
-                draft: draft,
-                box: threadBoxOf(page, thread),
-              ),
             ),
-          ..._hereOnlyOf(
-            context,
-            ref,
-            page,
-            thread,
-            unread: unread,
-            onSeen: onSeen,
+          ],
+          // Its newest reply: its agent's here, else GitHub's last comment,
+          // your reply in your review standing after it.
+          newest: switch (note == null ? null : _newestReplyIn(note)) {
+            final here? =>
+              thread.github!.comments.length + (draft == null ? 0 : 1) + here,
+            null => thread.github!.comments.length - 1,
+          },
+          // Your reply in your review stays in sight under GitHub's comments.
+          stays: {if (draft != null) thread.github!.comments.length},
+          calls: {
+            for (final comment in thread.github!.comments)
+              ('github', comment.id),
+            if (note != null) ..._callsIn(note),
+          },
+          box: _NoteField(
+            page: page,
+            box: threadBoxOf(page, thread),
+            note: note?.id,
+            github: thread.github!.id,
+            open: reviewThreadOpen(thread),
+            drafts: true,
+            draft: _draftIn(note)?.id,
           ),
-        ],
-        // Its newest reply: its agent's here, else GitHub's last comment,
-        // your reply in your review standing after it.
-        newest: switch (note == null ? null : _newestReplyIn(note)) {
-          final here? =>
-            thread.github!.comments.length + (draft == null ? 0 : 1) + here,
-          null => thread.github!.comments.length - 1,
-        },
-        // Your reply in your review stays in sight under GitHub's comments.
-        stays: {if (draft != null) thread.github!.comments.length},
-        calls: {
-          for (final comment in thread.github!.comments) ('github', comment.id),
-          if (note != null) ..._callsIn(note),
-        },
-        box: _NoteField(
-          page: page,
-          box: threadBoxOf(page, thread),
-          note: note?.id,
-          github: thread.github!.id,
-          open: reviewThreadOpen(thread),
-          drafts: true,
-          draft: _draftIn(note)?.id,
         ),
       ),
     );
@@ -519,7 +527,11 @@ class _GitHubHead extends ConsumerWidget {
           const GitHubTag(),
         ],
       ),
+      // Its box's Preview, and Note and Comment, which say where its words
+      // go (gh-reply/p1 A; review-r6/p3 A).
       actions: [
+        PreviewToggle(box: threadBoxOf(page, thread)),
+        BoxSwitch(page: page),
         if (reviewThreadOpen(thread))
           ResolveButton(
             onResolve: () => unawaited(
@@ -775,6 +787,7 @@ class DraftInPlace extends ConsumerWidget {
         note: note.id,
         open: true,
         draft: draft.id,
+        inCard: false,
       ),
     );
   }
@@ -895,9 +908,10 @@ class ThreadDraft extends ConsumerWidget {
   }
 }
 
-/// Draft comment, under a thread's box (round 2's `.acts .chip2`): your
-/// words in the box go with it, asking the agent for your words on GitHub,
-/// and it reads Drafted, on its ground, once a draft stands, [drafted].
+/// Draft comment, in a note's card's foot (page 93's `.kb`; review.md,
+/// *Round 6*'s *A note's card*): your words in the box go with it, asking
+/// the agent for your words on GitHub, and it reads Drafted once a draft
+/// stands, [drafted].
 class DraftCommentChip extends StatelessWidget {
   const DraftCommentChip({
     super.key,
@@ -913,56 +927,11 @@ class DraftCommentChip extends StatelessWidget {
   static const draftedLabel = 'Drafted';
 
   @override
-  Widget build(BuildContext context) {
-    final palette = Palette.of(context);
-    return Align(
-      alignment: Alignment.centerLeft,
-      child: OwnClick(
-        child: Semantics(
-          button: true,
-          label: drafted ? draftedLabel : label,
-          excludeSemantics: true,
-          child: MouseRegion(
-            cursor: SystemMouseCursors.click,
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: onAsk,
-              child: Container(
-                height: 26,
-                padding: const EdgeInsets.symmetric(horizontal: 9),
-                decoration: BoxDecoration(
-                  color: drafted ? palette.hoverRaised : null,
-                  borderRadius: BorderRadius.circular(Radii.round),
-                  border: drafted
-                      ? null
-                      : PixelBorder.allOf(context, color: palette.line2),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  spacing: 5,
-                  children: [
-                    Glyph(
-                      Glyphs.pullRequest,
-                      size: 12,
-                      color: drafted ? palette.ink : palette.ink2,
-                    ),
-                    Text(
-                      drafted ? draftedLabel : label,
-                      style: TextStyle(
-                        fontSize: FontSizes.xs,
-                        fontWeight: FontWeight.w500,
-                        color: drafted ? palette.ink : palette.ink2,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => Button(
+    label: drafted ? draftedLabel : label,
+    small: true,
+    onPressed: onAsk,
+  );
 }
 
 /// Your reply in your review, in GitHub's thread [note] is in, under the
@@ -1081,11 +1050,12 @@ class BoxSwitch extends ConsumerWidget {
   static const noteLabel = 'Note';
   static const commentLabel = 'Comment';
 
-  /// How tall each is, as Send in a card's box.
-  static const _height = 20.0;
+  /// How tall each is (page 93's `.rh .tabs > span`).
+  static const _height = 22.0;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
     final chat = ref.watch(agentPageProvider(page).select((row) => row?.chat));
     final agent = chat == null ? null : ref.watch(agentNameProvider(chat));
     return OwnClick(
@@ -1097,10 +1067,8 @@ class BoxSwitch extends ConsumerWidget {
           ReviewBox.note => noteLabel,
           ReviewBox.comment => commentLabel,
         },
-        glyphOf: (box) => switch (box) {
-          ReviewBox.note => null,
-          ReviewBox.comment => Glyphs.pullRequest,
-        },
+        // Each in its kind's colour (review-r6/p3 A).
+        dotOf: (box) => kindColourOf(box, palette),
         tipOf: (box) => switch (box) {
           ReviewBox.note => 'A note for ${agent ?? 'its agent'}, here only',
           ReviewBox.comment => 'Your reply on GitHub',
@@ -1112,44 +1080,166 @@ class BoxSwitch extends ConsumerWidget {
   }
 }
 
-/// Where the words in a GitHub thread's box go, at the end of its foot
-/// (page 88's `.ghint`): here only, for its agent, on Note; your reply on
-/// GitHub, in your review, on Comment.
-class BoxGoes extends ConsumerWidget {
-  const BoxGoes({super.key, required this.page});
+/// The boxes you see as their words will be drawn, Preview pressed on
+/// their card's head (review.md, *Round 6*'s *A note's card*), by the key
+/// their words are kept by: each its own while the app runs, until Preview
+/// is pressed again or their words go.
+final boxPreviewsProvider = NotifierProvider<BoxPreviews, Set<Object>>(
+  BoxPreviews.new,
+);
 
-  final PageId page;
+class BoxPreviews extends Notifier<Set<Object>> {
+  @override
+  Set<Object> build() => const {};
+
+  /// Preview on the box known by [box], or off.
+  void toggle(Object box) => state = state.contains(box)
+      ? {...state}.difference({box})
+      : {...state, box};
+
+  /// The box known by [box] shows its words to write again, as they went.
+  void done(Object box) {
+    if (state.contains(box)) state = {...state}.difference({box});
+  }
+}
+
+/// Preview, on a card's head (page 93's `.rh .ib`; review.md, *A note's
+/// card*): an icon toggle, pressed while the box known by [box] shows its
+/// words as the thread will draw them; its tip says what a click does.
+class PreviewToggle extends ConsumerWidget {
+  const PreviewToggle({super.key, required this.box});
+
+  final Object box;
+
+  /// What it says, to write and back.
+  static const label = 'Preview';
+  static const backLabel = 'Back to writing';
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final on = ref.watch(
+      boxPreviewsProvider.select((all) => all.contains(box)),
+    );
+    return OwnClick(
+      child: IconButtonGhost(
+        glyph: Glyphs.eye,
+        label: on ? backLabel : label,
+        pressed: on,
+        onPressed: () => ref.read(boxPreviewsProvider.notifier).toggle(box),
+      ),
+    );
+  }
+}
+
+/// A box's words as its thread will draw them, Preview's (review.md,
+/// *Round 6*'s *A note's card*): the thread's own text ([MessageText]), a
+/// suggestion as the change it makes to the lines its card tells
+/// ([SuggestedLines]); what it says with none written.
+class BoxPreview extends ConsumerWidget {
+  const BoxPreview({super.key, required this.box});
+
+  final Object box;
+
+  /// What it says with nothing written.
+  static const nothing = 'Nothing to preview';
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
-    final chat = ref.watch(agentPageProvider(page).select((row) => row?.chat));
-    final agent = chat == null ? null : ref.watch(agentNameProvider(chat));
-    return Text.rich(
-      switch (ref.watch(reviewBoxProvider(page))) {
-        ReviewBox.note => TextSpan(
-          text: 'Here only, for ${agent ?? 'its agent'}',
-        ),
-        ReviewBox.comment => TextSpan(
-          children: [
-            TextSpan(
-              text: 'Your reply on GitHub',
-              style: TextStyle(
-                fontWeight: FontWeight.w500,
-                color: palette.ink2,
-              ),
-            ),
-            const TextSpan(text: ', in your review'),
-          ],
-        ),
-      },
-      maxLines: 1,
-      softWrap: false,
-      overflow: TextOverflow.ellipsis,
-      textAlign: TextAlign.end,
-      style: TextStyle(fontSize: 11, color: palette.ink3),
-    );
+    final words = (ref.watch(composerDraftsProvider)[box] ?? '').trim();
+    if (words.isEmpty) {
+      return Text(nothing, style: TextStyle(color: palette.ink4));
+    }
+    return MessageText(words);
   }
+}
+
+/// [child], a review's [thread]'s card or sheet on [page], told the lines
+/// a suggestion in it would change ([suggestedLinesOf]), which its
+/// messages draw a suggestion against and its box's suggestion puts in;
+/// as it is outside a review.
+Widget _withSuggested(
+  WidgetRef ref,
+  PageId page,
+  ReviewThread thread,
+  Widget child,
+) {
+  final review = ref.watch(
+    agentPageProvider(page).select((row) => row?.review ?? false),
+  );
+  if (!review) return child;
+  final lines = ref.watch(
+    reviewShownProvider(
+      page,
+    ).select((review) => suggestedLinesOf(thread, review.value)),
+  );
+  return SuggestedLines(
+    text: lines?.text,
+    grammar: lines?.grammar,
+    child: child,
+  );
+}
+
+/// A note's card's foot, under its box's words (review.md, *Round 6*'s *A
+/// note's card*; page 93's `.rt`): the clip where it takes [pictures], the
+/// suggestion where its lines take one, [suggestion], then its [buttons],
+/// at its end, on as many rows as the card's width needs, the last button
+/// last, as on the phone's sheet.
+class CardFoot extends StatelessWidget {
+  const CardFoot({
+    super.key,
+    required this.tools,
+    this.pictures = true,
+    this.suggestion,
+    required this.buttons,
+  });
+
+  final BoxTools tools;
+  final bool pictures;
+
+  /// The block its suggestion puts in, its lines' ([suggestionOf]); none
+  /// where its lines take none.
+  final ({String block, int caret})? suggestion;
+  final List<Widget> buttons;
+
+  /// What its tools say.
+  static const picturesLabel = 'Add pictures or files';
+  static const suggestionLabel = 'Suggest a change to these lines';
+
+  /// What a thread's box's last button says: on Note, and on Comment, as
+  /// a new card's on Comment does too, while no review waits and once one
+  /// does (S516).
+  static const replyLabel = 'Reply';
+  static const startLabel = 'Start a review';
+  static const addLabel = 'Add review comment';
+
+  @override
+  Widget build(BuildContext context) => Row(
+    spacing: 4,
+    children: [
+      if (pictures)
+        IconButtonGhost(
+          glyph: Glyphs.clip,
+          label: picturesLabel,
+          onPressed: tools.pick,
+        ),
+      if (suggestion case (:final block, :final caret))
+        IconButtonGhost(
+          glyph: Glyphs.suggest,
+          label: suggestionLabel,
+          onPressed: () => tools.insert(block, caretAt: caret),
+        ),
+      Expanded(
+        child: Wrap(
+          alignment: WrapAlignment.end,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 4,
+          runSpacing: 4,
+          children: buttons,
+        ),
+      ),
+    ],
+  );
 }
 
 /// GitHub's thread [thread] on the phone's sheet (round 2's pthread;
@@ -1194,58 +1284,63 @@ class SheetGitHubThread extends HookConsumerWidget {
         ),
       ..._hereOnlyOf(context, ref, page, thread, unread: unread),
     ];
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _SheetNav(
-          onBack: () => panel.showOnPage(const PageList()),
-          at: at < 0 ? null : (at, listed.length),
-          resolved: open ? null : 'Resolved',
-          onStep: (by) => panel.showOnPage(
-            PageNoteShows(sheetKeyOf(listed[(at + by) % listed.length])),
-          ),
-        ),
-        const SizedBox(height: _sheetGap),
-        Flexible(
-          child: FollowsFoot(
-            entries: entries.length,
-            // A chip of a chat's answers brings its newest reply into sight
-            // (A236).
-            toFoot: ask?.toFoot,
-            onToFoot: ask?.onToFoot,
-            calls: {
-              for (final comment in thread.github!.comments)
-                ('github', comment.id),
-              if (note != null) ..._callsIn(note),
-            },
-            padding: const EdgeInsets.fromLTRB(
-              _onSheetSide,
-              _onSheetTop,
-              _onSheetSide,
-              0,
-            ),
-            child: Semantics(
-              container: true,
-              label: gitHubThreadLabelOf(thread),
-              child: GlideColumn(gap: _entriesGap, children: entries),
+    return _withSuggested(
+      ref,
+      page,
+      thread,
+      Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _SheetNav(
+            onBack: () => panel.showOnPage(const PageList()),
+            at: at < 0 ? null : (at, listed.length),
+            resolved: open ? null : 'Resolved',
+            onStep: (by) => panel.showOnPage(
+              PageNoteShows(sheetKeyOf(listed[(at + by) % listed.length])),
             ),
           ),
-        ),
-        const SizedBox(height: 8),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: _onSheetSide),
-          child: _NoteField(
-            page: page,
-            box: threadBoxOf(page, thread),
-            note: note?.id,
-            github: thread.github!.id,
-            open: open,
-            drafts: true,
-            draft: _draftIn(note)?.id,
+          const SizedBox(height: _sheetGap),
+          Flexible(
+            child: FollowsFoot(
+              entries: entries.length,
+              // A chip of a chat's answers brings its newest reply into sight
+              // (A236).
+              toFoot: ask?.toFoot,
+              onToFoot: ask?.onToFoot,
+              calls: {
+                for (final comment in thread.github!.comments)
+                  ('github', comment.id),
+                if (note != null) ..._callsIn(note),
+              },
+              padding: const EdgeInsets.fromLTRB(
+                _onSheetSide,
+                _onSheetTop,
+                _onSheetSide,
+                0,
+              ),
+              child: Semantics(
+                container: true,
+                label: gitHubThreadLabelOf(thread),
+                child: GlideColumn(gap: _entriesGap, children: entries),
+              ),
+            ),
           ),
-        ),
-      ],
+          const SizedBox(height: 8),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: _onSheetSide),
+            child: _NoteField(
+              page: page,
+              box: threadBoxOf(page, thread),
+              note: note?.id,
+              github: thread.github!.id,
+              open: open,
+              drafts: true,
+              draft: _draftIn(note)?.id,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

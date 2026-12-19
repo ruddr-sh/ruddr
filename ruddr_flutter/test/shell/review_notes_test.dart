@@ -167,7 +167,7 @@ void main() {
       await ctrlClick(tester, line42);
       await tester.enterText(inReview(find.byType(EditableText)), 'Why here?');
       await tester.pump();
-      await tester.tap(inReview(find.bySemanticsLabel('Send')));
+      await tester.tap(inReview(find.text('Add note')));
       await letPageSettle(tester);
 
       expect(
@@ -221,7 +221,7 @@ void main() {
       await ctrlClick(tester, removedLine);
       await tester.enterText(inReview(find.byType(EditableText)), 'Why?');
       await tester.pump();
-      await tester.tap(inReview(find.bySemanticsLabel('Send')));
+      await tester.tap(inReview(find.text('Add note')));
       await letPageSettle(tester);
 
       expect(
@@ -244,7 +244,7 @@ void main() {
         await tester.enterText(inReview(find.byType(EditableText)), 'Why?');
         backend.tellReview(ReviewPage.atThird());
         await tester.pump();
-        await tester.tap(inReview(find.bySemanticsLabel('Send')));
+        await tester.tap(inReview(find.text('Add note')));
         await letPageSettle(tester);
 
         expect(
@@ -319,7 +319,7 @@ void main() {
           await ctrlClick(tester, removedLine);
           await tester.enterText(inReview(find.byType(EditableText)), 'Why?');
           await tester.pump();
-          await tester.tap(inReview(find.bySemanticsLabel('Send')));
+          await tester.tap(inReview(find.text('Add note')));
           await letPageSettle(tester);
 
           expect(

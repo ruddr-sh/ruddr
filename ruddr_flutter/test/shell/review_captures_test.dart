@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart' show EditableText;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/review.dart';
@@ -10,6 +11,7 @@ import '../support/app.dart' show mouseIn;
 import '../support/captures.dart';
 import '../support/code_cursor.dart' show clickWord;
 import '../support/pages.dart';
+import '../support/pull_review_fixtures.dart';
 import '../support/review_fixtures.dart';
 import '../support/review_lists.dart' show historyCode, historyFileRow;
 import '../support/reviews.dart';
@@ -266,6 +268,46 @@ Future<void> showUnderPointer(WidgetTester tester) async {
   final mouse = await mouseIn(tester);
   await mouse.moveTo(numberOf(tester, line44));
   await letPageSettle(tester);
+}
+
+/// PR #212's review given the window, your note on lines 42 to 43
+/// waiting to be sent, and a new note begun on line 44 by a click with
+/// Ctrl held, a suggestion to change it written in its box, as page 93's
+/// `#note-b` draws a note's card (A362); on [comment], Comment clicked on
+/// its head (`#note-c`); with [preview], Preview clicked (`#note-d`).
+Future<void> showNoteCard(
+  WidgetTester tester, {
+  bool comment = false,
+  bool preview = false,
+}) async {
+  await startWithReview(
+    tester,
+    PullReview.backend(
+      thread: [ReviewPage.note],
+      github: PullReview.githubOf(threads: const []),
+    ),
+  );
+  await openReviewExpanded(tester);
+  await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+  await tester.tap(inReviewCode(find.text(line44)));
+  await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+  await letPageSettle(tester);
+  final card = inReview(find.bySemanticsLabel(RegExp('^A new note')));
+  if (comment) {
+    await tester.tap(find.descendant(of: card, matching: find.text('Comment')));
+    await letPageSettle(tester);
+  }
+  await tester.enterText(
+    find.descendant(of: card, matching: find.byType(EditableText)),
+    'Only once it changed:\n```suggestion\n    if (model != state) _keep(model);\n```',
+  );
+  await letPageSettle(tester);
+  if (preview) {
+    await tester.tap(
+      find.descendant(of: card, matching: find.bySemanticsLabel('Preview')),
+    );
+    await letPageSettle(tester);
+  }
 }
 
 void main() {
@@ -658,6 +700,90 @@ void main() {
       await showUnderPointer(tester);
 
       final size = await captureWindow(tester, 'review-code-pointer.dark');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given PR #212's review given the window, your note on lines 42 to 43 waiting, and a new note on line 44 holding a suggestion, as page 93's #note-b draws a note's card, in the light theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await showNoteCard(tester);
+
+      final size = await captureWindow(tester, 'review-note-card.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given PR #212's review given the window, your note on lines 42 to 43 waiting, and a new note on line 44 holding a suggestion, as page 93's #note-b draws a note's card, in the dark theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await showNoteCard(tester);
+
+      final size = await captureWindow(tester, 'review-note-card.dark');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given PR #212's review given the window, your note on lines 42 to 43 waiting, and a new note on line 44 on Comment holding a suggestion, as page 93's #note-c draws a comment under a note, in the light theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await showNoteCard(tester, comment: true);
+
+      final size = await captureWindow(tester, 'review-note-comment.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given PR #212's review given the window, your note on lines 42 to 43 waiting, and a new note on line 44 on Comment holding a suggestion, as page 93's #note-c draws a comment under a note, in the dark theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await showNoteCard(tester, comment: true);
+
+      final size = await captureWindow(tester, 'review-note-comment.dark');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given PR #212's review given the window, your note on lines 42 to 43 waiting, and a new note on line 44 holding a suggestion, Preview pressed, as page 93's #note-d draws it, in the light theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await showNoteCard(tester, preview: true);
+
+      final size = await captureWindow(tester, 'review-note-preview.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given PR #212's review given the window, your note on lines 42 to 43 waiting, and a new note on line 44 holding a suggestion, Preview pressed, as page 93's #note-d draws it, in the dark theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await showNoteCard(tester, preview: true);
+
+      final size = await captureWindow(tester, 'review-note-preview.dark');
 
       expect(size, desktopDrawing);
     },

@@ -142,6 +142,7 @@ class ReviewHistory extends StatefulHookConsumerWidget {
     this.onNote,
     this.takenOf,
     this.composing = false,
+    this.takenKind = ReviewBox.note,
     this.threadsOf,
     this.threadOf,
     this.notesOf,
@@ -180,6 +181,10 @@ class ReviewHistory extends StatefulHookConsumerWidget {
   /// Whether a new note's card is open, on lines or none, as the review's
   /// code is told it ([ReviewCode.composing]).
   final bool composing;
+
+  /// The kind of the new note that takes them, whose colour shades them
+  /// ([ReviewCode.takenKind]).
+  final ReviewBox takenKind;
 
   /// The threads inline under the lines of [file] of [commit], as it opens
   /// under its row, each under its lines ([CodeThread]); and what each
@@ -1545,6 +1550,7 @@ class _ReviewHistoryState extends ConsumerState<ReviewHistory>
             marked: const {},
             notes: ofCommit,
             taken: taken,
+            takenKind: widget.takenKind,
             onMark: (_, _) {},
             onNote: (lines) => _note(lines, diff),
             onThread: (note) => widget.onThread?.call(note),
@@ -1578,6 +1584,7 @@ class _ReviewHistoryState extends ConsumerState<ReviewHistory>
               marked: const {},
               taken: taken,
               composing: widget.composing,
+              takenKind: widget.takenKind,
               cursor: _cursor,
               focus: _focus,
               cursorEndOf: _blameOf,

@@ -356,7 +356,7 @@ void main() {
               for (final row in tester.widgetList<ReviewLineRow>(
                 inFilesCode(find.byType(ReviewLineRow)),
               ))
-                if (row.ringed) row.row.line.newLine,
+                if (row.ringed != null) row.row.line.newLine,
             ].join(' '),
             '7 8 9 10 11 12 13',
           );

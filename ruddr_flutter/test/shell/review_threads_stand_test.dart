@@ -1145,12 +1145,14 @@ void main() {
       );
 
       testWidgets(
-        'when Draft comment is clicked in its card, its box empty, '
+        "when its card's box is clicked, its box empty, and Draft comment in the foot that opens under it, "
         "then its card shows your note, its agent's reply, then that you asked for a draft.",
         (tester) async {
           await startWithReview(tester, backend);
           await openReviewExpanded(tester);
 
+          await tester.tap(inCard(card42, find.byType(EditableText)));
+          await letFootOpen(tester);
           await tester.tap(inCard(card42, find.text(DraftCommentChip.label)));
           await letPageSettle(tester);
 

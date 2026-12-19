@@ -1631,7 +1631,12 @@ class MarginThreadCard extends StatelessWidget {
     this.onFold,
     required this.line,
     required this.body,
+    this.edge,
   });
+
+  /// The colour its left side stands in, its kind's, as a review's threads
+  /// wear theirs ([CardGround.edge]); none for none.
+  final Color? edge;
 
   /// What a screen reader names it.
   final String label;
@@ -1672,6 +1677,7 @@ class MarginThreadCard extends StatelessWidget {
           child: CardGround(
             focused: focused,
             raised: raised,
+            edge: edge,
             child: CardShift(child: shown),
           ),
         ),
@@ -2083,18 +2089,26 @@ Set<String> useUnreadMarks({
 /// line; focused, in the stronger line and raised (`.card.focus`), the one
 /// fading into the other; [raised] alone, as a card rested on opens over
 /// the others, its shadow rising, its line the page's (design page 14's
-/// `.mc.fold:hover`; L116).
+/// `.mc.fold:hover`; L116). In a review, its left side stands in its
+/// kind's colour, [edge], a note's pink or a comment's blue, so that a
+/// thread of notes and GitHub's comments reads apart at a glance (review.md,
+/// *Round 6*'s *A note's card*; page 93's `.nr` border-left).
 class CardGround extends StatelessWidget {
   const CardGround({
     super.key,
     required this.focused,
     this.raised = false,
+    this.edge,
     required this.child,
   });
 
   final bool focused;
   final bool raised;
+  final Color? edge;
   final Widget child;
+
+  /// How wide its [edge] stands.
+  static const edgeWidth = 2.0;
 
   @override
   Widget build(BuildContext context) {
@@ -2117,10 +2131,80 @@ class CardGround extends StatelessWidget {
             math.max(t, up),
           ),
         ),
+        foregroundDecoration: switch (edge) {
+          final edge? => _EdgeDecoration(edge, Radii.card),
+          null => null,
+        },
         child: child,
       ),
       child: child,
     );
+  }
+}
+
+/// What stands of a review's thread where no card holds it, as the phone's
+/// sheet holds a new note (review.md, *Round 6*'s *A note's card*; the
+/// coordinator on A362: "The phone takes the same parts"): its left side in
+/// its kind's colour, [edge], as a card's is ([CardGround.edge]); none
+/// where it has none.
+class KindEdge extends StatelessWidget {
+  const KindEdge({super.key, required this.edge, required this.child});
+
+  final Color? edge;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => switch (edge) {
+    final edge? => DecoratedBox(
+      position: DecorationPosition.foreground,
+      decoration: _EdgeDecoration(edge, 0),
+      child: child,
+    ),
+    null => child,
+  };
+}
+
+/// A card's left side in [colour], over its line, within its corners of
+/// [radius] ([CardGround.edge]).
+class _EdgeDecoration extends Decoration {
+  const _EdgeDecoration(this.colour, this.radius);
+
+  final Color colour;
+  final double radius;
+
+  @override
+  BoxPainter createBoxPainter([VoidCallback? onChanged]) =>
+      _EdgePainter(colour, radius);
+
+  @override
+  bool operator ==(Object other) =>
+      other is _EdgeDecoration &&
+      other.colour == colour &&
+      other.radius == radius;
+
+  @override
+  int get hashCode => Object.hash(colour, radius);
+}
+
+class _EdgePainter extends BoxPainter {
+  _EdgePainter(this.colour, this.radius);
+
+  final Color colour;
+  final double radius;
+
+  @override
+  void paint(Canvas canvas, Offset offset, ImageConfiguration configuration) {
+    final size = configuration.size;
+    if (size == null) return;
+    final card = offset & size;
+    canvas
+      ..save()
+      ..clipRRect(RRect.fromRectAndRadius(card, Radius.circular(radius)))
+      ..drawRect(
+        Rect.fromLTWH(card.left, card.top, CardGround.edgeWidth, card.height),
+        Paint()..color = colour,
+      )
+      ..restore();
   }
 }
 

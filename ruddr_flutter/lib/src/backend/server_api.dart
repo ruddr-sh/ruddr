@@ -667,6 +667,38 @@ abstract interface class ServerApi {
     String? sendId,
   });
 
+  /// `reviews.commentOnLines(pageId, path, address, text, sendId: sendId)`
+  /// (S516).
+  Future<wire.PageEntry> commentOnLines(
+    int pageId,
+    String path,
+    String? address,
+    String text, {
+    String? sendId,
+  });
+
+  /// `reviews.commentOnLinesNow(pageId, path, address, text, sendId:
+  /// sendId)` (S516).
+  Future<wire.PageEntry> commentOnLinesNow(
+    int pageId,
+    String path,
+    String? address,
+    String text, {
+    String? sendId,
+  });
+
+  /// `reviews.draftOnLines(pageId, path, address, text, images: images,
+  /// chips: chips, sendId: sendId)` (S516).
+  Future<wire.PageEntry> draftOnLines(
+    int pageId,
+    String path,
+    String? address,
+    String text, {
+    List<wire.ChatImage>? images,
+    List<wire.MessageChip>? chips,
+    String? sendId,
+  });
+
   /// `reviews.setBox(pageId, box)` (S492).
   Future<void> setReviewBox(int pageId, wire.ReviewBox box);
 
@@ -2037,6 +2069,55 @@ class ClientApi implements ServerApi {
     String text, {
     String? sendId,
   }) => client.reviews.commentOnGitHub(pageId, thread, text, sendId: sendId);
+
+  @override
+  Future<wire.PageEntry> commentOnLines(
+    int pageId,
+    String path,
+    String? address,
+    String text, {
+    String? sendId,
+  }) => client.reviews.commentOnLines(
+    pageId,
+    path,
+    address,
+    text,
+    sendId: sendId,
+  );
+
+  @override
+  Future<wire.PageEntry> commentOnLinesNow(
+    int pageId,
+    String path,
+    String? address,
+    String text, {
+    String? sendId,
+  }) => client.reviews.commentOnLinesNow(
+    pageId,
+    path,
+    address,
+    text,
+    sendId: sendId,
+  );
+
+  @override
+  Future<wire.PageEntry> draftOnLines(
+    int pageId,
+    String path,
+    String? address,
+    String text, {
+    List<wire.ChatImage>? images,
+    List<wire.MessageChip>? chips,
+    String? sendId,
+  }) => client.reviews.draftOnLines(
+    pageId,
+    path,
+    address,
+    text,
+    images: images,
+    chips: chips,
+    sendId: sendId,
+  );
 
   @override
   Future<void> setReviewBox(int pageId, wire.ReviewBox box) =>

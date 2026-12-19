@@ -422,6 +422,18 @@ class BoxLook {
     muted: true,
   );
 
+  /// A review's note card's (page 93's `.rc`; review.md, *Round 6*'s *A
+  /// note's card*): its words at its top, over its foot's tools and
+  /// buttons ([MessageBox.foot]), on the well's ground in a card's corners.
+  static const noteCard = BoxLook(
+    padding: EdgeInsets.fromLTRB(12, 8, 8, 8),
+    radius: Radii.card,
+    least: 36,
+    fontSize: 13,
+    lines: 8,
+    wordsAtTop: true,
+  );
+
   /// The note dialog's (design page 20's `.qbox`): on the page's ground,
   /// its edge always drawn, room for three lines at the least, its words at
   /// its top until they fill it; past that it grows up, as at a chat's foot,
@@ -898,6 +910,43 @@ class _FieldPosition extends ScrollPositionWithSingleContext {
 /// its place's own buttons give what it holds, as a decision's do.
 enum BoxSend { always, whileWritten, none }
 
+/// One of a place's calls a box's words go through, as [MessageBox.onSend]
+/// takes them: its words, the images they carry and the chips you picked.
+typedef BoxSendVia =
+    Future<void> Function(
+      String text,
+      List<YourImage> images,
+      List<MessageChip> chips,
+    );
+
+/// What a box lends its foot ([MessageBox.foot]): its clip's pick, a block
+/// put in at its caret, its send through another of its place's calls, and
+/// whether it holds anything to send.
+@immutable
+class BoxTools {
+  const BoxTools({
+    required this.pick,
+    required this.insert,
+    required this.send,
+    required this.written,
+  });
+
+  /// Picks image files into it, as its own clip does.
+  final VoidCallback pick;
+
+  /// Puts a block in at its caret, on lines of its own, the caret then
+  /// `caretAt` into it, else at its end.
+  final void Function(String block, {int? caretAt}) insert;
+
+  /// Sends what it holds through `via`, as Send sends it through its
+  /// [MessageBox.onSend], what didn't go coming back to it; with `blank`,
+  /// with no words too, as Draft comment asks.
+  final void Function(BoxSendVia via, {bool blank}) send;
+
+  /// Whether it holds words or images.
+  final bool written;
+}
+
 /// Where a box keeps what you write in it while the app runs: by default
 /// with every chat's, in [composerDraftsProvider], by the key its place is
 /// known by; a decision's in its field ([decisionFieldProvider]).
@@ -994,6 +1043,9 @@ class MessageBox extends HookConsumerWidget {
     this.cursor,
     this.lists,
     this.onEdited,
+    this.foot,
+    this.footAtRest = false,
+    this.preview,
   });
 
   /// What its place is known by, which keeps its images, and its words
@@ -1126,6 +1178,23 @@ class MessageBox extends HookConsumerWidget {
   /// typed whole, Enter and Send send nothing, Send faded; /model and
   /// /effort open the agent's card instead, and the box empties.
   final BoxLists? lists;
+
+  /// What stands under its words, inside its edge, in a box of one row,
+  /// built with what the box lends it ([BoxTools]): a review's card's tools
+  /// and buttons (review.md, *Round 6*'s *A note's card*). It opens in once
+  /// you're in the box, its caret or what it holds, and folds away as you
+  /// leave it empty (motion.md), unless [footAtRest]. While it shows, the
+  /// clip is the one it holds, the box's own giving way.
+  final Widget Function(BoxTools tools)? foot;
+
+  /// Whether [foot] stands while you're not in the box, as a new note's
+  /// card's does.
+  final bool footAtRest;
+
+  /// What stands in its words' place while you see them as they'll be
+  /// drawn, Preview's (review.md, *A note's card*); the field keeps your
+  /// words and their images, out of sight, meanwhile.
+  final Widget? preview;
 
   /// Each edit you make in it, as you make it: a key, a paste, a cut, a
   /// pick from its list, an image you paste, pick or a phone's keyboard
@@ -1311,10 +1380,16 @@ class MessageBox extends HookConsumerWidget {
     // marker its token (A66); spaces alone don't go, and images go alone
     // without them. Whether it went.
     // On the phone, Send's [putAway] takes the keyboard down as it goes.
-    Future<bool> sendIt({bool putAway = false}) async {
-      final onSend = this.onSend;
+    // Through [via], another of its place's calls, as its foot's buttons
+    // send ([BoxTools.send]), with no words too where it takes [blank].
+    Future<bool> sendIt({
+      bool putAway = false,
+      BoxSendVia? via,
+      bool blank = false,
+    }) async {
+      final onSend = via ?? this.onSend;
       if (onSend == null ||
-          !written() ||
+          (!blank && !written()) ||
           !(ready?.call() ?? true) ||
           listsPending) {
         return false;
@@ -1801,7 +1876,15 @@ class MessageBox extends HookConsumerWidget {
           alignment: growsUp ? Alignment.bottomLeft : Alignment.topLeft,
           child: Padding(
             padding: EdgeInsets.only(right: room),
-            child: moving(field),
+            // Preview stands in the words' place, the field kept out of
+            // sight, so that it keeps its words, its images and its place
+            // in the tree.
+            child: Stack(
+              children: [
+                Offstage(offstage: preview != null, child: moving(field)),
+                ?preview,
+              ],
+            ),
           ),
         ),
       ),
@@ -1855,6 +1938,64 @@ class MessageBox extends HookConsumerWidget {
     final chips = waiting.isEmpty || !this.chips
         ? null
         : ImageChips(images: waiting, onDrop: drop);
+
+    // A block put in at the caret, on lines of its own, as a suggestion
+    // is (review.md, *A note's card*), the caret then [caretAt] into it,
+    // else at its end; with no caret, after the words.
+    void insert(String block, {int? caretAt}) {
+      final value = controller.value;
+      final selection = value.selection;
+      final (start, end) = selection.isValid
+          ? (selection.start, selection.end)
+          : (value.text.length, value.text.length);
+      final before = value.text.substring(0, start);
+      final after = value.text.substring(end);
+      final lead = before.isEmpty || before.endsWith('\n') ? '' : '\n';
+      final trail = after.isEmpty || after.startsWith('\n') ? '' : '\n';
+      controller.value = TextEditingValue(
+        text: '$before$lead$block$trail$after',
+        selection: TextSelection.collapsed(
+          offset: start + lead.length + (caretAt ?? block.length),
+        ),
+      );
+      edited();
+      focus.requestFocus();
+    }
+
+    // Its place's tools and buttons under its words, once you're in it,
+    // the clip among them ([foot]).
+    final foot = this.foot;
+    final footShows = foot != null && (footAtRest || caret || written());
+    final ownClip = takesImages && this.clip && !footShows;
+    final footed = foot == null
+        ? null
+        : Fold(
+            child: footShows
+                ? Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    // Its clicks are the field's, which keeps the caret.
+                    child: TextFieldTapRegion(
+                      child: foot(
+                        BoxTools(
+                          pick: () => unawaited(pickImages()),
+                          insert: insert,
+                          send: (via, {blank = false}) =>
+                              // A press, as Send's: on the phone the
+                              // keyboard goes once it sends.
+                              unawaited(
+                                sendIt(
+                                  via: via,
+                                  blank: blank,
+                                  putAway: !desktop,
+                                ),
+                              ),
+                          written: written(),
+                        ),
+                      ),
+                    ),
+                  )
+                : null,
+          );
 
     final Widget inside;
     if (look.rows) {
@@ -1933,7 +2074,7 @@ class MessageBox extends HookConsumerWidget {
       final row = Row(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
-          if (takesImages && this.clip)
+          if (ownClip)
             Padding(
               padding: const EdgeInsets.only(right: 4),
               child: clipButton,
@@ -1971,21 +2112,23 @@ class MessageBox extends HookConsumerWidget {
       // The images' row opens in over the words and folds away as they
       // come and go, or as its place shows them elsewhere ([chips]), the
       // words gliding under it (L114).
-      inside = !takesImages
+      inside = !takesImages && footed == null
           ? row
           : Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Fold(
-                  child: chips == null
-                      ? null
-                      : Padding(
-                          padding: const EdgeInsets.only(top: 2, bottom: 6),
-                          child: chips,
-                        ),
-                ),
+                if (takesImages)
+                  Fold(
+                    child: chips == null
+                        ? null
+                        : Padding(
+                            padding: const EdgeInsets.only(top: 2, bottom: 6),
+                            child: chips,
+                          ),
+                  ),
                 row,
+                ?footed,
               ],
             );
     }

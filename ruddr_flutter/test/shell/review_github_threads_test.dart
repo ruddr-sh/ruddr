@@ -56,10 +56,11 @@ String boxWords(WidgetTester tester) =>
 Future<void> openGitHubThread(WidgetTester tester) =>
     openWhole(tester, gitHubCard);
 
-/// Writes [words] in the open thread's box.
+/// Writes [words] in the open thread's box, and waits out its foot opening
+/// under them.
 Future<void> writeInCard(WidgetTester tester, String words) async {
   await tester.enterText(cardBox, words);
-  await tester.pump();
+  await letFootOpen(tester);
 }
 
 /// Writes [words] in the open thread's box, clicks Draft comment under
@@ -76,7 +77,7 @@ Future<void> editDraftTo(WidgetTester tester, String words) async {
   await tester.tap(inGitHubCard(find.bySemanticsLabel('Edit')));
   await letPageSettle(tester);
   await writeInCard(tester, words);
-  await tester.tap(inGitHubCard(find.bySemanticsLabel('Send')));
+  await tester.tap(lastInFoot(gitHubCard));
   await letPageSettle(tester);
 }
 
@@ -564,7 +565,7 @@ void main() {
           );
           await letPageSettle(tester);
           await writeInCard(tester, 'Why keep it?');
-          await tester.tap(inGitHubCard(find.bySemanticsLabel('Send')));
+          await tester.tap(lastInFoot(gitHubCard));
           await letPageSettle(tester);
 
           expect(
@@ -594,10 +595,10 @@ void main() {
           await letPageSettle(tester);
           await writeInCard(tester, 'A second pick keeps nothing.');
           backend.pageRefusals[ReviewPage.id] = 'the review moved on';
-          await tester.tap(inGitHubCard(find.bySemanticsLabel('Send')));
+          await tester.tap(lastInFoot(gitHubCard));
           await letPageSettle(tester);
           backend.pageRefusals.remove(ReviewPage.id);
-          await tester.tap(inGitHubCard(find.bySemanticsLabel('Send')));
+          await tester.tap(lastInFoot(gitHubCard));
           await letPageSettle(tester);
 
           expect(
@@ -1272,6 +1273,7 @@ void main() {
             ),
             'Say it twice',
           );
+          await letFootOpen(tester);
           await tester.tap(
             find.descendant(
               of: inReviewCode(find.byType(NoteCard)),

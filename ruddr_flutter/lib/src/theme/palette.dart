@@ -37,6 +37,7 @@ class Palette extends ThemeExtension<Palette> {
     required this.kind2,
     required this.kind3,
     required this.kind4,
+    required this.github,
     required this.me,
     required this.code,
     required this.codeInks,
@@ -79,6 +80,7 @@ class Palette extends ThemeExtension<Palette> {
     kind2: const Color(0xFF5D6AD8),
     kind3: const Color(0xFFC2549B),
     kind4: const Color(0xFF8A9A2B),
+    github: const Color(0xFF0969DA),
     me: const Color(0xFFE8E8EB),
     code: const Color(0xFF1F64C8),
     codeInks: CodeInks.light,
@@ -124,6 +126,7 @@ class Palette extends ThemeExtension<Palette> {
     kind2: const Color(0xFF8590EC),
     kind3: const Color(0xFFDE7BBA),
     kind4: const Color(0xFFB3C24A),
+    github: const Color(0xFF5C9DF8),
     me: const Color(0xFF222328),
     code: const Color(0xFF82B4F2),
     codeInks: CodeInks.dark,
@@ -215,6 +218,11 @@ class Palette extends ThemeExtension<Palette> {
   final Color kind3;
   final Color kind4;
 
+  /// GitHub's blue, which a comment for GitHub wears in a review, as a
+  /// note wears [kind3] (review.md, *Round 6*'s *A note's card*; page 93's
+  /// `--gh`).
+  final Color github;
+
   /// Your bubbles.
   final Color me;
 
@@ -278,6 +286,7 @@ class Palette extends ThemeExtension<Palette> {
     Color? kind2,
     Color? kind3,
     Color? kind4,
+    Color? github,
     Color? me,
     Color? code,
     CodeInks? codeInks,
@@ -319,6 +328,7 @@ class Palette extends ThemeExtension<Palette> {
       kind2: kind2 ?? this.kind2,
       kind3: kind3 ?? this.kind3,
       kind4: kind4 ?? this.kind4,
+      github: github ?? this.github,
       me: me ?? this.me,
       code: code ?? this.code,
       codeInks: codeInks ?? this.codeInks,
@@ -367,6 +377,7 @@ class Palette extends ThemeExtension<Palette> {
       kind2: mix(kind2, other.kind2),
       kind3: mix(kind3, other.kind3),
       kind4: mix(kind4, other.kind4),
+      github: mix(github, other.github),
       me: mix(me, other.me),
       code: mix(code, other.code),
       codeInks: codeInks.lerp(other.codeInks, t),

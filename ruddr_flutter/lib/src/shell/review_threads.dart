@@ -2,6 +2,7 @@ import 'package:flutter/animation.dart' show kAlwaysDismissedAnimation;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../model/code_grammar.dart' show grammarOf;
 import '../model/page.dart';
 import '../model/review.dart';
 import '../model/state.dart' show UnitStatus;
@@ -33,6 +34,17 @@ String gitHubThreadKey(int id) => 'gh$id';
 /// number, `n4`.
 bool isGitHubThreadKey(String key) => key.startsWith('gh');
 
+/// GitHub's thread your [note] is in, by its first comment's id: the one
+/// your first words there began it in, else the one your comment on its
+/// lines made once it was posted, as its first post names it (S516); none
+/// before either.
+int? gitHubThreadOf(PageNote note) =>
+    note.first.github ??
+    [
+      for (final entry in note.thread)
+        if (entry.kind == PageEntryKind.posted) entry.github,
+    ].firstOrNull;
+
 /// One of a review's threads (A197): one of your notes, or one of GitHub's
 /// on a PR's lines, with [note], your note in it, once your first words
 /// there began it. Each goes by its [key]: your note in GitHub's thread by
@@ -54,10 +66,28 @@ class ReviewThread {
   /// What it goes by: GitHub's thread's key, else its note's number.
   String get key => switch ((github, note)) {
     (final github?, _) => gitHubThreadKey(github.id),
-    (null, PageNote(first: PageEntry(github: final id?))) => gitHubThreadKey(
-      id,
-    ),
-    (null, final note) => note!.id,
+    (null, final note?) => switch (gitHubThreadOf(note)) {
+      final id? => gitHubThreadKey(id),
+      null => note.id,
+    },
+    _ => '',
+  };
+
+  /// Its kind, whose colour its card's edge and its lines' ring wear
+  /// (review.md, *Round 6*'s *A note's card*; review-r6/p3 A): a comment,
+  /// GitHub's thread or your words in one, or your comment on lines, which
+  /// S516's Start a review and Add single comment begin as a note of no
+  /// words for its agent, holding your draft; else a note.
+  ReviewBox get kind => switch ((github, note)) {
+    (_?, _) => ReviewBox.comment,
+    (null, final note?) when gitHubThreadOf(note) != null => ReviewBox.comment,
+    (
+      null,
+      PageNote(first: PageEntry(:final words, :final images, asksDraft: false)),
+    )
+        when (words ?? '').isEmpty && images.isEmpty =>
+      ReviewBox.comment,
+    _ => ReviewBox.note,
   };
 
   @override
@@ -70,20 +100,21 @@ class ReviewThread {
 
 /// [review]'s threads (A197): each of your [notes] but those in GitHub's
 /// threads the review read, in their order, then GitHub's threads of a
-/// PR's, in GitHub's order, each with your note in it. Your note in one
-/// the review hasn't read stands as a note of yours, so that none goes
-/// while GitHub's part is on its way or couldn't be read. A team's review
+/// PR's, in GitHub's order, each with your note in it, the one it began in
+/// or the one its comment made ([gitHubThreadOf]). Your note in one the
+/// review hasn't read stands as a note of yours, so that none goes while
+/// GitHub's part is on its way or couldn't be read. A team's review
 /// narrowed to a unit holds those on that unit's lines alone (A297;
 /// [Review.holdsNoteOn]).
 List<ReviewThread> reviewThreadsOf(Review? review, List<PageNote> notes) {
   final github = review?.github?.threads ?? const <ReviewGitHubThread>[];
   final read = {for (final thread in github) thread.id};
   final inGitHub = <int?, PageNote>{
-    for (final note in notes) note.first.github: note,
+    for (final note in notes) gitHubThreadOf(note): note,
   };
   return [
     for (final note in notes)
-      if (!read.contains(note.first.github) &&
+      if (!read.contains(gitHubThreadOf(note)) &&
           (review?.holdsNoteOn(note.path) ?? true))
         ReviewThread.ofNote(note),
     for (final thread in github)
@@ -123,6 +154,61 @@ CodeLines? reviewThreadLinesOf(ReviewThread thread, Review? review) =>
       ReviewThread(:final note?) => codeLinesOf(note, review),
       _ => null,
     };
+
+/// The lines a suggestion in [thread] would change (review.md, *Round 6*'s
+/// *A note's card*): its lines on the new side as [review]'s head reads
+/// them, else as they were written, and their file's grammar; an outdated
+/// GitHub thread's, on no lines now, as GitHub gave its original ones;
+/// none for a thread on removed lines, the whole file or none, or before
+/// their text came.
+({String text, String? grammar})? suggestedLinesOf(
+  ReviewThread thread,
+  Review? review,
+) {
+  final lines = reviewThreadLinesOf(thread, review);
+  if (lines == null) {
+    return switch (thread.github) {
+      ReviewGitHubThread(side: CodeSide.head, :final text?, :final path) => (
+        text: text,
+        grammar: grammarOf(path),
+      ),
+      _ => null,
+    };
+  }
+  if (lines.side != CodeSide.head) return null;
+  final text =
+      (review == null
+          ? null
+          : headLinesOf(review, lines.file, lines.first, lines.last)) ??
+      switch (thread) {
+        ReviewThread(github: final github?) => github.text,
+        ReviewThread(:final note?) when note.text.isNotEmpty => note.text,
+        _ => null,
+      };
+  if (text == null) return null;
+  return (text: text, grammar: grammarOf(lines.file));
+}
+
+/// [path]'s lines [first] to [last] at [review]'s head, one to a line:
+/// from its file's whole text once it came (S172), else from its changes'
+/// lines, which its code shows; none while they hold one of them neither.
+String? headLinesOf(Review review, String path, int first, int last) {
+  final file = review.fileAt(path);
+  if (file == null || first < 1 || last < first) return null;
+  final whole = review.linesAt(file, CodeSide.head);
+  if (whole != null) {
+    return last <= whole.length
+        ? whole.sublist(first - 1, last).join('\n')
+        : null;
+  }
+  final shown = <int, String>{
+    for (final change in file.changes)
+      for (final line in change.lines)
+        if (line.newLine != null) line.newLine!: line.text,
+  };
+  final lines = [for (var at = first; at <= last; at++) shown[at]];
+  return lines.contains(null) ? null : lines.join('\n');
+}
 
 /// Whether [thread] is outdated: your note's as the server read it (S284),
 /// GitHub's as GitHub does, its lines changed since.

@@ -868,6 +868,12 @@ abstract final class Glyphs {
     CircleMark(8, 8, 1.9, stroke: 1.3),
   ]);
 
+  /// Page 93's `#g-suggest`: a note's card's suggestion, a change to its
+  /// lines, a plus over a line (review.md, *Round 6*'s *A note's card*).
+  static const suggest = GlyphData([
+    PathMark('M8 2.5v6M5 5.5h6M5 12.5h6', stroke: 1.4, cap: StrokeCap.round),
+  ]);
+
   /// The providers page's `#i-eyeoff`: [eye], crossed, as a model's figure
   /// hidden from the status bar.
   static const eyeOff = GlyphData([
