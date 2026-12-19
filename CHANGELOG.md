@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.305.0
+<!-- at ee70d181 -->
+
+- feat: Shows a review's tests as the sentences they assert, in a Tests view opened from the list's Tests row: each file's tests nested or whole, what the review added, reworded, regrouped or removed, the code of each in place, and a mark for each test, group and file. <!-- 20261219000845-A364.md -->
+- fix: Fixes a review's or Files' go to definition, hover or code of a Dart file just opened coming back empty on a busy machine: it waits for Dart's analysis of the file, however late that begins. <!-- 20261219142744-L464.md -->
+
 ## 0.304.1
 <!-- at ed05a2d9 -->
 
