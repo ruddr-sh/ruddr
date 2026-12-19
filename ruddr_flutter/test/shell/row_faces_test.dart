@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/shell/team.dart';
+import 'package:ruddr_flutter/src/theme/tokens.dart' show FontSizes;
 import 'package:ruddr_flutter/src/theme/motion.dart';
 import 'package:ruddr_flutter/src/widgets/avatar.dart';
 import 'package:ruddr_flutter/src/widgets/beam.dart';
@@ -10,8 +11,9 @@ import 'package:ruddr_flutter/src/widgets/beam.dart';
 import '../support/app.dart';
 import '../support/avatars.dart';
 import '../support/fixtures.dart';
+import '../support/motion.dart' show motionLimit;
 import '../support/phone.dart';
-import 'team_test.dart' show minisOf, openStrip;
+import 'team_test.dart' show minisOf, openStrip, rowOf;
 
 // A row shows up to nine working members' faces (L290; shell.md, *A row
 // shows up to nine working members' faces*; design page 51, n4): past nine
@@ -63,6 +65,35 @@ Finder get searchBall => find.descendant(
 /// What the one ball on Search's row holds, and its colour.
 ({String label, Color colour})? ballOf(WidgetTester tester) =>
     tester.widget<Avatar>(searchBall).ball;
+
+/// Where the time on the row of [chat] ends, at its right.
+double timeEndOf(WidgetTester tester, Chat chat) => tester
+    .getRect(
+      find.descendant(
+        of: rowOf(chat.id),
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is Text &&
+              widget.softWrap == false &&
+              widget.style?.fontSize == FontSizes.xs,
+        ),
+      ),
+    )
+    .right;
+
+/// Search, its agent asking an Allow? for [members], working.
+Chat searchAsking(List<Chat> members) => TeamState.teamOf(
+  ChatState.search.copyWith(
+    approvals: [
+      Approval(
+        id: 'tests',
+        summary: 'flutter test',
+        requestedAt: DateTime(2026, 11, 6, 14, 30),
+      ),
+    ],
+  ),
+  members,
+);
 
 void main() {
   group('Given Search with nine members at work, on the desktop,', () {
@@ -162,5 +193,81 @@ void main() {
         );
       },
     );
+  });
+
+  // A row's counts and time end at its right edge, however many faces its
+  // foot shows (L453; shell.md, *One row per chat, its counts before its
+  // time*).
+  group(
+    'Given Search with twelve members at work, its row showing eight faces and a ball, on the desktop,',
+    () {
+      late List<Chat> members;
+      late FakeBackend backend;
+
+      setUp(() {
+        members = workingMembers(12);
+        backend = searchWith(members);
+      });
+
+      testWidgets('when the window opens, '
+          "then Search's time ends where its faces end.", (tester) async {
+        await pumpApp(tester, backend: backend);
+
+        expect(
+          timeEndOf(tester, ChatState.search),
+          tester.getRect(minisOf(ChatState.search.id)).right,
+        );
+      });
+
+      testWidgets('when the window opens, '
+          "then Search's time ends where Design pages' time ends.", (
+        tester,
+      ) async {
+        await pumpApp(tester, backend: backend);
+
+        expect(
+          timeEndOf(tester, ChatState.search),
+          timeEndOf(tester, ChatState.designPages),
+        );
+      });
+
+      testWidgets(
+        "when Search's agent asks an Allow? and its count opens in whole, "
+        "then Search's time ends where it ended.",
+        (tester) async {
+          await pumpApp(tester, backend: backend);
+          final ended = timeEndOf(tester, ChatState.search);
+
+          backend.chats = [
+            for (final chat in backend.chats)
+              chat.id == ChatState.search.id ? searchAsking(members) : chat,
+          ];
+          await deliver(tester);
+          await tester.pump(motionLimit);
+
+          expect(timeEndOf(tester, ChatState.search), ended);
+        },
+      );
+    },
+  );
+
+  group('Given Search with no members at work, on the desktop,', () {
+    late FakeBackend backend;
+
+    setUp(() {
+      backend = searchWith(const []);
+    });
+
+    testWidgets('when the window opens, '
+        "then Search's time ends where Design pages' time ends.", (
+      tester,
+    ) async {
+      await pumpApp(tester, backend: backend);
+
+      expect(
+        timeEndOf(tester, ChatState.search),
+        timeEndOf(tester, ChatState.designPages),
+      );
+    });
   });
 }

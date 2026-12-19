@@ -1301,42 +1301,47 @@ class ChatRow extends HookConsumerWidget {
                       },
                     ),
                     // Its counts before its time, gold first,
-                    // each opening in across as it comes.
-                    Padding(
-                      padding: EdgeInsets.only(left: sizes.rowSpacing),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Fold(
-                            axis: Axis.horizontal,
-                            child: waits.gold == 0
-                                ? null
-                                : Padding(
-                                    padding: const EdgeInsets.only(right: 4),
-                                    child: CountBadge(waits.gold, gold: true),
-                                  ),
-                          ),
-                          Fold(
-                            axis: Axis.horizontal,
-                            child: waits.ring == 0
-                                ? null
-                                : Padding(
-                                    padding: const EdgeInsets.only(right: 4),
-                                    child: CountBadge(waits.ring),
-                                  ),
-                          ),
-                          Text(
-                            time,
-                            maxLines: 1,
-                            softWrap: false,
-                            style: muted.copyWith(
-                              fontSize: FontSizes.xs,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
+                    // each opening in across as it comes. They end at
+                    // the column's right, where the faces under them
+                    // end, however wide those make it (L453).
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: Padding(
+                        padding: EdgeInsets.only(left: sizes.rowSpacing),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Fold(
+                              axis: Axis.horizontal,
+                              child: waits.gold == 0
+                                  ? null
+                                  : Padding(
+                                      padding: const EdgeInsets.only(right: 4),
+                                      child: CountBadge(waits.gold, gold: true),
+                                    ),
                             ),
-                          ),
-                        ],
+                            Fold(
+                              axis: Axis.horizontal,
+                              child: waits.ring == 0
+                                  ? null
+                                  : Padding(
+                                      padding: const EdgeInsets.only(right: 4),
+                                      child: CountBadge(waits.ring),
+                                    ),
+                            ),
+                            Text(
+                              time,
+                              maxLines: 1,
+                              softWrap: false,
+                              style: muted.copyWith(
+                                fontSize: FontSizes.xs,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ],
