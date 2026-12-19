@@ -82,18 +82,6 @@ class LatePauseNow extends FakeBackend {
   }
 }
 
-/// A server that takes Resume all and brings no agent back yet.
-class LateResumeAll extends FakeBackend {
-  LateResumeAll(List<Chat> chats, Clock clock)
-    : super(chats: chats, projects: Projects.all, clock: clock);
-
-  @override
-  Future<List<ChatId>> resumeAll() async {
-    resumeAlls++;
-    return const [];
-  }
-}
-
 /// Starts the app on the desktop, at the drawing's size, on [chats].
 Future<FakeBackend> showOnDesktop(
   WidgetTester tester,

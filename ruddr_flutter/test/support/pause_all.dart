@@ -15,8 +15,21 @@ import 'package:ruddr_flutter/src/widgets/hold_button.dart';
 import 'package:ruddr_flutter/src/widgets/touch_target.dart';
 
 import 'app.dart';
+import 'fixtures.dart' show Projects;
 import 'motion.dart';
 import 'pause_all_fixtures.dart';
+
+/// A server that takes Resume all and brings no agent back yet.
+class LateResumeAll extends FakeBackend {
+  LateResumeAll(List<Chat> chats, Clock clock)
+    : super(chats: chats, projects: Projects.all, clock: clock);
+
+  @override
+  Future<List<ChatId>> resumeAll() async {
+    resumeAlls++;
+    return const [];
+  }
+}
 
 /// The hold button that reads [label] at rest, as Pause all or Resume all.
 Finder holdButton(String label) => find.byWidgetPredicate(
