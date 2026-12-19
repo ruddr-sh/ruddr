@@ -6,6 +6,7 @@ import 'package:meta/meta.dart';
 import '../agents/agent_programs.dart';
 import '../agents/agent_service.dart';
 import '../agents/agent_views.dart';
+import '../agents/server_hc.dart';
 import '../generated/protocol.dart';
 import '../timing/call_timing.dart';
 import 'approval_lines.dart';
@@ -416,17 +417,10 @@ final class ApprovalService {
   /// Whether hc reports [address] out of `blocked`, now or within
   /// [wordsWithin], as hc's mirror tells each change.
   Future<bool> _leftBlock(String address) async {
-    bool left() => gateway.terminals[address]?.status?.state != 'blocked';
-    if (left()) return true;
-    final done = Completer<bool>();
-    final listening = gateway.changes.listen((_) {
-      if (left() && !done.isCompleted) done.complete(true);
-    });
-    try {
-      return await done.future.timeout(wordsWithin, onTimeout: left);
-    } finally {
-      await listening.cancel();
-    }
+    bool left(HcTerminal? terminal) => terminal?.status?.state != 'blocked';
+    return left(
+      await gateway.mirroredWhen(address, left, within: wordsWithin),
+    );
   }
 
   void _onChange(HcChange change) {

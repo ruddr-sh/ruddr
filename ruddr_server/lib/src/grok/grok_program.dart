@@ -298,6 +298,12 @@ final class GrokProgram extends AgentProgram {
   @override
   TurnFailure? stopAtError(ErrorRest rest) => grokStopAt(rest);
 
+  /// Ctrl+C: Grok's Esc never cancels a turn, and its Ctrl+C does, which
+  /// pauses its goal and holds its loop's firings too (S530's probe,
+  /// 2.0.25: hc's interrupt pressed Esc, and a `sleep 30` turn went on).
+  @override
+  String get stopKey => 'ctrl+c';
+
   // 5. Its asks, and whether its limit asks a question.
 
   /// What its mode doesn't run asks on its own dialog, which it tells hc

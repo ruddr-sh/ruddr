@@ -2023,10 +2023,12 @@ final class AgentService {
           if (!_closed) _report(chatId, move);
         });
       case m.Interrupt(:final terminal):
-        // Pause now's: hc stopping its turn at the key is its turn's end,
-        // as the pause waited for hc's word before (§21).
-        final interrupted = await _hc(() => gateway.interrupt(terminal));
-        if (interrupted.outcome == 'stopped') {
+        // Pause now's: its turn stopping at its agent's key is its turn's
+        // end, as the pause waited for hc's word before (§21; S535).
+        final outcome = await _hc(
+          () => gateway.stopTurn(terminal, key: _stopKeyOf(chatId)),
+        );
+        if (outcome == 'stopped') {
           _report(chatId, m.TurnEnded(terminal));
         }
       case m.EndTerminal(:final terminal):
@@ -6613,6 +6615,11 @@ final class AgentService {
     null => null,
   };
 
+  /// The key that stops chat [chatId]'s agent's turn (S535;
+  /// AgentProgram.stopKey): hc's own for an agent the server doesn't know.
+  String _stopKeyOf(int chatId) =>
+      _programOf(chatId)?.stopKey ?? ServerHc.interruptKey;
+
   /// Gives [text] to chat [chatId]'s agent as its record has it (S168;
   /// §21): yours, or another agent's from [caller], asked as its move,
   /// which types it now, with its ask, or holds it, waking a paused or an
@@ -6847,7 +6854,7 @@ final class AgentService {
         ? _inLane(
             terminal,
             startsTurn: false,
-            () => gateway.interrupt(terminal),
+            () => gateway.stopTurn(terminal, key: _stopKeyOf(chatId)),
           )
         : null;
     // Yours is watched going in (L103, S335): left in its box, its ask is
@@ -7577,11 +7584,12 @@ final class AgentService {
     return line;
   }
 
-  /// Presses the agent's stop key (`terminal.interrupt`), its chat's run
-  /// of tries ended first (S244; [_stopEndsRun]).
+  /// Presses the agent's stop key (S535; AgentProgram.stopKey), its chat's
+  /// run of tries ended first (S244; [_stopEndsRun]).
   Future<void> interrupt(String agentId) async {
-    _stopEndsRun(_agent(agentId).chatId);
-    await _hc(() => gateway.interrupt(agentId));
+    final chatId = _agent(agentId).chatId;
+    _stopEndsRun(chatId);
+    await _hc(() => gateway.stopTurn(agentId, key: _stopKeyOf(chatId)));
   }
 
   /// Ends the agent's program and removes its terminal; its chat row stays.

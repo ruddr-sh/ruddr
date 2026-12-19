@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:hc_client/hc_client.dart';
 
 import '../generated/protocol.dart';
@@ -17,6 +19,15 @@ abstract final class ServerHc {
     ...HcConnection.defaultRequiredFeatures,
     'status',
   };
+
+  /// The key hc's `terminal.interrupt` presses for a program that reports
+  /// its status, as each of the server's agents does: Esc.
+  static const interruptKey = 'esc';
+
+  /// How long hc's `terminal.interrupt` watches for what its key did, its
+  /// default: a stop key the server presses itself is watched as long
+  /// ([TurnStop.stopTurn]).
+  static const interruptWatch = Duration(seconds: 10);
 }
 
 /// The server's gateway to hc (SPEC §7.1), and what follows it from before
@@ -130,6 +141,62 @@ extension TerminalEnd on HcGateway {
     } on HcException catch (error) {
       if (error.kind != 'not_found') rethrow;
     }
+  }
+}
+
+/// How the server stops an agent's turn with the key its agent takes
+/// (S535; AgentProgram.stopKey): Pause's, Pause all's, a limit's wait's
+/// and a restart's, the box's Stop, and a message sent to stop the turn
+/// first.
+extension TurnStop on HcGateway {
+  /// Presses [key], by hc's names, to stop the turn at [address], and says
+  /// what followed as hc's `terminal.interrupt` says it: `stopped`, its
+  /// program left working; `exited`, it ended; `still_working`, neither
+  /// within [within]. hc's interrupt presses [ServerHc.interruptKey] for a
+  /// program that reports its status, so that key goes through it; any
+  /// other goes through `terminal.keys`, and the mirror tells what
+  /// followed, hc's count of the terminal's turns moving as its status
+  /// leaves `working`. Throws what hc throws.
+  Future<String> stopTurn(
+    String address, {
+    required String key,
+    Duration within = ServerHc.interruptWatch,
+  }) async {
+    if (key == ServerHc.interruptKey) {
+      return (await interrupt(address)).outcome;
+    }
+    final pressed = await keys(address, [key]);
+    final after = await mirroredWhen(
+      address,
+      (terminal) =>
+          terminal == null || !terminal.live || terminal.turn > pressed.turn,
+      within: within,
+    );
+    return switch (after) {
+      null || HcTerminal(live: false) => 'exited',
+      HcTerminal(:final turn) when turn > pressed.turn => 'stopped',
+      _ => 'still_working',
+    };
+  }
+
+  /// The terminal at [address] as the mirror holds it once [done] holds of
+  /// it, now or as a change comes, or once [within] passed: null for none.
+  Future<HcTerminal?> mirroredWhen(
+    String address,
+    bool Function(HcTerminal? terminal) done, {
+    required Duration within,
+  }) async {
+    if (done(terminals[address])) return terminals[address];
+    final met = Completer<void>();
+    final listening = changes.listen((_) {
+      if (!met.isCompleted && done(terminals[address])) met.complete();
+    });
+    try {
+      await met.future.timeout(within, onTimeout: () {});
+    } finally {
+      await listening.cancel();
+    }
+    return terminals[address];
   }
 }
 

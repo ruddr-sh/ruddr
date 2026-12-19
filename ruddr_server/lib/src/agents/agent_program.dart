@@ -16,6 +16,7 @@ import 'left_out.dart';
 import 'limit_questions.dart';
 import 'outside_sessions.dart';
 import '../projects/agent_keeps.dart';
+import 'server_hc.dart';
 import 'settings_file.dart';
 import 'shortcut_part.dart';
 
@@ -390,6 +391,12 @@ abstract base class AgentProgram {
   /// transcript tells its turn's failure itself, as Claude's and Codex's
   /// do: hc's error waits for that line (ChatList).
   TurnFailure? stopAtError(ErrorRest rest) => null;
+
+  /// The key that stops its turn, by hc's names (S535): Ruddr's Pause,
+  /// Pause all, a limit's wait, a restart and the box's Stop press it
+  /// (TurnStop.stopTurn). hc's own, Esc ([ServerHc.interruptKey]), which
+  /// Claude, Codex and Antigravity take.
+  String get stopKey => ServerHc.interruptKey;
 
   // 5. Its asks, and whether its limit asks a question.
 
