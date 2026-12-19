@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.304.0
+<!-- at 63c326a2 -->
+
+- feat: Draws a review's note card as the app's thread card in its kind's colour, a note pink and a GitHub comment blue, on its edge and on the lines it takes, and every thread card of a review wears its own. <!-- 20261219035229-A362.md -->
+- feat: Gives a review's note card Preview and Note and Comment on its head, and a suggestion that puts its lines in as a `suggestion` block, which Preview and the thread draw as the change it makes. <!-- 20261219035229-A362.md -->
+- feat: Gives a review's note card Cancel and its own buttons in place of Send: Add note, with Draft comment on a PR's review, and on Comment Add single comment, Start a review, or Add review comment once a review waits. <!-- 20261219035229-A362.md -->
+- feat: Opens a review thread's box into the same tools and buttons once you're in it, its Note and Comment moved to its head and no words left under it. <!-- 20261219035229-A362.md -->
+
 ## 0.303.0
 <!-- at abc413da -->
 
