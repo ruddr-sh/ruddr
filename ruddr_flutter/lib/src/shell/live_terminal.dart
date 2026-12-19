@@ -188,7 +188,7 @@ class LiveTerminal extends Notifier<LiveScreen> {
             maxLines: terminalScrollback,
             inputHandler: const xterm.CascadeInputHandler([
               _Arrows(),
-              xterm.defaultInputHandler,
+              _AltPastAscii(xterm.defaultInputHandler),
             ]),
             mouseHandler: const xterm.CascadeMouseHandler([
               _WheelReports(),
@@ -225,42 +225,39 @@ class LiveTerminal extends Notifier<LiveScreen> {
     _view?.add(TerminalTyped(utf8.encode(data)));
   }
 
-  /// Presses [key] in the terminal, as [keyOf] names it, its bytes as a
-  /// terminal sends them in the program's modes: an arrow in its cursor
-  /// mode, and Esc and Ctrl with a letter, as `ctrl+c`, as kitty encodes
-  /// them once the program asked for kitty's (terminal.md, *Your keys reach
-  /// the program as bytes*), on the screen in force. A character types
-  /// itself.
-  void press(String key) {
+  /// Presses [name], as the phone's keys and Ctrl+C's answer name a key:
+  /// a character, a key [_named] names, or either after `ctrl+`, `alt+` or
+  /// `shift+`, as `ctrl+c` ([pressOf]).
+  void press(String name) => pressKey(pressOf(name));
+
+  /// Presses [key] in the terminal, its bytes as a terminal sends them in
+  /// the program's modes (terminal.md, *Your keys reach the program as
+  /// bytes*): through xterm's own encoders, kitty's once the program asked
+  /// for its flags on the screen in force, as `CSI 49;4u` is Alt+Shift+1
+  /// under flag 1, else xterm's, as Ctrl+A is 0x01, Alt+B Esc b and
+  /// Ctrl+← `CSI 1;5D` (A356). A character none of them sends types itself,
+  /// but with Ctrl held.
+  void pressKey(TerminalPress key) {
     final terminal = state.terminal;
-    final kitty = _kitty.disambiguates(alternate: terminal.isUsingAltBuffer);
-    switch (key) {
-      case 'enter':
-        terminal.keyInput(xterm.TerminalKey.enter);
-      case 'esc' when kitty:
-        type('\x1b[27u');
-      case 'esc':
-        terminal.keyInput(xterm.TerminalKey.escape);
-      case 'tab':
-        terminal.keyInput(xterm.TerminalKey.tab);
-      case 'shift+tab':
-        terminal.keyInput(xterm.TerminalKey.tab, shift: true);
-      case 'backspace':
-        terminal.keyInput(xterm.TerminalKey.backspace);
-      case 'up':
-        terminal.keyInput(xterm.TerminalKey.arrowUp);
-      case 'down':
-        terminal.keyInput(xterm.TerminalKey.arrowDown);
-      case 'left':
-        terminal.keyInput(xterm.TerminalKey.arrowLeft);
-      case 'right':
-        terminal.keyInput(xterm.TerminalKey.arrowRight);
-      case _ when _ctrlLetter.hasMatch(key) && kitty:
-        type('\x1b[${key.codeUnitAt(5)};5u');
-      case _ when _ctrlLetter.hasMatch(key):
-        terminal.charInput(key.codeUnitAt(5), ctrl: true);
-      default:
-        terminal.textInput(key);
+    final alternate = terminal.isUsingAltBuffer;
+    final sent = terminal.inputHandler?.call(
+      xterm.TerminalKeyboardEvent(
+        key: key.key,
+        ctrl: key.ctrl,
+        alt: key.alt,
+        shift: key.shift,
+        state: _Flagged(terminal, _kitty.flags(alternate: alternate)),
+        altBuffer: alternate,
+        platform: terminal.platform,
+        text: key.text,
+      ),
+    );
+    // Through the terminal's own input, which sends nothing while the
+    // program has locked the keyboard (KAM, `CSI 2h`), as its keyInput.
+    if (sent != null) {
+      terminal.textInput(sent);
+    } else if (key.text case final text? when !key.ctrl) {
+      terminal.textInput(text);
     }
   }
 
@@ -354,8 +351,167 @@ class LiveTerminal extends Notifier<LiveScreen> {
   }
 }
 
-/// A key with Ctrl, as [LiveTerminal.press] names it: `ctrl+` and a letter.
-final _ctrlLetter = RegExp(r'^ctrl\+[a-z]$');
+/// A key pressed in a terminal ([LiveTerminal.pressKey]), as xterm's
+/// encoders take it: the [key] xterm knows it by, [xterm.TerminalKey.none]
+/// for one it has none for, the modifiers held, and the [text] it types,
+/// none for a key that types none.
+typedef TerminalPress = ({
+  xterm.TerminalKey key,
+  bool ctrl,
+  bool alt,
+  bool shift,
+  String? text,
+});
+
+/// The key [name] names ([LiveTerminal.press]): its modifiers, `ctrl+`,
+/// `alt+` and `shift+` in that order, before a key [_named] names or a
+/// character, which types itself, a capital with Shift.
+TerminalPress pressOf(String name) {
+  var base = name;
+  bool held(String modifier) {
+    if (base.length <= modifier.length || !base.startsWith(modifier)) {
+      return false;
+    }
+    base = base.substring(modifier.length);
+    return true;
+  }
+
+  final ctrl = held('ctrl+');
+  final alt = held('alt+');
+  final shift = held('shift+');
+  if (_named[base] case final key?) {
+    return (key: key, ctrl: ctrl, alt: alt, shift: shift, text: null);
+  }
+  final lower = base.toLowerCase();
+  return (
+    key: terminalKeyOf(lower) ?? xterm.TerminalKey.none,
+    ctrl: ctrl,
+    alt: alt,
+    shift: shift || base != lower,
+    text: base,
+  );
+}
+
+/// xterm's key for the [character] a key types unshifted, a letter, a
+/// digit or a mark, as `a` is the A key's; null for one with none.
+xterm.TerminalKey? terminalKeyOf(String character) => _byCharacter[character];
+
+final _byCharacter = {
+  for (var at = 0; at < 26; at++)
+    String.fromCharCode(0x61 + at):
+        xterm.TerminalKey.values[xterm.TerminalKey.keyA.index + at],
+  for (var at = 1; at <= 9; at++)
+    '$at': xterm.TerminalKey.values[xterm.TerminalKey.digit1.index + at - 1],
+  '0': xterm.TerminalKey.digit0,
+  ' ': xterm.TerminalKey.space,
+  '-': xterm.TerminalKey.minus,
+  '=': xterm.TerminalKey.equal,
+  '[': xterm.TerminalKey.bracketLeft,
+  ']': xterm.TerminalKey.bracketRight,
+  r'\': xterm.TerminalKey.backslash,
+  ';': xterm.TerminalKey.semicolon,
+  "'": xterm.TerminalKey.quote,
+  '`': xterm.TerminalKey.backquote,
+  ',': xterm.TerminalKey.comma,
+  '.': xterm.TerminalKey.period,
+  '/': xterm.TerminalKey.slash,
+};
+
+/// The keys a name names that type no character, as xterm's keys.
+const _named = {
+  'enter': xterm.TerminalKey.enter,
+  'esc': xterm.TerminalKey.escape,
+  'tab': xterm.TerminalKey.tab,
+  'backspace': xterm.TerminalKey.backspace,
+  'space': xterm.TerminalKey.space,
+  'up': xterm.TerminalKey.arrowUp,
+  'down': xterm.TerminalKey.arrowDown,
+  'left': xterm.TerminalKey.arrowLeft,
+  'right': xterm.TerminalKey.arrowRight,
+  'home': xterm.TerminalKey.home,
+  'end': xterm.TerminalKey.end,
+  'pageup': xterm.TerminalKey.pageUp,
+  'pagedown': xterm.TerminalKey.pageDown,
+  'insert': xterm.TerminalKey.insert,
+  'delete': xterm.TerminalKey.delete,
+};
+
+/// The terminal's state as its program set it, but kitty's keyboard
+/// [kittyKeyboardMode], which [KittyFlags] keeps for the screen in force in
+/// xterm's place (L297): what xterm's encoders read as they encode a key.
+final class _Flagged implements xterm.TerminalState {
+  _Flagged(this._of, this.kittyKeyboardMode);
+
+  final xterm.TerminalState _of;
+
+  @override
+  final int kittyKeyboardMode;
+
+  @override
+  int get viewWidth => _of.viewWidth;
+  @override
+  int get viewHeight => _of.viewHeight;
+  @override
+  xterm.CursorStyle get cursor => _of.cursor;
+  @override
+  bool get reflowEnabled => _of.reflowEnabled;
+  @override
+  bool get reflowWithHiddenCursor => _of.reflowWithHiddenCursor;
+  @override
+  bool get preserveOrphanCombiningMarks => _of.preserveOrphanCombiningMarks;
+  @override
+  bool get windowsPtyMode => _of.windowsPtyMode;
+  @override
+  bool get insertMode => _of.insertMode;
+  @override
+  bool get lineFeedMode => _of.lineFeedMode;
+  @override
+  bool get cursorKeysMode => _of.cursorKeysMode;
+  @override
+  bool get reverseDisplayMode => _of.reverseDisplayMode;
+  @override
+  bool get originMode => _of.originMode;
+  @override
+  bool get autoWrapMode => _of.autoWrapMode;
+  @override
+  bool get reverseWrapMode => _of.reverseWrapMode;
+  @override
+  bool get reverseWrapExtendedMode => _of.reverseWrapExtendedMode;
+  @override
+  xterm.MouseMode get mouseMode => _of.mouseMode;
+  @override
+  xterm.MouseReportMode get mouseReportMode => _of.mouseReportMode;
+  @override
+  bool get cursorBlinkMode => _of.cursorBlinkMode;
+  @override
+  bool get cursorVisibleMode => _of.cursorVisibleMode;
+  @override
+  bool get appKeypadMode => _of.appKeypadMode;
+  @override
+  bool get ignoreKeypadWithNumLockMode => _of.ignoreKeypadWithNumLockMode;
+  @override
+  bool get backarrowKeyMode => _of.backarrowKeyMode;
+  @override
+  bool get reportFocusMode => _of.reportFocusMode;
+  @override
+  bool get mouseShiftCaptureMode => _of.mouseShiftCaptureMode;
+  @override
+  bool get altBufferMouseScrollMode => _of.altBufferMouseScrollMode;
+  @override
+  bool get altEscPrefixMode => _of.altEscPrefixMode;
+  @override
+  bool get altSendsEscapeMode => _of.altSendsEscapeMode;
+  @override
+  bool get bracketedPasteMode => _of.bracketedPasteMode;
+  @override
+  bool get inBandSizeReportMode => _of.inBandSizeReportMode;
+  @override
+  bool get reportColorSchemeMode => _of.reportColorSchemeMode;
+  @override
+  bool get graphemeClusterMode => _of.graphemeClusterMode;
+  @override
+  int get modifyOtherKeysMode => _of.modifyOtherKeysMode;
+}
 
 /// A paste in a terminal, waiting for the clipboard's [text] until it
 /// [came].
@@ -433,6 +589,30 @@ final class _Arrows implements xterm.TerminalInputHandler {
   }
 }
 
+/// Alt with a character past ASCII as Alt with any other character, Esc
+/// and then the character, as Alt+Ç goes as Esc ç (A356). xterm2 1.1.0's
+/// Alt handler sends such a character alone, dropping the Alt
+/// (`input/handler.dart:367`); every other press goes as [_xterm] sends
+/// it, kitty's and modifyOtherKeys' encodings too.
+final class _AltPastAscii implements xterm.TerminalInputHandler {
+  const _AltPastAscii(this._xterm);
+
+  final xterm.TerminalInputHandler _xterm;
+
+  @override
+  String? call(xterm.TerminalKeyboardEvent event) {
+    final sent = _xterm(event);
+    if (!event.alt || event.ctrl || event.superKey || sent != event.text) {
+      return sent;
+    }
+    if (sent case final character?
+        when character.runes.length == 1 && character.runes.first > 0x7f) {
+      return '\x1b$character';
+    }
+    return sent;
+  }
+}
+
 /// The wheel as a terminal reports it to a program that asked for it, in
 /// the encoding it asked for: up as 64, down as 65, and sideways as 66 and
 /// 67. xterm 4.0.0 reports them as 68 to 71 (`mouse/button.dart:8`), which
@@ -478,8 +658,8 @@ final class _WheelReports implements xterm.TerminalMouseHandler {
 /// The kitty keyboard protocol's flags a terminal's program set, read from
 /// its output as it comes in xterm's place, in a stack for each screen, the
 /// main one's and the alternate one's, as kitty keeps them: xterm2 keeps one
-/// stack for both (L297), so its sequences never reach it, and its encoder
-/// stays the legacy one, kitty's encodings coming from these flags.
+/// stack for both (L297), so its sequences never reach it, and its
+/// encoders read these flags in its own's place ([LiveTerminal.pressKey]).
 /// `CSI > flags u` pushes flags, `CSI < n u` pops the last n, one with
 /// none, and `CSI = flags ; mode u` sets the last pushed's to exactly those
 /// with mode 1 or none, turns those on with mode 2, or off with mode 3, a
@@ -495,12 +675,6 @@ final class KittyFlags {
   /// last its stack holds, none with none.
   int flags({required bool alternate}) =>
       (alternate ? _alternate : _main).lastOrNull ?? 0;
-
-  /// Whether keys go disambiguated on the main screen, or on the
-  /// [alternate] one, kitty's first flag: Esc, and a key with Ctrl or Alt,
-  /// as `CSI` codes.
-  bool disambiguates({required bool alternate}) =>
-      flags(alternate: alternate) & 1 != 0;
 
   /// Forgets every flag, as a new terminal has none.
   void clear() {

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:xterm2/xterm.dart' as xterm;
 
 import '../backend/backend.dart';
 import '../model/chat.dart';
@@ -231,10 +232,10 @@ class ScreenView extends HookConsumerWidget {
                           onClick: take,
                           onGiveBack: giveBack,
                           onKey: (key) {
-                            if (key == 'ctrl+c') {
+                            if (isCtrlC(key)) {
                               asking.value = true;
                             } else {
-                              live().press(key);
+                              live().pressKey(key);
                             }
                           },
                           onPaste: (text) => live().paste(text),
@@ -496,22 +497,27 @@ TextSpan screenSpan(String text, Palette palette) {
   );
 }
 
-/// The key [LiveTerminal.press] presses for [event], with Shift held as
-/// [shifted], Ctrl as [ctrl] and Alt as [alt]: a named key, or the
-/// character it types. Ctrl with Alt is how Windows reports AltGr, so a key
-/// that types a character with both held types that character, and is
-/// never read as a shortcut (terminal.md, n1). Null for one it can't press,
-/// one held with Alt alone, and one held with Ctrl alone other than Ctrl+C,
-/// or than Ctrl with any letter for a terminal of yours, [ctrlLetters], as
-/// `ctrl+d` (A257).
-String? keyOf(
+/// The key [LiveTerminal.pressKey] presses for [event], with Shift held as
+/// [shifted], Ctrl as [ctrl] and Alt as [alt], as xterm's own view reads a
+/// key: the key xterm knows it by, the modifiers, and the character it
+/// types, which xterm's encoders send as a terminal does (terminal.md, *A
+/// click in the terminal takes the keys*; A356). Ctrl and Alt go with every
+/// key, the editing keys too, which only a modifier sends; Shift with a
+/// character key and Tab alone.
+///
+/// Ctrl with Alt is how Windows reports AltGr, so a key that types a
+/// character with both held types that character alone, and is never read
+/// as a shortcut (n1); so does Option, on the Mac, as the Mac's terminals
+/// type it. Null for a key it can't press, and for the app's own where Ctrl
+/// is its primary key: Ctrl with Enter, Send notes, and with 1 to 4, the
+/// chat's doors.
+TerminalPress? keyOf(
   KeyEvent event, {
   required bool shifted,
   required bool ctrl,
   required bool alt,
-  bool ctrlLetters = false,
 }) {
-  final key = event.logicalKey;
+  final logical = event.logicalKey;
   final character = switch (event.character) {
     // A control character is a key's own, named below.
     final typed?
@@ -519,27 +525,139 @@ String? keyOf(
       typed,
     _ => null,
   };
-  if (ctrl && alt) return character;
-  if (alt) return null;
-  if (ctrl) {
-    final letter = key.keyId - LogicalKeyboardKey.keyA.keyId;
-    if (letter < 0 || letter > 25) return null;
-    if (!ctrlLetters && key != LogicalKeyboardKey.keyC) return null;
-    return 'ctrl+${String.fromCharCode(0x61 + letter)}';
+  TerminalPress typing(String text) => (
+    key: xterm.TerminalKey.none,
+    ctrl: false,
+    alt: false,
+    shift: false,
+    text: text,
+  );
+  if (ctrl && alt) return character == null ? null : typing(character);
+  final named = switch (logical) {
+    LogicalKeyboardKey.enter ||
+    LogicalKeyboardKey.numpadEnter => xterm.TerminalKey.enter,
+    LogicalKeyboardKey.escape => xterm.TerminalKey.escape,
+    LogicalKeyboardKey.tab => xterm.TerminalKey.tab,
+    LogicalKeyboardKey.backspace => xterm.TerminalKey.backspace,
+    LogicalKeyboardKey.arrowUp => xterm.TerminalKey.arrowUp,
+    LogicalKeyboardKey.arrowDown => xterm.TerminalKey.arrowDown,
+    LogicalKeyboardKey.arrowLeft => xterm.TerminalKey.arrowLeft,
+    LogicalKeyboardKey.arrowRight => xterm.TerminalKey.arrowRight,
+    _ => null,
+  };
+  // The editing keys only a modifier sends.
+  final editing = switch (logical) {
+    LogicalKeyboardKey.home => xterm.TerminalKey.home,
+    LogicalKeyboardKey.end => xterm.TerminalKey.end,
+    LogicalKeyboardKey.pageUp => xterm.TerminalKey.pageUp,
+    LogicalKeyboardKey.pageDown => xterm.TerminalKey.pageDown,
+    LogicalKeyboardKey.insert => xterm.TerminalKey.insert,
+    LogicalKeyboardKey.delete => xterm.TerminalKey.delete,
+    _ => named,
+  };
+  if (ctrl || alt) {
+    // Send notes' key.
+    if (ctrl && !primaryIsCommand && named == xterm.TerminalKey.enter) {
+      return null;
+    }
+    if (editing != null) {
+      return (key: editing, ctrl: ctrl, alt: alt, shift: shifted, text: null);
+    }
+    // Option, on the Mac's keyboards, whose primary key is ⌘.
+    if (alt && primaryIsCommand) {
+      return character == null ? null : typing(character);
+    }
+    final key = _characterKeyOf(event, typed: character, shifted: shifted);
+    if (ctrl && !primaryIsCommand && _appsWithCtrl.contains(key)) return null;
+    if (key == null && character == null) return null;
+    return (
+      key: key ?? xterm.TerminalKey.none,
+      ctrl: ctrl,
+      alt: alt,
+      shift: shifted,
+      text: character,
+    );
   }
-  if (key == LogicalKeyboardKey.enter ||
-      key == LogicalKeyboardKey.numpadEnter) {
-    return 'enter';
+  if (named != null) {
+    return (
+      key: named,
+      ctrl: false,
+      alt: false,
+      shift: shifted && named == xterm.TerminalKey.tab,
+      text: null,
+    );
   }
-  if (key == LogicalKeyboardKey.escape) return 'esc';
-  if (key == LogicalKeyboardKey.tab) return shifted ? 'shift+tab' : 'tab';
-  if (key == LogicalKeyboardKey.backspace) return 'backspace';
-  if (key == LogicalKeyboardKey.arrowUp) return 'up';
-  if (key == LogicalKeyboardKey.arrowDown) return 'down';
-  if (key == LogicalKeyboardKey.arrowLeft) return 'left';
-  if (key == LogicalKeyboardKey.arrowRight) return 'right';
-  return character;
+  if (character == null) return null;
+  return (
+    key:
+        _characterKeyOf(event, typed: character, shifted: shifted) ??
+        xterm.TerminalKey.none,
+    ctrl: false,
+    alt: false,
+    shift: shifted,
+    text: character,
+  );
 }
+
+/// The keys the app keeps with Ctrl, where Ctrl is its primary key: the
+/// chat's four doors ([Keys.pages] to [Keys.code]).
+const _appsWithCtrl = {
+  xterm.TerminalKey.digit1,
+  xterm.TerminalKey.digit2,
+  xterm.TerminalKey.digit3,
+  xterm.TerminalKey.digit4,
+};
+
+/// xterm's key for the character key [event] stands for, unshifted, as
+/// kitty's protocol names a key: by the character it types in the
+/// keyboard's own layout, ç for the key beside L on a Portuguese one
+/// (A356). So by the character it [typed], in lower case, where Shift,
+/// [shifted], didn't pick it or only made it a capital, and as no key of
+/// xterm's when xterm has none for it, so that its encoders read the
+/// character. A key that typed none, as with Ctrl, or a mark Shift picked,
+/// as ! for 1, goes by what its logical key reads, as A or 1, else by
+/// where it stands on the keyboard.
+xterm.TerminalKey? _characterKeyOf(
+  KeyEvent event, {
+  required String? typed,
+  required bool shifted,
+}) {
+  if (typed case final text?
+      when text.runes.length == 1 && (!shifted || text.toLowerCase() != text)) {
+    return terminalKeyOf(text.toLowerCase()) ?? xterm.TerminalKey.none;
+  }
+  return terminalKeyOf(event.logicalKey.keyLabel.toLowerCase()) ??
+      switch (_standsFor[event.physicalKey]) {
+        final character? => terminalKeyOf(character),
+        null => null,
+      };
+}
+
+/// The character each key of a keyboard's digits and marks stands for,
+/// unshifted, as a US keyboard has it.
+final _standsFor = {
+  PhysicalKeyboardKey.digit1: '1',
+  PhysicalKeyboardKey.digit2: '2',
+  PhysicalKeyboardKey.digit3: '3',
+  PhysicalKeyboardKey.digit4: '4',
+  PhysicalKeyboardKey.digit5: '5',
+  PhysicalKeyboardKey.digit6: '6',
+  PhysicalKeyboardKey.digit7: '7',
+  PhysicalKeyboardKey.digit8: '8',
+  PhysicalKeyboardKey.digit9: '9',
+  PhysicalKeyboardKey.digit0: '0',
+  PhysicalKeyboardKey.minus: '-',
+  PhysicalKeyboardKey.equal: '=',
+  PhysicalKeyboardKey.bracketLeft: '[',
+  PhysicalKeyboardKey.bracketRight: ']',
+  PhysicalKeyboardKey.backslash: r'\',
+  PhysicalKeyboardKey.semicolon: ';',
+  PhysicalKeyboardKey.quote: "'",
+  PhysicalKeyboardKey.backquote: '`',
+  PhysicalKeyboardKey.comma: ',',
+  PhysicalKeyboardKey.period: '.',
+  PhysicalKeyboardKey.slash: '/',
+};
 
 /// A terminal's keys (terminal.md, *The message box and the keys*): its
 /// [focus], which only [take] lets it have, as a click in it does, so that
@@ -593,10 +711,11 @@ useTerminalKeys() {
 /// copies what you selected*). The narrow line stands at its top right
 /// while the terminal is narrow, and the keys note while they're yours.
 ///
-/// The agent's presses no key with Ctrl but Ctrl+C, which asks first
-/// ([asking]). A terminal of yours takes Ctrl with any letter, as a shell
-/// does, and leaves every key held with Ctrl and Shift to the app, whose
-/// keys they are, as Ctrl+Shift+` and Ctrl+Shift+N (A257).
+/// The agent's and yours take each key with Ctrl or Alt alike, as a
+/// terminal sends it ([keyOf]; A356), and leave to the app every key held
+/// with Ctrl and Shift, whose keys they are, as Ctrl+Shift+` and
+/// Ctrl+Shift+N (A257), and Ctrl with Enter or 1 to 4. The agent's asks
+/// first on Ctrl+C ([asking]); yours sends it, as a shell is no agent.
 class KeyedTerminal extends HookConsumerWidget {
   const KeyedTerminal({
     super.key,
@@ -617,7 +736,7 @@ class KeyedTerminal extends HookConsumerWidget {
 
   final VoidCallback onClick;
   final VoidCallback onGiveBack;
-  final void Function(String key) onKey;
+  final void Function(TerminalPress key) onKey;
 
   /// Pastes the clipboard's text, as it comes.
   final void Function(Future<String?> text) onPaste;
@@ -630,8 +749,6 @@ class KeyedTerminal extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final keys = useListenable(focus).hasFocus;
-    // Yours, or a sign-in's (S411): never an agent.
-    final mine = terminal is! AgentTerminal;
     final narrow = ref.watch(
       liveTerminalProvider(terminal).select((screen) => screen.narrow),
     );
@@ -694,9 +811,8 @@ class KeyedTerminal extends HookConsumerWidget {
           // The terminal presses no key with Meta, and one held with it
           // never goes without it.
           if (keyboard.isMetaPressed) return KeyEventResult.ignored;
-          // Yours leaves a key with Ctrl and Shift to the app.
-          if (mine &&
-              keyboard.isControlPressed &&
+          // A key with Ctrl and Shift is the app's.
+          if (keyboard.isControlPressed &&
               keyboard.isShiftPressed &&
               !keyboard.isAltPressed) {
             return KeyEventResult.ignored;
@@ -706,11 +822,10 @@ class KeyedTerminal extends HookConsumerWidget {
             shifted: keyboard.isShiftPressed,
             ctrl: keyboard.isControlPressed,
             alt: keyboard.isAltPressed,
-            ctrlLetters: mine,
           );
           if (asking) {
-            if (key == 'enter') onAnswer?.call(true);
-            if (key == 'esc') onAnswer?.call(false);
+            if (key == _enter) onAnswer?.call(true);
+            if (key == _esc) onAnswer?.call(false);
             return KeyEventResult.handled;
           }
           if (key == null) return KeyEventResult.ignored;
@@ -743,6 +858,27 @@ class KeyedTerminal extends HookConsumerWidget {
     );
   }
 }
+
+/// Enter and Esc alone, which answer Ctrl+C's question.
+const TerminalPress _enter = (
+  key: xterm.TerminalKey.enter,
+  ctrl: false,
+  alt: false,
+  shift: false,
+  text: null,
+);
+const TerminalPress _esc = (
+  key: xterm.TerminalKey.escape,
+  ctrl: false,
+  alt: false,
+  shift: false,
+  text: null,
+);
+
+/// Whether [key] is Ctrl+C alone, which the agent's terminal asks about
+/// first (terminal.md).
+bool isCtrlC(TerminalPress key) =>
+    key.key == xterm.TerminalKey.keyC && key.ctrl && !key.alt && !key.shift;
 
 /// Whether [event] pastes the clipboard, as a terminal takes Ctrl+V,
 /// Shift+Insert, and ⌘V on the Mac, [keyboard] holding them.

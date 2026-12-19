@@ -404,7 +404,7 @@ class YourTerminalView extends HookConsumerWidget {
             ref.read(typeInProvider.notifier).ask(chat);
           }
         },
-        onKey: (key) => live().press(key),
+        onKey: (key) => live().pressKey(key),
         onPaste: (text) => live().paste(text),
       ),
     );

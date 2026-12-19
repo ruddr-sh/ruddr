@@ -99,7 +99,9 @@ void main() {
 
   testWidgets('Given the screen has keyboard focus, '
       'when you press Alt and Down together, '
-      'then that unsupported combination sends nothing.', (tester) async {
+      'then the agent gets CSI 1;3B, as a terminal sends it (A356).', (
+    tester,
+  ) async {
     final backend = FakeBackend(chats: [FailedState.blocked])
       ..screens[ChatState.retryFix.id] = FailedState.screen;
     await pumpApp(tester, backend: backend);
@@ -110,7 +112,7 @@ void main() {
     await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
     await tester.pump();
 
-    expect(backend.typedIn(ChatState.retryFix.id), isEmpty);
+    expect(backend.typedIn(ChatState.retryFix.id), '\x1b[1;3B');
   });
 
   testWidgets("Given Retry fix's agent's screen open, "
