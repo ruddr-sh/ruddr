@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.300.0
+<!-- at 010cccfb -->
+
+- feat: Draws the code in a review, Files and History on its own ground, near black in the dark theme and white in the light one, with solid grounds for added and removed lines. <!-- 20261218145746-A357.md -->
+- feat: Draws every block's guide in the code at a third of its grey, the cursor's block's still in its brackets' colour. <!-- 20261218145746-A357.md -->
+
 ## 0.299.2
 <!-- at c2da5c36 -->
 
