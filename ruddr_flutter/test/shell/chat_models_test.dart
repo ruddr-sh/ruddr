@@ -9,6 +9,7 @@ import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/shell/chat_models.dart';
 
 import '../backend/server_backend_test.dart' show backendOver;
+import 'card_comes_wire_test.dart' show cardOf;
 import '../support/decision_fixtures.dart';
 import '../support/fake_api.dart';
 import '../support/fixtures.dart';
@@ -286,6 +287,75 @@ void main() {
           (before: 1, after: 2),
         );
       });
+    },
+  );
+
+  group(
+    "Given Retry fix's model come with its State, and after a drop its model come again naming its State and its records on their way,",
+    () {
+      late FakeApi api;
+      late ProviderContainer container;
+
+      setUp(() async {
+        api = FakeApi()..pages[(1, null)] = wire.ChatPage(items: []);
+        container = ProviderContainer.test(
+          overrides: [backendProvider.overrideWithValue(backendOver(api))],
+        );
+        container.listen(chatModelsProvider, (_, _) {});
+        await pumpEventQueue();
+        await tell(api, [
+          wire.ChatModelEvent(
+            kind: wire.ChatModelEventKind.model,
+            chatId: 1,
+            model: wireModelOf(1, turn: wire.ChatTurn(items: [])).copyWith(
+              state: wire.ChatState(
+                blocks: [
+                  wire.StateBlockView(
+                    block: 'now',
+                    changedAt: DateTime.utc(2026, 11, 6),
+                    lines: [
+                      wire.StateLine(
+                        version: 1,
+                        text: 'Reviewing the retry path',
+                        at: DateTime.utc(2026, 11, 6),
+                      ),
+                    ],
+                    members: [],
+                    thread: [],
+                  ),
+                ],
+                units: [],
+              ),
+            ),
+          ),
+        ]);
+        api.modelFollows[1] = [
+          wire.ChatModelPart.state,
+          wire.ChatModelPart.records,
+        ];
+        await api.modelStreams.last.close();
+        await pumpEventQueue();
+      });
+
+      test(
+        "when its turn moves on to P9's card, naming its State and its records on their way, "
+        'then its State it held stays, not on its way.',
+        () async {
+          await tell(api, [
+            wire.ChatModelEvent(
+              kind: wire.ChatModelEventKind.turn,
+              chatId: 1,
+              turn: wire.ChatTurn(items: [cardOf(9)]),
+              follows: [wire.ChatModelPart.state, wire.ChatModelPart.records],
+            ),
+          ]);
+
+          expect(
+            container.read(partComingProvider((ChatId(1), ModelPart.state))),
+            isFalse,
+          );
+        },
+      );
     },
   );
 }

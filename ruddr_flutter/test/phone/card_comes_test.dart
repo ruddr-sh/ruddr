@@ -40,6 +40,147 @@ import '../support/threads.dart' show cardOf, startThreadedPhone;
 void main() {
   readsSemantics();
 
+  group('Given Design pages on the phone, your message alone in its turn,', () {
+    late FakeBackend backend;
+
+    setUp(
+      () => backend = DecisionsPage.backend(
+        threads: {
+          DecisionsPage.designPages.id: [under],
+        },
+      ),
+    );
+
+    testWidgets(
+      "when its turn moves on to P8's card over your message, P8's record following it, "
+      "then P8's card stands as still bars.",
+      (tester) async {
+        await openDesignPagesOnPhone(tester, backend);
+
+        await turnMovesOn(tester, backend, [DecisionsPage.p8Card, under]);
+
+        expect(barsIn(find.byType(DecisionCardView)), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      "when its turn moves on to P8's card over your message, P8's record following it, and P8's record comes then, "
+      "then P8's card reads its question over Open decision, its bars gone.",
+      (tester) async {
+        await openDesignPagesOnPhone(tester, backend);
+        await turnMovesOn(tester, backend, [DecisionsPage.p8Card, under]);
+
+        await decisionComesAfter(
+          tester,
+          backend,
+          ChatDecision(DecisionsPage.p8, DecisionsPage.p8View),
+        );
+
+        expect(
+          (
+            question: drawsIn(
+              find.byType(DecisionCardView),
+              DecisionsPage.p8.question,
+            ),
+            open: drawsIn(find.byType(DecisionCardView), 'Open decision'),
+            bars: barsIn(find.byType(DecisionCardView)).evaluate().length,
+          ),
+          (question: true, open: true, bars: 0),
+        );
+      },
+    );
+
+    testWidgets(
+      "when its turn moves on to P8's card over your message, P8's record following it, and P8's record comes then, "
+      'then your message under the card stands where it stood.',
+      (tester) async {
+        await openDesignPagesOnPhone(tester, backend);
+        await turnMovesOn(tester, backend, [DecisionsPage.p8Card, under]);
+        final stood = tester.getRect(underShown);
+
+        await decisionComesAfter(
+          tester,
+          backend,
+          ChatDecision(DecisionsPage.p8, DecisionsPage.p8View),
+        );
+
+        expect(tester.getRect(underShown), rectMoreOrLessEquals(stood));
+      },
+    );
+  });
+
+  group(
+    'Given Design pages on the phone, your message "Before the card." alone in its turn,',
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = DecisionsPage.backend(
+          threads: {
+            DecisionsPage.designPages.id: [before],
+          },
+        ),
+      );
+
+      testWidgets(
+        "when P8's card and your message under it come as new items, P8's record following them, "
+        "then P8's card stands as still bars.",
+        (tester) async {
+          await openDesignPagesOnPhone(tester, backend);
+
+          await itemsCome(tester, backend, [DecisionsPage.p8Card, under]);
+
+          expect(barsIn(find.byType(DecisionCardView)), findsOneWidget);
+        },
+      );
+
+      testWidgets(
+        "when P8's card and your message under it come as new items, P8's record following them, and P8's record comes then, "
+        "then P8's card reads its question over Open decision, its bars gone.",
+        (tester) async {
+          await openDesignPagesOnPhone(tester, backend);
+          await itemsCome(tester, backend, [DecisionsPage.p8Card, under]);
+
+          await decisionComesAfter(
+            tester,
+            backend,
+            ChatDecision(DecisionsPage.p8, DecisionsPage.p8View),
+          );
+
+          expect(
+            (
+              question: drawsIn(
+                find.byType(DecisionCardView),
+                DecisionsPage.p8.question,
+              ),
+              open: drawsIn(find.byType(DecisionCardView), 'Open decision'),
+              bars: barsIn(find.byType(DecisionCardView)).evaluate().length,
+            ),
+            (question: true, open: true, bars: 0),
+          );
+        },
+      );
+
+      testWidgets(
+        "when P8's card and your message under it come as new items, P8's record following them, and P8's record comes then, "
+        'then your message under the card stands where it stood.',
+        (tester) async {
+          await openDesignPagesOnPhone(tester, backend);
+          await itemsCome(tester, backend, [DecisionsPage.p8Card, under]);
+          final stood = tester.getRect(underShown);
+
+          await decisionComesAfter(
+            tester,
+            backend,
+            ChatDecision(DecisionsPage.p8, DecisionsPage.p8View),
+          );
+
+          expect(tester.getRect(underShown), rectMoreOrLessEquals(stood));
+        },
+      );
+    },
+  );
+
   group(
     "Given Design pages on the phone, P8's card over your message, P8's record on its way,",
     () {
@@ -224,6 +365,85 @@ void main() {
 
         expect(tester.getRect(underShown), rectMoreOrLessEquals(stood));
       });
+
+      testWidgets("when the page comes, P9 named on its way, "
+          "then the page's card reads Open page at once, its bars gone.", (
+        tester,
+      ) async {
+        await openDesignPagesOnPhone(tester, backend);
+
+        await pageComesAhead(
+          tester,
+          backend,
+          ChatPageState(
+            PagesPage.page,
+            view: PagesPage.v1Bare,
+            questions: [PagesPage.p9.id],
+          ),
+        );
+
+        expect(
+          (
+            open: drawsIn(find.byType(PageCardView), 'Open page'),
+            bars: barsIn(find.byType(PageCardView)).evaluate().length,
+          ),
+          (open: true, bars: 0),
+        );
+      });
+
+      testWidgets(
+        "when the page comes, P9 named on its way, and P9 comes then, "
+        "then the page's card says 1 question waits on you.",
+        (tester) async {
+          await openDesignPagesOnPhone(tester, backend);
+          await pageComesAhead(
+            tester,
+            backend,
+            ChatPageState(
+              PagesPage.page,
+              view: PagesPage.v1Bare,
+              questions: [PagesPage.p9.id],
+            ),
+          );
+
+          await decisionComesAfter(
+            tester,
+            backend,
+            ChatDecision(PagesPage.p9, PagesPage.p9View),
+          );
+
+          expect(
+            drawsIn(find.byType(PageCardView), '1 question waits on you'),
+            isTrue,
+          );
+        },
+      );
+
+      testWidgets(
+        "when the page comes, P9 named on its way, and P9 comes then, "
+        'then your message under the card stands where it stood.',
+        (tester) async {
+          await openDesignPagesOnPhone(tester, backend);
+          await pageComesAhead(
+            tester,
+            backend,
+            ChatPageState(
+              PagesPage.page,
+              view: PagesPage.v1Bare,
+              questions: [PagesPage.p9.id],
+            ),
+          );
+          final stood = tester.getRect(underShown);
+
+          await decisionComesAfter(
+            tester,
+            backend,
+            ChatDecision(PagesPage.p9, PagesPage.p9View),
+          );
+
+          expect(tester.getRect(underShown), rectMoreOrLessEquals(stood));
+        },
+      );
     },
   );
 

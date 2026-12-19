@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/services.dart';
 import 'package:ruddr_server/src/transcripts/adapter.dart';
@@ -32,6 +34,11 @@ import 'support/noting_git.dart';
 void main() {
   /// What git is run with to read the commits linked to decisions.
   const commitsRead = '--no-walk=unsorted';
+
+  /// How long a when waits for what comes while git's read is held:
+  /// less than a held call waits before it goes on by itself (NotingGit),
+  /// so what waits for that read never comes in it.
+  const whileHeld = Duration(seconds: 30);
 
   /// Your message "Draw it." at 09:00 and its reply "Drawn." a minute
   /// later.
@@ -149,6 +156,70 @@ void main() {
       what: 'the row to read "Done 4."',
     );
   }
+
+  /// Eight more turns of [chat]'s, your "Step 2." to "Step 9." and their
+  /// replies "Done 2." to "Done 9.", from 10:02 on.
+  Future<void> eightMoreTurns(ModelWorld world, Teammate chat) async {
+    final path = (await world.chats.transcripts.transcriptsOf(
+      chat.chatId,
+    )).last.path;
+    await appendLines(path, [
+      for (var step = 2; step <= 9; step++) ...[
+        claudePrompt(
+          'p$step',
+          'Step $step.',
+          DateTime.utc(2026, 12, 17, 10, step),
+        ),
+        claudeReply(
+          'r$step',
+          'Done $step.',
+          DateTime.utc(2026, 12, 17, 10, step, 30),
+          tokens: 1000,
+        ),
+      ],
+    ]);
+    await until(
+      () => world.chats.list.rowOf(chat.chatId)?.latestMessage == 'Done 9.',
+      what: 'the row to read "Done 9."',
+    );
+  }
+
+  /// What [stream] told of chat [chatId] from its [from]th event on.
+  Iterable<ChatModelEvent> toldSince(
+    ModelStream stream,
+    int chatId,
+    int from,
+  ) => stream.events.skip(from).where((event) => event.chatId == chatId);
+
+  /// Whether the last `follows` [told] names of the chat's model, the
+  /// model's own or an event's, leaves its records out: none on their way
+  /// (S523).
+  bool recordsIn(Iterable<ChatModelEvent> told) =>
+      !(told
+              .where(
+                (event) =>
+                    event.follows != null &&
+                    event.before == null &&
+                    event.fillKey == null,
+              )
+              .lastOrNull
+              ?.follows!
+              .contains(ChatModelPart.records) ??
+          false);
+
+  /// What [told] says of decisions after its first event, in order: each
+  /// decision's line, and `came` where a `follows` first leaves the
+  /// model's records out.
+  List<String> decisionsThenCame(List<ChatModelEvent> told) => [
+    for (final event in told.skip(1))
+      if (decisionLine(event) case final line?)
+        line
+      else if (event.kind == ChatModelEventKind.follows &&
+          event.before == null &&
+          event.fillKey == null &&
+          !event.follows!.contains(ChatModelPart.records))
+        'came',
+  ];
 
   /// The pages of history above the turn [stream] holds of chat [chatId],
   /// each read by [read] with its cursor, to the one that holds a
@@ -1562,6 +1633,506 @@ void main() {
                     ),
                     ['design', 'came for $key'],
                   );
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a chat in the git repository "app" whose decision shell/p1 "Which way?", waiting on you and linked to the commit "Speed the parser", has its card above eight turns of yours since, '
+        'and its pages two items each, its decisions running a git that notes each call, '
+        'and the desktop\'s stream holding its model for a view 100 high, the card above its turn, '
+        'and the server\'s warming done, then held before each chat it fills again,',
+        () {
+          late NotingGit git;
+          late ModelWorld world;
+          late Teammate chat;
+          late ModelStream desktop;
+          late Completer<void> warmingHeld;
+
+          setUpAll(() async {
+            git = await NotingGit.make();
+            addTearDown(git.open);
+            warmingHeld = Completer<void>()..complete();
+            addTearDown(() {
+              if (!warmingHeld.isCompleted) warmingHeld.complete();
+            });
+            world = await ModelWorld.start(
+              sessionBuilder,
+              now: () => DateTime.utc(2026, 12, 17, 9, 2),
+              git: git.path,
+              pager: twoItemPages,
+              warmingPace: () => warmingHeld.future,
+            );
+            final repository = await gitRepository(name: 'app');
+            chat = await world.chatWith(
+              'app',
+              drawn,
+              last: 'Drawn.',
+              repository: repository,
+            );
+            await world.world.decisions.open(
+              chat.token,
+              topic: 'shell',
+              kind: DecisionKind.one,
+              waits: true,
+              markdown: whichWay,
+            );
+            final commit = await commitIn(
+              repository,
+              'Speed the parser',
+              branch: 'main',
+            );
+            await world.world.decisions.link(chat.token, 'shell/p1', [commit]);
+            await eightMoreTurns(world, chat);
+            desktop = world.watch(view: viewOf('desktop'), app: 1);
+            await world.wholeModelOf(desktop, chat.chatId);
+            world.chats.warming.start();
+            await untilDone(world.chats.warming.warmed, 'the warming done');
+            warmingHeld = Completer<void>();
+          });
+
+          group(
+            'when the read of the commits linked to decisions is held, '
+            'and the phone opens its stream for a view 720 high, '
+            'and the warming goes on, filling the desktop\'s turn again to hold the card, '
+            'and the read goes on once that turn came to the desktop,',
+            () {
+              late List<ChatModelEvent> fromTurn;
+
+              setUpAll(() async {
+                bool holdsCard(ChatModelEvent event) =>
+                    event.turn?.items.any(
+                      (item) => item.kind == ChatItemKind.decisionCard,
+                    ) ??
+                    false;
+                final from = desktop.events.length;
+                Iterable<ChatModelEvent> since() =>
+                    toldSince(desktop, chat.chatId, from);
+                final callsBefore = git.noted.length;
+                await git.hold(commitsRead);
+                final phone = world.watch(
+                  view: viewOf('phone').copyWith(height: 720),
+                  app: 2,
+                );
+                await phone.modelOf(chat.chatId);
+                warmingHeld.complete();
+                await untilDone(
+                  world.chats.warming.caughtUp,
+                  'the warming caught up',
+                );
+                await until(
+                  () => git.noted
+                      .skip(callsBefore)
+                      .any((call) => call.contains(commitsRead)),
+                  what: 'git asked for the commits linked to shell/p1',
+                );
+                await until(
+                  () => since().any(holdsCard),
+                  within: whileHeld,
+                  what: 'the desktop\'s turn holding the card, git held',
+                );
+                await git.open();
+                await desktop.until(
+                  (_) =>
+                      since().any((event) => decisionLine(event) != null) &&
+                      recordsIn(since()),
+                  what: 'the desktop\'s records in',
+                );
+                fromTurn = since()
+                    .skipWhile((event) => !holdsCard(event))
+                    .toList();
+              });
+
+              test(
+                'then the desktop\'s turn holding the card names its records on their way.',
+                () {
+                  expect(fromTurn.first.follows, [ChatModelPart.records]);
+                },
+              );
+
+              test(
+                'then the desktop\'s stream tells "Which way?" after that turn, then that its records came.',
+                () {
+                  expect(decisionsThenCame(fromTurn), [
+                    'Which way? waiting',
+                    'came',
+                  ]);
+                },
+              );
+            },
+          );
+        },
+      );
+      group(
+        'Given a chat in the git repository "app" whose decision shell/p1 "Which way?", waiting on you and linked to the commit "Speed the parser", has its card above eight turns of yours since, '
+        'and its pages two items each, its decisions running a git that notes each call, '
+        'and the desktop\'s stream holding its model for a view 100 high, the card above its turn,',
+        () {
+          late NotingGit git;
+          late ModelWorld world;
+          late Teammate chat;
+          late ModelStream desktop;
+
+          setUpAll(() async {
+            git = await NotingGit.make();
+            addTearDown(git.open);
+            world = await ModelWorld.start(
+              sessionBuilder,
+              now: () => DateTime.utc(2026, 12, 17, 9, 2),
+              git: git.path,
+              pager: twoItemPages,
+            );
+            final repository = await gitRepository(name: 'app');
+            chat = await world.chatWith(
+              'app',
+              drawn,
+              last: 'Drawn.',
+              repository: repository,
+            );
+            await world.world.decisions.open(
+              chat.token,
+              topic: 'shell',
+              kind: DecisionKind.one,
+              waits: true,
+              markdown: whichWay,
+            );
+            final commit = await commitIn(
+              repository,
+              'Speed the parser',
+              branch: 'main',
+            );
+            await world.world.decisions.link(chat.token, 'shell/p1', [commit]);
+            await eightMoreTurns(world, chat);
+            desktop = world.watch(view: viewOf('desktop'), app: 1);
+            await world.wholeModelOf(desktop, chat.chatId);
+          });
+
+          group(
+            'when the read of the commits linked to decisions is held, '
+            'and its agent patches shell/p1\'s option B, '
+            'and the read goes on once the patch\'s line came to the desktop,',
+            () {
+              late List<ChatModelEvent> fromLine;
+
+              setUpAll(() async {
+                bool holdsLine(ChatModelEvent event) =>
+                    event.items?.any(
+                      (item) => item.kind == ChatItemKind.decisionLine,
+                    ) ??
+                    false;
+                final from = desktop.events.length;
+                Iterable<ChatModelEvent> since() =>
+                    toldSince(desktop, chat.chatId, from);
+                final callsBefore = git.noted.length;
+                await git.hold(commitsRead);
+                final patched = world.world.decisions.patch(
+                  chat.token,
+                  'shell/p1',
+                  'B',
+                  '## B. Right, by the river',
+                );
+                await until(
+                  () => git.noted
+                      .skip(callsBefore)
+                      .any((call) => call.contains(commitsRead)),
+                  what: 'git asked for the commits linked to shell/p1',
+                );
+                await until(
+                  () => since().any(holdsLine),
+                  within: whileHeld,
+                  what: 'the desktop\'s line of shell/p1, git held',
+                );
+                await git.open();
+                await untilDone(patched, 'shell/p1 patched');
+                await desktop.until(
+                  (_) =>
+                      since().any((event) => decisionLine(event) != null) &&
+                      recordsIn(since()),
+                  what: 'the desktop\'s records in',
+                );
+                fromLine = since()
+                    .skipWhile((event) => !holdsLine(event))
+                    .toList();
+              });
+
+              test(
+                'then the desktop\'s items holding the line of shell/p1 name its records on their way.',
+                () {
+                  expect(fromLine.first.follows, [ChatModelPart.records]);
+                },
+              );
+
+              test(
+                'then the desktop\'s stream tells "Which way?" after those items, then that its records came.',
+                () {
+                  expect(decisionsThenCame(fromLine), [
+                    'Which way? waiting',
+                    'came',
+                  ]);
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given two chats in the git repository "app", the second\'s page design open with its question design/p1 "Which way?", waiting on you and linked to the commit "Speed the parser", '
+        'and the first chat\'s decisions running a git that notes each call, '
+        'and the desktop\'s stream holding the first chat\'s model,',
+        () {
+          late NotingGit git;
+          late ModelWorld world;
+          late String repository;
+          late Teammate chat;
+          late ModelStream desktop;
+
+          setUpAll(() async {
+            git = await NotingGit.make();
+            addTearDown(git.open);
+            world = await ModelWorld.start(
+              sessionBuilder,
+              now: () => DateTime.utc(2026, 12, 17, 9, 2),
+              git: git.path,
+            );
+            repository = await gitRepository(name: 'app');
+            chat = await world.chatWith(
+              'app',
+              drawn,
+              last: 'Drawn.',
+              repository: repository,
+            );
+            final second = await world.world.coordinatorBeside(chat);
+            await writeIn(repository, 'design/index.html', '<p>design</p>');
+            await world.world.pages.open(
+              second.token,
+              file: '$repository/design/index.html',
+              topic: 'design',
+            );
+            await world.world.decisions.open(
+              second.token,
+              topic: 'design',
+              kind: DecisionKind.one,
+              waits: true,
+              markdown: whichWay,
+              pageOn: '#rules',
+            );
+            final commit = await commitIn(
+              repository,
+              'Speed the parser',
+              branch: 'main',
+            );
+            await world.world.decisions.link(second.token, 'design/p1', [
+              commit,
+            ]);
+            desktop = world.watch(view: viewOf('desktop'), app: 1);
+            await world.wholeModelOf(desktop, chat.chatId);
+          });
+
+          group(
+            'when the read of the commits linked to decisions is held, '
+            'and the first chat\'s agent opens design, which comes to its chat with its question, '
+            'and the read goes on once design came to the desktop,',
+            () {
+              late List<ChatModelPart>? namedAtPage;
+              late List<ChatModelEvent> fromPage;
+
+              setUpAll(() async {
+                bool isDesign(ChatModelEvent event) =>
+                    event.page?.page.topic == 'design';
+                final from = desktop.events.length;
+                Iterable<ChatModelEvent> since() =>
+                    toldSince(desktop, chat.chatId, from);
+                final callsBefore = git.noted.length;
+                await git.hold(commitsRead);
+                final opened = world.world.pages.open(
+                  chat.token,
+                  file: '$repository/design/index.html',
+                  topic: 'design',
+                );
+                await until(
+                  () => git.noted
+                      .skip(callsBefore)
+                      .any((call) => call.contains(commitsRead)),
+                  what: 'git asked for the commits linked to design/p1',
+                );
+                await until(
+                  () => since().any(isDesign),
+                  within: whileHeld,
+                  what: 'the desktop\'s design, git held',
+                );
+                await git.open();
+                await untilDone(opened, 'design opened');
+                await desktop.until(
+                  (_) =>
+                      since().any((event) => decisionLine(event) != null) &&
+                      recordsIn(since()),
+                  what: 'the desktop\'s records in',
+                );
+                final told = since().toList();
+                final at = told.indexWhere(isDesign);
+                // What the desktop heard on their way as design came: its
+                // own `follows`, or that of the items holding its card.
+                namedAtPage = told
+                    .take(at + 1)
+                    .where(
+                      (event) =>
+                          event.follows != null &&
+                          event.before == null &&
+                          event.fillKey == null,
+                    )
+                    .lastOrNull
+                    ?.follows;
+                fromPage = told.skip(at).toList();
+              });
+
+              test(
+                'then the desktop\'s stream tells design while its records are on their way.',
+                () {
+                  expect(namedAtPage, [ChatModelPart.records]);
+                },
+              );
+
+              test(
+                'then the desktop\'s stream tells "Which way?" after design, then that its records came.',
+                () {
+                  expect(decisionsThenCame(fromPage), [
+                    'Which way? waiting',
+                    'came',
+                  ]);
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given two chats in the git repository "app", the first\'s page design taken by the second, its question design/p1 "Which way?" waiting on you and linked to the commit "Speed the parser", '
+        'and eight turns of the first chat\'s since, its pages two items each, its decisions running a git that notes each call, '
+        'and the desktop\'s stream holding both chats\' models,',
+        () {
+          late NotingGit git;
+          late ModelWorld world;
+          late String repository;
+          late Teammate first;
+          late ModelStream desktop;
+
+          setUpAll(() async {
+            git = await NotingGit.make();
+            addTearDown(git.open);
+            world = await ModelWorld.start(
+              sessionBuilder,
+              now: () => DateTime.utc(2026, 12, 17, 9, 2),
+              git: git.path,
+              pager: twoItemPages,
+            );
+            repository = await gitRepository(name: 'app');
+            first = await world.chatWith(
+              'app',
+              drawn,
+              last: 'Drawn.',
+              repository: repository,
+            );
+            final second = await world.world.coordinatorBeside(first);
+            await writeIn(repository, 'design/index.html', '<p>design</p>');
+            await world.world.pages.open(
+              first.token,
+              file: '$repository/design/index.html',
+              topic: 'design',
+            );
+            await world.world.decisions.open(
+              first.token,
+              topic: 'design',
+              kind: DecisionKind.one,
+              waits: true,
+              markdown: whichWay,
+              pageOn: '#rules',
+            );
+            final commit = await commitIn(
+              repository,
+              'Speed the parser',
+              branch: 'main',
+            );
+            await world.world.decisions.link(first.token, 'design/p1', [
+              commit,
+            ]);
+            await world.world.pages.open(
+              second.token,
+              file: '$repository/design/index.html',
+              topic: 'design',
+            );
+            await eightMoreTurns(world, first);
+            desktop = world.watch(view: viewOf('desktop'), app: 1);
+            await world.wholeModelOf(desktop, first.chatId);
+            await world.wholeModelOf(desktop, second.chatId);
+          });
+
+          group(
+            'when the read of the commits linked to decisions is held, '
+            'and the desktop\'s app reads the first chat\'s history back to the page holding design\'s card, '
+            'and the first chat\'s agent opens design again, taking it back, '
+            'and the read goes on once design came to the desktop,',
+            () {
+              late List<ChatModelEvent> fromPage;
+
+              setUpAll(() async {
+                bool isDesign(ChatModelEvent event) =>
+                    event.page?.page.topic == 'design' &&
+                    event.page?.page.chatId == first.chatId;
+                final from = desktop.events.length;
+                Iterable<ChatModelEvent> since() =>
+                    toldSince(desktop, first.chatId, from);
+                final callsBefore = git.noted.length;
+                await git.hold(commitsRead);
+                var before = (await desktop.modelOf(first.chatId)).turn.before;
+                while (before != null) {
+                  final page = await untilDone(
+                    world.models.historyBefore(first.chatId, before, app: 1),
+                    'the page before $before',
+                  );
+                  if (page.items.any((item) => item.pageId != null)) break;
+                  before = page.before;
+                }
+                await until(
+                  () => git.noted
+                      .skip(callsBefore)
+                      .any((call) => call.contains(commitsRead)),
+                  what: 'git asked for the commits linked to design/p1',
+                );
+                final opened = world.world.pages.open(
+                  first.token,
+                  file: '$repository/design/index.html',
+                  topic: 'design',
+                );
+                await until(
+                  () => since().any(isDesign),
+                  within: whileHeld,
+                  what: 'the desktop\'s design, git held',
+                );
+                await git.open();
+                await untilDone(opened, 'design opened');
+                await desktop.until(
+                  (_) =>
+                      since().any((event) => decisionLine(event) != null) &&
+                      recordsIn(since()),
+                  what: 'the desktop\'s records in',
+                );
+                fromPage = since()
+                    .skipWhile((event) => !isDesign(event))
+                    .toList();
+              });
+
+              test(
+                'then the desktop\'s stream tells "Which way?" after design, then that its records came.',
+                () {
+                  expect(decisionsThenCame(fromPage), [
+                    'Which way? waiting',
+                    'came',
+                  ]);
                 },
               );
             },

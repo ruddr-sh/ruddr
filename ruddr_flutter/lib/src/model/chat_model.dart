@@ -290,17 +290,28 @@ final class ChatModelGone extends ChatModelChange {
 /// or changed, those that went, its draft, its map's change and its
 /// history's expiry.
 final class ChatThreadChanged extends ChatModelChange {
-  const ChatThreadChanged(this.chat, this.change);
+  const ChatThreadChanged(this.chat, this.change, {this.follows = const {}});
 
   final ChatId chat;
   final ThreadChange change;
+
+  /// The parts of its chat's model on their way after it, as
+  /// [ChatTurnMoved.follows]: its records while the decisions and pages
+  /// its new items point at are (S523). None for items that hold none
+  /// newly.
+  final Set<ModelPart> follows;
 }
 
 /// A chat's turn moved on: the turn whole, in place of the one held, or
 /// told again as the server kept it anew, as when its chat joined or left
 /// a coordinator's team, or the view its fill fills moved.
 final class ChatTurnMoved extends ChatModelChange {
-  const ChatTurnMoved(this.chat, this.turn, {this.fillKey});
+  const ChatTurnMoved(
+    this.chat,
+    this.turn, {
+    this.fillKey,
+    this.follows = const {},
+  });
 
   final ChatId chat;
   final ThreadPage turn;
@@ -308,6 +319,11 @@ final class ChatTurnMoved extends ChatModelChange {
   /// The key of the fill it leaves out ([ChatModel.fillKey]; A170); null
   /// for none.
   final String? fillKey;
+
+  /// The parts of its chat's model on their way after it (S523;
+  /// [ChatModel.follows]): its records while the decisions and pages its
+  /// new cards point at are, each coming as it's read.
+  final Set<ModelPart> follows;
 }
 
 /// A read of a member's fill for its chat's key ended (A170;
@@ -354,10 +370,15 @@ final class ChatDecisionChanged extends ChatModelChange {
 /// chat, told once more, its row saying so, which then goes from the
 /// model unless its turn holds its card or a line.
 final class ChatPageChanged extends ChatModelChange {
-  const ChatPageChanged(this.chat, this.page);
+  const ChatPageChanged(this.chat, this.page, {this.follows = const {}});
 
   final ChatId chat;
   final ChatPageState page;
+
+  /// The parts of its chat's model on their way after it, as
+  /// [ChatTurnMoved.follows]: its records while the questions it holds
+  /// newly are (S523). None for one that holds none newly.
+  final Set<ModelPart> follows;
 }
 
 /// A chat's state as it stands after a change.

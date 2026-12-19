@@ -39,7 +39,9 @@ import '../../transcripts/chat_map.dart' as _irtejz9b;
 /// or `turn` gave. A model comes as soon as its turn's items are read
 /// (chat-open/p1 A, 2026-12-17): each part its `follows` names comes
 /// after it as its own change, as soon as it's read, then a `follows`
-/// event names those still to come.
+/// event names those still to come. So does a turn, its new items and a
+/// page that moves, the records their new cards and questions point at
+/// after them (S523).
 abstract class ChatModelEvent
     implements _is.SerializableModel, _is.ProtocolSerialization {
   ChatModelEvent._({
@@ -198,14 +200,19 @@ abstract class ChatModelEvent
   /// on: its newest page grew a page past what the server keeps, or its
   /// transcript switched. The decisions and pages it no longer holds go
   /// with the old one, but for the pages the chat holds undropped, as
-  /// their rows last told say, and their questions (S166); those it
-  /// holds newly came before it.
+  /// their rows last told say, and their questions (S166). It comes as
+  /// soon as its items are read (S523): the decisions and pages it holds
+  /// newly follow it, each as it's read, its `follows` naming its model's
+  /// records on their way till they're in.
   _izwcsi8h.ChatTurn? turn;
 
   /// items: items appended to the turn, oldest first, or in place of the
   /// one it holds with the same id: the transcript's, the server's
   /// records' lines, an Allow?'s line as it goes, and its threads' lines
-  /// and messages, marked with their thread (S94).
+  /// and messages, marked with their thread (S94). They come as soon as
+  /// they're read (S523): the decisions and pages they hold newly follow
+  /// them, each as it's read, their `follows` naming the model's records
+  /// on their way till they're in.
   List<_irgn1u0z.ChatItem>? items;
 
   /// items: the ids of items that went, as a queued message the agent
@@ -217,17 +224,21 @@ abstract class ChatModelEvent
   List<String>? pulledIds;
 
   /// decision: one of the turn's decisions as it stands now: as it
-  /// changes, and before the first items or turn that holds it; as the
-  /// model's records come (chat-open/p1 A); and as a page of history the
-  /// device's app read brings its records, before that page's `follows`.
+  /// changes; as the model's records come (chat-open/p1 A), and after a
+  /// turn, items or a page that holds it newly (S523); and as a page of
+  /// history the device's app read brings its records, before that page's
+  /// `follows`.
   _i7j7082w.ChatDecision? decision;
 
   /// page: one of the model's pages as it stands now, as decision: one
   /// the chat came to hold (S166), its card in the turn or not; and one
   /// that left it, dropped or taken by another chat, told once more, its
   /// row saying so, which then goes from the model unless the turn holds
-  /// its card or line. Also as the model's records come, and a page of
-  /// history's, as decision, each after its questions.
+  /// its card or line. One that moves, and one a turn or its items hold
+  /// newly, comes before the questions it holds newly (S523), its
+  /// `follows`, or theirs, naming the model's records on their way till
+  /// they're in. As the model's records come, and a page of history's, it
+  /// comes after its questions.
   _i6yt8h2b.ChatPageState? page;
 
   /// draft: the chat's draft as stored, from any device: each write,
@@ -268,7 +279,10 @@ abstract class ChatModelEvent
   bool? caughtUp;
 
   /// follows: the parts of the chat's model still on their way, each
-  /// time they shrink (ChatModel.follows), none once all are in. With
+  /// time they shrink (ChatModel.follows), none once all are in. turn:
+  /// those on their way after it, its records among them while the
+  /// decisions and pages it holds newly are (S523); items and page, as
+  /// turn, only when they hold one newly. With
   /// [before] or [fillKey], the parts of that page of history still on
   /// their way: none, once its records came (ChatHistory.follows).
   List<_i7pko1tr.ChatModelPart>? follows;

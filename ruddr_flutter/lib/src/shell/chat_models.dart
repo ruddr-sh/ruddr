@@ -454,12 +454,24 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
           _come.remove(chat);
           _listedIfAll();
         }
-      case ChatThreadChanged(:final chat, change: final changed):
+      case ChatThreadChanged(
+        :final chat,
+        change: final changed,
+        :final follows,
+      ):
         _heardDraft(chat, changed.draft);
-        _change(chat, (model) => _changed(model, changed));
-      case ChatTurnMoved(:final chat, :final turn, :final fillKey):
+        _change(chat, (model) => _following(_changed(model, changed), follows));
+      case ChatTurnMoved(
+        :final chat,
+        :final turn,
+        :final fillKey,
+        :final follows,
+      ):
         _change(chat, (model) {
-          final held = _held(model.withTurn(turn, fillKey: fillKey));
+          final held = _following(
+            _held(model.withTurn(turn, fillKey: fillKey)),
+            follows,
+          );
           _letGo(chat, model, held);
           _letGoComing(chat, model, held);
           return held;
@@ -471,7 +483,7 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
             decisions: {...model.decisions, decision.decision.id: decision},
           ),
         );
-      case ChatPageChanged(:final chat, :final page):
+      case ChatPageChanged(:final chat, :final page, :final follows):
         _change(chat, (model) {
           final id = page.page.id;
           // One of the chat's own that left it, dropped or taken by
@@ -483,9 +495,15 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
               !_isOwn(chat, page) &&
               !_turnHolds(model.turn, id);
           if (!left) {
-            return model.copyWith(pages: {...model.pages, id: page});
+            return _following(
+              model.copyWith(pages: {...model.pages, id: page}),
+              follows,
+            );
           }
-          final held = model.copyWith(pages: {...model.pages}..remove(id));
+          final held = _following(
+            model.copyWith(pages: {...model.pages}..remove(id)),
+            follows,
+          );
           _letGo(chat, model.copyWith(pages: {...model.pages, id: page}), held);
           return held;
         });
@@ -659,8 +677,9 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
       );
       items.insert(queued ? items.length : foot + 1, item);
     }
-    // A decision or a page comes before the items that hold it, so none is
-    // let go here: only a turn that moved on lets them go ([_held]).
+    // A decision or a page the items hold newly comes after them (S523),
+    // and none is let go here: only a turn that moved on lets them go
+    // ([_held]).
     return model.copyWith(
       turn: ThreadPage(
         items: List.unmodifiable(items),
@@ -683,6 +702,21 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
       ),
     );
   }
+
+  /// [model] with its records on their way too, when [follows], what a
+  /// turn, new items or a page that moved name on their way after them,
+  /// names them (S523): the records their new cards and questions point
+  /// at, whose cards stand as bars till they come, as a model's do. The
+  /// other parts it names are its model's, on their way since it came,
+  /// which only a model says, and only shrink: one its model come again
+  /// kept from the one before stays in ([_keeping]).
+  static ChatModel _following(ChatModel model, Set<ModelPart> follows) =>
+      !follows.contains(ModelPart.records) ||
+          model.follows.contains(ModelPart.records)
+      ? model
+      : model.copyWith(
+          follows: Set.unmodifiable({...model.follows, ModelPart.records}),
+        );
 
   /// [follows] with [part] come, which its own change brings (S511); as
   /// it was for none.
@@ -998,10 +1032,12 @@ final partComingProvider = Provider.autoDispose
     });
 
 /// The records [ChatId]'s cards and lines point at that are on their way
-/// (S511; chat-open/p1 A): its turn's while its model names them to come
+/// (S511; chat-open/p1 A): its turn's while its model, or a turn, new
+/// items or a page that came since (S523), names them to come
 /// ([ModelPart.records]), with what its turn let go of meanwhile, and
-/// those of each page of its history read whose records are. Read once for all its cards, and again only as its turn
-/// changes or a page comes or ends, never as each record comes.
+/// those of each page of its history read whose records are. Read once
+/// for all its cards, and again only as its turn changes or a page comes
+/// or ends, never as each record comes.
 final _recordsComingProvider = Provider.autoDispose.family<Records, ChatId>((
   ref,
   chat,

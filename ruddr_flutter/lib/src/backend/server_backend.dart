@@ -667,6 +667,7 @@ final class ServerBackend implements Backend {
               gone: event.removedIds ?? const [],
               pulled: event.pulledIds ?? const [],
             ),
+            follows: modelPartsOf(event.follows),
           ),
         ];
       case wire.ChatModelEventKind.turn when chat != null:
@@ -675,7 +676,12 @@ final class ServerBackend implements Backend {
         final moved = chatTurnOf(turn);
         answers[chat] = {...moved.answers};
         return [
-          ChatTurnMoved(ChatId(chat), moved, fillKey: turn.fillKey),
+          ChatTurnMoved(
+            ChatId(chat),
+            moved,
+            fillKey: turn.fillKey,
+            follows: modelPartsOf(event.follows),
+          ),
           ?_threadsInTurn(chat, turn, answers),
         ];
       case wire.ChatModelEventKind.decision when chat != null:
@@ -688,7 +694,11 @@ final class ServerBackend implements Backend {
         return [
           if (event.page case final page?)
             if (chatPageStateOf(page) case final held?)
-              ChatPageChanged(ChatId(chat), held),
+              ChatPageChanged(
+                ChatId(chat),
+                held,
+                follows: modelPartsOf(event.follows),
+              ),
         ];
       case wire.ChatModelEventKind.draft when chat != null:
         return [

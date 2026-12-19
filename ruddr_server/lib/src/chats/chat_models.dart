@@ -1355,8 +1355,8 @@ final class _Client {
   /// Reads [pages] and [decisions] for [coming], each once, and tells each
   /// as it's read ([_recordIn]). Done once each was read, with the
   /// questions of its pages. One that can't be read ends the chat on this
-  /// stream for its model's ([_fail]); for a page of history's, it comes no
-  /// more.
+  /// stream for its model's ([_fail]); for an event's or a page of
+  /// history's, it comes no more.
   Future<void> _bring(
     int chatId,
     _Told chat,
@@ -1377,7 +1377,10 @@ final class _Client {
     void unread(Object error, Set<int> ids, int id) {
       if (coming.isModel) return _fail(chatId, chat, error);
       models._log(
-        'could not read a record of a page of chat $chatId\'s history: $error',
+        coming.isEvent
+            ? 'could not read a record new to chat $chatId: $error'
+            : 'could not read a record of a page of chat $chatId\'s '
+                  'history: $error',
       );
       ids.remove(id);
       if (identical(told[chatId], chat)) _recordsSettled(chatId, chat);
@@ -1411,11 +1414,12 @@ final class _Client {
   /// Tells chat [chatId] [record], a decision or a page as it stands, its
   /// read or its move's, at its latest alone: one that moved since its read
   /// began is left to the read that move asked for, on its way till then,
-  /// and one [chat] holds at its latest is told no more. A page waits for
-  /// its own questions on their way, which it's read with. One on its way
-  /// is told as it's read, outside its chat's steps, whatever they wait for
-  /// (chat-open/p1 A). Returns the reads of the questions it asks; null for
-  /// none.
+  /// and one [chat] holds at its latest is told no more. A model's page,
+  /// or a page of history's, waits for its own questions on their way,
+  /// which it's read with; an event's goes before them (S523). One on its
+  /// way is told as it's read, outside its chat's steps, whatever they wait
+  /// for (chat-open/p1 A). Returns the reads of the questions it asks; null
+  /// for none.
   Future<void>? _recordIn(int chatId, _Told chat, _Fact record) {
     if (!identical(told[chatId], chat)) return null;
     Future<void>? questions;
@@ -1460,11 +1464,27 @@ final class _Client {
           chat.pageIn(pageId, held: false);
         } else {
           if (held) chat.decisions.addAll(standing.questions);
-          chat.parked[pageId] = record;
           questions = Future.wait([
             for (final each in takes)
               _bring(chatId, chat, each, decisions: standing.questions),
           ]);
+          // An event's goes as soon as it's read, its questions after it,
+          // on their way with its records (S523), though a model or a page
+          // of history takes it too; a model's alone, or a page of
+          // history's, waits for them ([_recordsSettled]).
+          if (takes.any((each) => each.isEvent)) {
+            if (!held ||
+                !_Told.holdsLatest(
+                  seq,
+                  told: chat.pageSeqs[pageId],
+                  moved: models._pageMoved[pageId],
+                )) {
+              _tellPage(chatId, chat, record);
+            }
+            chat.pageIn(pageId, held: true);
+          } else {
+            chat.parked[pageId] = record;
+          }
         }
       default:
         throw StateError('no record: $record');
@@ -1498,8 +1518,10 @@ final class _Client {
     for (final coming in [...chat.coming]) {
       if (!coming.isIn) continue;
       chat.coming.remove(coming);
-      if (coming.isModel) {
-        _arrived(chatId, chat, ChatModelPart.records);
+      if (coming.isModel || coming.isEvent) {
+        if (!chat.coming.any((each) => each.isModel || each.isEvent)) {
+          _arrived(chatId, chat, ChatModelPart.records);
+        }
         continue;
       }
       _add(
@@ -1530,7 +1552,14 @@ final class _Client {
   }
 
   /// Tells chat [chatId] page [record], as it stands; nothing of one gone.
-  void _tellPage(int chatId, _Told chat, _PageMoved record) {
+  /// One that moved names in [follows] what's on its way after it, the
+  /// questions [chat] holds newly among them (S523).
+  void _tellPage(
+    int chatId,
+    _Told chat,
+    _PageMoved record, {
+    List<ChatModelPart>? follows,
+  }) {
     chat.pageSeqs[record.pageId] = record.seq;
     if (record.standing case final standing?) {
       _add(
@@ -1538,6 +1567,7 @@ final class _Client {
           kind: ChatModelEventKind.page,
           chatId: chatId,
           page: standing,
+          follows: follows,
         ),
       );
     }
@@ -1641,8 +1671,10 @@ final class _Client {
     });
   }
 
-  /// Tells chat [chatId] [fact], none older than what [chat] holds: the
-  /// decisions and pages its items or turn hold newly first.
+  /// Tells chat [chatId] [fact], none older than what [chat] holds: a
+  /// turn, its new items or a page as soon as it's read, the decisions
+  /// and pages it holds newly after it, each as it's read (S523;
+  /// chat-open/p1 A).
   Future<void> _apply(int chatId, _Told chat, _Fact fact) async {
     switch (fact) {
       case _TailMoved():
@@ -1678,7 +1710,7 @@ final class _Client {
           for (final call in threadEnds) ?chat.endOf(call),
         ];
         if (items.isEmpty && removed.isEmpty && pulled.isEmpty) return;
-        await _holdNew(chatId, chat, ChatModels._refsIn(items));
+        final records = _newRecords(chat, ChatModels._refsIn(items));
         _add(
           ChatModelEvent(
             kind: ChatModelEventKind.items,
@@ -1691,8 +1723,10 @@ final class _Client {
             ],
             removedIds: removed,
             pulledIds: pulled,
+            follows: records == null ? null : chat.following,
           ),
         );
+        _bringNew(chatId, chat, records);
       case _Part(:final kind, :final seq) when seq <= (chat.seqs[kind] ?? -1):
         return;
       case _Part(
@@ -1712,14 +1746,16 @@ final class _Client {
         // longer holds go with the old one.
         chat.decisions.retainAll(refs.decisions);
         chat.pages.retainAll(refs.pages);
-        await _holdNew(chatId, chat, refs);
+        final records = _newRecords(chat, refs);
         _add(
           ChatModelEvent(
             kind: ChatModelEventKind.turn,
             chatId: chatId,
             turn: turn,
+            follows: chat.following,
           ),
         );
+        _bringNew(chatId, chat, records);
       case _Part() || _StateChange() || _StateRead():
         _tellPart(chatId, chat, fact);
       case _DecisionMoved():
@@ -1744,12 +1780,17 @@ final class _Client {
         // it, dropped or taken by another, is told once more, its row
         // saying so, and is followed no more unless the turn holds it.
         chat.ownIf(chatId, pageId, standing);
-        await _holdNew(chatId, chat, (
+        final records = _newRecords(chat, (
           decisions: standing.questions.toSet(),
           pages: const {},
         ));
-        // Told newer meanwhile, for a page of history.
-        if (chat.pageSeqs[pageId] == seq) _tellPage(chatId, chat, fact);
+        _tellPage(
+          chatId,
+          chat,
+          fact,
+          follows: records == null ? null : chat.following,
+        );
+        _bringNew(chatId, chat, records);
       case _Listing():
     }
   }
@@ -1853,54 +1894,45 @@ final class _Client {
     }
   }
 
-  /// Tells chat [chatId] each of [refs] [chat] doesn't hold yet, as it
-  /// stands, and holds it: a page's questions before the page.
-  Future<void> _holdNew(
-    int chatId,
+  /// The records of [refs], those of a turn, of its new items or of a
+  /// page's questions, that [chat] holds not yet, which it holds from now,
+  /// on their way to it after the event that holds them (S523;
+  /// chat-open/p1 A): its model names its records on their way till each
+  /// is in. Null for none.
+  ({_Coming coming, List<int> decisions, List<int> pages})? _newRecords(
     _Told chat,
     ({Set<int> decisions, Set<int> pages}) refs,
-  ) async {
-    final decisions = {...refs.decisions};
-    final pages = <_PageMoved>[];
-    for (final pageId in refs.pages) {
-      // One the model holds already, as the chat's own, went before.
-      final held = chat.holdsPage(pageId);
-      chat.pages.add(pageId);
-      if (held) continue;
-      final page = await models._pageOf(pageId);
-      chat.ownIf(chatId, pageId, page.value);
-      pages.add(_PageMoved(pageId, page.seq, page.value));
-      decisions.addAll(page.value?.questions ?? const []);
-    }
-    final added = [
-      for (final decisionId in decisions)
+  ) {
+    // One the model holds already, as the chat's own, went before.
+    final pages = [
+      for (final pageId in refs.pages)
+        if (!chat.holdsPage(pageId)) pageId,
+    ];
+    chat.pages.addAll(refs.pages);
+    final decisions = [
+      for (final decisionId in refs.decisions)
         if (chat.decisions.add(decisionId)) decisionId,
     ];
-    // One read of git for the commits linked to them (S352).
-    final standing = await Future.wait([
-      for (final MapEntry(key: id, value: read)
-          in models._decisionsOf(added).entries)
-        read.then((read) => _DecisionMoved(id, read.seq, read.value)),
-    ]);
-    // One on its way to a page of history may have come newer meanwhile,
-    // and one here at its latest is on its way there no more.
-    for (final record in standing) {
-      final id = record.decisionId;
-      if (record.seq <= (chat.decisionSeqs[id] ?? -1)) continue;
-      _tellDecision(chatId, chat, record);
-      if (!_Told.superseded(record.seq, moved: models._decisionMoved[id])) {
-        chat.decisionIn(id, held: record.standing != null);
-      }
+    if (pages.isEmpty && decisions.isEmpty) return null;
+    final coming = _Coming.event(models.decisions?.standingsTogether());
+    chat
+      ..coming.add(coming)
+      ..follows.add(ChatModelPart.records);
+    return (coming: coming, decisions: decisions, pages: pages);
+  }
+
+  /// Reads [records], an event's new ones ([_newRecords]), after it,
+  /// outside its chat's steps, and tells each as it's read.
+  void _bringNew(
+    int chatId,
+    _Told chat,
+    ({_Coming coming, List<int> decisions, List<int> pages})? records,
+  ) {
+    if (records case (:final coming, :final decisions, :final pages)) {
+      unawaited(
+        _bring(chatId, chat, coming, pages: pages, decisions: decisions),
+      );
     }
-    for (final record in pages) {
-      final id = record.pageId;
-      if (record.seq <= (chat.pageSeqs[id] ?? -1)) continue;
-      _tellPage(chatId, chat, record);
-      if (!_Told.superseded(record.seq, moved: models._pageMoved[id])) {
-        chat.pageIn(id, held: record.standing != null);
-      }
-    }
-    _recordsSettled(chatId, chat);
   }
 }
 
@@ -1908,14 +1940,25 @@ final class _Client {
 /// ([DecisionService.standingsTogether]).
 typedef _ReadsDecision = Future<ChatDecision?> Function(int decisionId);
 
-/// The records of a chat's model, or of a page of its history, on their
-/// way to a device's stream (chat-open/p1 A): each till it's told at its
-/// latest, or found gone.
+/// The records of a chat's model, of an event that holds them newly (a
+/// turn, its new items or a page that moved), or of a page of its
+/// history, on their way to a device's stream (chat-open/p1 A; S523): each
+/// till it's told at its latest, or found gone.
 final class _Coming {
   /// Its model's, whose pages are still being listed.
   _Coming.model(this.read)
     : isModel = true,
+      isEvent = false,
       listed = false,
+      before = null,
+      fillKey = null;
+
+  /// Those an event holds newly, a turn, its new items or a page that
+  /// moved, which its model names on their way as its own (S523).
+  _Coming.event(this.read)
+    : isModel = false,
+      isEvent = true,
+      listed = true,
       before = null,
       fillKey = null;
 
@@ -1923,12 +1966,14 @@ final class _Coming {
   /// the fill [fillKey].
   _Coming.page(this.read, {required this.before, required this.fillKey})
     : isModel = false,
+      isEvent = false,
       listed = true;
 
   /// What reads its decisions, together; null for a server with none.
   final _ReadsDecision? read;
 
   final bool isModel;
+  final bool isEvent;
   final String? before;
   final String? fillKey;
 

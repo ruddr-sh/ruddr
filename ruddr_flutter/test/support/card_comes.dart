@@ -32,6 +32,14 @@ final under = YourMessage(
   text: 'Under the card.',
 );
 
+/// Your message before the card in Design pages, alone in its turn till
+/// the card comes after it.
+final before = YourMessage(
+  id: 'before',
+  at: DateTime(2026, 11, 6, 14, 30),
+  text: 'Before the card.',
+);
+
 /// Your message under the card, as the thread draws it.
 Finder get underShown =>
     find.textContaining('Under the card.', findRichText: true);
@@ -112,6 +120,72 @@ Future<void> openDesignPagesOnPhone(
 /// change, and what they fill or fold comes to rest.
 Future<void> recordsCome(WidgetTester tester, FakeBackend backend) async {
   backend.partsCome(DecisionsPage.designPages.id, {ModelPart.records});
+  await settle(tester);
+}
+
+/// Design pages' turn moves on to [items], the records their new cards
+/// point at following it (S523), and what it draws comes to rest.
+Future<void> turnMovesOn(
+  WidgetTester tester,
+  FakeBackend backend,
+  List<ThreadItem> items,
+) async {
+  backend.tellModels(
+    ChatTurnMoved(
+      DecisionsPage.designPages.id,
+      ThreadPage(items: items),
+      follows: const {ModelPart.records},
+    ),
+  );
+  await settle(tester);
+}
+
+/// Design pages' new [items] come, the records their new cards point at
+/// following them (S523), and what they draw comes to rest.
+Future<void> itemsCome(
+  WidgetTester tester,
+  FakeBackend backend,
+  List<ThreadItem> items,
+) async {
+  backend.tellModels(
+    ChatThreadChanged(
+      DecisionsPage.designPages.id,
+      ThreadChange(items: items),
+      follows: const {ModelPart.records},
+    ),
+  );
+  await settle(tester);
+}
+
+/// [page] comes to Design pages, the questions it names following it
+/// (S523), and what it draws comes to rest.
+Future<void> pageComesAhead(
+  WidgetTester tester,
+  FakeBackend backend,
+  ChatPageState page,
+) async {
+  backend.tellModels(
+    ChatPageChanged(
+      DecisionsPage.designPages.id,
+      page,
+      follows: const {ModelPart.records},
+    ),
+  );
+  await settle(tester);
+}
+
+/// [decision]'s record comes after the turn, the items or the page that
+/// hold it, then that the records are all in, as the server tells them
+/// (S523), and what it fills comes to rest.
+Future<void> decisionComesAfter(
+  WidgetTester tester,
+  FakeBackend backend,
+  ChatDecision decision,
+) async {
+  final chat = DecisionsPage.designPages.id;
+  backend
+    ..tellModels(ChatDecisionChanged(chat, decision))
+    ..tellModels(ChatFollows(chat, const {}));
   await settle(tester);
 }
 
