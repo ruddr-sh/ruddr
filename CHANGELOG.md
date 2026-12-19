@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.303.0
+<!-- at abc413da -->
+
+- fix: Shows a file's folds and its head's symbol only once its lines come, rising with them in the same fade, so no fold, button, name or line of Whole file stands before its code. <!-- 20261218142558-A361.md -->
+- feat: Adds Resume to a stopped agent's card after an error, an exit or no status, which brings it back on its session and says why under the card when the server refuses. <!-- 20261219095234-L458.md -->
+- feat: Resume all opens Pause all's sheet, each agent saying Coming back until its terminal joins and then ✓ Back; the bar and the phone's foot count only the agents back, open the sheet again, and give way to Pause all once all are back <!-- 20261219112343-L459.md -->
+
 ## 0.302.3
 <!-- at 0eecf85b -->
 
