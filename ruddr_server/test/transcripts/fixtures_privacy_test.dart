@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 
+import '../../tool/contract_live.dart' show machineZone;
 import '../contract/support/kit.dart';
 
 /// The committed fixtures, every agent kit's recorded transcripts, hold
@@ -557,6 +558,44 @@ void main() {
                   match.group(1),
             },
             everyElement('someone'),
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    "Given this machine's time zone and every committed file of the kits,",
+    () {
+      late String? zone;
+      late Map<String, String> files;
+
+      setUpAll(() {
+        zone = machineZone();
+        files = {
+          for (final file in Directory(
+            Kit.kits,
+          ).listSync(recursive: true).whereType<File>())
+            file.path: _readable(file),
+        };
+      });
+
+      test(
+        'when every word in them is read, '
+        'then none names that zone, which would say where who ran them lives.',
+        () {
+          final named = zone;
+          if (named == null) {
+            markTestSkipped('this machine names no time zone');
+            return;
+          }
+
+          expect(
+            [
+              for (final MapEntry(key: path, value: text) in files.entries)
+                if (text.contains(named)) path,
+            ],
+            isEmpty,
           );
         },
       );

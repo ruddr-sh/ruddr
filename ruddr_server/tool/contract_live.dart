@@ -614,14 +614,42 @@ const codeStandIn = '$homeStandIn/code';
 /// temporary folder is: under your home, its path would name you.
 const coreStandIn = '/tmp/hc.core';
 
+/// The time zone a recording names in place of the machine's, which says
+/// where who ran it lives (L467); a recording whose bytes keep their places
+/// takes it at the zone's length (`sanitize_recording.dart`'s sameLength).
+const zoneStandIn = 'Europe/Luxembourg';
+
+/// This machine's time zone, by its name in the zone database, as a
+/// program it runs takes it: `TZ`'s when that names one, else
+/// `/etc/timezone`'s, else that of the file `/etc/localtime` links to, as
+/// macOS keeps it too; null when none names one.
+String? machineZone() {
+  String? zoneIn(String name) {
+    final at = name.lastIndexOf('zoneinfo/');
+    final zone = (at < 0 ? name : name.substring(at + 'zoneinfo/'.length))
+        .trim()
+        .replaceFirst(RegExp('^:'), '');
+    return RegExp(r'^[A-Za-z]+/[\w/+-]+$').hasMatch(zone) ? zone : null;
+  }
+
+  final timezone = File('/etc/timezone');
+  final localtime = Link('/etc/localtime');
+  return [
+    ?Platform.environment['TZ'],
+    if (timezone.existsSync()) timezone.readAsStringSync(),
+    if (localtime.existsSync()) localtime.targetSync(),
+  ].map(zoneIn).nonNulls.firstOrNull;
+}
+
 /// What a run's recordings hide, each by a stand-in: [given]'s, the
 /// owner's home, as a path and as Claude's name of a project folder in it,
 /// the folders under it that hold the project of [checkout], the folder
 /// the run records in, as [codeStandIn] (S441; go-to-market/p1 A: the open
 /// paths name none of the owner's), as a path, from `~` and as Claude's
-/// name, git name and email, and what the account answered of its
-/// own in [raw]: its email, organisation and plan, its machine's name and
-/// installation. The longest first, so none hides part of another.
+/// name, git name and email, the machine's time zone ([machineZone]), as
+/// [zoneStandIn], and what the account answered of its own in [raw]: its
+/// email, organisation and plan, its machine's name and installation. The
+/// longest first, so none hides part of another.
 ///
 /// The project is the top of [checkout]'s repository as the server reads
 /// it ([Repositories.of]): its main checkout's for a worktree's, as one may
@@ -645,6 +673,7 @@ Future<Map<String, String>> hidesOf(
       '~${folders.substring(home.length)}':
           '~${codeStandIn.substring(homeStandIn.length)}',
     },
+    ?machineZone(): zoneStandIn,
     ...given,
   };
   for (final (key, standIn) in const [

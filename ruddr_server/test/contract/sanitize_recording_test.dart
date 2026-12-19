@@ -5,7 +5,7 @@ import 'package:test/test.dart';
 
 import 'package:ruddr_server/src/agents/outside_sessions.dart';
 
-import '../../tool/contract_live.dart' show hidesOf;
+import '../../tool/contract_live.dart' show hidesOf, machineZone;
 import '../../tool/sanitize_recording.dart' as sanitizer;
 import '../chats/support/chat_world.dart' show scratchGit;
 import '../support/scratch_files.dart';
@@ -153,6 +153,23 @@ void main() {
         hides[OutsideSessions.claudeProjectOf('/home/madeup')],
         OutsideSessions.claudeProjectOf('/home/someone'),
       );
+    },
+  );
+
+  test(
+    "Given this machine's time zone, "
+    "when a live run's hides are read, "
+    'then that zone stands as the stand-in, Europe/Luxembourg, in every recording they hide (L467).',
+    () async {
+      final zone = machineZone();
+      if (zone == null) {
+        markTestSkipped('this machine names no time zone');
+        return;
+      }
+
+      final hides = await hidesOf('/home/madeup', '/nonexistent', const {});
+
+      expect(hides[zone], 'Europe/Luxembourg');
     },
   );
 
