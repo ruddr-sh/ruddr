@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.307.0
+<!-- at 2c459831 -->
+
+- feat: Shows each fold in a review's code as the line that opens the scope it hides, its chevron opening it whole and its buttons showing only under the pointer. <!-- 20261218202109-A359.md -->
+- feat: Underlines the name under the pointer at once in a review's code and in Files, in its own colour on a faint ground. <!-- 20261218202109-A359.md -->
+- feat: Opens a test's code in the Tests view in a box of its own at its row's depth, on the code's ground, its long lines wrapping inside the box. <!-- 20261219114111-A365.md -->
+- fix: Stops a working Grok agent's turn on Pause now, Pause all now and Stop by pressing Ctrl+C, the key Grok takes: Esc left its turn running. <!-- 20261219194147-S535.md -->
+
 ## 0.306.1
 <!-- at 14cf68c9 -->
 
