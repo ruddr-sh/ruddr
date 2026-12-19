@@ -261,12 +261,12 @@ void main() {
 
     testWidgets(
       'when the chat shows, '
-      'then Done until Clear all stands under "coordinator started a thread".',
+      'then Done until Clear all stands under "Design pages started a thread" (L454).',
       (tester) async {
         await startThreaded(tester, backend);
 
         final started = tester.getRect(
-          find.text('coordinator started a thread').last,
+          find.text('Design pages started a thread').last,
         );
         expect(
           tester.getRect(lineOf(Threaded.done)).top,
@@ -1028,29 +1028,26 @@ void main() {
     },
   );
 
-  group(
-    "Given Design pages, its row's news a reply in A context with no window,",
-    () {
-      testWidgets('when the list of chats shows, '
-          'then its row says which thread has news, and coordinator replied.', (
-        tester,
-      ) async {
-        final backend = Threaded.backend();
-        await startThreaded(tester, backend);
+  testWidgets(
+    "Given Design pages, its row's news a reply in A context with no window, "
+    'when the list of chats shows, '
+    'then its row says which thread has news, and Design pages replied (L454).',
+    (tester) async {
+      final backend = Threaded.backend();
+      await startThreaded(tester, backend);
 
-        backend.chats = [Threaded.chat.copyWith(newsThread: Threaded.context)];
-        await deliver(tester);
+      backend.chats = [Threaded.chat.copyWith(newsThread: Threaded.context)];
+      await deliver(tester);
 
-        expect(
-          find.descendant(
-            of: find.byType(ChatRow),
-            matching: find.text(
-              'Thread · A context with no window: coordinator replied',
-            ),
+      expect(
+        find.descendant(
+          of: find.byType(ChatRow),
+          matching: find.text(
+            'Thread · A context with no window: Design pages replied',
           ),
-          findsOneWidget,
-        );
-      });
+        ),
+        findsOneWidget,
+      );
     },
   );
 

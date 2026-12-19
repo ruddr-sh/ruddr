@@ -1273,7 +1273,7 @@ class AgentNote extends StatelessWidget {
     final chat = this.chat;
     final head = Text(
       [
-        name ?? chat?.memberName ?? 'coordinator',
+        name ?? chat?.agentName ?? 'coordinator',
         ?detail,
         stampLabel(at, now),
       ].join(' · '),

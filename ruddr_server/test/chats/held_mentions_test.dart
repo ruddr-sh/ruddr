@@ -80,6 +80,56 @@ void main() {
     );
 
     group(
+      'Given a coordinator reporting session "c-asks", paused, and its member "implementer" idle, reporting session "m-asks",',
+      () {
+        late PauseWorld world;
+        late AgentView coordinator;
+        late Chat implementer;
+
+        setUpAll(() async {
+          world = await PauseWorld.start(builder, roles: await teamRoles());
+          (coordinator, _) = await idleChat(world, 'c-asks');
+          implementer = await idleMember(
+            world,
+            coordinator,
+            'implementer',
+            'm-asks',
+          );
+          await world.pauses.pause(coordinator.chatId);
+        });
+
+        group(
+          'when you send "Ask @coordinator for the plan" to the implementer,',
+          () {
+            late List<ChatItem> waiting;
+
+            setUpAll(() async {
+              await world.agents.sendToChat(
+                implementer.id!,
+                'Ask @coordinator for the plan',
+              );
+              await until(
+                () => world.runsOf(coordinator.chatId).length == 2,
+                what: 'the coordinator to resume',
+              );
+              waiting = world.agents.heldOf(implementer.id!);
+            });
+
+            test(
+              'then the message waits for the coordinator, named coordinator, as the app names a chat with members (L454).',
+              () {
+                expect(
+                  [for (final item in waiting) (item.text, item.toName)],
+                  [('Ask @coordinator for the plan', 'coordinator')],
+                );
+              },
+            );
+          },
+        );
+      },
+    );
+
+    group(
       'Given a coordinator, idle, and "Ask @reviewer for a second pass" waiting in its chat for its member "reviewer", resumed from session "m-ends", not yet ready,',
       () {
         late PauseWorld world;

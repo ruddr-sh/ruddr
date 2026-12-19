@@ -378,7 +378,7 @@ class ChatThreadLine extends ConsumerWidget {
               Text(
                 yours
                     ? 'You started a thread'
-                    : '${chat.memberName ?? 'coordinator'} started a thread',
+                    : '${chat.agentName} started a thread',
                 style: small,
               ),
             ],
@@ -1666,7 +1666,7 @@ class ResolvedBand extends ConsumerWidget {
         (chats) => chats.value
             ?.where((each) => each.id == chat)
             .firstOrNull
-            ?.memberName,
+            ?.agentName,
       ),
     );
     final who = thread.resolvedByAgent ?? false

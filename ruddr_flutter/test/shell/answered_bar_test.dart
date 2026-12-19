@@ -430,7 +430,7 @@ void main() {
 
       testWidgets(
         'when its agent replies on the page at 14:40, '
-        "then Design pages' row reads Page · Decisions page: coordinator replied.",
+        "then Design pages' row reads Page · Decisions page: Design pages replied.",
         (tester) async {
           await startWithReview(tester, backend);
 
@@ -438,7 +438,7 @@ void main() {
           await letPageSettle(tester);
 
           expect(
-            rowLine('Page · Decisions page: coordinator replied'),
+            rowLine('Page · Decisions page: Design pages replied'),
             findsOneWidget,
           );
         },
@@ -446,7 +446,7 @@ void main() {
 
       testWidgets(
         'when its agent replies on the page at 14:40, then on P8 at 14:41, '
-        "then Design pages' row reads Decision · P8: coordinator replied.",
+        "then Design pages' row reads Decision · P8: Design pages replied.",
         (tester) async {
           await startWithReview(tester, backend);
 
@@ -458,13 +458,16 @@ void main() {
           );
           await letPageSettle(tester);
 
-          expect(rowLine('Decision · P8: coordinator replied'), findsOneWidget);
+          expect(
+            rowLine('Decision · P8: Design pages replied'),
+            findsOneWidget,
+          );
         },
       );
 
       testWidgets(
         'when its agent answers your note on the review at 14:40, '
-        "then Design pages' row reads Review · picker.dart 42–43: coordinator replied.",
+        "then Design pages' row reads Review · picker.dart 42–43: Design pages replied.",
         (tester) async {
           await startWithReview(tester, backend);
 
@@ -476,7 +479,7 @@ void main() {
           await letPageSettle(tester);
 
           expect(
-            rowLine('Review · picker.dart 42–43: coordinator replied'),
+            rowLine('Review · picker.dart 42–43: Design pages replied'),
             findsOneWidget,
           );
         },
@@ -505,7 +508,7 @@ void main() {
             (
               message: rowLine('The rules page is next.').evaluate().length,
               reply: rowLine(
-                'Page · Decisions page: coordinator replied',
+                'Page · Decisions page: Design pages replied',
               ).evaluate().length,
             ),
             (message: 1, reply: 0),

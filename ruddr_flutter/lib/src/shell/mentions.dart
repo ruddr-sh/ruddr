@@ -141,10 +141,7 @@ List<Mention> teamOf(Chat chat, List<Chat> chats) {
 /// rail lists it ([everyChatFor]).
 List<Mention> noteTeamOf(Chat chat, List<Chat> chats) => [
   if (chat.coordinator == null || !hasEnded(chat))
-    Mention(
-      chat.id,
-      chat.members.isNotEmpty ? 'coordinator' : chat.memberName ?? chat.name,
-    ),
+    Mention(chat.id, chat.agentName),
   ...teamOf(chat, chats),
 ];
 

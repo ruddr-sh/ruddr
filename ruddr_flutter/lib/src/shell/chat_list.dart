@@ -766,19 +766,19 @@ Widget latestOf(
   Chat(state: AgentState.idle, interrupted: final interruption?, :final kind)
       when !interruption.waitsForYou =>
     InterruptionText(interruption: interruption, kind: kind, style: style),
-  Chat(answeredThreads: [final answered, ...], :final memberName)
+  Chat(answeredThreads: [final answered, ...], :final agentName)
       when _answerIsNewest(answered, chat) =>
     Text(
       '${answered.kind.label} · ${answeredName ?? answered.title}: '
-      '${memberName ?? 'coordinator'} replied',
+      '$agentName replied',
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
       style: style,
     ),
-  Chat(:final newsThread?, :final memberName)
+  Chat(:final newsThread?, :final agentName)
       when _threadIsNewest(newsThread, chat.latestWrittenAt) =>
     Text(
-      'Thread · ${newsThread.topic}: ${memberName ?? 'coordinator'} '
+      'Thread · ${newsThread.topic}: $agentName '
       '${newsThread.byAgent && !newsThread.yoursIn ? 'started it' : 'replied'}',
       maxLines: 1,
       overflow: TextOverflow.ellipsis,

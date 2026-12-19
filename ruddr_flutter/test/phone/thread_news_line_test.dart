@@ -37,7 +37,7 @@ void main() {
         (
           message: rowLine('The rules page is next.').evaluate().length,
           thread: rowLine(
-            'Thread · Conflict rules: coordinator replied',
+            'Thread · Conflict rules: Sync v2 replied',
           ).evaluate().length,
         ),
         (message: 1, thread: 0),
@@ -48,7 +48,7 @@ void main() {
   testWidgets(
     "Given Sync v2's latest message at 15:30, then its reply in Conflict rules at 15:44, on the phone, "
     'when the chats show, '
-    "then Sync v2's row reads Thread · Conflict rules: coordinator replied.",
+    "then Sync v2's row reads Thread · Conflict rules: Sync v2 replied.",
     (tester) async {
       final backend = Threaded.backend()
         ..chats = [
@@ -65,7 +65,7 @@ void main() {
         (
           message: rowLine('The rules page is next.').evaluate().length,
           thread: rowLine(
-            'Thread · Conflict rules: coordinator replied',
+            'Thread · Conflict rules: Sync v2 replied',
           ).evaluate().length,
         ),
         (message: 0, thread: 1),
@@ -117,7 +117,7 @@ void main() {
         (
           stopped: rowLine('Stopped · Stopped on an error').evaluate().length,
           thread: rowLine(
-            'Thread · Conflict rules: coordinator replied',
+            'Thread · Conflict rules: Sync v2 replied',
           ).evaluate().length,
         ),
         (stopped: 1, thread: 0),

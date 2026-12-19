@@ -7,6 +7,7 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart' show sha256;
 import 'package:hc_client/hc_client.dart';
 import 'package:meta/meta.dart';
+import 'package:ruddr_client/agent_name.dart';
 import 'package:serverpod/serverpod.dart';
 
 import '../approvals/pending_approvals.dart';
@@ -10771,12 +10772,21 @@ final class AgentService {
     return newest ?? newestEnded;
   }
 
-  /// [chatId]'s name in its team, as an @ names it: `coordinator` for the
-  /// coordinator, a member's name for a member.
+  /// [chatId]'s agent's name, as an @ names it and the app names it
+  /// everywhere ([agentNameOf]; L454): `coordinator` for a chat that has
+  /// members, as the list's rows find them, a member's name for a member,
+  /// and any other chat's own name.
   String? _teamName(int chatId) {
     final chat = _chats[chatId];
     if (chat == null) return null;
-    return chat.coordinatorChatId == null ? 'coordinator' : chat.memberName;
+    return agentNameOf(
+      hasMembers: _chats.values.any(
+        (member) =>
+            member.coordinatorChatId == chatId && member.memberName != null,
+      ),
+      memberName: chat.memberName,
+      chatName: chat.name ?? 'chat $chatId',
+    );
   }
 
   /// Whether what waits on [chatId] may go in (§21): its agent is ready,

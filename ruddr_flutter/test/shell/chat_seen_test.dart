@@ -68,7 +68,7 @@ final tagAllow = Approval(
 
 /// The line Design pages' row says while A context with no window has
 /// news.
-const contextLine = 'Thread · A context with no window: coordinator replied';
+const contextLine = 'Thread · A context with no window: Design pages replied';
 
 /// Lets the server tell Retry fix's row changed, its agent having answered
 /// a message of yours at [answeredAt], and seen at [seenAt] when given.
