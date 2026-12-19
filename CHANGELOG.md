@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.304.1
+<!-- at ed05a2d9 -->
+
+- fix: A Claude chat resumed after an interruption no longer shows "No response requested." as its agent's reply, a line Claude writes itself <!-- 20261219134707-L463.md -->
+
 ## 0.304.0
 <!-- at 63c326a2 -->
 
