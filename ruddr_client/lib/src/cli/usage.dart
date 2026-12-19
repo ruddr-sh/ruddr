@@ -392,7 +392,10 @@ const commandHelps = [
   CommandHelp('chat', 'rename', 'Renames a chat, on the owner\'s ask.', '''
   $cliName chat rename [<chat>] <<'MD'
       Names the chat, your own without <chat>, with the name you pipe in, as
-      the app's Rename does; a blank one clears it. Prints
+      the app's Rename does; a blank one clears it. A member of your team
+      is renamed in it, by you alone, its coordinator, to a name
+      `agent start --name` takes and no other member holds: its sends, its
+      units and its team.yaml line go by the new name from then on. Prints
       `chat 12 · renamed`, or `chat 12 · unchanged` when it had that name.'''),
   CommandHelp('chat', 'archive', 'Archives a chat, on the owner\'s ask.', '''
   $cliName chat archive [<chat>]

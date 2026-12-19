@@ -15,6 +15,7 @@ import '../chats/chat_place.dart';
 import '../chats/compactions.dart';
 import '../decisions/owed_lines.dart';
 import '../generated/protocol.dart';
+import '../projects/folder_moves.dart' show replaceFile;
 import '../projects/repositories.dart' show Repositories;
 import '../reviews/review_diff.dart' show patchedFilesOf;
 import '../rows/rule_rows.dart';
@@ -912,6 +913,195 @@ final class Units implements OwedLines, TeamUnits {
   /// Tells a team's review [unit] as it's kept now (S131).
   void _told(TeamUnit unit) {
     if (!_unitChanges.isClosed) _unitChanges.add(unit);
+  }
+
+  /// Renames member chat [chatId] of coordinator chat [teamId]'s team from
+  /// [from] to [to] (S525), as its coordinator's `ruddr chat rename` does,
+  /// so that each unit of the team neither landed nor dropped reads as if
+  /// started under [to] (S525's answer, 1). In one transaction: its name
+  /// in the team; each such unit's member and reviewer; and the name of
+  /// each such unit's step by it, a `by` or a move's from and to
+  /// ([renamedMove]). Then each item whose line one of those units wrote
+  /// last takes that unit's line anew ([_itemRenamed]), and the team's
+  /// settings name [to] ([_settingsRenamed]): its line, every `reviewer:`
+  /// naming [from], and a `reviewer:` line for each other member whose
+  /// role gives it [from] as its reviewer (S525's answer, 2). Units landed
+  /// or dropped keep every name. The units under [to], left by a member
+  /// that ended or was deleted, are its from then on, as they'd be a
+  /// start's under that name. The caller checks that the team may give it
+  /// [to] ([TeamService.renameMember]).
+  ///
+  /// Throws [AgentException] as [AgentService.renameMember] does.
+  Future<void> renameMember(int teamId, int chatId, String from, String to) =>
+      _locked(() async {
+        TeamUnit renamed(TeamUnit unit) => unit.copyWith(
+          member: unit.member == from ? to : unit.member,
+          reviewer: unit.reviewer == from ? to : unit.reviewer,
+        );
+        final open = [
+          for (final unit in _units.values)
+            if (unit.coordinatorChatId == teamId && !_isOver(unit)) unit,
+        ];
+        final named = [
+          for (final unit in open)
+            if (unit.member == from || unit.reviewer == from) unit,
+        ];
+        // Those whose role gives them [from] as their reviewer, and whose
+        // line in the settings names none, read before any write.
+        final pinned = <String>{};
+        for (final member in team.membersOf(teamId)) {
+          final name = member.memberName;
+          if (member.id == chatId || name == null) continue;
+          if (settings.current.members[name]?.reviewer != null) continue;
+          if ((await _roleOf(member))?.reviewer == from) pinned.add(name);
+        }
+        final stepped = <int>{};
+        await agents.renameMember(
+          chatId,
+          to,
+          also: (session, transaction) async {
+            for (final unit in named) {
+              // Its member and its reviewer alone.
+              await TeamUnit.db.updateRow(
+                session,
+                renamed(unit),
+                columns: (t) => [t.member, t.reviewer],
+                transaction: transaction,
+              );
+            }
+            if (open.isEmpty) return;
+            final steps = await UnitStep.db.find(
+              session,
+              where: (t) =>
+                  t.unitId.inSet({for (final unit in open) unit.id!}) &
+                  (t.by.equals(from) | t.kind.equals(UnitStepKind.moved)),
+              transaction: transaction,
+            );
+            for (final step in steps) {
+              final text = step.kind == UnitStepKind.moved
+                  ? renamedMove(step.text, from, to)
+                  : step.text;
+              final by = step.by == from ? to : step.by;
+              if (by == step.by && text == step.text) continue;
+              await UnitStep.db.updateRow(
+                session,
+                step.copyWith(by: by, text: text),
+                columns: (t) => [t.by, t.text],
+                transaction: transaction,
+              );
+              stepped.add(step.unitId);
+            }
+          },
+        );
+        final before = {for (final unit in named) unit.id!: unit};
+        for (final unit in named) {
+          _units[unit.id!] = renamed(_units[unit.id!] ?? unit);
+        }
+        await _itemsRenamed(teamId, before);
+        for (final unit in open) {
+          if (!before.containsKey(unit.id) && !stepped.contains(unit.id)) {
+            continue;
+          }
+          final saved = _units[unit.id!]!;
+          _told(saved);
+          await state?.unitChanged(saved);
+          _changed(saved);
+        }
+        // Those under its new name may be its to start now.
+        _soonByName(teamId, to);
+        await _settingsRenamed(from, to, pinned: pinned);
+      });
+
+  /// A `moved` step's [text] with the name [from] in it renamed [to]: a
+  /// review's move from or to it ([reviewMoveText]), or a unit's move from
+  /// or to it, as `from server-implementer to app-implementer`; any other
+  /// text as it is.
+  static String? renamedMove(String? text, String from, String to) {
+    String name(String each) => each == from ? to : each;
+    if (reviewMoveIn(text) case (from: final was, to: final now)) {
+      return reviewMoveText(name(was), name(now));
+    }
+    if (text case final text? when text.startsWith('from ')) {
+      final names = text.substring('from '.length).split(' to ');
+      if (names.length == 2 && names.every((each) => each.isNotEmpty)) {
+        return 'from ${name(names[0])} to ${name(names[1])}';
+      }
+    }
+    return text;
+  }
+
+  /// The items of team [teamId] whose line one of [before]'s units, renamed
+  /// since, wrote last, as their latest step says (state-r3/p1 A): each
+  /// takes that unit's line anew, written as a step's is ([_itemOf]), in a
+  /// transaction of its own. An item whose line another unit wrote last
+  /// keeps it.
+  Future<void> _itemsRenamed(int teamId, Map<int, TeamUnit> before) async {
+    final latest = <String, TeamUnit>{};
+    for (final unit in _units.values) {
+      final block = unit.item;
+      if (unit.coordinatorChatId != teamId || block == null) continue;
+      final last = latest[block];
+      if (last == null ||
+          unit.steppedAt.isAfter(last.steppedAt) ||
+          (unit.steppedAt == last.steppedAt && unit.id! > last.id!)) {
+        latest[block] = unit;
+      }
+    }
+    for (final unit in latest.values) {
+      if (before[unit.id] case final was?) {
+        await _itemRenamed(unit, before: was);
+      }
+    }
+  }
+
+  /// [unit]'s item's line now that its member or its reviewer is renamed,
+  /// [before] as it was: written as a step's is ([_itemOf]), in a
+  /// transaction of its own, none when the line and the members on it
+  /// stay.
+  Future<void> _itemRenamed(TeamUnit unit, {required TeamUnit before}) async {
+    final state = this.state;
+    if (state == null) return;
+    await state.unitItem(
+      unit.coordinatorChatId,
+      _itemOf(
+        unit,
+        atCoordinator:
+            unit.status == UnitStatus.parked && _parkedAtItsCoordinator(unit),
+        before: before,
+      ),
+      (writeItem) => withSession(
+        (session) => session.db.transaction(
+          (transaction) => writeItem(session, transaction),
+        ),
+      ),
+    );
+  }
+
+  /// The team's settings with member [from] renamed [to], and the members
+  /// [pinned] given [to] as their reviewer ([withMemberRenamed]), replaced
+  /// at once, or written anew with those lines alone where there were
+  /// none; logged when they can't be, as the rename stands.
+  Future<void> _settingsRenamed(
+    String from,
+    String to, {
+    required Set<String> pinned,
+  }) async {
+    final file = File(settings.path);
+    try {
+      final exists = await file.exists();
+      if (!exists && pinned.isEmpty) return;
+      final renamed = withMemberRenamed(
+        exists ? await file.readAsString() : '',
+        from,
+        to,
+        pin: pinned,
+      );
+      if (renamed == null) return;
+      await replaceFile(file, renamed);
+      _log('the team\'s settings name $to as they named $from');
+    } on Object catch (error) {
+      _log('the team\'s settings still name $from, renamed $to: $error');
+    }
   }
 
   // The coordinator's verbs.

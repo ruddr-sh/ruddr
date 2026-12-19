@@ -76,17 +76,13 @@ void main() {
             ].join(' · ');
 
             test(
-              'then the chats not archived come first, a line each with its number, name, project, state and when it last had something for you.',
+              'then the chats not archived come first, a line each with its number, name, a member\'s its name in its team (L232), project, state and when it last had something for you.',
               () {
                 expect(
                   lines.take(2),
                   unorderedEquals([
                     lineOf(lead.chatId, 'Payments', 'idle'),
-                    lineOf(
-                      implementer.chatId,
-                      rows[implementer.chatId]!.name ?? '(no name)',
-                      'working',
-                    ),
+                    lineOf(implementer.chatId, 'implementer', 'working'),
                   ]),
                 );
               },
@@ -130,7 +126,7 @@ void main() {
 
           test(
             'when the coordinator lists the chats, '
-            'then the implementer\'s line says it pauses, as the app\'s list does.',
+            'then the implementer\'s line, under its name in its team (L232), says it pauses, as the app\'s list does.',
             () async {
               final lines = (await world.house.chats(
                 world.tokenOf(lead),
@@ -144,7 +140,7 @@ void main() {
                 [
                   [
                     'chat ${implementer.chatId}',
-                    row.name ?? '(no name)',
+                    'implementer',
                     'refunds',
                     'pausing',
                     _timeOf(row.newsAt ?? row.createdAt),

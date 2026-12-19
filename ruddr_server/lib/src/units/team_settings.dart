@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:io/io.dart' show shellSplit;
 import 'package:yaml/yaml.dart';
+import 'package:yaml_edit/yaml_edit.dart' show YamlEditor, wrapAsYamlNode;
 
 import '../generated/protocol.dart' show AgentRole;
 import '../team/branches.dart';
@@ -532,6 +533,142 @@ String? withProjectRenamed(String text, String from, String to) {
     key.span.end.offset,
     _yamlKey(to),
   );
+}
+
+/// [text], a team.yaml ([TeamSettings]), with member [from] renamed [to]
+/// (S525): its line under `members:` moved over [to]'s, which goes, so the
+/// member keeps its own lane and reviewer, and every `reviewer:` there
+/// naming [from] names [to]; then each member of [pin] given [to] as its
+/// reviewer, on its line, or a line of its own (S525's answer, 2). The
+/// keys and names alone change, the rest byte for byte but the line that
+/// goes and those added; a node an alias repeats changes once, where its
+/// anchor stands. Blank [text] is settings with none of these yet. Null
+/// when there's nothing to change, or for text that isn't YAML or a map,
+/// or whose `members:` isn't one.
+String? withMemberRenamed(
+  String text,
+  String from,
+  String to, {
+  Set<String> pin = const {},
+}) {
+  if (from == to) return null;
+  if (text.trim().isEmpty) {
+    if (pin.isEmpty) return null;
+    return [
+      'members:',
+      for (final name in pin)
+        '  ${_yamlKey(name)}: { reviewer: ${_yamlKey(to)} }',
+      '',
+    ].join('\n');
+  }
+  final Object? document;
+  try {
+    document = loadYaml(text);
+  } on YamlException {
+    return null;
+  }
+  if (document is! YamlMap) return null;
+  final members = switch (document.nodes['members']) {
+    null => YamlMap(),
+    final YamlMap members => members,
+    _ => null,
+  };
+  if (members == null) return null;
+  bool names(YamlNode? node, String name) =>
+      node is YamlScalar && node.value == name;
+  final keys = members.nodes.keys.whereType<YamlNode>();
+  final reviewers = [
+    for (final value in members.nodes.values)
+      if (value is YamlMap && names(value.nodes['reviewer'], from)) value,
+  ];
+  if (!keys.any((key) => names(key, from) || names(key, to)) &&
+      reviewers.isEmpty &&
+      pin.isEmpty) {
+    return null;
+  }
+  // The new name's line goes first: an ended member's left over, which
+  // would change the member's lane and reviewer.
+  var renamed = keys.any((key) => names(key, to))
+      ? (YamlEditor(text)..remove(['members', to])).toString()
+      : text;
+  final left = _membersIn(renamed) ?? YamlMap();
+  // Each name once by where it starts: an alias gives its anchor's node,
+  // and its span, again.
+  final spans = {
+    for (final key in left.nodes.keys.whereType<YamlNode>())
+      if (names(key, from)) key.span.start.offset: key.span,
+    for (final value in left.nodes.values)
+      if (value is YamlMap)
+        if (value.nodes['reviewer'] case final reviewer?
+            when names(reviewer, from))
+          reviewer.span.start.offset: reviewer.span,
+  }.values.toList()..sort((a, b) => b.start.offset.compareTo(a.start.offset));
+  // The last first, so each one's offsets hold; the name alone, as a plain
+  // scalar's span in a flow map runs on over the spaces after it.
+  for (final span in spans) {
+    renamed = renamed.replaceRange(
+      span.start.offset,
+      span.start.offset + span.text.trimRight().length,
+      _yamlKey(to),
+    );
+  }
+  if (pin.isEmpty) return renamed;
+  // A pinned member's line written as a flow map takes its reviewer after
+  // its last value, as such a line is written by hand: the value's name
+  // alone, as a plain scalar's span in a flow map runs on over the spaces
+  // after it. The others go through the editor.
+  final flows = <(int, String)>[];
+  final others = <String>[];
+  final lines = _membersIn(renamed);
+  for (final name in pin) {
+    if (lines?.nodes[name] case final YamlMap line
+        when line.style == CollectionStyle.FLOW && line.nodes.isNotEmpty) {
+      final last = line.nodes.values.last.span;
+      flows.add((
+        last.start.offset + last.text.trimRight().length,
+        ', reviewer: ${_yamlKey(to)}',
+      ));
+    } else {
+      others.add(name);
+    }
+  }
+  flows.sort((a, b) => b.$1.compareTo(a.$1));
+  for (final (at, words) in flows) {
+    renamed = renamed.replaceRange(at, at, words);
+  }
+  if (others.isEmpty) return renamed;
+  final editor = YamlEditor(renamed);
+  final written = _membersIn(renamed);
+  // A line of its own as the others are written, on one line.
+  YamlNode line() => wrapAsYamlNode({
+    'reviewer': to,
+  }, collectionStyle: CollectionStyle.FLOW);
+  for (final name in others) {
+    if (written == null) {
+      editor.update(['members'], {name: line()});
+    } else if (written.nodes[name] is YamlMap) {
+      editor.update(['members', name, 'reviewer'], to);
+    } else {
+      editor.update(['members', name], line());
+    }
+  }
+  return editor.toString();
+}
+
+/// [text]'s `members:` map, or null for text that isn't YAML or holds
+/// none.
+YamlMap? _membersIn(String text) {
+  final Object? document;
+  try {
+    document = loadYaml(text);
+  } on YamlException {
+    return null;
+  }
+  if (document is! YamlMap) return null;
+  return switch (document.nodes['members']) {
+    final YamlMap members => members,
+    _ => null,
+  };
 }
 
 /// [name] as a YAML key: plain when it's letters, digits, `_`, `.` and `-`

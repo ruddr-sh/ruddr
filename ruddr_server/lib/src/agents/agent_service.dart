@@ -3596,6 +3596,51 @@ final class AgentService {
     return (was: was, took: chosen);
   }
 
+  /// Names member chat [chatId] [name] in its team (S525): its name there,
+  /// which its rows, its sends and its units go by. Its row's name is
+  /// written with what [also] writes, in one transaction, then the chat
+  /// is told as renamed. The caller checks that its team may give it
+  /// [name].
+  ///
+  /// Throws [AgentException] `notFound` for a chat that isn't this
+  /// server's, or `invalid` for one that's no member.
+  Future<void> renameMember(
+    int chatId,
+    String name, {
+    Future<void> Function(Session session, Transaction transaction)? also,
+  }) async {
+    if (!_isLoaded) await loaded;
+    final chat = _chats[chatId];
+    if (chat == null) {
+      throw AgentException(
+        kind: AgentErrorKind.notFound,
+        message: 'no chat $chatId',
+      );
+    }
+    if (chat.coordinatorChatId == null || chat.memberName == null) {
+      throw AgentException(
+        kind: AgentErrorKind.invalid,
+        message: 'chat $chatId is no member of a team',
+      );
+    }
+    await withSession(
+      (session) => session.db.transaction((transaction) async {
+        await Chat.db.updateRow(
+          session,
+          chat.copyWith(memberName: name),
+          columns: (t) => [t.memberName],
+          transaction: transaction,
+        );
+        await also?.call(session, transaction);
+      }),
+    );
+    // Only the name: any other write may have changed the row meanwhile.
+    if (_chats[chatId] case final current?) {
+      _chats[chatId] = current.copyWith(memberName: name);
+      _announce(_chats[chatId]!);
+    }
+  }
+
   /// Gives chat [chatId] [role] after it's made (S133; SPEC §19), or no
   /// role for a [role] null or blank: the role its agent takes at its next
   /// launch, kept in its record as its pending role until that launch is in,

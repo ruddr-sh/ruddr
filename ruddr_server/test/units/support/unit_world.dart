@@ -6,6 +6,7 @@ import 'package:hc_client/testing.dart' show FakeHcCore;
 import 'package:ruddr_server/src/agents/agent_machine.dart'
     show AgentMachine, CancelPause;
 import 'package:ruddr_server/src/agents/agent_service.dart' show WithSession;
+import 'package:ruddr_server/src/chats/chat_deletes.dart';
 import 'package:ruddr_server/src/chats/chat_models.dart';
 import 'package:ruddr_server/src/chats/compactions.dart';
 import 'package:ruddr_server/src/chats/not_seen_lines.dart';
@@ -13,11 +14,15 @@ import 'package:ruddr_server/src/decisions/decision_service.dart';
 import 'package:ruddr_server/src/files/files_service.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/languages/languages.dart';
+import 'package:ruddr_server/src/chats/pauses.dart';
+import 'package:ruddr_server/src/projects/agent_keeps.dart';
+import 'package:ruddr_server/src/projects/project_renames.dart';
 import 'package:ruddr_server/src/projects/project_service.dart';
 import 'package:ruddr_server/src/reviews/review_git.dart';
 import 'package:ruddr_server/src/roles/roles.dart';
 import 'package:ruddr_server/src/rows/rule_rows.dart';
 import 'package:ruddr_server/src/state/state_service.dart';
+import 'package:ruddr_server/src/team/housekeeping.dart';
 import 'package:ruddr_server/src/threads/thread_service.dart';
 import 'package:ruddr_server/src/units/landing.dart';
 import 'package:ruddr_server/src/units/migration_remake.dart';
@@ -1368,6 +1373,65 @@ final class UnitWorld {
       }
     }
   }
+
+  /// Deletes [teammate]'s chat as your Delete does, each service the
+  /// world runs forgetting it, its units' too (mechanics only).
+  Future<void> delete(Teammate teammate) => _deletes().delete(teammate.chatId);
+
+  /// Your housekeeping over the world's chats and units as `run` wires it
+  /// (S358): a member's rename renames its units with it (S525). Its
+  /// projects' renames keep no agent's files (mechanics only).
+  Housekeeping house() {
+    final pauses = Pauses(
+      agents: chats.agents,
+      list: chats.list,
+      compactor: compactor,
+      team: chats.team,
+      logLine: logLines.add,
+    );
+    return Housekeeping(
+      team: chats.team,
+      agents: chats.agents,
+      pauses: pauses,
+      deletes: _deletes(),
+      list: chats.list,
+      projects: chats.projects!,
+      renames: ProjectRenames(
+        projects: chats.projects!,
+        agents: chats.agents,
+        pauses: pauses,
+        keeps: AgentKeeps(),
+      ),
+      units: units,
+      log: logLines.add,
+    );
+  }
+
+  /// The world's Delete, as `run` wires it.
+  ChatDeletes _deletes() => ChatDeletes(
+    agents: chats.agents,
+    list: chats.list,
+    transcripts: chats.transcripts,
+    state: state,
+    units: units,
+    asks: chats.asks,
+    wakes: wakes,
+    decisions: decisions,
+  );
+
+  /// The lines of your housekeeping the server keeps for [teammate]'s
+  /// chat (S358), oldest first: each one's kind, the name the chat it
+  /// changed showed, that chat, and its text.
+  Future<List<(ChatItemKind, String?, int?, String?)>> houseLinesOf(
+    Teammate teammate,
+  ) async => [
+    for (final line in await HouseLine.db.find(
+      _sessionBuilder.build(),
+      where: (t) => t.chatId.equals(teammate.chatId),
+      orderBy: (t) => t.id,
+    ))
+      (line.kind, line.toName, line.toChatId, line.text),
+  ];
 
   /// [teammate]'s name in its team.
   String memberNameOf(Teammate teammate) =>

@@ -1242,4 +1242,23 @@ projects:
     },
     rollbackDatabase: RollbackDatabase.disabled,
   );
+
+  test(
+    'Given a team.yaml whose members first and second share, by an anchor and its alias, a line naming grok their reviewer, '
+    'when grok is renamed app-builder (S525), '
+    'then the anchor\'s line names app-builder, once, and the alias stays.',
+    () {
+      const text = '''
+members:
+  first: &shared { lane: standard, reviewer: grok }
+  second: *shared
+''';
+
+      expect(withMemberRenamed(text, 'grok', 'app-builder'), '''
+members:
+  first: &shared { lane: standard, reviewer: app-builder }
+  second: *shared
+''');
+    },
+  );
 }

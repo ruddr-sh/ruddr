@@ -11,6 +11,7 @@ import '../projects/project_renames.dart';
 import '../projects/project_service.dart';
 import '../projects/repositories.dart';
 import '../transcripts/team_calls.dart' show chatNumberOf;
+import '../units/units.dart';
 import 'team_service.dart';
 
 /// Your housekeeping, done by an agent on your ask (S358; SPEC §20, Your
@@ -39,6 +40,7 @@ final class Housekeeping {
     required this.list,
     required this.projects,
     required this.renames,
+    this.units,
     void Function(String message)? log,
   }) : _log = log ?? ((_) {});
 
@@ -51,19 +53,31 @@ final class Housekeeping {
   final ChatList list;
   final ProjectService projects;
   final ProjectRenames renames;
+
+  /// The teams' units, whose member and reviewer a member's rename renames
+  /// (S525). Without them, its rename renames its chat's name in its team
+  /// alone.
+  final Units? units;
   final void Function(String message) _log;
 
   /// `ruddr chat rename [<chat>]`: names the chat [named] [name], as the
   /// app's Rename does; a blank one clears it, and its agent's latest
-  /// title shows again. Prints `chat 12 · renamed`, or `chat 12 ·
-  /// unchanged` when the name it kept, as its store keeps names, is the
-  /// one it had, which no line tells.
+  /// title shows again. A member is renamed in its team, by its
+  /// coordinator alone ([_renameMember]). Prints `chat 12 · renamed`, or
+  /// `chat 12 · unchanged` when the name it kept, as its store keeps
+  /// names, is the one it had, which no line tells.
   ///
   /// Throws [AgentException]: `unauthorized` for a token of no live chat;
-  /// `notFound` for a chat [named] reaches none of.
+  /// `notFound` for a chat [named] reaches none of; `invalid` for a
+  /// member's rename by any but its coordinator, or to a name its team
+  /// can't give it ([TeamService.renameMember]).
   Future<String> renameChat(String token, String? named, String name) async {
     final caller = await team.callerOf(token);
-    final chatId = _chatOf(caller, named).id!;
+    final chat = _chatOf(caller, named);
+    if (chat.memberName != null) {
+      return _renameMember(caller, chat, name.trim());
+    }
+    final chatId = chat.id!;
     final shown = await _shownOf(caller, chatId);
     final (:was, :took) = await agents.rename(chatId, name);
     if (took == was) return 'chat $chatId · unchanged';
@@ -74,6 +88,43 @@ final class Housekeeping {
       chatId,
       shown: shown,
       text: took ?? '',
+    );
+    return 'chat $chatId · renamed';
+  }
+
+  /// Renames [member] [name] in its team (S525; L232): by its
+  /// coordinator alone, [caller], as the app leaves a member's name to it.
+  /// Its old name names nothing from then on, as if it had started under
+  /// the new one: its rows, its sends, its units neither landed nor
+  /// dropped ([Units.renameMember]) and its team's settings go by [name].
+  /// Two renames of it at once go one after the other
+  /// ([TeamService.renameMember]).
+  Future<String> _renameMember(Chat caller, Chat member, String name) async {
+    final chatId = member.id!;
+    if (member.coordinatorChatId != caller.id) {
+      throw _invalid(
+        'chat $chatId is ${member.memberName} in chat '
+        '${member.coordinatorChatId}\'s team: only its coordinator renames it',
+      );
+    }
+    final from = await team.renameMember(chatId, caller.id!, name, (
+      from,
+    ) async {
+      if (units case final units?) {
+        await units.renameMember(caller.id!, chatId, from, name);
+      } else {
+        await agents.renameMember(chatId, name);
+      }
+    });
+    if (from == null) return 'chat $chatId · unchanged';
+    _log('chat ${caller.id} renamed its member $from $name on your ask');
+    // The name it showed, as a member shows its name in its team.
+    await _keptChat(
+      caller,
+      ChatItemKind.renamedChat,
+      chatId,
+      shown: from,
+      text: name,
     );
     return 'chat $chatId · renamed';
   }
@@ -166,7 +217,8 @@ final class Housekeeping {
         if (agents.chat(row.chatId) case final chat?)
           [
             'chat ${row.chatId}',
-            _oneLine(row.name) ?? '(no name)',
+            // A member by its name in its team (L232).
+            _oneLine(list.shownNameOf(row.chatId)) ?? '(no name)',
             projectNames[row.projectId] ?? '(no project)',
             switch (row) {
               ChatListRow(archivedAt: _?) => 'archived',

@@ -11,6 +11,7 @@ import '../chats/picks.dart';
 import '../generated/protocol.dart';
 import '../machine/subscriptions.dart' show Subscriptions;
 import '../roles/roles.dart';
+import '../serial.dart' show KeyedSerial;
 import '../transcripts/team_calls.dart'
     show chatNumberOf, freshAtRestLine, freshLine;
 import 'worktrees.dart';
@@ -49,6 +50,9 @@ final class TeamService {
   /// The names starts are taking now, by coordinator chat: a start still
   /// pending holds its name (§20, Names).
   final _starting = <int, Set<String>>{};
+
+  /// The renames of each member, by its chat, one at a time (S525).
+  final _renames = KeyedSerial<int>();
 
   /// The coordinators pausing (§21), which start no more members.
   final _closed = <int>{};
@@ -1055,6 +1059,67 @@ final class TeamService {
       }
     }
   }
+
+  /// Renames member chat [chatId] of coordinator chat [teamId]'s team
+  /// [name] by [rename] (S525), as a start under that name takes it
+  /// (`agent start --name`): a name of 1 to 32 of a-z 0-9 - _, that no
+  /// other member of the team holds ([_holds]), nor one starting, nor the
+  /// coordinator, held for it from here until [rename] is done. A chat's
+  /// renames go one at a time, each given the name the one before it left
+  /// it, [rename]'s `from`, read once the one before it is done. Once
+  /// [rename] is done, the members that ended under [name] leave the team
+  /// for Archived ([_leaveName]), as a start's join takes them out.
+  /// Returns the name it went by, or null for one that went by [name]
+  /// already.
+  ///
+  /// Throws [AgentException]: `notFound` for a chat that isn't a member of
+  /// that team; `invalid` for a name that isn't one, or one the team
+  /// holds, saying who holds it.
+  Future<String?> renameMember(
+    int chatId,
+    int teamId,
+    String name,
+    Future<void> Function(String from) rename,
+  ) => _renames.run(chatId, () async {
+    final member = agents.chat(chatId);
+    final from = member?.memberName;
+    if (member == null || member.coordinatorChatId != teamId || from == null) {
+      throw _notFound(
+        'chat $chatId',
+        why: 'chat $chatId is no member of your team',
+      );
+    }
+    if (from == name) return null;
+    _checkName(name);
+    // From here to the reservation nothing is awaited: a start under the
+    // name meanwhile finds it taken.
+    if (name == coordinator) {
+      throw _invalid('$name is your team\'s coordinator: name another');
+    }
+    if (_starting[teamId]?.contains(name) ?? false) {
+      throw _invalid('$name is starting in your team: name another');
+    }
+    for (final holder in membersOf(teamId)) {
+      if (holder.id != chatId && holder.memberName == name && _holds(holder)) {
+        throw _invalid(
+          '$name is chat ${holder.id}\'s in your team: name another',
+        );
+      }
+    }
+    final starting = _starting[teamId] ??= {};
+    starting.add(name);
+    try {
+      await rename(from);
+    } finally {
+      starting.remove(name);
+      if (starting.isEmpty) {
+        _starting.remove(teamId);
+        _settled.remove(teamId)?.complete();
+      }
+    }
+    await _leaveName(teamId, name, keep: chatId);
+    return from;
+  });
 
   /// Keeps each name of each team one chat's (S256): a member takes its
   /// name from the members that ended under it ([_leaveName]) once a

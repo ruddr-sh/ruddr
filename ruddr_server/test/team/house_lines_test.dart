@@ -32,37 +32,32 @@ void main() {
         });
 
         group(
-          'when the implementer renames the chat it names implementer, its own handle, to Checks,',
+          'when the coordinator renames the chat it names by its own number to Checks,',
           () {
-            late List<HouseLineHeld> implementers;
             late List<HouseLineHeld> leads;
+            late List<HouseLineHeld> implementers;
 
             setUpAll(() async {
               await world.house.renameChat(
-                world.tokenOf(implementer),
-                'implementer',
+                world.tokenOf(lead),
+                'chat:${lead.chatId}',
                 'Checks',
               );
-              implementers = await world.houseLinesOf(implementer.chatId);
               leads = await world.houseLinesOf(lead.chatId);
+              implementers = await world.houseLinesOf(implementer.chatId);
             });
 
             test(
-              'then the implementer\'s chat holds one line of it: this chat renamed to Checks, as it names none.',
+              'then the coordinator\'s chat holds one line of it: this chat renamed to Checks, as it names none.',
               () {
-                expect(implementers, [
-                  (
-                    ChatItemKind.renamedChat,
-                    null,
-                    implementer.chatId,
-                    'Checks',
-                  ),
+                expect(leads, [
+                  (ChatItemKind.renamedChat, null, lead.chatId, 'Checks'),
                 ]);
               },
             );
 
-            test('then the coordinator\'s chat holds none.', () {
-              expect(leads, isEmpty);
+            test('then the implementer\'s chat holds none.', () {
+              expect(implementers, isEmpty);
             });
           },
         );

@@ -901,6 +901,9 @@ final class ChatList {
     // Detached (S67): it leaves its coordinator's team.
     if (row.coordinatorChatId != chat.coordinatorChatId) {
       _setMembers(row.coordinatorChatId);
+    } else if (row.memberName != chat.memberName) {
+      // Renamed in its team (S525): its team's strip names it anew.
+      _setMembers(chat.coordinatorChatId);
     }
   }
 

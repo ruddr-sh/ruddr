@@ -1237,6 +1237,8 @@ Future<Serverpod> run(List<String> args) async {
     list: chatList,
     projects: projects,
     renames: RuddrServices.renames,
+    // A member's rename renames its units (S525).
+    units: units,
     log: (message) => stderr.writeln('housekeeping: $message'),
   );
   // Each agent launched before the launch now follows it (§8.6), and so
