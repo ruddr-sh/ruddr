@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.301.0
+<!-- at e083e951 -->
+
+- feat: Shades the line of a review's code or of Files under the pointer, unless it's added or removed, and shows a pink + in its gutter that starts a note on it with a click, or on the lines a drag from it passes. <!-- 20261218231855-A358.md -->
+- feat: Lets Shift and a click on another line of a new note's change widen the note's lines to there. <!-- 20261218231855-A358.md -->
+
 ## 0.300.2
 <!-- at dce08f97 -->
 
