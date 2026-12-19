@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.306.1
+<!-- at 14cf68c9 -->
+
+- fix: Shows a row's ground in Providers whole under the pointer, or tapped on the phone, reaching past its words. <!-- 20261218151717-A354.md -->
+
 ## 0.306.0
 <!-- at 11f17bb7 -->
 
