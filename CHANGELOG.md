@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.299.2
+<!-- at c2da5c36 -->
+
+- fix: Sends every Ctrl and Alt press in a terminal to its program as a terminal does, so Ctrl+A, Ctrl+R, Ctrl+W, Alt+B and Ctrl+← reach the agent's input. <!-- 20261218120058-A356.md -->
+
 ## 0.299.1
 <!-- at b6423d7c -->
 
