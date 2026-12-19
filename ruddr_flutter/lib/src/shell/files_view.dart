@@ -2460,6 +2460,7 @@ class _FilesCodeState extends ConsumerState<FilesCode>
             marked: const {},
             ringed: [?(linesOf(rested) ?? linesOf(focusedKey))],
             taken: _composing ? _new : null,
+            composing: _composing,
             cursor: _cursor,
             cursorEndOf: _blameOf,
             focus: _codeFocus,

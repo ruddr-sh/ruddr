@@ -83,10 +83,10 @@ class Palette extends ThemeExtension<Palette> {
     code: const Color(0xFF1F64C8),
     codeInks: CodeInks.light,
     scrim: const Color.fromRGBO(25, 26, 30, .32),
-    shadow1: [_cssShadow(0, 1, 2, const Color.fromRGBO(25, 26, 30, .08))],
+    shadow1: [cssBoxShadow(0, 1, 2, const Color.fromRGBO(25, 26, 30, .08))],
     shadow2: [
-      _cssShadow(0, 12, 32, const Color.fromRGBO(25, 26, 30, .12)),
-      _cssShadow(0, 2, 6, const Color.fromRGBO(25, 26, 30, .08)),
+      cssBoxShadow(0, 12, 32, const Color.fromRGBO(25, 26, 30, .12)),
+      cssBoxShadow(0, 2, 6, const Color.fromRGBO(25, 26, 30, .08)),
     ],
     knob: _knob,
     screenBg: _screenBg,
@@ -128,10 +128,10 @@ class Palette extends ThemeExtension<Palette> {
     code: const Color(0xFF82B4F2),
     codeInks: CodeInks.dark,
     scrim: const Color.fromRGBO(0, 0, 0, .6),
-    shadow1: [_cssShadow(0, 1, 2, const Color.fromRGBO(0, 0, 0, .4))],
+    shadow1: [cssBoxShadow(0, 1, 2, const Color.fromRGBO(0, 0, 0, .4))],
     shadow2: [
-      _cssShadow(0, 12, 32, const Color.fromRGBO(0, 0, 0, .5)),
-      _cssShadow(0, 2, 6, const Color.fromRGBO(0, 0, 0, .35)),
+      cssBoxShadow(0, 12, 32, const Color.fromRGBO(0, 0, 0, .5)),
+      cssBoxShadow(0, 2, 6, const Color.fromRGBO(0, 0, 0, .35)),
     ],
     knob: _knob,
     screenBg: _screenBg,
@@ -387,7 +387,7 @@ class Palette extends ThemeExtension<Palette> {
 ///
 /// CSS blurs with a sigma of half its blur radius, and [BoxShadow] turns its
 /// blur radius `r` into the sigma `0.57735 r + 0.5`.
-BoxShadow _cssShadow(double x, double y, double blur, Color color) {
+BoxShadow cssBoxShadow(double x, double y, double blur, Color color) {
   return BoxShadow(
     offset: Offset(x, y),
     blurRadius: (blur / 2 - 0.5) / 0.57735,
@@ -427,6 +427,7 @@ class CodeInks {
     required this.placeEdge,
     required this.selection,
     required this.cursorEdge,
+    required this.hovered,
     required this.typeMark,
     required this.functionMark,
     required this.seti,
@@ -462,6 +463,7 @@ class CodeInks {
     placeEdge: Color(0x47575757),
     selection: Color(0xFFADD6FF),
     cursorEdge: Color(0x0B191A1E),
+    hovered: Color(0xFFF4F4F6),
     typeMark: Color(0xFFD67E00),
     functionMark: Color(0xFF8F55C8),
     seti: setiLight,
@@ -497,6 +499,7 @@ class CodeInks {
     placeEdge: Color(0x42ADD6FF),
     selection: Color(0xFF264F78),
     cursorEdge: Color(0x0BF4F4F6),
+    hovered: Color(0xFF18181B),
     typeMark: Color(0xFFEE9D28),
     functionMark: Color(0xFFB180D7),
     seti: setiDark,
@@ -579,6 +582,11 @@ class CodeInks {
   /// border.
   final Color cursorEdge;
 
+  /// The ground of a line under the pointer, faint, at once (review.md,
+  /// *Round 6*'s *Under the pointer*; page 93's `--n-hover`), where the
+  /// line has no ground of its own, as an added or a removed one has.
+  final Color hovered;
+
   /// The marks of a type's symbol and a function's in the path bar
   /// (round 4's `--cls` and `--fnc`), as VS Code's symbol icons colour them.
   final Color typeMark;
@@ -632,6 +640,7 @@ class CodeInks {
       placeEdge: mix(placeEdge, other.placeEdge),
       selection: mix(selection, other.selection),
       cursorEdge: mix(cursorEdge, other.cursorEdge),
+      hovered: mix(hovered, other.hovered),
       typeMark: mix(typeMark, other.typeMark),
       functionMark: mix(functionMark, other.functionMark),
       seti: [

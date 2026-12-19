@@ -228,7 +228,13 @@ void main() {
       await clickWord(tester, reviewCode, _line12, 'picked');
       await showView(tester, 'Projects');
 
-      final work = await workUnder(keptReview, () => showView(tester, 'Chats'));
+      // The + of the line the clicks' mouse rests on comes back with it
+      // (A358), not made anew with the review.
+      final work = await workUnder(
+        keptReview,
+        () => showView(tester, 'Chats'),
+        apart: notePluses,
+      );
 
       expect((work.made, codeWithKeys.evaluate().length), (0, 1));
     },

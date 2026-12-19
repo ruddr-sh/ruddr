@@ -461,6 +461,33 @@ Finder codeLine(String text) => inReviewCode(
   ),
 );
 
+/// The line row of the code at line [number] of [path], at its head: the
+/// review's, or the one [code] finds, as History's.
+Finder codeLineAt(String path, int number, {Finder? code}) => descendant(
+  of: code ?? reviewCode,
+  matching: find.byWidgetPredicate(
+    (widget) =>
+        widget is ReviewLineRow &&
+        widget.row.file.path == path &&
+        widget.row.line.newLine == number,
+  ),
+);
+
+/// The + in the gutter of the code's line reading [text], as it stands
+/// under the pointer (A358), and every + the code shows.
+Finder notePlusOn(String text) =>
+    find.descendant(of: codeLine(text), matching: find.byType(NotePlus));
+Finder get notePluses => inReviewCode(find.byType(NotePlus));
+
+/// How far the code's one + stands grown now, from 1 at rest to
+/// [NotePlus.raised] under the pointer.
+double notePlusScale(WidgetTester tester) => tester
+    .widget<ScaleTransition>(
+      find.descendant(of: notePluses, matching: find.byType(ScaleTransition)),
+    )
+    .scale
+    .value;
+
 /// The text of a line of code reading [text]: its one paragraph, or, as
 /// the line wraps into rows (A134), its first row's; on the phone, whose
 /// lines stand past their spaces, [text] read past them too.

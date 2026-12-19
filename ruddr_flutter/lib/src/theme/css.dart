@@ -15,7 +15,7 @@ String cssColour(Color colour) {
   return 'rgba($r, $g, $b, ${alpha.startsWith('0.') ? alpha.substring(1) : alpha})';
 }
 
-/// [shadows] as CSS writes them, each blur as the palette's `_cssShadow`
+/// [shadows] as CSS writes them, each blur as the palette's `cssBoxShadow`
 /// took it.
 String cssShadow(List<BoxShadow> shadows) => [
   for (final shadow in shadows)

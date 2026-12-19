@@ -424,7 +424,7 @@ void main() {
     );
 
     testWidgets(
-      'when a click puts the cursor on line 3, '
+      'when a click puts the cursor on line 3 and the mouse moves off the code, '
       'then its line takes two faint edges across it, over and under, and no ground of its own (review-r5 v2).',
       (tester) async {
         await showNestedFile(
@@ -433,6 +433,7 @@ void main() {
         );
 
         await clickWord(tester, filesCode, NestedCode.line(3), 'picked');
+        await moveClickedMouseOff(tester);
 
         expect(lineGroundsIn(tester, filesCode, NestedCode.line(3)), (
           edges: 2,

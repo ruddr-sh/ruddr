@@ -1226,10 +1226,14 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// A pointer in the code (A213): one down outside the open card, the
   /// code's or Conversation's, closes it as its click ends, unless that
   /// click picked another card meanwhile, which takes its place; one down
-  /// in the card keeps it. The card hears it first, as the code routes a
-  /// pointer's events from the deepest it hit.
+  /// in the card keeps it, and one with Shift held keeps a new note's,
+  /// whose lines it widens on their change, or whose code's selection it
+  /// extends elsewhere (A358). The card hears it first, as the code routes
+  /// a pointer's events from the deepest it hit.
   void _downInCode(PointerDownEvent event) {
-    _downOutside = _inCard || _phone ? null : _card;
+    final widens =
+        _card is ReviewNoteBox && HardwareKeyboard.instance.isShiftPressed;
+    _downOutside = _inCard || _phone || widens ? null : _card;
   }
 
   void _upInCode(PointerUpEvent event) {
@@ -4372,6 +4376,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
               for (final each in standingLines) each.lines,
             ],
             taken: _composing ? _new : null,
+            composing: _composing,
             threadOf: (thread) => _threadOf(thread, agent: agent),
             onPile: _togglePile,
             cursor: _cursor,
@@ -5631,6 +5636,10 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         if (!_phone) _codeFocus.requestFocus();
         _startNote(lines, at: at);
       },
+      // The lines its new note takes while it's written, as the review's
+      // code has them, which Shift and a click widen (A358).
+      takenOf: (commit) => _composing ? _newLinesAt(commit) : null,
+      composing: _composing,
       threadsOf: _phone
           ? null
           : (commit, file) => _historyThreads(commit, file, threads),
@@ -5730,7 +5739,6 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     ReviewFile file,
     List<ReviewThread> threads,
   ) {
-    final parent = commit.parents.firstOrNull;
     final byKey = {for (final thread in threads) thread.key: thread};
     return [
       for (final (:note, :lines) in _historyNotes(commit, file, threads))
@@ -5739,15 +5747,23 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
           lines: lines,
           growth: _growthOf(note, stands: reviewThreadOpen(byKey[note]!)),
         ),
-      if (_new case final lines?
-          when (_newAt == commit.sha
-                  ? CodeSide.head
-                  : _newAt == parent && parent != null
-                  ? CodeSide.base
-                  : null) ==
-              lines.side)
+      if (_newLinesAt(commit) case final lines?)
         (note: null, lines: lines, growth: _growthOf(null)),
     ];
+  }
+
+  /// The lines of a new note written at [commit], as History shows them: at
+  /// its sha on their head, at its first parent's on their base (A296);
+  /// none for none, or for one written elsewhere.
+  CodeLines? _newLinesAt(ReviewCommit commit) {
+    final parent = commit.parents.firstOrNull;
+    final lines = _new;
+    final side = _newAt == commit.sha
+        ? CodeSide.head
+        : _newAt == parent && parent != null
+        ? CodeSide.base
+        : null;
+    return lines != null && side == lines.side ? lines : null;
   }
 
   /// Whether the code shows every change of [file], as its own view does:

@@ -2113,6 +2113,22 @@ final class WrittenCame {
   }
 }
 
+/// Whether [row]'s change holds any of [lines], at their file and end: a
+/// line a new note's card can widen to ([ReviewCode]); none of a line of no
+/// change.
+bool inChangeOf(CodeLine row, CodeLines lines) {
+  final change = row.change;
+  if (change == null || pathAt(row.file, lines.side) != lines.file) {
+    return false;
+  }
+  return change.lines.any(
+    (line) => switch (numberAt(line, lines.side)) {
+      final at? => at >= lines.first && at <= lines.last,
+      null => false,
+    },
+  );
+}
+
 /// Whether [row] is one of [lines].
 bool isIn(CodeRow row, CodeLines? lines) {
   if (row is! CodeLine ||
@@ -2216,11 +2232,17 @@ bool foldsIn(CodeRow row, CodeLines lines) {
 ///
 /// A drag down the gutter, over its numbers and signs, takes the lines it
 /// passes for a new note, [onNote], as Ctrl+click on a line takes that
-/// line (round 4's *Note*); any other click puts its change in
-/// front of you, [onStand], or, on a line of no change, as a file read
-/// whole in Files (A118), puts the line in front of you, [onLine]. A click
-/// on a fold, or on a reviewed change's divider, opens it, [onOpen]. A line
-/// at the head is noted there; a line a change removed, at the base.
+/// line (round 4's *Note*), and as the + the line under the pointer shows
+/// in its gutter does (review.md, *Round 6*'s *Under the pointer*); with a
+/// new note's card open, Shift and a click on another line of its change
+/// widen its lines to there. A line under the pointer takes a faint ground,
+/// unless it has its own. Where no note starts, as in a page's Markdown,
+/// [onNote] is none: no +, and the gutter takes no lines. Any other click
+/// puts its change in front of you, [onStand], or, on a line of no change,
+/// as a file read whole in Files (A118), puts the line in front of you,
+/// [onLine]. A click on a fold, or on a reviewed change's divider, opens
+/// it, [onOpen]. A line at the head is noted there; a line a change
+/// removed, at the base.
 ///
 /// Its popups are [popups]' (A133), one at a time. With Ctrl held, ⌘ on
 /// macOS, the name under the pointer is a link, as an editor shows it
@@ -2243,7 +2265,7 @@ class ReviewCode extends StatefulWidget {
     this.list,
     required this.marked,
     required this.onMark,
-    required this.onNote,
+    this.onNote,
     required this.onStand,
     required this.onOpen,
     this.onDiff,
@@ -2254,6 +2276,7 @@ class ReviewCode extends StatefulWidget {
     this.front,
     this.ringed = const [],
     this.taken,
+    this.composing = false,
     this.threadOf,
     this.asideOf,
     this.onPile,
@@ -2419,6 +2442,13 @@ class ReviewCode extends StatefulWidget {
   final List<CodeLines> ringed;
   final CodeLines? taken;
 
+  /// Whether a new note's card is open, as its place holds it, on lines,
+  /// [taken], or on none, as one on the review itself: Shift and a click
+  /// then asks it first, never opening a thread nor taking lines for
+  /// another note, and widens it only on a line of [taken]'s change
+  /// (review.md, *Round 6*'s *Under the pointer*).
+  final bool composing;
+
   /// What a thread inline shows, folded and open ([CodeThread]).
   final Widget Function(CodeThread thread)? threadOf;
 
@@ -2430,7 +2460,7 @@ class ReviewCode extends StatefulWidget {
   /// which opens it or folds it ([CodePile]).
   final ValueChanged<String>? onPile;
   final void Function(ReviewChange change, bool marked) onMark;
-  final void Function(CodeLines lines) onNote;
+  final void Function(CodeLines lines)? onNote;
   final void Function(ReviewChange change) onStand;
   final ValueChanged<CodeRow> onOpen;
   final ValueChanged<CodeLines>? onRinged;
@@ -2757,10 +2787,22 @@ class _ReviewCodeState extends State<ReviewCode>
   /// away ([_endCursor]).
   late final CodeClock _clock;
 
-  /// Where a drag down the gutter started and where it is, by the rows'
-  /// indexes, while it goes.
-  int? _from;
+  /// Where a drag down the gutter started, by its row's id, as rows may
+  /// come and go under it, as a commit comes, and where it is, by the
+  /// rows' index, while it goes.
+  Object? _from;
   int? _to;
+
+  /// Where the drag down the gutter started among the rows as they stand
+  /// now; none with no drag, or once its line is gone.
+  int? get _fromIndex => switch (_from) {
+    final id? => widget.layout.indexOf(id),
+    null => null,
+  };
+
+  /// The line under the pointer, by its row's id, which takes a faint
+  /// ground and shows its + ([ReviewLineRow.under]); none off the lines.
+  final _under = ValueNotifier<Object?>(null);
 
   /// Where the last press went down, which a click on a name reads.
   Offset? _downAt;
@@ -2875,6 +2917,7 @@ class _ReviewCodeState extends State<ReviewCode>
     _own?.dispose();
     _clock.dispose();
     _stops.dispose();
+    _under.dispose();
     _came.dispose();
     super.dispose();
   }
@@ -3231,6 +3274,9 @@ class _ReviewCodeState extends State<ReviewCode>
     _pointer = local;
     final at = _underKept(local) ? null : _rowAt(local.dy);
     final row = at == null ? null : widget.layout.rows[at];
+    // Off the lines, as on a fold or a thread, no line stands under it,
+    // whichever it left as it went (ReviewLineRow.under).
+    if (row is! CodeLine) _under.value = null;
     final name = row is CodeLine ? _nameAt(row, local) : null;
     _restOn(
       row is CodeLine && name != null ? (row, name) : null,
@@ -3251,9 +3297,11 @@ class _ReviewCodeState extends State<ReviewCode>
         shown: (row) => _shownLine(row) != null,
       );
 
-  /// The pointer left the code: no name rests under it, and none is a link.
+  /// The pointer left the code: no name rests under it, none is a link, and
+  /// no line stands under it.
   void _left(PointerExitEvent event) {
     _pointer = null;
+    _under.value = null;
     _restOn(null, at: event.position);
     _linkAt(null);
   }
@@ -3293,6 +3341,10 @@ class _ReviewCodeState extends State<ReviewCode>
   /// selecting as it goes.
   var _selecting = false;
 
+  /// The lines a press with Shift held widens the new note's card to, as
+  /// its click ends ([_widenedTo]); none for none.
+  CodeLines? _widening;
+
   /// Whether [at] stands on the scopes kept over the code, which no line
   /// under them hears.
   bool _underKept(Offset at) =>
@@ -3309,9 +3361,21 @@ class _ReviewCodeState extends State<ReviewCode>
   void _down(PointerDownEvent event) {
     _dragged = false;
     _selecting = false;
+    _fromPlus = false;
     final local = _inRows(event.localPosition);
     _downAt = local;
     if (event.buttons != kPrimaryButton) return;
+    // With a new note's card open, Shift and a click on another line of
+    // its change, in the gutter or past it, widen its lines to there as
+    // the click ends, as a drag down the gutter takes its lines, and the
+    // click is no line's.
+    _widening = HardwareKeyboard.instance.isShiftPressed
+        ? _widenedTo(local)
+        : null;
+    if (_widening != null) {
+      _dragged = true;
+      return;
+    }
     final x = local.dx;
     // Past the gutter, a press puts the cursor down, Shift running its
     // selection on from where it stood.
@@ -3329,10 +3393,82 @@ class _ReviewCodeState extends State<ReviewCode>
       }
       return;
     }
-    if (x < _boxEnd) return;
+    if (x < _boxEnd || widget.onNote == null) return;
+    // Shift held with a new note's card open, whatever it stands on, the
+    // gutter of a line it can't widen to takes no lines, and its click is
+    // no line's: the card stays on its own.
+    if (HardwareKeyboard.instance.isShiftPressed && widget.composing) {
+      _dragged = true;
+      return;
+    }
     final at = _rowAt(local.dy);
     if (at == null || widget.layout.rows[at] is! CodeLine) return;
-    setState(() => _from = _to = at);
+    _fromPlus = _onPlus(at, local);
+    setState(() {
+      _from = widget.layout.rows[at].id;
+      _to = at;
+    });
+  }
+
+  /// Whether the drag down the gutter went down on its line's + ([NotePlus]),
+  /// which takes no lines past its change (review.md, *Round 6*'s *Under the
+  /// pointer*), as the number's drag does.
+  var _fromPlus = false;
+
+  /// Whether [at], down and across the rows, stands on the + of row
+  /// [index]'s line, where [NotePlus] stands on its first row.
+  bool _onPlus(int index, Offset at) {
+    final top =
+        widget.layout.offsetOf(index) -
+        _scrolledDown +
+        NotePlus.top * codeScale;
+    return Rect.fromLTWH(
+      NotePlus.left * codeScale,
+      top,
+      NotePlus.side * codeScale,
+      NotePlus.side * codeScale,
+    ).contains(at);
+  }
+
+  /// How far a drag from row [from]'s + reaches toward row [at]: as far as
+  /// the lines of its line's change go, past what stands among them, as a
+  /// thread; for a line of no change, as far as the lines of none around it.
+  int _withinChange(int from, int at) {
+    final rows = widget.layout.rows;
+    final start = rows[from];
+    if (start is! CodeLine) return from;
+    final step = at < from ? -1 : 1;
+    var reached = from;
+    for (var index = from + step; index != at + step; index += step) {
+      final row = rows[index];
+      if (row is! CodeLine) continue;
+      if (row.file.path != start.file.path ||
+          row.change?.id != start.change?.id) {
+        break;
+      }
+      reached = index;
+    }
+    return reached;
+  }
+
+  /// The lines of the new note's card, [ReviewCode.taken], widened to the
+  /// line at [at], when it's a line of their change at their end (review.md,
+  /// *Round 6*'s *Under the pointer*); none with no card open, nor for a
+  /// line of another change, or none, whose click stays the cursor's.
+  CodeLines? _widenedTo(Offset at) {
+    final taken = widget.taken;
+    if (taken == null || widget.onNote == null || _underKept(at)) return null;
+    final index = _rowAt(at.dy);
+    final row = index == null ? null : widget.layout.rows[index];
+    if (row is! CodeLine || !inChangeOf(row, taken)) return null;
+    final number = numberAt(row.line, taken.side);
+    if (number == null) return null;
+    return (
+      file: taken.file,
+      first: math.min(taken.first, number),
+      last: math.max(taken.last, number),
+      side: taken.side,
+    );
   }
 
   void _move(PointerMoveEvent event) {
@@ -3345,22 +3481,34 @@ class _ReviewCodeState extends State<ReviewCode>
       }
       return;
     }
-    if (_from == null) return;
-    final at = _rowAt(local.dy);
+    final from = _fromIndex;
+    if (from == null) return;
+    final at = switch (_rowAt(local.dy)) {
+      final at? when _fromPlus => _withinChange(from, at),
+      final at => at,
+    };
     if (at != null && at != _to) setState(() => _to = at);
   }
 
   void _up(PointerUpEvent event) {
     _selecting = false;
-    final from = _from, to = _to;
-    if (from == null || to == null) return;
+    if (_widening case final lines?) {
+      _widening = null;
+      if (lines != widget.taken) widget.onNote?.call(lines);
+      return;
+    }
+    if (_from == null) return;
+    final from = _fromIndex, to = _to;
     setState(() => _from = _to = null);
     _dragged = true;
-    if (_linesOf(from, to) case final lines?) widget.onNote(lines);
+    // Its line gone under it, the drag takes no lines.
+    if (from == null || to == null) return;
+    if (_linesOf(from, to) case final lines?) widget.onNote?.call(lines);
   }
 
   void _cancel(PointerCancelEvent event) {
     _selecting = false;
+    _widening = null;
     setState(() => _from = _to = null);
   }
 
@@ -3378,14 +3526,21 @@ class _ReviewCodeState extends State<ReviewCode>
     final side = sideOf(row.line);
     final number = numberAt(row.line, side);
     if (primaryHeld() && number != null) {
-      return widget.onNote((
+      return widget.onNote?.call((
         file: pathAt(row.file, side),
         first: number,
         last: number,
         side: side,
       ));
     }
-    if (_ringedOf(row) case final lines?) return widget.onRinged?.call(lines);
+    // Shift held with a new note's card open, whatever it stands on, a
+    // click on another thread's lines runs the selection on alone, and the
+    // card stays on its own (review.md, *Round 6*'s *Under the pointer*).
+    final widening =
+        HardwareKeyboard.instance.isShiftPressed && widget.composing;
+    if (_ringedOf(row) case final lines? when !widening) {
+      return widget.onRinged?.call(lines);
+    }
     if (row.change case final change?) return widget.onStand(change);
     widget.onLine?.call(row);
   }
@@ -3667,6 +3822,8 @@ class _ReviewCodeState extends State<ReviewCode>
         sideways: widget.wraps ? null : _sideways,
         marks: marks,
         advance: widget.layout.wrap.advance,
+        under: _under,
+        notes: widget.onNote != null,
         onMark: (marked) {
           if (change != null) widget.onMark(change, marked);
         },
@@ -3866,7 +4023,7 @@ class _ReviewCodeState extends State<ReviewCode>
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    final from = _from, to = _to;
+    final from = _fromIndex, to = _to;
     final dragged = from == null || to == null ? null : _linesOf(from, to);
     final taken = dragged ?? widget.taken;
     final layout = widget.layout;
@@ -5003,7 +5160,12 @@ class _FoldReading extends HookWidget {
 /// its gutter and its text, its box on its first line the one widget in
 /// it, so that a line coming into view builds a few elements, not some
 /// twenty.
-class ReviewLineRow extends StatelessWidget {
+///
+/// Under the pointer, as the code's lines are, [under], it takes a faint
+/// ground at once where it has none of its own, and, where a note starts,
+/// [notes], its + in its gutter ([NotePlus]; review.md, *Round 6*'s *Under
+/// the pointer*).
+class ReviewLineRow extends HookWidget {
   const ReviewLineRow({
     super.key,
     required this.row,
@@ -5024,6 +5186,8 @@ class ReviewLineRow extends StatelessWidget {
     this.sideways,
     this.marks = CodeLineMarks.none,
     this.advance = 0,
+    this.under,
+    this.notes = false,
   });
 
   final CodeLine row;
@@ -5065,6 +5229,16 @@ class ReviewLineRow extends StatelessWidget {
   final CodeLineMarks marks;
   final double advance;
 
+  /// The row of its code's line under the pointer, by its id, which it
+  /// sets as the pointer comes onto it and clears as it leaves: held by its
+  /// code, not by it, so that it stands under the pointer still as it's
+  /// built anew, as when Ctrl shows a name of it as a link; none for a line
+  /// the pointer takes no ground on, as the scopes kept over the code.
+  final ValueNotifier<Object?>? under;
+
+  /// Whether its + shows under the pointer, where a note starts.
+  final bool notes;
+
   /// How much of its light a reviewed change's changed lines keep in their
   /// text, accepted or with their diff shown again (round 4's `.cl.acc` and
   /// `.cl.rv`), and how much of its ground a shown diff keeps (`.cl.rv`).
@@ -5081,6 +5255,8 @@ class ReviewLineRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
+    final under = this.under;
+    final hovered = useListenableSelector(under, () => under?.value == row.id);
     final line = row.line;
     final edge = ringed || taken;
     // Each row of its text with what it draws of the cursor.
@@ -5100,15 +5276,16 @@ class ReviewLineRow extends StatelessWidget {
       );
     }
 
-    return GestureDetector(
+    final drawn = GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
       child: LinePaint(
         // The cursor's line takes its two faint edges and no ground of its
-        // own (round 5's `.cl2`).
+        // own (round 5's `.cl2`); one with none takes the pointer's.
         ground:
             lineGroundOf(line, palette, taken: taken) ??
-            (row.edited ? editedGround(palette) : null),
+            (row.edited ? editedGround(palette) : null) ??
+            (hovered ? palette.codeInks.hovered : null),
         cursorEdge: marks.cursorLine ? palette.codeInks.cursorEdge : null,
         fadesGround: !taken,
         band: bandOf(line, palette, taken: taken),
@@ -5197,6 +5374,88 @@ class ReviewLineRow extends StatelessWidget {
         ],
       ),
     );
+    return MouseRegion(
+      opaque: false,
+      onEnter: under == null ? null : (_) => under.value = row.id,
+      onExit: under == null
+          ? null
+          : (_) {
+              if (under.value == row.id) under.value = null;
+            },
+      // Its + over its gutter, as it stands under the pointer; a click or a
+      // drag from it is the gutter's.
+      child: Stack(
+        fit: StackFit.passthrough,
+        clipBehavior: Clip.none,
+        children: [drawn, if (notes && hovered) const NotePlus()],
+      ),
+    );
+  }
+}
+
+/// A line's + in its gutter while the line stands under the pointer (page
+/// 93's `.plus`; review.md, *Round 6*'s *Under the pointer*): a note's
+/// pink, its kind's colour, its + in the page's colour, a grab's hand over
+/// it, and raised a little while the pointer is on it, at [Motion.quick]. A
+/// click on it starts a note on its line, and a drag from it widens it as it
+/// goes, as the gutter's ([ReviewCode]). It stands where it does on its
+/// line's [Stack].
+class NotePlus extends HookWidget {
+  const NotePlus({super.key});
+
+  /// How big it stands, how round, and where on its line, in a line's own
+  /// pixels: page 93's 16.4 square, 4.5 round, 47 in, at the code's real
+  /// size, level in its line's first row.
+  static const side = 16.4 * Shell.zoom;
+  static const radius = 4.5 * Shell.zoom;
+  static const left = 47 * Shell.zoom;
+  static const top = (codeLinePixels - side) / 2;
+
+  /// How much it grows under the pointer (`.plus:hover`).
+  static const raised = 1.12;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final on = useState(false);
+    final plus = MouseRegion(
+      cursor: SystemMouseCursors.grab,
+      onEnter: (_) => on.value = true,
+      onExit: (_) => on.value = false,
+      child: AnimatedScale(
+        scale: on.value ? raised : 1,
+        duration: Motion.of(context).quick,
+        curve: Motion.curve,
+        child: Container(
+          width: side,
+          height: side,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: palette.kind3,
+            borderRadius: BorderRadius.circular(radius),
+            boxShadow: [
+              cssBoxShadow(
+                0,
+                1 * Shell.zoom,
+                4 * Shell.zoom,
+                const Color.fromRGBO(0, 0, 0, .5),
+              ),
+            ],
+          ),
+          child: Text(
+            '+',
+            style: TextStyle(
+              fontFamily: Fonts.ui,
+              fontSize: 12.7 * Shell.zoom,
+              fontWeight: FontWeight.w700,
+              height: 1,
+              color: palette.page,
+            ),
+          ),
+        ),
+      ),
+    );
+    return Positioned(left: left, top: top, child: plus);
   }
 }
 

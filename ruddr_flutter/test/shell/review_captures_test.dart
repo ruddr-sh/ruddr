@@ -6,6 +6,7 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/review.dart';
 import 'package:ruddr_flutter/src/shell/on_its_way.dart' show onItsWayAfter;
 
+import '../support/app.dart' show mouseIn;
 import '../support/captures.dart';
 import '../support/code_cursor.dart' show clickWord;
 import '../support/pages.dart';
@@ -14,6 +15,7 @@ import '../support/review_lists.dart' show historyCode, historyFileRow;
 import '../support/reviews.dart';
 import '../support/semantics.dart';
 import '../support/system.dart';
+import 'review_notes_test.dart' show line44, numberOf;
 
 // Captures of the review beside round 2's states (A101): its chain state,
 // given the window, a file in place of a chain; its note state, a new note
@@ -251,6 +253,17 @@ Future<void> showHistoryScrolled(WidgetTester tester) async {
   await tester.tap(historyFileRow(ReviewPage.helpersFile.path));
   await letPageSettle(tester);
   codeScrollIn(tester, historyCode).jumpTo(400);
+  await letPageSettle(tester);
+}
+
+/// The review given the window, the mouse resting on line 44's number,
+/// around the picker's second change, its ground and its + showing, as page
+/// 93's #code-d draws a line under the pointer (A358).
+Future<void> showUnderPointer(WidgetTester tester) async {
+  await startWithReview(tester, ReviewPage.backend());
+  await openReviewExpanded(tester);
+  final mouse = await mouseIn(tester);
+  await mouse.moveTo(numberOf(tester, line44));
   await letPageSettle(tester);
 }
 
@@ -616,6 +629,34 @@ void main() {
       await showPeek(tester);
 
       final size = await captureWindow(tester, 'review-peek.dark');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given the review given the window, the mouse resting on line 44's number, as page 93's #code-d draws a line under the pointer, in the light theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await showUnderPointer(tester);
+
+      final size = await captureWindow(tester, 'review-code-pointer.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given the review given the window, the mouse resting on line 44's number, as page 93's #code-d draws a line under the pointer, in the dark theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await showUnderPointer(tester);
+
+      final size = await captureWindow(tester, 'review-code-pointer.dark');
 
       expect(size, desktopDrawing);
     },

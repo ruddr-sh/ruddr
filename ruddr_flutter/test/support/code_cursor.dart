@@ -153,6 +153,15 @@ Future<void> restClickedMouseOn(WidgetTester tester, Finder finder) async {
   await letPageSettle(tester);
 }
 
+/// Moves the clicks' mouse to the window's top left, off the code, so that
+/// no line stands under it (A358), and lets what that moves end.
+Future<void> moveClickedMouseOff(WidgetTester tester) async {
+  // The clicks' mouse, there since their first: a hover moves it on.
+  final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+  await mouse.moveTo(Offset.zero);
+  await letPageSettle(tester);
+}
+
 /// The blame at the end of the cursor's line in the code [code] finds.
 Finder blameEndIn(Finder code) =>
     find.descendant(of: code, matching: find.byType(CodeBlameEnd));

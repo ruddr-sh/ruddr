@@ -140,6 +140,8 @@ class ReviewHistory extends StatefulHookConsumerWidget {
     required this.onGoTo,
     required this.folderHeadOf,
     this.onNote,
+    this.takenOf,
+    this.composing = false,
     this.threadsOf,
     this.threadOf,
     this.notesOf,
@@ -168,6 +170,16 @@ class ReviewHistory extends StatefulHookConsumerWidget {
   /// A note begun on [lines] of an open file, as written at [at]: the
   /// commit's sha, or its first parent's for its removed lines.
   final void Function(CodeLines lines, String at)? onNote;
+
+  /// The lines of [commit]'s open file a new note takes while it's written
+  /// there, as the review's code has them ([ReviewCode.taken]): on the
+  /// accent's soft ground, and widened by Shift and a click on another line
+  /// of their change (A358); none for none.
+  final CodeLines? Function(ReviewCommit commit)? takenOf;
+
+  /// Whether a new note's card is open, on lines or none, as the review's
+  /// code is told it ([ReviewCode.composing]).
+  final bool composing;
 
   /// The threads inline under the lines of [file] of [commit], as it opens
   /// under its row, each under its lines ([CodeThread]); and what each
@@ -1514,6 +1526,7 @@ class _ReviewHistoryState extends ConsumerState<ReviewHistory>
       left: _historyPadding.left + _underCommit,
       right: _historyPadding.right,
     );
+    final taken = opened == null ? null : widget.takenOf?.call(opened);
     final ofCommit = shownFile == null || opened == null
         ? const <({String note, CodeLines lines})>[]
         : widget.notesOf?.call(opened, read?.file ?? shownFile) ??
@@ -1531,6 +1544,7 @@ class _ReviewHistoryState extends ConsumerState<ReviewHistory>
             language: language,
             marked: const {},
             notes: ofCommit,
+            taken: taken,
             onMark: (_, _) {},
             onNote: (lines) => _note(lines, diff),
             onThread: (note) => widget.onThread?.call(note),
@@ -1562,6 +1576,8 @@ class _ReviewHistoryState extends ConsumerState<ReviewHistory>
               around: around,
               asideOf: asideOf,
               marked: const {},
+              taken: taken,
+              composing: widget.composing,
               cursor: _cursor,
               focus: _focus,
               cursorEndOf: _blameOf,

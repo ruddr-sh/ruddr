@@ -324,7 +324,6 @@ class _PageMarkdownState extends ConsumerState<PageMarkdown>
                   focus: _focus,
                   onCursor: _focus.requestFocus,
                   onMark: (_, _) {},
-                  onNote: (_) {},
                   onStand: (_) {},
                   onOpen: (_) {},
                   onLine: (_) => _focus.requestFocus(),
