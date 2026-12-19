@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.300.2
+<!-- at dce08f97 -->
+
+- fix: Ends a chat row's counts and time at its right edge, where every other row's time ends, however many working faces show under them. <!-- 20261219022031-L453.md -->
+
 ## 0.300.1
 <!-- at 89555935 -->
 
