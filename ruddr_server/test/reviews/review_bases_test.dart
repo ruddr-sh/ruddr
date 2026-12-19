@@ -278,9 +278,18 @@ void main() {
                 1,
                 3,
               );
+              // Held at its server, in its base's folder: exported, and
+              // past the turn a moved base would drop it in (L465).
+              final atBase = Uri.file(
+                '${world.directory}/reviews/bases/$pageId/$main/lib/b.sled',
+              ).toString();
               await until(
-                () => basesOf(world, pageId).contains(main),
-                what: 'the base\'s export',
+                () => serverLines('${scratch.path}/server.log').any(
+                  (line) =>
+                      line.startsWith('held hover ') &&
+                      line.endsWith(' $atBase'),
+                ),
+                what: 'the hover on "slow" held at the base',
               );
               await mainTo(repository, returned, following);
               await world.reviews.hover(
