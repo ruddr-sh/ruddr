@@ -55,6 +55,7 @@ final class ClaudeAdapter implements TranscriptAdapter {
     final at = entryTime(json['timestamp']);
     return switch (json['type']) {
       'user' => _user(json, at),
+      'assistant' when _ownReply(json) => const Skipped(),
       'assistant' => _failed(
         _withContext(_assistant(json, at), json, at),
         json,
@@ -71,6 +72,18 @@ final class ClaudeAdapter implements TranscriptAdapter {
       _ => const Skipped(),
     };
   }
+
+  /// Whether [json] is a reply Claude Code wrote itself, its model
+  /// `<synthetic>`, that tells no failure: "No response requested.", as a
+  /// session it resumes after an interrupt starts (L463; S529, D4). Nobody
+  /// wrote it, so it draws nothing and answers no turn. Its API error lines,
+  /// `<synthetic>` too, tell their failure ([claudeFailureOf]).
+  static bool _ownReply(Map<String, Object?> json) =>
+      json['isApiErrorMessage'] != true &&
+      switch (json['message']) {
+        {'model': '<synthetic>'} => true,
+        _ => false,
+      };
 
   TranscriptEntry _user(Map<String, Object?> json, DateTime at) {
     final id = json['uuid'];
