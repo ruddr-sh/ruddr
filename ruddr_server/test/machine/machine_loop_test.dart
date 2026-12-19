@@ -660,7 +660,7 @@ exit 1''',
 
           await world.machine.startLoop();
           await until(
-            () => events.last.machine?.cpu != null,
+            () => events.lastOrNull?.machine?.cpu != null,
             what: 'the loop\'s first line',
           );
 

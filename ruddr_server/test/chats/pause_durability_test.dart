@@ -112,6 +112,10 @@ void main() {
             } on TimeoutException {
               // An expired session wait must finish even without readiness.
             }
+            await until(
+              () => world.callsTo(agent.id).contains('terminal.rm'),
+              what: 'hc hearing its terminal removed',
+            );
             stopped = [
               for (final method in world.callsTo(agent.id))
                 if (method == 'terminal.kill' || method == 'terminal.rm')

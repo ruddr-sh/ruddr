@@ -53,6 +53,12 @@ void main() {
 
             setUpAll(() async {
               result = await world.pages.resolve(caller.token, 'design/n1');
+              await until(
+                () => events.any(
+                  (event) => event.entry?.kind == PageEntryKind.resolve,
+                ),
+                what: 'the page\'s stream telling the resolution',
+              );
               streamed = events
                   .where((event) => event.entry?.kind == PageEntryKind.resolve)
                   .single

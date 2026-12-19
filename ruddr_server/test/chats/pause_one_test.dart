@@ -81,6 +81,10 @@ void main() {
 
           setUpAll(() async {
             await world.pauses.pause(agent.chatId);
+            await until(
+              () => world.callsTo(agent.id).contains('terminal.rm'),
+              what: 'hc hearing its terminal removed',
+            );
             stored = (await Chat.db.findById(builder.build(), agent.chatId))!;
             stops = stopsOf(world, agent.id);
             lines = [

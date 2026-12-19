@@ -1294,6 +1294,20 @@ void main() {
             clock = clock.add(const Duration(seconds: 1));
             if (poll.pending) poll.fire();
             error = (await launching)! as AgentException;
+            await until(
+              () => events.any(
+                (event) =>
+                    event.items?.any(
+                      (item) =>
+                          item.text?.startsWith(
+                            'The session didn\'t come in',
+                          ) ??
+                          false,
+                    ) ??
+                    false,
+              ),
+              what: 'its stream saying why',
+            );
             chat = world.agents.rowOf(chatId)!;
             listedAfter = await world.agents.sessions(AgentKind.claude, folder);
           });

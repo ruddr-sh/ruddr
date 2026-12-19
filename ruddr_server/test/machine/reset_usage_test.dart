@@ -2,6 +2,7 @@ import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/machine/provider_accounts.dart';
 import 'package:test/test.dart';
 
+import '../hc/support/waits.dart';
 import 'support/fake_accounts.dart';
 import 'support/machine_world.dart';
 
@@ -39,11 +40,19 @@ void main() {
         );
         events = world.watching();
         await world.machine.readProviders();
+        await until(
+          () => events.lastOrNull?.machine?.providers?.isNotEmpty ?? false,
+          what: 'the machine telling Codex\'s account',
+        );
       });
 
       group('when the owner resets the usage of the agent of kind codex,', () {
         setUpAll(() async {
           await world.machine.resetUsage(AgentKind.codex);
+          await until(
+            () => events.last.machine?.providers?.single.resetsLeft == 1,
+            what: 'the machine telling the reset used',
+          );
         });
 
         test('then Codex counts 1 reset left.', () {

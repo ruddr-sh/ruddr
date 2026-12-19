@@ -193,7 +193,8 @@ void main() {
             terminals.status(agent.id, 'blocked', kind: 'permission');
             await until(
               () =>
-                  agents.agents[agent.id]!.status?.state == AgentState.blocked,
+                  fleet.lastOrNull?.agent?.status?.state == AgentState.blocked,
+              what: 'the fleet telling it blocked',
             );
 
             final changed = fleet.last.agent!.status!;

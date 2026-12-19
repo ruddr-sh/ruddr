@@ -785,7 +785,10 @@ void main() {
           addTearDown(watching.cancel);
           await until(() => events.isNotEmpty);
           await world.agents.setAutoCompact(agent.chatId, false);
-          await until(() => world.rowOf(agent.chatId).autoCompact == false);
+          await until(
+            () => events.last.row?.autoCompact == false,
+            what: 'the list telling its row off',
+          );
           stored = await Chat.db.findById(sessionBuilder.build(), agent.chatId);
         });
 

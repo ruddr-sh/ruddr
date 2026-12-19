@@ -182,6 +182,10 @@ void main() {
                 'q1',
                 'Round 3, with the pause tests.\n',
               );
+              await until(
+                () => events.last.kind == StateEventKind.changed,
+                what: 'the app told s24 changed',
+              );
               whole = await world.wholeOf(coordinator, 's24');
             });
 

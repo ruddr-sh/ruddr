@@ -509,7 +509,7 @@ void main() {
 
           test(
             'when its question shows first, naming no window, then its five hours\' line comes, '
-            'then a watcher of its run holds one limit line for it.',
+            'then a watcher of its run holds one limit line for it, naming its five hours.',
             () async {
               final agent = await world.chatOn('Second', 's219-one-line');
               final events = <ChatEvent>[];
@@ -527,37 +527,54 @@ void main() {
                 stopAndWait,
                 waitHere,
               ]);
+              // The limit lines a watcher of its run holds now, each as it
+              // was last told, by id.
+              Map<String, ChatItem> held() {
+                final held = <String, ChatItem>{};
+                for (final event in events) {
+                  for (final id in event.removedIds ?? const <String>[]) {
+                    held.remove(id);
+                  }
+                  for (final item in event.items ?? const <ChatItem>[]) {
+                    if (item.kind == ChatItemKind.limitReached) {
+                      held[item.id] = item;
+                    }
+                  }
+                }
+                return held;
+              }
+
               await world.chats.status(agent.agentId, 'blocked');
               await until(
-                () => world.chats.interruptionOf(agent.chatId) != null,
-                what: 'its limit from its question',
+                () => held().isNotEmpty,
+                what: 'its limit line from its question',
               );
+              final question = held().keys.single;
 
               await world.chats.writes(agent.path, [fiveHoursLine('limit')]);
               await until(
-                () => events.any(
-                  (event) =>
-                      event.items?.any(
-                        (item) =>
-                            item.kind == ChatItemKind.limitReached &&
-                            item.subscriptionLine?.window ==
-                                UsageWindowKind.fiveHours,
-                      ) ??
-                      false,
-                ),
-                what: 'its line\'s window',
+                () =>
+                    !held().containsKey(question) &&
+                    events.any(
+                      (event) =>
+                          event.items?.any(
+                            (item) =>
+                                item.kind == ChatItemKind.limitReached &&
+                                item.subscriptionLine?.window ==
+                                    UsageWindowKind.fiveHours,
+                          ) ??
+                          false,
+                    ),
+                what: 'its line\'s window, in its question\'s line\'s place',
               );
 
-              final held = <String>{};
-              for (final event in events) {
-                held
-                  ..removeAll(event.removedIds ?? const <String>[])
-                  ..addAll([
-                    for (final item in event.items ?? const <ChatItem>[])
-                      if (item.kind == ChatItemKind.limitReached) item.id,
-                  ]);
-              }
-              expect(held, hasLength(1));
+              expect(
+                [
+                  for (final line in held().values)
+                    line.subscriptionLine?.window,
+                ],
+                [UsageWindowKind.fiveHours],
+              );
             },
           );
         },

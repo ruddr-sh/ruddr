@@ -172,6 +172,14 @@ void main() {
       group('when Providers opens,', () {
         setUpAll(() async {
           await world.machine.readProviders();
+          await until(
+            () =>
+                events.last.machine?.providers?.any(
+                  (provider) => provider.resetsLeft == 2,
+                ) ??
+                false,
+            what: 'the machine telling Codex\'s account',
+          );
         });
 
         test(
@@ -244,6 +252,14 @@ void main() {
 
         setUpAll(() async {
           await world.machine.readProviders();
+          await until(
+            () =>
+                events.last.machine?.providers?.any(
+                  (provider) => provider.state == ProviderReadState.failed,
+                ) ??
+                false,
+            what: 'the machine telling its read failed',
+          );
           calls = accounts.codexCalls();
         });
 
@@ -309,6 +325,14 @@ void main() {
       group('when Providers opens,', () {
         setUpAll(() async {
           await world.machine.readProviders();
+          await until(
+            () =>
+                events.last.machine?.remaining?.any(
+                  (window) => window.kind == UsageWindowKind.model,
+                ) ??
+                false,
+            what: 'the machine telling Fable\'s own week',
+          );
         });
 
         test(
@@ -395,6 +419,14 @@ void main() {
       group('when Providers opens,', () {
         setUpAll(() async {
           await world.machine.readProviders();
+          await until(
+            () =>
+                events.last.machine?.remaining?.any(
+                  (window) => window.kind == UsageWindowKind.model,
+                ) ??
+                false,
+            what: 'the machine telling Fable\'s own week',
+          );
         });
 
         test(
@@ -546,11 +578,19 @@ void main() {
         );
         events = world.watching();
         await world.machine.readProviders();
+        await until(
+          () => events.lastOrNull?.machine?.providers?.isNotEmpty ?? false,
+          what: 'the machine telling Codex\'s account',
+        );
       });
 
       group('when the owner resets it,', () {
         setUpAll(() async {
           await world.machine.resetCodex();
+          await until(
+            () => events.last.machine?.providers?.single.resetsLeft == 1,
+            what: 'the machine telling the reset used',
+          );
         });
 
         test('then Codex counts 1 reset left.', () {
@@ -671,6 +711,10 @@ void main() {
           } on AgentException catch (error) {
             refusal = error;
           }
+          await until(
+            () => events.lastOrNull?.machine?.providers?.isNotEmpty ?? false,
+            what: 'the machine telling Codex\'s account',
+          );
         });
 
         test(

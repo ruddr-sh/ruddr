@@ -276,6 +276,10 @@ projects:
                 await File('$scripts/gate').writeAsString('go\n');
                 answer = await renaming;
                 await world.units.lands;
+                await until(
+                  () => latest()?.renaming == null,
+                  what: 'the project\'s view clearing its renaming',
+                );
                 after = latest()?.renaming;
               });
 

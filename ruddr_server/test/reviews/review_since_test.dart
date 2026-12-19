@@ -95,9 +95,11 @@ void main() {
               'when you say Seen, '
               'then nothing is since your review, the head the one you looked at.',
               () async {
-                final told = events.length;
                 await world.reviews.seen(pageId);
-                await until(() => events.length > told);
+                await until(
+                  () => events.last.state?.seenHead == fix,
+                  what: 'the review telling your Seen at its head',
+                );
                 final state = events.last.state!;
 
                 expect([state.since, state.seenHead], [isEmpty, fix]);
