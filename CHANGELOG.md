@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.306.0
+<!-- at 11f17bb7 -->
+
+- perf: Shows an agent's new messages, a turn that moves on and a page that comes as soon as they're read, on every device, each new card standing as still bars until its decision or page comes, rather than waiting for every record they point at. <!-- 20261219001334-S523.md -->
+- feat: Lets a coordinator rename a member of its team with `ruddr chat rename`, its sends, its units not yet landed and its `team.yaml` line following the new name. <!-- 20261219072745-S525.md -->
+- fix: Lists each member in `ruddr chat ls` by its name in its team, never its transcript's title. <!-- 20261219072745-S525.md -->
+
 ## 0.305.0
 <!-- at ee70d181 -->
 
