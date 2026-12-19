@@ -2449,9 +2449,9 @@ class _FilesCodeState extends ConsumerState<FilesCode>
           valueListenable: _rested,
           builder: (context, rested, _) => ReviewCode(
             layout: _layout,
-            // One ground for the code, Files' and a review's
-            // (code-ground/p1 A).
-            ground: palette.surface,
+            // The code's own ground, one for every place it shows
+            // (review-r6/p1 A).
+            ground: palette.codeInks.ground,
             wraps: ref.watch(codeWrapsProvider),
             popups: popups,
             language: language,

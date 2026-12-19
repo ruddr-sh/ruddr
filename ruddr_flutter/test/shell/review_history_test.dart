@@ -2754,7 +2754,7 @@ void main() {
   testWidgets(
     "Given the picker's review given the window, git reading what its second commit alone changed and its files' texts at the first commit and at it, "
     'when History opens and picker.dart is clicked in its files, '
-    "then its lines and the first commit's row under them stand on the surface's gray, the code's ground (A296; code-ground/p1 A: one ground for the code, in a review as in Files).",
+    "then its lines and the first commit's row under them stand on the code's own ground (A296; review-r6/p1 A: one ground for the code, in a review as in Files).",
     (tester) async {
       await openHistoryExpanded(
         tester,
@@ -2767,13 +2767,13 @@ void main() {
       await tester.tap(historyFileRow(ReviewPage.picker));
       await letPageSettle(tester);
 
-      final surface = Palette.of(tester.element(historyCode)).surface;
+      final ground = Palette.of(tester.element(historyCode)).codeInks.ground;
       expect(
         (
           line: groundUnder(tester, historyLine(_secondReturn)),
           commit: groundUnder(tester, _firstCommitRow),
         ),
-        (line: surface, commit: surface),
+        (line: ground, commit: ground),
       );
     },
   );
@@ -2781,7 +2781,7 @@ void main() {
   testWidgets(
     "Given the picker's review on the phone, git reading what its second commit alone changed and its files' texts at the first commit and at it, "
     'when History opens and picker.dart is tapped in its files, '
-    "then its lines and the first commit's row under them stand on the surface's gray, the code's ground, as given the window (A296; code-ground/p1 A: one ground for the code, in a review as in Files).",
+    "then its lines and the first commit's row under them stand on the code's own ground, as given the window (A296; review-r6/p1 A: one ground for the code, in a review as in Files).",
     (tester) async {
       await openHistoryOnPhone(
         tester,
@@ -2794,13 +2794,13 @@ void main() {
       await tester.tap(historyFileRow(ReviewPage.picker));
       await letPageSettle(tester);
 
-      final surface = Palette.of(tester.element(historyCode)).surface;
+      final ground = Palette.of(tester.element(historyCode)).codeInks.ground;
       expect(
         (
           line: groundUnder(tester, historyLine(_secondReturn)),
           commit: groundUnder(tester, _firstCommitRow),
         ),
-        (line: surface, commit: surface),
+        (line: ground, commit: ground),
       );
     },
   );

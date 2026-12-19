@@ -2485,7 +2485,7 @@ class _LinesAsTheyWereState extends State<_LinesAsTheyWere> {
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 4),
       decoration: BoxDecoration(
-        color: palette.page,
+        color: palette.codeInks.ground,
         borderRadius: BorderRadius.circular(Radii.card),
         border: Border.all(color: palette.line),
       ),

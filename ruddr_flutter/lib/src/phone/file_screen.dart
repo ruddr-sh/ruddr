@@ -345,6 +345,9 @@ class FilesFileScreen extends HookConsumerWidget {
                             )
                           : ReviewPhoneCode(
                               layout: layout,
+                              // The code's own ground, as Files' on the
+                              // desktop (review-r6/p1 A).
+                              ground: palette.codeInks.ground,
                               wraps: ref.watch(codeWrapsProvider),
                               across: across,
                               scroll: scroll,

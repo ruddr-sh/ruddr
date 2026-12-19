@@ -4294,6 +4294,7 @@ class _ReviewCodeState extends State<ReviewCode>
         final CodeFold fold => CodeRealSize(
           child: ReviewFoldRow(
             fold,
+            ground: widget.ground,
             symbol: widget.language.symbolOf(fold.file, fold.next),
             onOpen: (how) => _openFold(fold, how),
           ),
@@ -4315,6 +4316,7 @@ class _ReviewCodeState extends State<ReviewCode>
         final CodeFoldedFile folded => CodeRealSize(
           child: ReviewFoldRow(
             folded,
+            ground: widget.ground,
             box: _boxOf(
               folded,
               marked: widget.marked,
@@ -4466,6 +4468,7 @@ class ReviewFoldRow extends StatelessWidget {
   const ReviewFoldRow(
     this.fold, {
     super.key,
+    required this.ground,
     required this.onOpen,
     this.symbol,
     this.box,
@@ -4473,6 +4476,10 @@ class ReviewFoldRow extends StatelessWidget {
 
   /// A [CodeFold] or a [CodeFoldedFile].
   final CodeRow fold;
+
+  /// The code's ground, which it stands on, as its lines do (review.md,
+  /// *Round 6*).
+  final Color ground;
   final ValueChanged<CodeFoldOpen> onOpen;
 
   /// Its change's box, marked or not, ringed while its change is the one
@@ -4522,7 +4529,7 @@ class ReviewFoldRow extends StatelessWidget {
           behavior: HitTestBehavior.opaque,
           onTap: () => onOpen(CodeFoldOpen.all),
           child: Container(
-            color: palette.surface,
+            color: ground,
             // Its chevron where the folds' stand, past the boxes' column.
             padding: EdgeInsets.fromLTRB(
               box == null ? _foldIndent : _foldIndent - _boxColumn,
@@ -4556,7 +4563,7 @@ class ReviewFoldRow extends StatelessWidget {
     );
     if (box == null) return folded;
     return ColoredBox(
-      color: palette.surface,
+      color: ground,
       child: Row(
         children: [
           SizedBox(
@@ -4605,7 +4612,7 @@ class ReviewFoldRow extends StatelessWidget {
       explicitChildNodes: true,
       label: symbol == null ? lines : '$lines, $symbol',
       child: Container(
-        color: palette.surface,
+        color: ground,
         padding: const EdgeInsets.fromLTRB(_buttonsIndent, 0, 16, 0),
         child: ClipRect(
           child: OverflowBox(
@@ -4639,7 +4646,7 @@ class ReviewFoldRow extends StatelessWidget {
       words: lines,
       reading: fold.reading,
       failed: fold.failed,
-      ground: palette.surface,
+      ground: ground,
       child: buttonsRow,
     );
   }
@@ -7240,10 +7247,10 @@ class PulsedLine extends HookWidget {
   }
 }
 
-/// An added line's ground and a removed one's (round 2's `--add` and
-/// `--del`): the positive's and the negative's colours, faint.
-Color addedGround(Palette palette) => palette.positive.withValues(alpha: .11);
-Color removedGround(Palette palette) => palette.negative.withValues(alpha: .08);
+/// An added line's ground and a removed one's, the code's own
+/// ([CodeInks.added], [CodeInks.removed]; review-r6/p1 A).
+Color addedGround(Palette palette) => palette.codeInks.added;
+Color removedGround(Palette palette) => palette.codeInks.removed;
 
 /// [line]'s ground on either device: an added or a removed line's, the
 /// accent's soft ground on the lines a new note [taken] takes, none around
@@ -7528,6 +7535,7 @@ class ReviewPhoneCode extends StatefulWidget {
   const ReviewPhoneCode({
     super.key,
     required this.layout,
+    required this.ground,
     required this.scroll,
     required this.marked,
     required this.notes,
@@ -7559,6 +7567,10 @@ class ReviewPhoneCode extends StatefulWidget {
   /// How a file's rows stand while its lines are on their way, as the
   /// desktop's ([ReviewCode.comingOf]).
   final CodeComingOf? comingOf;
+
+  /// The code's ground, under its lines, its gutter and its folds, as the
+  /// desktop's ([ReviewCode.ground]).
+  final Color ground;
 
   /// A click on a fold's button, as the desktop's ([ReviewCode.onFold]).
   final void Function(CodeFold fold, CodeFoldOpen how)? onFold;
@@ -7865,55 +7877,58 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
       child: Unselected(
         // Its lines wrap at its width, past the gutter, worked out as it's
         // laid out at one, before its rows are, as the desktop's.
-        child: LayoutBuilder(
-          builder: (context, room) {
-            layout.wrapAt(
-              CodeWrap(
-                wraps: widget.wraps,
-                width: math.max(
-                  0,
-                  room.maxWidth -
-                      widget.indent.horizontal -
-                      gutter.textStart -
-                      gutter.end,
+        child: ColoredBox(
+          color: widget.ground,
+          child: LayoutBuilder(
+            builder: (context, room) {
+              layout.wrapAt(
+                CodeWrap(
+                  wraps: widget.wraps,
+                  width: math.max(
+                    0,
+                    room.maxWidth -
+                        widget.indent.horizontal -
+                        gutter.textStart -
+                        gutter.end,
+                  ),
+                  advance: column,
+                  style: ReviewPhoneCode.measureStyle,
+                  scaler: scaler,
                 ),
-                advance: column,
-                style: ReviewPhoneCode.measureStyle,
-                scaler: scaler,
-              ),
-              metrics: CodeMetrics.phone(
-                head: head,
-                room: widget.around == null,
-              ),
-              ends: ends,
-            );
-            listBuilt(room.maxHeight);
-            final rows = layout.rows;
-            // Its lines unwrapped, it scrolls sideways as far as its
-            // widest; wrapped, not at all, its list standing in the same
-            // place, so that its scroll stays as its wrap changes.
-            return _phoneAcross(
-              across,
-              width: across == null || widget.wraps
-                  ? 0
-                  : layout.widest +
-                        gutter.textStart +
-                        gutter.end +
-                        widget.indent.horizontal,
-              // positioned_sliver_list's list, as the desktop's and the
-              // thread's, each row's estimate as tall as the layout has it,
-              // wrapped or not.
-              // Among what its place sets around it, as the desktop's
-              // ([ReviewPhoneCode.around]).
-              child: CustomScrollView(
-                controller: widget.scroll,
-                semanticChildCount: rows.length,
-                slivers:
-                    widget.around?.call(_rowsSliver(rows, column, palette)) ??
-                    [_rowsSliver(rows, column, palette)],
-              ),
-            );
-          },
+                metrics: CodeMetrics.phone(
+                  head: head,
+                  room: widget.around == null,
+                ),
+                ends: ends,
+              );
+              listBuilt(room.maxHeight);
+              final rows = layout.rows;
+              // Its lines unwrapped, it scrolls sideways as far as its
+              // widest; wrapped, not at all, its list standing in the same
+              // place, so that its scroll stays as its wrap changes.
+              return _phoneAcross(
+                across,
+                width: across == null || widget.wraps
+                    ? 0
+                    : layout.widest +
+                          gutter.textStart +
+                          gutter.end +
+                          widget.indent.horizontal,
+                // positioned_sliver_list's list, as the desktop's and the
+                // thread's, each row's estimate as tall as the layout has it,
+                // wrapped or not.
+                // Among what its place sets around it, as the desktop's
+                // ([ReviewPhoneCode.around]).
+                child: CustomScrollView(
+                  controller: widget.scroll,
+                  semanticChildCount: rows.length,
+                  slivers:
+                      widget.around?.call(_rowsSliver(rows, column, palette)) ??
+                      [_rowsSliver(rows, column, palette)],
+                ),
+              );
+            },
+          ),
         ),
       ),
     );
@@ -8009,6 +8024,7 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
       ),
       final CodeFold fold => ReviewFoldRow(
         fold,
+        ground: widget.ground,
         symbol: language.symbolOf(fold.file, fold.next),
         onOpen: (how) => switch (widget.onFold) {
           final onFold? => onFold(fold, how),
@@ -8029,6 +8045,7 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
       ),
       final CodeFoldedFile folded => ReviewFoldRow(
         folded,
+        ground: widget.ground,
         box: _boxOf(folded, marked: widget.marked, onMark: widget.onMark),
         onOpen: (_) => widget.onOpen(folded),
       ),

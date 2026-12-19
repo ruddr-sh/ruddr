@@ -15,12 +15,13 @@ import 'files_cursor_test.dart' show showNestedFile;
 import 'files_test.dart' show showKestrelFiles;
 import 'review_cursor_test.dart' show showNested;
 
-// The code's ground (A298; code-ground/p1 A; review.md, *The path, then
-// the symbols* and *The outer scopes stay*): the path bar's symbols change
-// once the code stops scrolling, while the kept scopes follow it; those
-// stand on the code's own ground under a hairline; the code stands on the
-// surface's ground in Files and in a review alike, its path bar on the
-// page's; and Files' bar names the path and the symbols alone.
+// The code's ground (A298; review.md, *The path, then the symbols* and
+// *The outer scopes stay*): the path bar's symbols change once the code
+// stops scrolling, while the kept scopes follow it; those stand on the
+// code's own ground under a hairline; the code stands on its own ground in
+// Files and in a review alike (review-r6/p1 A, which replaced
+// code-ground/p1 A's gray), its path bar on the page's; and Files' bar
+// names the path and the symbols alone.
 
 /// The theme's colours, as [code] is drawn in.
 Palette paletteIn(WidgetTester tester, Finder code) =>
@@ -122,7 +123,7 @@ void main() {
 
     testWidgets(
       "when the code scrolls into note's body, "
-      "then the kept scopes stand on the code's ground, with a hairline in the line's colour under them and no shadow.",
+      "then the kept scopes stand on the code's own ground, with a hairline in the line's colour under them and no shadow (review-r6/p1 A).",
       (tester) async {
         await showNestedFile(tester, NestedCode.filesBackend());
 
@@ -136,7 +137,11 @@ void main() {
             hairline: (kept.border as Border?)?.bottom.color,
             shadow: kept.boxShadow,
           ),
-          (ground: palette.surface, hairline: palette.line, shadow: null),
+          (
+            ground: palette.codeInks.ground,
+            hairline: palette.line,
+            shadow: null,
+          ),
         );
       },
     );
@@ -155,7 +160,7 @@ void main() {
 
     testWidgets(
       'when it shows, '
-      "then its code stands on the surface's ground, and its path bar on the page's.",
+      "then its code stands on the code's own ground, and its path bar on the page's (review-r6/p1 A).",
       (tester) async {
         await showNestedFile(tester, NestedCode.filesBackend());
 
@@ -168,7 +173,7 @@ void main() {
             ),
             bar: groundUnder(tester, thePathBar),
           ),
-          (code: palette.surface, bar: palette.page),
+          (code: palette.codeInks.ground, bar: palette.page),
         );
       },
     );
@@ -278,7 +283,7 @@ void main() {
 
     testWidgets(
       "when the code scrolls into note's body, "
-      "then the kept scopes stand on the code's ground, with a hairline in the line's colour under them and no shadow.",
+      "then the kept scopes stand on the code's own ground, with a hairline in the line's colour under them and no shadow (review-r6/p1 A).",
       (tester) async {
         await showNested(tester, NestedCode.reviewBackend());
 
@@ -292,14 +297,18 @@ void main() {
             hairline: (kept.border as Border?)?.bottom.color,
             shadow: kept.boxShadow,
           ),
-          (ground: palette.surface, hairline: palette.line, shadow: null),
+          (
+            ground: palette.codeInks.ground,
+            hairline: palette.line,
+            shadow: null,
+          ),
         );
       },
     );
 
     testWidgets(
       'when it shows, '
-      "then its code stands on the surface's ground, as Files' does, and its path bar on the page's.",
+      "then its code stands on the code's own ground, as Files' does, and its path bar on the page's (review-r6/p1 A).",
       (tester) async {
         await showNested(tester, NestedCode.reviewBackend());
 
@@ -317,7 +326,7 @@ void main() {
             ),
             bar: groundUnder(tester, thePathBar),
           ),
-          (code: palette.surface, bar: palette.page),
+          (code: palette.codeInks.ground, bar: palette.page),
         );
       },
     );

@@ -4345,9 +4345,9 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
           valueListenable: _rested,
           builder: (context, rested, _) => ReviewCode(
             layout: layout,
-            // One ground for the code, Files' and a review's
-            // (code-ground/p1 A).
-            ground: palette.surface,
+            // The code's own ground, one for every place it shows
+            // (review-r6/p1 A).
+            ground: palette.codeInks.ground,
             pulse: _pulsed,
             wraps: ref.watch(codeWrapsProvider),
             popups: popups,
@@ -4983,6 +4983,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                     wait: lensWait,
                     chat: chat,
                     builder: (_) => ReviewPhoneCode(
+                      ground: palette.codeInks.ground,
                       comingOf: (path) => (
                         shown: _shownOf(path),
                         failed: _comingFailedOf(review, path),

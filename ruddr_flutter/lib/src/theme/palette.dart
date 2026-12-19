@@ -418,6 +418,9 @@ class CodeInks {
     required this.value,
     required this.link,
     required this.brackets,
+    required this.ground,
+    required this.added,
+    required this.removed,
     required this.guide,
     required this.place,
     required this.placeWritten,
@@ -449,7 +452,11 @@ class CodeInks {
     value: Color(0xFF0000FF),
     link: Color(0xFF0000FF),
     brackets: [Color(0xFF0431FA), Color(0xFF319331), Color(0xFF7B3814)],
-    guide: Color(0xFFD3D3D3),
+    ground: Color(0xFFFFFFFF),
+    added: Color(0xFFE6F4EA),
+    removed: Color(0xFFFBE9E7),
+    // #D3D3D3 at a third.
+    guide: Color(0x54D3D3D3),
     place: Color(0x24575757),
     placeWritten: Color(0x2B0E639C),
     placeEdge: Color(0x47575757),
@@ -480,7 +487,11 @@ class CodeInks {
     value: Color(0xFFCE9178),
     link: Color(0xFF4E94CE),
     brackets: [Color(0xFFFFD700), Color(0xFFDA70D6), Color(0xFF179FFF)],
-    guide: Color(0xFF404040),
+    ground: Color(0xFF121215),
+    added: Color(0xFF16231B),
+    removed: Color(0xFF29181A),
+    // #404040 at a third.
+    guide: Color(0x54404040),
     place: Color(0x1FADD6FF),
     placeWritten: Color(0x42579CD6),
     placeEdge: Color(0x42ADD6FF),
@@ -538,9 +549,19 @@ class CodeInks {
   /// second and the third, then the first again.
   final List<Color> brackets;
 
+  /// The code's ground, its gutter's and its kept scopes', a step above
+  /// the page's black, and white in light (review.md, *Round 6*; review-r6/p1
+  /// A): in a review, Files, History and the phone alike, one code view.
+  final Color ground;
+
+  /// An added line's ground and a removed one's, their gutter's too, on
+  /// [ground] (review-r6/p1 A).
+  final Color added;
+  final Color removed;
+
   /// Every block's guide but the cursor's block's, one gray at every depth
   /// (L301; review.md, *Round 4*), as VS Code's indent guide
-  /// (`editorIndentGuide.background1`).
+  /// (`editorIndentGuide.background1`), at a third of it (review-r6/p2 B).
   final Color guide;
 
   /// The places of the symbol at the cursor, boxed (round 4's `.oc` and
@@ -602,6 +623,9 @@ class CodeInks {
         for (final (at, colour) in brackets.indexed)
           mix(colour, other.brackets[at]),
       ],
+      ground: mix(ground, other.ground),
+      added: mix(added, other.added),
+      removed: mix(removed, other.removed),
       guide: mix(guide, other.guide),
       place: mix(place, other.place),
       placeWritten: mix(placeWritten, other.placeWritten),

@@ -1205,9 +1205,9 @@ class _ReviewHistoryState extends ConsumerState<ReviewHistory>
     final palette = Palette.of(context);
     // The code's ground, its gutter's and its kept scopes', and so of
     // History's rows that scroll with them in its one view, its file's
-    // pinned row's too: the surface's gray, given the window and on the
-    // phone alike (code-ground/p1 A).
-    final ground = palette.surface;
+    // pinned row's too: the code's own, given the window and on the phone
+    // alike (review-r6/p1 A).
+    final ground = palette.codeInks.ground;
     final standings = HistoryStandings(review);
     // History's rows before its open commit, those of the open commit, and
     // those after it.
@@ -1524,6 +1524,7 @@ class _ReviewHistoryState extends ConsumerState<ReviewHistory>
         // (review.md, *The phone*).
         ? ReviewPhoneCode(
             layout: _layout,
+            ground: ground,
             scroll: _scroll,
             list: _list,
             wraps: ref.watch(codeWrapsProvider),
