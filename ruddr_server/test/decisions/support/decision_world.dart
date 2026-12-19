@@ -98,7 +98,9 @@ final class DecisionWorld {
   /// its [terminals], with the data
   /// [directory] a first one left, it is a server started again (S154).
   /// Each read of a chat's recorded lines waits for [recordedLinesWait],
-  /// given that chat's id, first, when given. Each agent's home is in
+  /// given that chat's id, first, when given, then runs through
+  /// [recordedLinesRead], given that chat's id and the read, when given
+  /// (S522). Each agent's home is in
   /// [homes], none without. With [subscriptions], the agents' besides Main
   /// (S203, S319), a chat on a token's launches with its file in
   /// [credentials], and a new one starts on the one [startsOn] names, as
@@ -135,6 +137,11 @@ final class DecisionWorld {
     FakeTerminals? terminals,
     String? directory,
     Future<void> Function(int chatId)? recordedLinesWait,
+    Future<List<ChatItem>> Function(
+      int chatId,
+      Future<List<ChatItem>> Function() read,
+    )?
+    recordedLinesRead,
     LanguageServer Function(Language language, String root)? serve,
     String? wslDistro,
     Future<void>? Function(int chatId)? tailPace,
@@ -186,10 +193,11 @@ final class DecisionWorld {
       warmingPace: warmingPace,
       recordedLines: (chatId) async {
         await recordedLinesWait?.call(chatId);
-        return [
+        Future<List<ChatItem>> read() async => [
           ...world.chats.agents.pauseLinesOf(chatId),
           ...await world.decisions.chatLinesOf(chatId),
         ];
+        return recordedLinesRead?.call(chatId, read) ?? read();
       },
     );
     world =

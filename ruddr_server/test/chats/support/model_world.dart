@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:pool/pool.dart';
 import 'package:ruddr_server/src/chats/chat_models.dart';
 import 'package:ruddr_server/src/chats/row_reads.dart';
 import 'package:ruddr_server/src/chats/chat_views.dart';
@@ -36,9 +37,12 @@ final class ModelWorld {
   );
 
   /// Starts the services, their decisions' clock [now] and their state's
-  /// [stateNow] when given, the chats' pages read by what [pager] makes
-  /// when given, each read of a chat's recorded lines waiting for
-  /// [recordedLinesWait], given that chat's id, first when given, its
+  /// [stateNow] when given, their decisions' and their state's files read
+  /// within [files], the server's one bound (S352), when given, as `run`
+  /// shares one, else each its own, the chats' pages read by what [pager]
+  /// makes when given, each read of a chat's recorded lines waiting for
+  /// [recordedLinesWait], given that chat's id, first when given, and
+  /// running through [recordedLinesRead] when given (S522), its
   /// team's [roles] when given, its chats' maps kept by [maps] when given,
   /// each model a device's stream builds keeping its time in [times] when
   /// given (S342), its start's reads [startReadsAtOnce] at a time and each
@@ -58,8 +62,14 @@ final class ModelWorld {
     ModelWorld? after,
     DateTime Function()? now,
     DateTime Function()? stateNow,
+    Pool? files,
     TranscriptPager Function(TranscriptAdapter adapter)? pager,
     Future<void> Function(int chatId)? recordedLinesWait,
+    Future<List<ChatItem>> Function(
+      int chatId,
+      Future<List<ChatItem>> Function() read,
+    )?
+    recordedLinesRead,
     Roles? roles,
     MapKeeper? maps,
     Future<void>? Function(int chatId)? tailPace,
@@ -82,11 +92,13 @@ final class ModelWorld {
     final world = await DecisionWorld.start(
       sessionBuilder,
       now: now,
+      files: files,
       core: after?.chats.core,
       terminals: after?.chats.terminals,
       directory: after?.world.directory,
       pager: pager,
       recordedLinesWait: recordedLinesWait,
+      recordedLinesRead: recordedLinesRead,
       roles: roles,
       maps: maps,
       tailPace: tailPace,
@@ -118,6 +130,7 @@ final class ModelWorld {
       decisions: world.decisions,
       rowOf: world.chats.list.rowOf,
       now: stateNow,
+      files: files,
     );
     await state.start();
     // The devices' views each listed chat's fill fills (A170), as `run`
