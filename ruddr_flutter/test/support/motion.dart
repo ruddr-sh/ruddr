@@ -7,6 +7,8 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'captures.dart' show PaintedWindow;
+
 /// A moment inside any transition: half the shortest of motion.md's durations.
 final midMotion = Motion.full.short ~/ 2;
 
@@ -200,6 +202,53 @@ class _StepsEachFrameTo extends Matcher {
     'at least one between the first and it',
   );
 }
+
+/// The ground of the line [lineReaching] gives.
+const groundKey = ValueKey('ground');
+
+/// The colour that ground is drawn in.
+const lineGround = Color(0xFF000000);
+
+/// A line whose ground reaches [past] it, as a line's ground under the
+/// pointer does.
+Widget lineReaching(EdgeInsets past) => SizedBox(
+  height: 40,
+  child: Stack(
+    clipBehavior: Clip.none,
+    children: [
+      Positioned.fill(
+        left: -past.left,
+        top: -past.top,
+        right: -past.right,
+        bottom: -past.bottom,
+        child: const ColoredBox(key: groundKey, color: lineGround),
+      ),
+    ],
+  ),
+);
+
+/// What [painted] shows where [ground] reaches past [view], the room the
+/// line it's drawn under stands in: midway into what it reaches past each
+/// of the view's edges, across from its middle; null on an edge it doesn't
+/// reach past, as one it ends at, however its sums round.
+({Color? start, Color? end, Color? top, Color? bottom}) pastEdgesOf(
+  PaintedWindow painted, {
+  required Rect ground,
+  required Rect view,
+}) => (
+  start: view.left - ground.left > precisionErrorTolerance
+      ? painted.at(Offset((ground.left + view.left) / 2, ground.center.dy))
+      : null,
+  end: ground.right - view.right > precisionErrorTolerance
+      ? painted.at(Offset((ground.right + view.right) / 2, ground.center.dy))
+      : null,
+  top: view.top - ground.top > precisionErrorTolerance
+      ? painted.at(Offset(ground.center.dx, (ground.top + view.top) / 2))
+      : null,
+  bottom: ground.bottom - view.bottom > precisionErrorTolerance
+      ? painted.at(Offset(ground.center.dx, (ground.bottom + view.bottom) / 2))
+      : null,
+);
 
 /// What the clips around what [finder] finds leave of it to draw, on the
 /// screen, as a fold cuts what it holds: everywhere when nothing cuts it.

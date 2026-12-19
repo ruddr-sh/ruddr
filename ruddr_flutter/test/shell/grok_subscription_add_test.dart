@@ -16,7 +16,8 @@ import 'package:ruddr_flutter/src/widgets/popover.dart' show PopPanel;
 import '../support/app.dart' show deliver;
 import '../support/machine.dart';
 import '../support/machine_fixtures.dart';
-import '../support/motion.dart' show motionLimit;
+import '../support/captures.dart' show paintWindow;
+import '../support/motion.dart' show drawnOpacityOf, motionLimit, pastEdgesOf;
 import '../support/pages.dart' show FakePageWeb;
 import '../support/templates.dart' show iconButtonSaying;
 import '../support/terminal.dart'
@@ -655,6 +656,41 @@ void main() {
           ),
         );
       });
+
+      testWidgets(
+        "when you open Grok's row and rest on Second, "
+        "then Second's ground shows under it whole, past its words on both sides as over them, as page 83's `.gs.hv` (A354).",
+        (tester) async {
+          await showDesktop(tester, backend);
+          await openProvidersPanel(tester, grokFigure);
+          await tapInProviders(tester, inProvidersPanel(find.text('Grok')));
+
+          await restOn(tester, inProvidersPanel(find.text('Second')));
+          final painted = await paintWindow(tester);
+
+          final second = inProvidersPanel(find.text('Second'));
+          final ground = tester.getRect(groundUnder(tester, second));
+          final over = groundOver(
+            painted,
+            ground,
+            words: tester.getRect(second),
+          );
+          expect(
+            (
+              drawn: drawnOpacityOf(tester, groundUnder(tester, second)),
+              past: pastEdgesOf(
+                painted,
+                ground: ground,
+                view: tester.getRect(providersView),
+              ),
+            ),
+            (
+              drawn: 1.0,
+              past: (start: over, end: over, top: null, bottom: null),
+            ),
+          );
+        },
+      );
 
       testWidgets(
         "when you open Grok's row, rest on Second and click its Remove, "

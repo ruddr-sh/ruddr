@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -12,6 +13,7 @@ import 'package:ruddr_flutter/src/widgets/glyph.dart';
 
 import '../support/agents.dart' show grok, withGrok;
 import '../support/builds.dart';
+import '../support/captures.dart' show paintWindow;
 import '../support/keys.dart';
 import '../support/machine.dart';
 import '../support/machine_fixtures.dart';
@@ -323,6 +325,43 @@ void main() {
 
     expect(work.built, 0);
   });
+
+  testWidgets(
+    "Given the four providers, Claude's Providers open with its Add a subscription in the panel's place, "
+    "when Codex's figure is clicked and, once the panel's height has glided to Codex's, the pointer goes onto its week's row, "
+    "then the row, lit, shows its ground past its words on both sides as over them (providers-split/p1 A; A354).",
+    (tester) async {
+      await showDesktop(tester, fourProviders(), window: wholeBar);
+      await openProvidersPanel(tester, claudeMark);
+      await tapInProviders(tester, addSubscriptionButton);
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(mouse.removePointer);
+      await mouse.addPointer(location: Offset.zero);
+
+      await tester.tap(onBar(barFigure(codexMark)));
+      // The swap's first frame, then the glide of the panel's height; then
+      // the pointer onto the week's row, the frame its ground starts to
+      // light in, and a moment of it, inside the fade the swap skips.
+      await tester.pump();
+      await tester.pump(Motion.full.short);
+      await mouse.moveTo(tester.getCenter(windowName('Week')));
+      await tester.pump();
+      await tester.pump((Motion.full.medium - Motion.full.short) ~/ 2);
+      final painted = await paintWindow(tester);
+
+      final week = windowName('Week');
+      final ground = tester.getRect(groundUnder(tester, week));
+      final over = groundOver(painted, ground, words: tester.getRect(week));
+      expect(
+        pastEdgesOf(
+          painted,
+          ground: ground,
+          view: tester.getRect(providersView),
+        ),
+        (start: over, end: over, top: null, bottom: null),
+      );
+    },
+  );
 
   group(
     "Given the four providers, Claude's Providers open with its Add a subscription in the panel's place,",

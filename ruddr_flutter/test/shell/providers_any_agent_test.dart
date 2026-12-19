@@ -9,6 +9,8 @@ import 'package:ruddr_flutter/src/widgets/buttons.dart';
 import 'package:ruddr_flutter/src/widgets/fold.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
 
+import '../support/buttons.dart' show paletteOf;
+import '../support/captures.dart' show paintWindow;
 import '../support/machine.dart';
 import '../support/machine_fixtures.dart';
 import '../support/motion.dart';
@@ -226,6 +228,36 @@ void main() {
               ),
             ),
             (1.0, Glyphs.eye, 0.0),
+          );
+        },
+      );
+
+      testWidgets(
+        "when you click Claude and rest on Fable · week's row, "
+        "then the row's ground, the raised hover's, shows under it whole, past its words on both sides, as page 66's `.wn.hv` (A354).",
+        (tester) async {
+          await showDesktop(tester, backend);
+          await openProvidersPanel(tester, claudeMark);
+
+          await restOn(tester, windowName('Fable · week'));
+          final painted = await paintWindow(tester);
+
+          final fable = tester.getRect(windowName('Fable · week'));
+          final ground = raisedGrounds(tester).single;
+          final raised = paletteOf(tester, providersPanel).hoverRaised;
+          expect(
+            (
+              under: ground.contains(fable.center),
+              past: pastEdgesOf(
+                painted,
+                ground: ground,
+                view: tester.getRect(providersView),
+              ),
+            ),
+            (
+              under: true,
+              past: (start: raised, end: raised, top: null, bottom: null),
+            ),
           );
         },
       );

@@ -4,8 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../support/motion.dart';
 
-const groundKey = ValueKey('ground');
-
 /// A line in a fold that [opening] opens, whose ground reaches [past] it, as
 /// a line's ground under the pointer does.
 Widget foldAround(Animation<double> opening, {required EdgeInsets past}) =>
@@ -35,24 +33,6 @@ Widget foldOf(Widget? line, {required bool cutsOpen}) => Directionality(
         child: Fold(cutsOpen: cutsOpen, child: line),
       ),
     ),
-  ),
-);
-
-/// A line whose ground reaches [past] it, as a line's ground under the
-/// pointer does.
-Widget lineReaching(EdgeInsets past) => SizedBox(
-  height: 40,
-  child: Stack(
-    clipBehavior: Clip.none,
-    children: [
-      Positioned.fill(
-        left: -past.left,
-        top: -past.top,
-        right: -past.right,
-        bottom: -past.bottom,
-        child: const ColoredBox(key: groundKey, color: Color(0xFF000000)),
-      ),
-    ],
   ),
 );
 

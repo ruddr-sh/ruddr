@@ -16,7 +16,10 @@ import 'glide_size.dart';
 /// view that comes, gliding there from the last one's, and the one that
 /// goes is cut to it as it fades; each is laid out in the room it's given,
 /// so that a view whose list scrolls in what's left of it, as Machine's
-/// does, scrolls there as it goes too (L211).
+/// does, scrolls there as it goes too (L211). It cuts what its views draw
+/// past it only while one of them moves, coming or going: at rest, and as a
+/// view comes [atOnce], what a view draws past its edges, as a row's ground
+/// reaching past its words, stands whole (A354).
 ///
 /// A view that [moves] gives its own way of coming or going, in place of
 /// the fade and [rise], as a view's face leaves ahead of what it read
@@ -123,22 +126,25 @@ class _ViewSwapState extends State<ViewSwap> {
             : coming
             ? kAlwaysCompleteAnimation
             : kAlwaysDismissedAnimation;
-        return _View(
-          going: !coming,
-          child: Transform.translate(
-            offset: Offset(0, coming ? 0 : -_went),
-            child:
-                moves?.call(view, animation, coming: coming) ??
-                FadeTransition(
-                  opacity: animation,
-                  child: SlideTransition(
-                    position: Tween(
-                      begin: Offset(0, coming ? rise : 0),
-                      end: Offset.zero,
-                    ).animate(animation),
-                    child: view,
+        return _Moves(
+          animation: animation,
+          child: _View(
+            going: !coming,
+            child: Transform.translate(
+              offset: Offset(0, coming ? 0 : -_went),
+              child:
+                  moves?.call(view, animation, coming: coming) ??
+                  FadeTransition(
+                    opacity: animation,
+                    child: SlideTransition(
+                      position: Tween(
+                        begin: Offset(0, coming ? rise : 0),
+                        end: Offset.zero,
+                      ).animate(animation),
+                      child: view,
+                    ),
                   ),
-                ),
+            ),
           ),
         );
       },
@@ -153,6 +159,57 @@ class _ViewSwapState extends State<ViewSwap> {
             glidesOn: child.key,
             child: swap,
           );
+  }
+}
+
+/// A view of a [ViewSwap] that tells the [_Swapping] it stands in whether
+/// it moves: whether its [animation], as it comes or goes, runs.
+class _Moves extends SingleChildRenderObjectWidget {
+  const _Moves({required this.animation, required super.child});
+
+  final Animation<double> animation;
+
+  @override
+  _RenderMoves createRenderObject(BuildContext context) =>
+      _RenderMoves(animation);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderMoves renderObject) {
+    renderObject.animation = animation;
+  }
+}
+
+class _RenderMoves extends RenderProxyBox {
+  _RenderMoves(this._animation);
+
+  Animation<double> _animation;
+
+  set animation(Animation<double> value) {
+    if (identical(value, _animation)) return;
+    if (attached) {
+      _animation.removeStatusListener(_moved);
+      value.addStatusListener(_moved);
+    }
+    _animation = value;
+    _moved(value.status);
+  }
+
+  /// Whether the view moves, coming or going.
+  bool get moving => _animation.isAnimating;
+
+  /// The swap cuts while one of its views moves, and only then.
+  void _moved(AnimationStatus _) => parent?.markNeedsPaint();
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _animation.addStatusListener(_moved);
+  }
+
+  @override
+  void detach() {
+    _animation.removeStatusListener(_moved);
+    super.detach();
   }
 }
 
@@ -180,7 +237,8 @@ class _Going extends InheritedWidget {
 
 /// The views of a [ViewSwap] that isn't expanded, the one that comes last:
 /// it takes the size of that one, each laid out in the room it's given, the
-/// ones that go as wide as it, and cuts what goes past it.
+/// ones that go as wide as it, and cuts what goes past it while one of
+/// them moves.
 class _Swapping extends MultiChildRenderObjectWidget {
   const _Swapping({required super.children});
 
@@ -232,8 +290,27 @@ class _RenderSwapping extends RenderBox
   bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
       defaultHitTestChildren(result, position: position);
 
+  /// Whether it cuts what its views draw past its size: while one of them
+  /// moves, as one that rises in draws below it, or one that goes draws
+  /// what's laid out for it, as tall as it was, past it. A view that stands
+  /// draws past its edges only what it means to, as a row's ground reaching
+  /// past its words (design page 66's `.wn.hv`), and one that has gone at
+  /// once draws nothing; the GlideSize around the swap cuts what its gliding
+  /// size leaves out.
+  bool get _cuts {
+    for (var view = firstChild; view != null; view = childAfter(view)) {
+      if (view is _RenderMoves && view.moving) return true;
+    }
+    return false;
+  }
+
   @override
   void paint(PaintingContext context, Offset offset) {
+    if (!_cuts) {
+      _clip.layer = null;
+      defaultPaint(context, offset);
+      return;
+    }
     _clip.layer = context.pushClipRect(
       needsCompositing,
       offset,
@@ -244,7 +321,8 @@ class _RenderSwapping extends RenderBox
   }
 
   @override
-  Rect? describeApproximatePaintClip(RenderObject child) => Offset.zero & size;
+  Rect? describeApproximatePaintClip(RenderObject child) =>
+      _cuts ? Offset.zero & size : null;
 
   @override
   void dispose() {

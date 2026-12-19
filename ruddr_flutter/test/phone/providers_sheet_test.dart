@@ -5,16 +5,15 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/machine.dart';
 import 'package:ruddr_flutter/src/phone/home.dart';
 import 'package:ruddr_flutter/src/shell/providers_panel.dart';
-import 'package:ruddr_flutter/src/theme/tokens.dart' show ControlDecoration;
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 
 import 'package:ruddr_flutter/src/theme/motion.dart';
 
 import '../support/app.dart' show deliver, drawingClock, pumpApp;
-import '../support/buttons.dart' show paletteOf;
 import '../support/keys.dart' show tipSays;
 import '../support/machine.dart';
 import '../support/machine_fixtures.dart';
+import '../support/motion.dart' show uncutOf;
 import '../support/phone.dart' show setPhoneDrawingSize;
 import '../support/system.dart' show setReducedMotion;
 import 'state_today_test.dart' show pressBack;
@@ -28,23 +27,6 @@ import 'state_today_test.dart' show pressBack;
 /// What Codex's week says at this pace, as resting on its mark says it on
 /// the desktop.
 const codexPace = 'At this pace it runs out Sun 02:35, 5 days before it resets';
-
-/// The grounds drawn in Providers whose colour is the raised hover's, in
-/// full, each where it's drawn.
-List<Rect> raisedGrounds(WidgetTester tester) {
-  final raised = paletteOf(tester, providersPanel).hoverRaised;
-  return [
-    for (final element in inProvidersPanel(
-      find.byWidgetPredicate(
-        (widget) =>
-            widget is DecoratedBox &&
-            widget.decoration is ControlDecoration &&
-            (widget.decoration as ControlDecoration).color == raised,
-      ),
-    ).evaluate())
-      tester.getRect(find.byElementPredicate((each) => each == element)),
-  ];
-}
 
 /// How opaque [tip] stands as drawn now, once shown.
 double tipOpacity(WidgetTester tester, String tip) => tester
@@ -236,6 +218,29 @@ void main() {
         expect(
           tipSays(inProvidersPanel(find.text('68% left')), codexPace),
           findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets(
+      "when you tap the vendors' half of Home's foot and then Codex's week's row, "
+      "then the row's ground, the raised hover's, shows under it whole, starting before its words (A354).",
+      (tester) async {
+        await showPhone(tester, backend);
+        await openProvidersSheet(tester);
+
+        await tapInProviders(tester, inProvidersPanel(find.text('68% left')));
+
+        final week = windowName('Week', last: true);
+        final ground = tester.getRect(groundUnder(tester, week));
+        expect(
+          (
+            whole:
+                uncutOf(tester, groundUnder(tester, week)).intersect(ground) ==
+                ground,
+            before: ground.left < tester.getRect(week).left,
+          ),
+          (whole: true, before: true),
         );
       },
     );

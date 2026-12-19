@@ -11,12 +11,14 @@ import 'package:ruddr_flutter/src/shell/machine_panel.dart';
 import 'package:ruddr_flutter/src/shell/providers_panel.dart';
 import 'package:ruddr_flutter/src/shell/status_bar.dart';
 import 'package:ruddr_flutter/src/theme/palette.dart';
+import 'package:ruddr_flutter/src/theme/tokens.dart' show ControlDecoration;
 import 'package:ruddr_flutter/src/widgets/chips.dart' show HeaderChip, TabMark;
 import 'package:ruddr_flutter/src/widgets/buttons.dart' show IconButtonGhost;
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:ruddr_flutter/src/widgets/hold_button.dart';
 import 'package:ruddr_flutter/src/widgets/popover.dart' show MenuPanel;
 import 'package:ruddr_flutter/src/widgets/share_bar.dart';
+import 'package:ruddr_flutter/src/widgets/view_swap.dart';
 
 import 'app.dart';
 import 'captures.dart';
@@ -143,6 +145,57 @@ List<String> wordsOfVendor(WidgetTester tester, String vendor) {
 /// Claude's + (Add a subscription) or a model's eye.
 Finder iconInProviders(String label) =>
     inProvidersPanel(iconButtonSaying(label));
+
+/// The grounds drawn in Providers whose colour is the raised hover's, in
+/// full, each where it's drawn.
+List<Rect> raisedGrounds(WidgetTester tester) {
+  final raised = Palette.of(tester.element(providersPanel)).hoverRaised;
+  return [
+    for (final element in inProvidersPanel(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is DecoratedBox &&
+            widget.decoration is ControlDecoration &&
+            (widget.decoration as ControlDecoration).color == raised,
+      ),
+    ).evaluate())
+      tester.getRect(find.byElementPredicate((each) => each == element)),
+  ];
+}
+
+/// The ground lit in Providers under what [words] finds, as a row's or a
+/// subscription's under the pointer: the one drawn in the raised hover's
+/// colour, in any share of it but none, that holds it.
+Finder groundUnder(WidgetTester tester, Finder words) {
+  final raised = Palette.of(tester.element(providersPanel)).hoverRaised;
+  final at = tester.getRect(words);
+  return inProvidersPanel(
+    find.byElementPredicate((element) {
+      if (element.widget
+          case DecoratedBox(decoration: BoxDecoration(:final color?))
+          when color.a > 0 &&
+              (color.r, color.g, color.b) == (raised.r, raised.g, raised.b)) {
+        final ground = tester.getRect(
+          find.byElementPredicate((each) => each == element),
+        );
+        return ground.left <= at.left &&
+            ground.top <= at.top &&
+            ground.right >= at.right &&
+            ground.bottom >= at.bottom;
+      }
+      return false;
+    }),
+  );
+}
+
+/// What [painted] shows of [ground], a row's in Providers, within the view
+/// its row stands in: over [words], midway up from their top to its own.
+Color groundOver(PaintedWindow painted, Rect ground, {required Rect words}) =>
+    painted.at(Offset(words.center.dx, (ground.top + words.top) / 2));
+
+/// The view Providers shows: its rows, or Add a subscription in their
+/// place.
+final providersView = inProvidersPanel(find.byType(ViewSwap));
 
 /// A window's name in Providers, [name], as `Fable · week`; the first of
 /// two windows of the same name, as Claude's `5 h` before Codex's, with
