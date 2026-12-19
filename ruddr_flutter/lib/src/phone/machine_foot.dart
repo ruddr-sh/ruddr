@@ -507,8 +507,9 @@ class _RuddrVersion extends ConsumerWidget {
 }
 
 /// The foot's line of the machine, under what the bar says of Pause all
-/// while it has anything to say ([pauseAllWords]); while it pauses, a tap on
-/// its words shows its sheet again.
+/// while it has anything to say ([pauseAllWords]); while it pauses or
+/// resumes, a tap on its words shows its sheet again, its steps or its
+/// agents coming back (return/p1 A).
 class _PauseAllFoot extends HookConsumerWidget {
   const _PauseAllFoot({required this.pulls, required this.figures});
 
@@ -577,13 +578,16 @@ class _PauseAllFoot extends HookConsumerWidget {
         Fold(
           fades: true,
           child: switch (line) {
-            final line? when all.step == PauseAllStep.pausing => TouchTarget(
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: pulls.sheet,
-                child: line,
+            final line?
+                when all.step == PauseAllStep.pausing ||
+                    all.step == PauseAllStep.resuming =>
+              TouchTarget(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: pulls.sheet,
+                  child: line,
+                ),
               ),
-            ),
             _ => line,
           },
         ),

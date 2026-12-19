@@ -115,22 +115,27 @@ class _TurningState extends State<Turning> {
 }
 
 /// A ring [size] across, its line in [ring] but for its top quarter, in
-/// [lead], turning ([Turning]): design page 79's `.si-spin`.
+/// [lead], turning ([Turning]) unless it stands still: design page 79's
+/// `.si-spin`, and a step on its way, as design page 95's `.stp.cb`.
 class TurningRing extends StatelessWidget {
   const TurningRing({
     super.key,
     required this.size,
     required this.ring,
     required this.lead,
+    this.turning = true,
   });
 
   final double size;
   final Color ring;
   final Color lead;
 
+  /// Whether it turns, while the work it asked for runs.
+  final bool turning;
+
   @override
   Widget build(BuildContext context) => Turning(
-    turning: true,
+    turning: turning,
     child: CustomPaint(
       size: Size.square(size),
       painter: _RingPainter(ring: ring, lead: lead),

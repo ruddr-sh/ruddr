@@ -19,7 +19,9 @@ import 'fixtures.dart' show Projects;
 import 'motion.dart';
 import 'pause_all_fixtures.dart';
 
-/// A server that takes Resume all and brings no agent back yet.
+/// A server that takes Resume all and brings no agent back yet, answering
+/// with the chats Pause all holds, as the server answers before any of
+/// them is back.
 class LateResumeAll extends FakeBackend {
   LateResumeAll(List<Chat> chats, Clock clock)
     : super(chats: chats, projects: Projects.all, clock: clock);
@@ -27,9 +29,27 @@ class LateResumeAll extends FakeBackend {
   @override
   Future<List<ChatId>> resumeAll() async {
     resumeAlls++;
-    return const [];
+    return [
+      for (final chat in chats)
+        if (chat.inPauseAll) chat.id,
+    ];
   }
 }
+
+/// [paused], every agent held by Pause all, once Resume all let go of each
+/// and the terminals of [back] joined, as the server tells it: those back
+/// each in its own terminal, the others still on their way, resuming.
+List<Chat> returnedOf(List<Chat> paused, {required Set<ChatId> back}) => [
+  for (final chat in paused)
+    back.contains(chat.id)
+        ? chat.copyWith(
+            agentId: 't${chat.id.value}',
+            pausedAt: null,
+            inPauseAll: false,
+            resuming: false,
+          )
+        : chat.copyWith(inPauseAll: false, resuming: true),
+];
 
 /// The hold button that reads [label] at rest, as Pause all or Resume all.
 Finder holdButton(String label) => find.byWidgetPredicate(
@@ -149,7 +169,9 @@ List<String> sheetRows(WidgetTester tester) => [
         find.descendant(of: find.byWidget(row), matching: find.byType(Text)),
       ))
         // A gap in the words, as after Stopped's check, reads as a space.
-        (text.textSpan?.toPlainText() ?? text.data ?? '').replaceAll('￼', ' '),
+        (text.textSpan?.toPlainText() ?? text.data ?? '')
+            .replaceAll('￼', ' ')
+            .trim(),
     ].where((words) => words.isNotEmpty).join(' | '),
 ];
 

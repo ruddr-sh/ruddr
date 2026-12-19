@@ -900,6 +900,12 @@ class _PauseAllEnd extends HookConsumerWidget {
               onTap: pulls.sheet,
               children: [Text(words, style: style)],
             ),
+            // The agents back, which opens their sheet (return/p1 A).
+            PauseAllStep.resuming => _Item(
+              tip: 'Show the agents coming back',
+              onTap: pulls.sheet,
+              children: [Text(words, style: style)],
+            ),
             _ => Padding(
               padding: const EdgeInsets.symmetric(horizontal: 4),
               child: Row(
