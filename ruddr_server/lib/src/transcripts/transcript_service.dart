@@ -269,6 +269,7 @@ final class TranscriptService {
     _closing = true;
     await _changes?.cancel();
     await _stale.close();
+    await _fillsStale.close();
     await _kept.close();
     await _newestItems.close();
     await Future.wait(_pending.values);
@@ -599,7 +600,9 @@ final class TranscriptService {
   /// it has one; else its newest page, read now. One whose transcript has
   /// lines its tail hasn't told yet is the kept one still: its tail tells
   /// them next. With the number of the kept turn it is ([turnKept]), null
-  /// for a page read now. Every item is whole.
+  /// for a page read now. Every item is whole. A kept turn's fill comes
+  /// above it for the view a fill fills now, as far as what it holds
+  /// fills that view ([_cutFor]; S521).
   ///
   /// With how many of its rail's tail's [newestItems] it holds: those
   /// told after are what it doesn't. A page read now holds them all. Each
@@ -645,7 +648,7 @@ final class TranscriptService {
       );
     }
     final (:page, :told) = await _servedTold(chat, chatId, kept);
-    final above = kept.above;
+    final above = _cutFor(chat, kept, page, fillView?.call());
     return (
       turn: above == null || above.held.isEmpty
           ? ChatTurn(
@@ -665,6 +668,36 @@ final class TranscriptService {
             ),
       serial: kept.serial,
       told: told,
+    );
+  }
+
+  /// [kept]'s fill above [page], its newest page as served, for [view],
+  /// the view a fill fills now (S521): as kept for the view it was read
+  /// for; cut to the pieces that pass [view] and one more, as [fillAbove]
+  /// cuts what it holds, nothing read, for another it fills, one that
+  /// needs no more ([_fillsView]); as kept for one it doesn't fill, while
+  /// it's read again behind it ([refill]).
+  static Filled? _cutFor(
+    Chat chat,
+    _NewestPage kept,
+    ChatPage page,
+    FillView? view,
+  ) {
+    final above = kept.above;
+    if (above == null ||
+        view == null ||
+        view.digest == kept.view?.digest ||
+        !_fillsView(kept, view)) {
+      return above;
+    }
+    return fillAbove(
+      above: above.held,
+      lead: above.lead,
+      before: above.before,
+      turn: page.items,
+      turnBefore: page.before,
+      view: view,
+      createdAt: chat.createdAt,
     );
   }
 
@@ -1432,6 +1465,20 @@ final class TranscriptService {
     (chatId) => _feeding[chatId]?.path,
   );
 
+  /// Each chat's fills of its kept turn again ([refill]; S521, SPEC
+  /// §12.5), by its id, at the turn kept, whether it fills, and the view a
+  /// fill fills: one for a turn let go or kept anew, one that no longer
+  /// fills, or one read for a view that moved as it was read, which no
+  /// device holds now, never lands; the move fills it again for its own.
+  late final _refills =
+      KeyedReads<int, ({_NewestPage? kept, bool fills, String? view})>(
+        (chatId) => (
+          kept: _keeps(chatId) ? _keptPages[chatId] : null,
+          fills: _fills(chatId),
+          view: fillView?.call()?.digest,
+        ),
+      );
+
   /// The tail whose lines each chat's kept newest page takes: its rail's,
   /// one for each live chat ([follow]'s `feedsNewest`).
   final _feeding = <int, ChatTail>{};
@@ -1475,14 +1522,104 @@ final class TranscriptService {
   /// gone (S151), at once rather than at the next page asked.
   void letGoUnkept() => _letGoInactive();
 
-  /// The view a fill fills moved (A170): each kept turn is read again in
-  /// the background and told as kept anew ([turnKept]): one that keeps a
-  /// fill with its fill for the view, a member's with its turn alone,
-  /// whose model then names the key of its fill for the view, none of its
-  /// history read.
+  /// The view a fill fills moved (A170): no kept turn is let go, as a
+  /// turn's items don't depend on the view, only the fill above it (S521).
+  /// Each kept turn, and each being built, is told to ChatWarming
+  /// ([fillsStale]), which fills it again at its own pace ([refill]):
+  /// meanwhile it's served as it stands, its fill as it stands.
   void fillsMoved() {
-    for (final chatId in [..._keptPages.keys]) {
-      _letGoNewest(chatId, readAgain: true);
+    for (final chatId in {..._keptPages.keys, ..._buildingPages.keys}) {
+      if (_keeps(chatId) && !_fillsStale.isClosed) _fillsStale.add(chatId);
+    }
+  }
+
+  /// The kept chats whose turn's fill may fill less than the view a fill
+  /// fills now, or whose model names the key of a fill for another view
+  /// (S521; [fillsMoved]): ChatWarming fills each again ([refill]). Told
+  /// as the view moves.
+  Stream<int> get fillsStale => _fillsStale.stream;
+  final _fillsStale = StreamController<int>.broadcast(sync: true);
+
+  /// Whether [kept]'s fill fills [view]: read for a view that needs no
+  /// less ([FillView.within]).
+  static bool _fillsView(_NewestPage kept, FillView? view) {
+    final filled = kept.view;
+    return view != null && filled != null && view.within(filled);
+  }
+
+  /// Fills chat [chatId]'s kept turn again for the view a fill fills now
+  /// ([fillView]), once it's kept whole (S521), and tells it as kept anew
+  /// ([turnKept]), so that each device's model takes its turn for that
+  /// view. One whose fill fills that view already, read for one that
+  /// needs no less, reads nothing: [turn] cuts what it holds to the view.
+  /// One whose fill was read for a view that needs less has it read anew,
+  /// as its whole keep reads it, above its newest page as it stands, while
+  /// every read serves the turn as it stands, its fill as it stands; then
+  /// it takes the new fill, with what its tail told meanwhile, unless the
+  /// view moved as it was read: a fill read for a view no device holds now
+  /// is never kept over the one kept ([_refills]), and the move fills the
+  /// turn again for its own. A member's,
+  /// which keeps none, reads nothing either: its model names the key of
+  /// its fill for the view now. Nothing for one that starts the chat, with
+  /// nothing above it, nor a chat whose turn isn't kept: the next read
+  /// builds it for the view as it stands.
+  Future<void> refill(int chatId) async {
+    await keptWhole(chatId);
+    final chat = chatOf(chatId);
+    final kept = _keptPages[chatId];
+    final view = fillView?.call();
+    // One kept with its newest page alone since reads the view as it's
+    // kept whole.
+    if (chat == null ||
+        kept == null ||
+        kept.gone ||
+        kept.pending ||
+        view == null ||
+        !_keeps(chatId)) {
+      return;
+    }
+    void tell() {
+      kept.serial = ++_serials;
+      if (!_kept.isClosed) _kept.add((chatId: chatId, serial: kept.serial));
+    }
+
+    if (kept.cursor == null) return;
+    if (!kept.fills || _fillsView(kept, view)) {
+      tell();
+      return;
+    }
+    // For [kept] as it fills, and [view]: one read as the view moved, to
+    // one the move fills again for, lands nowhere.
+    final read = _refills.begin(
+      chatId,
+      at: (kept: kept, fills: kept.fills, view: view.digest),
+      newest: true,
+    );
+    bool lands() => !_closing && read.lands;
+    kept.refilling = true;
+    try {
+      final rows = await transcriptsOf(chatId);
+      if (!lands()) return;
+      final page = (await _servedTold(chat, chatId, kept)).page;
+      if (!lands()) return;
+      final above = await _fillFor(
+        chat,
+        chatId,
+        turn: page.items,
+        lead: page.lead,
+        before: page.before,
+        view: view,
+        rows: rows,
+      );
+      // Nothing is awaited from here to its keeping.
+      if (!lands()) return;
+      kept.refilled(above: _heldOf(above), view: view);
+      tell();
+    } on Object catch (error) {
+      _log('could not fill chat $chatId\'s turn again: $error');
+    } finally {
+      kept.refilling = false;
+      read.end();
     }
   }
 
@@ -1513,6 +1650,7 @@ final class TranscriptService {
     _keptPages.remove(chatId)?.gone = true;
     _buildingPages.remove(chatId);
     _builds.drop(chatId);
+    _refills.drop(chatId);
     if (readAgain) _readAgain(chatId);
   }
 
@@ -1669,11 +1807,14 @@ final class TranscriptService {
         final view = fillView?.call();
         final fills = _fills(chatId);
         final now = _keptPages[chatId];
+        // Joined only where it fills the view now: one read for a view
+        // that needs less is read again (S521).
         final joins =
             now != null &&
             !now.gone &&
             now.path == kept.path &&
-            now.above != null;
+            now.above != null &&
+            _fillsView(now, view);
         final above = !fills || view == null
             ? null
             : await _fillFor(
@@ -1697,8 +1838,10 @@ final class TranscriptService {
         // Nothing is awaited from here to its keeping: one let go, as an
         // archived chat's or a switched transcript's, is never kept.
         if (!build.lands || !_keeps(chatId)) return false;
-        kept.fills = fills;
-        kept.above = _heldOf(above);
+        kept
+          ..fills = fills
+          ..above = _heldOf(above)
+          ..view = fills ? view : null;
         _fillNewest(
           kept,
           chatId,
@@ -1827,6 +1970,7 @@ final class TranscriptService {
         lead: read.page.before == null ? null : turn.lead,
         older: turn.pages,
         above: _heldOf(above),
+        view: kept.fills ? view : null,
         touched: _touchedOf(
           rows,
           turn.pages.isEmpty ? read.page.before : turn.pages.last.before,
@@ -4165,8 +4309,13 @@ final class _NewestPage {
   /// meanwhile is kept for them too ([whole]).
   var pending = false;
 
-  /// What its tail told while [pending], and the ids it put after its
-  /// newest page's items as new.
+  /// Whether its fill is being read again for a view that moved (S521;
+  /// [TranscriptService.refill]): what its tail tells meanwhile is kept
+  /// for the fill read too ([refilled]).
+  var refilling = false;
+
+  /// What its tail told while [pending] or [refilling], and the ids it put
+  /// after its newest page's items as new.
   var _toldPending =
       <
         ({
@@ -4219,6 +4368,11 @@ final class _NewestPage {
   /// items, what its tail tells of them put in place; none for a member's
   /// chat, or before a device told its view.
   Filled? above;
+
+  /// The view its fill was read for (A170; S521), which fills any view
+  /// that needs no more ([FillView.within]); none for a member's chat, or
+  /// before a device told its view.
+  FillView? view;
 
   /// Whether it was built for a chat that keeps its fill (A170;
   /// [TranscriptService.fillsAbove]): one whose chat joined or left a
@@ -4323,19 +4477,17 @@ final class _NewestPage {
       return const [];
     }
     if (told > this.told) this.told = told;
-    if (pending) {
+    if (pending || refilling) {
       _toldPending.add((items: heard, removed: removed, ended: ended));
     }
     for (final item in heard) {
-      if (item.queued || item.id.startsWith('live:') || item.threadId != null) {
-        continue;
-      }
+      if (!_holds(item)) continue;
       if (_at[item.id] case final index?) {
         items[index] = item;
       } else if (!_putOlder(item) && !_putAbove(item)) {
         _at[item.id] = items.length;
         items.add(item);
-        if (pending) _newPending.add(item.id);
+        if (pending || refilling) _newPending.add(item.id);
       }
     }
     final settled = <ChatItem>[];
@@ -4361,31 +4513,49 @@ final class _NewestPage {
   }
 
   /// Takes what it holds besides its newest page (S519): its [lead] as
-  /// they tell it, its [older] pages, its fill [above] and the [touched]
-  /// transcripts, as its [serial] kept anew; then what its tail told while
-  /// they were read: an item it put after its newest page as new that they
-  /// hold goes to its place there, and each call that ended, or line
-  /// removed, does there too.
+  /// they tell it, its [older] pages, its fill [above], read for [view],
+  /// and the [touched] transcripts, as its [serial] kept anew; then what
+  /// its tail told while they were read ([_takeTold]).
   void whole({
     required int serial,
     required ChatPageLead? lead,
     required List<_OlderPage> older,
     required Filled? above,
+    required FillView? view,
     required Map<String, ({int size, DateTime modified})> touched,
   }) {
     this.serial = serial;
     this.lead = lead;
     this.older = older;
     this.above = above;
+    this.view = view;
     this.touched = touched;
     pending = false;
+    _takeTold();
+  }
+
+  /// Takes its fill [above], read again for [view] (S521), in the place of
+  /// the one it held; then what its tail told while it was read
+  /// ([_takeTold]).
+  void refilled({required Filled? above, required FillView view}) {
+    this.above = above;
+    this.view = view;
+    refilling = false;
+    _takeTold();
+  }
+
+  /// What its tail told while what it holds besides its newest page was
+  /// read ([pending], [refilling]), put in what that read: each item in
+  /// its place there, one it put after its newest page as new moved
+  /// there, and each call that ended, or line removed, there too.
+  void _takeTold() {
     final toldPending = _toldPending;
     _toldPending = [];
     final moved = <String>{};
     for (final told in toldPending) {
-      for (final item in told.items) {
-        if (_newPending.contains(item.id) &&
-            (_putOlder(item) || _putAbove(item))) {
+      for (final item in told.items.where(_holds)) {
+        if ((_putOlder(item) || _putAbove(item)) &&
+            _newPending.contains(item.id)) {
           moved.add(item.id);
         }
       }
@@ -4406,6 +4576,12 @@ final class _NewestPage {
       _index();
     }
   }
+
+  /// Whether a kept turn holds [item], as its tail tells it: never one
+  /// only a live tail brings (`live:`, a message queued), nor one of the
+  /// chat's threads', which its pages leave out.
+  static bool _holds(ChatItem item) =>
+      !item.queued && !item.id.startsWith('live:') && item.threadId == null;
 
   /// Puts [item] in its place in what its fill holds; false for none.
   bool _putAbove(ChatItem item) {

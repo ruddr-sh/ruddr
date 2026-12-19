@@ -103,7 +103,9 @@ final class DecisionWorld {
   /// [ChatWorld.start]'s do. The decisions read their files within
   /// [files], the server's bound on what its chats' models read at once
   /// (S352), when given, and name the units a team's land made of a
-  /// commit as [teamUnits] tell them (S374), none without.
+  /// commit as [teamUnits] tell them (S374), none without. Its chats'
+  /// warming, once started, waits for [warmingPace] before each chat, as
+  /// [ChatWorld.start]'s does.
   static Future<DecisionWorld> start(
     TestSessionBuilder sessionBuilder, {
     WithSession? decisionSessions,
@@ -142,6 +144,7 @@ final class DecisionWorld {
     Future<int?> Function()? startsOn,
     String? home,
     TeamUnits? teamUnits,
+    Future<void> Function()? warmingPace,
   }) async {
     late final DecisionWorld world;
     final projects = ProjectService(
@@ -174,6 +177,7 @@ final class DecisionWorld {
       credentials: credentials,
       startsOn: startsOn,
       home: home,
+      warmingPace: warmingPace,
       recordedLines: (chatId) async {
         await recordedLinesWait?.call(chatId);
         return [

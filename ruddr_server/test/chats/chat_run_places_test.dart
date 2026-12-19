@@ -1445,7 +1445,8 @@ void main() {
     );
 
     group(
-      'Given a coordinator whose record holds your message "Run the batch.", 40 calls and their outputs, then your message "Ship it." and its reply "Shipped.", read in pages of two items, each page\'s lead read back 2 KB at most, less than the run, and its map read,',
+      'Given a coordinator whose record holds your message "Run the batch.", 40 calls and their outputs, then your message "Ship it." and its reply "Shipped.", read in pages of two items, each page\'s lead read back 2 KB at most, less than the run, its map read, '
+      "and the server's warming done, before any device told its view,",
       () {
         late ModelWorld world;
         late Teammate chat;
@@ -1454,6 +1455,10 @@ void main() {
           world = await shortLeadWorld();
           chat = await world.chatWith('app', fortyCalls, last: 'Shipped.');
           await world.chats.transcripts.map(chat.chatId);
+          // Its turn, kept whole before any view, filled for the first
+          // view behind it as `run` fills it (S521).
+          world.chats.warming.start();
+          await world.chats.warming.warmed;
         });
 
         test(

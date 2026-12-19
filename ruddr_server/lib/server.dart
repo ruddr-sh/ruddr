@@ -980,7 +980,9 @@ Future<Serverpod> run(List<String> args) async {
   transcripts.keepsNewest = warming.isKept;
   // A listed chat's turn keeps the history above it that fills the
   // devices' largest view, but a member's (A170), each form's last view
-  // kept across a restart; a view that moved fills them again.
+  // kept across a restart. A view that moved lets go of no turn: each is
+  // told again for it, at the warming's pace, and only a fill read for a
+  // view that needs less is read again, behind it (S521).
   final views = ChatViews(
     path: '${pod.serverDirectory.path}/views.json',
     log: (message) => stderr.writeln('chats: $message'),

@@ -4,8 +4,8 @@ import 'dart:typed_data';
 
 /// What the files that what [run] starts makes read (S194): each read of
 /// a file's bytes, where it starts and where it ends, in order, through a
-/// handle or a stream. Its looks at a file, its length and when it was
-/// written, aren't reads. With [only], the files whose path it takes
+/// handle or a stream. Its looks at a file, its length, when it was
+/// written and its watch, aren't reads. With [only], the files whose path it takes
 /// alone are counted, the others as they are.
 final class CountedReads {
   CountedReads({this.only});
@@ -56,6 +56,13 @@ final class _CountedFile implements File {
 
   @override
   Future<FileStat> stat() => _file.stat();
+
+  /// Its changes, as a tail follows them: no read either.
+  @override
+  Stream<FileSystemEvent> watch({
+    int events = FileSystemEvent.all,
+    bool recursive = false,
+  }) => _file.watch(events: events, recursive: recursive);
 
   @override
   Future<RandomAccessFile> open({FileMode mode = FileMode.read}) async =>

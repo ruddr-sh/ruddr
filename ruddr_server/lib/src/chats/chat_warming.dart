@@ -12,7 +12,9 @@ import 'chat_list.dart';
 /// background, the most recently active first; then it reads again each
 /// kept turn let go while its chat is still kept
 /// ([TranscriptService.keptStale]), and the turn of a chat taken out of
-/// the archive. An archived chat's turn is let go at once.
+/// the archive, and fills each kept turn again as the view a fill fills
+/// moves ([TranscriptService.fillsStale]). An archived chat's turn is let
+/// go at once.
 final class ChatWarming {
   ChatWarming({
     required this.list,
@@ -32,9 +34,15 @@ final class ChatWarming {
   final _subscriptions = <StreamSubscription<Object?>>[];
   var _closed = false;
 
-  /// The chats whose turn is to be read again, in the order they came.
-  final _again = <int>{};
+  /// The chats whose turn is to be read again, or filled again (S521), in
+  /// the order they came.
+  final _again = <int, ({bool read, bool fill})>{};
   var _readingAgain = false;
+
+  /// Done once each chat whose turn it was told to read again, or fill
+  /// again, is: at once with none.
+  Future<void> get caughtUp => _caughtUp?.future ?? Future<void>.value();
+  Completer<void>? _caughtUp;
 
   /// The chats archived as the rows last told.
   final _archived = <int>{};
@@ -84,10 +92,14 @@ final class ChatWarming {
   /// any request does, which its turn then finds kept. Then reads again,
   /// one at a time too, what [TranscriptService.keptStale] tells and the
   /// chats taken out of the archive; keeps each kept chat's map as its
-  /// tail reads; and lets go of a chat's turn as it's archived.
+  /// tail reads; and lets go of a chat's turn as it's archived. Fills
+  /// again, in the same turns, each kept turn
+  /// [TranscriptService.fillsStale] tells, as the view a fill fills moved
+  /// ([TranscriptService.refill]).
   void start() {
     _subscriptions
       ..add(transcripts.keptStale.listen(_readAgain))
+      ..add(transcripts.fillsStale.listen(_fillAgain))
       ..add(transcripts.newestItems.listen((told) => _keepMap(told.chatId)))
       ..add(list.changes.listen(_onRow));
     unawaited(_warm().whenComplete(_warmed.complete));
@@ -129,28 +141,45 @@ final class ChatWarming {
 
   /// Reads chat [chatId]'s turn again, after the start's warming and what
   /// came before it, one at a time.
-  void _readAgain(int chatId) {
+  void _readAgain(int chatId) => _queue(chatId, read: true);
+
+  /// Fills chat [chatId]'s kept turn again for the view a fill fills now
+  /// (S521; [TranscriptService.refill]), with the turns read again, one at
+  /// a time: never every chat's at once.
+  void _fillAgain(int chatId) => _queue(chatId, fill: true);
+
+  void _queue(int chatId, {bool read = false, bool fill = false}) {
     if (_closed) return;
-    _again.add(chatId);
+    final was = _again[chatId];
+    _again[chatId] = (
+      read: read || (was?.read ?? false),
+      fill: fill || (was?.fill ?? false),
+    );
     if (_readingAgain) return;
     _readingAgain = true;
+    final caughtUp = _caughtUp = Completer<void>();
     unawaited(() async {
       try {
         await _warmed.future;
         while (_again.isNotEmpty && !_closed) {
-          final next = _again.first;
+          final MapEntry(key: next, value: (:read, :fill)) =
+              _again.entries.first;
           _again.remove(next);
           await _pace();
           if (_closed || !isKept(next)) continue;
           try {
-            await transcripts.page(next);
-            await transcripts.keptWhole(next);
+            if (read) {
+              await transcripts.page(next);
+              await transcripts.keptWhole(next);
+            }
+            if (fill) await transcripts.refill(next);
           } on Object catch (error) {
             _log('could not keep chat $next\'s turn: $error');
           }
         }
       } finally {
         _readingAgain = false;
+        caughtUp.complete();
       }
     }());
   }

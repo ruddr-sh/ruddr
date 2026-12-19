@@ -42,8 +42,11 @@ final class ModelWorld {
   /// each model a device's stream builds keeping its time in [times] when
   /// given (S342), a read of an agent's screen waiting up to [screenWait],
   /// its decisions running [git], its chats in no project in [home] when
-  /// given (S353); after [after], stopped, as a server started again on
-  /// the hc, the rows, the data and the home it left.
+  /// given (S353), its chats' warming, once started, waiting for
+  /// [warmingPace] before each chat when given; after [after], stopped, as
+  /// a server started again on the hc, the rows, the data and the home it
+  /// left. With [keepsViews], the devices' views a fill fills are kept in
+  /// its data across a restart, as `run` keeps them (A170).
   static Future<ModelWorld> start(
     TestSessionBuilder sessionBuilder, {
     ModelWorld? after,
@@ -58,6 +61,8 @@ final class ModelWorld {
     Duration screenWait = const Duration(seconds: 2),
     String git = 'git',
     String? home,
+    Future<void> Function()? warmingPace,
+    bool keepsViews = false,
   }) async {
     final threadsFolder = after?._threadsFolder ?? (await scratchFolder()).path;
     final serverHome = after?._home ?? home;
@@ -75,6 +80,7 @@ final class ModelWorld {
       tailPace: tailPace,
       git: git,
       home: serverHome,
+      warmingPace: warmingPace,
       // Before the rows' tails, as `run` starts them.
       beforeRows: (chats) async {
         threads = ThreadService(
@@ -100,7 +106,9 @@ final class ModelWorld {
     await state.start();
     // The devices' views each listed chat's fill fills (A170), as `run`
     // has them.
-    final views = ChatViews();
+    final views = ChatViews(
+      path: keepsViews ? '${world.directory}/views.json' : null,
+    );
     world.chats.transcripts.fillView = () => views.view;
     views.moved.listen((_) => world.chats.transcripts.fillsMoved());
     final logLines = <String>[];
@@ -166,12 +174,17 @@ final class ModelWorld {
   /// Chat [chatId]'s model as [stream]'s device holds it once its turn
   /// came kept whole (S519): a chat's turn first kept after a start comes
   /// with its newest page alone, then again with its pages older than it
-  /// and its fill, which the device takes in its place.
+  /// and its fill, which the device takes in its place. One kept for
+  /// another view, or before any device told one, is served as it stands
+  /// while the warming, once started, fills it again behind it for the
+  /// view now (S521), and comes again filled.
   Future<ChatModel> wholeModelOf(ModelStream stream, int chatId) async {
     await stream.modelOf(chatId);
-    // Kept, its newest page at least, then whole.
+    // Kept, its newest page at least, then whole, then filled again for
+    // the view now.
     await chats.transcripts.turn(chatId);
     await chats.transcripts.keptWhole(chatId);
+    await chats.warming.caughtUp;
     final whole = [
       for (final item in (await chats.transcripts.turn(chatId)).turn.items)
         item.id,
