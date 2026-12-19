@@ -25,7 +25,6 @@ import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
-import '../widgets/chips.dart' show Tabs;
 import '../widgets/escape_order.dart';
 import '../widgets/fold.dart';
 import '../widgets/shown_fade.dart';
@@ -2168,6 +2167,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     _pulsed.dispose();
     _foldInCurved.dispose();
     disposePeek();
+    _held?.release();
     _foldIn.dispose();
     for (final timer in _readingTimers.values) {
       timer.cancel();
@@ -2729,38 +2729,167 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// rest of the way (motion.md, *The review*: landing far down the page
   /// jumps, then glides over the last 120 px); at once under reduced
   /// motion; once the code's list is laid out.
-  void _goToRow(CodeRowKey key, {VoidCallback? landed}) =>
-      unawaited(_landOn(key, landed: landed));
+  void _goToRow(
+    CodeRowKey key, {
+    VoidCallback? landed,
+    double? Function(int index)? under,
+  }) => unawaited(_landOn(key, landed: landed, under: under));
 
-  Future<void> _landOn(CodeRowKey key, {VoidCallback? landed}) async {
+  /// [_goToRow]'s landing, a third down; with [under], its row's leading
+  /// edge as far down the view as [under] says for it, by its index, as ↑
+  /// and ↓ land a change under the bar ([_underTheBar]), however near the
+  /// file's end it stands, in the room past it ([CodeRoomPast]). It lets
+  /// go of the row the view held ([_held]).
+  Future<void> _landOn(
+    CodeRowKey key, {
+    VoidCallback? landed,
+    double? Function(int index)? under,
+  }) async {
     if (!mounted) return;
     final list = _list;
     if (!list.isAttached) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && _list.isAttached) {
-          unawaited(_landOn(key, landed: landed));
+          unawaited(_landOn(key, landed: landed, under: under));
         }
       });
       return;
     }
-    if (key.indexIn(_layout) == null) return;
+    final index = key.indexIn(_layout);
+    if (index == null) return;
+    _held?.release();
+    _held = null;
+    final down = under?.call(index);
     await goToCodeRow(
       _layout,
       list,
       _scroll,
       key,
+      alignment: down == null ? 1 / 3 : 0,
+      offset: down ?? 0,
       glide: Motion.of(context).medium,
     );
     if (mounted) landed?.call();
   }
 
   /// Flashes the lines of [changes] once, or [lines] around the changes,
-  /// and lets them settle, as the code lands on them; nothing moves under
+  /// and lets them settle, as the code lands on them; with [edge], the
+  /// short mark at the edge of each change's first line in place of the
+  /// flash, as ↑ and ↓ land it (page 93, rule 11). Nothing moves under
   /// reduced motion.
-  void _pulseOn({Set<String> changes = const {}, CodeLines? lines}) {
+  void _pulseOn({
+    Set<String> changes = const {},
+    CodeLines? lines,
+    bool edge = false,
+  }) {
     if (!mounted || Motion.of(context).long == Duration.zero) return;
-    _pulsed.value = (changes: changes, lines: lines, settle: _pulseCurved);
+    _pulsed.value = (
+      changes: changes,
+      lines: lines,
+      settle: _pulseCurved,
+      edge: edge,
+    );
     unawaited(_pulse.forward(from: 0));
+  }
+
+  /// How far down the code's view the row at [index] stands under the bar:
+  /// past the code's top room, under the scopes the code will keep over it
+  /// standing there as its top line ([codeScopesKept]), so that none of
+  /// them covers it; for a row that isn't a line, past the top room alone.
+  double _underTheBar(int index) {
+    final top = _layout.metrics.top;
+    final row = _layout.rows[index];
+    if (row is! CodeLine) return top;
+    final side = sideOf(row.line);
+    final number = numberAt(row.line, side);
+    if (number == null) return top;
+    final down = _layout.offsetOf(index) - top;
+    final kept = codeScopesKept(
+      _symbolsOf(row.file, side),
+      number,
+      _textOf(row.file, side),
+      most: codeScopesMost(down),
+    ).length;
+    // No more of them than the code will have scrolled lines down under
+    // them.
+    for (var scopes = kept; scopes > 0; scopes--) {
+      final over = scopes * codeLineHeight;
+      if (scopes <= codeScopesMost(down - over)) return top + over;
+    }
+    return top;
+  }
+
+  /// ↑ and ↓ for the file in view, where the cursor stands, else the
+  /// first of [sections] ([_stepsOf]); [marked], the changes reviewed.
+  Widget _stepsIn(List<ReviewSection> sections, Set<String> marked) =>
+      ValueListenableBuilder(
+        valueListenable: _cursor.where,
+        builder: (context, where, _) {
+          final path = (where?.file ?? sections.firstOrNull?.file)?.path;
+          final section = sections
+              .where((section) => section.file.path == path)
+              .firstOrNull;
+          return section == null
+              ? const SizedBox.shrink()
+              : _stepsOf(section, sections, marked);
+        },
+      );
+
+  /// ↑ and ↓ in the path bar (review.md, *Round 6*'s *Between changes*;
+  /// page 93, rule 11): the change before and after the one you stand on
+  /// among every change [section] shows of its file, reviewed ones too,
+  /// faded at its first and its last; with none of its file to stand on,
+  /// ↓ goes to its first. Each lands its change under the bar with a short
+  /// mark at its edge ([_stepTo]). The pill's ‹ › and j, k keep to the
+  /// changes left ([stepIn]).
+  Widget _stepsOf(
+    ReviewSection section,
+    List<ReviewSection> sections,
+    Set<String> marked,
+  ) {
+    final changes = section.changes;
+    if (changes.isEmpty) return const SizedBox.shrink();
+    final place = ref.read(reviewPlaceProvider(widget.page));
+    int indexOf(String? id) => changes.indexWhere((change) => change.id == id);
+    // The change you stand on, a reviewed one too, else the one in front
+    // of you, while either is the file's.
+    var at = indexOf(place.at);
+    if (at < 0) at = indexOf(standingIn(sections, marked, place.at).at?.id);
+    final up = at > 0 ? changes[at - 1] : null;
+    final down = at < 0
+        ? changes.first
+        : at + 1 < changes.length
+        ? changes[at + 1]
+        : null;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        IconButtonGhost(
+          glyph: Glyphs.arrowUp,
+          label: 'Previous change',
+          tip: previousChangeTip,
+          onPressed: up == null ? null : () => _stepTo(section.file, up),
+        ),
+        IconButtonGhost(
+          glyph: Glyphs.arrowDown,
+          label: 'Next change',
+          tip: nextChangeTip,
+          onPressed: down == null ? null : () => _stepTo(section.file, down),
+        ),
+      ],
+    );
+  }
+
+  /// Puts you on [change] of [file], reviewed or not, as a click on it
+  /// does, the code landing its first row under the bar ([_underTheBar])
+  /// and marking its first line's edge as it lands (page 93, rule 11).
+  void _stepTo(ReviewFile file, ReviewChange change) {
+    ref.read(reviewPlaceProvider(widget.page).notifier).stand(change.id);
+    _goToRow(
+      CodeChangeRow(file.path, change.id),
+      under: _underTheBar,
+      landed: () => _pulseOn(changes: {change.id}, edge: true),
+    );
   }
 
   /// The code's lists, the desktop's ([_codeList], each view's own) and
@@ -3390,6 +3519,10 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// changes alone, they fold back to as far as each stood open, all of
   /// them on the folds' one clock (motion.md). Kept as long as the review
   /// stands open in the pane, as its folds are.
+  ///
+  /// It keeps your place (review.md, *Round 6*'s *Between changes*; page
+  /// 93, rule 12): the line under the bar stays where it was as the folds
+  /// open around it, or fold back over it ([_holdUnderTheBar]).
   void _showWhole(String path, bool whole) {
     if (_whole.contains(path) == whole && _wholeLeaving != path) return;
     final review = ref.read(reviewScopedProvider(widget.page)).value;
@@ -3398,6 +3531,9 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     final folds = {
       for (final fold in _foldsOf(path)) fold: _openAt(fold, head),
     };
+    // Where the line under the bar stands, as the rows stand before they
+    // move.
+    final hold = _underTheBarNow();
     setState(() {
       _growingFrom = folds;
       _rowsVersion++;
@@ -3408,12 +3544,67 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         _wholeLeaving = path;
       }
     });
-    if (whole) {
-      unawaited(_foldIn.forward(from: 0));
-      unawaited(_readWhole(path));
-    } else {
-      unawaited(_foldIn.reverse(from: 1));
+    final moved = Completer<void>();
+    (whole ? _foldIn.forward(from: 0) : _foldIn.reverse(from: 1))
+        .whenCompleteOrCancel(moved.complete);
+    final read = whole ? _readWhole(path) : Future<void>.value();
+    _holdUnderTheBar(hold, until: Future.wait([moved.future, read]));
+  }
+
+  /// The row the code's view holds where it stood as Whole file opens or
+  /// folds back (A360), until its folds have moved and its lines have come
+  /// ([holdCodeRow]); none at rest.
+  CodeRowHold? _held;
+
+  /// The row under the bar, the code's top line under the scopes kept over
+  /// it ([CodeCursor.keptOver]), and how far down the code's view its
+  /// leading edge stands now: a line by its number, which a fold opening
+  /// over it or folding back takes in its place ([CodeLineAt]); a fold by
+  /// its first line, which stands in its place as it opens, so that a view
+  /// at the file's top stays there; any other row by its own. None with
+  /// no code laid out.
+  ({CodeRowKey key, double at})? _underTheBarNow() {
+    if (!_list.isAttached) return null;
+    // From the row the list has at the view's top, as it laid it out, down
+    // the rows' heights to the bar's: where the list stands is its own,
+    // which a file shown whole can hold off from the layout's estimates.
+    final top = _list.anchor;
+    final rows = _layout.rows;
+    if (top == null || top.index >= rows.length) return null;
+    final under = _layout.metrics.top + _cursor.keptOver;
+    var index = top.index;
+    var at = -top.offsetInItem;
+    while (index + 1 < rows.length && at + _layout.heightAt(index) <= under) {
+      at += _layout.heightAt(index);
+      index++;
     }
+    return (
+      key: switch (rows[index]) {
+        final CodeLine line => CodeLineAt.of(line),
+        final CodeFold fold => CodeLineAt.firstOf(fold),
+        final row => CodeRowOf(row.id),
+      },
+      at: at,
+    );
+  }
+
+  /// Holds [under], the row under the bar, where it stands in the code's
+  /// view until [until] ends ([holdCodeRow]), in place of what it held.
+  void _holdUnderTheBar(
+    ({CodeRowKey key, double at})? under, {
+    required Future<void> until,
+  }) {
+    _held?.release();
+    _held = under == null || !_scroll.hasClients || !_list.isAttached
+        ? null
+        : holdCodeRow(
+            _layout,
+            _list,
+            _scroll,
+            under.key,
+            at: under.at,
+            until: until,
+          );
   }
 
   /// The file shown whole whose folds fold back as it shows its changes
@@ -4293,9 +4484,8 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                 builder: (context, where, _) =>
                     _pathBarOf(review, where, counted),
               ),
-        whole: review == null
-            ? null
-            : ({required narrow}) => _wholeIn(counted, narrow: narrow),
+        whole: review == null ? null : () => _wholeIn(counted),
+        steps: review == null ? null : () => _stepsIn(counted, marked),
       );
       final code = Focus(
         focusNode: _codeFocus,
@@ -4953,9 +5143,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
           marked: marked,
           language: _language,
           phone: true,
-          whole: review == null
-              ? null
-              : ({required narrow}) => _wholeIn(sections, narrow: narrow),
+          whole: review == null ? null : () => _wholeIn(sections),
           onBack: null,
           onMarkFile: (_) {},
           onMarkCommit: (_) {},
@@ -5240,23 +5428,21 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     return bar;
   }
 
-  /// Changes or Whole file for the file in view, where the cursor stands,
-  /// else the first of [sections] ([_wholeOf]).
-  Widget _wholeIn(List<ReviewSection> sections, {required bool narrow}) =>
-      ValueListenableBuilder(
-        valueListenable: _cursor.where,
-        builder: (context, where, _) =>
-            _wholeOf(where?.file ?? sections.firstOrNull?.file, narrow: narrow),
-      );
+  /// Whole file for the file in view, where the cursor stands, else the
+  /// first of [sections] ([_wholeOf]).
+  Widget _wholeIn(List<ReviewSection> sections) => ValueListenableBuilder(
+    valueListenable: _cursor.where,
+    builder: (context, where, _) =>
+        _wholeOf(where?.file ?? sections.firstOrNull?.file),
+  );
 
-  /// Changes or Whole file for [file], the file in view (round 5's
-  /// `.cv-seg`): which it shows, and a pick shows the other ([_showWhole]);
-  /// none for a file with no line to fold, binary or folded. Where the head
-  /// is [narrow], and on the phone, one button, as Wrap is
-  /// ([CodeWrapButton]): Whole file, in the accent's ink while the file
-  /// shows whole, a click showing the other (review.md, *Changes or Whole
-  /// file*).
-  Widget _wholeOf(ReviewFile? file, {required bool narrow}) {
+  /// Whole file for [file], the file in view: an icon toggle beside Wrap
+  /// (review.md, *Round 6*'s *Between changes*; page 93, rule 24),
+  /// pressed while the file shows whole, on the raised
+  /// ground as Wrap is, its tip saying what a click does, which shows the
+  /// other ([_showWhole]); none for a file with no line to fold, binary or
+  /// folded. On the phone too, its head's own.
+  Widget _wholeOf(ReviewFile? file) {
     if (file == null ||
         file.binary ||
         file.folded ||
@@ -5267,19 +5453,12 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     }
     final path = file.path;
     final whole = _whole.contains(path) && _wholeLeaving != path;
-    if (narrow) {
-      return IconButtonGhost(
-        glyph: Glyphs.unfold,
-        label: wholeFileLabel,
-        color: whole ? Palette.of(context).accent : null,
-        onPressed: () => _showWhole(path, !whole),
-      );
-    }
-    return Tabs<bool>(
-      values: const [false, true],
-      chosen: whole,
-      labelOf: (whole) => whole ? wholeFileLabel : 'Changes',
-      onChosen: (whole) => _showWhole(path, whole),
+    return IconButtonGhost(
+      glyph: Glyphs.unfold,
+      label: wholeFileLabel,
+      tip: whole ? showChangesTip : showWholeTip,
+      pressed: whole,
+      onPressed: () => _showWhole(path, !whole),
     );
   }
 
@@ -5927,9 +6106,18 @@ class _ThreadLeft extends StatelessWidget {
 /// the [phone] (A103; round 2's pcode head), 36 tall:
 /// the file's name alone, then how many changes it shows, with no button,
 /// a box marking each change.
-/// What Whole file says, its Tabs' choice and its button's tip (round 5's
-/// `.cv-seg`).
+/// What Whole file is called, its toggle's label (round 5's `.cv-seg`;
+/// page 93's `.wf`).
 const wholeFileLabel = 'Whole file';
+
+/// What Whole file's tip says a click does: show the file whole, or its
+/// changes alone again (page 93, rule 24).
+const showWholeTip = 'Show the whole file';
+const showChangesTip = 'Show only the changes';
+
+/// What ↑ and ↓ in the path bar say they do (page 93's `#code-g`).
+const previousChangeTip = 'Previous change · every one, reviewed too';
+const nextChangeTip = 'Next change · every one, reviewed too';
 
 /// What the head says of a thread alone in the code's place, its file no
 /// longer in the review (page 72's #threads-b).
@@ -5951,6 +6139,7 @@ class _CodeHead extends StatelessWidget {
     this.vsCode,
     this.path,
     this.whole,
+    this.steps,
     this.onSince,
     this.alone,
   });
@@ -5963,11 +6152,14 @@ class _CodeHead extends StatelessWidget {
   /// of the code's buttons; none for one on the review itself, on no file.
   final ({Widget? path})? alone;
 
-  /// Changes or Whole file, for the file in view (round 5's `.cv-seg`;
-  /// review.md, *Round 5*'s *The code*), before Wrap: the Tabs where the
-  /// head is [_wholeFrom] wide or more, else, and on the phone, its one
-  /// button, [narrow].
-  final Widget Function({required bool narrow})? whole;
+  /// Whole file, for the file in view, an icon toggle before Wrap
+  /// (review.md, *Round 6*'s *Between changes*).
+  final Widget Function()? whole;
+
+  /// ↑ and ↓, which step through every change of the file in view, before
+  /// Whole file (page 93, rule 11), where the head is [_wordsFrom] wide or
+  /// more; none on the phone.
+  final Widget Function()? steps;
 
   /// Review what's new in History's head (A154): the changes since your
   /// review made the lens.
@@ -6270,10 +6462,14 @@ class _CodeHead extends StatelessWidget {
             // Wrap, then its button, its icon alone where the code is
             // narrow, as docked beside its threads; History has no code to
             // wrap, nor a file to open.
-            // Changes or Whole file, its one button where the head hasn't
-            // the room for its Tabs beside the rest, and on the phone.
-            if (whole case final whole? when what != null && !codeless)
-              whole(narrow: phone || room.maxWidth < _wholeFrom),
+            // ↑ and ↓ through the file's changes, where the head keeps the
+            // action's words ([_wordsFrom]); narrower, they go first, and
+            // Whole file, Wrap, the pill and j, k step on (A360's
+            // question). Then Whole file.
+            if (steps case final steps?
+                when what != null && !codeless && room.maxWidth >= _wordsFrom)
+              steps(),
+            if (whole case final whole? when what != null && !codeless) whole(),
             if (what != null && !codeless) CodeWrapButton(phone: phone),
             if (vsCode case final vsCode? when !codeless)
               VsCodeButton(link: vsCode.link, line: vsCode.line),
@@ -6328,12 +6524,9 @@ class _CodeHead extends StatelessWidget {
     child: child,
   );
 
-  /// How wide the code's head is at the least for its button's words.
+  /// How wide the code's head is at the least for its button's words, and
+  /// for ↑ and ↓ ([steps]).
   static const _wordsFrom = 400.0;
-
-  /// How wide it is at the least for Changes or Whole file beside its path
-  /// and its buttons.
-  static const _wholeFrom = 640.0;
 
   /// How many lines what shows adds and removes, as its files' rows count
   /// them (round 4's `.cv-r .dl`).

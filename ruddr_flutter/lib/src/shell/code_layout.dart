@@ -991,6 +991,19 @@ class CodeLayout extends ChangeNotifier {
   /// How tall the code is, with the room at its foot, as it stands now.
   double get extent => offsetOf(_rows.length) + _metrics.foot;
 
+  /// How tall the code stands from its last line's last row down: that
+  /// row, what stands under it, as its file's end, and the room at its
+  /// foot; all of it while no line stands, what the room past its end
+  /// leaves in its view as it scrolls as far as it goes ([CodeRoomPast]).
+  double get fromLastRow {
+    for (var at = _rows.length - 1; at >= 0; at--) {
+      if (_rows[at] is CodeLine) {
+        return extent - offsetOf(at + 1) + _metrics.line;
+      }
+    }
+    return extent;
+  }
+
   /// The row of a change whose lines are on their way that the code's
   /// view's top stands in, [top] down the code, as its lines' coming keeps
   /// it where it stands ([landedAt]); none while the view's top stands in

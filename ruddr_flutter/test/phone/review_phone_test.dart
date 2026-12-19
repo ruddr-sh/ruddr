@@ -15,6 +15,7 @@ import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:ruddr_flutter/src/widgets/touch_target.dart';
 
 import '../support/builds.dart';
+import '../support/buttons.dart' show pressedFace, toggleFaceOf;
 import '../support/motion.dart';
 import '../support/pages.dart';
 import '../support/pull_review_fixtures.dart';
@@ -185,8 +186,8 @@ void main() {
       setUp(() => backend = ReviewPage.backend()..sendsTexts = true);
 
       testWidgets(
-        'when its Whole file button is tapped, '
-        "then the picker shows whole, no fold standing, and the button takes the accent's ink.",
+        'when its Whole file toggle is tapped, '
+        'then the picker shows whole, no fold standing, and the toggle stands pressed (page 93, rule 24).',
         (tester) async {
           await openReviewOnPhone(tester, backend);
           await openOnPhone(tester, 'picker.dart');
@@ -197,21 +198,24 @@ void main() {
           expect(
             (
               folds: foldsStanding.evaluate().length,
-              ink: glyphInkOf(tester, wholeFileButton),
+              face: toggleFaceOf(tester, wholeFileButton),
             ),
-            (folds: 0, ink: Palette.of(tester.element(phoneCode)).accent),
+            (
+              folds: 0,
+              face: pressedFace(Palette.of(tester.element(phoneCode))),
+            ),
           );
         },
       );
 
       testWidgets(
-        'when its Whole file button is tapped twice, '
-        'then its folds stand folded again, as many as before, and the button in the ink it had.',
+        'when its Whole file toggle is tapped twice, '
+        'then its folds stand folded again, as many as before, and the toggle drawn as it was.',
         (tester) async {
           await openReviewOnPhone(tester, backend);
           await openOnPhone(tester, 'picker.dart');
           final folds = foldsStanding.evaluate().length;
-          final ink = glyphInkOf(tester, wholeFileButton);
+          final face = toggleFaceOf(tester, wholeFileButton);
           await tester.tap(wholeFileButton);
           await letPageSettle(tester);
 
@@ -221,12 +225,75 @@ void main() {
           expect(
             (
               folds: foldsStanding.evaluate().length,
-              ink: glyphInkOf(tester, wholeFileButton),
+              face: toggleFaceOf(tester, wholeFileButton),
             ),
-            (folds: folds, ink: ink),
+            (folds: folds, face: face),
           );
         },
       );
+    },
+  );
+
+  testWidgets(
+    'Given Design pages open on the phone, the review of its branch in its chat, its lines wrapping, '
+    "when the picker's code opens, "
+    'then its Wrap toggle stands pressed, on the raised ground, its icon in ink, never in the accent (page 93, rule 24).',
+    (tester) async {
+      await openReviewOnPhone(tester, ReviewPage.backend());
+
+      await openOnPhone(tester, 'picker.dart');
+
+      expect(
+        toggleFaceOf(tester, reviewWrap),
+        pressedFace(Palette.of(tester.element(phoneCode))),
+      );
+    },
+  );
+
+  // Whole file keeps your place on the phone as it does on the desktop:
+  // the line at the code's top stays where it was as the folds open around
+  // it, and as they fold back (A360; page 93, rule 12).
+  group(
+    "Given Design pages open on the phone, a review of lib/stops.dart in its chat, its 33 changes each adding a line every 30 lines from line 12, "
+    "and its code opened, its line 401, its 14th change's first, scrolled to the code's top,",
+    () {
+      late FakeBackend backend;
+
+      setUp(() => backend = StopsReview.backend());
+
+      testWidgets('when its Whole file toggle is tapped, '
+          'then line 401 stands where it stood.', (tester) async {
+        await openReviewOnPhone(tester, backend);
+        await openOnPhone(tester, 'stops.dart');
+        await putAtTopOf(tester, phoneCode, StopsReview.line(401));
+        final stood = tester.getTopLeft(phoneLine(StopsReview.line(401))).dy;
+
+        await tester.tap(wholeFileButton);
+        await letPageSettle(tester);
+
+        expect(
+          tester.getTopLeft(phoneLine(StopsReview.line(401))).dy,
+          moreOrLessEquals(stood),
+        );
+      });
+
+      testWidgets('when its Whole file toggle is tapped twice, '
+          'then line 401 stands where it stood.', (tester) async {
+        await openReviewOnPhone(tester, backend);
+        await openOnPhone(tester, 'stops.dart');
+        await putAtTopOf(tester, phoneCode, StopsReview.line(401));
+        final stood = tester.getTopLeft(phoneLine(StopsReview.line(401))).dy;
+        await tester.tap(wholeFileButton);
+        await letPageSettle(tester);
+
+        await tester.tap(wholeFileButton);
+        await letPageSettle(tester);
+
+        expect(
+          tester.getTopLeft(phoneLine(StopsReview.line(401))).dy,
+          moreOrLessEquals(stood),
+        );
+      });
     },
   );
 
@@ -752,8 +819,7 @@ void main() {
       );
       await letPageSettle(tester);
 
-      final scroll = codeScrollIn(tester, phoneCode);
-      scroll.jumpTo(scroll.maxScrollExtent);
+      codeScrollIn(tester, phoneCode).jumpTo(codeFootIn(tester, phoneCode));
       await letPageSettle(tester);
 
       expect(

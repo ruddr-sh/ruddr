@@ -17,6 +17,7 @@ import 'package:ruddr_flutter/src/shell/review_history.dart' show HistoryRow;
 import 'package:ruddr_flutter/src/widgets/shown_fade.dart';
 import 'package:ruddr_flutter/src/widgets/still_bars.dart';
 
+import '../support/code_cursor.dart' show linesInSight;
 import '../support/motion.dart' show midMotion, settle;
 import '../support/pages.dart' show letPageSettle;
 import '../support/review_fixtures.dart';
@@ -1288,7 +1289,7 @@ void main() {
 
       testWidgets(
         "when All changes shows, its long lines wrapping, motion reduced, the server holding lib/a.dart's lines, and the code's wheel scrolls it down as far as it goes, "
-        "then lib/b.dart's head shows in the code's view, the code not stopping at lib/a.dart's rows (review.md, *Round 5*'s *Loading*).",
+        "then lib/b.dart's line shows in the code's view, the code not stopping at lib/a.dart's rows (review.md, *Round 5*'s *Loading*).",
         (tester) async {
           setReducedMotion(tester);
           final held = Completer<void>();
@@ -1310,7 +1311,7 @@ void main() {
           );
           await letPageSettle(tester);
 
-          expect(headsInView(tester).keys, contains('lib/b.dart'));
+          expect(linesInSight(tester, reviewCode), contains('b();'));
         },
       );
     },

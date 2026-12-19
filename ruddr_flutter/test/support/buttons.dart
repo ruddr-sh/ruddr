@@ -119,6 +119,23 @@ Color ghostGroundColourOf(WidgetTester tester, Finder button) {
   return (ground.decoration as BoxDecoration).color!;
 }
 
+/// How an icon toggle is drawn at rest: its ground and its icon's ink.
+typedef ToggleFace = ({Color ground, Color? ink});
+
+/// How the [IconButtonGhost] at [button], or within it, is drawn at rest.
+ToggleFace toggleFaceOf(WidgetTester tester, Finder button) => (
+  ground: ghostGroundColourOf(tester, button),
+  ink: tester
+      .widget<Glyph>(find.descendant(of: button, matching: find.byType(Glyph)))
+      .color,
+);
+
+/// How [palette] draws a toggle pressed, as Whole file and Wrap are
+/// (page 93, rule 24): on the raised ground, its icon in ink, never the
+/// accent's, which is for what needs you.
+ToggleFace pressedFace(Palette palette) =>
+    (ground: palette.hoverRaised, ink: palette.ink);
+
 /// The palette [finder]'s one widget is drawn in.
 Palette paletteOf(WidgetTester tester, Finder finder) =>
     Palette.of(tester.element(finder));

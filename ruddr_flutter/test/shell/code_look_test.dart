@@ -222,7 +222,7 @@ void main() {
     (tester) async {
       await showPickerIn(tester, Brightness.dark);
 
-      await tester.tap(inReview(find.text('Whole file')));
+      await tester.tap(wholeFileButton);
       await letPageSettle(tester);
       final window = await paintWindow(tester);
 
@@ -251,7 +251,7 @@ void main() {
     (tester) async {
       await showPickerIn(tester, Brightness.light);
 
-      await tester.tap(inReview(find.text('Whole file')));
+      await tester.tap(wholeFileButton);
       await letPageSettle(tester);
       final window = await paintWindow(tester);
 

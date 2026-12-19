@@ -1986,3 +1986,124 @@ ReviewCommit stagesCommit(String sha, String subject, List<String> changes) =>
       at: DateTime.utc(2026, 11, 28, 9),
       changes: changes,
     );
+
+/// A review of one file made up for moving between its changes (A360),
+/// every word of it made up: `lib/stops.dart`, a class of 1,000 lines
+/// whose 33 changes each add a line, from line 12 on, every 30 lines, a
+/// line kept over and under each, long enough that its changes alone
+/// scroll; its changes marked reviewed as each test's Given says.
+abstract final class StopsReview {
+  static const path = 'lib/stops.dart';
+  static const length = 1000;
+
+  /// The lines its changes add, by their numbers at the head.
+  static final added = [for (var line = 12; line < length; line += 30) line];
+
+  /// Line [n] of the file at its head: its class's, then lines saying
+  /// their numbers, then its class's end.
+  static String line(int n) => switch (n) {
+    1 => 'class Stops {',
+    length => '}',
+    _ => "  // The stops' line $n.",
+  };
+
+  /// Its change adding line [line], its [at]th, from 1, named `s<at>`.
+  static ReviewChange stop(int at) {
+    final head = added[at - 1];
+    // The lines added before it shift its base's numbers.
+    final base = head - (at - 1);
+    return ReviewChange(
+      id: 's$at',
+      oldStart: base - 1,
+      oldCount: 2,
+      newStart: head - 1,
+      newCount: 3,
+      commits: const [ReviewPage.second],
+      lines: [
+        ReviewLine(
+          kind: ReviewLineKind.context,
+          oldLine: base - 1,
+          newLine: head - 1,
+          text: line(head - 1),
+        ),
+        ReviewLine(
+          kind: ReviewLineKind.added,
+          newLine: head,
+          text: line(head),
+          commit: ReviewPage.second,
+        ),
+        ReviewLine(
+          kind: ReviewLineKind.context,
+          oldLine: base,
+          newLine: head + 1,
+          text: line(head + 1),
+        ),
+      ],
+    );
+  }
+
+  static final file = ReviewFile(
+    path: path,
+    changes: [for (var at = 1; at <= added.length; at++) stop(at)],
+  );
+
+  /// Its class, as Dart's server reads it: from its first line to its
+  /// last, kept over the code once it scrolls.
+  static const symbols = [
+    CodeSymbol(
+      name: 'Stops',
+      kind: 5,
+      line: 1,
+      endLine: length,
+      end: 1,
+      nameLine: 1,
+      nameStart: 6,
+      nameLength: 5,
+    ),
+  ];
+
+  /// The review of it, the changes [marked] reviewed; with [changes], those
+  /// in place of its own.
+  static Review review({
+    Set<String> marked = const {},
+    List<ReviewChange>? changes,
+  }) {
+    final file = switch (changes) {
+      final changes? => ReviewFile(path: path, changes: changes),
+      null => StopsReview.file,
+    };
+    final ids = [for (final change in file.changes) change.id];
+    ReviewRow row(String key) => ReviewRow(
+      key: key,
+      group: ReviewGroup.toReview,
+      changes: ids.length,
+      marked: marked.length,
+    );
+    return ReviewPage.reviewOf(
+      files: [file],
+      state: ReviewState(
+        head: ReviewPage.second,
+        seenHead: ReviewPage.second,
+        marked: marked,
+        files: [row(path)],
+        commits: [row(ReviewPage.second)],
+      ),
+    ).withCode(path, const ReviewFileCode(headSymbols: symbols));
+  }
+
+  /// A backend with [review], the file's lines at both ends given by
+  /// their blobs.
+  static FakeBackend backend({Set<String> marked = const {}}) =>
+      ReviewPage.backend(
+        review: review(marked: marked),
+        files: {
+          (ReviewPage.id, path, CodeSide.head): [
+            for (var n = 1; n <= length; n++) line(n),
+          ],
+          (ReviewPage.id, path, CodeSide.base): [
+            for (var n = 1; n <= length; n++)
+              if (!added.contains(n)) line(n),
+          ],
+        },
+      )..sendsTexts = true;
+}

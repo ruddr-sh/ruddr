@@ -11,6 +11,7 @@ import 'package:ruddr_flutter/src/shell/review_code.dart';
 import 'package:ruddr_flutter/src/shell/review_pane.dart' show wholeFileLabel;
 import 'package:ruddr_flutter/src/theme/palette.dart';
 
+import '../support/buttons.dart' show pressedFace, toggleFaceOf;
 import '../support/motion.dart';
 import '../support/pages.dart';
 import '../support/review_fixtures.dart';
@@ -644,7 +645,7 @@ void main() {
           await startWithReview(tester, backend, size: wideWindow);
           await openReviewExpanded(tester);
 
-          await tester.tap(inReview(find.text('Whole file')));
+          await tester.tap(wholeFileButton);
           await letPageSettle(tester);
 
           expect(
@@ -670,7 +671,7 @@ void main() {
           await startWithReview(tester, backend, size: wideWindow);
           await openReviewExpanded(tester);
 
-          await tester.tap(inReview(find.text('Whole file')));
+          await tester.tap(wholeFileButton);
           await letPageSettle(tester);
           await takeCodeToFoot(tester);
 
@@ -697,7 +698,7 @@ void main() {
         await openReviewExpanded(tester);
         final counted = pillOf(tester);
 
-        await tester.tap(inReview(find.text('Whole file')));
+        await tester.tap(wholeFileButton);
         await letPageSettle(tester);
 
         expect(
@@ -706,17 +707,17 @@ void main() {
         );
       });
 
-      testWidgets('when Whole file is clicked, then Changes, '
+      testWidgets('when Whole file is clicked twice, '
           'then the picker stands as it stood, its folds folded again.', (
         tester,
       ) async {
         await startWithReview(tester, backend, size: wideWindow);
         await openReviewExpanded(tester);
         final stood = codeShown(tester);
-        await tester.tap(inReview(find.text('Whole file')));
+        await tester.tap(wholeFileButton);
         await letPageSettle(tester);
 
-        await tester.tap(inReview(find.text('Changes')));
+        await tester.tap(wholeFileButton);
         await letPageSettle(tester);
 
         expect(codeShown(tester), stood);
@@ -732,7 +733,7 @@ void main() {
             codeLine('  void pick(Model model) {'),
           );
 
-          await tester.tap(inReview(find.text('Whole file')));
+          await tester.tap(wholeFileButton);
           await tester.pump();
           await tester.pump(midMotion);
           final midway = tester.getTopLeft(
@@ -801,6 +802,7 @@ void main() {
   // Where the code's head is narrow, Changes or Whole file is one button,
   // as Wrap is: Whole file, in the accent's ink while the file shows whole
   // (review.md, *Changes or Whole file*).
+  // Whole file reads what the review doesn't hold of the file, its text
   group(
     "Given the review docked beside its chat, its code's head under 640 wide, the picker shown, and a server that gives its files' texts by their blobs,",
     () {
@@ -809,8 +811,8 @@ void main() {
       setUp(() => backend = ReviewPage.backend()..sendsTexts = true);
 
       testWidgets(
-        'when its Whole file button is clicked, '
-        "then the picker shows whole, no fold standing, and the button takes the accent's ink.",
+        'when its Whole file toggle is clicked, '
+        'then the picker shows whole, no fold standing, and the toggle stands pressed (page 93, rule 24).',
         (tester) async {
           await startWithReview(tester, backend);
           await openReviewDocked(tester);
@@ -821,21 +823,24 @@ void main() {
           expect(
             (
               folds: foldsStanding.evaluate().length,
-              ink: glyphInkOf(tester, wholeFileButton),
+              face: toggleFaceOf(tester, wholeFileButton),
             ),
-            (folds: 0, ink: Palette.of(tester.element(reviewCode)).accent),
+            (
+              folds: 0,
+              face: pressedFace(Palette.of(tester.element(reviewCode))),
+            ),
           );
         },
       );
 
       testWidgets(
-        'when its Whole file button is clicked twice, '
-        'then the picker stands as it stood, its folds folded again, and the button in the ink it had.',
+        'when its Whole file toggle is clicked twice, '
+        'then the picker stands as it stood, its folds folded again, and the toggle drawn as it was.',
         (tester) async {
           await startWithReview(tester, backend);
           await openReviewDocked(tester);
           final stood = codeShown(tester).join('\n');
-          final ink = glyphInkOf(tester, wholeFileButton);
+          final face = toggleFaceOf(tester, wholeFileButton);
           await tester.tap(wholeFileButton);
           await letPageSettle(tester);
 
@@ -845,9 +850,9 @@ void main() {
           expect(
             (
               shown: codeShown(tester).join('\n'),
-              ink: glyphInkOf(tester, wholeFileButton),
+              face: toggleFaceOf(tester, wholeFileButton),
             ),
-            (shown: stood, ink: ink),
+            (shown: stood, face: face),
           );
         },
       );
@@ -857,7 +862,7 @@ void main() {
   testWidgets(
     'Given the review given a full-HD window, its code\'s head 640 wide or more, the picker shown, '
     'when the review opens, '
-    'then its head holds Changes and Whole file as tabs, and no Whole file button.',
+    'then its head holds Whole file as its icon toggle, and no Changes or Whole file tab (page 93, rule 24).',
     (tester) async {
       await startWithReview(tester, ReviewPage.backend(), size: wideWindow);
 
@@ -867,16 +872,16 @@ void main() {
         (
           changes: inReview(find.text('Changes')).evaluate().length,
           whole: inReview(find.text(wholeFileLabel)).evaluate().length,
-          button: wholeFileButton.evaluate().length,
+          toggle: wholeFileButton.evaluate().length,
         ),
-        (changes: 1, whole: 1, button: 0),
+        (changes: 0, whole: 0, toggle: 1),
       );
     },
   );
 
-  // Whole file reads what the review doesn't hold of the file, its text
   // not come: its folds' lines and those under its last change to its end,
   // as a fold opened does (S117; review.md, *Round 5*'s *Changes or Whole
+  // file*).
   // file*).
   group(
     "Given the review given a full-HD window, the picker shown, 30 lines more under its second change, its changes 2, and a server that gives no texts by their blobs, only the lines a fold reads,",
@@ -898,7 +903,7 @@ void main() {
           await startWithReview(tester, backend, size: wideWindow);
           await openReviewExpanded(tester);
 
-          await tester.tap(inReview(find.text(wholeFileLabel)));
+          await tester.tap(wholeFileButton);
           await letPageSettle(tester);
 
           expect(
@@ -924,7 +929,7 @@ void main() {
           await startWithReview(tester, backend, size: wideWindow);
           await openReviewExpanded(tester);
 
-          await tester.tap(inReview(find.text(wholeFileLabel)));
+          await tester.tap(wholeFileButton);
           await letPageSettle(tester);
           await takeCodeToFoot(tester);
 
@@ -961,7 +966,7 @@ void main() {
           );
           await letPageSettle(tester);
 
-          await tester.tap(inReview(find.text(wholeFileLabel)));
+          await tester.tap(wholeFileButton);
           await letPageSettle(tester);
           held.complete();
           await letPageSettle(tester);
@@ -1013,7 +1018,7 @@ void main() {
       await tester.tap(sinceLens);
       await letPageSettle(tester);
 
-      await tester.tap(inReview(find.text(wholeFileLabel)));
+      await tester.tap(wholeFileButton);
       await letPageSettle(tester);
 
       expect(codeLine(pickerLonger[11]), findsOneWidget);
@@ -1030,7 +1035,7 @@ void main() {
       await startWithReview(tester, backend, size: wideWindow);
       await openReviewExpanded(tester);
 
-      await tester.tap(inReview(find.text(wholeFileLabel)));
+      await tester.tap(wholeFileButton);
       await letPageSettle(tester);
 
       expect(

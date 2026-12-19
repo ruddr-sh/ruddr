@@ -13,6 +13,7 @@ import '../support/calls.dart' show containerOf;
 import '../support/files_fixtures.dart';
 import '../support/fixtures.dart' show Projects;
 import '../support/pages.dart';
+import '../support/reviews.dart' show takeCodeInToFoot;
 import '../support/work_fixtures.dart';
 import 'code_door_test.dart' show openCodeDoor, showDoorsFiles;
 import 'project_code_test.dart' show openCode;
@@ -88,11 +89,10 @@ void main() {
         );
       }
 
-      /// Turns the wheel over Files' code to its foot, and clicks its line
-      /// reading [text].
+      /// Takes Files' code to its foot, its end at its view's foot, short of
+      /// the room past it, and clicks its line reading [text].
       Future<void> clickLineAtFoot(WidgetTester tester, String text) async {
-        await turnWheel(tester, tester.getCenter(filesCode), 10000);
-        await letPageSettle(tester);
+        await takeCodeInToFoot(tester, filesCode);
         await tester.tap(filesLineText(text).hitTestable());
         await tester.pump();
       }

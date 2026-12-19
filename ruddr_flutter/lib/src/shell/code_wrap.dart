@@ -9,7 +9,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
-import '../theme/palette.dart';
 import '../widgets/buttons.dart';
 import '../widgets/glyph.dart';
 import 'window_keys.dart' show Keys;
@@ -613,8 +612,10 @@ class RenderCodeAcross extends RenderProxyBox {
   }
 }
 
-/// Wrap, in a code view's head (review-speed/p4 n3): in the accent's ink
-/// while the code's long lines wrap; a click, or Alt+Z from the code on
+/// Wrap, in a code view's head (review-speed/p4 n3): pressed while the
+/// code's long lines wrap, on the raised ground, as Whole file is beside it
+/// (page 93, rule 24: the accent is for what needs you); a click, or Alt+Z
+/// from the code on
 /// the desktop ([codeWrapKey]), turns it off or on again, for every code
 /// view on this device. Its tip names its key on the desktop, not on the
 /// [phone].
@@ -632,7 +633,7 @@ class CodeWrapButton extends ConsumerWidget {
       glyph: Glyphs.wrap,
       label: label,
       keys: phone ? null : Keys.wrap,
-      color: wraps ? Palette.of(context).accent : null,
+      pressed: wraps,
       onPressed: ref.read(codeWrapsProvider.notifier).toggle,
     );
   }

@@ -13,6 +13,7 @@ import 'package:ruddr_flutter/src/model/code_grammar.dart' show CodeGrammar;
 import 'package:ruddr_flutter/src/shell/on_its_way.dart' show OnItsWayLine;
 import 'package:ruddr_flutter/src/shell/page_pane.dart' show NoteCard, PageBar;
 import 'package:ruddr_flutter/src/shell/margin.dart' show CardHead, MoreRow;
+import 'package:ruddr_flutter/src/shell/code_wrap.dart' show CodeWrapButton;
 import 'package:ruddr_flutter/src/shell/code_layout.dart'
     show CodeLayout, CodeRowBox;
 import 'package:ruddr_flutter/src/shell/review_code.dart';
@@ -31,6 +32,7 @@ import 'package:ruddr_flutter/src/widgets/still_bars.dart';
 
 import 'app.dart' show showChat;
 import 'captures.dart';
+import 'code_cursor.dart' show keptScopes;
 import 'motion.dart' show motionLimit;
 import 'descendant.dart';
 import 'pages.dart';
@@ -344,18 +346,37 @@ Future<int> codeMeasuredByViews(
 Future<void> takeCodeToFoot(WidgetTester tester) =>
     takeCodeInToFoot(tester, reviewCode);
 
-/// Takes the code [code] finds to its foot, as [takeCodeToFoot] does.
+/// Takes the code [code] finds to its foot, as [takeCodeToFoot] does: its
+/// end at its view's foot, short of the room past it ([codeFootIn]).
 Future<void> takeCodeInToFoot(WidgetTester tester, Finder code) async {
   final scroll = codeScrollIn(tester, code);
-  for (
-    var jumps = 0;
-    jumps < 10 && scroll.pixels < scroll.maxScrollExtent;
-    jumps++
-  ) {
-    scroll.jumpTo(scroll.maxScrollExtent);
+  for (var jumps = 0; jumps < 10; jumps++) {
+    final foot = codeFootIn(tester, code);
+    if ((scroll.pixels - foot).abs() < .01) break;
+    scroll.jumpTo(foot);
     await tester.pump();
   }
   await letPageSettle(tester);
+}
+
+/// How far down the code [code] finds stands with its end at its view's
+/// foot, the room under its last row there: as far as it scrolls, short of
+/// the room past its end ([CodeRoomPast]), which it can scroll into as VS
+/// Code's code does, as tall as that stands; all of it where its rows stand
+/// among others', with no such room, as History's.
+double codeFootIn(WidgetTester tester, Finder code) {
+  final scroll = codeScrollIn(tester, code);
+  final room = find.descendant(
+    of: find.descendant(
+      of: code,
+      matching: find.byType(CodeRoomPast, skipOffstage: false),
+      skipOffstage: false,
+    ),
+    matching: find.byType(SizedBox, skipOffstage: false),
+    skipOffstage: false,
+  );
+  if (room.evaluate().isEmpty) return scroll.maxScrollExtent;
+  return scroll.maxScrollExtent - tester.getSize(room).height;
 }
 
 /// Every text of the review's list, in its order: its keys, then each
@@ -915,13 +936,110 @@ Future<void> openOnPhone(WidgetTester tester, String name) async {
   await letPageSettle(tester);
 }
 
-/// Whole file's one button in the code's head, where the head is narrow
-/// and on the phone (review.md, *Changes or Whole file*).
+/// Whole file's icon toggle in the code's head, beside Wrap, on the
+/// desktop and on the phone (review.md, *Round 6*'s *Between changes*).
 Finder get wholeFileButton => inReview(
   find.byWidgetPredicate(
     (widget) => widget is IconButtonGhost && widget.label == wholeFileLabel,
   ),
 );
+
+/// Wrap's icon toggle in the review's code's head, on the desktop and on
+/// the phone.
+Finder get reviewWrap => inReview(
+  find.byWidgetPredicate(
+    (widget) =>
+        widget is IconButtonGhost && widget.label == CodeWrapButton.label,
+  ),
+);
+
+/// The row a reviewed change that only removes lines stands as in the
+/// review's code, saying it's reviewed.
+Finder get reviewedRemovedRow => inReviewCode(find.byType(ReviewRemovedRow));
+
+/// The row of the review's code's head, its path bar, the room its path
+/// and its buttons share: the one Whole file's toggle stands in.
+Finder get codeHeadRow =>
+    find.ancestor(of: wholeFileButton, matching: find.byType(Row)).first;
+
+/// ↑ and ↓ in the code's path bar, through every change of the file in
+/// view (page 93, rule 11).
+Finder get previousChange => inReview(
+  find.byWidgetPredicate(
+    (widget) => widget is IconButtonGhost && widget.label == 'Previous change',
+  ),
+);
+Finder get nextChange => inReview(
+  find.byWidgetPredicate(
+    (widget) => widget is IconButtonGhost && widget.label == 'Next change',
+  ),
+);
+
+/// The one fold of the review's code that holds its line numbered [n].
+Finder foldHolding(WidgetTester tester, int n) => inReviewCode(
+  find.byWidgetPredicate(
+    (widget) =>
+        widget is ReviewFoldRow &&
+        widget.fold is CodeFold &&
+        (widget.fold as CodeFold).from <= n &&
+        n <= (widget.fold as CodeFold).to,
+  ),
+);
+
+/// How far down the window the review's code's top line stands, the line
+/// under the bar: under the scopes kept over the code while any is, else
+/// past the code's top room.
+double underTheBar(WidgetTester tester) =>
+    inReviewCode(keptScopes).evaluate().isEmpty
+    ? tester.getTopLeft(reviewCodeView).dy + codeTop
+    : tester.getBottomLeft(inReviewCode(keptScopes)).dy;
+
+/// Scrolls the code [code] finds until its line reading [text] stands at
+/// its top, past its top room, and waits out what that moves.
+Future<void> putAtTopOf(WidgetTester tester, Finder code, String text) async {
+  final layout = codeLayoutIn(tester, code);
+  final at = layout.rows.indexWhere(
+    (row) => row is CodeLine && row.line.text == text,
+  );
+  codeScrollIn(tester, code).jumpTo(layout.offsetOf(at) - layout.metrics.top);
+  await letPageSettle(tester);
+}
+
+/// Scrolls the review's code until its line reading [text] stands under
+/// the bar ([underTheBar]), and waits out what that moves. The code's list
+/// places the rows it hasn't laid out by their estimates, which a file
+/// shown whole can hold off from the layout's: it steps half a view at a
+/// time toward the line until the line is built.
+Future<void> putUnderTheBar(WidgetTester tester, String text) async {
+  final position = codeScrollOf(tester);
+  final layout = codeLayoutIn(tester, reviewCode);
+  await putAtTopOf(tester, reviewCode, text);
+  final target = layout.rows.indexWhere(
+    (row) => row is CodeLine && row.line.text == text,
+  );
+  for (var step = 0; step < 60 && codeLine(text).evaluate().isEmpty; step++) {
+    final built = [
+      for (final row in tester.widgetList<ReviewLineRow>(
+        inReviewCode(find.byType(ReviewLineRow)),
+      ))
+        layout.indexOf(row.row.id) ?? 0,
+    ];
+    // None built: the view stands in the room past the code's end, its
+    // list's own heights ending short of the layout's.
+    final down = built.isNotEmpty && built.reduce(math.min) < target;
+    position.jumpTo(
+      position.pixels + (down ? 1 : -1) * position.viewportDimension / 2,
+    );
+    await tester.pump();
+  }
+  // Under the scopes kept over it, as many as stand there.
+  for (var pass = 0; pass < 2; pass++) {
+    final off = underTheBar(tester) - tester.getTopLeft(codeLine(text)).dy;
+    position.jumpTo(position.pixels - off);
+    await tester.pump();
+  }
+  await letPageSettle(tester);
+}
 
 /// The ink of the glyph of the one button [button] finds, at rest.
 Color? glyphInkOf(WidgetTester tester, Finder button) => tester

@@ -539,7 +539,7 @@ void main() {
           );
           final scroll = codeScrollIn(tester, filesCode);
           expect(
-            scroll.maxScrollExtent + scroll.viewportDimension,
+            codeFootIn(tester, filesCode) + scroll.viewportDimension,
             closeTo(codeTop + rows * codeLineHeight + codeFoot, 0.01),
           );
         },

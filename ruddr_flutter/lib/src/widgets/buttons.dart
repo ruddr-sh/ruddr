@@ -117,7 +117,8 @@ class IconButtonAtRest extends StatelessWidget {
 
 /// A button that is its icon alone, on no ground until hovered (app.css's
 /// `.btn.icon.ghost`, small as `.btn.sm.icon.ghost`), [on] on the accent's
-/// soft ground. With nothing to do it is drawn faded (`.btn.off`). Another
+/// soft ground, a toggle [pressed] on the raised ground. With nothing to do
+/// it is drawn faded (`.btn.off`). Another
 /// [glyph] cross-fades in as it turns, as a model's eye does in Providers
 /// (motion.md: a small change of state). While the work it asked for runs,
 /// its icon turns ([turning]). Every one has its tip
@@ -135,6 +136,7 @@ class IconButtonGhost extends StatelessWidget {
     this.least = false,
     this.color,
     this.on = false,
+    this.pressed,
     this.turning = false,
     this.onPressed,
   });
@@ -172,6 +174,13 @@ class IconButtonGhost extends StatelessWidget {
   /// icon in ink.
   final bool on;
 
+  /// Whether it's a toggle pressed, as a code view's Wrap while its lines
+  /// wrap and Whole file while the file shows whole (page 93's `.wf`, rule
+  /// 24): on the raised ground, its icon in ink; never the accent's,
+  /// which is for what needs you, as it presses or lets go. Null for a
+  /// button that's no toggle.
+  final bool? pressed;
+
   /// Whether the work it asked for runs, as This PC's ↻ while the disk is
   /// measured: its icon turns until it's done ([Turning]; motion.md,
   /// *Nothing else moves*).
@@ -192,7 +201,7 @@ class IconButtonGhost extends StatelessWidget {
       tipOnPhone: true,
       // Turning on or off takes its ground and its ink over the change of
       // state's time, as a hover does (motion.md).
-      on: on,
+      on: on || (pressed ?? false),
       face: glyph,
       builder: (context, look, _) => Opacity(
         // Whether it has anything to do is known with the first list, and
@@ -206,7 +215,9 @@ class IconButtonGhost extends StatelessWidget {
                 palette.hoverRaised.withValues(
                   alpha: palette.hoverRaised.a * look.hover,
                 ),
-                palette.accentSoft,
+                // A toggle's ground, whether it's pressed or fading as
+                // it lets go.
+                pressed == null ? palette.accentSoft : palette.hoverRaised,
                 look.on,
               ),
               // A control, by its side (look.md, *Buttons*).

@@ -9,6 +9,8 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/files.dart';
 import 'package:ruddr_flutter/src/model/review.dart';
 import 'package:ruddr_flutter/src/shell/code_wrap.dart';
+import 'package:ruddr_flutter/src/theme/palette.dart';
+import 'package:ruddr_flutter/src/widgets/buttons.dart' show IconButtonGhost;
 import 'package:ruddr_flutter/src/shell/review_code.dart'
     show
         LinePaint,
@@ -20,10 +22,11 @@ import 'package:ruddr_flutter/src/shell/review_code.dart'
         ReviewPhoneLine,
         codeLineHeight;
 
+import '../support/buttons.dart' show pressedFace, toggleFaceOf;
 import '../support/files_fixtures.dart';
 import '../support/pages.dart' show letPageSettle;
-import '../support/reviews.dart' show wordIn;
 import '../support/semantics.dart';
+import '../support/reviews.dart' show codeFootIn, wordIn;
 import '../support/side_lines.dart' show mouseCursor;
 import '../phone/files_test.dart' show fileScreen, showFilesOnPhone;
 import '../support/work_fixtures.dart';
@@ -109,8 +112,11 @@ List<String> rowsOfLine(WidgetTester tester, int n, {Finder? within}) => [
     text.text.toPlainText(),
 ];
 
-/// Wrap, in Files' head.
+/// Wrap, in Files' head; and its button, as drawn.
 Finder get wrapButton => find.bySemanticsLabel(CodeWrapButton.label);
+Finder get wrapToggle => find.byWidgetPredicate(
+  (widget) => widget is IconButtonGhost && widget.label == CodeWrapButton.label,
+);
 
 /// Where hcSocketPath, called on gateway.dart's line 3, is defined: on
 /// wide_rows.dart's line 5, whose definition's card shows its lines 1 to
@@ -286,6 +292,22 @@ void main() {
         );
       });
 
+      testWidgets(
+        'when wide_rows.dart opens, its lines wrapping, '
+        'then Wrap stands pressed, on the raised ground, its icon in ink, never in the accent (page 93, rule 24).',
+        (tester) async {
+          await showKestrelFiles(tester, backend);
+
+          await openUntilDrawn(tester, widePath, wideLine(1).substring(0, 20));
+          await letPageSettle(tester);
+
+          expect(
+            toggleFaceOf(tester, wrapToggle),
+            pressedFace(Palette.of(tester.element(wrapToggle))),
+          );
+        },
+      );
+
       testWidgets('when wide_rows.dart opens, '
           'and the code is scrolled until its line 60 stands at its top, '
           'and Wrap is clicked, '
@@ -441,7 +463,7 @@ void main() {
                 ),
               )
               .controller!;
-          down.jumpTo(down.position.maxScrollExtent);
+          down.jumpTo(codeFootIn(tester, filesCode));
           await letPageSettle(tester);
 
           final rows = rowsOfPeekLine(tester, 5);

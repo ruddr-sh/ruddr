@@ -79,6 +79,34 @@ double? _flashOver(WidgetTester tester, Finder line) {
   return (box.decoration as BoxDecoration).color?.a ?? 0;
 }
 
+/// How strong the mark at the edge of the code's one line reading [text]
+/// stands now ([EdgeFlash]), from 0, none, to the accent's own; null while
+/// the code doesn't show the line.
+double? edgeMarkOn(WidgetTester tester, String text) =>
+    edgeMarkOver(tester, codeLine(text));
+
+/// The same at the edge of the code's one row [row] finds, as a reviewed
+/// deletion's.
+double? edgeMarkOver(WidgetTester tester, Finder row) {
+  if (row.evaluate().isEmpty) return null;
+  final mark = find.ancestor(of: row, matching: find.byType(EdgeFlash));
+  if (mark.evaluate().isEmpty) return 0;
+  final box = tester.widget<DecoratedBox>(
+    find
+        .descendant(
+          of: mark,
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is DecoratedBox &&
+                widget.position == DecorationPosition.foreground,
+          ),
+        )
+        .first,
+  );
+  final border = (box.decoration as BoxDecoration).border as Border?;
+  return border?.left.color.a ?? 0;
+}
+
 /// How strong the flash over the code's line reading [text] stands at
 /// each of [frames] frames, [step] apart, as they pass ([flashOn]): null
 /// for a frame that doesn't show the line.

@@ -64,6 +64,11 @@ class CodeCursor extends ChangeNotifier {
   /// as it scrolls.
   final where = ValueNotifier<CodeWhere?>(null);
 
+  /// How tall the scopes the code keeps over its top stand, as last drawn
+  /// (A298): the line it reads from stands under them, the line under the
+  /// bar that Whole file keeps where it is (A360). None while none is kept.
+  double keptOver = 0;
+
   /// Puts it at [caret]; with [extend], its selection runs on from where it
   /// stood, else it selects nothing. With [reveal], the code scrolls to
   /// keep it in sight, as for a key that moved it: a text field's under the

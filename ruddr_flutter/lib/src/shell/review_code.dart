@@ -1970,6 +1970,30 @@ int? numberAt(ReviewLine line, CodeSide side) => switch (side) {
 CodeSide sideOf(ReviewLine line) =>
     line.newLine == null ? CodeSide.base : CodeSide.head;
 
+/// How many scopes the code keeps over its top at most, scrolled
+/// [scrolledDown] past its rows' top (A298): up to three, no more than the
+/// lines it has scrolled down, so that none covers a line it can't scroll
+/// out from under them; at its top, none.
+int codeScopesMost(double scrolledDown) =>
+    math.min(3, math.max(0.0, scrolledDown / codeLineHeight).floor());
+
+/// The scopes the code keeps over its top while line [line] of a file is
+/// its top line, [most] of them at most ([codeScopesMost]): those of the
+/// file's [symbols] holding it that open on a line above it
+/// ([scopesOver]), each on a line the file's [text] holds; none while its
+/// text hasn't come.
+List<CodeSymbol> codeScopesKept(
+  List<CodeSymbol> symbols,
+  int line,
+  CodeText? text, {
+  required int most,
+}) => text == null || most == 0
+    ? const []
+    : [
+        for (final scope in scopesOver(symbols, line, most: most))
+          if (scope.line <= text.lines.length) scope,
+      ];
+
 /// What [file] is called at [side]: at the base, what a rename moved it
 /// from, as the server reads a note's file at its commit.
 String pathAt(ReviewFile file, CodeSide side) =>
@@ -2600,6 +2624,75 @@ final class CodeFileRow extends CodeRowKey {
   int get hashCode => path.hashCode;
 }
 
+/// Line [number] of the file at [path], at [side], its row's [id] once it
+/// shows, wherever it stands among the code's rows: its own row, else the
+/// fold it's folded into, as Whole file opens the folds around it, or
+/// folds them back over it (A360).
+final class CodeLineAt extends CodeRowKey {
+  const CodeLineAt(
+    this.id, {
+    required this.path,
+    required this.side,
+    required this.number,
+  });
+
+  /// [line]'s, a row of the file at [path] as the code draws it.
+  CodeLineAt.of(CodeLine line)
+    : this(
+        line.id,
+        path: line.file.path,
+        side: sideOf(line.line),
+        number: numberAt(line.line, sideOf(line.line))!,
+      );
+
+  /// [fold]'s first line, which stands in its place once it opens.
+  CodeLineAt.firstOf(CodeFold fold)
+    : this(
+        (
+          'line',
+          fold.file.path,
+          null,
+          fold.oldFrom,
+          fold.side == CodeSide.head ? fold.from : null,
+        ),
+        path: fold.file.path,
+        side: fold.side,
+        number: fold.from,
+      );
+
+  final Object id;
+  final String path;
+  final CodeSide side;
+  final int number;
+
+  @override
+  int? indexIn(CodeLayout layout) {
+    if (layout.indexOf(id) case final at?) return at;
+    final rows = layout.rows;
+    for (var at = 0; at < rows.length; at++) {
+      if (rows[at] case final CodeFold fold
+          when fold.file.path == path &&
+              fold.side == side &&
+              fold.from <= number &&
+              number <= fold.to) {
+        return at;
+      }
+    }
+    return null;
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is CodeLineAt &&
+      other.id == id &&
+      other.path == path &&
+      other.side == side &&
+      other.number == number;
+
+  @override
+  int get hashCode => Object.hash(id, path, side, number);
+}
+
 /// Takes the code's view to the row [key] names among [layout]'s rows, the
 /// one way every jump to a row goes, in Files and Review, the desktop's and
 /// the phone's (A164): the lines within a few views of the row measured
@@ -2686,6 +2779,116 @@ Future<void> goToCodeRow(
   } finally {
     layout.removeListener(stoodAnew);
   }
+}
+
+/// Holds the row [key] names [at] down the code's view, its leading edge
+/// there, as the rows around it stand anew and move (A360; the owner,
+/// 2026-12-17: Whole file opens where you were, not at the file's top):
+/// [list] lays it out there, exactly, on each frame they move and each
+/// time they stand anew, whatever it had the rows above it at, in the room
+/// past the code's end where the rows leave too little code under it
+/// ([CodeRoomPast]). It holds
+/// until [until] ends and the rows have stood once more, or until a scroll
+/// moves the view, or [CodeRowHold.release]; nothing while [key] finds no
+/// row.
+CodeRowHold holdCodeRow(
+  CodeLayout layout,
+  ListController list,
+  ScrollController scroll,
+  CodeRowKey key, {
+  required double at,
+  required Future<void> until,
+}) => CodeRowHold._(layout, list, scroll, key, at, until);
+
+/// A row held where it stands in the code's view ([holdCodeRow]).
+class CodeRowHold {
+  CodeRowHold._(
+    this._layout,
+    this._list,
+    ScrollController scroll,
+    this._key,
+    this._at,
+    Future<void> until,
+  ) : _scrolling = scroll.hasClients
+          ? scroll.position.isScrollingNotifier
+          : null {
+    _layout
+      ..addListener(_stand)
+      ..moved.addListener(_stand);
+    _scrolling?.addListener(_scrolled);
+    unawaited(
+      until.whenComplete(() {
+        if (!held) return;
+        // Once the rows have stood as it ended, laid out this frame.
+        SchedulerBinding.instance
+          ..addPostFrameCallback((_) => release())
+          ..ensureVisualUpdate();
+      }),
+    );
+  }
+
+  final CodeLayout _layout;
+  final ListController _list;
+  final CodeRowKey _key;
+  final double _at;
+  final ValueListenable<bool>? _scrolling;
+
+  /// Whether it holds its row still.
+  bool get held => _held;
+  var _held = true;
+
+  void _stand() {
+    if (!_held || !_list.isAttached) return;
+    if (_key.indexIn(_layout) case final index?) {
+      unawaited(_list.jumpToIndex(index, offset: _at));
+    }
+  }
+
+  void _scrolled() {
+    if (_scrolling?.value ?? false) release();
+  }
+
+  /// It lets its row go, the view standing where it is.
+  void release() {
+    if (!_held) return;
+    _held = false;
+    _layout
+      ..removeListener(_stand)
+      ..moved.removeListener(_stand);
+    _scrolling?.removeListener(_scrolled);
+  }
+}
+
+/// The room past a code's end, as VS Code's scroll past the last line:
+/// as tall as its view less its last line's last row and what stands under
+/// it, its file's end and the room at its foot ([CodeLayout.fromLastRow]),
+/// so that its last line can stand at the view's top, and
+/// every landing lands where it says however near the end its row stands,
+/// ↑ and ↓ under the bar and the pill a third down, as Whole file keeps the
+/// line under the bar as the folds shut under it (A360's question). Blank,
+/// and the same at every scroll: after the rows, it ends their list's
+/// clamping of its landings to its own end. None where the code's rows
+/// stand among others' ([ReviewCode.around]), nor where the code, its rows
+/// and their room over and under them, fits its view whole: every row of a
+/// short file in sight, no landing moves it.
+class CodeRoomPast extends StatelessWidget {
+  const CodeRoomPast(this.layout, {super.key});
+
+  final CodeLayout layout;
+
+  @override
+  Widget build(BuildContext context) => SliverLayoutBuilder(
+    builder: (context, constraints) {
+      final view = constraints.viewportMainAxisExtent;
+      return SliverToBoxAdapter(
+        child: SizedBox(
+          height: constraints.precedingScrollExtent <= view
+              ? 0
+              : math.max(0, view - layout.fromLastRow),
+        ),
+      );
+    },
+  );
 }
 
 /// What keeps a code's list with its layout's heights (A164;
@@ -3837,13 +4040,16 @@ class _ReviewCodeState extends State<ReviewCode>
             builder: (context, _) => drawn(_spanOf(row, palette, links: true)),
           )
         : drawn(_spanOf(row, palette));
-    // Heard by the line where a Go to can flash it; a view no Go to lands
-    // in, as Files or a page's Markdown, draws it alone.
-    return switch (widget.pulse) {
-      final pulse? => PulsedLine(pulse: pulse, row: row, child: line),
-      null => line,
-    };
+    return _pulsed(row, line);
   }
+
+  /// [child], [row] as drawn, heard by it where a Go to can flash it, or ↑
+  /// and ↓ mark it ([PulsedLine]); a view no Go to lands in, as Files or a
+  /// page's Markdown, draws it alone.
+  Widget _pulsed(CodeRow row, Widget child) => switch (widget.pulse) {
+    final pulse? => PulsedLine(pulse: pulse, row: row, child: child),
+    null => child,
+  };
 
   /// What [row] is drawn from, beyond its id: built again only once that
   /// changes.
@@ -4116,7 +4322,9 @@ class _ReviewCodeState extends State<ReviewCode>
                       final list = CustomScrollView(
                         controller: widget.scroll,
                         semanticChildCount: rows.length,
-                        slivers: widget.around?.call(code) ?? [code],
+                        slivers:
+                            widget.around?.call(code) ??
+                            [code, CodeRoomPast(layout)],
                       );
                       // Its lines unwrapped, it scrolls sideways as far as its
                       // widest, the cursor's line with its blame among them;
@@ -4226,10 +4434,7 @@ class _ReviewCodeState extends State<ReviewCode>
   /// none.
   ({int index, List<CodeSymbol> scopes, CodeText? text})? _topOf() {
     var kept = 0;
-    final most = math.min(
-      3,
-      math.max(0.0, _scrolledDown / codeLineHeight).floor(),
-    );
+    final most = codeScopesMost(_scrolledDown);
     ({int index, List<CodeSymbol> scopes, CodeText? text})? top;
     for (var pass = 0; pass < 3; pass++) {
       final index = _lineUnder(widget.metrics.top + kept * codeLineHeight);
@@ -4238,16 +4443,12 @@ class _ReviewCodeState extends State<ReviewCode>
       final side = sideOf(row.line);
       final number = numberAt(row.line, side)!;
       final text = widget.textOf?.call(row.file, side);
-      final scopes = text == null || most == 0
-          ? const <CodeSymbol>[]
-          : [
-              for (final scope in scopesOver(
-                widget.symbolsOf?.call(row.file, side) ?? const [],
-                number,
-                most: most,
-              ))
-                if (scope.line <= text.lines.length) scope,
-            ];
+      final scopes = codeScopesKept(
+        widget.symbolsOf?.call(row.file, side) ?? const [],
+        number,
+        text,
+        most: most,
+      );
       top = (index: index, scopes: scopes, text: text);
       if (scopes.length == kept) break;
       kept = scopes.length;
@@ -4300,6 +4501,7 @@ class _ReviewCodeState extends State<ReviewCode>
     }
     final scopes = top?.scopes ?? const <CodeSymbol>[];
     _keptHeight = scopes.length * codeLineHeight;
+    cursor?.keptOver = _keptHeight;
     final text = top?.text;
     if (top == null || text == null || scopes.isEmpty) {
       return const SizedBox.shrink();
@@ -4463,11 +4665,16 @@ class _ReviewCodeState extends State<ReviewCode>
           ),
         ),
         final CodeFileEnd end => CodeRealSize(child: ReviewFileEndRow(end)),
+        // Marked at its edge as ↑ or ↓ lands on it, as a change's first
+        // line is (page 93, rule 11).
         final CodeReviewed reviewed => CodeRealSize(
-          child: ReviewRemovedRow(
+          child: _pulsed(
             reviewed,
-            onMark: (marks) => widget.onMark(reviewed.change, marks),
-            onDiff: () => widget.onOpen(reviewed),
+            ReviewRemovedRow(
+              reviewed,
+              onMark: (marks) => widget.onMark(reviewed.change, marks),
+              onDiff: () => widget.onOpen(reviewed),
+            ),
           ),
         ),
         final CodeFoldedFile folded => CodeRealSize(
@@ -7462,25 +7669,40 @@ class ReviewHover extends StatelessWidget {
 
 /// What the code went to last, the changes it crossed by their ids, or
 /// lines around the changes, and how far its flash has settled (motion.md,
-/// *The review*: going to a change pulses it; A136).
+/// *The review*: going to a change pulses it; A136); with [edge], as ↑ and
+/// ↓ land a change under the bar, the short mark at its first line's edge
+/// in place of the flash (page 93, rule 11; A360).
 typedef CodePulse = ({
   Set<String> changes,
   CodeLines? lines,
   Animation<double> settle,
+  bool edge,
 });
 
 /// How far the flash on [row]'s line has settled, while it's a line of
-/// one of [pulse]'s changes, or one of its lines; none for any other line.
-Animation<double>? pulseOf(CodePulse? pulse, CodeLine row) =>
-    pulse != null &&
-        (pulse.changes.contains(row.change?.id) || isIn(row, pulse.lines))
-    ? pulse.settle
-    : null;
+/// one of [pulse]'s changes, or one of its lines, the first line of one of
+/// its changes for an [CodePulse.edge]'s mark, or for that mark the one row
+/// a reviewed change that only removes lines stands as ([CodeReviewed]);
+/// none for any other row.
+Animation<double>? pulseOf(CodePulse? pulse, CodeRow row) => switch (row) {
+  _ when pulse == null => null,
+  CodeLine() when pulse.edge =>
+    row.first && pulse.changes.contains(row.change?.id) ? pulse.settle : null,
+  CodeLine() =>
+    pulse.changes.contains(row.change?.id) || isIn(row, pulse.lines)
+        ? pulse.settle
+        : null,
+  CodeReviewed(:final change) when pulse.edge =>
+    pulse.changes.contains(change.id) ? pulse.settle : null,
+  _ => null,
+};
 
-/// [child], [row]'s line, under the flash a Go to puts on it while
-/// [pulse] names it ([pulseOf]): heard by the line itself, built again
-/// only as it comes to be named or stops being, so that a Go to builds the
-/// lines it lands on and nothing around them (A320).
+/// [child], [row]'s line, or the one row a reviewed deletion stands as,
+/// under the flash a Go to puts on it while [pulse] names it ([pulseOf]),
+/// or with the mark at its edge ↑ and ↓ put on it ([EdgeFlash]): heard by
+/// the line itself, built again only as it
+/// comes to be named or stops being, so that a Go to builds the lines it
+/// lands on and nothing around them (A320).
 class PulsedLine extends HookWidget {
   const PulsedLine({
     super.key,
@@ -7490,17 +7712,21 @@ class PulsedLine extends HookWidget {
   });
 
   final ValueListenable<CodePulse?> pulse;
-  final CodeLine row;
+  final CodeRow row;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    final settle = useListenableSelector(
+    final mark = useListenableSelector(
       pulse,
-      () => pulseOf(pulse.value, row),
+      () => switch (pulseOf(pulse.value, row)) {
+        final settle? => (settle: settle, edge: pulse.value!.edge),
+        null => null,
+      },
     );
-    return switch (settle) {
-      final settle? => FlashFade(settle: settle, child: child),
+    return switch (mark) {
+      (:final settle, edge: true) => EdgeFlash(settle: settle, child: child),
+      (:final settle, edge: false) => FlashFade(settle: settle, child: child),
       null => child,
     };
   }
@@ -8183,7 +8409,10 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
                   semanticChildCount: rows.length,
                   slivers:
                       widget.around?.call(_rowsSliver(rows, column, palette)) ??
-                      [_rowsSliver(rows, column, palette)],
+                      [
+                        _rowsSliver(rows, column, palette),
+                        CodeRoomPast(layout),
+                      ],
                 ),
               );
             },

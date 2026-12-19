@@ -160,7 +160,7 @@ Future<void> showFolds(WidgetTester tester) async {
 /// The same, the picker shown whole, as page 72's #code-c draws it.
 Future<void> showWhole(WidgetTester tester) async {
   await showFolds(tester);
-  await tester.tap(inReview(find.text('Whole file')));
+  await tester.tap(wholeFileButton);
   await letPageSettle(tester);
 }
 

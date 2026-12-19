@@ -606,7 +606,7 @@ void main() {
         await startWithReview(tester, backend, size: wideWindow);
         await openReviewExpanded(tester);
 
-        await tester.tap(inReview(find.text('Whole file')));
+        await tester.tap(wholeFileButton);
         await letPageSettle(tester);
 
         expect(
