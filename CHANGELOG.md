@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.316.0
+<!-- at 0a5635b2 -->
+
+- feat: Lets a land run the app's tests through `tool/ci/app.sh`, its batches in processes of their own, and still stop them at a first failure, run a flake again alone and run only the files that didn't pass whole. <!-- 20261220035721-S538.md -->
+- feat: Offers a new chat's ◎ before its first message, for Claude and Grok, so its agent starts with the goal or the loop it sets. <!-- 20261220083937-A375.md -->
+- fix: Shows a goal or a loop still waiting for its agent as its words under its line, as the agent's own copy shows it, rather than as its `/goal` or `/loop` command. <!-- 20261220083937-A375.md -->
+
 ## 0.315.2
 <!-- at 22161818 -->
 
