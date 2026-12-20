@@ -174,7 +174,9 @@ const LandChecker checkerHere = (
 
 /// A part of a project (S227; patches/c5): its name, a word of letters,
 /// digits and `-`; the paths that are its, each a file or a folder from
-/// the repository's root, as `ruddr_server/`; its check, a shell's
+/// the repository's root, as `ruddr_server/`, or the files under a folder
+/// whose names end so, as `ruddr_server/lib/src/**/*.spy.yaml` (L477;
+/// [partHas]); its check, a shell's
 /// script that a land runs once a patch it lands touches one of them, after
 /// the project's check; its tests, a shell's script run after its check,
 /// last in the part, and its rerun, the line that runs again those of them
@@ -215,11 +217,25 @@ typedef LandPartSetting = ({
 
 /// Whether [path], a file from the repository's root, is one of [paths]',
 /// a part's (S227): that file, or a file in that folder, a folder with or
-/// without its `/`.
+/// without its `/`; for `<folder>/**/*<ending>`, a file at any depth under
+/// that folder whose name ends with `<ending>` (L477), as the generator's
+/// models, `ruddr_server/lib/src/**/*.spy.yaml`; `**/*<ending>` alone, any
+/// such file in the repository.
 bool partHas(List<String> paths, String path) => paths.any((each) {
+  if (_filesEnding.firstMatch(each) case final named?) {
+    final folder = named[1] ?? '';
+    final ending = named[2]!;
+    return path.length >= folder.length + ending.length &&
+        path.startsWith(folder) &&
+        path.endsWith(ending);
+  }
   final folder = each.endsWith('/') ? each : '$each/';
   return path == each || path.startsWith(folder);
 });
+
+/// A part's path that names the files under a folder by how their names
+/// end ([partHas]): the folder, with its `/`, if any, then the ending.
+final _filesEnding = RegExp(r'^([^*]*/)?\*\*/\*([^*/]+)$');
 
 /// How one coordinator's team's units land in its project (S134;
 /// team/p12 A), each null where it names none: the branch it lands on, the
@@ -329,6 +345,7 @@ final class TeamWorkflow {
 ///     prs: true # each land of one unit by pull request, CI on GitHub
 ///     parts: # by the paths a land's patches touch, in this order
 ///       server: { paths: [ruddr_server/], check: …, after: … }
+///       generated: { paths: [ruddr_server/lib/src/generated/, 'ruddr_server/lib/src/**/*.spy.yaml'], check: … }
 ///       client: { paths: [ruddr_client/], check: … }
 ///       app: { paths: [ruddr_flutter/], check: …, reads: [client], guard: … }
 ///     checkers: # a pool, each taking the oldest land it can check
@@ -1120,6 +1137,12 @@ LandPartSetting _part(YamlNode node, String name) {
           throw TeamSettingsException(
             '${_at(item)}: part $name\'s paths are from the repository\'s '
             'root, as ruddr_server/, not $path',
+          ),
+        final path when path.contains('*') && !_filesEnding.hasMatch(path) =>
+          throw TeamSettingsException(
+            '${_at(item)}: part $name\'s paths name a folder\'s files by how '
+            'their names end, as ruddr_server/lib/src/**/*.spy.yaml, not '
+            '$path',
           ),
         final path => path,
       },

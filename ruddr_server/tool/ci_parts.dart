@@ -62,13 +62,14 @@ List<LandPartSetting>? ciPartsOf(String teamYaml) =>
     parseTeamWorkflow(teamYaml).projects[ciProject]?.parts;
 
 /// The filters' file for [parts]: a line each, its name, then its paths,
-/// each a file or a folder from the repository's root, as team.yaml gives
-/// them, apart by a space.
+/// each a file, a folder or a folder's files by how their names end, from
+/// the repository's root, as team.yaml gives them, apart by a space.
 String ciPartsText(List<LandPartSetting> parts) => [
   '# Each part of team.yaml\'s (projects: $ciProject: parts), its paths after',
   '# its name. Written from them by ruddr_server/tool/ci_parts.dart: run it',
   '# there once they change, never edit this file. A part\'s jobs run when a',
-  '# pull request changes that file, or one under that folder (S227).',
+  '# pull request changes that file, or one under that folder (S227), or, for',
+  '# <folder>/**/*<ending>, one under that folder whose name ends so (L477).',
   for (final part in parts) [part.name, ...part.paths].join(' '),
   '',
 ].join('\n');

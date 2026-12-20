@@ -426,6 +426,29 @@ projects:
   );
 
   test(
+    'Given a team.yaml whose part generated names server/lib/src/*.spy.yaml, with a single star, '
+    'when the server reads it, then it is refused on that line, naming how a folder\'s files are named by their ending (L477).',
+    () async {
+      final path = '${await scratchFolder('team')}/team.yaml';
+      await File(path).writeAsString('''
+projects:
+  kestrel:
+    branch: projects
+    parts:
+      generated:
+        paths: [server/lib/src/*.spy.yaml]
+''');
+
+      expect(
+        TeamSettings(path: path).refusal,
+        'line 6: part generated\'s paths name a folder\'s files by how their '
+        'names end, as ruddr_server/lib/src/**/*.spy.yaml, not '
+        'server/lib/src/*.spy.yaml',
+      );
+    },
+  );
+
+  test(
     'Given a team.yaml whose checker here-2 takes part web, which kestrel hasn\'t, '
     'when the server reads it, then it is refused on that line, naming kestrel\'s parts.',
     () async {

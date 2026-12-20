@@ -246,6 +246,109 @@ projects:
     },
   );
 
+  group(
+    'Given a repository whose CI filters give the part generated, at server/lib/src/generated/ and the files under server/lib/src/ ending in _endpoint.dart and in .spy.yaml, and the part server, at server/, '
+    'and whose main holds server/lib/src/chats/chats_endpoint.dart, server/lib/src/chats/chat.spy.yaml and server/lib/src/chats/chat_list.dart,',
+    () {
+      late String repository;
+
+      setUp(() async {
+        repository = await gitRepository();
+        await commitChanges(
+          repository,
+          'Its parts',
+          branch: 'main',
+          at: '2026-12-20T09:00:00Z',
+          files: {
+            ciPartsFile:
+                'generated server/lib/src/generated/ '
+                'server/lib/src/**/*_endpoint.dart '
+                'server/lib/src/**/*.spy.yaml\n'
+                'server server/\n',
+            'server/lib/src/chats/chats_endpoint.dart': '/// Names a chat.\n',
+            'server/lib/src/chats/chat.spy.yaml': 'class: Chat\n',
+            'server/lib/src/chats/chat_list.dart': 'class ChatList {}\n',
+          },
+        );
+      });
+
+      test(
+        'when a change edits the endpoint\'s doc alone, and its parts are asked, '
+        'then generated and server are touched, as a land checks both (L477).',
+        () async {
+          await commitChanges(
+            repository,
+            'Its doc',
+            branch: 'main',
+            at: '2026-12-20T09:10:00Z',
+            files: {
+              'server/lib/src/chats/chats_endpoint.dart':
+                  '/// Names a chat, yours.\n',
+            },
+          );
+
+          final touched = await ciPartsTouched(
+            repository,
+            from: 'HEAD^1',
+            to: 'HEAD',
+          );
+
+          expect(touched, [('generated', true), ('server', true)]);
+        },
+      );
+
+      test(
+        'when a change edits the model alone, and its parts are asked, '
+        'then generated and server are touched, as a land checks both (L477).',
+        () async {
+          await commitChanges(
+            repository,
+            'Its field',
+            branch: 'main',
+            at: '2026-12-20T09:10:00Z',
+            files: {
+              'server/lib/src/chats/chat.spy.yaml':
+                  'class: Chat\nfields:\n  name: String?\n',
+            },
+          );
+
+          final touched = await ciPartsTouched(
+            repository,
+            from: 'HEAD^1',
+            to: 'HEAD',
+          );
+
+          expect(touched, [('generated', true), ('server', true)]);
+        },
+      );
+
+      test(
+        'when a change edits server/lib/src/chats/chat_list.dart alone, and its parts are asked, '
+        'then server alone is touched, as a land checks it alone (L477).',
+        () async {
+          await commitChanges(
+            repository,
+            'Its list',
+            branch: 'main',
+            at: '2026-12-20T09:10:00Z',
+            files: {
+              'server/lib/src/chats/chat_list.dart':
+                  'class ChatList {\n  ChatList();\n}\n',
+            },
+          );
+
+          final touched = await ciPartsTouched(
+            repository,
+            from: 'HEAD^1',
+            to: 'HEAD',
+          );
+
+          expect(touched, [('generated', false), ('server', true)]);
+        },
+      );
+    },
+  );
+
   test(
     'Given a repository with no tool/ci/parts.txt, '
     'when its parts are asked, '
