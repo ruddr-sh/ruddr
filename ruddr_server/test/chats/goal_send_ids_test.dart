@@ -4,7 +4,7 @@ import 'package:test/test.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../transcripts/support/goal_lines.dart'
-    show claudeGoalStatus, claudeLoopCommand;
+    show claudeGoalStatus, claudeLoopCommand, claudeLoopCommandMessageFirst;
 import 'support/chat_world.dart';
 import 'support/sends.dart' show fateOnce, writeLines;
 
@@ -150,6 +150,61 @@ void main() {
                   GoalStep.started,
                   300,
                   'loop-1',
+                ),
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given an idle Claude chat, '
+        'when "/loop 5m Check the nightly build" is sent from the box with the id loop-2 and Claude writes that command\'s line, its tags message first, as Claude 2.1.353 does,',
+        () {
+          const words = 'Check the nightly build';
+          late SendFate fate;
+          late ChatItem line;
+
+          setUpAll(() async {
+            final world = await ChatWorld.start(builder);
+            final (agent, path) = await idleIn(world, 'loop-send-2');
+            await world.agents.sendToChat(
+              agent.chatId,
+              '/loop 5m $words',
+              sendId: 'loop-2',
+            );
+            // Its line comes after it was typed, as Claude writes it.
+            final at = DateTime.now().toUtc();
+            await writeLines(path, [
+              claudeLoopCommandMessageFirst('loop-line-2', '5m $words', at),
+            ]);
+            fate = await fateOnce(world, 'loop-2', SendFateKind.typed);
+            line = (await world.transcripts.page(
+              agent.chatId,
+            )).items.singleWhere((item) => item.id == 'loop-line-2');
+          });
+
+          test('then the send loop-2 is typed, by that line (L473).', () {
+            expect(fate.chatItemId, 'loop-line-2');
+          });
+
+          test(
+            'then that line is your message, the loop\'s words its words, set as a loop every 5 minutes, carrying the id loop-2 (L473).',
+            () {
+              expect(
+                (
+                  line.kind,
+                  line.text,
+                  line.goalLine?.step,
+                  line.goalLine?.everySeconds,
+                  line.sendId,
+                ),
+                (
+                  ChatItemKind.userText,
+                  words,
+                  GoalStep.started,
+                  300,
+                  'loop-2',
                 ),
               );
             },

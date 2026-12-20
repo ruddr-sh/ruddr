@@ -52,6 +52,25 @@ String claudeLoopCommand(String id, String args, DateTime at) => jsonEncode({
   'origin': {'kind': 'human'},
 });
 
+/// Claude's line of your `/loop` [args] [id] at [at] as Claude 2.1.353
+/// writes it (L473): the command's user line, as typed, its
+/// `command-message` tag first.
+String claudeLoopCommandMessageFirst(String id, String args, DateTime at) =>
+    jsonEncode({
+      'isSidechain': false,
+      'type': 'user',
+      'uuid': id,
+      'timestamp': at.toUtc().toIso8601String(),
+      'message': {
+        'role': 'user',
+        'content':
+            '<command-message>loop</command-message>\n'
+            '<command-name>/loop</command-name>\n'
+            '<command-args>$args</command-args>',
+      },
+      'origin': {'kind': 'human'},
+    });
+
 /// Claude's `scheduled_task_fire` [id] at [at] of its task [taskId] (L461),
 /// its own words [content], and the loop's [prompt] where given.
 String claudeFire(

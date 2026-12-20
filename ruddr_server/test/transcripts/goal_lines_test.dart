@@ -256,6 +256,54 @@ void main() {
     },
   );
 
+  group(
+    'Given Claude\'s line of your /loop 5m "Check the nightly build and say what broke", its tags message first, as Claude 2.1.353 writes them, when a page reads it,',
+    () {
+      late ChatItem loop;
+
+      setUpAll(() async {
+        final items = await paged(
+          const ClaudeAdapter(),
+          await copyOf(
+            'claude/loop.jsonl',
+            lines: [
+              claudeLoopCommandMessageFirst(
+                'l1',
+                '5m Check the nightly build and say what broke',
+                at,
+              ),
+            ],
+          ),
+        );
+        loop = items.single;
+      });
+
+      test(
+        'then it is your message, its words "Check the nightly build and say what broke" (L473).',
+        () {
+          expect(
+            (loop.kind, loop.text),
+            (
+              ChatItemKind.userText,
+              'Check the nightly build and say what broke',
+            ),
+          );
+        },
+      );
+
+      test('then it is marked a loop\'s, every 300 seconds (L473).', () {
+        expect(
+          (
+            loop.goalLine?.step,
+            loop.goalLine?.loop,
+            loop.goalLine?.everySeconds,
+          ),
+          (GoalStep.started, true, 300),
+        );
+      });
+    },
+  );
+
   test(
     'Given Claude\'s firing at 14:35 whose prompt is "Check the nightly build", then its prompt\'s own line, '
     'when a page reads them, '

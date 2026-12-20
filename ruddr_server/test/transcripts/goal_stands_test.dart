@@ -3,6 +3,7 @@ import 'package:ruddr_server/src/transcripts/goal_book.dart';
 import 'package:ruddr_server/src/transcripts/goal_reader.dart';
 import 'package:test/test.dart';
 
+import '../chats/support/compaction_world.dart' show claudePrompt;
 import 'support/fixtures.dart';
 import 'support/goal_lines.dart';
 
@@ -88,6 +89,42 @@ void main() {
         )).goal;
 
         expect(goal?.state, ChatGoalState.waiting);
+      },
+    );
+
+    test(
+      'when it is read through your interrupt at 13:30:39 of the turn its goal was checked in, then Claude\'s line of your /context at 13:31, its tags message first, as Claude 2.1.353 writes them, '
+      'then its goal stands waiting for your message still: a local command begins no turn (L473).',
+      () async {
+        final goal = (await standOf(AgentKind.claude, [
+          ...linesThrough('claude/goal.jsonl', '1fa046da'),
+          claudePrompt(
+            'x1',
+            '<command-message>context</command-message>\n'
+                '<command-name>/context</command-name>\n'
+                '<command-args></command-args>',
+            DateTime.utc(2026, 11, 20, 13, 31),
+          ),
+        ])).goal;
+
+        expect(goal?.state, ChatGoalState.waiting);
+      },
+    );
+
+    test(
+      'when it is read through your interrupt at 13:30:39 of the turn its goal was checked in, then Claude\'s line of your /loop 5m "Check the nightly build" at 13:31, its tags message first, as Claude 2.1.353 writes them, '
+      'then its goal stands unchecked, waiting no more: your /loop begins a turn (L473).',
+      () async {
+        final goal = (await standOf(AgentKind.claude, [
+          ...linesThrough('claude/goal.jsonl', '1fa046da'),
+          claudeLoopCommandMessageFirst(
+            'x1',
+            '5m Check the nightly build',
+            DateTime.utc(2026, 11, 20, 13, 31),
+          ),
+        ])).goal;
+
+        expect(goal?.state, ChatGoalState.unchecked);
       },
     );
 

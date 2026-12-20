@@ -5,6 +5,7 @@ import 'package:ruddr_server/src/claude/claude_adapter.dart';
 import 'package:ruddr_server/src/transcripts/entry.dart';
 import 'package:test/test.dart';
 
+import '../chats/support/compaction_world.dart' show claudePrompt;
 import 'support/fixtures.dart';
 
 void main() {
@@ -220,6 +221,25 @@ void main() {
           (ChatItemKind.assistantText, 'cleared.'),
         ],
       );
+    },
+  );
+
+  test(
+    'Given Claude\'s line of your /compact, its tags message first, as Claude 2.1.353 writes them, '
+    'when it is read, '
+    'then it draws nothing: it is Claude\'s own record of a local command (L473).',
+    () {
+      final entry = adapter.parse(
+        claudePrompt(
+          'c1',
+          '<command-message>compact</command-message>\n'
+              '<command-name>/compact</command-name>\n'
+              '<command-args></command-args>',
+          DateTime.utc(2026, 12, 20, 9),
+        ),
+      );
+
+      expect(entry, isA<Skipped>());
     },
   );
 

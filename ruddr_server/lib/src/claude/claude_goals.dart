@@ -113,14 +113,18 @@ TranscriptEntry claudeGoalEntry(
 }
 
 /// What a `/loop` command's user line, [content], holds (L461): its
-/// arguments, its `command-args` tag's, after its `command-name` tag of
-/// `/loop`; null for any other line.
+/// arguments, its `command-args` tag's, on a line of a command's tags,
+/// whose `command-name` is `/loop`, its tags in any order (L473: Claude
+/// 2.1.353 writes its `command-message` first); null for any other line.
 String? claudeLoopArgsOf(String content) {
-  if (!_loopCommand.hasMatch(content)) return null;
+  if (!content.trimLeft().startsWith('<command-') ||
+      !_loopCommand.hasMatch(content)) {
+    return null;
+  }
   return _commandArgs.firstMatch(content)?[1] ?? '';
 }
 
-final _loopCommand = RegExp(r'^\s*<command-name>/loop</command-name>');
+final _loopCommand = RegExp(r'<command-name>/loop</command-name>');
 final _commandArgs = RegExp(r'<command-args>([\s\S]*?)</command-args>');
 
 /// Your loop, as its `/loop` command's line [id] draws it, written [at],
