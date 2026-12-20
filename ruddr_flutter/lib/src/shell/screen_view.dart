@@ -798,6 +798,11 @@ class KeyedTerminal extends HookConsumerWidget {
             onGiveBack();
             return KeyEventResult.handled;
           }
+          // Ctrl+Tab is the window's, back through the chats opened (A370),
+          // as Ctrl+Shift+Tab is, by the rule for Ctrl and Shift below.
+          if (Keys.olderChat.accepts(event, keyboard)) {
+            return KeyEventResult.ignored;
+          }
           // A paste goes as the terminal pastes, bracketed once the program
           // asks for it, before what you type after it.
           if (!asking && _pastes(event, keyboard)) {

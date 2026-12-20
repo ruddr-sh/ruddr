@@ -853,7 +853,8 @@ final class BoxPicker {
   final bool Function() _composing;
 
   /// What it does with [event] while it is open: ↑ and ↓ move, Enter and
-  /// Tab pick, Escape closes; null for a key it leaves to the field, and
+  /// Tab pick, Escape closes; null for a key it leaves to the field, Ctrl+Tab
+  /// the window's among them (A370), and
   /// for every key while it is closed, or while an input method composes a
   /// word, whose Enter ends that word as it does where no list shows. While
   /// nothing in it picks, as the line a command its agent's terminal keeps
@@ -866,6 +867,10 @@ final class BoxPicker {
       return KeyEventResult.handled;
     }
     if (selected < 0) return null;
+    if (key == LogicalKeyboardKey.tab &&
+        HardwareKeyboard.instance.isControlPressed) {
+      return null;
+    }
     final keys = {
       LogicalKeyboardKey.arrowDown,
       LogicalKeyboardKey.arrowUp,

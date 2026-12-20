@@ -880,7 +880,14 @@ enum SiteKey {
   pages('1'),
   decisions('2'),
   threads('3'),
-  codeDoor('4');
+  codeDoor('4'),
+  olderChat('ctrl tab'),
+  newerChat('ctrl shift tab'),
+
+  /// Ctrl pressed anew in the page, handed before the first Tab it holds
+  /// ([handedKeys]): a walk through the chats opened whose Ctrl the window
+  /// never heard let go ends (A370).
+  ctrlDown('ctrl down');
 
   const SiteKey(this.code);
 
@@ -2620,7 +2627,11 @@ String get siteKeys => handedKeys(head: true, links: true);
 /// Ctrl+` goes too, the agent's terminal's, and Ctrl+Shift+`, a new
 /// terminal's, Ctrl on every desktop, macOS's included, as the window binds
 /// them (terminal/p5 D): by the key they're on, the one left of 1, whatever
-/// Shift makes it type.
+/// Shift makes it type. Ctrl+Tab and Ctrl+Shift+Tab go too on the desktop,
+/// back and forth through the chats opened, Ctrl on every desktop, the
+/// first Tab since Ctrl went down in the page after that Ctrl's own, so
+/// that a walk whose Ctrl the window never heard let go ends (A370); on the
+/// phone's app, the page keeps them.
 /// Escape goes to the app only once the page leaves it: no handler of the
 /// page's prevented its keydown, and no dialog of the page's closed on it,
 /// so that a site's own dialog still closes on Escape, and only that.
@@ -2640,6 +2651,9 @@ String handedKeys({required bool head, bool links = false}) {
   final (primary, other) = primaryIsCommand
       ? ('metaKey', 'ctrlKey')
       : ('ctrlKey', 'metaKey');
+  // Ctrl+Tab's walk is the desktop's: on the phone's app, Android's
+  // (`onPhoneProvider`), the page keeps both keys.
+  final chats = defaultTargetPlatform != TargetPlatform.android;
   return '''
 (() => {
   if (window.__ruddrKeys) return;
@@ -2660,18 +2674,28 @@ String handedKeys({required bool head, bool links = false}) {
     if (e.ctrlKey && !e.altKey && !e.metaKey && e.code === 'Backquote') {
       return e.shiftKey ? '${SiteKey.newTerminal.code}' : '${SiteKey.terminal.code}';
     }
-    if (e.altKey || e.$other) return null;
+${chats ? '''    if (e.ctrlKey && !e.altKey && !e.metaKey && e.key === 'Tab') {
+      return e.shiftKey ? '${SiteKey.newerChat.code}' : '${SiteKey.olderChat.code}';
+    }
+''' : ''}    if (e.altKey || e.$other) return null;
     const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     if (e.$primary && e.shiftKey) return key === 'n' ? '${SiteKey.newNote.code}' : null;
     if (e.$primary) return ctrl.includes(key) ? key : null;
     if (e.shiftKey) return null;
     return key === 'F2' ? '${SiteKey.rename.code}' : null;
   };
+  // Whether a Tab went to the app since Ctrl went down in the page.
+  let tabbed = false;
   addEventListener('keydown', (e) => {
+    if (e.key === 'Control' && !e.repeat) tabbed = false;
     const key = keyOf(e);
     if (key === null) return;
     e.preventDefault();
     e.stopImmediatePropagation();
+    if (key === '${SiteKey.olderChat.code}' || key === '${SiteKey.newerChat.code}') {
+      if (!tabbed) hand('${SiteKey.ctrlDown.code}');
+      tabbed = true;
+    }
     hand(key);
   }, true);
   addEventListener('keydown', (e) => {

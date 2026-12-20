@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/shell/page_web.dart'
     show SiteKey, siteKeysHandler;
@@ -349,6 +350,131 @@ void main() {
 
         expect(await heard(page), {'app': <Object?>[], 'page': 1});
       });
+    },
+  );
+
+  group(
+    "Given an agent's page with the app's script for Windows, its keys heard as the app hears them,",
+    () {
+      late ChromiumPage page;
+
+      setUp(() async {
+        debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+        page = await chromium.show(countingKeys);
+        await hearKeysAsApp(page);
+      });
+
+      tearDown(() {
+        debugDefaultTargetPlatformOverride = null;
+        return page.close();
+      });
+
+      test(
+        'when Ctrl+Tab is pressed in it, '
+        "then the app hears Ctrl down anew, then the key back through the chats opened, and the page none (A370).",
+        () async {
+          await page.pressKey('Tab', code: 'Tab', keyCode: 9, ctrl: true);
+
+          expect(await heard(page), {
+            'app': ['ctrl down', 'ctrl tab'],
+            'page': 0,
+          });
+        },
+      );
+
+      test(
+        'when Ctrl is held and Tab pressed twice in it, '
+        "then the app hears Ctrl down anew once, then the key back through the chats opened twice (A370).",
+        () async {
+          await page.holdCtrl();
+          await page.pressKey('Tab', code: 'Tab', keyCode: 9, ctrl: true);
+          await page.pressKey('Tab', code: 'Tab', keyCode: 9, ctrl: true);
+
+          expect(await keysHanded(page), ['ctrl down', 'ctrl tab', 'ctrl tab']);
+        },
+      );
+
+      test(
+        'when Ctrl+Shift+Tab is pressed in it, '
+        "then the app hears Ctrl down anew, then the key forth through the chats opened, and the page none (A370).",
+        () async {
+          await page.pressKey(
+            'Tab',
+            code: 'Tab',
+            keyCode: 9,
+            ctrl: true,
+            shift: true,
+          );
+
+          expect(await heard(page), {
+            'app': ['ctrl down', 'ctrl shift tab'],
+            'page': 0,
+          });
+        },
+      );
+    },
+  );
+
+  group(
+    "Given a site's page with the app's script for Windows, its keys heard as the app hears them,",
+    () {
+      late ChromiumPage page;
+
+      setUp(() async {
+        debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+        page = await chromium.show(countingKeys, site: true);
+        await hearKeysAsApp(page);
+      });
+
+      tearDown(() {
+        debugDefaultTargetPlatformOverride = null;
+        return page.close();
+      });
+
+      test(
+        'when Ctrl is held and Tab and Shift+Tab pressed in it, '
+        "then the app hears Ctrl down anew, then the keys back and forth through the chats opened, and the page none but Ctrl (A370).",
+        () async {
+          await page.holdCtrl();
+          await page.pressKey('Tab', code: 'Tab', keyCode: 9, ctrl: true);
+          await page.pressKey(
+            'Tab',
+            code: 'Tab',
+            keyCode: 9,
+            ctrl: true,
+            shift: true,
+          );
+
+          expect(await heard(page), {
+            'app': ['ctrl down', 'ctrl tab', 'ctrl shift tab'],
+            'page': 1,
+          });
+        },
+      );
+    },
+  );
+
+  test(
+    "Given a site's page with the app's script for the phone's app, its keys heard as the app hears them, "
+    'when Ctrl+Tab and Ctrl+Shift+Tab are pressed in it, '
+    "then the page hears both, and the app none, the keys being the desktop's (A370).",
+    () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      final page = await chromium.show(countingKeys, site: true);
+      addTearDown(page.close);
+      await hearKeysAsApp(page);
+
+      await page.pressKey('Tab', code: 'Tab', keyCode: 9, ctrl: true);
+      await page.pressKey(
+        'Tab',
+        code: 'Tab',
+        keyCode: 9,
+        ctrl: true,
+        shift: true,
+      );
+
+      expect(await heard(page), {'app': <Object?>[], 'page': 2});
     },
   );
 

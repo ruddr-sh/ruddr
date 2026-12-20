@@ -25,9 +25,9 @@ class OpenChat extends Notifier<ChatId?> {
   /// view and Bring in. The chat opens before the new chat goes, so that a new
   /// chat's view carries on as its chat's, never for a moment shown by
   /// neither. [fromRail], as its row in the list or in Needs you opens it,
-  /// puts you in its composer on the desktop, to type at once; on the phone
-  /// the keyboard would cover the thread (chat.md, *Opening a chat puts you
-  /// in its composer*).
+  /// and Ctrl+Tab (A370), puts you in its composer on the desktop, to type
+  /// at once; on the phone the keyboard would cover the thread (chat.md,
+  /// *Opening a chat puts you in its composer*).
   void open(ChatId chat, {bool fromRail = false}) {
     state = chat;
     ref

@@ -13,6 +13,7 @@ import '../backend/backend.dart' show chatsProvider;
 import 'chat_doors.dart';
 import 'chat_menu.dart' show chatActionsProvider, renameAskProvider;
 import 'chat_threads.dart' show threadRenameAskProvider;
+import 'chats_opened.dart';
 import 'project_rename.dart' show projectRenameAskProvider;
 import 'rail_state.dart' show ProjectPage, openPageProvider;
 import 'decisions_state.dart';
@@ -120,6 +121,21 @@ abstract final class Keys {
     control: true,
   );
 
+  /// Back through the chats opened in the window, the one you had open
+  /// before, and held, each Tab one further back, the order still until Ctrl
+  /// is let go; with Shift, the other way (A370; navigation.md, *Ctrl+Tab
+  /// goes back to the chat you had open before*): Ctrl on every desktop,
+  /// ⌘Tab being macOS's own for the apps.
+  static const olderChat = SingleActivator(
+    LogicalKeyboardKey.tab,
+    control: true,
+  );
+  static const newerChat = SingleActivator(
+    LogicalKeyboardKey.tab,
+    control: true,
+    shift: true,
+  );
+
   /// A new terminal of yours in the chat the window shows, its door's panel
   /// opened to it with the keys in it (A257; terminal.md, *A chat's own
   /// terminals*), as New terminal in its menu: Ctrl+Shift+` on every
@@ -169,6 +185,12 @@ void windowKey(WidgetRef ref, SiteKey key) {
       openDoor(ref, PanelKind.code);
     case SiteKey.newPage:
       askNewPageHere(ref);
+    case SiteKey.olderChat:
+      ref.read(chatsOpenedProvider.notifier).step(1);
+    case SiteKey.newerChat:
+      ref.read(chatsOpenedProvider.notifier).step(-1);
+    case SiteKey.ctrlDown:
+      ref.read(chatsOpenedProvider.notifier).letGo();
     case SiteKey.address || SiteKey.close:
       if (ref.read(livePageShownProvider) case final page?) {
         liveKey(ref, page, key);
@@ -291,8 +313,9 @@ bool windowKeysWork(BuildContext context, WidgetRef ref) =>
 
 /// The window's keys on the desktop, wherever the focus is under [child]:
 /// a new chat, Find, Rename, the three doors, a new page, the agent's live
-/// terminal and Send notes, and a live page's while one shows in the panel
-/// ([liveBindings]). What has the focus
+/// terminal, Send notes and Ctrl+Tab, whose chats opened it keeps from the
+/// window's first frame ([chatsOpenedProvider]), and a live page's while
+/// one shows in the panel ([liveBindings]). What has the focus
 /// takes a key first, and a field takes none of these as a character. The
 /// focus a field gives up, as a click away from it does, stays under it, in
 /// a scope of its own, for a key to be heard wherever you clicked. The note
@@ -306,6 +329,8 @@ class WindowKeys extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final live = ref.watch(livePageShownProvider);
+    // The chats opened, kept from the window's first frame for Ctrl+Tab.
+    ref.watch(chatsOpenedProvider.notifier);
     return CallbackShortcuts(
       bindings: {
         Keys.newChat: () => windowKey(ref, SiteKey.newChat),
@@ -319,6 +344,11 @@ class WindowKeys extends ConsumerWidget {
         Keys.terminal: () => windowKey(ref, SiteKey.terminal),
         Keys.newTerminal: () => windowKey(ref, SiteKey.newTerminal),
         Keys.sendNotes: () => sendNotesHere(ref),
+        // The desktop's alone, never the phone's app, whatever its size.
+        if (!ref.read(onPhoneProvider)) ...{
+          Keys.olderChat: () => windowKey(ref, SiteKey.olderChat),
+          Keys.newerChat: () => windowKey(ref, SiteKey.newerChat),
+        },
         if (live != null) ...liveBindings(ref, live),
       },
       child: FocusScope(autofocus: true, child: child),
