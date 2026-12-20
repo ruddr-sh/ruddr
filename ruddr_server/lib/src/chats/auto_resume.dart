@@ -53,10 +53,22 @@ enum _Pressed { pressed, changed, not }
 ///   you: the chat goes to Needs you with Resume (ChatList.stopNeedingYou).
 /// - **A usage limit** is tried at its reset, [afterReset] past it: the
 ///   reset the agent named, else the one the Providers panel reads
-///   ([resetOf]); with none known, as capacity is. Reset now is that reset
-///   (S394; [resets]): once it resets an agent's windows, each chat of that
-///   agent its usage limit holds is tried at once, as your Resume tries it,
-///   a minute apart; one that meets the limit again waits again.
+///   ([resetOf]); with none known, as capacity is. That reset is the
+///   forecast: the window that ran out read back ends the wait before it,
+///   whatever brought it back, an early reset, credits, a change of plan
+///   or Reset now (S539, round 6's rule; [rooms]; agents.md, Auto resume),
+///   on the one reading that can't be stale: Ruddr's own read of its
+///   account after the limit, each window that holds it out below 100%.
+///   A share a chat's status line or a session file carries never ends
+///   it, a new window's included. Each chat it holds is tried at once
+///   then, as your Resume tries it, in the order a start takes them up,
+///   the earliest try first, a coordinator before its member, a minute
+///   apart ([_windowsBack]); one that meets the limit again waits again.
+///   A subscription's window reads so in its room, its limit's report
+///   giving way to it (LimitRules' GoesOnHere); an agent's that takes
+///   none, as Codex's, by the same test ([SubscriptionRooms.roomAgain]).
+///   At or past its reset a wait keeps its time, as Claude's answered
+///   question goes on by itself then.
 /// - **The limit's rules** (S204, S219; subscriptions.md, The switch, at
 ///   the limit; LimitRules): a usage limit of an agent that takes a
 ///   subscription is the limit of the one its process was launched on. Its
@@ -107,7 +119,11 @@ enum _Pressed { pressed, changed, not }
 ///   other.
 /// - **Never:** a chat you paused or archived, or that Pause all holds: its
 ///   interruption goes, and so does one whose session started fresh or
-///   whose agent ended. A chat relaunching or resuming waits for it.
+///   whose agent ended. A usage limit's wait goes on through a fresh
+///   start, the fresh session waiting on it as the one before it did, and
+///   is tried at once on it when its window has read room again
+///   ([_freshUnderLimit]; S539). A chat relaunching, resuming or starting
+///   fresh waits for it.
 /// - **Getting through:** a later turn that ends unfailed clears it.
 /// - **Its line** (S244; agents.md, Auto resume, In the chat, once): a
 ///   lost connection's or capacity's run of tries is one record of its
@@ -142,7 +158,6 @@ final class AutoResume {
     this.loginFiles = const {},
     this.loginStatus,
     this.resetOf,
-    this.resets,
     this.rooms,
     this.tries = defaultTries,
     this.apart = const Duration(minutes: 1),
@@ -215,14 +230,11 @@ final class AutoResume {
   /// (usageResetOf); none without it.
   final DateTime? Function(AgentKind vendor)? resetOf;
 
-  /// Each agent whose windows Reset now reset (MachineService.resets),
-  /// as one that can reset them does (AgentCan.resets): each chat of that
-  /// agent its usage limit holds is tried now ([_windowsReset]). None
-  /// without it.
-  final Stream<AgentKind>? resets;
-
   /// The room of each agent's subscriptions (S204, S319), where a chat a
-  /// usage limit stops goes on, among its own agent's; none without it,
+  /// usage limit stops goes on, among its own agent's, and the windows of
+  /// one that takes none (S539; [SubscriptionRooms.roomAgain]): its
+  /// [SubscriptionRooms.changes] decide each limit's wait again, one whose
+  /// window reads room again going on before its reset. None without it,
   /// every limit tried at its reset.
   final SubscriptionRooms? rooms;
 
@@ -408,15 +420,10 @@ final class AutoResume {
     // decided again, one picked moving there now.
     follow(agents.subscriptionPicks, (_) => unawaited(_inTurn(_roomChanged)));
     follow(agents.pins, (_) => unawaited(_inTurn(_roomChanged)));
+    // Room changed, or an agent's windows read anew (S539): Reset now's
+    // read among them, after it resets them (S394).
     if (rooms?.changes case final changes?) {
       follow(changes, (_) => unawaited(_inTurn(_roomChanged)));
-    }
-    // Reset now reset an agent's windows (S394): its limit's chats go on.
-    if (resets case final resets?) {
-      follow(
-        resets,
-        (vendor) => unawaited(_inTurn(() => _windowsReset(vendor))),
-      );
     }
     if (decisions?.serverAnswers case final answered?) {
       follow(answered, (answer) => _checkAnswered(answer.id));
@@ -461,15 +468,11 @@ final class AutoResume {
       await list.summarized;
     }
     final now = _now().toUtc();
-    final kept =
-        [
-          for (final chat in agents.chats.values)
-            if (_interruptionOf(chat.id) case final interruption?)
-              (chat: chat, interruption: interruption),
-        ]..sort((a, b) {
-          final at = _tryOf(a.interruption).compareTo(_tryOf(b.interruption));
-          return at != 0 ? at : _coordinatorsFirst(a.chat, b.chat);
-        });
+    final kept = [
+      for (final chat in agents.chats.values)
+        if (_interruptionOf(chat.id) case final interruption?)
+          (chat: chat, interruption: interruption),
+    ]..sort(_inTakeUpOrder);
     // A run whose interruption went while the server was away, or as it
     // started, as hc said its agent rests, ended then: at the turn's end
     // its transcripts read since its stop, as that turn ended (S346), else
@@ -519,6 +522,14 @@ final class AutoResume {
         _arm(chatId);
       }
     }
+  }
+
+  /// [a] before [b] as a start takes them up ([_takeUp]), and as a usage
+  /// limit's window back sends its chats on ([_windowsBack]; S539): the
+  /// earliest next try first, else a coordinator before its member.
+  static int _inTakeUpOrder(_Interrupted a, _Interrupted b) {
+    final at = _tryOf(a.interruption).compareTo(_tryOf(b.interruption));
+    return at != 0 ? at : _coordinatorsFirst(a.chat, b.chat);
   }
 
   /// [interruption]'s next try as a start orders them; one with none
@@ -653,26 +664,33 @@ final class AutoResume {
     InterruptionCause.notInPlan,
   };
 
-  /// Reset now reset [vendor]'s windows (S394; agents.md, Auto resume: a
-  /// usage limit is tried again at its window's reset): each chat of
-  /// [vendor] its usage limit holds is tried now, as your Resume tries it
-  /// ([resumeNow]), those of one cause a minute apart, in the order Resume
-  /// all now tries them; one that meets the limit again waits again.
-  Future<void> _windowsReset(AgentKind vendor) async {
-    bool limitHolds(Interruption? interruption) =>
-        interruption?.cause == InterruptionCause.usageLimit;
-    final held = [
-      for (final chat in agents.chats.values)
-        if (chat.agentKind == vendor && limitHolds(_interruptionOf(chat.id)))
-          chat.id!,
-    ]..sort();
+  /// Whether a usage limit holds one of [vendor]'s chats (S539): the
+  /// machine reads [vendor]'s account on its timer while one does
+  /// (MachineService.holdsLimit), the chat's process gone or not, so its
+  /// window read back with room ends the wait ([_roomChanged]).
+  bool holdsLimit(AgentKind vendor) => agents.chats.values.any(
+    (chat) =>
+        chat.agentKind == vendor &&
+        _interruptionOf(chat.id)?.cause == InterruptionCause.usageLimit,
+  );
+
+  /// The windows that held [back]'s chats read room again before their
+  /// resets (S539; agents.md, Auto resume: a usage limit is tried again
+  /// at its window's reset, whatever brought it back, Reset now's among
+  /// them, S394): each is tried now, as your Resume tries it
+  /// ([resumeNow]), in the order a start takes them up ([_inTakeUpOrder]),
+  /// those of one cause a minute apart; one that meets the limit again
+  /// waits again.
+  Future<void> _windowsBack(List<_Interrupted> back) async {
+    final inOrder = [...back]..sort(_inTakeUpOrder);
     // Each is tried a minute after the one before it, never after a try
     // of one still to go, which moves too.
-    final toGo = {...held};
-    for (final chatId in held) {
+    final toGo = {for (final (:chat, interruption: _) in inOrder) chat.id!};
+    for (final (:chat, interruption: _) in inOrder) {
+      final chatId = chat.id!;
       toGo.remove(chatId);
       if (_interruptionOf(chatId) case final interruption?
-          when limitHolds(interruption)) {
+          when interruption.cause == InterruptionCause.usageLimit) {
         await _tryNow(chatId, interruption, moving: toGo);
       }
     }
@@ -1331,46 +1349,143 @@ final class AutoResume {
     };
   }
 
-  /// Room changed (S219): what Ruddr holds for room in each record looks
-  /// again, and each chat a limit holds is decided again. One the first
-  /// room takes moves now; a wait whose time changed takes its new time;
-  /// one whose own window has room again keeps its time, its question's
-  /// answer and Ruddr's try going on there as they would.
+  /// Room changed (S219), or an agent's windows read anew (S539): what
+  /// Ruddr holds for room in each record looks again, and each chat a
+  /// limit holds is decided again. One the first room takes moves now; a
+  /// wait whose time changed takes its new time. One whose own window has
+  /// room again before its reset goes on now, with every other such
+  /// ([_windowsBack]): where it runs, as its room reads it, or, for an
+  /// agent that takes no subscription, as its windows read since its
+  /// limit ([SubscriptionRooms.roomAgain]). At or past its reset it keeps
+  /// its time, its question's answer and Ruddr's try going on there as
+  /// they would.
   Future<void> _roomChanged() async {
     agents.roomChanged();
+    final now = _now().toUtc();
     // Each agent's rooms, read once for its chats of each model (S500).
     final rooms = <(AgentKind, String?), List<Room>>{};
+    final back = <_Interrupted>[];
     for (final chat in agents.chats.values.toList()) {
       final chatId = chat.id!;
       final held = _interruptionOf(chatId);
-      final room = _roomOf(chat);
       if (held == null ||
           held.cause != InterruptionCause.usageLimit ||
-          held.waitsFor == null ||
           held.nextTryAt == null ||
-          room == null ||
           _forced.contains(chatId) ||
           _typing.contains(chatId)) {
         continue;
       }
-      final on = agents.subscriptionRunning(chatId);
-      final model = agents.ownWeekOf(chatId);
-      final read = rooms[(chat.agentKind, model)] ??= await room.rooms(
-        model: model,
+      final ruled = await _ruledOf(chat, held, rooms);
+      if (_readsBack(chat, held, ruled, now)) {
+        back.add((chat: chat, interruption: held));
+        continue;
+      }
+      if (ruled == null || ruled.hold is GoesOnHere) continue;
+      final next = _holding(
+        chatId,
+        held,
+        ruled.hold,
+        on: ruled.on,
+        room: ruled.room,
       );
-      final hold = decideLimit(
+      if (!_same(next, held)) await _keep(chatId, next);
+    }
+    await _windowsBack(back);
+  }
+
+  /// What the limit's rules hold of [chat]'s usage limit's wait [held] as
+  /// its agent's subscriptions' room reads now (S219; LimitRules), with
+  /// the subscription it runs on and its room, its agent's rooms read once
+  /// for its chats of each model into [read] (S500); null for an agent that
+  /// takes none, and for a wait for none.
+  Future<({LimitHold hold, int? on, SubscriptionRoom room})?> _ruledOf(
+    Chat chat,
+    Interruption held,
+    Map<(AgentKind, String?), List<Room>> read,
+  ) async {
+    final room = _roomOf(chat);
+    if (room == null || held.waitsFor == null) return null;
+    final chatId = chat.id!;
+    final on = agents.subscriptionRunning(chatId);
+    final model = agents.ownWeekOf(chatId);
+    final rooms = read[(chat.agentKind, model)] ??= await room.rooms(
+      model: model,
+    );
+    return (
+      hold: decideLimit(
         on: on,
         window: held.window,
         reset: held.resetsAt,
-        rooms: read,
+        rooms: rooms,
         pinned: _pinned(chatId),
-        picked: _pickedOf(chatId, read),
-      );
-      if (hold is GoesOnHere) continue;
-      final next = _holding(chatId, held, hold, on: on, room: room);
-      if (!_same(next, held)) await _keep(chatId, next);
-    }
+        picked: _pickedOf(chatId, rooms),
+      ),
+      on: on,
+      room: room,
+    );
   }
+
+  /// Whether [chat]'s usage limit's wait [held] ends at [now] on its window
+  /// read back (S539; agents.md, Auto resume): before its reset
+  /// ([_backBefore]), the window that ran out reads room again where it
+  /// runs, as [ruled], its limit's rules on its subscriptions' room, goes
+  /// on there ([GoesOnHere]), or, for an agent that takes none, as its
+  /// windows read since its limit ([SubscriptionRooms.roomAgain]).
+  bool _readsBack(
+    Chat chat,
+    Interruption held,
+    ({LimitHold hold, int? on, SubscriptionRoom room})? ruled,
+    DateTime now,
+  ) {
+    if (!_backBefore(held, now)) return false;
+    if (_roomOf(chat) != null) return ruled?.hold is GoesOnHere;
+    return rooms?.roomAgain(
+          chat.agentKind,
+          held.window,
+          since: held.lastAt ?? held.since ?? now,
+        ) ??
+        false;
+  }
+
+  /// Whether chat [chatId] starts fresh now, its record's fresh start under
+  /// way till its fresh agent is in (S539): its agent gone meanwhile hasn't
+  /// ended.
+  bool _startsFresh(int chatId) =>
+      agents.recordOf(chatId)?.openMove?.kind == m.MoveKind.fresh;
+
+  /// Chat [chatId] starts fresh while a usage limit holds it (S539; the
+  /// coordinator's case of 2026-12-20): its record keeps the limit's
+  /// interruption, so its fresh session waits on the window that ran out
+  /// as the one before it did. Its window read back with room, before
+  /// the fresh start too, ends the wait as any reading does: it's tried at
+  /// once, as your Resume tries it ([_tryNow]), on its fresh agent once
+  /// that's in, never left interrupted, a try under way on the agent the
+  /// fresh start ended among them. While its window still reads out, the
+  /// wait stands, its forecast kept, and the next reading with room ends
+  /// it ([_roomChanged]).
+  Future<void> _freshUnderLimit(int chatId) async {
+    final held = _interruptionOf(chatId);
+    final chat = agents.chat(chatId);
+    if (chat == null ||
+        held == null ||
+        held.cause != InterruptionCause.usageLimit) {
+      return;
+    }
+    final now = _now().toUtc();
+    final ruled = await _ruledOf(chat, held, {});
+    if (_readsBack(chat, held, ruled, now)) await _tryNow(chatId, held);
+  }
+
+  /// Whether a usage limit's wait [held] still stands before its reset at
+  /// [now] (S539): the one it goes on at ([Interruption.goesOnAt]), else
+  /// the one its limit named ([Interruption.resetsAt]), the forecast its
+  /// row shows. Its window back before then ends it; at or past it, its try
+  /// goes at its time. One with no reset known has none to wait for.
+  static bool _backBefore(Interruption held, DateTime now) =>
+      switch (held.goesOnAt ?? held.resetsAt) {
+        final at? => now.isBefore(at),
+        null => true,
+      };
 
   /// hc says chat [chatId]'s agent is blocked, and its screen shows its
   /// limit's question (S219): answered for the limit it holds; with none,
@@ -2122,6 +2237,13 @@ final class AutoResume {
       }
       return;
     }
+    // A usage limit's wait goes on through a fresh start (S539): the
+    // fresh session would meet it too while its window reads out.
+    if (_stateOf(chat.id!).freshing &&
+        _interruptionOf(chat.id)?.cause == InterruptionCause.usageLimit) {
+      unawaited(_inTurn(() => _freshUnderLimit(chat.id!)));
+      return;
+    }
     if (_dropsIt(chat)) {
       final run = _runOf(chat.id!);
       unawaited(
@@ -2257,10 +2379,12 @@ final class AutoResume {
     final state = _stateOf(chatId);
     // One that switches subscriptions (S204) ended its process for the
     // new one, which its try launches; one a restart paused, its try
-    // resumes (S233).
+    // resumes (S233); one starting fresh is tried on its fresh agent once
+    // that's in (S539).
     if ((agent == null || !agent.live) &&
         !state.relaunching &&
         !state.resuming &&
+        !_startsFresh(chatId) &&
         _interruptionOf(chatId)?.switchingTo == null &&
         !_fromPause(chatId)) {
       // Its agent ended: there's nothing left to resume.

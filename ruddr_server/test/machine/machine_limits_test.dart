@@ -15,8 +15,9 @@ import 'support/subscriptions.dart';
 /// ruling on round 3; L239, team/p21 A): each limit a report of its own
 /// row, corrected by that row alone, written as it's read and read back by
 /// the machine's next start as it is, so a restart decides room as before
-/// it, whatever the windows still read. The reports here name no chat, as
-/// a deleted chat's report doesn't.
+/// it, until Ruddr's own read of its account after its limit shows room
+/// (S539, round 6's rule). The reports here name no chat, as a deleted
+/// chat's report doesn't.
 void main() {
   final now = DateTime.utc(2026, 11, 27, 9, 26);
   final mainWeekBack = DateTime.utc(2026, 11, 30, 14);
@@ -58,7 +59,7 @@ void main() {
           });
 
           group(
-            'when a machine starts again, Main\'s account still reading room,',
+            'when a machine starts again, Main\'s account not read since,',
             () {
               late MachineWorld again;
 
@@ -67,10 +68,6 @@ void main() {
                   now: () => now,
                   subscriptions: subscriptions,
                   limits: limits,
-                  accounts: GivenAccounts(
-                    claude: [weekWindow(used: 40, resetsAt: mainWeekBack)],
-                    at: () => now,
-                  ),
                 );
                 await again.machine.readProviders();
               });
@@ -92,6 +89,59 @@ void main() {
                     again.machine.room.roomOf(second).outUntil,
                     DateTime.utc(2026, 11, 27, 9, 41),
                   );
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a machine that kept Main\'s week out until Nov 30 at 14:00, as a limit met at 09:07 held it, then stopped,',
+        () {
+          late SubscriptionLimits limits;
+          late Subscriptions subscriptions;
+
+          setUpAll(() async {
+            limits = await keptLimits(builder);
+            subscriptions = await keptSubscriptions(builder, now: () => now);
+            final before = await MachineWorld.start(
+              now: () => now,
+              subscriptions: subscriptions,
+              limits: limits,
+            );
+            await before.machine.room.ranOut(
+              null,
+              UsageWindowKind.week,
+              mainWeekBack,
+              chatId: null,
+              at: DateTime.utc(2026, 11, 27, 9, 7),
+            );
+            await before.machine.close();
+          });
+
+          group(
+            'when a machine starts again, and at 09:26 Main\'s account reads its week 40% used, its figures taken after that limit,',
+            () {
+              late MachineWorld again;
+
+              setUpAll(() async {
+                again = await MachineWorld.start(
+                  now: () => now,
+                  subscriptions: subscriptions,
+                  limits: limits,
+                  accounts: GivenAccounts(
+                    claude: [weekWindow(used: 40, resetsAt: mainWeekBack)],
+                    at: () => now,
+                  ),
+                );
+                await again.machine.readProviders();
+              });
+
+              test(
+                'then Main\'s week has room, the reset its limit named a forecast that reading ends (S539).',
+                () {
+                  expect(again.machine.room.roomOf(null).weekOutUntil, isNull);
                 },
               );
             },

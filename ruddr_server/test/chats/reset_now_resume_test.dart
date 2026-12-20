@@ -14,14 +14,18 @@ import 'support/resume_world.dart';
 /// Reset now resumes the chats its agent's usage limit holds (S394;
 /// agents.md, Auto resume: a usage limit is tried again at its window's
 /// reset, and Reset now is that reset): once it resets an agent's windows,
-/// each chat of that agent its limit holds is tried at once, as its row's
-/// Resume tries it, a minute apart. A reset that fails or finds none left
-/// tries none; another agent's chats, and a chat you paused, stay as they
-/// were.
+/// its account's read of them again shows them with room, which ends its
+/// limit's wait as Ruddr's own read of them after the limit does (S539,
+/// round 6's rule), so each chat of that
+/// agent its limit holds is tried at once, as its row's Resume tries it,
+/// the earliest try first, a minute apart. A reset that fails or finds
+/// none left tries none; another agent's chats, and a chat you paused,
+/// stay as they were.
 void main() {
   withServerpod('Reset now\'s resumes', (builder, _) {
     /// The machine reading Codex's account from [accounts] on [clock]: its
-    /// Reset now is what a [ResumeWorld] follows, by its `resets`.
+    /// room, Reset now's read among its readings, is what a [ResumeWorld]
+    /// follows, by its `rooms`.
     Future<MachineWorld> machineOn(FakeAccounts accounts, FakeClock clock) =>
         MachineWorld.start(
           accounts: ProviderAccounts(
@@ -73,7 +77,7 @@ void main() {
             resetOf: (vendor) => vendor == AgentKind.codex
                 ? DateTime.utc(2026, 12, 10, 4, 50)
                 : null,
-            resets: machine.machine.resets,
+            rooms: machine.machine,
           );
           first = await codexStopped(
             world,
@@ -186,7 +190,7 @@ void main() {
             resetOf: (vendor) => vendor == AgentKind.codex
                 ? DateTime.utc(2026, 12, 10, 4, 50)
                 : null,
-            resets: machine.machine.resets,
+            rooms: machine.machine,
           );
           held = [
             await codexStopped(
@@ -301,7 +305,7 @@ void main() {
             resetOf: (vendor) => vendor == AgentKind.codex
                 ? DateTime.utc(2026, 12, 10, 4, 50)
                 : null,
-            resets: machine.machine.resets,
+            rooms: machine.machine,
           );
           held = [
             await codexStopped(
@@ -416,7 +420,7 @@ void main() {
           world = await ResumeWorld.start(
             builder,
             clock: clock,
-            resets: machine.machine.resets,
+            rooms: machine.machine,
           );
           first = await codexStopped(
             world,
@@ -441,7 +445,7 @@ void main() {
 
         group('when you reset Codex\'s usage at 09:00,', () {
           late List<List<String>> at0900;
-          late DateTime? secondNext;
+          late DateTime? firstNext;
 
           setUpAll(() async {
             await machine.machine.resetUsage(AgentKind.codex);
@@ -454,21 +458,21 @@ void main() {
               world.typedInto(first.agentId),
               world.typedInto(second.agentId),
             ];
-            secondNext = world.interruptionOf(second.chatId)?.nextTryAt;
+            firstNext = world.interruptionOf(first.chatId)?.nextTryAt;
           });
 
           test(
-            'then at 09:00 the first gets "Continue where you stopped." alone, the second\'s old 09:00:30 not in its way.',
+            'then at 09:00 the second, its try the earlier, gets "Continue where you stopped." alone (S539\'s answer 2: a start\'s order).',
             () {
               expect(at0900, [
-                [resumeNote],
                 <String>[],
+                [resumeNote],
               ]);
             },
           );
 
-          test('then the second\'s next try reads 09:01.', () {
-            expect(secondNext, DateTime.utc(2026, 12, 8, 9, 1));
+          test('then the first\'s next try reads 09:01.', () {
+            expect(firstNext, DateTime.utc(2026, 12, 8, 9, 1));
           });
         });
       },
@@ -503,7 +507,7 @@ void main() {
             resetOf: (vendor) => vendor == AgentKind.codex
                 ? DateTime.utc(2026, 12, 10, 4, 50)
                 : null,
-            resets: machine.machine.resets,
+            rooms: machine.machine,
           );
           held = [
             await codexStopped(
@@ -621,7 +625,7 @@ void main() {
             resetOf: (vendor) => vendor == AgentKind.codex
                 ? DateTime.utc(2026, 12, 10, 4, 50)
                 : null,
-            resets: machine.machine.resets,
+            rooms: machine.machine,
           );
           paused = await codexStopped(
             world,

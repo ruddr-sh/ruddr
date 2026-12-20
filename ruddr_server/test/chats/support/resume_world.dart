@@ -46,9 +46,8 @@ final class ResumeWorld {
 
   /// Starts the services, on a new fake core, or on [core] and its
   /// [terminals] as another server left them, a restart's; [loginFiles]
-  /// are each vendor's login file, [resetOf] what the Providers panel
-  /// reads of a vendor's reset, and [resets] each agent whose windows
-  /// Reset now reset (S394); a lost connection or capacity waits for you
+  /// are each vendor's login file, and [resetOf] what the Providers panel
+  /// reads of a vendor's reset; a lost connection or capacity waits for you
   /// after [giveUpAfter]. With `checks`, the decisions' sessions are
   /// [decisionSessions] when given. With [subscriptions], a Claude chat on
   /// one launches with its token, its file in [credentials], new chats
@@ -84,7 +83,6 @@ final class ResumeWorld {
     bool checks = false,
     Map<AgentKind, String> loginFiles = const {},
     DateTime? Function(AgentKind vendor)? resetOf,
-    Stream<AgentKind>? resets,
     Duration giveUpAfter = const Duration(hours: 6),
     FakeHcCore? core,
     FakeTerminals? terminals,
@@ -160,7 +158,6 @@ final class ResumeWorld {
                 null => null,
               },
           resetOf: resetOf,
-          resets: resets,
           giveUpAfter: giveUpAfter,
           rooms: rooms,
           questionWithin: questionWithin,

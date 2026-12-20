@@ -221,8 +221,23 @@ abstract interface class SubscriptionRooms {
   /// [kind]'s subscriptions' room; null for an agent that takes none.
   SubscriptionRoom? of(AgentKind kind);
 
+  /// Whether [vendor]'s [window], for an agent that takes no subscription,
+  /// as Codex and Antigravity, reads back since its usage limit at [since]
+  /// (S539, round 6's rule): Ruddr's own read of its account after it,
+  /// each window that holds it out below 100%, by the one test a
+  /// subscription's limit gives way to as well, in its room. A [window] of
+  /// null is all of it.
+  bool roomAgain(
+    AgentKind vendor,
+    UsageWindowKind? window, {
+    required DateTime since,
+  });
+
   /// Tells that any agent's room may have changed: a limit kept, a
   /// subscription added or removed, a newer reading, or the order chats
-  /// take them in ([SubscriptionRoom.rooms]; limits/p2 A).
+  /// take them in ([SubscriptionRoom.rooms]; limits/p2 A); and, for an
+  /// agent that takes none, each newer reading of its windows; and each
+  /// of Ruddr's own reads of an account that changes what [roomAgain]
+  /// reads (S539).
   Stream<void> get changes;
 }

@@ -69,7 +69,11 @@ import 'wsl_distro.dart';
 ///   app's Codex agents' transcripts.
 /// - Each vendor's account (S145; machine.md, Providers), through
 ///   [accounts]: read each [accountsEvery] while one of the app's agents of
-///   that vendor runs, and on [readProviders], when Providers opens.
+///   that vendor runs, or a usage limit holds one of its chats
+///   ([holdsLimit]; S539), and on [readProviders], when Providers opens. A
+///   subscription a limit holds out is read with no message on the same
+///   timer, at most once each half hour ([tokenReads]): Ruddr's own reads
+///   are the ones a limit's wait ends on before its forecast.
 ///   Claude's gives each model's own week, such as Fable's, which its
 ///   status line doesn't; Codex's how many resets it holds, one of which
 ///   [resetUsage] uses. A vendor's windows are its newest reading's, from
@@ -303,8 +307,16 @@ final class MachineService implements SubscriptionRooms {
   final Future<SubscriptionPlan?> Function()? loginPlan;
 
   /// How often a vendor's account is read while one of the app's agents of
-  /// that vendor runs.
+  /// that vendor runs, or a usage limit holds one of its chats
+  /// ([holdsLimit]).
   final Duration accountsEvery;
+
+  /// Whether a usage limit holds one of [vendor]'s chats (S539;
+  /// AutoResume.holdsLimit): its account is read every [accountsEvery]
+  /// while one does, as while one of its agents runs, its chat's process
+  /// gone or not, so its window read back with room ends the wait before
+  /// the reset its limit named. None without it.
+  bool Function(AgentKind vendor)? holdsLimit;
 
   /// What the server couldn't find on this machine at its start, as
   /// ThisMachine named it (S137): in every [Machine] sent.
@@ -673,6 +685,15 @@ $out.Flush()
   /// none they don't.
   final _modelsAt = <(AgentKind, int?), DateTime>{};
 
+  /// Each subscription's windows as Ruddr's own read of its account last
+  /// gave them, by its agent and its id, Main's under null (S539, answer 1
+  /// B): Claude's `get_usage`, a token subscription's read with no message
+  /// (S223), Codex's account, agy's `usage`, at the read's own time, never
+  /// a figure a chat's status line or a session file carried. The one
+  /// share a usage limit's wait ends on before its forecast ([_roomAgain]);
+  /// none before this start's first read.
+  final _ownReads = <(AgentKind, int?), UsageReading>{};
+
   /// Each agent whose Main had a window read since this start, by any of
   /// its sources ([_knowRooms]).
   final _mainRead = <AgentKind>{};
@@ -737,9 +758,6 @@ $out.Flush()
 
   /// Tells that room may have changed ([changes]).
   final _roomChanges = StreamController<void>.broadcast();
-
-  /// Each agent whose windows [resetUsage] reset ([resets]).
-  final _resets = StreamController<AgentKind>.broadcast();
 
   /// Each status line's reading kept for a subscription other than Main
   /// ([subscriptionReads]).
@@ -844,11 +862,17 @@ $out.Flush()
       unawaited(Future.wait(_readIdle(unread: true)));
       unawaited(Future.wait(_readLoginsUnread()));
     });
-    if (accounts != null) {
+    if (accounts != null || tokenReads != null) {
       _accountsTimer = Timer.periodic(accountsEvery, (_) {
         for (final AgentProgram(kind: vendor) in agentPrograms) {
-          if (_runs(vendor)) unawaited(_readAccount(vendor));
+          if (_runs(vendor) || (holdsLimit?.call(vendor) ?? false)) {
+            unawaited(_readAccount(vendor));
+          }
         }
+        // A subscription a usage limit holds out is read with no message
+        // too, at most once each half hour (TokenReads.every): its chats'
+        // status lines end no wait (S539, answer 1 B).
+        unawaited(Future.wait(_readHeldOut()));
       });
     }
     _started = true;
@@ -873,15 +897,8 @@ $out.Flush()
     await accounts?.close();
     await _changes.close();
     await _roomChanges.close();
-    await _resets.close();
     await _subscriptionReads.close();
   }
-
-  /// Each agent whose windows Reset now reset ([resetUsage]), as its
-  /// account says it used one of its resets (S394): the reset its chats'
-  /// usage limit waits for (AutoResume). One that failed, found none left
-  /// or had nothing to reset tells none.
-  Stream<AgentKind> get resets => _resets.stream;
 
   /// Each reading a chat's status line gave of one of the subscriptions
   /// other than Main (S222; PlanQuestions), as it's kept, the newest of
@@ -926,8 +943,9 @@ $out.Flush()
   }
 
   /// Reads with no message each subscription no chat runs on ([tokenReads];
-  /// S223), with [unread], only one whose windows none are known of: each
-  /// read under way.
+  /// S223), and each a usage limit holds out ([_heldOut]; S539), with
+  /// [unread], only one whose windows none are known of: each read under
+  /// way.
   List<Future<void>> _readIdle({required bool unread}) {
     final reads = tokenReads;
     if (reads == null || _closed) return const [];
@@ -935,16 +953,44 @@ $out.Flush()
     return [
       for (final row
           in subscriptions?.of(tokenAgent) ?? const <AgentSubscription>[])
-        if ((chats[row.id] ?? 0) == 0 &&
+        if (((chats[row.id] ?? 0) == 0 || _heldOut(row.id!)) &&
             !(unread && _subscribedOf(tokenAgent, row.id) != null))
           reads.read(row.id!),
     ];
   }
 
+  /// Reads with no message each subscription a usage limit holds out now
+  /// ([_heldOut]; S539, answer 1 B), its chats running on it or not: the
+  /// read its wait ends on before its forecast, Ruddr's own of its
+  /// account. Each read under way.
+  List<Future<void>> _readHeldOut() {
+    final reads = tokenReads;
+    if (reads == null || _closed) return const [];
+    return [
+      for (final row
+          in subscriptions?.of(tokenAgent) ?? const <AgentSubscription>[])
+        if (_heldOut(row.id!)) reads.read(row.id!),
+    ];
+  }
+
+  /// Whether a usage limit a chat met on [tokenAgent]'s subscription [id]
+  /// still holds it out before the reset it named, as its report keeps it
+  /// ([_reports]).
+  bool _heldOut(int id) {
+    final now = _now().toUtc();
+    return _reports.values.any(
+      (report) =>
+          report.vendor == tokenAgent &&
+          report.subscriptionId == id &&
+          now.isBefore(report.until),
+    );
+  }
+
   /// Reset now (machine.md, Providers): has [vendor] use one of its
   /// account's resets (AgentCan.resets), as Codex does, then sends the
   /// machine with the account read again, its windows started over and
-  /// one reset fewer, and tells [resets] its windows reset.
+  /// one reset fewer: a reading of its windows started over, which ends
+  /// the wait of each chat its usage limit holds (S394, S539; [changes]).
   ///
   /// Throws [AgentException] `invalid` when the account holds no reset, or
   /// has no window to reset, so none was used, and for an agent with no
@@ -981,7 +1027,6 @@ $out.Flush()
     await _tick();
     switch (outcome) {
       case UsageReset.reset:
-        if (!_resets.isClosed) _resets.add(vendor);
         return;
       case UsageReset.noneLeft:
         throw AgentException(
@@ -1109,6 +1154,7 @@ $out.Flush()
     if (reading.windows.isEmpty) return;
     if (id == null) _mainRead.add(vendor);
     final key = (vendor, id);
+    if (account) _ownReadOf(key, reading);
     final kept = _keptWindows[key];
     bool newer(DateTime? at) =>
         at == null ||
@@ -1123,6 +1169,15 @@ $out.Flush()
       ...(windows ? reading : kept).windows.where((each) => !ofModel(each)),
       ...named ? models : kept?.windows.where(ofModel) ?? const [],
     ]);
+  }
+
+  /// Takes [reading], Ruddr's own read of [key]'s account, as the newest
+  /// such read ([_ownReads]) unless a later one is kept.
+  void _ownReadOf((AgentKind, int?) key, UsageReading reading) {
+    final kept = _ownReads[key];
+    if (kept == null || !kept.at.isAfter(reading.at)) {
+      _ownReads[key] = reading;
+    }
   }
 
   /// Takes [reading]'s resets as [vendor]'s ([_keptResets]) when it tells a
@@ -1730,8 +1785,9 @@ $out.Flush()
   /// Until when [vendor]'s subscription [id]'s [kind] window is out at
   /// [now] (S204, S219; the one rule for room, which the switch, new chats
   /// and Providers read alike): the later of what a limit its chat met
-  /// keeps of it, with [kept], and its reading's reset while it's all
-  /// used; null while it has room. A [kind] of null is all of it: a limit
+  /// keeps of it, with [kept], until its window reads back since that
+  /// limit ([_roomAgain]; S539), and its reading's reset while it's
+  /// all used; null while it has room. A [kind] of null is all of it: a limit
   /// of no known window, and a window its account says holds all of it out
   /// once used up, as Grok's one window (S319; AccountPart.holdsAllOut). A
   /// [kind] of `model` is [model]'s own week alone, by the name it goes
@@ -1752,6 +1808,15 @@ $out.Flush()
           report.window == kind &&
           (kind != UsageWindowKind.model || report.model == model) &&
           now.isBefore(at) &&
+          // The reset it named is the forecast: its window read back
+          // since its limit ends it before then (S539).
+          !_roomAgain(
+            vendor,
+            id,
+            kind,
+            since: report.at,
+            model: report.model,
+          ) &&
           (until == null || at.isAfter(until))) {
         until = at;
       }
@@ -1776,6 +1841,49 @@ $out.Flush()
     return until;
   }
 
+  /// Whether [vendor]'s subscription [id]'s [window], Main's for null,
+  /// reads back since a usage limit at [since] (S539, round 6's rule;
+  /// agents.md, Auto resume): the one test of a limit's window coming back
+  /// before its forecast, whatever brought it back, an early reset,
+  /// credits, a change of plan or Reset now, on the one reading that can't
+  /// be stale: Ruddr's own read of its account after the limit
+  /// ([_ownReads]), at the read's own time, each of its windows that hold
+  /// it out below 100%. A share a chat's status line or a session file
+  /// carries never ends a wait, a new window's included. A [window] of
+  /// null is all of it: each of its windows that counts, its week and its
+  /// five hours, or holds all of it out, as Grok's
+  /// (AccountPart.holdsAllOut); `model` is [model]'s own week alone
+  /// (S500). False while no such read holds one of them.
+  bool _roomAgain(
+    AgentKind vendor,
+    int? id,
+    UsageWindowKind? window, {
+    required DateTime since,
+    String? model,
+  }) {
+    final read = _ownReads[(vendor, id)];
+    if (read == null || !read.at.isAfter(since)) return false;
+    final account = programOf(vendor)?.account;
+    final holding = [
+      for (final each in read.windows)
+        if (switch (window) {
+          null => _counts(each) || (account?.holdsAllOut(each) ?? false),
+          UsageWindowKind.model => _ownWeekOf(each, model),
+          final kind => each.kind == kind,
+        })
+          each,
+    ];
+    return holding.isNotEmpty &&
+        holding.every((each) => (each.usedPercent ?? 0) < 100);
+  }
+
+  @override
+  bool roomAgain(
+    AgentKind vendor,
+    UsageWindowKind? window, {
+    required DateTime since,
+  }) => _roomAgain(vendor, null, window, since: since);
+
   @override
   Stream<void> get changes => _roomChanges.stream;
 
@@ -1796,7 +1904,12 @@ $out.Flush()
   /// limits/p2 A): a wait for one of them is decided by that order too, so
   /// a week's reset read that puts another first decides it again. Each
   /// model's room counts too, for each model whose own week its readings
-  /// or its limits name (S500).
+  /// or its limits name (S500). An agent that takes no subscription, as
+  /// Codex and Antigravity, tells each newer reading of its windows (S539;
+  /// [roomAgain]); and each of Ruddr's own reads of an account tells
+  /// itself, whatever reading its windows are kept from ([_ownReads]): a
+  /// limit's wait reads it ([_roomAgain]), so a read of Codex's account
+  /// begun before a session file's newer line still ends its wait at once.
   void _tellRoom() {
     if (_roomChanges.isClosed) return;
     final now = _now().toUtc();
@@ -1804,7 +1917,11 @@ $out.Flush()
       for (final AgentProgram(:kind) in agentPrograms)
         if (LaunchRecipe.takesCredential(kind))
           for (final model in [null, ..._ownWeeksOf(kind)])
-            ..._roomsAt(kind, now, model: model),
+            ..._roomsAt(kind, now, model: model)
+        else if (_subscribedOf(kind, null) case final reading?)
+          '${kind.name} ${_encoded(reading)}',
+      for (final MapEntry(key: (kind, id), value: read) in _ownReads.entries)
+        '${kind.name} ${id ?? 'main'} read ${_encoded(read)}',
     ].join(';');
     if (sign == _roomSent) return;
     _roomSent = sign;
@@ -2141,6 +2258,11 @@ $out.Flush()
     final kept = _labelled[program.kind]?[on];
     if (kept != null && !reading.at.isAfter(kept.at)) return false;
     (_labelled[program.kind] ??= {})[on] = reading;
+    // A subscription's read with no message is Ruddr's own read of its
+    // account (S223, S539): its terminal runs for that read alone.
+    if (terminal.labels[LaunchRecipe.readLabel] != null) {
+      _ownReadOf((program.kind, on), reading);
+    }
     _windowsRead(program.kind, on, reading);
     if (on != null &&
         program.kind == tokenAgent &&

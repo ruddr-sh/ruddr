@@ -32,7 +32,8 @@ final class LimitWorld {
   /// what a server before it kept of what ran out is in the database
   /// first, read back at its start, as after a restart. With [models], the
   /// chats read models.yaml's names from them, as a model's own week
-  /// counts them (S500).
+  /// counts them (S500). The machine's account timer comes each
+  /// [accountsEvery], an hour when null, as a [MachineWorld]'s.
   static Future<LimitWorld> start(
     TestSessionBuilder builder, {
     required FakeClock clock,
@@ -40,6 +41,7 @@ final class LimitWorld {
     Map<String, List<UsageWindow>> others = const {},
     List<SubscriptionLimit> kept = const [],
     ModelLists? models,
+    Duration? accountsEvery,
   }) async {
     final limits = SubscriptionLimits(
       withSession: <T>(Future<T> Function(Session session) action) =>
@@ -78,9 +80,11 @@ final class LimitWorld {
       accounts,
       limits,
       windowsOf,
+      accountsEvery: accountsEvery,
     );
     await machine.machine.readProviders();
     final limitWorld = LimitWorld._(machine, subscriptions, accounts, limits)
+      .._accountsEvery = accountsEvery
       .._windowsOf = windowsOf
       .._ids.addAll(ids);
     final credentials = '${(await scratchFolder()).path}/credentials';
@@ -125,8 +129,14 @@ final class LimitWorld {
   /// Main's account, as the server's restart starts one: its room from
   /// the reports kept and the windows' readings alone, each subscription's
   /// read with no message as it starts.
-  Future<MachineWorld> machineAgain() =>
-      _machineOn(clock, subscriptions, accounts, limits, _windowsOf);
+  Future<MachineWorld> machineAgain() => _machineOn(
+    clock,
+    subscriptions,
+    accounts,
+    limits,
+    _windowsOf,
+    accountsEvery: _accountsEvery,
+  );
 
   /// A machine on [subscriptions], [accounts] and [limits], each of
   /// [subscriptions] read with no message as the server starts, its status
@@ -136,10 +146,12 @@ final class LimitWorld {
     Subscriptions subscriptions,
     GivenAccounts accounts,
     SubscriptionLimits limits,
-    Map<String, List<UsageWindow>> windowsOf,
-  ) async {
+    Map<String, List<UsageWindow>> windowsOf, {
+    Duration? accountsEvery,
+  }) async {
     final machine = await MachineWorld.start(
       now: clock.now,
+      accountsEvery: accountsEvery ?? const Duration(hours: 1),
       subscriptions: subscriptions,
       accounts: accounts,
       limits: limits,
@@ -156,6 +168,12 @@ final class LimitWorld {
   }
 
   var _windowsOf = <String, List<UsageWindow>>{};
+  Duration? _accountsEvery;
+
+  /// Has subscription [name]'s next read with no message label [windows],
+  /// as its account reads them then.
+  void readsOf(String name, List<UsageWindow> windows) =>
+      _windowsOf[name] = windows;
   final _ids = <String, int>{};
 
   /// The subscription the next chat starts on; null for Main.

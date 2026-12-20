@@ -1196,16 +1196,19 @@ Future<Serverpod> run(List<String> args) async {
           program.kind: ?program.loginFileIn(home),
     },
     resetOf: (vendor) => usageResetOf(machine.machine.remaining ?? [], vendor),
-    // Reset now is the reset a usage limit's chats wait for (S394).
-    resets: machine.resets,
     // Each login's status, where its program reads it (S318, S371): at a
     // login's stop, ahead of any, and as its file changes.
     loginStatus: accounts.loginStatus,
     // A chat a usage limit stops goes on with another of its agent's
-    // subscriptions that has room (S204, S319).
+    // subscriptions that has room (S204, S319), or where it runs once its
+    // window reads room again, Reset now's included (S394, S539).
     rooms: machine,
     log: (message) => stderr.writeln('resume: $message'),
   );
+  // The account of an agent a usage limit holds is read on the machine's
+  // timer, its chat's process gone or not, so its window read back ends
+  // the wait (S539).
+  machine.holdsLimit = autoResume.holdsLimit;
   // The server's own question of a subscription's plan (S222): it takes
   // the machine's readings from its start, and asks once the chats are read.
   final planQuestions = RuddrServices.planQuestions = PlanQuestions(

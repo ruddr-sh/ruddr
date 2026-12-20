@@ -846,7 +846,7 @@ void main() {
       );
 
       group(
-        'Given Main\'s week kept out until Nov 30 at 14:00 by a server before a restart, though Main\'s account still reads room, and a Claude chat on Second,',
+        'Given Main\'s week kept out until Nov 30 at 14:00 by a limit a server before a restart met at 09:00, Main\'s account read since only at that second, its week half used, and a Claude chat on Second,',
         () {
           late LimitWorld world;
           late ({String agentId, int chatId, String path}) agent;
@@ -863,7 +863,9 @@ void main() {
                   subscriptionId: null,
                   window: UsageWindowKind.week,
                   until: mainWeekBack,
-                  at: at.subtract(const Duration(hours: 3)),
+                  // No figures since: an account read at that second never
+                  // reads as room again (S539).
+                  at: at,
                 ),
               ],
             );
