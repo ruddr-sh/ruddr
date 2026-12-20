@@ -19,7 +19,9 @@ import 'package:serverpod/serverpod.dart' as _is;
 /// send of the same id again as the first was answered, typing nothing.
 /// Its fate is the server's to say (S307): saved once the server took it,
 /// typed once its own line proved it, refused, with why, canceled, or
-/// none once it was left in its agent's box (S335). Kept a day.
+/// none once it was left in its agent's box (S335). Kept a day. So is
+/// Ruddr's own `/loop` that sets a loop again on a resume, by an id of
+/// the server's, its line drawn by it (S532; [setsLoopAgain]).
 abstract class SentMessage
     implements _is.TableRow<int?>, _is.ProtocolSerialization {
   SentMessage._({
@@ -36,10 +38,12 @@ abstract class SentMessage
     bool? canceled,
     bool? stopsLoop,
     this.stopLine,
+    bool? setsLoopAgain,
   }) : handed = handed ?? false,
        leftInBox = leftInBox ?? false,
        canceled = canceled ?? false,
-       stopsLoop = stopsLoop ?? false;
+       stopsLoop = stopsLoop ?? false,
+       setsLoopAgain = setsLoopAgain ?? false;
 
   factory SentMessage({
     int? id,
@@ -55,6 +59,7 @@ abstract class SentMessage
     bool? canceled,
     bool? stopsLoop,
     String? stopLine,
+    bool? setsLoopAgain,
   }) = _SentMessageImpl;
 
   factory SentMessage.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -82,6 +87,9 @@ abstract class SentMessage
           ? null
           : _is.BoolJsonExtension.fromJson(jsonSerialization['stopsLoop']),
       stopLine: jsonSerialization['stopLine'] as String?,
+      setsLoopAgain: jsonSerialization['setsLoopAgain'] == null
+          ? null
+          : _is.BoolJsonExtension.fromJson(jsonSerialization['setsLoopAgain']),
     );
   }
 
@@ -148,6 +156,13 @@ abstract class SentMessage
   /// stop by you (S531; goals.md); null while its agent made none.
   String? stopLine;
 
+  /// Whether it's Ruddr's own `/loop <its words>`, which sets its chat's
+  /// loop at its own pace again on a resume, as Claude drops it on one
+  /// (S532; goals.md, A resume brings each back as it ran): its own line
+  /// draws as the loop set again, Ruddr's, never as your message. Kept as
+  /// long as its chat, for its line to draw so.
+  bool setsLoopAgain;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -168,6 +183,7 @@ abstract class SentMessage
     bool? canceled,
     bool? stopsLoop,
     String? stopLine,
+    bool? setsLoopAgain,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -186,6 +202,7 @@ abstract class SentMessage
       'canceled': canceled,
       'stopsLoop': stopsLoop,
       if (stopLine != null) 'stopLine': stopLine,
+      'setsLoopAgain': setsLoopAgain,
     };
   }
 
@@ -239,6 +256,7 @@ class _SentMessageImpl extends SentMessage {
     bool? canceled,
     bool? stopsLoop,
     String? stopLine,
+    bool? setsLoopAgain,
   }) : super._(
          id: id,
          sendId: sendId,
@@ -253,6 +271,7 @@ class _SentMessageImpl extends SentMessage {
          canceled: canceled,
          stopsLoop: stopsLoop,
          stopLine: stopLine,
+         setsLoopAgain: setsLoopAgain,
        );
 
   /// Returns a shallow copy of this [SentMessage]
@@ -273,6 +292,7 @@ class _SentMessageImpl extends SentMessage {
     bool? canceled,
     bool? stopsLoop,
     Object? stopLine = _Undefined,
+    bool? setsLoopAgain,
   }) {
     return SentMessage(
       id: id is int? ? id : this.id,
@@ -288,6 +308,7 @@ class _SentMessageImpl extends SentMessage {
       canceled: canceled ?? this.canceled,
       stopsLoop: stopsLoop ?? this.stopsLoop,
       stopLine: stopLine is String? ? stopLine : this.stopLine,
+      setsLoopAgain: setsLoopAgain ?? this.setsLoopAgain,
     );
   }
 }
@@ -354,6 +375,11 @@ class SentMessageUpdateTable extends _is.UpdateTable<SentMessageTable> {
     table.stopLine,
     value,
   );
+
+  _is.ColumnValue<bool, bool> setsLoopAgain(bool value) => _is.ColumnValue(
+    table.setsLoopAgain,
+    value,
+  );
 }
 
 class SentMessageTable extends _is.Table<int?> {
@@ -410,6 +436,11 @@ class SentMessageTable extends _is.Table<int?> {
     stopLine = _is.ColumnString(
       'stopLine',
       this,
+    );
+    setsLoopAgain = _is.ColumnBool(
+      'setsLoopAgain',
+      this,
+      hasDefault: true,
     );
   }
 
@@ -471,6 +502,13 @@ class SentMessageTable extends _is.Table<int?> {
   /// stop by you (S531; goals.md); null while its agent made none.
   late final _is.ColumnString stopLine;
 
+  /// Whether it's Ruddr's own `/loop <its words>`, which sets its chat's
+  /// loop at its own pace again on a resume, as Claude drops it on one
+  /// (S532; goals.md, A resume brings each back as it ran): its own line
+  /// draws as the loop set again, Ruddr's, never as your message. Kept as
+  /// long as its chat, for its line to draw so.
+  late final _is.ColumnBool setsLoopAgain;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -486,6 +524,7 @@ class SentMessageTable extends _is.Table<int?> {
     canceled,
     stopsLoop,
     stopLine,
+    setsLoopAgain,
   ];
 }
 

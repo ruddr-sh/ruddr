@@ -27,10 +27,43 @@ abstract final class _Rules {
       _turnEnded(s);
       _held(s);
       _pending(s);
+      _loop(s);
       _versionMoves(s);
       if (identical(record, s.record) && effects == s.effects.length) return;
     }
     throw StateError('the rules never settle after ${s.move.name}');
+  }
+
+  /// Its session's loop at its own pace, which Claude drops on a resume,
+  /// set again with its words once its resumed agent first rests (S532;
+  /// goals.md, A resume brings each back as it ran; the coordinator's
+  /// answer 1): Running, its move, pause, interruption and compaction over
+  /// ([AgentRecord.stand]), and settled, what's held for it and the try's
+  /// note in and their turns over, its `/loop` goes in as a turn ask of its
+  /// own ([Typing.loop]), once on that terminal, once this server read the
+  /// wakes its agent set there, and while its subscription has room, as
+  /// any typing of Ruddr's own. Owed no more once its line proves it typed,
+  /// or its agent set a wake of its own there, its loop back without it
+  /// ([TerminalRec.owesLoop]).
+  static void _loop(_Step s) {
+    final record = s.record;
+    final live = record.liveTerminal;
+    if (live == null || !live.owesLoop) return;
+    final asked = record.asks
+        .where((it) => it.what == Typing.loop && it.terminal == live.address)
+        .toList();
+    if (live.wakes.isNotEmpty || asked.any((it) => it.line != null)) {
+      s.terminal(live.copyWith(owesLoop: false));
+      return;
+    }
+    if (asked.isNotEmpty ||
+        s.stand is! Running ||
+        !record.settled ||
+        !live.tasksRead ||
+        s.world.subscriptionOut) {
+      return;
+    }
+    _Commands.typeIn(s, live.address, Typing.loop);
   }
 
   /// A version move asked is over once its agent's terminal is (a pause,
@@ -271,6 +304,9 @@ abstract final class _Rules {
       // joined: its records say which.
       s.moveRec(done);
     } else if (move.kind == MoveKind.tryAgain &&
+        // A restart's that ended its agent's wakes alone asks nothing of it:
+        // its loop is set again once it rests (S532; [_loop]).
+        !(record.openInterruption?.wakesAlone ?? false) &&
         // A try on another subscription (S204) goes on with the turn its
         // limit stopped, whose terminal went with its turns, on its restart
         // or on a launch after hc refused that one's; one from a restart's

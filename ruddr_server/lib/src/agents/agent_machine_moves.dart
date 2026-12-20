@@ -1757,6 +1757,12 @@ enum Typing {
 
   /// The pending pick.
   pick,
+
+  /// `/loop <its words>`: its session's loop at its own pace, set again
+  /// once its resumed agent first rests, as Claude drops it on a resume
+  /// (S532; goals.md, A resume brings each back as it ran;
+  /// TerminalRec.owesLoop).
+  loop,
 }
 
 /// Types [what] into terminal [terminal], for [attempt] when its outcome

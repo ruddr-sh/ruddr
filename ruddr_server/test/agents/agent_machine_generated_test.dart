@@ -477,7 +477,10 @@ final class _Generator {
           :final batch,
         ):
           switch (what) {
-            case Typing.message || Typing.held || Typing.resumeNote:
+            case Typing.message ||
+                Typing.held ||
+                Typing.resumeNote ||
+                Typing.loop:
               // The lane tells each ask: typed, or now and then not; its
               // transcript, its line, now and then queued first, and its
               // turn's end after it (S207).

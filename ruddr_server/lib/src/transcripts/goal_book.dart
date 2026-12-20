@@ -293,6 +293,12 @@ final class GoalBook {
     loop: _loops.lastOrNull?.stand,
   );
 
+  /// Its loop at its own pace that stands, the newest: what a resume sets
+  /// again with its words, as Claude drops it on a resume (S532; L461);
+  /// null for none, a cron job's loop coming back on its own.
+  ChatLoop? get ownPace =>
+      _loops.where((loop) => loop.selfPaced).lastOrNull?.stand;
+
   /// Takes [fact], the next line's.
   void take(GoalFact fact) {
     switch (fact) {
@@ -713,6 +719,7 @@ String _wordsOf(GoalLine line) => switch (line.step) {
   GoalStep.resumed => 'Goal resumed',
   GoalStep.cleared => 'Goal cleared',
   GoalStep.stopped => 'Loop stopped',
+  GoalStep.setAgain => 'Loop set again',
   GoalStep.met => 'Goal met',
   GoalStep.started || GoalStep.unknown => line.loop ? 'Loop set' : 'Goal set',
 };

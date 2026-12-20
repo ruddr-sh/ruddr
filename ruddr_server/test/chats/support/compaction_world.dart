@@ -583,6 +583,31 @@ String claudeAgentStarted(String id, DateTime at) => jsonEncode({
   },
 });
 
+/// Claude's ScheduleWakeup call [id], at [at], asking its next wake in a
+/// minute with its loop's [prompt], `/loop <its words>`, as a loop at its
+/// own pace sets its next (L461): [claudeWakeSet] of [id] is its result.
+String claudeWakeCall(String id, String prompt, DateTime at) => jsonEncode({
+  'type': 'assistant',
+  'uuid': 'wake-call-$id',
+  'timestamp': at.toUtc().toIso8601String(),
+  'message': {
+    'id': 'msg_wake_$id',
+    'content': [
+      {
+        'type': 'tool_use',
+        'id': 'toolu_$id',
+        'name': 'ScheduleWakeup',
+        'input': {
+          'delaySeconds': 60,
+          'reason': 'About a minute apart.',
+          'prompt': prompt,
+          'noop': false,
+        },
+      },
+    ],
+  },
+});
+
 /// The result of Claude's ScheduleWakeup call [id], at [at], setting a wake
 /// due at [due], as Claude Code 2.1.346 writes it (S452's probe): its
 /// result names no task, only when the wake is due.

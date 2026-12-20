@@ -107,6 +107,9 @@ final class AgentRun {
   /// Whether its chat's compaction switch is on (compaction-path/p3 A).
   bool compacts = true;
 
+  /// Whether the subscription its process runs on has no room now (S219).
+  bool subscriptionOut = false;
+
   /// Every effect asked, in order.
   final List<AgentEffect> effects;
 
@@ -119,6 +122,7 @@ final class AgentRun {
     teamPausing: teamPausing,
     hadTurn: hadTurn,
     compacts: compacts,
+    subscriptionOut: subscriptionOut,
   );
 
   /// The attempt under way.

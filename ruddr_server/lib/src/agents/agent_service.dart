@@ -2084,6 +2084,8 @@ final class AgentService {
             await _typeCompact(chatId, terminal, ask: ask);
           case m.Typing.pick:
             await _typePick(chatId, terminal, attempt: attempt, ask: ask);
+          case m.Typing.loop:
+            await _typeLoop(chatId, terminal, ask: ask);
         }
       case m.Hold():
         // Its caller keeps it, as it asked it ([_give]).
@@ -2115,19 +2117,20 @@ final class AgentService {
       at: _now().isUtc ? at.toUtc() : at.toLocal(),
       turn: ended.contains(m.RestartEnded.turn),
       commands: ended.contains(m.RestartEnded.commands),
-      wakes: ended.contains(m.RestartEnded.wakes),
       crons: ended.contains(m.RestartEnded.crons),
     );
   }
 
   /// Types [text], the server's own, into [terminal] for chat [chatId]'s
-  /// record's [ask], in its lane (§22): hc's answer is the ask's.
+  /// record's [ask], in its lane (§22): hc's answer is the ask's. With
+  /// [send], it's that send's, its line proving it typed (S307, S532).
   Future<bool> _typeAsked(
     int chatId,
     String terminal,
     String text, {
     required int? ask,
     bool startsTurn = true,
+    String? send,
   }) async {
     try {
       await _inLane(
@@ -2136,12 +2139,55 @@ final class AgentService {
         ask: ask,
         startsTurn: startsTurn,
         form: startsTurn ? _sentForm(chatId, text) : null,
+        send: send,
       );
       return true;
     } on Object catch (error) {
       _log('chat $chatId: could not type ${text.split('\n').first}: $error');
       return false;
     }
+  }
+
+  /// Chat `chatId`'s loop at its own pace that stands, as its transcripts
+  /// tell it now (S532; TranscriptService.loopAtOwnPace): what its resume
+  /// sets again, with its words. The list's, set once it's made; none
+  /// without it.
+  Future<ChatLoop?> Function(int chatId)? loopAtOwnPace;
+
+  /// Types `/loop <its words>` into [terminal] for chat [chatId]'s
+  /// record's [ask] (S532; goals.md, A resume brings each back as it ran;
+  /// m.Typing.loop): its session's loop at its own pace, which Claude
+  /// dropped on its resume, set again, its turn running its words once and
+  /// its agent naming its next firing (L461). It goes as the server's own
+  /// send ([SendOnce.loopSetAgain]), whose line proves it typed and draws
+  /// as the loop set again, Ruddr's: the record says so, never its words.
+  /// A chat whose transcripts tell no such loop now, one whose loop a Stop
+  /// of yours proved typed since it was set stopped, though its resumed
+  /// agent wrote no stop of a loop it no longer held
+  /// ([SendOnce.loopStoppedSince]), or a send that can't be kept, types
+  /// nothing: its ask didn't go in.
+  Future<void> _typeLoop(
+    int chatId,
+    String terminal, {
+    required int? ask,
+  }) async {
+    if (ask == null) return;
+    final String text;
+    final String send;
+    try {
+      final loop = await loopAtOwnPace?.call(chatId);
+      if (loop == null || await sendOnce.loopStoppedSince(chatId, loop.since)) {
+        _report(chatId, m.NotTyped(terminal, ask: ask, waits: false));
+        return;
+      }
+      text = '/loop ${loop.prompt}';
+      send = await sendOnce.loopSetAgain(chatId);
+    } on Object catch (error) {
+      _log('chat $chatId: could not set its loop again: $error');
+      _report(chatId, m.NotTyped(terminal, ask: ask, waits: false));
+      return;
+    }
+    await _typeAsked(chatId, terminal, text, ask: ask, send: send);
   }
 
   /// Settles chat [chatId]'s ask [ask] into [terminal], whose answer hc

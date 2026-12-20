@@ -857,6 +857,7 @@ abstract final class _Reports {
             move.terminal,
             o,
             resumedAt: move.resumedAt,
+            owesLoop: _owesLoop(record, launch),
           ),
         ],
       );
@@ -876,10 +877,28 @@ abstract final class _Reports {
     return _Own(
       [launch],
       (o) => [
-        _Handle.launched(launch, move.terminal, o, resumedAt: move.resumedAt),
+        _Handle.launched(
+          launch,
+          move.terminal,
+          o,
+          resumedAt: move.resumedAt,
+          owesLoop: _owesLoop(record, launch),
+        ),
       ],
     );
   }
+
+  /// Whether [launch]'s terminal owes its session's loop at its own pace
+  /// (S532; [TerminalRec.owesLoop]): a launch that resumes its session,
+  /// whose terminal before it, [record]'s latest, had a wake pending as it
+  /// ended, which Claude drops on a resume, or owed that loop still.
+  static bool _owesLoop(AgentRecord record, LaunchRec launch) =>
+      launch.kind == LaunchKind.resume &&
+      launch.session &&
+      switch (record.latestTerminal) {
+        final TerminalRec before => before.wakes.isNotEmpty || before.owesLoop,
+        null => false,
+      };
 
   /// Whether [launch] is the first, whose answer was lost and whose wait
   /// for its terminal ran out, the latest attempt still: its chat ended
@@ -945,6 +964,7 @@ abstract final class _Reports {
         exitCode: exitCode,
         // A launch's own process: no one asked its end.
         own: !killed,
+        owesLoop: _owesLoop(record, it),
       ),
     );
   }
@@ -1387,6 +1407,7 @@ abstract final class _Handle {
     String address,
     _Opens opens, {
     ({String path, int offset})? resumedAt,
+    bool owesLoop = false,
   }) {
     opens.open(
       TerminalRec(
@@ -1395,6 +1416,7 @@ abstract final class _Handle {
         label: launch.attempt,
         session: launch.session,
         resumedAt: resumedAt,
+        owesLoop: owesLoop,
       ),
     );
     return launch.copyWith(
@@ -1428,13 +1450,15 @@ abstract final class _Handle {
 
   /// Its process ended before hc's answer: it ends, its terminal
   /// [address], when known, recorded ended, with its [exitCode] and
-  /// whether its program ended it itself ([own]; S213).
+  /// whether its program ended it itself ([own]; S213), and the loop it
+  /// owed still owed ([owesLoop]; S532).
   static LaunchRec endedOn(
     LaunchRec it,
     String? address,
     _Opens opens, {
     int? exitCode,
     bool own = false,
+    bool owesLoop = false,
   }) {
     if (address != null) {
       opens.open(
@@ -1447,6 +1471,7 @@ abstract final class _Handle {
           closedSeq: opens.id(),
           exitCode: exitCode,
           ownEnd: own,
+          owesLoop: owesLoop,
         ),
       );
     }

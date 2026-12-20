@@ -5,6 +5,7 @@ import 'package:serverpod/serverpod.dart';
 
 import '../generated/protocol.dart';
 import '../transcripts/chat_tail.dart' show TailEvent, TailLoopStop;
+import '../transcripts/goal_book.dart' show goalNotice;
 import 'agent_service.dart' show WithSession;
 
 /// Each message of yours the app sends with its id, typed once, and its
@@ -36,6 +37,11 @@ import 'agent_service.dart' show WithSession;
 /// A send of an id saved or typed types nothing, and is answered as the
 /// first was; one that comes while a start types its chat's waits for
 /// that.
+///
+/// The server's own `/loop` that sets a chat's loop at its own pace again
+/// on a resume is kept here too, by an id of the server's (S532;
+/// [loopSetAgain]): its line, proved typed as a send's, draws as the loop
+/// set again, Ruddr's.
 final class SendOnce {
   SendOnce({
     required this.withSession,
@@ -78,6 +84,10 @@ final class SendOnce {
   /// The writes of [_stopOfLine] under way, which [close] waits for.
   final _stopWrites = <Future<void>>{};
 
+  /// The ids of the server's own `/loop`s that set their chat's loop at its
+  /// own pace again on a resume (S532; [SentMessage.setsLoopAgain]).
+  final _loopsAgain = <String>{};
+
   final _retypes = StreamController<int>.broadcast(sync: true);
   final _typings =
       StreamController<({int chatId, String item, String sendId})>.broadcast(
@@ -107,9 +117,9 @@ final class SendOnce {
   /// fate saved (S307, the coordinator's ruling on round 3): one saved and
   /// never handed on, which the next start types ([unsent]), one the
   /// server holds for its agent, and one handed on that no line proves
-  /// yet; and one that stops its chat's loop, as long as its chat, which
-  /// its line draws by (S531). Then reads those kept: the items their
-  /// lines became, and the sends to type again.
+  /// yet; and one that stops its chat's loop (S531), or sets it again
+  /// (S532), as long as its chat, which its line draws by. Then reads those
+  /// kept: the items their lines became, and the sends to type again.
   Future<void> start() async {
     final before = now().toUtc().subtract(keep);
     final kept = await withSession((session) async {
@@ -118,6 +128,7 @@ final class SendOnce {
         where: (t) =>
             (t.at < before) &
             t.stopsLoop.equals(false) &
+            t.setsLoopAgain.equals(false) &
             (t.typedItem.notEquals(null) |
                 t.refused.notEquals(null) |
                 t.canceled.equals(true)),
@@ -133,6 +144,7 @@ final class SendOnce {
       if (row.stopLine case final line? when row.stopsLoop) {
         _stopOfLine[line] = row.sendId;
       }
+      if (row.setsLoopAgain) _loopsAgain.add(row.sendId);
     }
     _saved = [
       for (final row in kept)
@@ -260,8 +272,17 @@ final class SendOnce {
   /// line: the record says so, never its words. The loop's stop its agent
   /// made in the turn that Stop opened or went into is the one line,
   /// by you, with the Stop's id ([follow]); any other stays its agent's.
+  /// The server's own `/loop` that set its chat's loop again (S532;
+  /// [loopSetAgain]) is the loop set again, with its words, Ruddr's, and
+  /// no id of the app's.
   ChatItem? withSendId(ChatItem item) =>
       switch ((_sendOfItem[item.id], _stopOfLine[item.id])) {
+        (final sendId?, _) when _loopsAgain.contains(sendId) => goalNotice(
+          id: item.id,
+          at: item.at,
+          line: GoalLine(step: GoalStep.setAgain, loop: true),
+          words: item.text,
+        ),
         (final sendId?, _) when _loopStops.contains(sendId) => null,
         (_, final stop?) => item.copyWith(
           goalLine: item.goalLine?.copyWith(by: GoalActor.you),
@@ -398,6 +419,48 @@ final class SendOnce {
         waitsOf: waitsOf,
       );
     });
+  }
+
+  /// Keeps chat [chatId]'s `/loop` that sets its loop at its own pace
+  /// again on a resume, the server's own, as Claude drops that loop on one
+  /// (S532; goals.md, A resume brings each back as it ran), as a send of a
+  /// new id of the server's, which it gives: handed on as its record's ask
+  /// types it, its own line proves it typed, as a send's does, and draws as
+  /// the loop set again ([withSendId]). It gives nothing a start would type
+  /// again, and the app asks no fate of it.
+  Future<String> loopSetAgain(int chatId) async {
+    final sendId = 'loop-again-${const Uuid().v4()}';
+    _loopsAgain.add(sendId);
+    await _keep(
+      SentMessage(
+        sendId: sendId,
+        chatId: chatId,
+        at: now().toUtc(),
+        setsLoopAgain: true,
+      ),
+      (t) => [t.setsLoopAgain],
+    );
+    return sendId;
+  }
+
+  /// Whether a Stop of yours of chat [chatId]'s loop (S531;
+  /// [SentMessage.stopsLoop]), sent at or after [since], when its loop was
+  /// set, was proved typed, as its own send's record keeps it: that loop
+  /// is yours to have stopped, whether or not its agent wrote its stop, as
+  /// a resumed one that no longer held it writes none (S532; goals/p1 A),
+  /// so a resume sets it again no more ([loopSetAgain]).
+  Future<bool> loopStoppedSince(int chatId, DateTime since) async {
+    final stop = await withSession(
+      (session) => SentMessage.db.findFirstRow(
+        session,
+        where: (t) =>
+            t.chatId.equals(chatId) &
+            t.stopsLoop.equals(true) &
+            t.typedItem.notEquals(null) &
+            (t.at >= since.toUtc()),
+      ),
+    );
+    return stop != null;
   }
 
   /// Runs [body] as the send of [sendId] going: after the one before it,

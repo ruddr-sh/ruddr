@@ -211,9 +211,20 @@ final class TerminalRec extends AgentRec {
     this.waitedOnYou = false,
     this.readTo,
     this.resumedAt,
+    this.owesLoop = false,
   });
 
   final String address;
+
+  /// Whether it owes its session's loop at its own pace, set again with its
+  /// words once its agent first rests here (S532; goals.md, A resume brings
+  /// each back as it ran): Claude drops that loop on a resume, so a launch
+  /// that resumes a session owes it when the terminal before it had a wake
+  /// pending as it ended ([wakes]), or owed it still. Owed until its
+  /// `/loop`'s own line proves it typed, or its agent set a wake of its own
+  /// here, its loop back without it ([Typing.loop]); asked once here, and a
+  /// `/loop` that didn't go in is owed by the next resume.
+  final bool owesLoop;
 
   /// Where its launch found the session's transcript ending as it resumed
   /// it, before its agent wrote a line there (L274; TranscriptService
@@ -478,9 +489,11 @@ final class TerminalRec extends AgentRec {
     bool? waitedOnYou,
     Object? readTo = _keep,
     ({String path, int offset})? resumedAt,
+    bool? owesLoop,
   }) => TerminalRec(
     id,
     resumedAt: resumedAt ?? this.resumedAt,
+    owesLoop: owesLoop ?? this.owesLoop,
     inTurn: inTurn ?? this.inTurn,
     waitedOnYou: waitedOnYou ?? this.waitedOnYou,
     readTo: identical(readTo, _keep) ? this.readTo : readTo as DateTime?,
@@ -565,6 +578,7 @@ final class TerminalRec extends AgentRec {
     'readTo': ?readTo?.toUtc().toIso8601String(),
     if (resumedAt case (:final path, :final offset))
       'resumedAt': {'path': path, 'offset': offset},
+    if (owesLoop) 'owesLoop': true,
   };
 
   /// With hc's word too.
@@ -622,6 +636,7 @@ final class TerminalRec extends AgentRec {
       ),
       _ => null,
     },
+    owesLoop: json['owesLoop'] == true,
   );
 }
 
@@ -774,11 +789,13 @@ final class AskRec extends AgentRec {
   final int? batch;
   final AskPhase phase;
 
-  /// Whether it begins a turn: a message, the held ones, the try's note.
+  /// Whether it begins a turn: a message, the held ones, the try's note,
+  /// a loop set again (S532).
   bool get isTurn =>
       what == Typing.message ||
       what == Typing.held ||
-      what == Typing.resumeNote;
+      what == Typing.resumeNote ||
+      what == Typing.loop;
 
   @override
   bool get open => phase == AskPhase.asked || phase == AskPhase.typed;
@@ -1433,7 +1450,10 @@ enum InterruptionPhase { trying, waiting, closed }
 /// after a restart): its [turn], open as hc lost its terminal, and what it
 /// left running past its turn ([TerminalRec.leftRunning]): the [commands]
 /// running in the background, the [wakes] it set that hadn't come, and its
-/// [crons], which its resume brings back. Its try's line says which.
+/// [crons], which its resume brings back. Its try's line says which, but
+/// its wakes: those are its loop's at its own pace, which Ruddr sets again
+/// itself once it rests (S532; TerminalRec.owesLoop), so a restart that
+/// ended them alone types no line ([InterruptionRec.wakesAlone]).
 enum RestartEnded { turn, commands, wakes, crons }
 
 /// An interruption (A1): opened by a turn's failure, or a lost terminal's
@@ -1453,6 +1473,14 @@ final class InterruptionRec extends AgentRec {
   /// A restart's (S452): what it ended of its agent's work, which its
   /// try's line names. None for any other interruption.
   final Set<RestartEnded> ended;
+
+  /// A restart's that ended its agent's wakes alone (S532; the
+  /// coordinator's finding on round 1): its try asks nothing of its
+  /// agent, which its line would name nothing of, as Ruddr sets the loop
+  /// those wakes were again itself once it rests (TerminalRec.owesLoop),
+  /// so it types none.
+  bool get wakesAlone =>
+      ended.isNotEmpty && ended.every((it) => it == RestartEnded.wakes);
 
   @override
   bool get open => phase != InterruptionPhase.closed;

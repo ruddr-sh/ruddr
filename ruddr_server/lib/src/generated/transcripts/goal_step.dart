@@ -43,6 +43,11 @@ enum GoalStep implements _is.SerializableModel {
   /// A loop stopped.
   stopped,
 
+  /// Ruddr set the loop again with its words, on a resume, as Claude
+  /// drops a loop at its own pace on a resume (S532; goals.md, A resume
+  /// brings each back as it ran): Ruddr's line, never your message.
+  setAgain,
+
   /// The goal is met: it closes it, with its checks, time and tokens
   /// where its agent tells them.
   met,
@@ -66,6 +71,8 @@ enum GoalStep implements _is.SerializableModel {
         return GoalStep.cleared;
       case 'stopped':
         return GoalStep.stopped;
+      case 'setAgain':
+        return GoalStep.setAgain;
       case 'met':
         return GoalStep.met;
       case 'unknown':

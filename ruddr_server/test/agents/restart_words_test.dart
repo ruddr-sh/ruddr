@@ -167,38 +167,12 @@ void main() {
     );
 
     test(
-      'when its words are WSL restarted and it ended its agent\'s turn, the commands it left running and the wakes it set, '
-      'then its line names all three, and asks it to run them again, set its wakes again, then continue.',
+      'when it has no words and it ended its agent\'s turn, the wakes it set left to Ruddr, which sets its loop again itself, '
+      'then its line names a restart and its turn alone, and asks it to continue where it stopped (goals/p1 A).',
       () {
         expect(
-          restartLine(
-            words: 'WSL restarted',
-            at: at,
-            turn: true,
-            commands: true,
-            wakes: true,
-          ),
-          'WSL restarted at 22:17, ending your turn, the commands you had '
-          'running and the wakes you had set: run again what was in flight, '
-          'set those wakes again, then continue where you stopped.',
-        );
-      },
-    );
-
-    test(
-      'when it has no words and it ended the wakes its agent set, '
-      'then its line names a restart, and asks it to set its wakes again.',
-      () {
-        expect(
-          restartLine(
-            words: null,
-            at: at,
-            turn: false,
-            commands: false,
-            wakes: true,
-          ),
-          'A restart at 22:17 ended the wakes you had set: set those wakes '
-          'again.',
+          restartLine(words: null, at: at, turn: true, commands: false),
+          'A restart at 22:17 ended your turn: continue where you stopped.',
         );
       },
     );

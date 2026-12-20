@@ -125,6 +125,18 @@ final class ChatGoalReader {
     );
   });
 
+  /// Chat [chatId]'s loop at its own pace that stands, whose agent, of
+  /// [kind], wrote [paths], the oldest first, as its newest transcript
+  /// tells it ([GoalBook.ownPace]): what a resume sets again with its
+  /// words (S532). Null for none.
+  Future<ChatLoop?> ownPace(int chatId, AgentKind kind, List<String> paths) =>
+      _readings.read(
+        chatId,
+        kind,
+        paths,
+        (readings) => readings.lastOrNull?.book.ownPace,
+      );
+
   /// Forgets what chat [chatId]'s readings kept, its file too (S101;
   /// Delete).
   Future<void> forget(int chatId) => _readings.forget(chatId);

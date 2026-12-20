@@ -25,26 +25,28 @@ String? restartWords(String? reason, {required bool onWsl}) => switch (reason) {
 /// The line a restart's try types into its agent, in place of "Continue
 /// where you stopped." (S452; startup.md, The agents after a restart):
 /// what the restart, in [words] ([restartWords]) at [at], the time of its
-/// pause as its pause line reads it, ended of its agent's work, its [turn],
-/// the [commands] it left running past it and the [wakes] it had set, and
-/// what that asks of it; and its [crons], which its resume brought back on
-/// their own (S452's probe), so it sets none of them again. A restart
-/// [words] can't name is "A restart":
+/// pause as its pause line reads it, ended of its agent's work, its [turn]
+/// and the [commands] it left running past it, and what that asks of it;
+/// and its [crons], which its resume brought back on their own (S452's
+/// probe), so it sets none of them again. The wakes it had set it names
+/// none of: those are its loop's at its own pace, which Ruddr sets again
+/// itself once it rests (S532; goals/p1 A, the coordinator's answer 2), and
+/// a restart that ended them alone types no line at all
+/// (InterruptionRec.wakesAlone). A restart [words] can't name is "A
+/// restart":
 ///
 /// - "WSL restarted at 22:17, ending the commands you had running: run
 ///   again what was in flight."
-/// - "WSL restarted at 22:17, ending your turn, the commands you had
-///   running and the wakes you had set: run again what was in flight, set
-///   those wakes again, then continue where you stopped."
-/// - "A restart at 22:17 ended the wakes you had set: set those wakes
-///   again."
+/// - "WSL restarted at 22:17, ending your turn and the commands you had
+///   running: run again what was in flight, then continue where you
+///   stopped."
+/// - "A restart at 22:17 ended your turn: continue where you stopped."
 /// - "WSL restarted at 22:17. Your cron jobs came back with your session."
 String restartLine({
   required String? words,
   required DateTime at,
   required bool turn,
   required bool commands,
-  bool wakes = false,
   bool crons = false,
 }) {
   String two(int n) => n.toString().padLeft(2, '0');
@@ -55,11 +57,9 @@ String restartLine({
   final ended = joined([
     if (turn) 'your turn',
     if (commands) 'the commands you had running',
-    if (wakes) 'the wakes you had set',
   ], ' and ');
   final asks = joined([
     if (commands) 'run again what was in flight',
-    if (wakes) 'set those wakes again',
     if (turn) 'continue where you stopped',
   ], ', then ');
   final named = switch (words) {

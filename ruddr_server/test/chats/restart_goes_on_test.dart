@@ -2216,9 +2216,6 @@ void main() {
             'when the server starts again in WSL at 14:35 on an hc that keeps its terminal finished for the reason stopped_by_restart, '
             'and its new terminal reports in at rest at 14:35:01,',
             () {
-              const line =
-                  'WSL restarted at 14:35, ending the wakes you had set: '
-                  'set those wakes again.';
               late ResumeWorld world;
               late List<String> typed;
 
@@ -2238,16 +2235,18 @@ void main() {
                 world.clock.moveTo(backAt.add(const Duration(seconds: 1)));
                 await world.status(back, 'idle');
                 await until(
-                  () => world.typedInto(back).contains(resumeNoteOf(line)),
-                  what: 'its line',
+                  () =>
+                      world.interruptionOf(agent.chatId) == null ||
+                      world.typedInto(back).any(isResumeNote),
+                  what: 'its try through, or its line',
                 );
                 typed = world.typedInto(back);
               });
 
               test(
-                'then "WSL restarted at 14:35, ending the wakes you had set: set those wakes again." goes into its new terminal once, as Ruddr\'s: the wake its transcript tells, and not its turn, which had ended.',
+                'then no restart line goes into its new terminal: the restart ended nothing but the wake its transcript tells, its loop\'s, which Ruddr sets again itself (goals/p1 A), and its turn had ended.',
                 () {
-                  expect(typed.where(isResumeNote), [resumeNoteOf(line)]);
+                  expect(typed.where(isResumeNote), isEmpty);
                 },
               );
             },
@@ -3430,9 +3429,6 @@ void main() {
             'when the server starts again in WSL at 14:35 on an hc that keeps its terminal finished for the reason stopped_by_restart, '
             'and its new terminal reports in at rest at 14:35:01,',
             () {
-              const line =
-                  'WSL restarted at 14:35, ending the wakes you had set: '
-                  'set those wakes again.';
               late ResumeWorld world;
               late List<String> resume;
               late List<String> typed;
@@ -3454,8 +3450,10 @@ void main() {
                 world.clock.moveTo(backAt.add(const Duration(seconds: 1)));
                 await world.status(back, 'idle');
                 await until(
-                  () => world.typedInto(back).contains(resumeNoteOf(line)),
-                  what: 'its line',
+                  () =>
+                      world.interruptionOf(agent.chatId) == null ||
+                      world.typedInto(back).any(isResumeNote),
+                  what: 'its try through, or its line',
                 );
                 typed = world.typedInto(back);
               });
@@ -3468,9 +3466,9 @@ void main() {
               );
 
               test(
-                'then "WSL restarted at 14:35, ending the wakes you had set: set those wakes again." goes into its new terminal once, as Ruddr\'s.',
+                'then no restart line goes into its new terminal: the restart ended nothing but its wake, its loop\'s, which Ruddr sets again itself (goals/p1 A).',
                 () {
-                  expect(typed.where(isResumeNote), [resumeNoteOf(line)]);
+                  expect(typed.where(isResumeNote), isEmpty);
                 },
               );
             },

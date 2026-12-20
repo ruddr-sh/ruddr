@@ -4,7 +4,9 @@
 ### send of the same id again as the first was answered, typing nothing.
 ### Its fate is the server's to say (S307): saved once the server took it,
 ### typed once its own line proved it, refused, with why, canceled, or
-### none once it was left in its agent's box (S335). Kept a day.
+### none once it was left in its agent's box (S335). Kept a day. So is
+### Ruddr's own `/loop` that sets a loop again on a resume, by an id of
+### the server's, its line drawn by it (S532; [setsLoopAgain]).
 class: SentMessage
 serverOnly: true
 table: sent_message
@@ -53,6 +55,12 @@ fields:
   ### made in the turn this Stop opened or went into, which draws as the
   ### stop by you (S531; goals.md); null while its agent made none.
   stopLine: String?
+  ### Whether it's Ruddr's own `/loop <its words>`, which sets its chat's
+  ### loop at its own pace again on a resume, as Claude drops it on one
+  ### (S532; goals.md, A resume brings each back as it ran): its own line
+  ### draws as the loop set again, Ruddr's, never as your message. Kept as
+  ### long as its chat, for its line to draw so.
+  setsLoopAgain: bool, default=false
 indexes:
   sent_message_send_id_idx:
     fields: sendId

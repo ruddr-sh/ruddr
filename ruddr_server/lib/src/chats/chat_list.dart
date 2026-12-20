@@ -101,7 +101,8 @@ final class ChatList {
     agents
       ..hadTurn = ((chatId) => rowOf(chatId)?.lastTurnEndedAt != null)
       ..turnsRead = transcriptsRead
-      ..leftRunning = transcripts.leftRunning;
+      ..leftRunning = transcripts.leftRunning
+      ..loopAtOwnPace = transcripts.loopAtOwnPace;
   }
 
   final AgentService agents;

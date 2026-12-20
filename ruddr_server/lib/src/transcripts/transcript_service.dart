@@ -419,6 +419,19 @@ final class TranscriptService {
     ]);
   }
 
+  /// Chat [chatId]'s loop at its own pace that stands, read as [goals]
+  /// reads its goal and loop (S532; ChatGoalReader.ownPace): what a resume
+  /// sets again with its words, as Claude drops it on a resume. None for
+  /// none, or a chat this server doesn't have.
+  Future<ChatLoop?> loopAtOwnPace(int chatId) async {
+    final chat = chatOf(chatId);
+    if (chat == null) return null;
+    final transcripts = await transcriptsOf(chatId);
+    return _goals.ownPace(chatId, chat.agentKind, [
+      for (final transcript in transcripts) transcript.path,
+    ]);
+  }
+
   /// The model, effort and permission mode chat [chatId]'s newest
   /// transcript names its agent last ran with (§8.5, S48; launchNamedIn).
   /// Nones for a chat with no transcript, or one that names none. Given
