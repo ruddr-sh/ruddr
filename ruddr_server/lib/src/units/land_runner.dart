@@ -21,8 +21,9 @@ const landRunStarts = 'ruddr-land: its command starts';
 /// ends however it ends, prints [landRunLocked], runs the command with its
 /// output and its errors to the output file, each from its line
 /// [landRunStarts] on, then writes the command's exit to the status file
-/// whole, through a file beside it renamed, and ends last. Returns the
-/// command's exit, or 75 when the lock is held, as by another runner.
+/// whole, through a file beside it renamed, and only then lets the lock go,
+/// as it closes the lock's file, and ends last. Returns the command's exit,
+/// or 75 when the lock is held, as by another runner.
 Future<int> runLand(List<String> args) async {
   if (args.length < 4) {
     stderr.writeln('$landRunArgument <lock> <status> <output> <command…>');
@@ -33,9 +34,30 @@ Future<int> runLand(List<String> args) async {
   try {
     await held.lock(FileLock.exclusive);
   } on FileSystemException catch (error) {
+    await held.close();
     stderr.writeln('$lock is held: ${error.osError?.message ?? error}');
     return 75;
   }
+  try {
+    return await _run(status, output, program, rest);
+  } finally {
+    // The lock goes with the last of its file's descriptors, and dart:io
+    // closes a file the collector finds unreachable: closed here, once the
+    // status is in place, the file stays reachable while the command runs,
+    // however much it writes (L471).
+    await held.close();
+  }
+}
+
+/// Runs [program] with [rest] as [runLand] does once it holds its lock:
+/// prints [landRunLocked], runs it with its output and its errors to
+/// [output], then writes its exit to [status], and returns it.
+Future<int> _run(
+  String status,
+  String output,
+  String program,
+  List<String> rest,
+) async {
   stdout.writeln(landRunLocked);
   await stdout.flush();
   final sink = File(output).openWrite();
