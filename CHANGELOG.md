@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.316.3
+<!-- at efceea6b -->
+
+- perf: Stops the app from asking the server for its agents twice a second while a chat is open, on the desktop and the phone. <!-- 20261220172705-A376.md -->
+- fix: Sends back at the generated check a land that changes a model's `.spy.yaml` or an endpoint without generating again, as a part's paths can name the files under a folder by how their names end. <!-- 20261220182843-L477.md -->
+
 ## 0.316.2
 <!-- at ebf474b8 -->
 
