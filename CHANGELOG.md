@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.312.0
+<!-- at 6abe66f0 -->
+
+- feat: Sets a goal or a loop for a chat's agent from the box's ◎: its chip holds the goal or the loop's interval as you write, and Send types the agent's own `/goal` or `/loop`. <!-- 20261219172036-A368.md -->
+- feat: Shows a chat's goal or loop on its box's head while it lasts, with where it stands and its Clear, Pause, Resume or Stop. <!-- 20261219172036-A368.md -->
+
 ## 0.311.0
 <!-- at 2b212118 -->
 
