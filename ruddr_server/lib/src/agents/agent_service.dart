@@ -10569,6 +10569,10 @@ final class AgentService {
   /// file is on or the words a thread is on after them (S409). Neither is
   /// your words: an @ in them names no member, and wakes none. Your
   /// [chips] fall in [text] alone.
+  ///
+  /// One that [stopsLoop], the strip's Stop of its chat's loop (S531), is
+  /// marked so in its send's record, with its [sendId]: its own line draws
+  /// as the loop's stop, by you, never as your message.
   Future<bool> sendToChat(
     int chatId,
     String text, {
@@ -10580,9 +10584,11 @@ final class AgentService {
     List<MessageChip> chips = const [],
     String? sendId,
     SendAttempt? attempt,
+    bool stopsLoop = false,
   }) => sendOnce.send(
     sendId,
     chatId,
+    stopsLoop: stopsLoop,
     // Its id's record keeps each refusal, a server that can't take it yet
     // or a chat it doesn't have alike (S307).
     (own) async {
@@ -11966,11 +11972,24 @@ final class AgentService {
             at: item.at.toUtc(),
             queued: item.queued,
             line: item.id,
+            whole: _commandWhole(item),
           ),
         );
       }
     }
   }
+
+  /// Whether [item]'s line is all the command it stands for asked (S531;
+  /// [m.Took.whole]): a goal paused, resumed or cleared, which begins no
+  /// turn of its own.
+  static bool _commandWhole(ChatItem item) => switch (item.goalLine) {
+    GoalLine(
+      typedAs: _?,
+      step: GoalStep.paused || GoalStep.resumed || GoalStep.cleared,
+    ) =>
+      true,
+    _ => false,
+  };
 
   /// Tells chat [chatId]'s record that its agent took the server's typed
   /// note [text], as its agent recorded it, at a prompt's start or into
@@ -12100,10 +12119,14 @@ final class AgentService {
 
   /// [item]'s message, before it's read in a line's form: yours or another
   /// agent's, the server's resume as it was typed ([resumeNoteOf]), by its
-  /// line's label ([ChatItem.ruddrResume]), or the role it typed
+  /// line's label ([ChatItem.ruddrResume]), the role it typed
   /// (other-agents/p8 B), whose line reads [roleLine], as [_lineOf] reads
-  /// it typed; null for any other line.
+  /// it typed, or the goal's or loop's command its line stands for, as the
+  /// box typed it (S531; GoalLine.typedAs): a `/goal` or `/loop` writes no
+  /// line of its words, but its agent's own trace (S529, D2); null for any
+  /// other line.
   static String? _takenText(ChatItem item) => switch (item) {
+    ChatItem(goalLine: GoalLine(:final typedAs?)) => typedAs,
     ChatItem(kind: ChatItemKind.notice, ruddrResume: true, :final text?) =>
       resumeNoteOf(text),
     ChatItem(kind: ChatItemKind.notice, text: roleLine) => roleLine,

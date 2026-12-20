@@ -2325,8 +2325,10 @@ Agents agentsOf(List<wire.AgentDescriptor> descriptors) => Agents(
 
 /// What [can] says an agent can do, or null for what the app doesn't know
 /// or doesn't read: its permission hook's asks while it works (S385), which
-/// reach it as Allow?'s cards already, and what a role leaves out on it
-/// (S386), until a page draws a role's exclusions.
+/// reach it as Allow?'s cards already; what a role leaves out on it (S386),
+/// until a page draws a role's exclusions; and that it keeps a goal and a
+/// loop (S531), which A368 maps, built over S531, as it offers the ◎ by
+/// them.
 AgentCan? agentCanOf(wire.AgentCan can) => switch (can) {
   wire.AgentCan.allowHook => AgentCan.allowHook,
   wire.AgentCan.permissionHook => null,
@@ -2345,6 +2347,8 @@ AgentCan? agentCanOf(wire.AgentCan can) => switch (can) {
   wire.AgentCan.toolsOff ||
   wire.AgentCan.connectorsOff ||
   wire.AgentCan.featuresOff ||
+  wire.AgentCan.goals ||
+  wire.AgentCan.loops ||
   wire.AgentCan.unknown => null,
 };
 

@@ -7,8 +7,9 @@
 // `agentHost:sessionManifest`, which names its latest root, and the model
 // its turns take, `agentHost:turnModel`; its `meta.json` the session's
 // folders and title. The SDK reads them through its own store interface,
-// LocalAgentStore, which is how it's told where they are: nothing here
-// decodes a blob.
+// LocalAgentStore, which is how it's told where they are. Nothing here
+// decodes a blob, but the goal its latest root holds, which the SDK keeps
+// to itself (S531, from S530's probe; goalIn).
 import { DatabaseSync } from 'node:sqlite';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -122,12 +123,18 @@ export function openSession(folder, { withheld = new Set() } = {}) {
         delete: refused('runEvents.delete'),
       },
     });
+    let goal = null;
+    if (!withheld.has(manifest.latestRootBlobIdHex)) {
+      const root = blob.get(blobKey(manifest.latestRootBlobIdHex));
+      if (root) goal = goalIn(root.value);
+    }
     return {
       id: agent.agentId,
       cwd: agent.cwd,
       title: file.title ?? null,
       model: turnModel?.modelId ?? null,
       context: contextOf(turnModel),
+      goal,
       store,
       close: () => db.close(),
     };
@@ -152,4 +159,86 @@ export function blobIdsOf(db) {
     .prepare("SELECT key FROM cursorDiskKV WHERE key LIKE 'agentKv:blob:%' ORDER BY key")
     .all()
     .map((found) => found.key.slice(blobKey('').length));
+}
+
+// The goal a conversation's root, the blob [value], holds (S531, from
+// S530's probe of Grok 2.0.25): its ConversationStateStructure's
+// `goal_state`, field 32, a GoalState, which Cursor's SDK reads but
+// doesn't export, read here from its wire format: its id (2), objective
+// (3), status (4), the rounds in a row with no call (5), its time
+// active in milliseconds (6), its goal turns (8) and the tokens it added
+// (11). Null for a root that holds none, or one it can't read.
+export function goalIn(value) {
+  const bytes =
+    typeof value === 'string' ? Buffer.from(value, 'utf8') : Buffer.from(value);
+  try {
+    const goal = fieldsOf(bytes).filter((field) => field.number === 32).at(-1);
+    if (!goal || !Buffer.isBuffer(goal.value)) return null;
+    const read = {};
+    for (const field of fieldsOf(goal.value)) read[field.number] = field.value;
+    const text = (number) =>
+      Buffer.isBuffer(read[number]) ? read[number].toString('utf8') : null;
+    const count = (number) => (typeof read[number] === 'number' ? read[number] : null);
+    return {
+      goalId: text(2),
+      objective: text(3) ?? '',
+      status: goalStatuses[count(4) ?? 0] ?? 'unknown',
+      idleRounds: count(5) ?? 0,
+      activeMs: count(6),
+      continuations: count(8) ?? 0,
+      tokens: count(11),
+    };
+  } catch {
+    return null;
+  }
+}
+
+// GoalState's statuses, by their numbers.
+const goalStatuses = ['unknown', 'active', 'paused', 'complete', 'cleared'];
+
+// The fields of a protocol buffer message, [bytes], in order: each its
+// number and its value, a varint's as a number, a length's bytes as a
+// Buffer, a fixed one's bytes.
+function fieldsOf(bytes) {
+  const fields = [];
+  let at = 0;
+  const varint = () => {
+    let value = 0;
+    let scale = 1;
+    for (;;) {
+      if (at >= bytes.length) throw new Error('a varint cut short');
+      const byte = bytes[at];
+      at += 1;
+      value += (byte & 0x7f) * scale;
+      scale *= 128;
+      if ((byte & 0x80) === 0) return value;
+    }
+  };
+  while (at < bytes.length) {
+    const tag = varint();
+    const number = Math.floor(tag / 8);
+    switch (tag % 8) {
+      case 0:
+        fields.push({ number, value: varint() });
+        break;
+      case 1:
+        fields.push({ number, value: bytes.subarray(at, at + 8) });
+        at += 8;
+        break;
+      case 2: {
+        const length = varint();
+        if (at + length > bytes.length) throw new Error('a field cut short');
+        fields.push({ number, value: bytes.subarray(at, at + length) });
+        at += length;
+        break;
+      }
+      case 5:
+        fields.push({ number, value: bytes.subarray(at, at + 4) });
+        at += 4;
+        break;
+      default:
+        throw new Error(`no such wire type: ${tag % 8}`);
+    }
+  }
+  return fields;
 }

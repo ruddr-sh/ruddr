@@ -20,6 +20,7 @@ import '../pages/page_entry.dart' as _i4e4nqib;
 import '../transcripts/chat_item_kind.dart' as _it44mc1y;
 import '../transcripts/chat_page_lead.dart' as _i22l2xzg;
 import '../transcripts/compaction_cause.dart' as _i2r63wp3;
+import '../transcripts/goal_line.dart' as _iswh75i2;
 import '../transcripts/lost_connection_line.dart' as _i7d996wz;
 import '../transcripts/subscription_line.dart' as _iu9wy5q0;
 import '../transcripts/tool_kind.dart' as _iqir2qds;
@@ -51,6 +52,7 @@ abstract class ChatItem
     required this.queued,
     bool? held,
     this.ruddrResume,
+    this.goalLine,
     this.pauseWhy,
     this.images,
     this.fromTerminal,
@@ -109,6 +111,7 @@ abstract class ChatItem
     required bool queued,
     bool? held,
     bool? ruddrResume,
+    _iswh75i2.GoalLine? goalLine,
     String? pauseWhy,
     List<String>? images,
     String? fromTerminal,
@@ -192,6 +195,11 @@ abstract class ChatItem
       ruddrResume: jsonSerialization['ruddrResume'] == null
           ? null
           : _isc.BoolJsonExtension.fromJson(jsonSerialization['ruddrResume']),
+      goalLine: jsonSerialization['goalLine'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<_iswh75i2.GoalLine>(
+              jsonSerialization['goalLine'],
+            ),
       pauseWhy: jsonSerialization['pauseWhy'] as String?,
       images: jsonSerialization['images'] == null
           ? null
@@ -392,6 +400,13 @@ abstract class ChatItem
   /// never by its words. Null for any other item.
   bool? ruddrResume;
 
+  /// A goal's or a loop's line (S531; goals.md, The thread tells each
+  /// step): on your message that set one, its kind and interval; on an
+  /// information line ([ChatItemKind.notice]), the step it tells, so that
+  /// the app knows it by its label, never by its words. Null for any other
+  /// item, and from a server before S531.
+  _iswh75i2.GoalLine? goalLine;
+
   /// A pause's line a restart made ([ChatItemKind.paused], in its own
   /// chat; S233): what stopped its terminal, as hc told it, "WSL
   /// restarted", "WSL shut down" or "hc's holder stopped". Null for every
@@ -564,6 +579,7 @@ abstract class ChatItem
     bool? queued,
     bool? held,
     bool? ruddrResume,
+    _iswh75i2.GoalLine? goalLine = const _UndefinedChatItem$goalLine(),
     String? pauseWhy,
     List<String>? images = const _isc.$UndefinedList<String>(),
     String? fromTerminal,
@@ -626,6 +642,7 @@ abstract class ChatItem
       'queued': queued,
       'held': held,
       if (ruddrResume != null) 'ruddrResume': ruddrResume,
+      if (goalLine != null) 'goalLine': goalLine?.toJson(),
       if (pauseWhy != null) 'pauseWhy': pauseWhy,
       if (images != null) 'images': images?.toJson(),
       if (fromTerminal != null) 'fromTerminal': fromTerminal,
@@ -689,6 +706,7 @@ abstract class ChatItem
       'queued': queued,
       'held': held,
       if (ruddrResume != null) 'ruddrResume': ruddrResume,
+      if (goalLine != null) 'goalLine': goalLine?.toJsonForProtocol(),
       if (pauseWhy != null) 'pauseWhy': pauseWhy,
       if (images != null) 'images': images?.toJson(),
       if (fromTerminal != null) 'fromTerminal': fromTerminal,
@@ -733,6 +751,11 @@ abstract class ChatItem
 }
 
 class _Undefined {}
+
+class _UndefinedChatItem$goalLine extends _isc.UndefinedSentinel
+    implements _iswh75i2.GoalLine {
+  const _UndefinedChatItem$goalLine();
+}
 
 class _UndefinedChatItem$entry extends _isc.UndefinedSentinel
     implements _i4s7w8oo.DecisionEntry {
@@ -794,6 +817,7 @@ class _ChatItemImpl extends ChatItem {
     required bool queued,
     bool? held,
     bool? ruddrResume,
+    _iswh75i2.GoalLine? goalLine,
     String? pauseWhy,
     List<String>? images,
     String? fromTerminal,
@@ -850,6 +874,7 @@ class _ChatItemImpl extends ChatItem {
          queued: queued,
          held: held,
          ruddrResume: ruddrResume,
+         goalLine: goalLine,
          pauseWhy: pauseWhy,
          images: images,
          fromTerminal: fromTerminal,
@@ -912,6 +937,7 @@ class _ChatItemImpl extends ChatItem {
     bool? queued,
     bool? held,
     Object? ruddrResume = _Undefined,
+    _iswh75i2.GoalLine? goalLine = const _UndefinedChatItem$goalLine(),
     Object? pauseWhy = _Undefined,
     List<String>? images = const _isc.$UndefinedList<String>(),
     Object? fromTerminal = _Undefined,
@@ -977,6 +1003,9 @@ class _ChatItemImpl extends ChatItem {
       queued: queued ?? this.queued,
       held: held ?? this.held,
       ruddrResume: ruddrResume is bool? ? ruddrResume : this.ruddrResume,
+      goalLine: goalLine is _isc.UndefinedSentinel
+          ? this.goalLine?.copyWith()
+          : goalLine,
       pauseWhy: pauseWhy is String? ? pauseWhy : this.pauseWhy,
       images: images is _isc.UndefinedSentinel
           ? this.images?.map((e0) => e0).toList()

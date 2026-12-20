@@ -14,6 +14,8 @@ import 'package:ruddr_client/src/protocol/protocol.dart' as _iiuo4gst;
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
 import '../../chats/chat_draft.dart' as _i0a2u4bq;
 import '../../chats/model/chat_decision.dart' as _i7j7082w;
+import '../../chats/model/chat_goal.dart' as _i1hs3qj5;
+import '../../chats/model/chat_loop.dart' as _ih3syzvh;
 import '../../chats/model/chat_model_part.dart' as _i7pko1tr;
 import '../../chats/model/chat_page_state.dart' as _i6yt8h2b;
 import '../../chats/model/chat_state.dart' as _iq53ikod;
@@ -42,6 +44,8 @@ abstract class ChatModel
     this.screenText,
     this.historyExpiresAt,
     this.caughtUp,
+    this.goal,
+    this.loop,
     this.follows,
   });
 
@@ -58,6 +62,8 @@ abstract class ChatModel
     String? screenText,
     DateTime? historyExpiresAt,
     bool? caughtUp,
+    _i1hs3qj5.ChatGoal? goal,
+    _ih3syzvh.ChatLoop? loop,
     List<_i7pko1tr.ChatModelPart>? follows,
   }) = _ChatModelImpl;
 
@@ -99,6 +105,16 @@ abstract class ChatModel
       caughtUp: jsonSerialization['caughtUp'] == null
           ? null
           : _isc.BoolJsonExtension.fromJson(jsonSerialization['caughtUp']),
+      goal: jsonSerialization['goal'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<_i1hs3qj5.ChatGoal>(
+              jsonSerialization['goal'],
+            ),
+      loop: jsonSerialization['loop'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<_ih3syzvh.ChatLoop>(
+              jsonSerialization['loop'],
+            ),
       follows: jsonSerialization['follows'] == null
           ? null
           : _iiuo4gst.Protocol().deserialize<List<_i7pko1tr.ChatModelPart>>(
@@ -164,6 +180,13 @@ abstract class ChatModel
   /// running. Null from a server before S301.
   bool? caughtUp;
 
+  /// Its goal, and its loop, as each stands (S531; goals.md, It stands on
+  /// the box's head): null for none, and from a server before S531. Each
+  /// change comes as a `goal` event.
+  _i1hs3qj5.ChatGoal? goal;
+
+  _ih3syzvh.ChatLoop? loop;
+
   /// The parts still on their way (chat-open/p1 A), each to come as its
   /// own change on the stream, after which a `follows` event names those
   /// still to come: none once all are in. A part named here reads as on
@@ -188,6 +211,8 @@ abstract class ChatModel
     String? screenText,
     DateTime? historyExpiresAt = const _isc.$UndefinedDateTime(),
     bool? caughtUp,
+    _i1hs3qj5.ChatGoal? goal = const _UndefinedChatModel$goal(),
+    _ih3syzvh.ChatLoop? loop = const _UndefinedChatModel$loop(),
     List<_i7pko1tr.ChatModelPart>? follows =
         const _isc.$UndefinedList<_i7pko1tr.ChatModelPart>(),
   });
@@ -211,6 +236,8 @@ abstract class ChatModel
       if (historyExpiresAt != null)
         'historyExpiresAt': historyExpiresAt?.toJson(),
       if (caughtUp != null) 'caughtUp': caughtUp,
+      if (goal != null) 'goal': goal?.toJson(),
+      if (loop != null) 'loop': loop?.toJson(),
       if (follows != null)
         'follows': follows?.toJson(valueToJson: (v) => v.toJson()),
     };
@@ -236,6 +263,8 @@ abstract class ChatModel
       if (historyExpiresAt != null)
         'historyExpiresAt': historyExpiresAt?.toJson(),
       if (caughtUp != null) 'caughtUp': caughtUp,
+      if (goal != null) 'goal': goal?.toJsonForProtocol(),
+      if (loop != null) 'loop': loop?.toJsonForProtocol(),
       if (follows != null)
         'follows': follows?.toJson(valueToJson: (v) => v.toJson()),
     };
@@ -248,6 +277,16 @@ abstract class ChatModel
 }
 
 class _Undefined {}
+
+class _UndefinedChatModel$goal extends _isc.UndefinedSentinel
+    implements _i1hs3qj5.ChatGoal {
+  const _UndefinedChatModel$goal();
+}
+
+class _UndefinedChatModel$loop extends _isc.UndefinedSentinel
+    implements _ih3syzvh.ChatLoop {
+  const _UndefinedChatModel$loop();
+}
 
 class _ChatModelImpl extends ChatModel {
   _ChatModelImpl({
@@ -263,6 +302,8 @@ class _ChatModelImpl extends ChatModel {
     String? screenText,
     DateTime? historyExpiresAt,
     bool? caughtUp,
+    _i1hs3qj5.ChatGoal? goal,
+    _ih3syzvh.ChatLoop? loop,
     List<_i7pko1tr.ChatModelPart>? follows,
   }) : super._(
          chatId: chatId,
@@ -277,6 +318,8 @@ class _ChatModelImpl extends ChatModel {
          screenText: screenText,
          historyExpiresAt: historyExpiresAt,
          caughtUp: caughtUp,
+         goal: goal,
+         loop: loop,
          follows: follows,
        );
 
@@ -298,6 +341,8 @@ class _ChatModelImpl extends ChatModel {
     Object? screenText = _Undefined,
     DateTime? historyExpiresAt = const _isc.$UndefinedDateTime(),
     Object? caughtUp = _Undefined,
+    _i1hs3qj5.ChatGoal? goal = const _UndefinedChatModel$goal(),
+    _ih3syzvh.ChatLoop? loop = const _UndefinedChatModel$loop(),
     List<_i7pko1tr.ChatModelPart>? follows =
         const _isc.$UndefinedList<_i7pko1tr.ChatModelPart>(),
   }) {
@@ -319,6 +364,8 @@ class _ChatModelImpl extends ChatModel {
           ? this.historyExpiresAt
           : historyExpiresAt,
       caughtUp: caughtUp is bool? ? caughtUp : this.caughtUp,
+      goal: goal is _isc.UndefinedSentinel ? this.goal?.copyWith() : goal,
+      loop: loop is _isc.UndefinedSentinel ? this.loop?.copyWith() : loop,
       follows: follows is _isc.UndefinedSentinel
           ? this.follows?.map((e0) => e0).toList()
           : follows,

@@ -84,6 +84,17 @@ final class GrokMirrors {
     }
   }
 
+  /// Has session [id]'s store, as [storesAsAt] wrote it, hold its goal
+  /// with [status] after [idleRounds] goal turns with no call
+  /// ([grokGoalHolds]).
+  void goalHolds(String id, {required String status, int idleRounds = 0}) =>
+      grokGoalHolds(
+        File(grokSessionFolder(home, id)).parent.path,
+        id,
+        status: status,
+        idleRounds: idleRounds,
+      );
+
   /// Writes [session]'s file [name] as Grok keeps it, with [text].
   Future<void> keeps(String session, String name, String text) =>
       grokKeeps(home, session, name, text);

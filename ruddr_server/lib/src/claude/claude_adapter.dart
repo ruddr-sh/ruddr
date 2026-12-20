@@ -5,6 +5,7 @@ import '../transcripts/launch_reads.dart' show VersionNamed, jsonTimeOf;
 import '../transcripts/state_calls.dart';
 import '../transcripts/team_calls.dart';
 import 'claude_failures.dart';
+import 'claude_goals.dart';
 import 'claude_reads.dart' show claudeWrites;
 
 /// Claude Code's transcript lines (SPEC §9.4), as Claude Code 2.1.319 writes
@@ -23,12 +24,14 @@ final class ClaudeAdapter implements TranscriptAdapter {
   List<String> get queueHints => const ['queue-operation', 'turn_duration'];
 
   /// A user line that holds no call's output (your message, another
-  /// agent's, a notice, an interrupt), a message taken mid-turn, the
-  /// agent's words, or a turn's end.
+  /// agent's, a notice, an interrupt), a message taken mid-turn, your goal
+  /// as its `goal_status` sets it (S531), the agent's words, or a turn's
+  /// end.
   @override
   bool mayTellAnswer(String line) =>
       line.contains('"turn_duration"') ||
       line.contains('"queued_command"') ||
+      line.contains('"goal_status"') ||
       (line.contains('"type":"user"') && !line.contains('"tool_result"')) ||
       (line.contains('"type":"assistant"') && line.contains('"type":"text"'));
 
@@ -89,6 +92,9 @@ final class ClaudeAdapter implements TranscriptAdapter {
     final id = json['uuid'];
     final message = json['message'];
     if (id is! String || message is! Map) return const Skipped();
+    // A loop's firing's prompt, or its wake's `/loop` again, is never your
+    // message: its `scheduled_task_fire` opened its turn (L461; S529, D3).
+    if (json['turnOrigin'] == 'scheduled') return const Skipped();
     // Another Claude session's message, which Claude marks as its own: its
     // line holds its enqueue's text, its wrapper, between words of its own
     // (S220).
@@ -125,6 +131,10 @@ final class ClaudeAdapter implements TranscriptAdapter {
       );
     }
     if (content is String) {
+      // Your `/loop`, which the agent takes on in its turn (S531).
+      if (claudeLoopArgsOf(content) case final args?) {
+        return claudeLoopEntry(args, id: id, at: at);
+      }
       if (_isLocalCommand(content)) return const Skipped();
       return _sent(
         messageEntry(id: id, at: at, text: sentText(content), joins: true),
@@ -136,6 +146,9 @@ final class ClaudeAdapter implements TranscriptAdapter {
     final result = blocks.where((b) => b['type'] == 'tool_result').firstOrNull;
     if (result != null) return _toolResult(id, json, result, at);
     final text = _texts(blocks);
+    if (claudeLoopArgsOf(text) case final args?) {
+      return claudeLoopEntry(args, id: id, at: at);
+    }
     if (text.startsWith('[$interruptLine')) {
       return ItemEntry(
         chatItem(
@@ -345,7 +358,7 @@ final class ClaudeAdapter implements TranscriptAdapter {
                   stateBlock: call.block,
                 ),
               ),
-              _ => _call(id, block, at, messageId),
+              _ => _withStop(block, _call(id, block, at, messageId)),
             },
       'server_tool_use' => ItemEntry(
         _serverCall(id, block, at, messageId),
@@ -530,9 +543,18 @@ final class ClaudeAdapter implements TranscriptAdapter {
 
   TranscriptEntry _attachment(Map<String, Object?> json, DateTime at) {
     final attachment = json['attachment'];
+    // Your goal, its checks, met or cleared (S531; L182).
+    if (claudeGoalStatusOf(attachment) case final status?) {
+      final id = json['uuid'];
+      if (id is! String) return const Skipped();
+      return claudeGoalEntry(status, id: id, at: at);
+    }
     if (attachment is! Map || attachment['type'] != 'queued_command') {
       return const Skipped();
     }
+    // Claude going on by itself, as with a goal replaced while it works,
+    // "Goal set: …": never your message (S529, D3).
+    if (_originKind(attachment) == _autoContinuation) return const Skipped();
     final mode = attachment['commandMode'];
     final id = attachment['delivery_id'] ?? json['uuid'];
     if (id is! String) return const Skipped();
@@ -627,6 +649,10 @@ final class ClaudeAdapter implements TranscriptAdapter {
       // Code's own records.
       case 'stop_hook_summary' || 'local_command':
         return const Skipped();
+      // A loop's firing opens its turn (S531; L461).
+      case 'scheduled_task_fire':
+        if (id is! String) return const Skipped();
+        return claudeFiredEntry(json, id: id, at: at);
     }
     final content = json['content'];
     if (id is! String || content is! String) return const Skipped();
@@ -665,6 +691,10 @@ final class ClaudeAdapter implements TranscriptAdapter {
     r'(?:(?!</?agent-message[\s>])[\s\S])*'
     r'</agent-message>$',
   );
+
+  /// What Claude Code names what it queued to go on with by itself (L182):
+  /// a queued command's `origin.kind`, as a goal set while it worked.
+  static const _autoContinuation = 'auto-continuation';
 
   /// What Claude Code names another session's message by: its user line's
   /// `origin.kind` (2.1.322, S49's probe), or, taken while the agent
@@ -789,6 +819,12 @@ final class ClaudeAdapter implements TranscriptAdapter {
       ],
     );
   }
+
+  /// [call], a tool's, or for a CronDelete or a ScheduleWakeup that stops
+  /// a loop, the line of that stop in its place (S531; L461), as a team
+  /// line stands for its call.
+  static ItemEntry _withStop(Map<dynamic, dynamic> block, ItemEntry call) =>
+      claudeStopsLoop(block) ? ItemEntry(claudeStopLine(call.item)) : call;
 
   /// This agent's own message to another Claude session (S49): a line to
   /// it, in place of its tool's card, naming it as the call did when that

@@ -87,6 +87,9 @@ final class ChatWorld {
       transcripts: transcripts,
       pace: warmingPace,
     );
+    // A loop's stop its agent makes in the turn a Stop of yours opened is
+    // that Stop's, as the server has it (S531).
+    agents.sendOnce.follow(list.tailEvents);
     transcripts
       ..keepsNewest = warming.isKept
       // A listed chat's turn keeps its fill but a member's, once a view is

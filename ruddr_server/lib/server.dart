@@ -50,6 +50,7 @@ import 'src/chats/auto_resume.dart';
 import 'src/chats/chat_deletes.dart';
 import 'src/chats/chat_images.dart';
 import 'src/chats/chat_list.dart';
+import 'src/chats/chat_goals.dart';
 import 'src/chats/chat_models.dart';
 import 'src/chats/chat_views.dart';
 import 'src/chats/chat_streams.dart';
@@ -113,6 +114,7 @@ import 'src/threads/thread_service.dart';
 import 'src/transcripts/chat_links.dart';
 import 'src/transcripts/transcript_mirrors.dart';
 import 'src/transcripts/chat_tokens.dart';
+import 'src/transcripts/goal_reader.dart';
 import 'src/transcripts/chat_work.dart';
 import 'src/transcripts/chat_map.dart';
 import 'src/transcripts/kept_scans.dart';
@@ -895,6 +897,12 @@ Future<Serverpod> run(List<String> args) async {
       directory: '${pod.serverDirectory.path}/tokens',
       log: (message) => stderr.writeln('tokens: $message'),
     ),
+    // What each chat's transcripts told of its goal and loop, kept as its
+    // links are (S531).
+    goals: ChatGoalReader(
+      directory: '${pod.serverDirectory.path}/goals',
+      log: (message) => stderr.writeln('goals: $message'),
+    ),
     // Each chat's map, kept across restarts as its links are (S119).
     maps: MapKeeper(
       directory: '${pod.serverDirectory.path}/maps',
@@ -1035,6 +1043,15 @@ Future<Serverpod> run(List<String> args) async {
     languageServers: decisions.servers.running,
     reviews: decisions.reviews.languageServers,
   );
+  // Each chat's goal and loop (S531), from its transcripts, read again as
+  // its tail reads on.
+  final chatGoals = ChatGoals(
+    read: transcripts.goals,
+    log: (message) => stderr.writeln('goals: $message'),
+  )..follow(chatList.tailEvents);
+  // A loop's stop its agent makes in the turn a Stop of yours opened is
+  // that Stop's, by you (S531).
+  agents.sendOnce.follow(chatList.tailEvents);
   // Every listed chat as it stands, one stream per device (S154), built
   // from the stores above, what moves followed once for every device.
   final chatModels = RuddrServices.chatModels = ChatModels(
@@ -1050,6 +1067,7 @@ Future<Serverpod> run(List<String> args) async {
     // Each model a device's stream builds keeps its time among the calls'
     // (S342).
     times: callTimes,
+    goals: chatGoals,
     log: (message) => stderr.writeln('chats: $message'),
   );
   RuddrServices.chats = ChatStreams(

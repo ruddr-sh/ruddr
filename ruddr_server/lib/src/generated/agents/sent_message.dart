@@ -34,9 +34,12 @@ abstract class SentMessage
     this.refused,
     bool? leftInBox,
     bool? canceled,
+    bool? stopsLoop,
+    this.stopLine,
   }) : handed = handed ?? false,
        leftInBox = leftInBox ?? false,
-       canceled = canceled ?? false;
+       canceled = canceled ?? false,
+       stopsLoop = stopsLoop ?? false;
 
   factory SentMessage({
     int? id,
@@ -50,6 +53,8 @@ abstract class SentMessage
     String? refused,
     bool? leftInBox,
     bool? canceled,
+    bool? stopsLoop,
+    String? stopLine,
   }) = _SentMessageImpl;
 
   factory SentMessage.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -73,6 +78,10 @@ abstract class SentMessage
       canceled: jsonSerialization['canceled'] == null
           ? null
           : _is.BoolJsonExtension.fromJson(jsonSerialization['canceled']),
+      stopsLoop: jsonSerialization['stopsLoop'] == null
+          ? null
+          : _is.BoolJsonExtension.fromJson(jsonSerialization['stopsLoop']),
+      stopLine: jsonSerialization['stopLine'] as String?,
     );
   }
 
@@ -128,6 +137,17 @@ abstract class SentMessage
   /// a refusal, and a send of its id again goes as a first.
   bool canceled;
 
+  /// Whether it stops its chat's loop, a send of `Stop the loop "<its
+  /// words>".` from the strip's Stop (S531; goals.md): its own line draws
+  /// nothing, neither your message nor a line. Kept as long as its chat,
+  /// for its line to draw so.
+  bool stopsLoop;
+
+  /// A Stop's: its agent's own line of the loop's stop, by its item's id,
+  /// made in the turn this Stop opened or went into, which draws as the
+  /// stop by you (S531; goals.md); null while its agent made none.
+  String? stopLine;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -146,6 +166,8 @@ abstract class SentMessage
     String? refused,
     bool? leftInBox,
     bool? canceled,
+    bool? stopsLoop,
+    String? stopLine,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -162,6 +184,8 @@ abstract class SentMessage
       if (refused != null) 'refused': refused,
       'leftInBox': leftInBox,
       'canceled': canceled,
+      'stopsLoop': stopsLoop,
+      if (stopLine != null) 'stopLine': stopLine,
     };
   }
 
@@ -213,6 +237,8 @@ class _SentMessageImpl extends SentMessage {
     String? refused,
     bool? leftInBox,
     bool? canceled,
+    bool? stopsLoop,
+    String? stopLine,
   }) : super._(
          id: id,
          sendId: sendId,
@@ -225,6 +251,8 @@ class _SentMessageImpl extends SentMessage {
          refused: refused,
          leftInBox: leftInBox,
          canceled: canceled,
+         stopsLoop: stopsLoop,
+         stopLine: stopLine,
        );
 
   /// Returns a shallow copy of this [SentMessage]
@@ -243,6 +271,8 @@ class _SentMessageImpl extends SentMessage {
     Object? refused = _Undefined,
     bool? leftInBox,
     bool? canceled,
+    bool? stopsLoop,
+    Object? stopLine = _Undefined,
   }) {
     return SentMessage(
       id: id is int? ? id : this.id,
@@ -256,6 +286,8 @@ class _SentMessageImpl extends SentMessage {
       refused: refused is String? ? refused : this.refused,
       leftInBox: leftInBox ?? this.leftInBox,
       canceled: canceled ?? this.canceled,
+      stopsLoop: stopsLoop ?? this.stopsLoop,
+      stopLine: stopLine is String? ? stopLine : this.stopLine,
     );
   }
 }
@@ -312,6 +344,16 @@ class SentMessageUpdateTable extends _is.UpdateTable<SentMessageTable> {
     table.canceled,
     value,
   );
+
+  _is.ColumnValue<bool, bool> stopsLoop(bool value) => _is.ColumnValue(
+    table.stopsLoop,
+    value,
+  );
+
+  _is.ColumnValue<String, String> stopLine(String? value) => _is.ColumnValue(
+    table.stopLine,
+    value,
+  );
 }
 
 class SentMessageTable extends _is.Table<int?> {
@@ -359,6 +401,15 @@ class SentMessageTable extends _is.Table<int?> {
       'canceled',
       this,
       hasDefault: true,
+    );
+    stopsLoop = _is.ColumnBool(
+      'stopsLoop',
+      this,
+      hasDefault: true,
+    );
+    stopLine = _is.ColumnString(
+      'stopLine',
+      this,
     );
   }
 
@@ -409,6 +460,17 @@ class SentMessageTable extends _is.Table<int?> {
   /// a refusal, and a send of its id again goes as a first.
   late final _is.ColumnBool canceled;
 
+  /// Whether it stops its chat's loop, a send of `Stop the loop "<its
+  /// words>".` from the strip's Stop (S531; goals.md): its own line draws
+  /// nothing, neither your message nor a line. Kept as long as its chat,
+  /// for its line to draw so.
+  late final _is.ColumnBool stopsLoop;
+
+  /// A Stop's: its agent's own line of the loop's stop, by its item's id,
+  /// made in the turn this Stop opened or went into, which draws as the
+  /// stop by you (S531; goals.md); null while its agent made none.
+  late final _is.ColumnString stopLine;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -422,6 +484,8 @@ class SentMessageTable extends _is.Table<int?> {
     refused,
     leftInBox,
     canceled,
+    stopsLoop,
+    stopLine,
   ];
 }
 

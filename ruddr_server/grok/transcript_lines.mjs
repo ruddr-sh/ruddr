@@ -36,6 +36,16 @@
 //   (`background`), and the tasks an await saw end (`ends`).
 // - `turnEnded`: a turn that a later one follows, with a place for its
 //   model and its tokens: null here.
+// - `goal`: the session's goal as its store's root holds it, after its
+//   turns, given again as it changes (S531, S530's probe;
+//   session_store.mjs's goalIn): its id, objective and status, the rounds
+//   in a row its goal turns called nothing (`idleRounds`), its time active
+//   (`activeMs`), its goal turns (`continuations`) and its tokens.
+//
+// A notice of a loop's firing, a match of a command its agent set as its
+// loop, the skill's `^AGENT_LOOP_TICK_` or `^AGENT_LOOP_WAKE_` pattern
+// watched for (S530), is marked `loop`, with the loop's words its command
+// echoes, `{"prompt":…}`, as `prompt`.
 //
 // What a call gave stays out, as what a command you ran in its own shell
 // did, and its output: the contract asks for words, notes and calls
@@ -55,27 +65,50 @@ export function linesOf(chat, turns) {
       ...(chat.context ? { context: chat.context } : {}),
     });
   }
-  // Each call's line, by the call's id in the store.
+  // Each call's line, by the call's id in the store, and each loop's
+  // words, by its command's call's id.
   const calls = new Map();
+  const loops = new Map();
   turns.forEach((turn, index) => {
     const json = typeof turn?.toJson === 'function' ? turn.toJson() : turn;
     const last = index === turns.length - 1;
     if (json?.agentConversationTurn) {
-      lines.push(...agentTurn(json.agentConversationTurn, index, last, calls));
+      lines.push(...agentTurn(json.agentConversationTurn, index, last, calls, loops));
     }
   });
+  if (chat.goal) lines.push({ type: 'goal', id: 'goal', ...chat.goal });
   return lines;
+}
+
+// The words of the loop a [tool]'s call, its arguments [args], sets (S530):
+// a shell's background command watched for the loop skill's pattern,
+// `^AGENT_LOOP_TICK_` or `^AGENT_LOOP_WAKE_`, the prompt its echo carries,
+// `{"prompt":…}`, else its description, else none; undefined for a call
+// that sets no loop.
+function loopOf(tool, args) {
+  const pattern = args?.outputNotification?.pattern;
+  if (tool !== 'shellToolCall' || typeof pattern !== 'string') return undefined;
+  if (!/^\^AGENT_LOOP_(TICK|WAKE)_/.test(pattern)) return undefined;
+  const echoed = /AGENT_LOOP_(?:TICK|WAKE)_\S* (\{.*\})'/.exec(String(args.command ?? ''));
+  try {
+    const prompt = echoed ? JSON.parse(echoed[1]).prompt : undefined;
+    if (typeof prompt === 'string') return prompt;
+  } catch {
+    // An echo it can't read names none.
+  }
+  return typeof args.description === 'string' ? args.description : null;
 }
 
 // [turn]'s lines, the [index]th of its conversation; its end too when
 // it isn't the [last]. Each call's line it gives goes in [calls], by the
-// call's id in the store, which a notice of its task's names.
-function agentTurn(turn, index, last, calls) {
+// call's id in the store, which a notice of its task's names; and each
+// loop's words in [loops], by its command's call's id.
+function agentTurn(turn, index, last, calls, loops) {
   const user = turn.userMessage ?? {};
   const base = user.messageId ?? `turn-${index}`;
   const lines = [];
   if (user.isSimulatedMsg === true) {
-    lines.push(noticeOf(user, base, calls));
+    lines.push(noticeOf(user, base, calls, loops));
   } else if (user.text !== undefined) {
     lines.push({ type: 'userText', id: base, at: timeOf(user.startedAtMs), text: user.text });
   }
@@ -104,6 +137,8 @@ function agentTurn(turn, index, last, calls) {
       const [tool, value] = Object.entries(call).find(
         ([key, held]) => key.endsWith('ToolCall') && held && typeof held === 'object',
       ) ?? ['unknownToolCall', {}];
+      const loop = loopOf(tool, value.args);
+      if (loop !== undefined && call.toolCallId) loops.set(call.toolCallId, loop);
       lines.push({
         type: 'toolCall',
         id,
@@ -180,10 +215,13 @@ const progressMark = ':task_progress:';
 // end, what ended (`ended`); for a match of a command's output, `event`;
 // for a task's message that isn't an end, its `<task>`'s reason
 // (`taskReason`), as `worker_message`; and for a message of another
-// reason, that reason (`reason`), as `GOAL_CONTINUATION`.
-function noticeOf(user, id, calls) {
+// reason, that reason (`reason`), as `GOAL_CONTINUATION`. A loop's firing,
+// a notice of the call [loops] names a loop's, is marked `loop`, with the
+// loop's words, `prompt`, where its command gave some (S531).
+function noticeOf(user, id, calls, loops) {
   const metadata = user.simulatedMessageMetadata ?? {};
   const call = metadata.toolCallId ? calls.get(metadata.toolCallId) : undefined;
+  const loop = metadata.toolCallId ? loops.get(metadata.toolCallId) : undefined;
   return {
     type: 'notice',
     id,
@@ -191,6 +229,7 @@ function noticeOf(user, id, calls) {
     ...(metadata.title ? { title: metadata.title } : {}),
     ...(call ? { call } : {}),
     ...kindOf(user, metadata),
+    ...(loop === undefined ? {} : { loop: true, ...(loop ? { prompt: loop } : {}) }),
   };
 }
 

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:pool/pool.dart';
+import 'package:ruddr_server/src/chats/chat_goals.dart';
 import 'package:ruddr_server/src/chats/chat_models.dart';
 import 'package:ruddr_server/src/chats/row_reads.dart';
 import 'package:ruddr_server/src/chats/chat_views.dart';
@@ -34,6 +35,7 @@ final class ModelWorld {
     this._threadsFolder,
     this.logLines,
     this._home,
+    this.goals,
   );
 
   /// Starts the services, their decisions' clock [now] and their state's
@@ -48,7 +50,8 @@ final class ModelWorld {
   /// given (S342), its start's reads [startReadsAtOnce] at a time and each
   /// taken once [startPace] says, each device's stream's models built
   /// [buildsAtOnce] at a time, each taken once [buildPace] says (S520),
-  /// its rows' reads kept in [reads]
+  /// each chat's goal and loop read when [readsGoals], as `run` reads
+  /// them (S531), its rows' reads kept in [reads]
   /// and its transcripts' scans kept with [keepsScans], as [ChatWorld]'s,
   /// a read of an agent's screen waiting up to [screenWait],
   /// its decisions running [git], its chats in no project in [home] when
@@ -85,6 +88,7 @@ final class ModelWorld {
     String? home,
     Future<void> Function()? warmingPace,
     bool keepsViews = false,
+    bool readsGoals = false,
   }) async {
     final threadsFolder = after?._threadsFolder ?? (await scratchFolder()).path;
     final serverHome = after?._home ?? home;
@@ -141,6 +145,13 @@ final class ModelWorld {
     world.chats.transcripts.fillView = () => views.view;
     views.moved.listen((_) => world.chats.transcripts.fillsMoved());
     final logLines = <String>[];
+    // Each chat's goal and loop, as `run` reads them (S531).
+    final goals = readsGoals
+        ? (ChatGoals(
+            read: world.chats.transcripts.goals,
+            log: logLines.add,
+          )..follow(world.chats.list.tailEvents))
+        : null;
     final models = ChatModels(
       agents: world.chats.agents,
       list: world.chats.list,
@@ -153,6 +164,7 @@ final class ModelWorld {
       screenWait: screenWait,
       buildsAtOnce: buildsAtOnce,
       buildPace: buildPace,
+      goals: goals,
       log: logLines.add,
     )..start();
     final started = ModelWorld._(
@@ -163,6 +175,7 @@ final class ModelWorld {
       threadsFolder,
       logLines,
       serverHome,
+      goals,
     );
     addTearDown(started.close);
     return started;
@@ -179,6 +192,9 @@ final class ModelWorld {
   final List<String> logLines;
   final String? _home;
 
+  /// Each chat's goal and loop, when it reads them.
+  final ChatGoals? goals;
+
   ChatWorld get chats => world.chats;
 
   var _closed = false;
@@ -188,6 +204,7 @@ final class ModelWorld {
     if (_closed) return;
     _closed = true;
     await models.close();
+    await goals?.close();
     await state.close();
     await threads.close();
     await world.decisions.close();

@@ -280,7 +280,8 @@ final class Sending extends TerminalMove {
 
 /// Its transcript holds a message whose line reads as [form], written [at]
 /// (S207): one the agent took, at a prompt's start or into the turn under
-/// way, or, [queued], one still waiting in Claude's own queue.
+/// way, or, [queued], one still waiting in Claude's own queue. One whose
+/// line is [whole] is all it asked for (S531).
 final class Took extends TerminalMove {
   const Took(
     super.terminal, {
@@ -289,6 +290,7 @@ final class Took extends TerminalMove {
     this.formBefore,
     this.queued = false,
     this.line,
+    this.whole = false,
   });
 
   final String form;
@@ -303,6 +305,11 @@ final class Took extends TerminalMove {
   /// The id of its line's item, the same however often it's read: a line
   /// proves once ([TerminalRec.proven]).
   final String? line;
+
+  /// Whether its line is all its ask asked for, a command that begins no
+  /// turn of its own (S531): a goal paused, resumed or cleared, its ask
+  /// over once taken, with no turn's end to wait for.
+  final bool whole;
 
   @override
   Cause get cause => Cause(Asker.agent, queued ? 'queued a message' : 'took');

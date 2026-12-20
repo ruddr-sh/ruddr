@@ -138,7 +138,10 @@ import 'chats/interruption.dart' as _iqz4l3vb;
 import 'chats/interruption_cause.dart' as _i5jtqp51;
 import 'chats/limit_wait.dart' as _ilux1cnk;
 import 'chats/model/chat_decision.dart' as _i2qdaurv;
+import 'chats/model/chat_goal.dart' as _i6is0m13;
+import 'chats/model/chat_goal_state.dart' as _i9casiav;
 import 'chats/model/chat_history.dart' as _imhwqpuy;
+import 'chats/model/chat_loop.dart' as _ivzap185;
 import 'chats/model/chat_model.dart' as _iea9m5pi;
 import 'chats/model/chat_model_event.dart' as _iha5vow1;
 import 'chats/model/chat_model_event_kind.dart' as _i1ryuxsg;
@@ -148,6 +151,7 @@ import 'chats/model/chat_review.dart' as _i2ohblrl;
 import 'chats/model/chat_state.dart' as _its2m41i;
 import 'chats/model/chat_turn.dart' as _i8xqkqti;
 import 'chats/model/chat_view.dart' as _iaxv24bf;
+import 'chats/model/goal_action.dart' as _itjlei9x;
 import 'chats/pick_phase.dart' as _i1pnxl6t;
 import 'chats/staged_message.dart' as _iqgrgmcy;
 import 'chats/taken_role.dart' as _igyhimbz;
@@ -350,6 +354,9 @@ import 'transcripts/chat_page.dart' as _imp8ll7y;
 import 'transcripts/chat_page_lead.dart' as _i2omzmyl;
 import 'transcripts/chat_transcript.dart' as _i6c78sgh;
 import 'transcripts/compaction_cause.dart' as _it4fccl7;
+import 'transcripts/goal_actor.dart' as _ihk4ayx9;
+import 'transcripts/goal_line.dart' as _is5wx3kk;
+import 'transcripts/goal_step.dart' as _iac4ir0q;
 import 'transcripts/lost_connection_end.dart' as _i6lvuti1;
 import 'transcripts/lost_connection_line.dart' as _iv0tgx7g;
 import 'transcripts/map_day.dart' as _i5wtag5m;
@@ -448,7 +455,10 @@ export 'chats/interruption.dart';
 export 'chats/interruption_cause.dart';
 export 'chats/limit_wait.dart';
 export 'chats/model/chat_decision.dart';
+export 'chats/model/chat_goal.dart';
+export 'chats/model/chat_goal_state.dart';
 export 'chats/model/chat_history.dart';
+export 'chats/model/chat_loop.dart';
 export 'chats/model/chat_model.dart';
 export 'chats/model/chat_model_event.dart';
 export 'chats/model/chat_model_event_kind.dart';
@@ -458,6 +468,7 @@ export 'chats/model/chat_review.dart';
 export 'chats/model/chat_state.dart';
 export 'chats/model/chat_turn.dart';
 export 'chats/model/chat_view.dart';
+export 'chats/model/goal_action.dart';
 export 'chats/pick_phase.dart';
 export 'chats/staged_message.dart';
 export 'chats/taken_role.dart';
@@ -660,6 +671,9 @@ export 'transcripts/chat_page.dart';
 export 'transcripts/chat_page_lead.dart';
 export 'transcripts/chat_transcript.dart';
 export 'transcripts/compaction_cause.dart';
+export 'transcripts/goal_actor.dart';
+export 'transcripts/goal_line.dart';
+export 'transcripts/goal_step.dart';
 export 'transcripts/lost_connection_end.dart';
 export 'transcripts/lost_connection_line.dart';
 export 'transcripts/map_day.dart';
@@ -773,7 +787,10 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_i5jtqp51.InterruptionCause>,
           _isc.getType<_ilux1cnk.LimitWait>,
           _isc.getType<_i2qdaurv.ChatDecision>,
+          _isc.getType<_i6is0m13.ChatGoal>,
+          _isc.getType<_i9casiav.ChatGoalState>,
           _isc.getType<_imhwqpuy.ChatHistory>,
+          _isc.getType<_ivzap185.ChatLoop>,
           _isc.getType<_iea9m5pi.ChatModel>,
           _isc.getType<_iha5vow1.ChatModelEvent>,
           _isc.getType<_i1ryuxsg.ChatModelEventKind>,
@@ -783,6 +800,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_its2m41i.ChatState>,
           _isc.getType<_i8xqkqti.ChatTurn>,
           _isc.getType<_iaxv24bf.ChatView>,
+          _isc.getType<_itjlei9x.GoalAction>,
           _isc.getType<_i1pnxl6t.PickPhase>,
           _isc.getType<_iqgrgmcy.StagedMessage>,
           _isc.getType<_igyhimbz.TakenRole>,
@@ -985,6 +1003,9 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_i2omzmyl.ChatPageLead>,
           _isc.getType<_i6c78sgh.ChatTranscript>,
           _isc.getType<_it4fccl7.CompactionCause>,
+          _isc.getType<_ihk4ayx9.GoalActor>,
+          _isc.getType<_is5wx3kk.GoalLine>,
+          _isc.getType<_iac4ir0q.GoalStep>,
           _isc.getType<_i6lvuti1.LostConnectionEnd>,
           _isc.getType<_iv0tgx7g.LostConnectionLine>,
           _isc.getType<_i5wtag5m.MapDay>,
@@ -1083,7 +1104,10 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_i5jtqp51.InterruptionCause?>,
           _isc.getType<_ilux1cnk.LimitWait?>,
           _isc.getType<_i2qdaurv.ChatDecision?>,
+          _isc.getType<_i6is0m13.ChatGoal?>,
+          _isc.getType<_i9casiav.ChatGoalState?>,
           _isc.getType<_imhwqpuy.ChatHistory?>,
+          _isc.getType<_ivzap185.ChatLoop?>,
           _isc.getType<_iea9m5pi.ChatModel?>,
           _isc.getType<_iha5vow1.ChatModelEvent?>,
           _isc.getType<_i1ryuxsg.ChatModelEventKind?>,
@@ -1093,6 +1117,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_its2m41i.ChatState?>,
           _isc.getType<_i8xqkqti.ChatTurn?>,
           _isc.getType<_iaxv24bf.ChatView?>,
+          _isc.getType<_itjlei9x.GoalAction?>,
           _isc.getType<_i1pnxl6t.PickPhase?>,
           _isc.getType<_iqgrgmcy.StagedMessage?>,
           _isc.getType<_igyhimbz.TakenRole?>,
@@ -1295,6 +1320,9 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_i2omzmyl.ChatPageLead?>,
           _isc.getType<_i6c78sgh.ChatTranscript?>,
           _isc.getType<_it4fccl7.CompactionCause?>,
+          _isc.getType<_ihk4ayx9.GoalActor?>,
+          _isc.getType<_is5wx3kk.GoalLine?>,
+          _isc.getType<_iac4ir0q.GoalStep?>,
           _isc.getType<_i6lvuti1.LostConnectionEnd?>,
           _isc.getType<_iv0tgx7g.LostConnectionLine?>,
           _isc.getType<_i5wtag5m.MapDay?>,
@@ -1340,6 +1368,8 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<List<_i2wdaqwy.AnsweredThread>>,
           _isc.getType<List<_i2wdaqwy.AnsweredThread>?>,
           _isc.getType<List<_iir6lv4h.DecisionEntry>>,
+          _isc.getType<List<_itjlei9x.GoalAction>>,
+          _isc.getType<List<_itjlei9x.GoalAction>?>,
           _isc.getType<List<_i2qdaurv.ChatDecision>>,
           _isc.getType<List<_itdwluik.ChatPageState>>,
           _isc.getType<List<_ia7fzy07.ChatModelPart>>,
@@ -1574,7 +1604,10 @@ class Protocol extends _isc.SerializationManager
           'InterruptionCause',
           'LimitWait',
           'ChatDecision',
+          'ChatGoal',
+          'ChatGoalState',
           'ChatHistory',
+          'ChatLoop',
           'ChatModel',
           'ChatModelEvent',
           'ChatModelEventKind',
@@ -1584,6 +1617,7 @@ class Protocol extends _isc.SerializationManager
           'ChatState',
           'ChatTurn',
           'ChatView',
+          'GoalAction',
           'PickPhase',
           'StagedMessage',
           'TakenRole',
@@ -1786,6 +1820,9 @@ class Protocol extends _isc.SerializationManager
           'ChatPageLead',
           'ChatTranscript',
           'CompactionCause',
+          'GoalActor',
+          'GoalLine',
+          'GoalStep',
           'LostConnectionEnd',
           'LostConnectionLine',
           'MapDay',
@@ -2081,8 +2118,17 @@ class Protocol extends _isc.SerializationManager
     if (t == _i2qdaurv.ChatDecision) {
       return _i2qdaurv.ChatDecision.fromJson(data) as T;
     }
+    if (t == _i6is0m13.ChatGoal) {
+      return _i6is0m13.ChatGoal.fromJson(data) as T;
+    }
+    if (t == _i9casiav.ChatGoalState) {
+      return _i9casiav.ChatGoalState.fromJson(data) as T;
+    }
     if (t == _imhwqpuy.ChatHistory) {
       return _imhwqpuy.ChatHistory.fromJson(data) as T;
+    }
+    if (t == _ivzap185.ChatLoop) {
+      return _ivzap185.ChatLoop.fromJson(data) as T;
     }
     if (t == _iea9m5pi.ChatModel) {
       return _iea9m5pi.ChatModel.fromJson(data) as T;
@@ -2110,6 +2156,9 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _iaxv24bf.ChatView) {
       return _iaxv24bf.ChatView.fromJson(data) as T;
+    }
+    if (t == _itjlei9x.GoalAction) {
+      return _itjlei9x.GoalAction.fromJson(data) as T;
     }
     if (t == _i1pnxl6t.PickPhase) {
       return _i1pnxl6t.PickPhase.fromJson(data) as T;
@@ -2717,6 +2766,15 @@ class Protocol extends _isc.SerializationManager
     if (t == _it4fccl7.CompactionCause) {
       return _it4fccl7.CompactionCause.fromJson(data) as T;
     }
+    if (t == _ihk4ayx9.GoalActor) {
+      return _ihk4ayx9.GoalActor.fromJson(data) as T;
+    }
+    if (t == _is5wx3kk.GoalLine) {
+      return _is5wx3kk.GoalLine.fromJson(data) as T;
+    }
+    if (t == _iac4ir0q.GoalStep) {
+      return _iac4ir0q.GoalStep.fromJson(data) as T;
+    }
     if (t == _i6lvuti1.LostConnectionEnd) {
       return _i6lvuti1.LostConnectionEnd.fromJson(data) as T;
     }
@@ -3043,8 +3101,18 @@ class Protocol extends _isc.SerializationManager
     if (t == _isc.getType<_i2qdaurv.ChatDecision?>()) {
       return (data != null ? _i2qdaurv.ChatDecision.fromJson(data) : null) as T;
     }
+    if (t == _isc.getType<_i6is0m13.ChatGoal?>()) {
+      return (data != null ? _i6is0m13.ChatGoal.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_i9casiav.ChatGoalState?>()) {
+      return (data != null ? _i9casiav.ChatGoalState.fromJson(data) : null)
+          as T;
+    }
     if (t == _isc.getType<_imhwqpuy.ChatHistory?>()) {
       return (data != null ? _imhwqpuy.ChatHistory.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_ivzap185.ChatLoop?>()) {
+      return (data != null ? _ivzap185.ChatLoop.fromJson(data) : null) as T;
     }
     if (t == _isc.getType<_iea9m5pi.ChatModel?>()) {
       return (data != null ? _iea9m5pi.ChatModel.fromJson(data) : null) as T;
@@ -3076,6 +3144,9 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _isc.getType<_iaxv24bf.ChatView?>()) {
       return (data != null ? _iaxv24bf.ChatView.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_itjlei9x.GoalAction?>()) {
+      return (data != null ? _itjlei9x.GoalAction.fromJson(data) : null) as T;
     }
     if (t == _isc.getType<_i1pnxl6t.PickPhase?>()) {
       return (data != null ? _i1pnxl6t.PickPhase.fromJson(data) : null) as T;
@@ -3793,6 +3864,15 @@ class Protocol extends _isc.SerializationManager
       return (data != null ? _it4fccl7.CompactionCause.fromJson(data) : null)
           as T;
     }
+    if (t == _isc.getType<_ihk4ayx9.GoalActor?>()) {
+      return (data != null ? _ihk4ayx9.GoalActor.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_is5wx3kk.GoalLine?>()) {
+      return (data != null ? _is5wx3kk.GoalLine.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_iac4ir0q.GoalStep?>()) {
+      return (data != null ? _iac4ir0q.GoalStep.fromJson(data) : null) as T;
+    }
     if (t == _isc.getType<_i6lvuti1.LostConnectionEnd?>()) {
       return (data != null ? _i6lvuti1.LostConnectionEnd.fromJson(data) : null)
           as T;
@@ -4053,6 +4133,20 @@ class Protocol extends _isc.SerializationManager
       return (data as List)
               .map((e) => deserialize<_iir6lv4h.DecisionEntry>(e))
               .toList()
+          as T;
+    }
+    if (t == List<_itjlei9x.GoalAction>) {
+      return (data as List)
+              .map((e) => deserialize<_itjlei9x.GoalAction>(e))
+              .toList()
+          as T;
+    }
+    if (t == _isc.getType<List<_itjlei9x.GoalAction>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map((e) => deserialize<_itjlei9x.GoalAction>(e))
+                    .toList()
+              : null)
           as T;
     }
     if (t == List<_i2qdaurv.ChatDecision>) {
@@ -5045,7 +5139,10 @@ class Protocol extends _isc.SerializationManager
       _i5jtqp51.InterruptionCause => 'InterruptionCause',
       _ilux1cnk.LimitWait => 'LimitWait',
       _i2qdaurv.ChatDecision => 'ChatDecision',
+      _i6is0m13.ChatGoal => 'ChatGoal',
+      _i9casiav.ChatGoalState => 'ChatGoalState',
       _imhwqpuy.ChatHistory => 'ChatHistory',
+      _ivzap185.ChatLoop => 'ChatLoop',
       _iea9m5pi.ChatModel => 'ChatModel',
       _iha5vow1.ChatModelEvent => 'ChatModelEvent',
       _i1ryuxsg.ChatModelEventKind => 'ChatModelEventKind',
@@ -5055,6 +5152,7 @@ class Protocol extends _isc.SerializationManager
       _its2m41i.ChatState => 'ChatState',
       _i8xqkqti.ChatTurn => 'ChatTurn',
       _iaxv24bf.ChatView => 'ChatView',
+      _itjlei9x.GoalAction => 'GoalAction',
       _i1pnxl6t.PickPhase => 'PickPhase',
       _iqgrgmcy.StagedMessage => 'StagedMessage',
       _igyhimbz.TakenRole => 'TakenRole',
@@ -5257,6 +5355,9 @@ class Protocol extends _isc.SerializationManager
       _i2omzmyl.ChatPageLead => 'ChatPageLead',
       _i6c78sgh.ChatTranscript => 'ChatTranscript',
       _it4fccl7.CompactionCause => 'CompactionCause',
+      _ihk4ayx9.GoalActor => 'GoalActor',
+      _is5wx3kk.GoalLine => 'GoalLine',
+      _iac4ir0q.GoalStep => 'GoalStep',
       _i6lvuti1.LostConnectionEnd => 'LostConnectionEnd',
       _iv0tgx7g.LostConnectionLine => 'LostConnectionLine',
       _i5wtag5m.MapDay => 'MapDay',
@@ -5462,8 +5563,14 @@ class Protocol extends _isc.SerializationManager
         return 'LimitWait';
       case _i2qdaurv.ChatDecision():
         return 'ChatDecision';
+      case _i6is0m13.ChatGoal():
+        return 'ChatGoal';
+      case _i9casiav.ChatGoalState():
+        return 'ChatGoalState';
       case _imhwqpuy.ChatHistory():
         return 'ChatHistory';
+      case _ivzap185.ChatLoop():
+        return 'ChatLoop';
       case _iea9m5pi.ChatModel():
         return 'ChatModel';
       case _iha5vow1.ChatModelEvent():
@@ -5482,6 +5589,8 @@ class Protocol extends _isc.SerializationManager
         return 'ChatTurn';
       case _iaxv24bf.ChatView():
         return 'ChatView';
+      case _itjlei9x.GoalAction():
+        return 'GoalAction';
       case _i1pnxl6t.PickPhase():
         return 'PickPhase';
       case _iqgrgmcy.StagedMessage():
@@ -5886,6 +5995,12 @@ class Protocol extends _isc.SerializationManager
         return 'ChatTranscript';
       case _it4fccl7.CompactionCause():
         return 'CompactionCause';
+      case _ihk4ayx9.GoalActor():
+        return 'GoalActor';
+      case _is5wx3kk.GoalLine():
+        return 'GoalLine';
+      case _iac4ir0q.GoalStep():
+        return 'GoalStep';
       case _i6lvuti1.LostConnectionEnd():
         return 'LostConnectionEnd';
       case _iv0tgx7g.LostConnectionLine():
@@ -6189,8 +6304,17 @@ class Protocol extends _isc.SerializationManager
     if (dataClassName == 'ChatDecision') {
       return deserialize<_i2qdaurv.ChatDecision>(data['data']);
     }
+    if (dataClassName == 'ChatGoal') {
+      return deserialize<_i6is0m13.ChatGoal>(data['data']);
+    }
+    if (dataClassName == 'ChatGoalState') {
+      return deserialize<_i9casiav.ChatGoalState>(data['data']);
+    }
     if (dataClassName == 'ChatHistory') {
       return deserialize<_imhwqpuy.ChatHistory>(data['data']);
+    }
+    if (dataClassName == 'ChatLoop') {
+      return deserialize<_ivzap185.ChatLoop>(data['data']);
     }
     if (dataClassName == 'ChatModel') {
       return deserialize<_iea9m5pi.ChatModel>(data['data']);
@@ -6218,6 +6342,9 @@ class Protocol extends _isc.SerializationManager
     }
     if (dataClassName == 'ChatView') {
       return deserialize<_iaxv24bf.ChatView>(data['data']);
+    }
+    if (dataClassName == 'GoalAction') {
+      return deserialize<_itjlei9x.GoalAction>(data['data']);
     }
     if (dataClassName == 'PickPhase') {
       return deserialize<_i1pnxl6t.PickPhase>(data['data']);
@@ -6824,6 +6951,15 @@ class Protocol extends _isc.SerializationManager
     }
     if (dataClassName == 'CompactionCause') {
       return deserialize<_it4fccl7.CompactionCause>(data['data']);
+    }
+    if (dataClassName == 'GoalActor') {
+      return deserialize<_ihk4ayx9.GoalActor>(data['data']);
+    }
+    if (dataClassName == 'GoalLine') {
+      return deserialize<_is5wx3kk.GoalLine>(data['data']);
+    }
+    if (dataClassName == 'GoalStep') {
+      return deserialize<_iac4ir0q.GoalStep>(data['data']);
     }
     if (dataClassName == 'LostConnectionEnd') {
       return deserialize<_i6lvuti1.LostConnectionEnd>(data['data']);

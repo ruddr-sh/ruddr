@@ -31,6 +31,8 @@ import 'claude_usage.dart';
 import 'claude_models.dart';
 import '../agents/model_part.dart';
 import '../agents/no_effort.dart';
+import '../transcripts/goal_book.dart' show GoalFact;
+import 'claude_goals.dart' show claudeGoalFacts;
 
 /// Claude Code behind the agents' contract (S180; other-agents.md, What
 /// each agent offers): its folder's pieces, as they ran before the
@@ -163,6 +165,24 @@ final class ClaudeProgram extends AgentProgram {
 
   @override
   LineTokens? tokensOf(String line) => claudeTokens(line);
+
+  /// Its `goal_status` lines, its turns, and its loops' calls, results
+  /// and firings (S531; L182, L461).
+  @override
+  List<GoalFact> goalFactsOf(String line) => claudeGoalFacts(line);
+
+  @override
+  bool get keepsGoals => true;
+
+  @override
+  bool get keepsLoops => true;
+
+  /// Its goal cleared, however it stands: Claude's `/goal` has no pause
+  /// (L182).
+  @override
+  List<GoalAction> goalActionsOf(ChatGoalState state) => const [
+    GoalAction.clear,
+  ];
 
   @override
   ChoicesReader choicesReader() => ClaudeChoices();
@@ -411,7 +431,9 @@ final class ClaudeProgram extends AgentProgram {
   /// What 2.1.332 keeps, each typed bare in its terminal (S230's probe):
   /// bound to its terminal, as its `system/init` names them
   /// (`terminal_slash_commands`), and `exit`; and those that open a dialog
-  /// or a panel there until you answer or close it.
+  /// or a panel there until you answer or close it. `/goal` goes to the
+  /// agent, as the box's ◎ sets it (goals/p1 A): with a condition, or
+  /// `clear`, it asks nothing in its terminal (L182).
   @override
   Set<String> keptCommands(String? version) => const {
     'doctor',
@@ -426,7 +448,6 @@ final class ClaudeProgram extends AgentProgram {
     'usage',
     'mcp',
     'autocompact',
-    'goal',
     'advisor',
     'usage-credits',
     'extra-usage',

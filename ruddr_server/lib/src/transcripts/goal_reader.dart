@@ -1,0 +1,131 @@
+import 'dart:convert';
+
+import '../agents/agent_programs.dart';
+import '../generated/protocol.dart';
+import 'goal_book.dart';
+import 'transcript_readings.dart';
+
+/// What [line], a whole line of a [kind] agent's transcript, tells of its
+/// goal or its loop, as its program reads it (S531); none for a kind the
+/// server doesn't know.
+List<GoalFact> goalFactsOf(AgentKind kind, String line) =>
+    programOf(kind)?.goalFactsOf(line) ?? const [];
+
+/// What one transcript told of its goal and its loops, read up to
+/// [readTo]: its book ([GoalBook]).
+final class _GoalTold implements TranscriptReading {
+  _GoalTold(Duration Function(DateTime at) offsetAt)
+    : book = GoalBook(offsetAt: offsetAt);
+
+  _GoalTold._(this.book, {required this.readTo})
+    : _keptBook = jsonEncode(book.toJson()),
+      _keptTo = readTo;
+
+  /// What takes the lines of a [kind] agent's transcript into [told].
+  static LineTaker takerOf(_GoalTold told, AgentKind kind) => (line) {
+    for (final fact in goalFactsOf(kind, line)) {
+      told.book.take(fact);
+    }
+  };
+
+  @override
+  var readTo = 0;
+
+  /// Never: one kept under another [rule] is read anew.
+  @override
+  bool get outdated => false;
+
+  final GoalBook book;
+
+  /// Its book as its file last kept it, and where it had read to then;
+  /// none before it was first kept.
+  String? _keptBook;
+  int _keptTo = 0;
+
+  /// The reading's rule: one kept under another is read anew.
+  static const rule = 1;
+
+  /// How far it reads on before its file keeps where it read to, though
+  /// its book holds what its file kept: a start reads on from there.
+  static const _keptEvery = 1024 * 1024;
+
+  /// Whether its file is written again (TranscriptReadings.keeps): its
+  /// first read, its book changed since it was kept, or it read on past
+  /// [_keptEvery]; it marks itself kept so.
+  static bool keeps(_GoalTold told) {
+    final book = jsonEncode(told.book.toJson());
+    if (told._keptBook == book && told.readTo - told._keptTo < _keptEvery) {
+      return false;
+    }
+    told
+      .._keptBook = book
+      .._keptTo = told.readTo;
+    return true;
+  }
+
+  static _GoalTold? fromJson(
+    Object? json,
+    Duration Function(DateTime at) offsetAt,
+  ) => switch (json) {
+    {'rule': rule, 'readTo': final int readTo, 'book': final Object? book} =>
+      _GoalTold._(GoalBook.fromJson(book, offsetAt: offsetAt), readTo: readTo),
+    _ => null,
+  };
+
+  @override
+  Map<String, Object?> toJson() => {
+    'rule': rule,
+    'readTo': readTo,
+    'book': book.toJson(),
+  };
+}
+
+/// Every chat's goal and loop (S531), read from its agent's records as its
+/// requests' tokens are (ChatTokensReader), through [TranscriptReadings]:
+/// each transcript read once, what was added to it read the next time, and
+/// what each chat's transcripts told kept in [directory], `<chat>.json`,
+/// across restarts too, written again only once what it holds changed, or
+/// it read on far. A cron's hours are read at the offset from UTC
+/// [offsetAt] gives: the machine's, as its agent reads them (GoalBook).
+final class ChatGoalReader {
+  ChatGoalReader({
+    String? directory,
+    void Function(String message)? log,
+    Duration Function(DateTime at) offsetAt = localOffsetAt,
+  }) : _readings = TranscriptReadings(
+         what: 'goals',
+         fresh: (_) => _GoalTold(offsetAt),
+         fromJson: (json, _) => _GoalTold.fromJson(json, offsetAt),
+         takerOf: _GoalTold.takerOf,
+         directory: directory,
+         keeps: _GoalTold.keeps,
+         log: log,
+       );
+
+  final TranscriptReadings<_GoalTold> _readings;
+
+  /// The goal and the loop of chat [chatId], whose agent, of [kind], wrote
+  /// [paths], the oldest first, as its newest transcript tells them: a goal
+  /// stands in its session alone, and a loop a `/clear` carried, its new
+  /// session's transcript tells (L461); the goal with what it takes from
+  /// the strip as it stands, its agent's (AgentProgram.goalActionsOf). A
+  /// chat's readings run one at a time.
+  Future<GoalStand> read(
+    int chatId,
+    AgentKind kind,
+    List<String> paths,
+  ) => _readings.read(chatId, kind, paths, (readings) {
+    final (:goal, :loop) =
+        readings.lastOrNull?.book.stand ?? (goal: null, loop: null);
+    return (
+      goal: goal?.copyWith(
+        actions: programOf(kind)?.goalActionsOf(goal.state) ?? const [],
+      ),
+      loop: loop,
+    );
+  });
+
+  /// Forgets what chat [chatId]'s readings kept, its file too (S101;
+  /// Delete).
+  Future<void> forget(int chatId) => _readings.forget(chatId);
+}

@@ -291,7 +291,9 @@ void main() {
         // model; the ids of the tasks a call's result left running or saw
         // end (S453); and the server's own, each turn's end, with its
         // tokens and model calls, and its context, its compactions, what it
-        // runs on, and a stop's cause, its login's (S318).
+        // runs on, and a stop's cause, its login's (S318); a loop's firing's
+        // mark and the loop's words, its goal as its store holds it, and its
+        // goal's step, paused or resumed, and who took it (S531).
         const grok = {
           'type',
           'id',
@@ -317,6 +319,16 @@ void main() {
           'tokens',
           'calls',
           'cause',
+          'loop',
+          'prompt',
+          'goalId',
+          'objective',
+          'status',
+          'idleRounds',
+          'activeMs',
+          'continuations',
+          'step',
+          'by',
         };
         // The maps whose keys are values, as a patch's paths: each key
         // reads as `{}`.

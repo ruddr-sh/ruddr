@@ -1,6 +1,7 @@
 import '../generated/protocol.dart';
 import '../transcripts/adapter.dart';
 import '../transcripts/entry.dart';
+import '../transcripts/goal_book.dart';
 import '../transcripts/launch_reads.dart' show VersionNamed;
 import '../transcripts/state_calls.dart';
 import '../transcripts/team_calls.dart';
@@ -87,9 +88,15 @@ final class GrokAdapter implements TranscriptAdapter {
       },
       'userText' => switch (_writtenByGrok(text)) {
         final kind? => _notice(id, at, kind),
-        null => messageEntry(id: id, at: at, text: text),
+        null =>
+          grokGoalEntry(text, id: id, at: at) ??
+              messageEntry(id: id, at: at, text: text),
       },
       'notice' => _notice(id, at, json),
+      // Its goal as its store holds it, which its chat's goal reads
+      // (S531): no line of the thread's.
+      'goal' => const Skipped(),
+      'goalStep' => _goalStep(id, at, json),
       'assistantText' when text.trim().isEmpty || isQuietEnd(text) =>
         const Skipped(),
       'assistantText' when json['note'] == true => ItemEntry(
@@ -113,24 +120,91 @@ final class GrokAdapter implements TranscriptAdapter {
     };
   }
 
+  /// Its goal paused, resumed or met, which its mirror writes as its
+  /// store's goal changes (S531; GrokMirror.stepsOver): a line of its own,
+  /// by you, by Grok itself or by its agent, standing for your `/goal
+  /// pause` or `/goal resume`, which it proves typed (S529, D2), where it's
+  /// yours; met with its time active and its tokens. Grok checks nothing:
+  /// its goal turns are lines of their own.
+  static TranscriptEntry _goalStep(
+    String id,
+    DateTime at,
+    Map<String, Object?> json,
+  ) {
+    final step = switch (json['step']) {
+      'paused' => GoalStep.paused,
+      'resumed' => GoalStep.resumed,
+      'met' => GoalStep.met,
+      _ => null,
+    };
+    if (step == null) return const Skipped();
+    final by = switch (json['by']) {
+      'you' => GoalActor.you,
+      'program' => GoalActor.program,
+      'agent' => GoalActor.agent,
+      _ => null,
+    };
+    int? count(String key) => switch (json[key]) {
+      final int count when count >= 0 => count,
+      _ => null,
+    };
+    return ItemEntry(
+      goalNotice(
+        id: id,
+        at: at,
+        line: GoalLine(
+          step: step,
+          loop: false,
+          by: by,
+          durationMs: step == GoalStep.met ? count('activeMs') : null,
+          tokens: step == GoalStep.met ? count('tokens') : null,
+          typedAs: switch ((by, step)) {
+            (GoalActor.you, GoalStep.paused) => '/goal pause',
+            (GoalActor.you, GoalStep.resumed) => '/goal resume',
+            _ => null,
+          },
+        ),
+      ),
+    );
+  }
+
   /// A message Grok wrote itself (S429), never yours: a notice, which
   /// begins a turn of its own, as Claude's notice does, tied to its task's
   /// call where its reader names one, and worded by its kind
   /// ([_noticeText]).
+  ///
+  /// Its goal's turn and its loop's firing each mark the line as theirs
+  /// (S531; GoalLine): a firing with the loop's words, where its reader
+  /// gives them.
   static TranscriptEntry _notice(
     String id,
     DateTime at,
     Map<String, Object?> json,
-  ) => ItemEntry(
-    chatItem(
+  ) {
+    final item = chatItem(
       id: id,
       kind: ChatItemKind.notice,
       at: at,
       text: _noticeText(json),
       toolCallId: stringOf(json['call']),
-    ),
-    startsTurn: true,
-  );
+    );
+    return ItemEntry(
+      switch (json) {
+        {'reason': 'GOAL_CONTINUATION'} => item.copyWith(
+          goalLine: GoalLine(step: GoalStep.goalTurn, loop: false),
+        ),
+        {'loop': true} => item.copyWith(
+          text: switch (stringOf(json['prompt'])?.trim()) {
+            final prompt? when prompt.isNotEmpty => prompt,
+            _ => item.text,
+          },
+          goalLine: GoalLine(step: GoalStep.fired, loop: true),
+        ),
+        _ => item,
+      },
+      startsTurn: true,
+    );
+  }
 
   /// What a message Grok wrote itself reads, as its reader's line, [json],
   /// tells its kind, named by its task's title where it gives one: a
@@ -541,3 +615,65 @@ ToolKind grokToolKind(String tool) => switch (tool) {
   'grepToolCall' || 'globToolCall' => ToolKind.search,
   _ => ToolKind.other,
 };
+
+/// Your goal or your loop, as Grok's `userText` [text] holds what you
+/// typed (S531; S530's probe): `/goal` and its objective, as typed, or
+/// `/loop` and its arguments, which its TUI writes `/builtin:loop` and
+/// them. Your message, its
+/// words without the command, marked with its kind and a loop's interval,
+/// which went in, and proves the command typed (S529, D2). Null for any
+/// other text: `/goal` with no objective, or one of its own words, which
+/// Grok writes no line of, stays as it is.
+ItemEntry? grokGoalEntry(
+  String text, {
+  required String id,
+  required DateTime at,
+}) {
+  final words = text.trim();
+  final goal = _goalCommand.firstMatch(words);
+  if (goal != null) {
+    final objective = goal[1]!.trim();
+    if (_goalWords.contains(objective)) return null;
+    return ItemEntry(
+      chatItem(
+        id: id,
+        kind: ChatItemKind.userText,
+        at: at,
+        text: objective,
+      ).copyWith(
+        goalLine: GoalLine(
+          step: GoalStep.started,
+          loop: false,
+          typedAs: '/goal $objective',
+        ),
+      ),
+      typedIn: true,
+    );
+  }
+  final loop = _loopCommand.firstMatch(words);
+  if (loop == null) return null;
+  final args = loop[1]!.trim();
+  final (:prompt, :everySeconds) = loopWordsOf(args);
+  return ItemEntry(
+    chatItem(
+      id: id,
+      kind: ChatItemKind.userText,
+      at: at,
+      text: prompt,
+    ).copyWith(
+      goalLine: GoalLine(
+        step: GoalStep.started,
+        loop: true,
+        everySeconds: everySeconds,
+        typedAs: '/loop $args',
+      ),
+    ),
+    typedIn: true,
+  );
+}
+
+final _goalCommand = RegExp(r'^/goal\s+([\s\S]+)$');
+final _loopCommand = RegExp(r'^/(?:builtin:)?loop\s+([\s\S]+)$');
+
+/// The words `/goal` takes for itself rather than an objective (S530).
+const _goalWords = {'pause', 'resume', 'status', 'clear'};

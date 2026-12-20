@@ -310,6 +310,17 @@ final class TailThreadSpan extends TailEvent {
   final ThreadSpanKind kind;
 }
 
+/// A loop's stop its agent made, its own line [stop], in a turn that a
+/// message of yours, [yours], opened or went into (S531; goals.md): told
+/// before the items that draw it. Where that message is a Stop of yours,
+/// the line is that Stop's, by you (SendOnce).
+final class TailLoopStop extends TailEvent {
+  const TailLoopStop({required this.yours, required this.stop});
+
+  final String yours;
+  final String stop;
+}
+
 /// The version of its program the newest of the lines read names, and
 /// when (S147; TranscriptAdapter.versionOf): told before what else those
 /// lines tell, so a turn's end among them comes with it.
@@ -452,6 +463,23 @@ final class ChatTail {
   void _tell(TailEvent event) {
     heard?.call(event);
     _events.add(event);
+  }
+
+  /// Tells each of [drawn] that is a loop's stop by its agent, in a turn a
+  /// message of yours opened or went into, with that message (S531;
+  /// [TailLoopStop]).
+  void _tellLoopStops(List<ChatItem> drawn) {
+    final yours = _routing.yoursInTurn;
+    if (yours == null) return;
+    for (final item in drawn) {
+      if (item.goalLine case GoalLine(
+        step: GoalStep.stopped,
+        loop: true,
+        by: GoalActor.agent,
+      )) {
+        _tell(TailLoopStop(yours: yours, stop: item.id));
+      }
+    }
   }
 
   /// What names the chat's live line while its agent works on a turn, as
@@ -911,6 +939,7 @@ final class ChatTail {
           drawn = [
             for (final each in [item, ...after]) _inThread(each, threadId),
           ];
+          _tellLoopStops(drawn);
           stopped = _calls.take(entry, drawn);
         case TurnAborted():
           _routing.endTurn();
@@ -1158,6 +1187,8 @@ final class ChatTail {
         ],
         _ => const <ChatItem>[],
       };
+      // A loop's stop it draws, told before its items (S531).
+      _tellLoopStops(drawn);
       final stopped = switch (entry) {
         ItemEntry() => _calls.take(entry, drawn),
         CallEnded() => _calls.take(entry),

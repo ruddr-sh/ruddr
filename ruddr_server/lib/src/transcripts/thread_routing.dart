@@ -130,6 +130,14 @@ final class ThreadStep {
 final class ThreadRouting {
   ThreadRun? _run;
 
+  /// The newest message of yours in the turn under way, by its item's id:
+  /// the one that opened it, or one it took while it worked; null for none
+  /// (S531: a loop's stop its agent makes in it answers that message).
+  String? _yours;
+
+  /// The newest message of yours in the turn under way ([_yours]).
+  String? get yoursInTurn => _yours;
+
   /// Whether the turn under way has a line of its own yet: a message that
   /// comes then comes mid-turn.
   var _turnGoesOn = false;
@@ -159,6 +167,7 @@ final class ThreadRouting {
     final starts = !_turnGoesOn;
     _turnGoesOn = true;
     if (item.kind == ChatItemKind.userText) {
+      _yours = item.id;
       final ended = _run;
       final threadId = item.threadId;
       if (threadId == null) {
@@ -188,6 +197,7 @@ final class ThreadRouting {
   ThreadRun? endTurn() {
     final run = _run;
     _run = null;
+    _yours = null;
     _turnGoesOn = false;
     return run;
   }

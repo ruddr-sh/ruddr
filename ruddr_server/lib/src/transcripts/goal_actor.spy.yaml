@@ -1,0 +1,15 @@
+### Who took a step of a goal's or a loop's (S531; GoalLine.by,
+### ChatGoal.pausedBy).
+enum: GoalActor
+serialized: byName
+default: unknown
+values:
+  ### You: its command, typed in the box or in its terminal.
+  - you
+  ### Its agent, with a tool of its own: Grok's UpdateGoal, Claude's
+  ### CronDelete or a ScheduleWakeup that stops its loop.
+  - agent
+  ### Its agent's program, on its own: Grok pausing a goal after three
+  ### rounds without progress.
+  - program
+  - unknown

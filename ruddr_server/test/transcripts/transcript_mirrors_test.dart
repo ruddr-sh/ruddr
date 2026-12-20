@@ -996,4 +996,170 @@ void main() {
       );
     },
   );
+
+  /// The session of Grok's recorded goals, as its kit's store holds it.
+  const goals = 'fbcd94d2-8b1d-4b5e-b818-06c8f9694417';
+
+  /// Its last goal's line, "reply with the word replaced", as its reader
+  /// gives it, holding [status].
+  String goalLine(String status) => jsonEncode({
+    'type': 'goal',
+    'id': 'goal',
+    'goalId': 'ffda5a61-6050-5f0b-9ce3-e19ada5a3661',
+    'objective': 'reply with the word replaced',
+    'status': status,
+    'idleRounds': 0,
+    'activeMs': 5547,
+    'continuations': 0,
+    'tokens': 86,
+  });
+
+  /// [lines]' goal steps, each its step and who took it.
+  List<(Object?, Object?)> stepsIn(List<String> lines) => [
+    for (final line in lines)
+      if (jsonDecode(line) case {
+        'type': 'goalStep',
+        'step': final step,
+        'by': final by,
+      })
+        (step, by),
+  ];
+
+  /// The server following hc for the transcripts it writes, Grok's
+  /// recorded goal session, which no terminal runs, its transcript written
+  /// before its reader gave its goal, holding [held], and its store
+  /// holding [stored] after [idleRounds] rounds with no call (mechanics
+  /// only).
+  Future<GrokMirrors> goalSession({
+    required String held,
+    required String stored,
+    required int idleRounds,
+  }) async {
+    final grok = await GrokMirrors.follow(gateway);
+    await grok.storesAsAt(goals, 'goal');
+    grok.goalHolds(goals, status: stored, idleRounds: idleRounds);
+    await Directory(grok.mirrors.folder).create(recursive: true);
+    await File(grok.mirrors.versionOf(goals)).writeAsString('3');
+    await writeLines(grok.mirrors.fileOf(goals), [goalLine(held)]);
+    return grok;
+  }
+
+  group(
+    'Given the server following hc for the transcripts it writes, and Grok\'s recorded goal session, which no terminal runs, its transcript holding its goal active, its store holding it paused after one round with no call,',
+    () {
+      late GrokMirrors grok;
+
+      setUp(() async {
+        grok = await goalSession(
+          held: 'active',
+          stored: 'paused',
+          idleRounds: 1,
+        );
+      });
+
+      test(
+        'when its transcript is caught up, '
+        'then it gains the goal\'s pause, by you, then the goal paused.',
+        () async {
+          await grok.mirrors.catchUp(AgentKind.grok, goals);
+          final lines = grok.linesOf(goals);
+
+          expect(
+            [
+              stepsIn(lines),
+              (jsonDecode(lines.last) as Map)['status'],
+            ],
+            [
+              [('paused', 'you')],
+              'paused',
+            ],
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given the server following hc for the transcripts it writes, and Grok\'s recorded goal session, which no terminal runs, its transcript holding its goal active, its store holding it paused after three rounds with no call,',
+    () {
+      late GrokMirrors grok;
+
+      setUp(() async {
+        grok = await goalSession(
+          held: 'active',
+          stored: 'paused',
+          idleRounds: 3,
+        );
+      });
+
+      test(
+        'when its transcript is caught up, '
+        'then it gains the goal\'s pause by Grok itself.',
+        () async {
+          await grok.mirrors.catchUp(AgentKind.grok, goals);
+
+          expect(stepsIn(grok.linesOf(goals)), [('paused', 'program')]);
+        },
+      );
+    },
+  );
+
+  group(
+    'Given the server following hc for the transcripts it writes, and Grok\'s recorded goal session, which no terminal runs, its transcript holding its goal paused, its store holding it active,',
+    () {
+      late GrokMirrors grok;
+
+      setUp(() async {
+        grok = await goalSession(
+          held: 'paused',
+          stored: 'active',
+          idleRounds: 0,
+        );
+      });
+
+      test(
+        'when its transcript is caught up, '
+        'then it gains the goal\'s resume, by you.',
+        () async {
+          await grok.mirrors.catchUp(AgentKind.grok, goals);
+
+          expect(stepsIn(grok.linesOf(goals)), [('resumed', 'you')]);
+        },
+      );
+    },
+  );
+
+  group(
+    'Given the server following hc for the transcripts it writes, and Grok\'s recorded goal session, which no terminal runs, its transcript holding its goal active, its store holding it complete,',
+    () {
+      late GrokMirrors grok;
+
+      setUp(() async {
+        grok = await goalSession(
+          held: 'active',
+          stored: 'complete',
+          idleRounds: 0,
+        );
+      });
+
+      test(
+        'when its transcript is caught up, '
+        'then it gains the goal met, by its agent, with the time active and the tokens its store holds.',
+        () async {
+          await grok.mirrors.catchUp(AgentKind.grok, goals);
+          final lines = grok.linesOf(goals);
+          final stored = jsonDecode(lines.last) as Map;
+
+          expect(
+            [
+              for (final line in lines)
+                if (jsonDecode(line) case {'type': 'goalStep'} && final step)
+                  (step['step'], step['by'], step['activeMs'], step['tokens']),
+            ],
+            [('met', 'agent', stored['activeMs'], stored['tokens'])],
+          );
+        },
+      );
+    },
+  );
 }

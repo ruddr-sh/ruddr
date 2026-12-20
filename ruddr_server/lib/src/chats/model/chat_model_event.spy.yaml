@@ -95,6 +95,10 @@ fields:
   ### caughtUp: whether the server is caught up with the chat now, as
   ### ChatModel.caughtUp, as it changes (S301).
   caughtUp: bool?
+  ### goal: the chat's goal and its loop as they stand now, each null for
+  ### none, as either changes (S531; ChatModel.goal, ChatModel.loop).
+  goal: ChatGoal?
+  loop: ChatLoop?
   ### follows: the parts of the chat's model still on their way, each
   ### time they shrink (ChatModel.follows), none once all are in. turn:
   ### those on their way after it, its records among them while the

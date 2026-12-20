@@ -1768,6 +1768,7 @@ class _AgentsEndpoint {
     bool? keepsDraft,
     List<_ihhibz0x.MessageChip>? chips,
     String? sendId,
+    bool? stopsLoop,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -1787,6 +1788,7 @@ class _AgentsEndpoint {
             'keepsDraft': keepsDraft,
             'chips': chips,
             'sendId': sendId,
+            'stopsLoop': stopsLoop,
           }),
           serializationManager: _serializationManager,
         );

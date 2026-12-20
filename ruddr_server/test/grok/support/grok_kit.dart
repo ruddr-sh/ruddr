@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:ruddr_server/src/grok/grok_reader.dart';
 import 'package:sqlite3/sqlite3.dart';
@@ -416,3 +418,115 @@ List<String> said(Iterable<Map<String, Object?>> lines) => [
       _ => '${line['type']}',
     },
 ];
+
+/// Has the store of session [id] in [sessions] hold its goal with
+/// [status], `active`, `paused` or `complete`, after [idleRounds] goal turns in a row
+/// with no call, as Grok keeps a goal it holds so (S531; S530's probe):
+/// its latest root's `goal_state`, field 32 of its wire format, its
+/// status field 4 and its rounds field 5, written again, its other fields
+/// as recorded (mechanics only).
+void grokGoalHolds(
+  String sessions,
+  String id, {
+  required String status,
+  int idleRounds = 0,
+}) {
+  final meta =
+      jsonDecode(File('$sessions/$id/meta.json').readAsStringSync())
+          as Map<String, Object?>;
+  final key = 'agentKv:blob:${meta['latestRootBlobIdHex']}';
+  final store = sqlite3.open('$sessions/$id/session.sqlite');
+  try {
+    final root =
+        store.select('SELECT value FROM cursorDiskKV WHERE key = ?', [
+              key,
+            ]).single['value']
+            as List<int>;
+    final number = const {'active': 1, 'paused': 2, 'complete': 3}[status]!;
+    final out = <int>[];
+    for (final (field, wire, value) in _protoFields(root)) {
+      if (field != 32) {
+        out.addAll(value);
+        continue;
+      }
+      final goal = <int>[];
+      for (final (inner, _, raw) in _protoFields(_payloadOf(value))) {
+        if (inner == 4 || inner == 5) continue;
+        goal.addAll(raw);
+      }
+      goal
+        ..addAll(_varint(4 << 3))
+        ..addAll(_varint(number))
+        ..addAll(_varint(5 << 3))
+        ..addAll(_varint(idleRounds));
+      out
+        ..addAll(_varint(32 << 3 | wire))
+        ..addAll(_varint(goal.length))
+        ..addAll(goal);
+    }
+    store.execute('UPDATE cursorDiskKV SET value = ? WHERE key = ?', [
+      Uint8List.fromList(out),
+      key,
+    ]);
+  } finally {
+    store.close();
+  }
+}
+
+/// The fields of a protocol buffer message, [bytes], in order: each its
+/// number, its wire type and its bytes whole, tag and all.
+List<(int, int, List<int>)> _protoFields(List<int> bytes) {
+  final fields = <(int, int, List<int>)>[];
+  var at = 0;
+  int varint() {
+    var value = 0;
+    var shift = 0;
+    while (true) {
+      final byte = bytes[at++];
+      value |= (byte & 0x7f) << shift;
+      if (byte & 0x80 == 0) return value;
+      shift += 7;
+    }
+  }
+
+  while (at < bytes.length) {
+    final start = at;
+    final tag = varint();
+    switch (tag & 7) {
+      case 0:
+        varint();
+      case 1:
+        at += 8;
+      case 2:
+        final length = varint();
+        at += length;
+      case 5:
+        at += 4;
+      default:
+        throw StateError('wire type ${tag & 7}');
+    }
+    fields.add((tag >> 3, tag & 7, bytes.sublist(start, at)));
+  }
+  return fields;
+}
+
+/// A length-delimited field's payload, [field] whole, past its tag and
+/// length.
+List<int> _payloadOf(List<int> field) {
+  var at = 0;
+  while (field[at++] & 0x80 != 0) {}
+  while (field[at++] & 0x80 != 0) {}
+  return field.sublist(at);
+}
+
+/// [value] as a protocol buffer varint.
+List<int> _varint(int value) {
+  final out = <int>[];
+  var left = value;
+  while (left >= 0x80) {
+    out.add(left & 0x7f | 0x80);
+    left >>= 7;
+  }
+  out.add(left);
+  return out;
+}

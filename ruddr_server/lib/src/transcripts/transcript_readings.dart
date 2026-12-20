@@ -44,8 +44,16 @@ final class TranscriptReadings<T extends TranscriptReading> {
     required this.fromJson,
     required this.takerOf,
     this.directory,
+    this.keeps,
     void Function(String message)? log,
   }) : _log = log ?? ((_) {});
+
+  /// Whether a reading read on is kept, its file written again: each one
+  /// that read a line is, unless this says it holds what its file kept,
+  /// as a chat's goal that the lines read since left as it was (S531):
+  /// its file's place to read on from then stands for it, as the lines
+  /// after it tell nothing new.
+  final bool Function(T reading)? keeps;
 
   /// What they read, as the log names it: `links`, `work`.
   final String what;
@@ -105,7 +113,17 @@ final class TranscriptReadings<T extends TranscriptReading> {
     for (final path in each) {
       if (await _readNew(path, kind)) read = true;
     }
-    if (read) await _keep(chatId, each);
+    final keeps = this.keeps;
+    // Each reading is asked, none skipped once one is kept: what it says
+    // marks it kept so (S531).
+    if (read &&
+        (keeps == null ||
+            [
+              for (final path in each)
+                if (_readings[path] case final reading?) keeps(reading),
+            ].contains(true))) {
+      await _keep(chatId, each);
+    }
     return sum([
       for (final path in each) ?_readings[path],
     ]);

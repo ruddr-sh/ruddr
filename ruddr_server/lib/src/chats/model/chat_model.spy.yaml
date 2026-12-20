@@ -50,6 +50,11 @@ fields:
   ### While it isn't, a message of yours waits for its copy with no clock
   ### running. Null from a server before S301.
   caughtUp: bool?
+  ### Its goal, and its loop, as each stands (S531; goals.md, It stands on
+  ### the box's head): null for none, and from a server before S531. Each
+  ### change comes as a `goal` event.
+  goal: ChatGoal?
+  loop: ChatLoop?
   ### The parts still on their way (chat-open/p1 A), each to come as its
   ### own change on the stream, after which a `follows` event names those
   ### still to come: none once all are in. A part named here reads as on

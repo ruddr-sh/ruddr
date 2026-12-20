@@ -1,0 +1,185 @@
+/* AUTOMATICALLY GENERATED CODE DO NOT MODIFY */
+/*   To generate run: "serverpod generate"    */
+
+// ignore_for_file: implementation_imports
+// ignore_for_file: library_private_types_in_public_api
+// ignore_for_file: non_constant_identifier_names
+// ignore_for_file: public_member_api_docs
+// ignore_for_file: type_literal_in_constant_pattern
+// ignore_for_file: use_super_parameters
+// ignore_for_file: invalid_use_of_internal_member
+
+// ignore_for_file: no_leading_underscores_for_library_prefixes
+import 'package:serverpod_client/serverpod_client.dart' as _isc;
+import '../transcripts/goal_actor.dart' as _igggh86p;
+import '../transcripts/goal_step.dart' as _ipnzcrqv;
+
+/// A line of a goal's or a loop's in its chat's thread (S531; goals.md,
+/// The thread tells each step), as its agent's transcript tells it: on
+/// your message that set it ([ChatItemKind.userText]), its kind, and a
+/// loop's interval, for its time line, "Goal · 14:30", "Every 5 minutes
+/// · 14:30"; on each other step's line, an information line
+/// ([ChatItemKind.notice]), what step it is and who took it, an app from
+/// before it drawing the line's text alone. Every field but its step and
+/// whether it's a loop's is nullable (SPEC §12.1).
+abstract class GoalLine
+    implements _isc.SerializableModel, _isc.ProtocolSerialization {
+  GoalLine._({
+    required this.step,
+    required this.loop,
+    this.by,
+    this.everySeconds,
+    this.reason,
+    this.checks,
+    this.durationMs,
+    this.tokens,
+  });
+
+  factory GoalLine({
+    required _ipnzcrqv.GoalStep step,
+    required bool loop,
+    _igggh86p.GoalActor? by,
+    int? everySeconds,
+    String? reason,
+    int? checks,
+    int? durationMs,
+    int? tokens,
+  }) = _GoalLineImpl;
+
+  factory GoalLine.fromJson(Map<String, dynamic> jsonSerialization) {
+    return GoalLine(
+      step: _ipnzcrqv.GoalStep.fromJson((jsonSerialization['step'] as String)),
+      loop: _isc.BoolJsonExtension.fromJson(jsonSerialization['loop']),
+      by: jsonSerialization['by'] == null
+          ? null
+          : _igggh86p.GoalActor.fromJson((jsonSerialization['by'] as String)),
+      everySeconds: jsonSerialization['everySeconds'] as int?,
+      reason: jsonSerialization['reason'] as String?,
+      checks: jsonSerialization['checks'] as int?,
+      durationMs: jsonSerialization['durationMs'] as int?,
+      tokens: jsonSerialization['tokens'] as int?,
+    );
+  }
+
+  _ipnzcrqv.GoalStep step;
+
+  /// A loop's line; false for a goal's.
+  bool loop;
+
+  /// Who took it: a pause's, a resume's, a clear's, a stop's or a met's;
+  /// null where its agent's record doesn't tell.
+  _igggh86p.GoalActor? by;
+
+  /// Your loop's: how often you set it to run, in seconds; null for one
+  /// at its agent's own pace, "When it sees fit".
+  int? everySeconds;
+
+  /// A check not met: why, as Claude's check says it.
+  String? reason;
+
+  /// Met: the checks it took, its time and its tokens, as its agent
+  /// tells them; null for what it doesn't.
+  int? checks;
+
+  int? durationMs;
+
+  int? tokens;
+
+  /// Returns a shallow copy of this [GoalLine]
+  /// with some or all fields replaced by the given arguments.
+  @_isc.useResult
+  GoalLine copyWith({
+    _ipnzcrqv.GoalStep? step,
+    bool? loop,
+    _igggh86p.GoalActor? by,
+    int? everySeconds,
+    String? reason,
+    int? checks,
+    int? durationMs,
+    int? tokens,
+  });
+  @override
+  Map<String, dynamic> toJson() {
+    return {
+      '__className__': 'GoalLine',
+      'step': step.toJson(),
+      'loop': loop,
+      if (by != null) 'by': by?.toJson(),
+      if (everySeconds != null) 'everySeconds': everySeconds,
+      if (reason != null) 'reason': reason,
+      if (checks != null) 'checks': checks,
+      if (durationMs != null) 'durationMs': durationMs,
+      if (tokens != null) 'tokens': tokens,
+    };
+  }
+
+  @override
+  Map<String, dynamic> toJsonForProtocol() {
+    return {
+      '__className__': 'GoalLine',
+      'step': step.toJson(),
+      'loop': loop,
+      if (by != null) 'by': by?.toJson(),
+      if (everySeconds != null) 'everySeconds': everySeconds,
+      if (reason != null) 'reason': reason,
+      if (checks != null) 'checks': checks,
+      if (durationMs != null) 'durationMs': durationMs,
+      if (tokens != null) 'tokens': tokens,
+    };
+  }
+
+  @override
+  String toString() {
+    return _isc.SerializationManager.encode(this);
+  }
+}
+
+class _Undefined {}
+
+class _GoalLineImpl extends GoalLine {
+  _GoalLineImpl({
+    required _ipnzcrqv.GoalStep step,
+    required bool loop,
+    _igggh86p.GoalActor? by,
+    int? everySeconds,
+    String? reason,
+    int? checks,
+    int? durationMs,
+    int? tokens,
+  }) : super._(
+         step: step,
+         loop: loop,
+         by: by,
+         everySeconds: everySeconds,
+         reason: reason,
+         checks: checks,
+         durationMs: durationMs,
+         tokens: tokens,
+       );
+
+  /// Returns a shallow copy of this [GoalLine]
+  /// with some or all fields replaced by the given arguments.
+  @_isc.useResult
+  @override
+  GoalLine copyWith({
+    _ipnzcrqv.GoalStep? step,
+    bool? loop,
+    Object? by = _Undefined,
+    Object? everySeconds = _Undefined,
+    Object? reason = _Undefined,
+    Object? checks = _Undefined,
+    Object? durationMs = _Undefined,
+    Object? tokens = _Undefined,
+  }) {
+    return GoalLine(
+      step: step ?? this.step,
+      loop: loop ?? this.loop,
+      by: by is _igggh86p.GoalActor? ? by : this.by,
+      everySeconds: everySeconds is int? ? everySeconds : this.everySeconds,
+      reason: reason is String? ? reason : this.reason,
+      checks: checks is int? ? checks : this.checks,
+      durationMs: durationMs is int? ? durationMs : this.durationMs,
+      tokens: tokens is int? ? tokens : this.tokens,
+    );
+  }
+}

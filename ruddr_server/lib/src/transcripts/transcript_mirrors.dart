@@ -146,7 +146,7 @@ final class TranscriptMirrors {
         );
         // A follow that started meanwhile gives them as they are now.
         if (_follows.containsKey(session)) return;
-        if (lines != null) await _write(session, lines);
+        if (lines != null) await _write(session, lines, mirror);
         await marker.writeAsString('$version', flush: true);
         _caughtUp[session] = version;
       } on MirrorException catch (error) {
@@ -331,8 +331,9 @@ final class TranscriptMirrors {
       restLines: restLinesOf(session),
     );
     late final StreamSubscription<void> lines;
+    final mirror = program.mirror!;
     lines = follow.lines.listen(
-      (line) => _give(session, line),
+      (line) => _give(session, line, mirror),
       onError: (Object error) {
         _log('${program.name}\'s session $session: $error');
         if (identical(_follows[session]?.lines, lines)) {
@@ -368,19 +369,23 @@ final class TranscriptMirrors {
 
   /// Takes [line] of [session]'s follow, written with those that came
   /// with it, once the writes before them ended.
-  void _give(String session, Map<String, Object?> line) {
+  void _give(
+    String session,
+    Map<String, Object?> line,
+    TranscriptMirror mirror,
+  ) {
     final pending = _pending[session];
     if (pending != null) {
       pending.add(line);
       return;
     }
     _pending[session] = [line];
-    unawaited(_writes.run(session, () => _writeGiven(session)));
+    unawaited(_writes.run(session, () => _writeGiven(session, mirror)));
   }
 
-  Future<void> _writeGiven(String session) async {
+  Future<void> _writeGiven(String session, TranscriptMirror mirror) async {
     try {
-      await _write(session, _pending.remove(session) ?? const []);
+      await _write(session, _pending.remove(session) ?? const [], mirror);
     } on FileSystemException catch (error) {
       _log('session $session: ${error.message}, ${error.path}');
     }
@@ -391,11 +396,17 @@ final class TranscriptMirrors {
   /// type it was first written with (S429): every reader takes each line
   /// of an id, so one given again under another, as a message Grok wrote
   /// itself that its reader gave as yours before S429, would read twice,
-  /// and stays as written.
+  /// and stays as written. One given again changed goes after the steps
+  /// its change tells, as its [mirror] reads them (S531;
+  /// TranscriptMirror.stepsOver), each written once, by its id.
   ///
   /// Throws [FileSystemException] when its transcript can't be read or
   /// written.
-  Future<void> _write(String session, List<Map<String, Object?>> lines) async {
+  Future<void> _write(
+    String session,
+    List<Map<String, Object?>> lines,
+    TranscriptMirror mirror,
+  ) async {
     final file = File(fileOf(session));
     final given = _given[session] ??= {
       for (final line in await _linesOf(file)) ?_idOf(line): line,
@@ -408,6 +419,15 @@ final class TranscriptMirrors {
       final held = given[id];
       if (held == text) continue;
       if (held != null && _typeOf(held) != line['type']) continue;
+      if (held != null) {
+        for (final step in mirror.stepsOver(held, line, _now().toUtc())) {
+          final stepId = step['id'];
+          if (stepId is! String || given.containsKey(stepId)) continue;
+          final stepText = jsonEncode(step);
+          given[stepId] = stepText;
+          out.writeln(stepText);
+        }
+      }
       given[id] = text;
       out.writeln(text);
     }

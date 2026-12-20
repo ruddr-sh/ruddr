@@ -1,0 +1,31 @@
+### A line of a goal's or a loop's in its chat's thread (S531; goals.md,
+### The thread tells each step), as its agent's transcript tells it: on
+### your message that set it ([ChatItemKind.userText]), its kind, and a
+### loop's interval, for its time line, "Goal · 14:30", "Every 5 minutes
+### · 14:30"; on each other step's line, an information line
+### ([ChatItemKind.notice]), what step it is and who took it, an app from
+### before it drawing the line's text alone. Every field but its step and
+### whether it's a loop's is nullable (SPEC §12.1).
+class: GoalLine
+fields:
+  step: GoalStep
+  ### A loop's line; false for a goal's.
+  loop: bool
+  ### Who took it: a pause's, a resume's, a clear's, a stop's or a met's;
+  ### null where its agent's record doesn't tell.
+  by: GoalActor?
+  ### Your loop's: how often you set it to run, in seconds; null for one
+  ### at its agent's own pace, "When it sees fit".
+  everySeconds: int?
+  ### A check not met: why, as Claude's check says it.
+  reason: String?
+  ### Met: the checks it took, its time and its tokens, as its agent
+  ### tells them; null for what it doesn't.
+  checks: int?
+  durationMs: int?
+  tokens: int?
+  ### The command its line stands for, as the box types it: `/goal …`,
+  ### `/goal pause`, `/goal resume`, `/goal clear`, `/loop …`. A send of
+  ### it is proven typed by this line (S529, D2), as a message is by its
+  ### own. Null for a step no command takes.
+  typedAs: String?, scope=serverOnly

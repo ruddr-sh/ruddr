@@ -1,0 +1,30 @@
+### What step of a goal's or a loop's a line tells (S531; GoalLine).
+enum: GoalStep
+serialized: byName
+default: unknown
+values:
+  ### You set it: your message, its words.
+  - started
+  ### Claude checked the goal as it would stop, and it isn't met yet: the
+  ### turn it goes on with opens with it, with Claude's reason.
+  - notMet
+  ### A turn its agent started toward the goal by itself, as Grok's goal
+  ### turns: it opens that turn.
+  - goalTurn
+  ### A loop fired: it opens the turn the firing starts, at its time, with
+  ### the loop's words where its line names them.
+  - fired
+  ### The goal was paused: by you, with your `/goal pause` or your
+  ### interrupt, or by its agent's program, as Grok after its rounds with
+  ### no call.
+  - paused
+  ### You resumed the goal: your `/goal resume`, or your message.
+  - resumed
+  ### You cleared the goal.
+  - cleared
+  ### A loop stopped.
+  - stopped
+  ### The goal is met: it closes it, with its checks, time and tokens
+  ### where its agent tells them.
+  - met
+  - unknown

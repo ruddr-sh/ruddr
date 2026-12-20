@@ -53,6 +53,8 @@ import 'grok_shortcuts.dart';
 import 'grok_slash_commands.dart';
 import 'grok_stops.dart';
 import 'grok_usage.dart';
+import '../transcripts/goal_book.dart' show GoalFact;
+import 'grok_goals.dart' show grokGoalFacts;
 
 /// Grok behind the agents' contract (S317; other-agents.md, What each agent
 /// offers; design page 58): Grok Build's CLI, `grok`, in a terminal in hc
@@ -232,6 +234,26 @@ final class GrokProgram extends AgentProgram {
 
   @override
   LineTokens? tokensOf(String line) => grokTokens(line);
+
+  /// Its store's goal, its goal's calls, its loops' commands and firings,
+  /// and its turns (S531; S530's probe).
+  @override
+  List<GoalFact> goalFactsOf(String line) => grokGoalFacts(line);
+
+  @override
+  bool get keepsGoals => true;
+
+  @override
+  bool get keepsLoops => true;
+
+  /// Its goal paused while it works, resumed while it's paused: 2.0.25
+  /// refuses a clear, "Clearing a goal isn't supported" (S530's probe).
+  @override
+  List<GoalAction> goalActionsOf(ChatGoalState state) => switch (state) {
+    ChatGoalState.working => const [GoalAction.pause],
+    ChatGoalState.paused => const [GoalAction.resume],
+    _ => const [],
+  };
 
   @override
   ChoicesReader choicesReader() => GrokChoices();

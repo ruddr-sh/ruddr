@@ -13,11 +13,13 @@ import '../timing/model_build.dart';
 import '../transcripts/chat_map.dart' show MapRead;
 import '../transcripts/chat_tail.dart';
 import '../transcripts/entry.dart' show RunningCalls;
+import '../transcripts/goal_book.dart' show GoalStand;
 import '../transcripts/page_lead.dart'
     show OpenRun, RunStamper, isRuddrs, noRun, runOfLead;
 import '../transcripts/transcript_service.dart';
 import '../transcripts/whole_at.dart';
 import 'auto_resume.dart' show heldForLostConnection;
+import 'chat_goals.dart';
 import 'chat_list.dart';
 import 'start_reads.dart';
 import 'chat_streams.dart' show attentionOf, mapChange;
@@ -51,6 +53,7 @@ final class ChatModels {
     this.approvalLines,
     this.views,
     this.times,
+    this.goals,
     this.screenWait = const Duration(seconds: 2),
     this.buildsAtOnce,
     this.buildPace,
@@ -86,6 +89,11 @@ final class ChatModels {
   /// Where each model a device's stream builds keeps its time, with its
   /// parts' (S342; [ModelBuild]); without it, none is kept.
   final CallTimes? times;
+
+  /// Each chat's goal and loop as they stand (S531): a model carries them
+  /// as last read, a read of them begun as it's built, and each change
+  /// comes as a `goal` event; without them, a model has neither.
+  final ChatGoals? goals;
 
   /// How long a read of an agent's screen waits before it goes without.
   final Duration screenWait;
@@ -210,6 +218,15 @@ final class ChatModels {
             );
           }),
         );
+    }
+    // Its goal and loop, as each changes (S531).
+    if (goals case final goals?) {
+      _subscriptions.add(
+        goals.moved.listen((chatId) {
+          if (!_wanted(chatId)) return;
+          _part(chatId, _Kind.goal, ++_seq, goals.standOf(chatId));
+        }),
+      );
     }
     if (threads case final threads?) {
       _subscriptions
@@ -801,10 +818,16 @@ final class ChatModels {
   /// Chat [typed.chatId]'s line [typed.item], told already, proved the
   /// app's send typed (S307): its turn's item goes again, in its place,
   /// with the id the app sent it with, for the app to pair it by. An item
-  /// its turn no longer holds goes nowhere.
+  /// its turn no longer holds goes nowhere. A loop's Stop draws nothing
+  /// (S531; SendOnce.withSendId): the line its tail told before its send
+  /// was proved, as your message, goes.
   void _onTyped(({int chatId, String item, String sendId}) typed) {
     final chatId = typed.chatId;
     if (!_wanted(chatId)) return;
+    if (agents.sendOnce.stopsLoop(typed.sendId)) {
+      _items(chatId, const [], removed: [typed.item]);
+      return;
+    }
     unawaited(() async {
       try {
         // The turn as its transcripts keep it, its line's run and place
@@ -1715,11 +1738,11 @@ final class _Client {
           ChatModelEvent(
             kind: ChatModelEventKind.items,
             chatId: chatId,
-            // A live line, which no read gave out, with its send's id
-            // ([TranscriptService.withSendId]).
+            // A live line, which no read gave out, with its send's id, or
+            // none of a loop's Stop (S531; SendOnce.withSendId).
             items: [
               for (final item in items)
-                models.agents.sendOnce.withSendId(ChatModels.cut(item)),
+                ?models.agents.sendOnce.withSendId(ChatModels.cut(item)),
             ],
             removedIds: removed,
             pulledIds: pulled,
@@ -1847,6 +1870,12 @@ final class _Client {
             kind: ChatModelEventKind.answered,
             chatId: chatId,
             answeredThreads: value as List<AnsweredThread>?,
+          ),
+          _Kind.goal => ChatModelEvent(
+            kind: ChatModelEventKind.goal,
+            chatId: chatId,
+            goal: (value as GoalStand?)?.goal,
+            loop: value?.loop,
           ),
           _Kind.turn || _Kind.map => throw StateError('told above'),
         });
@@ -2241,7 +2270,8 @@ enum _Kind {
   threads,
   screen,
   history,
-  answered;
+  answered,
+  goal;
 
   /// The part of a model it is, which may come after it (chat-open/p1 A);
   /// null for one a model always holds.
@@ -2250,7 +2280,7 @@ enum _Kind {
     threads => ChatModelPart.threads,
     screen => ChatModelPart.screen,
     history => ChatModelPart.historyExpiry,
-    turn || draft || answered => null,
+    turn || draft || answered || goal => null,
   };
 }
 
@@ -2564,6 +2594,11 @@ final class _ModelReads {
     final answered =
         models.decisions?.answeredIn(chatId) ?? const <AnsweredThread>[];
     told.seqs[_Kind.answered] = ++models._seq;
+    // Its goal and loop as last read, read again now (S531).
+    final goals = models.goals;
+    final stand = goals?.standOf(chatId);
+    told.seqs[_Kind.goal] = ++models._seq;
+    if (goals != null) unawaited(goals.readNow(chatId));
     return ChatModel(
       chatId: chatId,
       turn: turn.value.turn,
@@ -2576,6 +2611,8 @@ final class _ModelReads {
       threads: const [],
       answeredThreads: answered,
       caughtUp: models.list.caughtUp(chatId),
+      goal: stand?.goal,
+      loop: stand?.loop,
     );
   }
 

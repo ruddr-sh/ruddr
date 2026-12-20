@@ -651,7 +651,8 @@ final class ChatStreams {
                 TailContext() ||
                 TailDequeued() ||
                 TailNoteIn() ||
-                TailThreadSpan() => null,
+                TailThreadSpan() ||
+                TailLoopStop() => null,
               };
               if (out != null) send(() => out);
             },

@@ -14,6 +14,8 @@ import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
 import 'package:serverpod/serverpod.dart' as _is;
 import '../../chats/chat_draft.dart' as _i0a2u4bq;
 import '../../chats/model/chat_decision.dart' as _i7j7082w;
+import '../../chats/model/chat_goal.dart' as _i1hs3qj5;
+import '../../chats/model/chat_loop.dart' as _ih3syzvh;
 import '../../chats/model/chat_model.dart' as _i46hvgkb;
 import '../../chats/model/chat_model_event_kind.dart' as _ivb4stvw;
 import '../../chats/model/chat_model_part.dart' as _i7pko1tr;
@@ -63,6 +65,8 @@ abstract class ChatModelEvent
     this.screenText,
     this.historyExpiresAt,
     this.caughtUp,
+    this.goal,
+    this.loop,
     this.follows,
     this.before,
     this.fillKey,
@@ -87,6 +91,8 @@ abstract class ChatModelEvent
     String? screenText,
     DateTime? historyExpiresAt,
     bool? caughtUp,
+    _i1hs3qj5.ChatGoal? goal,
+    _ih3syzvh.ChatLoop? loop,
     List<_i7pko1tr.ChatModelPart>? follows,
     String? before,
     String? fillKey,
@@ -172,6 +178,16 @@ abstract class ChatModelEvent
       caughtUp: jsonSerialization['caughtUp'] == null
           ? null
           : _is.BoolJsonExtension.fromJson(jsonSerialization['caughtUp']),
+      goal: jsonSerialization['goal'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<_i1hs3qj5.ChatGoal>(
+              jsonSerialization['goal'],
+            ),
+      loop: jsonSerialization['loop'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<_ih3syzvh.ChatLoop>(
+              jsonSerialization['loop'],
+            ),
       follows: jsonSerialization['follows'] == null
           ? null
           : _i9eg9cwp.Protocol().deserialize<List<_i7pko1tr.ChatModelPart>>(
@@ -278,6 +294,12 @@ abstract class ChatModelEvent
   /// ChatModel.caughtUp, as it changes (S301).
   bool? caughtUp;
 
+  /// goal: the chat's goal and its loop as they stand now, each null for
+  /// none, as either changes (S531; ChatModel.goal, ChatModel.loop).
+  _i1hs3qj5.ChatGoal? goal;
+
+  _ih3syzvh.ChatLoop? loop;
+
   /// follows: the parts of the chat's model still on their way, each
   /// time they shrink (ChatModel.follows), none once all are in. turn:
   /// those on their way after it, its records among them while the
@@ -322,6 +344,8 @@ abstract class ChatModelEvent
     String? screenText,
     DateTime? historyExpiresAt = const _is.$UndefinedDateTime(),
     bool? caughtUp,
+    _i1hs3qj5.ChatGoal? goal = const _UndefinedChatModelEvent$goal(),
+    _ih3syzvh.ChatLoop? loop = const _UndefinedChatModelEvent$loop(),
     List<_i7pko1tr.ChatModelPart>? follows =
         const _is.$UndefinedList<_i7pko1tr.ChatModelPart>(),
     String? before,
@@ -354,6 +378,8 @@ abstract class ChatModelEvent
       if (historyExpiresAt != null)
         'historyExpiresAt': historyExpiresAt?.toJson(),
       if (caughtUp != null) 'caughtUp': caughtUp,
+      if (goal != null) 'goal': goal?.toJson(),
+      if (loop != null) 'loop': loop?.toJson(),
       if (follows != null)
         'follows': follows?.toJson(valueToJson: (v) => v.toJson()),
       if (before != null) 'before': before,
@@ -389,6 +415,8 @@ abstract class ChatModelEvent
       if (historyExpiresAt != null)
         'historyExpiresAt': historyExpiresAt?.toJson(),
       if (caughtUp != null) 'caughtUp': caughtUp,
+      if (goal != null) 'goal': goal?.toJsonForProtocol(),
+      if (loop != null) 'loop': loop?.toJsonForProtocol(),
       if (follows != null)
         'follows': follows?.toJson(valueToJson: (v) => v.toJson()),
       if (before != null) 'before': before,
@@ -439,6 +467,16 @@ class _UndefinedChatModelEvent$stateChange extends _is.UndefinedSentinel
   const _UndefinedChatModelEvent$stateChange();
 }
 
+class _UndefinedChatModelEvent$goal extends _is.UndefinedSentinel
+    implements _i1hs3qj5.ChatGoal {
+  const _UndefinedChatModelEvent$goal();
+}
+
+class _UndefinedChatModelEvent$loop extends _is.UndefinedSentinel
+    implements _ih3syzvh.ChatLoop {
+  const _UndefinedChatModelEvent$loop();
+}
+
 class _ChatModelEventImpl extends ChatModelEvent {
   _ChatModelEventImpl({
     required _ivb4stvw.ChatModelEventKind kind,
@@ -459,6 +497,8 @@ class _ChatModelEventImpl extends ChatModelEvent {
     String? screenText,
     DateTime? historyExpiresAt,
     bool? caughtUp,
+    _i1hs3qj5.ChatGoal? goal,
+    _ih3syzvh.ChatLoop? loop,
     List<_i7pko1tr.ChatModelPart>? follows,
     String? before,
     String? fillKey,
@@ -481,6 +521,8 @@ class _ChatModelEventImpl extends ChatModelEvent {
          screenText: screenText,
          historyExpiresAt: historyExpiresAt,
          caughtUp: caughtUp,
+         goal: goal,
+         loop: loop,
          follows: follows,
          before: before,
          fillKey: fillKey,
@@ -514,6 +556,8 @@ class _ChatModelEventImpl extends ChatModelEvent {
     Object? screenText = _Undefined,
     DateTime? historyExpiresAt = const _is.$UndefinedDateTime(),
     Object? caughtUp = _Undefined,
+    _i1hs3qj5.ChatGoal? goal = const _UndefinedChatModelEvent$goal(),
+    _ih3syzvh.ChatLoop? loop = const _UndefinedChatModelEvent$loop(),
     List<_i7pko1tr.ChatModelPart>? follows =
         const _is.$UndefinedList<_i7pko1tr.ChatModelPart>(),
     Object? before = _Undefined,
@@ -556,6 +600,8 @@ class _ChatModelEventImpl extends ChatModelEvent {
           ? this.historyExpiresAt
           : historyExpiresAt,
       caughtUp: caughtUp is bool? ? caughtUp : this.caughtUp,
+      goal: goal is _is.UndefinedSentinel ? this.goal?.copyWith() : goal,
+      loop: loop is _is.UndefinedSentinel ? this.loop?.copyWith() : loop,
       follows: follows is _is.UndefinedSentinel
           ? this.follows?.map((e0) => e0).toList()
           : follows,

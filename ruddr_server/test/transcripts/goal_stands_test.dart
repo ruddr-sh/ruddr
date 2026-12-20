@@ -1,0 +1,468 @@
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/transcripts/goal_book.dart';
+import 'package:ruddr_server/src/transcripts/goal_reader.dart';
+import 'package:test/test.dart';
+
+import 'support/fixtures.dart';
+import 'support/goal_lines.dart';
+
+/// A chat's goal and its loop as they stand (S531; goals.md, It stands on
+/// the box's head), as its agent's transcripts tell them, read once and
+/// read on from there (ChatGoalReader): Claude's goal from its
+/// `goal_status` lines, set, checked and met or cleared, waiting for your
+/// message once a turn ends before it's met; its loops from its CronCreate
+/// and ScheduleWakeup calls, their results and their firings, each next
+/// firing told, and a `/clear`'s carry; Grok's from your `/goal`, its
+/// agent's goal calls and its store's goal, and its loops from the
+/// commands its agent runs (L182, L461, S530). Codex's are S534's.
+void main() {
+  /// Chat 1's goal and loop, an agent of [kind]'s, as [lines] tell them,
+  /// read from a transcript in a scratch folder, on a machine whose clock
+  /// is [offsetAt] from UTC when given, else on this one's (mechanics
+  /// only).
+  Future<GoalStand> standOf(
+    AgentKind kind,
+    List<String> lines, {
+    Duration Function(DateTime at)? offsetAt,
+  }) async {
+    final folder = (await scratchFolder()).path;
+    final path = '$folder/transcript.jsonl';
+    await writeLines(path, lines);
+    return ChatGoalReader(
+      directory: '$folder/goals',
+      offsetAt: offsetAt ?? localOffsetAt,
+    ).read(1, kind, [path]);
+  }
+
+  group('Given Claude\'s goal recording, L182\'s,', () {
+    test(
+      'when it is read through your /goal at 13:29:40, '
+      'then its goal stands unchecked since then, its condition its objective, taking Clear.',
+      () async {
+        final stand = await standOf(
+          AgentKind.claude,
+          linesThrough('claude/goal.jsonl', '05adac38'),
+        );
+
+        expect(
+          stand.goal?.toJson(),
+          ChatGoal(
+            objective:
+                'the file notes.txt in this folder holds exactly three '
+                'lines: one, two, three',
+            state: ChatGoalState.unchecked,
+            since: DateTime.utc(2026, 11, 20, 13, 29, 40, 525),
+            actions: [GoalAction.clear],
+          ).toJson(),
+        );
+      },
+    );
+
+    test(
+      'when it is read through its goal\'s second check not met, at 13:34:24, '
+      'then its goal stands checking, 2 checks, with Claude\'s reason.',
+      () async {
+        final goal = (await standOf(
+          AgentKind.claude,
+          linesThrough('claude/goal.jsonl', '8532c8ba'),
+        )).goal;
+
+        expect(
+          (goal?.state, goal?.checks, goal?.reason?.substring(0, 47)),
+          (
+            ChatGoalState.checking,
+            2,
+            'Only two replies in the transcript end with the',
+          ),
+        );
+      },
+    );
+
+    test(
+      'when it is read through your interrupt at 13:30:39 of the turn its goal was checked in, '
+      'then its goal stands waiting for your message.',
+      () async {
+        final goal = (await standOf(
+          AgentKind.claude,
+          linesThrough('claude/goal.jsonl', '1fa046da'),
+        )).goal;
+
+        expect(goal?.state, ChatGoalState.waiting);
+      },
+    );
+
+    test(
+      'when it is read through its goal met at 13:34:25, '
+      'then no goal stands.',
+      () async {
+        final stand = await standOf(
+          AgentKind.claude,
+          linesThrough('claude/goal.jsonl', '366391de'),
+        );
+
+        expect(stand.goal, isNull);
+      },
+    );
+
+    test(
+      'when it is read through your goal cleared at 13:36:38, '
+      'then no goal stands.',
+      () async {
+        final stand = await standOf(
+          AgentKind.claude,
+          linesThrough('claude/goal.jsonl', 'b2108984'),
+        );
+
+        expect(stand.goal, isNull);
+      },
+    );
+  });
+
+  group('Given Claude\'s loop recording, L461\'s,', () {
+    test(
+      'when it is read through its CronCreate\'s result at 11:53:24, a loop every minute, '
+      'then its loop stands since then, every 60 seconds, its next firing at 11:54:22.',
+      () async {
+        final stand = await standOf(
+          AgentKind.claude,
+          linesThrough('claude/loop.jsonl', 'aae70907'),
+        );
+
+        expect(
+          stand.loop?.toJson(),
+          ChatLoop(
+            prompt:
+                'Run `sleep 10` with the Bash tool, then reply with the one '
+                'word tick.',
+            everySeconds: 60,
+            schedule: 'Every minute',
+            nextAt: DateTime.utc(2026, 12, 19, 11, 54, 22, 160),
+            since: DateTime.utc(2026, 12, 19, 11, 53, 24, 745),
+            taskId: 'bd19b933',
+          ).toJson(),
+        );
+      },
+    );
+
+    test(
+      'when it is read through its first firing at 11:54:22, '
+      'then its loop\'s next firing is at 11:55:22.',
+      () async {
+        final stand = await standOf(
+          AgentKind.claude,
+          linesThrough('claude/loop.jsonl', '95dff826'),
+        );
+
+        expect(
+          stand.loop?.nextAt,
+          DateTime.utc(2026, 12, 19, 11, 55, 22, 160),
+        );
+      },
+    );
+
+    test(
+      'when it is read through its agent\'s CronDelete at 12:00:55, '
+      'then no loop stands.',
+      () async {
+        final stand = await standOf(
+          AgentKind.claude,
+          linesThrough('claude/loop.jsonl', 'fa2424e7'),
+        );
+
+        expect(stand.loop, isNull);
+      },
+    );
+
+    test(
+      'when it is read through the result of the ScheduleWakeup of your /loop with no interval, at 12:01:19, '
+      'then its loop stands at its own pace, no interval, its next wake at 12:03.',
+      () async {
+        final loop = (await standOf(
+          AgentKind.claude,
+          linesThrough('claude/loop.jsonl', 'b3a363ed'),
+        )).loop;
+
+        expect(
+          (loop?.everySeconds, loop?.nextAt, loop?.since),
+          (
+            null,
+            DateTime.utc(2026, 12, 19, 12, 3),
+            DateTime.utc(2026, 12, 19, 12, 1, 19, 84),
+          ),
+        );
+      },
+    );
+
+    test(
+      'when it is read through that loop\'s wake at 12:03, '
+      'then its loop stands with no next wake, until its turn sets one.',
+      () async {
+        final loop = (await standOf(
+          AgentKind.claude,
+          linesThrough('claude/loop.jsonl', '0bcf3b35'),
+        )).loop;
+
+        expect(
+          (loop?.since, loop?.nextAt),
+          (DateTime.utc(2026, 12, 19, 12, 1, 19, 84), null),
+        );
+      },
+    );
+
+    test(
+      'when it is read through the ScheduleWakeup that stopped it, at 12:05:08, '
+      'then no loop stands.',
+      () async {
+        final stand = await standOf(
+          AgentKind.claude,
+          linesThrough('claude/loop.jsonl', 'ba9ac1fb'),
+        );
+
+        expect(stand.loop, isNull);
+      },
+    );
+  });
+
+  test(
+    'Given a /clear\'s new Claude transcript opening at 14:02 with the loop it carried, task 4f2a9c10 every 5 minutes, "Check the nightly build", '
+    'when it is read, '
+    'then that loop stands, every 300 seconds, its next firing at 14:05.',
+    () async {
+      final loop = (await standOf(AgentKind.claude, [
+        claudeCronCarry(
+          'c1',
+          DateTime.utc(2026, 12, 19, 14, 2),
+          taskId: '4f2a9c10',
+          cron: '*/5 * * * *',
+          prompt: 'Check the nightly build',
+        ),
+      ])).loop;
+
+      expect(
+        (loop?.prompt, loop?.taskId, loop?.everySeconds, loop?.nextAt),
+        (
+          'Check the nightly build',
+          '4f2a9c10',
+          300,
+          DateTime.utc(2026, 12, 19, 14, 5),
+        ),
+      );
+    },
+  );
+
+  group(
+    'Given a /clear\'s new Claude transcript opening at 12:30 UTC, 09:30 on its machine at -03:00, with the loop it carried, task 5e1b7d20 every two hours, its cron "0 */2 * * *", "Check the build",',
+    () {
+      final opened = DateTime.utc(2026, 12, 19, 12, 30);
+      final carried = claudeCronCarry(
+        'c1',
+        opened,
+        taskId: '5e1b7d20',
+        cron: '0 */2 * * *',
+        prompt: 'Check the build',
+      );
+
+      Duration minusThree(DateTime _) => const Duration(hours: -3);
+
+      test(
+        'when it is read, '
+        'then that loop\'s next firing is at 10:00 there, 13:00 UTC: Claude reads its cron in its machine\'s time.',
+        () async {
+          final loop = (await standOf(
+            AgentKind.claude,
+            [carried],
+            offsetAt: minusThree,
+          )).loop;
+
+          expect(loop?.nextAt, DateTime.utc(2026, 12, 19, 13));
+        },
+      );
+
+      test(
+        'when it is read through that loop\'s firing at 13:00:23 UTC, '
+        'then its next firing is at 12:00 there, 15:00 UTC.',
+        () async {
+          final loop = (await standOf(
+            AgentKind.claude,
+            [
+              carried,
+              claudeFire(
+                'f1',
+                DateTime.utc(2026, 12, 19, 13, 0, 23),
+                taskId: '5e1b7d20',
+                content: 'Check the build',
+              ),
+            ],
+            offsetAt: minusThree,
+          )).loop;
+
+          expect(loop?.nextAt, DateTime.utc(2026, 12, 19, 15));
+        },
+      );
+    },
+  );
+
+  group('Given Grok\'s goal recording, S530\'s,', () {
+    test(
+      'when it is read through its agent\'s CreateGoal at 12:51:19 after your /goal at 12:51:13, '
+      'then its goal stands working since your /goal, taking Pause.',
+      () async {
+        final goal = (await standOf(
+          AgentKind.grok,
+          linesThrough(
+            'grok/goal.jsonl',
+            '55f488ff-3396-44dd-8642-771475883dfc:2',
+          ),
+        )).goal;
+
+        expect(
+          [goal?.state, goal?.since, goal?.actions],
+          [
+            ChatGoalState.working,
+            DateTime.utc(2026, 12, 19, 12, 51, 13, 426),
+            [GoalAction.pause],
+          ],
+        );
+      },
+    );
+
+    test(
+      'when it is read through its agent\'s UpdateGoal complete at 12:53:55, '
+      'then no goal stands.',
+      () async {
+        final stand = await standOf(
+          AgentKind.grok,
+          linesThrough(
+            'grok/goal.jsonl',
+            '53aa9a56-b0d1-4a8d-a4e0-c52b04b0a560:6',
+          ),
+        );
+
+        expect(stand.goal, isNull);
+      },
+    );
+  });
+
+  test(
+    'Given Grok\'s goal "Make the importer\'s tests pass" its store holds paused after 3 goal turns that called nothing, '
+    'when it is read, '
+    'then its goal stands paused by Grok itself, taking Resume.',
+    () async {
+      final goal = (await standOf(AgentKind.grok, [
+        grokGoal(
+          objective: 'Make the importer\'s tests pass',
+          status: 'paused',
+          idleRounds: 3,
+        ),
+      ])).goal;
+
+      expect(
+        [goal?.state, goal?.pausedBy, goal?.actions],
+        [
+          ChatGoalState.paused,
+          GoalActor.program,
+          [GoalAction.resume],
+        ],
+      );
+    },
+  );
+
+  test(
+    'Given Grok\'s goal "Make the importer\'s tests pass" its store holds paused after one goal turn that called nothing, '
+    'when it is read, '
+    'then its goal stands paused by you.',
+    () async {
+      final goal = (await standOf(AgentKind.grok, [
+        grokGoal(
+          objective: 'Make the importer\'s tests pass',
+          status: 'paused',
+          idleRounds: 1,
+        ),
+      ])).goal;
+
+      expect(
+        (goal?.state, goal?.pausedBy),
+        (ChatGoalState.paused, GoalActor.you),
+      );
+    },
+  );
+
+  group('Given Grok\'s loop recording, S530\'s,', () {
+    test(
+      'when it is read through the command its agent ran for your /loop 1m, at 13:10:51, '
+      'then its loop stands every 60 seconds, its next firing a minute on.',
+      () async {
+        final loop = (await standOf(
+          AgentKind.grok,
+          linesThrough(
+            'grok/loop.jsonl',
+            '1ed8b851-20de-4e81-9a37-6204e66fc97e:7',
+          ),
+        )).loop;
+
+        expect(
+          (
+            loop?.prompt,
+            loop?.everySeconds,
+            loop?.nextAt?.difference(loop.since),
+          ),
+          (
+            'run the shell command `sleep 20`, then reply with the word tick',
+            60,
+            const Duration(seconds: 60),
+          ),
+        );
+      },
+    );
+
+    test(
+      'when it is read through its first firing at 13:12:00, '
+      'then its next firing is a minute after it, at 13:13:00.',
+      () async {
+        final loop = (await standOf(
+          AgentKind.grok,
+          linesThrough('grok/loop.jsonl', 'a9bd278a'),
+        )).loop;
+
+        expect(loop?.nextAt, DateTime.utc(2026, 12, 19, 13, 13, 0, 292));
+      },
+    );
+
+    test(
+      'when it is read through its agent\'s call that ended the loop\'s command, at 13:19:15, after your "Stop the loop.", '
+      'then no loop stands.',
+      () async {
+        final stand = await standOf(
+          AgentKind.grok,
+          linesThrough(
+            'grok/loop.jsonl',
+            'd344e05d-f436-423e-98d6-23d1e9a43578:4',
+          ),
+        );
+
+        expect(stand.loop, isNull);
+      },
+    );
+  });
+
+  test(
+    'Given Claude\'s goal recording read through its first check not met, at 13:34:21, its reading kept, '
+    'when a reader started again reads it on through its second, '
+    'then its goal stands as one reading of it whole: checking, 2 checks.',
+    () async {
+      final folder = (await scratchFolder()).path;
+      final path = '$folder/transcript.jsonl';
+      await writeLines(path, linesThrough('claude/goal.jsonl', 'e92a8bb0'));
+      await ChatGoalReader(
+        directory: '$folder/goals',
+      ).read(1, AgentKind.claude, [path]);
+
+      await writeLines(path, linesThrough('claude/goal.jsonl', '8532c8ba'));
+      final goal = (await ChatGoalReader(
+        directory: '$folder/goals',
+      ).read(1, AgentKind.claude, [path])).goal;
+
+      expect((goal?.state, goal?.checks), (ChatGoalState.checking, 2));
+    },
+  );
+}

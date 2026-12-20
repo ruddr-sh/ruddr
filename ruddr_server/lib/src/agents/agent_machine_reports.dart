@@ -215,6 +215,7 @@ abstract final class _Reports {
         :final at,
         :final queued,
         :final line,
+        :final whole,
       ) =>
         _took(
           record,
@@ -223,6 +224,7 @@ abstract final class _Reports {
           at,
           queued: queued,
           line: line,
+          whole: whole,
         ),
       Pulled(:final form, :final formBefore, :final at, :final line) => _pulled(
         record,
@@ -514,7 +516,8 @@ abstract final class _Reports {
   /// own, so one waiting already is another's (S220), as a command typed
   /// again while the first still waits. Taken, it closes at once when a
   /// turn on [t] ended by [at]'s millisecond or after it ([_byEnd]): the
-  /// turn it was taken into is over. Each ask before it in its lane,
+  /// turn it was taken into is over; and so does one whose line is
+  /// [whole], all it asked for, with the turn its typing opened (S531). Each ask before it in its lane,
   /// neither taken nor waiting, closes as superseded. A line that took or
   /// queued one already, read again, takes nothing ([TerminalRec.proven]).
   static _Found _took(
@@ -524,13 +527,14 @@ abstract final class _Reports {
     DateTime at, {
     required bool queued,
     String? line,
+    bool whole = false,
   }) {
     if (line != null && t.proven.containsKey(line)) return _Own.none;
     final lane = _untaken(record, t, null, null);
     final ask = _lineOwn(record, t, forms, at, queued: queued);
     if (ask == null) return _Own.none;
     final ended = t.endedAt;
-    final over = !queued && ended != null && _byEnd(at, ended);
+    final over = !queued && (whole || (ended != null && _byEnd(at, ended)));
     final before = [
       if (!queued)
         for (final it in lane)
@@ -543,14 +547,22 @@ abstract final class _Reports {
         if (it.id != ask.id || queued)
           if (!before.contains(it)) it,
     ];
+    // A command whose line is all it asked began no turn: the one its
+    // typing opened is over with it (S531).
+    final typedTurn = [
+      if (whole && !queued)
+        for (final it in record.liveTurns)
+          if (it.terminal == t.address && it.typed && it.at == ask.at) it,
+    ];
     return _Own(
-      [ask, ...before, t],
+      [ask, ...before, ...typedTurn, t],
       (_) => [
         if (queued)
           ask.copyWith(waiting: true, queuedAt: at)
         else
           _Handle.taken(ask, at, over: over, line: line),
         for (final it in before) _Handle.superseded(it),
+        ..._Handle.turnsEnded(typedTurn),
         if (line == null)
           t
         else

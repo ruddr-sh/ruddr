@@ -370,7 +370,10 @@ class AgentsEndpoint extends Endpoint {
   /// with a command its agent's terminal keeps is refused, and never
   /// reaches it. With the app's [sendId] for it, it's typed once, through
   /// a restart (S301): a send of an id sent before types nothing, and
-  /// answers as the first did.
+  /// answers as the first did. One that [stopsLoop], the strip's Stop of
+  /// the chat's loop, `Stop the loop "<its words>".` (S531; goals.md), is
+  /// marked so in its send's record: its own line draws as the loop's
+  /// stop, by you, and no bubble.
   Future<bool> sendToChat(
     Session session,
     int chatId,
@@ -379,6 +382,7 @@ class AgentsEndpoint extends Endpoint {
     bool? keepsDraft,
     List<MessageChip>? chips,
     String? sendId,
+    bool? stopsLoop,
   }) => RuddrServices.ownerVoice.speak(session, () async {
     return RuddrServices.agents.sendToChat(
       chatId,
@@ -387,6 +391,7 @@ class AgentsEndpoint extends Endpoint {
       keepsDraft: keepsDraft ?? false,
       chips: chips ?? const [],
       sendId: sendId,
+      stopsLoop: stopsLoop ?? false,
     );
   });
 

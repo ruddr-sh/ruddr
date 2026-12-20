@@ -1,0 +1,22 @@
+### A chat's loop as it stands (S531; goals.md, It stands on the box's
+### head), read from what its agent writes: Claude's newest CronCreate or
+### ScheduleWakeup that no CronDelete, stop or wake's turn without a next
+### ended; Grok's newest loop command still running. None once it stops.
+class: ChatLoop
+fields:
+  ### Its words, the prompt each firing runs.
+  prompt: String
+  ### How often it runs, in seconds; null for one at its agent's own pace,
+  ### "When it sees fit".
+  everySeconds: int?
+  ### Its agent's own words for how often, Claude's "Every minute"; null
+  ### where it gives none.
+  schedule: String?
+  ### When it fires next, as its agent tells or its interval gives; null
+  ### where neither does.
+  nextAt: DateTime?
+  ### When it was set.
+  since: DateTime
+  ### Its agent's id of it: Claude's job's, Grok's task's; null where it
+  ### has none.
+  taskId: String?

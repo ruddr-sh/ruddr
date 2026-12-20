@@ -1,0 +1,27 @@
+### A chat's goal as it stands (S531; goals.md, It stands on the box's
+### head), read from what its agent writes: Claude's last `goal_status`
+### line, Grok's goal as its session's store holds it. None once it's met
+### or cleared.
+class: ChatGoal
+fields:
+  ### Its words: Claude's condition, Grok's objective.
+  objective: String
+  state: ChatGoalState
+  ### When it was set; null where its agent doesn't tell.
+  since: DateTime?
+  ### Claude's: the checks not met since it was set, "Checked twice, not
+  ### met"; null for the other agents'.
+  checks: int?
+  ### Claude's: why its last check wasn't met.
+  reason: String?
+  ### Paused: who paused it, where its agent tells; null otherwise.
+  pausedBy: GoalActor?
+  ### The time its agent has worked toward it, in milliseconds, and the
+  ### tokens it took, as Grok's goal counts them. Null where its agent
+  ### counts none.
+  workedMs: int?
+  tokens: int?
+  ### What it takes from the strip as it stands, its agent's: Claude's
+  ### clear; Grok's pause while it works, resume while it's paused, and
+  ### no clear, which 2.0.25 refuses. Null from a server before S531.
+  actions: List<GoalAction>?

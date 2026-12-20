@@ -38,6 +38,9 @@ enum ChatModelEventKind implements _is.SerializableModel {
   /// The parts of the chat's model, or of a page of its history, still
   /// on their way changed (chat-open/p1 A).
   follows,
+
+  /// The chat's goal or loop changed (S531).
+  goal,
   unknown;
 
   static ChatModelEventKind fromJson(String name) {
@@ -74,6 +77,8 @@ enum ChatModelEventKind implements _is.SerializableModel {
         return ChatModelEventKind.answered;
       case 'follows':
         return ChatModelEventKind.follows;
+      case 'goal':
+        return ChatModelEventKind.goal;
       case 'unknown':
         return ChatModelEventKind.unknown;
       default:

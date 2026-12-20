@@ -93,6 +93,16 @@ enum AgentCan implements _isc.SerializableModel {
   /// (L446): Grok's `-m` and `--effort`. Claude's and Codex's launch
   /// flags save nothing.
   launchSavesDefault,
+
+  /// It keeps a goal it works toward until it's met (S531; goals.md),
+  /// set from the box's ◎ as its `/goal`: Claude's and Grok's. What its
+  /// goal takes as it stands is the goal's own (ChatGoal.actions).
+  goals,
+
+  /// It keeps a loop that runs a prompt again, on an interval or at its
+  /// own pace, until it's stopped (S531; goals.md), set as its `/loop`:
+  /// Claude's and Grok's. Every loop takes Stop.
+  loops,
   unknown;
 
   static AgentCan fromJson(String name) {
@@ -131,6 +141,10 @@ enum AgentCan implements _isc.SerializableModel {
         return AgentCan.switchSavesDefault;
       case 'launchSavesDefault':
         return AgentCan.launchSavesDefault;
+      case 'goals':
+        return AgentCan.goals;
+      case 'loops':
+        return AgentCan.loops;
       case 'unknown':
         return AgentCan.unknown;
       default:

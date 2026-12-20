@@ -3,7 +3,10 @@ import 'dart:convert';
 import 'dart:io';
 
 import '../agents/no_effort.dart';
+import '../generated/protocol.dart' show GoalActor;
+import '../transcripts/adapter.dart' show jsonObject;
 import '../transcripts/transcript_mirror.dart';
+import 'grok_goals.dart' show grokPausedBy;
 import 'grok_models.dart';
 import 'grok_reader.dart';
 import 'grok_sessions.dart';
@@ -123,9 +126,62 @@ final class GrokMirror implements TranscriptMirror {
   /// 2 since its reader's `runsOn` names the window its session runs with
   /// (S348); 3 since a call's line names the task its result left running,
   /// and an await's the tasks it saw end (S453), so that a restart reads
-  /// what a chat stopped before them left running.
+  /// what a chat stopped before them left running; 4 since its reader
+  /// gives the session's goal and marks a loop's notices (S531), so a
+  /// chat stopped before reads its goal and its loop.
   @override
-  int get linesVersion => 3;
+  int get linesVersion => 4;
+
+  /// Its goal paused, resumed or met (S531; S530's probe), which Grok
+  /// writes no line of: the reader's `goal` line given again, the same
+  /// goal, from active to paused, a pause, by Grok itself or by you
+  /// ([grokPausedBy]); from paused to active, a resume, by you, your
+  /// `/goal resume` or your message; to complete, met, by its agent, with
+  /// its time active and its tokens as its store holds them then. A
+  /// `goalStep` line, its id its goal's and its time.
+  @override
+  List<Map<String, Object?>> stepsOver(
+    String held,
+    Map<String, Object?> line,
+    DateTime at,
+  ) {
+    if (line case {
+      'type': 'goal',
+      'goalId': final String goal,
+      'status': final String status,
+    }) {
+      if (jsonObject(held) case {
+        'type': 'goal',
+        'goalId': final String was,
+        'status': final String before,
+      } when was == goal) {
+        final step = switch ((before, status)) {
+          ('active', 'paused') => (step: 'paused', by: grokPausedBy(line)),
+          ('paused', 'active') => (step: 'resumed', by: GoalActor.you),
+          ('active' || 'paused', 'complete') => (
+            step: 'met',
+            by: GoalActor.agent,
+          ),
+          _ => null,
+        };
+        if (step == null) return const [];
+        return [
+          {
+            'type': 'goalStep',
+            'id': 'goal:$goal:${at.millisecondsSinceEpoch}',
+            'at': at.toIso8601String(),
+            'step': step.step,
+            'by': step.by.name,
+            if (step.step == 'met') ...{
+              'activeMs': ?line['activeMs'],
+              'tokens': ?line['tokens'],
+            },
+          },
+        ];
+      }
+    }
+    return const [];
+  }
 
   /// Nothing for a session it keeps no folder of yet, as before its first
   /// turn.

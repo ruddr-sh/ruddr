@@ -16,6 +16,8 @@ import 'chat_links.dart';
 import 'chat_map.dart';
 import 'chat_tokens.dart';
 import 'chat_work.dart';
+import 'goal_book.dart' show GoalStand;
+import 'goal_reader.dart';
 import 'chat_tail.dart';
 import 'file_tail.dart';
 import 'entry.dart';
@@ -92,6 +94,7 @@ final class TranscriptService {
     ChatLinkReader? links,
     ChatWorkReader? work,
     ChatTokensReader? tokens,
+    ChatGoalReader? goals,
     MapKeeper? maps,
     TranscriptPager Function(TranscriptAdapter adapter)? pager,
     this.turnPages = 20,
@@ -101,6 +104,7 @@ final class TranscriptService {
        _links = links ?? ChatLinkReader(),
        _work = work ?? ChatWorkReader(),
        _tokens = tokens ?? ChatTokensReader(),
+       _goals = goals ?? ChatGoalReader(),
        _keeper = maps ?? MapKeeper();
 
   final HcGateway gateway;
@@ -163,12 +167,13 @@ final class TranscriptService {
   /// Each item as its reads give it out (S307; SendOnce.withSendId): the
   /// message of yours whose own line proved a send typed carries that
   /// send's id, its page's, its turn's, its fill's, its thread's and its
-  /// whole read's alike. As read without it.
-  final ChatItem Function(ChatItem item)? withSendId;
+  /// whole read's alike; one it gives out none of, a loop's Stop (S531),
+  /// none of them holds. As read without it.
+  final ChatItem? Function(ChatItem item)? withSendId;
 
   /// [items] as its reads give them out ([withSendId]).
   List<ChatItem> _out(List<ChatItem> items) => switch (withSendId) {
-    final shown? => [for (final item in items) shown(item)],
+    final shown? => [for (final item in items) ?shown(item)],
     null => items,
   };
 
@@ -223,6 +228,10 @@ final class TranscriptService {
   /// What each transcript told of its chat's requests (S357), kept where
   /// it says; in memory alone without one given.
   final ChatTokensReader _tokens;
+
+  /// What each transcript told of its chat's goal and loop (S531), kept
+  /// where it says; in memory alone without one given.
+  final ChatGoalReader _goals;
 
   /// Where each chat's map is kept (S119), across restarts too.
   final MapKeeper _keeper;
@@ -344,6 +353,7 @@ final class TranscriptService {
       await _links.forget(chatId);
       await _work.forget(chatId);
       await _tokens.forget(chatId);
+      await _goals.forget(chatId);
       for (final tail in _tails.remove(chatId)?.toList() ?? <ChatTail>[]) {
         await tail.close();
       }
@@ -392,6 +402,19 @@ final class TranscriptService {
     if (chat == null) return const [];
     final transcripts = await transcriptsOf(chatId);
     return _tokens.read(chatId, chat.agentKind, [
+      for (final transcript in transcripts) transcript.path,
+    ]);
+  }
+
+  /// Chat [chatId]'s goal and loop as they stand (S531; goals.md), read
+  /// from all its transcripts, what each told kept, across restarts too,
+  /// and only what was added read again: as its newest transcript tells
+  /// them. None for a chat this server doesn't have.
+  Future<GoalStand> goals(int chatId) async {
+    final chat = chatOf(chatId);
+    if (chat == null) return (goal: null, loop: null);
+    final transcripts = await transcriptsOf(chatId);
+    return _goals.read(chatId, chat.agentKind, [
       for (final transcript in transcripts) transcript.path,
     ]);
   }

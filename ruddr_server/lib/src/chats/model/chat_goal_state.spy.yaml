@@ -1,0 +1,19 @@
+### Where a chat's goal stands (S531; ChatGoal; goals.md, It stands on
+### the box's head).
+enum: ChatGoalState
+serialized: byName
+default: unknown
+values:
+  ### Claude's, set, before its first check: "Set".
+  - unchecked
+  ### Claude's, checked as it would stop, and not met.
+  - checking
+  ### Claude's, set, but its last turn ended without its check: Claude
+  ### goes on only within a turn something else starts, "Waits for your
+  ### message".
+  - waiting
+  ### Grok's: active, its agent taking turns toward it.
+  - working
+  ### Grok's: paused, by you or by itself (ChatGoal.pausedBy).
+  - paused
+  - unknown

@@ -793,7 +793,10 @@ class EndpointAgents extends _isc.EndpointRef {
   /// with a command its agent's terminal keeps is refused, and never
   /// reaches it. With the app's [sendId] for it, it's typed once, through
   /// a restart (S301): a send of an id sent before types nothing, and
-  /// answers as the first did.
+  /// answers as the first did. One that [stopsLoop], the strip's Stop of
+  /// the chat's loop, `Stop the loop "<its words>".` (S531; goals.md), is
+  /// marked so in its send's record: its own line draws as the loop's
+  /// stop, by you, and no bubble.
   _ida.Future<bool> sendToChat(
     int chatId,
     String text, {
@@ -801,6 +804,7 @@ class EndpointAgents extends _isc.EndpointRef {
     bool? keepsDraft,
     List<_ib9qcymk.MessageChip>? chips,
     String? sendId,
+    bool? stopsLoop,
   }) => caller.callServerEndpoint<bool>(
     'agents',
     'sendToChat',
@@ -811,6 +815,7 @@ class EndpointAgents extends _isc.EndpointRef {
       'keepsDraft': keepsDraft,
       'chips': chips,
       'sendId': sendId,
+      'stopsLoop': stopsLoop,
     },
   );
 

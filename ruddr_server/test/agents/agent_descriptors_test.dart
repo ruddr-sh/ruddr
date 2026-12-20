@@ -39,7 +39,7 @@ void main() {
       );
 
       test(
-        'then Claude can do all an agent may lack but reset its usage, leave out a feature (S386) and save a launch\'s pick as your default, its switch saving it (other-agents/p9 C).',
+        'then Claude can do all an agent may lack but reset its usage, leave out a feature (S386) and save a launch\'s pick as your default, its switch saving it (other-agents/p9 C), and keeps a goal and a loop (S531).',
         () {
           expect(descriptors.first.can, [
             AgentCan.allowHook,
@@ -55,6 +55,8 @@ void main() {
             AgentCan.toolsOff,
             AgentCan.connectorsOff,
             AgentCan.switchSavesDefault,
+            AgentCan.goals,
+            AgentCan.loops,
           ]);
         },
       );
@@ -86,7 +88,7 @@ void main() {
       );
 
       test(
-        'then Grok can only bring its own asking to Allow?\'s card, list its skills and commands, leave out tools and its connectors (S386), run on its subscriptions, which are login files (S383), and save a pick as your default by its switch and its launch alike (other-agents/p9 C).',
+        'then Grok can only bring its own asking to Allow?\'s card, list its skills and commands, leave out tools and its connectors (S386), run on its subscriptions, which are login files (S383), save a pick as your default by its switch and its launch alike (other-agents/p9 C), and keep a goal and a loop (S531).',
         () {
           expect(descriptors[3].can, [
             AgentCan.allowHook,
@@ -96,6 +98,8 @@ void main() {
             AgentCan.loginSubscriptions,
             AgentCan.switchSavesDefault,
             AgentCan.launchSavesDefault,
+            AgentCan.goals,
+            AgentCan.loops,
           ]);
         },
       );

@@ -44,6 +44,15 @@ fields:
   ### went, its fate is canceled, which another of your devices tells from
   ### a refusal, and a send of its id again goes as a first.
   canceled: bool, default=false
+  ### Whether it stops its chat's loop, a send of `Stop the loop "<its
+  ### words>".` from the strip's Stop (S531; goals.md): its own line draws
+  ### nothing, neither your message nor a line. Kept as long as its chat,
+  ### for its line to draw so.
+  stopsLoop: bool, default=false
+  ### A Stop's: its agent's own line of the loop's stop, by its item's id,
+  ### made in the turn this Stop opened or went into, which draws as the
+  ### stop by you (S531; goals.md); null while its agent made none.
+  stopLine: String?
 indexes:
   sent_message_send_id_idx:
     fields: sendId

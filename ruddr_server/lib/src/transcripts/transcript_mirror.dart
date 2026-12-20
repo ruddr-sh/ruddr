@@ -55,6 +55,17 @@ abstract interface class TranscriptMirror {
   /// its store (S499); null where they tell none.
   MirrorRunsOn? runsOnIn(List<String> transcript);
 
+  /// The lines [line] adds before it as it's written over [held], the
+  /// line of its id its transcript holds, at [at] (S531): the steps its
+  /// change tells that no line of the agent's own does, each with an `id`
+  /// of its own and its time, `at`, as Grok's goal paused or resumed. None
+  /// for a change that tells none.
+  List<Map<String, Object?>> stepsOver(
+    String held,
+    Map<String, Object?> line,
+    DateTime at,
+  );
+
   /// The lines [session]'s rest lines, those so far [written], gain from
   /// [rest], one read of [read]'s at a rest hc reported: none when it adds
   /// nothing. Each has an `id` and the time it falls at, `at`. What it

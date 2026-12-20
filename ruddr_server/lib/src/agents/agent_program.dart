@@ -19,6 +19,7 @@ import '../projects/agent_keeps.dart';
 import 'server_hc.dart';
 import 'settings_file.dart';
 import 'shortcut_part.dart';
+import '../transcripts/goal_book.dart' show GoalFact;
 
 /// How many columns an agent's terminal needs for the readers of its
 /// screen (S228; terminal.md, *Its size*): the parts below that read it,
@@ -70,9 +71,10 @@ abstract base class AgentProgram {
   /// (AccountPart.resets), its warm cache ([cacheLife]), its history's
   /// expiry ([historyRule]), its queue's pull ([queuePull]), its lists
   /// ([shortcuts]), each of a role's keys its launch leaves out what it
-  /// names by ([leftOutOf] of a role that sets them all, S386), and where
+  /// names by ([leftOutOf] of a role that sets them all, S386), where
   /// a pick saves your default ([switchSavesDefault],
-  /// [launchSavesDefault]).
+  /// [launchSavesDefault]), and its goal and loop ([keepsGoals],
+  /// [keepsLoops]; S531).
   @nonVirtual
   Set<AgentCan> get can => {
     if (hasAllowHook) AgentCan.allowHook,
@@ -89,6 +91,8 @@ abstract base class AgentProgram {
     ...leftOutOf(_everyKey).keysTaken,
     if (switchSavesDefault) AgentCan.switchSavesDefault,
     if (launchSavesDefault) AgentCan.launchSavesDefault,
+    if (keepsGoals) AgentCan.goals,
+    if (keepsLoops) AgentCan.loops,
   };
 
   /// A role that sets each key a role's file can leave out by, to a name
@@ -275,6 +279,24 @@ abstract base class AgentProgram {
   /// tokensOf): input, cache and output together, as its record gives
   /// them.
   LineTokens? tokensOf(String line);
+
+  /// What [line] of its transcript tells of its goal or its loop (S531;
+  /// GoalBook), in order; none for an agent that has neither, or a line
+  /// that tells nothing of them.
+  List<GoalFact> goalFactsOf(String line) => const [];
+
+  /// Whether it keeps a goal Ruddr reads, its facts [goalFactsOf] tells
+  /// (S531; AgentCan.goals): Claude's and Grok's. Codex's is S534's.
+  bool get keepsGoals => false;
+
+  /// Whether it keeps a loop Ruddr reads, its facts [goalFactsOf] tells
+  /// (S531; AgentCan.loops): Claude's and Grok's.
+  bool get keepsLoops => false;
+
+  /// What its goal takes from the strip standing [state], each its
+  /// `/goal`'s (S531; ChatGoal.actions), in the strip's order: none for an
+  /// agent whose goal Ruddr doesn't read.
+  List<GoalAction> goalActionsOf(ChatGoalState state) => const [];
 
   /// A reader of the choices its transcript names it last ran with, from
   /// the transcript's end (launchNamedIn).

@@ -1832,6 +1832,7 @@ final class ChatList {
       case TailDequeued() ||
           TailNoteIn() ||
           TailThreadSpan() ||
+          TailLoopStop() ||
           TailTurnFailed() ||
           TailTurnInterrupted() ||
           TailTurnStarted() ||

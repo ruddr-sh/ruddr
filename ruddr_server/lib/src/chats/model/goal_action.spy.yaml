@@ -1,0 +1,13 @@
+### What a chat's goal takes from the strip as it stands (S531;
+### ChatGoal.actions; goals.md), each its agent's `/goal`'s.
+enum: GoalAction
+serialized: byName
+default: unknown
+values:
+  ### Pauses it: `/goal pause`.
+  - pause
+  ### Resumes it: `/goal resume`.
+  - resume
+  ### Clears it: `/goal clear`.
+  - clear
+  - unknown

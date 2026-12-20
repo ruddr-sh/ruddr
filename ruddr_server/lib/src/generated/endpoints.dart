@@ -890,6 +890,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<String?>(),
               nullable: true,
             ),
+            'stopsLoop': _is.ParameterDescription(
+              name: 'stopsLoop',
+              type: _is.getType<bool?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -904,6 +909,7 @@ class Endpoints extends _is.EndpointDispatch {
                     keepsDraft: params['keepsDraft'],
                     chips: params['chips'],
                     sendId: params['sendId'],
+                    stopsLoop: params['stopsLoop'],
                   ),
         ),
         'sendFate': _is.MethodConnector(

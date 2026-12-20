@@ -286,7 +286,9 @@ const antigravityClassified = {
 /// message Grok wrote itself that a transcript written before S429 holds
 /// as a `userText` line, which tells its notice (S432); and the ids of the
 /// tasks a call's result left running or saw end, which its row reads of
-/// what it left running (S453; GrokCommands).
+/// what it left running (S453; GrokCommands); a loop's firing's mark and
+/// the loop's words, its own of its command, and its goal's step, paused
+/// or resumed, and who took it (S531).
 const grokDrawn = {
   'type',
   'id',
@@ -303,6 +305,26 @@ const grokDrawn = {
   'call',
   'background',
   'ends[]',
+  'loop',
+  'prompt',
+  'step',
+  'by',
+};
+
+/// The fields of the reader's `goal` line, Grok's goal as its store's root
+/// holds it (S531; grokGoalFacts), which draws nothing: its id, objective
+/// and status, its rounds with no call, its time active, its goal turns
+/// and its tokens.
+const grokGoals = {
+  'type',
+  'id',
+  'goalId',
+  'objective',
+  'status',
+  'idleRounds',
+  'activeMs',
+  'continuations',
+  'tokens',
 };
 
 /// The fields the Grok adapter reads of its reader's line it draws nothing
@@ -347,6 +369,8 @@ String sanitizeLine(AgentKind kind, String line) {
     if (json.containsKey('grok')) return jsonEncode(json);
     return jsonEncode(
       project(json, switch (adapterFor(kind).parse(line)) {
+        // Its goal draws nothing, and tells it whole (S531).
+        Skipped() when json['type'] == 'goal' => grokGoals,
         // What its session runs on draws nothing, and tells its window.
         Skipped() || WindowEntry() => grokClassified,
         _ => grokDrawn,

@@ -103,6 +103,12 @@ fields:
   ### as its `<ruddr-resume>` note, so that the app knows it by its label,
   ### never by its words. Null for any other item.
   ruddrResume: bool?
+  ### A goal's or a loop's line (S531; goals.md, The thread tells each
+  ### step): on your message that set one, its kind and interval; on an
+  ### information line ([ChatItemKind.notice]), the step it tells, so that
+  ### the app knows it by its label, never by its words. Null for any other
+  ### item, and from a server before S531.
+  goalLine: GoalLine?
   ### A pause's line a restart made ([ChatItemKind.paused], in its own
   ### chat; S233): what stopped its terminal, as hc told it, "WSL
   ### restarted", "WSL shut down" or "hc's holder stopped". Null for every
