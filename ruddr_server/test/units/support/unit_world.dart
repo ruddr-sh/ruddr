@@ -21,6 +21,7 @@ import 'package:ruddr_server/src/projects/project_service.dart';
 import 'package:ruddr_server/src/reviews/review_git.dart';
 import 'package:ruddr_server/src/roles/roles.dart';
 import 'package:ruddr_server/src/rows/rule_rows.dart';
+import 'package:ruddr_server/src/starts/starts.dart';
 import 'package:ruddr_server/src/state/state_service.dart';
 import 'package:ruddr_server/src/team/housekeeping.dart';
 import 'package:ruddr_server/src/threads/thread_service.dart';
@@ -698,7 +699,7 @@ final class UnitWorld {
         'Notes',
       ],
     ]) {
-      final result = await Process.run('git', [
+      final result = await Starts.here.run('git', [
         '-C',
         repository,
         ...args,
@@ -774,7 +775,7 @@ final class UnitWorld {
     final repository = worktree ?? repositoryOf(coordinator);
     final file = File('$repository/notes.txt');
     final before = await file.readAsString();
-    Future<void> git(List<String> args) => Process.run('git', [
+    Future<void> git(List<String> args) => Starts.here.run('git', [
       '-C',
       repository,
       ...args,
@@ -783,7 +784,7 @@ final class UnitWorld {
     await file.writeAsString(base);
     await git(['add', 'notes.txt']);
     await file.writeAsString('$base$line\n');
-    final diff = await Process.run('git', [
+    final diff = await Starts.here.run('git', [
       '-C',
       repository,
       'diff',
@@ -1291,7 +1292,7 @@ final class UnitWorld {
   /// What git prints in [repository] for [args], trimmed. Throws
   /// [StateError] when it fails (mechanics only).
   Future<String> git(String repository, List<String> args) async {
-    final result = await Process.run('git', [
+    final result = await Starts.here.run('git', [
       '-C',
       repository,
       ...args,

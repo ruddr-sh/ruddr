@@ -1940,7 +1940,7 @@ projects:
         'Given a team whose project app lands on main, pushed to its remote, '
         'and S80, writing server/s80.txt, passed, landed by pull request, '
         'and its CI failed in a flaky job, so it went back to its member, '
-        'and its member handed in the same patch, passed again in round 2,',
+        'and its member handed in the same patch, passed again in round 2, a second or more after its branch\'s commit,',
         () {
           late PullLands lands;
           late String first;
@@ -1974,6 +1974,7 @@ projects:
             );
             await world.units.pass(lands.pool.reviewer.token, 'S80');
             await world.endTurn(lands.pool.reviewer);
+            await lands.pastTheSecondOf('unit/S80');
           });
 
           group('when you land S80 by pull request again,', () {
@@ -2152,7 +2153,7 @@ projects:
       group(
         'Given a team whose project app lands on main, pushed to its remote, '
         'and S80, writing server/s80.txt, passed, landed by pull request, '
-        'and GitHub cancelled its CI run, so its land failed,',
+        'and GitHub cancelled its CI run, so its land failed, a second or more after its branch\'s commit,',
         () {
           late PullLands lands;
           late String first;
@@ -2169,6 +2170,7 @@ projects:
             first = await lands.headOf('unit/S80');
             await lands.gh.checksOn(first, {'project': 'cancel'});
             await lands.aMinutePasses();
+            await lands.pastTheSecondOf('unit/S80');
           });
 
           group('when you land S80 by pull request again,', () {

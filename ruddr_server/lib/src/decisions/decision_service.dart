@@ -59,6 +59,7 @@ import 'thread_file.dart';
 import '../keyed_reads.dart';
 import '../sent_in.dart';
 import '../serial.dart';
+import '../starts/starts.dart';
 import '../timing/call_timing.dart';
 
 part 'answers.dart';
@@ -134,13 +135,15 @@ final class DecisionService {
     DateTime Function()? now,
     Timer Function(Duration after, void Function() callback)? timer,
     void Function(String message)? log,
+    Starts? starts,
   }) : servers = servers ?? LanguageServers(languages: languages),
        mainEvery = mainEvery ?? const Duration(minutes: 1),
        pullEvery = pullEvery ?? const Duration(minutes: 1),
        _files = files ?? filesBound(),
        _now = now ?? DateTime.now,
        _timer = timer ?? Timer.new,
-       _log = log ?? ((_) {});
+       _log = log ?? ((_) {}),
+       _starts = starts ?? Starts.here;
 
   /// The server's data directory: the decisions' folders are under its
   /// `decisions/`.
@@ -223,6 +226,10 @@ final class DecisionService {
   /// environment it runs in.
   final String git;
   final Map<String, String>? environment;
+
+  /// What starts its git runs (S546), its reviews' and pages' too: the
+  /// server's own spawner unless given.
+  final Starts _starts;
 
   /// How often a project's main is read when its ref can't be watched, as
   /// in a repository that keeps its refs in a reftable, while one of its
@@ -3874,7 +3881,7 @@ final class DecisionService {
     Iterable<String> shas,
   ) async {
     final asked = [...shas];
-    final result = await Process.run(
+    final result = await _starts.run(
       git,
       [
         '--git-dir=$gitDir',
@@ -4017,7 +4024,7 @@ final class DecisionService {
 
   /// Whether git, run with [args] in the repository [gitDir], says yes.
   Future<bool> _gitHolds(String gitDir, List<String> args) async {
-    final result = await Process.run(git, [
+    final result = await _starts.run(git, [
       '--git-dir=$gitDir',
       ...args,
     ], environment: environment);

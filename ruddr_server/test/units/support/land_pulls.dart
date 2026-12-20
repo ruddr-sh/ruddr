@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/units/units.dart';
 
+import '../../hc/support/waits.dart' show until;
 import '../../integration/test_tools/serverpod_test_tools.dart';
 import 'land_pool.dart';
 import 'stand_in_gh.dart';
@@ -115,5 +116,27 @@ final class PullLands {
     timers.fireFor(Units.pullReadEvery);
     await pool.world.units.lands;
     await pool.world.units.steps;
+  }
+
+  /// Waits for git's clock, the wall clock's whole seconds, to pass the
+  /// second the head of [branch] on the remote was committed in, so a land
+  /// that commits from then on makes another commit, though its tree, its
+  /// parent and its message are the same (mechanics only). The units'
+  /// minutes are held timers, but git dates a commit by the wall clock,
+  /// and a land's git runs through the spawner fast enough for two lands
+  /// to commit in one second (S546).
+  Future<void> pastTheSecondOf(String branch) async {
+    final at = int.parse(
+      await pool.world.git(remote, [
+        'log',
+        '-1',
+        '--format=%ct',
+        'refs/heads/$branch',
+      ]),
+    );
+    await until(
+      () => DateTime.now().millisecondsSinceEpoch ~/ 1000 > at,
+      what: 'git\'s clock past the second $branch was committed in',
+    );
   }
 }

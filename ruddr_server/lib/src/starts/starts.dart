@@ -1,0 +1,490 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:isolate';
+import 'dart:typed_data';
+
+import 'frames.dart';
+import 'spawner.dart' show startsArgument;
+
+/// How the server starts its short git runs (S546; L407 §5,
+/// docs/probes/l407-process-starts.md): through its spawner
+/// ([serveStarts]), a small process of its own, started at the first run,
+/// so no run forks the server. dart:io forks the process that starts a
+/// command, and a fork costs the kernel time of copying all that process
+/// holds: a git run from 460 MB took 32 ms of kernel time forked, the
+/// server's and git's, against 3.4 ms through the spawner, the spawner's
+/// too (S546's probe).
+///
+/// [run] and [start] take what `Process.run` and `Process.start` take and
+/// give what they give: a command's environment is the server's with
+/// [run]'s additions, or those alone, sent whole, its PATH among them, so
+/// the same names resolve; its folder the server's own unless named; its
+/// output as bytes, decoded here, read only as its reader takes it
+/// ([outputAhead]); a ProcessException of the same text when it can't
+/// start. The spawner starts each at once, in no order but the caller's.
+///
+/// A spawner that ends, killed or crashed, fails the runs it held as a git
+/// that couldn't start, with a ProcessException, and the next run starts
+/// another. Its stdin closes as the server goes, and it ends then, once
+/// what it runs finishes.
+final class Starts {
+  /// Starts whose spawner is the command [spawner] gives, asked each time
+  /// one starts; [log] says when one couldn't start, or ended.
+  Starts(this._spawner, {void Function(String message)? log})
+    : _log = log ?? ((_) {});
+
+  /// The server's own (S546), shared by all that start its runs: its
+  /// spawner is [spawnerHere].
+  static final here = Starts(
+    spawnerHere,
+    log: (message) => stderr.writeln('starts: $message'),
+  );
+
+  final Future<List<String>> Function() _spawner;
+
+  final void Function(String message) _log;
+
+  /// The spawner now, or the one starting; none before the first run, nor
+  /// once one ended.
+  Future<_Spawner>? _current;
+
+  /// Which spawner [_current] is, counting from the first: one that ends
+  /// forgets itself only while it's still the one now.
+  var _generation = 0;
+
+  /// The server's spawner as this server runs it: its own executable with
+  /// [startsArgument], which the server's `run` serves whatever entry point
+  /// built it, its main or a test's fixture; or, run from its sources,
+  /// `bin/starts.dart` compiled from them by `tool/test_server.sh`, keyed
+  /// by them as the server's own build is, so it always speaks the
+  /// server's frames.
+  static Future<List<String>> spawnerHere() async {
+    if (const bool.fromEnvironment('dart.vm.product')) {
+      return [Platform.resolvedExecutable, startsArgument];
+    }
+    final library = Isolate.resolvePackageUriSync(
+      Uri.parse('package:ruddr_server/src/starts/spawner.dart'),
+    );
+    if (library == null) {
+      throw StateError('the server\'s sources have no spawner');
+    }
+    // lib/src/starts/spawner.dart, in the package's folder.
+    final package = File.fromUri(library).parent.parent.parent.parent.path;
+    final built = await Process.run(
+      'sh',
+      ['$package/tool/test_server.sh', 'bin/starts.dart'],
+      environment: {'DART_BIN': Platform.resolvedExecutable},
+    );
+    if (built.exitCode != 0) {
+      throw StateError('building it failed: ${'${built.stderr}'.trim()}');
+    }
+    return ['${built.stdout}'.trim()];
+  }
+
+  /// Runs [executable] with [arguments] as `Process.run` does, through the
+  /// spawner: its stdin closed, its exit, and what it printed, decoded by
+  /// [stdoutEncoding] and [stderrEncoding], or as bytes for null.
+  ///
+  /// Throws ProcessException when it couldn't start, or its spawner ended
+  /// before it did.
+  Future<ProcessResult> run(
+    String executable,
+    List<String> arguments, {
+    String? workingDirectory,
+    Map<String, String>? environment,
+    bool includeParentEnvironment = true,
+    Encoding? stdoutEncoding = systemEncoding,
+    Encoding? stderrEncoding = systemEncoding,
+  }) async {
+    final process = await start(
+      executable,
+      arguments,
+      workingDirectory: workingDirectory,
+      environment: environment,
+      includeParentEnvironment: includeParentEnvironment,
+    );
+    unawaited(process.stdin.close());
+    final [out, err, code] = await Future.wait<Object>([
+      _bytesOf(process.stdout),
+      _bytesOf(process.stderr),
+      process.exitCode,
+    ]);
+    return ProcessResult(
+      process.pid,
+      code as int,
+      _decoded(out as Uint8List, stdoutEncoding),
+      _decoded(err as Uint8List, stderrEncoding),
+    );
+  }
+
+  /// Starts [executable] with [arguments] as `Process.start` does, in its
+  /// normal mode, through the spawner: what it reads and prints goes
+  /// through the spawner as it comes, and its kill too.
+  ///
+  /// Throws ProcessException when it couldn't start. Once its spawner
+  /// ended before it did, its output ends and its exit code is that
+  /// ProcessException.
+  Future<Process> start(
+    String executable,
+    List<String> arguments, {
+    String? workingDirectory,
+    Map<String, String>? environment,
+    bool includeParentEnvironment = true,
+  }) async {
+    _Spawner spawner;
+    try {
+      spawner = await _spawnerNow();
+      // One that ended as this run waited for it: the next is this run's.
+      if (spawner.lost) spawner = await _spawnerNow();
+    } on Object catch (error) {
+      throw ProcessException(
+        executable,
+        arguments,
+        'its spawner couldn\'t start: $error',
+      );
+    }
+    return spawner.start(executable, arguments, {
+      'executable': executable,
+      'arguments': arguments,
+      'workingDirectory': workingDirectory ?? _folderHere(),
+      'environment': {
+        if (includeParentEnvironment) ...Platform.environment,
+        ...?environment,
+      },
+    });
+  }
+
+  /// Closes the spawner's stdin, once what it runs ended, and waits for it
+  /// to end. The next run starts another.
+  Future<void> close() async {
+    final current = _current;
+    _current = null;
+    _generation++;
+    if (current == null) return;
+    try {
+      await (await current).close();
+    } on Object {
+      // It never started.
+    }
+  }
+
+  /// The spawner now, started first when there's none.
+  Future<_Spawner> _spawnerNow() {
+    if (_current case final current?) return current;
+    final generation = ++_generation;
+    return _current = _open(generation);
+  }
+
+  /// Starts spawner [generation]. One that couldn't start, or ended, is
+  /// forgotten at once, while it's still the one now, so the next run
+  /// starts another.
+  Future<_Spawner> _open(int generation) async {
+    void forget() {
+      if (_generation == generation) _current = null;
+    }
+
+    try {
+      final command = await _spawner();
+      final process = await Process.start(command.first, command.sublist(1));
+      return _Spawner(process, log: _log, ended: forget);
+    } on Object catch (error) {
+      forget();
+      _log('its spawner couldn\'t start: $error');
+      rethrow;
+    }
+  }
+
+  /// The server's folder, which a command runs in unless told: read at each
+  /// start, as dart:io's own start does, so one the server moved to after
+  /// its spawner started holds too.
+  static String? _folderHere() {
+    try {
+      return Directory.current.path;
+    } on FileSystemException {
+      return null;
+    }
+  }
+
+  static Future<Uint8List> _bytesOf(Stream<List<int>> stream) => stream
+      .fold(BytesBuilder(copy: false), (bytes, chunk) => bytes..add(chunk))
+      .then((bytes) => bytes.takeBytes());
+
+  static Object _decoded(Uint8List bytes, Encoding? encoding) =>
+      encoding == null ? bytes : encoding.decode(bytes);
+}
+
+/// A spawner running, and the commands it runs for the server, by id.
+final class _Spawner {
+  _Spawner(this._process, {required this._log, required this._ended}) {
+    unawaited(_process.stdin.done.then<void>((_) {}, onError: (Object _) {}));
+    _process.stderr
+        .transform(utf8.decoder)
+        .transform(const LineSplitter())
+        .listen((line) => _log('its spawner said: $line'));
+    _read = _readFrames();
+  }
+
+  final Process _process;
+
+  final void Function(String message) _log;
+
+  final void Function() _ended;
+
+  final _runs = <int, _Run>{};
+
+  var _ids = 0;
+
+  var _lost = false;
+
+  /// Whether it ended: a run then fails at once.
+  bool get lost => _lost;
+
+  late final Future<void> _read;
+
+  Future<Process> start(
+    String executable,
+    List<String> arguments,
+    Map<String, Object?> asked,
+  ) {
+    final run = _Run(this, ++_ids, executable, arguments);
+    if (_lost) {
+      run.lose();
+      return run.started;
+    }
+    _runs[run.id] = run;
+    send(FrameKind.start, run.id, utf8.encode(jsonEncode(asked)));
+    return run.started;
+  }
+
+  void send(FrameKind kind, int id, [List<int> payload = const []]) {
+    if (_lost) return;
+    try {
+      _process.stdin.add(frameOf(kind, id, payload));
+    } on Object {
+      // It ended: its stdout's end tells.
+    }
+  }
+
+  Future<void> close() async {
+    try {
+      await _process.stdin.close();
+    } on Object {
+      // It ended already.
+    }
+    await _read;
+    await _process.exitCode;
+  }
+
+  Future<void> _readFrames() async {
+    try {
+      await for (final (:kind, :id, :payload) in framesOf(_process.stdout)) {
+        final run = _runs[id];
+        if (run == null) continue;
+        switch (kind) {
+          case FrameKind.started:
+            run.begin(intOf(payload));
+          case FrameKind.failed:
+            _runs.remove(id);
+            final failed =
+                jsonDecode(utf8.decode(payload)) as Map<String, Object?>;
+            run.refuse(failed['message'] as String, failed['errorCode'] as int);
+          case FrameKind.out:
+            run.out(payload);
+          case FrameKind.err:
+            run.err(payload);
+          case FrameKind.exit:
+            _runs.remove(id);
+            run.end(intOf(payload));
+          case FrameKind.start ||
+              FrameKind.input ||
+              FrameKind.close ||
+              FrameKind.signal ||
+              FrameKind.more ||
+              FrameKind.drop:
+            throw FormatException('its spawner sent a frame of kind $kind');
+        }
+      }
+    } on Object catch (error) {
+      _log('its spawner\'s frames broke: $error');
+      _process.kill(ProcessSignal.sigkill);
+    }
+    _lost = true;
+    // Forgotten before its runs fail, so a run their failure sets off
+    // starts another.
+    _ended();
+    final held = [..._runs.values];
+    _runs.clear();
+    for (final run in held) {
+      run.lose();
+    }
+    final exit = await _process.exitCode;
+    if (held.isNotEmpty || exit != 0) {
+      _log(
+        'its spawner ended, exit $exit: the ${held.length} runs it held '
+        'failed, and the next starts another',
+      );
+    }
+  }
+}
+
+/// A command the spawner runs, as dart:io's own Process gives one.
+final class _Run implements Process {
+  _Run(this._spawner, this.id, this._executable, this._arguments) {
+    // A spawner that ended fails it as one that couldn't start; it's the
+    // caller's to hear, whenever it asks.
+    unawaited(_exit.future.then<void>((_) {}, onError: (Object _) {}));
+  }
+
+  final _Spawner _spawner;
+
+  final int id;
+
+  final String _executable;
+
+  final List<String> _arguments;
+
+  final _started = Completer<Process>();
+
+  late final _stdout = _Given(this, FrameKind.out);
+
+  late final _stderr = _Given(this, FrameKind.err);
+
+  final _exit = Completer<int>();
+
+  var _pid = 0;
+
+  Future<Process> get started => _started.future;
+
+  @override
+  int get pid => _pid;
+
+  @override
+  Stream<List<int>> get stdout => _stdout.stream;
+
+  @override
+  Stream<List<int>> get stderr => _stderr.stream;
+
+  @override
+  late final IOSink stdin = IOSink(_Input(this), encoding: systemEncoding);
+
+  @override
+  Future<int> get exitCode => _exit.future;
+
+  @override
+  bool kill([ProcessSignal signal = ProcessSignal.sigterm]) {
+    if (_exit.isCompleted) return false;
+    _spawner.send(FrameKind.signal, id, intBytes(signal.signalNumber));
+    return true;
+  }
+
+  void begin(int pid) {
+    _pid = pid;
+    _started.complete(this);
+  }
+
+  void refuse(String message, int errorCode) => _started.completeError(
+    ProcessException(_executable, _arguments, message, errorCode),
+  );
+
+  void out(Uint8List bytes) => _stdout.add(bytes);
+
+  void err(Uint8List bytes) => _stderr.add(bytes);
+
+  void end(int code) {
+    _close();
+    _exit.complete(code);
+  }
+
+  void lose() {
+    final lost = ProcessException(
+      _executable,
+      _arguments,
+      'its spawner ended before it did',
+    );
+    if (!_started.isCompleted) {
+      _started.completeError(lost);
+      return;
+    }
+    _close();
+    _exit.completeError(lost);
+  }
+
+  void _close() {
+    _stdout.close();
+    _stderr.close();
+  }
+}
+
+/// A run's stdout or stderr, its [_stream] ([FrameKind.out] or
+/// [FrameKind.err]), as its reader takes it: the spawner reads it only
+/// once its reader listens, gives at most [outputAhead] bytes ahead of
+/// what its reader took, more as it takes them, and stops reading it once
+/// its reader cancels, as dart:io's own pipe gives a command's output.
+final class _Given {
+  _Given(this._run, this._stream);
+
+  final _Run _run;
+
+  final FrameKind _stream;
+
+  late final _bytes = StreamController<List<int>>(
+    onListen: () => _more(outputAhead),
+    onResume: _settle,
+    onCancel: () {
+      // A reader that leaves before the end: the spawner stops reading.
+      if (!_ended) _run._spawner.send(FrameKind.drop, _run.id, [_stream.byte]);
+    },
+  );
+
+  /// What came since the spawner was last let give more.
+  var _owed = 0;
+
+  var _ended = false;
+
+  Stream<List<int>> get stream => _bytes.stream;
+
+  void add(Uint8List bytes) {
+    _bytes.add(bytes);
+    _owed += bytes.length;
+    _settle();
+  }
+
+  void close() {
+    _ended = true;
+    unawaited(_bytes.close());
+  }
+
+  /// Lets the spawner give what its reader took, once that's half of what
+  /// it may give ahead, unless it holds: then once it goes on.
+  void _settle() {
+    if (!_bytes.hasListener || _bytes.isPaused) return;
+    if (_owed < outputAhead ~/ 2) return;
+    _more(_owed);
+    _owed = 0;
+  }
+
+  void _more(int bytes) =>
+      _run._spawner.send(FrameKind.more, _run.id, moreOf(_stream, bytes));
+}
+
+/// A run's stdin, each write sent to the spawner as it comes.
+final class _Input implements StreamConsumer<List<int>> {
+  _Input(this._run);
+
+  final _Run _run;
+
+  var _closed = false;
+
+  @override
+  Future<void> addStream(Stream<List<int>> stream) => stream.forEach((bytes) {
+    if (!_closed) _run._spawner.send(FrameKind.input, _run.id, bytes);
+  });
+
+  @override
+  Future<void> close() async {
+    if (_closed) return;
+    _closed = true;
+    _run._spawner.send(FrameKind.close, _run.id);
+  }
+}

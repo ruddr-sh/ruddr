@@ -6,17 +6,24 @@ import '../../support/executables.dart';
 
 /// A git that notes each call's arguments in its [calls] file, one call a
 /// line, then runs git with them (S352): a read of the commits linked to
-/// decisions is known by its command and its arguments. Not the one Bring
+/// decisions is known by its command and its arguments. It notes too the
+/// process that started each call, with its arguments, in [started]
+/// (S546), as a run through the server's spawner is known. Not the one Bring
 /// in's test notes with, which keeps a call's folder and command alone
 /// (`found_at_once_test`). A call naming the commit [hold] names waits,
 /// once noted, till [open]. Gone after the test or group that made it.
 final class NotingGit {
-  NotingGit._(this._folder) : calls = File('${_folder.path}/calls');
+  NotingGit._(this._folder)
+    : calls = File('${_folder.path}/calls'),
+      _starts = File('${_folder.path}/starts');
 
   final Directory _folder;
 
   /// Each call's arguments, a line each, in order.
   final File calls;
+
+  /// Each call's parent's pid, then its arguments, a line each, in order.
+  final File _starts;
 
   /// The git to run in its place: a script that notes, holds, then runs
   /// git.
@@ -35,6 +42,7 @@ final class NotingGit {
       git.path,
       '#!/bin/sh\n'
       'printf \'%s\\n\' "\$*" >> \'${git.calls.path}\'\n'
+      'printf \'%s %s\\n\' "\$PPID" "\$*" >> \'${git._starts.path}\'\n'
       'held=\$(cat \'$held\' 2>/dev/null)\n'
       'if [ -n "\$held" ]; then\n'
       '  case "\$*" in\n'
@@ -62,4 +70,16 @@ final class NotingGit {
   /// The calls noted so far, each one's arguments.
   List<String> get noted =>
       calls.existsSync() ? calls.readAsLinesSync() : const [];
+
+  /// The calls noted so far, each one's arguments and the pid of the
+  /// process that started it.
+  List<({int parent, String call})> get started => [
+    if (_starts.existsSync())
+      for (final line in _starts.readAsLinesSync())
+        if (line.indexOf(' ') case final space when space > 0)
+          (
+            parent: int.parse(line.substring(0, space)),
+            call: line.substring(space + 1),
+          ),
+  ];
 }

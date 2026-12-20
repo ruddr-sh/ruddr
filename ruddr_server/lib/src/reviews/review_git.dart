@@ -4,6 +4,7 @@ import 'dart:io';
 
 import '../process_end.dart';
 import '../shell_word.dart';
+import '../starts/starts.dart';
 import '../units/migration_remake.dart';
 import '../units/patch_apply.dart';
 import 'git_batch.dart';
@@ -214,10 +215,16 @@ typedef GitPaths = ({String common, String index, String objects});
 /// [ReviewGitStopped] at once, and git is ended by its pid as the server
 /// ends what it started ([endProcess]).
 final class ReviewGit {
-  ReviewGit({this.git = 'git', this.environment});
+  ReviewGit({this.git = 'git', this.environment, Starts? starts})
+    : _starts = starts ?? Starts.here;
 
   /// The git to run.
   final String git;
+
+  /// What starts its git runs (S546): the server's own spawner unless
+  /// given. A batch ([GitBatches]), which lives as long as its reads,
+  /// starts on its own.
+  final Starts _starts;
 
   /// What git's environment adds to the server's, such as a test's scratch
   /// configuration.
@@ -1319,7 +1326,7 @@ final class ReviewGit {
   /// Throws [ReviewGitException] with what git said.
   Future<Set<String>> ignoredOf(String folder, List<String> paths) async {
     if (paths.isEmpty) return const {};
-    final process = await Process.start(
+    final process = await _starts.start(
       git,
       [
         '-C',
@@ -1468,7 +1475,7 @@ final class ReviewGit {
     required int most,
     bool folder = false,
   }) async {
-    final process = await Process.start(
+    final process = await _starts.start(
       git,
       [
         '-C',
@@ -1956,7 +1963,7 @@ final class ReviewGit {
   /// Throws [ReviewGitException] with what git or tar said.
   Future<void> exportTo(String folder, String commit, String into) async {
     await Directory(into).create(recursive: true);
-    final archive = await Process.start(
+    final archive = await _starts.start(
       git,
       ['-C', folder, 'archive', '--format=tar', commit],
       environment: {
@@ -1999,7 +2006,7 @@ final class ReviewGit {
   }) async {
     final Process process;
     try {
-      process = await Process.start(
+      process = await _starts.start(
         git,
         ['-C', folder, '-c', 'core.quotePath=false', ...args],
         environment: {
@@ -2044,7 +2051,7 @@ final class ReviewGit {
       'GIT_OPTIONAL_LOCKS': '0',
     };
     if (input == null && stop == null) {
-      return Process.run(
+      return _starts.run(
         git,
         command,
         environment: variables,
@@ -2053,7 +2060,11 @@ final class ReviewGit {
       );
     }
     // What it reads, written to its input as it runs.
-    final process = await Process.start(git, command, environment: variables);
+    final process = await _starts.start(
+      git,
+      command,
+      environment: variables,
+    );
     return _unlessStopped(process, args, stop, () async {
       final out = process.stdout.transform(_text.decoder).join();
       final err = process.stderr.transform(_text.decoder).join();

@@ -9,6 +9,7 @@ import '../machine/login_shell.dart';
 import '../machine/system_reader.dart';
 import '../git_folder.dart';
 import '../shell_word.dart';
+import '../starts/starts.dart';
 import 'land_runner.dart';
 import 'land_steps.dart' show landRunsVariable, landStartVariable;
 import 'remote_checks.dart';
@@ -85,9 +86,11 @@ final class Landing {
     List<String>? runner,
     Map<String, String>? serverEnvironment,
     Timer Function(Duration duration, void Function() callback)? timer,
+    Starts? starts,
   }) : runner = runner ?? runnerHere(),
        serverEnvironment = serverEnvironment ?? Platform.environment,
-       _timer = timer ?? Timer.new;
+       _timer = timer ?? Timer.new,
+       _starts = starts ?? Starts.here;
 
   /// The `ssh` that reaches a checker's host (S281).
   final String ssh;
@@ -180,6 +183,10 @@ final class Landing {
 
   /// The git to run.
   final String git;
+
+  /// What starts its git runs (S546): the server's own spawner unless
+  /// given.
+  final Starts _starts;
 
   /// What git's and the commands' environment adds to the server's, such
   /// as a test's scratch configuration.
@@ -547,7 +554,7 @@ final class Landing {
       final copy = '${scratch.path}/index';
       if (await File(index).exists()) await File(index).copy(copy);
       if (taken.isNotEmpty) {
-        final process = await Process.start(
+        final process = await _starts.start(
           git,
           ['-C', tree, 'update-index', '-z', '--index-info'],
           environment: {...?environment, 'GIT_INDEX_FILE': copy},
@@ -707,7 +714,7 @@ final class Landing {
   ///
   /// Throws [LandException] with git's words.
   Future<List<int>> patchOf(String cwd, String from, [String? to]) async {
-    final diff = await Process.run(
+    final diff = await _starts.run(
       git,
       [
         '-C',
@@ -1738,7 +1745,7 @@ final class Landing {
     String cwd,
     List<String> args, [
     Map<String, String> extra = const {},
-  ]) => Process.run(git, [
+  ]) => _starts.run(git, [
     '-C',
     cwd,
     ...args,

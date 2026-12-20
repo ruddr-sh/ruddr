@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:ruddr_server/src/machine/this_machine.dart';
+import 'package:ruddr_server/src/starts/starts.dart';
 
 import '../../chats/support/chat_world.dart' show scratchGit;
 import '../../machine/support/scratch_machine.dart';
@@ -87,7 +88,7 @@ Future<void> mergeDriverIn(
 /// Runs git in [repository] with [args], reading no configuration of yours
 /// or the machine's; its output, trimmed.
 Future<String> gitIn(String repository, List<String> args) async {
-  final ran = await Process.run('git', [
+  final ran = await Starts.here.run('git', [
     '-C',
     repository,
     ...args,

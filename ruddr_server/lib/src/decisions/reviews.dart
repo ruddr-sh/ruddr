@@ -304,12 +304,14 @@ final class ReviewService {
       ...?_decisions.environment,
       'GIT_ALTERNATE_OBJECT_DIRECTORIES': _store,
     },
+    starts: _decisions._starts,
   );
 
   /// The git a PR's clone is fetched with, its objects its own alone.
   late final _clone = ReviewGit(
     git: _decisions.git,
     environment: _decisions.environment,
+    starts: _decisions._starts,
   );
 
   /// The server's own store of what the chats' folders don't commit
@@ -319,6 +321,7 @@ final class ReviewService {
   late final _worktrees = ReviewWorktrees(
     git: _decisions.git,
     environment: _decisions.environment,
+    starts: _decisions._starts,
   );
 
   PageService get _pages => _decisions.pages;

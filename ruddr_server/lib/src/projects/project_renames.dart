@@ -4,6 +4,7 @@ import 'dart:io';
 import '../agents/agent_service.dart';
 import '../chats/pauses.dart';
 import '../generated/protocol.dart';
+import '../starts/starts.dart';
 import '../threads/thread_service.dart';
 import '../units/team_settings.dart';
 import 'agent_keeps.dart';
@@ -62,8 +63,10 @@ final class ProjectRenames {
     this.environment,
     this.folderMoved,
     void Function(String message)? log,
+    Starts? starts,
   }) : work = work ?? FolderWork.server,
-       _log = log ?? ((_) {});
+       _log = log ?? ((_) {}),
+       _starts = starts ?? Starts.here;
 
   final ProjectService projects;
   final AgentService agents;
@@ -87,6 +90,10 @@ final class ProjectRenames {
   /// The git to run, and what its environment adds to the server's.
   final String git;
   final Map<String, String>? environment;
+
+  /// What starts its git runs (S546): the server's own spawner unless
+  /// given.
+  final Starts _starts;
 
   /// Told a project's id as its row names its new folder, or its old one
   /// again as a rename is taken back, the first thing after that write:
@@ -560,5 +567,5 @@ final class ProjectRenames {
   }
 
   Future<ProcessResult> _git(String folder, List<String> args) =>
-      Process.run(git, ['-C', folder, ...args], environment: environment);
+      _starts.run(git, ['-C', folder, ...args], environment: environment);
 }

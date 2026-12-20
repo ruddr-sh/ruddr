@@ -2,15 +2,21 @@ import 'dart:async';
 import 'dart:io';
 
 import '../generated/protocol.dart';
+import '../starts/starts.dart';
 import 'branches.dart';
 
 /// The worktrees members run in (SPEC §20, `ruddr worktree add`): one per
 /// branch, beside the repository the caller works in, made with git.
 final class Worktrees {
-  Worktrees({this.git = 'git', this.environment});
+  Worktrees({this.git = 'git', this.environment, Starts? starts})
+    : _starts = starts ?? Starts.here;
 
   /// The git to run.
   final String git;
+
+  /// What starts its git runs (S546): the server's own spawner unless
+  /// given.
+  final Starts _starts;
 
   /// What git's environment adds to the server's, such as a test's
   /// scratch configuration.
@@ -116,5 +122,5 @@ final class Worktrees {
   }
 
   Future<ProcessResult> _git(String cwd, List<String> args) =>
-      Process.run(git, ['-C', cwd, ...args], environment: environment);
+      _starts.run(git, ['-C', cwd, ...args], environment: environment);
 }

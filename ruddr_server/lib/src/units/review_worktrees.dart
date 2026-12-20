@@ -6,6 +6,7 @@ import '../generated/protocol.dart';
 import '../projects/folder_work.dart';
 import '../projects/ruddr_folder.dart';
 import '../git_folder.dart';
+import '../starts/starts.dart';
 import 'migration_remake.dart';
 import 'patch_apply.dart';
 
@@ -53,11 +54,17 @@ final class ReviewWorktrees {
     this.environment,
     FolderWork? work,
     MigrationRemakes? remakes,
+    Starts? starts,
   }) : work = work ?? FolderWork.server,
-       remakes = remakes ?? MigrationRemakes(environment: environment);
+       remakes = remakes ?? MigrationRemakes(environment: environment),
+       _starts = starts ?? Starts.here;
 
   /// The git to run.
   final String git;
+
+  /// What starts its git runs (S546): the server's own spawner unless
+  /// given.
+  final Starts _starts;
 
   /// What git's environment adds to the server's, such as a test's
   /// scratch configuration.
@@ -334,7 +341,7 @@ final class ReviewWorktrees {
           unmerged: unmerged,
         );
       }
-      final diff = await Process.run(
+      final diff = await _starts.run(
         git,
         [
           '-C',
@@ -381,7 +388,7 @@ final class ReviewWorktrees {
   ) async {
     final paths = <String>[];
     for (final (at, blob) in [ours, from, mine].indexed) {
-      final read = await Process.run(
+      final read = await _starts.run(
         git,
         ['-C', top, 'cat-file', 'blob', blob],
         environment: environment,
@@ -787,7 +794,7 @@ final class ReviewWorktrees {
   ///
   /// Throws [ReviewWorktreeException] with git's words.
   Future<String> testsChanged(String cwd, String from, String to) async {
-    final diff = await Process.run(
+    final diff = await _starts.run(
       git,
       [
         '-C',
@@ -818,7 +825,7 @@ final class ReviewWorktrees {
   /// `HEAD:<path>`, for a file whose patch names none (S373); null for one
   /// it hasn't.
   Future<String?> blobOf(String cwd, String object) async {
-    final read = await Process.run(
+    final read = await _starts.run(
       git,
       ['-C', cwd, 'cat-file', 'blob', object],
       environment: environment,
@@ -925,7 +932,7 @@ final class ReviewWorktrees {
     String cwd,
     List<String> args, [
     Map<String, String> extra = const {},
-  ]) => Process.run(
+  ]) => _starts.run(
     git,
     [
       '-C',

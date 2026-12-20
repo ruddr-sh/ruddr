@@ -1,5 +1,7 @@
 import 'dart:io';
 
+import '../starts/starts.dart';
+
 /// A folder's git repository: its common git directory, by which each of
 /// its worktrees finds it wherever that directory is kept; the top of its
 /// main worktree; and the top of the folder's own worktree, the main one's
@@ -16,11 +18,17 @@ interface class Repositories {
     this.git = 'git',
     this.environment,
     void Function(String message)? log,
-  }) : _log = log ?? ((_) {});
+    Starts? starts,
+  }) : _log = log ?? ((_) {}),
+       _starts = starts ?? Starts.here;
 
   /// The git executable, and the environment it runs in.
   final String git;
   final Map<String, String>? environment;
+
+  /// What starts its git runs (S546): the server's own spawner unless
+  /// given.
+  final Starts _starts;
 
   final void Function(String message) _log;
 
@@ -201,7 +209,7 @@ interface class Repositories {
   }) async {
     final ProcessResult read;
     try {
-      read = await Process.run(git, [
+      read = await _starts.run(git, [
         '-C',
         folder,
         ...args,

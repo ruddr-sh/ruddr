@@ -10,14 +10,17 @@ const endProcessWithin = Duration(seconds: 5);
 /// [ask], which asks it to end its own way, it has [within] to end once
 /// that completes; then SIGTERM, and [within] again; then SIGKILL, and
 /// [within] once more. An [ask] that throws, as to one gone already, goes
-/// straight on to SIGTERM. Completes with whether it ended.
+/// straight on to SIGTERM. Completes with whether it ended, and never
+/// throws: an exit that's an error, as a git run's is once the spawner it
+/// ran in ended (S546; Starts), is its end too, as nothing reaches it
+/// after.
 Future<bool> endProcess(
   Process process, {
   Future<void> Function()? ask,
   Duration within = endProcessWithin,
 }) async {
   Future<bool> ended() => process.exitCode
-      .then<bool>((_) => true)
+      .then<bool>((_) => true, onError: (Object _) => true)
       .timeout(within, onTimeout: () => false);
   if (ask != null) {
     try {

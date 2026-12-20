@@ -128,6 +128,7 @@ import 'src/timing/call_times.dart';
 import 'src/timing/call_timing.dart';
 import 'src/timing/timed_endpoints.dart';
 import 'src/units/unit_files.dart';
+import 'src/starts/spawner.dart';
 import 'src/units/units.dart';
 import 'src/units/wakes.dart';
 import 'src/pages/save_lines.dart';
@@ -153,8 +154,15 @@ import 'src/agents/model_reads.dart';
 /// and its data folder itself, which it fills from the app first (S308;
 /// CarriedServer).
 ///
+/// With `--starts` alone, it's the server's spawner instead (S546;
+/// [serveStarts]), until its stdin ends, whatever executable runs it, the
+/// server's main or a test's fixture: a built server starts its own
+/// executable so to start its git runs (`Starts.spawnerHere`), and one
+/// that ran as a second server instead would start its own, without end.
+///
 /// Returns the started [Serverpod], whose API port is `pod.server.port`.
 Future<Serverpod> run(List<String> args) async {
+  if (args case [startsArgument]) exit(await serveStarts(stdin, stdout));
   final environment = Platform.environment;
   final carried = CarriedServer.startedBy(args);
   // Serverpod drops every argument when it meets one it doesn't know, the

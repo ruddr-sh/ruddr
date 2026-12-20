@@ -12,7 +12,8 @@ import 'package:ruddr_server/src/units/land_runner.dart';
 /// folder's roles and team.yaml from the bundle for install.sh (S282;
 /// [fillRoles]), prints what it couldn't, and ends. With `--land-run`
 /// first, it runs a land's command as its runner (S164; [runLand]) and ends
-/// with its exit.
+/// with its exit. With `--starts` alone, [run] makes it the server's
+/// spawner (S546), until its stdin ends.
 Future<void> main(List<String> args) async {
   if (args.firstOrNull == landRunArgument) exit(await runLand(args.sublist(1)));
   if (args case [fillRolesArgument, final folder]) {

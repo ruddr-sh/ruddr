@@ -49,7 +49,11 @@ final class PageService {
   /// in the decisions' git and environment.
   late final Repositories _repositories =
       _decisions.projects?.repositories ??
-      Repositories(git: _decisions.git, environment: _decisions.environment);
+      Repositories(
+        git: _decisions.git,
+        environment: _decisions.environment,
+        starts: _decisions._starts,
+      );
 
   /// The pointer rows, by id, in the order they were opened.
   final _rows = <int, Page>{};
