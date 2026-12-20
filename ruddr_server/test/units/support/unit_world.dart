@@ -183,6 +183,24 @@ final class UnitWorld {
     final chats = await chatsOn();
     final directory = await Directory.systemTemp.createTemp('data.');
     addTearDown(() => directory.delete(recursive: true));
+    // Each run its lands' runner starts, by its lock, a line each, ended
+    // once its services closed, before its folders go (L472): one the test
+    // left going, as a check at a gate a failing test never opened, holds
+    // its lock, and the wait for it, which the units' close lets go of,
+    // still holds the test's process, so its file would never end.
+    final runs = '${directory.path}/land-runs';
+    UnitWorld? started;
+    addTearDown(() async {
+      final noted = File(runs);
+      if (started == null || !await noted.exists()) return;
+      for (final lock in {...await noted.readAsLines()}) {
+        await started.units.landing.stop((
+          lock: lock,
+          status: '',
+          output: '',
+        ));
+      }
+    });
     if (team != null) {
       await File('${directory.path}/team.yaml').writeAsString(team);
     }
@@ -227,8 +245,15 @@ final class UnitWorld {
       languages,
       tools,
       // The runner compiled, as the service runs its own (S306): from its
-      // sources, each start compiled it again.
-      [await compiledServer(target: 'bin/land_run.dart')],
+      // sources, each start compiled it again. Each run's lock, its first
+      // word, noted first, for its end (L472).
+      [
+        '/bin/sh',
+        '-c',
+        'printf "%s\\n" "\$1" >> \'$runs\'; '
+            'exec \'${await compiledServer(target: 'bin/land_run.dart')}\' "\$@"',
+        'land_run',
+      ],
       repositories.path,
       (git: reviewGit, environment: reviewGitEnvironment),
       remakes,
@@ -236,6 +261,7 @@ final class UnitWorld {
     );
     world.roles = roles.path;
     await world._startUnits();
+    started = world;
     // A new server's start clears what round 3 retired (S367) before a
     // test writes, as a server's first start does with no chats yet.
     await until(
