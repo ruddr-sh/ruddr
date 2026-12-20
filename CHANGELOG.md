@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.316.2
+<!-- at ebf474b8 -->
+
+- fix: Brings back a Grok chat's goal and loop as they ran after a resume or a restart, with each loop's interval, and draws each stop of its loop as a line of its own. <!-- 20261220083359-S541.md -->
+- fix: Stops drawing the end of a Grok loop's spent wake as a second firing. <!-- 20261220083359-S541.md -->
+
 ## 0.316.1
 <!-- at e6298b80 -->
 
