@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.316.1
+<!-- at e6298b80 -->
+
+- fix: Resumes a chat a usage limit holds as soon as Ruddr's own read of its account shows room again, before the reset its limit named, whatever brought the room back, an early reset, credits, a change of plan or Reset now, for Claude's subscriptions, Codex and Antigravity alike. <!-- 20261220015605-S539.md -->
+- fix: Sends a chat started fresh while a usage limit holds it on as soon as its window reads room, a reading before the fresh start included, where it stayed interrupted and took nothing typed for it until nudged. <!-- 20261220015605-S539.md -->
+- fix: A land takes a unit whose `Leaves:` line names a unit that landed since, the one that took what it left; a dropped unit, or none, is still refused <!-- 20261220140044-L474.md -->
+
 ## 0.316.0
 <!-- at 0a5635b2 -->
 
