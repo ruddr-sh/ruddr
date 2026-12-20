@@ -22,6 +22,7 @@ import '../widgets/chips.dart';
 import '../widgets/cut_line.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
+import '../widgets/own_menu.dart';
 import '../widgets/popover.dart';
 import '../widgets/section_label.dart';
 import '../widgets/selection_lines.dart';
@@ -1706,6 +1707,7 @@ class RoleInstructions extends HookWidget {
         child: TextField(
           controller: field,
           selectionWidthStyle: BoxWidthStyle.tight,
+          contextMenuBuilder: fieldMenu,
           autofocus: phone,
           maxLines: null,
           expands: true,

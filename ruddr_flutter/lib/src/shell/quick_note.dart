@@ -18,6 +18,7 @@ import '../widgets/chips.dart';
 import '../widgets/escape_order.dart';
 import '../widgets/floating.dart';
 import '../widgets/glyph.dart';
+import '../widgets/own_menu.dart';
 import '../widgets/popover.dart';
 import '../widgets/toast.dart';
 import 'composer.dart';
@@ -719,6 +720,7 @@ class _NoteDialog extends HookConsumerWidget {
           controller: titled,
           focusNode: title,
           selectionWidthStyle: BoxWidthStyle.tight,
+          contextMenuBuilder: fieldMenu,
           maxLines: 1,
           // Enter takes you to its text, as a note's title does.
           textInputAction: TextInputAction.next,

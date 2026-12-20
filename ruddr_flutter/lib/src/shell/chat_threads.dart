@@ -31,6 +31,7 @@ import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
 import '../widgets/head_link.dart';
 import '../widgets/marked_words.dart';
+import '../widgets/own_menu.dart';
 import '../widgets/selection_lines.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/unread_dot.dart';
@@ -2343,6 +2344,7 @@ class _TitleField extends StatelessWidget {
         controller: controller,
         focusNode: focus,
         selectionWidthStyle: BoxWidthStyle.tight,
+        contextMenuBuilder: fieldMenu,
         maxLines: 1,
         onSubmitted: (_) => onSubmitted(),
         onTapOutside: (_) => focus.unfocus(),

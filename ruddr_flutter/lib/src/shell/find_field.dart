@@ -12,6 +12,7 @@ import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/glyph.dart';
 import '../widgets/key_cap.dart';
+import '../widgets/own_menu.dart';
 import '../widgets/tip.dart';
 import 'side_panel.dart' show PanelWidths;
 import 'warm_chat.dart' show WarmScope;
@@ -369,6 +370,7 @@ class FindField extends HookWidget {
         controller: controller,
         focusNode: focus,
         selectionWidthStyle: BoxWidthStyle.tight,
+        contextMenuBuilder: fieldMenu,
         onChanged: onChanged,
         autofocus: sheet || autofocus,
         maxLines: 1,

@@ -11,6 +11,7 @@ import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../widgets/floating.dart';
 import '../widgets/glyph.dart';
+import '../widgets/own_menu.dart';
 import '../widgets/popover.dart' show MenuDivider, MenuItem, MenuPanel;
 import '../widgets/primary_key.dart';
 import '../widgets/selection_lines.dart';
@@ -29,9 +30,12 @@ import 'search_engine.dart';
 /// messages (`QuotableWords`), a line, then Start a thread, which opens a
 /// new thread's card on them in its Threads (docs.md, *A note on words*).
 /// It grows from its corner at the pointer, as a menu does (motion.md). The
-/// phone keeps the platform's toolbar, Search beside Copy, and Start a
-/// thread after its own items for the same words, which opens the same new
-/// thread's card in the phone's Threads.
+/// phone keeps the platform's toolbar, in a window of any size, with the
+/// app's own actions alone (docs.md, *In a chat*; [ownMenuItems]): Start a
+/// thread first for the same words, which opens the same new thread's card
+/// in the phone's Threads, then Copy and Select all, then Search. A
+/// desktop's window made as narrow as the phone's keeps the platform's
+/// toolbar too, Search beside Copy and Start a thread last.
 ///
 /// A row, a chip or a button in it keeps its press and its words out of a
 /// selection (`Unselected`).
@@ -54,7 +58,10 @@ class ReadSelection extends HookConsumerWidget {
     // The words selected in it, which Search beside Copy searches (L119).
     final selected = useRef('');
     final messages = useMemoized(() => <QuotableMessage>{});
-    final phone = FormFactor.of(context) == FormFactor.phone;
+    // The phone's toolbar on the phone, whatever its window's size (A372),
+    // and in a desktop's window made narrow.
+    final onPhone = ref.watch(onPhoneProvider);
+    final toolbar = onPhone || FormFactor.of(context) == FormFactor.phone;
     // The desktop's menu, which stands in the overlay from here rather than
     // in the selection's toolbar, so that it folds back as the toolbar goes
     // at once (motion.md): the toolbar only says where it opened and what it
@@ -134,21 +141,34 @@ class ReadSelection extends HookConsumerWidget {
                   .replyInThread(on.chat, on.item, words: on.words);
             }
 
-            if (phone) {
-              return AdaptiveTextSelectionToolbar.buttonItems(
-                anchors: area.contextMenuAnchors,
-                buttonItems: [
-                  ...withSearch(
-                    area.contextMenuButtonItems,
-                    selected: selected.value,
-                    onSearch: () => search(area),
-                  ),
-                  if (words != null)
-                    ContextMenuButtonItem(
+            if (toolbar) {
+              final thread = words == null
+                  ? null
+                  : ContextMenuButtonItem(
                       label: 'Start a thread',
                       onPressed: () => startThread(words),
-                    ),
-                ],
+                    );
+              return AdaptiveTextSelectionToolbar.buttonItems(
+                anchors: area.contextMenuAnchors,
+                buttonItems: onPhone
+                    ? ownMenuItems(
+                        area.contextMenuButtonItems,
+                        first: [?thread],
+                        last: [
+                          ?searchItem(
+                            selected: selected.value,
+                            onSearch: () => search(area),
+                          ),
+                        ],
+                      )
+                    : [
+                        ...withSearch(
+                          area.contextMenuButtonItems,
+                          selected: selected.value,
+                          onSearch: () => search(area),
+                        ),
+                        ?thread,
+                      ],
               );
             }
             final copy = area.contextMenuButtonItems

@@ -14,6 +14,7 @@ import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/floating.dart';
+import '../widgets/own_menu.dart';
 import '../widgets/popover.dart' show PopPanel;
 import '../widgets/touch_target.dart';
 import '../widgets/whole_pixels.dart';
@@ -460,6 +461,7 @@ class NameField extends StatelessWidget {
       controller: field,
       focusNode: focus,
       selectionWidthStyle: BoxWidthStyle.tight,
+      contextMenuBuilder: fieldMenu,
       autofocus: autofocus,
       maxLines: 1,
       onSubmitted: (_) => onKeep(),

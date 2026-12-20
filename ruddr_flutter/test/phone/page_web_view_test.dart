@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart' show TargetPlatform;
 import 'package:flutter/widgets.dart' show Size;
+import 'package:flutter_inappwebview_platform_interface/flutter_inappwebview_platform_interface.dart'
+    show ActionModeMenuItem;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/shell/page_web.dart' show WebSurface;
 
@@ -16,7 +18,8 @@ import '../support/webview.dart';
 // Android reads, so that WebView2 and a Mac's view are made as before
 // (A178). A load that fails paints no error page of WebView2's own before
 // the app's, while Android keeps its own, its plugin's other way loading a
-// blank page after the failure (L352). It shows what its page draws once
+// blank page after the failure (L352). The menu of words selected in it
+// offers no other app's text action (A372). It shows what its page draws once
 // its platform says so: Android by its visual state callback, a Mac by
 // WebKit's snapshot after its screen updates (L260).
 
@@ -82,6 +85,21 @@ void main() {
 
       expect(view.settings['disableDefaultErrorPage'], false);
     });
+
+    testWidgets(
+      'when it is made, '
+      "then the menu of words selected in it offers no other app's text action (A372).",
+      (tester) async {
+        final view = AndroidWebViewCreation()..answer(tester);
+
+        await showPageView(tester, size: phoneDrawing, zoom: 1);
+
+        expect(
+          view.settings['disabledActionModeMenuItems'],
+          ActionModeMenuItem.MENU_ITEM_PROCESS_TEXT.toNativeValue(),
+        );
+      },
+    );
   });
 
   testWidgets(

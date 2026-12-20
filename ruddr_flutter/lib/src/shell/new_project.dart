@@ -13,6 +13,7 @@ import '../model/project.dart';
 import '../theme/form_factor.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
+import '../widgets/own_menu.dart';
 import '../widgets/tip.dart';
 import '../widgets/avatar.dart';
 import '../widgets/beam.dart';
@@ -1017,6 +1018,7 @@ class _PathField extends HookConsumerWidget {
                       controller: field,
                       focusNode: focus,
                       selectionWidthStyle: BoxWidthStyle.tight,
+                      contextMenuBuilder: fieldMenu,
                       autofocus: true,
                       maxLines: 1,
                       onChanged: notifier.type,
@@ -1190,6 +1192,7 @@ class _NameField extends HookConsumerWidget {
         child: TextField(
           controller: field,
           selectionWidthStyle: BoxWidthStyle.tight,
+          contextMenuBuilder: fieldMenu,
           maxLines: 1,
           onChanged: ref.read(newProjectProvider.notifier).rename,
           cursorColor: palette.ink,

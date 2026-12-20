@@ -9,6 +9,7 @@ import '../model/project.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/fold.dart';
+import '../widgets/own_menu.dart';
 import '../widgets/popover.dart';
 import '../widgets/whole_pixels.dart';
 
@@ -137,6 +138,7 @@ class _PathField extends HookWidget {
           type: MaterialType.transparency,
           child: TextField(
             selectionWidthStyle: BoxWidthStyle.tight,
+            contextMenuBuilder: fieldMenu,
             autofocus: true,
             onSubmitted: (path) {
               final folder = path.trim();

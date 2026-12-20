@@ -14,6 +14,7 @@ import '../model/chat.dart' show ChatId;
 import '../model/chat_thread.dart' show ChatThreadId;
 import '../model/shortcuts.dart';
 import '../model/thread.dart';
+import '../theme/form_factor.dart' show onPhoneProvider;
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/sizes.dart';
@@ -22,6 +23,7 @@ import '../widgets/buttons.dart';
 import '../widgets/fold.dart';
 import '../widgets/glide_size.dart';
 import '../widgets/glyph.dart';
+import '../widgets/own_menu.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/tip.dart';
 import '../widgets/touch_target.dart';
@@ -1745,59 +1747,66 @@ class MessageBox extends HookConsumerWidget {
                 onChanged: (_) => edited(),
                 // Its menu's Copy, Cut and Paste, a long press's on the
                 // phone, carry the images' tokens as the keys do.
-                contextMenuBuilder: (context, field) =>
-                    AdaptiveTextSelectionToolbar.buttonItems(
-                      anchors: field.contextMenuAnchors,
-                      // Search beside Copy, for the words selected (L119).
-                      buttonItems: withSearch(
-                        selected: mentions.writtenOut(
-                          withoutImageMarks(
-                            field.textEditingValue.selection.textInside(
-                              field.textEditingValue.text,
-                            ),
-                          ),
+                contextMenuBuilder: (context, field) {
+                  final items = [
+                    for (final item in field.contextMenuButtonItems)
+                      switch (item.type) {
+                        ContextMenuButtonType.copy ||
+                        ContextMenuButtonType.cut => item.copyWith(
+                          onPressed: () {
+                            clip(cut: item.type == ContextMenuButtonType.cut);
+                            field.hideToolbar();
+                          },
                         ),
-                        onSearch: () {
-                          field.hideToolbar();
-                          searchSelected(
-                            ref,
-                            mentions.writtenOut(
-                              withoutImageMarks(
-                                controller.selection.textInside(
-                                  controller.text,
-                                ),
-                              ),
-                            ),
-                            chat: ref.read(openChatProvider)?.id,
-                          );
-                        },
-                        [
-                          for (final item in field.contextMenuButtonItems)
-                            switch (item.type) {
-                              ContextMenuButtonType.copy ||
-                              ContextMenuButtonType.cut => item.copyWith(
-                                onPressed: () {
-                                  clip(
-                                    cut: item.type == ContextMenuButtonType.cut,
-                                  );
-                                  field.hideToolbar();
-                                },
-                              ),
-                              ContextMenuButtonType.paste => item.copyWith(
-                                onPressed: () async {
-                                  field.hideToolbar();
-                                  if (!await pasteTokens()) {
-                                    field.pasteText(
-                                      SelectionChangedCause.toolbar,
-                                    );
-                                  }
-                                },
-                              ),
-                              _ => item,
-                            },
-                        ],
+                        ContextMenuButtonType.paste => item.copyWith(
+                          onPressed: () async {
+                            field.hideToolbar();
+                            if (!await pasteTokens()) {
+                              field.pasteText(SelectionChangedCause.toolbar);
+                            }
+                          },
+                        ),
+                        _ => item,
+                      },
+                  ];
+                  // Search for the words selected (L119): beside Copy on
+                  // the desktop, after the app's other items on the phone.
+                  final selected = mentions.writtenOut(
+                    withoutImageMarks(
+                      field.textEditingValue.selection.textInside(
+                        field.textEditingValue.text,
                       ),
                     ),
+                  );
+                  void search() {
+                    field.hideToolbar();
+                    searchSelected(
+                      ref,
+                      mentions.writtenOut(
+                        withoutImageMarks(
+                          controller.selection.textInside(controller.text),
+                        ),
+                      ),
+                      chat: ref.read(openChatProvider)?.id,
+                    );
+                  }
+
+                  return AdaptiveTextSelectionToolbar.buttonItems(
+                    anchors: field.contextMenuAnchors,
+                    buttonItems: ref.read(onPhoneProvider)
+                        ? ownMenuItems(
+                            items,
+                            last: [
+                              ?searchItem(selected: selected, onSearch: search),
+                            ],
+                          )
+                        : withSearch(
+                            items,
+                            selected: selected,
+                            onSearch: search,
+                          ),
+                  );
+                },
                 scrollController: scroll,
                 minLines: 1,
                 // As many as its room holds ([_FieldRoom]).

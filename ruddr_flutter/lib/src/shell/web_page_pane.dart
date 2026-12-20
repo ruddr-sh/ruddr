@@ -25,6 +25,7 @@ import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/chips.dart';
+import '../widgets/own_menu.dart';
 import '../widgets/toast.dart' show ToastStay, ToastSwitcher;
 import '../widgets/folding_row.dart' show RowFolds;
 import '../widgets/glyph.dart';
@@ -2480,6 +2481,7 @@ class LiveAddressField extends HookConsumerWidget {
                       controller: address,
                       focusNode: typing,
                       selectionWidthStyle: BoxWidthStyle.tight,
+                      contextMenuBuilder: fieldMenu,
                       maxLines: 1,
                       keyboardType: TextInputType.url,
                       textInputAction: TextInputAction.go,
@@ -2584,6 +2586,7 @@ class NewPageField extends HookConsumerWidget {
                     controller: typed,
                     focusNode: typing,
                     selectionWidthStyle: BoxWidthStyle.tight,
+                    contextMenuBuilder: fieldMenu,
                     groupId: newPageGroup,
                     maxLines: 1,
                     keyboardType: TextInputType.url,

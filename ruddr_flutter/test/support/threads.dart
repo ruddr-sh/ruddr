@@ -38,12 +38,14 @@ final threadsTime = Threaded.at(15, 46);
 
 /// Starts the app as a desktop drawing on [backend], telling design page
 /// 11's time, with Design pages open, in a window [size] big, framed by
-/// [frame] where its keys are the desktop's, as Up's.
+/// [frame] where its keys are the desktop's, as Up's; on the phone's
+/// platform rather than the desktop's when [onPhone], as a tablet's.
 Future<void> startThreaded(
   WidgetTester tester,
   FakeBackend backend, {
   Size size = desktopDrawing,
   WindowFrame? frame,
+  bool? onPhone,
 }) async {
   tester.view
     ..physicalSize = size
@@ -54,6 +56,7 @@ Future<void> startThreaded(
     backend: backend,
     clock: drawingClock(threadsTime),
     frame: frame,
+    onPhone: onPhone,
   );
   await readDecisions(tester);
   await showChat(tester, Threaded.chat.id);

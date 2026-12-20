@@ -12,6 +12,7 @@ import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
+import '../widgets/own_menu.dart';
 import '../widgets/popover.dart';
 import 'notes_state.dart';
 
@@ -235,6 +236,7 @@ class _IssueField extends StatelessWidget {
             controller: controller,
             focusNode: focus,
             selectionWidthStyle: BoxWidthStyle.tight,
+            contextMenuBuilder: fieldMenu,
             minLines: lines > 1 ? 4 : 1,
             maxLines: lines,
             keyboardType: lines > 1

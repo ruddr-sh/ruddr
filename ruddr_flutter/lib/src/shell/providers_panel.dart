@@ -19,6 +19,7 @@ import '../widgets/chips.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glide_size.dart';
 import '../widgets/glyph.dart';
+import '../widgets/own_menu.dart';
 import '../widgets/popover.dart';
 import '../widgets/share_bar.dart';
 import '../widgets/shown_fade.dart';
@@ -1665,6 +1666,7 @@ class _AddToken extends HookConsumerWidget {
           TextField(
             controller: name,
             selectionWidthStyle: BoxWidthStyle.tight,
+            contextMenuBuilder: fieldMenu,
             autofocus: true,
             maxLines: 1,
             cursorColor: palette.ink,
@@ -1687,6 +1689,7 @@ class _AddToken extends HookConsumerWidget {
               TextField(
                 controller: token,
                 selectionWidthStyle: BoxWidthStyle.tight,
+                contextMenuBuilder: fieldMenu,
                 obscureText: true,
                 maxLines: 1,
                 onSubmitted: (_) => unawaited(add()),

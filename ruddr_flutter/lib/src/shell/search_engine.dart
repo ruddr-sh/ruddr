@@ -162,15 +162,25 @@ void searchSelected(WidgetRef ref, String words, {required ChatId? chat}) {
   );
 }
 
-/// [items], a selection's menu, with Search before its Copy, or first with
-/// none, while [selected] holds words (live.md, *A new page*).
+/// Search, a selection's menu's item for the words [selected] (live.md,
+/// *A new page*); none while they hold no words.
+ContextMenuButtonItem? searchItem({
+  required String selected,
+  required VoidCallback onSearch,
+}) => selected.trim().isEmpty
+    ? null
+    : ContextMenuButtonItem(label: 'Search', onPressed: onSearch);
+
+/// [items], a selection's menu on the desktop, with Search before its Copy,
+/// or first with none, while [selected] holds words (live.md, *A new
+/// page*).
 List<ContextMenuButtonItem> withSearch(
   List<ContextMenuButtonItem> items, {
   required String selected,
   required VoidCallback onSearch,
 }) {
-  if (selected.trim().isEmpty) return items;
-  final search = ContextMenuButtonItem(label: 'Search', onPressed: onSearch);
+  final search = searchItem(selected: selected, onSearch: onSearch);
+  if (search == null) return items;
   final copy = items.indexWhere(
     (item) => item.type == ContextMenuButtonType.copy,
   );

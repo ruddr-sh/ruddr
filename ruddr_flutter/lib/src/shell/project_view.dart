@@ -21,6 +21,7 @@ import '../widgets/fold.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glide_list.dart';
 import '../widgets/glyph.dart';
+import '../widgets/own_menu.dart';
 import '../widgets/popover.dart';
 import '../widgets/shown_fade.dart';
 import '../widgets/state_fade.dart';
@@ -1430,6 +1431,7 @@ class NoteCard extends HookConsumerWidget {
         controller: controller,
         focusNode: focusNode,
         selectionWidthStyle: BoxWidthStyle.tight,
+        contextMenuBuilder: fieldMenu,
         maxLines: null,
         // The title takes Enter as its way to the text, which wraps as it
         // does.

@@ -16,6 +16,7 @@ import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/glyph.dart';
+import '../widgets/own_menu.dart';
 import '../widgets/touch_target.dart';
 import 'app_bar.dart' show PhoneAppBar;
 import 'local_network.dart';
@@ -618,6 +619,7 @@ class _TypedField extends StatelessWidget {
               controller: field,
               maxLines: 1,
               selectionWidthStyle: BoxWidthStyle.tight,
+              contextMenuBuilder: fieldMenu,
               autocorrect: false,
               enableSuggestions: false,
               keyboardType: keyboard,

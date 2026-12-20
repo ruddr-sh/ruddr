@@ -2981,6 +2981,11 @@ class _WebViewState extends State<_WebView> {
         // plugin would load a blank page after the failure instead, so the
         // phone keeps its own.
         disableDefaultErrorPage: !_onAndroid,
+        // Words selected in a page on the phone offer no other app's text
+        // action, as Translate's or an assistant's, which Android's view
+        // would add to its menu (docs.md, *In a chat*). Only Android reads
+        // it.
+        disabledActionModeMenuItems: ActionModeMenuItem.MENU_ITEM_PROCESS_TEXT,
       ),
       onWebViewCreated: (controller) =>
           widget.onCreated(controller as PlatformInAppWebViewController),

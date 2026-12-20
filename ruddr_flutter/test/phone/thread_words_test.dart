@@ -23,7 +23,7 @@ import 'threads_test.dart' show pressBack;
 
 // Words you select in a chat's message start a thread on them on the phone
 // too (A304; docs.md, *A note on words*): the platform's toolbar offers
-// Start a thread after its own items, the new card opens in the phone's
+// Start a thread first (A372), the new card opens in the phone's
 // Threads quoting the words, the words stay marked in the message while the
 // thread is open, and once sent, its chip sits under the message.
 
@@ -38,15 +38,14 @@ Future<void> longPressWords(WidgetTester tester, Finder text, String words) {
   );
 }
 
-/// Selects [words] in the paragraph [text] finds by touch, opens the rest
-/// of the toolbar and taps Start a thread there.
+/// Selects [words] in the paragraph [text] finds by touch and taps Start
+/// a thread, first in the toolbar (A372).
 Future<void> startThreadOn(
   WidgetTester tester,
   Finder text,
   String words,
 ) async {
   await longPressWords(tester, text, words);
-  await openToolbarRest(tester);
   await tester.tap(inMenu('Start a thread'));
 }
 
@@ -71,25 +70,8 @@ void main() {
     setUp(() => backend = Threaded.backend());
 
     testWidgets(
-      'when "$levels" in the coordinator\'s "On it" is long-pressed across and the rest of its toolbar opened, '
-      "then the toolbar offers the system's own items, then Start a thread last (A304).",
-      (tester) async {
-        await startThreadedPhone(tester, backend);
-
-        await longPressWords(tester, onItMessage, levels);
-        final row = toolbarLabels(tester);
-        await openToolbarRest(tester);
-
-        expect(
-          (row: row.join(', '), rest: toolbarLabels(tester).join(', ')),
-          (row: 'Search, Copy, Share', rest: 'Select all, Start a thread'),
-        );
-      },
-    );
-
-    testWidgets(
-      "when your ask's words and the coordinator's are long-pressed across together and the rest of its toolbar opened, "
-      'then the toolbar offers no Start a thread (A304).',
+      "when your ask's words and the coordinator's are long-pressed across together, "
+      'then the toolbar offers Copy, Select all and Search alone, no Start a thread in its row or out of it (A304).',
       (tester) async {
         await startThreadedPhone(tester, backend);
         final ask = wordsLinesIn(
@@ -104,9 +86,9 @@ void main() {
           from: ask.first.centerLeft + const Offset(2, 0),
           to: onIt.last.centerRight - const Offset(2, 0),
         );
-        await openToolbarRest(tester);
+        final menu = toolbarItems(tester);
 
-        expect(inMenu('Start a thread'), findsNothing);
+        expect(menu.all.join(', '), 'Copy, Select all, Search');
       },
     );
 

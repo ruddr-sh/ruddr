@@ -47,15 +47,9 @@
             android:name="flutterEmbedding"
             android:value="2" />
     </application>
-    <!-- Required to query activities that can process text, see:
-         https://developer.android.com/training/package-visibility and
-         https://developer.android.com/reference/android/content/Intent#ACTION_PROCESS_TEXT.
-
-         In particular, this is used by the Flutter engine in io.flutter.plugin.text.ProcessTextPlugin. -->
-    <queries>
-        <intent>
-            <action android:name="android.intent.action.PROCESS_TEXT"/>
-            <data android:mimeType="text/plain"/>
-        </intent>
-    </queries>
+    <!-- No <queries> for android.intent.action.PROCESS_TEXT, which
+         Flutter's template asks for so that its engine's ProcessTextPlugin
+         sees every installed app's text action, as Translate's or an
+         assistant's, and adds it to a selection's menu: the app's menus
+         hold its own actions alone (A372; docs.md, *In a chat*). -->
 </manifest>

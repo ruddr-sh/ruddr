@@ -2,9 +2,10 @@ import 'dart:ui' show Color, Paint, Rect;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart'
-    show RenderBox, RenderParagraph, TextSelection;
+    show RenderBox, RenderParagraph, TextPosition, TextSelection;
 import 'package:flutter/material.dart'
-    show AdaptiveTextSelectionToolbar, RichText, Text;
+    show AdaptiveTextSelectionToolbar, EditableTextState, RichText, Text;
+import 'package:flutter/services.dart' show SystemChannels;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/shell/read_selection.dart' show SelectionMenu;
 
@@ -170,6 +171,89 @@ List<String> toolbarLabels(WidgetTester tester) => [
   ))
     ?label.data,
 ];
+
+/// Has Android offer [actions], other apps' text actions by their ids, to
+/// every selection made from here on, as it offers an installed
+/// translator's or assistant's (`ProcessText`), until the test ends.
+void offerTextActions(WidgetTester tester, Map<String, String> actions) {
+  final messenger = tester.binding.defaultBinaryMessenger;
+  messenger.setMockMethodCallHandler(
+    SystemChannels.processText,
+    (call) async =>
+        call.method == 'ProcessText.queryTextActions' ? actions : null,
+  );
+  addTearDown(
+    () => messenger.setMockMethodCallHandler(SystemChannels.processText, null),
+  );
+}
+
+/// The middle of [word] in the field [field] finds, its first time there,
+/// in the window.
+Offset wordIn(WidgetTester tester, Finder field, String word) {
+  final state = tester.state<EditableTextState>(field);
+  final start = state.textEditingValue.text.indexOf(word);
+  final editable = state.renderEditable;
+  final inWord = editable.getLocalRectForCaret(
+    TextPosition(offset: start + word.length ~/ 2),
+  );
+  return editable.localToGlobal(inWord.center);
+}
+
+/// Holds a touch on [word] in the field [field] finds, its first time
+/// there, until it selects it, lifts it, and waits for the platform's
+/// toolbar to show, as the phone selects a field's word.
+Future<void> longPressWordIn(
+  WidgetTester tester,
+  Finder field,
+  String word,
+) async {
+  final touch = await longPressAt(tester, wordIn(tester, field, word));
+  await touch.up();
+  await settle(tester);
+}
+
+/// Double-clicks [word] in the field [field] finds, its first time there,
+/// with a mouse, which selects it, then right-clicks it, which opens the
+/// field's menu, and waits for the menu.
+Future<void> doubleClickThenRightClickWordIn(
+  WidgetTester tester,
+  Finder field,
+  String word,
+) async {
+  final at = wordIn(tester, field, word);
+  final first = await tester.startGesture(at, kind: PointerDeviceKind.mouse);
+  await first.up();
+  // The second click as soon as it makes a double click.
+  await tester.pump(kDoubleTapMinTime);
+  final second = await tester.startGesture(at, kind: PointerDeviceKind.mouse);
+  await second.up();
+  await tester.pump();
+  final right = await tester.startGesture(
+    at,
+    kind: PointerDeviceKind.mouse,
+    buttons: kSecondaryMouseButton,
+  );
+  await right.up();
+  await settle(tester);
+}
+
+/// The labels of every item the platform's toolbar of a selection holds on
+/// the phone, in its order, [toolbarLabels]' row then what its row has no
+/// room for, which its ⋮ opens; and its row's alone.
+({List<String> row, List<String> all}) toolbarItems(WidgetTester tester) => (
+  row: toolbarLabels(tester),
+  all: [
+    for (final label in tester.widgetList<Text>(
+      find.descendant(
+        of: find.byType(AdaptiveTextSelectionToolbar),
+        // Flutter keeps the items its row has no room for, unpainted.
+        matching: find.byType(Text, skipOffstage: false),
+        skipOffstage: false,
+      ),
+    ))
+      ?label.data,
+  ],
+);
 
 /// Opens the rest of the platform's toolbar of a selection on the phone,
 /// what its row has no room for, as its ⋮ does, and waits for it.

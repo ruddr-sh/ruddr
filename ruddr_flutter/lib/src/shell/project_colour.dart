@@ -13,6 +13,7 @@ import '../model/project.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/beam.dart';
+import '../widgets/own_menu.dart';
 import '../widgets/popover.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
@@ -442,6 +443,7 @@ class AnyColourPanel extends HookWidget {
             child: TextField(
               controller: field,
               selectionWidthStyle: BoxWidthStyle.tight,
+              contextMenuBuilder: fieldMenu,
               maxLines: 1,
               inputFormatters: [
                 FilteringTextInputFormatter.allow(RegExp(r'[#0-9a-fA-F]')),
