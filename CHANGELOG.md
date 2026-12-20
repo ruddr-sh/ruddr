@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.310.1
+<!-- at 6b63cd2c -->
+
+- fix: In What's new, Close and All changes stand clear of the line the changes scroll under, on the desktop and the phone <!-- 20261220033912-L470.md -->
+
 ## 0.310.0
 <!-- at 23e52ba2 -->
 
