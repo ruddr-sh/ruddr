@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.315.2
+<!-- at 22161818 -->
+
+- fix: Draws pages and sites on the Mac in the theme you turned to with ⇧⌘L, not the system's, as Windows does. <!-- 20261220073700-A374.md -->
+- fix: A loop you set in a Claude chat, from the ◎ or typed, shows as your message with its interval again, now that Claude writes its command's tags in another order <!-- 20261220103707-L473.md -->
+
 ## 0.315.1
 <!-- at e25f0916 -->
 
