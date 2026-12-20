@@ -66,6 +66,15 @@ abstract interface class TranscriptMirror {
     DateTime at,
   );
 
+  /// What [step], one [stepsOver] gave, stands for once the process that
+  /// made it ended before its terminal rested (S541): a step its agent's
+  /// end makes as well as you, as Grok's pause of its active goal, waits
+  /// for its terminal's next rest, which only yours reaches, and is this
+  /// once that process ended first, or once the change came while none
+  /// ran, as a resume's first read finds it. Null for a step that goes at
+  /// once, as it came.
+  Map<String, Object?>? endedBefore(Map<String, Object?> step);
+
   /// The lines [session]'s rest lines, those so far [written], gain from
   /// [rest], one read of [read]'s at a rest hc reported: none when it adds
   /// nothing. Each has an `id` and the time it falls at, `at`. What it

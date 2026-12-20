@@ -303,6 +303,19 @@ abstract base class AgentProgram {
   /// agent whose goal Ruddr doesn't read.
   List<GoalAction> goalActionsOf(ChatGoalState state) => const [];
 
+  /// Whether a resume drops its loops at an interval too, which Ruddr sets
+  /// again with their words and their interval, as it sets again a loop at
+  /// its own pace (S541; goals.md, A resume brings each back as it ran):
+  /// Grok's, each of whose loops runs as a command of its process, which
+  /// ends with it (S530). Claude's resume drops its loop at its own pace
+  /// alone, its cron jobs coming back with its session (L461, S532).
+  bool get resumeDropsTimedLoops => false;
+
+  /// Whether its process's end pauses its goal, active until then, which a
+  /// resume puts back going with its `/goal resume` (S541; S530's probe):
+  /// Grok's. Its goal's pause by you stays as it was.
+  bool get endPausesGoal => false;
+
   /// A reader of the choices its transcript names it last ran with, from
   /// the transcript's end (launchNamedIn).
   ChoicesReader choicesReader();

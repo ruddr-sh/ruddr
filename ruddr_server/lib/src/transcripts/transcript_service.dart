@@ -419,15 +419,29 @@ final class TranscriptService {
     ]);
   }
 
-  /// Chat [chatId]'s loop at its own pace that stands, read as [goals]
-  /// reads its goal and loop (S532; ChatGoalReader.ownPace): what a resume
-  /// sets again with its words, as Claude drops it on a resume. None for
-  /// none, or a chat this server doesn't have.
-  Future<ChatLoop?> loopAtOwnPace(int chatId) async {
+  /// Chat [chatId]'s newest loop standing that its agent's resume drops,
+  /// read as [goals] reads its goal and loop (S532, S541;
+  /// ChatGoalReader.droppedOnResume): what a resume sets again with its
+  /// words, as Claude drops its loop at its own pace on a resume, and Grok
+  /// each of its loops. None for none, or a chat this server doesn't have.
+  Future<ChatLoop?> loopDroppedOnResume(int chatId) async {
     final chat = chatOf(chatId);
     if (chat == null) return null;
     final transcripts = await transcriptsOf(chatId);
-    return _goals.ownPace(chatId, chat.agentKind, [
+    return _goals.droppedOnResume(chatId, chat.agentKind, [
+      for (final transcript in transcripts) transcript.path,
+    ]);
+  }
+
+  /// Chat [chatId]'s goal that stood active as its agent's process ended,
+  /// read as [goals] reads its goal (S541; ChatGoalReader.activeAtEnd):
+  /// what a resume puts back going, as Grok pauses its active goal as its
+  /// process ends. None for none, or a chat this server doesn't have.
+  Future<ChatGoal?> goalActiveAtEnd(int chatId) async {
+    final chat = chatOf(chatId);
+    if (chat == null) return null;
+    final transcripts = await transcriptsOf(chatId);
+    return _goals.activeAtEnd(chatId, chat.agentKind, [
       for (final transcript in transcripts) transcript.path,
     ]);
   }

@@ -194,3 +194,13 @@ String grokGoalStep(
   'activeMs': ?activeMs,
   'tokens': ?tokens,
 });
+
+/// The mark Grok's mirror writes at [at] for the pause its process's end
+/// made of its goal [goalId], active until then (S541;
+/// GrokMirror.endedBefore), which draws nothing.
+String grokGoalEnded(String goalId, DateTime at) => jsonEncode({
+  'type': 'goalStep',
+  'id': 'goal:$goalId:${at.millisecondsSinceEpoch}:end',
+  'at': at.toUtc().toIso8601String(),
+  'step': 'pausedAtEnd',
+});

@@ -1761,8 +1761,14 @@ enum Typing {
   /// `/loop <its words>`: its session's loop at its own pace, set again
   /// once its resumed agent first rests, as Claude drops it on a resume
   /// (S532; goals.md, A resume brings each back as it ran;
-  /// TerminalRec.owesLoop).
+  /// TerminalRec.owesLoop), and Grok's at an interval too, with it (S541).
   loop,
+
+  /// `/goal resume`: its session's goal, active as its process ended, put
+  /// back going once its resumed agent first rests, as Grok pauses it as
+  /// its process ends (S541; goals.md, A resume brings each back as it
+  /// ran; TerminalRec.owesGoal).
+  goal,
 }
 
 /// Types [what] into terminal [terminal], for [attempt] when its outcome

@@ -107,6 +107,18 @@ final class GrokMirrors {
   /// The transcript the server wrote for [session], its lines in order.
   List<String> linesOf(String session) => _lines(mirrors.fileOf(session));
 
+  /// [session]'s transcript lines as its mirror has written them whole, for
+  /// a wait that reads them while it writes: a line it is still writing,
+  /// the file's last with no newline yet, left out (S541; mechanics only).
+  List<String> wholeLinesOf(String session) {
+    final file = File(mirrors.fileOf(session));
+    if (!file.existsSync()) return const [];
+    final bytes = file.readAsBytesSync();
+    return const LineSplitter().convert(
+      utf8.decode(bytes.sublist(0, bytes.lastIndexOf(10) + 1)),
+    );
+  }
+
   /// The server's own lines for [session], its rest lines, in order.
   List<String> restLinesOf(String session) =>
       _lines(mirrors.restLinesOf(session));

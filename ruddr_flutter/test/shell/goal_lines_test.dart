@@ -290,6 +290,65 @@ void main() {
   );
 
   testWidgets(
+    'Given the stop of Search\'s loop "Watch the deploy" that your Stop asked, its line "Loop stopped", by you, as its thread holds it, '
+    'when Search opens, '
+    'then its line reads "Loop stopped", by the loop\'s icon (S541).',
+    (tester) async {
+      await openSearchEnding(tester, [
+        Notice(
+          id: 'stopped',
+          at: goalAt(14, 33),
+          text: 'Loop stopped',
+          goal: const GoalLine(
+            step: GoalStep.stopped,
+            loop: true,
+            by: GoalActor.you,
+          ),
+        ),
+      ]);
+
+      expect(saysOf(lineSaying(tester, 'Loop stopped')), (
+        glyph: Glyphs.loop,
+        what: 'Loop stopped',
+        detail: null,
+      ));
+    },
+  );
+
+  testWidgets(
+    'Given the stop of Search\'s loop "Watch the deploy" that your Stop asked, its line "Loop stopped", by you, as its thread holds it, on the phone, '
+    'when Search opens, '
+    'then its line reads "Loop stopped", by the loop\'s icon (S541).',
+    (tester) async {
+      setPhoneDrawingSize(tester);
+      await pumpApp(
+        tester,
+        backend: searchWith([
+          Notice(
+            id: 'stopped',
+            at: goalAt(14, 33),
+            text: 'Loop stopped',
+            goal: const GoalLine(
+              step: GoalStep.stopped,
+              loop: true,
+              by: GoalActor.you,
+            ),
+          ),
+        ]),
+        clock: drawingClock(goalAt(14, 36)),
+      );
+      await deliver(tester);
+      await showChat(tester, ChatState.search.id);
+
+      expect(saysOf(lineSaying(tester, 'Loop stopped')), (
+        glyph: Glyphs.loop,
+        what: 'Loop stopped',
+        detail: null,
+      ));
+    },
+  );
+
+  testWidgets(
     'Given your goal "Capture B in dark", set at 14:30, as Search\'s thread holds it, on the phone, '
     'when Search opens, '
     'then its time line reads "Goal · 14:30".',

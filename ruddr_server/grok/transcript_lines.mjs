@@ -10,7 +10,9 @@
 // - `runsOn`: the model its turns take, as its store names it, and the
 //   context it gives them, as its `context` setting names it, `272k`,
 //   where it does (S348).
-// - `userText`: what you sent, by its message's id.
+// - `userText`: what you sent, by its message's id; on the first message
+//   after a resume, the tasks Grok's reminder on it names killed as its
+//   last process ended (`ends`; S541, [killedIn]).
 // - `notice`: a message Grok wrote itself, by its message's id, never
 //   yours (S429's probe of 2.0.15): its store marks each such message
 //   `isSimulatedMsg`, and none of yours, whatever it wraps around them. Of
@@ -33,7 +35,9 @@
 //   protocol names it, as `shellToolCall`, its call's id and arguments;
 //   and what its result says it left running or saw end (S453;
 //   [backgroundOf]): the task it left running in the background
-//   (`background`), and the tasks an await saw end (`ends`).
+//   (`background`), and the tasks an await saw end (`ends`); an await
+//   that saw a loop's standing task end, its stop (S541), marked
+//   `stopsLoop`.
 // - `turnEnded`: a turn that a later one follows, with a place for its
 //   model and its tokens: null here.
 // - `goal`: the session's goal as its store's root holds it, after its
@@ -45,7 +49,11 @@
 // A notice of a loop's firing, a match of a command its agent set as its
 // loop, the skill's `^AGENT_LOOP_TICK_` or `^AGENT_LOOP_WAKE_` pattern
 // watched for (S530), is marked `loop`, with the loop's words its command
-// echoes, `{"prompt":…}`, as `prompt`.
+// echoes, `{"prompt":…}`, as `prompt`. The notice of that command's end,
+// as a spent wake's once it echoed, is no firing (S541's probe); where it
+// ends a loop that stands, one its agent killed with no await after, or
+// that ended by itself, it is that loop's stop, `stopsLoop`, its task in
+// `ends`, beside those a resume's reminder names killed.
 //
 // What a call gave stays out, as what a command you ran in its own shell
 // did, and its output: the contract asks for words, notes and calls
@@ -65,15 +73,18 @@ export function linesOf(chat, turns) {
       ...(chat.context ? { context: chat.context } : {}),
     });
   }
-  // Each call's line, by the call's id in the store, and each loop's
-  // words, by its command's call's id.
+  // Each call's line, by the call's id in the store, each loop's words, by
+  // its command's call's id, and the loops standing ([Standing]).
   const calls = new Map();
   const loops = new Map();
+  const standing = new Standing();
   turns.forEach((turn, index) => {
     const json = typeof turn?.toJson === 'function' ? turn.toJson() : turn;
     const last = index === turns.length - 1;
     if (json?.agentConversationTurn) {
-      lines.push(...agentTurn(json.agentConversationTurn, index, last, calls, loops));
+      lines.push(
+        ...agentTurn(json.agentConversationTurn, index, last, calls, loops, standing),
+      );
     }
   });
   if (chat.goal) lines.push({ type: 'goal', id: 'goal', ...chat.goal });
@@ -99,18 +110,56 @@ function loopOf(tool, args) {
   return typeof args.description === 'string' ? args.description : null;
 }
 
+// The loops standing as a conversation's turns are read (S541): each by
+// the task its command left running, from that call until an await saw
+// it end, or the notice of its end, or the reminder that names it killed
+// as its process ended; a wake's until the next wake is set, as each
+// self-paced wake's turn sets the next.
+class Standing {
+  constructor() {
+    this.tasks = new Map();
+  }
+
+  // [task], a loop's, at an interval or a wake ([wake]), stands.
+  set(task, wake) {
+    if (wake) {
+      for (const [held, isWake] of this.tasks) if (isWake) this.tasks.delete(held);
+    }
+    this.tasks.set(task, wake);
+  }
+
+  // Ends [tasks]: whether one of them was a loop's standing.
+  end(tasks) {
+    let stood = false;
+    for (const task of tasks) stood = this.tasks.delete(task) || stood;
+    return stood;
+  }
+}
+
 // [turn]'s lines, the [index]th of its conversation; its end too when
 // it isn't the [last]. Each call's line it gives goes in [calls], by the
-// call's id in the store, which a notice of its task's names; and each
-// loop's words in [loops], by its command's call's id.
-function agentTurn(turn, index, last, calls, loops) {
+// call's id in the store, which a notice of its task's names; each loop's
+// words in [loops], by its command's call's id; and the loops it sets and
+// ends in [standing].
+function agentTurn(turn, index, last, calls, loops, standing) {
   const user = turn.userMessage ?? {};
   const base = user.messageId ?? `turn-${index}`;
   const lines = [];
+  const killed = killedIn(user);
+  standing.end(killed);
+  const ends = killed.length > 0 ? { ends: killed } : {};
   if (user.isSimulatedMsg === true) {
-    lines.push(noticeOf(user, base, calls, loops));
+    const notice = noticeOf(user, base, calls, loops, standing);
+    const ended = [...killed, ...(notice.ends ?? [])];
+    lines.push({ ...notice, ...(ended.length > 0 ? { ends: ended } : {}) });
   } else if (user.text !== undefined) {
-    lines.push({ type: 'userText', id: base, at: timeOf(user.startedAtMs), text: user.text });
+    lines.push({
+      type: 'userText',
+      id: base,
+      at: timeOf(user.startedAtMs),
+      text: user.text,
+      ...ends,
+    });
   }
   const steps = turn.steps ?? [];
   steps.forEach((step, place) => {
@@ -139,6 +188,11 @@ function agentTurn(turn, index, last, calls, loops) {
       ) ?? ['unknownToolCall', {}];
       const loop = loopOf(tool, value.args);
       if (loop !== undefined && call.toolCallId) loops.set(call.toolCallId, loop);
+      const left = backgroundOf(tool, value.result);
+      if (loop !== undefined && left.background) {
+        standing.set(left.background, wakePattern.test(value.args.outputNotification.pattern));
+      }
+      const stops = left.ends && standing.end(left.ends) ? { stopsLoop: true } : {};
       lines.push({
         type: 'toolCall',
         id,
@@ -147,7 +201,8 @@ function agentTurn(turn, index, last, calls, loops) {
         tool,
         description: value.description ?? null,
         args: value.args ?? {},
-        ...backgroundOf(tool, value.result),
+        ...left,
+        ...stops,
       });
     }
   });
@@ -194,6 +249,25 @@ function backgroundOf(tool, result) {
   }
 }
 
+// The loop skill's pattern of a wake at its own pace (S530).
+const wakePattern = /^\^AGENT_LOOP_WAKE_/;
+
+// The tasks [user], a message's, names killed as its session's last
+// process ended (S541's probe of 2.0.25): the reminder Grok puts on the
+// first message after a resume, its `subagentSystemReminder`, whose
+// `## Monitors` part lists them by their ids, `- "26025": Loop every 1m:
+// …`, after "These monitors were killed when the session stopped:". None
+// for a message that has none.
+function killedIn(user) {
+  const reminder = user.subagentSystemReminder;
+  if (typeof reminder !== 'string') return [];
+  const part = /These monitors were killed when the session stopped:\n((?:- "[^"\n]+":[^\n]*\n?)+)/.exec(
+    reminder,
+  );
+  if (!part) return [];
+  return [...part[1].matchAll(/^- "([^"\n]+)":/gm)].map((each) => each[1]);
+}
+
 // The prefix of the reasons a shell's result gives a command that went on
 // in the background (S453's probe).
 const shellBackground = 'SHELL_BACKGROUND_REASON_';
@@ -216,20 +290,33 @@ const progressMark = ':task_progress:';
 // for a task's message that isn't an end, its `<task>`'s reason
 // (`taskReason`), as `worker_message`; and for a message of another
 // reason, that reason (`reason`), as `GOAL_CONTINUATION`. A loop's firing,
-// a notice of the call [loops] names a loop's, is marked `loop`, with the
-// loop's words, `prompt`, where its command gave some (S531).
-function noticeOf(user, id, calls, loops) {
+// a match of the output of the call [loops] names a loop's, is marked
+// `loop`, with the loop's words, `prompt`, where its command gave some
+// (S531); the end of that call's task is no firing (S541). An end that
+// ends a loop [standing], one its agent killed with no await after, or
+// that ended by itself, is that loop's stop, `stopsLoop`, and names its
+// task in `ends`; a spent wake's, whose next one stands, is neither.
+function noticeOf(user, id, calls, loops, standing) {
   const metadata = user.simulatedMessageMetadata ?? {};
   const call = metadata.toolCallId ? calls.get(metadata.toolCallId) : undefined;
   const loop = metadata.toolCallId ? loops.get(metadata.toolCallId) : undefined;
+  const kind = kindOf(user, metadata);
+  const task = String(metadata.taskId ?? '');
+  const stops =
+    kind.ended && loop !== undefined && task && standing.end([task])
+      ? { ends: [task], stopsLoop: true }
+      : {};
   return {
     type: 'notice',
     id,
     at: timeOf(user.startedAtMs),
     ...(metadata.title ? { title: metadata.title } : {}),
     ...(call ? { call } : {}),
-    ...kindOf(user, metadata),
-    ...(loop === undefined ? {} : { loop: true, ...(loop ? { prompt: loop } : {}) }),
+    ...kind,
+    ...stops,
+    ...(loop === undefined || !kind.event
+      ? {}
+      : { loop: true, ...(loop ? { prompt: loop } : {}) }),
   };
 }
 

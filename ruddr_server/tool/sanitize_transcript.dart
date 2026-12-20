@@ -288,7 +288,8 @@ const antigravityClassified = {
 /// tasks a call's result left running or saw end, which its row reads of
 /// what it left running (S453; GrokCommands); a loop's firing's mark and
 /// the loop's words, its own of its command, and its goal's step, paused
-/// or resumed, and who took it (S531).
+/// or resumed, and who took it (S531); and the mark of an await that ends
+/// a loop standing, its stop (S541).
 const grokDrawn = {
   'type',
   'id',
@@ -309,6 +310,7 @@ const grokDrawn = {
   'prompt',
   'step',
   'by',
+  'stopsLoop',
 };
 
 /// The fields of the reader's `goal` line, Grok's goal as its store's root

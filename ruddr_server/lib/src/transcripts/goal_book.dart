@@ -66,6 +66,15 @@ final class GoalStands extends GoalFact {
   final int? tokens;
 }
 
+/// The goal, active as its agent's process ended, was paused by that end
+/// (S541): Grok pauses its active goal as its process ends, as you would,
+/// with nothing in its store to tell the two apart, so its mirror tells
+/// the end's apart by the rest no ended process reaches (GrokMirror
+/// .endedBefore). A resume puts it back as it ran.
+final class GoalPausedAtEnd extends GoalFact {
+  const GoalPausedAtEnd(super.at);
+}
+
 /// A turn began: a message that went in, a firing, a goal turn.
 final class TurnBegins extends GoalFact {
   const TurnBegins(super.at);
@@ -119,6 +128,15 @@ final class LoopAnswered extends GoalFact {
   final String? schedule;
   final DateTime? nextAt;
   final bool stopped;
+}
+
+/// Your `/loop` went in, with its words [prompt] (S541): Grok's, whose
+/// loop its agent's command sets in that turn ([LoopSet]) with words of its
+/// own, and its interval, so the loop keeps your words.
+final class LoopTyped extends GoalFact {
+  const LoopTyped(super.at, {required this.prompt});
+
+  final String prompt;
 }
 
 /// A loop was set whole, as one line tells it: Grok's loop command (S530),
@@ -271,6 +289,10 @@ final class GoalBook {
   /// since, with no turn begun after: Claude's waits for your message.
   var _waiting = false;
 
+  /// Whether its agent's process's end paused the goal, active until then
+  /// (S541; [GoalPausedAtEnd]), and nothing changed it since.
+  var _endedActive = false;
+
   /// Claude's calls that set or stop a loop, whose result hasn't come, by
   /// their ids.
   final _asked = <String, LoopAsked>{};
@@ -281,6 +303,10 @@ final class GoalBook {
   /// Whether a loop at its own pace fired in the turn under way, and no
   /// next wake was set since.
   var _woke = false;
+
+  /// The words of your `/loop` in the turn under way, which the loop its
+  /// agent sets in it keeps (S541; [LoopTyped]).
+  String? _typed;
 
   /// The goal and the newest loop, as they stand.
   GoalStand get stand => (
@@ -293,11 +319,25 @@ final class GoalBook {
     loop: _loops.lastOrNull?.stand,
   );
 
-  /// Its loop at its own pace that stands, the newest: what a resume sets
-  /// again with its words, as Claude drops it on a resume (S532; L461);
-  /// null for none, a cron job's loop coming back on its own.
-  ChatLoop? get ownPace =>
-      _loops.where((loop) => loop.selfPaced).lastOrNull?.stand;
+  /// The newest loop standing that a resume drops, which it sets again
+  /// with its words (S532, S541; goals.md, A resume brings each back as it
+  /// ran): one at its own pace, as Claude drops its own on a resume while
+  /// its cron jobs come back by themselves (L461); with [timed], one at an
+  /// interval too, as every loop of Grok's runs as a command of its process,
+  /// which ends with it (S530). Null for none.
+  ChatLoop? droppedOnResume({required bool timed}) =>
+      _loops.where((loop) => timed || loop.selfPaced).lastOrNull?.stand;
+
+  /// The goal that stood active as its agent's process ended, which a
+  /// resume puts back going (S541; the coordinator's answer 3): one that
+  /// end paused ([GoalPausedAtEnd]), as it stands, paused, read once its
+  /// transcript holds what its agent's store holds (AgentService
+  /// .mirrorCaughtUp). Null for none: no goal, one that goes on, as one you
+  /// set since, or one you or its agent's program paused.
+  ChatGoal? get activeAtEnd => switch (_goal) {
+    final goal? when _endedActive && goal.state == ChatGoalState.paused => goal,
+    _ => null,
+  };
 
   /// Takes [fact], the next line's.
   void take(GoalFact fact) {
@@ -312,6 +352,7 @@ final class GoalBook {
           since: same ? _goal?.since ?? at : at,
         );
         _waiting = false;
+        _endedActive = false;
       case GoalChecked(:final reason):
         if (_goal case final goal?) {
           _goal = goal.copyWith(
@@ -324,10 +365,19 @@ final class GoalBook {
       case GoalMet() || GoalCleared():
         _goal = null;
         _waiting = false;
+        _endedActive = false;
       case GoalStands():
         _stands(fact);
+      case GoalPausedAtEnd():
+        _endedActive = true;
+        if (_goal case final goal? when goal.state == ChatGoalState.paused) {
+          _goal = goal.copyWith(pausedBy: null);
+        }
       case TurnBegins():
         _waiting = false;
+        _typed = null;
+      case LoopTyped(:final prompt):
+        _typed = prompt;
       case TurnEnds():
         _turnEnded();
       case LoopAsked(:final call):
@@ -344,15 +394,19 @@ final class GoalBook {
   }
 
   /// Grok's goal whole: none, or the one it holds, kept as it stood where
-  /// it's the same goal, its pause's actor too.
+  /// it's the same goal, its pause's actor too. A pause its process's end
+  /// made, told before its goal's line or after it ([GoalPausedAtEnd]),
+  /// has no actor: it stands while the same goal stays paused.
   void _stands(GoalStands fact) {
     final state = fact.state;
     if (state == null) {
       _goal = null;
+      _endedActive = false;
       return;
     }
     final before = _goal;
     final same = before != null && before.objective == fact.objective;
+    if (!same || state != ChatGoalState.paused) _endedActive = false;
     _goal = ChatGoal(
       objective: fact.objective,
       state: state,
@@ -362,7 +416,7 @@ final class GoalBook {
           : fact.at.millisecondsSinceEpoch == 0
           ? null
           : fact.at,
-      pausedBy: state == ChatGoalState.paused
+      pausedBy: state == ChatGoalState.paused && !_endedActive
           ? fact.pausedBy ?? (same ? before.pausedBy : null)
           : null,
       workedMs: fact.workedMs,
@@ -426,14 +480,24 @@ final class GoalBook {
       );
   }
 
+  /// A loop set whole: in place of the one of its task, or the one at its
+  /// own pace for one at its own pace. Its words your `/loop`'s in the turn
+  /// that set it, where you typed one; else, a wake its firing's turn armed
+  /// again, those of the loop it replaces; else its own (S541).
   void _set(LoopSet fact) {
+    final replaced = _loops
+        .where(
+          (loop) =>
+              loop.task == fact.task || (fact.selfPaced && loop.selfPaced),
+        )
+        .lastOrNull;
     _loops.removeWhere(
       (loop) => loop.task == fact.task || (fact.selfPaced && loop.selfPaced),
     );
     if (fact.selfPaced) _woke = false;
     _loops.add(
       _Loop(
-        prompt: fact.prompt,
+        prompt: _typed ?? replaced?.prompt ?? fact.prompt,
         since: fact.at,
         task: fact.task,
         callLine: fact.callLine,
@@ -488,6 +552,7 @@ final class GoalBook {
   Map<String, Object?> toJson() => {
     'goal': ?_goal?.toJson(),
     if (_waiting) 'waiting': true,
+    if (_endedActive) 'endedActive': true,
     if (_asked.isNotEmpty)
       'asked': {
         for (final MapEntry(key: call, value: asked) in _asked.entries)
@@ -502,6 +567,7 @@ final class GoalBook {
       },
     if (_loops.isNotEmpty) 'loops': [for (final loop in _loops) loop.toJson()],
     if (_woke) 'woke': true,
+    'typed': ?_typed,
   };
 
   /// A book as [toJson] kept it, reading its crons at [offsetAt]; an
@@ -518,7 +584,9 @@ final class GoalBook {
       }
       book
         .._waiting = json['waiting'] == true
-        .._woke = json['woke'] == true;
+        .._endedActive = json['endedActive'] == true
+        .._woke = json['woke'] == true
+        .._typed = json['typed'] as String?;
       if (json['asked'] case final Map<String, Object?> asked) {
         for (final MapEntry(key: call, :value) in asked.entries) {
           if (value case {'at': final String at}) {
@@ -545,6 +613,27 @@ final class GoalBook {
     return book;
   }
 }
+
+/// The command a resume types to set [loop] again (S532, S541): `/loop`,
+/// its interval where it has one, as `/loop` leads its words with one,
+/// `30s`, `5m`, `1h` or `1d`, the largest unit that tells it whole
+/// ([loopWordsOf] reads it back), then its words; `/loop <its words>`
+/// for one at its agent's own pace.
+String loopCommandOf(ChatLoop loop) {
+  final every = loop.everySeconds;
+  if (every == null || every <= 0) return '/loop ${loop.prompt}';
+  final (count, unit) = switch (every) {
+    _ when every % 86400 == 0 => (every ~/ 86400, 'd'),
+    _ when every % 3600 == 0 => (every ~/ 3600, 'h'),
+    _ when every % 60 == 0 => (every ~/ 60, 'm'),
+    _ => (every, 's'),
+  };
+  return '/loop $count$unit ${loop.prompt}';
+}
+
+/// The command a resume types to put its goal back going (S541): Grok's,
+/// which its goal's step resumed proves typed (S529, D2).
+const goalResumeCommand = '/goal resume';
 
 /// What you typed, [text], as its agent's own line draws it once it goes
 /// in (S531; S530's probe): `/goal` and its objective, as its words, the

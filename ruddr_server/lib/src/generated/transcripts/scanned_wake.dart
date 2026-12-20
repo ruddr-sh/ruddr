@@ -12,13 +12,16 @@
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'package:serverpod/serverpod.dart' as _is;
 
-/// A wake a Claude transcript's scan found its agent set for itself that
-/// hasn't come (S452; KeptScan.wakes): a ScheduleWakeup's, by when it's
-/// due, or a cron's, by its id; and when its call's result set it.
+/// A wake a transcript's scan found its agent set for itself that hasn't
+/// come (S452; KeptScan.wakes): Claude's ScheduleWakeup's, by when it's
+/// due, or a cron's, by its id; Grok's loop's command, by its task (S541);
+/// and when its call's result set it.
 abstract class ScannedWake
     implements _is.SerializableModel, _is.ProtocolSerialization {
   ScannedWake._({
     this.cron,
+    this.task,
+    this.call,
     this.once,
     this.due,
     required this.since,
@@ -26,6 +29,8 @@ abstract class ScannedWake
 
   factory ScannedWake({
     String? cron,
+    String? task,
+    String? call,
     bool? once,
     DateTime? due,
     required DateTime since,
@@ -34,6 +39,8 @@ abstract class ScannedWake
   factory ScannedWake.fromJson(Map<String, dynamic> jsonSerialization) {
     return ScannedWake(
       cron: jsonSerialization['cron'] as String?,
+      task: jsonSerialization['task'] as String?,
+      call: jsonSerialization['call'] as String?,
       once: jsonSerialization['once'] == null
           ? null
           : _is.BoolJsonExtension.fromJson(jsonSerialization['once']),
@@ -47,10 +54,18 @@ abstract class ScannedWake
   /// Its cron's id, CronCreate's; none for a ScheduleWakeup's.
   String? cron;
 
+  /// Grok's: the task its loop's command runs as, and the id of the line
+  /// of the call that left it running (S541; GrokCommands); none for
+  /// Claude's.
+  String? task;
+
+  String? call;
+
   /// Whether its cron fires once, and is gone once it fired.
   bool? once;
 
-  /// When a ScheduleWakeup's is due; none for a cron's.
+  /// When a ScheduleWakeup's is due, or Grok's loop's first firing; none
+  /// for a cron's.
   DateTime? due;
 
   DateTime since;
@@ -60,6 +75,8 @@ abstract class ScannedWake
   @_is.useResult
   ScannedWake copyWith({
     String? cron,
+    String? task,
+    String? call,
     bool? once,
     DateTime? due = const _is.$UndefinedDateTime(),
     DateTime? since,
@@ -69,6 +86,8 @@ abstract class ScannedWake
     return {
       '__className__': 'ScannedWake',
       if (cron != null) 'cron': cron,
+      if (task != null) 'task': task,
+      if (call != null) 'call': call,
       if (once != null) 'once': once,
       if (due != null) 'due': due?.toJson(),
       'since': since.toJson(),
@@ -91,11 +110,15 @@ class _Undefined {}
 class _ScannedWakeImpl extends ScannedWake {
   _ScannedWakeImpl({
     String? cron,
+    String? task,
+    String? call,
     bool? once,
     DateTime? due,
     required DateTime since,
   }) : super._(
          cron: cron,
+         task: task,
+         call: call,
          once: once,
          due: due,
          since: since,
@@ -107,12 +130,16 @@ class _ScannedWakeImpl extends ScannedWake {
   @override
   ScannedWake copyWith({
     Object? cron = _Undefined,
+    Object? task = _Undefined,
+    Object? call = _Undefined,
     Object? once = _Undefined,
     DateTime? due = const _is.$UndefinedDateTime(),
     DateTime? since,
   }) {
     return ScannedWake(
       cron: cron is String? ? cron : this.cron,
+      task: task is String? ? task : this.task,
+      call: call is String? ? call : this.call,
       once: once is bool? ? once : this.once,
       due: due is _is.UndefinedSentinel ? this.due : due,
       since: since ?? this.since,

@@ -7,14 +7,18 @@ import '../transcripts/goal_book.dart';
 // Grok's goal and its loop (S531; S530's probe of Grok 2.0.25), as its
 // transcript, the server's mirror of its session's store, tells them: its
 // goal as the store's root holds it, the reader's `goal` line, given again
-// as it changes; `/goal` and its agent's CreateGoal and UpdateGoal; and a
+// as it changes, and the pause its process's end made, which its mirror
+// marks (S541); `/goal` and its agent's CreateGoal and UpdateGoal; and a
 // loop, the loop skill's background command, its firings, the notices of
-// its output's matches, and the await that ends it.
+// its output's matches, and the await that ends it, or the reminder on the
+// first message after a resume that names it killed (S541).
 
 /// What a line of Grok's transcript tells of its goal or its loop (S531;
-/// GoalBook): its store's goal whole; your `/goal`; its agent's CreateGoal
-/// and UpdateGoal; a loop's command, a firing and an await that ends its
-/// task; and its turns' starts, a message that went in or one Grok wrote
+/// GoalBook): its store's goal whole, and the pause its process's end made
+/// (S541; GrokMirror.endedBefore); your `/goal`; its agent's CreateGoal
+/// and UpdateGoal; a loop's command, a firing, and an await that ends its
+/// task, or a message whose reminder names it killed with its process
+/// (S541); and its turns' starts, a message that went in or one Grok wrote
 /// itself, and their ends, the server's `turn` line at a rest.
 List<GoalFact> grokGoalFacts(String line) {
   if (!_needles.any(line.contains)) return const [];
@@ -29,12 +33,20 @@ List<GoalFact> grokGoalFacts(String line) {
   final at = entryTime(json['at']);
   return switch (json['type']) {
     'goal' => [_goalOf(json, at)],
+    'goalStep' when json['step'] == pausedAtEnd => [GoalPausedAtEnd(at)],
     'userText' => [
+      ..._ended(json, at),
       TurnBegins(at),
       if (_objectiveOf(stringOf(json['text']) ?? '') case final objective?)
         GoalSet(at, objective: objective, state: ChatGoalState.working),
+      if (typedGoalOf(stringOf(json['text']) ?? '', ownWords: _goalWords) case (
+        :final words,
+        line: GoalLine(loop: true),
+      ))
+        LoopTyped(at, prompt: words),
     ],
     'notice' => [
+      ..._ended(json, at),
       TurnBegins(at),
       if (json['loop'] == true)
         if (stringOf(json['call']) case final call?)
@@ -45,8 +57,23 @@ List<GoalFact> grokGoalFacts(String line) {
   };
 }
 
+/// The step of a `goalStep` line Grok's mirror writes for the pause its
+/// process's end made of its active goal (S541; GrokMirror.endedBefore),
+/// which draws nothing.
+const pausedAtEnd = 'pausedAtEnd';
+
+/// The loops a message's line, [json], ends (S541's probe of 2.0.25), as
+/// its reader gives them (`ends`): the tasks the reminder on the first
+/// message after a resume names killed as the session's last process
+/// ended, and the task whose end a notice tells, a loop's that stood.
+List<GoalFact> _ended(Map<String, Object?> json, DateTime at) => [
+  if (json['ends'] case final List<Object?> ends when ends.isNotEmpty)
+    LoopEnded(at, tasks: [...ends.whereType<String>()]),
+];
+
 const _needles = [
   '"goal"',
+  '"goalStep"',
   '"userText"',
   '"notice"',
   'GoalToolCall',
@@ -137,21 +164,12 @@ LoopSet? _loopOf(
   DateTime at,
 ) {
   final task = stringOf(json['background']);
-  final pattern = switch (args['outputNotification']) {
-    {'pattern': final String pattern} => pattern,
-    _ => null,
-  };
-  if (task == null || pattern == null) return null;
-  final kind = _loopPattern.firstMatch(pattern)?[1];
-  if (kind == null) return null;
+  final loop = grokLoopCommandOf(args);
+  if (task == null || loop == null) return null;
+  final (:wake, :seconds) = loop;
   final command = stringOf(args['command']) ?? '';
-  final seconds = switch (_sleep.firstMatch(command)) {
-    final sleep? => int.tryParse(sleep[1]!),
-    null => null,
-  };
   final prompt =
       _echoed(command) ?? stringOf(args['description']) ?? command.trim();
-  final wake = kind == 'WAKE';
   return LoopSet(
     at,
     task: task,
@@ -160,6 +178,27 @@ LoopSet? _loopOf(
     everySeconds: wake ? null : seconds,
     nextAt: wake && seconds != null ? at.add(Duration(seconds: seconds)) : null,
     selfPaced: wake,
+  );
+}
+
+/// What a shell's call's arguments, [args], run, as the loop skill's
+/// command (S530): one left in the background, watched for its pattern,
+/// `^AGENT_LOOP_TICK_` for one at an interval, or `^AGENT_LOOP_WAKE_` for
+/// one at its own pace, its one [wake]; and the `sleep` it runs before each
+/// echo, in [seconds], where it names one. Null for any other command.
+({bool wake, int? seconds})? grokLoopCommandOf(Map<dynamic, dynamic> args) {
+  final pattern = switch (args['outputNotification']) {
+    {'pattern': final String pattern} => pattern,
+    _ => null,
+  };
+  final kind = pattern == null ? null : _loopPattern.firstMatch(pattern)?[1];
+  if (kind == null) return null;
+  return (
+    wake: kind == 'WAKE',
+    seconds: switch (_sleep.firstMatch(stringOf(args['command']) ?? '')) {
+      final sleep? => int.tryParse(sleep[1]!),
+      null => null,
+    },
   );
 }
 

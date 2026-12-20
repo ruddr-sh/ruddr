@@ -119,6 +119,52 @@ void main() {
     },
   );
 
+  group(
+    'Given the lines of S541\'s probe session (loop-again.jsonl), where your /loop 1m set a loop every minute, its command task 26025, and the session was resumed,',
+    () {
+      test(
+        'when Grok\'s background reader reads them through that command\'s call, at 07:42:36, '
+        'then it holds the loop\'s command as its one wake, due a minute after its call, and no command running (S541).',
+        () async {
+          final path = '${(await scratchFolder()).path}/loop-again.jsonl';
+          await writeLines(
+            path,
+            linesThrough('grok/loop-again.jsonl', '"background":"26025"'),
+          );
+
+          final left = await GrokCommands(path).left();
+
+          expect(
+            [
+              [for (final (cron: _, :due, since: _) in left.wakes) due],
+              left.commands.length,
+            ],
+            [
+              [DateTime.parse('2026-12-20T07:43:36.334Z')],
+              0,
+            ],
+          );
+        },
+      );
+
+      test(
+        'when Grok\'s background reader reads them through the first message after the resume, at 07:42:47, whose reminder names 26025 killed, '
+        'then it holds no wake: the loop\'s command ended with its process (S541).',
+        () async {
+          final path = '${(await scratchFolder()).path}/loop-again.jsonl';
+          await writeLines(
+            path,
+            linesThrough('grok/loop-again.jsonl', '"ends":["26025"]'),
+          );
+
+          final left = await GrokCommands(path).left();
+
+          expect(left.wakes, isEmpty);
+        },
+      );
+    },
+  );
+
   withServerpod(
     'A Grok chat\'s work left running',
     (builder, _) {

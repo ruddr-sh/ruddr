@@ -565,7 +565,106 @@ void main() {
         );
       },
     );
+
+    test(
+      'then its agent\'s own stop of your loop of tocks, in the turn of its second firing, at 13:25:03, is that loop\'s stop line, by its agent, in the place of its await (S541).',
+      () {
+        final stop = itemOf(items, 'b069e7e7-c833-4424-a244-1a2043139026:7');
+
+        expect(
+          (stop.goalLine?.step, stop.goalLine?.loop, stop.goalLine?.by),
+          (GoalStep.stopped, true, GoalActor.agent),
+        );
+      },
+    );
   });
+
+  group(
+    'Given Grok\'s wake-again recording, S541\'s, where its wake at its own pace came and its turn armed the next, then the notice of the spent wake\'s end came, when a page reads it whole,',
+    () {
+      late List<ChatItem> items;
+
+      setUpAll(() async {
+        items = await paged(
+          const GrokAdapter(),
+          await copyOf('grok/wake-again.jsonl'),
+        );
+      });
+
+      test(
+        'then its wake, at 07:46:07, opens its turn as the loop\'s firing, with the loop\'s words.',
+        () {
+          final fired = itemOf(items, '58e38c6c-abd3-41de-b03c-f8bd815afd29');
+
+          expect(
+            (fired.goalLine?.step, fired.text),
+            (
+              GoalStep.fired,
+              'run the shell command `echo tock`, then reply with the word tock',
+            ),
+          );
+        },
+      );
+
+      test(
+        'then the notice of the spent wake\'s end, at 07:46:15, is no second firing: it reads as that command\'s end, as any background command\'s does (the coordinator\'s answer on S541).',
+        () {
+          final ended = itemOf(items, 'df044fcd-9926-4bcd-8dfe-c5fbf68b4123');
+
+          expect(
+            (ended.kind, ended.goalLine, ended.text),
+            (
+              ChatItemKind.notice,
+              null,
+              'Background command "Loop dynamic: echo tock" completed (exit code 0)',
+            ),
+          );
+        },
+      );
+
+      test(
+        'then the await after your Stop, at 07:46:47, is the loop\'s stop line, by its agent, in its place.',
+        () {
+          final stop = itemOf(items, '81f79e13-21ef-4fdc-b60a-2a308fff72e8:9');
+
+          expect(
+            (stop.goalLine?.step, stop.goalLine?.loop, stop.goalLine?.by),
+            (GoalStep.stopped, true, GoalActor.agent),
+          );
+        },
+      );
+    },
+  );
+
+  test(
+    'Given Grok\'s wake-again recording, S541\'s, where its wake at its own pace came at 07:46:07 and its turn replied "tock", then the notice of the spent wake\'s end came at 07:46:15 and Grok replied "tock" again, '
+    'when the Grok adapter reads its lines, '
+    'then each "tock" stands in its own turn: the first in the firing\'s, the second in the one the end\'s notice began, as Grok ran it (the coordinator\'s answer on S541).',
+    () {
+      final turnOf = <String, DateTime?>{};
+      DateTime? start;
+      for (final line in fixtureLines('grok/wake-again.jsonl')) {
+        final entry = const GrokAdapter().parse(line);
+        start = turnStartOf(entry) ?? start;
+        if (entry case ItemEntry(
+          :final item,
+        ) when item.kind == ChatItemKind.assistantText) {
+          turnOf[item.id] = start;
+        }
+      }
+
+      expect(
+        (
+          turnOf['58e38c6c-abd3-41de-b03c-f8bd815afd29:11'],
+          turnOf['df044fcd-9926-4bcd-8dfe-c5fbf68b4123:1'],
+        ),
+        (
+          DateTime.utc(2026, 12, 20, 7, 46, 7, 418),
+          DateTime.utc(2026, 12, 20, 7, 46, 15, 333),
+        ),
+      );
+    },
+  );
 
   test(
     'Given Claude\'s goal met at 14:30, '

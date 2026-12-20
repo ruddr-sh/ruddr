@@ -1,13 +1,20 @@
-### A wake a Claude transcript's scan found its agent set for itself that
-### hasn't come (S452; KeptScan.wakes): a ScheduleWakeup's, by when it's
-### due, or a cron's, by its id; and when its call's result set it.
+### A wake a transcript's scan found its agent set for itself that hasn't
+### come (S452; KeptScan.wakes): Claude's ScheduleWakeup's, by when it's
+### due, or a cron's, by its id; Grok's loop's command, by its task (S541);
+### and when its call's result set it.
 class: ScannedWake
 serverOnly: true
 fields:
   ### Its cron's id, CronCreate's; none for a ScheduleWakeup's.
   cron: String?
+  ### Grok's: the task its loop's command runs as, and the id of the line
+  ### of the call that left it running (S541; GrokCommands); none for
+  ### Claude's.
+  task: String?
+  call: String?
   ### Whether its cron fires once, and is gone once it fired.
   once: bool?
-  ### When a ScheduleWakeup's is due; none for a cron's.
+  ### When a ScheduleWakeup's is due, or Grok's loop's first firing; none
+  ### for a cron's.
   due: DateTime?
   since: DateTime

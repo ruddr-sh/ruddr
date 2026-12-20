@@ -1,7 +1,7 @@
 import 'package:toml/toml.dart';
 
 import '../agents/settings_file.dart';
-import '../generated/protocol.dart' show KeptScan, ScannedCommand;
+import '../generated/protocol.dart' show KeptScan, ScannedCommand, ScannedWake;
 import '../transcripts/adapter.dart'
     show entryTime, jsonObject, oneLine, stringOf;
 import '../transcripts/chat_tokens.dart';
@@ -9,6 +9,7 @@ import '../transcripts/chat_work.dart';
 import '../transcripts/entry.dart';
 import '../transcripts/launch_reads.dart';
 import 'grok_adapter.dart';
+import 'grok_goals.dart' show grokLoopCommandOf;
 import 'grok_models.dart';
 
 /// The choices a Grok session's transcript names it ran with (S317;
@@ -168,8 +169,14 @@ LineTokens? grokTokens(String line) {
 /// (`ends`), as Grok takes the end of one it awaited with no notice after.
 /// A match of a watched command's output, or a worker's message, ends
 /// none. A command Grok stops with its shell's `kill` ends at the notice
-/// that tells it so, or at the await after it. Grok has no wake of its
-/// own: its loop runs as a background command, which this reads too.
+/// that tells it so, or at the await after it; one its process's end
+/// killed at the first message after a resume, whose reminder names it
+/// (S541). Grok's loop runs as a background command its loop skill
+/// watches the output of for its pattern, `^AGENT_LOOP_TICK_` or
+/// `^AGENT_LOOP_WAKE_` (S530): that one is its wake, as Claude's
+/// ScheduleWakeup's is, which a resume drops and Ruddr sets again (S541;
+/// TerminalRec.owesLoop), never a command a restart asks it to run again,
+/// due its interval or its own pace's `sleep` after its call.
 ///
 /// Each one's command is its call's summary, as its adapter draws the call
 /// (GrokAdapter): a shell's command, as code, a subagent's description, as
@@ -184,6 +191,11 @@ final class GrokCommands extends BackgroundReader {
 final class _GrokScan extends TranscriptScan {
   /// The ones running, by their calls' lines' ids, oldest first.
   final _running = <String, BackgroundCommand>{};
+
+  /// Its loops' commands running, its wakes (S541), by their calls'
+  /// lines' ids, oldest first: each its task, when it's first due, and
+  /// when its call was made.
+  final _wakes = <String, ({String task, DateTime due, DateTime since})>{};
 
   /// The task each running one's call left, by that call's line's id.
   final _tasks = <String, String>{};
@@ -203,9 +215,10 @@ final class _GrokScan extends TranscriptScan {
   /// A change of what Grok's mirror writes of a call or a notice gives it
   /// another, so a start reads the transcript whole again, its ends with
   /// it, as those lines given again come after the notices that ended
-  /// them.
+  /// them; 2 since its loops' commands read as its wakes, and a resume's
+  /// reminder ends what it names killed (S541).
   @override
-  String get reading => 'grok 1';
+  String get reading => 'grok 2';
 
   @override
   KeptScan kept(KeptScan row) => row.copyWith(
@@ -220,14 +233,26 @@ final class _GrokScan extends TranscriptScan {
           since: since,
         ),
     ],
+    wakes: [
+      for (final MapEntry(key: call, value: (:task, :due, :since))
+          in _wakes.entries)
+        ScannedWake(task: task, call: call, due: due, since: since),
+    ],
   );
 
   @override
   void restore(KeptScan row) {
     _running.clear();
+    _wakes.clear();
     _tasks.clear();
     _endedCalls.clear();
     _endedTasks.clear();
+    for (final wake in row.wakes ?? const <ScannedWake>[]) {
+      if (wake case ScannedWake(:final call?, :final task?, :final due?)) {
+        _wakes[call] = (task: task, due: due, since: wake.since);
+        _tasks[call] = task;
+      }
+    }
     for (final scanned in row.commands) {
       final call = scanned.call;
       if (call == null) continue;
@@ -243,19 +268,30 @@ final class _GrokScan extends TranscriptScan {
   @override
   Iterable<BackgroundCommand> get commands => _running.values;
 
+  /// Its loops' commands running, each due its interval or its own pace's
+  /// `sleep` after its call (S541): a resume drops each.
+  @override
+  Iterable<PendingWake> get wakes => [
+    for (final (task: _, :due, :since) in _wakes.values)
+      (cron: null, due: due, since: since),
+  ];
+
   @override
   ScanNeedles get needles => _needles;
 
   @override
   void read(String line) {
     final json = jsonObject(line);
+    // The tasks a line ends (`ends`): an await's that saw them end, a
+    // notice's of a loop's end, and those a resume's reminder names killed
+    // on the message it rides (S541).
+    if (json?['ends'] case final List<Object?> ends) {
+      for (final task in ends.whereType<String>()) {
+        _endTask(task);
+      }
+    }
     switch (json) {
       case {'type': 'toolCall', 'id': final String call}:
-        if (json['ends'] case final List<Object?> ends) {
-          for (final task in ends.whereType<String>()) {
-            _endTask(task);
-          }
-        }
         if (json['background'] case final String task when task.isNotEmpty) {
           _start(call, task, json, line);
         }
@@ -274,8 +310,22 @@ final class _GrokScan extends TranscriptScan {
     String line,
   ) {
     if (_running.containsKey(call) ||
+        _wakes.containsKey(call) ||
         _endedCalls.contains(call) ||
         _endedTasks.contains(task)) {
+      return;
+    }
+    if (grokLoopCommandOf(GrokAdapter.callOf(json).args) case (
+      wake: _,
+      :final seconds,
+    )) {
+      final since = entryTime(json['at']);
+      _wakes[call] = (
+        task: task,
+        due: since.add(Duration(seconds: seconds ?? 0)),
+        since: since,
+      );
+      _tasks[call] = task;
       return;
     }
     final (:command, :code) = switch (_adapter.parse(line)) {
@@ -301,6 +351,7 @@ final class _GrokScan extends TranscriptScan {
     _endedCalls.add(call);
     if (_tasks.remove(call) case final task?) _endedTasks.add(task);
     _running.remove(call);
+    _wakes.remove(call);
   }
 
   /// The end of [task], as an await saw it.

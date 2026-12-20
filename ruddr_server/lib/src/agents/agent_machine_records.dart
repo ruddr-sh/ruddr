@@ -212,6 +212,7 @@ final class TerminalRec extends AgentRec {
     this.readTo,
     this.resumedAt,
     this.owesLoop = false,
+    this.owesGoal = false,
   });
 
   final String address;
@@ -225,6 +226,16 @@ final class TerminalRec extends AgentRec {
   /// here, its loop back without it ([Typing.loop]); asked once here, and a
   /// `/loop` that didn't go in is owed by the next resume.
   final bool owesLoop;
+
+  /// Whether it owes its session's goal its `/goal resume`, once its agent
+  /// first rests here, if its goal stood active as the process before it
+  /// ended (S541; goals.md, A resume brings each back as it ran): Grok
+  /// pauses its active goal as its process ends, so a launch that resumes
+  /// its session owes it (AgentProgram.endPausesGoal), its transcript
+  /// telling whether that goal stood so as it's typed ([Typing.goal]).
+  /// Owed until its line proves it typed; asked once here, and one that
+  /// didn't go in is owed by the next resume.
+  final bool owesGoal;
 
   /// Where its launch found the session's transcript ending as it resumed
   /// it, before its agent wrote a line there (L274; TranscriptService
@@ -490,10 +501,12 @@ final class TerminalRec extends AgentRec {
     Object? readTo = _keep,
     ({String path, int offset})? resumedAt,
     bool? owesLoop,
+    bool? owesGoal,
   }) => TerminalRec(
     id,
     resumedAt: resumedAt ?? this.resumedAt,
     owesLoop: owesLoop ?? this.owesLoop,
+    owesGoal: owesGoal ?? this.owesGoal,
     inTurn: inTurn ?? this.inTurn,
     waitedOnYou: waitedOnYou ?? this.waitedOnYou,
     readTo: identical(readTo, _keep) ? this.readTo : readTo as DateTime?,
@@ -579,6 +592,7 @@ final class TerminalRec extends AgentRec {
     if (resumedAt case (:final path, :final offset))
       'resumedAt': {'path': path, 'offset': offset},
     if (owesLoop) 'owesLoop': true,
+    if (owesGoal) 'owesGoal': true,
   };
 
   /// With hc's word too.
@@ -637,6 +651,7 @@ final class TerminalRec extends AgentRec {
       _ => null,
     },
     owesLoop: json['owesLoop'] == true,
+    owesGoal: json['owesGoal'] == true,
   );
 }
 
@@ -790,12 +805,13 @@ final class AskRec extends AgentRec {
   final AskPhase phase;
 
   /// Whether it begins a turn: a message, the held ones, the try's note,
-  /// a loop set again (S532).
+  /// a loop set again (S532), a goal resumed (S541).
   bool get isTurn =>
       what == Typing.message ||
       what == Typing.held ||
       what == Typing.resumeNote ||
-      what == Typing.loop;
+      what == Typing.loop ||
+      what == Typing.goal;
 
   @override
   bool get open => phase == AskPhase.asked || phase == AskPhase.typed;

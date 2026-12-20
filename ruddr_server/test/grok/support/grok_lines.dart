@@ -66,3 +66,65 @@ String grokCall(
   'tool': tool,
   'args': args,
 });
+
+/// Its await of task [task], at [at], that saw it end, a loop's command,
+/// as its reader marks it: that loop's stop (S541; `stopsLoop`).
+String grokLoopStop(String session, int item, String task, DateTime at) =>
+    jsonEncode({
+      'type': 'toolCall',
+      'id': '$session:$item',
+      'at': at.toUtc().toIso8601String(),
+      'tool': 'awaitToolCall',
+      'args': {'taskId': task, 'blockUntilMs': 5000},
+      'ends': [task],
+      'stopsLoop': true,
+    });
+
+/// Its loop's command, the loop skill's (S530), at [at], left running in
+/// the background as task [task] and watched for its pattern, its echo
+/// carrying [prompt], Grok's own words for the loop: every [every] seconds,
+/// or one wake [every] seconds on where [wake], a loop at its own pace.
+String grokLoopCall(
+  String session,
+  int item,
+  String task,
+  DateTime at, {
+  required String prompt,
+  required int every,
+  required bool wake,
+}) {
+  final mark = wake ? 'AGENT_LOOP_WAKE_loop' : 'AGENT_LOOP_TICK_loop';
+  final echo = "echo '$mark ${jsonEncode({'prompt': prompt})}'";
+  return jsonEncode({
+    'type': 'toolCall',
+    'id': '$session:$item',
+    'at': at.toUtc().toIso8601String(),
+    'tool': 'shellToolCall',
+    'args': {
+      'command': wake
+          ? 'sleep $every\n$echo'
+          : 'while true; do\n  sleep $every\n  $echo\ndone',
+      'outputNotification': {'pattern': '^$mark'},
+    },
+    'background': task,
+  });
+}
+
+/// Its loop's firing at [at], a match of the output of the call whose
+/// line is [session]'s [call], as its reader marks it, with the loop's
+/// words its command echoes, [prompt] (S531).
+String grokLoopFired(
+  String session,
+  int item,
+  int call,
+  String prompt,
+  DateTime at,
+) => jsonEncode({
+  'type': 'notice',
+  'id': '$session:$item',
+  'at': at.toUtc().toIso8601String(),
+  'call': '$session:$call',
+  'event': true,
+  'loop': true,
+  'prompt': prompt,
+});

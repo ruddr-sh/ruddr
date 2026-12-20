@@ -37,7 +37,8 @@ import '../transcripts/adapter.dart'
         withImageMarks;
 import '../transcripts/chat_links.dart' show linkKey;
 import '../transcripts/chat_tail.dart' show QueuedMessage;
-import '../transcripts/goal_book.dart' show typedGoalOf;
+import '../transcripts/goal_book.dart'
+    show goalResumeCommand, loopCommandOf, typedGoalOf;
 import '../transcripts/launch_reads.dart';
 import '../transcripts/thread_routing.dart'
     show ThreadIndex, markedWithThread, untagged;
@@ -2087,6 +2088,8 @@ final class AgentService {
             await _typePick(chatId, terminal, attempt: attempt, ask: ask);
           case m.Typing.loop:
             await _typeLoop(chatId, terminal, ask: ask);
+          case m.Typing.goal:
+            await _typeGoal(chatId, terminal, ask: ask);
         }
       case m.Hold():
         // Its caller keeps it, as it asked it ([_give]).
@@ -2149,22 +2152,38 @@ final class AgentService {
     }
   }
 
-  /// Chat `chatId`'s loop at its own pace that stands, as its transcripts
-  /// tell it now (S532; TranscriptService.loopAtOwnPace): what its resume
-  /// sets again, with its words. The list's, set once it's made; none
-  /// without it.
-  Future<ChatLoop?> Function(int chatId)? loopAtOwnPace;
+  /// Chat `chatId`'s newest loop standing that its agent's resume drops,
+  /// as its transcripts tell it now (S532, S541;
+  /// TranscriptService.loopDroppedOnResume): what its resume sets again,
+  /// with its words, and its interval where its agent drops those too. The
+  /// list's, set once it's made; none without it.
+  Future<ChatLoop?> Function(int chatId)? loopDroppedOnResume;
+
+  /// Chat `chatId`'s goal that stood active as its agent's process ended,
+  /// as its transcripts tell it now (S541;
+  /// TranscriptService.goalActiveAtEnd): what its resume puts back going.
+  /// The list's, set once it's made; none without it.
+  Future<ChatGoal?> Function(int chatId)? goalActiveAtEnd;
+
+  /// Resolves once the transcript the server writes for the session of hc
+  /// terminal `terminal` holds what its agent keeps of it now (S541;
+  /// TranscriptMirrors.caughtUp): Grok's, whose store tells how its goal
+  /// stood as its last process ended. The server's, set as it starts;
+  /// none without it, for an agent whose transcript is its own.
+  Future<void> Function(String terminal)? mirrorCaughtUp;
 
   /// Types `/loop <its words>` into [terminal] for chat [chatId]'s
   /// record's [ask] (S532; goals.md, A resume brings each back as it ran;
-  /// m.Typing.loop): its session's loop at its own pace, which Claude
-  /// dropped on its resume, set again, its turn running its words once and
-  /// its agent naming its next firing (L461). It goes as the server's own
-  /// send ([SendOnce.loopSetAgain]), whose line proves it typed and draws
-  /// as the loop set again, Ruddr's: the record says so, never its words.
-  /// A chat whose transcripts tell no such loop now, one whose loop a Stop
-  /// of yours proved typed since it was set stopped, though its resumed
-  /// agent wrote no stop of a loop it no longer held
+  /// m.Typing.loop): its session's loop its resume dropped, set again,
+  /// Claude's at its own pace, its turn running its words once and its
+  /// agent naming its next firing (L461), and Grok's at its interval too,
+  /// `/loop 1m <its words>` (S541; [loopCommandOf]), as each loop of
+  /// Grok's ends with its process. It goes as the server's own send
+  /// ([SendOnce.loopSetAgain]), whose line proves it typed and draws as the
+  /// loop set again, Ruddr's: the record says so, never its words. A chat
+  /// whose transcripts tell no such loop now, one whose loop a Stop of
+  /// yours proved typed since it was set stopped, though its resumed agent
+  /// wrote no stop of a loop it no longer held
   /// ([SendOnce.loopStoppedSince]), or a send that can't be kept, types
   /// nothing: its ask didn't go in.
   Future<void> _typeLoop(
@@ -2176,12 +2195,12 @@ final class AgentService {
     final String text;
     final String send;
     try {
-      final loop = await loopAtOwnPace?.call(chatId);
+      final loop = await loopDroppedOnResume?.call(chatId);
       if (loop == null || await sendOnce.loopStoppedSince(chatId, loop.since)) {
         _report(chatId, m.NotTyped(terminal, ask: ask, waits: false));
         return;
       }
-      text = '/loop ${loop.prompt}';
+      text = loopCommandOf(loop);
       send = await sendOnce.loopSetAgain(chatId);
     } on Object catch (error) {
       _log('chat $chatId: could not set its loop again: $error');
@@ -2189,6 +2208,41 @@ final class AgentService {
       return;
     }
     await _typeAsked(chatId, terminal, text, ask: ask, send: send);
+  }
+
+  /// Types `/goal resume` into [terminal] for chat [chatId]'s record's
+  /// [ask] (S541; goals.md, A resume brings each back as it ran; the
+  /// coordinator's answer 3; m.Typing.goal): its session's goal, active as
+  /// its process ended, which Grok paused as it ended, put back going, as
+  /// Grok goes on with it at once (S541's probe of 2.0.25). Its transcript
+  /// tells that goal once its mirror caught up with its store
+  /// ([mirrorCaughtUp]), whose goal its resume holds as that end left it,
+  /// paused by that end (GoalBook.activeAtEnd). It goes as the
+  /// server's own send ([SendOnce.goalResumed]), whose line, its goal's
+  /// step resumed, proves it typed (S529, D2) and draws with no actor,
+  /// never yours. A chat whose transcripts tell no such goal now, as one
+  /// you paused, which stays paused, or a send that can't be kept, types
+  /// nothing: its ask didn't go in.
+  Future<void> _typeGoal(
+    int chatId,
+    String terminal, {
+    required int? ask,
+  }) async {
+    if (ask == null) return;
+    final String send;
+    try {
+      await mirrorCaughtUp?.call(terminal);
+      if (await goalActiveAtEnd?.call(chatId) == null) {
+        _report(chatId, m.NotTyped(terminal, ask: ask, waits: false));
+        return;
+      }
+      send = await sendOnce.goalResumed(chatId);
+    } on Object catch (error) {
+      _log('chat $chatId: could not resume its goal: $error');
+      _report(chatId, m.NotTyped(terminal, ask: ask, waits: false));
+      return;
+    }
+    await _typeAsked(chatId, terminal, goalResumeCommand, ask: ask, send: send);
   }
 
   /// Settles chat [chatId]'s ask [ask] into [terminal], whose answer hc

@@ -56,6 +56,34 @@ void installGrokSdk() {
 
 var _grokSdkInstalled = false;
 
+/// The lines Grok's reader gives of [turns], a conversation's turns as
+/// its store holds them (`agentConversationTurn`), read by its own lines'
+/// maker (`grok/transcript_lines.mjs`'s `linesOf`) on Grok's Node, for a
+/// step its kit holds no recording of (mechanics only).
+Future<List<Map<String, Object?>>> grokLinesOfTurns(
+  List<Map<String, Object?>> turns,
+) async {
+  final script = File(
+    '${File(GrokReader.scriptHere()).parent.path}/transcript_lines.mjs',
+  ).uri;
+  final read = await Process.run(grokNode(), [
+    '--input-type=module',
+    '-e',
+    "import { linesOf } from '$script';\n"
+        'const turns = JSON.parse(process.argv[1]);\n'
+        'for (const line of linesOf({}, turns)) '
+        'process.stdout.write(JSON.stringify(line) + "\\n");\n',
+    jsonEncode(turns),
+  ]);
+  if (read.exitCode != 0) {
+    throw StateError('Grok\'s lines maker failed: ${read.stderr}');
+  }
+  return [
+    for (final line in const LineSplitter().convert(read.stdout as String))
+      if (line.isNotEmpty) (jsonDecode(line) as Map).cast<String, Object?>(),
+  ];
+}
+
 /// A Grok home holding the model cache Grok's kit recorded, as `grok
 /// models` writes it there (S318), gone after the test or group that made
 /// it (mechanics only).
@@ -424,7 +452,8 @@ List<String> said(Iterable<Map<String, Object?>> lines) => [
 /// with no call, as Grok keeps a goal it holds so (S531; S530's probe):
 /// its latest root's `goal_state`, field 32 of its wire format, its
 /// status field 4 and its rounds field 5, written again, its other fields
-/// as recorded (mechanics only).
+/// as recorded; a store a server's mirror reads waited on as Grok's own
+/// connection waits, rusqlite's default 5 s (L430) (mechanics only).
 void grokGoalHolds(
   String sessions,
   String id, {
@@ -435,7 +464,8 @@ void grokGoalHolds(
       jsonDecode(File('$sessions/$id/meta.json').readAsStringSync())
           as Map<String, Object?>;
   final key = 'agentKv:blob:${meta['latestRootBlobIdHex']}';
-  final store = sqlite3.open('$sessions/$id/session.sqlite');
+  final store = sqlite3.open('$sessions/$id/session.sqlite')
+    ..execute('PRAGMA busy_timeout = 5000');
   try {
     final root =
         store.select('SELECT value FROM cursorDiskKV WHERE key = ?', [

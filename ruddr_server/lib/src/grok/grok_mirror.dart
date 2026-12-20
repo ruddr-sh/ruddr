@@ -6,7 +6,7 @@ import '../agents/no_effort.dart';
 import '../generated/protocol.dart' show GoalActor;
 import '../transcripts/adapter.dart' show jsonObject;
 import '../transcripts/transcript_mirror.dart';
-import 'grok_goals.dart' show grokPausedBy;
+import 'grok_goals.dart' show grokPausedBy, pausedAtEnd;
 import 'grok_models.dart';
 import 'grok_reader.dart';
 import 'grok_sessions.dart';
@@ -128,9 +128,12 @@ final class GrokMirror implements TranscriptMirror {
   /// and an await's the tasks it saw end (S453), so that a restart reads
   /// what a chat stopped before them left running; 4 since its reader
   /// gives the session's goal and marks a loop's notices (S531), so a
-  /// chat stopped before reads its goal and its loop.
+  /// chat stopped before reads its goal and its loop; 5 since it gives the
+  /// loops a resume's reminder names killed, marks the await that ends a
+  /// loop as its stop, and marks a loop's command's end no firing (S541),
+  /// so a chat stopped before reads its loop gone, stopped, or standing.
   @override
-  int get linesVersion => 4;
+  int get linesVersion => 5;
 
   /// Its goal paused, resumed or met (S531; S530's probe), which Grok
   /// writes no line of: the reader's `goal` line given again, the same
@@ -182,6 +185,30 @@ final class GrokMirror implements TranscriptMirror {
     }
     return const [];
   }
+
+  /// What its pause by you, [step] ([stepsOver]), stands for once its
+  /// process ended before it rested (S541's probe of 2.0.25): Grok pauses
+  /// its active goal as its process ends, writing it as your `/goal pause`
+  /// or your interrupt writes it, and the follow under way reads it then,
+  /// though your pause always rests on its terminal after it and its end
+  /// never does. That pause is no line: a mark of its own (`pausedAtEnd`),
+  /// which draws nothing and tells its goal paused by none, active as its
+  /// process ended, so a resume puts it back going (GoalBook.activeAtEnd).
+  /// Null for any other step, which goes as it came: Grok's own pause,
+  /// after its rounds with no call, a resume, met.
+  @override
+  Map<String, Object?>? endedBefore(Map<String, Object?> step) =>
+      switch (step) {
+        {
+          'type': 'goalStep',
+          'step': 'paused',
+          'by': 'you',
+          'id': final String id,
+          'at': final String at,
+        } =>
+          {'type': 'goalStep', 'id': '$id:end', 'at': at, 'step': pausedAtEnd},
+        _ => null,
+      };
 
   /// Nothing for a session it keeps no folder of yet, as before its first
   /// turn.

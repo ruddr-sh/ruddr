@@ -28,6 +28,7 @@ abstract final class _Rules {
       _held(s);
       _pending(s);
       _loop(s);
+      _goal(s);
       _versionMoves(s);
       if (identical(record, s.record) && effects == s.effects.length) return;
     }
@@ -64,6 +65,36 @@ abstract final class _Rules {
       return;
     }
     _Commands.typeIn(s, live.address, Typing.loop);
+  }
+
+  /// Its session's goal, active as its process ended, which Grok pauses as
+  /// it ends, put back going with `/goal resume` once its resumed agent
+  /// first rests (S541; goals.md, A resume brings each back as it ran; the
+  /// coordinator's answer 3), as its loop is set again ([_loop]): Running,
+  /// its move, pause, interruption and compaction over, settled, what's
+  /// held for it and the try's note in and their turns over, once on that
+  /// terminal, and while its subscription has room. Its transcript tells,
+  /// as it's typed, whether that goal stood active then; one that didn't
+  /// types nothing. Owed no more once its line proves it typed
+  /// ([TerminalRec.owesGoal]).
+  static void _goal(_Step s) {
+    final record = s.record;
+    final live = record.liveTerminal;
+    if (live == null || !live.owesGoal) return;
+    final asked = record.asks
+        .where((it) => it.what == Typing.goal && it.terminal == live.address)
+        .toList();
+    if (asked.any((it) => it.line != null)) {
+      s.terminal(live.copyWith(owesGoal: false));
+      return;
+    }
+    if (asked.isNotEmpty ||
+        s.stand is! Running ||
+        !record.settled ||
+        s.world.subscriptionOut) {
+      return;
+    }
+    _Commands.typeIn(s, live.address, Typing.goal);
   }
 
   /// A version move asked is over once its agent's terminal is (a pause,

@@ -40,8 +40,8 @@ void main() {
     ];
 
     test('when they are listed, '
-        'then there are eighty-six of them.', () {
-      expect(fixtures.length, 86);
+        'then there are eighty-eight of them.', () {
+      expect(fixtures.length, 88);
     });
 
     test(
@@ -293,7 +293,8 @@ void main() {
         // tokens and model calls, and its context, its compactions, what it
         // runs on, and a stop's cause, its login's (S318); a loop's firing's
         // mark and the loop's words, its goal as its store holds it, and its
-        // goal's step, paused or resumed, and who took it (S531).
+        // goal's step, paused or resumed, and who took it (S531); and the
+        // mark of an await that ends a loop standing, its stop (S541).
         const grok = {
           'type',
           'id',
@@ -329,6 +330,7 @@ void main() {
           'continuations',
           'step',
           'by',
+          'stopsLoop',
         };
         // The maps whose keys are values, as a patch's paths: each key
         // reads as `{}`.

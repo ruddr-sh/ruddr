@@ -41,7 +41,9 @@ import 'agent_service.dart' show WithSession;
 /// The server's own `/loop` that sets a chat's loop at its own pace again
 /// on a resume is kept here too, by an id of the server's (S532;
 /// [loopSetAgain]): its line, proved typed as a send's, draws as the loop
-/// set again, Ruddr's.
+/// set again, Ruddr's. So is its own `/goal resume` that puts a goal its
+/// agent's end paused back going (S541; [goalResumed]): its line, its
+/// goal's step resumed, draws with no actor.
 final class SendOnce {
   SendOnce({
     required this.withSession,
@@ -88,6 +90,16 @@ final class SendOnce {
   /// own pace again on a resume (S532; [SentMessage.setsLoopAgain]).
   final _loopsAgain = <String>{};
 
+  /// The ids of the server's own `/goal resume`s that put their chat's
+  /// goal back going on a resume (S541; [goalResumed]), known by the start
+  /// of the id the server gave each ([goalAgain]).
+  final _goalsAgain = <String>{};
+
+  /// The start of the id of each of the server's own `/goal resume`s
+  /// (S541; [goalResumed]): a send whose id starts so is one, kept as long
+  /// as its chat, as a loop set again is.
+  static const goalAgain = 'goal-again-';
+
   final _retypes = StreamController<int>.broadcast(sync: true);
   final _typings =
       StreamController<({int chatId, String item, String sendId})>.broadcast(
@@ -129,6 +141,7 @@ final class SendOnce {
             (t.at < before) &
             t.stopsLoop.equals(false) &
             t.setsLoopAgain.equals(false) &
+            t.sendId.notLike('$goalAgain%') &
             (t.typedItem.notEquals(null) |
                 t.refused.notEquals(null) |
                 t.canceled.equals(true)),
@@ -145,6 +158,7 @@ final class SendOnce {
         _stopOfLine[line] = row.sendId;
       }
       if (row.setsLoopAgain) _loopsAgain.add(row.sendId);
+      if (row.sendId.startsWith(goalAgain)) _goalsAgain.add(row.sendId);
     }
     _saved = [
       for (final row in kept)
@@ -274,7 +288,8 @@ final class SendOnce {
   /// by you, with the Stop's id ([follow]); any other stays its agent's.
   /// The server's own `/loop` that set its chat's loop again (S532;
   /// [loopSetAgain]) is the loop set again, with its words, Ruddr's, and
-  /// no id of the app's.
+  /// no id of the app's. Its own `/goal resume` (S541; [goalResumed]) is
+  /// its goal's step resumed, by no one: Ruddr's, never yours.
   ChatItem? withSendId(ChatItem item) =>
       switch ((_sendOfItem[item.id], _stopOfLine[item.id])) {
         (final sendId?, _) when _loopsAgain.contains(sendId) => goalNotice(
@@ -282,6 +297,11 @@ final class SendOnce {
           at: item.at,
           line: GoalLine(step: GoalStep.setAgain, loop: true),
           words: item.text,
+        ),
+        (final sendId?, _) when _goalsAgain.contains(sendId) => goalNotice(
+          id: item.id,
+          at: item.at,
+          line: GoalLine(step: GoalStep.resumed, loop: false),
         ),
         (final sendId?, _) when _loopStops.contains(sendId) => null,
         (_, final stop?) => item.copyWith(
@@ -439,6 +459,24 @@ final class SendOnce {
         setsLoopAgain: true,
       ),
       (t) => [t.setsLoopAgain],
+    );
+    return sendId;
+  }
+
+  /// Keeps chat [chatId]'s `/goal resume` that puts its goal, active as its
+  /// agent's process ended, back going on a resume, the server's own, as
+  /// Grok pauses that goal as its process ends (S541; goals.md, A resume
+  /// brings each back as it ran), as a send of a new id of the server's,
+  /// [goalAgain] and a uuid, which it gives: handed on as its record's ask
+  /// types it, its goal's step resumed proves it typed (S529, D2), as a
+  /// send's line does, and draws with no actor ([withSendId]). It gives
+  /// nothing a start would type again, and the app asks no fate of it.
+  Future<String> goalResumed(int chatId) async {
+    final sendId = '$goalAgain${const Uuid().v4()}';
+    _goalsAgain.add(sendId);
+    await _keep(
+      SentMessage(sendId: sendId, chatId: chatId, at: now().toUtc()),
+      (t) => [t.at],
     );
     return sendId;
   }

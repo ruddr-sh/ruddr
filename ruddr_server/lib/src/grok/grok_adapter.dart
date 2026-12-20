@@ -25,9 +25,12 @@ import 'grok_reads.dart' show grokWrites;
 ///   thought, when it says one; `toolCall`, a call of a tool's, its
 ///   shell's by its command, Ruddr's own calls as their lines, any other
 ///   by its tool and what it names, the file it names, its `path`,
-///   leading its line (L277). Its store writes a call once it ended, so a
-///   call is drawn ended as it comes; its result the reader leaves out, as
-///   the contract asks for words, notes and calls. What its session runs
+///   leading its line (L277), but an await that saw a loop's command end,
+///   `stopsLoop`, which is that loop's stop line (S541; [grokStopLine]),
+///   and `goalStep`, its goal's step, its mirror's (S531; [_goalStep]).
+///   Its store writes a call once it ended, so a call is drawn ended as
+///   it comes; its result the reader leaves out, as the contract asks for
+///   words, notes and calls. What its session runs
 ///   on, `runsOn`, tells the context window it runs with from there, its
 ///   model's `context` setting, `272k` for 272,000 tokens, none where it
 ///   names none (S348; [WindowEntry]); its turns' ends read as none;
@@ -114,6 +117,9 @@ final class GrokAdapter implements TranscriptAdapter {
       'thinking' when text.trim().isNotEmpty => ItemEntry(
         chatItem(id: id, kind: ChatItemKind.thinking, at: at, text: text),
       ),
+      'toolCall' when json['stopsLoop'] == true => ItemEntry(
+        grokStopLine(id: id, at: at),
+      ),
       'toolCall' => ItemEntry(_call(id, json, at)),
       'runsOn' => WindowEntry(_windowOf(json['context'])),
       _ => const Skipped(),
@@ -121,7 +127,9 @@ final class GrokAdapter implements TranscriptAdapter {
   }
 
   /// Its goal paused, resumed or met, which its mirror writes as its
-  /// store's goal changes (S531; GrokMirror.stepsOver): a line of its own,
+  /// store's goal changes (S531; GrokMirror.stepsOver), but the pause its
+  /// process's end made, which draws none (S541; GrokMirror.endedBefore):
+  /// a line of its own,
   /// by you, by Grok itself or by its agent, standing for your `/goal
   /// pause` or `/goal resume`, which it proves typed (S529, D2), where it's
   /// yours; met with its time active and its tokens. Grok checks nothing:
@@ -175,7 +183,9 @@ final class GrokAdapter implements TranscriptAdapter {
   ///
   /// Its goal's turn and its loop's firing each mark the line as theirs
   /// (S531; GoalLine): a firing with the loop's words, where its reader
-  /// gives them.
+  /// gives them. The end of a loop's command that ended that loop is the
+  /// loop's stop line, by its agent, in its turn's place (S541;
+  /// [grokStopLine]).
   static TranscriptEntry _notice(
     String id,
     DateTime at,
@@ -190,6 +200,8 @@ final class GrokAdapter implements TranscriptAdapter {
     );
     return ItemEntry(
       switch (json) {
+        // A loop's command whose end ended the loop, its stop (S541).
+        {'stopsLoop': true} => grokStopLine(id: id, at: at),
         {'reason': 'GOAL_CONTINUATION'} => item.copyWith(
           goalLine: GoalLine(step: GoalStep.goalTurn, loop: false),
         ),
@@ -600,6 +612,19 @@ final class GrokAdapter implements TranscriptAdapter {
     );
   }
 }
+
+/// The line of a stop of a loop's (S541): Grok's await, by its line's
+/// [id], written [at], that saw the task of a loop standing end, its
+/// reader's `stopsLoop` (transcript_lines.mjs), as its agent awaits the
+/// loop's command it ended, told or of its own, drawn in that call's place:
+/// the loop's one stop line, by its agent, or by you where it's in the
+/// turn a Stop of yours opened (SendOnce.withSendId), as Claude's
+/// CronDelete is (claudeStopLine).
+ChatItem grokStopLine({required String id, required DateTime at}) => goalNotice(
+  id: id,
+  at: at,
+  line: GoalLine(step: GoalStep.stopped, loop: true, by: GoalActor.agent),
+);
 
 /// A Grok call's kind, by its tool as its reader's line names it, as
 /// Grok's cell of the contract's row names it (S424; other-agents.md, *A

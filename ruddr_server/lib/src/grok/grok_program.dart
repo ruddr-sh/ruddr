@@ -258,6 +258,18 @@ final class GrokProgram extends AgentProgram {
     _ => const [],
   };
 
+  /// Every loop of Grok's runs as a command of its process, which ends
+  /// with it: a resume drops each, at an interval or at its own pace
+  /// (S530; S541's probe of 2.0.25, where `/loop` set it again).
+  @override
+  bool get resumeDropsTimedLoops => true;
+
+  /// Grok pauses its active goal as its process ends, and its resume comes
+  /// back paused, until `/goal resume` or your message (S530; S541's probe
+  /// of 2.0.25, where `/goal resume` put it back going).
+  @override
+  bool get endPausesGoal => true;
+
   @override
   ChoicesReader choicesReader() => GrokChoices();
 

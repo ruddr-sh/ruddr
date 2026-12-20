@@ -1409,6 +1409,7 @@ Future<Serverpod> run(List<String> args) async {
   )..start();
   pod.experimental.shutdownTasks.addTask('Mirrors', mirrors.close);
   agents.readMirror = mirrors.readNow;
+  agents.mirrorCaughtUp = mirrors.caughtUp;
   chatList.catchUp = mirrors.catchUp;
   pod.experimental.shutdownTasks.addTask('Status lines', linesGone.cancel);
   transcripts.start();

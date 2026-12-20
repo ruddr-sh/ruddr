@@ -4,6 +4,8 @@ import 'package:ruddr_server/src/transcripts/goal_reader.dart';
 import 'package:test/test.dart';
 
 import '../chats/support/compaction_world.dart' show claudePrompt;
+import '../grok/support/grok_lines.dart'
+    show grokLoopCall, grokLoopFired, grokUser;
 import 'support/fixtures.dart';
 import 'support/goal_lines.dart';
 
@@ -17,6 +19,33 @@ import 'support/goal_lines.dart';
 /// agent's goal calls and its store's goal, and its loops from the
 /// commands its agent runs (L182, L461, S530). Codex's are S534's.
 void main() {
+  /// When your goal of [activeAtEndOf]'s scenarios was set.
+  final at = DateTime.utc(2026, 12, 19, 14, 30);
+
+  /// Chat 1's goal, Grok's, that its process's end paused, active until
+  /// then, as [lines] tell it, read from a transcript in a scratch folder
+  /// (S541; ChatGoalReader.activeAtEnd; mechanics only).
+  Future<ChatGoal?> activeAtEndOf(List<String> lines) async {
+    final folder = (await scratchFolder()).path;
+    final path = '$folder/transcript.jsonl';
+    await writeLines(path, lines);
+    return ChatGoalReader(
+      directory: '$folder/goals',
+    ).activeAtEnd(1, AgentKind.grok, [path]);
+  }
+
+  /// Chat 1's newest loop that Grok's resume drops, as [lines] tell it,
+  /// read from a transcript in a scratch folder (S541;
+  /// ChatGoalReader.droppedOnResume; mechanics only).
+  Future<ChatLoop?> droppedOf(List<String> lines) async {
+    final folder = (await scratchFolder()).path;
+    final path = '$folder/transcript.jsonl';
+    await writeLines(path, lines);
+    return ChatGoalReader(
+      directory: '$folder/goals',
+    ).droppedOnResume(1, AgentKind.grok, [path]);
+  }
+
   /// Chat 1's goal and loop, an agent of [kind]'s, as [lines] tell them,
   /// read from a transcript in a scratch folder, on a machine whose clock
   /// is [offsetAt] from UTC when given, else on this one's (mechanics
@@ -424,6 +453,185 @@ void main() {
     },
   );
 
+  group(
+    'Given Grok\'s goal "Make the importer\'s tests pass", set by your /goal at 14:30, its store holding it active, then paused after no goal turn that called nothing, then the mark of the pause its process\'s end made, at 14:41, as its mirror writes them where that end came while it followed,',
+    () {
+      final lines = [
+        grokUser('s-ended', 1, '/goal Make the importer\'s tests pass', at),
+        grokGoal(
+          objective: 'Make the importer\'s tests pass',
+          status: 'active',
+        ),
+        grokGoal(
+          objective: 'Make the importer\'s tests pass',
+          status: 'paused',
+        ),
+        grokGoalEnded('g-1', at.add(const Duration(minutes: 11))),
+      ];
+
+      test(
+        'when they are read, '
+        'then its goal stands paused by no one (S541, the coordinator\'s answer 4).',
+        () async {
+          final goal = (await standOf(AgentKind.grok, lines)).goal;
+
+          expect(
+            (goal?.state, goal?.pausedBy),
+            (ChatGoalState.paused, null),
+          );
+        },
+      );
+
+      test(
+        'when they are read for what a resume puts back going, '
+        'then it is that goal.',
+        () async {
+          final goal = await activeAtEndOf(lines);
+
+          expect(goal?.objective, 'Make the importer\'s tests pass');
+        },
+      );
+    },
+  );
+
+  test(
+    'Given Grok\'s goal "Make the importer\'s tests pass", set by your /goal at 14:30, its store holding it active, then the mark of the pause its process\'s end made, at 14:41, then its store holding it paused after no goal turn that called nothing, as its mirror writes them where it first read that end, '
+    'when they are read for what a resume puts back going, '
+    'then it is that goal.',
+    () async {
+      final goal = await activeAtEndOf([
+        grokUser('s-ended', 1, '/goal Make the importer\'s tests pass', at),
+        grokGoal(
+          objective: 'Make the importer\'s tests pass',
+          status: 'active',
+        ),
+        grokGoalEnded('g-1', at.add(const Duration(minutes: 11))),
+        grokGoal(
+          objective: 'Make the importer\'s tests pass',
+          status: 'paused',
+        ),
+      ]);
+
+      expect(goal?.objective, 'Make the importer\'s tests pass');
+    },
+  );
+
+  test(
+    'Given Grok\'s goal "Make the importer\'s tests pass" its process\'s end paused at 14:41, then active again, then paused after no goal turn that called nothing, by you, '
+    'when they are read for what a resume puts back going, '
+    'then it is none: a goal you paused stays paused.',
+    () async {
+      final goal = await activeAtEndOf([
+        grokUser('s-ended', 1, '/goal Make the importer\'s tests pass', at),
+        grokGoal(
+          objective: 'Make the importer\'s tests pass',
+          status: 'active',
+        ),
+        grokGoal(
+          objective: 'Make the importer\'s tests pass',
+          status: 'paused',
+        ),
+        grokGoalEnded('g-1', at.add(const Duration(minutes: 11))),
+        grokGoal(
+          objective: 'Make the importer\'s tests pass',
+          status: 'active',
+        ),
+        grokGoal(
+          objective: 'Make the importer\'s tests pass',
+          status: 'paused',
+        ),
+        grokGoalStep(
+          'g-1',
+          at.add(const Duration(minutes: 20)),
+          step: 'paused',
+          by: 'you',
+        ),
+      ]);
+
+      expect(goal, isNull);
+    },
+  );
+
+  test(
+    'Given Grok\'s loop-again recording, S541\'s, '
+    'when it is read through the first message after its resume, at 07:42:47, whose reminder names the loop every minute killed, '
+    'then no loop stands.',
+    () async {
+      final stand = await standOf(
+        AgentKind.grok,
+        linesThrough(
+          'grok/loop-again.jsonl',
+          'c92a34ae-3f6f-496b-b639-f3a598b5b497',
+        ),
+      );
+
+      expect(stand.loop, isNull);
+    },
+  );
+
+  test(
+    'Given Grok\'s loop recording, S530\'s, '
+    'when it is read through the wake its agent armed for your "/loop run the shell command `sleep 5`, then reply with the word tock. Stop the loop after your second tock.", whose command echoes words of its own, '
+    'then the loop a resume drops holds your words whole, your stop after the second tock with them (S541).',
+    () async {
+      final loop = await droppedOf(
+        linesThrough('grok/loop.jsonl', '"background":"90974"'),
+      );
+
+      expect(
+        loop?.prompt,
+        'run the shell command `sleep 5`, then reply with the word tock. '
+        'Stop the loop after your second tock.',
+      );
+    },
+  );
+
+  test(
+    'Given your /loop at its own pace, "Check the nightly build. Stop after the second check.", at 14:30, whose command Grok echoes as "Check the nightly build", its wake at 14:31, and the next wake its firing\'s turn armed, '
+    'when they are read, '
+    'then the loop a resume drops still holds your words whole (S541).',
+    () async {
+      final loop = await droppedOf([
+        grokUser(
+          's-wake',
+          1,
+          '/builtin:loop Check the nightly build. Stop after the second check.',
+          at,
+        ),
+        grokLoopCall(
+          's-wake',
+          2,
+          '700',
+          at,
+          prompt: 'Check the nightly build',
+          every: 60,
+          wake: true,
+        ),
+        grokLoopFired(
+          's-wake',
+          3,
+          2,
+          'Check the nightly build',
+          at.add(const Duration(minutes: 1)),
+        ),
+        grokLoopCall(
+          's-wake',
+          4,
+          '701',
+          at.add(const Duration(minutes: 1)),
+          prompt: 'Check the nightly build',
+          every: 60,
+          wake: true,
+        ),
+      ]);
+
+      expect(
+        loop?.prompt,
+        'Check the nightly build. Stop after the second check.',
+      );
+    },
+  );
+
   group('Given Grok\'s loop recording, S530\'s,', () {
     test(
       'when it is read through the command its agent ran for your /loop 1m, at 13:10:51, '
@@ -500,6 +708,80 @@ void main() {
       ).read(1, AgentKind.claude, [path])).goal;
 
       expect((goal?.state, goal?.checks), (ChatGoalState.checking, 2));
+    },
+  );
+
+  group(
+    'Given a loop of Grok\'s, "reply with the word tick", that its resume dropped (S541),',
+    () {
+      ChatLoop every(int? seconds) => ChatLoop(
+        prompt: 'reply with the word tick',
+        everySeconds: seconds,
+        since: at,
+      );
+
+      test(
+        'when it runs every 30 seconds and its command is made, '
+        'then it is "/loop 30s reply with the word tick".',
+        () {
+          expect(
+            loopCommandOf(every(30)),
+            '/loop 30s reply with the word tick',
+          );
+        },
+      );
+
+      test(
+        'when it runs every 90 seconds and its command is made, '
+        'then it is "/loop 90s reply with the word tick": its interval in seconds, as no larger unit tells it whole.',
+        () {
+          expect(
+            loopCommandOf(every(90)),
+            '/loop 90s reply with the word tick',
+          );
+        },
+      );
+
+      test(
+        'when it runs every 5 minutes and its command is made, '
+        'then it is "/loop 5m reply with the word tick".',
+        () {
+          expect(
+            loopCommandOf(every(300)),
+            '/loop 5m reply with the word tick',
+          );
+        },
+      );
+
+      test(
+        'when it runs every 2 hours and its command is made, '
+        'then it is "/loop 2h reply with the word tick".',
+        () {
+          expect(
+            loopCommandOf(every(7200)),
+            '/loop 2h reply with the word tick',
+          );
+        },
+      );
+
+      test(
+        'when it runs every day and its command is made, '
+        'then it is "/loop 1d reply with the word tick".',
+        () {
+          expect(
+            loopCommandOf(every(86400)),
+            '/loop 1d reply with the word tick',
+          );
+        },
+      );
+
+      test(
+        'when it runs at its own pace and its command is made, '
+        'then it is "/loop reply with the word tick", its words alone.',
+        () {
+          expect(loopCommandOf(every(null)), '/loop reply with the word tick');
+        },
+      );
     },
   );
 }

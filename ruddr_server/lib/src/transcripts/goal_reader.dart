@@ -42,8 +42,11 @@ final class _GoalTold implements TranscriptReading {
   String? _keptBook;
   int _keptTo = 0;
 
-  /// The reading's rule: one kept under another is read anew.
-  static const rule = 1;
+  /// The reading's rule: one kept under another is read anew. 2 since a
+  /// goal its process's end paused, a loop's end and your `/loop`'s words
+  /// read as S541 reads them, so a Grok chat's goal and loop read before
+  /// stand as its whole transcript tells them.
+  static const rule = 2;
 
   /// How far it reads on before its file keeps where it read to, though
   /// its book holds what its file kept: a start reads on from there.
@@ -125,17 +128,39 @@ final class ChatGoalReader {
     );
   });
 
-  /// Chat [chatId]'s loop at its own pace that stands, whose agent, of
-  /// [kind], wrote [paths], the oldest first, as its newest transcript
-  /// tells it ([GoalBook.ownPace]): what a resume sets again with its
-  /// words (S532). Null for none.
-  Future<ChatLoop?> ownPace(int chatId, AgentKind kind, List<String> paths) =>
-      _readings.read(
-        chatId,
-        kind,
-        paths,
-        (readings) => readings.lastOrNull?.book.ownPace,
-      );
+  /// Chat [chatId]'s newest loop standing that its agent's resume drops,
+  /// whose agent, of [kind], wrote [paths], the oldest first, as its
+  /// newest transcript tells it ([GoalBook.droppedOnResume]): what a
+  /// resume sets again with its words (S532), and its interval where its
+  /// agent drops those too (S541; AgentProgram.resumeDropsTimedLoops).
+  /// Null for none.
+  Future<ChatLoop?> droppedOnResume(
+    int chatId,
+    AgentKind kind,
+    List<String> paths,
+  ) => _readings.read(
+    chatId,
+    kind,
+    paths,
+    (readings) => readings.lastOrNull?.book.droppedOnResume(
+      timed: programOf(kind)?.resumeDropsTimedLoops ?? false,
+    ),
+  );
+
+  /// Chat [chatId]'s goal that stood active as its agent's process ended,
+  /// whose agent, of [kind], wrote [paths], the oldest first, as its
+  /// newest transcript tells it ([GoalBook.activeAtEnd]): what a resume
+  /// puts back going (S541). Null for none.
+  Future<ChatGoal?> activeAtEnd(
+    int chatId,
+    AgentKind kind,
+    List<String> paths,
+  ) => _readings.read(
+    chatId,
+    kind,
+    paths,
+    (readings) => readings.lastOrNull?.book.activeAtEnd,
+  );
 
   /// Forgets what chat [chatId]'s readings kept, its file too (S101;
   /// Delete).

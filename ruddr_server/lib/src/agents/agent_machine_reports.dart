@@ -858,6 +858,7 @@ abstract final class _Reports {
             o,
             resumedAt: move.resumedAt,
             owesLoop: _owesLoop(record, launch),
+            owesGoal: _owesGoal(record, launch),
           ),
         ],
       );
@@ -883,6 +884,7 @@ abstract final class _Reports {
           o,
           resumedAt: move.resumedAt,
           owesLoop: _owesLoop(record, launch),
+          owesGoal: _owesGoal(record, launch),
         ),
       ],
     );
@@ -891,7 +893,8 @@ abstract final class _Reports {
   /// Whether [launch]'s terminal owes its session's loop at its own pace
   /// (S532; [TerminalRec.owesLoop]): a launch that resumes its session,
   /// whose terminal before it, [record]'s latest, had a wake pending as it
-  /// ended, which Claude drops on a resume, or owed that loop still.
+  /// ended, which Claude drops on a resume, as Grok drops its loop's
+  /// command, its wake (S541; GrokCommands), or owed that loop still.
   static bool _owesLoop(AgentRecord record, LaunchRec launch) =>
       launch.kind == LaunchKind.resume &&
       launch.session &&
@@ -899,6 +902,18 @@ abstract final class _Reports {
         final TerminalRec before => before.wakes.isNotEmpty || before.owesLoop,
         null => false,
       };
+
+  /// Whether [launch]'s terminal owes its session's goal its `/goal
+  /// resume` (S541; [TerminalRec.owesGoal]): a launch that resumes the
+  /// session of an agent whose process's end pauses its active goal
+  /// (AgentProgram.endPausesGoal), Grok's. Whether its goal stood active as
+  /// a process of it ended, and wasn't put back going since, is its
+  /// transcript's to tell, as it's typed (AgentService), which the record
+  /// doesn't hold.
+  static bool _owesGoal(AgentRecord record, LaunchRec launch) =>
+      launch.kind == LaunchKind.resume &&
+      launch.session &&
+      (programOf(record.kind)?.endPausesGoal ?? false);
 
   /// Whether [launch] is the first, whose answer was lost and whose wait
   /// for its terminal ran out, the latest attempt still: its chat ended
@@ -965,6 +980,7 @@ abstract final class _Reports {
         // A launch's own process: no one asked its end.
         own: !killed,
         owesLoop: _owesLoop(record, it),
+        owesGoal: _owesGoal(record, it),
       ),
     );
   }
@@ -1408,6 +1424,7 @@ abstract final class _Handle {
     _Opens opens, {
     ({String path, int offset})? resumedAt,
     bool owesLoop = false,
+    bool owesGoal = false,
   }) {
     opens.open(
       TerminalRec(
@@ -1417,6 +1434,7 @@ abstract final class _Handle {
         session: launch.session,
         resumedAt: resumedAt,
         owesLoop: owesLoop,
+        owesGoal: owesGoal,
       ),
     );
     return launch.copyWith(
@@ -1451,7 +1469,8 @@ abstract final class _Handle {
   /// Its process ended before hc's answer: it ends, its terminal
   /// [address], when known, recorded ended, with its [exitCode] and
   /// whether its program ended it itself ([own]; S213), and the loop it
-  /// owed still owed ([owesLoop]; S532).
+  /// owed still owed ([owesLoop]; S532), and its goal's resume
+  /// ([owesGoal]; S541).
   static LaunchRec endedOn(
     LaunchRec it,
     String? address,
@@ -1459,6 +1478,7 @@ abstract final class _Handle {
     int? exitCode,
     bool own = false,
     bool owesLoop = false,
+    bool owesGoal = false,
   }) {
     if (address != null) {
       opens.open(
@@ -1472,6 +1492,7 @@ abstract final class _Handle {
           exitCode: exitCode,
           ownEnd: own,
           owesLoop: owesLoop,
+          owesGoal: owesGoal,
         ),
       );
     }
