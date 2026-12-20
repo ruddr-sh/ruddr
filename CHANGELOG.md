@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.313.0
+<!-- at 0d54b60e -->
+
+- feat: Goes back to the chat you had open before with Ctrl+Tab on the desktop, and held, each Tab one further back through the chats in the order you opened them, Ctrl+Shift+Tab the other way, from the box, a terminal or a page alike. <!-- 20261220034843-A370.md -->
+
 ## 0.312.1
 <!-- at 593d2859 -->
 
