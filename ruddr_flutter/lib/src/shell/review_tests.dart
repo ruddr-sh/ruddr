@@ -4,8 +4,6 @@ import 'package:flutter/services.dart'
     show HardwareKeyboard, KeyDownEvent, KeyEvent;
 import 'package:flutter/widgets.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
-import 'package:positioned_sliver_list/positioned_sliver_list.dart'
-    show ListController;
 
 import '../backend/backend.dart';
 import '../model/page.dart' show PageId;
@@ -625,7 +623,6 @@ class ReviewTestsView extends ConsumerStatefulWidget {
 class _ReviewTestsViewState extends ConsumerState<ReviewTestsView>
     with TickerProviderStateMixin {
   final _scroll = WheelGlideController();
-  final _list = ListController();
   final _layout = CodeLayout();
   late final _popups = CodePopups<Object?>(this);
   final _focus = FocusNode(debugLabel: 'Tests');
@@ -870,18 +867,17 @@ class _ReviewTestsViewState extends ConsumerState<ReviewTestsView>
   /// Scrolls the row keyed [key] into view, once it's laid out.
   void _bringIn(Object key) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_list.isAttached) return;
+      if (!mounted || !_scroll.hasClients) return;
       final index = _layout.indexOf(('aside', key));
       if (index == null) return;
       final view = _scroll.position.viewportDimension;
-      final top = _layout.offsetOf(index);
+      final top = _layout.inView(index, _scroll.offset);
       final bottom = top + _layout.heightAt(index);
-      if (top >= _scroll.offset && bottom <= _scroll.offset + view) return;
+      if (top >= 0 && bottom <= view) return;
       // Through the code's one path to a row ([goToCodeRow]).
       unawaited(
         goToCodeRow(
           _layout,
-          _list,
           _scroll,
           CodeRowOf(('aside', key)),
           alignment: .3,
@@ -904,7 +900,7 @@ class _ReviewTestsViewState extends ConsumerState<ReviewTestsView>
     final rows = _layout.rows;
     final position = _scroll.hasClients ? _scroll.position : null;
     final top = position?.pixels ?? 0;
-    final at = _layout.rowAt(top);
+    final at = _layout.rowInView(0, top);
     var path = at == null || at >= rows.length
         ? files.first
         : rows[at].file.path;
@@ -915,7 +911,7 @@ class _ReviewTestsViewState extends ConsumerState<ReviewTestsView>
         top >= position.maxScrollExtent - .5) {
       for (final file in files) {
         final index = _layout.indexOf(('aside', ('file', file)));
-        if (index != null && _layout.offsetOf(index) >= top - .5) {
+        if (index != null && _layout.inView(index, top) >= -.5) {
           path = file;
         }
       }
@@ -959,7 +955,7 @@ class _ReviewTestsViewState extends ConsumerState<ReviewTestsView>
     final to = now.at + by;
     if (to < 0 || to >= files.length) return;
     final index = _layout.indexOf(('aside', files[to].key));
-    if (index == null || !_list.isAttached) return;
+    if (index == null || !_scroll.hasClients) return;
     // Read as it goes, and once there, wherever its head stands.
     final path = files[to].file.path;
     final stepped = _stepped = (path: path, at: null);
@@ -969,7 +965,6 @@ class _ReviewTestsViewState extends ConsumerState<ReviewTestsView>
     unawaited(
       goToCodeRow(
         _layout,
-        _list,
         _scroll,
         CodeRowOf(('aside', files[to].key)),
         alignment: 0,
@@ -1178,7 +1173,6 @@ class _ReviewTestsViewState extends ConsumerState<ReviewTestsView>
               layout: _layout,
               ground: ground,
               scroll: _scroll,
-              list: _list,
               language: language,
               wraps: wraps,
               marked: const {},
@@ -1193,7 +1187,6 @@ class _ReviewTestsViewState extends ConsumerState<ReviewTestsView>
               layout: _layout,
               popups: _popups,
               scroll: _scroll,
-              list: _list,
               ground: ground,
               // Room at its foot for the pill, as the code keeps.
               metrics: CodeMetrics.desktop,

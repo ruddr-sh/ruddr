@@ -26,10 +26,12 @@ import 'review_code.dart';
 // growing open, a change
 // folding into its divider, a definition's card growing or a thread opening
 // inline, moves its own height alone, and the code follows it with no
-// build. The code's one list, positioned_sliver_list's, takes its heights
-// from here (review-speed/p4 B), as do its tip and its clicks, so that none
-// of them is ever corrected; but for a thread's card, which is measured as
-// it's laid out, the rows under it standing again once the frame is drawn.
+// build. The code's rows stand where it places them (A367; [CodeRowsSliver]),
+// each as tall as it has it, and every place in the code's view is read
+// from here ([CodeLayout.inView]), its tip's, its clicks', its jumps' and
+// what keeps a row still, so that what's drawn is what it places; but for
+// a thread's card, which is measured as it's laid out, the rows under it
+// standing again once the frame is drawn.
 
 /// The rows a pane of code shows and where they stand: those laid out with
 /// [lay], their places worked out once, each line as many rows tall as its
@@ -214,11 +216,6 @@ class CodeLayout extends ChangeNotifier {
     return math.max(_widest, _widthOf(row, rowsOf(row)) + end.room);
   }
 
-  /// Which of its heights stand: a new one each time they change, but for
-  /// the frames of their motions, which [moved] tells.
-  int _version = 0;
-  int get version => _version;
-
   /// How many of [rows] stand for lines on their way ([CodeComing]).
   int _coming = 0;
 
@@ -255,9 +252,35 @@ class CodeLayout extends ChangeNotifier {
   double? _viewTop;
   double _viewTall = 0;
 
-  /// The rows whose heights changed as they were measured since the code's
-  /// list was last told of them ([viewAt]), by their indexes.
-  final _unsent = <int>{};
+  /// Where its rows' first place, the room above the first ([metrics]'s
+  /// top) in, stands down the scroll that lays them out, as last laid out
+  /// ([CodeRowsSliver]): past what stands over them there, as History's
+  /// commits over a file's lines; none where they're all it scrolls.
+  double get startsAt => _startsAt;
+  double _startsAt = 0;
+  set startsAt(double at) {
+    if (at == _startsAt) return;
+    _startsAt = at;
+    if (!_gone) _started.tick();
+  }
+
+  /// Ticks as where its rows start moves ([startsAt]), as the code's rows
+  /// are laid out: heard by what paints over them where they stand, as
+  /// History's file row pinned under its commit, never by what builds,
+  /// since it ticks mid-layout.
+  Listenable get started => _started;
+  final _started = _Ticks();
+
+  /// The row the code's view holds where it stands ([holdCodeRow]), its
+  /// leading edge [CodeHeld.at] down the view, as its rows move and stand
+  /// anew: laid out there by the code's rows ([CodeRowsSliver]) each time
+  /// they're laid out, in place of the row its view's top stands in, which
+  /// they keep otherwise; none while none is held. Read as they're laid
+  /// out, never heard: a row is held where it stands, and let go where the
+  /// rows last laid it out, so that neither moves a row, and a hold let go
+  /// as a scroll starts in the view's own layout, or after the code has
+  /// gone, lays nothing out again.
+  CodeHeld? held;
 
   /// How many lines it has measured as its pane wraps them, each once for
   /// each wrap (A164): those within a few views of the code's, as it
@@ -427,14 +450,24 @@ class CodeLayout extends ChangeNotifier {
   final _cards = <Object, double>{};
   bool _measuring = false;
 
+  /// How many times a thread's card was laid out taller or shorter than it
+  /// stood ([measured]): what the code's rows read to lay themselves out
+  /// again in the same frame ([CodeRowsSliver]).
+  int get cardsMeasured => _cardsMeasured;
+  int _cardsMeasured = 0;
+
   /// The thread inline named [id] stands [whole] tall open, as its card was
-  /// laid out ([CodeThreadBox]): it stands so at once, and, once the frame
-  /// is drawn, the rows under it stand again where it leaves them, told to
-  /// what follows their places, as its card grows, a reply coming in or a
-  /// box growing a line.
+  /// laid out ([CodeThreadBox]): it stands so at once, and the rows under it
+  /// where it leaves them ([offsetOf]), as its card grows, a reply coming
+  /// in or a box growing a line; once the frame is drawn, what follows
+  /// their places hears of it.
   void measured(Object id, double whole) {
     if (_cards[id] == whole) return;
+    final at = indexOf(id);
+    final was = at == null ? 0.0 : _uncutAt(at);
     _cards[id] = whole;
+    if (at != null) _grew(at, _uncutAt(at) - was);
+    _cardsMeasured++;
     if (_measuring) return;
     _measuring = true;
     SchedulerBinding.instance.addPostFrameCallback((_) {
@@ -632,8 +665,6 @@ class CodeLayout extends ChangeNotifier {
   /// as they stand, measured as a still line is ([_runOf]).
   void _place(List<CodeRow> rows) {
     _rows = rows;
-    _version++;
-    _unsent.clear();
     _settledOffsets = null;
     final count = rows.length;
     final own = _own = Float64List(count);
@@ -720,10 +751,8 @@ class CodeLayout extends ChangeNotifier {
     _movedBy = null;
     _coming = coming;
     // The lines within a few views of where the code's view stood, which
-    // its list lays out as it's laid out again, told of them as their
-    // estimates are read again.
+    // its rows lay out as they're laid out again.
     if (_viewTop case final top?) _measureWindow(rowAt(top), _viewTall);
-    _unsent.clear();
   }
 
   /// The motion of each of [rows] after an aside whose rows grow open or
@@ -809,27 +838,53 @@ class CodeLayout extends ChangeNotifier {
   }
 
   /// Measures row [at] of [rows], a line not measured yet, as the code's
-  /// window comes to it: the rows under it stand where it leaves them, and,
-  /// with [tell], the code's list hears of it ([viewAt]). Such a line
-  /// stands still, as nothing at its end moves it ([_plain]).
-  void _measureAt(int at, {bool tell = true}) {
+  /// window comes to it: the rows under it stand where it leaves them. Such
+  /// a line stands still, as nothing at its end moves it ([_plain]).
+  void _measureAt(int at) {
     if (_measured[at] != 0) return;
     final row = _rows[at];
     if (row is! CodeLine) return;
     final was = _own[at];
     _measureLine(at, row);
-    final by = _own[at] - was;
+    _grew(at, _own[at] - was);
+  }
+
+  /// Row [at] stands [by] taller at rest, a line measured or a thread's
+  /// card laid out anew: the sums its place and those under it are read
+  /// from take it at once. A run's row moves: its run's sums take it, its
+  /// place worked out again as each moving row's is; another moving row's
+  /// height is read as it stands.
+  void _grew(int at, double by) {
     if (by == 0) return;
-    // A run's line moves: its run's sums take it, its place worked out
-    // again as each moving row's is.
     if (_runOf?[at] != null) {
       _runSums!.add(at, by);
+      _movedBy = null;
+    } else if (_movingAt(at)) {
       _movedBy = null;
     } else {
       _still.add(at, by);
     }
     _settledOffsets = null;
-    if (tell) _unsent.add(at);
+  }
+
+  /// How many of the moving rows stand above row [index].
+  int _movingAbove(int index) {
+    var low = 0, high = _moving.length;
+    while (low < high) {
+      final middle = (low + high) ~/ 2;
+      if (_moving[middle] < index) {
+        low = middle + 1;
+      } else {
+        high = middle;
+      }
+    }
+    return low;
+  }
+
+  /// Whether row [index] moves now.
+  bool _movingAt(int index) {
+    final above = _movingAbove(index);
+    return above < _moving.length && _moving[above] == index;
   }
 
   /// Measures the lines within [beyond] views of [mark], each [tall]: those
@@ -853,47 +908,42 @@ class CodeLayout extends ChangeNotifier {
 
   /// The code's view stands [top] down the code, [tall]: the lines within
   /// [codeViewsBeyond] views of it, those it can come to show as it
-  /// scrolls, are measured before its list lays them out (A164), and again
-  /// around where it stood each time the rows stand anew. The heights of
-  /// the rows that changed as they were measured since its list was last
-  /// told, by their indexes, for its estimates of those it hasn't laid out,
-  /// so that none of them is corrected as it's laid out (review-speed/p4
-  /// B).
-  Map<int, double> viewAt(double top, double tall) {
+  /// scrolls, are measured before its rows are laid out (A164), and again
+  /// around where it stood each time the rows stand anew.
+  void viewAt(double top, double tall) {
     _viewTop = top;
     _viewTall = tall;
     _measureWindow(rowAt(top), tall);
-    return takeMeasured();
-  }
-
-  /// The heights of the rows that changed as they were measured since the
-  /// code's list was last told, by their indexes, for its estimates of
-  /// those it hasn't laid out: told once.
-  Map<int, double> takeMeasured() {
-    if (_unsent.isEmpty) return const {};
-    final told = {for (final at in _unsent) at: heightAt(at)};
-    _unsent.clear();
-    return told;
   }
 
   /// The code's view goes to row [index] of [rows], [tall], whatever moves
   /// ([goToCodeRow]; A164): the lines within a view more of it than
-  /// [viewAt] measures are measured first, so that its list's estimates of
-  /// the rows it lands among are their heights, and where the view lands,
-  /// a little short of it, needs none more. A row that moves was measured
-  /// as it came to move ([_place]), but a run's line ([_runOf]), measured
-  /// here as a still one is.
+  /// [viewAt] measures are measured first, so that where the view lands, a
+  /// little short of it, needs none more. A row that moves was measured as
+  /// it came to move ([_place]), but a run's line ([_runOf]), measured here
+  /// as a still one is.
   void measureAround(int index, double tall) {
     if (index < 0 || index >= _rows.length) return;
     _measureWindow(index, tall, beyond: codeViewsBeyond + 1);
   }
 
-  /// How tall row [index] of [rows] stands as the code's list lays it out:
-  /// a line the code's window hasn't come to, as where a jump of the list's
-  /// own lands, measured first, so that none is drawn shorter or taller
-  /// than its rows.
+  /// Measures the lines that stand from [from] down the code to [to], those
+  /// the code's rows are about to lay out ([CodeRowsSliver]): a jump's or a
+  /// correction's that the view's window hasn't come to, so that each is
+  /// laid out as tall as it stands, and the rows under it where they stand.
+  void measureBetween(double from, double to) {
+    final first = rowAt(from);
+    if (first == null) return;
+    for (var at = first; at < _rows.length && offsetOf(at) < to; at++) {
+      _measureAt(at);
+    }
+  }
+
+  /// How tall row [index] of [rows] stands as the code's rows lay it out:
+  /// a line the code's window hasn't come to measured first, so that none
+  /// is drawn shorter or taller than its rows.
   double laidOutAt(int index) {
-    _measureAt(index, tell: false);
+    _measureAt(index);
     return heightAt(index);
   }
 
@@ -918,7 +968,7 @@ class CodeLayout extends ChangeNotifier {
   /// motions have it. A row in such a run is laid out this tall, cut where
   /// the run reaches ([heightAt]).
   double uncutAt(int index) {
-    _measureAt(index, tell: false);
+    _measureAt(index);
     return _uncutAt(index);
   }
 
@@ -995,17 +1045,7 @@ class CodeLayout extends ChangeNotifier {
     final y = _metrics.top + _still.before(index);
     if (_moving.isEmpty) return y;
     final movedBy = _movedBy ??= _movingHeights();
-    // How many of the moving rows stand above [index].
-    var low = 0, high = _moving.length;
-    while (low < high) {
-      final middle = (low + high) ~/ 2;
-      if (_moving[middle] < index) {
-        low = middle + 1;
-      } else {
-        high = middle;
-      }
-    }
-    return y + movedBy[low];
+    return y + movedBy[_movingAbove(index)];
   }
 
   /// How tall the moving rows are together up to each of them, as they
@@ -1087,10 +1127,13 @@ class CodeLayout extends ChangeNotifier {
   }
 
   /// How far down [position]'s view can stand, as the code stands now:
-  /// past its list's extent while the list hasn't laid out the lines just
-  /// measured ([measureAround]), which its next layout takes.
-  double reach(ScrollPosition position) =>
-      math.max(position.maxScrollExtent, extent - position.viewportDimension);
+  /// past its scroll's extent while its rows haven't been laid out with
+  /// the lines just measured ([measureAround]), which their next layout
+  /// takes.
+  double reach(ScrollPosition position) => math.max(
+    position.maxScrollExtent,
+    startsAt + extent - position.viewportDimension,
+  );
 
   /// Where row [index] of [settled] starts down the code, its metrics' top
   /// in, as its lines wrap; at [index] past them, where their foot is: as
@@ -1135,6 +1178,23 @@ class CodeLayout extends ChangeNotifier {
     return low;
   }
 
+  /// How far down the code's view, its top [pixels] down its scroll, row
+  /// [index]'s leading edge stands: the one reading of where a row stands
+  /// in the view (A367), which every path that reads or sets one reads,
+  /// the room above the first row counted, where the code's rows lay it
+  /// out ([CodeRowsSliver]).
+  double inView(int index, double pixels) =>
+      startsAt + offsetOf(index) - pixels;
+
+  /// Where the code's view's top stands down its scroll so that row
+  /// [index]'s leading edge stands [down] the view ([inView]).
+  double scrollFor(int index, double down) => startsAt + offsetOf(index) - down;
+
+  /// The row [down] the code's view, its top [pixels] down its scroll
+  /// ([inView]): the first above it, the first for the room above them,
+  /// the last past them all; none for no rows.
+  int? rowInView(double down, double pixels) => rowAt(pixels - startsAt + down);
+
   @override
   void dispose() {
     for (final motion in _motions) {
@@ -1149,6 +1209,7 @@ class CodeLayout extends ChangeNotifier {
     }
     _gone = true;
     _moved.dispose();
+    _started.dispose();
     super.dispose();
   }
 }
@@ -1519,6 +1580,267 @@ class RenderCodeRowBox extends RenderProxyBox {
   }
 }
 
+/// A row the code's view holds where it stands ([CodeLayout.held]): the
+/// row [key] finds, its leading edge [at] down the view ([CodeLayout.inView]).
+final class CodeHeld {
+  CodeHeld(this.key, this.at);
+
+  final CodeRowKey key;
+  final double at;
+}
+
+/// The code's rows, each where [layout] places it and as tall as it has it
+/// (A367): their lookups are the layout's, where a row starts
+/// ([CodeLayout.offsetOf]) and which row stands at a place
+/// ([CodeLayout.rowAt]), a search through its sums, so that nothing is
+/// estimated, and every path that reads or sets where a row stands in the
+/// view reads what's drawn ([CodeLayout.inView]). Flutter's own sliver of
+/// rows of known heights, as [SliverVariedExtentList] is, whose lookups walk
+/// every row before the one asked: a list that learns its rows' heights as
+/// it lays them out, as positioned_sliver_list's, guesses where those it
+/// hasn't laid out stand, and its guesses part from the layout's, by 5,065
+/// px after a jump of 2,000 down a file shown whole, a click on a word there
+/// putting no caret (A367's map). Laid out again for each tick of the
+/// layout's motions ([CodeLayout.moved]) and each time its rows stand anew,
+/// under the room above the code's first row its padding gives, the
+/// layout's metrics' top.
+///
+/// As heights above its view's top change, lines measured as the view comes
+/// near them or rows moving, it keeps the row the view's top stood in as
+/// they were last laid out where it stood, as the code's list always has;
+/// while the view holds a row ([CodeLayout.held]), that row where it's
+/// held, never above the scroll's start.
+class CodeRowsSliver extends SliverMultiBoxAdaptorWidget {
+  const CodeRowsSliver({
+    super.key,
+    required this.layout,
+    required super.delegate,
+  });
+
+  final CodeLayout layout;
+
+  @override
+  RenderCodeRowsSliver createRenderObject(BuildContext context) =>
+      RenderCodeRowsSliver(
+        layout,
+        childManager: context as SliverMultiBoxAdaptorElement,
+      );
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    RenderCodeRowsSliver renderObject,
+  ) => renderObject.codeLayout = layout;
+}
+
+class RenderCodeRowsSliver extends RenderSliverFixedExtentBoxAdaptor {
+  RenderCodeRowsSliver(this._layout, {required super.childManager});
+
+  CodeLayout _layout;
+  set codeLayout(CodeLayout value) {
+    if (identical(value, _layout)) return;
+    if (attached) {
+      _unhear(_layout);
+      _hear(value);
+    }
+    _layout = value;
+    _placed = const [];
+    markNeedsLayout();
+  }
+
+  void _hear(CodeLayout layout) {
+    layout.addListener(markNeedsLayout);
+    layout.moved.addListener(markNeedsLayout);
+  }
+
+  void _unhear(CodeLayout layout) {
+    layout.removeListener(markNeedsLayout);
+    layout.moved.removeListener(markNeedsLayout);
+  }
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _hear(_layout);
+  }
+
+  @override
+  void detach() {
+    _unhear(_layout);
+    super.detach();
+  }
+
+  /// Where its rows start among the layout's places: under the room above
+  /// the first, which its padding gives.
+  double get _top => _layout.metrics.top;
+
+  @override
+  double? get itemExtent => null;
+
+  @override
+  ItemExtentBuilder? get itemExtentBuilder => _heightOf;
+
+  double? _heightOf(int index, SliverLayoutDimensions _) =>
+      index < _layout.rows.length ? _layout.heightAt(index) : null;
+
+  @override
+  double indexToLayoutOffset(double itemExtent, int index) =>
+      _layout.offsetOf(index) - _top;
+
+  @override
+  int getMinChildIndexForScrollOffset(double scrollOffset, double itemExtent) =>
+      _layout.rowAt(scrollOffset + _top) ?? 0;
+
+  @override
+  int getMaxChildIndexForScrollOffset(double scrollOffset, double itemExtent) =>
+      _layout.rowAt(scrollOffset + _top) ?? 0;
+
+  @override
+  double computeMaxScrollOffset(
+    SliverConstraints constraints,
+    double itemExtent,
+  ) => _layout.offsetOf(_layout.rows.length) - _top;
+
+  @override
+  double estimateMaxScrollOffset(
+    SliverConstraints constraints, {
+    int? firstIndex,
+    int? lastIndex,
+    double? leadingScrollOffset,
+    double? trailingScrollOffset,
+  }) => computeMaxScrollOffset(constraints, 0);
+
+  /// How far a row it keeps may stand from where it's kept, in pixels:
+  /// less than any frame draws, past what a long file's places round to,
+  /// a million pixels down, so that it never moves its view for a
+  /// rounding, once each frame.
+  static const _drawsNone = 1e-6;
+
+  /// How many times more at most it lays its rows out in a frame as
+  /// threads' cards are laid out anew, a card that grows a thread under
+  /// it's cards among them.
+  static const _passes = 3;
+
+  /// Each row it laid out last, by its id, and where it stood among its
+  /// places, and how tall: what keeps the row its view's top stood in where
+  /// it stood ([_kept]).
+  List<({Object id, double at, double tall})> _placed = const [];
+
+  /// Whether it's laying its rows out now.
+  var _layingOut = false;
+
+  /// A thread's card it holds changed ([RenderCodeThreadBox.markNeedsLayout]),
+  /// in [wraps]: its rows laid out again, the card's with them, through
+  /// what wraps it, so that it's measured as they're laid out
+  /// ([CodeLayout.measured]); unless it's laying them out now, which
+  /// measures the card, or another is, which a layout can't change.
+  void _cardChanged(List<RenderObject> wraps) {
+    if (_layingOut) return;
+    var elsewhere = false;
+    assert(() {
+      elsewhere = owner?.debugDoingLayout ?? false;
+      return true;
+    }());
+    if (elsewhere) return;
+    for (final wrap in wraps) {
+      wrap.markNeedsLayout();
+    }
+    markNeedsLayout();
+  }
+
+  @override
+  void performLayout() {
+    _layingOut = true;
+    try {
+      _layOut();
+    } finally {
+      _layingOut = false;
+    }
+  }
+
+  void _layOut() {
+    final layout = _layout;
+    layout.startsAt = constraints.precedingScrollExtent - _top;
+    // The lines it's about to lay out measured first, as tall as they
+    // stand, where the view's window hasn't come to them, as a jump's.
+    final from = constraints.scrollOffset + constraints.cacheOrigin + _top;
+    layout.measureBetween(from, from + constraints.remainingCacheExtent);
+    // A thread whose card it lays out taller or shorter than it stood
+    // stands so at once ([CodeLayout.measured]): its rows laid out again in
+    // the same frame, the thread as tall as it stands now, the rows under
+    // it where it leaves them and the row its view's top stands in kept
+    // where it stood, as a list laying its rows out one under the other
+    // has them.
+    for (var pass = 0; ; pass++) {
+      if (_kept() case final by? when by.abs() > _drawsNone) {
+        _placed = const [];
+        geometry = SliverGeometry(scrollOffsetCorrection: by);
+        return;
+      }
+      final cards = layout.cardsMeasured;
+      super.performLayout();
+      if (layout.cardsMeasured == cards || pass == _passes) break;
+    }
+    // Each row after the first it laid out from where the one over it
+    // ends, as they're drawn: the sums the layout reads a row's place from
+    // add up apart from each height added in turn, by a rounding, and rows
+    // meet exactly.
+    RenderBox? over;
+    for (var child = firstChild; child != null; child = childAfter(child)) {
+      if (over != null) {
+        (child.parentData! as SliverMultiBoxAdaptorParentData).layoutOffset =
+            childScrollOffset(over)! + paintExtentOf(over);
+      }
+      over = child;
+    }
+    final rows = layout.rows;
+    // Where the layout places each, the place [_kept] reads it at again.
+    _placed = [
+      for (var child = firstChild; child != null; child = childAfter(child))
+        if (indexOf(child) < rows.length)
+          (
+            id: rows[indexOf(child)].id,
+            at: layout.offsetOf(indexOf(child)) - _top,
+            tall: paintExtentOf(child),
+          ),
+    ];
+  }
+
+  /// How far its view's top moves for the row it keeps to stand where it
+  /// stood: the row the view holds ([CodeLayout.held]) where it's held,
+  /// never above the scroll's start; else the row the view's top stands in,
+  /// as its rows were last laid out, where it stood then, as heights above
+  /// it changed. None for no such row, as where the view's top stands over
+  /// the first.
+  double? _kept() {
+    final layout = _layout;
+    if (layout.held case final held?) {
+      final index = held.key.indexIn(layout);
+      final viewport = RenderAbstractViewport.maybeOf(this);
+      if (index == null || viewport is! RenderViewportBase) return null;
+      final offset = viewport.offset;
+      var to = layout.scrollFor(index, held.at);
+      if (offset is ScrollPosition && offset.hasContentDimensions) {
+        to = math.max(to, offset.minScrollExtent);
+      }
+      return to - offset.pixels;
+    }
+    // None where the view's top stands over its rows, none of them above
+    // it: what changes among them moves only what's under it.
+    final top = constraints.scrollOffset;
+    if (top <= 0) return null;
+    for (final placed in _placed) {
+      if (placed.at + placed.tall <= top) continue;
+      // None where the view's top stands in no row it laid out, as after a
+      // jump.
+      if (placed.at > top) return null;
+      final index = layout.indexOf(placed.id);
+      return index == null ? null : layout.offsetOf(index) - _top - placed.at;
+    }
+    return null;
+  }
+}
+
 /// A thread inline in a pane of code, named [id] in [layout] ([CodeThread]):
 /// its [child], what it shows folded or open, laid out at the row's width
 /// as tall as it takes, up
@@ -1563,6 +1885,27 @@ class RenderCodeThreadBox extends RenderCodeRowBox {
     if (value == _room) return;
     _room = value;
     markNeedsLayout();
+  }
+
+  /// Its card changed, a motion of its own, a reply coming in or a box
+  /// growing a line: the code's rows laid out again with it, in the same
+  /// frame, as a list that reads its rows' sizes would, so that the rows
+  /// under it move as its card grows ([CodeLayout.measured]). They give it,
+  /// through what wraps each row they hold, as a boundary to paint, the
+  /// height its card was last measured at, which makes it a box laid out
+  /// on its own.
+  @override
+  void markNeedsLayout() {
+    super.markNeedsLayout();
+    final wraps = <RenderObject>[];
+    for (var up = parent; up != null; up = up.parent) {
+      if (up is RenderCodeRowsSliver) {
+        up._cardChanged(wraps);
+        return;
+      }
+      if (up is! RenderProxyBox) return;
+      wraps.add(up);
+    }
   }
 
   @override
@@ -1789,7 +2132,8 @@ class _CodeScrollPosition extends ScrollPositionWithSingleContext
         // stands by the same share of that row, wrapped back it stands
         // where it did.
         if (layout.landedAt(landing) ?? layout.rewrappedAt(landing)
-            case final to?) {
+            case final down?) {
+          final to = layout.startsAt + down;
           _landing = null;
           _above = math.max(0, minScrollExtent - to);
           _past = math.max(0, to - maxScrollExtent);
@@ -1806,7 +2150,9 @@ class _CodeScrollPosition extends ScrollPositionWithSingleContext
       minScrollExtent,
       maxScrollExtent,
     );
-    if (applied && hasPixels) _landing = layout.landingAt(pixels);
+    if (applied && hasPixels) {
+      _landing = layout.landingAt(pixels - layout.startsAt);
+    }
     return applied;
   }
 }

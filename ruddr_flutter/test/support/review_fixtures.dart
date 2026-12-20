@@ -2145,11 +2145,33 @@ abstract final class StopsReview {
     ),
   ];
 
+  /// Its class's parts, as a server could read them (A367): `part1` to
+  /// `part10`, each of a hundred lines from line 2, the last to the
+  /// class's end, so that every line but its first and last stands in one,
+  /// the one [partOf] names.
+  static final parts = [
+    for (var at = 1; at <= 10; at++)
+      CodeSymbol(
+        name: 'part$at',
+        kind: 6,
+        line: 100 * (at - 1) + 2,
+        endLine: at == 10 ? length - 1 : 100 * at + 1,
+        end: 1,
+        nameLine: 100 * (at - 1) + 2,
+        nameStart: 2,
+        nameLength: 2,
+      ),
+  ];
+
+  /// The part line [n] stands in ([parts]).
+  static String partOf(int n) => 'part${(n - 2) ~/ 100 + 1}';
+
   /// The review of it, the changes [marked] reviewed; with [changes], those
-  /// in place of its own.
+  /// in place of its own; [parted], its class's [parts] read too.
   static Review review({
     Set<String> marked = const {},
     List<ReviewChange>? changes,
+    bool parted = false,
   }) {
     final file = switch (changes) {
       final changes? => ReviewFile(path: path, changes: changes),
@@ -2171,22 +2193,27 @@ abstract final class StopsReview {
         files: [row(path)],
         commits: [row(ReviewPage.second)],
       ),
-    ).withCode(path, const ReviewFileCode(headSymbols: symbols));
+    ).withCode(
+      path,
+      ReviewFileCode(headSymbols: [...symbols, if (parted) ...parts]),
+    );
   }
 
   /// A backend with [review], the file's lines at both ends given by
-  /// their blobs.
-  static FakeBackend backend({Set<String> marked = const {}}) =>
-      ReviewPage.backend(
-        review: review(marked: marked),
-        files: {
-          (ReviewPage.id, path, CodeSide.head): [
-            for (var n = 1; n <= length; n++) line(n),
-          ],
-          (ReviewPage.id, path, CodeSide.base): [
-            for (var n = 1; n <= length; n++)
-              if (!added.contains(n)) line(n),
-          ],
-        },
-      )..sendsTexts = true;
+  /// their blobs; [parted], its class's [parts] read too.
+  static FakeBackend backend({
+    Set<String> marked = const {},
+    bool parted = false,
+  }) => ReviewPage.backend(
+    review: review(marked: marked, parted: parted),
+    files: {
+      (ReviewPage.id, path, CodeSide.head): [
+        for (var n = 1; n <= length; n++) line(n),
+      ],
+      (ReviewPage.id, path, CodeSide.base): [
+        for (var n = 1; n <= length; n++)
+          if (!added.contains(n)) line(n),
+      ],
+    },
+  )..sendsTexts = true;
 }

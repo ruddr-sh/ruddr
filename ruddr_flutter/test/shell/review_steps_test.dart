@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter/widgets.dart' show Size;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
@@ -8,6 +9,7 @@ import 'package:ruddr_flutter/src/widgets/buttons.dart' show IconButtonGhost;
 
 import '../support/app.dart' show FakeFrame;
 import '../support/buttons.dart';
+import '../support/keys.dart' show pressKey;
 import '../support/motion.dart' show eachFrame, midMotion, motionLimit;
 import '../support/pages.dart';
 import '../support/review_details.dart';
@@ -267,6 +269,160 @@ void main() {
       });
     },
   );
+  // At the file's top too, the room above its first row counted (A367):
+  // what stands at the code's top stays where it stood as Whole file opens
+  // and folds back, as it does further down.
+  testWidgets(
+    'Given the review given a full-HD window, and lib/stops.dart shown at its top, the fold holding its first lines first, '
+    'when Whole file is clicked, '
+    'then line 1 stands where that fold stood.',
+    (tester) async {
+      await startWithReview(tester, StopsReview.backend(), size: wideWindow);
+      await openReviewExpanded(tester);
+      final stood = tester.getTopLeft(foldHolding(tester, 1)).dy;
+
+      await tester.tap(wholeFileButton);
+      await letPageSettle(tester);
+
+      expect(
+        tester.getTopLeft(codeLine(stopsLine(1))).dy,
+        moreOrLessEquals(stood),
+      );
+    },
+  );
+
+  testWidgets(
+    'Given the review given a full-HD window, and lib/stops.dart shown whole at its top, line 1 first, '
+    'when Whole file is clicked again, '
+    'then the fold holding line 1 stands where line 1 stood.',
+    (tester) async {
+      await startWithReview(tester, StopsReview.backend(), size: wideWindow);
+      await openReviewExpanded(tester);
+      await tester.tap(wholeFileButton);
+      await letPageSettle(tester);
+      final stood = tester.getTopLeft(codeLine(stopsLine(1))).dy;
+
+      await tester.tap(wholeFileButton);
+      await letPageSettle(tester);
+
+      expect(
+        tester.getTopLeft(foldHolding(tester, 1)).dy,
+        moreOrLessEquals(stood),
+      );
+    },
+  );
+
+  testWidgets(
+    'Given the review given a full-HD window, and lib/stops.dart shown, scrolled 3 px down, into the room above the fold holding its first lines, '
+    'when Whole file is clicked, '
+    'then line 1 stands where that fold stood.',
+    (tester) async {
+      await startWithReview(tester, StopsReview.backend(), size: wideWindow);
+      await openReviewExpanded(tester);
+      codeScrollOf(tester).jumpTo(3);
+      await letPageSettle(tester);
+      final stood = tester.getTopLeft(foldHolding(tester, 1)).dy;
+
+      await tester.tap(wholeFileButton);
+      await letPageSettle(tester);
+
+      expect(
+        tester.getTopLeft(codeLine(stopsLine(1))).dy,
+        moreOrLessEquals(stood),
+      );
+    },
+  );
+
+  testWidgets(
+    'Given the review given a full-HD window, and lib/stops.dart shown whole, scrolled 3 px down, into the room above line 1, '
+    'when Whole file is clicked again, '
+    'then the fold holding line 1 stands where line 1 stood.',
+    (tester) async {
+      await startWithReview(tester, StopsReview.backend(), size: wideWindow);
+      await openReviewExpanded(tester);
+      await tester.tap(wholeFileButton);
+      await letPageSettle(tester);
+      codeScrollOf(tester).jumpTo(3);
+      await letPageSettle(tester);
+      final stood = tester.getTopLeft(codeLine(stopsLine(1))).dy;
+
+      await tester.tap(wholeFileButton);
+      await letPageSettle(tester);
+
+      expect(
+        tester.getTopLeft(foldHolding(tester, 1)).dy,
+        moreOrLessEquals(stood),
+      );
+    },
+  );
+
+  // A landing at the file's top puts its row where one further down does
+  // (A367): ↓ under the bar, j a third down the code's view.
+  testWidgets(
+    'Given the review given a full-HD window, and lib/stops.dart shown whole at its top, '
+    'when ↓ is clicked, '
+    "then line 41, its second change's first, stands under the bar.",
+    (tester) async {
+      await startWithReview(tester, StopsReview.backend(), size: wideWindow);
+      await openReviewExpanded(tester);
+      await tester.tap(wholeFileButton);
+      await letPageSettle(tester);
+
+      await tester.tap(nextChange);
+      await letPageSettle(tester);
+
+      expect(
+        tester.getTopLeft(codeLine(stopsLine(41))).dy,
+        moreOrLessEquals(underTheBar(tester)),
+      );
+    },
+  );
+
+  testWidgets(
+    'Given the review given a full-HD window, and lib/stops.dart shown whole at its top, '
+    'when j is pressed, '
+    "then line 41, its second change's first, stands a third down the code's view.",
+    (tester) async {
+      await startWithReview(tester, StopsReview.backend(), size: wideWindow);
+      await openReviewExpanded(tester);
+      await tester.tap(wholeFileButton);
+      await letPageSettle(tester);
+
+      await pressKey(tester, LogicalKeyboardKey.keyJ);
+      await letPageSettle(tester);
+
+      expect(
+        tester.getTopLeft(codeLine(stopsLine(41))).dy -
+            tester.getTopLeft(reviewCodeView).dy,
+        moreOrLessEquals(codeScrollOf(tester).viewportDimension / 3),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given the review given a full-HD window, and lib/stops.dart shown whole, line 401, its 14th change's first, clicked under the bar, "
+    'when j is pressed, '
+    "then line 431, its 15th change's first, stands a third down the code's view.",
+    (tester) async {
+      await startWithReview(tester, StopsReview.backend(), size: wideWindow);
+      await openReviewExpanded(tester);
+      await tester.tap(wholeFileButton);
+      await letPageSettle(tester);
+      await putUnderTheBar(tester, stopsLine(401));
+      await tester.tap(codeLine(stopsLine(401)));
+      await letPageSettle(tester);
+
+      await pressKey(tester, LogicalKeyboardKey.keyJ);
+      await letPageSettle(tester);
+
+      expect(
+        tester.getTopLeft(codeLine(stopsLine(431))).dy -
+            tester.getTopLeft(reviewCodeView).dy,
+        moreOrLessEquals(codeScrollOf(tester).viewportDimension / 3),
+      );
+    },
+  );
+
   testWidgets(
     'Given the review given a full-HD window, lib/stops.dart shown, its 33 changes each adding a line every 30 lines from line 12, '
     'and its first 31 changes reviewed, which leaves its 32nd, adding line 942, in front of you, '

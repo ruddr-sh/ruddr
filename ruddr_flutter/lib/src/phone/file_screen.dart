@@ -3,8 +3,6 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
-import 'package:positioned_sliver_list/positioned_sliver_list.dart'
-    show ListController;
 
 import '../model/chat_thread.dart';
 import '../model/project.dart';
@@ -64,8 +62,6 @@ class FilesFileScreen extends HookConsumerWidget {
     final scroll = useScrollController();
     // What scrolls its lines sideways while they don't wrap.
     final across = useScrollController();
-    final list = useMemoized(ListController.new);
-    useEffect(() => list.dispose, [list]);
     // Its rows laid out, where each stands and how tall as its lines wrap,
     // and their tokens and spans, kept with them, as the desktop's are
     // (review-speed/p4 B).
@@ -164,10 +160,9 @@ class FilesFileScreen extends HookConsumerWidget {
         null => -1,
       };
       if (at >= 0) {
+        final key = CodeRowOf(rows[at].id);
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (list.isAttached) {
-            unawaited(list.jumpToIndex(at, alignment: 1 / 3));
-          }
+          unawaited(goToCodeRow(layout, scroll, key, glide: Duration.zero));
         });
       }
     }
@@ -351,7 +346,6 @@ class FilesFileScreen extends HookConsumerWidget {
                               wraps: ref.watch(codeWrapsProvider),
                               across: across,
                               scroll: scroll,
-                              list: list,
                               language: language,
                               marked: const {},
                               notes: [

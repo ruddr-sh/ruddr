@@ -6,8 +6,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:ruddr_client/review_notes.dart' show reviewItselfPath;
-import 'package:positioned_sliver_list/positioned_sliver_list.dart'
-    show ListController;
 import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 
 import '../backend/backend.dart';
@@ -169,15 +167,14 @@ typedef _Place = ({_Kind kind, String? file, CodeLines? lines});
 
 class _ReviewPaneState extends ConsumerState<ReviewPane>
     with TickerProviderStateMixin, CodePeeks<ReviewPane, _PeekAt> {
-  /// How far down the code of what shows is, its rows as laid out (A133),
-  /// and the list that holds them. Each pick scrolls, lays out and lists
-  /// its own, as the one before cross-fades out with its own, so that a
-  /// row moving in one never reaches the other's list (A213); those are
-  /// kept until the next pick finds them gone.
+  /// How far down the code of what shows is, and its rows as laid out
+  /// (A133). Each pick scrolls and lays out its own, as the one before
+  /// cross-fades out with its own, so that a row moving in one never
+  /// reaches the other's rows (A213); those are kept until the next pick
+  /// finds them gone.
   late CodeLayout _layout = _layoutOf();
   late ScrollController _scroll = _scrollOf(_layout);
-  var _codeList = ListController();
-  final _scrolls = <(ScrollController, CodeLayout, ListController)>[];
+  final _scrolls = <(ScrollController, CodeLayout)>[];
   ReviewShows? _scrolled;
 
   /// Its code's scroll, whose view stops below a file whose lines are on
@@ -221,13 +218,11 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       if (each.$1.hasClients) return false;
       each.$1.dispose();
       each.$2.dispose();
-      each.$3.dispose();
       return true;
     });
-    _scrolls.add((_scroll, _layout, _codeList));
+    _scrolls.add((_scroll, _layout));
     _layout = _layoutOf();
     _scroll = _scrollOf(_layout);
-    _codeList = ListController();
     _laidFor = null;
     _cursor.clear();
   }
@@ -982,7 +977,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
           shows: _shown,
         ),
         (ask) => peekDefinitionOf(place, ask),
-        onShown: () => revealPeek(_layout, _scroll, _list),
+        onShown: () => revealPeek(_layout, _scroll),
       ),
     );
   }
@@ -1571,7 +1566,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     final at = _layout.indexOf(('thread', note));
     if (at == null) return null;
     final position = _scroll.position;
-    final top = _layout.offsetOf(at) - position.pixels;
+    final top = _layout.inView(at, position.pixels);
     return top >= 0 && top < position.viewportDimension ? top : null;
   }
 
@@ -1588,13 +1583,11 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     if (!mounted || _threadOpen != note) return;
     if (_pileFileOf(note) case final file?) _movePile(file.path, open: true);
     final key = CodeRowOf(('thread', note));
-    if (key.indexIn(_layout) != null &&
-        _codeList.isAttached &&
-        _scroll.hasClients) {
+    // The desktop's code, laid out.
+    if (key.indexIn(_layout) != null && !_phone && _scroll.hasClients) {
       unawaited(
         goToCodeRow(
           _layout,
-          _codeList,
           _scroll,
           key,
           alignment: stoodAt == null ? 1 / 3 : 0,
@@ -2279,13 +2272,10 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     _leaveEscapes();
     _listWidth.dispose();
     _scroll.dispose();
-    _phoneList.dispose();
-    _codeList.dispose();
     _phoneAcross.dispose();
-    for (final (scroll, layout, list) in _scrolls) {
+    for (final (scroll, layout) in _scrolls) {
       scroll.dispose();
       layout.dispose();
-      list.dispose();
     }
     _rested.dispose();
     _pulseCurved.dispose();
@@ -2390,7 +2380,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     ),
     (ask) => _peekOf(row, name, ask),
     key: _peekKeyOf(row, name),
-    onShown: () => revealPeek(_layout, _scroll, _list),
+    onShown: () => revealPeek(_layout, _scroll),
   );
 
   /// Reads [name]'s peek ahead, as Ctrl+hover shows it as a link (A129).
@@ -2442,9 +2432,6 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
 
   @override
   ScrollController get peekScroll => _scroll;
-
-  @override
-  ListController get peekList => _list;
 
   @override
   Future<List<ReviewDefinition>> peekDefinitionsAt(
@@ -2921,11 +2908,11 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// Takes the code to the row [key] names, a third down, through the one
   /// path to a row ([goToCodeRow]; A164), which finds it by [key] again as
   /// the rows stand anew: its rows measured, whatever else moves, and the
-  /// list landing on it as it lays it out, from further than
+  /// view landing on it where the code's rows lay it out, from further than
   /// [Motion.landingGlide] a jump to that far short of it, then a glide the
   /// rest of the way (motion.md, *The review*: landing far down the page
   /// jumps, then glides over the last 120 px); at once under reduced
-  /// motion; once the code's list is laid out.
+  /// motion; once the code's view is there.
   void _goToRow(
     CodeRowKey key, {
     VoidCallback? landed,
@@ -2943,10 +2930,9 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     double? Function(int index)? under,
   }) async {
     if (!mounted) return;
-    final list = _list;
-    if (!list.isAttached) {
+    if (!_scroll.hasClients) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && _list.isAttached) {
+        if (mounted && _scroll.hasClients) {
           unawaited(_landOn(key, landed: landed, under: under));
         }
       });
@@ -2959,7 +2945,6 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     final down = under?.call(index);
     await goToCodeRow(
       _layout,
-      list,
       _scroll,
       key,
       alignment: down == null ? 1 / 3 : 0,
@@ -3088,13 +3073,6 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       landed: () => _pulseOn(changes: {change.id}, edge: true),
     );
   }
-
-  /// The code's lists, the desktop's ([_codeList], each view's own) and
-  /// the phone's, which go to a row whether it's built or not, its lines
-  /// wrapping to any height, as the thread's goes to a message
-  /// (thread_view.dart); the one shown.
-  final _phoneList = ListController();
-  ListController get _list => _phone ? _phoneList : _codeList;
 
   /// What scrolls the phone's code sideways while its lines don't wrap.
   final _phoneAcross = ScrollController();
@@ -3751,23 +3729,22 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// place; a fold by its first line, which stands in its place as it
   /// opens, so that a view at the file's top stays there; a row of a
   /// change whose lines are on their way by its place among its change's,
-  /// as they come; any other row by its own. None with no code laid out.
+  /// as they come; any other row by its own. Where it stands is the one
+  /// reading of a row's place in the view ([CodeLayout.inView]; A367), the
+  /// room above the code's first row counted, as at a file's top. None with
+  /// no code.
   ({CodeRowKey key, double at})? _underTheBarNow() {
-    if (!_list.isAttached) return null;
-    // From the row the list has at the view's top, as it laid it out, down
-    // the rows' heights to the bar's: where the list stands is its own,
-    // which a file shown whole can hold off from the layout's estimates.
-    final top = _list.anchor;
-    final rows = _layout.rows;
-    if (top == null || top.index >= rows.length) return null;
-    final under = _layout.metrics.top + _cursor.keptOver;
-    var index = top.index;
-    var at = -top.offsetInItem;
-    while (index + 1 < rows.length && at + _layout.heightAt(index) <= under) {
-      at += _layout.heightAt(index);
-      index++;
-    }
-    return (key: codeRowKeyOf(rows, index), at: at);
+    if (!_scroll.hasClients) return null;
+    final pixels = _scroll.position.pixels;
+    final index = _layout.rowInView(
+      _layout.metrics.top + _cursor.keptOver,
+      pixels,
+    );
+    if (index == null) return null;
+    return (
+      key: codeRowKeyOf(_layout.rows, index),
+      at: _layout.inView(index, pixels),
+    );
   }
 
   /// Holds [under], the row under the bar, where it stands in the code's
@@ -3777,16 +3754,9 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     required Future<void> until,
   }) {
     _held?.release();
-    _held = under == null || !_scroll.hasClients || !_list.isAttached
+    _held = under == null || !_scroll.hasClients
         ? null
-        : holdCodeRow(
-            _layout,
-            _list,
-            _scroll,
-            under.key,
-            at: under.at,
-            until: until,
-          );
+        : holdCodeRow(_layout, _scroll, under.key, at: under.at, until: until);
   }
 
   /// The file shown whole whose folds fold back as it shows its changes
@@ -4636,11 +4606,10 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
             _ => null,
           };
     Widget codeOf(double width) {
-      // This pick's own scroll, rows and list, which its view keeps as it
-      // fades out under the next pick's, whatever rebuilds it then (A213).
+      // This pick's own scroll and rows, which its view keeps as it fades
+      // out under the next pick's, whatever rebuilds it then (A213).
       final layout = _layout;
       final scroll = _scroll;
-      final codeList = _codeList;
       final head = _CodeHead(
         tests: _testsHeadOf(shows),
         alone: switch ((threadAlone, review)) {
@@ -4753,7 +4722,6 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
             // The server reads a file's code as it's shown (S161).
             onShown: _shownFile,
             scroll: scroll,
-            list: codeList,
             marked: marked,
             bright: review == null || shows == null
                 ? null
@@ -5410,7 +5378,6 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                       wraps: ref.watch(codeWrapsProvider),
                       across: _phoneAcross,
                       scroll: _scroll,
-                      list: _phoneList,
                       lightOf: _lightOf,
                       diffOf: _diffOf,
                       language: _language,

@@ -369,10 +369,10 @@ void main() {
           expect(
             (
               views: views.length,
-              lists: {for (final view in views) view.list}.length,
+              layouts: {for (final view in views) view.layout}.length,
               scrolls: {for (final view in views) view.scroll}.length,
             ),
-            (views: 2, lists: 2, scrolls: 2),
+            (views: 2, layouts: 2, scrolls: 2),
           );
         },
       );

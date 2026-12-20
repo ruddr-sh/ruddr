@@ -5,11 +5,10 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart' show Theme;
 import 'package:flutter/rendering.dart';
-import 'package:flutter/scheduler.dart' show SchedulerBinding;
+import 'package:flutter/scheduler.dart' show SchedulerBinding, Ticker;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
-import 'package:positioned_sliver_list/positioned_sliver_list.dart';
 import 'package:ruddr_client/counts.dart';
 
 import '../shell.dart' show Shell;
@@ -2308,7 +2307,6 @@ class ReviewCode extends StatefulWidget {
     required this.popups,
     required this.scroll,
     required this.ground,
-    this.list,
     required this.marked,
     required this.onMark,
     this.onNote,
@@ -2474,10 +2472,6 @@ class ReviewCode extends StatefulWidget {
   /// A).
   final Color ground;
 
-  /// What takes the code to a row, built or not ([goToCodeRow]), its
-  /// pane's, as the phone's code takes its pane's.
-  final ListController? list;
-
   final Set<String> marked;
   final Set<String>? bright;
 
@@ -2532,14 +2526,15 @@ class ReviewCode extends StatefulWidget {
   State<ReviewCode> createState() => _ReviewCodeState();
 }
 
-/// [sliver], a code's rows, telling [onPlaced] where they start down its
-/// scroll and how far down their top what's pinned over them reaches, each
-/// time they're laid out among what's around them ([ReviewCode.around]).
+/// [sliver], a code's rows, telling [onPlaced] how far down their top
+/// what's pinned over them reaches, each time they're laid out among what's
+/// around them ([ReviewCode.around]); where they start down its scroll is
+/// the layout's ([CodeLayout.startsAt]).
 class _RowsPlaced extends SingleChildRenderObjectWidget {
   const _RowsPlaced({required this.onPlaced, required Widget sliver})
     : super(child: sliver);
 
-  final void Function(double at, double under)? onPlaced;
+  final void Function(double under)? onPlaced;
 
   @override
   _RenderRowsPlaced createRenderObject(BuildContext context) =>
@@ -2553,12 +2548,12 @@ class _RowsPlaced extends SingleChildRenderObjectWidget {
 class _RenderRowsPlaced extends RenderProxySliver {
   _RenderRowsPlaced(this.onPlaced);
 
-  void Function(double at, double under)? onPlaced;
+  void Function(double under)? onPlaced;
 
   @override
   void performLayout() {
     super.performLayout();
-    onPlaced?.call(constraints.precedingScrollExtent, constraints.overlap);
+    onPlaced?.call(constraints.overlap);
   }
 }
 
@@ -2785,23 +2780,21 @@ CodeRowKey codeRowKeyOf(List<CodeRow> rows, int at) => switch (rows[at]) {
 /// Takes the code's view to the row [key] names among [layout]'s rows, the
 /// one way every jump to a row goes, in Files and Review, the desktop's and
 /// the phone's (A164): the lines within a few views of the row measured
-/// first, whatever else moves, and its [list] told their heights; then the
-/// list lays the row out and lands on it, its leading edge [alignment] down
-/// the view plus [offset], within the code's bounds, anchored to it as the
-/// rows above it move or are measured, so that where its rows measured
-/// decides where the view ends. From further than [jumpsFrom], a jump to
-/// [Motion.landingGlide] short of it on the side it comes from, then a
-/// glide the rest of the way over [glide] (motion.md, *The review*); at
-/// once with no [glide]. The row is found by [key] again each time the
-/// rows stand anew, the only time where it stands can change: where rows
-/// that fold away or grow open before it, or its own that become others,
-/// put it elsewhere, the landing goes on to it there, over what is left of
-/// the glide; once [key] finds none, it lands where it last found it
-/// (team/p23 A). Nothing for a [key] that finds no row. Its future ends as
-/// it lands.
+/// first, whatever else moves; then the view lands on it, its leading edge
+/// [alignment] down the view plus [offset] ([CodeLayout.scrollFor]), within
+/// the code's bounds, and holds it there as the code's rows lay it out
+/// ([holdCodeRow]), so that where its rows measured decides where the view
+/// ends. From further than [jumpsFrom], a jump to [Motion.landingGlide]
+/// short of it on the side it comes from, then a glide the rest of the way
+/// over [glide] (motion.md, *The review*), which a scroll of yours stops; at
+/// once with no [glide]. The row is found by [key] again on each frame of
+/// the glide and as it lands: where rows that fold away or grow open before
+/// it, or its own that become others, put it elsewhere, the landing goes on
+/// to it there, over what is left of the glide; once [key] finds none, it
+/// lands where it last found it (team/p23 A). Nothing for a [key] that finds
+/// no row. Its future ends as it lands.
 Future<void> goToCodeRow(
   CodeLayout layout,
-  ListController list,
   ScrollController scroll,
   CodeRowKey key, {
   double alignment = 1 / 3,
@@ -2809,101 +2802,182 @@ Future<void> goToCodeRow(
   required Duration glide,
   double jumpsFrom = Motion.landingGlide,
 }) async {
-  if (!list.isAttached || !scroll.hasClients) return;
+  if (!scroll.hasClients) return;
   final index = key.indexIn(layout);
   if (index == null) return;
   final position = scroll.position;
-  layout.measureAround(index, position.viewportDimension);
-  if (layout.takeMeasured() case final measured when measured.isNotEmpty) {
-    unawaited(list.updateEstimatedExtents(measured));
-  }
-  if (glide > Duration.zero) {
-    // Where the layout has it, its window just measured and the rows
-    // above it as estimated, which its list's estimates are once told,
-    // prepares the jump alone, short of it on the side it comes from: the
-    // glide that follows at once lands on the row as the list lays it out,
-    // wherever its rows measure.
-    final landing =
-        (layout.offsetOf(index) -
-                alignment * position.viewportDimension -
-                offset)
-            .clamp(position.minScrollExtent, layout.reach(position));
-    final from = position.pixels;
-    if ((landing - from).abs() > jumpsFrom) {
-      position.jumpTo(
-        landing > from
-            ? landing - Motion.landingGlide
-            : landing + Motion.landingGlide,
-      );
-    }
-  }
-  final began = SchedulerBinding.instance.currentSystemFrameTimeStamp;
-  AnimationHandle landOn(int at, Duration over) => list.scrollToIndex(
-    at,
-    alignment: alignment,
-    offset: offset,
-    duration: over,
-    curve: Motion.curve,
-  );
+  final tall = position.viewportDimension;
+  layout.measureAround(index, tall);
+  final down = alignment * tall + offset;
   var at = index;
-  var landing = landOn(at, glide);
-  void stoodAnew() {
-    final now = key.indexIn(layout);
-    if (now == null || now == at || !list.isAttached) return;
-    at = now;
-    final left =
-        glide - (SchedulerBinding.instance.currentSystemFrameTimeStamp - began);
-    landing = landOn(at, left > Duration.zero ? left : Duration.zero);
+  // Where the view's top lands for the row as it stands now.
+  double landing() {
+    at = key.indexIn(layout) ?? at;
+    return layout
+        .scrollFor(at, down)
+        .clamp(position.minScrollExtent, layout.reach(position));
   }
 
-  layout.addListener(stoodAnew);
-  try {
-    // Until the landing on where the row stands last has ended: one it
-    // replaced ends as it's replaced.
-    while (true) {
-      final current = landing;
-      await current;
-      if (identical(current, landing)) break;
+  if (glide > Duration.zero && position is ScrollActivityDelegate) {
+    final to = landing();
+    final from = position.pixels;
+    if ((to - from).abs() > jumpsFrom) {
+      position.jumpTo(
+        to > from ? to - Motion.landingGlide : to + Motion.landingGlide,
+      );
     }
-  } finally {
-    layout.removeListener(stoodAnew);
+    if (!await _glide(position, landing, glide)) return;
+  }
+  if (!scroll.hasClients) return;
+  // It lands where it stands as the rows are laid out, held there for
+  // that frame: the view jumps as far as its extent, as last laid out,
+  // lets it, and the rows take it the rest of the way as they're laid out,
+  // as a file's that just opened, never past its end, where a scroll that
+  // springs back would end as they're laid out.
+  final to = landing();
+  position.jumpTo(
+    position.hasContentDimensions ? math.min(to, position.maxScrollExtent) : to,
+  );
+  holdCodeRow(
+    layout,
+    scroll,
+    key,
+    at: layout.inView(at, to),
+    until: Future<void>.value(),
+  );
+  await SchedulerBinding.instance.endOfFrame;
+}
+
+/// Glides [position] to where [landing] has the view's top, as it has it
+/// on each frame, over [over], on the motions' curve: true once it's there,
+/// false where a scroll of yours, or another, stopped it first.
+Future<bool> _glide(
+  ScrollPosition position,
+  double Function() landing,
+  Duration over,
+) {
+  final done = Completer<bool>();
+  final tall = position.viewportDimension;
+  final to = landing();
+  final from = position.pixels;
+  // From further than two views, a view short of it first, as the code's
+  // list did, so that a glide builds no more than a view's rows.
+  if (tall > 0 && (to - from).abs() > 2 * tall) {
+    position.jumpTo(to - (to - from).sign * tall);
+  }
+  position.beginActivity(
+    _CodeGlide(
+      position as ScrollActivityDelegate,
+      position: position,
+      landing: landing,
+      over: over,
+      direction: (to - position.pixels).sign,
+      done: (landed) {
+        if (!done.isCompleted) done.complete(landed);
+      },
+    ),
+  );
+  return done.future;
+}
+
+/// A glide of the code's view to a row ([goToCodeRow]), its end read again
+/// on each frame, as the rows' heights it crosses are measured or move: the
+/// gap left closes by the share of the curve left, so that an end that
+/// moves is followed smoothly, never back the way it came. Any scroll stops
+/// it where it is, and nothing under it hears the pointer while it glides,
+/// as a driven scroll's.
+class _CodeGlide extends ScrollActivity {
+  _CodeGlide(
+    super.delegate, {
+    required this.position,
+    required this.landing,
+    required this.over,
+    required this.direction,
+    required this.done,
+  }) {
+    _ticker = position.context.vsync.createTicker(_tick)..start();
+  }
+
+  final ScrollPosition position;
+  final double Function() landing;
+  final Duration over;
+  final double direction;
+  final void Function(bool landed) done;
+
+  late final Ticker _ticker;
+  var _was = 0.0;
+  var _at = Duration.zero;
+  var _velocity = 0.0;
+  var _landed = false;
+
+  void _tick(Duration elapsed) {
+    final to = landing();
+    final t = math.min(1.0, elapsed.inMicroseconds / over.inMicroseconds);
+    final curved = Motion.curve.transform(t);
+    final now = position.pixels;
+    var next = to;
+    if (t < 1 && 1 - _was > 1e-9) {
+      next = to - (to - now) * (1 - curved) / (1 - _was);
+      if ((next - now) * direction < 0) next = now;
+    }
+    final dt = (elapsed - _at).inMicroseconds / 1e6;
+    if (dt > 0) _velocity = (next - now) / dt;
+    _at = elapsed;
+    _was = curved;
+    delegate.setPixels(next);
+    if (t >= 1) {
+      _landed = true;
+      _velocity = 0;
+      delegate.goBallistic(0);
+    }
+  }
+
+  @override
+  bool get shouldIgnorePointer => true;
+
+  @override
+  bool get isScrolling => true;
+
+  @override
+  double get velocity => _velocity;
+
+  @override
+  void dispose() {
+    _ticker.dispose();
+    done(_landed);
+    super.dispose();
   }
 }
 
 /// Holds the row [key] names [at] down the code's view, its leading edge
-/// there, as the rows around it stand anew and move (A360; the owner,
-/// 2026-12-17: Whole file opens where you were, not at the file's top):
-/// [list] lays it out there, exactly, on each frame they move and each
-/// time they stand anew, whatever it had the rows above it at, in the room
-/// past the code's end where the rows leave too little code under it
-/// ([CodeRoomPast]). It holds
+/// there ([CodeLayout.inView]), as the rows around it stand anew and move
+/// (A360; the owner, 2026-12-17: Whole file opens where you were, not at
+/// the file's top): the code's rows lay it out there ([CodeLayout.held];
+/// [CodeRowsSliver]), exactly, on each frame they move and each time they stand
+/// anew, in the room past the code's end where the rows leave too little
+/// code under it ([CodeRoomPast]), never above the code's start. It holds
 /// until [until] ends and the rows have stood once more, or until a scroll
-/// moves the view, or [CodeRowHold.release]; nothing while [key] finds no
-/// row.
+/// moves the view, or [CodeRowHold.release], or another holds a row in its
+/// place; nothing while [key] finds no row.
 CodeRowHold holdCodeRow(
   CodeLayout layout,
-  ListController list,
   ScrollController scroll,
   CodeRowKey key, {
   required double at,
   required Future<void> until,
-}) => CodeRowHold._(layout, list, scroll, key, at, until);
+}) => CodeRowHold._(layout, scroll, CodeHeld(key, at), until);
 
 /// A row held where it stands in the code's view ([holdCodeRow]).
 class CodeRowHold {
   CodeRowHold._(
     this._layout,
-    this._list,
     ScrollController scroll,
-    this._key,
-    this._at,
+    this._held,
     Future<void> until,
   ) : _scrolling = scroll.hasClients
           ? scroll.position.isScrollingNotifier
           : null {
-    _layout
-      ..addListener(_stand)
-      ..moved.addListener(_stand);
+    _layout.held = _held;
     _scrolling?.addListener(_scrolled);
     unawaited(
       until.whenComplete(() {
@@ -2917,21 +2991,11 @@ class CodeRowHold {
   }
 
   final CodeLayout _layout;
-  final ListController _list;
-  final CodeRowKey _key;
-  final double _at;
+  final CodeHeld _held;
   final ValueListenable<bool>? _scrolling;
 
   /// Whether it holds its row still.
-  bool get held => _held;
-  var _held = true;
-
-  void _stand() {
-    if (!_held || !_list.isAttached) return;
-    if (_key.indexIn(_layout) case final index?) {
-      unawaited(_list.jumpToIndex(index, offset: _at));
-    }
-  }
+  bool get held => identical(_layout.held, _held);
 
   void _scrolled() {
     if (_scrolling?.value ?? false) release();
@@ -2939,12 +3003,8 @@ class CodeRowHold {
 
   /// It lets its row go, the view standing where it is.
   void release() {
-    if (!_held) return;
-    _held = false;
-    _layout
-      ..removeListener(_stand)
-      ..moved.removeListener(_stand);
     _scrolling?.removeListener(_scrolled);
+    if (held) _layout.held = null;
   }
 }
 
@@ -2980,46 +3040,30 @@ class CodeRoomPast extends StatelessWidget {
   );
 }
 
-/// What keeps a code's list with its layout's heights (A164;
-/// review-speed/p4 B), the desktop's code and the phone's alike: the lines
-/// within a few views of where its view stands are measured before its
-/// list lays them out, and its estimates of the rows it hasn't laid out
-/// follow them and the rows that move, so that none is corrected as it
-/// comes into view.
-mixin CodeListFollows<T extends StatefulWidget> on State<T> {
-  /// The layout whose heights its list takes, what its view is scrolled
-  /// by, and its list.
+/// What measures a code's lines ahead of its view (A164), the desktop's
+/// code and the phone's alike: the lines within a few views of where its
+/// view stands are measured before its rows are laid out ([CodeRowsSliver]), so
+/// that few are measured as they come into view.
+mixin CodeMeasuredAhead<T extends StatefulWidget> on State<T> {
+  /// The layout whose lines it measures, and what its view is scrolled by.
   CodeLayout get followed;
   ScrollController get followedScroll;
-  ListController get followedList;
 
-  /// Where its rows start down its scroll, past what stands over them in
-  /// it; none where they're all it scrolls.
-  double get followedAt => 0;
-
-  /// The version of the layout's heights its list was last built with: its
-  /// estimates are read again whole once it changes.
-  int? _builtWith;
-
-  /// How wide its widest line measured stood as its list was last built,
+  /// How wide its widest line measured stood as its rows were last built,
   /// which its sideways scroll takes ([CodeLayout.widest]); none while a
   /// build is asked for a wider one.
   double? _builtWidest;
 
-  /// Its list is built, its view [tall]: the lines its view can come to
-  /// show are measured first ([viewed]), and the list reads its estimates
-  /// whole.
+  /// Its rows are built, its view [tall]: the lines its view can come to
+  /// show are measured first ([viewed]).
   void listBuilt(double tall) {
     viewed(tall);
-    _builtWith = followed.version;
     _builtWidest = followed.widest;
   }
 
   /// The code's view stands where it's scrolled, [tall], else as tall as
   /// it was laid out: the lines within a few views of it are measured
-  /// before its list lays them out, and the list's estimates of those it
-  /// hasn't laid out follow them, unless it's about to read them all again
-  /// for heights that changed since it was built.
+  /// before its rows are laid out.
   void viewed([double? tall]) {
     final scroll = followedScroll;
     final position = scroll.hasClients ? scroll.position : null;
@@ -3030,9 +3074,9 @@ mixin CodeListFollows<T extends StatefulWidget> on State<T> {
             : null);
     if (height == null) return;
     final layout = followed;
-    final changed = layout.viewAt(
+    layout.viewAt(
       (position != null && position.hasPixels ? position.pixels : 0) -
-          followedAt,
+          layout.startsAt,
       height,
     );
     // A wider line come near as it scrolled widens its sideways scroll,
@@ -3047,30 +3091,11 @@ mixin CodeListFollows<T extends StatefulWidget> on State<T> {
         })
         ..ensureVisualUpdate();
     }
-    final list = followedList;
-    if (changed.isEmpty || layout.version != _builtWith || !list.isAttached) {
-      return;
-    }
-    unawaited(list.updateEstimatedExtents(changed));
-  }
-
-  /// The rows that move moved: the list's estimates of those it hasn't
-  /// laid out follow them, as tall as the layout has them.
-  void moving() {
-    final layout = followed;
-    final list = followedList;
-    if (layout.moving.isEmpty || !list.isAttached) return;
-    unawaited(
-      list.updateEstimatedExtents({
-        for (final at in layout.moving)
-          if (at < layout.rows.length) at: layout.heightAt(at),
-      }),
-    );
   }
 }
 
 class _ReviewCodeState extends State<ReviewCode>
-    with TickerProviderStateMixin, CodeListFollows {
+    with TickerProviderStateMixin, CodeMeasuredAhead {
   /// How its lines fade as their commits come after them (S517): made as
   /// it starts, so that it goes with it, drawn or not.
   late final WrittenCame _came;
@@ -3099,10 +3124,9 @@ class _ReviewCodeState extends State<ReviewCode>
   /// Where the last press went down, which a click on a name reads.
   Offset? _downAt;
 
-  /// Where its rows start down its scroll, and how far down their top
-  /// what its pane pins over them reaches, as they were last laid out
-  /// among what's [ReviewCode.around] them; none alone.
-  double _rowsAt = 0;
+  /// How far down its rows' top what its pane pins over them reaches, as
+  /// they were last laid out among what's [ReviewCode.around] them; none
+  /// alone.
   double _rowsUnder = 0;
 
   /// Where the pointer is over the code, while it is.
@@ -3118,21 +3142,13 @@ class _ReviewCodeState extends State<ReviewCode>
   /// them, in the layout's [CodeLayout.lines].
   final _built = <Object, ({Object drawn, Widget widget})>{};
 
-  /// What scrolls its lines sideways while they don't wrap; and its list's,
-  /// its pane's, which takes the layout's heights of the rows that move
-  /// ([moving]) and every jump to a row ([goToCodeRow]).
+  /// What scrolls its lines sideways while they don't wrap.
   final _sideways = WheelGlideController();
-  ListController? _own;
-  ListController get _list => widget.list ?? (_own ??= ListController());
 
   @override
   CodeLayout get followed => widget.layout;
   @override
   ScrollController get followedScroll => widget.scroll;
-  @override
-  ListController get followedList => _list;
-  @override
-  double get followedAt => _rowsAt;
 
   /// The width of a column of the code's type, as last measured, at the
   /// text's scale it was measured at; and the room show diff takes, at the
@@ -3148,7 +3164,6 @@ class _ReviewCodeState extends State<ReviewCode>
     widget.scroll.addListener(_scrolled);
     _sideways.addListener(_scrolled);
     widget.layout.addListener(_laid);
-    widget.layout.moved.addListener(moving);
     widget.popups.addListener(_popped);
     widget.cursor?.addListener(_cursorMoved);
     widget.focus?.addListener(_focusMoved);
@@ -3173,9 +3188,7 @@ class _ReviewCodeState extends State<ReviewCode>
     }
     if (oldWidget.layout != widget.layout) {
       oldWidget.layout.removeListener(_laid);
-      oldWidget.layout.moved.removeListener(moving);
       widget.layout.addListener(_laid);
-      widget.layout.moved.addListener(moving);
     }
     if (oldWidget.popups != widget.popups) {
       oldWidget.popups.removeListener(_popped);
@@ -3200,13 +3213,11 @@ class _ReviewCodeState extends State<ReviewCode>
   void dispose() {
     widget.scroll.removeListener(_scrolled);
     widget.layout.removeListener(_laid);
-    widget.layout.moved.removeListener(moving);
     widget.popups.removeListener(_popped);
     widget.cursor?.removeListener(_cursorMoved);
     widget.focus?.removeListener(_focusMoved);
     HardwareKeyboard.instance.removeHandler(_keyed);
     _sideways.dispose();
-    _own?.dispose();
     _clock.dispose();
     _stops.dispose();
     _under.dispose();
@@ -3266,7 +3277,6 @@ class _ReviewCodeState extends State<ReviewCode>
       unawaited(
         goToCodeRow(
           layout,
-          _list,
           scroll,
           CodeRowOf(at.row),
           alignment: 0,
@@ -3278,7 +3288,6 @@ class _ReviewCodeState extends State<ReviewCode>
       unawaited(
         goToCodeRow(
           layout,
-          _list,
           scroll,
           CodeRowOf(at.row),
           alignment: 1,
@@ -3438,10 +3447,12 @@ class _ReviewCodeState extends State<ReviewCode>
     if (link != null) widget.onLink?.call(link.row, link.link.name);
   }
 
-  /// How far the code stands scrolled down past its rows' top, and across
-  /// while its lines don't wrap, in the window's points.
+  /// How far the code stands scrolled down past its rows' top, where the
+  /// layout has them start ([CodeLayout.startsAt]; [CodeLayout.inView]),
+  /// and across while its lines don't wrap, in the window's points.
   double get _scrolledDown =>
-      (widget.scroll.hasClients ? widget.scroll.offset : 0) - _rowsAt;
+      (widget.scroll.hasClients ? widget.scroll.offset : 0) -
+      widget.layout.startsAt;
   double get _across =>
       !widget.wraps && _sideways.hasClients ? _sideways.offset : 0;
 
@@ -4443,27 +4454,16 @@ class _ReviewCodeState extends State<ReviewCode>
                       final code = _RowsPlaced(
                         onPlaced: widget.around == null
                             ? null
-                            : (at, under) {
-                                _rowsAt = at;
-                                _rowsUnder = under;
-                              },
+                            : (under) => _rowsUnder = under,
                         sliver: SliverPadding(
                           padding: EdgeInsets.only(
                             top: widget.metrics.top,
                             bottom: widget.metrics.foot,
                           ),
-                          // positioned_sliver_list's list, as the phone's
-                          // and the thread's, each row's estimate as tall as
-                          // the layout has it, wrapped or not, so that none
-                          // is corrected as it's laid out (review-speed/p4
-                          // B).
-                          sliver: SuperSliverList(
-                            listController: _list,
-                            extentEstimation: (index, _) =>
-                                index == null || index >= layout.rows.length
-                                ? 0
-                                : layout.heightAt(index),
-                            estimationKey: layout.version,
+                          // Each row where the layout places it, as the
+                          // phone's (A367).
+                          sliver: CodeRowsSliver(
+                            layout: layout,
                             delegate: SliverChildBuilderDelegate(
                               (context, index) {
                                 widget.onShown?.call(rows[index].file.path);
@@ -8544,7 +8544,6 @@ class ReviewPhoneCode extends StatefulWidget {
     this.written = ReviewWritten.none,
     this.taken,
     this.takenKind = ReviewBox.note,
-    this.list,
     this.onShown,
     this.lightOf,
     this.diffOf,
@@ -8628,9 +8627,6 @@ class ReviewPhoneCode extends StatefulWidget {
 
   final ScrollController scroll;
 
-  /// What takes the code to a row, built or not.
-  final ListController? list;
-
   final Set<String> marked;
   final Set<String>? bright;
 
@@ -8677,20 +8673,15 @@ class ReviewPhoneCode extends StatefulWidget {
 }
 
 class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
-    with SingleTickerProviderStateMixin, CodeListFollows {
+    with SingleTickerProviderStateMixin, CodeMeasuredAhead {
   /// How its lines fade as their commits come after them (S517): made as
   /// it starts, so that it goes with it, drawn or not.
   late final WrittenCame _came;
-
-  ListController? _own;
-  ListController get _list => widget.list ?? (_own ??= ListController());
 
   @override
   CodeLayout get followed => widget.layout;
   @override
   ScrollController get followedScroll => widget.scroll;
-  @override
-  ListController get followedList => _list;
 
   /// A column of its type and its file's head's height, as measured last,
   /// at the scale and in the type they were.
@@ -8701,7 +8692,6 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
     super.initState();
     _came = WrittenCame(this);
     widget.layout.addListener(_laid);
-    widget.layout.moved.addListener(moving);
     widget.scroll.addListener(viewed);
   }
 
@@ -8711,9 +8701,7 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
     _came.moved(oldWidget.written, widget.written, Motion.of(context));
     if (!identical(oldWidget.layout, widget.layout)) {
       oldWidget.layout.removeListener(_laid);
-      oldWidget.layout.moved.removeListener(moving);
       widget.layout.addListener(_laid);
-      widget.layout.moved.addListener(moving);
     }
     if (!identical(oldWidget.scroll, widget.scroll)) {
       oldWidget.scroll.removeListener(viewed);
@@ -8724,9 +8712,7 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
   @override
   void dispose() {
     widget.layout.removeListener(_laid);
-    widget.layout.moved.removeListener(moving);
     widget.scroll.removeListener(viewed);
-    _own?.dispose();
     _came.dispose();
     super.dispose();
   }
@@ -8916,10 +8902,8 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
                           gutter.textStart +
                           gutter.end +
                           widget.indent.horizontal,
-                // positioned_sliver_list's list, as the desktop's and the
-                // thread's, each row's estimate as tall as the layout has it,
-                // wrapped or not.
-                // Among what its place sets around it, as the desktop's
+                // Each row where the layout places it (A367), among what
+                // its place sets around it, as the desktop's
                 // ([ReviewPhoneCode.around]).
                 child: CustomScrollView(
                   controller: widget.scroll,
@@ -8948,13 +8932,8 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
         top: layout.metrics.top,
         bottom: layout.metrics.foot,
       ),
-      sliver: SuperSliverList(
-        listController: _list,
-        extentEstimation: (index, _) =>
-            index == null || index >= layout.rows.length
-            ? 0
-            : layout.heightAt(index),
-        estimationKey: layout.version,
+      sliver: CodeRowsSliver(
+        layout: layout,
         delegate: SliverChildBuilderDelegate(
           (context, index) {
             final row = rows[index];

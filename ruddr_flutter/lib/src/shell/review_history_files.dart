@@ -211,7 +211,6 @@ class ReviewHistory extends StatefulHookConsumerWidget {
 class _ReviewHistoryState extends ConsumerState<ReviewHistory>
     with TickerProviderStateMixin {
   final _scroll = WheelGlideController();
-  final _list = ListController();
 
   /// What scrolls the phone's lines sideways while they don't wrap, as the
   /// review's code there ([ReviewPhoneCode.across]).
@@ -313,11 +312,9 @@ class _ReviewHistoryState extends ConsumerState<ReviewHistory>
   var _foldsOpen = const <String, CodeFoldOpened>{};
   var _growingFrom = const <String, CodeFoldOpened>{};
 
-  /// Where the code's rows start down History's scroll, and how tall the
-  /// commit's header stands pinned over them, as they were last laid out:
-  /// where the open file's row pins, under the header (page 72's
-  /// #commits-c).
-  final _rowsAt = ValueNotifier(0.0);
+  /// How tall the commit's header stands pinned over the code's rows, as
+  /// they were last laid out: where the open file's row pins, under the
+  /// header (page 72's #commits-c).
   final _headTall = ValueNotifier(0.0);
 
   late final _foldIn = AnimationController(vsync: this, value: 1)
@@ -427,12 +424,12 @@ class _ReviewHistoryState extends ConsumerState<ReviewHistory>
     final tall = position.viewportDimension;
     final head = _headKey.currentContext;
     final headFoot = head == null
-        ? _rowsAt.value - position.pixels
+        ? _layout.startsAt - position.pixels
         : (_inViewAt(head) ?? 0) + _headTall.value;
     // As far as they stand open, still growing open as another commit opens.
     final end = switch (_foldAt) {
       (:final top, :final extent) => top + extent - position.pixels,
-      null => _rowsAt.value + _layout.extent - position.pixels,
+      null => _layout.startsAt + _layout.extent - position.pixels,
     };
     final top = headFoot.clamp(0.0, tall);
     final bottom = end.clamp(top, tall);
@@ -486,9 +483,7 @@ class _ReviewHistoryState extends ConsumerState<ReviewHistory>
     _popups.dispose();
     _focus.dispose();
     _layout.dispose();
-    _list.dispose();
     _across.dispose();
-    _rowsAt.dispose();
     _headTall.dispose();
     _held.dispose();
     _scroll.dispose();
@@ -657,10 +652,10 @@ class _ReviewHistoryState extends ConsumerState<ReviewHistory>
     final row = _layout.indexOf(_asideId(('file', shown.path)));
     final foot = _layout.indexOf(_asideId(('foot', shown.path)));
     if (row == null || foot == null) return null;
-    final top = _rowsAt.value - _scroll.position.pixels;
+    final pixels = _scroll.position.pixels;
     return (
-      row: top + _layout.offsetOf(row),
-      end: top + _layout.offsetOf(foot) + _layout.heightAt(foot),
+      row: _layout.inView(row, pixels),
+      end: _layout.inView(foot, pixels) + _layout.heightAt(foot),
     );
   }
 
@@ -686,43 +681,42 @@ class _ReviewHistoryState extends ConsumerState<ReviewHistory>
     final foot = _layout.indexOf(_asideId(('foot', file.path)));
     if (top == null || foot == null) return null;
     final position = _scroll.position;
-    final viewTop = position.pixels - _rowsAt.value;
+    final pixels = position.pixels;
     final first = top + 1;
-    final end = _layout.offsetOf(foot) + _layout.heightAt(foot);
-    if (end <= viewTop) {
+    // Where its box ends, down the view.
+    final end = _layout.inView(foot, pixels) + _layout.heightAt(foot);
+    if (end <= 0) {
       final after = foot + 1;
       return (
         moves: null,
         keeps: after < _layout.rows.length
-            ? (
-                row: _layout.rows[after].id,
-                at: _layout.offsetOf(after) - viewTop,
-              )
+            ? (row: _layout.rows[after].id, at: _layout.inView(after, pixels))
             : null,
         tall: 0,
       );
     }
-    final shows = under == null ? viewTop : viewTop + under + _boxTop;
-    final at = _layout.rowAt(shows) ?? first;
+    // Where the rows it shows start, down the view.
+    final shows = under == null ? 0.0 : under + _boxTop;
+    final at = _layout.rowInView(shows, pixels) ?? first;
     final from = math.max(
       first,
-      under == null || _layout.offsetOf(at) >= shows ? at : at + 1,
+      under == null || _layout.inView(at, pixels) >= shows ? at : at + 1,
     );
     final last = math.min(
       foot - 1,
-      _layout.rowAt(viewTop + position.viewportDimension) ?? foot - 1,
+      _layout.rowInView(position.viewportDimension, pixels) ?? foot - 1,
     );
     final to = math.max(from, math.min(last + 1, from + inView));
     final room = under == null
         ? _boxTop
-        : _boxTop + math.max(0.0, _layout.offsetOf(from) - shows);
+        : _boxTop + math.max(0.0, _layout.inView(from, pixels) - shows);
     return (
       moves: (from: from - first, to: to - first, top: room, room: null),
       keeps: from == first
           ? null
           : (
               row: _asideId(('file', file.path)),
-              at: _layout.offsetOf(from) - viewTop - room - _fileRowHeight,
+              at: _layout.inView(from, pixels) - room - _fileRowHeight,
             ),
       tall:
           room +
@@ -1103,12 +1097,19 @@ class _ReviewHistoryState extends ConsumerState<ReviewHistory>
       _layout.lay(settled);
     }
     // The row that stands where it stood as the rows of the file folding
-    // back go from above it: laid out there by the code's list, which
-    // places it exactly, whatever it had the rows around it at.
+    // back go from above it: held there as the code's rows lay it out this
+    // frame ([holdCodeRow]), exactly, whatever it had the rows around it
+    // at.
     if (_keeps case (:final row, :final at)) {
       _keeps = null;
-      if (_layout.indexOf(row) case final index? when _list.isAttached) {
-        unawaited(_list.jumpToIndex(index, offset: at));
+      if (_layout.indexOf(row) != null && _scroll.hasClients) {
+        holdCodeRow(
+          _layout,
+          _scroll,
+          CodeRowOf(row),
+          at: at,
+          until: Future<void>.value(),
+        );
       }
     }
   }
@@ -1498,7 +1499,6 @@ class _ReviewHistoryState extends ConsumerState<ReviewHistory>
                                 layout: _layout,
                                 ground: ground,
                                 edge: palette.line,
-                                onAt: (at) => _rowsAt.value = at,
                                 sliver: rows,
                               ),
                             ),
@@ -1544,7 +1544,6 @@ class _ReviewHistoryState extends ConsumerState<ReviewHistory>
             layout: _layout,
             ground: ground,
             scroll: _scroll,
-            list: _list,
             wraps: ref.watch(codeWrapsProvider),
             language: language,
             marked: const {},
@@ -1576,7 +1575,6 @@ class _ReviewHistoryState extends ConsumerState<ReviewHistory>
               popups: _popups,
               language: language,
               scroll: _scroll,
-              list: _list,
               metrics: CodeMetrics.boxed,
               indent: indent,
               around: around,
@@ -1616,7 +1614,7 @@ class _ReviewHistoryState extends ConsumerState<ReviewHistory>
                   moved: Listenable.merge([
                     _layout,
                     _layout.moved,
-                    _rowsAt,
+                    _layout.started,
                     _headTall,
                   ]),
                   place: _openPlace,
@@ -2601,38 +2599,32 @@ class _LineBesidePainter extends BoxPainter {
 /// box under its row (page 72's `.hcode`): on the code's [ground], its
 /// sides and its foot an [edge] over the lines' own grounds, its foot's
 /// corners round, its top open to the row over it; as tall as its lines
-/// stand open, from under its row to its foot's room ([CodeAside]). It
-/// tells [onAt] where the rows start down History's scroll.
+/// stand open, from under its row to its foot's room ([CodeAside]).
 class _FileBoxes extends SingleChildRenderObjectWidget {
   const _FileBoxes({
     required this.layout,
     required this.ground,
     required this.edge,
-    required this.onAt,
     required Widget sliver,
   }) : super(child: sliver);
 
   final CodeLayout layout;
   final Color ground;
   final Color edge;
-  final ValueChanged<double> onAt;
 
   @override
   _RenderFileBoxes createRenderObject(BuildContext context) =>
-      _RenderFileBoxes(layout, ground, edge, onAt);
+      _RenderFileBoxes(layout, ground, edge);
 
   @override
   void updateRenderObject(BuildContext context, _RenderFileBoxes boxes) => boxes
     ..codeLayout = layout
     ..ground = ground
-    ..edge = edge
-    ..onAt = onAt;
+    ..edge = edge;
 }
 
 class _RenderFileBoxes extends RenderProxySliver {
-  _RenderFileBoxes(this._layout, this._ground, this._edge, this.onAt);
-
-  ValueChanged<double> onAt;
+  _RenderFileBoxes(this._layout, this._ground, this._edge);
 
   CodeLayout _layout;
   set codeLayout(CodeLayout value) {
@@ -2669,12 +2661,6 @@ class _RenderFileBoxes extends RenderProxySliver {
   void detach() {
     _layout.moved.removeListener(markNeedsPaint);
     super.detach();
-  }
-
-  @override
-  void performLayout() {
-    super.performLayout();
-    onAt(constraints.precedingScrollExtent);
   }
 
   /// Each file's box among the rows, from under its row to its foot, down

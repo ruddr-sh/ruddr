@@ -297,6 +297,95 @@ void main() {
     },
   );
 
+  // At the file's top too, the room above its first row counted (A367).
+  testWidgets(
+    'Given Design pages open on the phone, a review of lib/stops.dart in its chat, and its code opened at its top, the fold holding its first lines first, '
+    'when its Whole file toggle is tapped, '
+    'then line 1 stands where that fold stood.',
+    (tester) async {
+      await openReviewOnPhone(tester, StopsReview.backend());
+      await openOnPhone(tester, 'stops.dart');
+      final stood = tester
+          .getTopLeft(foldHolding(tester, 1, code: phoneCode))
+          .dy;
+
+      await tester.tap(wholeFileButton);
+      await letPageSettle(tester);
+
+      expect(
+        tester.getTopLeft(phoneLine(StopsReview.line(1))).dy,
+        moreOrLessEquals(stood),
+      );
+    },
+  );
+
+  testWidgets(
+    'Given Design pages open on the phone, a review of lib/stops.dart in its chat, and its code opened whole at its top, line 1 first, '
+    'when its Whole file toggle is tapped again, '
+    'then the fold holding line 1 stands where line 1 stood.',
+    (tester) async {
+      await openReviewOnPhone(tester, StopsReview.backend());
+      await openOnPhone(tester, 'stops.dart');
+      await tester.tap(wholeFileButton);
+      await letPageSettle(tester);
+      final stood = tester.getTopLeft(phoneLine(StopsReview.line(1))).dy;
+
+      await tester.tap(wholeFileButton);
+      await letPageSettle(tester);
+
+      expect(
+        tester.getTopLeft(foldHolding(tester, 1, code: phoneCode)).dy,
+        moreOrLessEquals(stood),
+      );
+    },
+  );
+
+  testWidgets(
+    'Given Design pages open on the phone, a review of lib/stops.dart in its chat, and its code opened, scrolled 3 px down, into the room above the fold holding its first lines, '
+    'when its Whole file toggle is tapped, '
+    'then line 1 stands where that fold stood.',
+    (tester) async {
+      await openReviewOnPhone(tester, StopsReview.backend());
+      await openOnPhone(tester, 'stops.dart');
+      codeScrollIn(tester, phoneCode).jumpTo(3);
+      await letPageSettle(tester);
+      final stood = tester
+          .getTopLeft(foldHolding(tester, 1, code: phoneCode))
+          .dy;
+
+      await tester.tap(wholeFileButton);
+      await letPageSettle(tester);
+
+      expect(
+        tester.getTopLeft(phoneLine(StopsReview.line(1))).dy,
+        moreOrLessEquals(stood),
+      );
+    },
+  );
+
+  testWidgets(
+    'Given Design pages open on the phone, a review of lib/stops.dart in its chat, and its code opened whole, scrolled 3 px down, into the room above line 1, '
+    'when its Whole file toggle is tapped again, '
+    'then the fold holding line 1 stands where line 1 stood.',
+    (tester) async {
+      await openReviewOnPhone(tester, StopsReview.backend());
+      await openOnPhone(tester, 'stops.dart');
+      await tester.tap(wholeFileButton);
+      await letPageSettle(tester);
+      codeScrollIn(tester, phoneCode).jumpTo(3);
+      await letPageSettle(tester);
+      final stood = tester.getTopLeft(phoneLine(StopsReview.line(1))).dy;
+
+      await tester.tap(wholeFileButton);
+      await letPageSettle(tester);
+
+      expect(
+        tester.getTopLeft(foldHolding(tester, 1, code: phoneCode)).dy,
+        moreOrLessEquals(stood),
+      );
+    },
+  );
+
   group(
     'Given Design pages open on the phone, the review of its branch in its chat, nothing marked yet,',
     () {

@@ -9,8 +9,6 @@ import 'package:flutter/services.dart'
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
-import 'package:positioned_sliver_list/positioned_sliver_list.dart'
-    show ListController;
 
 import '../backend/backend.dart';
 import '../model/files.dart' show fileLinesOf;

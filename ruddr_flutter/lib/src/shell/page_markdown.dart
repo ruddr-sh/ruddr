@@ -4,8 +4,6 @@ import 'dart:ui' show BoxWidthStyle;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
-import 'package:positioned_sliver_list/positioned_sliver_list.dart'
-    show ListController;
 
 import '../model/code_grammar.dart';
 import '../model/markdown_edits.dart';
@@ -74,7 +72,6 @@ class _PageMarkdownState extends ConsumerState<PageMarkdown>
 
   final _layout = CodeLayout();
   final _scroll = WheelGlideController();
-  final _list = ListController();
   final _cursor = CodeCursor();
   late final _popups = CodePopups<Object?>(this);
   late final _byRow = _ByRowAction(_cursor, _layout);
@@ -318,7 +315,6 @@ class _PageMarkdownState extends ConsumerState<PageMarkdown>
                   popups: _popups,
                   language: CodeLanguage(grammar: grammar),
                   scroll: _scroll,
-                  list: _list,
                   marked: const {},
                   cursor: _cursor,
                   focus: _focus,

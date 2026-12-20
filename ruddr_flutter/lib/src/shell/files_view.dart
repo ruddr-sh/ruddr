@@ -6,8 +6,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
-import 'package:positioned_sliver_list/positioned_sliver_list.dart'
-    show ListController;
 
 import '../backend/backend.dart';
 import '../backend/keyed_reads.dart';
@@ -1006,15 +1004,16 @@ void colourInView(
   if (read == null || read.coloured || !scroll.hasClients) return;
   final position = scroll.position;
   final room = position.viewportDimension;
-  int? lineAt(double y) => switch (layout.rowAt(y.clamp(0, layout.extent))) {
+  // The line [down] the view ([CodeLayout.rowInView]).
+  int? lineAt(double down) => switch (layout.rowInView(down, position.pixels)) {
     final at? => switch (layout.rows[at]) {
       CodeLine(:final line) => line.newLine,
       _ => null,
     },
     null => null,
   };
-  final first = lineAt(position.pixels - room) ?? 1;
-  final last = lineAt(position.pixels + 2 * room) ?? read.file.lines.length;
+  final first = lineAt(-room) ?? 1;
+  final last = lineAt(2 * room) ?? read.file.lines.length;
   showing.colourLines(first, last);
 }
 
@@ -1168,9 +1167,6 @@ class _FilesCodeState extends ConsumerState<FilesCode>
         CodePeeks<FilesCode, String>,
         MarkdownEditor<FilesCode> {
   final _scroll = WheelGlideController();
-
-  /// What takes the code to a row, built or not ([goToCodeRow]).
-  final _list = ListController();
   final _cards = ValueNotifier<Map<String, Rect>>(const {});
   final _rested = ValueNotifier<String?>(null);
   late final _marginIn = AnimationController(vsync: this);
@@ -1775,7 +1771,6 @@ class _FilesCodeState extends ConsumerState<FilesCode>
     }
     _leaveEscapes();
     _scroll.dispose();
-    _list.dispose();
     _layout.dispose();
     _cards.dispose();
     _rested
@@ -1857,7 +1852,7 @@ class _FilesCodeState extends ConsumerState<FilesCode>
     widget.path,
     (ask) => _peekOf(row, name, ask),
     key: _peekKeyOf(row, name),
-    onShown: () => revealPeek(_layout, _scroll, _list),
+    onShown: () => revealPeek(_layout, _scroll),
   );
 
   /// Reads [name]'s peek ahead, as Ctrl+hover shows it as a link (A129):
@@ -1891,9 +1886,6 @@ class _FilesCodeState extends ConsumerState<FilesCode>
 
   @override
   ScrollController get peekScroll => _scroll;
-
-  @override
-  ListController get peekList => _list;
 
   /// The definitions of the name there, in the worktree, which Files reads
   /// at its head alone.
@@ -2087,7 +2079,7 @@ class _FilesCodeState extends ConsumerState<FilesCode>
     final scrolled = _scroll.hasClients ? _scroll.offset : 0.0;
     return Rect.fromLTWH(
       0,
-      _layout.offsetOf(at) - scrolled,
+      _layout.inView(at, scrolled),
       0,
       (last - first + 1) * codeLineHeight,
     );
@@ -2121,13 +2113,7 @@ class _FilesCodeState extends ConsumerState<FilesCode>
         .firstOrNull;
     if (row == null) return;
     unawaited(
-      goToCodeRow(
-        _layout,
-        _list,
-        _scroll,
-        CodeRowOf(row.id),
-        glide: Duration.zero,
-      ),
+      goToCodeRow(_layout, _scroll, CodeRowOf(row.id), glide: Duration.zero),
     );
   }
 
@@ -2456,7 +2442,6 @@ class _FilesCodeState extends ConsumerState<FilesCode>
             popups: popups,
             language: language,
             scroll: _scroll,
-            list: _list,
             marked: const {},
             ringed: [
               if (linesOf(rested) ?? linesOf(focusedKey) case final lines?)

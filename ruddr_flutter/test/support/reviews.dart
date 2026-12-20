@@ -1077,9 +1077,11 @@ Finder get nextChange => inReview(
   ),
 );
 
-/// The one fold of the review's code that holds its line numbered [n].
-Finder foldHolding(WidgetTester tester, int n) => inReviewCode(
-  find.byWidgetPredicate(
+/// The one fold of the review's code that holds its line numbered [n]; of
+/// the code [code] finds, with it, as the phone's ([phoneCode]).
+Finder foldHolding(WidgetTester tester, int n, {Finder? code}) => descendant(
+  of: code ?? reviewCode,
+  matching: find.byWidgetPredicate(
     (widget) =>
         widget is ReviewFoldRow &&
         widget.fold is CodeFold &&
