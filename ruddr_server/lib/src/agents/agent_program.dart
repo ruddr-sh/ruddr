@@ -293,6 +293,11 @@ abstract base class AgentProgram {
   /// (S531; AgentCan.loops): Claude's and Grok's.
   bool get keepsLoops => false;
 
+  /// The words its `/goal` takes for itself rather than a goal's
+  /// condition, as `clear`, which set no goal (A375): none for an agent
+  /// whose goal Ruddr doesn't read.
+  Set<String> get goalWords => const {};
+
   /// What its goal takes from the strip standing [state], each its
   /// `/goal`'s (S531; ChatGoal.actions), in the strip's order: none for an
   /// agent whose goal Ruddr doesn't read.

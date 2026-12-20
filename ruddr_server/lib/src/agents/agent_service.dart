@@ -37,6 +37,7 @@ import '../transcripts/adapter.dart'
         withImageMarks;
 import '../transcripts/chat_links.dart' show linkKey;
 import '../transcripts/chat_tail.dart' show QueuedMessage;
+import '../transcripts/goal_book.dart' show typedGoalOf;
 import '../transcripts/launch_reads.dart';
 import '../transcripts/thread_routing.dart'
     show ThreadIndex, markedWithThread, untagged;
@@ -12857,18 +12858,26 @@ final class AgentService {
 
   /// [message]'s item while it waits for [chatId]'s agent. Yours shows the
   /// chat's images it names as its images, and its words (S72), in its
-  /// thread when it is tagged with one (S94).
+  /// thread when it is tagged with one (S94). Yours that sets a goal or a
+  /// loop its agent keeps, `/goal …` or `/loop …`, shows as its agent's own
+  /// copy will once it goes in (S531): its words alone, under its goal's or
+  /// its loop's line, so that the copy takes its place as it stands, as a
+  /// new chat's first message does as its agent starts (A375). What's
+  /// typed stays the command, which its copy's line proves typed.
   ChatItem _heldItem(int chatId, HeldMessage message) {
     final read = message.caller == null
         ? images?.readBack(chatId, message.text)
         : null;
+    final text = read?.text ?? message.text;
+    final goal = message.caller == null ? _goalHeld(chatId, text) : null;
     final threads = this.threads;
     final item = ChatItem(
       id: heldId(message),
       kind: message.caller == null
           ? ChatItemKind.userText
           : ChatItemKind.fromAgent,
-      text: read?.text ?? message.text,
+      text: goal?.words ?? text,
+      goalLine: goal?.line,
       images: switch (read?.ids) {
         final ids? when ids.isNotEmpty => ids,
         _ => null,
@@ -12891,6 +12900,22 @@ final class AgentService {
             item,
             (number) => threads.taggedOf(chatId, number),
           );
+  }
+
+  /// [text], held for [chatId]'s agent, as the goal or the loop it sets
+  /// ([typedGoalOf]), where its agent keeps goals or loops (S531); null for
+  /// any other, and for an agent that keeps neither, as Codex until S534.
+  ({String words, GoalLine line})? _goalHeld(int chatId, String text) {
+    final program = switch (_chats[chatId]?.agentKind) {
+      final kind? => programOf(kind),
+      null => null,
+    };
+    final typed = typedGoalOf(text, ownWords: program?.goalWords ?? const {});
+    return switch (typed?.line.loop) {
+      true when program?.keepsLoops ?? false => typed,
+      false when program?.keepsGoals ?? false => typed,
+      _ => null,
+    };
   }
 
   /// Each held message that went, by chat and item id: typed in, or dropped.

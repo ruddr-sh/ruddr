@@ -103,26 +103,39 @@ class BoxAims extends Notifier<Map<Object?, BoxAim>> {
   );
 }
 
+/// [aim] as an agent that [can] what it does keeps it: a goal where it
+/// keeps goals, a loop where it keeps loops, else none, a message. A new
+/// chat's box keeps what you picked as you choose another agent, which
+/// may have none of it (goals.md, *Each agent gets only what it has*).
+BoxAim? aimOf(BoxAim? aim, Set<AgentCan> can) => switch (aim) {
+  GoalAim() when can.contains(AgentCan.goals) => aim,
+  LoopAim() when can.contains(AgentCan.loops) => aim,
+  _ => null,
+};
+
 /// The box's ◎, beside its clip, and the chip of what it set (design page
 /// 96, rules 1 and 2): the ◎ opens Set a goal and Run on a loop, each as
-/// [chat]'s agent has it ([AgentCan.goals], [AgentCan.loops]); Run on a
-/// loop turns the menu to its intervals. Picked, the chip stands in the
-/// ◎'s place, "Goal" or the loop's interval, its ✕ making the box's words
-/// a message again; a loop's chip opens its intervals again. Nothing for an
-/// agent that has neither.
+/// [kind], the agent of its chat or the one its new chat starts, has it
+/// ([AgentCan.goals], [AgentCan.loops]); Run on a loop turns the menu to
+/// its intervals. Picked, the chip stands in the ◎'s place, "Goal" or the
+/// loop's interval, its ✕ making the box's words a message again; a loop's
+/// chip opens its intervals again. Nothing for an agent that has neither.
 class GoalTools extends HookConsumerWidget {
-  const GoalTools({super.key, required this.box, required this.chat});
+  const GoalTools({super.key, required this.box, required this.kind});
 
-  /// What [chat]'s box is known by ([Composer.draft]).
+  /// What its chat's box is known by ([Composer.draft]).
   final Object? box;
-  final Chat chat;
+  final AgentKind kind;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final can = ref.watch(agentProvider(chat.kind)).can;
+    final can = ref.watch(agentProvider(kind)).can;
     final goals = can.contains(AgentCan.goals);
     final loops = can.contains(AgentCan.loops);
-    final aim = ref.watch(boxAimsProvider.select((aims) => aims[box]));
+    final aim = aimOf(
+      ref.watch(boxAimsProvider.select((aims) => aims[box])),
+      can,
+    );
     final open = useState(false);
     // How far over the ◎ its menu stands: over the box, 6 above its top
     // edge (design page 96's `.glmenu`), as measured as it opens.

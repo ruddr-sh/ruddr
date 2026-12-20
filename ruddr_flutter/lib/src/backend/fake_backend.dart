@@ -3133,14 +3133,18 @@ class FakeBackend implements Backend {
     if (chips.isNotEmpty) chipsSent.add((id, chips));
     // Its draft, never written to: empty, numbered 0.
     _drafts[id] = const ChatDraft(text: '', version: 0);
+    // Held for its first ready, a `/goal` or a `/loop` as the server holds
+    // it, as its agent's copy will read (A375).
+    final (first, goal) = _goalOf(kind, _inAgentsForm(id, task, chips));
     write(id, [
       YourMessage(
         id: 'held:${_made++}',
         at: now,
-        text: _inAgentsForm(id, task, chips),
+        text: first,
         images: _keepImages(id, images),
         queued: true,
         held: true,
+        goal: goal,
       ),
     ]);
     return id;
@@ -3187,6 +3191,7 @@ class FakeBackend implements Backend {
               at: at,
               text: item.text,
               images: item.images,
+              goal: item.goal,
             ),
         ],
         gone: [for (final item in going) item.id],

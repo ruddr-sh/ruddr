@@ -546,6 +546,50 @@ final class GoalBook {
   }
 }
 
+/// What you typed, [text], as its agent's own line draws it once it goes
+/// in (S531; S530's probe): `/goal` and its objective, as its words, the
+/// goal set; `/loop` and its arguments, also as Grok's TUI writes it,
+/// `/builtin:loop`, as their words without the interval they lead with,
+/// the loop set at that interval ([loopWordsOf]); each line marked typed
+/// as its command (S529, D2). Null for any other text: `/goal` with no
+/// objective, or with one of the words its agent's `/goal` takes for
+/// itself, [ownWords], as `clear`, which sets no goal.
+({String words, GoalLine line})? typedGoalOf(
+  String text, {
+  required Set<String> ownWords,
+}) {
+  final words = text.trim();
+  final goal = _typedGoal.firstMatch(words);
+  if (goal != null) {
+    final objective = goal[1]!.trim();
+    if (ownWords.contains(objective)) return null;
+    return (
+      words: objective,
+      line: GoalLine(
+        step: GoalStep.started,
+        loop: false,
+        typedAs: '/goal $objective',
+      ),
+    );
+  }
+  final loop = _typedLoop.firstMatch(words);
+  if (loop == null) return null;
+  final args = loop[1]!.trim();
+  final (:prompt, :everySeconds) = loopWordsOf(args);
+  return (
+    words: prompt,
+    line: GoalLine(
+      step: GoalStep.started,
+      loop: true,
+      everySeconds: everySeconds,
+      typedAs: '/loop $args',
+    ),
+  );
+}
+
+final _typedGoal = RegExp(r'^/goal\s+([\s\S]+)$');
+final _typedLoop = RegExp(r'^/(?:builtin:)?loop\s+([\s\S]+)$');
+
 /// A loop's prompt as a ScheduleWakeup carries it, `/loop <its words>`
 /// (L461): its words alone, as you set them, past any interval before
 /// them ([loopWordsOf]).
@@ -559,12 +603,15 @@ String loopPromptOf(String prompt) {
 /// The words of a `/loop` command's arguments [args], and the interval
 /// they lead with, in seconds (L461, S530): `5m <prompt>` every five
 /// minutes, a number and one of `s`, `m`, `h` or `d`; none for words that
-/// lead with none, a loop at its agent's own pace.
+/// lead with none, a loop at its agent's own pace, nor for a number too
+/// large to read, which stays in the words as typed.
 ({String prompt, int? everySeconds}) loopWordsOf(String args) {
   final words = args.trim();
   final lead = _interval.firstMatch(words);
-  if (lead == null) return (prompt: words, everySeconds: null);
-  final count = int.parse(lead[1]!);
+  final count = lead == null ? null : int.tryParse(lead[1]!);
+  if (lead == null || count == null) {
+    return (prompt: words, everySeconds: null);
+  }
   final unit = switch (lead[2]) {
     's' => 1,
     'm' => 60,

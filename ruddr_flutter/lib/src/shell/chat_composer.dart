@@ -89,6 +89,11 @@ class ChatComposer extends ConsumerWidget {
     // its agent's card; a new chat's stands open already in its chat area,
     // so they empty its box and do nothing more (A262).
     final cards = ref.read(agentCardAsksProvider.notifier);
+    // Its agent: its chat's, or the one its new chat starts, as its Agent
+    // row stands, none until the registry is read where you chose none.
+    final kind = draft == null
+        ? chat.kind
+        : agentOn(draft.kind, ref.watch(agentsProvider).value);
     // Its goal and its loop, as each stands, on its box's head (goals.md,
     // *It stands on the box's head*): a new chat has neither.
     final (goal, loop) = draft == null
@@ -112,7 +117,7 @@ class ChatComposer extends ConsumerWidget {
         openCard: () => cards.ask(chat.id),
       ),
       NewChat(:final folder) => BoxLists(
-        agent: switch (agentOn(draft.kind, ref.watch(agentsProvider).value)) {
+        agent: switch (kind) {
           final kind? => NewChatListsFor(
             kind,
             folder,
@@ -139,11 +144,15 @@ class ChatComposer extends ConsumerWidget {
       floats: floats,
       lists: lists,
       // What its ◎ set goes as its agent's own `/goal` or `/loop`, and the
-      // box sends a message again (goals.md, *The box's ◎ sets one*).
+      // box sends a message again (goals.md, *The box's ◎ sets one*): a
+      // new chat's as its first message, which starts its agent, as the
+      // agent it starts on keeps it ([aimOf]).
       onSend: (text, images, chips) {
-        final aims = ref.read(boxAimsProvider.notifier);
-        final aim = ref.read(boxAimsProvider)[known];
-        if (aim != null) aims.clear(known);
+        final aim = aimOf(ref.read(boxAimsProvider)[known], switch (kind) {
+          final kind? => ref.read(agentProvider(kind)).can,
+          null => const {},
+        });
+        ref.read(boxAimsProvider.notifier).clear(known);
         final aimed = aimedWords(aim, text, chips);
         final sending = send(
           aimed.text,
@@ -210,8 +219,12 @@ class ChatComposer extends ConsumerWidget {
         ),
       },
       // Its ◎, which sets a goal or a loop, and its chip, beside the clip
-      // (design page 96, rules 1 and 2); a new chat's agent has none yet.
-      tools: draft == null ? GoalTools(box: known, chat: chat) : null,
+      // (design page 96, rules 1 and 2): a new chat's too, for the agent
+      // its first message starts.
+      tools: switch (kind) {
+        final kind? => GoalTools(box: known, kind: kind),
+        null => null,
+      },
     );
   }
 }

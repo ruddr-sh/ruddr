@@ -619,61 +619,29 @@ ToolKind grokToolKind(String tool) => switch (tool) {
 /// Your goal or your loop, as Grok's `userText` [text] holds what you
 /// typed (S531; S530's probe): `/goal` and its objective, as typed, or
 /// `/loop` and its arguments, which its TUI writes `/builtin:loop` and
-/// them. Your message, its
-/// words without the command, marked with its kind and a loop's interval,
-/// which went in, and proves the command typed (S529, D2). Null for any
-/// other text: `/goal` with no objective, or one of its own words, which
-/// Grok writes no line of, stays as it is.
+/// them ([typedGoalOf]). Your message, its words without the command,
+/// marked with its kind and a loop's interval, which went in, and proves
+/// the command typed (S529, D2). Null for any other text: `/goal` with no
+/// objective, or one of its own words, which Grok writes no line of, stays
+/// as it is.
 ItemEntry? grokGoalEntry(
   String text, {
   required String id,
   required DateTime at,
 }) {
-  final words = text.trim();
-  final goal = _goalCommand.firstMatch(words);
-  if (goal != null) {
-    final objective = goal[1]!.trim();
-    if (_goalWords.contains(objective)) return null;
-    return ItemEntry(
-      chatItem(
-        id: id,
-        kind: ChatItemKind.userText,
-        at: at,
-        text: objective,
-      ).copyWith(
-        goalLine: GoalLine(
-          step: GoalStep.started,
-          loop: false,
-          typedAs: '/goal $objective',
-        ),
-      ),
-      typedIn: true,
-    );
-  }
-  final loop = _loopCommand.firstMatch(words);
-  if (loop == null) return null;
-  final args = loop[1]!.trim();
-  final (:prompt, :everySeconds) = loopWordsOf(args);
+  final typed = typedGoalOf(text, ownWords: grokGoalWords);
+  if (typed == null) return null;
   return ItemEntry(
     chatItem(
       id: id,
       kind: ChatItemKind.userText,
       at: at,
-      text: prompt,
-    ).copyWith(
-      goalLine: GoalLine(
-        step: GoalStep.started,
-        loop: true,
-        everySeconds: everySeconds,
-        typedAs: '/loop $args',
-      ),
-    ),
+      text: typed.words,
+    ).copyWith(goalLine: typed.line),
     typedIn: true,
   );
 }
 
-final _goalCommand = RegExp(r'^/goal\s+([\s\S]+)$');
-final _loopCommand = RegExp(r'^/(?:builtin:)?loop\s+([\s\S]+)$');
-
-/// The words `/goal` takes for itself rather than an objective (S530).
-const _goalWords = {'pause', 'resume', 'status', 'clear'};
+/// The words Grok's `/goal` takes for itself rather than an objective
+/// (S530).
+const grokGoalWords = {'pause', 'resume', 'status', 'clear'};

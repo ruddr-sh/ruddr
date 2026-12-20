@@ -18,6 +18,7 @@ import 'chat_name.dart' show keptNamesProvider;
 import 'composer.dart' show MessageBox, composerDraftsProvider;
 import 'composer_images.dart' show composerImagesProvider;
 import 'draft_sync.dart';
+import 'goal_box.dart' show boxAimsProvider;
 import 'image_marks.dart' show withoutImageMarks;
 import 'open_chat.dart';
 import 'rail_state.dart';
@@ -569,7 +570,9 @@ class NewChatNotifier extends Notifier<NewChat?> {
   /// row*; A206), by when you last wrote in it, which places the row. One
   /// whose first message is on its way is kept too, its row showing again
   /// with the words its box takes back should its start fail; its chat
-  /// takes its place once it starts.
+  /// takes its place once it starts. One that goes and never started takes
+  /// what its ◎ set with it (A375): a started one's box is its chat's,
+  /// under the same key.
   void leave() {
     final draft = state;
     state = null;
@@ -580,6 +583,9 @@ class NewChatNotifier extends Notifier<NewChat?> {
             draftWordsOf(
               ref.read(composerDraftsProvider)[draft.key],
             ).isEmpty)) {
+      if (draft.started == null) {
+        ref.read(boxAimsProvider.notifier).clear(draft.key);
+      }
       drafts._drop(draft.key);
       return;
     }
@@ -748,12 +754,13 @@ class NewChatDrafts extends Notifier<List<NewChat>> {
       identical(each.starting, launch) ? each.copyWith(starting: null) : each,
   ]);
 
-  /// Discards the one known by [key], as its row's menu does: its words and
-  /// its images go, and its row with them; one open stays open, a new chat
-  /// with nothing in its box, its row on top ([draftStands]), until you
-  /// leave it.
+  /// Discards the one known by [key], as its row's menu does: its words,
+  /// its images and what its ◎ set go, and its row with them; one open
+  /// stays open, a new chat with nothing in its box, its row on top
+  /// ([draftStands]), until you leave it.
   void discard(Object key) {
     ref.read(composerDraftsProvider.notifier).take(key, '');
+    ref.read(boxAimsProvider.notifier).clear(key);
     final images = ref.read(composerImagesProvider.notifier);
     for (final image in [...?ref.read(composerImagesProvider)[key]]) {
       images.drop(key, image);

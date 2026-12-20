@@ -382,3 +382,7 @@ DateTime? _msTime(Object? ms) => switch (ms) {
   ),
   _ => null,
 };
+
+/// The words Claude's `/goal` takes for itself rather than a condition, all
+/// of which clear its goal (L182).
+const claudeGoalWords = {'clear', 'stop', 'off', 'reset', 'none', 'cancel'};

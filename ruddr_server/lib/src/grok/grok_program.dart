@@ -246,6 +246,9 @@ final class GrokProgram extends AgentProgram {
   @override
   bool get keepsLoops => true;
 
+  @override
+  Set<String> get goalWords => grokGoalWords;
+
   /// Its goal paused while it works, resumed while it's paused: 2.0.25
   /// refuses a clear, "Clearing a goal isn't supported" (S530's probe).
   @override

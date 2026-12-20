@@ -32,7 +32,7 @@ import 'claude_models.dart';
 import '../agents/model_part.dart';
 import '../agents/no_effort.dart';
 import '../transcripts/goal_book.dart' show GoalFact;
-import 'claude_goals.dart' show claudeGoalFacts;
+import 'claude_goals.dart' show claudeGoalFacts, claudeGoalWords;
 
 /// Claude Code behind the agents' contract (S180; other-agents.md, What
 /// each agent offers): its folder's pieces, as they ran before the
@@ -176,6 +176,9 @@ final class ClaudeProgram extends AgentProgram {
 
   @override
   bool get keepsLoops => true;
+
+  @override
+  Set<String> get goalWords => claudeGoalWords;
 
   /// Its goal cleared, however it stands: Claude's `/goal` has no pause
   /// (L182).
