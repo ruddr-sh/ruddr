@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.316.4
+<!-- at b5f68c13 -->
+
+- perf: Starts the server's git runs from a small process of its own, so a land's, a review's and the decisions' git no longer copy the whole server's memory at each run. <!-- 20261220181304-S546.md -->
+
 ## 0.316.3
 <!-- at efceea6b -->
 
