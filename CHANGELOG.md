@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.308.0
+<!-- at 20b6b13b -->
+
+- feat: Marks a folder or a file reviewed from the review's tree: a folder under the pointer shows its lines and its check, which marks every change in it and folds it, a file's dot grows into its check, and a green check takes the marks back. <!-- 20261219233000-A363.md -->
+
 ## 0.307.3
 <!-- at f6975110 -->
 
