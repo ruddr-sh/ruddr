@@ -31,15 +31,21 @@ class ChatsEndpoint extends Endpoint {
   /// device's largest view of a chat, is what each chat's history above
   /// its turn fills (A170), with the other devices'. The records of the
   /// pages of history the app reads (`chat.history`, `chat.fill`) come on
-  /// its streams.
-  Stream<ChatModelEvent> watchModels(Session session, ChatView? view) =>
-      RuddrServices.ownerVoice.checkedStream(
-        session,
-        () => RuddrServices.chatModels.watch(
-          view: view,
-          app: Pairing.appOf(session),
-        ),
-      );
+  /// its streams. With [cards], the app takes each decision and page as its
+  /// card reads it, then what moved of it (S527; chat-open/p2 A); an app
+  /// from before names none, and takes each whole, as it moves too.
+  Stream<ChatModelEvent> watchModels(
+    Session session,
+    ChatView? view, {
+    bool? cards,
+  }) => RuddrServices.ownerVoice.checkedStream(
+    session,
+    () => RuddrServices.chatModels.watch(
+      view: view,
+      app: Pairing.appOf(session),
+      cards: cards ?? false,
+    ),
+  );
 
   /// Names chat [chatId] [name], yours: its row shows it over its agent's
   /// titles, on every device. Null or blank clears it, and the latest title

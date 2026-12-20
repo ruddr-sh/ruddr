@@ -18,6 +18,12 @@ enum ArtifactsEventKind implements _isc.SerializableModel {
   changed,
   page,
   question,
+
+  /// What moved of a page the watch holds, as its card reads it (S527).
+  pageMoved,
+
+  /// What moved of a question the watch holds, as pageMoved (S527).
+  questionMoved,
   unknown;
 
   static ArtifactsEventKind fromJson(String name) {
@@ -30,6 +36,10 @@ enum ArtifactsEventKind implements _isc.SerializableModel {
         return ArtifactsEventKind.page;
       case 'question':
         return ArtifactsEventKind.question;
+      case 'pageMoved':
+        return ArtifactsEventKind.pageMoved;
+      case 'questionMoved':
+        return ArtifactsEventKind.questionMoved;
       case 'unknown':
         return ArtifactsEventKind.unknown;
       default:

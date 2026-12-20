@@ -143,5 +143,8 @@ final class _HeldFile implements File {
       _file.readAsLines(encoding: encoding);
 
   @override
+  Directory get parent => _file.parent;
+
+  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

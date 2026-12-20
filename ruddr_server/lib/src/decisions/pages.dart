@@ -54,10 +54,12 @@ final class PageService {
   /// The pointer rows, by id, in the order they were opened.
   final _rows = <int, Page>{};
 
-  /// The reads of each page's files under way, outside the writes, by its
-  /// row's id ([standing]; S352): a write waits for them
-  /// ([DecisionService._write]).
-  final _reads = ReadsUnderWay<int>();
+  /// Each page's latest version's files and those missing, by its
+  /// folder's path (S527; chat-open/p2 A): as the start reads it, and as
+  /// each version its row moves to is, which takes the place of the one
+  /// before. An older one is read from its file.
+  final _versions =
+      <String, ({int number, List<String> files, List<String> missing})>{};
 
   final _changes = StreamController<PageEvent>.broadcast(sync: true);
 
@@ -75,6 +77,19 @@ final class PageService {
   /// their rows' ids, by that chat's id (S114): their moves' lines stand in
   /// it ([_chatLinesOf]), as their threads' entries say.
   final _left = <int, Set<int>>{};
+
+  /// Each page's card and lines in each chat that holds them
+  /// ([_chatLinesOf]), by its row's id, with the row and the thread they
+  /// were made of (S527): made again for it alone once either moved.
+  final _lines =
+      <
+        int,
+        ({
+          Page row,
+          List<Map<String, Object?>> thread,
+          Map<int, List<_Placed>> chats,
+        })
+      >{};
 
   /// Whether the rows kept were read.
   var _isRead = false;
@@ -104,6 +119,8 @@ final class PageService {
   Future<void> _start(List<Page> rows) async {
     _rows.clear();
     _left.clear();
+    // Every page's standing, read once and held from now on (S527).
+    await _decisions._eachRead(rows, _hold);
     for (final row in rows) {
       final thread = await _threadOf(row);
       for (final entry in thread) {
@@ -141,6 +158,22 @@ final class PageService {
       _rows[id] = await _summed(row);
     }
     _isRead = true;
+  }
+
+  /// Holds [row]'s standing, read from its folder (S527): its thread and
+  /// its latest version, as the start reads each page's once. One whose
+  /// files can't be read is left to what reads it, which says so.
+  Future<void> _hold(Page row) async {
+    try {
+      await _threadOf(row);
+      if (row.kind != PageKind.review) {
+        final read = await _versionRead(row, row.latestVersion);
+        // One published meanwhile is the newer.
+        _versions.putIfAbsent('$_directory/${row.folder}', () => read);
+      }
+    } on Object {
+      return;
+    }
   }
 
   Future<void> _close() async {
@@ -585,6 +618,7 @@ final class PageService {
         ),
       ),
     );
+    _holdLatest(folder, version);
     _lastYours[inserted.id!] = _lastYoursIn(await _threadOf(inserted));
     final row = await _told(inserted);
     _tellChat(row, _cardOf(row));
@@ -852,6 +886,7 @@ final class PageService {
         row.copyWith(latestVersion: version.version),
         (t) => [t.latestVersion],
       );
+      _holdLatest(row.folder, version);
       // A new version is an event for you (S89, S211).
       unawaited(
         _decisions.agents?.forYou(published.chatId, ForYouKind.page, entry.at),
@@ -989,6 +1024,7 @@ final class PageService {
       row.copyWith(latestVersion: made.version),
       (t) => [t.latestVersion],
     );
+    _holdLatest(row.folder, made);
     _tell(
       published,
       PageViewEvent(
@@ -1546,14 +1582,12 @@ final class PageService {
   /// haven't read, as [get]'s snapshot has them; the decisions asked on
   /// it, by id, in the order they were opened; and a review's card, as
   /// the review keeps it ([ReviewService.cardOf]), with no read of git.
-  /// Read in its own time (S352), never in turn
-  /// with another read: its row and its questions taken in one step once
-  /// the writes given before it are done, its files read after, within the
-  /// server's bound on what its chats' models read
-  /// ([DecisionService._files]), the writes after it waiting for them
-  /// ([DecisionService._readsDone]), so that its thread and its version
-  /// are those its row points at. Null for no such page, and one whose
-  /// latest version can't be read.
+  /// All of them as the server holds them (S527; chat-open/p2 A), taken in
+  /// one step once the writes given before it are done, so that its thread
+  /// and its version are those its row points at: its thread and its
+  /// version were read as the server started, or as they were written
+  /// since, and nothing reads them again for it. Null for no such page,
+  /// and one whose latest version can't be read.
   Future<ChatPageState?> standing(int pageId) async {
     await _decisions._read.future;
     // Between two writes: its row as those given before it left it.
@@ -1564,30 +1598,24 @@ final class PageService {
       for (final question in _decisions._rows.values)
         if (_isQuestionOf(question, row)) question.id!,
     ];
-    final state = await _reads.run(
-      [pageId],
-      () => _decisions._files.withResource(() async {
-        try {
-          final thread = await _threadOf(row);
-          return ChatPageState(
-            page: row,
-            // A review has no versions (S115).
-            version: row.kind == PageKind.review
-                ? null
-                : await _versionOf(row, row.latestVersion),
-            thread: [for (final line in thread) _entryOf(line)],
-            unread: _unreadIn(thread, row),
-            questions: questions,
-          );
-        } on Object catch (error) {
-          _decisions._log(
-            'page ${row.topic} can\'t be read for its chat: $error',
-          );
-          return null;
-        }
-      }),
-    );
-    if (state == null || state.page.kind != PageKind.review) return state;
+    final ChatPageState state;
+    try {
+      final thread = await _threadOf(row);
+      state = ChatPageState(
+        page: row,
+        // A review has no versions (S115).
+        version: row.kind == PageKind.review
+            ? null
+            : await _versionOf(row, row.latestVersion),
+        thread: [for (final line in thread) _entryOf(line)],
+        unread: _unreadIn(thread, row),
+        questions: questions,
+      );
+    } on Object catch (error) {
+      _decisions._log('page ${row.topic} can\'t be read for its chat: $error');
+      return null;
+    }
+    if (state.page.kind != PageKind.review) return state;
     // One never read yet waits for its review's first read, which goes
     // beside the decisions' writes, never in them.
     return state.copyWith(review: await _decisions.reviews.cardOf(pageId));
@@ -3005,43 +3033,68 @@ final class PageService {
   /// Send's batch its send entry keeps (S494). Each move that took a
   /// page from it, to another chat, has its line where the page's card
   /// stood, and the move that brought one its line on its card (S114).
+  ///
+  /// Each page's are held as they were made, for each chat (S527;
+  /// chat-open/p2 A), and made again for that page alone once it moved.
   Future<List<_Placed>> _chatLinesOf(int chatId) async {
     final left = _left[chatId] ?? const <int>{};
-    final rows = [
-      for (final row in _rows.values)
-        if (row.chatId == chatId || left.contains(row.id)) row,
+    return [
+      for (final row in [..._rows.values])
+        if (row.chatId == chatId || left.contains(row.id))
+          ...await _linesOf(row, chatId),
     ];
-    final threads = await _decisions._eachRead(rows, _threadOf);
+  }
+
+  /// [row]'s card and lines in chat [chatId] ([_chatLinesOf]), as held
+  /// ([_lines]): made of its row and its thread as held, again once either
+  /// moved.
+  Future<List<_Placed>> _linesOf(Page row, int chatId) async {
+    final thread = await _threadOf(row);
+    final held = switch (_lines[row.id!]) {
+      final held?
+          when identical(held.row, row) && identical(held.thread, thread) =>
+        held,
+      _ => _lines[row.id!] = (row: row, thread: thread, chats: {}),
+    };
+    return held.chats[chatId] ??= List.unmodifiable(
+      _linesMade(row, thread, chatId),
+    );
+  }
+
+  /// [row]'s card and lines in chat [chatId], made of [thread], its
+  /// thread ([_chatLinesOf]).
+  List<_Placed> _linesMade(
+    Page row,
+    List<Map<String, Object?>> thread,
+    int chatId,
+  ) {
     final lines = <_Placed>[];
-    for (final (index, row) in rows.indexed) {
-      final holds = row.chatId == chatId;
-      if (holds) lines.add((line: _cardOf(row), place: null));
-      final thread = threads[index];
-      final gone = _deletedIn(thread);
-      final sends = DecisionService._sendsIn(thread);
-      final told = <PageEntryKind, int>{};
-      for (final line in thread) {
-        if (gone.contains(line['id']) || _givesNothing(line)) continue;
-        final entry = _entryOf(line);
-        told.update(entry.kind, (count) => count + 1, ifAbsent: () => 1);
-        if (entry.fromChatId == chatId) {
-          if (_leftLineOf(row, line, nth: told[entry.kind]!) case final item?) {
-            lines.add((line: item, place: null));
-          }
-          continue;
+    final holds = row.chatId == chatId;
+    if (holds) lines.add((line: _cardOf(row), place: null));
+    final gone = _deletedIn(thread);
+    final sends = DecisionService._sendsIn(thread);
+    final told = <PageEntryKind, int>{};
+    for (final line in thread) {
+      if (gone.contains(line['id']) || _givesNothing(line)) continue;
+      final entry = _entryOf(line);
+      told.update(entry.kind, (count) => count + 1, ifAbsent: () => 1);
+      if (entry.fromChatId == chatId) {
+        if (_leftLineOf(row, line, nth: told[entry.kind]!) case final item?) {
+          lines.add((line: item, place: null));
         }
-        if (!holds) continue;
-        _Send? send;
-        if (entry.kind == PageEntryKind.note ||
-            entry.kind == PageEntryKind.write) {
-          final number = _numberOf(entry.id);
-          send = DecisionService._sendOf(sends, number);
-          if (send == null && _waits(row, number)) continue;
-        }
-        if (_lineOf(row, entry, at: send?.at, nth: told[entry.kind]!)
-            case final item?) {
-          lines.add((line: item, place: send?.places[entry.id]));
-        }
+        continue;
+      }
+      if (!holds) continue;
+      _Send? send;
+      if (entry.kind == PageEntryKind.note ||
+          entry.kind == PageEntryKind.write) {
+        final number = _numberOf(entry.id);
+        send = DecisionService._sendOf(sends, number);
+        if (send == null && _waits(row, number)) continue;
+      }
+      if (_lineOf(row, entry, at: send?.at, nth: told[entry.kind]!)
+          case final item?) {
+        lines.add((line: item, place: send?.places[entry.id]));
       }
     }
     return lines;
@@ -3140,12 +3193,15 @@ final class PageService {
 
   /// [row]'s thread, its lines in order, each of your notes and writes as
   /// your last edit of it left it (S136); none before its first.
-  Future<List<Map<String, Object?>>> _threadOf(Page row) async =>
-      DecisionService._edited(await _threadFileOf(row).read());
+  Future<List<Map<String, Object?>>> _threadOf(Page row) =>
+      _decisions._threads.read('$_directory/${row.folder}/thread.jsonl');
 
-  /// [row]'s thread's file, `thread.jsonl` in its folder.
-  ThreadFile _threadFileOf(Page row) =>
-      ThreadFile('$_directory/${row.folder}/thread.jsonl');
+  /// [row]'s thread's file, `thread.jsonl` in its folder, its writes held
+  /// ([DecisionService._threads]).
+  ThreadFile _threadFileOf(Page row) => ThreadFile(
+    '$_directory/${row.folder}/thread.jsonl',
+    held: _decisions._threads,
+  );
 
   /// Adds [entry] to [row]'s thread, as [_addAllToThread] adds one.
   /// Returns the entry.
@@ -3370,19 +3426,51 @@ final class PageService {
   ///
   /// Throws [AgentException] `notFound` for no such version.
   Future<PageVersion> _versionOf(Page row, int number) async {
-    final file = File('$_directory/${row.folder}/v$number/version.json');
-    if (number < 1 || number > row.latestVersion || !await file.exists()) {
+    if (number < 1 || number > row.latestVersion) {
       throw DecisionService._notFound('${row.topic} has no v$number');
     }
-    final kept = jsonDecode(await file.readAsString()) as Map<String, Object?>;
+    // The latest as held, an older one as its file keeps it (S527).
+    final kept = switch (_versions['$_directory/${row.folder}']) {
+      final held? when held.number == number => held,
+      _ => await _versionRead(row, number),
+    };
     return PageVersion(
       pageId: row.id!,
       version: number,
       file: _openedAs(row.file),
-      files: (kept['files'] as List).cast<String>(),
-      missing: (kept['missing'] as List).cast<String>(),
+      files: kept.files,
+      missing: kept.missing,
     );
   }
+
+  /// Version [number] of [row]'s files and those missing, as its
+  /// `version.json` keeps them.
+  ///
+  /// Throws [AgentException] `notFound` for no such version.
+  Future<({int number, List<String> files, List<String> missing})> _versionRead(
+    Page row,
+    int number,
+  ) async {
+    final file = File('$_directory/${row.folder}/v$number/version.json');
+    if (!await file.exists()) {
+      throw DecisionService._notFound('${row.topic} has no v$number');
+    }
+    final read = jsonDecode(await file.readAsString()) as Map<String, Object?>;
+    return (
+      number: number,
+      files: List<String>.unmodifiable(read['files'] as List),
+      missing: List<String>.unmodifiable(read['missing'] as List),
+    );
+  }
+
+  /// Holds [version], just written, as the latest of the page in [folder]
+  /// as its row moves to it ([_versions]).
+  void _holdLatest(String folder, PageVersion version) =>
+      _versions['$_directory/$folder'] = (
+        number: version.version,
+        files: List.unmodifiable(version.files),
+        missing: List.unmodifiable(version.missing),
+      );
 
   /// The number the next version in [folder] takes: one more than
   /// [latest], its row's, or than a version a write left without one.

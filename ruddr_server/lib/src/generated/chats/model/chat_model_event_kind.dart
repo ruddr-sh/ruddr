@@ -41,6 +41,13 @@ enum ChatModelEventKind implements _is.SerializableModel {
 
   /// The chat's goal or loop changed (S531).
   goal,
+
+  /// What moved of a decision the model holds, as its card reads it, on a
+  /// stream that names cards (S527).
+  decisionMoved,
+
+  /// What moved of a page the model holds, as decisionMoved (S527).
+  pageMoved,
   unknown;
 
   static ChatModelEventKind fromJson(String name) {
@@ -79,6 +86,10 @@ enum ChatModelEventKind implements _is.SerializableModel {
         return ChatModelEventKind.follows;
       case 'goal':
         return ChatModelEventKind.goal;
+      case 'decisionMoved':
+        return ChatModelEventKind.decisionMoved;
+      case 'pageMoved':
+        return ChatModelEventKind.pageMoved;
       case 'unknown':
         return ChatModelEventKind.unknown;
       default:

@@ -1,3 +1,4 @@
+import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
 import '../timing/call_timing.dart';
@@ -5,13 +6,25 @@ import '../timing/call_timing.dart';
 /// A thread's file: a JSON line for each of its entries, in order, as a
 /// decision's and a page's `thread.jsonl` keep their notes and replies, and
 /// a chat thread's its agent's messages through `ruddr thread` (S94).
+///
+/// One a service holds ([held]; S527) is read from its file once, and each
+/// of its writes changes what's held as it writes the file.
 final class ThreadFile {
-  const ThreadFile(this.path);
+  const ThreadFile(this.path, {this.held});
 
   final String path;
 
+  /// The threads held of its service, which its writes change; none for
+  /// one read from its file at each ask.
+  final HeldThreads? held;
+
   /// Its entries in order; none before its first.
-  Future<List<Map<String, Object?>>> read() => CallTiming.timed(
+  Future<List<Map<String, Object?>>> read() => switch (held) {
+    final held? => held._lines(path),
+    null => _read(),
+  };
+
+  Future<List<Map<String, Object?>>> _read() => CallTiming.timed(
     CallPart.files,
     () async {
       final file = File(path);
@@ -61,9 +74,18 @@ final class ThreadFile {
   Future<List<Map<String, Object?>>> addAll(
     List<Map<String, Object?>> entries,
     DateTime at,
-  ) => CallTiming.timed(CallPart.files, () => _add(entries, at));
+  ) async {
+    final (:before, :stamped) = await CallTiming.timed(
+      CallPart.files,
+      () => _add(entries, at),
+    );
+    held?._added(path, before, stamped);
+    return stamped;
+  }
 
-  Future<List<Map<String, Object?>>> _add(
+  /// Adds [entries] as [addAll] does; returns them, and the file's text
+  /// before them.
+  Future<({String before, List<Map<String, Object?>> stamped})> _add(
     List<Map<String, Object?>> entries,
     DateTime at,
   ) async {
@@ -78,6 +100,82 @@ final class ThreadFile {
     final lines = stamped.map((entry) => '${jsonEncode(entry)}\n').join();
     await part.writeAsString('$before$lines', flush: true);
     await part.rename(path);
-    return stamped;
+    return (before: before, stamped: stamped);
   }
+
+  /// The entries [text], a thread file's, holds, in order.
+  static List<Map<String, Object?>> _parsed(String text) => [
+    for (final line in const LineSplitter().convert(text))
+      if (line.trim().isNotEmpty) jsonDecode(line) as Map<String, Object?>,
+  ];
+}
+
+/// A service's threads (S527; chat-open/p2 A): each as its file was first
+/// read, the server's start's read for every decision and page, and
+/// changed by each write of it ([ThreadFile.addAll]), so that nothing reads
+/// a thread's file again. It's the record's own thread, changed where the
+/// record changes, never a copy beside a read: a file edited outside the
+/// server shows from the server's next start.
+final class HeldThreads {
+  /// Holds threads, each read as [view] makes it of its lines, as a
+  /// decision's and a page's take your edits in (S136).
+  HeldThreads(this._view);
+
+  final List<Map<String, Object?>> Function(List<Map<String, Object?>> lines)
+  _view;
+
+  /// Each thread held, by its file's path.
+  final _held = <String, _HeldThread>{};
+
+  /// The thread at [path] as [_view] makes it of its entries, which no one
+  /// changes; none before its first.
+  Future<List<Map<String, Object?>>> read(String path) async =>
+      (await _of(path)).view;
+
+  /// The thread at [path]'s entries as its file keeps them.
+  Future<List<Map<String, Object?>>> _lines(String path) async =>
+      (await _of(path)).lines;
+
+  Future<_HeldThread> _of(String path) async {
+    if (_held[path] case final held?) return held;
+    final lines = await ThreadFile(path)._read();
+    // One a write held meanwhile holds what it wrote too.
+    return _held[path] ??= _HeldThread(lines, _view);
+  }
+
+  /// [stamped], just written at the end of the thread at [path], whose
+  /// file held [before] till then, as a read of its file would give them.
+  /// One held not yet is held from its file's text, as a new decision's or
+  /// page's first write makes it.
+  void _added(
+    String path,
+    String before,
+    List<Map<String, Object?>> stamped,
+  ) {
+    _held[path] = _HeldThread([
+      ...(_held[path]?.lines ?? ThreadFile._parsed(before)),
+      for (final entry in stamped)
+        jsonDecode(jsonEncode(entry)) as Map<String, Object?>,
+    ], _view);
+  }
+
+  /// Lets go of the threads under [folder], an absolute path, as it goes.
+  void forget(String folder) =>
+      _held.removeWhere((path, _) => path.startsWith('$folder/'));
+}
+
+/// One thread held ([HeldThreads]): its entries as its file keeps them, and
+/// as its service reads them.
+final class _HeldThread {
+  _HeldThread(List<Map<String, Object?>> lines, this._viewOf)
+    : lines = UnmodifiableListView(lines);
+
+  final List<Map<String, Object?>> lines;
+  final List<Map<String, Object?>> Function(List<Map<String, Object?>> lines)
+  _viewOf;
+
+  /// Made once, as it's first asked.
+  late final List<Map<String, Object?>> view = UnmodifiableListView(
+    _viewOf(lines),
+  );
 }

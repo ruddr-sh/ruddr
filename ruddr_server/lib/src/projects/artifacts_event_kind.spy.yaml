@@ -7,4 +7,8 @@ values:
   - changed
   - page
   - question
+  ### What moved of a page the watch holds, as its card reads it (S527).
+  - pageMoved
+  ### What moved of a question the watch holds, as pageMoved (S527).
+  - questionMoved
   - unknown

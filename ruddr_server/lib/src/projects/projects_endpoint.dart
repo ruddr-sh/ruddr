@@ -35,12 +35,20 @@ class ProjectsEndpoint extends Endpoint {
   /// Project [projectId]'s artifacts, as [artifacts] answers them, at once,
   /// then each chat's as they change (S171): as its record tells a new one
   /// or another version, as it joins the project or leaves it, and as it's
-  /// deleted. Nothing for a line that tells none.
-  Stream<ArtifactsEvent> watchArtifacts(Session session, int projectId) =>
-      RuddrServices.ownerVoice.checkedStream(
-        session,
-        () => RuddrServices.chatList.artifacts.watch(projectId),
-      );
+  /// deleted. Nothing for a line that tells none. With [cards], its pages
+  /// and their questions come as their cards read them, then what moved of
+  /// each, as `chats.watchModels`' do (S527); an app from before names none.
+  Stream<ArtifactsEvent> watchArtifacts(
+    Session session,
+    int projectId, {
+    bool? cards,
+  }) => RuddrServices.ownerVoice.checkedStream(
+    session,
+    () => RuddrServices.chatList.artifacts.watch(
+      projectId,
+      cards: cards ?? false,
+    ),
+  );
 
   /// Every project, in the order they were made, then each one made and
   /// each colour picked, on every device at once (S106).

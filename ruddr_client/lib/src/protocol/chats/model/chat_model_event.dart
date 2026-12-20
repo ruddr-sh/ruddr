@@ -14,11 +14,13 @@ import 'package:ruddr_client/src/protocol/protocol.dart' as _iiuo4gst;
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
 import '../../chats/chat_draft.dart' as _i0a2u4bq;
 import '../../chats/model/chat_decision.dart' as _i7j7082w;
+import '../../chats/model/chat_decision_move.dart' as _ih0ffdct;
 import '../../chats/model/chat_goal.dart' as _i1hs3qj5;
 import '../../chats/model/chat_loop.dart' as _ih3syzvh;
 import '../../chats/model/chat_model.dart' as _i46hvgkb;
 import '../../chats/model/chat_model_event_kind.dart' as _ivb4stvw;
 import '../../chats/model/chat_model_part.dart' as _i7pko1tr;
+import '../../chats/model/chat_page_move.dart' as _id257hom;
 import '../../chats/model/chat_page_state.dart' as _i6yt8h2b;
 import '../../chats/model/chat_turn.dart' as _izwcsi8h;
 import '../../decisions/answered_thread.dart' as _i7v2in22;
@@ -29,6 +31,9 @@ import '../../transcripts/chat_map.dart' as _irtejz9b;
 
 /// The chats' models' stream's one envelope (SPEC §12.1; S154,
 /// chats.watchModels): one stream per device, of every chat not archived.
+/// A stream that names cards (S527; chat-open/p2 A) has each decision
+/// and page as its card reads it, and then what moved of it, never the
+/// whole again; one that names none has each whole, as it moves too.
 /// Each opening, one after a drop included, begins with `listed`, then
 /// every listed chat's model whole, for the app to replace what it held
 /// with them: no device patches across a gap. A chat whose live agent's
@@ -57,6 +62,8 @@ abstract class ChatModelEvent
     this.pulledIds,
     this.decision,
     this.page,
+    this.decisionMove,
+    this.pageMove,
     this.draft,
     this.map,
     this.stateChange,
@@ -83,6 +90,8 @@ abstract class ChatModelEvent
     List<String>? pulledIds,
     _i7j7082w.ChatDecision? decision,
     _i6yt8h2b.ChatPageState? page,
+    _ih0ffdct.ChatDecisionMove? decisionMove,
+    _id257hom.ChatPageMove? pageMove,
     _i0a2u4bq.ChatDraft? draft,
     _irtejz9b.ChatMap? map,
     _i4vfph71.StateEvent? stateChange,
@@ -143,6 +152,16 @@ abstract class ChatModelEvent
           ? null
           : _iiuo4gst.Protocol().deserialize<_i6yt8h2b.ChatPageState>(
               jsonSerialization['page'],
+            ),
+      decisionMove: jsonSerialization['decisionMove'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<_ih0ffdct.ChatDecisionMove>(
+              jsonSerialization['decisionMove'],
+            ),
+      pageMove: jsonSerialization['pageMove'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<_id257hom.ChatPageMove>(
+              jsonSerialization['pageMove'],
             ),
       draft: jsonSerialization['draft'] == null
           ? null
@@ -243,7 +262,9 @@ abstract class ChatModelEvent
   /// changes; as the model's records come (chat-open/p1 A), and after a
   /// turn, items or a page that holds it newly (S523); and as a page of
   /// history the device's app read brings its records, before that page's
-  /// `follows`.
+  /// `follows`. On a stream that names cards, as its card reads it
+  /// (RecordCards; S527), and only as the model comes to hold it, or as a
+  /// page of history brings it: what moves of it is a `decisionMoved`.
   _i7j7082w.ChatDecision? decision;
 
   /// page: one of the model's pages as it stands now, as decision: one
@@ -254,8 +275,20 @@ abstract class ChatModelEvent
   /// newly, comes before the questions it holds newly (S523), its
   /// `follows`, or theirs, naming the model's records on their way till
   /// they're in. As the model's records come, and a page of history's, it
-  /// comes after its questions.
+  /// comes after its questions. On a stream that names cards, as its card
+  /// reads it, as decision: what moves of it is a `pageMoved`.
   _i6yt8h2b.ChatPageState? page;
+
+  /// decisionMoved: what moved of one of the model's decisions, as its
+  /// card reads it, since this stream last told it, on a stream that
+  /// names cards (S527; chat-open/p2 A; ChatsEndpoint.watchModels): one
+  /// it holds not yet, or holds newly, comes as a `decision`, its card.
+  _ih0ffdct.ChatDecisionMove? decisionMove;
+
+  /// pageMoved: what moved of one of the model's pages, as decisionMoved
+  /// of a decision, on a stream that names cards; with `follows` when
+  /// it holds questions newly.
+  _id257hom.ChatPageMove? pageMove;
 
   /// draft: the chat's draft as stored, from any device: each write,
   /// clear, stage, bring back and discard. The highest version holds.
@@ -333,6 +366,10 @@ abstract class ChatModelEvent
     _i7j7082w.ChatDecision? decision =
         const _UndefinedChatModelEvent$decision(),
     _i6yt8h2b.ChatPageState? page = const _UndefinedChatModelEvent$page(),
+    _ih0ffdct.ChatDecisionMove? decisionMove =
+        const _UndefinedChatModelEvent$decisionMove(),
+    _id257hom.ChatPageMove? pageMove =
+        const _UndefinedChatModelEvent$pageMove(),
     _i0a2u4bq.ChatDraft? draft = const _UndefinedChatModelEvent$draft(),
     _irtejz9b.ChatMap? map = const _UndefinedChatModelEvent$map(),
     _i4vfph71.StateEvent? stateChange =
@@ -365,6 +402,8 @@ abstract class ChatModelEvent
       if (pulledIds != null) 'pulledIds': pulledIds?.toJson(),
       if (decision != null) 'decision': decision?.toJson(),
       if (page != null) 'page': page?.toJson(),
+      if (decisionMove != null) 'decisionMove': decisionMove?.toJson(),
+      if (pageMove != null) 'pageMove': pageMove?.toJson(),
       if (draft != null) 'draft': draft?.toJson(),
       if (map != null) 'map': map?.toJson(),
       if (stateChange != null) 'stateChange': stateChange?.toJson(),
@@ -402,6 +441,9 @@ abstract class ChatModelEvent
       if (pulledIds != null) 'pulledIds': pulledIds?.toJson(),
       if (decision != null) 'decision': decision?.toJsonForProtocol(),
       if (page != null) 'page': page?.toJsonForProtocol(),
+      if (decisionMove != null)
+        'decisionMove': decisionMove?.toJsonForProtocol(),
+      if (pageMove != null) 'pageMove': pageMove?.toJsonForProtocol(),
       if (draft != null) 'draft': draft?.toJsonForProtocol(),
       if (map != null) 'map': map?.toJsonForProtocol(),
       if (stateChange != null) 'stateChange': stateChange?.toJsonForProtocol(),
@@ -452,6 +494,16 @@ class _UndefinedChatModelEvent$page extends _isc.UndefinedSentinel
   const _UndefinedChatModelEvent$page();
 }
 
+class _UndefinedChatModelEvent$decisionMove extends _isc.UndefinedSentinel
+    implements _ih0ffdct.ChatDecisionMove {
+  const _UndefinedChatModelEvent$decisionMove();
+}
+
+class _UndefinedChatModelEvent$pageMove extends _isc.UndefinedSentinel
+    implements _id257hom.ChatPageMove {
+  const _UndefinedChatModelEvent$pageMove();
+}
+
 class _UndefinedChatModelEvent$draft extends _isc.UndefinedSentinel
     implements _i0a2u4bq.ChatDraft {
   const _UndefinedChatModelEvent$draft();
@@ -489,6 +541,8 @@ class _ChatModelEventImpl extends ChatModelEvent {
     List<String>? pulledIds,
     _i7j7082w.ChatDecision? decision,
     _i6yt8h2b.ChatPageState? page,
+    _ih0ffdct.ChatDecisionMove? decisionMove,
+    _id257hom.ChatPageMove? pageMove,
     _i0a2u4bq.ChatDraft? draft,
     _irtejz9b.ChatMap? map,
     _i4vfph71.StateEvent? stateChange,
@@ -513,6 +567,8 @@ class _ChatModelEventImpl extends ChatModelEvent {
          pulledIds: pulledIds,
          decision: decision,
          page: page,
+         decisionMove: decisionMove,
+         pageMove: pageMove,
          draft: draft,
          map: map,
          stateChange: stateChange,
@@ -545,6 +601,10 @@ class _ChatModelEventImpl extends ChatModelEvent {
     _i7j7082w.ChatDecision? decision =
         const _UndefinedChatModelEvent$decision(),
     _i6yt8h2b.ChatPageState? page = const _UndefinedChatModelEvent$page(),
+    _ih0ffdct.ChatDecisionMove? decisionMove =
+        const _UndefinedChatModelEvent$decisionMove(),
+    _id257hom.ChatPageMove? pageMove =
+        const _UndefinedChatModelEvent$pageMove(),
     _i0a2u4bq.ChatDraft? draft = const _UndefinedChatModelEvent$draft(),
     _irtejz9b.ChatMap? map = const _UndefinedChatModelEvent$map(),
     _i4vfph71.StateEvent? stateChange =
@@ -584,6 +644,12 @@ class _ChatModelEventImpl extends ChatModelEvent {
           ? this.decision?.copyWith()
           : decision,
       page: page is _isc.UndefinedSentinel ? this.page?.copyWith() : page,
+      decisionMove: decisionMove is _isc.UndefinedSentinel
+          ? this.decisionMove?.copyWith()
+          : decisionMove,
+      pageMove: pageMove is _isc.UndefinedSentinel
+          ? this.pageMove?.copyWith()
+          : pageMove,
       draft: draft is _isc.UndefinedSentinel ? this.draft?.copyWith() : draft,
       map: map is _isc.UndefinedSentinel ? this.map?.copyWith() : map,
       stateChange: stateChange is _isc.UndefinedSentinel

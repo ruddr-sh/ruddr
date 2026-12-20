@@ -6986,7 +6986,9 @@ final class ReviewService {
   /// meanwhile; and its name, when its branch moved with it ([renamed]).
   /// All in one of the decisions' writes, which a read of the page waits
   /// for ([PageService.standing]), so a chat that points at it is told it
-  /// once, with all of it (chat-open/p1 A).
+  /// once, with all of it (chat-open/p1 A). None once the server stopped,
+  /// as a team's findings add none then: a read the stop cut is read again
+  /// as the server starts, which adds its lines (S527).
   Future<void> _tellPush(
     int pageId, {
     required bool cardMoved,
@@ -7002,6 +7004,7 @@ final class ReviewService {
       return;
     }
     await _decisions._write(() async {
+      if (_closed) return;
       if (_pages._rows[pageId] case final page? when renamed) {
         await _pages._told(page);
       }

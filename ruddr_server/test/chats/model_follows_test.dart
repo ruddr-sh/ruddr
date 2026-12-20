@@ -19,6 +19,7 @@ import '../transcripts/support/fixtures.dart' show appendLines, scratchFolder;
 import 'support/compaction_world.dart' show claudePrompt, claudeReply;
 import 'support/link_lines.dart' show claudeOutput, claudeToolUse;
 import 'support/model_world.dart';
+import 'support/held_records.dart';
 import 'support/noting_git.dart';
 
 /// A chat's model is sent as soon as its turn's items are read
@@ -35,9 +36,8 @@ void main() {
   /// What git is run with to read the commits linked to decisions.
   const commitsRead = '--no-walk=unsorted';
 
-  /// How long a when waits for what comes while git's read is held:
-  /// less than a held call waits before it goes on by itself (NotingGit),
-  /// so what waits for that read never comes in it.
+  /// How long a when waits for what comes while the records' reads are
+  /// held: less than a test's bound, so what waits for them fails in it.
   const whileHeld = Duration(seconds: 30);
 
   /// Your message "Draw it." at 09:00 and its reply "Drawn." a minute
@@ -262,17 +262,23 @@ void main() {
     (sessionBuilder, endpoints) {
       group(
         'Given a chat whose turn holds the card of its decision shell/p1 "Which way?", waiting on you, '
-        'and a server whose reads of that decision wait while a gate is shut,',
+        'and a server whose streams\' reads of that decision wait while a gate is shut,',
         () {
-          late HeldFiles held;
+          late HeldRecords held;
           var holding = false;
-          String? version;
+          int? heldId;
           late ModelWorld world;
           late Teammate chat;
 
           setUpAll(() async {
-            held = HeldFiles((path) => holding && path == version);
-            world = await held.run(() => ModelWorld.start(sessionBuilder));
+            held = HeldRecords(
+              ({required page, required id}) =>
+                  holding && !page && id == heldId,
+            );
+            world = await ModelWorld.start(
+              sessionBuilder,
+              recordPace: held.pace,
+            );
             addTearDown(held.open);
             chat = await world.chatWith('app', drawn, last: 'Drawn.');
             await world.world.decisions.open(
@@ -282,8 +288,7 @@ void main() {
               waits: true,
               markdown: whichWay,
             );
-            final way = (await world.world.rowsOf(chat)).single;
-            version = '${world.world.directory}/${way.folder}/v1.md';
+            heldId = (await world.world.rowsOf(chat)).single.id;
           });
 
           group(
@@ -297,12 +302,8 @@ void main() {
 
               setUpAll(() async {
                 holding = true;
-                desktop = held.run(
-                  () => world.watch(view: viewOf('desktop'), app: 1),
-                );
-                phone = held.run(
-                  () => world.watch(view: viewOf('phone'), app: 2),
-                );
+                desktop = world.watch(view: viewOf('desktop'), app: 1);
+                phone = world.watch(view: viewOf('phone'), app: 2);
                 await untilDone(held.reached, 'a read of "Which way?"');
                 desktopModel = await desktop.modelSentOf(chat.chatId);
                 phoneModel = await phone.modelSentOf(chat.chatId);
@@ -557,17 +558,23 @@ void main() {
 
       group(
         'Given a chat whose turn holds the cards of its decisions shell/p1 "Which way?" and shell/p2 "Which size?", both waiting on you, '
-        'and a server whose reads of shell/p1 wait while a gate is shut,',
+        'and a server whose streams\' reads of shell/p1 wait while a gate is shut,',
         () {
-          late HeldFiles held;
+          late HeldRecords held;
           var holding = false;
-          String? version;
+          int? heldId;
           late ModelWorld world;
           late Teammate chat;
 
           setUpAll(() async {
-            held = HeldFiles((path) => holding && path == version);
-            world = await held.run(() => ModelWorld.start(sessionBuilder));
+            held = HeldRecords(
+              ({required page, required id}) =>
+                  holding && !page && id == heldId,
+            );
+            world = await ModelWorld.start(
+              sessionBuilder,
+              recordPace: held.pace,
+            );
             addTearDown(held.open);
             chat = await world.chatWith('app', drawn, last: 'Drawn.');
             await world.world.decisions.open(
@@ -577,8 +584,7 @@ void main() {
               waits: true,
               markdown: whichWay,
             );
-            final way = (await world.world.rowsOf(chat)).single;
-            version = '${world.world.directory}/${way.folder}/v1.md';
+            heldId = (await world.world.rowsOf(chat)).single.id;
             await world.world.decisions.open(
               chat.token,
               topic: 'shell',
@@ -606,12 +612,8 @@ void main() {
 
               setUpAll(() async {
                 holding = true;
-                desktop = held.run(
-                  () => world.watch(view: viewOf('desktop'), app: 1),
-                );
-                phone = held.run(
-                  () => world.watch(view: viewOf('phone'), app: 2),
-                );
+                desktop = world.watch(view: viewOf('desktop'), app: 1);
+                phone = world.watch(view: viewOf('phone'), app: 2);
                 await untilDone(held.reached, 'a read of "Which way?"');
                 for (final stream in [desktop, phone]) {
                   await stream.until(
@@ -650,8 +652,8 @@ void main() {
       );
 
       group(
-        'Given a chat in the git repository "app", its turn holding the cards of its decisions shell/p1 "Which way?", linked to the commit "Speed the parser", and shell/p2 "Which size?", linked to the commit "Trim the lines", both waiting on you, '
-        'and a server whose git waits at "Speed the parser" while held,',
+        'Given a chat in the git repository "app", its turn holding the cards of its decisions shell/p1 "Which way?", linked to the commit "Speed the parser", and shell/p2 "Which size?", both waiting on you, '
+        'and its server started again, its git waiting at "Speed the parser" while held, as the server reads the commits linked to its decisions as it starts (S527),',
         () {
           late NotingGit git;
           late ModelWorld world;
@@ -660,16 +662,16 @@ void main() {
           setUpAll(() async {
             git = await NotingGit.make();
             addTearDown(git.open);
-            world = await ModelWorld.start(sessionBuilder, git: git.path);
+            final first = await ModelWorld.start(sessionBuilder);
             final repository = await gitRepository(name: 'app');
-            chat = await world.chatWith(
+            chat = await first.chatWith(
               'app',
               drawn,
               last: 'Drawn.',
               repository: repository,
             );
             for (final markdown in [whichWay, whichSize]) {
-              await world.world.decisions.open(
+              await first.world.decisions.open(
                 chat.token,
                 topic: 'shell',
                 kind: DecisionKind.one,
@@ -682,14 +684,14 @@ void main() {
               'Speed the parser',
               branch: 'main',
             );
-            final trim = await commitIn(
-              repository,
-              'Trim the lines',
-              branch: 'main',
-            );
-            await world.world.decisions.link(chat.token, 'shell/p1', [speed]);
-            await world.world.decisions.link(chat.token, 'shell/p2', [trim]);
+            await first.world.decisions.link(chat.token, 'shell/p1', [speed]);
+            await first.close();
             await git.hold(speed);
+            world = await ModelWorld.start(
+              sessionBuilder,
+              after: first,
+              git: git.path,
+            );
           });
 
           group(
@@ -749,13 +751,12 @@ void main() {
 
       group(
         'Given a chat with its plan "Planned" in its state, '
-        'and a server whose reads of that state and of a decision shell/p1 each wait while a gate of their own is shut,',
+        'and a server whose reads of that state, and its streams\' of a decision shell/p1, each wait while a gate of their own is shut,',
         () {
           late HeldFolders states;
-          late HeldFiles decisions;
+          late HeldRecords decisions;
           var holding = false;
           String? stateFolder;
-          String? version;
           late ModelWorld world;
           late Teammate chat;
 
@@ -766,10 +767,15 @@ void main() {
                   stateFolder != null &&
                   path.startsWith('$stateFolder/'),
             );
-            decisions = HeldFiles((path) => path == version);
+            // The chat's one decision, shell/p1, opened as the streams hold
+            // the chat.
+            decisions = HeldRecords(({required page, required id}) => !page);
             addTearDown(states.open);
             addTearDown(decisions.open);
-            world = await ModelWorld.start(sessionBuilder);
+            world = await ModelWorld.start(
+              sessionBuilder,
+              recordPace: decisions.pace,
+            );
             chat = await world.chatWith('app', drawn, last: 'Drawn.');
             await world.state.set(
               chat.token,
@@ -780,8 +786,6 @@ void main() {
             final project = world.chats.agents.chat(chat.chatId)!.projectId;
             stateFolder =
                 '${world.world.directory}/state/$project/${chat.chatId}';
-            version =
-                '${world.world.directory}/decisions/$project/shell/p1/v1.md';
           });
 
           group(
@@ -804,15 +808,11 @@ void main() {
 
               setUpAll(() async {
                 holding = true;
-                desktop = decisions.run(
-                  () => states.run(
-                    () => world.watch(view: viewOf('desktop'), app: 1),
-                  ),
+                desktop = states.run(
+                  () => world.watch(view: viewOf('desktop'), app: 1),
                 );
-                phone = decisions.run(
-                  () => states.run(
-                    () => world.watch(view: viewOf('phone'), app: 2),
-                  ),
+                phone = states.run(
+                  () => world.watch(view: viewOf('phone'), app: 2),
                 );
                 await untilDone(states.reached, 'a read of the state');
                 await desktop.modelSentOf(chat.chatId);
@@ -871,11 +871,11 @@ void main() {
       group(
         'Given a chat whose history above its turn holds the card of its decision shell/p1 "Which way?", settled on A, '
         'and its pages two items long, '
-        'and a server whose reads of that decision wait while a gate is shut once the streams of the desktop and the phone, each a paired app, hold the chat,',
+        'and a server whose streams\' reads of that decision wait while a gate is shut once the streams of the desktop and the phone, each a paired app, hold the chat,',
         () {
-          late HeldFiles held;
+          late HeldRecords held;
           var holding = false;
-          String? version;
+          int? heldId;
           late ModelWorld world;
           late Teammate chat;
           late ModelStream desktop;
@@ -883,13 +883,15 @@ void main() {
 
           setUpAll(() async {
             var now = DateTime.utc(2026, 12, 17, 9, 2);
-            held = HeldFiles((path) => holding && path == version);
-            world = await held.run(
-              () => ModelWorld.start(
-                sessionBuilder,
-                now: () => now,
-                pager: twoItemPages,
-              ),
+            held = HeldRecords(
+              ({required page, required id}) =>
+                  holding && !page && id == heldId,
+            );
+            world = await ModelWorld.start(
+              sessionBuilder,
+              now: () => now,
+              pager: twoItemPages,
+              recordPace: held.pace,
             );
             addTearDown(held.open);
             RuddrServices.chatModels = world.models;
@@ -904,23 +906,18 @@ void main() {
             );
             now = DateTime.utc(2026, 12, 17, 9, 3);
             await world.world.decisions.settle(chat.token, 'shell/p1', ['A']);
-            final way = (await world.world.rowsOf(chat)).single;
-            version = '${world.world.directory}/${way.folder}/v1.md';
+            heldId = (await world.world.rowsOf(chat)).single.id;
             await threeMoreTurns(world, chat);
-            desktop = held.run(
-              () => ModelStream(
-                endpoints.chats.watchModels(
-                  asOwner(sessionBuilder, app: 1),
-                  viewOf('desktop'),
-                ),
+            desktop = ModelStream(
+              endpoints.chats.watchModels(
+                asOwner(sessionBuilder, app: 1),
+                viewOf('desktop'),
               ),
             );
-            phone = held.run(
-              () => ModelStream(
-                endpoints.chats.watchModels(
-                  asOwner(sessionBuilder, app: 2),
-                  viewOf('phone'),
-                ),
+            phone = ModelStream(
+              endpoints.chats.watchModels(
+                asOwner(sessionBuilder, app: 2),
+                viewOf('phone'),
               ),
             );
             await desktop.modelOf(chat.chatId);
@@ -939,12 +936,10 @@ void main() {
               /// The page of the chat's history before a cursor, as the paired
               /// app [app] reads it.
               Future<ChatHistory> Function(String before) readBy(int app) =>
-                  (before) => held.run(
-                    () => endpoints.chat.history(
-                      asOwner(sessionBuilder, app: app),
-                      chat.chatId,
-                      before,
-                    ),
+                  (before) => endpoints.chat.history(
+                    asOwner(sessionBuilder, app: app),
+                    chat.chatId,
+                    before,
                   );
 
               setUpAll(() async {
@@ -1048,31 +1043,32 @@ void main() {
       group(
         'Given a chat in the git repository "app", whose history above its turn holds the card of its decision shell/p1 "Which way?", waiting on you and linked to the commit "Speed the parser", '
         'and its pages two items long, '
+        'and its server started again, its git holding the read of the commits linked to its decisions, which the server reads as it starts (S527), '
         'and the desktop\'s and the phone\'s streams holding the chat,',
         () {
           late NotingGit git;
           late ModelWorld world;
           late Teammate chat;
+          late int decisionId;
           late ModelStream desktop;
           late ModelStream phone;
 
           setUpAll(() async {
             git = await NotingGit.make();
             addTearDown(git.open);
-            world = await ModelWorld.start(
+            final first = await ModelWorld.start(
               sessionBuilder,
               now: () => DateTime.utc(2026, 12, 17, 9, 2),
-              git: git.path,
               pager: twoItemPages,
             );
             final repository = await gitRepository(name: 'app');
-            chat = await world.chatWith(
+            chat = await first.chatWith(
               'app',
               drawn,
               last: 'Drawn.',
               repository: repository,
             );
-            await world.world.decisions.open(
+            await first.world.decisions.open(
               chat.token,
               topic: 'shell',
               kind: DecisionKind.one,
@@ -1084,8 +1080,18 @@ void main() {
               'Speed the parser',
               branch: 'main',
             );
-            await world.world.decisions.link(chat.token, 'shell/p1', [speed]);
-            await threeMoreTurns(world, chat);
+            await first.world.decisions.link(chat.token, 'shell/p1', [speed]);
+            decisionId = (await first.world.rowsOf(chat)).single.id!;
+            await threeMoreTurns(first, chat);
+            await first.close();
+            await git.hold(commitsRead);
+            world = await ModelWorld.start(
+              sessionBuilder,
+              after: first,
+              now: () => DateTime.utc(2026, 12, 17, 9, 2),
+              git: git.path,
+              pager: twoItemPages,
+            );
             desktop = world.watch(view: viewOf('desktop'), app: 1);
             phone = world.watch(view: viewOf('phone'), app: 2);
             await desktop.modelOf(chat.chatId);
@@ -1094,7 +1100,7 @@ void main() {
 
           group(
             'when the desktop and the phone each read the history above the turn to the decision\'s card, '
-            'and shell/p1 is settled on B, so built, while git holds their reads of its commit, '
+            'and shell/p1 is settled on B, so built, while git holds that read, which their reads of shell/p1 wait for, '
             'and git goes on once it is,',
             () {
               late String cursor;
@@ -1111,8 +1117,6 @@ void main() {
               );
 
               setUpAll(() async {
-                await git.hold(commitsRead);
-                final before = git.noted.length;
                 (_, cursor) = await pageWithCard(
                   desktop,
                   chat.chatId,
@@ -1124,10 +1128,10 @@ void main() {
                   (at) => world.models.historyBefore(chat.chatId, at, app: 2),
                 );
                 await until(
-                  () => git.noted
-                      .skip(before)
-                      .any((call) => call.contains(commitsRead)),
-                  what: 'a read of "Speed the parser" held at git',
+                  () => world.logLines.contains(
+                    'decision $decisionId waits for the read of it under way',
+                  ),
+                  what: 'both streams\' reads of "Which way?"',
                 );
                 await untilDone(
                   world.world.decisions.settle(chat.token, 'shell/p1', ['B']),
@@ -1168,17 +1172,17 @@ void main() {
 
       group(
         'Given a chat whose turn holds the card of its decision shell/p1 "Which way?", waiting on you, '
-        'and a server whose reads of that decision\'s version wait while a gate is shut,',
+        'and a server whose looks at that decision\'s thread\'s file wait while a gate is shut,',
         () {
           late HeldFiles held;
           var holding = false;
-          String? version;
+          String? thread;
           late ModelWorld world;
           late Teammate chat;
           late int decisionId;
 
           setUpAll(() async {
-            held = HeldFiles((path) => holding && path == version);
+            held = HeldFiles((path) => holding && path == thread);
             world = await held.run(() => ModelWorld.start(sessionBuilder));
             addTearDown(held.open);
             chat = await world.chatWith('app', drawn, last: 'Drawn.');
@@ -1191,11 +1195,11 @@ void main() {
             );
             final way = (await world.world.rowsOf(chat)).single;
             decisionId = way.id!;
-            version = '${world.world.directory}/${way.folder}/v1.md';
+            thread = '${world.world.directory}/${way.folder}/thread.jsonl';
           });
 
           group(
-            'when shell/p1 is being settled on B, its settling waiting at its version, '
+            'when shell/p1 is being settled on B, its settling waiting at its thread\'s file, '
             'and the desktop and the phone open their streams, whose reads of it wait for it, '
             'and the gate opens once both models came,',
             () {
@@ -1211,13 +1215,9 @@ void main() {
                     ['B'],
                   ),
                 );
-                await untilDone(held.reached, 'the settling at its version');
-                desktop = held.run(
-                  () => world.watch(view: viewOf('desktop'), app: 1),
-                );
-                phone = held.run(
-                  () => world.watch(view: viewOf('phone'), app: 2),
-                );
+                await untilDone(held.reached, 'the settling at its thread');
+                desktop = world.watch(view: viewOf('desktop'), app: 1);
+                phone = world.watch(view: viewOf('phone'), app: 2);
                 await desktop.modelSentOf(chat.chatId);
                 await phone.modelSentOf(chat.chatId);
                 // One stream's read of it is under way, the other's behind.
@@ -1277,24 +1277,26 @@ void main() {
       );
 
       group(
-        'Given a chat in the git repository "app", its turn holding the card of its decision shell/p1 "Which way?", waiting on you and linked to the commit "Speed the parser",',
+        'Given a chat in the git repository "app", its turn holding the card of its decision shell/p1 "Which way?", waiting on you and linked to the commit "Speed the parser", '
+        'and its server started again, its git holding the read of the commits linked to its decisions, which the server reads as it starts (S527),',
         () {
           late NotingGit git;
           late ModelWorld world;
           late Teammate chat;
+          late int decisionId;
 
           setUpAll(() async {
             git = await NotingGit.make();
             addTearDown(git.open);
-            world = await ModelWorld.start(sessionBuilder, git: git.path);
+            final first = await ModelWorld.start(sessionBuilder);
             final repository = await gitRepository(name: 'app');
-            chat = await world.chatWith(
+            chat = await first.chatWith(
               'app',
               drawn,
               last: 'Drawn.',
               repository: repository,
             );
-            await world.world.decisions.open(
+            await first.world.decisions.open(
               chat.token,
               topic: 'shell',
               kind: DecisionKind.one,
@@ -1306,29 +1308,35 @@ void main() {
               'Speed the parser',
               branch: 'main',
             );
-            await world.world.decisions.link(chat.token, 'shell/p1', [speed]);
+            await first.world.decisions.link(chat.token, 'shell/p1', [speed]);
+            decisionId = (await first.world.rowsOf(chat)).single.id!;
+            await first.close();
+            await git.hold(commitsRead);
+            world = await ModelWorld.start(
+              sessionBuilder,
+              after: first,
+              git: git.path,
+            );
           });
 
           group(
             'when the desktop and the phone open their streams, '
-            'and shell/p1 is settled on B, so built, while git holds their reads of its commit, '
+            'and shell/p1 is settled on B, so built, while git holds that read, which their reads of shell/p1 wait for, '
             'and git goes on once it is,',
             () {
               late ModelStream desktop;
               late ModelStream phone;
 
               setUpAll(() async {
-                await git.hold(commitsRead);
-                final before = git.noted.length;
                 desktop = world.watch(view: viewOf('desktop'), app: 1);
                 phone = world.watch(view: viewOf('phone'), app: 2);
                 await desktop.modelSentOf(chat.chatId);
                 await phone.modelSentOf(chat.chatId);
                 await until(
-                  () => git.noted
-                      .skip(before)
-                      .any((call) => call.contains(commitsRead)),
-                  what: 'a read of "Speed the parser" held at git',
+                  () => world.logLines.contains(
+                    'decision $decisionId waits for the read of it under way',
+                  ),
+                  what: 'both streams\' reads of "Which way?"',
                 );
                 await untilDone(
                   world.world.decisions.settle(chat.token, 'shell/p1', ['B']),
@@ -1487,11 +1495,11 @@ void main() {
         'Given a member of a coordinator, whose record holds two turns of yours, '
         'and its page design opened after them and dropped, which its chat holds no more, '
         'then your message "Run the tests.", one call and its reply "Running.", '
-        'and a server whose reads of that page\'s version wait while a gate is shut once the stream of the desktop, a paired app, holds the member,',
+        'and a server whose streams\' reads of that page wait while a gate is shut once the stream of the desktop, a paired app, holds the member,',
         () {
-          late HeldFiles held;
+          late HeldRecords held;
           var holding = false;
-          String? version;
+          int? heldId;
           late ModelWorld world;
           late Teammate member;
           late ModelStream desktop;
@@ -1501,20 +1509,21 @@ void main() {
               DateTime.utc(2026, 12, 17, 9, minute, second);
 
           setUpAll(() async {
-            held = HeldFiles((path) => holding && path == version);
+            held = HeldRecords(
+              ({required page, required id}) => holding && page && id == heldId,
+            );
             final roles = await teamRoles();
-            world = await held.run(
-              () => ModelWorld.start(
-                sessionBuilder,
-                roles: roles,
-                now: () => at(2, 45),
-                pager: (adapter) => TranscriptPager(
-                  adapter: adapter,
-                  minItems: 2,
-                  window: 512,
-                  firstWindow: 512,
-                ),
+            world = await ModelWorld.start(
+              sessionBuilder,
+              roles: roles,
+              now: () => at(2, 45),
+              pager: (adapter) => TranscriptPager(
+                adapter: adapter,
+                minItems: 2,
+                window: 512,
+                firstWindow: 512,
               ),
+              recordPace: held.pace,
             );
             addTearDown(held.open);
             RuddrServices.chatModels = world.models;
@@ -1549,14 +1558,11 @@ void main() {
               member.token,
               topic: 'design',
             );
-            version =
-                '${world.world.directory}/${design.folder}/v1/version.json';
-            desktop = held.run(
-              () => ModelStream(
-                endpoints.chats.watchModels(
-                  asOwner(sessionBuilder, app: 1),
-                  viewOf('desktop'),
-                ),
+            heldId = design.id;
+            desktop = ModelStream(
+              endpoints.chats.watchModels(
+                asOwner(sessionBuilder, app: 1),
+                viewOf('desktop'),
               ),
             );
             await desktop.modelOf(member.chatId);
@@ -1576,12 +1582,10 @@ void main() {
               setUpAll(() async {
                 key = (await desktop.modelOf(member.chatId)).turn.fillKey!;
                 fill = await untilDone(
-                  held.run(
-                    () => endpoints.chat.fill(
-                      asOwner(sessionBuilder, app: 1),
-                      member.chatId,
-                      key,
-                    ),
+                  endpoints.chat.fill(
+                    asOwner(sessionBuilder, app: 1),
+                    member.chatId,
+                    key,
                   ),
                   'the member\'s fill',
                 );
@@ -1642,19 +1646,22 @@ void main() {
 
       group(
         'Given a chat in the git repository "app" whose decision shell/p1 "Which way?", waiting on you and linked to the commit "Speed the parser", has its card above eight turns of yours since, '
-        'and its pages two items each, its decisions running a git that notes each call, '
+        'and its pages two items each, its streams\' reads of decisions waiting while a gate is shut, '
         'and the desktop\'s stream holding its model for a view 100 high, the card above its turn, '
         'and the server\'s warming done, then held before each chat it fills again,',
         () {
-          late NotingGit git;
+          late HeldRecords held;
+          var holding = false;
           late ModelWorld world;
           late Teammate chat;
           late ModelStream desktop;
           late Completer<void> warmingHeld;
 
           setUpAll(() async {
-            git = await NotingGit.make();
-            addTearDown(git.open);
+            held = HeldRecords(
+              ({required page, required id}) => holding && !page,
+            );
+            addTearDown(held.open);
             warmingHeld = Completer<void>()..complete();
             addTearDown(() {
               if (!warmingHeld.isCompleted) warmingHeld.complete();
@@ -1662,7 +1669,7 @@ void main() {
             world = await ModelWorld.start(
               sessionBuilder,
               now: () => DateTime.utc(2026, 12, 17, 9, 2),
-              git: git.path,
+              recordPace: held.pace,
               pager: twoItemPages,
               warmingPace: () => warmingHeld.future,
             );
@@ -1695,10 +1702,10 @@ void main() {
           });
 
           group(
-            'when the read of the commits linked to decisions is held, '
+            'when the streams\' reads of decisions wait at the gate, '
             'and the phone opens its stream for a view 720 high, '
             'and the warming goes on, filling the desktop\'s turn again to hold the card, '
-            'and the read goes on once that turn came to the desktop,',
+            'and the gate opens once that turn came to the desktop,',
             () {
               late List<ChatModelEvent> fromTurn;
 
@@ -1711,30 +1718,25 @@ void main() {
                 final from = desktop.events.length;
                 Iterable<ChatModelEvent> since() =>
                     toldSince(desktop, chat.chatId, from);
-                final callsBefore = git.noted.length;
-                await git.hold(commitsRead);
+                holding = true;
                 final phone = world.watch(
                   view: viewOf('phone').copyWith(height: 720),
                   app: 2,
                 );
-                await phone.modelOf(chat.chatId);
+                await phone.modelSentOf(chat.chatId);
                 warmingHeld.complete();
                 await untilDone(
                   world.chats.warming.caughtUp,
                   'the warming caught up',
                 );
-                await until(
-                  () => git.noted
-                      .skip(callsBefore)
-                      .any((call) => call.contains(commitsRead)),
-                  what: 'git asked for the commits linked to shell/p1',
-                );
+                await untilDone(held.reached, 'a read of a decision held');
                 await until(
                   () => since().any(holdsCard),
                   within: whileHeld,
-                  what: 'the desktop\'s turn holding the card, git held',
+                  what:
+                      'the desktop\'s turn holding the card, its records held',
                 );
-                await git.open();
+                held.open();
                 await desktop.until(
                   (_) =>
                       since().any((event) => decisionLine(event) != null) &&
@@ -1768,21 +1770,24 @@ void main() {
       );
       group(
         'Given a chat in the git repository "app" whose decision shell/p1 "Which way?", waiting on you and linked to the commit "Speed the parser", has its card above eight turns of yours since, '
-        'and its pages two items each, its decisions running a git that notes each call, '
+        'and its pages two items each, its streams\' reads of decisions waiting while a gate is shut, '
         'and the desktop\'s stream holding its model for a view 100 high, the card above its turn,',
         () {
-          late NotingGit git;
+          late HeldRecords held;
+          var holding = false;
           late ModelWorld world;
           late Teammate chat;
           late ModelStream desktop;
 
           setUpAll(() async {
-            git = await NotingGit.make();
-            addTearDown(git.open);
+            held = HeldRecords(
+              ({required page, required id}) => holding && !page,
+            );
+            addTearDown(held.open);
             world = await ModelWorld.start(
               sessionBuilder,
               now: () => DateTime.utc(2026, 12, 17, 9, 2),
-              git: git.path,
+              recordPace: held.pace,
               pager: twoItemPages,
             );
             final repository = await gitRepository(name: 'app');
@@ -1811,9 +1816,9 @@ void main() {
           });
 
           group(
-            'when the read of the commits linked to decisions is held, '
+            'when the streams\' reads of decisions wait at the gate, '
             'and its agent patches shell/p1\'s option B, '
-            'and the read goes on once the patch\'s line came to the desktop,',
+            'and the gate opens once the patch\'s line came to the desktop,',
             () {
               late List<ChatModelEvent> fromLine;
 
@@ -1826,26 +1831,20 @@ void main() {
                 final from = desktop.events.length;
                 Iterable<ChatModelEvent> since() =>
                     toldSince(desktop, chat.chatId, from);
-                final callsBefore = git.noted.length;
-                await git.hold(commitsRead);
+                holding = true;
                 final patched = world.world.decisions.patch(
                   chat.token,
                   'shell/p1',
                   'B',
                   '## B. Right, by the river',
                 );
-                await until(
-                  () => git.noted
-                      .skip(callsBefore)
-                      .any((call) => call.contains(commitsRead)),
-                  what: 'git asked for the commits linked to shell/p1',
-                );
+                await untilDone(held.reached, 'a read of a decision held');
                 await until(
                   () => since().any(holdsLine),
                   within: whileHeld,
-                  what: 'the desktop\'s line of shell/p1, git held',
+                  what: 'the desktop\'s line of shell/p1, its records held',
                 );
-                await git.open();
+                held.open();
                 await untilDone(patched, 'shell/p1 patched');
                 await desktop.until(
                   (_) =>
@@ -1881,22 +1880,25 @@ void main() {
 
       group(
         'Given two chats in the git repository "app", the second\'s page design open with its question design/p1 "Which way?", waiting on you and linked to the commit "Speed the parser", '
-        'and the first chat\'s decisions running a git that notes each call, '
+        'and the streams\' reads of decisions waiting while a gate is shut, '
         'and the desktop\'s stream holding the first chat\'s model,',
         () {
-          late NotingGit git;
+          late HeldRecords held;
+          var holding = false;
           late ModelWorld world;
           late String repository;
           late Teammate chat;
           late ModelStream desktop;
 
           setUpAll(() async {
-            git = await NotingGit.make();
-            addTearDown(git.open);
+            held = HeldRecords(
+              ({required page, required id}) => holding && !page,
+            );
+            addTearDown(held.open);
             world = await ModelWorld.start(
               sessionBuilder,
               now: () => DateTime.utc(2026, 12, 17, 9, 2),
-              git: git.path,
+              recordPace: held.pace,
             );
             repository = await gitRepository(name: 'app');
             chat = await world.chatWith(
@@ -1933,9 +1935,9 @@ void main() {
           });
 
           group(
-            'when the read of the commits linked to decisions is held, '
+            'when the streams\' reads of decisions wait at the gate, '
             'and the first chat\'s agent opens design, which comes to its chat with its question, '
-            'and the read goes on once design came to the desktop,',
+            'and the gate opens once design came to the desktop,',
             () {
               late List<ChatModelPart>? namedAtPage;
               late List<ChatModelEvent> fromPage;
@@ -1946,25 +1948,19 @@ void main() {
                 final from = desktop.events.length;
                 Iterable<ChatModelEvent> since() =>
                     toldSince(desktop, chat.chatId, from);
-                final callsBefore = git.noted.length;
-                await git.hold(commitsRead);
+                holding = true;
                 final opened = world.world.pages.open(
                   chat.token,
                   file: '$repository/design/index.html',
                   topic: 'design',
                 );
-                await until(
-                  () => git.noted
-                      .skip(callsBefore)
-                      .any((call) => call.contains(commitsRead)),
-                  what: 'git asked for the commits linked to design/p1',
-                );
+                await untilDone(held.reached, 'a read of a decision held');
                 await until(
                   () => since().any(isDesign),
                   within: whileHeld,
-                  what: 'the desktop\'s design, git held',
+                  what: 'the desktop\'s design, its records held',
                 );
-                await git.open();
+                held.open();
                 await untilDone(opened, 'design opened');
                 await desktop.until(
                   (_) =>
@@ -2012,22 +2008,25 @@ void main() {
 
       group(
         'Given two chats in the git repository "app", the first\'s page design taken by the second, its question design/p1 "Which way?" waiting on you and linked to the commit "Speed the parser", '
-        'and eight turns of the first chat\'s since, its pages two items each, its decisions running a git that notes each call, '
+        'and eight turns of the first chat\'s since, its pages two items each, its streams\' reads of decisions waiting while a gate is shut, '
         'and the desktop\'s stream holding both chats\' models,',
         () {
-          late NotingGit git;
+          late HeldRecords held;
+          var holding = false;
           late ModelWorld world;
           late String repository;
           late Teammate first;
           late ModelStream desktop;
 
           setUpAll(() async {
-            git = await NotingGit.make();
-            addTearDown(git.open);
+            held = HeldRecords(
+              ({required page, required id}) => holding && !page,
+            );
+            addTearDown(held.open);
             world = await ModelWorld.start(
               sessionBuilder,
               now: () => DateTime.utc(2026, 12, 17, 9, 2),
-              git: git.path,
+              recordPace: held.pace,
               pager: twoItemPages,
             );
             repository = await gitRepository(name: 'app');
@@ -2072,10 +2071,10 @@ void main() {
           });
 
           group(
-            'when the read of the commits linked to decisions is held, '
+            'when the streams\' reads of decisions wait at the gate, '
             'and the desktop\'s app reads the first chat\'s history back to the page holding design\'s card, '
             'and the first chat\'s agent opens design again, taking it back, '
-            'and the read goes on once design came to the desktop,',
+            'and the gate opens once design came to the desktop,',
             () {
               late List<ChatModelEvent> fromPage;
 
@@ -2086,8 +2085,7 @@ void main() {
                 final from = desktop.events.length;
                 Iterable<ChatModelEvent> since() =>
                     toldSince(desktop, first.chatId, from);
-                final callsBefore = git.noted.length;
-                await git.hold(commitsRead);
+                holding = true;
                 var before = (await desktop.modelOf(first.chatId)).turn.before;
                 while (before != null) {
                   final page = await untilDone(
@@ -2097,12 +2095,7 @@ void main() {
                   if (page.items.any((item) => item.pageId != null)) break;
                   before = page.before;
                 }
-                await until(
-                  () => git.noted
-                      .skip(callsBefore)
-                      .any((call) => call.contains(commitsRead)),
-                  what: 'git asked for the commits linked to design/p1',
-                );
+                await untilDone(held.reached, 'a read of a decision held');
                 final opened = world.world.pages.open(
                   first.token,
                   file: '$repository/design/index.html',
@@ -2111,9 +2104,9 @@ void main() {
                 await until(
                   () => since().any(isDesign),
                   within: whileHeld,
-                  what: 'the desktop\'s design, git held',
+                  what: 'the desktop\'s design, its records held',
                 );
-                await git.open();
+                held.open();
                 await untilDone(opened, 'design opened');
                 await desktop.until(
                   (_) =>

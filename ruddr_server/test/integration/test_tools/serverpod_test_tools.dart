@@ -2706,8 +2706,9 @@ class _ChatsEndpoint {
 
   _ida.Stream<_ir54syxz.ChatModelEvent> watchModels(
     _ist.TestSessionBuilder sessionBuilder,
-    _i1qw39bd.ChatView? view,
-  ) {
+    _i1qw39bd.ChatView? view, {
+    bool? cards,
+  }) {
     var _localTestStreamManager =
         _ist.TestStreamManager<_ir54syxz.ChatModelEvent>();
     _ist.callStreamFunctionAndHandleExceptions(
@@ -2724,6 +2725,7 @@ class _ChatsEndpoint {
               methodName: 'watchModels',
               arguments: {
                 'view': _idc.jsonDecode(_is.SerializationManager.encode(view)),
+                'cards': cards,
               },
               requestedInputStreams: [],
               serializationManager: _serializationManager,
@@ -6919,8 +6921,9 @@ class _ProjectsEndpoint {
 
   _ida.Stream<_i45toe5o.ArtifactsEvent> watchArtifacts(
     _ist.TestSessionBuilder sessionBuilder,
-    int projectId,
-  ) {
+    int projectId, {
+    bool? cards,
+  }) {
     var _localTestStreamManager =
         _ist.TestStreamManager<_i45toe5o.ArtifactsEvent>();
     _ist.callStreamFunctionAndHandleExceptions(
@@ -6935,7 +6938,10 @@ class _ProjectsEndpoint {
               createSessionCallback: (_) => _localUniqueSession,
               endpointPath: 'projects',
               methodName: 'watchArtifacts',
-              arguments: {'projectId': projectId},
+              arguments: {
+                'projectId': projectId,
+                'cards': cards,
+              },
               requestedInputStreams: [],
               serializationManager: _serializationManager,
             );

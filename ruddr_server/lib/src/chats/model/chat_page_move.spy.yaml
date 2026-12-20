@@ -1,0 +1,21 @@
+### What moved of a page a card-taking stream holds (S527; chat-open/p2
+### A): since that stream last told it, as its card reads it (ChatModels'
+### cards), none of what didn't move. The app applies it to the card it
+### holds, and to nothing else.
+class: ChatPageMove
+fields:
+  ### The page that moved.
+  pageId: int
+  ### Its row, as pages.watch has it, once it moved; null while it stands
+  ### as told.
+  page: Page?
+  ### Its thread's entries after those told, in order, each as its card
+  ### reads it: its kind, id, time and what it points at, none of its
+  ### words; null for none.
+  entries: List<PageEntry>?
+  ### The decisions asked on it, by id, all of them, once one was asked or
+  ### left it; null while they stand as told.
+  questions: List<int>?
+  ### A review's card, once what it draws moved; null while it stands as
+  ### told.
+  review: ChatReview?

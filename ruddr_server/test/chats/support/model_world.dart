@@ -80,6 +80,7 @@ final class ModelWorld {
     Future<void> Function()? startPace,
     int? buildsAtOnce,
     Future<void> Function()? buildPace,
+    Future<void>? Function({required bool page, required int id})? recordPace,
     RowReads? reads,
     bool keepsScans = false,
     CallTimes? times,
@@ -165,6 +166,7 @@ final class ModelWorld {
       buildsAtOnce: buildsAtOnce,
       buildPace: buildPace,
       goals: goals,
+      recordPace: recordPace,
       log: logLines.add,
     )..start();
     final started = ModelWorld._(
@@ -215,9 +217,11 @@ final class ModelWorld {
   /// its first event, [view] the device's largest view of a chat when
   /// given (A170), the paired app [app]'s when given, which takes the
   /// records of the pages of history that app reads (chat-open/p1 A);
-  /// cancelled after the test or group that opened it.
-  ModelStream watch({ChatView? view, int? app}) =>
-      ModelStream(models.watch(view: view, app: app));
+  /// cancelled after the test or group that opened it. With [cards], its
+  /// app takes each record as its card reads it, then what moved of it
+  /// (S527), else whole, as an app from before.
+  ModelStream watch({ChatView? view, int? app, bool cards = false}) =>
+      ModelStream(models.watch(view: view, app: app, cards: cards));
 
   /// Chat [chatId]'s model as [stream]'s device holds it once its turn
   /// came kept whole (S519): a chat's turn first kept after a start comes

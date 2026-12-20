@@ -356,7 +356,8 @@ void main() {
     );
 
     group(
-      'Given shell/p1 opened in the folder "app" with [[lib/window.dart:1]] in its context and [[lib/window.dart:2]] in A, its v1 kept without its lines, as an older server wrote it,',
+      'Given shell/p1 opened in the folder "app" with [[lib/window.dart:1]] in its context and [[lib/window.dart:2]] in A, its v1 kept without its lines, as an older server wrote it, '
+      'and the server started again,',
       () {
         late DecisionWorld world;
         late Teammate caller;
@@ -385,6 +386,8 @@ void main() {
           await File(
             '${world.folderOf(caller, 'shell', 'p1')}/v1.code.json',
           ).delete();
+          // A file changed by hand shows from the next start (S527).
+          await world.restart();
         });
 
         test(

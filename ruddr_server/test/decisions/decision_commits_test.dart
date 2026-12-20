@@ -25,7 +25,8 @@ void main() {
     ];
 
     group(
-      'Given shell/p1 in the git repository "app", settled on A, linked to "Dock the window", written on Nov 5 at 14:30 -03:00 and committed on main on Nov 6, then to "Pop out" on the branch "pop", then to "Float it", a commit the repository no longer holds,',
+      'Given shell/p1 in the git repository "app", settled on A, linked to "Dock the window", written on Nov 5 at 14:30 -03:00 and committed on main on Nov 6, then to "Pop out" on the branch "pop", then to "Float it", a commit the repository no longer holds, '
+      'and the server started again,',
       () {
         late DecisionWorld world;
         late String docked;
@@ -66,6 +67,8 @@ void main() {
             floated,
           ]);
           await forgetIn(repository, 'float');
+          // A commit is read once for the server's life (S527).
+          await world.restart();
         });
 
         group('when the app gets it,', () {

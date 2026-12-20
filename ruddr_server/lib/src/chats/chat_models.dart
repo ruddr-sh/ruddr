@@ -25,6 +25,7 @@ import 'start_reads.dart';
 import 'chat_streams.dart' show attentionOf, mapChange;
 import 'chat_views.dart';
 import 'history_expiry.dart';
+import 'record_cards.dart';
 
 /// Every listed chat as it stands (S154; chats.watchModels), for each
 /// device to draw a chat in its first frame: one stream per device, of
@@ -57,6 +58,7 @@ final class ChatModels {
     this.screenWait = const Duration(seconds: 2),
     this.buildsAtOnce,
     this.buildPace,
+    this.recordPace,
     void Function(String message)? log,
   }) : _log = log ?? ((_) {});
 
@@ -103,6 +105,14 @@ final class ChatModels {
   /// stream waits for before each is taken (S520; [_Client._builds]).
   final int? buildsAtOnce;
   final Future<void> Function()? buildPace;
+
+  /// What a test's streams' read of a decision or, with [page], of a page
+  /// waits for first, given its id (S527). The services hold each record,
+  /// so a read reads none of its files: it waits only for the writes given
+  /// before it, the commits the server reads as it starts, or a review's
+  /// first read, which a test holds through this.
+  final Future<void>? Function({required bool page, required int id})?
+  recordPace;
 
   final void Function(String message) _log;
 
@@ -291,7 +301,14 @@ final class ChatModels {
   /// chat's fill fills while the stream is open (A170; [ChatViews]).
   /// [app], the paired app whose stream it is (Pairing.appOf), takes the
   /// records of the pages of history that app reads ([historyBefore]).
-  Stream<ChatModelEvent> watch({ChatView? view, int? app}) {
+  /// With [cards], it takes each decision and page as its card reads it,
+  /// then what moved of it (S527; chat-open/p2 A; RecordCards), else each
+  /// whole, as an app from before does.
+  Stream<ChatModelEvent> watch({
+    ChatView? view,
+    int? app,
+    bool cards = false,
+  }) {
     late final StreamController<ChatModelEvent> controller;
     _Client? client;
     Object? device;
@@ -327,6 +344,7 @@ final class ChatModels {
           device: ModelBuild.deviceOf(view?.form),
           stream: ++_opened,
           app: app,
+          cards: cards,
         )..begin(ready: opening.elapsed);
       },
       onCancel: () async {
@@ -636,9 +654,18 @@ final class ChatModels {
     final decisions = this.decisions;
     if (decisions == null) return Future.value(_Seen(null, ++_seq));
     return (_decisionReads[decisionId] ??= _Reads(
-      () => decisions.standing(decisionId),
+      () => _standingOf(decisions, decisionId),
       this,
     )).next();
+  }
+
+  /// Decision [decisionId] as [decisions] hold it, once [recordPace] says.
+  Future<ChatDecision?> _standingOf(
+    DecisionService decisions,
+    int decisionId,
+  ) async {
+    await recordPace?.call(page: false, id: decisionId);
+    return decisions.standing(decisionId);
   }
 
   /// Decisions [decisionIds] as they stand, by id, each read as
@@ -646,13 +673,11 @@ final class ChatModels {
   /// wait for (chat-open/p1 A), one read of a decision under way at a time
   /// (SPEC §12.5), the log saying when one is: one whose next read waits
   /// already takes it, as [_Reads.next] has it, and one whose read is under
-  /// way begins once that read is done. They're read by [read], their
-  /// model's own, so that each commit linked to them is read once for it,
-  /// else together alone ([DecisionService.standingsTogether]; S352).
+  /// way begins once that read is done. Each is held by the decisions
+  /// (S527; [DecisionService.standing]), so a read reads none of its files.
   Map<int, Future<_Seen<ChatDecision?>>> _decisionsOf(
-    Iterable<int> decisionIds, {
-    _ReadsDecision? read,
-  }) {
+    Iterable<int> decisionIds,
+  ) {
     final decisions = this.decisions;
     if (decisions == null) {
       return {
@@ -661,7 +686,10 @@ final class ChatModels {
     }
     final reads = {
       for (final id in decisionIds)
-        id: _decisionReads[id] ??= _Reads(() => decisions.standing(id), this),
+        id: _decisionReads[id] ??= _Reads(
+          () => _standingOf(decisions, id),
+          this,
+        ),
     };
     final busy = [
       for (final MapEntry(key: id, value: read) in reads.entries)
@@ -675,20 +703,21 @@ final class ChatModels {
                   'way',
       );
     }
-    final standing = read ?? decisions.standingsTogether();
     return {
       for (final MapEntry(key: id, value: one) in reads.entries)
-        id: one.waits ? one.next() : one.nextWith(() => standing(id)),
+        id: one.waits
+            ? one.next()
+            : one.nextWith(() => _standingOf(decisions, id)),
     };
   }
 
   Future<_Seen<ChatPageState?>> _pageOf(int pageId) {
     final decisions = this.decisions;
     if (decisions == null) return Future.value(_Seen(null, ++_seq));
-    return (_pageReads[pageId] ??= _Reads(
-      () => decisions.pages.standing(pageId),
-      this,
-    )).next();
+    return (_pageReads[pageId] ??= _Reads(() async {
+      await recordPace?.call(page: true, id: pageId);
+      return decisions.pages.standing(pageId);
+    }, this)).next();
   }
 
   /// Chat [chatId]'s state as its model holds it, with how many of the
@@ -1088,6 +1117,7 @@ final class _Client {
     required this.device,
     required this.stream,
     required this.app,
+    required this.cards,
   });
 
   final ChatModels models;
@@ -1101,6 +1131,11 @@ final class _Client {
   /// The paired app whose stream it is, which takes the records of the
   /// pages of history that app reads (chat-open/p1 A); null for none.
   final int? app;
+
+  /// Whether its app takes each decision and page as its card reads it,
+  /// then what moved of it (S527; chat-open/p2 A): else each whole, as it
+  /// moves too, as an app from before takes them.
+  final bool cards;
 
   /// How many models it told.
   var _modeled = 0;
@@ -1265,7 +1300,7 @@ final class _Client {
       ..modeled = true
       ..caughtUp = model.caughtUp
       ..clock = null;
-    final records = _Coming.model(models.decisions?.standingsTogether());
+    final records = _Coming.model();
     final read = Future.wait([
       for (final part in chat.following)
         if (reads.parts[part]?.read case final read?)
@@ -1354,11 +1389,7 @@ final class _Client {
   }) {
     final chat = told[chatId];
     if (chat == null) return;
-    final coming = _Coming.page(
-      models.decisions?.standingsTogether(),
-      before: before,
-      fillKey: fillKey,
-    );
+    final coming = _Coming.page(before: before, fillKey: fillKey);
     void begin() {
       chat.coming.add(coming);
       unawaited(
@@ -1411,7 +1442,7 @@ final class _Client {
 
     return Future.wait([
       for (final MapEntry(key: id, value: read)
-          in models._decisionsOf(asked, read: coming.read).entries)
+          in models._decisionsOf(asked).entries)
         read.then(
           (read) => _recordIn(
             chatId,
@@ -1450,6 +1481,8 @@ final class _Client {
       case _DecisionMoved(:final decisionId, :final seq, :final standing):
         final moved = models._decisionMoved[decisionId];
         if (_Told.superseded(seq, moved: moved)) return null;
+        // One on its way comes as its card whole (S527).
+        final coming = chat.awaitsDecision(decisionId);
         if (models._concerns(chat, decisionId, standing)) {
           if (!_Told.holdsLatest(
             seq,
@@ -1457,10 +1490,10 @@ final class _Client {
             moved: moved,
           )) {
             if (standing != null) chat.decisions.add(decisionId);
-            _tellDecision(chatId, chat, record);
+            _tellDecision(chatId, chat, record, whole: coming);
           }
-        } else if (chat.awaitsDecision(decisionId)) {
-          _tellDecision(chatId, chat, record);
+        } else if (coming) {
+          _tellDecision(chatId, chat, record, whole: true);
         }
         chat.decisionIn(decisionId, held: standing != null);
       case _PageMoved(:final pageId, :final seq, :final standing):
@@ -1485,6 +1518,7 @@ final class _Client {
         // Gone, or one that left the chat before its read.
         if (standing == null || takes.isEmpty) {
           chat.pageIn(pageId, held: false);
+          if (!held) chat.cards.forgetPage(pageId);
         } else {
           if (held) chat.decisions.addAll(standing.questions);
           questions = Future.wait([
@@ -1502,7 +1536,7 @@ final class _Client {
                   told: chat.pageSeqs[pageId],
                   moved: models._pageMoved[pageId],
                 )) {
-              _tellPage(chatId, chat, record);
+              _tellPage(chatId, chat, record, whole: true);
             }
             chat.pageIn(pageId, held: true);
           } else {
@@ -1534,7 +1568,7 @@ final class _Client {
             told: chat.pageSeqs[pageId],
             moved: moved,
           )) {
-        _tellPage(chatId, chat, page);
+        _tellPage(chatId, chat, page, whole: true);
       }
       chat.pageIn(pageId, held: true);
     }
@@ -1560,10 +1594,23 @@ final class _Client {
   }
 
   /// Tells chat [chatId] decision [record], as it stands; nothing of one
-  /// gone.
-  void _tellDecision(int chatId, _Told chat, _DecisionMoved record) {
+  /// gone. To a stream that takes cards (S527; chat-open/p2 A), as its
+  /// card, for one it holds not yet or that comes [whole], on its way to
+  /// it; else what moved of it since it was told, nothing when nothing
+  /// did.
+  void _tellDecision(
+    int chatId,
+    _Told chat,
+    _DecisionMoved record, {
+    bool whole = false,
+  }) {
     chat.decisionSeqs[record.decisionId] = record.seq;
-    if (record.standing case final standing?) {
+    final standing = record.standing;
+    if (standing == null) {
+      chat.cards.forgetDecision(record.decisionId);
+      return;
+    }
+    if (!cards) {
       _add(
         ChatModelEvent(
           kind: ChatModelEventKind.decision,
@@ -1571,25 +1618,70 @@ final class _Client {
           decision: standing,
         ),
       );
+      return;
+    }
+    final (:card, :move) = chat.cards.decision(standing, again: whole);
+    if (card != null) {
+      _add(
+        ChatModelEvent(
+          kind: ChatModelEventKind.decision,
+          chatId: chatId,
+          decision: card,
+        ),
+      );
+    } else if (move != null) {
+      _add(
+        ChatModelEvent(
+          kind: ChatModelEventKind.decisionMoved,
+          chatId: chatId,
+          decisionMove: move,
+        ),
+      );
     }
   }
 
   /// Tells chat [chatId] page [record], as it stands; nothing of one gone.
   /// One that moved names in [follows] what's on its way after it, the
-  /// questions [chat] holds newly among them (S523).
+  /// questions [chat] holds newly among them (S523). To a stream that
+  /// takes cards, as its card or what moved of it, as [_tellDecision]
+  /// tells a decision; with [follows], though nothing of it moved.
   void _tellPage(
     int chatId,
     _Told chat,
     _PageMoved record, {
     List<ChatModelPart>? follows,
+    bool whole = false,
   }) {
     chat.pageSeqs[record.pageId] = record.seq;
-    if (record.standing case final standing?) {
+    final standing = record.standing;
+    if (standing == null) return;
+    if (!cards) {
       _add(
         ChatModelEvent(
           kind: ChatModelEventKind.page,
           chatId: chatId,
           page: standing,
+          follows: follows,
+        ),
+      );
+      return;
+    }
+    final (:card, :move) = chat.cards.page(standing, again: whole);
+    if (card != null) {
+      _add(
+        ChatModelEvent(
+          kind: ChatModelEventKind.page,
+          chatId: chatId,
+          page: card,
+          follows: follows,
+        ),
+      );
+    } else if (move != null || follows != null) {
+      _add(
+        ChatModelEvent(
+          kind: ChatModelEventKind.pageMoved,
+          chatId: chatId,
+          pageMove: move ?? ChatPageMove(pageId: record.pageId),
           follows: follows,
         ),
       );
@@ -1769,6 +1861,8 @@ final class _Client {
         // longer holds go with the old one.
         chat.decisions.retainAll(refs.decisions);
         chat.pages.retainAll(refs.pages);
+        // What the app lets go of with the old turn comes whole again.
+        chat.cards.keep(chat.decisions, chat.holdsPage);
         final records = _newRecords(chat, refs);
         _add(
           ChatModelEvent(
@@ -1799,9 +1893,11 @@ final class _Client {
         }
         chat.pageSeqs[pageId] = seq;
         if (standing == null) return;
-        // One the chat came to hold is told as one it holds; one that left
-        // it, dropped or taken by another, is told once more, its row
-        // saying so, and is followed no more unless the turn holds it.
+        // One the chat came to hold is told as one it holds, its card whole
+        // (S527); one that left it, dropped or taken by another, is told
+        // once more, its row saying so, and is followed no more unless the
+        // turn holds it.
+        final held = chat.holdsPage(pageId);
         chat.ownIf(chatId, pageId, standing);
         final records = _newRecords(chat, (
           decisions: standing.questions.toSet(),
@@ -1812,7 +1908,9 @@ final class _Client {
           chat,
           fact,
           follows: records == null ? null : chat.following,
+          whole: !held,
         );
+        if (!chat.holdsPage(pageId)) chat.cards.forgetPage(pageId);
         _bringNew(chatId, chat, records);
       case _Listing():
     }
@@ -1943,7 +2041,7 @@ final class _Client {
         if (chat.decisions.add(decisionId)) decisionId,
     ];
     if (pages.isEmpty && decisions.isEmpty) return null;
-    final coming = _Coming.event(models.decisions?.standingsTogether());
+    final coming = _Coming.event();
     chat
       ..coming.add(coming)
       ..follows.add(ChatModelPart.records);
@@ -1965,17 +2063,13 @@ final class _Client {
   }
 }
 
-/// What reads a decision as a chat's model holds it, by its id
-/// ([DecisionService.standingsTogether]).
-typedef _ReadsDecision = Future<ChatDecision?> Function(int decisionId);
-
 /// The records of a chat's model, of an event that holds them newly (a
 /// turn, its new items or a page that moved), or of a page of its
 /// history, on their way to a device's stream (chat-open/p1 A; S523): each
 /// till it's told at its latest, or found gone.
 final class _Coming {
   /// Its model's, whose pages are still being listed.
-  _Coming.model(this.read)
+  _Coming.model()
     : isModel = true,
       isEvent = false,
       listed = false,
@@ -1984,7 +2078,7 @@ final class _Coming {
 
   /// Those an event holds newly, a turn, its new items or a page that
   /// moved, which its model names on their way as its own (S523).
-  _Coming.event(this.read)
+  _Coming.event()
     : isModel = false,
       isEvent = true,
       listed = true,
@@ -1993,13 +2087,10 @@ final class _Coming {
 
   /// Those of a page of its history, read with the cursor [before] or for
   /// the fill [fillKey].
-  _Coming.page(this.read, {required this.before, required this.fillKey})
+  _Coming.page({required this.before, required this.fillKey})
     : isModel = false,
       isEvent = false,
       listed = true;
-
-  /// What reads its decisions, together; null for a server with none.
-  final _ReadsDecision? read;
 
   final bool isModel;
   final bool isEvent;
@@ -2085,6 +2176,10 @@ final class _Told {
 
   /// The map it told, which a change is told against.
   ChatMap? map;
+
+  /// What it told of each decision and page, to a stream that takes
+  /// cards (S527): what moves of one it holds is told as what moved.
+  final cards = CardsTold();
 
   /// The decisions and pages its turn holds, as told, a page's questions
   /// among the decisions.

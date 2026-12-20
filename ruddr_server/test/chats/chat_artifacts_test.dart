@@ -126,9 +126,12 @@ void main() {
                   for (final artifact in artifacts) artifact.title,
                 ];
               }
-            // A page's and a question's tell no artifacts (S173).
+            // A page's and a question's, and what moved of them, tell no
+            // artifacts (S173, S527).
             case ArtifactsEventKind.page ||
                 ArtifactsEventKind.question ||
+                ArtifactsEventKind.pageMoved ||
+                ArtifactsEventKind.questionMoved ||
                 ArtifactsEventKind.unknown:
           }
         }

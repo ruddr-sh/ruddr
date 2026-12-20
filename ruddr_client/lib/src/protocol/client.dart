@@ -1282,15 +1282,23 @@ class EndpointChats extends _isc.EndpointRef {
   /// device's largest view of a chat, is what each chat's history above
   /// its turn fills (A170), with the other devices'. The records of the
   /// pages of history the app reads (`chat.history`, `chat.fill`) come on
-  /// its streams.
-  _ida.Stream<_icvr3ep7.ChatModelEvent> watchModels(_isamarns.ChatView? view) =>
+  /// its streams. With [cards], the app takes each decision and page as its
+  /// card reads it, then what moved of it (S527; chat-open/p2 A); an app
+  /// from before names none, and takes each whole, as it moves too.
+  _ida.Stream<_icvr3ep7.ChatModelEvent> watchModels(
+    _isamarns.ChatView? view, {
+    bool? cards,
+  }) =>
       caller.callStreamingServerEndpoint<
         _ida.Stream<_icvr3ep7.ChatModelEvent>,
         _icvr3ep7.ChatModelEvent
       >(
         'chats',
         'watchModels',
-        {'view': view},
+        {
+          'view': view,
+          'cards': cards,
+        },
         {},
       );
 
@@ -3392,15 +3400,23 @@ class EndpointProjects extends _isc.EndpointRef {
   /// Project [projectId]'s artifacts, as [artifacts] answers them, at once,
   /// then each chat's as they change (S171): as its record tells a new one
   /// or another version, as it joins the project or leaves it, and as it's
-  /// deleted. Nothing for a line that tells none.
-  _ida.Stream<_inw4y115.ArtifactsEvent> watchArtifacts(int projectId) =>
+  /// deleted. Nothing for a line that tells none. With [cards], its pages
+  /// and their questions come as their cards read them, then what moved of
+  /// each, as `chats.watchModels`' do (S527); an app from before names none.
+  _ida.Stream<_inw4y115.ArtifactsEvent> watchArtifacts(
+    int projectId, {
+    bool? cards,
+  }) =>
       caller.callStreamingServerEndpoint<
         _ida.Stream<_inw4y115.ArtifactsEvent>,
         _inw4y115.ArtifactsEvent
       >(
         'projects',
         'watchArtifacts',
-        {'projectId': projectId},
+        {
+          'projectId': projectId,
+          'cards': cards,
+        },
         {},
       );
 

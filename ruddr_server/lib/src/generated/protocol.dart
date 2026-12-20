@@ -147,6 +147,7 @@ import 'chats/interruption.dart' as _iqz4l3vb;
 import 'chats/interruption_cause.dart' as _i5jtqp51;
 import 'chats/limit_wait.dart' as _ilux1cnk;
 import 'chats/model/chat_decision.dart' as _i2qdaurv;
+import 'chats/model/chat_decision_move.dart' as _i9c939uf;
 import 'chats/model/chat_goal.dart' as _i6is0m13;
 import 'chats/model/chat_goal_state.dart' as _i9casiav;
 import 'chats/model/chat_history.dart' as _imhwqpuy;
@@ -155,6 +156,7 @@ import 'chats/model/chat_model.dart' as _iea9m5pi;
 import 'chats/model/chat_model_event.dart' as _iha5vow1;
 import 'chats/model/chat_model_event_kind.dart' as _i1ryuxsg;
 import 'chats/model/chat_model_part.dart' as _ia7fzy07;
+import 'chats/model/chat_page_move.dart' as _iqgmjyex;
 import 'chats/model/chat_page_state.dart' as _itdwluik;
 import 'chats/model/chat_review.dart' as _i2ohblrl;
 import 'chats/model/chat_state.dart' as _its2m41i;
@@ -508,6 +510,7 @@ export 'chats/interruption.dart';
 export 'chats/interruption_cause.dart';
 export 'chats/limit_wait.dart';
 export 'chats/model/chat_decision.dart';
+export 'chats/model/chat_decision_move.dart';
 export 'chats/model/chat_goal.dart';
 export 'chats/model/chat_goal_state.dart';
 export 'chats/model/chat_history.dart';
@@ -516,6 +519,7 @@ export 'chats/model/chat_model.dart';
 export 'chats/model/chat_model_event.dart';
 export 'chats/model/chat_model_event_kind.dart';
 export 'chats/model/chat_model_part.dart';
+export 'chats/model/chat_page_move.dart';
 export 'chats/model/chat_page_state.dart';
 export 'chats/model/chat_review.dart';
 export 'chats/model/chat_state.dart';
@@ -883,6 +887,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_i5jtqp51.InterruptionCause>,
           _is.getType<_ilux1cnk.LimitWait>,
           _is.getType<_i2qdaurv.ChatDecision>,
+          _is.getType<_i9c939uf.ChatDecisionMove>,
           _is.getType<_i6is0m13.ChatGoal>,
           _is.getType<_i9casiav.ChatGoalState>,
           _is.getType<_imhwqpuy.ChatHistory>,
@@ -891,6 +896,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_iha5vow1.ChatModelEvent>,
           _is.getType<_i1ryuxsg.ChatModelEventKind>,
           _is.getType<_ia7fzy07.ChatModelPart>,
+          _is.getType<_iqgmjyex.ChatPageMove>,
           _is.getType<_itdwluik.ChatPageState>,
           _is.getType<_i2ohblrl.ChatReview>,
           _is.getType<_its2m41i.ChatState>,
@@ -1244,6 +1250,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_i5jtqp51.InterruptionCause?>,
           _is.getType<_ilux1cnk.LimitWait?>,
           _is.getType<_i2qdaurv.ChatDecision?>,
+          _is.getType<_i9c939uf.ChatDecisionMove?>,
           _is.getType<_i6is0m13.ChatGoal?>,
           _is.getType<_i9casiav.ChatGoalState?>,
           _is.getType<_imhwqpuy.ChatHistory?>,
@@ -1252,6 +1259,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_iha5vow1.ChatModelEvent?>,
           _is.getType<_i1ryuxsg.ChatModelEventKind?>,
           _is.getType<_ia7fzy07.ChatModelPart?>,
+          _is.getType<_iqgmjyex.ChatPageMove?>,
           _is.getType<_itdwluik.ChatPageState?>,
           _is.getType<_i2ohblrl.ChatReview?>,
           _is.getType<_its2m41i.ChatState?>,
@@ -1552,6 +1560,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<List<_i2wdaqwy.AnsweredThread>?>,
           _is.getType<List<_ihldb9t7.TranscriptMark>>,
           _is.getType<List<_iir6lv4h.DecisionEntry>>,
+          _is.getType<List<_iir6lv4h.DecisionEntry>?>,
           _is.getType<List<_itjlei9x.GoalAction>>,
           _is.getType<List<_itjlei9x.GoalAction>?>,
           _is.getType<List<_i2qdaurv.ChatDecision>>,
@@ -1561,6 +1570,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<List<_i57mmuz2.ChatThread>>,
           _is.getType<List<_i57mmuz2.ChatThread>?>,
           _is.getType<List<_i9jqdasl.PageEntry>>,
+          _is.getType<List<_i9jqdasl.PageEntry>?>,
           _is.getType<List<_ifyec8zy.StateBlockView>>,
           _is.getType<List<_i87ijajv.StateUnit>>,
           _is.getType<List<_i3mw7z9o.StateLand>>,
@@ -1574,7 +1584,6 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<List<_ixxvjhbd.DecisionCode>?>,
           _is.getType<List<_i2g96knl.DecisionCommit>>,
           _is.getType<List<_i2g96knl.DecisionCommit>?>,
-          _is.getType<List<_iir6lv4h.DecisionEntry>?>,
           _is.getType<List<_igzuigd5.ReviewToken>>,
           _is.getType<List<_iz4mag5x.ReviewSymbol>>,
           _is.getType<List<_iv26w7fn.ReviewCodePart>>,
@@ -1603,7 +1612,6 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<List<_i5h3fpey.MarkdownChange>?>,
           _is.getType<List<_ig0e5iww.Page>>,
           _is.getType<List<_ig0e5iww.Page>?>,
-          _is.getType<List<_i9jqdasl.PageEntry>?>,
           _is.getType<List<_i8luflfn.ArtifactLink>>,
           _is.getType<List<_i8luflfn.ArtifactLink>?>,
           _is.getType<List<_itdwluik.ChatPageState>?>,
@@ -1811,6 +1819,7 @@ class Protocol extends _is.DatabaseSerializationManager
           'InterruptionCause',
           'LimitWait',
           'ChatDecision',
+          'ChatDecisionMove',
           'ChatGoal',
           'ChatGoalState',
           'ChatHistory',
@@ -1819,6 +1828,7 @@ class Protocol extends _is.DatabaseSerializationManager
           'ChatModelEvent',
           'ChatModelEventKind',
           'ChatModelPart',
+          'ChatPageMove',
           'ChatPageState',
           'ChatReview',
           'ChatState',
@@ -7887,6 +7897,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _i2qdaurv.ChatDecision) {
       return _i2qdaurv.ChatDecision.fromJson(data) as T;
     }
+    if (t == _i9c939uf.ChatDecisionMove) {
+      return _i9c939uf.ChatDecisionMove.fromJson(data) as T;
+    }
     if (t == _i6is0m13.ChatGoal) {
       return _i6is0m13.ChatGoal.fromJson(data) as T;
     }
@@ -7910,6 +7923,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _ia7fzy07.ChatModelPart) {
       return _ia7fzy07.ChatModelPart.fromJson(data) as T;
+    }
+    if (t == _iqgmjyex.ChatPageMove) {
+      return _iqgmjyex.ChatPageMove.fromJson(data) as T;
     }
     if (t == _itdwluik.ChatPageState) {
       return _itdwluik.ChatPageState.fromJson(data) as T;
@@ -9005,6 +9021,10 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _is.getType<_i2qdaurv.ChatDecision?>()) {
       return (data != null ? _i2qdaurv.ChatDecision.fromJson(data) : null) as T;
     }
+    if (t == _is.getType<_i9c939uf.ChatDecisionMove?>()) {
+      return (data != null ? _i9c939uf.ChatDecisionMove.fromJson(data) : null)
+          as T;
+    }
     if (t == _is.getType<_i6is0m13.ChatGoal?>()) {
       return (data != null ? _i6is0m13.ChatGoal.fromJson(data) : null) as T;
     }
@@ -9032,6 +9052,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _is.getType<_ia7fzy07.ChatModelPart?>()) {
       return (data != null ? _ia7fzy07.ChatModelPart.fromJson(data) : null)
           as T;
+    }
+    if (t == _is.getType<_iqgmjyex.ChatPageMove?>()) {
+      return (data != null ? _iqgmjyex.ChatPageMove.fromJson(data) : null) as T;
     }
     if (t == _is.getType<_itdwluik.ChatPageState?>()) {
       return (data != null ? _itdwluik.ChatPageState.fromJson(data) : null)
@@ -10210,6 +10233,14 @@ class Protocol extends _is.DatabaseSerializationManager
               .toList()
           as T;
     }
+    if (t == _is.getType<List<_iir6lv4h.DecisionEntry>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map((e) => deserialize<_iir6lv4h.DecisionEntry>(e))
+                    .toList()
+              : null)
+          as T;
+    }
     if (t == List<_itjlei9x.GoalAction>) {
       return (data as List)
               .map((e) => deserialize<_itjlei9x.GoalAction>(e))
@@ -10268,6 +10299,14 @@ class Protocol extends _is.DatabaseSerializationManager
       return (data as List)
               .map((e) => deserialize<_i9jqdasl.PageEntry>(e))
               .toList()
+          as T;
+    }
+    if (t == _is.getType<List<_i9jqdasl.PageEntry>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map((e) => deserialize<_i9jqdasl.PageEntry>(e))
+                    .toList()
+              : null)
           as T;
     }
     if (t == List<_ifyec8zy.StateBlockView>) {
@@ -10354,14 +10393,6 @@ class Protocol extends _is.DatabaseSerializationManager
       return (data != null
               ? (data as List)
                     .map((e) => deserialize<_i2g96knl.DecisionCommit>(e))
-                    .toList()
-              : null)
-          as T;
-    }
-    if (t == _is.getType<List<_iir6lv4h.DecisionEntry>?>()) {
-      return (data != null
-              ? (data as List)
-                    .map((e) => deserialize<_iir6lv4h.DecisionEntry>(e))
                     .toList()
               : null)
           as T;
@@ -10550,14 +10581,6 @@ class Protocol extends _is.DatabaseSerializationManager
       return (data != null
               ? (data as List)
                     .map((e) => deserialize<_ig0e5iww.Page>(e))
-                    .toList()
-              : null)
-          as T;
-    }
-    if (t == _is.getType<List<_i9jqdasl.PageEntry>?>()) {
-      return (data != null
-              ? (data as List)
-                    .map((e) => deserialize<_i9jqdasl.PageEntry>(e))
                     .toList()
               : null)
           as T;
@@ -11362,6 +11385,7 @@ class Protocol extends _is.DatabaseSerializationManager
       _i5jtqp51.InterruptionCause => 'InterruptionCause',
       _ilux1cnk.LimitWait => 'LimitWait',
       _i2qdaurv.ChatDecision => 'ChatDecision',
+      _i9c939uf.ChatDecisionMove => 'ChatDecisionMove',
       _i6is0m13.ChatGoal => 'ChatGoal',
       _i9casiav.ChatGoalState => 'ChatGoalState',
       _imhwqpuy.ChatHistory => 'ChatHistory',
@@ -11370,6 +11394,7 @@ class Protocol extends _is.DatabaseSerializationManager
       _iha5vow1.ChatModelEvent => 'ChatModelEvent',
       _i1ryuxsg.ChatModelEventKind => 'ChatModelEventKind',
       _ia7fzy07.ChatModelPart => 'ChatModelPart',
+      _iqgmjyex.ChatPageMove => 'ChatPageMove',
       _itdwluik.ChatPageState => 'ChatPageState',
       _i2ohblrl.ChatReview => 'ChatReview',
       _its2m41i.ChatState => 'ChatState',
@@ -11837,6 +11862,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'LimitWait';
       case _i2qdaurv.ChatDecision():
         return 'ChatDecision';
+      case _i9c939uf.ChatDecisionMove():
+        return 'ChatDecisionMove';
       case _i6is0m13.ChatGoal():
         return 'ChatGoal';
       case _i9casiav.ChatGoalState():
@@ -11853,6 +11880,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'ChatModelEventKind';
       case _ia7fzy07.ChatModelPart():
         return 'ChatModelPart';
+      case _iqgmjyex.ChatPageMove():
+        return 'ChatPageMove';
       case _itdwluik.ChatPageState():
         return 'ChatPageState';
       case _i2ohblrl.ChatReview():
@@ -12677,6 +12706,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (dataClassName == 'ChatDecision') {
       return deserialize<_i2qdaurv.ChatDecision>(data['data']);
     }
+    if (dataClassName == 'ChatDecisionMove') {
+      return deserialize<_i9c939uf.ChatDecisionMove>(data['data']);
+    }
     if (dataClassName == 'ChatGoal') {
       return deserialize<_i6is0m13.ChatGoal>(data['data']);
     }
@@ -12700,6 +12732,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'ChatModelPart') {
       return deserialize<_ia7fzy07.ChatModelPart>(data['data']);
+    }
+    if (dataClassName == 'ChatPageMove') {
+      return deserialize<_iqgmjyex.ChatPageMove>(data['data']);
     }
     if (dataClassName == 'ChatPageState') {
       return deserialize<_itdwluik.ChatPageState>(data['data']);

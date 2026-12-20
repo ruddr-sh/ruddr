@@ -2,7 +2,9 @@
 ### S173; SPEC §12.1): a snapshot of all of it first, as the server keeps
 ### it, then each change: a chat's artifacts, as its record tells one or it
 ### joins the project or leaves it; a page, as it moves; a question asked
-### on one.
+### on one. A watch that names cards (S527; chat-open/p2 A) has each page
+### and question as its card reads it, then what moved of it, as a chat's
+### model's stream does.
 class: ArtifactsEvent
 fields:
   kind: ArtifactsEventKind
@@ -26,3 +28,10 @@ fields:
   ### A question's: one asked on one of the project's pages, as it stands
   ### now, as it moves, and before the page that first lists it.
   question: ChatDecision?
+  ### pageMoved: what moved of one of the project's pages the watch holds,
+  ### as its card reads it, since the watch last told it, on a watch that
+  ### names cards (S527); one it holds not yet comes as a `page`.
+  pageMove: ChatPageMove?
+  ### questionMoved: what moved of a question asked on one of the
+  ### project's pages, as pageMoved of a page.
+  questionMove: ChatDecisionMove?

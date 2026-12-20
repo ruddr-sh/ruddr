@@ -19,10 +19,11 @@ import '../team/support/team_support.dart';
 /// be sent falls to none in one step; its agent still gets one message,
 /// its lines in the order you wrote them, a review's notes on itself
 /// first, and its chat shows them in that order, as they come and opened
-/// again, over a restart too. A thread that can't be read
-/// fails the Send with nothing sent, and none written in, or kept over a
-/// restart; one that can't keep its send entry is logged, and what was
-/// sent stays sent. One with nothing waiting changes nothing.
+/// again, over a restart too. A Send reads no thread's file, each held
+/// from the server's start (S527; chat-open/p2 A), so one made unreadable
+/// meanwhile holds none of it back; one that can't keep its send entry is
+/// logged, and what was sent stays sent. One with nothing waiting changes
+/// nothing.
 void main() {
   withServerpod(
     'Send notes at once',
@@ -438,7 +439,7 @@ void main() {
       );
 
       group(
-        'Given the page on "design" open by its coordinator, its notes set together, your note "Card drawn." on its #d, and 11 checks, design/c1 to design/c11, each answered Done with a note of yours, "Seen c1" to "Seen c11", in that order, all waiting with its notes, and c6\'s thread read by none,',
+        'Given the page on "design" open by its coordinator, its notes set together, your note "Card drawn." on its #d, and 11 checks, design/c1 to design/c11, each answered Done with a note of yours, "Seen c1" to "Seen c11", in that order, all waiting with its notes, and c6\'s thread made unreadable once the server held it,',
         () {
           late DecisionWorld world;
           late Teammate coordinator;
@@ -462,95 +463,41 @@ void main() {
             await Process.run('chmod', ['a-r', c6.path]);
           });
 
-          group(
-            'when you send its notes, which fails, c6\'s thread is read again, the chat is opened, the server restarts, '
-            'and you send them again,',
-            () {
-              late Object? failed;
-              late List<int> sendsAfterIt;
-              late List<String> linesAfterIt;
-              late int waitedAfterIt;
-              late int waitedOverTheRestart;
-              late List<String> watched;
-              late List<int> sends;
+          group('when you send its notes (chat-open/p2 A),', () {
+            late Object? failed;
+            late int waited;
+            late List<String> watched;
 
-              setUpAll(() async {
-                failed = await world.pages
-                    .sendNotes(pageId)
-                    .then<Object?>((_) => null, onError: (Object e) => e);
-                await Process.run('chmod', ['u+r', c6.path]);
-                sendsAfterIt = [
-                  for (final id in checks) await sendsIn(world, id),
-                ];
-                linesAfterIt = await linesIn(world, coordinator);
-                waitedAfterIt = await waitingIn(
-                  world,
-                  coordinator,
-                  pageId,
-                  checks,
-                );
-                await world.restart();
-                waitedOverTheRestart = await waitingIn(
-                  world,
-                  coordinator,
-                  pageId,
-                  checks,
-                );
-                await world.pages.sendNotes(pageId);
-                watched = (await world.nextWatch(coordinator)).split('\n');
-                sends = [for (final id in checks) await sendsIn(world, id)];
-              });
+            setUpAll(() async {
+              failed = await world.pages
+                  .sendNotes(pageId)
+                  .then<Object?>((_) => null, onError: (Object e) => e);
+              await Process.run('chmod', ['u+r', c6.path]);
+              waited = await waitingIn(world, coordinator, pageId, checks);
+              watched = (await world.nextWatch(coordinator)).split('\n');
+            });
 
-              test(
-                'then the first Send failed, as c6\'s thread could not be read.',
-                () {
-                  expect(failed, isA<FileSystemException>());
-                },
-              );
+            test('then the Send went, as it read no thread\'s file.', () {
+              expect(failed, isNull);
+            });
 
-              test(
-                'then no check\'s thread held a send entry after the first.',
-                () {
-                  expect(sendsAfterIt, List.filled(11, 0));
-                },
-              );
+            test(
+              'then neither the page nor any of the 11 checks held yours waiting to be sent.',
+              () {
+                expect(waited, 0);
+              },
+            );
 
-              test(
-                'then the chat, opened after the first, held none of your page note\'s or answers\' lines.',
-                () {
-                  expect(linesAfterIt, isEmpty);
-                },
-              );
-
-              test(
-                'then the page and all 11 checks still held yours waiting to be sent after the first.',
-                () {
-                  expect(waitedAfterIt, 12);
-                },
-              );
-
-              test(
-                'then the page and all 11 checks still held yours waiting to be sent over the restart.',
-                () {
-                  expect(waitedOverTheRestart, 12);
-                },
-              );
-
-              test(
-                'then its agent was given one message, by the second Send, your page note\'s line, then the 11 answers\' lines, each once, in the order you wrote them.',
-                () {
-                  expect(watched, [
-                    pageNoteLine('Card drawn.'),
-                    for (var n = 1; n <= 11; n++) doneLine(n),
-                  ]);
-                },
-              );
-
-              test('then each check\'s thread holds one send entry.', () {
-                expect(sends, List.filled(11, 1));
-              });
-            },
-          );
+            test(
+              'then its agent was given one message, your page note\'s line, then the 11 answers\' lines, each once, in the order you wrote them.',
+              () {
+                expect(watched, [
+                  pageNoteLine('Card drawn.'),
+                  for (var n = 1; n <= 11; n++) doneLine(n),
+                ]);
+              },
+            );
+          });
         },
       );
 

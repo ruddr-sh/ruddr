@@ -14,8 +14,9 @@ import 'support/noting_git.dart';
 /// A coordinator's model holds what its first screen and its panels draw
 /// (S154, S166, S193), read in its own time (S352): its pages with their
 /// threads and the questions asked on them, each whole, the commits linked
-/// to them each read by git once (chat-open/p1 A), a commit the repository no
-/// longer holds taking none of the others down; and its state's items, a
+/// to them each read by git once for the server's life (chat-open/p2 A), a
+/// commit the repository no longer holds as the server starts taking none
+/// of the others down; and its state's items, a
 /// dropped fact left out, each saying whether it changed since you read
 /// it, with none of its lines since. The pages, the questions, the commits
 /// and the items are made up.
@@ -27,7 +28,8 @@ void main() {
         'Given a coordinator in the git repository "app", its decisions running a git that notes each call, '
         'and its page "design", holding your note "Fewer?", answered "Fewer now.", '
         'and asking "Which way?", waiting, "Which color?", settled on A and linked to "Paint it blue", "Paint it green" and "Paint it red", a commit the repository no longer holds, and "Which font?", settled on B and linked to "Use Inter", '
-        'and its state, all marked read at 10:00, then its feature parser moved twice, its fix crash finished and its fact old dropped,',
+        'and its state, all marked read at 10:00, then its feature parser moved twice, its fix crash finished and its fact old dropped, '
+        'and the server started again,',
         () {
           late ModelWorld world;
           late Teammate chat;
@@ -38,13 +40,13 @@ void main() {
           setUpAll(() async {
             final git = await NotingGit.make();
             calls = git.calls;
-            world = await ModelWorld.start(
+            final first = await ModelWorld.start(
               sessionBuilder,
               stateNow: () => stateNow,
               git: git.path,
             );
             final repository = await gitRepository(name: 'app');
-            chat = await world.chatWith(
+            chat = await first.chatWith(
               'app',
               [
                 claudePrompt('p1', 'Draw it.', DateTime.utc(2026, 11, 20, 9)),
@@ -58,15 +60,15 @@ void main() {
               last: 'Drawn.',
               repository: repository,
             );
-            final decisions = world.world.decisions;
-            final pages = world.world.pages;
+            final decisions = first.world.decisions;
+            final pages = first.world.pages;
             await writeIn(repository, 'design/index.html', '<p>design</p>');
             await pages.open(
               chat.token,
               file: '$repository/design/index.html',
               topic: 'design',
             );
-            final design = (await world.world.pageRowsOf(chat)).single.id!;
+            final design = (await first.world.pageRowsOf(chat)).single.id!;
             await pages.note(
               design,
               version: 1,
@@ -115,7 +117,7 @@ void main() {
             await decisions.link(chat.token, 'design/p3', [inter]);
             linked = [blue, green, red, inter];
             await forgetIn(repository, 'red');
-            final state = world.state;
+            final state = first.state;
             await state.seen(chat.chatId, DateTime.utc(2026, 11, 20, 10));
             stateNow = DateTime.utc(2026, 11, 20, 10, 5);
             await state.item(
@@ -137,6 +139,14 @@ void main() {
             await state.item(chat.token, 'parser', markdown: 'Built');
             await state.done(chat.token, 'crash', 'Guarded');
             await state.drop(chat.token, 'old', null);
+            await calls.writeAsString('');
+            await first.close();
+            world = await ModelWorld.start(
+              sessionBuilder,
+              after: first,
+              stateNow: () => stateNow,
+              git: git.path,
+            );
           });
 
           group('when a device opens its stream,', () {
@@ -144,7 +154,6 @@ void main() {
             late List<String> gitCalls;
 
             setUpAll(() async {
-              await calls.writeAsString('');
               model = await world.watch().modelOf(chat.chatId);
               gitCalls = await calls.readAsLines();
             });
@@ -226,7 +235,7 @@ void main() {
             });
 
             test(
-              'then git read each commit linked to "Which color?" and "Which font?" once for its records (chat-open/p1 A).',
+              'then git read each commit linked to "Which color?" and "Which font?" once since the server started (chat-open/p2 A).',
               () {
                 expect(
                   [

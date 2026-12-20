@@ -1908,6 +1908,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<_i1qw39bd.ChatView?>(),
               nullable: true,
             ),
+            'cards': _is.ParameterDescription(
+              name: 'cards',
+              type: _is.getType<bool?>(),
+              nullable: true,
+            ),
           },
           streamParams: {},
           returnType: _is.MethodStreamReturnType.streamType,
@@ -1919,6 +1924,7 @@ class Endpoints extends _is.EndpointDispatch {
               ) => (endpoints['chats'] as _itdgmvvj.ChatsEndpoint).watchModels(
                 session,
                 params['view'],
+                cards: params['cards'],
               ),
         ),
       },
@@ -5208,6 +5214,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<int>(),
               nullable: false,
             ),
+            'cards': _is.ParameterDescription(
+              name: 'cards',
+              type: _is.getType<bool?>(),
+              nullable: true,
+            ),
           },
           streamParams: {},
           returnType: _is.MethodStreamReturnType.streamType,
@@ -5220,6 +5231,7 @@ class Endpoints extends _is.EndpointDispatch {
                   .watchArtifacts(
                     session,
                     params['projectId'],
+                    cards: params['cards'],
                   ),
         ),
         'watch': _is.MethodStreamConnector(

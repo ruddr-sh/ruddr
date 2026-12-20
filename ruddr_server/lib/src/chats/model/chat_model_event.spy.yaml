@@ -1,5 +1,8 @@
 ### The chats' models' stream's one envelope (SPEC §12.1; S154,
 ### chats.watchModels): one stream per device, of every chat not archived.
+### A stream that names cards (S527; chat-open/p2 A) has each decision
+### and page as its card reads it, and then what moved of it, never the
+### whole again; one that names none has each whole, as it moves too.
 ### Each opening, one after a drop included, begins with `listed`, then
 ### every listed chat's model whole, for the app to replace what it held
 ### with them: no device patches across a gap. A chat whose live agent's
@@ -54,7 +57,9 @@ fields:
   ### changes; as the model's records come (chat-open/p1 A), and after a
   ### turn, items or a page that holds it newly (S523); and as a page of
   ### history the device's app read brings its records, before that page's
-  ### `follows`.
+  ### `follows`. On a stream that names cards, as its card reads it
+  ### (RecordCards; S527), and only as the model comes to hold it, or as a
+  ### page of history brings it: what moves of it is a `decisionMoved`.
   decision: ChatDecision?
   ### page: one of the model's pages as it stands now, as decision: one
   ### the chat came to hold (S166), its card in the turn or not; and one
@@ -64,8 +69,18 @@ fields:
   ### newly, comes before the questions it holds newly (S523), its
   ### `follows`, or theirs, naming the model's records on their way till
   ### they're in. As the model's records come, and a page of history's, it
-  ### comes after its questions.
+  ### comes after its questions. On a stream that names cards, as its card
+  ### reads it, as decision: what moves of it is a `pageMoved`.
   page: ChatPageState?
+  ### decisionMoved: what moved of one of the model's decisions, as its
+  ### card reads it, since this stream last told it, on a stream that
+  ### names cards (S527; chat-open/p2 A; ChatsEndpoint.watchModels): one
+  ### it holds not yet, or holds newly, comes as a `decision`, its card.
+  decisionMove: ChatDecisionMove?
+  ### pageMoved: what moved of one of the model's pages, as decisionMoved
+  ### of a decision, on a stream that names cards; with `follows` when
+  ### it holds questions newly.
+  pageMove: ChatPageMove?
   ### draft: the chat's draft as stored, from any device: each write,
   ### clear, stage, bring back and discard. The highest version holds.
   draft: ChatDraft?

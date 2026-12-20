@@ -1,0 +1,21 @@
+### What moved of a decision a card-taking stream holds (S527;
+### chat-open/p2 A): since that stream last told it, as its card reads it
+### (ChatModels' cards), none of what didn't move. The app applies it to
+### the card it holds, and to nothing else.
+class: ChatDecisionMove
+fields:
+  ### The decision that moved.
+  decisionId: int
+  ### Its row, as decisions.watch has it, once it moved; null while it
+  ### stands as told.
+  decision: Decision?
+  ### Its latest version as its card reads it, once a patch or a capture
+  ### moved it: its question, each option's id, title and mark, a check's
+  ### context and code lines, and its captures' names, its options' words
+  ### and its commits left to its own read (decisions.get); null while it
+  ### stands as told.
+  version: DecisionVersion?
+  ### Its thread's entries after those told, in order, each as its card
+  ### reads it: its kind, id, time and what it points at, none of its
+  ### words; null for none.
+  entries: List<DecisionEntry>?

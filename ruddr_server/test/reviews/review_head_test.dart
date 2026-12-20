@@ -202,10 +202,18 @@ void main() {
               },
             );
             await world.restart();
+            // The page's thread as the server holds it (S527), which its
+            // file's write comes just before.
+            final told = await world.pageViewing(pageId);
             await until(
-              () => world
-                  .pageThreadOf(first, 'review-picker')
-                  .any((entry) => entry['kind'] == 'commit'),
+              () => told.any(
+                (event) => [
+                  ...?event.thread,
+                  ?event.entry,
+                ].any((entry) => entry.kind == PageEntryKind.commit),
+              ),
+              what:
+                  'the review\'s page to hold the commit, as the server holds it',
             );
             final chat = await world.streams.page(first.chatId);
 

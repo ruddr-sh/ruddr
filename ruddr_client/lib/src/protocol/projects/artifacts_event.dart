@@ -13,6 +13,8 @@
 import 'package:ruddr_client/src/protocol/protocol.dart' as _iiuo4gst;
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
 import '../chats/model/chat_decision.dart' as _iashvl7a;
+import '../chats/model/chat_decision_move.dart' as _ip976we8;
+import '../chats/model/chat_page_move.dart' as _i3xhvypr;
 import '../chats/model/chat_page_state.dart' as _ipe3pfvx;
 import '../projects/artifacts_event_kind.dart' as _ifthxe0q;
 import '../transcripts/artifact_link.dart' as _isi5oqeu;
@@ -21,7 +23,9 @@ import '../transcripts/artifact_link.dart' as _isi5oqeu;
 /// S173; SPEC §12.1): a snapshot of all of it first, as the server keeps
 /// it, then each change: a chat's artifacts, as its record tells one or it
 /// joins the project or leaves it; a page, as it moves; a question asked
-/// on one.
+/// on one. A watch that names cards (S527; chat-open/p2 A) has each page
+/// and question as its card reads it, then what moved of it, as a chat's
+/// model's stream does.
 abstract class ArtifactsEvent
     implements _isc.SerializableModel, _isc.ProtocolSerialization {
   ArtifactsEvent._({
@@ -32,6 +36,8 @@ abstract class ArtifactsEvent
     this.questions,
     this.page,
     this.question,
+    this.pageMove,
+    this.questionMove,
   });
 
   factory ArtifactsEvent({
@@ -42,6 +48,8 @@ abstract class ArtifactsEvent
     List<_iashvl7a.ChatDecision>? questions,
     _ipe3pfvx.ChatPageState? page,
     _iashvl7a.ChatDecision? question,
+    _i3xhvypr.ChatPageMove? pageMove,
+    _ip976we8.ChatDecisionMove? questionMove,
   }) = _ArtifactsEventImpl;
 
   factory ArtifactsEvent.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -75,6 +83,16 @@ abstract class ArtifactsEvent
           : _iiuo4gst.Protocol().deserialize<_iashvl7a.ChatDecision>(
               jsonSerialization['question'],
             ),
+      pageMove: jsonSerialization['pageMove'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<_i3xhvypr.ChatPageMove>(
+              jsonSerialization['pageMove'],
+            ),
+      questionMove: jsonSerialization['questionMove'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<_ip976we8.ChatDecisionMove>(
+              jsonSerialization['questionMove'],
+            ),
     );
   }
 
@@ -106,6 +124,15 @@ abstract class ArtifactsEvent
   /// now, as it moves, and before the page that first lists it.
   _iashvl7a.ChatDecision? question;
 
+  /// pageMoved: what moved of one of the project's pages the watch holds,
+  /// as its card reads it, since the watch last told it, on a watch that
+  /// names cards (S527); one it holds not yet comes as a `page`.
+  _i3xhvypr.ChatPageMove? pageMove;
+
+  /// questionMoved: what moved of a question asked on one of the
+  /// project's pages, as pageMoved of a page.
+  _ip976we8.ChatDecisionMove? questionMove;
+
   /// Returns a shallow copy of this [ArtifactsEvent]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -121,6 +148,10 @@ abstract class ArtifactsEvent
     _ipe3pfvx.ChatPageState? page = const _UndefinedArtifactsEvent$page(),
     _iashvl7a.ChatDecision? question =
         const _UndefinedArtifactsEvent$question(),
+    _i3xhvypr.ChatPageMove? pageMove =
+        const _UndefinedArtifactsEvent$pageMove(),
+    _ip976we8.ChatDecisionMove? questionMove =
+        const _UndefinedArtifactsEvent$questionMove(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -135,6 +166,8 @@ abstract class ArtifactsEvent
         'questions': questions?.toJson(valueToJson: (v) => v.toJson()),
       if (page != null) 'page': page?.toJson(),
       if (question != null) 'question': question?.toJson(),
+      if (pageMove != null) 'pageMove': pageMove?.toJson(),
+      if (questionMove != null) 'questionMove': questionMove?.toJson(),
     };
   }
 
@@ -156,6 +189,9 @@ abstract class ArtifactsEvent
         ),
       if (page != null) 'page': page?.toJsonForProtocol(),
       if (question != null) 'question': question?.toJsonForProtocol(),
+      if (pageMove != null) 'pageMove': pageMove?.toJsonForProtocol(),
+      if (questionMove != null)
+        'questionMove': questionMove?.toJsonForProtocol(),
     };
   }
 
@@ -177,6 +213,16 @@ class _UndefinedArtifactsEvent$question extends _isc.UndefinedSentinel
   const _UndefinedArtifactsEvent$question();
 }
 
+class _UndefinedArtifactsEvent$pageMove extends _isc.UndefinedSentinel
+    implements _i3xhvypr.ChatPageMove {
+  const _UndefinedArtifactsEvent$pageMove();
+}
+
+class _UndefinedArtifactsEvent$questionMove extends _isc.UndefinedSentinel
+    implements _ip976we8.ChatDecisionMove {
+  const _UndefinedArtifactsEvent$questionMove();
+}
+
 class _ArtifactsEventImpl extends ArtifactsEvent {
   _ArtifactsEventImpl({
     required _ifthxe0q.ArtifactsEventKind kind,
@@ -186,6 +232,8 @@ class _ArtifactsEventImpl extends ArtifactsEvent {
     List<_iashvl7a.ChatDecision>? questions,
     _ipe3pfvx.ChatPageState? page,
     _iashvl7a.ChatDecision? question,
+    _i3xhvypr.ChatPageMove? pageMove,
+    _ip976we8.ChatDecisionMove? questionMove,
   }) : super._(
          kind: kind,
          artifacts: artifacts,
@@ -194,6 +242,8 @@ class _ArtifactsEventImpl extends ArtifactsEvent {
          questions: questions,
          page: page,
          question: question,
+         pageMove: pageMove,
+         questionMove: questionMove,
        );
 
   /// Returns a shallow copy of this [ArtifactsEvent]
@@ -212,6 +262,10 @@ class _ArtifactsEventImpl extends ArtifactsEvent {
     _ipe3pfvx.ChatPageState? page = const _UndefinedArtifactsEvent$page(),
     _iashvl7a.ChatDecision? question =
         const _UndefinedArtifactsEvent$question(),
+    _i3xhvypr.ChatPageMove? pageMove =
+        const _UndefinedArtifactsEvent$pageMove(),
+    _ip976we8.ChatDecisionMove? questionMove =
+        const _UndefinedArtifactsEvent$questionMove(),
   }) {
     return ArtifactsEvent(
       kind: kind ?? this.kind,
@@ -229,6 +283,12 @@ class _ArtifactsEventImpl extends ArtifactsEvent {
       question: question is _isc.UndefinedSentinel
           ? this.question?.copyWith()
           : question,
+      pageMove: pageMove is _isc.UndefinedSentinel
+          ? this.pageMove?.copyWith()
+          : pageMove,
+      questionMove: questionMove is _isc.UndefinedSentinel
+          ? this.questionMove?.copyWith()
+          : questionMove,
     );
   }
 }
