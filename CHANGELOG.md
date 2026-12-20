@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.309.0
+<!-- at 6f12d31b -->
+
+- feat: Shows each step of a Claude or Grok goal and loop in its chat's thread: your goal or loop as your message, each check not met with its reason, each firing and goal turn, a pause or a resume of Grok's goal with who took it, a stop or a clear, and the goal met with its checks, time and tokens. <!-- 20261219153618-S531.md -->
+- feat: Sends `/goal` from the box to Claude, and lets a chat rest once a `/goal`, `/goal pause`, `/goal resume` or `/loop` sent from the box is taken. <!-- 20261219153618-S531.md -->
+- feat: Lets the app stop a chat's loop with a message marked as the loop's stop, which its thread never shows: the agent's own stop of the loop in the turn it opened shows as the loop stopped by you. <!-- 20261219153618-S531.md -->
+- fix: Never shows a Claude loop's firing's prompt, or Claude going on toward its goal by itself, as your message. <!-- 20261219153618-S531.md -->
+
 ## 0.308.0
 <!-- at 20b6b13b -->
 
