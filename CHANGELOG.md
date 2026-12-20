@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.312.1
+<!-- at 593d2859 -->
+
+- perf: Brings a chat's decisions and pages in at once as the app connects, and takes a note you send meanwhile without waiting for them. <!-- 20261219112528-S527.md -->
+- fix: A land's check is no longer called lost in a restart while it still runs: its runner holds its lock until the check's exit is written <!-- 20261220070956-L471.md -->
+
 ## 0.312.0
 <!-- at 6abe66f0 -->
 
