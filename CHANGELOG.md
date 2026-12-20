@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.310.0
+<!-- at 23e52ba2 -->
+
+- feat: Sets a Claude loop with no interval again, with its words, when its agent comes back from a pause, a restart or a crash, since Claude drops such a loop on a resume, and shows it in the thread as the loop set again. A loop you stopped stays stopped. <!-- 20261219175028-S532.md -->
+- feat: Stops asking an agent back from a restart to set its wakes again, and types no restart line at all when its wakes were all the restart ended, since Ruddr now sets its loop again itself. <!-- 20261219175028-S532.md -->
+
 ## 0.309.0
 <!-- at 6f12d31b -->
 
