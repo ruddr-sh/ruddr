@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.307.3
+<!-- at f6975110 -->
+
+- fix: A suggestion's Suggested change head, in a note's Preview, stands on the composer's grey, as the words over it do, never on the code's white or black <!-- 20261220003857-L469.md -->
+
 ## 0.307.2
 <!-- at 7061fa4e -->
 
