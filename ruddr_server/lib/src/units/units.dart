@@ -2696,7 +2696,7 @@ final class Units implements OwedLines, TeamUnits {
   }
 
   /// Refuses the pass of [unit] with [note] (S373; checks.md, checks 2
-  /// and 5): a `Leaves:` line of [note] that names no unit to land
+  /// and 5): a `Leaves:` line of [note] that names no unit that takes it
   /// ([_leftToNone]), or a test pinned to a decision that [patch], the
   /// patch it passes with, its round's or that with its reviewer's tests
   /// (S513), changes or drops, which its done's `Changes:` doesn't name
@@ -2714,8 +2714,7 @@ final class Units implements OwedLines, TeamUnits {
     if (left.isNotEmpty) {
       throw _invalid(
         '${_leavesWords(unit.name, left)}: name the unit that takes it, one '
-        'of the team\'s not landed or dropped; Leaves: none when nothing is '
-        'left',
+        'of the team\'s not dropped; Leaves: none when nothing is left',
       );
     }
     final coordinator = agents.chat(unit.coordinatorChatId)!;
@@ -2733,31 +2732,31 @@ final class Units implements OwedLines, TeamUnits {
   }
 
   /// The words of each `Leaves:` line of [notes], [unit]'s done's or
-  /// pass's, that names no other unit of its team still to land, one not
-  /// landed or dropped (S373; checks.md, check 2), as the line has them:
-  /// `Leaves: none` or `Leaves: nothing` alone leaves nothing (L358).
+  /// pass's, that names no other unit of its team that takes it, one not
+  /// dropped (S373; checks.md, check 2), as the line has them: `Leaves:
+  /// none` or `Leaves: nothing` alone leaves nothing (L358).
   List<String> _leftToNone(TeamUnit unit, Iterable<String?> notes) => [
     for (final note in notes)
       for (final words in labelledIn(note ?? '', 'Leaves'))
-        if (!saysNothing(words) && !_namesUnitToLand(unit, words)) words,
+        if (!saysNothing(words) && !_namesTakingUnit(unit, words)) words,
   ];
 
-  /// Whether [words] name a unit of [unit]'s team but [unit] that's still
-  /// to land: neither landed nor dropped.
-  bool _namesUnitToLand(TeamUnit unit, String words) =>
+  /// Whether [words] name a unit of [unit]'s team but [unit] that takes
+  /// what it leaves: any but a dropped one, a landed one too, which took
+  /// it already, as one landed while [unit] waited does (L474).
+  bool _namesTakingUnit(TeamUnit unit, String words) =>
       _unitWord.allMatches(words).any((match) {
         final named = _named(unit.coordinatorChatId, match[0]!);
         return named != null &&
             named.id != unit.id &&
-            named.status != UnitStatus.landed &&
             named.status != UnitStatus.dropped;
       });
 
-  /// Unit [unit]'s [left], its `Leaves:` lines that name no unit to land,
-  /// as a refusal says them.
+  /// Unit [unit]'s [left], its `Leaves:` lines that name no unit that
+  /// takes it, a dropped one or none, as a refusal says them.
   static String _leavesWords(String unit, List<String> left) =>
       '$unit leaves ${wordList([for (final words in left) '"$words"'])} to '
-      'no unit of the team still to land';
+      'no unit of the team';
 
   /// The tests pinned to a decision that the patch at [patch] changes or
   /// drops, read in [cwd]'s repository ([pinnedChangesOf]) as it applies

@@ -10,10 +10,11 @@ import 'support/unit_world.dart';
 
 /// Nothing put off without its unit (S373; checks.md, check 2): a done's
 /// or a pass's `Leaves:` line names what it leaves for later and the unit
-/// of its team that takes it, one neither landed nor dropped; `Leaves:
-/// none` leaves nothing. The done and the pass refuse a line that names
-/// none, and the land refuses a unit whose done's or pass's line names
-/// none now, saying why, as it's queued and again before it commits.
+/// of its team that takes it, any but a dropped one, a landed one too,
+/// which took it already (L474); `Leaves: none` leaves nothing. The done
+/// and the pass refuse a line that names none, and the land refuses a
+/// unit whose done's or pass's line names none now, saying why, as it's
+/// queued and again before it commits.
 void main() {
   withServerpod(
     'What a unit leaves',
@@ -117,10 +118,9 @@ void main() {
                 isA<AgentException>().having(
                   (error) => error.message,
                   'message',
-                  'S80 leaves "the phone\'s half" to no unit of the team '
-                      'still to land: name the unit that takes it, or ask '
-                      'for one with ruddr unit ask S80; Leaves: none when '
-                      'nothing is left',
+                  'S80 leaves "the phone\'s half" to no unit of the team: '
+                      'name the unit that takes it, or ask for one with '
+                      'ruddr unit ask S80; Leaves: none when nothing is left',
                 ),
               );
               expect(unit.status, UnitStatus.working);
@@ -129,28 +129,16 @@ void main() {
 
           test(
             "when S80's done says Leaves: the rest, S79, which landed, "
-            'then the done is refused, saying what S80 leaves to no unit.',
+            'then it goes to its reviewer: S79 took the rest (L474).',
             () async {
-              final failure = await failureOf(
-                () => world.units.done(
-                  implementer.token,
-                  'S80',
-                  patch,
-                  'Leaves: the rest, S79',
-                ),
+              final printed = await world.units.done(
+                implementer.token,
+                'S80',
+                patch,
+                'done: S80 ready\nLeaves: the rest, S79',
               );
 
-              expect(
-                failure,
-                isA<AgentException>().having(
-                  (error) => error.message,
-                  'message',
-                  startsWith(
-                    'S80 leaves "the rest, S79" to no unit of the team still '
-                    'to land:',
-                  ),
-                ),
-              );
+              expect(printed, startsWith('S80 · to server-reviewer, round 1'));
             },
           );
 
@@ -173,8 +161,7 @@ void main() {
                   (error) => error.message,
                   'message',
                   startsWith(
-                    'S80 leaves "the rest, S80" to no unit of the team still '
-                    'to land:',
+                    'S80 leaves "the rest, S80" to no unit of the team:',
                   ),
                 ),
               );
@@ -229,9 +216,9 @@ void main() {
                       (error) => error.message,
                       'message',
                       'S80 leaves "the edge on a slow disk" to no unit of the '
-                          'team still to land: name the unit that takes it, one '
-                          'of the team\'s not landed or dropped; Leaves: none '
-                          'when nothing is left',
+                          'team: name the unit that takes it, one of the '
+                          'team\'s not dropped; Leaves: none when nothing is '
+                          'left',
                     ),
                   );
                   expect(unit.status, UnitStatus.review);
@@ -265,12 +252,44 @@ void main() {
                       (error) => error.message,
                       'message',
                       'S80 leaves "the phone\'s half, S81" to no unit of the '
-                          'team still to land: add the unit that takes it, '
-                          'then give S80 back for a done that names it: ruddr '
-                          "unit findings S80 <<'MD'",
+                          'team: add the unit that takes it, then give S80 '
+                          "back for a done that names it: ruddr unit findings "
+                          "S80 <<'MD'",
                     ),
                   );
                   expect(unit.status, UnitStatus.passed);
+                },
+              );
+            },
+          );
+
+          group(
+            "and S80 passed with its done saying Leaves: the phone's half, S81, and S81 landed since,",
+            () {
+              setUp(() async {
+                await passed("Leaves: the phone's half, S81");
+                await world.units.landed(coordinator.chatId, ['S81']);
+              });
+
+              test(
+                'when you land S80, '
+                'then S80 lands, its commit on main with s80.txt: S81 took the phone\'s half (L474).',
+                () async {
+                  await world.units.land(coordinator.token, [
+                    'S80',
+                  ], message: 'feat: The desktop half');
+                  await world.units.lands;
+
+                  final unit = await world.unitOf(coordinator, 'S80');
+                  final paths = await world.git(
+                    world.repositoryOf(coordinator),
+                    ['ls-tree', '--name-only', 'main'],
+                  );
+
+                  expect(
+                    (unit.status, paths.split('\n').contains('s80.txt')),
+                    (UnitStatus.landed, true),
+                  );
                 },
               );
             },
@@ -345,7 +364,7 @@ void main() {
                       'message',
                       startsWith(
                         'S80 leaves "the edge on a slow disk, S81" to no unit of '
-                        'the team still to land:',
+                        'the team:',
                       ),
                     ),
                   );
@@ -382,8 +401,7 @@ void main() {
                       (error) => error.message,
                       'message',
                       startsWith(
-                        'S80 leaves "the phone\'s half" to no unit of the team '
-                        'still to land:',
+                        'S80 leaves "the phone\'s half" to no unit of the team:',
                       ),
                     ),
                   );

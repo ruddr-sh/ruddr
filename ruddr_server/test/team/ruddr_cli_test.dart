@@ -2402,10 +2402,9 @@ void main() {
             (pass.exitCode, pass.stdout),
             (
               1,
-              'refused: S1 leaves "the phone half" to no unit of the team '
-                  'still to land: name the unit that takes it, one of the '
-                  "team's not landed or dropped; Leaves: none when nothing "
-                  'is left\n',
+              'refused: S1 leaves "the phone half" to no unit of the team: '
+                  "name the unit that takes it, one of the team's not "
+                  'dropped; Leaves: none when nothing is left\n',
             ),
           );
         },
