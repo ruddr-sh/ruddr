@@ -111,9 +111,16 @@ class FakeApi implements ServerApi {
   /// The views each opening of the models told, in order (A170).
   final viewsTold = <wire.ChatView?>[];
 
+  /// Whether each opening of the models named cards, in order (S527).
+  final modelsCards = <bool>[];
+
   @override
-  Stream<wire.ChatModelEvent> watchModels(wire.ChatView? view) {
+  Stream<wire.ChatModelEvent> watchModels(
+    wire.ChatView? view, {
+    bool cards = false,
+  }) {
     viewsTold.add(view);
+    modelsCards.add(cards);
     if (modelsRefused) {
       return Stream.error(const wire.WebSocketClosedException());
     }
@@ -1133,8 +1140,16 @@ class FakeApi implements ServerApi {
   /// order (S171).
   final artifactsStreams = <int, List<StreamController<wire.ArtifactsEvent>>>{};
 
+  /// Whether each opening of a project's artifacts' stream named cards,
+  /// by its id, in order (S527).
+  final artifactsCards = <int, List<bool>>{};
+
   @override
-  Stream<wire.ArtifactsEvent> watchProjectArtifacts(int projectId) {
+  Stream<wire.ArtifactsEvent> watchProjectArtifacts(
+    int projectId, {
+    bool cards = false,
+  }) {
+    (artifactsCards[projectId] ??= []).add(cards);
     final stream = StreamController<wire.ArtifactsEvent>();
     (artifactsStreams[projectId] ??= []).add(stream);
     return stream.stream;

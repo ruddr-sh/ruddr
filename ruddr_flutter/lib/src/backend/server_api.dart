@@ -19,10 +19,14 @@ abstract interface class ServerApi {
   /// `chat.page(chatId, before)`.
   Future<wire.ChatPage> page(int chatId, {String? before});
 
-  /// `chats.watchModels(view)`: the chats listed, each one's model, then
-  /// each change (S154), their fills filling [view] with the other
-  /// devices' (A170).
-  Stream<wire.ChatModelEvent> watchModels(wire.ChatView? view);
+  /// `chats.watchModels(view, cards)`: the chats listed, each one's model,
+  /// then each change (S154), their fills filling [view] with the other
+  /// devices' (A170). With [cards], each decision and page comes as its
+  /// card reads it, then what moved of it (S527; chat-open/p2 A).
+  Stream<wire.ChatModelEvent> watchModels(
+    wire.ChatView? view, {
+    bool cards = false,
+  });
 
   /// `chat.model(chatId)`: one chat's model whole, an archived one's too
   /// (S154).
@@ -272,10 +276,14 @@ abstract interface class ServerApi {
   /// `projects.list()`.
   Future<List<wire.ProjectView>> projects();
 
-  /// `projects.watchArtifacts(projectId)`: every artifact its chats list,
-  /// each with its chat, the newest first, then each chat's as they change
-  /// (S171).
-  Stream<wire.ArtifactsEvent> watchProjectArtifacts(int projectId);
+  /// `projects.watchArtifacts(projectId, cards)`: every artifact its chats
+  /// list, each with its chat, the newest first, then each chat's as they
+  /// change (S171). With [cards], its pages and their questions come as
+  /// their cards read them, then what moved of each (S527).
+  Stream<wire.ArtifactsEvent> watchProjectArtifacts(
+    int projectId, {
+    bool cards = false,
+  });
 
   /// `projects.watch()`: every project, then each one made and each colour
   /// picked (S106).
@@ -1325,8 +1333,10 @@ class ClientApi implements ServerApi {
       client.chat.page(chatId, before: before);
 
   @override
-  Stream<wire.ChatModelEvent> watchModels(wire.ChatView? view) =>
-      _watched(() => streams.chats.watchModels(view));
+  Stream<wire.ChatModelEvent> watchModels(
+    wire.ChatView? view, {
+    bool cards = false,
+  }) => _watched(() => streams.chats.watchModels(view, cards: cards));
 
   @override
   Future<wire.ChatModel> model(int chatId) => client.chat.model(chatId);
@@ -1617,8 +1627,11 @@ class ClientApi implements ServerApi {
   Future<List<wire.ProjectView>> projects() => client.projects.list();
 
   @override
-  Stream<wire.ArtifactsEvent> watchProjectArtifacts(int projectId) =>
-      _watched(() => streams.projects.watchArtifacts(projectId));
+  Stream<wire.ArtifactsEvent> watchProjectArtifacts(
+    int projectId, {
+    bool cards = false,
+  }) =>
+      _watched(() => streams.projects.watchArtifacts(projectId, cards: cards));
 
   @override
   Stream<wire.ProjectEvent> watchProjects() =>

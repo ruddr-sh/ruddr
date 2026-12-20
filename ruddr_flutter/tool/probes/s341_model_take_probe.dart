@@ -125,7 +125,10 @@ final class _HeldModels extends FakeApi {
   final held = StreamController<wire.ChatModelEvent>();
 
   @override
-  Stream<wire.ChatModelEvent> watchModels(wire.ChatView? view) => held.stream;
+  Stream<wire.ChatModelEvent> watchModels(
+    wire.ChatView? view, {
+    bool cards = false,
+  }) => held.stream;
 }
 
 /// The app open on Retry fix, its history on its way while the server

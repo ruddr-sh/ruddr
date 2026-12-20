@@ -1029,7 +1029,7 @@ Future<void> openReviewOnPhone(
   );
   await showChat(tester, ReviewPage.chat.id);
   await tester.tap(find.text('Open review'));
-  await letPageSettle(tester);
+  await letPageOpen(tester);
 }
 
 /// Taps the review's row reading [name] in its list on the phone, the first

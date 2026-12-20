@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/widgets/still_bars.dart';
 import 'package:ruddr_flutter/src/backend/backend.dart' show Refused;
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/review.dart' show ReviewGroup;
@@ -33,6 +34,7 @@ import '../support/motion.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
 import '../support/phone.dart';
+import '../support/semantics.dart';
 import '../support/system.dart';
 import '../support/work_fixtures.dart';
 import 'new_project_test.dart' show risesOver, stillIn;
@@ -99,6 +101,8 @@ Future<void> openPageHeld(
 }
 
 void main() {
+  readsSemantics();
+
   group(
     "Given Projects open on kestrel's Overview on the desktop, the server holding kestrel's work,",
     () {
@@ -926,7 +930,7 @@ void main() {
 
       testWidgets(
         'when the page opens beside the chat and 600 ms pass, '
-        "then it stands at once from the chat's model, at v1, with no face over it.",
+        'then it stands as still bars where its lines will be, with no face over it (chat-open/p2 A).',
         (tester) async {
           await startWithPage(tester, backend, FakePageWeb());
 
@@ -938,10 +942,13 @@ void main() {
 
           expect(
             (
-              version: inPageBar(find.text('v1')).evaluate().length,
-              face: inPage(find.byType(OnItsWayFace)).evaluate().length,
+              bars: inPage(find.byType(StillBars)).evaluate().length,
+              face: find
+                  .descendant(of: thePage, matching: find.byType(OnItsWayFace))
+                  .evaluate()
+                  .length,
             ),
-            (version: 1, face: 0),
+            (bars: 1, face: 0),
           );
         },
       );
@@ -984,7 +991,7 @@ void main() {
 
       testWidgets(
         "when its card's Open page is clicked and 600 ms pass, "
-        "then the page stands at once from the chat's model, its bar naming it at v1, its title's tip Design pages, with no face over it.",
+        "then the page stands as still bars where its lines will be, its bar naming it from its row, its title's tip Design pages, with no face over it (chat-open/p2 A).",
         (tester) async {
           await startWithPage(tester, backend, FakePageWeb());
 
@@ -1008,10 +1015,13 @@ void main() {
                   )
                   .evaluate()
                   .length,
-              version: inPageBar(find.text('v1')).evaluate().length,
-              face: inPage(find.byType(OnItsWayFace)).evaluate().length,
+              bars: inPage(find.byType(StillBars)).evaluate().length,
+              face: find
+                  .descendant(of: thePage, matching: find.byType(OnItsWayFace))
+                  .evaluate()
+                  .length,
             ),
-            (title: 1, chat: 1, version: 1, face: 0),
+            (title: 1, chat: 1, bars: 1, face: 0),
           );
         },
       );

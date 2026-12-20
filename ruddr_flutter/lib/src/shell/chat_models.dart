@@ -483,30 +483,25 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
             decisions: {...model.decisions, decision.decision.id: decision},
           ),
         );
-      case ChatPageChanged(:final chat, :final page, :final follows):
+      // What moved of one it holds as its card (S527; chat-open/p2 A)
+      // takes its place, moved; one it doesn't hold, let go meanwhile,
+      // moves nothing.
+      case ChatDecisionMoved(:final chat, :final move):
         _change(chat, (model) {
-          final id = page.page.id;
-          // One of the chat's own that left it, dropped or taken by
-          // another, told once more, goes unless its turn holds its card
-          // or a line (S166). One the turn is about to hold comes before
-          // what holds it, and stays.
-          final left =
-              _isOwn(chat, model.pages[id]) &&
-              !_isOwn(chat, page) &&
-              !_turnHolds(model.turn, id);
-          if (!left) {
-            return _following(
-              model.copyWith(pages: {...model.pages, id: page}),
-              follows,
-            );
-          }
-          final held = _following(
-            model.copyWith(pages: {...model.pages}..remove(id)),
-            follows,
+          final held = model.decisions[move.id];
+          if (held == null) return model;
+          return model.copyWith(
+            decisions: {...model.decisions, move.id: held.moved(move)},
           );
-          _letGo(chat, model.copyWith(pages: {...model.pages, id: page}), held);
-          return held;
         });
+      case ChatPageMoved(:final chat, :final move, :final follows):
+        _change(chat, (model) {
+          final held = model.pages[move.id];
+          if (held == null) return model;
+          return _pageChanged(chat, model, held.moved(move), follows);
+        });
+      case ChatPageChanged(:final chat, :final page, :final follows):
+        _change(chat, (model) => _pageChanged(chat, model, page, follows));
       case ChatStateChanged(:final chat, state: final changed):
         _change(
           chat,
@@ -704,6 +699,36 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
         change.expiry == null ? null : ModelPart.historyExpiry,
       ),
     );
+  }
+
+  /// [model] with [page], one of its pages as it stands now, whole or
+  /// moved, and [follows] on their way after it: one of the chat's own that
+  /// left it, dropped or taken by another, told once more, goes unless its
+  /// turn holds its card or a line (S166). One the turn is about to hold
+  /// comes before what holds it, and stays.
+  ChatModel _pageChanged(
+    ChatId chat,
+    ChatModel model,
+    ChatPageState page,
+    Set<ModelPart> follows,
+  ) {
+    final id = page.page.id;
+    final left =
+        _isOwn(chat, model.pages[id]) &&
+        !_isOwn(chat, page) &&
+        !_turnHolds(model.turn, id);
+    if (!left) {
+      return _following(
+        model.copyWith(pages: {...model.pages, id: page}),
+        follows,
+      );
+    }
+    final held = _following(
+      model.copyWith(pages: {...model.pages}..remove(id)),
+      follows,
+    );
+    _letGo(chat, model.copyWith(pages: {...model.pages, id: page}), held);
+    return held;
   }
 
   /// [model] with its records on their way too, when [follows], what a

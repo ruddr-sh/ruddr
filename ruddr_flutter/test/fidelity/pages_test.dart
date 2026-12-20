@@ -550,7 +550,7 @@ Future<void> drawProjectPage(
   );
   await readDecisions(tester);
   await showProject(tester, Projects.kestrel.id, page: ProjectPage.decisions);
-  await tester.tap(inView(find.text('Decisions page P9')));
+  await tester.tap(inView(find.text(PagesPage.p9Question)));
   await letPageSettle(tester);
   if (back) {
     await pressEscape(tester);

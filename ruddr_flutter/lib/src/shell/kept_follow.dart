@@ -1,11 +1,12 @@
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
-/// Follows what the server keeps of something, a project's work (S159) or
-/// its artifacts (S171), while something reads it, from what it last told,
-/// kept in [kept] for the window's life: a view opens on that at once, and
-/// the server's snapshot brings what changed, then each change. An error
-/// stands only while it has told none: what it told stays meanwhile.
-/// Nothing goes to the device's disk.
+/// Follows what the server keeps of something, a project's work (S159),
+/// its artifacts (S171), a page's view or a decision's (S527), while
+/// something reads it, from what it last told, kept in [kept] for the
+/// window's life: a view opens on that at once, and the server's snapshot
+/// brings what changed, then each change. An error stands only while it
+/// has told none: what it told stays meanwhile. Nothing goes to the
+/// device's disk.
 abstract class KeptFollow<K, T> extends Notifier<AsyncValue<T>> {
   KeptFollow(this.key);
 
@@ -18,11 +19,39 @@ abstract class KeptFollow<K, T> extends Notifier<AsyncValue<T>> {
   /// What the server tells of it, its snapshot first.
   Stream<T> follow();
 
+  /// Whether the server has told it since it opened: false while what it
+  /// holds is what it kept from before, or nothing yet; a watch opened
+  /// again as what it reads moves, such as a page's new version, keeps it.
+  /// What a view does once as it opens, on what the server holds now,
+  /// waits for it, as a version that came while you were away fades in
+  /// (L260); what it draws doesn't (loading.md, *What it read rises in as
+  /// the face goes*). Its first telling tells whoever listens, even one
+  /// equal to what it kept.
+  bool get told => _told;
+  var _told = false;
+
+  /// Whether it was built again, as what it reads moved, since whoever
+  /// listens last heard it: they hear it, what it last told standing while
+  /// the server tells it again, as a stream's provider read again does.
+  var _again = false;
+  var _built = false;
+
   @override
   AsyncValue<T> build() {
+    _again = _built;
+    _built = true;
     final kept = this.kept;
     final told = follow().listen(
-      (value) => state = AsyncData(kept[key] = value),
+      (value) {
+        final first = !_told;
+        _told = true;
+        final now = AsyncData<T>(kept[key] = value);
+        if (first && now == state) {
+          ref.notifyListeners();
+        } else {
+          state = now;
+        }
+      },
       onError: (Object error, StackTrace stack) {
         if (!state.hasValue) state = AsyncError(error, stack);
       },
@@ -31,5 +60,12 @@ abstract class KeptFollow<K, T> extends Notifier<AsyncValue<T>> {
     return kept.containsKey(key)
         ? AsyncData(kept[key] as T)
         : const AsyncLoading();
+  }
+
+  @override
+  bool updateShouldNotify(AsyncValue<T> previous, AsyncValue<T> next) {
+    final again = _again;
+    _again = false;
+    return again || previous != next;
   }
 }

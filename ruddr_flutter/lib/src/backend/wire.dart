@@ -3422,8 +3422,9 @@ ChatDecision? chatDecisionOf(wire.ChatDecision held) =>
     };
 
 /// [held], a page a chat's turn or its history holds, as its card draws
-/// it: a review's with its head, which has no version; null for one the
-/// app can't draw.
+/// it: a review's with its head, which has no version; a card's (S527;
+/// chat-open/p2 A) with none either, its thread as its card reads it, as a
+/// review's; null for one the app can't draw.
 ChatPageState? chatPageStateOf(wire.ChatPageState held) {
   final page = agentPageOf(held.page);
   if (page == null) return null;
@@ -3441,27 +3442,75 @@ ChatPageState? chatPageStateOf(wire.ChatPageState held) {
       for (final question in held.questions) DecisionId(question),
     ]),
     review: switch (held.review) {
-      final review? => ChatReview(
-        source: switch (review.source) {
-          wire.ReviewSource.pr => ReviewSource.pr,
-          wire.ReviewSource.team => ReviewSource.team,
-          // A local branch's (S283) reads as a chat's work's.
-          wire.ReviewSource.local => ReviewSource.branch,
-          _ => ReviewSource.branch,
-        },
-        title: review.title,
-        branch: review.branch,
-        baseBranch: review.baseBranch,
-        head: review.head,
-        folderCount: review.folders,
-        fileCount: review.files,
-        unitCount: review.units,
-        commitCount: review.commits,
-      ),
+      final review? => chatReviewOf(review),
       null => null,
     },
   );
 }
+
+/// [review], a review page's card as a chat's model holds it, as its card
+/// draws it.
+ChatReview chatReviewOf(wire.ChatReview review) => ChatReview(
+  source: switch (review.source) {
+    wire.ReviewSource.pr => ReviewSource.pr,
+    wire.ReviewSource.team => ReviewSource.team,
+    // A local branch's (S283) reads as a chat's work's.
+    wire.ReviewSource.local => ReviewSource.branch,
+    _ => ReviewSource.branch,
+  },
+  title: review.title,
+  branch: review.branch,
+  baseBranch: review.baseBranch,
+  head: review.head,
+  folderCount: review.folders,
+  fileCount: review.files,
+  unitCount: review.units,
+  commitCount: review.commits,
+);
+
+/// [move], what moved of a decision a card-taking stream holds (S527;
+/// chat-open/p2 A), as a chat's model applies it ([ChatDecision.moved]): a
+/// row the app can't draw moves nothing of it, and an entry of a kind it
+/// doesn't know is left out, as a decision's own view leaves it.
+DecisionMove decisionMoveOf(wire.ChatDecisionMove move) => DecisionMove(
+  DecisionId(move.decisionId),
+  decision: switch (move.decision) {
+    final row? => decisionOf(row),
+    null => null,
+  },
+  version: switch (move.version) {
+    final version? => decisionViewOf(version, const []),
+    null => null,
+  },
+  entries: List.unmodifiable([
+    for (final entry in move.entries ?? const <wire.DecisionEntry>[])
+      ?decisionEntryOf(entry),
+  ]),
+);
+
+/// [move], what moved of a page a card-taking stream holds, as
+/// [decisionMoveOf] of a decision's ([ChatPageState.moved]).
+PageMove pageMoveOf(wire.ChatPageMove move) => PageMove(
+  PageId(move.pageId),
+  page: switch (move.page) {
+    final row? => agentPageOf(row),
+    null => null,
+  },
+  entries: List.unmodifiable([
+    for (final entry in move.entries ?? const <wire.PageEntry>[])
+      ?pageEntryOf(entry),
+  ]),
+  questions: switch (move.questions) {
+    final questions? => List.unmodifiable([
+      for (final question in questions) DecisionId(question),
+    ]),
+    null => null,
+  },
+  review: switch (move.review) {
+    final review? => chatReviewOf(review),
+    null => null,
+  },
+);
 
 /// [state], a chat's state as its model holds it: each block with its
 /// newest line, the mark, its team's units and its land queue, and when you

@@ -36,10 +36,11 @@ import '../support/semantics.dart';
 /// When the agent's next reply comes, as the backend's clock tells it.
 var _at = DateTime(2026, 11, 6, 14, 40);
 
-/// Clicks the chip named [name], and waits out what it moves.
+/// Clicks the chip named [name], which opens what it names, and waits out
+/// what it moves.
 Future<void> clickChip(WidgetTester tester, String name) async {
   await tester.tap(chipNamed(name));
-  await letPageSettle(tester);
+  await letPageOpen(tester);
 }
 
 /// [line] on a chat's row in the list.

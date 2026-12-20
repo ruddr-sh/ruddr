@@ -10,6 +10,7 @@ import '../model/page.dart';
 import '../model/page_changes.dart';
 import 'chat_models.dart' show liveChatModelsProvider;
 import 'decisions_state.dart';
+import 'kept_follow.dart';
 import 'list_groups.dart';
 import 'page_web.dart';
 import 'review_state.dart' show reviewShownProvider;
@@ -23,13 +24,15 @@ import 'review_threads.dart' show ThreadsPlaced, reviewThreadsProvider;
 /// and the page as it stands there.
 typedef HeldPage = ({ChatId chat, ChatPageState state});
 
-/// Page [id] as whoever holds it has it (A138), the one resolution every
-/// reader of a page takes, the pane, a chat's list, its Others and Projects'
-/// count alike: the page's own chat's live model, whose copy names that
-/// chat as the page's; else a live model whose turn holds it; none while no
-/// live model holds it, when the page's own read and the server's list
-/// answer for it. Two models that each name their own chat, as a page moves
-/// between them, give every reader the same one.
+/// Page [id]'s card as whoever holds it has it (A138), the one resolution
+/// every reader of a page's row and card takes, the pane's head, a chat's
+/// list, its Others and Projects' count alike: the page's own chat's live
+/// model, whose copy names that chat as the page's; else a live model whose
+/// turn holds it; none while no live model holds it, when the server's list
+/// answers for it. Two models that each name their own chat, as a page
+/// moves between them, give every reader the same one. The pane's body
+/// never reads it: its version and thread come from the page's own read
+/// ([pageViewProvider]; S527).
 final heldPageProvider = Provider.autoDispose.family<HeldPage?, PageId>(
   (ref, id) =>
       ref.watch(liveChatModelsProvider.select((models) => _heldOf(models, id))),
@@ -69,20 +72,55 @@ final agentPageProvider = Provider.autoDispose.family<AgentPage?, PageId>((
       );
 });
 
-/// Page [id]'s latest version as its pane shows it, with its thread: as
-/// whoever holds it has it ([heldPageProvider]), until the page's own read
-/// comes ([_pageViewReadProvider]), which then takes over, failed too; so
-/// that a pane opens whole, as the list does, whether or not the pages'
-/// rows have come (A138). On its way while neither has it.
-final pageViewProvider = Provider.autoDispose
-    .family<AsyncValue<AgentPageView>, PageId>((ref, id) {
-      final read = ref.watch(_pageViewReadProvider(id));
-      if (read.hasValue || read.hasError) return read;
-      final held = ref.watch(
-        heldPageProvider(id).select((held) => held?.state.view),
-      );
-      return held == null ? read : AsyncData(held);
-    });
+/// What each page's own read last told, its latest version with its
+/// thread, by its id, kept in memory for the window's life: a page you
+/// opened before opens on it at once, and its read's snapshot brings what
+/// changed (loading.md, *What it read rises in as the face goes*). Nothing
+/// goes to the device's disk.
+final pageViewsKeptProvider = Provider<Map<PageId, AgentPageView>>((_) => {});
+
+/// Page [id]'s latest version as its pane shows it, with its thread, as
+/// its own read has it ([PageViewFollow]), failed too: on its way till it
+/// first comes, its pane standing as still bars where its lines will be
+/// (S527; chat-open/p2 A), and as it last told from its first frame once
+/// it came before. What a chat's model holds of it is its card's alone,
+/// never its pane's.
+final pageViewProvider = NotifierProvider.autoDispose
+    .family<PageViewFollow, AsyncValue<AgentPageView>, PageId>(
+      PageViewFollow.new,
+    );
+
+/// Whether page [id]'s own read has told its view since it opened
+/// ([KeptFollow.told]): false while what its pane shows is what the read
+/// kept from before, or nothing yet. What the page does once, as it opens,
+/// on what the server holds now waits for it, as a review's open on what
+/// waits on you (A230).
+final pageViewToldProvider = Provider.autoDispose.family<bool, PageId>((
+  ref,
+  id,
+) {
+  ref.watch(pageViewProvider(id));
+  return ref.read(pageViewProvider(id).notifier).told;
+});
+
+/// Follows page [key]'s own read of its latest version, with its thread,
+/// from what it last told ([pageViewsKeptProvider]), as a project's
+/// artifacts are followed ([KeptFollow]): read again when its row tells of
+/// a new version, which comes only on a new watch, the last one standing
+/// till it comes. A page the server refuses fails it, while it has told
+/// none.
+class PageViewFollow extends KeptFollow<PageId, AgentPageView> {
+  PageViewFollow(super.key);
+
+  @override
+  Map<PageId, AgentPageView> get kept => ref.read(pageViewsKeptProvider);
+
+  @override
+  Stream<AgentPageView> follow() {
+    ref.watch(agentPageProvider(key).select((page) => page?.latestVersion));
+    return ref.watch(backendProvider).watchAgentPage(key);
+  }
+}
 
 /// The entry your words sent with [sendId] made, as page [id]'s view
 /// holds it, as its pane shows it ([pageViewProvider]), which takes their
@@ -115,17 +153,7 @@ ProviderListenable<PageEntry?> pageEntrySent(
 /// Reads page [id]'s own view again, as Try again does once its read
 /// failed ([pageViewProvider]).
 void readPageViewAgain(WidgetRef ref, PageId id) =>
-    ref.invalidate(_pageViewReadProvider(id));
-
-/// Page [id]'s own read of its latest version, with its thread, read
-/// again when its row tells of a new version, which comes only on a new
-/// watch: until it comes, the last one stays. A page the server refuses
-/// fails it, and it stays failed.
-final _pageViewReadProvider = StreamProvider.autoDispose
-    .family<AgentPageView, PageId>((ref, id) {
-      ref.watch(agentPageProvider(id).select((page) => page?.latestVersion));
-      return ref.watch(backendProvider).watchAgentPage(id);
-    }, retry: (_, _) => null);
+    ref.invalidate(pageViewProvider(id));
 
 /// The page [decision] is a question of: its project's page of its topic;
 /// null for a decision on no page, or one whose page the window hasn't.

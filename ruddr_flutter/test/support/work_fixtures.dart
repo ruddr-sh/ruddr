@@ -336,9 +336,9 @@ abstract final class CodeWork {
 
   /// The backend with kestrel's [work] and the chats it names, Design pages'
   /// review listed, its code the team's unless [review] gives it, its
-  /// thread empty unless [view] gives it, and Brief's opening, with any
-  /// other [pages] listed; kestrel's [worktrees] and their [files] for Files;
-  /// the [projects], as the server tells them.
+  /// thread empty unless [view] gives it, and Brief's opening, its thread
+  /// empty, with any other [pages] listed; kestrel's [worktrees] and their
+  /// [files] for Files; the [projects], as the server tells them.
   static FakeBackend backend({
     List<WorkRow>? work,
     Review? review,
@@ -353,7 +353,15 @@ abstract final class CodeWork {
       chats: chats,
       projects: projects,
       pages: [ReviewPage.row, ...pages],
-      pageViews: {ReviewPage.id: view ?? ReviewPage.viewOf()},
+      pageViews: {
+        ReviewPage.id: view ?? ReviewPage.viewOf(),
+        briefReview: const AgentPageView(
+          page: briefReview,
+          version: 0,
+          file: '',
+          thread: [],
+        ),
+      },
       reviews: {
         ReviewPage.id: review ?? team,
         briefReview: Review(

@@ -226,18 +226,57 @@ class LargestChatView {
 }
 
 /// A decision as a chat's thread draws its card or a line of yours on it:
-/// its row and its latest version with its thread.
+/// its row and its latest version with its thread, as its card reads them
+/// (S527; chat-open/p2 A): its question, its options' ids, titles and
+/// marks, a check's context and code lines and its captures' names, and
+/// each entry's kind, id and time, none of its words, its options' or its
+/// commits, which its own view reads as it opens
+/// (`decisionViewProvider`).
 @immutable
 class ChatDecision {
   const ChatDecision(this.decision, this.view);
 
   final Decision decision;
   final DecisionView view;
+
+  /// It with [move], what moved of it since its stream last told it: its
+  /// row, its version, each with the thread it holds, and the entries
+  /// after those it holds, as its own view takes each
+  /// ([DecisionView.gained]).
+  ChatDecision moved(DecisionMove move) => ChatDecision(
+    move.decision ?? decision,
+    (move.version?.copyWith(thread: view.thread) ?? view).gainedAll(
+      move.entries,
+    ),
+  );
 }
 
-/// A page as a chat's thread draws its card: its row, its latest version
-/// with its thread (none for a review, which has none), the questions
-/// asked on it, and a review's head.
+/// What moved of a decision a chat's model holds, since its stream last
+/// told it (S527; chat-open/p2 A): its row, its version as its card reads
+/// it, its thread's entries after those told, each as its card reads it;
+/// null or none for what stands as told.
+@immutable
+class DecisionMove {
+  const DecisionMove(
+    this.id, {
+    this.decision,
+    this.version,
+    this.entries = const [],
+  });
+
+  final DecisionId id;
+  final Decision? decision;
+
+  /// Its version as its card reads it, with no thread.
+  final DecisionView? version;
+  final List<DecisionEntry> entries;
+}
+
+/// A page as a chat's thread draws its card: its row, its thread as its
+/// card reads it (S527; chat-open/p2 A), each entry's kind, id, time and
+/// what it points at, none of its words, the questions asked on it, and a
+/// review's head. Its version and its thread's words come with its own
+/// read as it opens (`pageViewProvider`), never from here.
 @immutable
 class ChatPageState {
   const ChatPageState(
@@ -248,12 +287,46 @@ class ChatPageState {
   });
 
   final AgentPage page;
+
+  /// Its thread as its card, its lists and its door count from it; a
+  /// server before S527's whole, which they read as a card's.
   final AgentPageView? view;
 
   /// The decisions asked on it, each among the chat's decisions.
   final List<DecisionId> questions;
 
   /// A review page's head, as its card draws it; null for another page.
+  final ReviewHead? review;
+
+  /// It with [move], what moved of it since its stream last told it: its
+  /// row, its thread's entries after those it holds, as its own view takes
+  /// each ([AgentPageView.gained]), its questions and a review's head.
+  ChatPageState moved(PageMove move) => ChatPageState(
+    move.page ?? page,
+    view: view?.gainedAll(move.entries),
+    questions: move.questions ?? questions,
+    review: move.review ?? review,
+  );
+}
+
+/// What moved of a page a chat's model holds, since its stream last told
+/// it, as [DecisionMove] of a decision: its row, its thread's entries
+/// after those told, every question asked on it once one was asked or
+/// left it, and a review's head; null or none for what stands as told.
+@immutable
+class PageMove {
+  const PageMove(
+    this.id, {
+    this.page,
+    this.entries = const [],
+    this.questions,
+    this.review,
+  });
+
+  final PageId id;
+  final AgentPage? page;
+  final List<PageEntry> entries;
+  final List<DecisionId>? questions;
   final ReviewHead? review;
 }
 
@@ -410,6 +483,29 @@ final class ChatPageChanged extends ChatModelChange {
   /// The parts of its chat's model on their way after it, as
   /// [ChatTurnMoved.follows]: its records while the questions it holds
   /// newly are (S523). None for one that holds none newly.
+  final Set<ModelPart> follows;
+}
+
+/// What moved of one of a chat's model's decisions, which it holds as its
+/// card (S527; chat-open/p2 A): it takes the place of the one held, moved
+/// ([ChatDecision.moved]); one it doesn't hold changes nothing.
+final class ChatDecisionMoved extends ChatModelChange {
+  const ChatDecisionMoved(this.chat, this.move);
+
+  final ChatId chat;
+  final DecisionMove move;
+}
+
+/// What moved of one of a chat's model's pages, as [ChatDecisionMoved] of
+/// a decision, then as [ChatPageChanged] tells it whole: one that left the
+/// chat goes, and [follows] names its questions on their way.
+final class ChatPageMoved extends ChatModelChange {
+  const ChatPageMoved(this.chat, this.move, {this.follows = const {}});
+
+  final ChatId chat;
+  final PageMove move;
+
+  /// As [ChatPageChanged.follows].
   final Set<ModelPart> follows;
 }
 

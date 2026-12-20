@@ -22,6 +22,7 @@ import 'phone_decision.dart';
 import 'project_decisions.dart' show chatDecisionsProvider;
 import '../model/files.dart' show FilesLines;
 import 'files_state.dart' show filesPlaceProvider, FilesOf, FilesPlace;
+import 'kept_follow.dart';
 import 'list_spots.dart' show ListFolds, listSpotsProvider;
 import 'project_work.dart' show CodeShows, codeShowsProvider;
 import 'rail_state.dart';
@@ -32,22 +33,48 @@ import 'sent_once.dart';
 // read as its panel or its row needs it, the side panel that shows one, and
 // what its capture bar shows.
 
-/// Decision [id] as its panel shows it, read again when its row tells of a
-/// new version, which comes only on a new watch (decisions.get): until it
-/// comes, the last one stays. A decision the server refuses fails it, and
-/// it stays failed.
-final decisionViewProvider = StreamProvider.autoDispose
-    .family<DecisionView, DecisionId>((ref, id) {
-      ref.watch(
-        decisionsProvider.select(
-          (decisions) => decisions.value
-              ?.where((decision) => decision.id == id)
-              .firstOrNull
-              ?.latestVersion,
-        ),
-      );
-      return ref.watch(backendProvider).watchDecision(id);
-    }, retry: (_, _) => null);
+/// What each decision's own read last told, its latest version with its
+/// options' bodies, its commits and its thread, by its id, kept in memory
+/// for the window's life: a decision you opened before opens on it at
+/// once, and its read's snapshot brings what changed (loading.md, *What it
+/// read rises in as the face goes*). Nothing goes to the device's disk.
+final decisionViewsKeptProvider = Provider<Map<DecisionId, DecisionView>>(
+  (_) => {},
+);
+
+/// Decision [id] as its panel shows it, as its own read has it
+/// ([DecisionViewFollow]), failed too: on its way till it first comes, and
+/// as it last told from its first frame once it came before.
+final decisionViewProvider = NotifierProvider.autoDispose
+    .family<DecisionViewFollow, AsyncValue<DecisionView>, DecisionId>(
+      DecisionViewFollow.new,
+    );
+
+/// Follows decision [key]'s own read from what it last told
+/// ([decisionViewsKeptProvider]), as a project's artifacts are followed
+/// ([KeptFollow]): read again when its row tells of a new version, which
+/// comes only on a new watch (decisions.get), the last one standing till
+/// it comes. A decision the server refuses fails it, while it has told
+/// none.
+class DecisionViewFollow extends KeptFollow<DecisionId, DecisionView> {
+  DecisionViewFollow(super.key);
+
+  @override
+  Map<DecisionId, DecisionView> get kept => ref.read(decisionViewsKeptProvider);
+
+  @override
+  Stream<DecisionView> follow() {
+    ref.watch(
+      decisionsProvider.select(
+        (decisions) => decisions.value
+            ?.where((decision) => decision.id == key)
+            .firstOrNull
+            ?.latestVersion,
+      ),
+    );
+    return ref.watch(backendProvider).watchDecision(key);
+  }
+}
 
 /// The entry your words sent with [sendId] made, as decision [id]'s view
 /// holds it, as its panel shows it ([decisionViewProvider]), which takes
@@ -97,35 +124,21 @@ class ListedDecision {
   int get hashCode => Object.hash(decision, question);
 }
 
-/// The question of decision [id] as its row says it, once its view is read:
-/// its topic and code for one the server refuses to show.
-final _questionProvider = Provider.autoDispose.family<String?, DecisionId>((
-  ref,
-  id,
-) {
-  final view = ref.watch(decisionViewProvider(id));
-  if (view.value case final view?) return view.question;
-  if (!view.hasError) return null;
-  final decision = ref
-      .watch(decisionsProvider)
-      .value
-      ?.where((decision) => decision.id == id)
-      .firstOrNull;
-  return decision == null
-      ? null
-      : '${decision.topicLabel} ${decision.codeLabel}';
-});
-
-/// Each open decision, in the order they were opened, from the moment its
-/// question is read, so that its row comes whole (decisions-app.md, A36's
-/// answer 1).
+/// Each open decision, in the order they were opened, with its question as
+/// its row says it (S527; chat-open/p2 A), so that its row comes whole
+/// with the list (decisions-app.md, A36's answer 1), and no decision's own
+/// read is opened for it: its topic and code for a row that says none.
 final listedDecisionsProvider = Provider<List<ListedDecision>>((ref) {
   final decisions = ref.watch(decisionsProvider).value ?? const <Decision>[];
   return [
     for (final decision in decisions)
       if (decision.open)
-        if (ref.watch(_questionProvider(decision.id)) case final question?)
-          ListedDecision(decision, question),
+        ListedDecision(
+          decision,
+          decision.question.isEmpty
+              ? '${decision.topicLabel} ${decision.codeLabel}'
+              : decision.question,
+        ),
   ];
 });
 

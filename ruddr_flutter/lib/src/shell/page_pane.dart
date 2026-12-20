@@ -34,6 +34,7 @@ import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
+import '../widgets/still_bars.dart';
 import '../widgets/avatar.dart';
 import '../widgets/beam.dart' show AvatarPalettes;
 import '../widgets/buttons.dart';
@@ -726,9 +727,17 @@ class _PagePaneState extends ConsumerState<PagePane>
   /// Has its view show [view] once it is a version the page doesn't show
   /// yet, but while you write a note, which it waits for: the first where
   /// the panel opened it for, a newer one beside the one shown, where you
-  /// are ([AgentPageLife.want]).
+  /// are ([AgentPageLife.want]). What the page's read kept from before, as
+  /// it opens again, waits for what its read tells now while the view
+  /// shows a version already, so that a version that came while you were
+  /// away comes as one (L260; [PageViewFollow.told]); a view that shows none
+  /// shows it at once.
   void _loadIfNew(AgentPageView view) {
     if (_composing && _life.shown != null) return;
+    if (_life.shown != null &&
+        !ref.read(pageViewProvider(widget.page).notifier).told) {
+      return;
+    }
     _life.want(view, at: _addressFor(widget.shows, view));
   }
 
@@ -1018,7 +1027,7 @@ class _PagePaneState extends ConsumerState<PagePane>
       // What came meanwhile goes on now; where to go waits for the ring.
       return _sync();
     }
-    if (widget.goes != _wentFor) {
+    if (widget.goes != _wentFor && _hereToGo(widget.shows)) {
       _wentFor = widget.goes;
       await _quietly(_go(widget.shows), 'while taking a page to an element');
     } else if (_toOption case final address?) {
@@ -1027,6 +1036,23 @@ class _PagePaneState extends ConsumerState<PagePane>
     }
     _see();
   }
+
+  /// Whether what [shows] names is here for the page to go to: a note once
+  /// its view holds it, or once the server's read since the page opened
+  /// says whether it does, as the read kept from before lacks a note
+  /// written since (S527; loading.md). Its view telling builds the pane
+  /// again, which goes on then.
+  bool _hereToGo(PageShows shows) => switch (shows) {
+    PageNoteShows(:final note) =>
+      ref.read(pageViewProvider(widget.page).notifier).told ||
+          (ref
+                  .read(pageViewProvider(widget.page))
+                  .value
+                  ?.notes
+                  .any((each) => each.id == note) ??
+              false),
+    _ => true,
+  };
 
   /// Reads the names of the states the page's notes and questions stand
   /// at, and where it is.
@@ -1367,15 +1393,23 @@ class _PagePaneState extends ConsumerState<PagePane>
       },
     );
     final view = ref.watch(pageViewProvider(widget.page)).value;
-    // Until its view comes, its chat's agent's face over where it will
-    // stand, once it has been on its way a while; or why it couldn't be
-    // read (A132; loading.md).
-    final viewWait = waitOf(
-      ref.watch(pageViewProvider(widget.page).select(readingOf)),
+    // Until its view comes from its own read, it stands as still bars where
+    // its lines will be, from its first frame (S527; chat-open/p2 A;
+    // loading.md, *Motion*); once that read failed, why, with Try again,
+    // over its chat's agent's still face (A132; loading.md).
+    final viewReading = ref.watch(
+      pageViewProvider(widget.page).select(readingOf),
+    );
+    final viewWait = switch (waitOf(
+      viewReading,
       reading: _reading,
       failed: "Couldn't read the page",
       again: () => readPageViewAgain(ref, widget.page),
-    );
+    )) {
+      final ViewFailed failed => failed,
+      _ => null,
+    };
+    final viewComing = !viewReading.hasValue && viewWait == null;
     final questions = ref.watch(pageQuestionsProvider(widget.page));
     final settled = ref.watch(pageSettledQuestionsProvider(widget.page));
     final reading = ref.watch(pageReadingProvider(widget.page));
@@ -1647,6 +1681,11 @@ class _PagePaneState extends ConsumerState<PagePane>
                         child: _life.view(
                           key: ObjectKey(_life),
                           over: [
+                            Positioned.fill(
+                              child: IgnorePointer(
+                                child: _PageComes(coming: viewComing),
+                              ),
+                            ),
                             Positioned.fill(
                               child: IgnorePointer(
                                 ignoring: wait == null,
@@ -2041,6 +2080,49 @@ const _wholeKey = 'whole:';
 /// What a page's wait says while it reads its view and while its page
 /// opens in it, one wait (L308).
 const _reading = 'Reading the page';
+
+/// A page's place in its pane while its view is on its way from its own
+/// read (S527; chat-open/p2 A): still bars where its lines will be, on its
+/// ground, from the first frame, as a card's stand till its record comes
+/// (chat-open/p1 A, rule 2); fading out as its view comes, the page
+/// loading in under them (loading.md, *Motion*).
+class _PageComes extends StatelessWidget {
+  const _PageComes({required this.coming});
+
+  /// Whether its view is on its way.
+  final bool coming;
+
+  /// A bar's row, about a page's line with its room.
+  static const _row = 30.0;
+
+  /// The room around them, about a page's own.
+  static const _room = EdgeInsets.fromLTRB(32, 28, 32, 0);
+
+  @override
+  Widget build(BuildContext context) => AnimatedSwitcher(
+    duration: Motion.of(context).medium,
+    switchInCurve: Motion.curve,
+    switchOutCurve: Motion.reverseCurve,
+    child: coming
+        ? ColoredBox(
+            key: const ValueKey('bars'),
+            color: Palette.of(context).well,
+            child: Padding(
+              padding: _room,
+              child: LayoutBuilder(
+                builder: (context, room) => Align(
+                  alignment: Alignment.topLeft,
+                  child: StillBars(
+                    count: math.max(1, (room.maxHeight / _row).floor()),
+                    rowHeight: _row,
+                  ),
+                ),
+              ),
+            ),
+          )
+        : const SizedBox.expand(key: ValueKey('none')),
+  );
+}
 
 /// Why [page]'s [version] couldn't open, as its view's place says it
 /// (L256; loading.md, *Out of reach*); null for [failure] none. One the

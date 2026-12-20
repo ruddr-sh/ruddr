@@ -1162,6 +1162,14 @@ Future<void> openPageIn(
   ProviderScope.containerOf(
     tester.element(find.byType(RuddrApp)),
   ).read(sidePanelProvider.notifier).openPage(id, shows: shows);
+  await letPageOpen(tester);
+}
+
+/// Lets a page or a decision just opened take its own read, which comes a
+/// frame after it opens (S527; chat-open/p2 A), then waits out what it
+/// moves, as [letPageSettle] does.
+Future<void> letPageOpen(WidgetTester tester) async {
+  await tester.pump();
   await letPageSettle(tester);
 }
 
@@ -1186,7 +1194,7 @@ Future<void> openPageExpanded(
     tester.element(find.byType(RuddrApp)),
   ).read(sidePanelProvider.notifier);
   panel.openPage(id, shows: shows);
-  await letPageSettle(tester);
+  await letPageOpen(tester);
   panel.expand();
   await letPageSettle(tester);
 }

@@ -585,7 +585,10 @@ final class ServerBackend implements Backend {
     return _watched<ChatModelChange>(() {
       final again = opened++ > 0;
       return _api
-          .watchModels(view == null ? null : wireChatViewOf(view))
+          // It takes each record as its card reads it, and what moves of it
+          // (S527; chat-open/p2 A): a record's own read brings the rest as
+          // it opens.
+          .watchModels(view == null ? null : wireChatViewOf(view), cards: true)
           .expand((event) {
             if (again && event.kind == wire.ChatModelEventKind.listed) {
               _tellShows();
@@ -699,6 +702,21 @@ final class ServerBackend implements Backend {
                 held,
                 follows: modelPartsOf(event.follows),
               ),
+        ];
+      // What moved of a record it holds as its card (S527).
+      case wire.ChatModelEventKind.decisionMoved when chat != null:
+        return [
+          if (event.decisionMove case final move?)
+            ChatDecisionMoved(ChatId(chat), decisionMoveOf(move)),
+        ];
+      case wire.ChatModelEventKind.pageMoved when chat != null:
+        return [
+          if (event.pageMove case final move?)
+            ChatPageMoved(
+              ChatId(chat),
+              pageMoveOf(move),
+              follows: modelPartsOf(event.follows),
+            ),
         ];
       case wire.ChatModelEventKind.draft when chat != null:
         return [
@@ -1544,10 +1562,9 @@ final class ServerBackend implements Backend {
     final pages = <PageId, ChatPageState>{};
     final questions = <DecisionId, ChatDecision>{};
     var told = const ProjectKept();
-    // Keeps [held], or lets it go with its questions once its row says its
+    // Keeps [page], or lets it go with its questions once its row says its
     // agent dropped it; whether its questions went.
-    bool keepPage(wire.ChatPageState held) {
-      final page = chatPageStateOf(held);
+    bool keepPage(ChatPageState? page) {
       if (page == null) return false;
       if (!page.page.dropped) {
         pages[page.page.id] = page;
@@ -1567,8 +1584,11 @@ final class ServerBackend implements Backend {
       }
     }
 
-    final changes = _watched(() => _api.watchProjectArtifacts(project.value))
-        .listen((event) {
+    final changes =
+        _watched(
+          // As the chats' models' stream, it takes cards (S527).
+          () => _api.watchProjectArtifacts(project.value, cards: true),
+        ).listen((event) {
           var artifactsMoved = false;
           var pagesMoved = false;
           var questionsMoved = false;
@@ -1586,7 +1606,9 @@ final class ServerBackend implements Backend {
                 }
               }
               event.questions?.forEach(keepQuestion);
-              event.pages?.forEach(keepPage);
+              for (final page in event.pages ?? const <wire.ChatPageState>[]) {
+                keepPage(chatPageStateOf(page));
+              }
               artifactsMoved = pagesMoved = questionsMoved = true;
             case wire.ArtifactsEvent(
               kind: wire.ArtifactsEventKind.changed,
@@ -1602,8 +1624,28 @@ final class ServerBackend implements Backend {
               kind: wire.ArtifactsEventKind.page,
               :final page?,
             ):
-              questionsMoved = keepPage(page);
+              questionsMoved = keepPage(chatPageStateOf(page));
               pagesMoved = true;
+            // What moved of a page or a question it holds as its card
+            // (S527); one it doesn't hold moves nothing.
+            case wire.ArtifactsEvent(
+              kind: wire.ArtifactsEventKind.pageMoved,
+              :final pageMove?,
+            ):
+              final move = pageMoveOf(pageMove);
+              final was = pages[move.id];
+              if (was == null) return;
+              questionsMoved = keepPage(was.moved(move));
+              pagesMoved = true;
+            case wire.ArtifactsEvent(
+              kind: wire.ArtifactsEventKind.questionMoved,
+              :final questionMove?,
+            ):
+              final move = decisionMoveOf(questionMove);
+              final was = questions[move.id];
+              if (was == null) return;
+              questions[move.id] = was.moved(move);
+              questionsMoved = true;
             case wire.ArtifactsEvent(
               kind: wire.ArtifactsEventKind.question,
               :final question?,

@@ -1208,8 +1208,11 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
 
   /// Closes the thread's card open once the review no longer holds its
   /// thread (A213), after the frame, as what reads it builds: your note's
-  /// once the review's notes, read, don't; GitHub's once the PR's threads,
-  /// read, don't (A197), its card standing while they're on their way.
+  /// once the review's notes, as the server's read since it opened tells
+  /// them, don't, never on those its read kept from before, which lack a
+  /// note written since (S527; loading.md); GitHub's once the PR's
+  /// threads, read, don't (A197), its card standing while they're on their
+  /// way.
   void _closeIfGone() {
     // A card opened from outside the unit the review is narrowed to, as a
     // chat's link to another unit's note opens it, brings the team's
@@ -1237,7 +1240,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     }
     bool gone() => switch (_card) {
       ReviewThreadCard(:final note) =>
-        ref.read(pageViewProvider(widget.page)).hasValue &&
+        ref.read(pageViewToldProvider(widget.page)) &&
             _threadNamed(note) == null &&
             (!isGitHubThreadKey(note) ||
                 ref.read(reviewScopedProvider(widget.page)).value?.github !=
@@ -4195,7 +4198,13 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     // writes builds nothing here (A211).
     final ofChat = page?.chat;
     final reviewRead = ref.watch(reviewScopedProvider(widget.page));
-    final review = reviewRead.value;
+    // Its notes come with its page's own read as it opens (S527;
+    // chat-open/p2 A): the review is in once both are, its code coming
+    // with its notes, so that nothing moves under them as they come.
+    final notesRead = ref.watch(
+      pageViewProvider(widget.page).select(readingOf),
+    );
+    final review = notesRead.hasValue ? reviewRead.value : null;
     // The review whole, whatever unit it's narrowed to (A297): the version
     // its hold compares, and the Units key's every unit.
     final team = ref.watch(reviewShownProvider(widget.page)).value;
@@ -4390,12 +4399,20 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
 
     // A pick of the place takes the code to the change in front of you,
     // and the panel's to the note it shows, once laid out, and once the
-    // review and its notes are here to go to.
+    // review and its notes are here to go to: the note's once its thread
+    // is, or once the server's read since the review opened says whether
+    // it is, as the read kept from before lacks a note written since
+    // (S527; loading.md).
     final ready =
         review != null && ref.watch(pageViewProvider(widget.page)).hasValue;
-    if (ready && (place.goes != _wentFor || widget.goes != _pageWentFor)) {
-      final byPlace = place.goes != _wentFor;
-      final byPage = widget.goes != _pageWentFor;
+    final told = ref.watch(pageViewToldProvider(widget.page));
+    final noteHere = switch (widget.shows) {
+      PageNoteShows(:final note) => told || _threadNamed(note) != null,
+      _ => true,
+    };
+    final byPlace = ready && place.goes != _wentFor;
+    final byPage = ready && noteHere && widget.goes != _pageWentFor;
+    if (byPlace || byPage) {
       // The code opening on the change in front of you goes to none: the
       // review's own open, and a file's, a commit's or a lens's, which
       // name no change, land on their first change left quietly, its gold
@@ -4403,7 +4420,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       // and so does the panel's pick of a thread going to its lines.
       final opening = _wentFor < 0 || place.at == null;
       _wentFor = place.goes;
-      _pageWentFor = widget.goes;
+      if (byPage) _pageWentFor = widget.goes;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         // The file shown for the lines the code goes to: it goes on to
@@ -4442,10 +4459,12 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       });
     }
     // What waits on you, asked for as the review opened (A230), once the
-    // review and its notes are here: after what the opening lands on, its
-    // callback coming after the one just above, so a file it shows for the
-    // thread is laid out, the place's next pick, before the thread opens.
-    if (ready && place.waiting) {
+    // review and its notes as the server holds them now are here, not
+    // those its read kept from before (S527): after what the opening lands
+    // on, its callback coming after the one just above, so a file it shows
+    // for the thread is laid out, the place's next pick, before the thread
+    // opens.
+    if (ready && place.waiting && told) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || !ref.read(reviewPlaceProvider(widget.page)).waiting) {
           return;
@@ -5151,15 +5170,18 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         );
       },
     );
-    // Until the review is in, on both devices, its chat's agent's face once
-    // it has been on its way a while, or why it couldn't be read; it fades
-    // in as the face goes (loading.md).
+    // Until the review is in, its notes with it, on both devices, its
+    // chat's agent's face once it has been on its way a while, or why it
+    // couldn't be read, either read; it fades in as the face goes
+    // (loading.md).
     final wait = review == null
         ? waitOf(
-            reviewRead,
+            reviewRead.hasValue ? notesRead : reviewRead,
             reading: 'Reading the review',
             failed: "Couldn't read the review",
-            again: () => ref.invalidate(reviewProvider(widget.page)),
+            again: reviewRead.hasValue
+                ? () => readPageViewAgain(ref, widget.page)
+                : () => ref.invalidate(reviewProvider(widget.page)),
           )
         : null;
     if (_phone) {

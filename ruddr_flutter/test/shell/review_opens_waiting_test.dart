@@ -282,6 +282,42 @@ void main() {
   );
 
   testWidgets(
+    "Given Design pages' review, your notes n1 on the picker's lines 42 to 43 and n3 on its line 20, last shown at the picker test, its agent's answers to both come while it shows, neither read, which put it waiting on you, its panel then closed, nothing changing since, "
+    "when the review's card's Open review is clicked, "
+    "then n3's card opens, coming first in the picker (S527).",
+    (tester) async {
+      final thread = [
+        ReviewPage.note,
+        replyOf('n1', 'n2', 'Yes: it returns first now.'),
+        ReviewPage.foldedNote,
+        replyOf('n3', 'n4', 'Yes: the list reads it.'),
+      ];
+      final backend = waitingReview(
+        waits: WorkWaits.answer,
+        thread: notesIn(thread),
+        unread: const {},
+      );
+      setReducedMotion(tester);
+      await startWithReview(tester, backend);
+      await chooseInChatMenu(tester, 'Review its work');
+      await letPageSettle(tester);
+      await showReviewList(tester);
+      await tester.tap(testRow);
+      await letPageSettle(tester);
+      backend.tellPage(ReviewPage.id, viewWith(thread, {'n1', 'n3'}));
+      await letPageSettle(tester);
+      await tester.tap(findTip('Close the panel'));
+      await letPageSettle(tester);
+
+      await tester.tap(find.text('Open review'));
+      await letPageSettle(tester);
+      await letPageSettle(tester);
+
+      expect(cardsOpen(tester), 'n3');
+    },
+  );
+
+  testWidgets(
     "Given Design pages' review on the phone, waiting on you for its agent's answers to your notes n1 on the picker's lines 42 to 43 and n3 on its line 20, neither read, "
     "when the review's card's Open review is tapped in its chat, "
     "then n3's answer shows in the review's sheet, coming first in the picker, and n1's stays unread.",

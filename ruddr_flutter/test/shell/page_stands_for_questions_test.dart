@@ -455,9 +455,9 @@ void main() {
         );
       }
 
-      /// The view's row of decision [decision], by its topic and code.
-      Finder rowOf(Decision decision) =>
-          inView(find.text('${decision.topicLabel} ${decision.codeLabel}'));
+      /// The view's row of the decision asking [question], as the server
+      /// sends its row (S527).
+      Finder rowOf(String question) => inView(find.text(question));
 
       testWidgets(
         'when it shows, '
@@ -480,11 +480,11 @@ void main() {
 
           final tops = [
             for (final row in [
-              rowOf(DecisionsPage.p8),
+              rowOf(DecisionsPage.p8Question),
               inView(find.text('${PagesPage.file} · 2 wait on you')),
-              rowOf(PagesPage.p10),
-              rowOf(PagesPage.p9),
-              rowOf(DecisionsPage.p3),
+              rowOf(PagesPage.p10Question),
+              rowOf(PagesPage.p9Question),
+              rowOf(DecisionsPage.p3Question),
             ])
               tester.getTopLeft(row).dy,
           ];
@@ -561,7 +561,7 @@ void main() {
             for (final row in [
               inView(find.text('ANSWERED')),
               inView(find.text('${PagesPage.file} · 1 waits on Design pages')),
-              rowOf(PagesPage.p9),
+              rowOf(PagesPage.p9Question),
             ])
               tester.getTopLeft(row).dy,
           ];
@@ -574,7 +574,7 @@ void main() {
         "then its row glides down into Answered, on its way midway and there by motion.md's limit.",
         (tester) async {
           await showView(tester);
-          final from = tester.getTopLeft(rowOf(PagesPage.p9)).dy;
+          final from = tester.getTopLeft(rowOf(PagesPage.p9Question)).dy;
 
           backend.decisions = [
             ...DecisionsPage.decisions,
@@ -583,13 +583,13 @@ void main() {
           ];
           await deliver(tester);
           await tester.pump(midMotion);
-          final midway = tester.getTopLeft(rowOf(PagesPage.p9)).dy;
+          final midway = tester.getTopLeft(rowOf(PagesPage.p9Question)).dy;
           await tester.pump(motionLimit - midMotion);
-          final atLimit = tester.getTopLeft(rowOf(PagesPage.p9)).dy;
+          final atLimit = tester.getTopLeft(rowOf(PagesPage.p9Question)).dy;
           await settle(tester);
 
           expect(midway, inExclusiveRange(from, atLimit));
-          expect(atLimit, tester.getTopLeft(rowOf(PagesPage.p9)).dy);
+          expect(atLimit, tester.getTopLeft(rowOf(PagesPage.p9Question)).dy);
         },
       );
     },
@@ -620,7 +620,7 @@ void main() {
       await tester.pump();
 
       expect(
-        tester.getTopLeft(inView(find.text('Decisions page P9'))).dy,
+        tester.getTopLeft(inView(find.text(PagesPage.p9Question))).dy,
         greaterThan(tester.getTopLeft(inView(find.text('ANSWERED'))).dy),
       );
       expect(tester.hasRunningAnimations, isFalse);
@@ -642,7 +642,7 @@ void main() {
       );
 
       /// P9's row in the view, each while it shows.
-      final p9 = inView(find.text('Decisions page P9'));
+      final p9 = inView(find.text(PagesPage.p9Question));
 
       Future<void> showView(WidgetTester tester) async {
         await startWithPage(tester, backend, FakePageWeb());
@@ -749,11 +749,11 @@ void main() {
       await deliver(tester);
       await tester.pump();
 
-      final p9 = inView(find.text('Decisions page P9'));
+      final p9 = inView(find.text(PagesPage.p9Question));
       expect(p9, findsOneWidget);
       expect(
         tester.getTopLeft(p9).dx,
-        tester.getTopLeft(inView(find.text('Decisions page P10'))).dx,
+        tester.getTopLeft(inView(find.text(PagesPage.p10Question))).dx,
       );
       expect(tester.hasRunningAnimations, isFalse);
     },

@@ -173,6 +173,27 @@ void openDecision(
   if (expanded) panel.expand();
 }
 
+/// Closes the side panel, what it shows going, as its door does, and lets
+/// it go.
+Future<void> closeSidePanel(WidgetTester tester) async {
+  ProviderScope.containerOf(
+    tester.element(find.byType(RuddrApp)),
+  ).read(sidePanelProvider.notifier).close();
+  await tester.pump();
+  await tester.pump(motionLimit);
+  await tester.pump();
+}
+
+/// Holds each decision's latest version [backend] sends on its way, for as
+/// long as the test runs or until it completes, made in the test's own
+/// zone, where its frames run.
+Completer<void> holdDecisionViews(FakeBackend backend) {
+  final held = Completer<void>();
+  addTearDown(() => held.isCompleted ? null : held.complete());
+  backend.decisionViewHeld = held.future;
+  return held;
+}
+
 /// Opens [chat] as [openChat] does, and lets its opening end.
 Future<void> showChat(WidgetTester tester, ChatId chat) async {
   openChat(tester, chat);

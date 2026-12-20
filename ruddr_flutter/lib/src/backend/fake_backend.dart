@@ -1009,6 +1009,29 @@ class FakeBackend implements Backend {
     );
   }
 
+  /// [model] as a stream that names cards tells it (S527; [FakeCards]):
+  /// each of its decisions and pages as its card reads it.
+  ChatModel _carded(ChatModel model) => model.copyWith(
+    decisions: _cardsOf(model.decisions),
+    pages: _pageCardsOf(model.pages),
+  );
+
+  /// [decisions] as their cards read them ([FakeCards.decision]).
+  static Map<DecisionId, ChatDecision> _cardsOf(
+    Map<DecisionId, ChatDecision> decisions,
+  ) => {
+    for (final MapEntry(:key, :value) in decisions.entries)
+      key: FakeCards.decision(value),
+  };
+
+  /// [pages] as their cards read them ([FakeCards.page]).
+  static Map<PageId, ChatPageState> _pageCardsOf(
+    Map<PageId, ChatPageState> pages,
+  ) => {
+    for (final MapEntry(:key, :value) in pages.entries)
+      key: FakeCards.page(value),
+  };
+
   /// Each models' stream open now, told that [parts] of a chat's model
   /// came, with what still follows.
   final _partsComing =
@@ -1074,10 +1097,10 @@ class FakeBackend implements Backend {
     final items = _historyHeldBack.remove((chat, at)) ?? const [];
     final pages = _pagesIn(items);
     for (final decision in _decisionsIn(items, pages).values) {
-      tellModels(ChatDecisionChanged(chat, decision));
+      tellModels(ChatDecisionChanged(chat, FakeCards.decision(decision)));
     }
     for (final page in pages.values) {
-      tellModels(ChatPageChanged(chat, page));
+      tellModels(ChatPageChanged(chat, FakeCards.page(page)));
     }
   }
 
@@ -1164,7 +1187,7 @@ class FakeBackend implements Backend {
             }
             listener.add(
               ChatModelWhole(
-                model.copyWith(
+                _carded(model).copyWith(
                   turn: ThreadPage(
                     items: List.unmodifiable([...items, ...change.items]),
                     before: model.turn.before,
@@ -1211,7 +1234,7 @@ class FakeBackend implements Backend {
         if (modelsHeldBack.contains(chat)) continue;
         final model = _toldOf(modelOf(chat));
         told[chat] = (model.decisions, model.pages);
-        listener.add(ChatModelWhole(model));
+        listener.add(ChatModelWhole(_carded(model)));
       }
       for (final chat in [...tails.keys]) {
         if (!listed.contains(chat) || modelsHeldBack.contains(chat)) {
@@ -1235,7 +1258,7 @@ class FakeBackend implements Backend {
       if (!listed.contains(chat)) return;
       final model = _toldOf(modelOf(chat));
       told[chat] = (model.decisions, model.pages);
-      listener.add(ChatModelWhole(model));
+      listener.add(ChatModelWhole(_carded(model)));
       follow(chat);
     }
 
@@ -1248,22 +1271,33 @@ class FakeBackend implements Backend {
       final turn = turnOf(chat);
       final heldPages = _pagesIn(turn.items, of: chat);
       final now = (_decisionsIn(turn.items, heldPages), heldPages);
+      // Each as its card, one it held already as what moved of it (S527).
       for (final MapEntry(key: id, value: held) in now.$1.entries) {
         final was = decisions[id];
-        if (was == null ||
-            was.decision != held.decision ||
-            !identical(was.view, held.view)) {
-          listener.add(ChatDecisionChanged(chat, held));
+        if (was == null) {
+          listener.add(ChatDecisionChanged(chat, FakeCards.decision(held)));
+          continue;
+        }
+        switch (FakeCards.decisionMoved(was, held)) {
+          case (card: final card?, move: _):
+            listener.add(ChatDecisionChanged(chat, card));
+          case (card: _, move: final move?):
+            listener.add(ChatDecisionMoved(chat, move));
+          default:
         }
       }
       for (final MapEntry(key: id, value: held) in now.$2.entries) {
         final was = pages[id];
-        if (was == null ||
-            was.page != held.page ||
-            !identical(was.view, held.view) ||
-            !identical(was.review, held.review) ||
-            !listEquals(was.questions, held.questions)) {
-          listener.add(ChatPageChanged(chat, held));
+        if (was == null) {
+          listener.add(ChatPageChanged(chat, FakeCards.page(held)));
+          continue;
+        }
+        switch (FakeCards.pageMoved(was, held)) {
+          case (card: final card?, move: _):
+            listener.add(ChatPageChanged(chat, card));
+          case (card: _, move: final move?):
+            listener.add(ChatPageMoved(chat, move));
+          default:
         }
       }
       // One of its own that left it, dropped or taken by another chat, is
@@ -1273,7 +1307,9 @@ class FakeBackend implements Backend {
         if (was.page.chat != chat || was.page.dropped) continue;
         if (_pages.where((each) => each.id == id).firstOrNull
             case final page?) {
-          listener.add(ChatPageChanged(chat, _pageStateOf(page)));
+          listener.add(
+            ChatPageChanged(chat, FakeCards.page(_pageStateOf(page))),
+          );
         }
       }
       told[chat] = now;
@@ -1335,7 +1371,7 @@ class FakeBackend implements Backend {
           if (listed.contains(chat) || modelsHeldBack.contains(chat)) continue;
           final model = _toldOf(modelOf(chat));
           told[chat] = (model.decisions, model.pages);
-          listener.add(ChatModelWhole(model));
+          listener.add(ChatModelWhole(_carded(model)));
           follow(chat);
         }
         listed = now;
@@ -1433,8 +1469,8 @@ class FakeBackend implements Backend {
           )
         : ChatHistory(
             fill,
-            decisions: _decisionsIn(fill.items, pages),
-            pages: pages,
+            decisions: _cardsOf(_decisionsIn(fill.items, pages)),
+            pages: _pageCardsOf(pages),
             fillKey: current,
           );
     if (threadReadsWait.remove(chat) case final wait?) await wait;
@@ -1455,8 +1491,8 @@ class FakeBackend implements Backend {
     final pages = _pagesIn(read.items);
     return ChatHistory(
       read,
-      decisions: _decisionsIn(read.items, pages),
-      pages: pages,
+      decisions: _cardsOf(_decisionsIn(read.items, pages)),
+      pages: _pageCardsOf(pages),
     );
   }
 
@@ -2108,8 +2144,8 @@ class FakeBackend implements Backend {
                   ),
           ]..sort(newestArtifactFirst),
         ),
-        pages: Map.unmodifiable(pages),
-        questions: Map.unmodifiable(_decisionsIn(const [], pages)),
+        pages: Map.unmodifiable(_pageCardsOf(pages)),
+        questions: Map.unmodifiable(_cardsOf(_decisionsIn(const [], pages))),
       );
     }
 
@@ -5124,8 +5160,8 @@ class FakeBackend implements Backend {
     };
     void start() {
       if (cancelled) return;
-      listener.add(_decisions);
-      changes = _decisionChanges.stream.listen(listener.add);
+      listener.add(_rowsSent(_decisions));
+      changes = _decisionChanges.stream.map(_rowsSent).listen(listener.add);
     }
 
     final held = decisionsHeld;
@@ -5136,6 +5172,18 @@ class FakeBackend implements Backend {
   /// What every watch of the decisions waits for, while it's set, before
   /// the server lists them, as from a slow server.
   Future<void>? decisionsHeld;
+
+  /// [rows] as the server sends them: each with its question, its latest
+  /// version's, read as it's sent (`Decision.question`), one that names
+  /// its own as it stands.
+  List<Decision> _rowsSent(List<Decision> rows) => List.unmodifiable([
+    for (final row in rows)
+      switch (_views[row.id]?.question) {
+        final question? when row.question.isEmpty && question.isNotEmpty =>
+          row.copyWith(question: question),
+        _ => row,
+      },
+  ]);
 
   /// The decisions as the server lists them now.
   List<Decision> get decisions => _decisions;
@@ -5191,18 +5239,40 @@ class FakeBackend implements Backend {
           return;
         }
         watchedViews.add(id);
-        if (latest == null) {
-          listener
-            ..addError(StateError('no decision ${id.value}'))
-            ..close();
-          return;
+        StreamSubscription<(DecisionId, DecisionView)>? changes;
+        var cancelled = false;
+        listener.onCancel = () {
+          cancelled = true;
+          return changes?.cancel();
+        };
+        void start() {
+          if (cancelled) return;
+          final view = _views[id];
+          if (view == null) {
+            listener
+              ..addError(StateError('no decision ${id.value}'))
+              ..close();
+            return;
+          }
+          listener.add(view);
+          changes = _viewChanges.stream
+              .where((change) => change.$1 == id)
+              .listen((change) => listener.add(change.$2));
         }
-        listener.add(latest);
-        final changes = _viewChanges.stream
-            .where((change) => change.$1 == id)
-            .listen((change) => listener.add(change.$2));
-        listener.onCancel = changes.cancel;
+
+        final held = decisionViewHeld;
+        if (held == null) return start();
+        unawaited(held.then((_) => start()));
       });
+
+  /// What every watch of a decision's latest version waits for, while it's
+  /// set, before the server sends it, as from a slow server.
+  Future<void>? decisionViewHeld;
+
+  /// Forgets decision [id]'s view, as a server that can't read it: each
+  /// watch of its latest version fails from now on, until [tellView] gives
+  /// it one.
+  void forgetDecisionView(DecisionId id) => _views.remove(id);
 
   /// What the server's find gives for each text and project, null for
   /// every project's: none found unless set.
@@ -10470,4 +10540,182 @@ class _TerminalMaps<K> {
   final Map<K, int> drawn;
   final open = <K, Map<Object, (int, int)>>{};
   final news = StreamController<(K, TerminalEvent)>.broadcast();
+}
+
+/// What a card reads of a decision or a page before it's opened, as the
+/// server's `RecordCards` cuts each record for a stream that names cards
+/// (S527; chat-open/p2 A), and what moved of one since a stream told it:
+/// the fake's streams tell the app what the server's tell it.
+abstract final class FakeCards {
+  /// [whole] as its card reads it: its row; its version's question, its
+  /// options' ids, titles and marks, a check's context and code lines and
+  /// its captures' names, its options' words blank and no commits; each
+  /// entry of its thread with none of its words.
+  static ChatDecision decision(ChatDecision whole) => ChatDecision(
+    whole.decision,
+    version(
+      whole.view,
+      kind: whole.decision.kind,
+    ).copyWith(thread: [for (final entry in whole.view.thread) _cut(entry)]),
+  );
+
+  /// [whole], a decision of [kind]'s version, as its card reads it, with no
+  /// thread ([decision]).
+  static DecisionView version(
+    DecisionView whole, {
+    required DecisionKind kind,
+  }) => DecisionView(
+    version: whole.version,
+    blocks: [
+      for (final (index, block) in whole.blocks.indexed)
+        // Its question, `q`, and a check's context, `ctx`, as they are.
+        index == 0 || (index == 1 && kind == DecisionKind.check)
+            ? block
+            : DecisionBlock(
+                id: block.id,
+                title: block.title,
+                recommended: block.recommended,
+                address: block.address,
+              ),
+    ],
+    code: whole.code,
+    captures: whole.captures,
+  );
+
+  /// [whole] as its card reads it: its row, its questions, a review's head,
+  /// and its thread with none of its words, as a review's has no version;
+  /// neither its version nor its notes unread, which its pane reads.
+  static ChatPageState page(ChatPageState whole) => ChatPageState(
+    whole.page,
+    view: switch (whole.view) {
+      final view? => AgentPageView(
+        page: view.page,
+        version: 0,
+        file: '',
+        thread: [for (final entry in view.thread) _cutPage(entry)],
+      ),
+      null => null,
+    },
+    questions: whole.questions,
+    review: whole.review,
+  );
+
+  /// What moved of decision [now] since [was], as the stream told it, as
+  /// its card reads it; null when nothing did. A thread that isn't
+  /// [was]'s with entries after it, as one an edit or a delete changed,
+  /// can't be told as a move: [card] then, as a server tells it again.
+  static ({ChatDecision? card, DecisionMove? move}) decisionMoved(
+    ChatDecision was,
+    ChatDecision now,
+  ) {
+    final after = _after(was.view.thread, now.view.thread);
+    if (after == null) return (card: decision(now), move: null);
+    final row = now.decision == was.decision ? null : now.decision;
+    final version =
+        now.view.version == was.view.version &&
+            listEquals(now.view.captures, was.view.captures)
+        ? null
+        : FakeCards.version(now.view, kind: now.decision.kind);
+    if (row == null && version == null && after.isEmpty) {
+      return (card: null, move: null);
+    }
+    return (
+      card: null,
+      move: DecisionMove(
+        now.decision.id,
+        decision: row,
+        version: version,
+        entries: [for (final entry in after) _cut(entry)],
+      ),
+    );
+  }
+
+  /// What moved of page [now] since [was], as [decisionMoved] of a
+  /// decision.
+  static ({ChatPageState? card, PageMove? move}) pageMoved(
+    ChatPageState was,
+    ChatPageState now,
+  ) {
+    final after = _after(
+      was.view?.thread ?? const [],
+      now.view?.thread ?? const [],
+    );
+    if (after == null) return (card: page(now), move: null);
+    final row = now.page == was.page ? null : now.page;
+    final questions = listEquals(now.questions, was.questions)
+        ? null
+        : now.questions;
+    final review = identical(now.review, was.review) ? null : now.review;
+    if (row == null && questions == null && review == null && after.isEmpty) {
+      return (card: null, move: null);
+    }
+    return (
+      card: null,
+      move: PageMove(
+        now.page.id,
+        page: row,
+        entries: [for (final entry in after) _cutPage(entry)],
+        questions: questions,
+        review: review,
+      ),
+    );
+  }
+
+  /// The entries of [now] after [was]'s, when [now] is [was] with entries
+  /// after it, the very ones; null when it isn't.
+  static List<T>? _after<T>(List<T> was, List<T> now) {
+    if (now.length < was.length) return null;
+    for (var at = 0; at < was.length; at++) {
+      if (!identical(now[at], was[at])) return null;
+    }
+    return now.sublist(was.length);
+  }
+
+  /// [whole] with none of its words: its kind, id, time and what it points
+  /// at.
+  static DecisionEntry _cut(DecisionEntry whole) => DecisionEntry(
+    id: whole.id,
+    kind: whole.kind,
+    at: whole.at,
+    pin: whole.pin,
+    path: whole.path,
+    address: whole.address,
+    pageVersion: whole.pageVersion,
+    version: whole.version,
+    options: whole.options,
+    block: whole.block,
+    commits: whole.commits,
+    deletes: whole.deletes,
+    edits: whole.edits,
+    sendId: whole.sendId,
+    editsTaken: whole.editsTaken,
+  );
+
+  /// [whole] with none of its words, as [_cut] a decision's.
+  static PageEntry _cutPage(PageEntry whole) => PageEntry(
+    kind: whole.kind,
+    at: whole.at,
+    id: whole.id,
+    note: whole.note,
+    version: whole.version,
+    path: whole.path,
+    address: whole.address,
+    answers: whole.answers,
+    opened: whole.opened,
+    upTo: whole.upTo,
+    deletes: whole.deletes,
+    edits: whole.edits,
+    byYou: whole.byYou,
+    fromChat: whole.fromChat,
+    toChat: whole.toChat,
+    by: whole.by,
+    round: whole.round,
+    byChat: whole.byChat,
+    asksDraft: whole.asksDraft,
+    github: whole.github,
+    url: whole.url,
+    sent: whole.sent,
+    sendId: whole.sendId,
+    editsTaken: whole.editsTaken,
+  );
 }
