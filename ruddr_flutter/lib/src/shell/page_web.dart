@@ -612,8 +612,10 @@ abstract class WebSurface {
   /// `prefers-color-scheme` reads it, rather than the system's
   /// (navigation.md, *Ctrl+Shift+L turns the theme*): on WebView2 through
   /// DevTools' emulated media ([colorSchemeMedia]), which holds through
-  /// each page it loads after, a load waiting for it; a Mac's and Android's
-  /// views keep the system's. Once its view is made, for one asked before.
+  /// each page it loads after, a load waiting for it. A Mac's views take
+  /// their window's appearance instead, which the window takes from the
+  /// app's theme as a whole (`MacAppearance`; A374), and Android's keep the
+  /// system's. Once its view is made, for one asked before.
   Future<void> scheme(Brightness brightness);
 
   void dispose();

@@ -371,48 +371,78 @@ class AndroidWebViewCreation extends PlatformViewCreation {
   }
 }
 
+/// The app's own runner on a Mac, answered as it answers, on the app's one
+/// channel into it, `ruddr/send_key`, named for its first use, its method
+/// names as the runner reads them: `take`, whether a view takes ⌘+Enter,
+/// which it reads from the key itself (L356), and `theme`, the window's
+/// (A374). It keeps what the app tells it.
+class MacRunner {
+  static const _channel = MethodChannel('ruddr/send_key');
+
+  /// Each `take` the app asked, in turn: the view, by its id, and whether
+  /// it takes ⌘+Enter from its page.
+  final takes = <Map<Object?, Object?>>[];
+
+  /// Each theme the app told the window to take, in turn, by its name.
+  final themes = <String>[];
+
+  /// Answers the runner's channel until the test ends.
+  void answer(WidgetTester tester) {
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(_channel, (call) async {
+      switch (call.method) {
+        case 'take':
+          takes.add(call.arguments as Map<Object?, Object?>);
+        case 'theme':
+          themes.add(call.arguments as String);
+        default:
+          throw MissingPluginException();
+      }
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(_channel, null));
+  }
+
+  /// Has the runner tell the app ⌘+Enter was pressed in [view], by its id,
+  /// as it reads it from the key itself while the view takes it.
+  Future<void> readsSendKey(WidgetTester tester, Object view) =>
+      tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+        _channel.name,
+        const StandardMethodCodec().encodeMethodCall(
+          MethodCall('pressed', {'view': '$view'}),
+        ),
+        (_) {},
+      );
+}
+
 /// A page's view on a Mac's WKWebView, as the app makes it there (A123):
 /// the plugin over Flutter's platform views, whose `create` the test
-/// answers and keeps, beside the app's runner, which reads ⌘+Enter in a
-/// view from the key itself (L356), whose `take` calls it keeps.
+/// answers and keeps, beside the app's runner ([runner]).
 class MacWebViewCreation extends PlatformViewCreation {
   @override
   void register() => MacOSInAppWebViewPlatform.registerWith();
 
-  static const _sendKey = MethodChannel('ruddr/send_key');
+  /// The app's runner, which reads ⌘+Enter in a view from the key itself
+  /// and takes the app's theme for its window.
+  final runner = MacRunner();
 
   /// What the app told the runner of the view made last, in turn: whether
   /// it takes ⌘+Enter from its page.
   List<bool> get takesSendKey => [
-    for (final take in _takes)
+    for (final take in runner.takes)
       if (take['view'] == '${_views.last}') take['takes'] as bool,
   ];
-
-  final _takes = <Map<Object?, Object?>>[];
 
   @override
   void answer(WidgetTester tester) {
     super.answer(tester);
-    final messenger = tester.binding.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(_sendKey, (call) async {
-      if (call.method == 'take') {
-        _takes.add(call.arguments as Map<Object?, Object?>);
-      }
-      return null;
-    });
-    addTearDown(() => messenger.setMockMethodCallHandler(_sendKey, null));
+    runner.answer(tester);
   }
 
   /// Has the runner tell the app ⌘+Enter was pressed in the view made last,
   /// as it reads it from the key itself while the view takes it.
   Future<void> runnerReadsSendKey(WidgetTester tester) =>
-      tester.binding.defaultBinaryMessenger.handlePlatformMessage(
-        _sendKey.name,
-        const StandardMethodCodec().encodeMethodCall(
-          MethodCall('pressed', {'view': '${_views.last}'}),
-        ),
-        (_) {},
-      );
+      runner.readsSendKey(tester, _views.last);
 
   /// Has WebKit end the content process of every view made so far, as it
   /// ends one that crashed or ran out of memory, and the plugin tell the

@@ -10,6 +10,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../theme/form_factor.dart';
 import '../widgets/glyph.dart';
+import 'mac_send_key.dart';
 import 'window_place.dart';
 
 // The app's theme on the desktop (navigation.md, *Ctrl+Shift+L turns the
@@ -127,12 +128,17 @@ class ThemeChoices extends Notifier<ThemeChoice> {
   Future<void> _kept = Future.value();
 
   @override
-  ThemeChoice build() => ref.read(themeChoiceAtStartProvider);
+  ThemeChoice build() {
+    final choice = ref.read(themeChoiceAtStartProvider);
+    _toWindow(choice);
+    return choice;
+  }
 
   /// Turns the theme to the next ([ThemeChoice.next]), kept for the next
   /// window, the window's foot saying it ([themeSaidProvider]).
   void turn() {
     final choice = state = state.next;
+    _toWindow(choice);
     ref.read(themeSaidProvider.notifier).say(choice);
     final file = ref.read(themeChoiceFileProvider);
     if (file == null) return;
@@ -142,7 +148,32 @@ class ThemeChoices extends Notifier<ThemeChoice> {
   /// Once every turn so far is kept.
   @visibleForTesting
   Future<void> kept() => _kept;
+
+  /// Has a Mac's window take [choice] as its appearance ([MacAppearance]),
+  /// as the window starts and at each turn.
+  void _toWindow(ThemeChoice choice) =>
+      unawaited(ref.read(macAppearanceProvider)?.take(choice));
 }
+
+/// A Mac's window, its appearance the theme the device keeps, as the app's
+/// own runner sets it (`macos/Runner/MainFlutterWindow.swift`; A374): aqua
+/// for Light, darkAqua for Dark, and the system's under Auto. A WKWebView
+/// takes its pages' `prefers-color-scheme` from its window's appearance
+/// alone, so a page's and a site's view draw in the app's theme, not the
+/// system's (navigation.md, *Ctrl+Shift+L turns the theme*).
+class MacAppearance {
+  const MacAppearance();
+
+  /// Has the window take [choice]'s appearance: `theme`, with its name, on
+  /// the app's one channel into its runner ([MacSendKey.channel]).
+  Future<void> take(ThemeChoice choice) =>
+      MacSendKey.channel.invokeMethod<void>('theme', choice.name);
+}
+
+/// A Mac's window, which `main` sets on a Mac; none elsewhere, as on
+/// Windows, where each page's and site's view is told the app's scheme
+/// itself, nor in tests, unless one gives it.
+final macAppearanceProvider = Provider<MacAppearance?>((ref) => null);
 
 /// The theme the window's foot says it turned to, for [ThemeSaid.shownFor]
 /// after the turn; null once that passed, or before any.

@@ -10,8 +10,7 @@ class MainFlutterWindow: NSWindow {
     self.setFrame(windowFrame, display: true)
 
     RegisterGeneratedPlugins(registry: flutterViewController)
-    // ⌘+Enter in a page's own view, read from the key itself (L356).
-    SendKeyMonitor.start(messenger: flutterViewController.engine.binaryMessenger)
+    hearApp(on: flutterViewController.engine.binaryMessenger)
 
     super.awakeFromNib()
   }
@@ -21,5 +20,45 @@ class MainFlutterWindow: NSWindow {
   override public func order(_ place: NSWindow.OrderingMode, relativeTo otherWin: Int) {
     super.order(place, relativeTo: otherWin)
     hiddenWindowAtLaunch()
+  }
+
+  /// The app's one channel into its runner, `ruddr/send_key`, named for its
+  /// first use: `take`, whether a page's own view takes ⌘+Enter, read from
+  /// the key itself (SendKeyMonitor; L356), and `theme`, the window's
+  /// theme (A374).
+  private func hearApp(on messenger: FlutterBinaryMessenger) {
+    let channel = FlutterMethodChannel(name: "ruddr/send_key", binaryMessenger: messenger)
+    let sendKey = SendKeyMonitor.start(channel: channel)
+    channel.setMethodCallHandler { [weak self] call, result in
+      switch (call.method, self) {
+      case ("take", _):
+        sendKey.take(call.arguments, result: result)
+      case ("theme", let window?):
+        window.takeTheme(call.arguments, result: result)
+      default:
+        result(FlutterMethodNotImplemented)
+      }
+    }
+  }
+
+  /// Takes the appearance of the theme the app keeps, [theme] its name, as
+  /// the app starts and at each turn (navigation.md, *Ctrl+Shift+L turns
+  /// the theme*): aqua for its Light, darkAqua for its Dark, and the
+  /// system's under its Auto. A WKWebView reads its pages'
+  /// `prefers-color-scheme` from its window's appearance alone, so a page's
+  /// and a site's view then draw in the app's theme, not the system's.
+  private func takeTheme(_ theme: Any?, result: FlutterResult) {
+    switch theme as? String {
+    case "light":
+      appearance = NSAppearance(named: .aqua)
+    case "dark":
+      appearance = NSAppearance(named: .darkAqua)
+    case "auto":
+      appearance = nil
+    default:
+      result(FlutterMethodNotImplemented)
+      return
+    }
+    result(nil)
   }
 }

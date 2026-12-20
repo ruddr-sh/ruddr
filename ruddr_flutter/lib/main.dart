@@ -293,6 +293,13 @@ Future<void> main(List<String> args) async {
         codeWrapFileProvider.overrideWithValue(codeWrap),
         codeWrapsAtStartProvider.overrideWithValue(codeWrapsAtStart ?? true),
         ...themeKept,
+        // A Mac's window, whose appearance its web views draw their pages
+        // in, takes the theme too (A374).
+        macAppearanceProvider.overrideWithValue(
+          defaultTargetPlatform == TargetPlatform.macOS
+              ? const MacAppearance()
+              : null,
+        ),
         railChoicesFileProvider.overrideWithValue(railChoices),
         railChoicesAtStartProvider.overrideWithValue(
           railChoicesAtStart ?? const RailChoices(),

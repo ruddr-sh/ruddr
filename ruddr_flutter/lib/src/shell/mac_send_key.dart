@@ -9,8 +9,10 @@ import 'package:flutter/services.dart';
 /// view's plugin comes from pub and stays as it is, so the window reads the
 /// key, as WebView2's host does on Windows (L355).
 abstract final class MacSendKey {
-  /// The runner's channel: `take` from the app, `pressed` from the runner,
-  /// each naming its view as its controller's `getViewId()` gives it.
+  /// The app's one channel into its runner, named for its first use:
+  /// `take` from the app, `pressed` from the runner, each naming its view as
+  /// its controller's `getViewId()` gives it, and the window's `theme`
+  /// (`MacAppearance`; A374).
   static const channel = MethodChannel('ruddr/send_key');
 
   static final _pressed = StreamController<String>.broadcast(sync: true);

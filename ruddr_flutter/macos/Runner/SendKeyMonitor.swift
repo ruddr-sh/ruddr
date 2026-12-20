@@ -19,9 +19,13 @@ import WebKit
 final class SendKeyMonitor {
   private static var running: SendKeyMonitor?
 
-  /// Starts reading the key, on the app's engine's [messenger].
-  static func start(messenger: FlutterBinaryMessenger) {
-    running = SendKeyMonitor(messenger: messenger)
+  /// Starts reading the key, telling the app on [channel], the app's
+  /// channel into its runner, which hands it each `take`
+  /// (MainFlutterWindow).
+  static func start(channel: FlutterMethodChannel) -> SendKeyMonitor {
+    let monitor = SendKeyMonitor(channel: channel)
+    running = monitor
+    return monitor
   }
 
   private let channel: FlutterMethodChannel
@@ -31,27 +35,29 @@ final class SendKeyMonitor {
 
   private var monitor: Any?
 
-  private init(messenger: FlutterBinaryMessenger) {
-    channel = FlutterMethodChannel(name: "ruddr/send_key", binaryMessenger: messenger)
-    channel.setMethodCallHandler { [weak self] call, result in
-      guard let self, call.method == "take",
-        let arguments = call.arguments as? [String: Any],
-        let view = arguments["view"] as? String,
-        let takes = arguments["takes"] as? Bool
-      else {
-        result(FlutterMethodNotImplemented)
-        return
-      }
-      if takes {
-        self.taking.insert(view)
-      } else {
-        self.taking.remove(view)
-      }
-      result(nil)
-    }
+  private init(channel: FlutterMethodChannel) {
+    self.channel = channel
     monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
       self?.heard(event) ?? event
     }
+  }
+
+  /// Has the view [arguments] names take the key from its page, or leave
+  /// it to the page, as the app's `take` says.
+  func take(_ arguments: Any?, result: FlutterResult) {
+    guard let arguments = arguments as? [String: Any],
+      let view = arguments["view"] as? String,
+      let takes = arguments["takes"] as? Bool
+    else {
+      result(FlutterMethodNotImplemented)
+      return
+    }
+    if takes {
+      taking.insert(view)
+    } else {
+      taking.remove(view)
+    }
+    result(nil)
   }
 
   /// The event on to its window, or nothing once it's taken.
