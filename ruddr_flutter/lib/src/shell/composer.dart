@@ -24,6 +24,7 @@ import '../widgets/fold.dart';
 import '../widgets/glide_size.dart';
 import '../widgets/glyph.dart';
 import '../widgets/own_menu.dart';
+import '../widgets/pointer_gate.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/tip.dart';
 import '../widgets/touch_target.dart';
@@ -572,7 +573,7 @@ enum BoxLine { none, written, always }
 /// is given, half of which a box grows to while it has the caret (polish.md,
 /// *4*; [BoxLook.linesWithCaretIn]): the chat under its header for the
 /// chat's box, a page's margin or its sheet on the phone for its threads'
-/// boxes, and a decision or its answer sheet for its own. A box in no place,
+/// boxes, and a decision's screen on the phone for its own. A box in no place,
 /// or in one with no end, keeps its look's lines with the caret too.
 ///
 /// It's read as it's laid out, in the same frame as the boxes in it, so a
@@ -2086,28 +2087,52 @@ class MessageBox extends HookConsumerWidget {
       // room, which keeps room for it inside their glide while it shows:
       // coming as you start to write, it narrows the words as the glide
       // runs, and the box's first lines glide as the rest do (A70's
-      // review).
+      // review). One its place gives or takes, as a decision's field on
+      // the phone does between its question's page, where it sends a note,
+      // and an option's, where Answer gives what it holds, opens in over
+      // that room and folds away from it as the room glides (motion.md;
+      // A373), and folding away it takes no tap: a press under way on it
+      // comes to nothing, as it did when Send went at once.
       // What sits before Send stands after the words, Send after it,
       // whose coming and going glides the words' room as it does over
       // them.
       final beside = this.beside;
       final alone = send == BoxSend.none && trailing == null && beside == null;
-      final words = Stack(
-        alignment: AlignmentDirectional.bottomStart,
-        children: [
-          Padding(
-            padding: EdgeInsets.only(bottom: look.wordsFoot),
-            child: grownWith(
-              room: sends && beside == null
-                  ? look.send + 8
-                  : alone
-                  ? look.padding.left - look.padding.right
-                  : 0,
+      final sendsHere = sends && beside == null;
+      final without = alone ? look.padding.left - look.padding.right : 0.0;
+      final words = TweenAnimationBuilder<double>(
+        tween: Tween(end: sendsHere ? 1 : 0),
+        duration: send == BoxSend.whileWritten
+            ? Duration.zero
+            : Motion.of(context).medium,
+        curve: Motion.curve,
+        // How much of Send shows, from none to whole.
+        builder: (context, shown, _) => Stack(
+          alignment: AlignmentDirectional.bottomStart,
+          children: [
+            Padding(
+              padding: EdgeInsets.only(bottom: look.wordsFoot),
+              child: grownWith(
+                room: without + (look.send + 8 - without) * shown,
+              ),
             ),
-          ),
-          if (sends && beside == null)
-            Positioned(right: 0, bottom: look.sendFoot, child: sendButton),
-        ],
+            if (shown > 0)
+              Positioned(
+                right: 0,
+                bottom: look.sendFoot,
+                child: TapsWhileShown(
+                  shown: sendsHere,
+                  child: ClipRect(
+                    child: Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      widthFactor: shown,
+                      child: sendButton,
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
       );
       final row = Row(
         crossAxisAlignment: CrossAxisAlignment.end,

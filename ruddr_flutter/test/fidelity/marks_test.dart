@@ -839,36 +839,6 @@ void main() {
   });
 
   testWidgets(
-    "Given P13's answer sheet for A in the light theme, its title written with marks, "
-    'when the screen is captured, '
-    "then the capture is the size of the phone's drawing.",
-    (tester) async {
-      setSystemBrightness(tester, Brightness.light);
-      await showPhoneDecision(tester, _markedP13(), PhoneDecisionPage.p13.id);
-      await chooseOn(tester, option: 'A', pages: 1);
-
-      final size = await captureWindow(tester, 'marks-phone-sheet.light');
-
-      expect(size, phoneDrawing);
-    },
-  );
-
-  testWidgets(
-    "Given P13's answer sheet for A in the dark theme, its title written with marks, "
-    'when the screen is captured, '
-    "then the capture is the size of the phone's drawing.",
-    (tester) async {
-      setSystemBrightness(tester, Brightness.dark);
-      await showPhoneDecision(tester, _markedP13(), PhoneDecisionPage.p13.id);
-      await chooseOn(tester, option: 'A', pages: 1);
-
-      final size = await captureWindow(tester, 'marks-phone-sheet.dark');
-
-      expect(size, phoneDrawing);
-    },
-  );
-
-  testWidgets(
     "Given Home on the phone in the light theme, Search's latest message and P3's question written with marks, "
     'when the screen is captured, '
     "then the capture is the size of the phone's drawing.",

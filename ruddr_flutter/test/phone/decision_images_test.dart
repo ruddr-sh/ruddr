@@ -11,9 +11,10 @@ import '../support/phone_decision.dart';
 import '../support/phone_decision_fixtures.dart';
 import '../support/semantics.dart';
 
-// A decision's own boxes take images on the phone too (S192): its screen's
-// note field and its answer sheet's, each its clip attaching an image that
-// goes with what it gives, kept with the decision's chat's (S84).
+// A decision's own box takes images on the phone too (S192): its screen's
+// field, its clip attaching an image that goes with what it gives, a note
+// on the question's page or an answer on an option's, kept with the
+// decision's chat's (S84).
 
 /// A screenshot of Search's empty state, as the clip picks it.
 final screen = searchScreen();
@@ -111,7 +112,7 @@ void main() {
       );
 
       testWidgets(
-        "when A is chosen, As drawn. written in the answer sheet, the screenshot attached with the sheet's clip and Answer tapped, "
+        "when you swipe to A, write As drawn. in its field, attach the screenshot with its clip and tap Answer, "
         'then the server keeps your answer of A with your words and the screenshot, by its name, the space after its token kept.',
         (tester) async {
           await showPhoneDecision(
@@ -123,17 +124,14 @@ void main() {
             ],
           );
 
-          await chooseOn(tester, option: 'A', pages: 1);
-          await tester.enterText(
-            inSheet(find.byType(EditableText)),
-            'As drawn.',
-          );
+          await swipeToOption(tester, pages: 1);
+          await tester.enterText(decisionField, 'As drawn.');
           await tester.pump();
           await attachWith(
             tester,
-            inSheet(find.bySemanticsLabel('Attach an image')),
+            onDecision(find.bySemanticsLabel('Attach an image')),
           );
-          await tapAndSettle(tester, inSheet(find.text('Answer')));
+          await tapAndSettle(tester, answerButton);
 
           final (_, answer) = backend.decided.single;
           expect(
@@ -145,7 +143,7 @@ void main() {
       );
 
       testWidgets(
-        "when A is chosen, As drawn. written in the answer sheet, the screenshot attached with the sheet's clip, Answer tapped and P13 opened again, "
+        "when you swipe to A, write As drawn. in its field, attach the screenshot with its clip, tap Answer and open P13 again, "
         "then P13's thread shows the screenshot under your answer's words.",
         (tester) async {
           await showPhoneDecision(
@@ -157,17 +155,14 @@ void main() {
             ],
           );
 
-          await chooseOn(tester, option: 'A', pages: 1);
-          await tester.enterText(
-            inSheet(find.byType(EditableText)),
-            'As drawn.',
-          );
+          await swipeToOption(tester, pages: 1);
+          await tester.enterText(decisionField, 'As drawn.');
           await tester.pump();
           await attachWith(
             tester,
-            inSheet(find.bySemanticsLabel('Attach an image')),
+            onDecision(find.bySemanticsLabel('Attach an image')),
           );
-          await tapAndSettle(tester, inSheet(find.text('Answer')));
+          await tapAndSettle(tester, answerButton);
           // Your answer takes P13's screen away, as it passes on.
           await openPhoneDecision(tester, PhoneDecisionPage.p13.id);
 

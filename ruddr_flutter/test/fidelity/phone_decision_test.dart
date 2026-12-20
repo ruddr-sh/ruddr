@@ -25,12 +25,11 @@ Future<void> showP13Option(WidgetTester tester, {required int pages}) async {
   await decodeCaptures(tester);
 }
 
-/// Raises P13's answer sheet for A, As drawn. written in it, as the page's
-/// Answer draws it.
+/// Shows P13's option A, its capture on Home, As drawn. written in its
+/// field, as the page's Answer draws it with the field on the screen.
 Future<void> showP13Answer(WidgetTester tester) async {
   await showP13Option(tester, pages: 1);
-  await tapAndSettle(tester, onDecision(find.text('Choose A')));
-  await tester.enterText(inSheet(find.byType(EditableText)), 'As drawn.');
+  await tester.enterText(decisionField, 'As drawn.');
   await tester.pump();
 }
 
@@ -155,7 +154,7 @@ void main() {
   );
 
   testWidgets(
-    "Given P13's answer sheet for A on the phone, As drawn. written in it, in the light theme, "
+    "Given P13's option A on the phone, its capture on Home, As drawn. written in its field, in the light theme, "
     'when the screen is captured, '
     "then the capture is the size of the phone's drawing.",
     (tester) async {
@@ -174,7 +173,7 @@ void main() {
   );
 
   testWidgets(
-    "Given P13's answer sheet for A on the phone, As drawn. written in it, in the dark theme, "
+    "Given P13's option A on the phone, its capture on Home, As drawn. written in its field, in the dark theme, "
     'when the screen is captured, '
     "then the capture is the size of the phone's drawing.",
     (tester) async {
@@ -193,7 +192,7 @@ void main() {
   );
 
   testWidgets(
-    'Given P13 answered A from its sheet on the phone, with As drawn., opened over its chat, in the light theme, '
+    'Given P13 answered A from its page on the phone, with As drawn., opened over its chat, in the light theme, '
     'when the screen is captured, '
     "then the capture is the size of the phone's drawing.",
     (tester) async {
@@ -205,7 +204,7 @@ void main() {
         PhoneDecisionPage.p13.chat!,
       );
       await showP13Answer(tester);
-      await tapAndSettle(tester, inSheet(find.text('Answer')));
+      await tapAndSettle(tester, answerButton);
 
       final size = await captureWindow(tester, 'phone-decision-sent.light');
 
@@ -214,7 +213,7 @@ void main() {
   );
 
   testWidgets(
-    'Given P13 answered A from its sheet on the phone, with As drawn., opened over its chat, in the dark theme, '
+    'Given P13 answered A from its page on the phone, with As drawn., opened over its chat, in the dark theme, '
     'when the screen is captured, '
     "then the capture is the size of the phone's drawing.",
     (tester) async {
@@ -226,7 +225,7 @@ void main() {
         PhoneDecisionPage.p13.chat!,
       );
       await showP13Answer(tester);
-      await tapAndSettle(tester, inSheet(find.text('Answer')));
+      await tapAndSettle(tester, answerButton);
 
       final size = await captureWindow(tester, 'phone-decision-sent.dark');
 

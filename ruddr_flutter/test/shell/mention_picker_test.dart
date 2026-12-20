@@ -21,7 +21,7 @@ import '../support/page_fixtures.dart';
 import '../support/pages.dart';
 import '../support/phone.dart';
 import '../support/phone_decision.dart'
-    show chooseOn, inSheet, showHome, tapAndSettle;
+    show decisionField, showHome, swipeToOption, tapAndSettle;
 import '../support/system.dart';
 import 'page_margin_test.dart' show webWith;
 import 'page_notes_test.dart' show noteTheRule;
@@ -764,7 +764,7 @@ void main() {
 
   testWidgets(
     "Given Design pages' P8 open from its project's Decisions on the phone, with no chat open, "
-    "when Choose A raises its answer sheet and @ is written in the sheet's field, "
+    "when you swipe to A and write @ in its field, "
     "then the list's first are Design pages, as coordinator, and its team, whose coordinator the answer goes to (L372).",
     (tester) async {
       await showHome(
@@ -781,8 +781,8 @@ void main() {
       await tapAndSettle(tester, projectView('Decisions'));
       await tapAndSettle(tester, find.text('P8'));
 
-      await chooseOn(tester, option: 'A', pages: 1);
-      await tester.enterText(inSheet(find.byType(EditableText)), '@');
+      await swipeToOption(tester, pages: 1);
+      await tester.enterText(decisionField, '@');
       await settle(tester);
 
       expect(namesListed(tester).take(4), [

@@ -228,8 +228,8 @@ Future<void> drawPhoneNext(WidgetTester tester, Brightness brightness) async {
     ),
     PhoneDecisionPage.p13.id,
   );
-  await chooseOn(tester, option: 'A', pages: 1);
-  await tapAndSettle(tester, inSheet(find.text('Answer')));
+  await swipeToOption(tester, pages: 1);
+  await tapAndSettle(tester, answerButton);
 }
 
 /// P13 answered A on the phone, opened again, its options locked until

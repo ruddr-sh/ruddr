@@ -23,7 +23,7 @@ import '../support/semantics.dart';
 import 'page_notes_test.dart' show inSheet, n1OnPhone, n4OnPhone;
 
 // A page's answers waiting with its notes on the phone (S136): your answer
-// to its question, given with its screen's Choose, waits for the sheet's
+// to its question, given with an option's Answer, waits for the sheet's
 // Send notes, counted with them, yours to change or take back meanwhile;
 // and a note that waits edited in the box it was written in, Edit beside
 // Delete where a tap shows them.
@@ -33,17 +33,12 @@ import 'page_notes_test.dart' show inSheet, n1OnPhone, n4OnPhone;
 Future<void> startOnPhone(WidgetTester tester, FakeBackend backend) =>
     startPhoneWithPage(tester, backend, webWith(n4: n4OnPhone, n1: n1OnPhone));
 
-/// Opens P9's screen, swipes to its option [option], [pages] pages on,
-/// taps its Choose and then the answer sheet's Answer, and lets the server
-/// take it.
-Future<void> answerP9(
-  WidgetTester tester, {
-  required String option,
-  required int pages,
-}) async {
+/// Opens P9's screen, swipes [pages] pages on to an option's, taps its
+/// Answer, and lets the server take it.
+Future<void> answerP9(WidgetTester tester, {required int pages}) async {
   await phone.openPhoneDecision(tester, PagesPage.p9.id);
-  await phone.chooseOn(tester, option: option, pages: pages);
-  await phone.tapAndSettle(tester, phone.inSheet(find.text('Answer')));
+  await phone.swipeToOption(tester, pages: pages);
+  await phone.tapAndSettle(tester, phone.answerButton);
 }
 
 /// Opens Design pages, taps the page's card's Open page and its ‹ Threads,
@@ -106,7 +101,7 @@ Finder p9Button(String label) =>
     phone.onDecision(find.widgetWithText(Button, label));
 
 /// Opens P9's screen, ticks its options A and B on their pages, then taps
-/// Answer and the answer sheet's Answer, and lets the server take it.
+/// Answer, and lets the server take it.
 Future<void> answerP9WithAB(WidgetTester tester) async {
   await phone.openPhoneDecision(tester, PagesPage.p9.id);
   await phone.swipeLeft(tester);
@@ -114,7 +109,6 @@ Future<void> answerP9WithAB(WidgetTester tester) async {
   await phone.swipeLeft(tester);
   await phone.tapAndSettle(tester, p9Button('Tick B'));
   await phone.tapAndSettle(tester, p9Button('Answer'));
-  await phone.tapAndSettle(tester, phone.inSheet(find.text('Answer')));
 }
 
 /// What [finder] finds in P9's screen's thread.
@@ -183,9 +177,9 @@ void main() {
         'then its thread holds your answer B alone, waiting, the server keeping B in place of A.',
         (tester) async {
           await startOnPhone(tester, backend);
-          await answerP9(tester, option: 'A', pages: 1);
+          await answerP9(tester, pages: 1);
 
-          await answerP9(tester, option: 'B', pages: 2);
+          await answerP9(tester, pages: 2);
           await phone.openPhoneDecision(tester, PagesPage.p9.id);
 
           expect(
@@ -207,7 +201,7 @@ void main() {
         'then the server takes it back, and P9 waits on you again.',
         (tester) async {
           await startOnPhone(tester, backend);
-          await answerP9(tester, option: 'A', pages: 1);
+          await answerP9(tester, pages: 1);
           await phone.openPhoneDecision(tester, PagesPage.p9.id);
           await tapOnP9(tester, inP9Thread(find.text('answered A')));
 
@@ -228,7 +222,7 @@ void main() {
           await startOnPhone(tester, backend);
           final before = countsOn(tester, 'Design pages');
 
-          await answerP9(tester, option: 'A', pages: 1);
+          await answerP9(tester, pages: 1);
           await tester.binding.handlePopRoute();
           await settle(tester);
 
@@ -378,7 +372,7 @@ void main() {
         (tester) async {
           await startOnPhone(tester, backend);
 
-          await answerP9(tester, option: 'A', pages: 1);
+          await answerP9(tester, pages: 1);
 
           expect(backend.answeredWithNotes, isEmpty);
           expect(p9Answered(backend), ['A']);
@@ -403,7 +397,7 @@ void main() {
 
       testWidgets(
         'when you answer P9 with A and B on its screen, open it again and swipe to A, '
-        'then A reads Ticked, with no Answer beside it.',
+        'then A reads Ticked, the Answer beside it taking no tap until you tick again (L218).',
         (tester) async {
           await startOnPhone(tester, backend);
           await answerP9WithAB(tester);
@@ -412,13 +406,13 @@ void main() {
           await phone.swipeLeft(tester);
 
           expect(p9Button('Ticked'), findsOneWidget);
-          expect(p9Button('Answer'), findsNothing);
+          expect(tester.widget<Button>(p9Button('Answer')).onPressed, isNull);
         },
       );
 
       testWidgets(
-        'when you answer P9 with A and B on its screen, open it again, swipe to A and tap its Ticked, '
-        'then A reads Tick A, and Answer comes beside it for B alone.',
+        'when you answer P9 with A and B on its screen, open it again, swipe to A and tap its Ticked and Answer, '
+        'then the server keeps your answer of B alone.',
         (tester) async {
           await startOnPhone(tester, backend);
           await answerP9WithAB(tester);
@@ -426,9 +420,9 @@ void main() {
           await phone.swipeLeft(tester);
 
           await phone.tapAndSettle(tester, p9Button('Ticked'));
+          await phone.tapAndSettle(tester, p9Button('Answer'));
 
-          expect(p9Button('Tick A'), findsOneWidget);
-          expect(p9Button('Answer'), findsOneWidget);
+          expect(p9Answered(backend), ['B']);
         },
       );
     },

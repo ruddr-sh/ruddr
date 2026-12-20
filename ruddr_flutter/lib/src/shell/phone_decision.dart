@@ -75,7 +75,7 @@ class PhoneHistoryNotifier extends Notifier<PhoneHistory?> {
 /// The options of decision [id], of several choices, ticked on the phone's
 /// screens, in the order you ticked them: kept while the app runs, as the
 /// desktop keeps its picks, until an answer of them goes (decisions.md,
-/// *The phone chooses on the option's screen*). Null until you tick, as
+/// *The phone answers on the option's screen*). Null until you tick, as
 /// the desktop's field until you pick: your answer that waits for Send
 /// notes then shows as the ticks ([Decision.waitingPicks], L218).
 final phoneTicksProvider =

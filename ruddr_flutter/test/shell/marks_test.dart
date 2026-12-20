@@ -8,7 +8,6 @@ import 'package:ruddr_flutter/src/model/decision.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/state.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
-import 'package:ruddr_flutter/src/phone/decision_screen.dart';
 import 'package:ruddr_flutter/src/phone/push.dart';
 import 'package:ruddr_flutter/src/shell/attention.dart';
 import 'package:ruddr_flutter/src/shell/call_toast.dart';
@@ -1135,21 +1134,6 @@ void main() {
           contains(markedTitle),
         );
       });
-
-      testWidgets(
-        'when you choose A, '
-        "then the answer sheet reads A's title's blocks, a line each, with their marks.",
-        (tester) async {
-          await showPhoneDecision(tester, backend, PhoneDecisionPage.p13.id);
-
-          await chooseOn(tester, option: 'A', pages: 1);
-
-          expect(
-            drawnMarks(tester, find.byType(AnswerSheet)),
-            contains(markedTitle),
-          );
-        },
-      );
     },
   );
 

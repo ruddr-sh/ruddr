@@ -19,12 +19,6 @@ import '../support/semantics.dart';
 // one keeps it up. A note given alone closes it as it goes, as the
 // composer's Send puts it away (L129, L174).
 
-/// The field of the decision's question's page, at its foot.
-final questionField = onDecision(find.byType(EditableText)).first;
-
-/// The note's field on the answer sheet.
-final sheetField = inSheet(find.byType(EditableText));
-
 /// [finder]'s widgets in the page's sheet.
 Finder inPageSheet(Finder finder) =>
     find.descendant(of: theSheet, matching: finder);
@@ -63,30 +57,30 @@ void main() {
     );
 
     testWidgets(
-      "when you choose A, tap the sheet's note to bring the keyboard up and tap Answer, "
+      "when you swipe to A, tap its field to bring the keyboard up and tap Answer, "
       'then the keyboard goes down.',
       (tester) async {
         await showPhoneDecision(tester, backend, PhoneDecisionPage.p13.id);
-        await chooseOn(tester, option: 'A', pages: 1);
-        await tester.showKeyboard(sheetField);
+        await swipeToOption(tester, pages: 1);
+        await tester.showKeyboard(decisionField);
 
-        await tapAndSettle(tester, inSheet(find.text('Answer')));
+        await tapAndSettle(tester, answerButton);
 
         expect(tester.testTextInput.isVisible, isFalse);
       },
     );
 
     testWidgets(
-      'when you choose A, write As drawn. in the sheet with the keyboard up and tap Answer, '
+      'when you swipe to A, write As drawn. in its field with the keyboard up and tap Answer, '
       'then the keyboard goes down.',
       (tester) async {
         await showPhoneDecision(tester, backend, PhoneDecisionPage.p13.id);
-        await chooseOn(tester, option: 'A', pages: 1);
-        await tester.showKeyboard(sheetField);
-        await tester.enterText(sheetField, 'As drawn.');
+        await swipeToOption(tester, pages: 1);
+        await tester.showKeyboard(decisionField);
+        await tester.enterText(decisionField, 'As drawn.');
         await tester.pump();
 
-        await tapAndSettle(tester, inSheet(find.text('Answer')));
+        await tapAndSettle(tester, answerButton);
 
         expect(tester.testTextInput.isVisible, isFalse);
       },
@@ -97,8 +91,8 @@ void main() {
       'then the keyboard goes down.',
       (tester) async {
         await showPhoneDecision(tester, backend, PhoneDecisionPage.p13.id);
-        await tester.showKeyboard(questionField);
-        await tester.enterText(questionField, 'Keep the bar.');
+        await tester.showKeyboard(decisionField);
+        await tester.enterText(decisionField, 'Keep the bar.');
         await tester.pump();
 
         await tapAndSettle(tester, onDecision(find.byType(SendButton)));
@@ -112,8 +106,8 @@ void main() {
       'then the note goes.',
       (tester) async {
         await showPhoneDecision(tester, backend, PhoneDecisionPage.p13.id);
-        await tester.showKeyboard(questionField);
-        await tester.enterText(questionField, 'Keep the bar.');
+        await tester.showKeyboard(decisionField);
+        await tester.enterText(decisionField, 'Keep the bar.');
         await tester.pump();
 
         await tapAndSettle(tester, onDecision(find.byType(SendButton)));
@@ -128,7 +122,7 @@ void main() {
 
   testWidgets(
     'Given P13, and P8 opened after it at 14:40, waiting on you in Design pages, P13 on its screen, '
-    'when you choose A, write As drawn. in the sheet with the keyboard up and tap Answer, '
+    'when you swipe to A, write As drawn. in its field with the keyboard up and tap Answer, '
     "then P8's screen shows with the keyboard down.",
     (tester) async {
       final backend = PhoneDecisionPage.backend(
@@ -138,12 +132,12 @@ void main() {
         ],
       );
       await showPhoneDecision(tester, backend, PhoneDecisionPage.p13.id);
-      await chooseOn(tester, option: 'A', pages: 1);
-      await tester.showKeyboard(sheetField);
-      await tester.enterText(sheetField, 'As drawn.');
+      await swipeToOption(tester, pages: 1);
+      await tester.showKeyboard(decisionField);
+      await tester.enterText(decisionField, 'As drawn.');
       await tester.pump();
 
-      await tapAndSettle(tester, inSheet(find.text('Answer')));
+      await tapAndSettle(tester, answerButton);
 
       expect(screenOf(DecisionsPage.p8.id), findsOneWidget);
       expect(tester.testTextInput.isVisible, isFalse);
@@ -163,8 +157,8 @@ void main() {
 
       Future<void> showWritten(WidgetTester tester) async {
         await showPhoneDecision(tester, backend, DecisionsPage.screenCheck.id);
-        await tester.showKeyboard(questionField);
-        await tester.enterText(questionField, 'Seen it.');
+        await tester.showKeyboard(decisionField);
+        await tester.enterText(decisionField, 'Seen it.');
         await tester.pump();
       }
 
@@ -198,8 +192,8 @@ void main() {
       );
       backend.refusals[DecisionsPage.screenCheck.id] = 'C1 is settled already';
       await showPhoneDecision(tester, backend, DecisionsPage.screenCheck.id);
-      await tester.showKeyboard(questionField);
-      await tester.enterText(questionField, 'Seen it.');
+      await tester.showKeyboard(decisionField);
+      await tester.enterText(decisionField, 'Seen it.');
       await tester.pump();
 
       await tapAndSettle(tester, onDecision(find.text('Done')));

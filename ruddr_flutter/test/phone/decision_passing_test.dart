@@ -44,18 +44,18 @@ Finder briefOf(String title) => find
     )
     .first;
 
-/// Chooses A on P13's screen, and taps Answer on its sheet, and waits out
-/// what that moves.
+/// Swipes to A on P13's screen and taps its Answer, and waits out what
+/// that moves.
 Future<void> answerP13(WidgetTester tester) async {
-  await chooseOn(tester, option: 'A', pages: 1);
-  await tapAndSettle(tester, inSheet(find.text('Answer')));
+  await swipeToOption(tester, pages: 1);
+  await tapAndSettle(tester, answerButton);
 }
 
-/// Chooses A on P13's screen, and taps Answer on its sheet, then pumps
-/// frames, with no time passing, until decision [to]'s screen comes.
+/// Swipes to A on P13's screen and taps its Answer, then pumps frames,
+/// with no time passing, until decision [to]'s screen comes.
 Future<void> answerP13Until(WidgetTester tester, DecisionId to) async {
-  await chooseOn(tester, option: 'A', pages: 1);
-  await tester.tap(inSheet(find.text('Answer')));
+  await swipeToOption(tester, pages: 1);
+  await tester.tap(answerButton);
   for (var frame = 0; frame < 10 && screenOf(to).evaluate().isEmpty; frame++) {
     await tester.pump();
   }
@@ -181,8 +181,8 @@ void main() {
         await showPhoneDecision(tester, backend, PhoneDecisionPage.p13.id);
         await answerP13(tester);
 
-        await chooseOn(tester, option: 'A', pages: 1);
-        await tapAndSettle(tester, inSheet(find.text('Answer')));
+        await swipeToOption(tester, pages: 1);
+        await tapAndSettle(tester, answerButton);
 
         expect(
           [
@@ -292,8 +292,8 @@ void main() {
         await openFromNotification(tester, backend, PhoneDecisionPage.p13.id);
         await answerP13(tester);
 
-        await chooseOn(tester, option: 'A', pages: 1);
-        await tapAndSettle(tester, inSheet(find.text('Answer')));
+        await swipeToOption(tester, pages: 1);
+        await tapAndSettle(tester, answerButton);
 
         expect(find.byType(DecisionScreen), findsNothing);
         expect(
@@ -462,12 +462,12 @@ void main() {
       });
 
       testWidgets("when you swipe to A's page, "
-          'then it offers no Choose A.', (tester) async {
+          'then it offers no Answer.', (tester) async {
         await showPhoneDecision(tester, backend, PhoneDecisionPage.p13.id);
 
         await swipeLeft(tester);
 
-        expect(onDecision(find.text('Choose A')), findsNothing);
+        expect(answerButton, findsNothing);
       });
 
       testWidgets('when it shows, '

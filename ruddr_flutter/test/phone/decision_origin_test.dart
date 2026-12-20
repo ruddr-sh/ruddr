@@ -145,8 +145,8 @@ void main() {
         await showHome(tester, backend);
         await showChat(tester, DecisionsPage.designPages.id);
         await tapAndSettle(tester, find.text('Open decision'));
-        await chooseOn(tester, option: 'A', pages: 1);
-        await tapAndSettle(tester, inSheet(find.text('Answer')));
+        await swipeToOption(tester, pages: 1);
+        await tapAndSettle(tester, answerButton);
       }
 
       testWidgets('when you tap Open decision and answer A, '

@@ -13,7 +13,6 @@ import 'package:ruddr_flutter/src/shell/phone_decision.dart';
 import 'app.dart';
 import 'decision_fixtures.dart';
 import 'motion.dart';
-import 'descendant.dart';
 import 'phone.dart';
 import 'phone_decision_fixtures.dart';
 
@@ -26,9 +25,11 @@ Finder screenOf(DecisionId id) => find.byWidgetPredicate(
   (widget) => widget is DecisionScreen && widget.id == id,
 );
 
-/// Finds what [finder] finds in the answer sheet.
-Finder inSheet(Finder finder) =>
-    descendant(of: find.byType(AnswerSheet), matching: finder);
+/// The decision's field, at its screen's foot on every page.
+final decisionField = onDecision(find.byType(EditableText));
+
+/// The golden Answer under the field on an option's page.
+final answerButton = onDecision(find.text('Answer'));
 
 /// Finds the words of a decision's block, drawn as rich text, on the
 /// decision's screen.
@@ -139,15 +140,26 @@ Future<void> tapAndSettle(WidgetTester tester, Finder finder) async {
   await settle(tester);
 }
 
-/// Swipes [pages] pages left from the question's, to option [option]'s,
-/// and taps Choose [option] on it, raising the answer sheet.
-Future<void> chooseOn(
-  WidgetTester tester, {
-  required String option,
-  required int pages,
-}) async {
+/// Lets the frames come, a screen's frame apart, while the decision's pages
+/// move, until they turn from the page they showed, halfway to the next, for
+/// no longer than motion.md's limit.
+Future<void> pumpUntilPagesTurn(WidgetTester tester) async {
+  const frame = Duration(milliseconds: 16);
+  int shows() => tester
+      .widget<PageView>(onDecision(find.byType(PageView)))
+      .controller!
+      .page!
+      .round();
+  final from = shows();
+  for (var passed = Duration.zero; shows() == from; passed += frame) {
+    if (passed > motionLimit) throw StateError('The pages never turned.');
+    await tester.pump(frame);
+  }
+}
+
+/// Swipes [pages] pages left from the question's, to an option's page.
+Future<void> swipeToOption(WidgetTester tester, {required int pages}) async {
   for (var page = 0; page < pages; page++) {
     await swipeLeft(tester);
   }
-  await tapAndSettle(tester, onDecision(find.text('Choose $option')));
 }

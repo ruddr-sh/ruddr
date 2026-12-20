@@ -1219,7 +1219,7 @@ class _SheetRoute extends PopupRoute<void> implements SheetMoves {
     final foot = screen
         .globalToLocal(control.localToGlobal(Offset(0, control.size.height)))
         .dy;
-    // Under a control in the screen's lower half, as an answer's Choose, it
+    // Under a control in the screen's lower half, as a foot's button, it
     // keeps Material's.
     if (foot > height / 2) return _gap;
     return math.max(_gap, foot + _underControl - bar);

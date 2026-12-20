@@ -56,6 +56,49 @@ class PointerGate extends ChangeNotifier {
       };
 }
 
+/// [child], which takes clicks and taps only while [shown], under a gate of
+/// its own: from the frame it starts to leave while it still shows, as what
+/// a cross-fade fades out or a button that folds away, no click, tap or
+/// screen reader's action reaches it, and a press under way in it comes to
+/// nothing ([PointerGate.open]), so that lifting it calls nothing, neither
+/// what [child] called as it was pressed nor what it calls by then.
+class TapsWhileShown extends StatefulWidget {
+  const TapsWhileShown({super.key, required this.shown, required this.child});
+
+  final bool shown;
+
+  final Widget child;
+
+  @override
+  State<TapsWhileShown> createState() => _TapsWhileShownState();
+}
+
+class _TapsWhileShownState extends State<TapsWhileShown> {
+  final _gate = PointerGate();
+
+  @override
+  void initState() {
+    super.initState();
+    _gate.open = widget.shown;
+  }
+
+  @override
+  void didUpdateWidget(TapsWhileShown oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _gate.open = widget.shown;
+  }
+
+  @override
+  void dispose() {
+    _gate.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      IgnorePointer(ignoring: !widget.shown, child: _gate.guard(widget.child));
+}
+
 /// Makes [gate] the gate of what [child] shows elsewhere ([PointerGate.around]).
 class PointerGateScope extends InheritedWidget {
   const PointerGateScope({super.key, required this.gate, required super.child});

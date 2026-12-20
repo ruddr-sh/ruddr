@@ -12,21 +12,20 @@ import '../support/phone_decision.dart';
 import '../support/phone_decision_fixtures.dart';
 
 // Done and Answer take your press in its own frame on the phone too (the
-// owner, 2026-11-21; L197): the sheet's Answer and a check's Done read as
+// owner, 2026-11-21; L197): an option's Answer and a check's Done read as
 // taken in the frame you tap them and take no other tap until the server
 // takes the answer or refuses it.
 
-/// Opens P13 from its card in Design pages' chat, chooses A and raises the
-/// answer sheet.
-Future<void> openP13AndChooseA(WidgetTester tester, FakeBackend backend) async {
+/// Opens P13 from its card in Design pages' chat, and swipes to A's page.
+Future<void> openP13AtA(WidgetTester tester, FakeBackend backend) async {
   await showHome(tester, backend);
   await showChat(tester, DecisionsPage.designPages.id);
   await tapAndSettle(tester, find.text('Open decision'));
-  await chooseOn(tester, option: 'A', pages: 1);
+  await swipeToOption(tester, pages: 1);
 }
 
-/// The answer sheet's Answer.
-final sheetAnswer = inSheet(find.widgetWithText(Button, 'Answer'));
+/// The Answer at the foot of an option's page.
+final screenAnswer = onDecision(find.widgetWithText(Button, 'Answer'));
 
 /// The check's Done on its screen.
 final screenDone = onDecision(find.widgetWithText(Button, 'Done'));
@@ -60,24 +59,24 @@ void main() {
         )..decidedAfter = takes.future;
       });
 
-      testWidgets('when you open P13 from its card, choose A and tap Answer, '
+      testWidgets('when you open P13 from its card, swipe to A and tap Answer, '
           'then in the next frame Answer reads as taken, taking no tap.', (
         tester,
       ) async {
-        await openP13AndChooseA(tester, backend);
+        await openP13AtA(tester, backend);
 
-        await tester.tap(sheetAnswer);
+        await tester.tap(screenAnswer);
         await tester.pump();
 
-        expect(takesPress(tester, sheetAnswer), isFalse);
+        expect(takesPress(tester, screenAnswer), isFalse);
       });
 
       testWidgets(
-        'when you open P13 from its card, choose A, tap Answer twice and the server takes it, '
+        'when you open P13 from its card, swipe to A, tap Answer twice and the server takes it, '
         'then the server took the one answer.',
         (tester) async {
-          await openP13AndChooseA(tester, backend);
-          final answer = tester.getCenter(sheetAnswer);
+          await openP13AtA(tester, backend);
+          final answer = tester.getCenter(screenAnswer);
 
           await tester.tapAt(answer);
           await tester.pump();

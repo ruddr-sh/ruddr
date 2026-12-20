@@ -46,15 +46,15 @@ void main() {
       );
 
       testWidgets(
-        'when you tap Open decision, choose A and tap Answer, '
+        'when you tap Open decision, swipe to A and tap Answer, '
         "then Design pages' chat shows, while P13 still waits on Design pages.",
         (tester) async {
           await showHome(tester, backend);
           await showChat(tester, DecisionsPage.designPages.id);
 
           await tapAndSettle(tester, find.text('Open decision'));
-          await chooseOn(tester, option: 'A', pages: 1);
-          await tapAndSettle(tester, inSheet(find.text('Answer')));
+          await swipeToOption(tester, pages: 1);
+          await tapAndSettle(tester, answerButton);
 
           expect(find.byType(DecisionScreen), findsNothing);
           expect(
@@ -66,7 +66,7 @@ void main() {
       );
 
       testWidgets(
-        "when its Decisions is tapped, P13's row, A chosen and Answer tapped, "
+        "when its Decisions is tapped, P13's row, its A swiped to and Answer tapped, "
         "then Design pages' decisions show in P13's place.",
         (tester) async {
           await showHome(tester, backend);
@@ -80,8 +80,8 @@ void main() {
               matching: find.text('P13'),
             ),
           );
-          await chooseOn(tester, option: 'A', pages: 1);
-          await tapAndSettle(tester, inSheet(find.text('Answer')));
+          await swipeToOption(tester, pages: 1);
+          await tapAndSettle(tester, answerButton);
 
           expect(find.byType(DecisionScreen), findsNothing);
           expect(

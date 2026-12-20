@@ -29,13 +29,13 @@ import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
-import '../widgets/fold.dart';
 import '../widgets/follows_foot.dart';
 import '../widgets/glide_size.dart';
 import '../widgets/glyph.dart';
 import '../widgets/head_link.dart';
 import '../widgets/popover.dart';
 import '../widgets/over_keyboard.dart';
+import '../widgets/pointer_gate.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/wheel_glide.dart';
 import 'app_bar.dart';
@@ -48,10 +48,11 @@ import '../shell/on_its_way.dart';
 /// decisions-app.md, A39's answers). Its app bar has ←, its code and topic,
 /// and its chat and where it stands under them, muted. Open, it is pages
 /// you swipe between, the question first and then each option, with dots
-/// under them that say where you are, over a foot that changes with the
-/// page: the field on the question's page, where a note goes to the
-/// question, and on an option's, Choose, which raises the answer sheet,
-/// or of several, a tick. Settled or built, it shows how it was settled,
+/// under them that say where you are, over a foot that holds the
+/// decision's field on every page: on the question's, a note goes from it
+/// to the question; on an option's, Answer under it answers with the
+/// option and your words, or of several, with what you ticked, each page
+/// its tick. Settled or built, it shows how it was settled,
 /// its question and its thread, and the pages cross-fade into that as its
 /// agent settles it. While it shows, a reply in it is seen, so that none
 /// calls you as you read it, but not as it slides out; the versions you
@@ -216,21 +217,24 @@ bool _showsSettled(DecisionState? state) => switch (state) {
 /// over its page, as the desktop's panel does (rpage): back to the page,
 /// with the slide ← gives, which goes to its next question on you, or with
 /// none left, to the sheet's list. It goes as the server takes the answer,
-/// never waiting on its agent's reply, though the sheet
-/// went down meanwhile, but not
-/// once the screen no longer shows that decision, as after ←. The answer
-/// sheet goes down first, so the screen is the one ← would close, and the
-/// two go together: taken off the shell's pages with the sheet still over
-/// it, the screen would leave at once, with no slide.
+/// never waiting on its agent's reply, from an option's page too, but not
+/// once the screen no longer shows that decision, as after ←. What stands
+/// over [screen], the screen's route, as its More's menu, closes first, so
+/// the screen is the one ← would close, and its slide shows: taken off the
+/// shell's pages with a menu still over it, it would leave at once.
 void _passOn(
   ProviderContainer container,
   NavigatorState navigator,
+  Route<Object?>? screen,
   Decision answered,
   String answer,
 ) {
   if (!navigator.mounted ||
       container.read(phoneDecisionProvider) != answered.id) {
     return;
+  }
+  if (screen != null && screen.isActive && !screen.isCurrent) {
+    navigator.popUntil((route) => route == screen);
   }
   final panel = container.read(sidePanelProvider.notifier);
   if (panel.onPageShown(answered.id)) {
@@ -997,11 +1001,17 @@ class _Dots extends StatelessWidget {
   }
 }
 
-/// The foot under the pages (`.pd-foot`): on the question's page, the
-/// field, with Done under it for a check; on an option's, Choose, or of
-/// several, its tick and, once one is ticked, Answer. It cross-fades as
-/// the page changes, and its height glides to what comes (motion.md).
-class _Foot extends StatelessWidget {
+/// The foot under the pages (`.pd-foot`): the decision's one field, the
+/// same on every page, and under it what the page gives (decisions.md,
+/// *The phone answers on the option's screen*). On the question's page the
+/// field's Send sends your words as a note on the question, and a check
+/// has Done under it; on an option's, Answer, which answers with the
+/// option and your words at once, or of several, its tick beside Answer,
+/// which answers with what you ticked. The field stays as you swipe, your
+/// words and the keys with it; what's under it cross-fades as the page
+/// changes, and the foot's height glides to what comes (motion.md). Why
+/// the last you gave didn't go stands under the field, as on the desktop.
+class _Foot extends HookConsumerWidget {
   const _Foot({required this.decision, required this.view, this.option});
 
   final Decision decision;
@@ -1011,69 +1021,33 @@ class _Foot extends StatelessWidget {
   final DecisionBlock? option;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final motion = Motion.of(context);
+    final id = decision.id;
     // Your answer locks the options until its agent replies: each page's
     // foot is the field then, for a note (design page 2's round 2).
     final option = decision.locked ? null : this.option;
-    final Widget content = switch (option) {
-      null => _QuestionFoot(decision: decision, view: view),
-      final option when decision.kind == DecisionKind.several => _TickFoot(
-        decision: decision,
-        view: view,
-        option: option,
-      ),
-      final option => _Choose(decision: decision, view: view, option: option),
-    };
-    return Container(
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-      decoration: BoxDecoration(
-        color: palette.page,
-        border: Border(top: BorderSide(color: palette.line)),
-      ),
-      child: GlideSize(
-        alignment: Alignment.topCenter,
-        child: AnimatedSwitcher(
-          duration: motion.short,
-          switchInCurve: Motion.curve,
-          switchOutCurve: Motion.reverseCurve,
-          layoutBuilder: (current, previous) => Stack(
-            alignment: Alignment.topCenter,
-            children: [...previous, ?current],
-          ),
-          child: KeyedSubtree(key: ValueKey(option?.id ?? 'q'), child: content),
-        ),
-      ),
-    );
-  }
-}
-
-/// The question's page's foot: the decision's field, where what you write
-/// goes as a note on the question, with Send (the decisions page's phone,
-/// The question, How it behaves 3), and Done under it for a check; why the
-/// last you gave didn't go under the field, as on the desktop.
-class _QuestionFoot extends HookConsumerWidget {
-  const _QuestionFoot({required this.decision, required this.view});
-
-  final Decision decision;
-  final DecisionView view;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final id = decision.id;
     final notifier = ref.read(decisionFieldProvider(id).notifier);
     final refusal = ref.watch(
       decisionFieldProvider(id).select((field) => field.refusal),
     );
     final focus = useFocusNode();
     useKeysWhenAsked(context, ref, id, focus);
-    // Only your words go from here, as a note on the question: the phone
-    // answers on the sheet, so what an answer that didn't go left picked
-    // stays out of it, and Send with none sends nothing, where the
-    // desktop's field would answer none. The keyboard goes as it does, as
-    // the composer's Send puts it away (phone.md, *Send puts the keyboard
-    // away*; L129, L174).
+    final agent = ref.watch(agentNameProvider(decision.chat));
+    // Your answer on its way reads as taken, and takes no other tap until
+    // the server takes it or refuses it (L197).
+    final going = ref.watch(
+      answersGoingProvider.select((going) => going.containsKey(id)),
+    );
+    final several = decision.kind == DecisionKind.several;
+    final ticks = ref.watch(phoneTicksProvider(id));
+
+    // On the question's page, only your words go, as a note on the
+    // question: what an answer that didn't go left picked stays out of it,
+    // and Send with none sends nothing, where the desktop's field would
+    // answer none. The keyboard goes as it does, as the composer's Send
+    // puts it away (phone.md, *Send puts the keyboard away*; L129, L174).
     void send() {
       final field = ref.read(decisionFieldProvider(id));
       if (field.words.trim().isEmpty) return;
@@ -1083,52 +1057,132 @@ class _QuestionFoot extends HookConsumerWidget {
       unawaited(notifier.give(decision, view));
     }
 
-    // A check's one answer, Done or Approve, answers it, and once the
-    // server takes it the field lets the keys go, closing the keyboard
-    // (L174), and the screen passes on;
-    // one it refuses stays, with why under the field, and one while another
-    // answer is on its way sends nothing.
-    Future<void> done() async {
+    // Answer and a check's Done: once the server takes it, the field lets
+    // the keys go, closing the keyboard (L174), what you ticked is
+    // unticked, and the screen passes on; one it refuses stays, with why
+    // under the field, and one while another answer is on its way sends
+    // nothing.
+    Future<void> give({List<String>? options}) async {
+      if (ref.read(answersGoingProvider).containsKey(id)) return;
       final container = ProviderScope.containerOf(context, listen: false);
       final navigator = Navigator.of(context);
-      final answer = await notifier.give(decision, view, done: true);
+      final screen = ModalRoute.of(context);
+      // The field picks just what it answers, whatever an answer that
+      // didn't go, or one that waits for Send notes, left picked.
+      if (options != null) notifier.pickJust(options);
+      final answer = options == null
+          ? await notifier.give(decision, view, done: true)
+          : await notifier.give(decision, view);
       if (answer == null) return;
+      container.read(phoneTicksProvider(id).notifier).clear();
       if (context.mounted) focus.unfocus();
-      _passOn(container, navigator, decision, answer);
+      _passOn(container, navigator, screen, decision, answer);
     }
 
-    final agent = ref.watch(agentNameProvider(decision.chat));
-    // Your answer on its way reads as taken, and takes no other tap until
-    // the server takes it or refuses it (L197).
-    final going = ref.watch(
-      answersGoingProvider.select((going) => going.containsKey(id)),
-    );
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 8,
-      children: [
-        // The decision's message box (A70), its words kept in its field.
-        MessageBox(
-          draft: decisionDraft(id),
-          words: DecisionBoxWords(id),
-          look: BoxLook.phone,
-          focus: focus,
-          hint: decision.locked ? 'Add a note for $agent' : 'Write a note',
-          onEnter: send,
-        ),
-        if (refusal != null) _NotSent(refusal),
-        // Given, while it waits with its page's notes too (S136).
-        if (decision.kind == DecisionKind.check &&
-            !decision.locked &&
-            !decision.answerWaits)
-          Button(
+    // What the page's Answer answers with: its option, or of several, what
+    // you ticked, in the decision's order; none until you tick, as your
+    // answer that waits for Send notes shows as the ticks until you tick
+    // again (L218).
+    final answers = switch (option) {
+      null => null,
+      _ when several =>
+        ticks == null || ticks.isEmpty
+            ? null
+            : [
+                for (final each in view.options)
+                  if (ticks.contains(each.id)) each.id,
+              ],
+      final option => [option.id],
+    };
+    final answer = answers == null || going
+        ? null
+        : () => unawaited(give(options: answers));
+    final Widget under = switch (option) {
+      // Given, while it waits with its page's notes too (S136).
+      null
+          when decision.kind == DecisionKind.check &&
+              !decision.locked &&
+              !decision.answerWaits =>
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Button(
             label: decision.checkAnswer.word,
             look: ButtonLook.primary,
             wide: true,
-            onPressed: going ? null : () => unawaited(done()),
+            onPressed: going ? null : () => unawaited(give()),
           ),
-      ],
+        ),
+      null => const SizedBox(width: double.infinity),
+      final option when several => Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: _Ticks(decision: decision, option: option, answer: answer),
+      ),
+      _ => Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: Button(
+          label: 'Answer',
+          look: ButtonLook.primary,
+          wide: true,
+          onPressed: answer,
+        ),
+      ),
+    };
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+      decoration: BoxDecoration(
+        color: palette.page,
+        border: Border(top: BorderSide(color: palette.line)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // The decision's message box (A70), its words kept in its field.
+          // An option's page gives them with Answer, which is its Send.
+          MessageBox(
+            draft: decisionDraft(id),
+            words: DecisionBoxWords(id),
+            look: BoxLook.phone,
+            focus: focus,
+            send: option == null ? BoxSend.always : BoxSend.none,
+            hint: decision.locked ? 'Add a note for $agent' : 'Write a note',
+            onEnter: option == null ? send : answer,
+          ),
+          if (refusal != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: _NotSent(refusal),
+            ),
+          GlideSize(
+            alignment: Alignment.topCenter,
+            child: AnimatedSwitcher(
+              duration: motion.short,
+              switchInCurve: Motion.curve,
+              switchOutCurve: Motion.reverseCurve,
+              // What leaves takes no tap, and a press under way on it,
+              // begun before its page left, comes to nothing: its Answer
+              // would answer with the page you left. Each keeps its place
+              // in the tree as it goes, under its own key.
+              layoutBuilder: (current, previous) => Stack(
+                alignment: Alignment.topCenter,
+                children: [
+                  for (final child in previous)
+                    TapsWhileShown(key: child.key, shown: false, child: child),
+                  if (current != null)
+                    TapsWhileShown(
+                      key: current.key,
+                      shown: true,
+                      child: current,
+                    ),
+                ],
+              ),
+              child: KeyedSubtree(
+                key: ValueKey(option?.id ?? 'q'),
+                child: under,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -1150,275 +1204,52 @@ class _NotSent extends StatelessWidget {
   );
 }
 
-/// An option's page's foot, of one choice: Choose, which raises the answer
-/// sheet with the option as your answer (the decisions page's phone,
-/// Option A, How it behaves 3).
-class _Choose extends StatelessWidget {
-  const _Choose({
+/// An option's page's tick, of several choices, with Answer beside it,
+/// which answers with what you ticked on every page, quiet until you tick
+/// one (the decisions page's phone, Answer, How it behaves 2).
+class _Ticks extends ConsumerWidget {
+  const _Ticks({
     required this.decision,
-    required this.view,
     required this.option,
+    required this.answer,
   });
 
   final Decision decision;
-  final DecisionView view;
   final DecisionBlock option;
 
-  @override
-  Widget build(BuildContext context) => Popover(
-    anchor: (context, toggle) => Button(
-      label: 'Choose ${option.id}',
-      look: ButtonLook.primary,
-      wide: true,
-      onPressed: toggle,
-    ),
-    panel: (context, close) => AnswerSheet(
-      decision: decision,
-      view: view,
-      options: [option],
-      close: close,
-    ),
-  );
-}
-
-/// An option's page's foot, of several choices: its tick, and once any
-/// option is ticked, Answer beside it, which raises the answer sheet with
-/// what you ticked (the decisions page's phone, Answer, How it behaves 2).
-/// Answer opens in and folds away across the foot (motion.md).
-class _TickFoot extends ConsumerWidget {
-  const _TickFoot({
-    required this.decision,
-    required this.view,
-    required this.option,
-  });
-
-  final Decision decision;
-  final DecisionView view;
-  final DecisionBlock option;
+  /// Answers with what you ticked; null while it can't.
+  final VoidCallback? answer;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final id = decision.id;
     // Your answer that waits for Send notes shows as the ticks until you
-    // tick again, and Answer comes once you do (L218).
-    final own = ref.watch(phoneTicksProvider(id));
-    final ticks = own ?? decision.waitingPicks ?? const [];
+    // tick again (L218).
+    final ticks =
+        ref.watch(phoneTicksProvider(id)) ?? decision.waitingPicks ?? const [];
     final ticked = ticks.contains(option.id);
-    return LayoutBuilder(
-      builder: (context, room) => Row(
-        children: [
-          Expanded(
-            child: Button(
-              label: ticked ? 'Ticked' : 'Tick ${option.id}',
-              glyph: ticked ? Glyphs.check : null,
-              wide: true,
-              onPressed: () => ref
-                  .read(phoneTicksProvider(id).notifier)
-                  .tick(decision, option.id),
-            ),
+    return Row(
+      spacing: 8,
+      children: [
+        Expanded(
+          child: Button(
+            label: ticked ? 'Ticked' : 'Tick ${option.id}',
+            glyph: ticked ? Glyphs.check : null,
+            wide: true,
+            onPressed: () => ref
+                .read(phoneTicksProvider(id).notifier)
+                .tick(decision, option.id),
           ),
-          Fold(
-            axis: Axis.horizontal,
-            child: own == null || own.isEmpty
-                ? null
-                : Padding(
-                    padding: const EdgeInsets.only(left: 8),
-                    child: SizedBox(
-                      width: (room.maxWidth - 8) / 2,
-                      child: Popover(
-                        anchor: (context, toggle) => Button(
-                          label: 'Answer',
-                          look: ButtonLook.primary,
-                          wide: true,
-                          onPressed: toggle,
-                        ),
-                        panel: (context, close) => Consumer(
-                          builder: (context, ref, _) {
-                            final ticks =
-                                ref.watch(phoneTicksProvider(id)) ?? const [];
-                            return AnswerSheet(
-                              decision: decision,
-                              view: view,
-                              options: [
-                                for (final option in view.options)
-                                  if (ticks.contains(option.id)) option,
-                              ],
-                              close: close,
-                            );
-                          },
-                        ),
-                      ),
-                    ),
-                  ),
+        ),
+        Expanded(
+          child: Button(
+            label: 'Answer',
+            look: ButtonLook.primary,
+            wide: true,
+            onPressed: answer,
           ),
-        ],
-      ),
-    );
-  }
-}
-
-/// The answer sheet (the decisions page's phone, Answer: `.psheet`): what
-/// you picked, or ticked, the decision's field for a note with it, Answer,
-/// which sends both, and Back to the options. It rises from the screen's
-/// foot over the scrim and goes back down as it closes, on Back to the
-/// options, a swipe down, a tap outside it or Back. Given less room than it
-/// needs, as over the keyboard, what you picked and your note scroll, and
-/// Answer and Back stay in sight under them. Answer closes it once the
-/// server takes the answer, and the decision's screen passes on
-/// ([_passOn]); one it refuses stays, with why under the field, as
-/// on the desktop. What it answers goes into the decision's field
-/// only as you answer, so that closed without an answer, it leaves nothing
-/// picked there, and the question's page sends a note.
-class AnswerSheet extends HookConsumerWidget {
-  const AnswerSheet({
-    super.key,
-    required this.decision,
-    required this.view,
-    required this.options,
-    required this.close,
-  });
-
-  final Decision decision;
-  final DecisionView view;
-
-  /// What it answers with, in the decision's order.
-  final List<DecisionBlock> options;
-
-  final VoidCallback close;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final palette = Palette.of(context);
-    final id = decision.id;
-    final refusal = ref.watch(
-      decisionFieldProvider(id).select((field) => field.refusal),
-    );
-    final notifier = ref.read(decisionFieldProvider(id).notifier);
-    final focus = useFocusNode();
-    // Your answer on its way reads as taken, and takes no other tap until
-    // the server takes it or refuses it (L197).
-    final going = ref.watch(
-      answersGoingProvider.select((going) => going.containsKey(id)),
-    );
-    Future<void> answer() async {
-      if (ref.read(answersGoingProvider).containsKey(id)) return;
-      // The field picks just what it answers, whatever an answer that
-      // didn't go, or one that waits for Send notes, left picked.
-      notifier.pickJust([for (final option in options) option.id]);
-      // What it ticked is unticked once the answer goes, and the screen
-      // passes on, though the sheet closed meanwhile.
-      final container = ProviderScope.containerOf(context, listen: false);
-      final navigator = Navigator.of(context);
-      final answer = await notifier.give(decision, view);
-      if (answer != null) {
-        container.read(phoneTicksProvider(id).notifier).clear();
-      }
-      if (context.mounted && answer != null) close();
-      if (answer != null) _passOn(container, navigator, decision, answer);
-    }
-
-    final gives = going ? null : () => unawaited(answer());
-    final pick = TextStyle(
-      fontSize: 16,
-      fontWeight: FontWeight.w600,
-      color: palette.ink,
-    );
-    return BoxPlace(
-      // The sheet at its most is its box's place, half of which the
-      // box grows to with the caret (polish.md, *4*).
-      child: Container(
-        padding: EdgeInsets.fromLTRB(
-          16,
-          18,
-          16,
-          16 + MediaQuery.paddingOf(context).bottom,
         ),
-        decoration: BoxDecoration(
-          color: palette.surface,
-          borderRadius: const BorderRadius.vertical(
-            top: Radius.circular(Radii.sheet),
-          ),
-          boxShadow: Shadows.float(Theme.of(context).brightness),
-        ),
-        // What you picked and your note scroll when the sheet has less room
-        // than they need, as over the keyboard, and the refusal, Answer and
-        // Back stay under them, in sight.
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 12,
-          children: [
-            Flexible(
-              child: SheetFade(
-                child: GlideScrollView(
-                  bars: BarsAt.foot,
-                  controller: Popover.scrollOf(context),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    spacing: 12,
-                    children: [
-                      Text(
-                        'YOUR ANSWER',
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          letterSpacing: .06 * 13,
-                          color: palette.ink3,
-                        ),
-                      ),
-                      for (final option in options)
-                        Row(
-                          spacing: 10,
-                          children: [
-                            Text(
-                              option.id,
-                              style: TextStyle(
-                                fontFamily: Fonts.mono,
-                                fontSize: 14,
-                                fontWeight: FontWeight.w600,
-                                color: palette.ink2,
-                              ),
-                            ),
-                            Expanded(
-                              child: MessageLine(
-                                option.title ?? '',
-                                style: pick,
-                              ),
-                            ),
-                          ],
-                        ),
-                      MessageBox(
-                        draft: decisionDraft(id),
-                        words: DecisionBoxWords(id),
-                        look: BoxLook.phone,
-                        ground: palette.page,
-                        send: BoxSend.none,
-                        focus: focus,
-                        hint: 'Write a note',
-                        onEnter: gives,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            if (refusal != null) _NotSent(refusal),
-            Button(
-              label: 'Answer',
-              look: ButtonLook.primary,
-              wide: true,
-              onPressed: gives,
-            ),
-            Center(
-              child: Button(
-                label: 'Back to the options',
-                look: ButtonLook.ghost,
-                onPressed: close,
-              ),
-            ),
-          ],
-        ),
-      ),
+      ],
     );
   }
 }

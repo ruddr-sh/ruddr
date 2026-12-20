@@ -2,7 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/decision.dart';
-import 'package:ruddr_flutter/src/phone/decision_screen.dart' show AnswerSheet;
+import 'package:ruddr_flutter/src/shell/composer.dart' show BoxPlace;
 
 import '../shell/box_grows_test.dart' show lineOf, linesShownIn, twentyLines;
 import '../shell/message_boxes_test.dart' show boxOf;
@@ -24,16 +24,17 @@ import 'page_notes_test.dart' show inSheet, n1OnPhone, n4OnPhone;
 // The box grows to half its place on the phone too (polish.md, *4*; A176's
 // answer A): a page's thread box in the page's sheet, the sheet at its most
 // over the keyboard its place, as the margin is on the desktop, and a
-// decision's note in its answer sheet, the sheet at its most its place.
+// decision's field at its screen's foot, the screen under its app bar its
+// place.
 
 /// n4's box in the page's sheet.
 final n4Field = inSheet(find.byType(EditableText));
 
-/// The note's box in the answer sheet.
-final noteField = decision.inSheet(find.byType(EditableText));
+/// The decision's field, at its screen's foot.
+final noteField = decision.decisionField;
 
-/// The answer sheet.
-final answerSheet = find.byType(AnswerSheet);
+/// The decision's screen under its app bar, its field's place.
+final fieldPlace = decision.onDecision(find.byType(BoxPlace));
 
 /// Raises a keyboard [height] tall, until the test ends.
 void raiseKeyboard(WidgetTester tester, double height) {
@@ -58,9 +59,9 @@ Future<void> openN4(WidgetTester tester, FakeBackend backend) async {
   await letPageSettle(tester);
 }
 
-/// Opens [id] on the phone over [backend], ticks each of [options] on its
-/// page, and opens the answer sheet with Answer.
-Future<void> openAnswerSheet(
+/// Opens [id] on the phone over [backend] and ticks each of [options] on
+/// its page, ending on the last one's.
+Future<void> tickEach(
   WidgetTester tester,
   FakeBackend backend,
   DecisionId id, {
@@ -74,7 +75,6 @@ Future<void> openAnswerSheet(
       decision.onDecision(find.text('Tick $option')),
     );
   }
-  await decision.tapAndSettle(tester, decision.onDecision(find.text('Answer')));
 }
 
 void main() {
@@ -149,7 +149,7 @@ void main() {
   );
 
   group(
-    "Given P3 rewritten with six choices, all six ticked, its answer sheet open with Answer, and a keyboard 300 tall,",
+    "Given P3 rewritten with six choices, all six ticked, its screen on 6's page, and a keyboard 300 tall,",
     () {
       late FakeBackend backend;
 
@@ -172,9 +172,9 @@ void main() {
         ),
       );
 
-      testWidgets("when twenty lines are written in the sheet's note, "
+      testWidgets('when twenty lines are written in its field, '
           'then it grows past its 6 lines.', (tester) async {
-        await openAnswerSheet(
+        await tickEach(
           tester,
           backend,
           DecisionsPage.p3.id,
@@ -190,10 +190,10 @@ void main() {
       });
 
       testWidgets(
-        "when twenty lines are written in the sheet's note, "
-        "then it stands within half the sheet's height, short of it by less than a line.",
+        'when twenty lines are written in its field, '
+        "then it stands within half the height of the screen under its app bar, short of it by less than a line.",
         (tester) async {
-          await openAnswerSheet(
+          await tickEach(
             tester,
             backend,
             DecisionsPage.p3.id,
@@ -205,7 +205,7 @@ void main() {
           await tester.enterText(noteField, twentyLines);
           await settle(tester);
 
-          final half = tester.getSize(answerSheet).height / 2;
+          final half = tester.getSize(fieldPlace).height / 2;
           expect(
             tester.getSize(boxOf(noteField)).height,
             inInclusiveRange(half - lineOf(tester, noteField), half),
@@ -213,32 +213,31 @@ void main() {
         },
       );
 
-      testWidgets(
-        "when twenty lines are written in the sheet's note, "
-        "then the sheet's foot, its Answer, stands whole on the keyboard, to tap.",
-        (tester) async {
-          await openAnswerSheet(
-            tester,
-            backend,
-            DecisionsPage.p3.id,
-            options: ['1', '2', '3', '4', '5', '6'],
-          );
-          await tester.showKeyboard(noteField);
-          raiseKeyboard(tester, 300);
+      testWidgets('when twenty lines are written in its field, '
+          "then the foot's Answer stands whole on the keyboard, to tap.", (
+        tester,
+      ) async {
+        await tickEach(
+          tester,
+          backend,
+          DecisionsPage.p3.id,
+          options: ['1', '2', '3', '4', '5', '6'],
+        );
+        await tester.showKeyboard(noteField);
+        raiseKeyboard(tester, 300);
 
-          await tester.enterText(noteField, twentyLines);
-          await settle(tester);
+        await tester.enterText(noteField, twentyLines);
+        await settle(tester);
 
-          final answer = decision.inSheet(find.text('Answer'));
-          expect(
-            [
-              tester.getRect(answer).bottom <= phoneDrawing.height - 300,
-              answer.hitTestable().evaluate().length,
-            ],
-            [true, 1],
-          );
-        },
-      );
+        final answer = decision.answerButton;
+        expect(
+          [
+            tester.getRect(answer).bottom <= phoneDrawing.height - 300,
+            answer.hitTestable().evaluate().length,
+          ],
+          [true, 1],
+        );
+      });
     },
   );
 }
