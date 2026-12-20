@@ -229,9 +229,10 @@ class AgentsEndpoint extends Endpoint {
   /// Archive (S101; agents.md, A chat's menu, Archived chats): chat
   /// [chatId] goes to the list's foot, its row's `archivedAt` set, its
   /// agent paused as [pause] pauses it, a coordinator's members with it.
-  /// Answers once its pauses are under way.
-  Future<void> archive(Session session, int chatId) =>
-      RuddrServices.pauses.archive(chatId);
+  /// Answers with nothing once its pauses are under way (L476).
+  Future<void> archive(Session session, int chatId) async {
+    await RuddrServices.pauses.archive(chatId);
+  }
 
   /// Reopen (S101; agents.md, Archived chats): chat [chatId] leaves the
   /// list's foot, a coordinator's members with it, each resuming its

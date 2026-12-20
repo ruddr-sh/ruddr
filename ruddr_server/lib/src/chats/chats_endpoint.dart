@@ -49,12 +49,12 @@ class ChatsEndpoint extends Endpoint {
 
   /// Names chat [chatId] [name], yours: its row shows it over its agent's
   /// titles, on every device. Null or blank clears it, and the latest title
-  /// shows again. The last call wins.
+  /// shows again. The last call wins. Answers with nothing once it's named
+  /// (L476).
   Future<void> rename(Session session, int chatId, String? name) =>
-      RuddrServices.ownerVoice.checked(
-        session,
-        () => RuddrServices.agents.rename(chatId, name),
-      );
+      RuddrServices.ownerVoice.checked(session, () async {
+        await RuddrServices.agents.rename(chatId, name);
+      });
 
   /// Gives chat [chatId] [role] after it's made (S133), null or blank for
   /// no role: a running agent takes it as it relaunches at its next idle
