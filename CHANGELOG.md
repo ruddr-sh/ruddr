@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.315.0
+<!-- at fd103355 -->
+
+- feat: Answers a decision on the phone on the option's screen itself: your note's field stands above the golden Answer, with no sheet to open, and keeps your words as you swipe from option to option. <!-- 20261220035440-A373.md -->
+
 ## 0.314.0
 <!-- at 07729963 -->
 
