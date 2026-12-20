@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.311.0
+<!-- at 2b212118 -->
+
+- perf: Runs each step of a land's check under its own guard, sized from that step's last whole runs in any land, so a 7 s project check no longer waits for a whole suite's room, and a run a land's stop cut short or a rerun of a few files never shrinks it. <!-- 20261219214254-S537.md -->
+- feat: Lets a part of `team.yaml` name its own `guard:`, which its check and tests run under in place of its checker's or its project's, so only that part takes a larger cap. <!-- 20261219214254-S537.md -->
+
 ## 0.310.1
 <!-- at 6b63cd2c -->
 
