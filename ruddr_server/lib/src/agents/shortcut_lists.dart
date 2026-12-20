@@ -75,7 +75,9 @@ final class ShortcutLists {
   /// [kind]'s lists in [folder], for a chat whose role leaves out
   /// [leftOut], in [session], null for a chat not started yet: the kept
   /// answer at once, when there is one; then, unless it was asked for
-  /// [session], the agent's own answer, asked now.
+  /// [session], the agent's own answer, asked now. It ends once they're
+  /// told: a box's watch, which stays open, asks again as its chat starts
+  /// a new session or takes another role ([AgentService.watchShortcuts]).
   ///
   /// Throws [AgentException]: `unavailable` when nothing's kept and the
   /// agent can't be asked or doesn't answer.

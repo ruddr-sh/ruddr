@@ -49,6 +49,7 @@ import 'agent_machine.dart' show Asker;
 import 'agent_moves.dart';
 import 'agent_rows.dart';
 import 'agent_views.dart';
+import 'chat_rows.dart';
 import 'taught_skills.dart';
 import 'compaction_log.dart';
 import 'credential_files.dart';
@@ -316,7 +317,7 @@ final class AgentService {
   late final sendOnce = SendOnce(withSession: withSession, now: _now);
   final _random = Random();
   final _secure = Random.secure();
-  final _chats = <int, Chat>{};
+  final _chats = ChatRows();
   final _views = <String, AgentView>{};
   final _fleet = StreamController<FleetEvent>.broadcast(sync: true);
   final _readiness = <String, Timer>{};
@@ -2507,6 +2508,7 @@ final class AgentService {
     await _yoursIn.close();
     await _resynced.close();
     await _chatChanges.close();
+    await _chats.close();
     await _draftChanges.close();
     await _comingIn.close();
     await sendOnce.close();
@@ -10719,7 +10721,12 @@ final class AgentService {
   /// What a box in chat [chatId] lists for its agent (S230; shortcuts.md):
   /// its skills and commands in its folder, with what its role leaves out
   /// off, as [shortcutLists] asks and keeps them, for its session; the kept
-  /// answer at once, then a fresh one when its session's wasn't asked.
+  /// answer at once, then a fresh one when its session's wasn't asked; and
+  /// so again each time its row moves in what they're asked by
+  /// ([_listsBy]), as the chat starts a new session or takes another role
+  /// on its own. It stays open until its watcher leaves, telling nothing
+  /// between, as every watch an app follows: an app opens a watch that
+  /// ends again, as after a drop, and hears the server back in it (A376).
   ///
   /// Throws [AgentException]: `notFound` for a chat that isn't this
   /// server's; `unavailable` for a server that asks no agent, or an agent
@@ -10733,20 +10740,55 @@ final class AgentService {
         message: 'no chat $chatId',
       );
     }
-    final (body: _, :role) = await _roleNow(chat);
-    yield* _listsOf(
-      chat.agentKind,
-      chat.cwd,
-      LeftOut.of(role, chat.agentKind),
-      session: chat.sessionId,
-    );
+    yield* _listedOf(chatId, chat).asyncExpand((chat) async* {
+      final (body: _, :role) = await _roleNow(chat);
+      yield* _listsOf(
+        chat.agentKind,
+        chat.cwd,
+        LeftOut.of(role, chat.agentKind),
+        session: chat.sessionId,
+      );
+    });
   }
+
+  /// Chat [chatId]'s row [now], then its row each time it's written moved
+  /// in what its box's lists are asked by ([_listsBy]) from the row told
+  /// last, while it's listened to: it never ends.
+  Stream<Chat> _listedOf(int chatId, Chat now) => Stream.multi((listener) {
+    var told = _listsBy(now);
+    final writes = _chats.written.listen((written) {
+      final chat = _chats[chatId];
+      if (written != chatId || chat == null || _listsBy(chat) == told) return;
+      told = _listsBy(chat);
+      listener.add(chat);
+    });
+    listener
+      ..add(now)
+      ..onCancel = writes.cancel;
+  });
+
+  /// What a box's lists of [chat] are asked by: its agent, its folder and
+  /// its session, and its role, by its name, the body it took, what its
+  /// launch left out of it, as an edit of the role its agent relaunched on
+  /// turns a skill off with no other change (SPEC §19), and the project
+  /// whose roles hold it.
+  static Object _listsBy(Chat chat) => (
+    chat.agentKind,
+    chat.cwd,
+    chat.sessionId,
+    chat.role,
+    chat.roleBody,
+    chat.leftOutHash,
+    chat.projectId,
+  );
 
   /// What a new chat's box lists for its agent before it starts (S230;
   /// shortcuts.md, A new chat's lists follow its Agent row): [kind]'s in
   /// [folder], in [role], project [projectId]'s own when it has one, as
   /// [watchShortcuts] gives a chat's. A role's file that can't be read
-  /// lists as no role, logged.
+  /// lists as no role, logged. It stays open until its watcher leaves, as
+  /// [watchShortcuts] does, with no session to follow: the box of the chat
+  /// it starts watches that chat's.
   Stream<ChatShortcuts> watchShortcutsFor(
     AgentKind kind,
     String folder, {
@@ -10760,6 +10802,7 @@ final class AgentService {
       _log('the lists for role $role leave out nothing: $error');
     }
     yield* _listsOf(kind, folder, LeftOut.of(file?.role, kind));
+    yield* Stream<ChatShortcuts>.multi((_) {});
   }
 
   Stream<ChatShortcuts> _listsOf(

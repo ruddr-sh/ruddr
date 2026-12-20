@@ -64,12 +64,17 @@ void main() {
             final client = Client('http://127.0.0.1:${server.port}/')
               ..authKeyProvider = PairedKey(await server.appToken);
             try {
-              events = await client.agents
-                  .watchShortcutsFor(
-                    AgentKind.codex,
-                    '~/.ruddr/agents/no_project',
-                  )
-                  .toList();
+              // The first list it tells: the watch stays open after it
+              // (A376).
+              events = [
+                await client.agents
+                    .watchShortcutsFor(
+                      AgentKind.codex,
+                      '~/.ruddr/agents/no_project',
+                    )
+                    .first
+                    .timeout(const Duration(minutes: 2)),
+              ];
             } finally {
               client.close();
             }

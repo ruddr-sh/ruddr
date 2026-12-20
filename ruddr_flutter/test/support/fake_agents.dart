@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'scratch_core.dart';
@@ -12,14 +13,43 @@ import 'scratch_core.dart';
 /// it leaves in that folder's `transcript.path`. It reports `idle` through
 /// OSC 7501, then works on each line it reads, says it got it, and reports
 /// `done`.
-Future<void> installFakeClaude(ScratchCore core) async {
+///
+/// With [commands], a headless one, as the server asks a box's lists of it
+/// (S230), answers its `initialize` with those commands, each by its name,
+/// and the lists' other requests with no skills, then ends with its input;
+/// it records nothing. Without, it answers none.
+Future<void> installFakeClaude(
+  ScratchCore core, {
+  List<String>? commands,
+}) async {
   final bin = await Directory('${core.home}/bin').create();
   await File('${core.home}/.profile').writeAsString(
     'PATH="\$HOME/bin:${File(core.hcBinary).parent.path}:\$PATH"\n',
   );
   final claude = File('${bin.path}/claude');
-  await claude.writeAsString(r'''
-#!/bin/sh
+  final lists = commands == null
+      ? ''
+      : '''
+case " \$* " in *" --no-session-persistence "*)
+  while IFS= read -r line; do
+    id=\$(printf '%s' "\$line" | jq -r '.request_id // empty')
+    case \$(printf '%s' "\$line" | jq -r '.request.subtype // empty') in
+      initialize) answer='${jsonEncode({
+          'commands': [
+            for (final name in commands) {'name': name, 'description': name},
+          ],
+        })}' ;;
+      get_skills_dialog|reload_skills) answer='{"skills":[]}' ;;
+      *) continue ;;
+    esac
+    printf '{"type":"control_response","response":{"subtype":"success","request_id":"%s","response":%s}}\\n' "\$id" "\$answer"
+  done
+  exit 0 ;;
+esac
+''';
+  await claude.writeAsString(
+    '#!/bin/sh\n$lists'
+    r'''
 printf '%s\000' "$@" > "$PWD/launch.args"
 session="s-$$"
 transcript="$PWD/$session.jsonl"
@@ -44,6 +74,7 @@ while IFS= read -r line; do
   printf 'got: %s\n' "$line"
   printf '\033]7501;state=done\007'
 done
-''');
+''',
+  );
   await Process.run('chmod', ['+x', claude.path]);
 }

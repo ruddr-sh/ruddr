@@ -403,7 +403,10 @@ class EndpointAgents extends _isc.EndpointRef {
   /// its skills and commands, as the agent itself lists them in the chat's
   /// folder and role, the commands its terminal keeps apart; the kept
   /// answer at once, then a fresh one when the chat's session's wasn't
-  /// asked yet, each in its envelope (SPEC §12.1).
+  /// asked yet, and so again as the chat starts a new session or takes
+  /// another role, each in its envelope (SPEC §12.1). It stays open until
+  /// the app leaves it: its end is a drop, after which the app watches
+  /// again (A376).
   _ida.Stream<_iba4sbyf.ShortcutsEvent> watchShortcuts(int chatId) =>
       caller.callStreamingServerEndpoint<
         _ida.Stream<_iba4sbyf.ShortcutsEvent>,
@@ -417,7 +420,8 @@ class EndpointAgents extends _isc.EndpointRef {
 
   /// What a new chat's box lists for its [kind] of agent in [folder], in
   /// [role], project [projectId]'s own when it has one (S230), as
-  /// [watchShortcuts] gives a chat's.
+  /// [watchShortcuts] gives a chat's, and open as it stays, with no session
+  /// to follow.
   _ida.Stream<_iba4sbyf.ShortcutsEvent> watchShortcutsFor(
     _ik4xnqtv.AgentKind kind,
     String folder, {
@@ -611,7 +615,7 @@ class EndpointAgents extends _isc.EndpointRef {
   /// Archive (S101; agents.md, A chat's menu, Archived chats): chat
   /// [chatId] goes to the list's foot, its row's `archivedAt` set, its
   /// agent paused as [pause] pauses it, a coordinator's members with it.
-  /// Answers once its pauses are under way.
+  /// Answers with nothing once its pauses are under way (L476).
   _ida.Future<void> archive(int chatId) => caller.callServerEndpoint<void>(
     'agents',
     'archive',
@@ -1304,7 +1308,8 @@ class EndpointChats extends _isc.EndpointRef {
 
   /// Names chat [chatId] [name], yours: its row shows it over its agent's
   /// titles, on every device. Null or blank clears it, and the latest title
-  /// shows again. The last call wins.
+  /// shows again. The last call wins. Answers with nothing once it's named
+  /// (L476).
   _ida.Future<void> rename(
     int chatId,
     String? name,

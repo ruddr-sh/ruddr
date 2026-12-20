@@ -87,13 +87,17 @@ class AgentsEndpoint extends Endpoint {
   /// its skills and commands, as the agent itself lists them in the chat's
   /// folder and role, the commands its terminal keeps apart; the kept
   /// answer at once, then a fresh one when the chat's session's wasn't
-  /// asked yet, each in its envelope (SPEC §12.1).
+  /// asked yet, and so again as the chat starts a new session or takes
+  /// another role, each in its envelope (SPEC §12.1). It stays open until
+  /// the app leaves it: its end is a drop, after which the app watches
+  /// again (A376).
   Stream<ShortcutsEvent> watchShortcuts(Session session, int chatId) =>
       RuddrServices.agents.watchShortcuts(chatId).map(_listed);
 
   /// What a new chat's box lists for its [kind] of agent in [folder], in
   /// [role], project [projectId]'s own when it has one (S230), as
-  /// [watchShortcuts] gives a chat's.
+  /// [watchShortcuts] gives a chat's, and open as it stays, with no session
+  /// to follow.
   Stream<ShortcutsEvent> watchShortcutsFor(
     Session session,
     AgentKind kind,
