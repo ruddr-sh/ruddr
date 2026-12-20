@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.307.1
+<!-- at 1fb622c4 -->
+
+- fix: Runs a land's failing tests once more when their test runner crashes on its own, ending at exit 255 with no kill counted, so the land goes on past the crash rather than failing as if the tests were killed. <!-- 20261219115107-L460.md -->
+
 ## 0.307.0
 <!-- at 2c459831 -->
 
