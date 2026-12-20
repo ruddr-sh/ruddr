@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.307.2
+<!-- at 7061fa4e -->
+
+- fix: Keeps line 1, or the fold standing there, in its place as Whole file opens or folds back at a file's top, on the desktop and the phone. <!-- 20261219152620-A367.md -->
+- fix: Puts the cursor on the word you click, and the path bar on the symbol of the line under it, after you scroll far into a long file in Whole file. <!-- 20261219152620-A367.md -->
+
 ## 0.307.1
 <!-- at 1fb622c4 -->
 
