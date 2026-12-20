@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.314.0
+<!-- at 07729963 -->
+
+- feat: Turns the theme with Ctrl+Shift+L on the desktop, from Auto, which follows the system, to Light, to Dark and back, the window's foot saying which for a moment, kept on the device for the next window, and pages and sites drawn in it too on Windows. <!-- 20261220040652-A371.md -->
+
 ## 0.313.1
 <!-- at 0470dc4f -->
 
