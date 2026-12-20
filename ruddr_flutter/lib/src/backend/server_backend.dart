@@ -755,6 +755,15 @@ final class ServerBackend implements Backend {
           if (event.caughtUp case final caughtUp?)
             ChatCaughtUp(ChatId(chat), caughtUp: caughtUp),
         ];
+      // Its goal and its loop, as each stands now (S531).
+      case wire.ChatModelEventKind.goal when chat != null:
+        return [
+          ChatGoalChanged(
+            ChatId(chat),
+            goal: chatGoalOf(event.goal),
+            loop: chatLoopOf(event.loop),
+          ),
+        ];
       // Its screen's words go to the rail's rows, as the chat's stream's
       // did.
       case wire.ChatModelEventKind.screen when chat != null:
@@ -1017,6 +1026,7 @@ final class ServerBackend implements Backend {
     bool keepsDraft = false,
     List<MessageChip> chips = const [],
     String? sendId,
+    bool stopsLoop = false,
   }) => _sent(
     () => _api.sendToChat(
       chat.value,
@@ -1025,6 +1035,7 @@ final class ServerBackend implements Backend {
       keepsDraft: keepsDraft,
       chips: wireChipsOf(chips),
       sendId: sendId,
+      stopsLoop: stopsLoop,
     ),
   );
 

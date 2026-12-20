@@ -554,6 +554,9 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
         _change(chat, (model) => model.copyWith(answered: answered));
       case ChatCaughtUp(:final chat, :final caughtUp):
         _change(chat, (model) => model.copyWith(caughtUp: caughtUp));
+      // Its goal and its loop, as each stands now (S531).
+      case ChatGoalChanged(:final chat, :final goal, :final loop):
+        _change(chat, (model) => model.withGoal(goal, loop));
       case ChatModelsDropped():
         // A read on its way may not fit the models that come whole again.
         _fillReads.dropAll();

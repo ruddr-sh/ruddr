@@ -18,6 +18,7 @@ import 'package:positioned_sliver_list/positioned_sliver_list.dart';
 import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/chat_thread.dart';
+import '../model/goals.dart' show GoalStep, everyLabel;
 import '../model/thread.dart';
 import '../theme/form_factor.dart';
 import '../theme/motion.dart';
@@ -1949,12 +1950,30 @@ class _BubbleViewState extends State<BubbleView> {
         : DefaultTextStyle.merge(style: text, child: column);
     final frame = MessageFrame.of(context);
     if (note) return FramedMessage(child: _note(palette, frame, words));
+    final stamp = stampLabel(bubble.blocks.first.at, widget.now);
     final time = Padding(
       padding: const EdgeInsets.symmetric(horizontal: 4),
-      child: Text(
-        stampLabel(bubble.blocks.first.at, widget.now),
-        style: stampStyle(context),
-      ),
+      child: switch (bubble.blocks.first) {
+        // Yours that set a goal or a loop says its kind before its time,
+        // by its icon (design page 96, rules 2 and 8): "Goal · 14:30",
+        // "Every 5 minutes · 14:30".
+        YourMessage(goal: final goal?) when goal.step == GoalStep.started => Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 4,
+          children: [
+            Glyph(
+              goal.loop ? Glyphs.loop : Glyphs.goal,
+              size: 12,
+              color: palette.ink2,
+            ),
+            Text(
+              '${goal.loop ? everyLabel(goal.everySeconds) : 'Goal'} · $stamp',
+              style: stampStyle(context),
+            ),
+          ],
+        ),
+        _ => Text(stamp, style: stampStyle(context)),
+      },
     );
     final message = LayoutBuilder(
       builder: (context, constraints) => Column(

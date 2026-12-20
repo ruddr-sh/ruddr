@@ -27,6 +27,7 @@ class HeldSend extends FakeBackend {
     bool keepsDraft = false,
     List<MessageChip> chips = const [],
     String? sendId,
+    bool stopsLoop = false,
   }) {
     sent.add((chat, text));
     return result.future;

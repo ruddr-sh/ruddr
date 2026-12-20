@@ -12,6 +12,7 @@ import '../model/chat_map.dart';
 import '../model/chat_model.dart';
 import '../model/chat_thread.dart';
 import '../model/page.dart';
+import '../model/goals.dart' show GoalLine;
 import '../model/shortcuts.dart';
 import '../model/thread.dart';
 import 'chat_map_state.dart';
@@ -1427,6 +1428,7 @@ class ThreadNotifier extends Notifier<Thread> {
       text: message.text,
       images: message.images,
       sendId: message.sending?.sendId ?? message.sendId,
+      goal: message.goal,
     );
   }
 
@@ -2030,6 +2032,7 @@ class ThreadNotifier extends Notifier<Thread> {
               id: id,
               at: item.at,
               text: message.text,
+              goal: message.goal,
               sending: Sending(
                 behind: true,
                 images: sending.images,
@@ -2092,14 +2095,23 @@ class ThreadNotifier extends Notifier<Thread> {
   /// the chat's draft as it is, as a note sent to the chat does (L153), and
   /// its Send again does too. Its first copy takes its place by its send's
   /// id when the copy carries one, else by its words; past its 10 s, the
-  /// server says what became of it ([_askFate]; S307).
+  /// server says what became of it ([_askFate]; S307). One that sets a
+  /// goal or a loop, [goal], its words led by its agent's command [lead]
+  /// code units long, as `/goal ` or `/loop 5m `, isn't such a command:
+  /// its agent writes it back as your message (S531), so it shows on its
+  /// way as that copy will, its words alone under its goal's line, and
+  /// takes its place by its send's id (A368's answer).
   Future<void> send(
     String text, {
     List<YourImage> images = const [],
     List<MessageChip> chips = const [],
     bool keepsDraft = false,
+    GoalLine? goal,
+    int lead = 0,
   }) async {
-    if (thread == null && (text.startsWith('/') || text.startsWith('!'))) {
+    if (thread == null &&
+        goal == null &&
+        (text.startsWith('/') || text.startsWith('!'))) {
       return ref
           .read(draftSyncProvider)
           .send(
@@ -2127,12 +2139,15 @@ class ThreadNotifier extends Notifier<Thread> {
         ?.where((each) => each.id == chat)
         .firstOrNull
         ?.kind;
+    final shown = text.substring(lead);
+    final shownChips = [for (final chip in chips) chip.movedBy(-lead)];
     final message = YourMessage(
       id: id,
       at: ref.read(clockProvider).now(),
       text: kind == null
-          ? text
-          : writtenFor(text, chips, ref.read(agentProvider(kind))),
+          ? shown
+          : writtenFor(shown, shownChips, ref.read(agentProvider(kind))),
+      goal: goal,
       sending: Sending(
         behind:
             working ||
@@ -2342,6 +2357,7 @@ class ThreadNotifier extends Notifier<Thread> {
               id: item.id,
               at: item.at,
               text: item.text,
+              goal: item.goal,
               sending: Sending(
                 behind: sending.behind,
                 notSent: notSent,

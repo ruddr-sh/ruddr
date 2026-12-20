@@ -1,0 +1,348 @@
+import 'package:flutter/widgets.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
+
+import '../backend/backend.dart' show agentProvider;
+import '../model/agents.dart';
+import '../model/chat.dart';
+import '../model/goals.dart';
+import '../model/shortcuts.dart' show MessageChip;
+import '../theme/motion.dart';
+import '../theme/palette.dart';
+import '../theme/tokens.dart';
+import '../widgets/buttons.dart';
+import '../widgets/glyph.dart';
+import '../widgets/popover.dart';
+import '../widgets/touch_target.dart';
+import '../widgets/whole_pixels.dart';
+import 'composer.dart' show MessageBox;
+
+/// What a chat's box sets as it sends (goals.md, *The box's ◎ sets one*):
+/// a goal, or a loop at its interval. None is a message.
+@immutable
+sealed class BoxAim {
+  const BoxAim();
+}
+
+/// A goal: Send types the agent's `/goal` with your words.
+final class GoalAim extends BoxAim {
+  const GoalAim();
+
+  @override
+  bool operator ==(Object other) => other is GoalAim;
+
+  @override
+  int get hashCode => (GoalAim).hashCode;
+}
+
+/// A loop at [everySeconds], null for "When it sees fit": Send types the
+/// agent's `/loop` with your words.
+final class LoopAim extends BoxAim {
+  const LoopAim(this.everySeconds);
+
+  final int? everySeconds;
+
+  @override
+  bool operator ==(Object other) =>
+      other is LoopAim && other.everySeconds == everySeconds;
+
+  @override
+  int get hashCode => Object.hash(LoopAim, everySeconds);
+}
+
+/// What each chat's box sets as it sends, by the key its chat is drawn with
+/// ([Composer.draft]), as its images wait by it: none for a message. Only
+/// this device holds them, in memory.
+final boxAimsProvider = NotifierProvider<BoxAims, Map<Object?, BoxAim>>(
+  BoxAims.new,
+);
+
+class BoxAims extends Notifier<Map<Object?, BoxAim>> {
+  @override
+  Map<Object?, BoxAim> build() => const {};
+
+  /// [box] sets [aim] as it sends.
+  void set(Object? box, BoxAim aim) => state = {...state, box: aim};
+
+  /// [box] sends a message again, as the chip's ✕ makes it, or as what it
+  /// set went.
+  void clear(Object? box) {
+    if (!state.containsKey(box)) return;
+    state = {...state}..remove(box);
+  }
+}
+
+/// [words] as [aim] sends them, and the [chips] picked in them where they
+/// stand then: the agent's own `/goal` or `/loop`, its interval, leading
+/// the words trimmed, as [goalCommand] and [loopCommand] write them, each
+/// chip moved by the lead less the space trimmed before the words; as
+/// they are for none. With them, the [goal] line its message wears, as
+/// its agent's copy will (S531), and how long its [lead] is, which its
+/// message on its way leaves out (A368's answer; chat.md, *Your message
+/// shows as you send it*).
+({String text, List<MessageChip> chips, GoalLine? goal, int lead}) aimedWords(
+  BoxAim? aim,
+  String words,
+  List<MessageChip> chips,
+) {
+  final (lead, goal) = switch (aim) {
+    null => (null, null),
+    GoalAim() => (goalLead, const GoalLine(step: GoalStep.started)),
+    LoopAim(:final everySeconds) => (
+      loopLead(everySeconds),
+      GoalLine(step: GoalStep.started, loop: true, everySeconds: everySeconds),
+    ),
+  };
+  if (lead == null) return (text: words, chips: chips, goal: null, lead: 0);
+  final by = lead.length - (words.length - words.trimLeft().length);
+  return (
+    text: '$lead${words.trim()}',
+    chips: [for (final chip in chips) chip.movedBy(by)],
+    goal: goal,
+    lead: lead.length,
+  );
+}
+
+/// The box's ◎, beside its clip, and the chip of what it set (design page
+/// 96, rules 1 and 2): the ◎ opens Set a goal and Run on a loop, each as
+/// [chat]'s agent has it ([AgentCan.goals], [AgentCan.loops]); Run on a
+/// loop turns the menu to its intervals. Picked, the chip stands in the
+/// ◎'s place, "Goal" or the loop's interval, its ✕ making the box's words
+/// a message again; a loop's chip opens its intervals again. Nothing for an
+/// agent that has neither.
+class GoalTools extends HookConsumerWidget {
+  const GoalTools({super.key, required this.box, required this.chat});
+
+  /// What [chat]'s box is known by ([Composer.draft]).
+  final Object? box;
+  final Chat chat;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final can = ref.watch(agentProvider(chat.kind)).can;
+    final goals = can.contains(AgentCan.goals);
+    final loops = can.contains(AgentCan.loops);
+    final aim = ref.watch(boxAimsProvider.select((aims) => aims[box]));
+    final open = useState(false);
+    // How far over the ◎ its menu stands: over the box, 6 above its top
+    // edge (design page 96's `.glmenu`), as measured as it opens.
+    final gap = useState(6.0);
+    // Whether the menu shows a loop's intervals rather than its two items.
+    final intervals = useState(false);
+    if (!goals && !loops) return const SizedBox.shrink();
+    final aims = ref.read(boxAimsProvider.notifier);
+    void opening(VoidCallback toggle) {
+      gap.value = (MessageBox.underTopOf(context) ?? 0) + 6;
+      toggle();
+    }
+
+    final menu = Popover(
+      over: true,
+      overLeft: true,
+      gap: gap.value,
+      onOpen: (opened) {
+        open.value = opened;
+      },
+      onGone: () => intervals.value = false,
+      anchor: (context, toggle) => AnimatedSwitcher(
+        duration: Motion.of(context).short,
+        switchInCurve: Motion.curve,
+        switchOutCurve: Motion.reverseCurve,
+        layoutBuilder: (current, previous) => Stack(
+          alignment: AlignmentDirectional.centerStart,
+          children: [...previous, ?current],
+        ),
+        child: switch (aim) {
+          null => IconButtonGhost(
+            key: const ValueKey('goal'),
+            glyph: Glyphs.goal,
+            label: 'A goal or a loop',
+            pressed: open.value,
+            onPressed: () {
+              intervals.value = false;
+              opening(toggle);
+            },
+          ),
+          GoalAim() => AimChip(
+            key: const ValueKey('goal chip'),
+            glyph: Glyphs.goal,
+            label: 'Goal',
+            onDrop: () => aims.clear(box),
+          ),
+          LoopAim(:final everySeconds) => AimChip(
+            key: const ValueKey('loop chip'),
+            glyph: Glyphs.loop,
+            label: everyLabel(everySeconds),
+            onTap: () {
+              intervals.value = true;
+              opening(toggle);
+            },
+            onDrop: () => aims.clear(box),
+          ),
+        },
+      ),
+      // On the phone a sheet, a route of its own, whose panel reads what it
+      // shows itself.
+      panel: (context, close) => _AimMenu(
+        box: box,
+        goals: goals,
+        loops: loops,
+        intervals: intervals,
+        close: close,
+      ),
+    );
+    return menu;
+  }
+}
+
+/// The ◎'s menu (design page 96's `.glmenu`): Set a goal and Run on a
+/// loop, each where [goals] and [loops] say its agent has it, each with what
+/// it does under its words; or, once Run on a loop is picked, or a loop's
+/// chip asks, the loop's intervals ([intervals]), the one [box] sets
+/// checked. A pick sets it, and closes the menu.
+class _AimMenu extends ConsumerWidget {
+  const _AimMenu({
+    required this.box,
+    required this.goals,
+    required this.loops,
+    required this.intervals,
+    required this.close,
+  });
+
+  final Object? box;
+  final bool goals;
+  final bool loops;
+  final ValueNotifier<bool> intervals;
+  final VoidCallback close;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final aim = ref.watch(boxAimsProvider.select((aims) => aims[box]));
+    final aims = ref.read(boxAimsProvider.notifier);
+    return ValueListenableBuilder(
+      valueListenable: intervals,
+      builder: (context, showsIntervals, _) => MenuPanel(
+        width: 250,
+        children: showsIntervals
+            ? [
+                for (final every in loopIntervals)
+                  MenuItem(
+                    label: everyLabel(every),
+                    chosen: aim == LoopAim(every),
+                    onTap: () {
+                      aims.set(box, LoopAim(every));
+                      close();
+                    },
+                  ),
+              ]
+            : [
+                if (goals)
+                  MenuItem(
+                    glyph: Glyphs.goal,
+                    label: 'Set a goal',
+                    detail: 'It works until what you say is true',
+                    onTap: () {
+                      aims.set(box, const GoalAim());
+                      close();
+                    },
+                  ),
+                if (loops)
+                  MenuItem(
+                    glyph: Glyphs.loop,
+                    label: 'Run on a loop',
+                    detail: 'Your words again, at an interval',
+                    onTap: () => intervals.value = true,
+                  ),
+              ],
+      ),
+    );
+  }
+}
+
+/// What the box sets, on its chip beside the clip (design page 96's
+/// `.glchip`): its [glyph] and [label] on a pill of the page's ground,
+/// ringed in the line, and ✕, which makes the box's words a message again
+/// ([onDrop]). A click on the rest of it does [onTap], where it does
+/// anything, as a loop's opens its intervals.
+class AimChip extends StatelessWidget {
+  const AimChip({
+    super.key,
+    required this.glyph,
+    required this.label,
+    required this.onDrop,
+    this.onTap,
+  });
+
+  final GlyphData glyph;
+  final String label;
+  final VoidCallback onDrop;
+  final VoidCallback? onTap;
+
+  /// How tall it is.
+  static const height = 24.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final words = Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 5,
+      children: [
+        Glyph(glyph, size: 13, color: palette.ink),
+        Text(
+          label,
+          maxLines: 1,
+          style: TextStyle(
+            fontSize: FontSizes.xs,
+            fontWeight: FontWeight.w500,
+            height: 1,
+            color: palette.ink,
+          ),
+        ),
+      ],
+    );
+    final onTap = this.onTap;
+    return Container(
+      height: height,
+      padding: const EdgeInsetsDirectional.fromSTEB(8, 0, 4, 0),
+      decoration: BoxDecoration(
+        color: palette.page,
+        borderRadius: BorderRadius.circular(height / 2),
+      ),
+      // Its ring inside its edge, as the page's inset shadow, so it takes
+      // no room, as an image's chip's.
+      foregroundDecoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(height / 2),
+        border: PixelBorder.allOf(context, color: palette.line),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 5,
+        children: [
+          if (onTap == null)
+            words
+          else
+            TouchTarget(
+              child: Semantics(
+                button: true,
+                label: label,
+                excludeSemantics: true,
+                onTap: onTap,
+                child: MouseRegion(
+                  cursor: SystemMouseCursors.click,
+                  child: GestureDetector(onTap: onTap, child: words),
+                ),
+              ),
+            ),
+          IconButtonGhost(
+            glyph: Glyphs.x,
+            label: 'Back to a message',
+            least: true,
+            color: palette.ink3,
+            onPressed: onDrop,
+          ),
+        ],
+      ),
+    );
+  }
+}

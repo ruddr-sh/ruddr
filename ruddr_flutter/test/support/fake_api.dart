@@ -477,6 +477,7 @@ class FakeApi implements ServerApi {
     bool keepsDraft = false,
     List<wire.MessageChip>? chips,
     String? sendId,
+    bool stopsLoop = false,
   }) async {
     sendIds.add(sendId);
     calls.add([
@@ -491,6 +492,8 @@ class FakeApi implements ServerApi {
         ],
       // That it leaves the chat's draft, when it does (L156).
       if (keepsDraft) 'keepsDraft',
+      // That it stops its chat's loop, when it does (S531).
+      if (stopsLoop) 'stopsLoop',
       ...?chipsNamed(chips),
     ]);
     return false;

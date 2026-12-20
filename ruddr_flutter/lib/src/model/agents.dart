@@ -55,6 +55,16 @@ enum AgentCan {
   /// chat's start, saves it as your default too (L446): Grok's. Its card
   /// says so.
   launchSavesDefault,
+
+  /// It keeps a goal it works toward until it's met, which the box's ◎
+  /// sets (S531; goals.md, *The box's ◎ sets one*): Claude's and Grok's;
+  /// Codex's with S534.
+  goals,
+
+  /// It runs your words again at an interval, or at its own pace, until
+  /// it's stopped, which the box's ◎ sets as its `/loop` (S531; goals.md):
+  /// Claude's and Grok's.
+  loops,
 }
 
 /// An agent Ruddr runs, as the server's registry describes it (S180, A147;

@@ -166,6 +166,7 @@ class Composer extends StatelessWidget {
     this.bringBack,
     this.beside,
     this.over,
+    this.tools,
     this.autofocus = false,
     this.typeIn,
     this.floats = false,
@@ -227,8 +228,12 @@ class Composer extends StatelessWidget {
   final Widget? beside;
 
   /// What stands over the words, as Pause all's line does while it holds
-  /// the chat (the shell page's `.cmp-status`).
+  /// the chat (the shell page's `.cmp-status`), and the strip of its goal
+  /// or loop (design page 96's `.glstrip`).
   final Widget? over;
+
+  /// What stands after the clip ([MessageBox.tools]).
+  final Widget? tools;
 
   final bool autofocus;
 
@@ -271,6 +276,7 @@ class Composer extends StatelessWidget {
             onBringBack: bringBack,
             beside: beside,
             over: over,
+            tools: tools,
             autofocus: autofocus,
             typeIn: typeIn,
             floats: floats,
@@ -1037,6 +1043,7 @@ class MessageBox extends HookConsumerWidget {
     this.onBringBack,
     this.beside,
     this.over,
+    this.tools,
     this.autofocus = false,
     this.typeIn,
     this.enterSends = true,
@@ -1056,6 +1063,17 @@ class MessageBox extends HookConsumerWidget {
   final String hint;
 
   final BoxLook look;
+
+  /// How far what [context] draws, inside a box, stands under the box's top
+  /// edge, as laid out now: what a menu from it reaches past to stand over
+  /// the box, as the ◎'s does (design page 96's `.glmenu`); null outside
+  /// a box.
+  static double? underTopOf(BuildContext context) {
+    final box = context.findAncestorRenderObjectOfType<_RenderBoxFit>();
+    final drawn = context.findRenderObject();
+    if (box == null || drawn is! RenderBox || !drawn.hasSize) return null;
+    return drawn.localToGlobal(Offset.zero, ancestor: box).dy;
+  }
 
   /// Where what you write keeps: [DraftWords] of [draft] when null.
   final BoxWords? words;
@@ -1156,8 +1174,14 @@ class MessageBox extends HookConsumerWidget {
   final Widget? beside;
 
   /// What stands over the chat's words, under the box's edge, opening in
-  /// and folding away there (motion.md), as Pause all's line does.
+  /// and folding away there (motion.md), as Pause all's line does, and the
+  /// strip of the chat's goal or loop (design page 96, rule 3). Open, it
+  /// draws whole, past its edges where it reaches out to the box's.
   final Widget? over;
+
+  /// What stands after the clip in the chat's row, as the ◎ that sets a
+  /// goal or a loop, and its chip (design page 96, rules 1 and 2).
+  final Widget? tools;
 
   final bool autofocus;
 
@@ -2007,6 +2031,7 @@ class MessageBox extends HookConsumerWidget {
         children: [
           Fold(
             fades: true,
+            cutsOpen: false,
             child: switch (over) {
               final over? => Padding(
                 padding: EdgeInsets.only(bottom: look.gap),
@@ -2021,6 +2046,10 @@ class MessageBox extends HookConsumerWidget {
           Row(
             children: [
               if (takesImages && this.clip) clipButton,
+              if (tools case final tools?) ...[
+                if (takesImages && this.clip) const SizedBox(width: 8),
+                tools,
+              ],
               const Spacer(),
               // What sits before Send fades in once there is something,
               // and out once there isn't (motion.md).

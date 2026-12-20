@@ -100,7 +100,11 @@ abstract interface class Backend {
   /// starts with a command its terminal keeps is [Refused]. With its
   /// [sendId], the app's id for it, it's typed once, through a restart
   /// (S301): a send of an id sent before types nothing, and answers as the
-  /// first did.
+  /// first did. One that [stopsLoop], a loop's Stop from its strip, which
+  /// no command takes, asks its agent in words, and draws as that stop,
+  /// never as your message (S531; goals.md, *Stop for Claude's loop asks
+  /// the agent*): its send's record says so, which only a send with its
+  /// [sendId] keeps, so a stop goes with one.
   Future<void> send(
     ChatId chat,
     String text, {
@@ -108,6 +112,7 @@ abstract interface class Backend {
     bool keepsDraft = false,
     List<MessageChip> chips = const [],
     String? sendId,
+    bool stopsLoop = false,
   });
 
   /// What became of [chat]'s send [sendId], as the server, caught up with

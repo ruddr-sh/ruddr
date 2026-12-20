@@ -951,6 +951,30 @@ abstract final class Glyphs {
     ),
   ]);
 
+  /// `#i-goal`: a goal, the box's ◎ (design page 96): two rings round a
+  /// dot.
+  static const goal = GlyphData([
+    CircleMark(8, 8, 5.7, stroke: 1.4),
+    CircleMark(8, 8, 2.7, stroke: 1.4),
+    CircleMark(8, 8, 0.9),
+  ]);
+
+  /// `#i-loop`: a loop (design page 96): two arcs, each with its arrow's
+  /// head.
+  static const loop = GlyphData([
+    PathMark(
+      'M2.9 7.4a5.1 5.1 0 0 1 8.7-3.3M13.1 8.6a5.1 5.1 0 0 1-8.7 3.3',
+      stroke: 1.4,
+      cap: StrokeCap.round,
+    ),
+    PathMark(
+      'M11.9 1.6v2.8H9.1M4.1 14.4v-2.8h2.8',
+      stroke: 1.4,
+      cap: StrokeCap.round,
+      join: StrokeJoin.round,
+    ),
+  ]);
+
   /// An image, where it stands in your words (A66): a frame, a hill and the
   /// sun.
   static const image = GlyphData([

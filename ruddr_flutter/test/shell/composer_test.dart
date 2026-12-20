@@ -75,6 +75,7 @@ class FailingSends extends FakeBackend {
     bool keepsDraft = false,
     List<MessageChip> chips = const [],
     String? sendId,
+    bool stopsLoop = false,
   }) async => throw const Refused('The server is down.');
 }
 

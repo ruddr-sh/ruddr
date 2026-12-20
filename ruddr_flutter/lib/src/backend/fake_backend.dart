@@ -48,6 +48,7 @@ import '../model/chat_thread.dart';
 import '../model/decision.dart';
 import '../model/files.dart';
 import '../model/found.dart';
+import '../model/goals.dart';
 import '../model/links.dart';
 import '../model/live_terminal.dart';
 import '../model/machine.dart';
@@ -354,6 +355,10 @@ class FakeBackend implements Backend {
   /// (S230).
   final chipsSent = <(Object?, List<MessageChip>)>[];
 
+  /// The words each loop's Stop sent, by the chat it went to, in order
+  /// (S531; [Backend.send]'s stopsLoop).
+  final loopStops = <(ChatId, String)>[];
+
   /// What a box in each chat lists for its agent ([watchShortcuts]), as the
   /// server tells it: set, each watch is told.
   Map<ChatId, ChatShortcuts> get shortcuts => _shortcuts;
@@ -522,6 +527,25 @@ class FakeBackend implements Backend {
 
   /// Whether the rows follow where each chat's agent answered you.
   var _answeredFollowed = false;
+
+  /// Each chat's goal and its loop, as its agent stands with them (S531):
+  /// none for a chat with neither.
+  final _goals = <ChatId, ({ChatGoal? goal, ChatLoop? loop})>{};
+
+  /// Each chat whose goal or loop changed, as it changes, for the models'
+  /// streams.
+  final _goalChanged = StreamController<ChatId>.broadcast();
+
+  /// [chat]'s goal and its loop as they stand now, as its agent writes
+  /// them (S531): each null for none. Each models' stream tells it.
+  void setGoal(ChatId chat, {ChatGoal? goal, ChatLoop? loop}) {
+    if (goal == null && loop == null) {
+      _goals.remove(chat);
+    } else {
+      _goals[chat] = (goal: goal, loop: loop);
+    }
+    _goalChanged.add(chat);
+  }
 
   /// Has the rows name where each chat's agent answered you, as the
   /// server's do once its decisions are read (S356), and tell it again as
@@ -947,6 +971,8 @@ class FakeBackend implements Backend {
       expiry: _expiries.containsKey(chat)
           ? HistoryExpiry(_expiries[chat])
           : null,
+      goal: _goals[chat]?.goal,
+      loop: _goals[chat]?.loop,
     );
   }
 
@@ -977,6 +1003,8 @@ class FakeBackend implements Backend {
       expiry: follows.contains(ModelPart.historyExpiry) ? null : model.expiry,
       fillKey: model.fillKey,
       caughtUp: model.caughtUp,
+      goal: model.goal,
+      loop: model.loop,
       follows: Set.unmodifiable(follows),
     );
   }
@@ -1331,6 +1359,18 @@ class FakeBackend implements Backend {
       _answeredChanged.stream.listen((chat) {
         if (tells(chat)) {
           listener.add(ChatAnsweredChanged(chat, answeredIn(chat)));
+        }
+      }),
+      // Its goal and its loop, as each stands (S531).
+      _goalChanged.stream.listen((chat) {
+        if (tells(chat)) {
+          listener.add(
+            ChatGoalChanged(
+              chat,
+              goal: _goals[chat]?.goal,
+              loop: _goals[chat]?.loop,
+            ),
+          );
         }
       }),
     ];
@@ -2287,10 +2327,19 @@ class FakeBackend implements Backend {
     bool keepsDraft = false,
     List<MessageChip> chips = const [],
     String? sendId,
+    bool stopsLoop = false,
   }) async {
     // A send of an id sent before types nothing, as the server's (S301).
     if (_sentIds.contains(sendId)) return;
     if (chips.isNotEmpty) chipsSent.add((chat, chips));
+    // A loop's Stop asks its agent in words, which draw as that stop
+    // once its agent stops it (S531), never as your message: marked so in
+    // its send's record, which only a send with its id keeps, as the
+    // server's (send_once.dart); with none, it goes as any message.
+    if (stopsLoop && sendId != null) {
+      loopStops.add((chat, text));
+      return;
+    }
     // Yours that starts with a command its agent's terminal keeps never
     // reaches it, as the server refuses it (shortcuts/p2 A).
     final keeps = _shortcuts[chat];
@@ -2313,6 +2362,11 @@ class FakeBackend implements Backend {
     if (sendId != null) _sentIds.add(sendId);
     // The thread has it as its agent got it, each chip in its own form.
     text = _inAgentsForm(chat, text, chips);
+    // Your `/goal` or `/loop` to an agent that keeps them comes back as
+    // your message of its words, under its goal's line, as the server draws
+    // it from its agent's own line (S531).
+    final GoalLine? goal;
+    (text, goal) = _goalOf(kind, text);
     final kept = _keepImages(chat, images);
     if (!keepsDraft) _storeDraft(chat, '');
     // Yours is news, typed, queued or held, as the server tells it (L101),
@@ -2355,6 +2409,7 @@ class FakeBackend implements Backend {
           held: true,
           heldFor: named?.id,
           sendId: sendId,
+          goal: goal,
         ),
       ]);
       if (named != null) {
@@ -2376,8 +2431,49 @@ class FakeBackend implements Backend {
         images: kept,
         queued: working,
         sendId: sendId,
+        goal: goal,
       ),
     ]);
+  }
+
+  /// [text], typed to an agent of [kind], as its agent writes it back
+  /// (S531): a goal its agent keeps, `/goal <words>`, as its words, the
+  /// goal set; a loop, `/loop [interval] <words>`, as its words, the loop
+  /// set at that interval; anything else as it is, with no line. A goal's
+  /// pause, resume or clear is no goal set.
+  (String, GoalLine?) _goalOf(AgentKind? kind, String text) {
+    final can = kind == null ? const <AgentCan>{} : described.of(kind).can;
+    if (can.contains(AgentCan.goals) &&
+        text.startsWith(goalLead) &&
+        !const {
+          'pause',
+          'resume',
+          'clear',
+        }.contains(text.substring(goalLead.length).trim())) {
+      return (
+        text.substring(goalLead.length).trim(),
+        const GoalLine(step: GoalStep.started),
+      );
+    }
+    if (can.contains(AgentCan.loops) && text.startsWith('/loop ')) {
+      final args = text.substring('/loop '.length).trim();
+      final every = RegExp(r'^(\d+)([smh])\s+').firstMatch(args);
+      final seconds = switch (every) {
+        null => null,
+        final match =>
+          int.parse(match[1]!) *
+              switch (match[2]) {
+                'h' => 3600,
+                'm' => 60,
+                _ => 1,
+              },
+      };
+      return (
+        every == null ? args : args.substring(every.end),
+        GoalLine(step: GoalStep.started, loop: true, everySeconds: seconds),
+      );
+    }
+    return (text, null);
   }
 
   /// Keeps [images], sent to [chat], as the server keeps them, each by an
@@ -10202,6 +10298,8 @@ abstract final class FakeAgents {
       AgentCan.queuePull,
       AgentCan.lists,
       AgentCan.switchSavesDefault,
+      AgentCan.goals,
+      AgentCan.loops,
     },
     compactsWhenIdle: true,
     skillMark: '/',
@@ -10255,6 +10353,8 @@ abstract final class FakeAgents {
       AgentCan.lists,
       AgentCan.switchSavesDefault,
       AgentCan.launchSavesDefault,
+      AgentCan.goals,
+      AgentCan.loops,
     },
     skillMark: '/',
     commandMark: '/',

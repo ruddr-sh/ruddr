@@ -41,7 +41,7 @@ abstract interface class ServerApi {
   Future<wire.ChatItem> item(int chatId, String wholeAt);
 
   /// `agents.sendToChat(chatId, text, images:, keepsDraft:, chips:,
-  /// sendId:)`: whether it waits for the agent.
+  /// sendId:, stopsLoop:)`: whether it waits for the agent.
   Future<bool> sendToChat(
     int chatId,
     String text, {
@@ -49,6 +49,7 @@ abstract interface class ServerApi {
     bool keepsDraft = false,
     List<wire.MessageChip>? chips,
     String? sendId,
+    bool stopsLoop = false,
   });
 
   /// `agents.watchShortcuts(chatId)` (S230): what a box in the chat lists
@@ -1350,6 +1351,7 @@ class ClientApi implements ServerApi {
     bool keepsDraft = false,
     List<wire.MessageChip>? chips,
     String? sendId,
+    bool stopsLoop = false,
   }) => client.agents.sendToChat(
     chatId,
     text,
@@ -1359,6 +1361,8 @@ class ClientApi implements ServerApi {
     keepsDraft: keepsDraft ? true : null,
     chips: chips,
     sendId: sendId,
+    // A loop's Stop alone says so (S531): any other goes as before it.
+    stopsLoop: stopsLoop ? true : null,
   );
 
   @override

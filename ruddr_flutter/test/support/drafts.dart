@@ -32,6 +32,7 @@ class HeldDrafts extends FakeBackend {
     bool keepsDraft = false,
     List<MessageChip> chips = const [],
     String? sendId,
+    bool stopsLoop = false,
   }) {
     reached.add(('send', text));
     return super.send(
@@ -41,6 +42,7 @@ class HeldDrafts extends FakeBackend {
       keepsDraft: keepsDraft,
       chips: chips,
       sendId: sendId,
+      stopsLoop: stopsLoop,
     );
   }
 
@@ -89,6 +91,7 @@ class HeldSends extends FakeBackend {
     bool keepsDraft = false,
     List<MessageChip> chips = const [],
     String? sendId,
+    bool stopsLoop = false,
   }) async {
     await _gate.future;
     reached.add(('send', text));
@@ -99,6 +102,7 @@ class HeldSends extends FakeBackend {
       keepsDraft: keepsDraft,
       chips: chips,
       sendId: sendId,
+      stopsLoop: stopsLoop,
     );
   }
 

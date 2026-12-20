@@ -144,6 +144,7 @@ class AnswersLater extends FakeBackend {
     bool keepsDraft = false,
     List<MessageChip> chips = const [],
     String? sendId,
+    bool stopsLoop = false,
   }) async {
     final answer = Completer<void>();
     _answers.add(answer);
@@ -155,6 +156,7 @@ class AnswersLater extends FakeBackend {
       keepsDraft: keepsDraft,
       chips: chips,
       sendId: sendId,
+      stopsLoop: stopsLoop,
     );
   }
 
@@ -191,6 +193,7 @@ class LosesFirstAnswer extends FakeBackend {
     bool keepsDraft = false,
     List<MessageChip> chips = const [],
     String? sendId,
+    bool stopsLoop = false,
   }) async {
     sendIds.add(sendId);
     final first = sendIds.length == 1;
@@ -202,6 +205,7 @@ class LosesFirstAnswer extends FakeBackend {
         keepsDraft: keepsDraft,
         chips: chips,
         sendId: sendId,
+        stopsLoop: stopsLoop,
       );
     }
     if (first) throw StateError('The connection closed.');

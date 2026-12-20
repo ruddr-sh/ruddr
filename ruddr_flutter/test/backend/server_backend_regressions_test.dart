@@ -20,6 +20,7 @@ class FailingApi extends FakeApi {
     bool keepsDraft = false,
     List<wire.MessageChip>? chips,
     String? sendId,
+    bool stopsLoop = false,
   }) async => throw failure;
 
   @override

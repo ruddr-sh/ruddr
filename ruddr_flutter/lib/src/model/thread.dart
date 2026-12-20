@@ -4,6 +4,7 @@ import 'chat.dart';
 import 'chat_map.dart';
 import 'chat_thread.dart';
 import 'decision.dart';
+import 'goals.dart' show GoalLine;
 import 'machine.dart' show UsageWindowKind;
 import 'page.dart';
 import 'shortcuts.dart' show MessageChip;
@@ -61,10 +62,16 @@ final class YourMessage extends ThreadItem {
     this.heldFor,
     this.sending,
     this.sendId,
+    this.goal,
   });
 
   /// Its words, which may be none when it carried images alone.
   final String text;
+
+  /// The goal or the loop it set (S531; goals.md, *The thread tells each
+  /// step*): its kind, and a loop's interval, which its time line says,
+  /// "Goal · 14:30", "Every 5 minutes · 14:30"; null for a message.
+  final GoalLine? goal;
 
   /// The id of the send of yours it is, as the server says of a message it
   /// typed or keeps (S307), by which it takes that send's place, never
@@ -679,9 +686,16 @@ final class Notice extends ThreadItem {
     this.live = false,
     this.callId,
     this.resume = false,
+    this.goal,
   });
 
   final String text;
+
+  /// The step of a goal's or a loop's it tells (S531; goals.md, *The
+  /// thread tells each step*), which draws it with its own icon and words:
+  /// a check not met, a goal's turn, a firing, a clear, a stop, met. Null
+  /// for any other notice.
+  final GoalLine? goal;
 
   /// Whether it is Ruddr's resume, "Continue where you stopped.", as the
   /// server labels it (S146; A165): the first line of the work it goes on

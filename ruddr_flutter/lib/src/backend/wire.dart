@@ -18,6 +18,7 @@ import '../model/chat_thread.dart';
 import '../model/decision.dart';
 import '../model/files.dart';
 import '../model/found.dart';
+import '../model/goals.dart';
 import '../model/highlight.dart';
 import '../model/live_terminal.dart';
 import '../model/machine.dart';
@@ -2325,10 +2326,9 @@ Agents agentsOf(List<wire.AgentDescriptor> descriptors) => Agents(
 
 /// What [can] says an agent can do, or null for what the app doesn't know
 /// or doesn't read: its permission hook's asks while it works (S385), which
-/// reach it as Allow?'s cards already; what a role leaves out on it (S386),
-/// until a page draws a role's exclusions; and that it keeps a goal and a
-/// loop (S531), which A368 maps, built over S531, as it offers the ◎ by
-/// them.
+/// reach it as Allow?'s cards already, and what a role leaves out on it
+/// (S386), until a page draws a role's exclusions. That it keeps a goal
+/// and a loop (S531) the box's ◎ offers by (A368).
 AgentCan? agentCanOf(wire.AgentCan can) => switch (can) {
   wire.AgentCan.allowHook => AgentCan.allowHook,
   wire.AgentCan.permissionHook => null,
@@ -2343,12 +2343,12 @@ AgentCan? agentCanOf(wire.AgentCan can) => switch (can) {
   wire.AgentCan.loginSubscriptions => AgentCan.loginSubscriptions,
   wire.AgentCan.switchSavesDefault => AgentCan.switchSavesDefault,
   wire.AgentCan.launchSavesDefault => AgentCan.launchSavesDefault,
+  wire.AgentCan.goals => AgentCan.goals,
+  wire.AgentCan.loops => AgentCan.loops,
   wire.AgentCan.skillsOff ||
   wire.AgentCan.toolsOff ||
   wire.AgentCan.connectorsOff ||
   wire.AgentCan.featuresOff ||
-  wire.AgentCan.goals ||
-  wire.AgentCan.loops ||
   wire.AgentCan.unknown => null,
 };
 
@@ -2654,6 +2654,8 @@ ThreadItem? itemOf(wire.ChatItem item) {
         _ => null,
       },
       sendId: item.sendId,
+      // The goal or the loop it set (S531), none from a server before it.
+      goal: goalLineOf(item.goalLine),
     ),
     wire.ChatItemKind.assistantText => AgentMessage(
       id: id,
@@ -2728,6 +2730,8 @@ ThreadItem? itemOf(wire.ChatItem item) {
       callId: item.toolCallId,
       // Ruddr's resume, as the server labels it (S146; A165).
       resume: item.ruddrResume ?? false,
+      // A goal's or a loop's step, as the server labels it (S531).
+      goal: goalLineOf(item.goalLine),
     ),
     wire.ChatItemKind.tooLarge => TooLarge(
       id: id,
@@ -3257,8 +3261,97 @@ ChatModel chatModelOf(wire.ChatModel model) => ChatModel(
   expiry: HistoryExpiry(model.historyExpiresAt),
   fillKey: model.turn.fillKey,
   caughtUp: model.caughtUp ?? true,
+  goal: chatGoalOf(model.goal),
+  loop: chatLoopOf(model.loop),
   follows: modelPartsOf(model.follows),
 );
+
+/// [goal], a chat's goal as the server reads it from its agent (S531), as
+/// the app holds it: none for none, as from a server before S531; a state
+/// or an action this app doesn't know, from a later server, left out.
+ChatGoal? chatGoalOf(wire.ChatGoal? goal) => switch (goal) {
+  null => null,
+  final goal => ChatGoal(
+    objective: goal.objective,
+    state: switch (goal.state) {
+      wire.ChatGoalState.unchecked => GoalState.unchecked,
+      wire.ChatGoalState.checking => GoalState.checking,
+      wire.ChatGoalState.waiting => GoalState.waiting,
+      wire.ChatGoalState.working => GoalState.working,
+      wire.ChatGoalState.paused => GoalState.paused,
+      wire.ChatGoalState.unknown => null,
+    },
+    since: goal.since,
+    checks: goal.checks,
+    reason: goal.reason,
+    pausedBy: goalActorOf(goal.pausedBy),
+    workedMs: goal.workedMs,
+    tokens: goal.tokens,
+    actions: List.unmodifiable([
+      for (final action in goal.actions ?? const <wire.GoalAction>[])
+        ?switch (action) {
+          wire.GoalAction.pause => GoalAction.pause,
+          wire.GoalAction.resume => GoalAction.resume,
+          wire.GoalAction.clear => GoalAction.clear,
+          wire.GoalAction.unknown => null,
+        },
+    ]),
+  ),
+};
+
+/// [loop], a chat's loop as the server reads it from its agent (S531), as
+/// the app holds it: none for none, as from a server before S531.
+ChatLoop? chatLoopOf(wire.ChatLoop? loop) => switch (loop) {
+  null => null,
+  final loop => ChatLoop(
+    prompt: loop.prompt,
+    since: loop.since,
+    everySeconds: loop.everySeconds,
+    schedule: loop.schedule,
+    nextAt: loop.nextAt,
+    taskId: loop.taskId,
+  ),
+};
+
+/// Who [actor] says took a goal's or a loop's step (S531); null for none,
+/// or one this app doesn't know.
+GoalActor? goalActorOf(wire.GoalActor? actor) => switch (actor) {
+  wire.GoalActor.you => GoalActor.you,
+  wire.GoalActor.agent => GoalActor.agent,
+  wire.GoalActor.program => GoalActor.program,
+  wire.GoalActor.unknown || null => null,
+};
+
+/// [line], a goal's or a loop's step on a chat's item (S531), as the
+/// thread draws it: none for none, as from a server before S531; a step
+/// this app doesn't know, from a later server, as [GoalStep.other], whose
+/// line reads its notice's own words in a goal's line's form.
+GoalLine? goalLineOf(wire.GoalLine? line) {
+  if (line == null) return null;
+  final step = switch (line.step) {
+    wire.GoalStep.started => GoalStep.started,
+    wire.GoalStep.notMet => GoalStep.notMet,
+    wire.GoalStep.goalTurn => GoalStep.goalTurn,
+    wire.GoalStep.fired => GoalStep.fired,
+    wire.GoalStep.paused => GoalStep.paused,
+    wire.GoalStep.resumed => GoalStep.resumed,
+    wire.GoalStep.cleared => GoalStep.cleared,
+    wire.GoalStep.stopped => GoalStep.stopped,
+    wire.GoalStep.setAgain => GoalStep.setAgain,
+    wire.GoalStep.met => GoalStep.met,
+    wire.GoalStep.unknown => GoalStep.other,
+  };
+  return GoalLine(
+    step: step,
+    loop: line.loop,
+    by: goalActorOf(line.by),
+    everySeconds: line.everySeconds,
+    reason: line.reason,
+    checks: line.checks,
+    durationMs: line.durationMs,
+    tokens: line.tokens,
+  );
+}
 
 /// [parts], those of a chat's model or of a page of its history still on
 /// their way (S511; chat-open/p1 A), as the app reads them: one of a kind

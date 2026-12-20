@@ -7,14 +7,18 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import '../backend/backend.dart';
 import '../model/agents.dart' show agentOn;
 import '../model/chat.dart';
+import '../model/goals.dart' show GoalLine;
 import '../model/shortcuts.dart';
 import 'agent_card.dart' show agentCardAsksProvider;
 import 'box_lists.dart';
+import 'chat_models.dart';
 import '../model/thread.dart';
 import '../theme/motion.dart';
 import 'composer.dart';
 import 'composer_images.dart';
 import 'context_donut.dart';
+import 'goal_box.dart';
+import 'goal_strip.dart';
 import 'new_chat.dart';
 import 'pause_all.dart';
 import 'staged.dart';
@@ -65,14 +69,18 @@ class ChatComposer extends ConsumerWidget {
     // *Your message shows as you send it*); a new chat's first message
     // starts its agent, and shows once the server has it. Its images go
     // with it, and the chips you picked in it (A175).
+    // A goal or a loop the ◎ set shows on its way as the message its agent
+    // writes back, under its line, its command's lead left out (A368).
     Future<void> send(
       String text,
       List<YourImage> images,
-      List<MessageChip> chips,
-    ) => draft == null
+      List<MessageChip> chips, {
+      GoalLine? goal,
+      int lead = 0,
+    }) => draft == null
         ? ref
               .read(threadProvider(chat.id).notifier)
-              .send(text, images: images, chips: chips)
+              .send(text, images: images, chips: chips, goal: goal, lead: lead)
         : ref
               .read(newChatProvider.notifier)
               .send(draft.key, text, images: images, chips: chips);
@@ -81,6 +89,21 @@ class ChatComposer extends ConsumerWidget {
     // its agent's card; a new chat's stands open already in its chat area,
     // so they empty its box and do nothing more (A262).
     final cards = ref.read(agentCardAsksProvider.notifier);
+    // Its goal and its loop, as each stands, on its box's head (goals.md,
+    // *It stands on the box's head*): a new chat has neither.
+    final (goal, loop) = draft == null
+        ? ref.watch(
+            chatModelProvider(
+              chat.id,
+            ).select((model) => (model?.goal, model?.loop)),
+          )
+        : (null, null);
+    final strips = goal == null && loop == null
+        ? null
+        : GoalStrips(chat: chat.id, goal: goal, loop: loop);
+    final paused = draft == null && chat.inPauseAll && chat.paused
+        ? PausedWithAll(chat: chat)
+        : null;
     final lists = switch (draft) {
       null => listsForChat(
         ref,
@@ -115,8 +138,20 @@ class ChatComposer extends ConsumerWidget {
       typeIn: typeIn,
       floats: floats,
       lists: lists,
+      // What its ◎ set goes as its agent's own `/goal` or `/loop`, and the
+      // box sends a message again (goals.md, *The box's ◎ sets one*).
       onSend: (text, images, chips) {
-        final sending = send(text, images, chips);
+        final aims = ref.read(boxAimsProvider.notifier);
+        final aim = ref.read(boxAimsProvider)[known];
+        if (aim != null) aims.clear(known);
+        final aimed = aimedWords(aim, text, chips);
+        final sending = send(
+          aimed.text,
+          images,
+          aimed.chips,
+          goal: aimed.goal,
+          lead: aimed.lead,
+        );
         onSent?.call();
         return sending;
       },
@@ -160,11 +195,23 @@ class ChatComposer extends ConsumerWidget {
         ),
         _ => null,
       },
-      // Paused by Pause all, it says so, and brings this chat back alone
-      // (the shell page, paused).
-      over: draft == null && chat.inPauseAll && chat.paused
-          ? PausedWithAll(chat: chat)
-          : null,
+      // Its goal's and its loop's strips stand on its head (design page 96,
+      // rules 3 and 8); paused by Pause all, it says so under them, and
+      // brings this chat back alone (the shell page, paused).
+      over: switch ((strips, paused)) {
+        (null, null) => null,
+        (final strips?, null) => strips,
+        (null, final paused?) => paused,
+        (final strips?, final paused?) => Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 6,
+          children: [strips, paused],
+        ),
+      },
+      // Its ◎, which sets a goal or a loop, and its chip, beside the clip
+      // (design page 96, rules 1 and 2); a new chat's agent has none yet.
+      tools: draft == null ? GoalTools(box: known, chat: chat) : null,
     );
   }
 }

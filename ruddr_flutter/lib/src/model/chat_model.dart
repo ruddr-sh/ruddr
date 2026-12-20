@@ -5,6 +5,7 @@ import 'chat.dart';
 import 'chat_map.dart';
 import 'chat_thread.dart';
 import 'decision.dart';
+import 'goals.dart';
 import 'page.dart';
 import 'review.dart';
 import 'state.dart';
@@ -29,6 +30,8 @@ class ChatModel {
     this.expiry,
     this.fillKey,
     this.caughtUp = true,
+    this.goal,
+    this.loop,
     this.follows = const {},
   });
 
@@ -88,6 +91,12 @@ class ChatModel {
   /// S301 says nothing, which is caught up.
   final bool caughtUp;
 
+  /// Its goal and its loop, as each stands (S531; goals.md, *It stands on
+  /// the box's head*): null for none, and from a server before S531. Each
+  /// change comes as its own ([ChatGoalChanged]).
+  final ChatGoal? goal;
+  final ChatLoop? loop;
+
   /// Its parts that come after it on the stream, each as its own change
   /// once it's read (S511; chat-open/p1 A; chat.md, *It opens on its
   /// items, and each card's record comes on its own*): a part empty here
@@ -122,7 +131,28 @@ class ChatModel {
     expiry: expiry ?? this.expiry,
     fillKey: fillKey,
     caughtUp: caughtUp ?? this.caughtUp,
+    goal: goal,
+    loop: loop,
     follows: follows ?? this.follows,
+  );
+
+  /// It with [goal] and [loop] as they stand now, each null for none.
+  ChatModel withGoal(ChatGoal? goal, ChatLoop? loop) => ChatModel(
+    chat: chat,
+    turn: turn,
+    decisions: decisions,
+    pages: pages,
+    draft: draft,
+    map: map,
+    state: state,
+    threads: threads,
+    answered: answered,
+    expiry: expiry,
+    fillKey: fillKey,
+    caughtUp: caughtUp,
+    goal: goal,
+    loop: loop,
+    follows: follows,
   );
 
   /// It with [turn] in place of its turn, as the turn moved on or was told
@@ -141,6 +171,8 @@ class ChatModel {
     expiry: expiry,
     fillKey: fillKey,
     caughtUp: caughtUp,
+    goal: goal,
+    loop: loop,
     follows: follows,
   );
 }
@@ -414,6 +446,16 @@ final class ChatCaughtUp extends ChatModelChange {
 
   final ChatId chat;
   final bool caughtUp;
+}
+
+/// A chat's goal and its loop changed (S531; [ChatModel.goal],
+/// [ChatModel.loop]): each as it stands now, null for none.
+final class ChatGoalChanged extends ChatModelChange {
+  const ChatGoalChanged(this.chat, {this.goal, this.loop});
+
+  final ChatId chat;
+  final ChatGoal? goal;
+  final ChatLoop? loop;
 }
 
 /// What of a chat's model is still on its way, as it shrinks (S511;

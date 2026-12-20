@@ -11,6 +11,7 @@ import '../backend/backend.dart';
 import '../backend/wire.dart' show colourOfHex;
 import '../model/agents.dart' show AgentDescriptor;
 import '../model/chat.dart';
+import '../model/goals.dart';
 import '../model/state.dart';
 import '../model/thread.dart';
 import '../theme/form_factor.dart';
@@ -27,6 +28,7 @@ import '../widgets/middle_cut.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
 import 'chat_models.dart';
+import 'context_donut.dart' show tokensLabel;
 import 'decision_card.dart';
 import 'page_card.dart';
 import 'project_menu.dart' show ProjectSwatch;
@@ -37,7 +39,13 @@ import 'message_text.dart';
 import 'on_its_way.dart';
 import 'open_chat.dart';
 import 'time.dart'
-    show stampLabel, stampLabelChanges, tryLabel, tryLabelChanges;
+    show
+        hourLabel,
+        spanLabel,
+        stampLabel,
+        stampLabelChanges,
+        tryLabel,
+        tryLabelChanges;
 import '../widgets/tip.dart';
 
 /// How many lines a run shows open: its last four.
@@ -700,6 +708,9 @@ class _InfoLineState extends ConsumerState<InfoLine> {
         resting: widget.resting,
       ),
       ToolCall() => _callLine(item),
+      // A goal's or a loop's step, by its own icon (design page 96, rules
+      // 4 to 8), its run's chevron where it rests.
+      Notice(:final goal?) when !widget.live => _goalLine(item, goal),
       // The live line names what the agent does in words alone, with no
       // glyph for their kind (L94), nor a tool's name (live-line/p1 A): a
       // change to its state keeps its words, Updated S24.
@@ -1091,6 +1102,62 @@ class _InfoLineState extends ConsumerState<InfoLine> {
         _ => '',
       },
       detail: detail,
+    );
+  }
+
+  /// A line of a goal's or a loop's, [notice], telling its step [goal]
+  /// (design page 96, rules 4 to 8; goals.md, *The thread tells each
+  /// step*): a check not met, "Not met yet" and Claude's reason; a firing,
+  /// its time and the loop's words; a loop Ruddr set again on a resume,
+  /// "Loop set again" and the loop's words (S532); met, its check in the
+  /// positive ink, "Goal met" and its checks, its time and its tokens; any
+  /// other step in its notice's own words, a goal turn's, a pause's, a
+  /// resume's, a clear's, a stop's, or one of a step this app doesn't know.
+  /// Each leads with its kind's icon, the goal's ◎ or the loop's, or its
+  /// run's chevron where it rests.
+  Widget _goalLine(Notice notice, GoalLine goal) {
+    final (what, detail) = switch (goal.step) {
+      GoalStep.notMet => (
+        'Not met yet',
+        switch (goal.reason ?? notice.text) {
+          final reason when reason.trim().isNotEmpty => '· ${reason.trim()}',
+          _ => null,
+        },
+      ),
+      GoalStep.fired => (
+        hourLabel(notice.at),
+        notice.text.trim().isEmpty ? null : '· ${notice.text.trim()}',
+      ),
+      GoalStep.setAgain => (
+        'Loop set again',
+        notice.text.trim().isEmpty ? null : '· ${notice.text.trim()}',
+      ),
+      GoalStep.met => (
+        'Goal met',
+        switch ([
+          if (goal.checks case final checks?)
+            checks == 1 ? '1 check' : '$checks checks',
+          if (goal.durationMs case final ms?)
+            spanLabel(Duration(milliseconds: ms)),
+          if (goal.tokens case final tokens?) '${tokensLabel(tokens)} tokens',
+        ]) {
+          [] => null,
+          final parts => '· ${parts.join(' · ')}',
+        },
+      ),
+      _ => (notice.text, null),
+    };
+    return InfoLineRow(
+      glyph: widget.resting
+          ? Glyphs.chevronRight
+          : switch (goal.step) {
+              GoalStep.met => Glyphs.check,
+              _ when goal.loop => Glyphs.loop,
+              _ => Glyphs.goal,
+            },
+      positive: !widget.resting && goal.step == GoalStep.met,
+      what: what,
+      detail: detail == null ? null : InfoDetail.plain(detail),
     );
   }
 
@@ -1522,6 +1589,7 @@ class InfoLineRow extends StatelessWidget {
     this.trailing,
     this.warn = false,
     this.strong = false,
+    this.positive = false,
     this.link,
     this.onLink,
     this.code,
@@ -1568,6 +1636,10 @@ class InfoLineRow extends StatelessWidget {
   /// `.info.lost`): its icon and what happened darker, on the second ink.
   final bool strong;
 
+  /// Whether its icon is in the positive's ink, as a goal met's check
+  /// (design page 96's `.gm`).
+  final bool positive;
+
   /// The part of [what] that opens what it names, its first, on a click or
   /// a tap ([onLink]), as a decision's code opens the decision; the rest of
   /// the line stays as it is. None while [onLink] is null.
@@ -1598,6 +1670,8 @@ class InfoLineRow extends StatelessWidget {
         ? palette.accent
         : strong
         ? palette.ink2
+        : positive
+        ? palette.positive
         : palette.ink4;
     final Widget? drawn = switch ((glyph, mark)) {
       (final glyph?, _) => Glyph(glyph, size: 14, color: ink),

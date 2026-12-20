@@ -317,6 +317,7 @@ class HoldsChanges extends FakeBackend {
     bool keepsDraft = false,
     List<MessageChip> chips = const [],
     String? sendId,
+    bool stopsLoop = false,
   }) async {
     if (holdsSends) await Completer<void>().future;
     return super.send(
@@ -326,6 +327,7 @@ class HoldsChanges extends FakeBackend {
       keepsDraft: keepsDraft,
       chips: chips,
       sendId: sendId,
+      stopsLoop: stopsLoop,
     );
   }
 }

@@ -25,6 +25,7 @@ class StillStarting extends FakeApi {
     bool keepsDraft = false,
     List<wire.MessageChip>? chips,
     String? sendId,
+    bool stopsLoop = false,
   }) async {
     await super.sendToChat(
       chatId,
@@ -33,6 +34,7 @@ class StillStarting extends FakeApi {
       keepsDraft: keepsDraft,
       chips: chips,
       sendId: sendId,
+      stopsLoop: stopsLoop,
     );
     throw wire.AgentException(
       kind: wire.AgentErrorKind.failed,
@@ -54,6 +56,7 @@ class PendingSend extends FakeApi {
     bool keepsDraft = false,
     List<wire.MessageChip>? chips,
     String? sendId,
+    bool stopsLoop = false,
   }) async {
     await super.sendToChat(
       chatId,
@@ -62,6 +65,7 @@ class PendingSend extends FakeApi {
       keepsDraft: keepsDraft,
       chips: chips,
       sendId: sendId,
+      stopsLoop: stopsLoop,
     );
     if (sends++ == 0) await first.future;
     return false;
@@ -79,6 +83,7 @@ class LosesSendAnswer extends FakeApi {
     bool keepsDraft = false,
     List<wire.MessageChip>? chips,
     String? sendId,
+    bool stopsLoop = false,
   }) async {
     await super.sendToChat(
       chatId,
@@ -87,6 +92,7 @@ class LosesSendAnswer extends FakeApi {
       keepsDraft: keepsDraft,
       chips: chips,
       sendId: sendId,
+      stopsLoop: stopsLoop,
     );
     throw const ServerpodClientNetworkException('Connection closed');
   }

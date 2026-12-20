@@ -65,6 +65,7 @@ class Unwritten extends FakeBackend {
     bool keepsDraft = false,
     List<MessageChip> chips = const [],
     String? sendId,
+    bool stopsLoop = false,
   }) async {
     sent.add((chat, text));
     final again = sendId != null && sendIds.contains(sendId);
@@ -114,6 +115,7 @@ class SlowToAnswer extends FakeBackend {
     bool keepsDraft = false,
     List<MessageChip> chips = const [],
     String? sendId,
+    bool stopsLoop = false,
   }) {
     sent.add((chat, text));
     final answer = Completer<void>();
