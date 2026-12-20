@@ -4981,7 +4981,17 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
               places.showSince();
               _foldBesideChat();
             },
-            onMark: (changes) => unawaited(_mark(changes, true)),
+            onMark: (changes, marked) => unawaited(_mark(changes, marked)),
+            // A file's mark in the tree marks it as the bar's Mark file
+            // reviewed does, or takes its mark back (A363).
+            onMarkFile: (path, marked) => unawaited(
+              _yoursQuietly(
+                ref
+                    .read(backendProvider)
+                    .markReviewFile(widget.page, path, marked),
+                "while marking a review's file",
+              ),
+            ),
             // A thread's row opens it in the code's place: inline at its
             // lines, the code going there, in its file's pile, or alone; on
             // the phone in the page's sheet, as a tap on its lines. A closed

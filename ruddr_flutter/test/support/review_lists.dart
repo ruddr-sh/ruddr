@@ -10,6 +10,9 @@ import 'package:ruddr_flutter/src/shell/review_code.dart'
     show CodeAside, ReviewCode, ReviewLineRow, ReviewPhoneCode, ReviewPhoneLine;
 import 'package:ruddr_flutter/src/shell/review_history.dart';
 import 'package:ruddr_flutter/src/shell/review_list.dart';
+import 'package:ruddr_flutter/src/theme/palette.dart';
+import 'package:ruddr_flutter/src/widgets/glyph.dart';
+import 'package:ruddr_flutter/src/widgets/tip.dart' show Tip;
 import 'package:ruddr_flutter/src/widgets/share_bar.dart';
 
 import 'captures.dart' show desktopDrawing;
@@ -130,10 +133,11 @@ Finder treeRowOf(String name) => find
     )
     .first;
 
-/// What the mark of the review's file row reading [name] shows as it
-/// rests ([ReviewFileMark]), what it draws whole: `green check`, the check
-/// in the positive's colour, or `dot`, a dot in the accent's; anything
-/// else as it is.
+/// What the mark of the review's file row reading [name] shows
+/// ([ReviewFileMark]), what it draws whole: `green check`, the check in the
+/// positive's colour, `dot`, a dot in the accent's, or, its dot grown under
+/// the pointer, `check in its accent ring` (A363); anything else as it
+/// is.
 String markShown(WidgetTester tester, String name) => checkShownIn(
   tester,
   find.descendant(of: treeRowOf(name), matching: find.byType(ReviewFileMark)),
@@ -341,3 +345,92 @@ Future<void> reviewCommitOf(WidgetTester tester, String words) async {
   await tester.tap(reviewItsChanges);
   await letPageSettle(tester);
 }
+
+/// The mark of the review's file row reading [name] ([ReviewFileMark]),
+/// its dot or its green check, which a click marks or takes back (A363).
+Finder fileMarkOf(String name) =>
+    find.descendant(of: treeRowOf(name), matching: find.byType(ReviewFileMark));
+
+/// The end of the review's folder row reading [name] ([ReviewFolderEnd]).
+Finder folderEndOf(String name) => find.descendant(
+  of: treeRowOf(name),
+  matching: find.byType(ReviewFolderEnd),
+);
+
+/// The check at the end of the review's folder row reading [name], its
+/// ring's or, the folder marked, its green check, which a click marks or
+/// takes back (A363).
+Finder folderCheckOf(String name) => find
+    .descendant(
+      of: folderEndOf(name),
+      matching: find.byWidgetPredicate(
+        (widget) =>
+            widget is ReviewRingCheck ||
+            (widget is Glyph && widget.data == Glyphs.check),
+      ),
+    )
+    .first;
+
+/// What the end of the review's folder row reading [name] draws whole
+/// beside its words (A363): `check in its ring`, its ring's, or `green
+/// check`, the check in the positive's colour, or nothing.
+String folderCheckShown(WidgetTester tester, String name) {
+  final end = folderEndOf(name);
+  final palette = Palette.of(tester.element(end));
+  // Drawn whole, and not the check inside a ring, which its ring names.
+  bool whole(Element element) {
+    var opaque = true;
+    element.visitAncestorElements((ancestor) {
+      if (ancestor.widget case Opacity(:final opacity) when opacity < 1) {
+        opaque = false;
+      }
+      if (ancestor.widget is ReviewRingCheck) opaque = false;
+      return ancestor.widget is! ReviewFolderEnd;
+    });
+    return opaque;
+  }
+
+  return [
+    for (final element
+        in find
+            .descendant(
+              of: end,
+              matching: find.byWidgetPredicate(
+                (widget) =>
+                    widget is ReviewRingCheck ||
+                    (widget is Glyph && widget.data == Glyphs.check),
+              ),
+            )
+            .evaluate())
+      if (whole(element))
+        switch (element.widget) {
+          ReviewRingCheck() => 'check in its ring',
+          Glyph(:final color) when color == palette.positive => 'green check',
+          final other => '$other',
+        },
+  ].join(', ');
+}
+
+/// Whether the name of the review's tree's row reading [name] reads
+/// muted, in the fourth ink, as a marked folder's and file's do (A363).
+bool nameMuted(WidgetTester tester, String name) {
+  final text = inReviewList(find.text(name)).first;
+  return tester.widget<Text>(text).style?.color ==
+      Palette.of(tester.element(text)).ink4;
+}
+
+/// The path of each file row of the review's list selected, the file the
+/// code shows, in their order.
+List<String> filesSelected(WidgetTester tester) => [
+  for (final row in tester.widgetList<ReviewFileRow>(
+    inReviewList(find.byType(ReviewFileRow)),
+  ))
+    if (row.selected) row.path,
+];
+
+/// The words of the one tip [within] finds, whose control the pointer
+/// rests on to show it ([Tip]), as a mark of the review's tree names what
+/// a click on it does (A363).
+String? tipOf(WidgetTester tester, Finder within) => tester
+    .widget<Tip>(find.descendant(of: within, matching: find.byType(Tip)))
+    .tip;

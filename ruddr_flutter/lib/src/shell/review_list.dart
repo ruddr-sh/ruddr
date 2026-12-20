@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter/widgets.dart';
@@ -17,6 +18,7 @@ import '../widgets/chips.dart';
 import '../widgets/glide_list.dart';
 import '../widgets/glyph.dart';
 import '../widgets/state_fade.dart';
+import '../widgets/tip.dart';
 import '../widgets/unread_dot.dart';
 import '../widgets/wheel_glide.dart';
 import 'chat_avatar.dart';
@@ -70,7 +72,13 @@ const _phoneFile = 13.5;
 /// ([ReviewFileMark]); then its name, how many of your open threads stand on
 /// its lines ([ReviewThreads]), and how many of its changes are left, the lines
 /// it adds and removes in their place while the pointer rests on it
-/// ([ReviewFileCounts]); a folder's, how many changes are left in it.
+/// ([ReviewFileCounts]); a folder's, how many changes are left in it, its
+/// lines and its check in their place while the pointer rests on it
+/// ([ReviewFolderEnd]). Marked from the tree (review.md, *The tree's marks*;
+/// A363): a file's dot, under the pointer, grows into its check, and a click
+/// marks the file ([onMarkFile]); a folder's check marks every change in it
+/// and folds it ([onMark]); a green check, a file's or a folder's, takes
+/// their marks back. The phone, with no pointer, keeps its own way.
 ///
 /// Its Threads (round 4's *Threads*; A151), the threads on its lines,
 /// yours with its chat's agent and a unit's reviewer's findings, and those
@@ -129,6 +137,7 @@ class ReviewList extends HookConsumerWidget {
     required this.onAll,
     required this.onSince,
     required this.onMark,
+    required this.onMarkFile,
     this.onThread,
     this.openNote,
     this.onWaiting,
@@ -192,8 +201,15 @@ class ReviewList extends HookConsumerWidget {
   final VoidCallback onAll;
   final VoidCallback onSince;
 
-  /// Marks the changes it names reviewed: those left of Generated's rows.
-  final ValueChanged<List<String>> onMark;
+  /// Marks the changes it names reviewed: those left of Generated's rows,
+  /// or of a folder of the tree (A363); or, with its second false, takes
+  /// their marks back, a marked folder's.
+  final void Function(List<String> changes, bool marked) onMark;
+
+  /// Marks each change of the file at the path it's given reviewed, as the
+  /// bar's Mark file reviewed does, or, with its second false, takes their
+  /// marks back, as a click on a file's mark in the list does (A363).
+  final void Function(String path, bool marked) onMarkFile;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -301,6 +317,16 @@ class ReviewList extends HookConsumerWidget {
       );
     }
 
+    // Whether the file keyed [key] is reviewed: each of its changes is, as
+    // Reviewed held it, whatever group a thread or generated code puts it
+    // in.
+    bool reviewedOf(String key) {
+      final row = byKey[key];
+      return row != null &&
+          (row.group == ReviewGroup.reviewed ||
+              ((row.changes ?? 0) > 0 && row.left == 0));
+    }
+
     // A file's row: in the tree, its folders' [lines] through it and its
     // name alone; else its folder after its name, as Waiting on you's and
     // Generated's. Under Waiting on you, [waiting], it opens the file's
@@ -317,12 +343,7 @@ class ReviewList extends HookConsumerWidget {
         ReviewFileShows(:final path) => path == key,
         _ => false,
       };
-      // Reviewed once each of its changes is, as Reviewed held it, whatever
-      // group a thread or generated code puts it in.
-      final reviewed =
-          row != null &&
-          (row.group == ReviewGroup.reviewed ||
-              ((row.changes ?? 0) > 0 && row.left == 0));
+      final reviewed = reviewedOf(key);
       final ink = reviewed && !selected ? palette.ink4 : palette.ink;
       final size = phone ? _phoneFile : null;
       final Widget name = lines == null
@@ -370,6 +391,9 @@ class ReviewList extends HookConsumerWidget {
           final open? when waiting => () => open(key),
           _ => () => onFile(key),
         },
+        // Marked from its dot, or its mark taken back from its check, where
+        // a pointer rests (A363).
+        onMark: phone ? null : (marked) => onMarkFile(key, marked),
         // No tip of its path: it covered the rows under it, and the tree
         // says where the file is (the owner, 2026-11-30; L281).
         name: notCommittedHere
@@ -400,17 +424,44 @@ class ReviewList extends HookConsumerWidget {
           if (fileOf[key] case final file?) file.folderPath ?? file.path: key,
       };
       final tree = FilesTree.ofPaths(byPath.keys);
-      // How many changes are left in each folder, by its path.
+      // Each folder's, by its path: how many changes are left in it, the
+      // lines its files add and remove, and whether each of its files is
+      // reviewed (A363).
       final leftIn = <String, int>{};
+      final addedIn = <String, int>{};
+      final removedIn = <String, int>{};
+      final reviewedIn = <String, bool>{};
       for (final MapEntry(key: path, value: key) in byPath.entries) {
         final left = byKey[key]?.left ?? 0;
+        final file = fileOf[key];
+        final (:added, :removed) = file?.lines ?? (added: 0, removed: 0);
+        final reviewed = reviewedOf(key);
         final parts = path.split('/');
         for (var depth = 1; depth < parts.length; depth++) {
           final at = parts.take(depth).join('/');
           leftIn[at] = (leftIn[at] ?? 0) + left;
+          addedIn[at] = (addedIn[at] ?? 0) + added;
+          removedIn[at] = (removedIn[at] ?? 0) + removed;
+          reviewedIn[at] = (reviewedIn[at] ?? true) && reviewed;
         }
       }
       bool open(String path) => !folds.folders.contains((folder, path));
+      // Marks every change of the folder at [path] reviewed, and folds it;
+      // or, [marked] false, takes back the mark of each of its changes,
+      // those marked one by one too, as a file's check does (A363's
+      // answer).
+      void markFolder(String path, bool marked) {
+        final done = review.state.marked;
+        onMark([
+          for (final MapEntry(key: at, value: key) in byPath.entries)
+            if (at.startsWith('$path/'))
+              for (final change
+                  in fileOf[key]?.changes ?? const <ReviewChange>[])
+                if (done.contains(change.id) != marked) change.id,
+        ], marked);
+        if (marked && open(path)) turn.turnFolder(folder, path);
+      }
+
       return [
         for (final (:entry, :label, :lines) in walkTree(
           under: tree.under,
@@ -424,7 +475,11 @@ class ReviewList extends HookConsumerWidget {
               height: phone ? 40 : _treeRow,
               open: open(entry.path),
               left: leftIn[entry.path] ?? 0,
+              added: addedIn[entry.path] ?? 0,
+              removed: removedIn[entry.path] ?? 0,
+              reviewed: reviewedIn[entry.path] ?? false,
               onTap: () => turn.turnFolder(folder, entry.path),
+              onMark: phone ? null : (marked) => markFolder(entry.path, marked),
             )
           else
             fileRowOf(
@@ -524,7 +579,7 @@ class ReviewList extends HookConsumerWidget {
       open: folds.generated,
       onTap: turn.turnGenerated,
       left: leftOf(keys),
-      onMark: onMark,
+      onMark: (changes) => onMark(changes, true),
     );
 
     // Every file but generated code's, which its tree holds.
@@ -1258,7 +1313,9 @@ TextStyle _countStyle(Palette palette, {required bool phone}) => TextStyle(
 
 /// A folder's row in the review's tree (round 4's `.tr.fo`), as a tree's
 /// rows stand ([PathTreeRow]): its chevron, down while it's [open], its
-/// [label], and how many changes are [left] in it.
+/// [label], muted once it's [reviewed], and its end ([ReviewFolderEnd]):
+/// how many changes are [left] in it, or its check, which [onMark] tells
+/// (page 93's `#tree`; A363).
 class ReviewFolderRow extends StatelessWidget {
   const ReviewFolderRow({
     super.key,
@@ -1267,7 +1324,11 @@ class ReviewFolderRow extends StatelessWidget {
     required this.height,
     required this.open,
     required this.left,
+    this.added = 0,
+    this.removed = 0,
+    this.reviewed = false,
     required this.onTap,
+    this.onMark,
   });
 
   final String label;
@@ -1275,7 +1336,18 @@ class ReviewFolderRow extends StatelessWidget {
   final double height;
   final bool open;
   final int left;
+
+  /// The lines its files add and remove.
+  final int added;
+  final int removed;
+
+  /// Whether each of its files is reviewed.
+  final bool reviewed;
   final VoidCallback onTap;
+
+  /// Marks every change in it reviewed, or, given false, takes their
+  /// marks back; none on the phone, which has no pointer to rest.
+  final ValueChanged<bool>? onMark;
 
   @override
   Widget build(BuildContext context) {
@@ -1292,7 +1364,7 @@ class ReviewFolderRow extends StatelessWidget {
         size: 12,
         color: palette.ink4,
       ),
-      builder: (context, _) => Row(
+      builder: (context, hovered) => Row(
         spacing: 6,
         children: [
           Expanded(
@@ -1303,17 +1375,102 @@ class ReviewFolderRow extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontSize: phone ? _phoneRow : FontSizes.s,
-                color: palette.ink2,
+                color: reviewed ? palette.ink4 : palette.ink2,
               ),
             ),
           ),
-          if (left > 0)
-            Text('$left', style: _countStyle(palette, phone: phone)),
+          ReviewFolderEnd(
+            name: label,
+            left: left,
+            added: added,
+            removed: removed,
+            reviewed: reviewed,
+            hovered: hovered,
+            onMark: onMark,
+          ),
         ],
       ),
     );
   }
 }
+
+/// A folder's end in the review's tree (page 93's `#tree`; review.md,
+/// *The tree's marks*; A363), as a file's counts are ([ReviewFileCounts]):
+/// how many changes are [left] in it, while it has any; and, in their
+/// place while the pointer rests on its row ([hovered]), the lines its
+/// files [added] and [removed], then its check in its ring (`.fck`), a
+/// click on which marks every change in it, [onMark]. Once [reviewed], its
+/// green check stands at its end instead (`.okf`), the lines coming
+/// before it under the pointer, and a click on it takes the marks back.
+/// With no [onMark], as on the phone, its changes left alone, or its green
+/// check.
+class ReviewFolderEnd extends StatelessWidget {
+  const ReviewFolderEnd({
+    super.key,
+    required this.name,
+    required this.left,
+    required this.added,
+    required this.removed,
+    required this.reviewed,
+    required this.hovered,
+    this.onMark,
+  });
+
+  final String name;
+  final int left;
+  final int added;
+  final int removed;
+  final bool reviewed;
+  final bool hovered;
+  final ValueChanged<bool>? onMark;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final onMark = this.onMark;
+    final green = Glyph(
+      Glyphs.check,
+      size: ReviewFileMark.check,
+      color: palette.positive,
+    );
+    Widget pressed(Widget child, {required bool marked}) => onMark == null
+        ? child
+        : Tip(
+            tip: markTip(name, marked: marked),
+            child: MouseRegion(
+              cursor: SystemMouseCursors.click,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => onMark(marked),
+                child: SizedBox(
+                  width: ReviewRingCheck.side,
+                  height: _treeRow,
+                  child: Center(child: child),
+                ),
+              ),
+            ),
+          );
+    return ReviewFileCounts(
+      left: reviewed ? 0 : left,
+      added: added,
+      removed: removed,
+      hovered: hovered && onMark != null,
+      after: reviewed || onMark == null
+          ? null
+          : pressed(
+              ReviewRingCheck(ring: palette.ink3, check: palette.ink2),
+              marked: true,
+            ),
+      end: reviewed ? pressed(green, marked: false) : null,
+    );
+  }
+}
+
+/// The tip of what marks [name], a file or a folder, from the review's
+/// tree (A363): its ring's, [marked], as page 93's `.fck` names it, or its
+/// green check's, which takes the marks back.
+String markTip(String name, {required bool marked}) =>
+    marked ? 'Mark $name reviewed' : 'Mark $name not reviewed';
 
 /// A file's row in the review's list (round 4's `.tr.fl`), as a tree's
 /// rows stand ([PathTreeRow]): its mark ([ReviewFileMark]), its file's at
@@ -1336,6 +1493,7 @@ class ReviewFileRow extends StatelessWidget {
     required this.selected,
     required this.onTap,
     required this.name,
+    this.onMark,
   });
 
   final String path;
@@ -1351,6 +1509,10 @@ class ReviewFileRow extends StatelessWidget {
   final VoidCallback onTap;
   final Widget name;
 
+  /// Marks it reviewed from its dot, or, given false, takes its mark back
+  /// from its check ([ReviewFileMark]); none on the phone.
+  final ValueChanged<bool>? onMark;
+
   @override
   Widget build(BuildContext context) => PathTreeRow(
     lines: lines,
@@ -1359,7 +1521,11 @@ class ReviewFileRow extends StatelessWidget {
     selected: selected,
     ground: selected ? Palette.of(context).hoverRaised : null,
     onTap: onTap,
-    lead: ReviewFileMark(reviewed: reviewed),
+    lead: ReviewFileMark(
+      reviewed: reviewed,
+      name: path.split('/').last,
+      onMark: onMark,
+    ),
     builder: (context, hovered) => Row(
       spacing: 6,
       children: [
@@ -1391,28 +1557,132 @@ class ReviewFileRow extends StatelessWidget {
 /// dot while it has changes to review, and a green check once it's
 /// [reviewed], in the same place, the one crossing into the other as a
 /// small change of state does (motion.md).
-class ReviewFileMark extends StatelessWidget {
-  const ReviewFileMark({super.key, required this.reviewed});
+///
+/// Given [onMark] (page 93's `#tree`; A363), where a pointer rests: under
+/// the pointer, its dot grows into its check in the accent's ring
+/// ([ReviewRingCheck]), and a click marks it reviewed; a click on its green
+/// check takes the mark back. Its place across its row's lead takes the
+/// pointer, from the row's top to its foot.
+class ReviewFileMark extends HookWidget {
+  const ReviewFileMark({
+    super.key,
+    required this.reviewed,
+    this.name = '',
+    this.onMark,
+  });
 
   final bool reviewed;
+
+  /// Its file's name, which its tip names ([markTip]).
+  final String name;
+  final ValueChanged<bool>? onMark;
 
   /// How wide its dot is.
   static const dot = 7.0;
 
+  /// How big its green check is.
+  static const check = 11.0;
+
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    return ReviewCheck(
-      checked: reviewed,
-      size: 11,
-      before: Container(
-        width: dot,
-        height: dot,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: palette.accent,
+    final hovered = useState(false);
+    final onMark = this.onMark;
+    final mark = StateFade(
+      on: hovered.value && !reviewed,
+      builder: (context, t, _) => ReviewCheck(
+        checked: reviewed,
+        size: check,
+        before: t == 0
+            ? Container(
+                width: dot,
+                height: dot,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: palette.accent,
+                ),
+              )
+            : ReviewRingCheck(
+                grown: t,
+                dot: palette.accent,
+                ground: palette.accentSoft,
+                ring: palette.accent,
+                check: palette.accent,
+              ),
+      ),
+    );
+    if (onMark == null) return mark;
+    return Tip(
+      tip: markTip(name, marked: !reviewed),
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => hovered.value = true,
+        onExit: (_) => hovered.value = false,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => onMark(!reviewed),
+          // Its ring is wider than the lead it stands in.
+          child: OverflowBox(
+            maxWidth: ReviewRingCheck.side,
+            maxHeight: ReviewRingCheck.side,
+            child: mark,
+          ),
         ),
       ),
+    );
+  }
+}
+
+/// A check in its ring (page 93's `.fck`, and a file's dot under the
+/// pointer; A363): [check], in a [ring] of its edge's width, on [ground],
+/// [side] across. [grown] from a dot of [dot]'s colour,
+/// [ReviewFileMark.dot] across, as a file's dot grows into it: the ring
+/// and its check coming in as it grows.
+class ReviewRingCheck extends StatelessWidget {
+  const ReviewRingCheck({
+    super.key,
+    required this.ring,
+    required this.check,
+    this.ground,
+    this.dot,
+    this.grown = 1,
+  });
+
+  final Color ring;
+  final Color check;
+  final Color? ground;
+  final Color? dot;
+  final double grown;
+
+  /// How wide it stands, grown.
+  static const side = 15.0;
+
+  /// How wide its ring is, and how big its check.
+  static const _edge = 1.5;
+  static const _check = 9.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final across = dot == null
+        ? side
+        : lerpDouble(ReviewFileMark.dot, side, grown)!;
+    const clear = Color(0x00000000);
+    return Container(
+      width: across,
+      height: across,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: dot == null ? ground : Color.lerp(dot, ground ?? clear, grown),
+        border: grown > 0
+            ? Border.all(color: ring, width: _edge * grown)
+            : null,
+      ),
+      child: switch (Glyph(Glyphs.check, size: _check, color: check)) {
+        final glyph when grown >= 1 => glyph,
+        final glyph when grown > 0 => Opacity(opacity: grown, child: glyph),
+        _ => null,
+      },
     );
   }
 }
@@ -1451,7 +1721,8 @@ class ReviewThreads extends StatelessWidget {
 /// while the pointer rests on its row ([hovered]), the lines it [added] and
 /// [removed], the one crossing into the other as a small change of state
 /// does (motion.md). The phone, with no pointer to rest, shows its changes
-/// left alone.
+/// left alone. A folder's end is one too, with its check after its lines
+/// or its green check at its end ([ReviewFolderEnd]; A363).
 class ReviewFileCounts extends StatelessWidget {
   const ReviewFileCounts({
     super.key,
@@ -1459,12 +1730,25 @@ class ReviewFileCounts extends StatelessWidget {
     required this.added,
     required this.removed,
     required this.hovered,
+    this.after,
+    this.end,
   });
 
   final int left;
   final int added;
   final int removed;
   final bool hovered;
+
+  /// What comes after its lines while the pointer rests, in its changes
+  /// left's place, as a folder's check in its ring ([ReviewFolderEnd]).
+  final Widget? after;
+
+  /// What stands at its end, the pointer resting or not, its lines coming
+  /// before it while the pointer rests, as a marked folder's green check.
+  final Widget? end;
+
+  /// How far its lines stand from what comes after them (`.pm` to `.fck`).
+  static const _gap = 7.0;
 
   @override
   Widget build(BuildContext context) {
@@ -1477,15 +1761,35 @@ class ReviewFileCounts extends StatelessWidget {
     final lines = added > 0 || removed > 0
         ? ChangedLines(added: added, removed: removed, style: style)
         : null;
+    final after = this.after;
+    final end = this.end;
+    final shown = after == null
+        ? lines
+        : Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: _gap,
+            children: [?lines, after],
+          );
     return StateFade(
       on: hovered,
-      builder: (context, t, _) => Stack(
-        alignment: Alignment.centerRight,
-        children: [
-          if (count != null && t < 1) Opacity(opacity: 1 - t, child: count),
-          if (lines != null && t > 0) Opacity(opacity: t, child: lines),
-        ],
-      ),
+      builder: (context, t, _) {
+        final counts = Stack(
+          alignment: Alignment.centerRight,
+          children: [
+            if (count != null && t < 1) Opacity(opacity: 1 - t, child: count),
+            if (shown != null && t > 0) Opacity(opacity: t, child: shown),
+          ],
+        );
+        if (end == null) return counts;
+        return Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: _gap,
+          children: [
+            if (count != null || (shown != null && t > 0)) counts,
+            end,
+          ],
+        );
+      },
     );
   }
 }

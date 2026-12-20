@@ -768,6 +768,8 @@ String checkShownIn(WidgetTester tester, Finder mark) {
                   glyph.color == palette.positive =>
             'green check',
           SizedBox(child: ChoiceMark(picked: false)) => 'box',
+          ReviewRingCheck(:final ring, grown: 1) when ring == palette.accent =>
+            'check in its accent ring',
           Container(
             decoration: BoxDecoration(shape: BoxShape.circle, :final color),
           )
