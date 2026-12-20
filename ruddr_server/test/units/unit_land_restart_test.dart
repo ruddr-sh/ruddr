@@ -314,8 +314,8 @@ void main() {
                   expect(wake, [
                     'unit S80 went back to server-implementer, round 1: the '
                         'project\'s check failed with exit 3 · its log '
-                        '$repository/.ruddr/land-${land.key}.log · its worktree '
-                        '$repository/.ruddr/land-${land.key}',
+                        '$repository/.ruddr/land_${land.key}.log · its worktree '
+                        '$repository/.ruddr/land_${land.key}',
                     'notes are short',
                   ]);
                 },
@@ -395,8 +395,8 @@ void main() {
                   expect(wake, [
                     'unit S80 not landed: its check was lost in a restart, so '
                         'nothing was committed · its log '
-                        '$repository/.ruddr/land-${land.key}.log · its worktree '
-                        '$repository/.ruddr/land-${land.key} · ruddr unit '
+                        '$repository/.ruddr/land_${land.key}.log · its worktree '
+                        '$repository/.ruddr/land_${land.key} · ruddr unit '
                         'findings S80 gives it back',
                   ]);
                 },
@@ -1948,7 +1948,7 @@ projects:
             ], message: 'feat: Add S80');
             final queued = (await world.landsOf(deleted)).single;
             worktree =
-                '${world.repositoryOf(deleted)}/.ruddr/land-${queued.key}';
+                '${world.repositoryOf(deleted)}/.ruddr/land_${queued.key}';
           });
 
           group(
@@ -2079,7 +2079,7 @@ projects:
             writeExecutable(
               hook,
               '#!/bin/sh\n'
-              'case "\$PWD" in */.ruddr/land-*)\n'
+              'case "\$PWD" in */.ruddr/land_*)\n'
               '  touch $scripts/held\n'
               '  read go < $scripts/gate\n'
               ';; esac\n',
@@ -2089,7 +2089,7 @@ projects:
             ], message: 'feat: Add S80');
             await until(() => File('$scripts/held').existsSync());
             final land = (await world.landsOf(coordinator)).single;
-            worktree = '$repository/.ruddr/land-${land.key}';
+            worktree = '$repository/.ruddr/land_${land.key}';
           });
 
           group(
@@ -2334,7 +2334,7 @@ projects:
             writeExecutable(
               hook,
               '#!/bin/sh\n'
-              'case "\$PWD" in */.ruddr/land-*)\n'
+              'case "\$PWD" in */.ruddr/land_*)\n'
               '  echo changed > notes.txt\n'
               ';; esac\n',
             );
@@ -2360,7 +2360,7 @@ projects:
                 await world.units.lands;
                 unit = await world.unitOf(coordinator, 'S80');
                 firstWorktreeStays = Directory(
-                  '${world.repositoryOf(coordinator)}/.ruddr/land-${first.key}',
+                  '${world.repositoryOf(coordinator)}/.ruddr/land_${first.key}',
                 ).existsSync();
               });
 
@@ -2678,7 +2678,7 @@ projects:
                   for (final entry in Directory(
                     '$repository/.ruddr',
                   ).listSync())
-                    if (entry.path.contains('/.ruddr/land-')) entry.path,
+                    if (entry.path.contains('/.ruddr/land_')) entry.path,
                 ];
               });
 

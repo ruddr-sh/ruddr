@@ -1,11 +1,14 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:test/test.dart';
 import 'package:yaml/yaml.dart';
 
+import '../hc/support/waits.dart';
 import '../projects/support/folders.dart';
 import '../support/executables.dart';
+import 'support/app_suite.dart';
 
 /// The CI's jobs (S399; .github/workflows/ci.yml, tool/ci/): each runs its
 /// part's check as team.yaml has it, and fails rather than leave a part or
@@ -103,6 +106,73 @@ void main() {
       );
 
       expect((ran.exitCode != 0, File(output).existsSync()), (true, false));
+    },
+  );
+
+  test(
+    'Given the app\'s test files test/shell/a_test.dart, which runs till it\'s ended its first run, noting the INT it takes, and test/app_test.dart and nine of test/model\'s, which pass, and a Flutter that runs each as it says, '
+    'when the app\'s job runs them in one process, as two batches, and its process group is sent an INT as test/shell/a_test.dart runs, '
+    'then a_test.dart took it, and the job fails with 130, saying batch_000 stopped, and starts no other batch (S538).',
+    () async {
+      final suite = await appSuite({
+        'test/app_test.dart': passes,
+        'test/shell/a_test.dart': runsTillEndedItsFirstRun,
+        for (var n = 0; n < 9; n++) 'test/model/m${n}_test.dart': passes,
+      });
+      final job = await Process.start(
+        'setsid',
+        ['${suite.repository}/tool/ci/app.sh', '1', '1'],
+        workingDirectory: suite.repository,
+        environment: {...suite.environment, 'RUDDR_TEST_JOBS': '1'},
+      );
+      final said = job.stderr.transform(utf8.decoder).join();
+      unawaited(job.stdout.drain<void>());
+      await until(
+        () => suite.started('test/shell/a_test.dart'),
+        what: 'test/shell/a_test.dart\'s run',
+      );
+      await Process.run('kill', ['-INT', '--', '-${job.pid}']);
+      final exit = await untilDone(job.exitCode, 'the job\'s end');
+      final stderr = await untilDone(said, 'the job\'s stderr');
+
+      expect(
+        [suite.took(), exit, stderr, suite.runs().length],
+        [
+          ['INT test/shell/a_test.dart'],
+          130,
+          contains('app.sh: stopped in batch_000'),
+          1,
+        ],
+      );
+    },
+  );
+
+  test(
+    'Given the app\'s test files test/app_test.dart and test/shell/a_test.dart, which pass, and a Flutter that runs each as it says, '
+    'when the app\'s job, given 5 processes, is given test/shell/a_test.dart alone, as a land\'s run again of one file, '
+    'then it runs it in one process, as it has one file, and passes (S538).',
+    () async {
+      final suite = await appSuite({
+        'test/app_test.dart': passes,
+        'test/shell/a_test.dart': passes,
+      });
+
+      final ran = await Process.run(
+        '${suite.repository}/tool/ci/app.sh',
+        ['1', '1', 'test/shell/a_test.dart'],
+        workingDirectory: suite.repository,
+        environment: {...suite.environment, 'RUDDR_TEST_JOBS': '5'},
+      );
+
+      expect(
+        [
+          '${ran.stdout}'
+              .split('\n')
+              .firstWhere((line) => line.startsWith('app.sh: job ')),
+          ran.exitCode,
+        ],
+        ['app.sh: job 1 of 1, 1 files, in 1 processes', 0],
+      );
     },
   );
 

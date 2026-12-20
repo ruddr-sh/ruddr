@@ -5,6 +5,11 @@
 # (it has no --shard-by-suite), so each job is given its own.
 #
 #   tool/ci/app.sh 3 8
+#   tool/ci/app.sh 1 1 test/shell/a_test.dart test/model/b_test.dart
+#
+# Files given after the shard are its files in place of the folders' (S538),
+# each from the app's folder, or under it by its absolute path, as a land's
+# rerun gives them: its failing files, then those no run passed whole.
 #
 # A job runs its files in processes, each a flutter test
 # --experimental-faster-testing (A307): a batch of files compiled once, each
@@ -25,9 +30,26 @@
 # its own. A job runs a process for each of the runner's cores, as many as
 # its memory holds at 3.5 GB each, or RUDDR_TEST_JOBS when set: 2 on a
 # private repository's runner (2 CPUs, 8 GB), 4 on a public one's (4 CPUs,
-# 16 GB). The batches are dealt the job's files in turn, and each process
-# takes the next batch as it ends one, so a slow batch holds up one process
-# only.
+# 16 GB); never more than its files (S538). The batches are dealt the
+# job's files in turn, and each process takes the next batch as it ends
+# one, so a slow batch holds up one process only.
+#
+# A land runs it as the app part's tests (S538; SPEC §19), and reads its
+# output and its report as it reads flutter test's:
+#
+# - Each line a batch says comes after its name, `[batch_007] `, its copy's
+#   folder read as the app's own, so a failing test is named by its file
+#   there.
+# - With RUDDR_TESTS_REPORT set, it writes there the json report of its
+#   files as one run of flutter test's: a start that counts them all, then
+#   each batch's events as the batch ends, their ids past those of the
+#   batches before it, so a land reads which files passed whole even of a
+#   job it stopped.
+# - An INT or a TERM to its process group, as a land's stop sends once its
+#   output names a failing test, reaches each batch's flutter test, which
+#   ends then; no batch starts after it, and a batch it ended is said
+#   stopped, never passed, as its flutter test exits 0 on it. The job then
+#   fails, with 130.
 set -euo pipefail
 # The part's tests, in its package's folder: their one list, which
 # ruddr_server/tool/ci_parts.dart reads too, for what they read by path
@@ -37,6 +59,13 @@ tests="test/shell test/phone test/widgets test/model test/backend test/runner
   test/fidelity test/theme test/support test/app_test.dart"
 shard=$1
 total=$2
+shift 2
+given=("$@")
+# Where the report goes, its path whole before the job moves to its folder.
+report=
+if [ -n "${RUDDR_TESTS_REPORT:-}" ]; then
+  report=$(realpath -m -- "$RUDDR_TESTS_REPORT")
+fi
 cores=$(nproc)
 fits=$(($(awk '/^MemTotal:/ {print $2}' /proc/meminfo) / (3584 * 1024)))
 processes=${RUDDR_TEST_JOBS:-$((cores < fits ? cores : fits))}
@@ -59,16 +88,36 @@ case $root in
 esac
 tool/ci/fetch.sh ruddr_client ruddr_flutter
 cd "$package"
-# A folder or file of the check's that isn't there fails the job, rather
-# than leaving its tests out.
-# shellcheck disable=SC2086 # each folder a word
-found=$(find $tests -name '*_test.dart')
+if [ "${#given[@]}" = 0 ]; then
+  # A folder or file of the check's that isn't there fails the job, rather
+  # than leaving its tests out.
+  # shellcheck disable=SC2086 # each folder a word
+  found=$(find $tests -name '*_test.dart')
+else
+  # Each file given, from the app's folder, one under it by its absolute
+  # path taken as from it; one that's no test file there fails the job.
+  found=$(
+    for file in "${given[@]}"; do
+      file=${file#"$root/$package/"}
+      while [ "${file#./}" != "$file" ]; do file=${file#./}; done
+      if [ "${file#/}" != "$file" ] || [ "${file%_test.dart}" = "$file" ] ||
+        [ ! -f "$file" ]; then
+        echo "app.sh: $file is no test file of $package" >&2
+        exit 1
+      fi
+      printf '%s\n' "$file"
+    done
+  )
+fi
 work=$(mktemp -d)
 copies=()
-trap 'rm -rf "$work" "${copies[@]}"' EXIT
+stopped=0
+# What its batches write goes once they've ended, as after a stop.
+trap 'wait; rm -rf "$work" "${copies[@]}"' EXIT
+trap 'stopped=1' INT TERM
 # Through a file, whose pipe fails the job as it fails (pipefail), where
 # mapfile reading it would take no status from it.
-printf '%s\n' "$found" | LC_ALL=C sort |
+printf '%s\n' "$found" | LC_ALL=C sort -u |
   awk -v shard="$shard" -v total="$total" '(NR - shard) % total == 0' \
     > "$work/files"
 mapfile -t files < "$work/files"
@@ -76,7 +125,16 @@ if [ "${#files[@]}" = 0 ]; then
   echo "app.sh: job $shard of $total has no files" >&2
   exit 1
 fi
+# No more processes than files, as each makes a copy of the app's folder,
+# a land's run again of one file too.
+if [ "$processes" -gt "${#files[@]}" ]; then
+  processes=${#files[@]}
+fi
 echo "app.sh: job $shard of $total, ${#files[@]} files, in $processes processes"
+if [ -n "$report" ]; then
+  printf '{"protocolVersion":"0.1.1","runnerVersion":null,"pid":%s,"type":"start","time":0}\n{"count":%s,"time":0,"type":"allSuites"}\n' \
+    "$$" "${#files[@]}" > "$report"
+fi
 rounds=$(((${#files[@]} + processes * most - 1) / (processes * most)))
 batches=$((processes * rounds))
 for i in "${!files[@]}"; do
@@ -105,36 +163,113 @@ path.write_text(json.dumps(config, indent=2) + '\n')
 PY
 }
 
+# Passes batch $1's output on as it comes, each line after the batch's name,
+# its copy's folder $2 read as the app's own, its INT ignored, so what the
+# batch says as a stop ends it still comes.
+relay() {
+  (
+    trap '' INT
+    exec sed -u "s#$2/#$root/$package/#g; s/^/[$1] /"
+  )
+}
+
+# Adds batch $1's json report, of its copy's folder $2, to the job's, one
+# batch at a time: its events but its start, its count and its end, each
+# id moved past those of the batches before it, by its number, and its
+# copy's folder read as the app's own; a line its run's end cut short is
+# left out.
+merge() {
+  [ -s "$work/$1.json" ] || return 0
+  flock "$work/report.lock" python3 - "$work/$1.json" "$report" "$2" \
+    "$root/$package" "$((10#${1#batch_} * 1000000))" << 'PY'
+import json
+import sys
+
+source, target, copy, own, base = sys.argv[1:6]
+base = int(base)
+kept = []
+with open(source, encoding='utf-8') as lines:
+    for line in lines:
+        try:
+            event = json.loads(line.replace(copy + '/', own + '/'))
+        except ValueError:
+            continue
+        if event.get('type') in ('start', 'allSuites', 'done'):
+            continue
+        for key in ('suite', 'test', 'group'):
+            held = event.get(key)
+            if isinstance(held, dict):
+                for field in ('id', 'suiteID', 'parentID'):
+                    if isinstance(held.get(field), int):
+                        held[field] += base
+                if isinstance(held.get('groupIDs'), list):
+                    held['groupIDs'] = [each + base for each in held['groupIDs']]
+        if isinstance(event.get('testID'), int):
+            event['testID'] += base
+        kept.append(json.dumps(event, ensure_ascii=False, separators=(',', ':')))
+with open(target, 'a', encoding='utf-8') as out:
+    out.write(''.join(each + '\n' for each in kept))
+PY
+}
+
 # Each process takes the batch no other has, by renaming it, until none is
-# left, in a copy of the app's folder of its own, beside the original, as
-# its tests read the repository's other folders: faster testing writes its
-# program to the project's build/isolate_spawning_tester, a folder no two
-# processes can share.
+# left or a stop came, in a copy of the app's folder of its own, beside the
+# original, as its tests read the repository's other folders: faster
+# testing writes its program to the project's build/isolate_spawning_tester,
+# a folder no two processes can share. A stop's INT or TERM ends the batch
+# going, as its flutter test takes it too, and starts no other.
 run_batches() {
-  local process=$1 folder=$2 status=0 batch name part started took
+  local process=$1 folder=$2 status=0 stop=0 batch name part started ended
+  local reporter
+  trap 'stop=1' INT TERM
   for batch in "$work"/batch_[0-9][0-9][0-9]; do
+    [ "$stop" = 0 ] || break
     mv "$batch" "$batch.$process" 2> /dev/null || continue
     name=${batch##*/}
     mapfile -t part < "$batch.$process"
+    reporter=()
+    if [ -n "$report" ]; then
+      reporter=(--file-reporter "json:$work/$name.json")
+    fi
     started=$SECONDS
     if (
       cd "$folder" &&
-        flutter test --no-pub --experimental-faster-testing -j 1 "${part[@]}"
-    ) 2>&1 | sed -u "s/^/[$name] /"; then
-      took=$((SECONDS - started))
-      echo "app.sh: $name, ${#part[@]} files, passed in $took s"
+        flutter test --no-pub --experimental-faster-testing -j 1 \
+          "${reporter[@]}" "${part[@]}"
+    ) 2>&1 | relay "$name" "$folder"; then
+      ended=passed
     else
-      took=$((SECONDS - started))
-      echo "app.sh: $name, ${#part[@]} files, failed in $took s"
-      echo "$name" >> "$work/failed"
+      ended=failed
+    fi
+    if [ "$stop" != 0 ]; then
+      ended=stopped
+    fi
+    if [ -n "$report" ]; then
+      merge "$name" "$folder"
+    fi
+    echo "app.sh: $name, ${#part[@]} files, $ended in $((SECONDS - started)) s"
+    if [ "$ended" != passed ]; then
+      echo "$name" >> "$work/$ended"
       status=1
     fi
   done
   return "$status"
 }
 
+# Waits for process $1 to end, however many stops come meanwhile, as each
+# ends a wait; returns its exit.
+ended() {
+  local status
+  while :; do
+    status=0
+    wait "$1" || status=$?
+    kill -0 "$1" 2> /dev/null || return "$status"
+  done
+}
+
 pids=()
 for ((process = 1; process <= processes; process++)); do
+  [ "$stopped" = 0 ] || break
   # A folder of its own, never one that was there.
   folder=$(mktemp -d "$root/ruddr_flutter_XXXXXX")
   copies+=("$folder")
@@ -145,8 +280,16 @@ for ((process = 1; process <= processes; process++)); do
 done
 status=0
 for pid in "${pids[@]}"; do
-  wait "$pid" || status=1
+  ended "$pid" || status=1
 done
+if [ "$stopped" != 0 ]; then
+  which=
+  if [ -s "$work/stopped" ]; then
+    which=$(paste -sd ' ' "$work/stopped")
+  fi
+  echo "app.sh: stopped${which:+ in $which}" >&2
+  exit 130
+fi
 if [ "$status" != 0 ]; then
   echo "app.sh: failed in $(paste -sd ' ' "$work/failed")" >&2
 fi

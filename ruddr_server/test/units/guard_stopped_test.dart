@@ -11,7 +11,9 @@ import '../support/executables.dart' show writeExecutable;
 /// `GUARD_STOPPED`): one line, why it stopped it, in the file that names,
 /// which a land's check on another machine reads to check again here. And
 /// a TERM to the guard, as a land's check's stop sends its process group,
-/// ends its run with it wherever it lands (S510).
+/// ends its run with it wherever it lands (S510). Its run takes an INT as
+/// it would with no guard, so a script it runs, as tool/ci/app.sh, can end
+/// its batches on a stop's (S538).
 void main() {
   group(
     'Given the guard, the free memory it keeps above all this machine has, and GUARD_STOPPED naming a file, '
@@ -108,6 +110,50 @@ void main() {
           expect(_runs(_runOf(folder)), isFalse);
         },
       );
+    },
+  );
+
+  test(
+    'Given the guard holding a run of bash that notes an INT it takes, else ends after ten seconds, noting none, '
+    'when its run\'s process group is sent an INT, as a land\'s stop sends it, '
+    'then the run took it, as it would with no guard (S538).',
+    () async {
+      final folder = await scratchFolder('guard');
+      final guard = await Process.start(
+        File(
+          '../.agents/skills/design-qa-coordinator/scripts/guarded-test.sh',
+        ).absolute.path,
+        [
+          '$folder/run.log',
+          '/bin/bash',
+          '-c',
+          'trap "echo INT > $folder/took; exit 0" INT; echo \$\$ > $folder/run; '
+              'for i in \$(seq 1 50); do sleep 0.2; done; echo none > $folder/took',
+        ],
+        workingDirectory: folder,
+        environment: {
+          'GUARD_STATE': '$folder/state',
+          'GUARD_TMP_ROOT': folder,
+          'GUARD_PROFILE': 'small',
+          'MAX_MEMORY': '256M',
+          'MAX_CPUS': '1',
+          'GUARD_WAIT': '0',
+          'GUARD_CPU_WAIT': '0',
+          'SAMPLE_SECONDS': '1',
+          'MIN_DISK_MB': '0',
+          'MIN_AVAILABLE_MB': '0',
+        },
+      );
+      unawaited(guard.stdout.drain<void>());
+      unawaited(guard.stderr.drain<void>());
+      await until(
+        () => File('$folder/run').existsSync() && _runOf(folder) > 0,
+        what: 'the guard\'s run',
+      );
+      await Process.run('kill', ['-INT', '--', '-${_runOf(folder)}']);
+      await untilDone(guard.exitCode, 'the guard\'s end');
+
+      expect(File('$folder/took').readAsStringSync(), 'INT\n');
     },
   );
 }

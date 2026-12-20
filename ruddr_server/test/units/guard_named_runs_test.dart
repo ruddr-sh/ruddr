@@ -17,7 +17,9 @@ import '../team/support/team_support.dart' show gitRepository;
 /// short, and the step's runs again of a few of its files, under a name of
 /// their own, never size its whole run. Each runs this checkout's guard in
 /// a scratch folder, with a history, a ledger and a temp root of its own,
-/// none of the guard's settings of the run it is in passed on.
+/// none of the guard's settings of the run it is in passed on. A failed
+/// run's digest reads tool/ci/app.sh's batches' lines each apart, through
+/// the batch's name before each (S538).
 void main() {
   group(
     'Given a run named "land - check", of one command, that held 450 MB under a cap of 1G,',
@@ -208,6 +210,54 @@ void main() {
         [
           ['one', 'two'],
           ['one', 'two'],
+        ],
+      );
+    },
+  );
+
+  test(
+    'Given a run that prints tool/ci/app.sh\'s batches\' output, each line after its batch\'s name: batch_001\'s widget test failing, Flutter\'s exception block and where its expectation failed written before its failing line, batch_002\'s test failing, its lines between batch_001\'s, and app.sh\'s word on batch_002, then exits 1, '
+    'when it is guarded, '
+    'then the guard\'s digest of it names each failing test, then its own lines alone, each without its batch\'s name, batch_002\'s first, as its batch\'s next test line came first (S538).',
+    () async {
+      final folder = await scratchFolder('guard');
+      await File('$folder/output').writeAsString('''
+[batch_001] 00:01 +0: /tmp/atlas/test/widgets/notes_test.dart: the sidebar opens
+[batch_002] 00:01 +0: /tmp/atlas/test/theme/colors_test.dart: the accent reads
+[batch_001] ══╡ EXCEPTION CAUGHT BY FLUTTER TEST FRAMEWORK ╞══════════════════════════
+[batch_002] 00:01 +0 -1: /tmp/atlas/test/theme/colors_test.dart: the accent reads [E]
+[batch_001] The following TestFailure was thrown running a test:
+[batch_002]   Expected: 'teal'
+[batch_001] Expected: exactly one matching candidate
+[batch_002]     Actual: 'grey'
+[batch_001]   Actual: _TextWidgetFinder:<Found 0 widgets with text "Notes">
+[batch_002]   package:matcher                     expect
+[batch_001] When the exception was thrown, this was the stack:
+[batch_001] #0      fail (package:matcher/src/expect/expect.dart:149:31)
+[batch_002] 00:02 +0 -1: Some tests failed.
+[batch_001] This was caught by the test expectation on the following line:
+app.sh: batch_002, 1 files, failed in 2 s
+[batch_001]   file:///tmp/atlas/test/widgets/notes_test.dart line 12
+[batch_001] 00:01 +0 -1: /tmp/atlas/test/widgets/notes_test.dart: the sidebar opens [E]
+[batch_001]   Test failed. See exception logs above.
+[batch_001] 00:02 +0 -1: Some tests failed.
+''');
+
+      final run = await _guarded(folder, ['bash', '-c', 'cat output; exit 1']);
+
+      expect(
+        run.output
+            .skipWhile((line) => !line.startsWith('GUARD SUMMARY: '))
+            .skip(1),
+        [
+          '--- /tmp/atlas/test/theme/colors_test.dart: the accent reads',
+          "  Expected: 'teal'",
+          "    Actual: 'grey'",
+          '--- /tmp/atlas/test/widgets/notes_test.dart: the sidebar opens',
+          '  The following TestFailure was thrown running a test:',
+          '  Expected: exactly one matching candidate',
+          '    Actual: _TextWidgetFinder:<Found 0 widgets with text "Notes">',
+          '  at file:///tmp/atlas/test/widgets/notes_test.dart line 12',
         ],
       );
     },

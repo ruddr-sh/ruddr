@@ -39,8 +39,8 @@ final class ReviewWorktreeException implements Exception {
 /// is ([RuddrFolder.keepOutOfStatus]). Each review makes it, or
 /// resets it, detached at the coordinator's HEAD, and applies the unit's
 /// patches on it in order: the one it's built over first, then its own. A
-/// land's worktree, `land-<key>`, is made the same way at its branch's
-/// tip, the patches applied to its index too (S80). Each patch applies
+/// land's worktree, `land_<key>` ([landPathOf]), is made the same way at
+/// its branch's tip, the patches applied to its index too (S80). Each patch applies
 /// three-way (S298, [applyPatch]), so one whose lines only moved under it
 /// applies, and only a real conflict doesn't, by git's own merge, so it
 /// applies exactly its changes (S325). One whose one conflict is its
@@ -449,12 +449,13 @@ final class ReviewWorktrees {
   );
 
   /// Where the worktree of the land whose key is [key] is, made or not, in
-  /// [cwd]'s repository: `<repository>/.ruddr/land-<key>`, named by the
+  /// [cwd]'s repository: `<repository>/.ruddr/land_<key>`, named by the
   /// land's key, never its units' or its row's id (S164), so what one land
-  /// made is never another's. A land writes it before it's made
-  /// ([prepareLand]), so a delete that comes meanwhile finds it. With it,
-  /// the repository it found, which [prepareLand] takes then, so it's
-  /// found once (S312).
+  /// made is never another's, and with no hyphen, as the app's faster
+  /// testing compiles under none (S538; tool/ci/app.sh). A land writes it
+  /// before it's made ([prepareLand]), so a delete that comes meanwhile
+  /// finds it. With it, the repository it found, which [prepareLand] takes
+  /// then, so it's found once (S312).
   ///
   /// Throws [ReviewWorktreeException] for a folder in no repository.
   Future<({String path, GitHome home})> landPathOf(
@@ -465,10 +466,12 @@ final class ReviewWorktrees {
     return (path: '${home.repository}/$folder/${_landTree(key)}', home: home);
   }
 
-  /// The worktree land [key] of [units] checks and commits in (S80), at
-  /// [landPathOf], made or reset detached at [at], with [patches] applied
-  /// in order to its files and its index, so a commit there takes them
-  /// alone. Returns its path, those of [patches] that applied three-way,
+  /// The worktree land of [units] checks and commits in (S80), [worktree],
+  /// the path [landPathOf] gave it, as its row keeps it, made or reset
+  /// detached at [at], with [patches] applied in order to its files and
+  /// its index, so a commit there takes them alone. A land under way as
+  /// S538 renamed lands' worktrees, its row naming `land-<key>`, goes on
+  /// in that one. Returns its path, those of [patches] that applied three-way,
   /// not as they stood (S298, [applyPatch]), in their order, the tree
   /// each patch left, in theirs, to read what each lands (S373), and what
   /// was made of each one's migration, made again over the tree it
@@ -487,7 +490,7 @@ final class ReviewWorktrees {
   >
   prepareLand(
     String cwd,
-    String key,
+    String worktree,
     List<String> units,
     String at,
     List<String> patches, {
@@ -497,7 +500,7 @@ final class ReviewWorktrees {
     landOf(units),
     () => _prepare(
       cwd,
-      _landTree(key),
+      worktree.substring(worktree.lastIndexOf('/') + 1),
       at,
       patches,
       index: true,
@@ -550,9 +553,10 @@ final class ReviewWorktrees {
   }) => _locked(cwd, what, () => _remove(cwd, name));
 
   /// Removes the worktree of land [key] of [units] in [cwd]'s repository,
-  /// if any, with every file of its check beside it, `land-<key>.log` and
-  /// the rest, what the check's guard wrote there too (S177). Its
-  /// after-land script's stay, its row's till it goes ([forgetLand]).
+  /// if any, with every file of its check beside it, `land_<key>.log` and
+  /// the rest, or `land-<key>.log` as before S538, what the check's guard
+  /// wrote there too (S177). Its after-land script's stay, its row's till
+  /// it goes ([forgetLand]).
   Future<void> removeLand(String cwd, String key, List<String> units) =>
       _locked(
         cwd,
@@ -578,20 +582,25 @@ final class ReviewWorktrees {
   Future<void> sweep(String cwd, bool Function(String name) gone) =>
       _locked(cwd, reviewOf(const []), () => _sweep(cwd, gone));
 
-  /// The name of the worktree land [key] runs in: `land-<key>`.
-  static String _landTree(String key) => 'land-$key';
+  /// The name of the worktree land [key] runs in: `land_<key>` (S538).
+  static String _landTree(String key) => 'land_$key';
 
   /// What a land names in `.ruddr/` by its key (S164): its worktree,
-  /// `land-<key>`, its check's files beside it, `land-<key>.log` and the
-  /// rest, and its after-land script's, `after-land-<key>.log` and the rest.
-  static final _landName = RegExp(r'^(?:after-)?land-([0-9a-f]{16})(\..+)?$');
+  /// `land_<key>`, its check's files beside it, `land_<key>.log` and the
+  /// rest, and its after-land script's, `after-land-<key>.log` and the
+  /// rest; and a worktree and its files as a land made them before S538,
+  /// `land-<key>` and `land-<key>.log`, which one under way then keeps.
+  static final _landName = RegExp(
+    r'^(?:after-land-|land[-_])([0-9a-f]{16})(\..+)?$',
+  );
 
   /// The key of the land whose worktree or file in `.ruddr/` is [name]
   /// ([_landName]); null for any other name.
   static String? landKeyOf(String name) => _landName.firstMatch(name)?[1];
 
   /// The key of the land whose worktree, or file of its check, is [name]:
-  /// `land-<key>` or `land-<key>.<what>`, its after-land script's left out.
+  /// `land_<key>` or `land_<key>.<what>`, or as before S538 with a hyphen,
+  /// its after-land script's left out.
   static String? _landOwn(String name) =>
       name.startsWith('after-') ? null : landKeyOf(name);
 

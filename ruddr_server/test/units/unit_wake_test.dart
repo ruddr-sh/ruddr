@@ -499,8 +499,8 @@ $projects''');
                     'S80\'s land ended already: not landed: the project\'s '
                     'check failed with exit 3, so nothing was committed · its '
                     'log '
-                    '$repository/.ruddr/land-${land.key}.log · its worktree '
-                    '$repository/.ruddr/land-${land.key}',
+                    '$repository/.ruddr/land_${land.key}.log · its worktree '
+                    '$repository/.ruddr/land_${land.key}',
                   );
                 },
               );
@@ -554,8 +554,8 @@ $projects''');
                     'S80\'s land ended already: not landed: the project\'s '
                     'check failed with exit 3, so nothing was committed · its '
                     'log '
-                    '$repository/.ruddr/land-${land.key}.log · its worktree '
-                    '$repository/.ruddr/land-${land.key}',
+                    '$repository/.ruddr/land_${land.key}.log · its worktree '
+                    '$repository/.ruddr/land_${land.key}',
                   );
                 },
               );

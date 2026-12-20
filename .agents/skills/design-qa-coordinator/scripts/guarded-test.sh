@@ -246,10 +246,11 @@ if [[ $os == Darwin ]]; then
   }
 
   # Starts the run in the background, niced, leading a session of its own, as setsid makes Linux's, so its process
-  # group is its pid.
+  # group is its pid; its INT and QUIT as they'd be with no guard, never ignored as this shell's background makes them
+  # (S538), so a script it runs can take a stop's INT.
   launch() {
     TMPDIR="$run_tmp" GIT_CEILING_DIRECTORIES="$tmp_root${GIT_CEILING_DIRECTORIES:+:$GIT_CEILING_DIRECTORIES}" \
-      nice -n 10 perl -MPOSIX -e 'POSIX::setsid(); exec { $ARGV[0] } @ARGV or die "GUARD: $ARGV[0]: $!\n"' -- "$@" >> "$run_out" 2>&1 &
+      nice -n 10 perl -MPOSIX -e '$SIG{INT} = $SIG{QUIT} = "DEFAULT"; POSIX::setsid(); exec { $ARGV[0] } @ARGV or die "GUARD: $ARGV[0]: $!\n"' -- "$@" >> "$run_out" 2>&1 &
   }
 
   # Takes the run's measures: its flutter_testers' memory and count, and what its process group holds, in MB.
@@ -354,10 +355,11 @@ else
     fi
   }
 
-  # Starts the run in the background, in its scope, leading a session of its own.
+  # Starts the run in the background, in its scope, leading a session of its own, its INT and QUIT as they'd be with
+  # no guard, never ignored as this shell's background makes them (S538), so a script it runs can take a stop's INT.
   launch() {
     TMPDIR="$run_tmp" GIT_CEILING_DIRECTORIES="$tmp_root${GIT_CEILING_DIRECTORIES:+:$GIT_CEILING_DIRECTORIES}" \
-      setsid "${cap[@]}" "$@" >> "$run_out" 2>&1 &
+      env --default-signal=INT,QUIT setsid "${cap[@]}" "$@" >> "$run_out" 2>&1 &
   }
 
   # Takes the run's measures from its cgroup: its flutter_testers' memory and count, and what the cgroup holds, in
@@ -514,27 +516,47 @@ prune_test_databases() {
 }
 
 # Prints each failure in a test log: its test, its message without the stack, and where the expectation failed.
-# A widget test's exception block comes before its failing line, so that line is not reported twice.
+# A widget test's exception block comes before its failing line, so that line is not reported twice. A line is read
+# through a leading `[<batch>] `, as tool/ci/app.sh names its batches' lines, whose lines come between each other's
+# (S538): each batch is read apart, and each failure is printed whole once its batch's next test line, or the log's
+# end, closes it.
 digest() {
   awk -v max=8 '
     function header(line) { sub(/^[0-9]+:[0-9]+ [^:]*: /, "", line); sub(/ \[E\]$/, "", line); return line }
-    /EXCEPTION CAUGHT BY/ { reported = 1; exc = 1; n = 0; if (++failures <= max) print "--- " header(test); next }
-    exc && /^When the exception was thrown/ { exc = 0; next }
-    exc { if (failures <= max && n++ < 8) print "  " $0; next }
-    /^This was caught by the test expectation/ { getline; sub(/^ +/, ""); if (failures <= max) print "  at " $0; next }
-    /^[0-9]+:[0-9]+ \+[0-9]+.*\[E\]$/ {
-      test = $0; err = 0
-      if (reported) { reported = 0; next }
-      err = 1; n = 0
-      if (++failures <= max) print "--- " header($0)
+    function say(line) { held[b] = held[b] line "\n" }
+    function flush(of) { printf "%s", held[of]; held[of] = "" }
+    {
+      b = ""
+      if (match($0, /^\[[^ ]+\] /)) { b = substr($0, 2, RLENGTH - 3); $0 = substr($0, RLENGTH + 1) }
+      if (!(b in seen)) { seen[b] = 1; order[++batches] = b }
+    }
+    caught[b] { caught[b] = 0; sub(/^ +/, ""); if (shown[b]) say("  at " $0); next }
+    /EXCEPTION CAUGHT BY/ {
+      flush(b); reported[b] = 1; exc[b] = 1; n[b] = 0
+      shown[b] = ++failures <= max
+      if (shown[b]) say("--- " header(test[b]))
       next
     }
-    /^[0-9]+:[0-9]+ \+[0-9]+/ { test = $0; err = 0; next }
-    /^Failing tests:/ { listing = 1; err = 0; print; next }
+    exc[b] && /^When the exception was thrown/ { exc[b] = 0; next }
+    exc[b] { if (shown[b] && n[b]++ < 8) say("  " $0); next }
+    /^This was caught by the test expectation/ { caught[b] = 1; next }
+    /^[0-9]+:[0-9]+ \+[0-9]+.*\[E\]$/ {
+      flush(b); test[b] = $0; err[b] = 0
+      if (reported[b]) { reported[b] = 0; next }
+      err[b] = 1; n[b] = 0
+      shown[b] = ++failures <= max
+      if (shown[b]) say("--- " header($0))
+      next
+    }
+    /^[0-9]+:[0-9]+ \+[0-9]+/ { flush(b); test[b] = $0; err[b] = 0; next }
+    /^Failing tests:/ { for (i = 1; i <= batches; i++) flush(order[i]); listing = 1; err[b] = 0; print; next }
     listing && /^  / { if (++listed <= 30) print; next }
     listing { listing = 0 }
-    err && failures <= max && n < 8 && !/^ *(#[0-9]|package:|dart:|<asynchronous|\(elided)|^ *$/ { n++; print }
-    END { if (failures > max) print "... " failures - max " more failures in the log" }
+    err[b] && shown[b] && n[b] < 8 && !/^ *(#[0-9]|package:|dart:|<asynchronous|\(elided)|^ *$/ { n[b]++; say($0) }
+    END {
+      for (i = 1; i <= batches; i++) flush(order[i])
+      if (failures > max) print "... " failures - max " more failures in the log"
+    }
   ' "$1"
 }
 

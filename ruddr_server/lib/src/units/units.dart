@@ -5933,7 +5933,7 @@ final class Units implements OwedLines, TeamUnits {
       try {
         final prepared = await worktrees.prepareLand(
           place.folder,
-          land.key,
+          placed.path,
           names,
           tip,
           [...ahead, ...land.patches],
@@ -6577,9 +6577,11 @@ final class Units implements OwedLines, TeamUnits {
     })
     prepared;
     try {
+      // In the worktree its row names: as it was made, for one under way
+      // as S538 renamed lands' worktrees.
       prepared = await worktrees.prepareLand(
         place.folder,
-        land.key,
+        at.worktree!,
         names,
         now,
         land.patches,
@@ -6935,7 +6937,7 @@ final class Units implements OwedLines, TeamUnits {
     try {
       prepared = await worktrees.prepareLand(
         place.folder,
-        land.key,
+        placed.path,
         names,
         tip,
         land.patches,
@@ -7309,7 +7311,7 @@ final class Units implements OwedLines, TeamUnits {
     try {
       prepared = await worktrees.prepareLand(
         place.folder,
-        land.key,
+        land.worktree!,
         names,
         now,
         land.patches,
@@ -7896,7 +7898,7 @@ final class Units implements OwedLines, TeamUnits {
         try {
           await worktrees.prepareLand(
             land.place.folder,
-            land.key,
+            worktree,
             names,
             before,
             [_appliedOf(entries[at])],

@@ -888,8 +888,8 @@ projects:
                   expect(wake, [
                     'unit S80 not landed: its check was lost in a restart, so '
                         'nothing was committed · its log '
-                        '${pool.repository}/.ruddr/land-${s80.key}.log · its '
-                        'worktree ${pool.repository}/.ruddr/land-${s80.key} · '
+                        '${pool.repository}/.ruddr/land_${s80.key}.log · its '
+                        'worktree ${pool.repository}/.ruddr/land_${s80.key} · '
                         'ruddr unit findings S80 gives it back',
                   ]);
                 },

@@ -164,9 +164,16 @@ void main() {
         'when a land prepares the patch at HEAD, '
         'then no patch is reported as having needed a three-way adjustment.',
         () async {
-          final land = await ReviewWorktrees(
-            environment: scratchGit,
-          ).prepareLand(repository, 'test', ['S1'], head, [patch]);
+          final land =
+              await ReviewWorktrees(
+                environment: scratchGit,
+              ).prepareLand(
+                repository,
+                '$repository/.ruddr/land_test',
+                ['S1'],
+                head,
+                [patch],
+              );
 
           expect(land.threeWay, isEmpty);
         },

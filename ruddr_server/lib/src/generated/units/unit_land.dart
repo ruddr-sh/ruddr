@@ -27,7 +27,7 @@ import '../units/land_pull_request.dart' as _iaaxl27l;
 /// runs no step again that started, unless it's safe to repeat, or fails
 /// the land out loud. What it makes is named by its key, never its id,
 /// which the database may give again once its row is deleted: its
-/// worktree `.ruddr/land-<key>`, its log, its exit status and its lock
+/// worktree `.ruddr/land_<key>`, its log, its exit status and its lock
 /// beside it, and its after-land script's `.ruddr/after-land-<key>`.
 abstract class UnitLand
     implements _is.TableRow<int?>, _is.ProtocolSerialization {

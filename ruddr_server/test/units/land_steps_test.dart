@@ -7,6 +7,7 @@ import 'package:test/test.dart';
 import '../chats/support/chat_world.dart' show scratchGit;
 import '../projects/support/folders.dart' show scratchFolder;
 import '../team/support/team_support.dart' show gitRepository;
+import 'support/app_suite.dart';
 import 'support/flutter_reports.dart';
 
 /// A land's check a step at a time, its script run as a land runs it
@@ -1735,6 +1736,143 @@ When the exception was thrown, this was the stack:
       ]);
     },
   );
+
+  test(
+    'Given the output of tool/ci/app.sh\'s batches, each line after its batch\'s name: batch_001\'s widget test failing, Flutter\'s exception block written before its failing line, batch_002\'s test failing, its lines between batch_001\'s, and app.sh\'s word on batch_002 after batch_001\'s failing line, '
+    'when batch_001\'s test\'s failure is read, then it holds its failing line, the block\'s words up to its stack, and the lines after it, batch_001\'s alone, each without its batch\'s name (S538).',
+    () {
+      const output = '''
+[batch_001] 00:01 +0: /tmp/atlas/test/widgets/notes_test.dart: the sidebar opens
+[batch_002] 00:01 +0: /tmp/atlas/test/theme/colors_test.dart: the accent reads
+[batch_001] ══╡ EXCEPTION CAUGHT BY FLUTTER TEST FRAMEWORK ╞══════════════════════════
+[batch_002] 00:01 +0 -1: /tmp/atlas/test/theme/colors_test.dart: the accent reads [E]
+[batch_001] The following TestFailure was thrown running a test:
+[batch_002]   Expected: 'teal'
+[batch_001] Expected: exactly one matching candidate
+[batch_002]     Actual: 'grey'
+[batch_001]   Actual: _TextWidgetFinder:<Found 0 widgets with text "Notes">
+[batch_002] 00:02 +0 -1: Some tests failed.
+[batch_001] When the exception was thrown, this was the stack:
+[batch_001] #0      fail (package:matcher/src/expect/expect.dart:149:31)
+[batch_001] 00:01 +0 -1: /tmp/atlas/test/widgets/notes_test.dart: the sidebar opens [E]
+app.sh: batch_002, 1 files, failed in 2 s
+[batch_001]   Test failed. See exception logs above.
+[batch_001]   The test description was: the sidebar opens
+[batch_001] 00:02 +0 -1: Some tests failed.
+''';
+
+      final failure = failureIn(output, (
+        file: '/tmp/atlas/test/widgets/notes_test.dart',
+        name: 'the sidebar opens',
+      ));
+
+      expect(failure.split('\n'), [
+        '00:01 +0 -1: /tmp/atlas/test/widgets/notes_test.dart: the sidebar opens [E]',
+        'The following TestFailure was thrown running a test:',
+        'Expected: exactly one matching candidate',
+        '  Actual: _TextWidgetFinder:<Found 0 widgets with text "Notes">',
+        '  Test failed. See exception logs above.',
+        '  The test description was: the sidebar opens',
+      ]);
+    },
+  );
+
+  group(
+    'Given a worktree whose app part\'s tests run through tool/ci/app.sh in 2 processes, on test/app_test.dart and test/shell/a_test.dart, which pass, test/shell/b_test.dart, which fails its first run once test/shell/c_test.dart runs, and test/shell/c_test.dart and test/theme/d_test.dart, which each run till they\'re ended their first run, noting the INT they take, '
+    'and whose rerun is app.sh given their files, whose files line prints the app\'s test files, and a part docs\' check after them,',
+    () {
+      late AppSuite suite;
+      late List<LandStep> steps;
+
+      setUpAll(() async {
+        suite = await appSuite({
+          'test/app_test.dart': passes,
+          'test/shell/a_test.dart': passes,
+          'test/shell/b_test.dart': failsItsFirstRunOnce(
+            'test/shell/c_test.dart',
+          ),
+          'test/shell/c_test.dart': runsTillEndedItsFirstRun,
+          'test/theme/d_test.dart': runsTillEndedItsFirstRun,
+        });
+        steps = [
+          _tests(
+            'app',
+            'tool/ci/app.sh 1 1',
+            rerun: 'tool/ci/app.sh 1 1 "\$@"',
+            files: suite.filesLine,
+          ),
+          _check('docs', 'echo docs'),
+        ];
+      });
+
+      group('when the land\'s steps run, given a second to end on their own,', () {
+        late ({int exit, LandStepsRan steps, List<String> said}) ran;
+        late List<String> runs;
+        late List<String> took;
+
+        setUpAll(() async {
+          ran = await _said(
+            suite.repository,
+            steps,
+            grace: 1,
+            environment: {...suite.environment, 'RUDDR_TEST_JOBS': '2'},
+          );
+          runs = suite.runs();
+          took = suite.took();
+        });
+
+        test(
+          'then the land names b\'s failing test, by its file in the app, through its batch\'s line (S538).',
+          () {
+            expect(
+              ran.said,
+              contains(
+                'failing ${suite.repository}/ruddr_flutter/'
+                'test/shell/b_test.dart a test',
+              ),
+            );
+          },
+        );
+
+        test(
+          'then c took the INT the land\'s stop sent, as app.sh passed it on to its batch (S538).',
+          () {
+            expect(took, contains('INT test/shell/c_test.dart'));
+          },
+        );
+
+        test(
+          'then b ran again alone, then c and d, the files no run passed whole, as app.sh\'s report says (S538; S487).',
+          () {
+            expect(
+              [runs.length, runs[2], runs.skip(3).toSet()],
+              [
+                5,
+                'test/shell/b_test.dart',
+                {'test/shell/c_test.dart', 'test/theme/d_test.dart'},
+              ],
+            );
+          },
+        );
+
+        test(
+          'then the check goes on to docs\' check and passes (S538; S469).',
+          () {
+            expect(
+              [ran.exit, ran.steps.steps],
+              [
+                0,
+                [
+                  (part: 'app', tests: true, exit: 0),
+                  (part: 'docs', tests: false, exit: 0),
+                ],
+              ],
+            );
+          },
+        );
+      });
+    },
+  );
 }
 
 /// What a part's tests print of a test that failed, as dart test does.
@@ -1791,13 +1929,15 @@ Future<({int exit, LandStepsRan steps})> _ran(
 /// said of them, its land's mark left out (L460). Tests stopping at their
 /// first failure have [grace] seconds to end on their own, as a land
 /// gives them; the kills of the out-of-memory killer are read from
-/// [memoryEvents] when given (mechanics only).
+/// [memoryEvents] when given; and the check runs with [environment] over
+/// a git of no one's settings (mechanics only).
 Future<({int exit, LandStepsRan steps, List<String> said})> _said(
   String worktree,
   List<LandStep> steps, {
   bool alone = false,
   int grace = stopGrace,
   String? memoryEvents,
+  Map<String, String> environment = const {},
 }) async {
   final ran = await Process.run(
     '/bin/bash',
@@ -1812,7 +1952,7 @@ Future<({int exit, LandStepsRan steps, List<String> said})> _said(
       ),
     ],
     workingDirectory: worktree,
-    environment: scratchGit,
+    environment: {...scratchGit, ...environment},
   );
   final log = ran.stdout as String;
   final mark = landStepsMark('qa');

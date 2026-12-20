@@ -238,7 +238,7 @@ projects:
               unit = await world.unitOf(coordinator, 'S80');
               land = (await world.landsOf(coordinator)).single;
               log = await File(
-                '$repository/.ruddr/land-${land.key}.log',
+                '$repository/.ruddr/land_${land.key}.log',
               ).readAsString();
             });
 
@@ -248,8 +248,8 @@ projects:
                 expect(wake, [
                   'unit S80 went back to server-implementer, round 1: the '
                       'project\'s check failed with exit 3 · its log '
-                      '$repository/.ruddr/land-${land.key}.log · its worktree '
-                      '$repository/.ruddr/land-${land.key}',
+                      '$repository/.ruddr/land_${land.key}.log · its worktree '
+                      '$repository/.ruddr/land_${land.key}',
                   'notes are short',
                 ]);
               },
@@ -263,8 +263,8 @@ projects:
                       'ruddr unit done S80 --patch <file>',
                   'blocker: the project\'s check failed with exit 3 on main at '
                       '${before.substring(0, 7)} · its log '
-                      '$repository/.ruddr/land-${land.key}.log · its worktree '
-                      '$repository/.ruddr/land-${land.key}',
+                      '$repository/.ruddr/land_${land.key}.log · its worktree '
+                      '$repository/.ruddr/land_${land.key}',
                   'notes are short',
                 ]);
               },
@@ -714,7 +714,7 @@ projects:
                 land = (await world.landsOf(coordinator)).single;
                 worktree =
                     '${Directory(repository).resolveSymbolicLinksSync()}'
-                    '/.ruddr/land-${land.key}';
+                    '/.ruddr/land_${land.key}';
                 guarded = await File('$scripts/guarded.txt').readAsString();
                 ran = await File('$scripts/ran.txt').readAsString();
                 commit = await world.git(repository, [

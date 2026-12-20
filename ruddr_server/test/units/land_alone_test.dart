@@ -1232,7 +1232,7 @@ projects:
             final git = writeExecutable(
               '$gate/git',
               '#!/bin/sh\n'
-                  'case " \$* " in *"/.ruddr/land-"*" diff --cached --name-only --no-renames "*)\n'
+                  'case " \$* " in *"/.ruddr/land_"*" diff --cached --name-only --no-renames "*)\n'
                   '  if [ ! -e $gate/held ]; then\n'
                   '    touch $gate/held; read go < $gate/gate\n'
                   '  fi;;\n'

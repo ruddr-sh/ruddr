@@ -157,7 +157,9 @@ const outputDrain = 30;
 /// - Their failing tests are read from their output, as dart test's and
 ///   flutter test's expanded and failures-only reporters write them: each
 ///   a line that ends ` [E]`, its file and its name, or `loading` and its
-///   file, a batch's test by the file its name starts with. Each is said.
+///   file, a batch's test by the file its name starts with. A line is read
+///   through a leading `[<batch>] `, as tool/ci/app.sh names its batches'
+///   lines (S538). Each is said.
 /// - They don't run again for a part with no rerun line, for an exit past
 ///   127, as a kill's, for no failing test named, one whose file isn't, a
 ///   file of [LandStep.changed], or more than [mostRerunFiles] files: the
@@ -425,9 +427,11 @@ _restore() {
 # Each failing test the output on its input names, a line each: its own
 # file, a tab, its name; ? for a file it doesn't name. A line is dart
 # test's, its time first or not, as its expanded and its failures-only
-# reporters write them; a batch names each of its files' groups by the
-# file's path (tool/test_batches.dart), so a test whose name starts with
-# one, in a batch or a run of one file that names none, is that file's.
+# reporters write them, read through a leading [<batch>], as
+# tool/ci/app.sh names its batches' lines (S538); a batch names each of
+# its files' groups by the file's path (tool/test_batches.dart), so a test
+# whose name starts with one, in a batch or a run of one file that names
+# none, is that file's.
 # A test that didn't complete, as dart test's --fail-fast names those
 # still running as it stops, didn't fail (S487). A batch that fails to
 # load is its files' that the compiler's errors under it name, each a file
@@ -435,6 +439,7 @@ _restore() {
 # lib itself fails.
 _failing() {
   awk '
+    { sub(/^\[[^] ]+\] /, "") }
     function say(file, name) {
       if (!((file "\t" name) in seen)) {
         seen[file "\t" name] = 1
@@ -498,7 +503,8 @@ _sayFailing() {
   done < "$_scratch/failing"
 }
 # Passes its input on as it comes, and notes $_scratch/failed once a line
-# names a failing test, as _failing reads them (S487). A failing test
+# names a failing test, as _failing reads them, through a leading
+# [<batch>] (S487, S538). A failing test
 # named once the run is being ended, $_scratch/stopped there, failed of
 # that, as flutter test's files still loading fail then: the lines before
 # its are noted, their count in $_scratch/cut, as those that tell what
@@ -507,9 +513,9 @@ _sayFailing() {
 _watched() {
   awk -v failed="$_scratch/failed" -v stopped="$_scratch/stopped" \
       -v cut="$_scratch/cut" '
-    { print; fflush() }
-    / \[E\]$/ && !/ - did not complete \[E\]$/ &&
-        /^([0-9]+:[0-9]+ )?\+[0-9]+( ~[0-9]+)?( -[0-9]+)?: / {
+    { print; fflush(); line = $0; sub(/^\[[^] ]+\] /, "", line) }
+    line ~ / \[E\]$/ && line !~ / - did not complete \[E\]$/ &&
+        line ~ /^([0-9]+:[0-9]+ )?\+[0-9]+( ~[0-9]+)?( -[0-9]+)?: / {
       if (!told) {
         printf "" > failed
         close(failed)
@@ -1009,19 +1015,32 @@ const mostFailureLines = 12;
 /// Flutter's test framework writes before that line, from its banner to
 /// where it says the stack starts; then the lines after it till the next
 /// test's; blank ones and those of a stack left out, [mostFailureLines] at
-/// most; none for a test it doesn't name.
+/// most; none for a test it doesn't name. A line is read through a leading
+/// `[<batch>] `, as tool/ci/app.sh names its batches' lines, and only the
+/// failing line's batch's are read, as the batches' lines come between
+/// each other's (S538).
 String failureIn(String output, LandTest test) {
-  final lines = const LineSplitter().convert(output);
-  final at = lines.indexWhere(
-    (line) =>
-        line.endsWith(' [E]') &&
-        _reported.hasMatch(line) &&
-        line.contains(test.file) &&
-        (test.name.isEmpty
-            ? line.contains('loading ')
-            : line.endsWith(' ${test.name} [E]')),
-  );
-  if (at < 0) return '';
+  bool fails(String line) =>
+      line.endsWith(' [E]') &&
+      _reported.hasMatch(line) &&
+      line.contains(test.file) &&
+      (test.name.isEmpty
+          ? line.contains('loading ')
+          : line.endsWith(' ${test.name} [E]'));
+  final said = [
+    for (final line in const LineSplitter().convert(output))
+      (
+        batch: _batched.firstMatch(line)?[1],
+        line: line.replaceFirst(_batched, ''),
+      ),
+  ];
+  final failed = said.where((each) => fails(each.line)).firstOrNull;
+  if (failed == null) return '';
+  final lines = [
+    for (final each in said)
+      if (each.batch == failed.batch) each.line,
+  ];
+  final at = lines.indexWhere(fails);
   // Back to the test's line before its failing one: what it wrote since.
   var from = at;
   while (from > 0 && !_reported.hasMatch(lines[from - 1])) {
@@ -1053,6 +1072,10 @@ const _exceptionStack = 'When the exception was thrown';
 /// A test's line of dart test's expanded or failures-only reporter: its
 /// time, or not, and its counts.
 final _reported = RegExp(r'^(\d+:\d+ )?\+\d+( ~\d+)?( -\d+)?: ');
+
+/// The name of the batch a line came from, as tool/ci/app.sh puts it
+/// before each line, `[batch_007] `, as [landStepsScript] reads it too.
+final _batched = RegExp(r'^\[([^\] ]+)\] ');
 
 /// A line of a stack trace, as the guard's digest leaves them out.
 final _stack = RegExp(r'^\s*(#\d|package:|dart:|<asynchronous|\(elided)');
