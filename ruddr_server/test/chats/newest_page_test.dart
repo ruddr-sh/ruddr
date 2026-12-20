@@ -1942,6 +1942,11 @@ void main() {
               path: path,
               source: 'resume',
             );
+            // Its rail's tail follows the session it resumed, which lets go
+            // of a turn kept before it and reads it again (S151): the turn
+            // read is the one kept after that tail took over, once its
+            // label is heard, however late (L475).
+            await (await world.transcripts.tailOf(agent.chatId))?.close();
             await until(
               () => world.transcripts.keptTurns.containsKey(agent.chatId),
             );
