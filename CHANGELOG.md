@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.315.1
+<!-- at e25f0916 -->
+
+- perf: Takes each decision's and page's card alone from the server, and its thread, its options' words and its commits only as you open it, a page standing as still bars till they first come and one you opened before showing as it stood at once. <!-- 20261219155501-A366.md -->
+
 ## 0.315.0
 <!-- at fd103355 -->
 
