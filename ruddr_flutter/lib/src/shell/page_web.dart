@@ -608,7 +608,46 @@ abstract class WebSurface {
   /// it.
   void resume();
 
+  /// Has its page draw in [brightness]'s scheme, the app's theme's, as its
+  /// `prefers-color-scheme` reads it, rather than the system's
+  /// (navigation.md, *Ctrl+Shift+L turns the theme*): on WebView2 through
+  /// DevTools' emulated media ([colorSchemeMedia]), which holds through
+  /// each page it loads after, a load waiting for it; a Mac's and Android's
+  /// views keep the system's. Once its view is made, for one asked before.
+  Future<void> scheme(Brightness brightness);
+
   void dispose();
+}
+
+/// What DevTools' `Emulation.setEmulatedMedia` takes for a view to draw
+/// its pages in [brightness]'s scheme ([WebSurface.scheme]).
+Map<String, Object> colorSchemeMedia(Brightness brightness) => {
+  'features': [
+    {
+      'name': 'prefers-color-scheme',
+      'value': switch (brightness) {
+        Brightness.light => 'light',
+        Brightness.dark => 'dark',
+      },
+    },
+  ],
+};
+
+/// Has [view] draw its pages in [brightness]'s scheme ([WebSurface.scheme]):
+/// on WebView2 alone; nothing on a view gone meanwhile.
+Future<void> _schemeIn(
+  PlatformInAppWebViewController view,
+  Brightness brightness,
+) async {
+  if (InAppWebViewPlatform.instance is! WindowsInAppWebViewPlatform) return;
+  try {
+    await view.callDevToolsProtocolMethod(
+      methodName: 'Emulation.setEmulatedMedia',
+      parameters: colorSchemeMedia(brightness),
+    );
+  } on Object {
+    // Its view went.
+  }
 }
 
 /// What shows a page's version and the app's layer on it, in the panel.
@@ -863,10 +902,12 @@ final class SiteLink {
 /// reach the app from inside any page's view (navigation.md, *Doors, menus
 /// and keys*, rule 5): Ctrl+T for a new page (L119, A109), Escape once the
 /// page leaves it, Ctrl+Shift+N for a note, Ctrl+N for a new chat, F2 to
-/// rename, and Ctrl+1 to 3 for the chat's doors. The site's own view takes
-/// Alt+←, Alt+→ and Ctrl+R itself, and a page keeps Ctrl+F, and Ctrl+Enter:
-/// none of these is Send notes, which no page's script may raise (A205),
-/// and which the view reads from the key itself ([PageSendKey]; L355).
+/// rename, Ctrl+1 to 3 for the chat's doors, and Ctrl+Shift+L for the
+/// theme's next (navigation.md, *Ctrl+Shift+L turns the theme*). The
+/// site's own view takes Alt+←, Alt+→ and Ctrl+R itself, and a page keeps
+/// Ctrl+F, and Ctrl+Enter: none of these is Send notes, which no page's
+/// script may raise (A205), and which the view reads from the key itself
+/// ([PageSendKey]; L355).
 enum SiteKey {
   address('l'),
   close('w'),
@@ -881,6 +922,7 @@ enum SiteKey {
   decisions('2'),
   threads('3'),
   codeDoor('4'),
+  theme('theme'),
   olderChat('ctrl tab'),
   newerChat('ctrl shift tab'),
 
@@ -1901,6 +1943,8 @@ class _WebSurface implements PageSurface {
   @override
   Future<void> load(Uri url) async {
     final controller = await _controller;
+    // In the app's scheme from its first frame.
+    await _schemed;
     final ready = _ready = Completer<void>();
     // A failure of the load before holds no title back.
     _loads++;
@@ -1973,6 +2017,14 @@ class _WebSurface implements PageSurface {
   @override
   Future<void> theme(Map<String, String> colors) =>
       _call('theme(colors)', {'colors': colors});
+
+  /// Its scheme as it was last asked, on its way to its view, which a load
+  /// waits for, so that a page reads the app's scheme as it starts.
+  Future<void> _schemed = Future.value();
+
+  @override
+  Future<void> scheme(Brightness brightness) =>
+      _schemed = _controller.then((view) => _schemeIn(view, brightness));
 
   @override
   Future<LayerFound> layer(PageLayer layer) async {
@@ -2505,6 +2557,8 @@ class _WebSite implements SiteSurface {
     final asked = _reads.begin(_SiteRead.go);
     final controller = await _controller;
     await _routed(url);
+    // In the app's scheme from its first frame.
+    await _schemed;
     if (!asked.lands) return;
     asked.end();
     await controller.loadUrl(urlRequest: URLRequest(url: WebUri.uri(url)));
@@ -2557,6 +2611,14 @@ class _WebSite implements SiteSurface {
     _paused = false;
     if (_view case final view? when _built > 0) _quietly(view.resume);
   }
+
+  /// Its scheme as it was last asked, on its way to its view, which a load
+  /// waits for, so that a site reads the app's scheme as it starts.
+  Future<void> _schemed = Future.value();
+
+  @override
+  Future<void> scheme(Brightness brightness) =>
+      _schemed = _controller.then((view) => _schemeIn(view, brightness));
 
   /// Its view goes once no build of it is in the window.
   @override
@@ -2620,7 +2682,8 @@ String get siteKeys => handedKeys(head: true, links: true);
 
 /// What a page's view runs to hand the window its keys (navigation.md,
 /// *Doors, menus and keys*, rule 5), each as its [SiteKey.code], to
-/// [siteKeysHandler]: Ctrl+T, Ctrl+N, Ctrl+1 to 4, Ctrl+Shift+N and F2,
+/// [siteKeysHandler]: Ctrl+T, Ctrl+N, Ctrl+1 to 4, Ctrl+Shift+N,
+/// Ctrl+Shift+L but on Android, whose theme is the system's, and F2,
 /// which WebView2 leaves to the page, and with the live page's [head] its
 /// Ctrl+L and Ctrl+W, go to the app instead, and the page never sees them;
 /// each with ⌘ for Ctrl where ⌘ is the primary key, on macOS (A123).
@@ -2654,6 +2717,10 @@ String handedKeys({required bool head, bool links = false}) {
   // Ctrl+Tab's walk is the desktop's: on the phone's app, Android's
   // (`onPhoneProvider`), the page keeps both keys.
   final chats = defaultTargetPlatform != TargetPlatform.android;
+  // Android keeps the system's theme, and leaves Ctrl+Shift+L to the page.
+  final theme = defaultTargetPlatform == TargetPlatform.android
+      ? ''
+      : " : key === 'l' ? '${SiteKey.theme.code}'";
   return '''
 (() => {
   if (window.__ruddrKeys) return;
@@ -2679,7 +2746,9 @@ ${chats ? '''    if (e.ctrlKey && !e.altKey && !e.metaKey && e.key === 'Tab') {
     }
 ''' : ''}    if (e.altKey || e.$other) return null;
     const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
-    if (e.$primary && e.shiftKey) return key === 'n' ? '${SiteKey.newNote.code}' : null;
+    if (e.$primary && e.shiftKey) {
+      return key === 'n' ? '${SiteKey.newNote.code}'$theme : null;
+    }
     if (e.$primary) return ctrl.includes(key) ? key : null;
     if (e.shiftKey) return null;
     return key === 'F2' ? '${SiteKey.rename.code}' : null;

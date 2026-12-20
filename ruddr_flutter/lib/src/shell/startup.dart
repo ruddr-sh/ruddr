@@ -14,6 +14,7 @@ import 'on_its_way.dart';
 import 'out_of_reach.dart';
 import 'pairing_state.dart';
 import 'server_setup.dart';
+import 'theme_choice.dart';
 import 'wsl.dart';
 
 // What isn't running, brought back from the window's foot (startup.md;
@@ -648,11 +649,29 @@ final class FootUnpaired extends FootLine {
   bool get dimmed => false;
 }
 
+/// The theme Ctrl+Shift+L turned to, said for a moment ([ThemeSaid])
+/// while the start has nothing else to say (navigation.md, *Ctrl+Shift+L
+/// turns the theme*): nothing is wrong.
+final class FootTheme extends FootLine {
+  const FootTheme(this.choice);
+
+  final ThemeChoice choice;
+
+  @override
+  bool get painted => false;
+
+  @override
+  bool get dimmed => false;
+}
+
 /// What the status bar's start says now; none for the bar as always. A
 /// step, and the ask whether WSL runs, show nothing for their first
 /// [onItsWayAfter], so one that's quicker never flickers (loading.md);
 /// from then on each next step shows at once, as a wait that replaces one
-/// already showing keeps it, with no new 500 ms (loading/p4 A).
+/// already showing keeps it, with no new 500 ms (loading/p4 A). The theme
+/// Ctrl+Shift+L turned to shows while it's said ([FootTheme]), only where
+/// none of these does: what's out of reach, and its button, stand whole
+/// (loading.md, *Out of reach*).
 FootLine? useFootLine(WidgetRef ref) {
   final reach = ref.watch(serverReachProvider);
   final startup = ref.watch(startupProvider);
@@ -665,7 +684,8 @@ FootLine? useFootLine(WidgetRef ref) {
     _ => null,
   });
   final asked = useOnItsWay(startup is StartupChecking ? startup : null);
-  return switch (startup) {
+  final theme = ref.watch(themeSaidProvider);
+  final line = switch (startup) {
     StartupWslOff() => const FootWslOff(),
     StartupWslFailed(:final why) => FootWslFailed(why),
     StartupSetupFailed(:final why, :final update) => FootSetupFailed(
@@ -687,12 +707,15 @@ FootLine? useFootLine(WidgetRef ref) {
           ? const FootCoreMissing()
           : null,
   };
+  return line ?? (theme == null ? null : FootTheme(theme));
 }
 
 /// [line] at the status bar's start (design page 41's `.reach`): painted
 /// words that set it right on a click; WSL's off beside the gold Start the
-/// WSL (n3); or a step, Ruddr's face moving beside its words. Each swaps
-/// for the next at once: the face's loop is all that moves (motion.md).
+/// WSL (n3); a step, Ruddr's face moving beside its words; or the theme
+/// Ctrl+Shift+L turned to, by the kit's sun or moon, the one it draws now.
+/// Each swaps for the next at once: the face's loop is all that moves
+/// (motion.md).
 class FootLineView extends ConsumerWidget {
   const FootLineView(this.line, {super.key});
 
@@ -746,6 +769,10 @@ class FootLineView extends ConsumerWidget {
       FootUnpaired() => const FootWords(
         words: unpairedWords,
         detail: unpairedDetail,
+      ),
+      FootTheme(:final choice) => FootWords(
+        words: choice.words,
+        glyph: choice.glyph(MediaQuery.platformBrightnessOf(context)),
       ),
     };
   }

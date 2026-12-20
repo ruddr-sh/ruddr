@@ -82,6 +82,10 @@ Future<Map<String, Object?>> heard(ChromiumPage page) async => {
 Future<void> pressCtrlEnter(ChromiumPage page) =>
     page.pressKey('Enter', code: 'Enter', keyCode: 13, ctrl: true);
 
+/// Presses Ctrl+Shift+L in [page].
+Future<void> pressCtrlShiftL(ChromiumPage page) =>
+    page.pressKey('L', code: 'KeyL', keyCode: 76, ctrl: true, shift: true);
+
 /// Presses Escape in [page], and waits for the page to have had it.
 Future<void> pressEscape(ChromiumPage page) async {
   await page.pressKey('Escape', code: 'Escape', keyCode: 27);
@@ -249,6 +253,65 @@ void main() {
             'app': ['escape'],
             'page': 1,
           });
+        },
+      );
+    },
+  );
+
+  group(
+    "Given an agent's page with the app's script on Windows, its keys heard as the app hears them,",
+    () {
+      late ChromiumPage page;
+
+      setUp(() async {
+        debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+        page = await chromium.show(countingKeys);
+        await hearKeysAsApp(page);
+      });
+
+      tearDown(() async {
+        debugDefaultTargetPlatformOverride = null;
+        await page.close();
+      });
+
+      test(
+        'when Ctrl+Shift+L is pressed in it, '
+        "then the app hears the theme's key, and the page none (navigation.md, *Ctrl+Shift+L turns the theme*).",
+        () async {
+          await pressCtrlShiftL(page);
+
+          expect(await heard(page), {
+            'app': ['theme'],
+            'page': 0,
+          });
+        },
+      );
+    },
+  );
+
+  group(
+    "Given an agent's page with the app's script on Android, its keys heard as the app hears them,",
+    () {
+      late ChromiumPage page;
+
+      setUp(() async {
+        debugDefaultTargetPlatformOverride = TargetPlatform.android;
+        page = await chromium.show(countingKeys);
+        await hearKeysAsApp(page);
+      });
+
+      tearDown(() async {
+        debugDefaultTargetPlatformOverride = null;
+        await page.close();
+      });
+
+      test(
+        'when Ctrl+Shift+L is pressed in it, '
+        "then the page hears it, and the app no key, Android's theme being the system's.",
+        () async {
+          await pressCtrlShiftL(page);
+
+          expect(await heard(page), {'app': <Object?>[], 'page': 1});
         },
       );
     },

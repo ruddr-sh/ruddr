@@ -20,6 +20,7 @@ import '../shell/decisions_state.dart';
 import '../shell/files_state.dart';
 import '../shell/input_while_shown.dart';
 import '../shell/kept_views.dart';
+import '../shell/menu_toast.dart' show menuToastProvider;
 import '../shell/new_chat.dart';
 import '../shell/open_chat.dart';
 import '../shell/news.dart';
@@ -31,6 +32,7 @@ import '../shell/phone_decision.dart';
 import '../shell/quick_note.dart';
 import '../shell/rail_state.dart';
 import '../shell/roles_view.dart' show RolesAndTeams, rolesViewProvider;
+import '../shell/theme_choice.dart' show themeSaidProvider;
 import '../shell/thread_state.dart';
 import '../shell/title_bar.dart';
 import '../shell/window_frame.dart';
@@ -307,6 +309,20 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
     // And the pages, from the start, as a page's question opens its page
     // (L56).
     ref.listen(agentPagesProvider, (_, _) {});
+    // In a desktop window narrowed to its frame, the theme Ctrl+Shift+L
+    // turned to, said by the app's one toast, its sun or moon before it,
+    // as no foot stands under every screen (navigation.md, *Ctrl+Shift+L
+    // turns the theme*; the coordinator on A371, B): the desktop's frame
+    // says it at its status bar's start alone.
+    ref.listen(themeSaidProvider, (_, said) {
+      if (said == null) return;
+      ref
+          .read(menuToastProvider.notifier)
+          .show(
+            said.words,
+            glyph: said.glyph(MediaQuery.platformBrightnessOf(context)),
+          );
+    });
     // A phone that keeps nothing opens on Pair with your PC in Home's
     // place, needing no sign-in (A315).
     final stand = ref.watch(appPairingProvider);

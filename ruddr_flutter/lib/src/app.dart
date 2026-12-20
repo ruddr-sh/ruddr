@@ -8,6 +8,7 @@ import 'shell/calls.dart';
 import 'shell/chat_models.dart';
 import 'shell/page_web.dart';
 import 'shell/sign_in_start.dart';
+import 'shell/theme_choice.dart';
 import 'shell/window_frame.dart';
 import 'shell/window_keys.dart';
 import 'shell/wsl.dart';
@@ -27,18 +28,21 @@ import 'widgets/zoom.dart';
 /// The app's name, in its title bar and its runners.
 const appName = 'Ruddr';
 
-/// The app. Its theme follows the system's, and every colour cross-fades when
-/// the system's turns.
-class RuddrApp extends StatelessWidget {
+/// The app. Its theme is the one the device keeps ([themeChoiceProvider];
+/// navigation.md, *Ctrl+Shift+L turns the theme*): the system's under
+/// Auto, as on the phone, else Light or Dark whatever the system's; every
+/// colour cross-fades as it turns, or as the system's does under Auto.
+class RuddrApp extends ConsumerWidget {
   const RuddrApp({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     return MaterialApp(
       title: appName,
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
       darkTheme: AppTheme.dark,
+      themeMode: ref.watch(themeChoiceProvider).mode,
       // MaterialApp's own cross-fade is set above the MediaQuery that says
       // whether to animate; the root's reads it, so it carries the turn.
       themeAnimationDuration: Duration.zero,
@@ -80,8 +84,8 @@ class _Frame extends ConsumerWidget {
 /// What the app holds over its frames: the form factor, from the window's
 /// width and height, so that a narrow or short desktop window gets the
 /// phone's too; the touch
-/// the phone's controls take; the theme, which cross-fades as the system's
-/// turns, and whose type is a little larger on the phone; and the desktop
+/// the phone's controls take; the theme, which cross-fades as it turns, and
+/// whose type is a little larger on the phone; and the desktop
 /// window's zoom, [Shell.zoom], over everything it draws, its menus and tips
 /// included, and Escape's order under it ([EscapeKeys]). An Android screen
 /// as big as a desktop's window, which has the desktop's frame but no

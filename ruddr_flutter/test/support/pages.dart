@@ -373,6 +373,12 @@ class FakePageSurface implements PageSurface {
   /// Whether the window waits for its view to paint ([drawn]).
   var waitsToPaint = false;
 
+  /// The schemes it was told to draw its page in, in turn.
+  final schemes = <Brightness>[];
+
+  @override
+  Future<void> scheme(Brightness brightness) async => schemes.add(brightness);
+
   @override
   void pause() => paused = true;
 
@@ -707,6 +713,12 @@ class FakeSiteSurface implements SiteSurface {
 
   @override
   Stream<SiteKey> get keys => _keys.stream;
+
+  /// The schemes it was told to draw its page in, in turn.
+  final schemes = <Brightness>[];
+
+  @override
+  Future<void> scheme(Brightness brightness) async => schemes.add(brightness);
 
   @override
   void pause() => paused = true;

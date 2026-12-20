@@ -26,6 +26,7 @@ import 'page_pane.dart' show sendNotesOn;
 import 'page_web.dart';
 import 'pages_state.dart' show pageNotesToSendProvider;
 import 'quick_note.dart';
+import 'theme_choice.dart';
 import 'web_page_pane.dart';
 
 // The window's keys on the desktop (navigation.md, *Doors, menus and keys*,
@@ -136,6 +137,12 @@ abstract final class Keys {
     shift: true,
   );
 
+  /// The theme's next: Auto, Light, Dark, and Auto again, the window's foot
+  /// saying which (navigation.md, *Ctrl+Shift+L turns the theme*), on the
+  /// desktop alone.
+  static SingleActivator get theme =>
+      primaryKey(LogicalKeyboardKey.keyL, shift: true);
+
   /// A new terminal of yours in the chat the window shows, its door's panel
   /// opened to it with the keys in it (A257; terminal.md, *A chat's own
   /// terminals*), as New terminal in its menu: Ctrl+Shift+` on every
@@ -191,6 +198,8 @@ void windowKey(WidgetRef ref, SiteKey key) {
       ref.read(chatsOpenedProvider.notifier).step(-1);
     case SiteKey.ctrlDown:
       ref.read(chatsOpenedProvider.notifier).letGo();
+    case SiteKey.theme:
+      turnTheme(ref);
     case SiteKey.address || SiteKey.close:
       if (ref.read(livePageShownProvider) case final page?) {
         liveKey(ref, page, key);
@@ -313,9 +322,10 @@ bool windowKeysWork(BuildContext context, WidgetRef ref) =>
 
 /// The window's keys on the desktop, wherever the focus is under [child]:
 /// a new chat, Find, Rename, the three doors, a new page, the agent's live
-/// terminal, Send notes and Ctrl+Tab, whose chats opened it keeps from the
-/// window's first frame ([chatsOpenedProvider]), and a live page's while
-/// one shows in the panel ([liveBindings]). What has the focus
+/// terminal, Send notes, Ctrl+Tab, whose chats opened it keeps from the
+/// window's first frame ([chatsOpenedProvider]), and the theme's next,
+/// those two on a desktop alone, and a live page's while one shows in the
+/// panel ([liveBindings]). What has the focus
 /// takes a key first, and a field takes none of these as a character. The
 /// focus a field gives up, as a click away from it does, stays under it, in
 /// a scope of its own, for a key to be heard wherever you clicked. The note
@@ -331,6 +341,9 @@ class WindowKeys extends ConsumerWidget {
     final live = ref.watch(livePageShownProvider);
     // The chats opened, kept from the window's first frame for Ctrl+Tab.
     ref.watch(chatsOpenedProvider.notifier);
+    // An Android screen as big as a desktop's window keeps the system's
+    // theme, as the phone does.
+    final onPhone = ref.watch(onPhoneProvider);
     return CallbackShortcuts(
       bindings: {
         Keys.newChat: () => windowKey(ref, SiteKey.newChat),
@@ -345,9 +358,10 @@ class WindowKeys extends ConsumerWidget {
         Keys.newTerminal: () => windowKey(ref, SiteKey.newTerminal),
         Keys.sendNotes: () => sendNotesHere(ref),
         // The desktop's alone, never the phone's app, whatever its size.
-        if (!ref.read(onPhoneProvider)) ...{
+        if (!onPhone) ...{
           Keys.olderChat: () => windowKey(ref, SiteKey.olderChat),
           Keys.newerChat: () => windowKey(ref, SiteKey.newerChat),
+          Keys.theme: () => windowKey(ref, SiteKey.theme),
         },
         if (live != null) ...liveBindings(ref, live),
       },

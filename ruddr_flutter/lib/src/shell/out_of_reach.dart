@@ -163,22 +163,25 @@ class FootButton extends HookWidget {
 }
 
 /// What the status bar's start says (page 26's `.reach`; design page 41's
-/// foot): the warning's offline icon, [words] in the ink, then [detail]
-/// muted; or, while something is [going], Ruddr's face moving beside
-/// [words], muted (`.reach.go`); on [ground], as a pointer over it tints
-/// it.
+/// foot): the warning's offline icon, or [glyph] in the muted ink where
+/// nothing is wrong, as the theme Ctrl+Shift+L turned to says itself
+/// (navigation.md), [words] in the ink, then [detail] muted; or, while
+/// something is [going], Ruddr's face moving beside [words], muted
+/// (`.reach.go`); on [ground], as a pointer over it tints it.
 class FootWords extends StatelessWidget {
   const FootWords({
     super.key,
     required this.words,
     this.detail,
     this.going = false,
+    this.glyph,
     this.ground,
   });
 
   final String words;
   final String? detail;
   final bool going;
+  final GlyphData? glyph;
   final Color? ground;
 
   @override
@@ -196,9 +199,19 @@ class FootWords extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         spacing: 8,
         children: [
-          going
-              ? const WaitFace(size: 14, working: true)
-              : Glyph(Glyphs.offline, size: 14, color: palette.levelWarn),
+          switch ((going, glyph)) {
+            (true, _) => const WaitFace(size: 14, working: true),
+            (false, final glyph?) => Glyph(
+              glyph,
+              size: 14,
+              color: palette.ink2,
+            ),
+            (false, null) => Glyph(
+              Glyphs.offline,
+              size: 14,
+              color: palette.levelWarn,
+            ),
+          },
           Text(
             words,
             style: TextStyle(

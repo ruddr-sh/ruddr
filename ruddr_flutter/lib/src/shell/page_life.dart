@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart' show Theme;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -114,6 +115,29 @@ abstract class PageLife<S extends WebSurface> extends ChangeNotifier {
     for (final (view, _) in _views) {
       view.resume();
     }
+  }
+
+  /// The scheme its views draw their pages in, the app's theme's, as its
+  /// view was last built in it; none before.
+  Brightness? _scheme;
+
+  /// Has each of its views draw its page in [brightness]'s scheme, the
+  /// app's theme's rather than the system's (navigation.md, *Ctrl+Shift+L
+  /// turns the theme*), and each it makes after: told by its view as it's
+  /// built, and as the theme turns.
+  void _schemed(Brightness brightness) {
+    if (brightness == _scheme) return;
+    _scheme = brightness;
+    for (final (view, _) in _views) {
+      unawaited(view.scheme(brightness));
+    }
+  }
+
+  /// A new view, drawing its page in the app's scheme ([_schemed]).
+  S _fresh() {
+    final view = _make();
+    if (_scheme case final scheme?) unawaited(view.scheme(scheme));
+    return view;
   }
 
   /// Its view, as a pane shows it: at 100%, what the window drew of it over
@@ -605,7 +629,7 @@ class AgentPageLife extends PageLife<PageSurface> {
   /// then goes there.
   Future<void> _loadBeside(PageVersion view) async {
     final shown = _surface;
-    final beside = _make();
+    final beside = _fresh();
     _beside = beside;
     _besideAway = _paused || view.version == _awayVersion;
     if (_paused) beside.pause();
@@ -740,7 +764,7 @@ class AgentPageLife extends PageLife<PageSurface> {
     _going?.dispose();
     _going = null;
     _goOn();
-    _surface = _make();
+    _surface = _fresh();
     if (_paused) _surface.pause();
     _hear();
     _handed = PageSpot(
@@ -969,11 +993,20 @@ class _LifeViewState extends State<_LifeView> {
     was._unbuilt(this);
     widget.life
       .._look.addListener(_changed)
-      .._built(this);
+      .._built(this)
+      .._schemed(Theme.of(context).brightness);
   }
 
   void _changed() {
     if (mounted) setState(() {});
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Its page draws in the app's theme, as it turns (navigation.md,
+    // *Ctrl+Shift+L turns the theme*).
+    widget.life._schemed(Theme.of(context).brightness);
   }
 
   @override

@@ -5,7 +5,8 @@ import 'dart:typed_data';
 import 'dart:ui';
 
 import 'package:ruddr_flutter/src/shell/page_script.dart';
-import 'package:ruddr_flutter/src/shell/page_web.dart' show siteKeys;
+import 'package:ruddr_flutter/src/shell/page_web.dart'
+    show colorSchemeMedia, siteKeys;
 
 import 'captures.dart';
 
@@ -263,6 +264,12 @@ class ChromiumPage {
     String method, {
     Map<String, Object?> params = const {},
   }) => _devTools.send(method, params: params, session: _session);
+
+  /// Has the page draw in [brightness]'s scheme, DevTools' emulated media
+  /// put on it as the app puts it on a page's view on WebView2
+  /// ([colorSchemeMedia]).
+  Future<void> takeScheme(Brightness brightness) =>
+      _send('Emulation.setEmulatedMedia', params: colorSchemeMedia(brightness));
 
   /// What [expression] comes to in the page, once the promise it may give
   /// settles, as JSON gives it.

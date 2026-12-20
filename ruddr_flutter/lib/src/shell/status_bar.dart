@@ -74,7 +74,9 @@ import 'window_keys.dart' show Keys;
 /// (loading.md, *Out of reach*). On Windows, with WSL off, its start offers
 /// Start the WSL instead, and says each step on the way back; and with no
 /// core answering the server, it says so, and starts it on a click
-/// (startup.md; [useFootLine]).
+/// (startup.md; [useFootLine]). For a moment after Ctrl+Shift+L, its start
+/// says the theme it turned to (navigation.md, *Ctrl+Shift+L turns the
+/// theme*).
 ///
 /// A window too narrow for its right end alone cuts that off at its end.
 ///

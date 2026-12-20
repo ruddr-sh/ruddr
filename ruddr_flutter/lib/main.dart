@@ -43,6 +43,7 @@ import 'src/shell/side_widths.dart';
 import 'src/shell/sign_in_start.dart';
 import 'src/shell/startup.dart' show serverFoundAtStartProvider;
 import 'src/shell/system_notifications.dart';
+import 'src/shell/theme_choice.dart';
 import 'src/shell/window_frame.dart';
 import 'src/shell/wifi_firewall.dart';
 import 'src/shell/wifi_forward.dart';
@@ -150,6 +151,9 @@ Future<void> main(List<String> args) async {
   // Whether the code's long lines wrap on this device (review-speed/p4 n3).
   final codeWrap = CodeWrapFile.here();
   final codeWrapsAtStart = await codeWrap?.read();
+  // The theme this device keeps, on the desktop: the phone follows the
+  // system (navigation.md, *Ctrl+Shift+L turns the theme*).
+  final themeKept = await keptTheme(desktop ? ThemeChoiceFile.here() : null);
   // How you left the list's filter and grouping on this device (L202).
   final railChoices = RailChoicesFile.here();
   final railChoicesAtStart = await railChoices?.read();
@@ -288,6 +292,7 @@ Future<void> main(List<String> args) async {
         searchEngineAtStartProvider.overrideWithValue(engineAtStart),
         codeWrapFileProvider.overrideWithValue(codeWrap),
         codeWrapsAtStartProvider.overrideWithValue(codeWrapsAtStart ?? true),
+        ...themeKept,
         railChoicesFileProvider.overrideWithValue(railChoices),
         railChoicesAtStartProvider.overrideWithValue(
           railChoicesAtStart ?? const RailChoices(),
