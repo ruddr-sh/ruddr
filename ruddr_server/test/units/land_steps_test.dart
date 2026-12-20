@@ -734,6 +734,71 @@ exit 1
   );
 
   group(
+    'Given a worktree whose part notes\' tests, under a guard that runs them as given, pass test/a_test.dart whole, fail test/b_test.dart\'s test with test/c_test.dart\'s under way, as their report says, and end at exit 255 on dart test\'s own error, whose files line prints the three, and whose rerun notes the files it\'s given and passes, '
+    'and a check whose own cgroup counted one kill of the out-of-memory killer,',
+    () {
+      late String worktree;
+      late String fakes;
+      late List<LandStep> steps;
+
+      setUpAll(() async {
+        worktree = await gitRepository(name: 'atlas');
+        fakes = await _fakes();
+        await File('$fakes/memory.events').writeAsString(_oneKill);
+        await File('$fakes/guard').writeAsString(
+          '#!/bin/bash\n'
+          'shift\n'
+          '"\$@"\n',
+        );
+        await Process.run('chmod', ['+x', '$fakes/guard']);
+        steps = [
+          _tests(
+            'notes',
+            _crashing,
+            rerun: 'printf "%s\\n" "\$@" >> $fakes/given',
+            files: _threeFiles,
+            guard: '$fakes/guard',
+          ),
+        ];
+      });
+
+      group('when the land\'s steps run,', () {
+        late ({int exit, LandStepsRan steps, List<String> said}) ran;
+        late String given;
+
+        setUpAll(() async {
+          ran = await _said(
+            worktree,
+            steps,
+            memoryEvents: '$fakes/memory.events',
+          );
+          given = await File('$fakes/given').readAsString();
+        });
+
+        test(
+          'then test/b_test.dart runs again, then test/c_test.dart, as after the test runner\'s own crash, the kill the check\'s cgroup counted being none of their guard\'s (S537; L460).',
+          () {
+            expect(given, 'test/b_test.dart\ntest/c_test.dart\n');
+          },
+        );
+
+        test(
+          'then its log says the tests crashed on their own, in test/b_test.dart (S537; L460).',
+          () {
+            expect(
+              ran.said,
+              contains(
+                'crashed 0: exit 255, with no kill counted, the test '
+                'runner\'s own crash, in test/b_test.dart',
+              ),
+            );
+          },
+        );
+      });
+    },
+  );
+
+  group(
     'Given a worktree whose nightly lists test/a_test.dart, test/b_test.dart and test/c_test.dart, and whose tests pass test/a_test.dart whole, fail test/b_test.dart\'s test with test/c_test.dart\'s under way, as their report says, and end at exit 255 on dart test\'s own error, whose rerun notes the files it\'s given and passes, '
     'and a check whose cgroup counted no kill of the out-of-memory killer,',
     () {
@@ -1141,6 +1206,75 @@ wait
             'then test/a_test.dart runs again alone, and test/b_test.dart after it, as the rest of them (S487).',
             () {
               expect(given, 'test/a_test.dart\ntest/b_test.dart\n');
+            },
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a worktree whose part notes\' check, under no guard words of its own, notes what RUDDR_LAND_GUARD holds, and a guard that notes the name of each run it takes and of the log it\'s given,',
+    () {
+      late String worktree;
+      late String fakes;
+      late List<LandStep> steps;
+
+      setUpAll(() async {
+        worktree = await gitRepository(name: 'atlas');
+        fakes = await scratchFolder('fakes');
+        await File('$fakes/guard').writeAsString(
+          '#!/bin/bash\n'
+          'printf "%s\\n" "\$GUARD_KEY" >> $fakes/guarded\n'
+          'printf "%s\\n" "\${1##*/}" >> $fakes/logs\n'
+          'shift\n'
+          '"\$@"\n',
+        );
+        await Process.run('chmod', ['+x', '$fakes/guard']);
+        steps = [
+          _check(
+            'notes',
+            'echo "[\${RUDDR_LAND_GUARD-none}]" > $fakes/saw',
+          ),
+        ];
+      });
+
+      group(
+        'when the land\'s steps run, started with that guard\'s words as RUDDR_LAND_GUARD, as its checker\'s,',
+        () {
+          setUpAll(() async {
+            await Process.run(
+              '/bin/bash',
+              ['-c', landStepsScript('qa', steps)],
+              workingDirectory: worktree,
+              environment: {...scratchGit, landGuardVariable: '$fakes/guard'},
+            );
+          });
+
+          test(
+            'then its check ran under that guard, named as the notes part\'s check (S537).',
+            () {
+              expect(
+                File('$fakes/guarded').readAsStringSync(),
+                'land notes check\n',
+              );
+            },
+          );
+
+          test(
+            'then its check saw no RUDDR_LAND_GUARD, so a land its tests start never takes it (S537).',
+            () {
+              expect(File('$fakes/saw').readAsStringSync(), '[none]\n');
+            },
+          );
+
+          test(
+            'then its guard\'s log was named by the run and its land, qa, as the guard\'s ledger names the run by it (S537).',
+            () {
+              expect(
+                File('$fakes/logs').readAsStringSync(),
+                'land-notes-check.qa.log\n',
+              );
             },
           );
         },
@@ -1614,15 +1748,17 @@ LandStep _check(String part, String command) => (
   rerun: null,
   files: null,
   changed: [],
+  guard: null,
 );
 
 /// Part [part]'s tests, [command], run again by [rerun], its test files
-/// printed by [files], when given.
+/// printed by [files], when given, each run under [guard] when given.
 LandStep _tests(
   String part,
   String command, {
   required String rerun,
   String? files,
+  String? guard,
 }) => (
   part: part,
   tests: true,
@@ -1630,6 +1766,7 @@ LandStep _tests(
   rerun: rerun,
   files: files,
   changed: [],
+  guard: guard,
 );
 
 /// How [steps] ran as a land's check in [worktree], as its log says.

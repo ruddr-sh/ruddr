@@ -3,7 +3,7 @@
 ### lands touches one of them, its tests, which run after its check, and
 ### the line that reruns some of them (S469), the line that lists its
 ### test files (S487), its after-step, which runs once that land landed,
-### and the parts it reads (S280).
+### the parts it reads (S280), and the guard its steps run under (S537).
 class: LandPart
 serverOnly: true
 fields:
@@ -31,3 +31,7 @@ fields:
   ### them that lands while a land of this part checks makes that land
   ### check this part again; null for none, or on a land from before S280.
   reads: List<String>?
+  ### Its guard words, a command handed `<log> <command…>`, which its check
+  ### and its tests each run under in place of its checker's or its
+  ### project's (S537); null for theirs, or on a land from before S537.
+  guard: String?

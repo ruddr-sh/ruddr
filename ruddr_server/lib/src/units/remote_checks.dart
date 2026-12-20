@@ -265,10 +265,10 @@ mv "$shipped" "$ruddr/ship"
 /// checker's prepare there, when it has one (S438; `prepare:`), its output
 /// kept in `prepare.log`, what it exported then holding for the check,
 /// which still runs at the tree's top whatever folder the prepare went to;
-/// then runs its command under the shipment's guard words, as a check here
-/// runs under its project's, the guard keeping its log and writing why to
-/// `stopped` beside it should it stop the run itself (S438; the guard's
-/// `GUARD_STOPPED`), else with its output kept as the log; and writes its
+/// then runs its command, its output kept as the log, each of its steps
+/// under its guard words, as a check here runs them (S537), a guard writing
+/// why to `stopped` beside it should it stop the run itself (S438; the
+/// guard's `GUARD_STOPPED`); and writes its
 /// exit beside the log once it ended, which a check that never ended
 /// leaves unwritten. A prepare that failed, or a run its guard stopped,
 /// writes why to `away` beside the exit, so its land checks again here,
@@ -324,12 +324,8 @@ if (( status == 0 )); then
 fi
 if (( status == 0 )); then
   export RUDDR_LAND_RUNS=$root/$ruddr/runs RUDDR_LAND_START=$start
-  if [[ -s $ship/guard ]]; then
-    GUARD_STOPPED=$root/$ruddr/stopped \
-      /bin/bash -c "$(cat "$ship/guard") \"\$@\"" ruddr-land "$root/$ruddr/check.log" /bin/bash -c "$command"
-  else
+  GUARD_STOPPED=$root/$ruddr/stopped \
     /bin/bash -c "$command" ruddr-land >> "$ruddr/check.log" 2>&1
-  fi
   status=$?
   if [[ -s $ruddr/stopped ]]; then
     printf 'its guard there stopped it: %s\n' "$(head -n 1 "$ruddr/stopped")" > "$ruddr/away"

@@ -450,6 +450,7 @@ Future<({LandStepsRan steps, String log})> _nightWith(
           rerun: r'tool/ci/nightly.sh "$@"',
           files: 'cd ruddr_server && ../tool/ci/nightly.sh --files',
           changed: const [],
+          guard: null,
         ),
       ], alone: true),
     ],

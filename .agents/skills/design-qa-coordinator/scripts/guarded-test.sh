@@ -35,6 +35,13 @@
 #      GUARD_STOPPED (default none) - a file the guard writes why into, one line, when it stops the run itself: for
 #        memory, the disk, the drive or a quiet log. A land's check on another machine sets it, so a check the guard
 #        there stops goes back to the queue and checks again here, never failing its unit (S438).
+#      GUARD_KEY (default none) - the run's name in the history, in place of its command's words, so its runs are sized
+#        from the last ones of that name whatever their words: a land's check runs each of its steps under the guard
+#        named `land <part> <kind>`, as `land app tests`, `-` for its project's own check, and a rerun of a few of its
+#        tests' files `land <part> rerun`, so a step is sized from that step's last whole runs in any land, whose words
+#        differ (S537). The history keeps each name's last five runs beyond its last 500 lines.
+#      GUARD_ECHO (default 0) - 1 writes the run's output to the guard's own output too, as it comes, as well as to
+#        its log: a land's check reads each step's output as the step runs, its failing tests among it (S537).
 #      GUARD_WAIT (default 1) - 0 starts the run at once, whatever room the machine has and whatever run waits, its
 #        CPU cap at what is free, at least 1: for a test of what the guard does around its run, on a machine whose
 #        room isn't the test's (S412: in a test on a GitHub runner, a land's guard waited for 14 GB of disk room in
@@ -45,9 +52,9 @@
 #        waited 17 to 24 of its 45 to 65 minutes for 3 idle CPUs, and a commit-only land up to 21 for its 5 s check).
 #        Its place in the line and the memory and disk rules hold as with 1.
 # A run starts on the machine's resources alone, unless GUARD_WAIT is 0:
-#   memory - it expects the highest peak its profile and command reached in their last five runs, and a quarter more,
-#     or its cap while it has no history. It starts when MemAvailable covers that, what the runs already going may
-#     still grow into (their expected peak less their cgroup's use now) and MIN_AVAILABLE_MB.
+#   memory - it expects the highest peak its profile and command, or its GUARD_KEY, reached in their last five runs,
+#     and a quarter more, or its cap while it has no history. It starts when MemAvailable covers that, what the runs
+#     already going may still grow into (their expected peak less their cgroup's use now) and MIN_AVAILABLE_MB.
 #   CPUs - unless GUARD_CPU_WAIT is 0, it starts when at least half its CPUs are idle on the machine, over two
 #     seconds, less the CPUs of the runs started in the last 30 seconds, which may not show yet. Its CPU cap starts at
 #     what is free, up to its own, and rises as CPUs free up.
@@ -56,11 +63,12 @@
 #     place in $GUARD_STATE/waiting, renewed as it polls and dropped once it starts or ends; a place not renewed for
 #     20 s, a guard killed outright, holds no one. Runs of the same weight start as their room comes, in no order.
 #   disk - its disk is its TMPDIR, when not in RAM, and what the build and .dart_tool folders of its working directory
-#     grew. It expects the highest its profile and command took in their last five runs, and a quarter more, or its
-#     profile's default while it has no history: 4G for small and server, 16G for suite. It starts when the room on the
-#     disk of its working directory covers that, what the runs going may still write (their expected disk less what
-#     they took so far) and MIN_DISK_MB. The room is the disk's free space and, with GUARD_DRIVE, at most the drive's
-#     free space over its floor. While the drive is under its floor, no run starts and every run is killed.
+#     grew. It expects the highest its profile and command, or its GUARD_KEY, took in their last five runs, and a
+#     quarter more, or its profile's default while it has no history: 4G for small and server, 16G for suite. It
+#     starts when the room on the disk of its working directory covers that, what the runs going may still write
+#     (their expected disk less what they took so far) and MIN_DISK_MB. The room is the disk's free space and, with
+#     GUARD_DRIVE, at most the drive's free space over its floor. While the drive is under its floor, no run starts
+#     and every run is killed.
 # Flutter keeps one incremental test cache file, about the size of the app's dill, per set of dart-defines under
 # build/test_cache/build and never deletes one; each run rewrites the one of its own defines. A deleted one costs the
 # next run with those defines one full compile.
@@ -70,6 +78,9 @@
 # systemd stops such a scope with SIGTERM, and the flutter tool exits 0 on it, with its tests unrun. The guard reads
 # the kills from the scope's own record, its cgroup's memory.events while it lasts and the unit's Result=oom-kill,
 # which outlasts it, and its summary counts them as oom_kills.
+# An INT once its run started, as a land's stop sends it (S537), goes on to the run's process group, which then ends as
+# it would with no guard, writing its report whole; the run is cut short, so it fails with 130 whatever its command
+# returned, and its peaks teach the history nothing. A second INT ends the guard and its run at once.
 # Never edit this file in place while a run uses it: bash reads it by offset. Replace it with a rename.
 set -uo pipefail
 # A TERM ends the run wherever it lands (S510). What reads the guard's words may be gone by then, as a land's runner is,
@@ -103,6 +114,7 @@ cache_days=${GUARD_CACHE_DAYS:-3}
 weight=${GUARD_CPU_WEIGHT:-20}
 wait_room=${GUARD_WAIT:-1}
 cpu_wait=${GUARD_CPU_WAIT:-1}
+echo_output=${GUARD_ECHO:-0}
 top=$(git rev-parse --show-toplevel 2>/dev/null)
 tmp_root=${GUARD_TMP_ROOT:-${default_tmp_root:-${top:-$PWD}/.ruddr/scratch}}
 state=${GUARD_STATE:-/tmp/guarded-test-$(id -u)}
@@ -141,6 +153,10 @@ if ! [[ $cpu_wait =~ ^[01]$ ]]; then
   echo "GUARD: GUARD_CPU_WAIT must be 1, to wait for idle CPUs, or 0, to start on memory and disk alone, got '${cpu_wait}'" >&2
   exit 2
 fi
+if ! [[ $echo_output =~ ^[01]$ ]]; then
+  echo "GUARD: GUARD_ECHO must be 1, to write the run's output to the guard's own too, or 0, to its log alone, got '${echo_output}'" >&2
+  exit 2
+fi
 if ! [[ $sample =~ ^[1-9][0-9]*$ && $cache_days =~ ^[1-9][0-9]*$ ]]; then
   echo "GUARD: SAMPLE_SECONDS and GUARD_CACHE_DAYS must be whole numbers from 1, got '${sample}' and '${cache_days}'" >&2
   exit 2
@@ -173,11 +189,17 @@ label=${log##*/}
 scope="guarded-test-${id}.scope"
 disk_file=$state/disk/$id
 # The command's history key: its repository, its folder there and its words without the worktree's path, so the suite
-# learns from the suite's runs in every worktree.
+# learns from the suite's runs in every worktree; or with GUARD_KEY, that name in place of its words (S537), marked as a
+# name, so no command's words read as it.
+named=${GUARD_KEY:-}
 words="$*"
 [[ -n $top ]] && words=${words//"$top"/}
 common=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)
-key=$(printf '%s|%s|%s|%s' "$profile" "$common" "${PWD#"$top"}" "$words" | cksum | cut -d' ' -f1)
+if [[ -n $named ]]; then
+  key=$(printf '%s|%s|%s|%s|named' "$profile" "$common" "${PWD#"$top"}" "$named" | cksum | cut -d' ' -f1)
+else
+  key=$(printf '%s|%s|%s|%s' "$profile" "$common" "${PWD#"$top"}" "$words" | cksum | cut -d' ' -f1)
+fi
 min_cpus=$(( (cpus + 1) / 2 ))
 
 # What differs by OS (S281): each function's Linux body is as it was, and a Mac's does the same with its own tools.
@@ -227,7 +249,7 @@ if [[ $os == Darwin ]]; then
   # group is its pid.
   launch() {
     TMPDIR="$run_tmp" GIT_CEILING_DIRECTORIES="$tmp_root${GIT_CEILING_DIRECTORIES:+:$GIT_CEILING_DIRECTORIES}" \
-      nice -n 10 perl -MPOSIX -e 'POSIX::setsid(); exec { $ARGV[0] } @ARGV or die "GUARD: $ARGV[0]: $!\n"' -- "$@" >> "$log" 2>&1 &
+      nice -n 10 perl -MPOSIX -e 'POSIX::setsid(); exec { $ARGV[0] } @ARGV or die "GUARD: $ARGV[0]: $!\n"' -- "$@" >> "$run_out" 2>&1 &
   }
 
   # Takes the run's measures: its flutter_testers' memory and count, and what its process group holds, in MB.
@@ -335,7 +357,7 @@ else
   # Starts the run in the background, in its scope, leading a session of its own.
   launch() {
     TMPDIR="$run_tmp" GIT_CEILING_DIRECTORIES="$tmp_root${GIT_CEILING_DIRECTORIES:+:$GIT_CEILING_DIRECTORIES}" \
-      setsid "${cap[@]}" "$@" >> "$log" 2>&1 &
+      setsid "${cap[@]}" "$@" >> "$run_out" 2>&1 &
   }
 
   # Takes the run's measures from its cgroup: its flutter_testers' memory and count, and what the cgroup holds, in
@@ -412,8 +434,8 @@ else
 fi
 
 # What this run expects of the history's <field>: the highest of its last five peaks and a quarter more, from <floor>
-# to <cap>, or <default> without history. History lines are `profile key memory_mb time disk_mb`; guards that predate
-# the disk rule wrote no disk.
+# to <cap>, or <default> without history. History lines are `profile key memory_mb time disk_mb`, and `named` after them
+# for a run of a GUARD_KEY (S537); guards that predate the disk rule wrote no disk.
 expected() {
   [[ -r $history_file ]] || { echo "$4"; return; }
   awk -v p="$profile" -v k="$key" -v f="$1" -v floor="$2" -v cap="$3" -v none="$4" '
@@ -607,12 +629,25 @@ took_disk() {
   echo "$expect_disk_mb $1" > "$disk_file.tmp" && mv -- "$disk_file.tmp" "$disk_file"
 }
 
-# Appends this run's memory and disk peaks to the history, keeping its last 500 lines.
+# Appends this run's memory and disk peaks to the history, keeping its last 500 lines and, beyond them, the last five of
+# each name's (GUARD_KEY), marked `named` after its disk: a land's step runs too seldom to stay among the members' many
+# runs, whose last 500 span about half a day (S537).
 remember() {
   (( ${1:-0} > 0 )) || return 0
   (
     lock_8
-    { [[ -r $history_file ]] && tail -n 499 "$history_file"; echo "$profile $key $1 $(date +%s) $2"; } > "$history_file.tmp"
+    {
+      [[ -r $history_file ]] && cat "$history_file"
+      echo "$profile $key $1 $(date +%s) $2${named:+ named}"
+    } | awk -v keep=500 -v each=5 '
+      { line[NR] = $0; name[NR] = ($6 == "named") ? $1 " " $2 : "" }
+      END {
+        for (i = NR; i >= 1; i--) {
+          if (i > NR - keep) kept[i] = 1
+          if (name[i] != "" && ++seen[name[i]] <= each) kept[i] = 1
+        }
+        for (i = 1; i <= NR; i++) if (i in kept) print line[i]
+      }' > "$history_file.tmp"
     mv "$history_file.tmp" "$history_file"
   ) 8>"$state/ledger.lock"
 }
@@ -641,7 +676,22 @@ tmp_on_disk=1
 in_ram "$run_tmp" && tmp_on_disk=0
 mem_log="${log%.log}.mem.tsv"
 peak_rss=0; low_avail=999999; peak_tmp=0; peak_load=0; peak_run=0; first_cap=$cpu_cap
-peak_disk=0; low_room=999999999; killed=0; oom_kills=0
+peak_disk=0; low_room=999999999; killed=0; oom_kills=0; cut=0
+
+# Waits for the reader of the run's output (GUARD_ECHO) to have written it all: it ends once nothing of the run, stopped
+# by now, holds its pipe open. One still there after five seconds, as with a run that never opened it, is ended.
+end_echo() {
+  [[ -n ${echo_pid:-} ]] || return 0
+  local tenths=0
+  while kill -0 "$echo_pid" 2>/dev/null && (( tenths < 50 )); do
+    sleep 0.1
+    tenths=$(( tenths + 1 ))
+  done
+  kill "$echo_pid" 2>/dev/null
+  wait "$echo_pid" 2>/dev/null
+  rm -f -- "$run_out"
+  echo_pid=""
+}
 
 cleanup() {
   local status=$?
@@ -654,9 +704,10 @@ cleanup() {
     echo "GUARD: could not stop ${scope}; keeping ${run_tmp}" | tee -a "$log" >&2
     status=1
   fi
+  end_echo
   ledger release
   # A run cut short would teach the next ones too little.
-  (( killed || status == 130 || status == 143 )) || remember "$peak_run" "$peak_disk"
+  (( killed || cut || status == 130 || status == 143 )) || remember "$peak_run" "$peak_disk"
   prune_test_cache
   prune_test_databases
 
@@ -672,6 +723,16 @@ printf 'time\tavailable_mb\ttester_rss_mb\ttesters\trun_tmp_mb\tload1\trun_mb\tc
 contain
 builds_start=$(builds_mb)
 builds_now=$builds_start
+# The run's output goes to its log, or with GUARD_ECHO, into a pipe whose reader writes it to the log and to the guard's
+# own output as it comes (S537).
+run_out=$log
+echo_pid=""
+if (( echo_output )); then
+  run_out=$state/echo.$id
+  mkfifo -- "$run_out" || exit 2
+  tee -a -- "$log" < "$run_out" &
+  echo_pid=$!
+fi
 # Record the launcher before an interruption can enter cleanup.
 interrupted=0
 trap 'interrupted=130' INT
@@ -680,7 +741,14 @@ trap 'interrupted=143' TERM
 # under /tmp: the temp root may sit inside this one.
 launch "$@"
 pid=$!
-trap 'exit 130' INT
+# Passes the INT on to the run, cut short, once (S537): a run its land stopped is no whole run to size the next on.
+cut_short() {
+  (( cut )) && exit 130
+  cut=1
+  echo "GUARD: an INT, passed on to the run, which is cut short" | tee -a "$log" >&2
+  kill -INT -- "-$pid" 2>/dev/null
+}
+trap cut_short INT
 trap 'exit 143' TERM
 (( interrupted != 0 )) && exit "$interrupted"
 
@@ -746,9 +814,17 @@ while kill -0 "$pid" 2>/dev/null; do
     cap_follow
     next_renewal=$((SECONDS + 15))
   fi
-  sleep "$sample"
+  # Waited on, so an INT or a TERM is taken as it comes, never a sample later (S537).
+  sleep "$sample" &
+  napping=$!
+  wait "$napping" 2>/dev/null
+  kill "$napping" 2>/dev/null
 done
 wait "$pid"; status=$?
+if (( cut )); then
+  echo "GUARD: the run was cut short by an INT, so it fails with 130 whatever its command returned (${status})" | tee -a "$log" >&2
+  status=130
+fi
 # The scope's own record says whether the kernel killed anything in the run, whatever its command returned.
 oom_now=$(oom_kills_now)
 (( oom_now > oom_kills )) && oom_kills=$oom_now

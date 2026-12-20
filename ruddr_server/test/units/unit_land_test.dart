@@ -51,8 +51,8 @@ void main() {
             remote = await world.remoteOf(coordinator);
             scripts = await scratchFolder('land');
             await File('$scripts/guard.sh').writeAsString(
-              'log=\$1; shift; printf "%s\\n" "\$log" > $scripts/guarded.txt; '
-              '"\$@" > "\$log" 2>&1\n',
+              'shift; printf "%s\\n" "\$GUARD_KEY" > $scripts/guarded.txt; '
+              '"\$@"\n',
             );
             await File(
               '$scripts/after.sh',
@@ -94,7 +94,6 @@ projects:
             late List<(UnitStepKind, String)> steps;
             late List<String> wakes;
             late String staged;
-            late UnitLand land;
 
             setUpAll(() async {
               repository = world.repositoryOf(coordinator);
@@ -102,7 +101,6 @@ projects:
                 'S80',
               ], message: 'feat: Add S80\'s line');
               await world.units.lands;
-              land = (await world.landsOf(coordinator)).single;
               tip = await world.git(repository, ['rev-parse', 'main']);
               commit = await world.git(repository, [
                 'log',
@@ -146,9 +144,9 @@ projects:
             });
 
             test(
-              'then its check ran under the guard, given its log, named by its land.',
+              'then its project\'s check ran under the guard, named for the guard\'s history as the project\'s check (S537).',
               () {
-                expect(guarded, '$repository/.ruddr/land-${land.key}.log\n');
+                expect(guarded, 'land - check\n');
               },
             );
 
@@ -665,8 +663,8 @@ projects:
             );
             scripts = await scratchFolder('land');
             await File('$scripts/guard.sh').writeAsString(
-              'log=\$1; shift; printf "%s\\n" "\$log" >> $scripts/guarded.txt; '
-              '"\$@" > "\$log" 2>&1\n',
+              'shift; printf "%s\\n" "\$GUARD_KEY" >> $scripts/guarded.txt; '
+              '"\$@"\n',
             );
             await File(world.teamYaml).writeAsString('''
 $quietTeam
@@ -735,9 +733,9 @@ projects:
               );
 
               test(
-                'then its guard ran them once, given its log, named by its land.',
+                'then its guard ran each of them, the project\'s check, then the notes part\'s, each named for the guard\'s history by its part and its kind (S537).',
                 () {
-                  expect(guarded, '$repository/.ruddr/land-${land.key}.log\n');
+                  expect(guarded, 'land - check\nland notes check\n');
                 },
               );
 

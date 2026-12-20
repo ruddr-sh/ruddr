@@ -18,7 +18,7 @@ import 'package:serverpod/serverpod.dart' as _is;
 /// lands touches one of them, its tests, which run after its check, and
 /// the line that reruns some of them (S469), the line that lists its
 /// test files (S487), its after-step, which runs once that land landed,
-/// and the parts it reads (S280).
+/// the parts it reads (S280), and the guard its steps run under (S537).
 abstract class LandPart
     implements _is.SerializableModel, _is.ProtocolSerialization {
   LandPart._({
@@ -30,6 +30,7 @@ abstract class LandPart
     this.files,
     this.after,
     this.reads,
+    this.guard,
   });
 
   factory LandPart({
@@ -41,6 +42,7 @@ abstract class LandPart
     String? files,
     String? after,
     List<String>? reads,
+    String? guard,
   }) = _LandPartImpl;
 
   factory LandPart.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -59,6 +61,7 @@ abstract class LandPart
           : _i9eg9cwp.Protocol().deserialize<List<String>>(
               jsonSerialization['reads'],
             ),
+      guard: jsonSerialization['guard'] as String?,
     );
   }
 
@@ -94,6 +97,11 @@ abstract class LandPart
   /// check this part again; null for none, or on a land from before S280.
   List<String>? reads;
 
+  /// Its guard words, a command handed `<log> <command…>`, which its check
+  /// and its tests each run under in place of its checker's or its
+  /// project's (S537); null for theirs, or on a land from before S537.
+  String? guard;
+
   /// Returns a shallow copy of this [LandPart]
   /// with some or all fields replaced by the given arguments.
   @_is.useResult
@@ -106,6 +114,7 @@ abstract class LandPart
     String? files,
     String? after,
     List<String>? reads = const _is.$UndefinedList<String>(),
+    String? guard,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -119,6 +128,7 @@ abstract class LandPart
       if (files != null) 'files': files,
       if (after != null) 'after': after,
       if (reads != null) 'reads': reads?.toJson(),
+      if (guard != null) 'guard': guard,
     };
   }
 
@@ -145,6 +155,7 @@ class _LandPartImpl extends LandPart {
     String? files,
     String? after,
     List<String>? reads,
+    String? guard,
   }) : super._(
          name: name,
          paths: paths,
@@ -154,6 +165,7 @@ class _LandPartImpl extends LandPart {
          files: files,
          after: after,
          reads: reads,
+         guard: guard,
        );
 
   /// Returns a shallow copy of this [LandPart]
@@ -169,6 +181,7 @@ class _LandPartImpl extends LandPart {
     Object? files = _Undefined,
     Object? after = _Undefined,
     List<String>? reads = const _is.$UndefinedList<String>(),
+    Object? guard = _Undefined,
   }) {
     return LandPart(
       name: name ?? this.name,
@@ -181,6 +194,7 @@ class _LandPartImpl extends LandPart {
       reads: reads is _is.UndefinedSentinel
           ? this.reads?.map((e0) => e0).toList()
           : reads,
+      guard: guard is String? ? guard : this.guard,
     );
   }
 }

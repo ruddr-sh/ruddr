@@ -19,16 +19,25 @@ import 'tests_report.dart';
 // its test files stops its tests at their first failure (S487), which runs
 // again then: when it fails again, the check ends there, and when it
 // passes, the files that didn't pass whole run after it, through its
-// rerun line, as one more run of its tests.
+// rerun line, as one more run of its tests. Each run of a step goes under
+// that step's guard, its part's, else the one its check was started with,
+// its checker's, else its project's, named for the guard's history by its
+// part and its kind (S537), so it's sized from that step's last runs,
+// never from the check's as a whole. The script holds its parts' guards
+// alone: a land keeps it from one checker to the next, and each runs it
+// under its own.
 
 /// A step of a land's check (S469): of its [part], by its name, or the
 /// project's, for none; its part's [tests], else its check; its
 /// [command], a shell's script; for tests, its part's [rerun] line, none
 /// for tests that never run again; its part's [files] line, which prints
 /// its test files, a path a line, for tests that stop at their first
-/// failure, none for tests that run to their end (S487); and the test
+/// failure, none for tests that run to their end (S487); the test
 /// files of its part that the land's patches add or change, [changed],
-/// from the repository's root, whose failures never run again.
+/// from the repository's root, whose failures never run again; and its
+/// part's [guard] words, its runs' over those its check was started with
+/// (S537; [landGuardVariable]), a command handed its log and its command,
+/// none for none.
 typedef LandStep = ({
   String? part,
   bool tests,
@@ -36,12 +45,14 @@ typedef LandStep = ({
   String? rerun,
   String? files,
   List<String> changed,
+  String? guard,
 });
 
 /// The steps of a land at [place] whose patches touch [paths] (S469):
 /// with [project], its project's check; then each part one of them is in,
 /// in the settings' order, of [only] alone when given, as a check again
-/// takes the parts it checks again: its check, then its tests.
+/// takes the parts it checks again: its check, then its tests. A part's
+/// steps take its guard words, when it names some (S537).
 List<LandStep> landStepsOf(
   LandPlace place,
   List<String> paths, {
@@ -56,6 +67,7 @@ List<LandStep> landStepsOf(
       rerun: null,
       files: null,
       changed: const [],
+      guard: null,
     ),
   for (final part in place.parts ?? const <LandPart>[])
     if ((only == null || only.contains(part.name)) &&
@@ -68,6 +80,7 @@ List<LandStep> landStepsOf(
           rerun: null,
           files: null,
           changed: const [],
+          guard: _words(part.guard),
         ),
       if (part.tests?.trim().isNotEmpty ?? false)
         (
@@ -85,9 +98,34 @@ List<LandStep> landStepsOf(
               if (partHas(part.paths, path) && path.endsWith('_test.dart'))
                 path,
           ],
+          guard: _words(part.guard),
         ),
     ],
 ];
+
+/// [guard], guard words, as a step takes them: none for none or blank.
+String? _words(String? guard) =>
+    (guard?.trim().isNotEmpty ?? false) ? guard : null;
+
+/// The variable a check's script is started with that holds the guard
+/// words its steps run under when their part names none (S537): its
+/// checker's, else its project's, empty for none. The script reads it
+/// once and leaves it out of what its steps see, so a land checked in a
+/// step's tests never takes it.
+const landGuardVariable = 'RUDDR_LAND_GUARD';
+
+/// What the guard's history names step [step]'s runs by (S537; the guard's
+/// `GUARD_KEY`): a land's, or with [alone] a nightly's, then its part, `-`
+/// for its project's own check, and its kind, as `land app tests`; with
+/// [rerun], its tests' runs of a few of their files, through their rerun
+/// line, `land app rerun`, so they never size the step's whole run.
+String landStepName(LandStep step, {bool alone = false, bool rerun = false}) =>
+    '${alone ? 'nightly' : 'land'} ${step.part ?? '-'} '
+    '${rerun
+        ? 'rerun'
+        : step.tests
+        ? 'tests'
+        : 'check'}';
 
 /// What begins each line a land [key]'s check says of its steps.
 String landStepsMark(String key) => 'ruddr-land-$key: ';
@@ -132,7 +170,9 @@ const outputDrain = 30;
 ///   255 on an error of its own, and they run again as for any failure,
 ///   when their part lists their files, which tells the ones the crash
 ///   left unrun (L460). Either is said, a crash with its failing tests'
-///   files.
+///   files. A step under a guard ran in a cgroup of its guard's, never
+///   the check's, and its guard ends it at 137 on any kill it counts
+///   (S398), so its 255 is a crash's (S537).
 /// - Else the worktree is put back as the tests found it: what was made
 ///   in it since goes, its index comes back as it was, its tracked files
 ///   from it, and the files git held no copy of, those changed from the
@@ -171,11 +211,30 @@ const outputDrain = 30;
 /// alone that runs no test, its exit 79, passes (L439).
 /// A TERM, a HUP or an INT the check gets ends their run too.
 ///
+/// Each run of a step, its check, its tests, their rerun and their rest,
+/// goes under the step's guard words, its part's ([LandStep.guard]), else
+/// those its check was started with ([landGuardVariable]; S537), when
+/// there are some, as the guard takes a run: given its log, in the check's
+/// own scratch, named by the run and the land, then its command, the
+/// step's line in a shell of its own; named for the guard's history by the
+/// step, `GUARD_KEY` ([landStepName]), so it's sized from that step's last
+/// whole runs, their rerun and their rest by a name of their own, as they
+/// run a few of the step's files; its output passed on as it comes,
+/// `GUARD_ECHO`, as the check reads it, the guard's own words among it.
+/// The end of tests that stop at their first failure sends its INT to the
+/// guard alone, which passes it on to its run, a session of its own, and
+/// marks it cut short, so it teaches the step's history nothing; a TERM,
+/// _grace seconds after, goes to the guard's process group, as the guard
+/// ends its run then. That shell notes its process group first, for a
+/// stop (S510) and for what's left of it once it ends. A step with no
+/// guard words runs bare, as before.
+///
 /// A check its stop can end (Landing.start, its [landRunsVariable]) notes
-/// each process group it runs in, its own, and each run's of tests that
-/// stop at their first failure and its output's reader's, as it starts and
-/// as it ended (S510): so a stop ends them itself, whatever the guard over
-/// the check does, and what starts as it's stopped ends at once.
+/// each process group it runs in, its own, each run's of tests that stop
+/// at their first failure and its output's reader's, and the shell of each
+/// run under a guard, as it starts and as it ended (S510): so a stop ends
+/// them itself, whatever a guard over them does, and what starts as it's
+/// stopped ends at once.
 ///
 /// With [alone], as a project's nightly runs its tests (S473;
 /// lands-speed/p5 C), tests run to their end whatever fails, and their
@@ -223,6 +282,9 @@ String landStepsScript(
     '_reruns=(${words([for (final step in steps) step.rerun ?? ''])})',
     '_lists=(${words([for (final step in steps) step.files ?? ''])})',
     '_changed=(${words([for (final step in steps) step.changed.join('\n')])})',
+    '_guards=(${words([for (final step in steps) step.guard ?? ''])})',
+    '_names=(${words([for (final step in steps) landStepName(step, alone: alone)])})',
+    '_rerunNames=(${words([for (final step in steps) landStepName(step, alone: alone, rerun: true)])})',
     '_most=$mostRerunFiles',
     '_grace=$grace',
     '_alone=${alone ? 1 : 0}',
@@ -247,7 +309,10 @@ _scratch=$(mktemp -d "${TMPDIR:-/tmp}/ruddr-land.XXXXXX") || exit 70
 trap 'rm -rf -- "$_scratch"' EXIT
 _runs=${RUDDR_LAND_RUNS:-}
 _start=${RUDDR_LAND_START:-}
-unset RUDDR_LAND_RUNS RUDDR_LAND_START
+# The guard words of the steps whose part names none: its checker's, else
+# its project's, as its start gives them (S537).
+_landGuard=${RUDDR_LAND_GUARD:-}
+unset RUDDR_LAND_RUNS RUDDR_LAND_START RUDDR_LAND_GUARD
 # Notes the process group process $1 is in, with when its leader started,
 # in file $_runs, under the check's start $_start, then fails if a stop came
 # since that start (S510): a shell of this check's runs it first for its
@@ -275,6 +340,45 @@ _noted() {
 '
 eval "$_joins"
 _noted $$ || exit 143
+# What the shell of a step's run does first, given _joins before it (S510,
+# S537): notes its process group, which a guard gives a session of its own,
+# so a stop ends it whatever the guard does, and says it in the file
+# $_innerAt names, for what's left of it once it ends; then drops what was
+# the check's and the guard's, so the step's line runs without them.
+_lead='
+_noted $$ || exit 143
+if [ -n "${_innerAt:-}" ]; then
+  ps -o pgid= -p $$ | tr -d " " > "$_innerAt"
+fi
+unset -f _noted
+unset _runs _start _group _since _innerAt GUARD_KEY GUARD_ECHO
+'
+# The words that run line $2 of step $1, given the words after it, into
+# _job (S537): a shell of its own, which says _lead first with _leading 1;
+# under the step's guard words, its part's, else _landGuard, when there
+# are some, always so, the guard given its log in the check's scratch,
+# named by the run and the land, the run's name for its history,
+# GUARD_KEY, _name as its caller sets it, and GUARD_ECHO, to pass the run's
+# output on as it comes. Its guard is the job's own process, as bash runs
+# a line of one command in its own place, so a stop's INT reaches it.
+_jobOf() {
+  _g=$1
+  _l=$2
+  shift 2
+  _guard=${_guards[$_g]:-$_landGuard}
+  if [ -n "$_guard" ]; then
+    _job=(env "_runs=$_runs" "_start=$_start" "_innerAt=$_scratch/inner"
+      "GUARD_KEY=$_name" GUARD_ECHO=1
+      /bin/bash -c "$_guard \"\$@\"" ruddr-guard
+      "$_scratch/$(printf '%s' "$_name" | tr ' ' -).$_key.log"
+      /bin/bash -c "$_joins$_lead$_l" ruddr-land "$@")
+  elif [ "$_leading" = 1 ]; then
+    _job=(env "_runs=$_runs" "_start=$_start" "_innerAt=$_scratch/inner"
+      /bin/bash -c "$_joins$_lead$_l" ruddr-land "$@")
+  else
+    _job=(/bin/bash -c "$_l" ruddr-land "$@")
+  fi
+}
 # The worktree's paths, a line each, from its top, the repository's own
 # left out.
 _paths() { find . -path ./.git -prune -o -print | LC_ALL=C sort; }
@@ -449,10 +553,14 @@ _over() { [ -e "$_scratch/ran" ] || ! _there "$1"; }
 # Ends run $1's process group once $_scratch/failed is there, _grace
 # seconds after unless it was over by then, noting so in $_scratch/stopped:
 # an INT first, as dart test's ends its tests then and writes its report
-# whole, then a TERM, then a KILL, while it's there (S487). It ends by
-# itself once the run is over, looking each tenth of a second: nothing
-# signals it, as a subshell just forked still runs the check's own traps
-# on a signal, its EXIT trap taking the check's scratch with it (L438).
+# whole, then a TERM, then a KILL, while it's there (S487). A run under a
+# guard, _guard, takes that INT in its guard alone, process $1, which
+# passes it on to its run, cut short; then its group the TERM, _grace
+# seconds after, while it's there, as the guard ends its run then (S537).
+# It ends by itself once the run is over, looking each tenth of a
+# second: nothing signals it, as a subshell just forked still runs the
+# check's own traps on a signal, its EXIT trap taking the check's scratch
+# with it (L438).
 _ender() {
   while [ ! -e "$_scratch/failed" ]; do
     _over "$1" && return 0
@@ -465,7 +573,13 @@ _ender() {
   done
   _over "$1" && return 0
   : > "$_scratch/stopped"
-  _endGroup "$1" 'INT TERM'
+  if [ -n "$_guard" ]; then
+    kill -INT "$1" 2> /dev/null
+    _awhile "$1"
+    _endGroup "$1" TERM
+  else
+    _endGroup "$1" 'INT TERM'
+  fi
 }
 # Ends the run going, when one is, as the check is ended (S487).
 _endRun() {
@@ -474,13 +588,15 @@ _endRun() {
   fi
   return 0
 }
-# Runs line $1, given the words after it, its output to the check's and to
-# file $_out, its exit in _status. Its report goes to $RUDDR_TESTS_REPORT,
+# Runs line $1 of step _i, given the words after it, under the step's
+# guard when it has one (_jobOf), its output to the check's and to file
+# $_out, its exit in _status. Its report goes to $RUDDR_TESTS_REPORT,
 # and the files it shows passing whole join $_scratch/done (S487, S473).
 # With _stop, it runs in a process group of its own, ended once its output
 # names a failing test (_watched, _ender), its exit then 1. Once its line
 # ends, noted in $_scratch/ran, it waits for _ender to see so, and
-# whatever of its group outlives it is ended, and its output's reader
+# whatever of its group outlives it is ended, and of the session its guard
+# gave it, and its output's reader
 # _drain seconds on, should one that left its group hold the output open:
 # nothing of a run holds the check past it.
 _run() {
@@ -489,9 +605,11 @@ _run() {
   RUDDR_TESTS_REPORT=$_scratch/report
   export RUDDR_TESTS_REPORT
   rm -f -- "$RUDDR_TESTS_REPORT" "$_scratch/failed" "$_scratch/stopped" \
-    "$_scratch/cut" "$_scratch/pipe" "$_scratch/ran"
+    "$_scratch/cut" "$_scratch/pipe" "$_scratch/ran" "$_scratch/inner"
   if [ "$_stop" != 1 ]; then
-    /bin/bash -c "$_line" ruddr-land "$@" 2>&1 | tee "$_out"
+    _leading=0
+    _jobOf "$_i" "$_line" "$@"
+    "${_job[@]}" 2>&1 | tee "$_out"
     _status=${PIPESTATUS[0]}
     _reportPassedWhole "$_folder" "$RUDDR_TESTS_REPORT" >> "$_scratch/done"
     return 0
@@ -503,17 +621,17 @@ _run() {
   # on.
   _term=
   trap '_term=1' TERM
+  _leading=1
+  _jobOf "$_i" "$_line" "$@"
   set -m
-  _runs=$_runs _start=$_start /bin/bash -c "$_joins"'
-_noted $$ || exit 143
-unset -f _noted
-unset _runs _start _group _since
-'"$_line" ruddr-land "$@" < /dev/null > "$_scratch/pipe" 2>&1 &
+  "${_job[@]}" < /dev/null > "$_scratch/pipe" 2>&1 &
   _pid=$!
   { _watched < "$_scratch/pipe" | tee "$_out"; } &
   _reader=$!
   set +m
-  # Its output's reader writes the check's log: a stop ends it too.
+  # Its output's reader writes the check's log: a stop ends it too. Its
+  # run's shell notes its own group (_lead), and a stop's TERM to this one
+  # ends a guard still waiting for room (_endRun).
   _noted "$_reader"
   _seen=$?
   trap - TERM
@@ -529,6 +647,12 @@ unset _runs _start _group _since
   : > "$_scratch/ran"
   wait "$_ending" 2> /dev/null
   _endGroup "$_pid" TERM
+  # And what's left in the session a guard gave its run, should the guard
+  # have left it (S537).
+  _inner=$(cat "$_scratch/inner" 2> /dev/null)
+  if [ -n "$_inner" ] && [ "$_inner" != "$_pid" ]; then
+    _endGroup "$_inner" TERM
+  fi
   if [ -n "$_runs" ]; then
     echo "ended $_start $_pid" >> "$_runs"
   fi
@@ -590,9 +714,12 @@ _kills() {
 # kill, when the check's cgroup counted one (_kills), _killed their count;
 # else on the test runner's own crash, as dart test ends at 255 on an
 # error of its own, in the files of the failing tests $_scratch/failing
-# names, _crashed then 1.
+# names, _crashed then 1. A step under a guard (_jobOf) ran in a cgroup of
+# its guard's, not this shell's, and its guard ends it at 137 on any kill
+# it counts (S398; S537): its 255 is a crash's.
 _ended255() {
-  _killed=$(_kills)
+  _killed=0
+  [ -n "${_guards[$1]:-$_landGuard}" ] || _killed=$(_kills)
   if [ "$_killed" -gt 0 ]; then
     _mark "killed $1: exit 255, after kills of the out-of-memory killer: $_killed counted"
     return 0
@@ -674,6 +801,7 @@ _aloneTests() {
         fi
         _mark "rerun $1 starts $_file"
         _out=$_scratch/rerun
+        _name=${_rerunNames[$1]}
         _run "${_reruns[$1]}" "$_file" < /dev/null
         _mark "rerun $1 exit $_status"
         cat -- "$_scratch/rerun" >> "$_scratch/reruns"
@@ -752,6 +880,7 @@ for _i in "${!_commands[@]}"; do
   if [ "${_kinds[$_i]}" = tests ]; then
     : > "$_scratch/done"
     _out=$_scratch/out
+    _name=${_names[$_i]}
     _run "${_commands[$_i]}"
     if [ -e "$_scratch/report" ]; then
       cp -- "$_scratch/report" "$_scratch/first"
@@ -759,7 +888,10 @@ for _i in "${!_commands[@]}"; do
       : > "$_scratch/first"
     fi
   else
-    /bin/bash -c "${_commands[$_i]}" ruddr-land
+    _leading=0
+    _name=${_names[$_i]}
+    _jobOf "$_i" "${_commands[$_i]}"
+    "${_job[@]}"
     _status=$?
   fi
   _mark "step $_i exit $_status"
@@ -788,6 +920,7 @@ for _i in "${!_commands[@]}"; do
     _tried=$((_tried + ${#_files[@]}))
     _mark "rerun $_i starts ${_files[*]}"
     _out=$_scratch/rerun
+    _name=${_rerunNames[$_i]}
     _run "${_reruns[$_i]}" "${_files[@]}"
     _mark "rerun $_i exit $_status"
     if [ "$_status" != 0 ]; then
@@ -811,6 +944,7 @@ for _i in "${!_commands[@]}"; do
     done < "$_scratch/rest"
     _mark "rest $_i starts ${#_left[@]} files"
     _out=$_scratch/out
+    _name=${_rerunNames[$_i]}
     _run "${_reruns[$_i]}" "${_left[@]}"
     # No test ran, as dart test's and flutter test's exit 79 says, of
     # files that each name the platforms they run on: none is this one's,

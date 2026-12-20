@@ -117,6 +117,39 @@ void main() {
       );
 
       group(
+        'Given a team whose project app lands on main, its nightly at 02:00 under a guard of its own that notes the name each run is given, failing in test/b_test.dart alone, which passes alone, at 01:59,',
+        () {
+          late _Team team;
+
+          setUpAll(() async {
+            team = await _teamOf(
+              sessionBuilder,
+              files: _ab,
+              tests: _failingB,
+              rerun: _failsAPassesB,
+              at: DateTime(2026, 12, 15, 1, 59),
+              guarded: true,
+            );
+          });
+
+          test(
+            'when 02:00 comes, '
+            'then its tests ran under its guard named as the nightly\'s tests, then test/b_test.dart\'s run alone named as their rerun, so it never sizes their whole run (S537).',
+            () async {
+              team.clock = DateTime(2026, 12, 15, 2);
+              team.fireNightly();
+              await team.nightlyWake();
+
+              expect(
+                File('${team.scripts}/guarded.txt').readAsLinesSync(),
+                ['nightly nightly tests', 'nightly nightly rerun'],
+              );
+            },
+          );
+        },
+      );
+
+      group(
         'Given a team whose project app lands on main, its nightly at 02:00 failing in test/b_test.dart alone, which passes alone, '
         'and its last clean night at main\'s tip, with S80 landed since, at 01:59,',
         () {
@@ -531,11 +564,18 @@ Future<_Team> _teamOf(
   required String rerun,
   required DateTime at,
   String? after,
+  bool guarded = false,
 }) async {
   final scripts = await scratchFolder('nightly-scripts');
   File('$scripts/tests.sh').writeAsStringSync('$_pass\n$tests');
   File('$scripts/rerun.sh').writeAsStringSync('$_pass\n$rerun');
   if (after != null) File('$scripts/after.sh').writeAsStringSync(after);
+  // A guard that notes the name each run is given, then runs it.
+  if (guarded) {
+    File('$scripts/guard.sh').writeAsStringSync(
+      'shift; printf "%s\\n" "\$GUARD_KEY" >> $scripts/guarded.txt; "\$@"\n',
+    );
+  }
   final timers = HeldTimers();
   final clock = _Clock(at);
   final world = await UnitWorld.start(
@@ -550,7 +590,7 @@ projects:
       at: '02:00'
       files: 'printf "%s\\n" ${files.join(' ')}'
       tests: 'bash $scripts/tests.sh'
-      rerun: 'bash $scripts/rerun.sh "\$@"'
+      rerun: 'bash $scripts/rerun.sh "\$@"'${guarded ? '\n      guard: sh $scripts/guard.sh' : ''}
 ''',
     now: () => clock.now,
     timers: timers,
@@ -573,6 +613,7 @@ projects:
     repository: world.repositoryOf(coordinator),
     timers: timers,
     time: clock,
+    scripts: scripts,
   );
   await world.passedWith(
     coordinator,
@@ -593,6 +634,7 @@ final class _Team {
     required this.repository,
     required this.timers,
     required this.time,
+    required this.scripts,
   });
 
   final UnitWorld world;
@@ -600,6 +642,9 @@ final class _Team {
   final String repository;
   final HeldTimers timers;
   final _Clock time;
+
+  /// The folder of its scripts, its guard's notes among them.
+  final String scripts;
 
   /// The units' clock, which a test moves.
   DateTime get clock => time.now;

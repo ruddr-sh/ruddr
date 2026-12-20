@@ -584,16 +584,18 @@ projects:
                 final s80 = (await untilGated(pool.scripts, 1)).single;
                 await pool.land('S81');
                 final s81 = (await untilGated(pool.scripts, 2)).last;
-                // Its log a pipe, which gives the server's first read what
-                // the check wrote once the hold says go; a file again for the
-                // reads after it.
+                // Its log a pipe, which gives the server's first read, its
+                // tail as its check ends, nothing, and its read of the log
+                // whole what the check wrote once the hold says go; a file
+                // again for the reads after it (S537: its output is its log).
                 final log = File('${s81.worktree}.log');
                 final kept = await log.rename('${log.path}.kept');
                 final piped = await Process.run('mkfifo', [log.path]);
                 if (piped.exitCode != 0) throw StateError('${piped.stderr}');
                 final giver = await Process.start('/bin/bash', [
                   '-c',
-                  r'exec 3> "$1"; touch "$2/reading"; read go < "$2/gate"; '
+                  r'exec 3> "$1"; exec 3>&-; '
+                      r'exec 3> "$1"; touch "$2/reading"; read go < "$2/gate"; '
                       r'cat "$1.kept" >&3',
                   'giver',
                   log.path,
@@ -666,6 +668,7 @@ projects:
             rerun: 'exit 1',
             files: 'echo app_test.dart',
             changed: const [],
+            guard: null,
           ),
         ]);
       });
@@ -712,6 +715,7 @@ projects:
             rerun: null,
             files: null,
             changed: const [],
+            guard: null,
           ),
         ], guard: guard.path);
         await until(
@@ -766,20 +770,27 @@ projects:
         final guard = writeExecutable(
           '$folder/guard',
           '#!/bin/bash\n'
-              'export PATH="$folder/bin:\$PATH"\n'
               'setsid "\${@:2}" > "\$1" 2>&1 < /dev/null &\n'
               'wait \$!\n',
         );
-        await _checkIn(folder, landing, files, [
-          (
-            part: 'app',
-            tests: true,
-            command: ownGateCheck(folder, 'app'),
-            rerun: 'exit 1',
-            files: 'echo app_test.dart',
-            changed: const [],
-          ),
-        ], guard: guard.path);
+        await _checkIn(
+          folder,
+          landing,
+          files,
+          [
+            (
+              part: 'app',
+              tests: true,
+              command: ownGateCheck(folder, 'app'),
+              rerun: 'exit 1',
+              files: 'echo app_test.dart',
+              changed: const [],
+              guard: null,
+            ),
+          ],
+          guard: guard.path,
+          tools: '$folder/bin',
+        );
         await untilGated(folder, 1);
         await until(
           () => noted('$folder/reader'),
@@ -838,20 +849,27 @@ projects:
         final guard = writeExecutable(
           '$folder/guard',
           '#!/bin/bash\n'
-              'export PATH="$folder/bin:\$PATH"\n'
               'setsid "\${@:2}" > "\$1" 2>&1 < /dev/null &\n'
               'wait \$!\n',
         );
-        await _checkIn(folder, landing, files, [
-          (
-            part: 'app',
-            tests: true,
-            command: ownGateCheck(folder, 'app'),
-            rerun: 'exit 1',
-            files: 'echo app_test.dart',
-            changed: const [],
-          ),
-        ], guard: guard.path);
+        await _checkIn(
+          folder,
+          landing,
+          files,
+          [
+            (
+              part: 'app',
+              tests: true,
+              command: ownGateCheck(folder, 'app'),
+              rerun: 'exit 1',
+              files: 'echo app_test.dart',
+              changed: const [],
+              guard: null,
+            ),
+          ],
+          guard: guard.path,
+          tools: '$folder/bin',
+        );
         await untilGated(folder, 1);
         await until(
           () => noted('$folder/reader') && noted('$folder/looking'),
@@ -900,7 +918,8 @@ LandFiles _filesIn(String folder) => (
 );
 
 /// Starts in [folder], a git repository made there, a check of [steps]
-/// with [files], as a land's on this machine starts, under [guard] when
+/// with [files], as a land's on this machine starts, each step under
+/// [guard] when given (S537), the tools in [tools] first on its path when
 /// given (mechanics only).
 Future<void> _checkIn(
   String folder,
@@ -908,16 +927,31 @@ Future<void> _checkIn(
   LandFiles files,
   List<LandStep> steps, {
   String? guard,
+  String? tools,
 }) async {
   final tree = '$folder/tree';
   final made = await Process.run('git', ['init', '-q', tree]);
   if (made.exitCode != 0) throw StateError('${made.stderr}');
-  final command = landStepsScript('qa', steps);
+  final command = landStepsScript('qa', [
+    for (final step in steps)
+      (
+        part: step.part,
+        tests: step.tests,
+        command: step.command,
+        rerun: step.rerun,
+        files: step.files,
+        changed: step.changed,
+        guard: guard,
+      ),
+  ]);
   await landing.start(
     tree,
-    guard == null ? command : '$guard "\$@"',
-    guard == null ? const [] : ['$folder/land.log', '/bin/bash', '-c', command],
+    command,
+    const [],
     files,
+    environment: {
+      if (tools != null) 'PATH': '$tools:${Platform.environment['PATH']}',
+    },
     stops: true,
   );
 }

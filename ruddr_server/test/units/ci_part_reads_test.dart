@@ -512,4 +512,5 @@ LandPartSetting _part(String name, {required String tests, String? files}) => (
   files: files,
   after: null,
   reads: const [],
+  guard: null,
 );

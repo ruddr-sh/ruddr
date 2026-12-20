@@ -207,6 +207,7 @@ LandStep _check(String command) => (
   rerun: null,
   files: null,
   changed: [],
+  guard: null,
 );
 
 /// The server part's tests, [command], which never run again and run to
@@ -218,6 +219,7 @@ LandStep _tests(String command) => (
   rerun: null,
   files: null,
   changed: [],
+  guard: null,
 );
 
 /// Makes a named pipe [name] in [folder].

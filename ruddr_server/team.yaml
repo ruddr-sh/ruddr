@@ -41,6 +41,8 @@ projects: # how each project's units land (S80), by its name
     #     check: cd ruddr_server && dart analyze
     #     tests: cd ruddr_server && dart test # to their end whatever fails: no --fail-fast, here or in a script it runs
     #     rerun: cd ruddr_server && dart test "$@"
+    #     # guard: GUARD_PROFILE=suite MAX_MEMORY=17G … # its steps' own, in place of the checker's or the
+    #     #   project's (S537); each step is sized from its own last runs, named land <part> <kind>
     # checkers: # the pool that checks its lands (S280), by name; none for one here
     #   # each takes the oldest land it can, cores capping its guard (MAX_CPUS),
     #   # jobs handed to its checks (RUDDR_TEST_JOBS), parts the lands it takes

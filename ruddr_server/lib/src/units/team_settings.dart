@@ -195,6 +195,12 @@ const LandChecker checkerHere = (
 /// run to their end whatever fails, and whoever writes its lines gives no
 /// `--fail-fast`, in them or in a script they run. The server reads none
 /// of it, as a shell's line can't be read for what it will do.
+///
+/// Its [guard] words, a command handed `<log> <command…>`, run its check
+/// and its tests in place of its checker's or its project's (S537), each
+/// step a guarded run of its own, sized from that step's last runs, so a
+/// part whose tests take more than the others' takes a cap of its own
+/// alone; none for theirs.
 typedef LandPartSetting = ({
   String name,
   List<String> paths,
@@ -204,6 +210,7 @@ typedef LandPartSetting = ({
   String? files,
   String? after,
   List<String> reads,
+  String? guard,
 });
 
 /// Whether [path], a file from the repository's root, is one of [paths]',
@@ -323,7 +330,7 @@ final class TeamWorkflow {
 ///     parts: # by the paths a land's patches touch, in this order
 ///       server: { paths: [ruddr_server/], check: …, after: … }
 ///       client: { paths: [ruddr_client/], check: … }
-///       app: { paths: [ruddr_flutter/], check: …, reads: [client] }
+///       app: { paths: [ruddr_flutter/], check: …, reads: [client], guard: … }
 ///     checkers: # a pool, each taking the oldest land it can check
 ///       here-1: { cores: 6, jobs: 8 }
 ///       here-2: { cores: 6, jobs: 8, parts: [server, client] }
@@ -1096,6 +1103,7 @@ LandPartSetting _part(YamlNode node, String name) {
     'files',
     'after',
     'reads',
+    'guard',
   });
   final listed = fields.nodes['paths'];
   if (listed is! YamlList || listed.nodes.isEmpty) {
@@ -1151,6 +1159,7 @@ LandPartSetting _part(YamlNode node, String name) {
       if (reads is YamlList)
         for (final item in reads.nodes) _text(item, 'a part'),
     ],
+    guard: text('guard'),
   );
 }
 

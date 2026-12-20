@@ -179,12 +179,17 @@ final class StandInHosts {
 /// A stand-in guard, `guard.sh` in [scripts] (mechanics only): it notes
 /// its profile, `GUARD_PROFILE`, and the folder it runs in as a line of
 /// [scripts]' `guarded`, then runs its command, as a guard does, its
-/// output to its log, its first argument.
+/// output to its log, its first argument, and with `GUARD_ECHO` 1 to its
+/// own output too, as a land's step takes it (S537).
 Future<void> writeStandInGuard(String scripts) async {
   writeExecutable('$scripts/guard.sh', r'''#!/bin/bash
 log=$1
 shift
 echo "${GUARD_PROFILE:--} $(pwd -P)" >> "$(dirname "$0")/guarded"
+if [ "${GUARD_ECHO:-0}" = 1 ]; then
+  "$@" 2>&1 | tee "$log"
+  exit "${PIPESTATUS[0]}"
+fi
 "$@" > "$log" 2>&1
 ''');
 }

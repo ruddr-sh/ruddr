@@ -1563,9 +1563,9 @@ final class Landing {
   /// SPEC §19, Checkers, a pool), as [start] does a check here, so it
   /// outlives the server: its shipment made in [ship], a folder here, of
   /// [worktree]'s staged patch against its HEAD, [tip], the check's
-  /// [command], its [guard] words, its checker's [prepare] (S438), none for
-  /// null, [environment], its [heartbeat] and the scripts that run it there
-  /// ([remotePrepare], [remoteCheck]); then
+  /// [command], which holds its steps' guard words (S537), its checker's
+  /// [prepare] (S438), none for null, [environment], its [heartbeat] and
+  /// the scripts that run it there ([remotePrepare], [remoteCheck]); then
   /// [remoteRun], by
   /// its runner with [files], which ships it, pushes [tip] there, runs the
   /// check, brings its log back to [log], and writes to [away] why a check
@@ -1578,7 +1578,6 @@ final class Landing {
     required String worktree,
     required String tip,
     required String command,
-    required String? guard,
     String? prepare,
     required Map<String, String> environment,
     required String ship,
@@ -1593,7 +1592,6 @@ final class Landing {
     for (final (name, text) in [
       ('tip', '$tip\n'),
       ('command', command),
-      ('guard', guard ?? ''),
       ('prepare', prepare ?? ''),
       (
         'env',
@@ -1723,7 +1721,8 @@ final class Landing {
     try {
       final length = await file.length();
       const window = 64 * 1024;
-      await file.setPosition(length > window ? length - window : 0);
+      // One no longer than the window is read from where it opened.
+      if (length > window) await file.setPosition(length - window);
       final text = utf8.decode(await file.read(window), allowMalformed: true);
       final lines = const LineSplitter().convert(text);
       return lines

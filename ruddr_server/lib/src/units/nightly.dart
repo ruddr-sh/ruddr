@@ -254,8 +254,7 @@ final class Nightlies {
         ),
       ),
     );
-    final guard = nightly.guard ?? land.guard;
-    final (:log, :files) = _filesOf(run, guarded: guard != null);
+    final (:log, :files) = _filesOf(run, guarded: false);
     try {
       await worktrees.prepareAt(
         run.folder,
@@ -271,17 +270,20 @@ final class Nightlies {
           rerun: nightly.rerun,
           files: nightly.files,
           changed: const [],
+          guard: null,
         ),
       ], alone: true);
-      final command = '(\n$script\n)';
       await landing.start(
         run.worktree,
-        guard == null ? command : '$guard "\$@"',
-        guard == null ? const [] : [log, '/bin/bash', '-c', command],
+        '(\n$script\n)',
+        const [],
         files,
         environment: {
           if (nightly.cores case final cores?) 'MAX_CPUS': '$cores',
           if (nightly.jobs case final jobs?) 'RUDDR_TEST_JOBS': '$jobs',
+          // Its runs under its own guard words, else its project's,
+          // named for the guard's history as a nightly's (S537).
+          landGuardVariable: nightly.guard ?? land.guard ?? '',
         },
       );
     } on Object catch (error) {
@@ -301,9 +303,10 @@ final class Nightlies {
   }
 
   /// Where [run]'s log and its runner's files are: beside its worktree,
-  /// named by it, its command's output its log, or, [guarded], the
-  /// guard's own words apart, as the guard writes the log, as a land's
-  /// check's.
+  /// named by it, its command's output its log, its guard's words among it
+  /// (S537), or, [guarded], as a night started under a guard over its
+  /// whole check before S537 kept them, the guard's own words apart, as
+  /// the guard wrote the log.
   static ({String log, LandFiles files}) _filesOf(
     NightlyRun run, {
     required bool guarded,
@@ -321,7 +324,8 @@ final class Nightlies {
   }
 
   /// Waits for [run]'s runner to end, then ends it: one started under a
-  /// guard left the guard's words apart from its log.
+  /// guard over its whole check, before S537, left the guard's words apart
+  /// from its log.
   Future<void> _ends(NightlyRun run) async {
     final (:log, :files) = _filesOf(
       run,

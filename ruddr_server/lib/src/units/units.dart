@@ -2920,7 +2920,8 @@ final class Units implements OwedLines, TeamUnits {
   /// lands that went next before it. Its check: in a scratch
   /// worktree of the branch's tip with their patches applied, the
   /// project's check, then each of its parts' that their patches touch,
-  /// under the project's guard; then a commit each,
+  /// each step under its part's guard, else its checker's or its
+  /// project's (S537); then a commit each,
   /// the branch moved only from the tip it checked, the index of the tree
   /// that has the branch taking the commits' files, the units landed, the
   /// push, and the project's after-land script for each commit, handed it
@@ -3363,6 +3364,7 @@ final class Units implements OwedLines, TeamUnits {
                         files: part.files,
                         after: part.after,
                         reads: part.reads.isEmpty ? null : part.reads,
+                        guard: part.guard,
                       ),
                   ],
                 ),
@@ -4918,6 +4920,7 @@ final class Units implements OwedLines, TeamUnits {
                     files: part.files,
                     after: null,
                     reads: part.reads,
+                    guard: part.guard,
                   )
                 : part,
         ],
@@ -5804,16 +5807,13 @@ final class Units implements OwedLines, TeamUnits {
 
   /// Where [land]'s check keeps its log, and what its runner keeps
   /// (S164): beside its worktree, named by its key, the command's output
-  /// its log, or under a guard, which writes the log, the guard's own
-  /// words.
+  /// its log, each of its steps' guards' words among it (S537), or on
+  /// another machine, whose log comes back apart from what reached it
+  /// (S281), what its runner said.
   ({String log, LandFiles run}) _checkFiles(UnitLand land) {
     final worktree = land.worktree!;
     final log = '$worktree.log';
-    // Under its checker's guard too, and on another machine, whose log
-    // comes back apart from what reached it (S281).
-    final checker = _checkerOf(land);
-    final apart =
-        (checker.guard ?? land.place.guard) != null || checker.host != null;
+    final apart = _checkerOf(land).host != null;
     return (
       log: log,
       run: (
@@ -5862,8 +5862,9 @@ final class Units implements OwedLines, TeamUnits {
   /// there ([_refusePinned]). One that passed before checks again those it
   /// went back with, and what changed under it since the tree its last
   /// check was on ([_chosenAfter]). A status a check before it left goes,
-  /// and its check starts there under its checker's guard words, else its
-  /// project's (S281), capped at its checker's cores, its checker's test
+  /// and its check starts there, each of its steps under its part's guard
+  /// words, else its checker's, else its project's (S281; S537), capped at
+  /// its checker's cores, its checker's test
   /// jobs handed on ([_checkEnvironment]), or, for a checker on another
   /// machine, there, its base and patch shipped, which holds the lands
   /// it's checked over ([Landing.startOn]); then its check's outcome,
@@ -6032,8 +6033,6 @@ final class Units implements OwedLines, TeamUnits {
       if (land.checks.isNotEmpty) {
         final (:log, :run) = _checkFiles(land);
         final command = _commandOf(land.checks);
-        // Its checker's own guard words, else its project's (S281).
-        final guard = checker.guard ?? place.guard;
         // Why a check before it left its host, for this one's alone.
         await _deleteIfThere(_awayFile(land));
         if (checker.host case final host?) {
@@ -6042,9 +6041,8 @@ final class Units implements OwedLines, TeamUnits {
             worktree: worktree,
             tip: head,
             command: command,
-            guard: guard,
             prepare: checker.prepare,
-            environment: _checkEnvironment(checker),
+            environment: _checkEnvironment(checker, place),
             ship: '$worktree.ship',
             log: log,
             away: _awayFile(land),
@@ -6054,10 +6052,8 @@ final class Units implements OwedLines, TeamUnits {
           await _startHere(
             worktree,
             command,
-            guard,
-            log,
             run,
-            _checkEnvironment(checker),
+            _checkEnvironment(checker, place),
           );
         }
         // One a land it's over left as it started (S456; [_overLeft]).
@@ -6437,31 +6433,44 @@ final class Units implements OwedLines, TeamUnits {
       [for (final each in checks) '(\n$each\n)'].join(' && ');
 
   /// Starts [command], a land's checks ([_commandOf]), here, in [worktree],
-  /// its runner's files [run]: under [guard], when given, which writes its
-  /// [log] (S281), with [environment] beside the server's (S164; S280).
+  /// its runner's files [run], its output the check's log, with
+  /// [environment] beside the server's (S164; S280). Each of its steps runs
+  /// under its own guard ([landStepsScript]; S537), never the check whole.
   Future<void> _startHere(
     String worktree,
     String command,
-    String? guard,
-    String log,
     LandFiles run,
     Map<String, String> environment,
   ) => landing.start(
     worktree,
-    guard == null ? command : '$guard "\$@"',
-    guard == null ? const [] : [log, '/bin/bash', '-c', command],
+    command,
+    const [],
     run,
     environment: environment,
     stops: true,
   );
 
-  /// What [checker]'s checks run with beside the server's environment
-  /// (S280; SPEC §19, Checkers, a pool): its cores as `MAX_CPUS`, the
-  /// guard's cap, and its test jobs as `RUDDR_TEST_JOBS`, which the
-  /// settings' checks read, each when it names it.
-  static Map<String, String> _checkEnvironment(LandChecker checker) => {
+  /// What [checker]'s checks at [place] run with beside the server's
+  /// environment (S280; SPEC §19, Checkers, a pool): its cores as
+  /// `MAX_CPUS`, the guard's cap, and its test jobs as `RUDDR_TEST_JOBS`,
+  /// which the settings' checks read, each when it names it; and the guard
+  /// words of their steps whose part names none, its own, else its
+  /// project's, empty for none, so none the server was started with counts
+  /// (S281; S537; [_guardEnvironment]).
+  static Map<String, String> _checkEnvironment(
+    LandChecker checker,
+    LandPlace place,
+  ) => {
     if (checker.cores case final cores?) 'MAX_CPUS': '$cores',
     if (checker.jobs case final jobs?) 'RUDDR_TEST_JOBS': '$jobs',
+    ..._guardEnvironment(checker.guard ?? place.guard),
+  };
+
+  /// A check's script's guard words, [guard], for its steps whose part
+  /// names none (S537; landGuardVariable): the script keeps its parts'
+  /// alone, as a land keeps it from one checker to the next.
+  static Map<String, String> _guardEnvironment(String? guard) => {
+    landGuardVariable: guard ?? '',
   };
 
   /// [place]'s parts, each its name and its paths (S280).
@@ -6675,10 +6684,8 @@ final class Units implements OwedLines, TeamUnits {
     await _startHere(
       at.worktree!,
       _commandOf(checks),
-      at.place.guard,
-      log,
       run,
-      const {},
+      _guardEnvironment(at.place.guard),
     );
     final ran = await _unlessClosed(landing.outcome(run));
     if (ran == null) {
@@ -7495,16 +7502,17 @@ final class Units implements OwedLines, TeamUnits {
 
   /// How many of a failed check's last lines the findings that give its
   /// unit back and its split's wake carry (S227; S240), of its log, and
-  /// under a guard, of the guard's own words too.
+  /// of its runner's output too where that's apart (S281).
   static const findingLines = 40;
 
   /// What a check that failed said, for the findings that give its unit
   /// back and its split's wake (S227; S240): its log's last lines, what
   /// the check printed, a format, changelog, `pub get` or analyze failure
-  /// among them; then, under a guard, the guard's own last lines from its
-  /// [run]'s output, its summary and its digest of the failing tests, but
-  /// for those the log's already show, as the guard writes its summary to
-  /// both.
+  /// among them, and under a guard, the guard's summary and its digest of
+  /// the failing tests, as each step's guard writes them to the check's
+  /// output (S537); then, where the check's [run] kept its output apart
+  /// from its log, as on another machine, that output's last lines, but
+  /// for those the log's already show.
   ///
   /// The lines land [key]'s check says of its steps are left out, and
   /// for tests that failed again, the log's lines are their rerun's,
@@ -7522,13 +7530,13 @@ final class Units implements OwedLines, TeamUnits {
       final lines = const LineSplitter().convert(logged.trim());
       ran = lines.skip(max(0, lines.length - findingLines)).join('\n');
     }
-    return _withGuardLines(ran, log, run, key);
+    return _withOutputLines(ran, log, run, key);
   }
 
-  /// [logged], a check's failing lines, then under a guard, the guard's own
-  /// last lines from [run]'s output that they don't show (S240), but for
-  /// those land [key]'s check says of its steps (S469).
-  static Future<String> _withGuardLines(
+  /// [logged], a check's failing lines, then the last lines of [run]'s
+  /// output that they don't show, when it's apart from [log] (S240; S281),
+  /// but for those land [key]'s check says of its steps (S469).
+  static Future<String> _withOutputLines(
     String logged,
     String log,
     LandFiles run,
@@ -7536,11 +7544,11 @@ final class Units implements OwedLines, TeamUnits {
   ) async {
     if (run.output == log) return logged;
     final shown = logged.split('\n').toSet();
-    final guard = withoutStepLines(
+    final output = withoutStepLines(
       await Landing.lastLines(run.output, findingLines),
       key,
     ).split('\n').where((line) => line.isNotEmpty && !shown.contains(line));
-    return [?logged.isEmpty ? null : logged, ...guard].join('\n');
+    return [?logged.isEmpty ? null : logged, ...output].join('\n');
   }
 
   /// [log]'s text, a land's check's, as it ended (S469); none for a log
@@ -7701,7 +7709,9 @@ final class Units implements OwedLines, TeamUnits {
   /// [project], then each part's check and its tests that one of them is
   /// in, of [only] alone when given, in the order the settings give them,
   /// a step at a time, its tests that fail alone running once more in
-  /// their company (S469; [landStepsScript]); none for no step.
+  /// their company (S469; [landStepsScript]), each under its part's guard
+  /// words, else those it's started with ([_guardEnvironment]; S537); none
+  /// for no step.
   static List<String> _checksOf(
     LandPlace place,
     List<String> paths,
