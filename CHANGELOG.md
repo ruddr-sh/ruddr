@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.313.1
+<!-- at 0470dc4f -->
+
+- fix: Keeps other apps' text actions, as Translate's or an assistant's, out of the menu of words you select on the phone, in a chat, the box, a field or a page. <!-- 20261220034939-A372.md -->
+- fix: Puts Start a thread first in the phone's menu of words you select in a chat, before Copy, Select all and Search, and leaves Share out of the app's menus on the phone. <!-- 20261220034939-A372.md -->
+
 ## 0.313.0
 <!-- at 0d54b60e -->
 
