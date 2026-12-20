@@ -124,6 +124,15 @@ const outputDrain = 30;
 ///   127, as a kill's, for no failing test named, one whose file isn't, a
 ///   file of [LandStep.changed], or more than [mostRerunFiles] files: the
 ///   check ends with the step's exit, saying why.
+/// - An exit of 255 is a kill's only when the out-of-memory killer
+///   stopped something in the check's cgroup, as the guard counts its
+///   oom_kills, from its memory.events ([memoryEvents] when given; none
+///   where there's no such file, as on a Mac, where the guard counts none
+///   either). Else it's the test runner's own crash, as dart test ends at
+///   255 on an error of its own, and they run again as for any failure,
+///   when their part lists their files, which tells the ones the crash
+///   left unrun (L460). Either is said, a crash with its failing tests'
+///   files.
 /// - Else the worktree is put back as the tests found it: what was made
 ///   in it since goes, its index comes back as it was, its tracked files
 ///   from it, and the files git held no copy of, those changed from the
@@ -179,8 +188,9 @@ const outputDrain = 30;
 ///   above, and the files it shows passing whole are kept.
 /// - Their exit only picks what runs again: when it isn't 0, each failing
 ///   file runs again by itself, however many failed, the worktree put back
-///   before each, its exit said; one past 127, or none that can, runs
-///   none, as above.
+///   before each, its exit said; one past 127, as a kill's, or none that
+///   can, runs none, as above, a crash's 255 with no kill counted running
+///   them (L460).
 /// - Then each file of their list that no run's report shows passing
 ///   whole is said, failing when their output named a test of it failing,
 ///   else not run, and how many of the listed passed whole. They passed
@@ -195,6 +205,7 @@ String landStepsScript(
   List<LandStep> steps, {
   int grace = stopGrace,
   bool alone = false,
+  String? memoryEvents,
 }) {
   String words(List<String> each) => each.map(shellWord).join(' ');
   final said = [
@@ -216,6 +227,7 @@ String landStepsScript(
     '_grace=$grace',
     '_alone=${alone ? 1 : 0}',
     '_drain=$outputDrain',
+    '_events=${shellWord(memoryEvents ?? '')}',
     testsReportShell,
     _stepsBody,
   ].join('\n');
@@ -559,22 +571,62 @@ _rest() {
     }
   ' "$_scratch/done" "$_scratch/all" > "$_scratch/rest"
 }
+# The kills of the out-of-memory killer the check's cgroup counted so far,
+# as the guard counts its oom_kills (L460): from the memory.events of
+# _events when given, else of the cgroup this shell is in, as /proc says
+# it; 0 with no such file to read, as on a Mac.
+_kills() {
+  _at=$_events
+  if [ -z "$_at" ] && [ -r "/proc/$$/cgroup" ]; then
+    _at=/sys/fs/cgroup$(sed -n 's/^0:://p' "/proc/$$/cgroup")/memory.events
+  fi
+  if [ -n "$_at" ] && [ -r "$_at" ]; then
+    awk '$1 == "oom_kill" { n = $2 } END { print n + 0 }' "$_at"
+  else
+    echo 0
+  fi
+}
+# Says how step $1's tests, which ended with exit 255, ended (L460): on a
+# kill, when the check's cgroup counted one (_kills), _killed their count;
+# else on the test runner's own crash, as dart test ends at 255 on an
+# error of its own, in the files of the failing tests $_scratch/failing
+# names, _crashed then 1.
+_ended255() {
+  _killed=$(_kills)
+  if [ "$_killed" -gt 0 ]; then
+    _mark "killed $1: exit 255, after kills of the out-of-memory killer: $_killed counted"
+    return 0
+  fi
+  _crashed=1
+  _in=$(cut -f1 < "$_scratch/failing" | LC_ALL=C sort -u | paste -s -d ' ' -)
+  _mark "crashed $1: exit 255, with no kill counted, the test runner's own crash, in ${_in:-no file its output names}"
+}
 # Why step $1's tests, which ended with exit $2, don't run again, in _why;
 # none for those that do, their files in $_scratch/files. _tried files of
 # the step ran again before. Tests that stopped at their first failure
 # don't when their first run's report, in $_scratch/first, shows that
 # their files line doesn't list all their files (S487;
 # _reportListWhole), nor those whose files line failed (_unlisted), as
-# nothing tells which of their files ran.
+# nothing tells which of their files ran. An exit of 255 is a kill's only
+# when a kill was counted (_ended255); else they run again as for any
+# failure, but only when their files line listed them, which tells the
+# files the crash left unrun.
 _rerunnable() {
   _why=
   _sayFailing "$_scratch/out"
+  _crashed=0
+  _killed=0
+  [ "$2" = 255 ] && _ended255 "$1"
   if [ -z "${_reruns[$1]}" ]; then
     _why="its part gives no line to run them again"
   elif [ "$_snapped" != 1 ]; then
     _why="its worktree couldn't be noted as they found it"
-  elif [ "$2" -gt 127 ]; then
+  elif [ "$_killed" -gt 0 ]; then
+    _why="they ended with exit $2 after kills of the out-of-memory killer, $_killed counted, as a kill ends them"
+  elif [ "$2" -gt 127 ] && [ "$_crashed" != 1 ]; then
     _why="they ended with exit $2, as a kill ends them"
+  elif [ "$_crashed" = 1 ] && [ "$_listing" != 1 ]; then
+    _why="they ended with exit 255, the test runner's own crash, and no files line tells which of their files ran"
   elif [ ! -s "$_scratch/failing" ]; then
     _why="their output names no failing test"
   elif [ -n "$_unlisted" ]; then
@@ -740,6 +792,7 @@ for _i in "${!_commands[@]}"; do
     _mark "rerun $_i exit $_status"
     if [ "$_status" != 0 ]; then
       _sayFailing "$_scratch/rerun"
+      [ "$_status" = 255 ] && _ended255 "$_i"
       exit "$_status"
     fi
     [ "$_stop" = 1 ] || break

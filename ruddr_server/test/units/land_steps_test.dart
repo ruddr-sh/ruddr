@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:ruddr_server/src/units/land_steps.dart';
@@ -582,6 +583,211 @@ exit 1
             expect(
               given,
               'test/flaky_test.dart\ntest/widgets/test/a_test.dart\n',
+            );
+          },
+        );
+      });
+    },
+  );
+
+  group(
+    'Given a worktree whose part notes\' tests pass test/a_test.dart whole, fail test/b_test.dart\'s test with test/c_test.dart\'s under way, as their report says, and end at exit 255 on dart test\'s own error, whose files line prints the three, and whose rerun notes the files it\'s given and passes, '
+    'and a part docs\' check after them, and a check whose cgroup counted no kill of the out-of-memory killer,',
+    () {
+      late String worktree;
+      late String fakes;
+      late List<LandStep> steps;
+
+      setUpAll(() async {
+        worktree = await gitRepository(name: 'atlas');
+        fakes = await _fakes();
+        await File('$fakes/memory.events').writeAsString(_noKill);
+        steps = [
+          _tests(
+            'notes',
+            _crashing,
+            rerun: 'printf "%s\\n" "\$@" >> $fakes/given',
+            files: _threeFiles,
+          ),
+          _check('docs', 'echo docs'),
+        ];
+      });
+
+      group('when the land\'s steps run,', () {
+        late ({int exit, LandStepsRan steps, List<String> said}) ran;
+        late String given;
+
+        setUpAll(() async {
+          ran = await _said(
+            worktree,
+            steps,
+            memoryEvents: '$fakes/memory.events',
+          );
+          given = await File('$fakes/given').readAsString();
+        });
+
+        test(
+          'then test/b_test.dart runs again, then test/c_test.dart, which was under way, as the rest of them (L460).',
+          () {
+            expect(given, 'test/b_test.dart\ntest/c_test.dart\n');
+          },
+        );
+
+        test(
+          'then the check goes on to docs\' check and passes (L460).',
+          () {
+            expect(
+              [ran.exit, ran.steps.steps],
+              [
+                0,
+                [
+                  (part: 'notes', tests: true, exit: 0),
+                  (part: 'docs', tests: false, exit: 0),
+                ],
+              ],
+            );
+          },
+        );
+
+        test(
+          'then its log says the tests crashed on their own, with no kill counted, in test/b_test.dart (L460).',
+          () {
+            expect(
+              ran.said,
+              contains(
+                'crashed 0: exit 255, with no kill counted, the test '
+                'runner\'s own crash, in test/b_test.dart',
+              ),
+            );
+          },
+        );
+      });
+    },
+  );
+
+  group(
+    'Given a worktree whose part notes\' tests pass test/a_test.dart whole, fail test/b_test.dart\'s test with test/c_test.dart\'s under way, as their report says, and end at exit 255 on dart test\'s own error, whose files line prints the three, and whose rerun notes the files it\'s given and passes, '
+    'and a part docs\' check after them, and a check whose cgroup counted one kill of the out-of-memory killer,',
+    () {
+      late String worktree;
+      late String fakes;
+      late List<LandStep> steps;
+
+      setUpAll(() async {
+        worktree = await gitRepository(name: 'atlas');
+        fakes = await _fakes();
+        await File('$fakes/memory.events').writeAsString(_oneKill);
+        steps = [
+          _tests(
+            'notes',
+            _crashing,
+            rerun: 'printf "%s\\n" "\$@" >> $fakes/given',
+            files: _threeFiles,
+          ),
+          _check('docs', 'echo docs'),
+        ];
+      });
+
+      group('when the land\'s steps run,', () {
+        late ({int exit, LandStepsRan steps, List<String> said}) ran;
+        late bool rerun;
+
+        setUpAll(() async {
+          ran = await _said(
+            worktree,
+            steps,
+            memoryEvents: '$fakes/memory.events',
+          );
+          rerun = await File('$fakes/given').exists();
+        });
+
+        test(
+          'then nothing runs again, and the check ends at the notes tests with their exit 255, as a kill ends them (S469).',
+          () {
+            expect(
+              [rerun, ran.exit, ran.steps.steps],
+              [
+                false,
+                255,
+                [(part: 'notes', tests: true, exit: 255)],
+              ],
+            );
+          },
+        );
+
+        test(
+          'then its log says the tests ended on a kill, with the one counted, and why they didn\'t run again (L460).',
+          () {
+            expect(
+              ran.said,
+              containsAll([
+                'killed 0: exit 255, after kills of the out-of-memory '
+                    'killer: 1 counted',
+                'no rerun: they ended with exit 255 after kills of the '
+                    'out-of-memory killer, 1 counted, as a kill ends them',
+              ]),
+            );
+          },
+        );
+      });
+    },
+  );
+
+  group(
+    'Given a worktree whose nightly lists test/a_test.dart, test/b_test.dart and test/c_test.dart, and whose tests pass test/a_test.dart whole, fail test/b_test.dart\'s test with test/c_test.dart\'s under way, as their report says, and end at exit 255 on dart test\'s own error, whose rerun notes the files it\'s given and passes, '
+    'and a check whose cgroup counted no kill of the out-of-memory killer,',
+    () {
+      late String worktree;
+      late String fakes;
+      late List<LandStep> steps;
+
+      setUpAll(() async {
+        worktree = await gitRepository(name: 'atlas');
+        fakes = await _fakes();
+        await File('$fakes/memory.events').writeAsString(_noKill);
+        steps = [
+          _tests(
+            'nightly',
+            _crashing,
+            rerun: 'printf "%s\\n" "\$@" >> $fakes/given',
+            files: _threeFiles,
+          ),
+        ];
+      });
+
+      group('when its steps run with each failing file alone,', () {
+        late ({int exit, LandStepsRan steps, List<String> said}) ran;
+        late String given;
+
+        setUpAll(() async {
+          ran = await _said(
+            worktree,
+            steps,
+            alone: true,
+            memoryEvents: '$fakes/memory.events',
+          );
+          given = await File('$fakes/given').readAsString();
+        });
+
+        test(
+          'then test/b_test.dart runs again by itself, and nothing else does (L460).',
+          () {
+            expect(given, 'test/b_test.dart\n');
+          },
+        );
+
+        test(
+          'then test/c_test.dart, which was under way, is said not run, and the check fails (L460; S473).',
+          () {
+            expect(
+              [
+                ran.steps.notWhole.where((each) => !each.failing).toList(),
+                ran.exit,
+              ],
+              [
+                [(file: 'test/c_test.dart', failing: false)],
+                isNot(0),
+              ],
             );
           },
         );
@@ -1439,17 +1645,86 @@ Future<({int exit, LandStepsRan steps})> _ran(
   List<LandStep> steps, {
   bool alone = false,
 }) async {
+  final ran = await _said(worktree, steps, alone: alone, grace: 0);
+  return (exit: ran.exit, steps: ran.steps);
+}
+
+/// How [steps] ran as a land's check in [worktree], [alone] as a
+/// nightly's: its exit, its steps as its log says them, and each line it
+/// said of them, its land's mark left out (L460). Tests stopping at their
+/// first failure have [grace] seconds to end on their own, as a land
+/// gives them; the kills of the out-of-memory killer are read from
+/// [memoryEvents] when given (mechanics only).
+Future<({int exit, LandStepsRan steps, List<String> said})> _said(
+  String worktree,
+  List<LandStep> steps, {
+  bool alone = false,
+  int grace = stopGrace,
+  String? memoryEvents,
+}) async {
   final ran = await Process.run(
     '/bin/bash',
-    ['-c', landStepsScript('qa', steps, grace: 0, alone: alone)],
+    [
+      '-c',
+      landStepsScript(
+        'qa',
+        steps,
+        grace: grace,
+        alone: alone,
+        memoryEvents: memoryEvents,
+      ),
+    ],
     workingDirectory: worktree,
     environment: scratchGit,
   );
+  final log = ran.stdout as String;
+  final mark = landStepsMark('qa');
   return (
     exit: ran.exitCode,
-    steps: LandStepsRan.read(ran.stdout as String, 'qa'),
+    steps: LandStepsRan.read(log, 'qa'),
+    said: [
+      for (final line in const LineSplitter().convert(log))
+        if (line.startsWith(mark)) line.substring(mark.length),
+    ],
   );
 }
+
+/// What a part's tests do as dart test's run ends on an error of its own
+/// (L460; S522's land, 12-19): their json report shows test/a_test.dart
+/// passing whole, test/b_test.dart's test failing and test/c_test.dart's
+/// started, of the three it counts; their output names b's test failing,
+/// then dart test's own error; and they end with exit 255.
+const _crashing = r'''
+cat > "$RUDDR_TESTS_REPORT" << 'JSON'
+{"type":"start"}
+{"count":3,"type":"allSuites"}
+{"suite":{"id":0,"path":"test/a_test.dart"},"type":"suite"}
+{"group":{"id":1,"suiteID":0,"parentID":null,"name":"","testCount":1},"type":"group"}
+{"test":{"id":2,"name":"a test","suiteID":0,"groupIDs":[1]},"type":"testStart"}
+{"testID":2,"result":"success","hidden":false,"type":"testDone"}
+{"suite":{"id":3,"path":"test/b_test.dart"},"type":"suite"}
+{"group":{"id":4,"suiteID":3,"parentID":null,"name":"","testCount":1},"type":"group"}
+{"test":{"id":5,"name":"b test","suiteID":3,"groupIDs":[4]},"type":"testStart"}
+{"testID":5,"error":"TimeoutException after 0:02:00.000000","type":"error"}
+{"testID":5,"result":"error","hidden":false,"type":"testDone"}
+{"suite":{"id":6,"path":"test/c_test.dart"},"type":"suite"}
+{"group":{"id":7,"suiteID":6,"parentID":null,"name":"","testCount":1},"type":"group"}
+{"test":{"id":8,"name":"c test","suiteID":6,"groupIDs":[7]},"type":"testStart"}
+JSON
+echo "00:01 +1 -1: test/b_test.dart: b test [E]"
+echo "  TimeoutException after 0:02:00.000000"
+echo "Unhandled exception:"
+echo "Bad state: LiveTest.run() may not be called for a closed test."
+exit 255
+''';
+
+/// A cgroup's memory.events, as the kernel writes it, that counts no kill
+/// of the out-of-memory killer (L460).
+const _noKill = 'low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n';
+
+/// A cgroup's memory.events that counts one kill of the out-of-memory
+/// killer (L460).
+const _oneKill = 'low 0\nhigh 0\nmax 3\noom 1\noom_kill 1\noom_group_kill 0\n';
 
 /// test/a_test.dart to test/d_test.dart, as a nightly lists them.
 const _fourFiles = [
