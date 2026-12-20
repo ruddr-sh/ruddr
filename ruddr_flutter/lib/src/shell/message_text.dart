@@ -2139,7 +2139,9 @@ class SuggestedLines extends InheritedWidget {
 /// `.sugg`): under its head, Suggested change, the lines it changes,
 /// [was], removed, then its own, [now], added, on the code's grounds and
 /// signs, in their file's [grammar]'s colours. With no lines known, as
-/// outside a review, its own stand alone.
+/// outside a review, its own stand alone. Its box has no ground of its
+/// own, as `.sugg` has none: its head stands on what holds it, the
+/// composer's grey in Preview (review-r6/p3 A, #note-d).
 class SuggestedChange extends StatelessWidget {
   const SuggestedChange({
     super.key,
@@ -2187,7 +2189,6 @@ class SuggestedChange extends StatelessWidget {
     return Container(
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        color: palette.codeInks.ground,
         borderRadius: BorderRadius.circular(Radii.control(26)),
         border: PixelBorder.allOf(context, color: palette.line),
       ),

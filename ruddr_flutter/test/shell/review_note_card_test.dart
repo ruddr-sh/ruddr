@@ -6,13 +6,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/review.dart';
 import 'package:ruddr_flutter/src/shell/margin.dart' show CardGround;
-import 'package:ruddr_flutter/src/shell/message_text.dart' show SuggestedLine;
+import 'package:ruddr_flutter/src/shell/message_text.dart'
+    show SuggestedChange, SuggestedLine;
 import 'package:ruddr_flutter/src/shell/page_pane.dart'
     show BoxSwitch, CardFoot, DraftCommentChip, PreviewToggle, ThreadDraft;
 import 'package:ruddr_flutter/src/shell/review_code.dart'
     show ReviewLineRow, notedGround;
 import 'package:ruddr_flutter/src/theme/palette.dart';
 
+import '../support/buttons.dart' show groundUnder;
 import '../support/pages.dart';
 import '../support/pull_review_fixtures.dart';
 import '../support/review_fixtures.dart';
@@ -175,6 +177,31 @@ void main() {
                 (line.added, line.text),
             ],
             [(false, line44), (true, '  if (model != state) _keep(model);')],
+          );
+        },
+      );
+
+      testWidgets(
+        'when its box holds words over line 44 changed in a suggestion block and Preview is clicked, '
+        "then Suggested change's head stands on the composer's grey, as the words over it do (review-r6/p3 A).",
+        (tester) async {
+          await startWithReview(tester, backend);
+          await openReviewExpanded(tester);
+          await ctrlClick(tester, line44);
+          await writeInNewNote(
+            tester,
+            'Only once it changed:\n'
+            '```suggestion\n  if (model != state) _keep(model);\n```',
+          );
+
+          await tester.tap(
+            inNewNote(find.bySemanticsLabel(PreviewToggle.label)),
+          );
+          await letPageSettle(tester);
+
+          expect(
+            groundUnder(tester, inNewNote(find.text(SuggestedChange.label))),
+            groundUnder(tester, inNewNote(find.text('Only once it changed:'))),
           );
         },
       );
