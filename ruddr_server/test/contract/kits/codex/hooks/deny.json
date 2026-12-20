@@ -1,0 +1,1 @@
+{"hook_event_name":"PermissionRequest","tool_name":"Bash","tool_input":{"command":"touch /dev/shm/s542-tmp/hc.WEZVKY/denied.txt","description":"May I create /dev/shm/s542-tmp/hc.WEZVKY/denied.txt outside the sandbox?","sandbox_permissions":"require_escalated"}}

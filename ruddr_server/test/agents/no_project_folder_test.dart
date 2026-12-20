@@ -94,8 +94,9 @@ void main() {
                 [
                   (
                     ShortcutsEventKind.lists,
-                    'probe-pineapple, probe-user, imagegen, openai-docs, '
-                        'review-agent, skill-creator, skill-installer',
+                    'probe-pineapple, probe-user, create-statusline, '
+                        'imagegen, openai-docs, review-agent, skill-creator, '
+                        'skill-installer',
                   ),
                 ],
               );

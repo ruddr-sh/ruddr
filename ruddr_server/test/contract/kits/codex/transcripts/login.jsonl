@@ -1,0 +1,14 @@
+{"timestamp":"2026-12-20T12:19:11.822Z","type":"session_meta"}
+{"timestamp":"2026-12-20T12:19:11.827Z","type":"event_msg","payload":{"type":"task_started","turn_attribution":{"turn_trigger":"exec"}}}
+{"timestamp":"2026-12-20T12:19:12.526Z","type":"response_item","payload":{"type":"additional_tools"}}
+{"timestamp":"2026-12-20T12:19:12.526Z","type":"response_item","payload":{"type":"message"}}
+{"timestamp":"2026-12-20T12:19:12.526Z","type":"response_item","payload":{"type":"message"}}
+{"timestamp":"2026-12-20T12:19:12.526Z","type":"response_item","payload":{"type":"message"}}
+{"timestamp":"2026-12-20T12:19:12.526Z","type":"response_item","payload":{"type":"message"}}
+{"timestamp":"2026-12-20T12:19:12.526Z","type":"response_item","payload":{"type":"message"}}
+{"timestamp":"2026-12-20T12:19:12.528Z","type":"world_state"}
+{"timestamp":"2026-12-20T12:19:12.529Z","type":"turn_context"}
+{"timestamp":"2026-12-20T12:19:12.529Z","type":"event_msg","payload":{"type":"thread_settings_applied"}}
+{"timestamp":"2026-12-20T12:19:12.535Z","type":"response_item","payload":{"type":"message"}}
+{"timestamp":"2026-12-20T12:19:12.536Z","type":"event_msg","payload":{"type":"item_completed","item":{"type":"UserMessage","id":"01a29364-4817-7c81-bae4-5b9865821663","content":[{"type":"text","text":"Reply with one word: hello."}]}}}
+{"timestamp":"2026-12-20T12:19:33.324Z","type":"event_msg","payload":{"type":"task_complete","error":{"codex_error_info":{"http_connection_failed":{"http_status_code":401}}},"duration_ms":19829}}

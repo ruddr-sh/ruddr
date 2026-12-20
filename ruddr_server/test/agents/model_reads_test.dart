@@ -110,15 +110,14 @@ void main() {
         expect(
           [for (final model in listed!) model.id],
           [
-            'gpt-6.2-sol',
+            'gpt-6.3-astra',
             'gpt-6.2-astra',
+            'gpt-6.2-sol',
             'gpt-6.1-terra',
             'gpt-6.1-sol',
             'gpt-6-astra',
             'gpt-6-sol',
             'gpt-6-luna',
-            'gpt-5.6-sol',
-            'gpt-5.6-terra',
             'gpt-5.6-luna',
           ],
         );
@@ -147,6 +146,29 @@ void main() {
             ).where((model) => model.first == 'gpt-6.2-sol'),
             [
               ['gpt-6.2-sol', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'],
+            ],
+          );
+        },
+      );
+
+      test(
+        'then gpt-6.3-astra takes persistent after ultra, as its own list holds it.',
+        () {
+          expect(
+            idsAndEfforts(
+              listed,
+            ).where((model) => model.first == 'gpt-6.3-astra'),
+            [
+              [
+                'gpt-6.3-astra',
+                'low',
+                'medium',
+                'high',
+                'xhigh',
+                'max',
+                'ultra',
+                'persistent',
+              ],
             ],
           );
         },
@@ -330,7 +352,16 @@ void main() {
         final listed = await again.read(AgentKind.codex);
 
         expect(idsAndEfforts(listed).take(1), [
-          ['gpt-6.2-sol', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'],
+          [
+            'gpt-6.3-astra',
+            'low',
+            'medium',
+            'high',
+            'xhigh',
+            'max',
+            'ultra',
+            'persistent',
+          ],
         ]);
       },
     );

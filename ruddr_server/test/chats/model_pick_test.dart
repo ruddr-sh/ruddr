@@ -1305,7 +1305,7 @@ void main() {
       );
 
       group(
-        'Given a working Codex chat on gpt-6.1-astra at high, on a server naming its astra as gpt-6.1-astra, and Codex\'s list as recorded, gpt-6.2-astra among its models and gpt-6.1-astra not, yet to be read,',
+        'Given a working Codex chat on gpt-6.1-astra at high, on a server naming its astra as gpt-6.1-astra, and Codex\'s list as recorded, gpt-6.3-astra among its models and gpt-6.1-astra not, yet to be read,',
         () {
           late PauseWorld world;
           late AgentView agent;
@@ -1351,7 +1351,7 @@ void main() {
 
           test(
             'when Codex\'s list is read, '
-            'then the chat runs on gpt-6.1-astra, by its own id, as astra is gpt-6.2-astra.',
+            'then the chat runs on gpt-6.1-astra, by its own id, as astra is gpt-6.3-astra.',
             () async {
               await reads.read(AgentKind.codex);
 
@@ -1404,7 +1404,7 @@ void main() {
 
           test(
             'when Codex\'s list is read and astra at high is picked, '
-            'then the pick waits, on gpt-6.2-astra.',
+            'then the pick waits, on gpt-6.3-astra.',
             () async {
               await reads.read(AgentKind.codex);
               await world.agents.pick(
@@ -1415,14 +1415,14 @@ void main() {
 
               expect(
                 world.agents.pickWaiting(agent.chatId),
-                (model: 'gpt-6.2-astra', effort: 'high'),
+                (model: 'gpt-6.3-astra', effort: 'high'),
               );
             },
           );
 
           test(
             'when Codex\'s list is read and astra at high is picked, '
-            'then the pick its row carries, as JSON, names astra, as an app before L428 reads it, at high, with gpt-6.2-astra\'s id beside them.',
+            'then the pick its row carries, as JSON, names astra, as an app before L428 reads it, at high, with gpt-6.3-astra\'s id beside them.',
             () async {
               await reads.read(AgentKind.codex);
               await world.agents.pick(
@@ -1434,7 +1434,7 @@ void main() {
               final json = world.agents.pickOf(agent.chatId)?.toJson();
               expect(
                 [json?['model'], json?['effort'], json?['id']],
-                ['astra', 'high', 'gpt-6.2-astra'],
+                ['astra', 'high', 'gpt-6.3-astra'],
               );
             },
           );

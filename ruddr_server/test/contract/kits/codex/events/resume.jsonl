@@ -1,0 +1,43 @@
+{"type":"created","data":{"address":"t2","argv":["/bin/bash","-lic","exec \"$0\" \"$@\"","/home/someone/.local/bin/codex","--no-daemon","-c","check_for_update_on_startup=false","-m","gpt-6-luna","-c","model_reasoning_effort=medium","-c","developer_instructions=\"You are a probe agent. Answer in as few words as you can.\"","-C","/dev/shm/s542-tmp/hc.WEZVKY/work","resume","01a29362-bbd0-76e1-95f1-f26401547358"],"cols":200,"created_ms":1797769100056,"cwd":"/dev/shm/s542-tmp/hc.WEZVKY/work","die_with_parent":false,"exit_code":null,"finished_ms":null,"identity":"ghostty","keep":false,"labels":{"app":"ruddr","ruddr.agent":"codex","ruddr.chat":"1","ruddr.launch":"40"},"name":null,"notify":true,"parent":null,"pid":3795385,"reason":null,"reported":false,"rm":false,"rows":120,"screen":"exact","signal":null,"state":"live","status":null,"status_ms":null,"template":null,"title":"","turn":0}}
+{"type":"foreground","data":{"argv":["/home/someone/.local/bin/codex","--no-daemon","-c","check_for_update_on_startup=false","-m","gpt-6-luna","-c","model_reasoning_effort=medium","-c","developer_instructions=\"You are a probe agent. Answer in as few words as you can.\"","-C","/dev/shm/s542-tmp/hc.WEZVKY/work","resume","01a29362-bbd0-76e1-95f1-f26401547358"],"cwd":"/dev/shm/s542-tmp/hc.WEZVKY/work","name":"codex","pid":3795385}}
+{"type":"title","data":{"title":"work"}}
+{"type":"title","data":{"title":"Count ls entries | work"}}
+{"type":"title","data":{"title":"⠼ Count ls entries | work"}}
+{"type":"status","data":{"records":{},"reported":true,"status":{"app":"codex","state":"idle"}}}
+{"type":"title","data":{"title":"⠴ Count ls entries | work"}}
+{"type":"title","data":{"title":"⠦ Count ls entries | work"}}
+{"type":"title","data":{"title":"⠧ Count ls entries | work"}}
+{"type":"title","data":{"title":"⠇ Count ls entries | work"}}
+{"type":"title","data":{"title":"⠏ Count ls entries | work"}}
+{"type":"title","data":{"title":"⠋ Count ls entries | work"}}
+{"type":"title","data":{"title":"⠙ Count ls entries | work"}}
+{"type":"title","data":{"title":"⠹ Count ls entries | work"}}
+{"type":"title","data":{"title":"⠸ Count ls entries | work"}}
+{"type":"title","data":{"title":"⠼ Count ls entries | work"}}
+{"type":"title","data":{"title":"⠴ Count ls entries | work"}}
+{"type":"title","data":{"title":"⠦ Count ls entries | work"}}
+{"type":"title","data":{"title":"⠧ Count ls entries | work"}}
+{"type":"title","data":{"title":"⠇ Count ls entries | work"}}
+{"type":"title","data":{"title":"⠏ Count ls entries | work"}}
+{"type":"title","data":{"title":"⠋ Count ls entries | work"}}
+{"type":"title","data":{"title":"⠙ Count ls entries | work"}}
+{"type":"title","data":{"title":"⠹ Count ls entries | work"}}
+{"type":"title","data":{"title":"⠸ Count ls entries | work"}}
+{"type":"title","data":{"title":"⠼ Count ls entries | work"}}
+{"type":"title","data":{"title":"⠴ Count ls entries | work"}}
+{"type":"title","data":{"title":"⠦ Count ls entries | work"}}
+{"type":"title","data":{"title":"⠧ Count ls entries | work"}}
+{"type":"title","data":{"title":"⠇ Count ls entries | work"}}
+{"type":"title","data":{"title":"⠏ Count ls entries | work"}}
+{"type":"title","data":{"title":"⠋ Count ls entries | work"}}
+{"type":"title","data":{"title":"⠙ Count ls entries | work"}}
+{"type":"title","data":{"title":"⠹ Count ls entries | work"}}
+{"type":"title","data":{"title":"⠸ Count ls entries | work"}}
+{"type":"title","data":{"title":"⠼ Count ls entries | work"}}
+{"type":"title","data":{"title":"⠴ Count ls entries | work"}}
+{"type":"title","data":{"title":"⠦ Count ls entries | work"}}
+{"type":"title","data":{"title":"⠧ Count ls entries | work"}}
+{"type":"title","data":{"title":"⠇ Count ls entries | work"}}
+{"type":"title","data":{"title":"⠏ Count ls entries | work"}}
+{"type":"title","data":{"title":"⠋ Count ls entries | work"}}
+{"type":"title","data":{"title":"Count ls entries | work"}}

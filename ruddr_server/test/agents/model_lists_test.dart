@@ -829,12 +829,12 @@ codex:
       });
 
       test(
-        'when Codex lists its models again, gpt-6.2-astra among them, as recorded, '
-        'then its tab astra launches gpt-6.2-astra, its settings as they were.',
+        'when Codex lists its models again, gpt-6.3-astra among them, as recorded, '
+        'then its tab astra launches gpt-6.3-astra, its settings as they were.',
         () async {
           await reads.read(AgentKind.codex);
 
-          expect(await lists.idOf(AgentKind.codex, 'astra'), 'gpt-6.2-astra');
+          expect(await lists.idOf(AgentKind.codex, 'astra'), 'gpt-6.3-astra');
         },
       );
     },
@@ -905,7 +905,16 @@ codex:
                 [model.name, ...model.efforts],
             ],
             [
-              ['sol', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'],
+              [
+                'GPT-6.3-Astra',
+                'low',
+                'medium',
+                'high',
+                'xhigh',
+                'max',
+                'ultra',
+                'persistent',
+              ],
               [
                 'GPT-6.2-Astra',
                 'low',
@@ -915,6 +924,7 @@ codex:
                 'max',
                 'ultra',
               ],
+              ['sol', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'],
               [
                 'GPT-6.1 Terra',
                 'low',
@@ -928,16 +938,6 @@ codex:
               ['GPT-6-Astra', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'],
               ['GPT-6-Sol', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'],
               ['luna', 'low', 'medium', 'high', 'xhigh', 'max'],
-              ['GPT-5.6-Sol', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'],
-              [
-                'GPT-5.6-Terra',
-                'low',
-                'medium',
-                'high',
-                'xhigh',
-                'max',
-                'ultra',
-              ],
             ],
           );
         },

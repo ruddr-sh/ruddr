@@ -1,0 +1,23 @@
+{"timestamp":"2026-12-20T12:17:36.977Z","type":"session_meta"}
+{"timestamp":"2026-12-20T12:17:36.978Z","type":"event_msg","payload":{"type":"task_started","turn_attribution":{"turn_trigger":"user"}}}
+{"timestamp":"2026-12-20T12:17:37.065Z","type":"response_item","payload":{"type":"additional_tools"}}
+{"timestamp":"2026-12-20T12:17:37.066Z","type":"response_item","payload":{"type":"message"}}
+{"timestamp":"2026-12-20T12:17:37.066Z","type":"response_item","payload":{"type":"message"}}
+{"timestamp":"2026-12-20T12:17:37.066Z","type":"response_item","payload":{"type":"message"}}
+{"timestamp":"2026-12-20T12:17:37.066Z","type":"response_item","payload":{"type":"message"}}
+{"timestamp":"2026-12-20T12:17:37.066Z","type":"response_item","payload":{"type":"message"}}
+{"timestamp":"2026-12-20T12:17:37.071Z","type":"world_state"}
+{"timestamp":"2026-12-20T12:17:37.073Z","type":"turn_context"}
+{"timestamp":"2026-12-20T12:17:37.074Z","type":"event_msg","payload":{"type":"thread_settings_applied","thread_settings":{"model":"gpt-6-luna","reasoning_effort":"low"}}}
+{"timestamp":"2026-12-20T12:17:37.103Z","type":"response_item","payload":{"type":"message"}}
+{"timestamp":"2026-12-20T12:17:37.105Z","type":"event_msg","payload":{"type":"item_completed","item":{"type":"UserMessage","id":"01a29362-d34f-79e2-a5e1-763eae93f99e","content":[{"type":"text","text":"Run `ls` with your shell tool, then reply with how many entries it lists."}]}}}
+{"timestamp":"2026-12-20T12:17:38.283Z","type":"response_item","payload":{"type":"custom_tool_call","call_id":"call_33ea7adf4a52453a91bde19baa1e4847","name":"exec","input":"const r = await tools.exec_command({cmd:\"ls\", max_output_tokens:1000});\ntext(r.output);\n"}}
+{"timestamp":"2026-12-20T12:17:38.304Z","type":"token_usage_record"}
+{"timestamp":"2026-12-20T12:17:38.463Z","type":"event_msg","payload":{"type":"item_completed","item":{"type":"CommandExecution","id":"exec-4fca9b15-34e9-4447-94cf-3aaec2de7910","process_id":"68501","command":["/bin/bash","-lc","ls"],"status":"completed","aggregated_output":""}}}
+{"timestamp":"2026-12-20T12:17:38.482Z","type":"response_item","payload":{"type":"custom_tool_call_output","call_id":"call_33ea7adf4a52453a91bde19baa1e4847","output":[{"type":"input_text","text":"Script completed\nWall time 0.2 seconds\nOutput:\n"},{"type":"input_text","text":""}]}}
+{"timestamp":"2026-12-20T12:17:38.484Z","type":"event_msg","payload":{"type":"token_count","info":{"last_token_usage":{"input_tokens":12820},"model_context_window":258400}}}
+{"timestamp":"2026-12-20T12:17:39.269Z","type":"event_msg","payload":{"type":"item_completed","item":{"type":"AgentMessage","id":"msg_039c30b47eb762c2016b27c7648ce487d2ba086829c20b8c0f","content":[{"type":"Text","text":"0 entries."}],"phase":"final_answer"}}}
+{"timestamp":"2026-12-20T12:17:39.279Z","type":"response_item","payload":{"type":"message"}}
+{"timestamp":"2026-12-20T12:17:39.281Z","type":"token_usage_record"}
+{"timestamp":"2026-12-20T12:17:39.283Z","type":"event_msg","payload":{"type":"token_count","info":{"last_token_usage":{"input_tokens":12876},"model_context_window":258400}}}
+{"timestamp":"2026-12-20T12:17:39.302Z","type":"event_msg","payload":{"type":"task_complete","duration_ms":2325}}
