@@ -49,6 +49,13 @@ enum ChangesPlace {
 
   /// How tall a foot's line is, which the timeline's dots go on in.
   double get _footHeight => _phone ? 40 : 30;
+
+  /// The room over a foot: `.sheet-f`'s while the timeline is longer than
+  /// it shows, so it scrolls under the foot's line and the foot stands
+  /// clear of that line, else `.sheet-f.on`'s, the foot's dots going on
+  /// from the rail.
+  double _overFoot({required bool scrolls}) =>
+      scrolls ? (_phone ? 12 : 10) : (_phone ? 2 : 0);
 }
 
 /// The icon of [kind], in its colour: the new in the accent, the fixed in
@@ -505,6 +512,10 @@ class WhatsNewSheet extends HookConsumerWidget {
     final all = useState(this.all);
     final scroll = useWheelGlideController();
     final more = useState(false);
+    // Whether the timeline is longer than the sheet shows: its length, never
+    // where it is scrolled to, sets the room over the foot, so nothing moves
+    // as it scrolls.
+    final scrolls = useState(false);
     // What's new is the first node: the running build's, with its news,
     // which it keeps as it folds away once they're shown; Changes, every
     // node.
@@ -620,6 +631,8 @@ class WhatsNewSheet extends HookConsumerWidget {
               ),
             ],
           );
+    // Whether the foot holds anything: Changes' at its end holds nothing.
+    final footed = !all.value || more.value;
     final body = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -637,7 +650,9 @@ class WhatsNewSheet extends HookConsumerWidget {
         Flexible(
           child: NotificationListener<ScrollMetricsNotification>(
             onNotification: (notification) {
-              more.value = notification.metrics.extentAfter > 0;
+              final metrics = notification.metrics;
+              more.value = metrics.extentAfter > 0;
+              scrolls.value = metrics.maxScrollExtent > metrics.minScrollExtent;
               return false;
             },
             child: NotificationListener<ScrollUpdateNotification>(
@@ -656,7 +671,7 @@ class WhatsNewSheet extends HookConsumerWidget {
                     nodes: nodes,
                     place: place,
                     all: all.value,
-                    goesOn: !all.value || more.value,
+                    goesOn: footed,
                   ),
                 ],
               ),
@@ -666,7 +681,12 @@ class WhatsNewSheet extends HookConsumerWidget {
         // Where the timeline goes on stands 4 px out, so its dots are on the
         // rail.
         Padding(
-          padding: EdgeInsets.fromLTRB(8, phone ? 2 : 0, 12, 0),
+          padding: EdgeInsets.fromLTRB(
+            8,
+            place._overFoot(scrolls: scrolls.value && footed),
+            12,
+            0,
+          ),
           child: AnimatedSwitcher(
             duration: motion.short,
             switchInCurve: Motion.curve,

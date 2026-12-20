@@ -272,6 +272,40 @@ void main() {
     expect(size, desktopDrawing);
   });
 
+  testWidgets(
+    'Given the app after the Reopen that brought the second of two builds, which brought 40 changes, more than the sheet shows, in the light theme, '
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      await startOnDesktop(
+        tester,
+        Brightness.light,
+        LongChanges.afterReopen(builds: 2, each: 40),
+      );
+
+      final size = await captureWindow(tester, 'whats-new.after-long.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    'Given the app after the Reopen that brought the second of two builds, which brought 40 changes, more than the sheet shows, in the dark theme, '
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      await startOnDesktop(
+        tester,
+        Brightness.dark,
+        LongChanges.afterReopen(builds: 2, each: 40),
+      );
+
+      final size = await captureWindow(tester, 'whats-new.after-long.dark');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
   testWidgets('Given the phone after the update that brought 5ecfe92, in the '
       'light theme, '
       'when the screen is captured, '
@@ -293,6 +327,46 @@ void main() {
 
     expect(size, phoneDrawing);
   });
+
+  testWidgets(
+    'Given the phone after the update that brought the second of two builds, which brought 40 changes, more than the sheet shows, in the light theme, '
+    'when the screen is captured, '
+    'then the capture is the size of a phone drawing.',
+    (tester) async {
+      await startOnPhone(
+        tester,
+        Brightness.light,
+        LongChanges.afterReopen(builds: 2, each: 40),
+      );
+
+      final size = await captureWindow(
+        tester,
+        'whats-new.phone-after-long.light',
+      );
+
+      expect(size, phoneDrawing);
+    },
+  );
+
+  testWidgets(
+    'Given the phone after the update that brought the second of two builds, which brought 40 changes, more than the sheet shows, in the dark theme, '
+    'when the screen is captured, '
+    'then the capture is the size of a phone drawing.',
+    (tester) async {
+      await startOnPhone(
+        tester,
+        Brightness.dark,
+        LongChanges.afterReopen(builds: 2, each: 40),
+      );
+
+      final size = await captureWindow(
+        tester,
+        'whats-new.phone-after-long.dark',
+      );
+
+      expect(size, phoneDrawing);
+    },
+  );
 
   testWidgets('Given the phone\'s Changes, grown from What\'s new to the '
       'screen\'s top, in the '
