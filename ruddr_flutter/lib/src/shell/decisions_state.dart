@@ -2641,9 +2641,10 @@ DecisionGiving? givingOf(
       if (field.picked.contains(option.id)) option.id,
   ];
   // Your answer with its agent takes no other until it replies: only notes
-  // go (design page 2's round 2).
+  // go (design page 2's round 2); and a closed one takes a note alone,
+  // which reopens it (A383).
   return switch (decision.kind) {
-    _ when decision.locked =>
+    _ when decision.locked || !decision.open =>
       worded ? DecisionGiving.note(field.pin, words) : null,
     DecisionKind.check when done => DecisionGiving.answer(const [], words),
     DecisionKind.one || DecisionKind.several when picked.isNotEmpty =>

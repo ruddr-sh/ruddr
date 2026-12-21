@@ -53,8 +53,9 @@ import '../shell/on_its_way.dart';
 /// to the question; on an option's, Answer under it answers with the
 /// option and your words, or of several, with what you ticked, each page
 /// its tick. Settled or built, it shows how it was settled,
-/// its question and its thread, and the pages cross-fade into that as its
-/// agent settles it. While it shows, a reply in it is seen, so that none
+/// its question and its thread, over the field, whose note reopens it
+/// (A383), and the pages cross-fade into that as its agent settles it, and
+/// back as it reopens. While it shows, a reply in it is seen, so that none
 /// calls you as you read it, but not as it slides out; the versions you
 /// saw stay as they were, since it marks no patch. Once the server takes
 /// your answer, Answer's or a check's Done, it passes on to the next one
@@ -1011,6 +1012,8 @@ class _Dots extends StatelessWidget {
 /// words and the keys with it; what's under it cross-fades as the page
 /// changes, and the foot's height glides to what comes (motion.md). Why
 /// the last you gave didn't go stands under the field, as on the desktop.
+/// Settled, built or withdrawn, it is the field alone, whose Send sends a
+/// note on the question, which reopens it (A383).
 class _Foot extends HookConsumerWidget {
   const _Foot({required this.decision, required this.view, this.option});
 
@@ -1026,8 +1029,10 @@ class _Foot extends HookConsumerWidget {
     final motion = Motion.of(context);
     final id = decision.id;
     // Your answer locks the options until its agent replies: each page's
-    // foot is the field then, for a note (design page 2's round 2).
-    final option = decision.locked ? null : this.option;
+    // foot is the field then, for a note (design page 2's round 2); and a
+    // closed one's is, a note reopening it (A383).
+    final closed = !decision.open;
+    final option = decision.locked || closed ? null : this.option;
     final notifier = ref.read(decisionFieldProvider(id).notifier);
     final refusal = ref.watch(
       decisionFieldProvider(id).select((field) => field.refusal),
@@ -1102,7 +1107,8 @@ class _Foot extends HookConsumerWidget {
       null
           when decision.kind == DecisionKind.check &&
               !decision.locked &&
-              !decision.answerWaits =>
+              !decision.answerWaits &&
+              !closed =>
         Padding(
           padding: const EdgeInsets.only(top: 8),
           child: Button(
@@ -1144,7 +1150,11 @@ class _Foot extends HookConsumerWidget {
             look: BoxLook.phone,
             focus: focus,
             send: option == null ? BoxSend.always : BoxSend.none,
-            hint: decision.locked ? 'Add a note for $agent' : 'Write a note',
+            hint: switch (decision) {
+              _ when closed => 'Write to reopen it',
+              Decision(locked: true) => 'Add a note for $agent',
+              _ => 'Write a note',
+            },
             onEnter: option == null ? send : answer,
           ),
           if (refusal != null)
@@ -1256,7 +1266,8 @@ class _Ticks extends ConsumerWidget {
 
 /// A settled or built decision on the phone (the decisions page's phone,
 /// Answered): how it was settled, its question, and its thread, where its
-/// agent's reply comes under your answer.
+/// agent's reply comes under your answer; at its foot, the decision's
+/// field, whose note reopens it (A383), when the pages come back.
 class _Answered extends ConsumerWidget {
   const _Answered({super.key, required this.decision, required this.view});
 
@@ -1264,25 +1275,34 @@ class _Answered extends ConsumerWidget {
   final DecisionView view;
 
   // At its foot, its thread's, it follows what comes in (L69), and goes
-  // there as you ask its newest reply into sight (A236).
+  // there as you ask its newest reply into sight (A236). Under it, the
+  // decision's field, whose note reopens it (A383).
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final ask = footAskOf(ref, decisionThread(decision.id));
-    return FollowsFoot(
-      entries: view.thread.length,
-      calls: callsIn(view),
-      toFoot: ask.toFoot,
-      onToFoot: ask.onToFoot,
-      padding: const EdgeInsets.fromLTRB(16, 6, 16, 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 14,
-        children: [
-          _SettledBand(decision: decision, view: view),
-          _Question(view.question),
-          DecisionThread(decision: decision, view: view, write: false),
-        ],
-      ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(
+          child: FollowsFoot(
+            entries: view.thread.length,
+            calls: callsIn(view),
+            toFoot: ask.toFoot,
+            onToFoot: ask.onToFoot,
+            padding: const EdgeInsets.fromLTRB(16, 6, 16, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 14,
+              children: [
+                _SettledBand(decision: decision, view: view),
+                _Question(view.question),
+                DecisionThread(decision: decision, view: view, write: false),
+              ],
+            ),
+          ),
+        ),
+        _Foot(decision: decision, view: view),
+      ],
     );
   }
 }

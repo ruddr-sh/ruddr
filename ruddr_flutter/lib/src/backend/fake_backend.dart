@@ -5476,6 +5476,10 @@ class FakeBackend implements Backend {
     }
     decided.add((id, entry));
     tellView(id, _views[id]!.gained(entry));
+    // Yours on a closed one reopens it as its agent gets it (A383): at
+    // once, or once its page's notes are sent.
+    final reopens = !decision.open && entry.kind == DecisionEntryKind.note;
+    if (reopens) _reopening.add((id, entry.id!));
     if (together &&
         entry.kind == DecisionEntryKind.note &&
         decision.unsent(number)) {
@@ -5503,8 +5507,13 @@ class FakeBackend implements Backend {
       return entry;
     }
     // An open decision waits on its agent from then on, with your answer
-    // when it is one, which its options' titles name (S76).
-    if (decision.open) {
+    // when it is one, which its options' titles name (S76); a closed one
+    // your note reopened, with your note.
+    if (reopens) {
+      decisions = [
+        for (final each in _decisions) each.id == id ? _reopened(each) : each,
+      ];
+    } else if (decision.open) {
       final titles = {
         for (final option in view.options) option.id: option.title ?? '',
       };
@@ -5535,6 +5544,19 @@ class FakeBackend implements Backend {
     _giveOwed(decision.chat);
     return entry;
   }
+
+  /// Your notes written on a closed decision, by its id and theirs, each of
+  /// which reopens it as its agent gets it (A383), as the server marks them.
+  final _reopening = <(DecisionId, String)>{};
+
+  /// [decision], closed, open again as your note reopened it (A383):
+  /// waiting, on its agent with your note, no answer of yours pending.
+  static Decision _reopened(Decision decision) => decision.copyWith(
+    state: DecisionState.waiting,
+    waitsOn: () => WaitsOn.agent,
+    waitsSince: () => null,
+    answered: () => null,
+  );
 
   /// Decision [id]'s agent replies [text] in its thread, as `ruddr decision
   /// reply` does: its view's thread gains the reply, and its row waits on
@@ -5721,16 +5743,27 @@ class FakeBackend implements Backend {
           entry,
     ];
     final now = _clock.now();
+    // A closed one your note reopened while it waited reopens as it's sent
+    // (A383).
+    final reopens =
+        !question.open &&
+        waited.any((entry) => _reopening.contains((question.id, entry.id)));
     decisions = [
       for (final each in _decisions)
         each.id == question.id
-            ? each.copyWith(
-                sentUpTo: math.max(each.sentUpTo, upTo),
-                waitsOn: waited.isEmpty || !each.open
-                    ? null
-                    : () => WaitsOn.agent,
-                waitsSince: waited.isEmpty || !each.open ? null : () => null,
-              )
+            ? reopens
+                  ? _reopened(
+                      each,
+                    ).copyWith(sentUpTo: math.max(each.sentUpTo, upTo))
+                  : each.copyWith(
+                      sentUpTo: math.max(each.sentUpTo, upTo),
+                      waitsOn: waited.isEmpty || !each.open
+                          ? null
+                          : () => WaitsOn.agent,
+                      waitsSince: waited.isEmpty || !each.open
+                          ? null
+                          : () => null,
+                    )
             : each,
     ];
     if (waited.isEmpty) return;

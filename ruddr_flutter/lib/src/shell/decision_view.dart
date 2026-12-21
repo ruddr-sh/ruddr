@@ -280,10 +280,11 @@ class DecisionPane extends HookConsumerWidget {
         children: [passing, own],
       ),
     };
-    // The field goes as the decision settles: a settled one takes no answer
-    // (the decisions page's settled state).
+    // Every decision keeps its field: a closed one's takes a note, which
+    // reopens it (A383; the owner, 2026-12-21: "I should be able to send a
+    // message to a decision that was closed to reopen it").
     final foot = Fold(
-      child: !readOnly && decision.open
+      child: !readOnly
           ? DecisionFoot(
               decision: decision,
               view: view,
@@ -296,7 +297,7 @@ class DecisionPane extends HookConsumerWidget {
     final thread = DecisionThread(
       decision: decision,
       view: view,
-      write: decision.open,
+      write: !readOnly,
       ruled: !expanded,
       from: threadFrom,
     );
@@ -518,8 +519,8 @@ class DecisionPane extends HookConsumerWidget {
                   ),
                 ),
               ),
-              // With no field under it, as once settled, it ends rounded.
-              !readOnly && decision.open
+              // With no field under it, as an old version, it ends rounded.
+              !readOnly
                   ? const BorderRadius.vertical(top: round)
                   : const BorderRadius.all(round),
             ),

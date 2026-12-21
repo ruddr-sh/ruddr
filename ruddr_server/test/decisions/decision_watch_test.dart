@@ -566,8 +566,7 @@ void main() {
       );
 
       group(
-        'Given shell/p1 "Where does the live app\'s window go?" in the project "app", settled on A, '
-        'and your note n1 "Ship it" on A,',
+        'Given shell/p1 "Where does the live app\'s window go?" in the project "app", answered A by you with "Ship it", n1, and settled on A,',
         () {
           late DecisionWorld world;
           late Teammate coordinator;
@@ -578,13 +577,13 @@ void main() {
             );
             coordinator = await world.coordinatorOf('app');
             await openIn(world, coordinator, 'shell', window);
-            await world.decisions.settle(coordinator.token, 'shell/p1', ['A']);
-            await world.decisions.note(
+            await world.decisions.answer(
               (await world.rowsOf(coordinator)).single.id!,
               version: 1,
-              pin: 'A',
-              text: 'Ship it',
+              options: ['A'],
+              note: 'Ship it',
             );
+            await world.decisions.settle(coordinator.token, 'shell/p1', ['A']);
           });
 
           test(

@@ -1938,7 +1938,10 @@ void main() {
     });
 
     testWidgets('when its agent settles it on A, '
-        'then the pages go, the dots and the foot with them.', (tester) async {
+        'then the pages go, the dots with them, '
+        'and its field asks for a note that reopens it (A383).', (
+      tester,
+    ) async {
       await showPhoneDecision(
         tester,
         backend,
@@ -1952,7 +1955,7 @@ void main() {
       await settle(tester);
 
       expect(onDecision(find.byType(PageView)), findsNothing);
-      expect(decisionField, findsNothing);
+      expect(onDecision(find.text('Write to reopen it')), findsOneWidget);
     });
 
     testWidgets('when its agent settles it on A, '
@@ -2020,42 +2023,44 @@ void main() {
     });
   });
 
-  testWidgets('Given P13 settled on A, '
-      'when its screen opens, '
-      'then it shows how it was settled, its question and its thread.', (
-    tester,
-  ) async {
-    final backend = PhoneDecisionPage.backend(
-      decisions: PhoneDecisionPage.decisionsWith(
-        PhoneDecisionPage.p13.copyWith(state: DecisionState.settled),
-      ),
-      views: {PhoneDecisionPage.p13.id: PhoneDecisionPage.p13Settled},
-    );
+  testWidgets(
+    'Given P13 settled on A, '
+    'when its screen opens, '
+    'then it shows how it was settled, its question, its thread and the field that reopens it (A383).',
+    (tester) async {
+      final backend = PhoneDecisionPage.backend(
+        decisions: PhoneDecisionPage.decisionsWith(
+          PhoneDecisionPage.p13.copyWith(state: DecisionState.settled),
+        ),
+        views: {PhoneDecisionPage.p13.id: PhoneDecisionPage.p13Settled},
+      );
 
-    await showPhoneDecision(
-      tester,
-      backend,
-      PhoneDecisionPage.p13.id,
-      at: afterTheSettle,
-    );
+      await showPhoneDecision(
+        tester,
+        backend,
+        PhoneDecisionPage.p13.id,
+        at: afterTheSettle,
+      );
 
-    expect(wordsIn(tester, find.byType(DecisionScreen)), [
-      'P13 · Shell',
-      'Design pages · settled',
-      'Settled on A · Home is the only root',
-      'How does the phone navigate?',
-      'THREAD',
-      '· 2',
-      'you',
-      '14:33',
-      'answered A',
-      'As drawn.',
-      'Design pages',
-      '14:34',
-      PhoneDecisionPage.p13Reply.text!,
-      'Settled on A',
-    ]);
-  });
+      expect(wordsIn(tester, find.byType(DecisionScreen)), [
+        'P13 · Shell',
+        'Design pages · settled',
+        'Settled on A · Home is the only root',
+        'How does the phone navigate?',
+        'THREAD',
+        '· 2',
+        'you',
+        '14:33',
+        'answered A',
+        'As drawn.',
+        'Design pages',
+        '14:34',
+        PhoneDecisionPage.p13Reply.text!,
+        'Settled on A',
+        'Write to reopen it',
+      ]);
+    },
+  );
 
   testWidgets('Given P13 built by 3 commits, '
       'when its screen opens, '

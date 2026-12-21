@@ -33,7 +33,12 @@ const plans = [
 ///   check is (AutoResume): Pro, Max and Ultra;
 /// - your answer sets its plan, as it does to a question a change asked
 ///   before S245, still open, and a plan set on its row meanwhile
-///   ([setPlan]) withdraws the question.
+///   ([setPlan]) withdraws the question;
+/// - your note on its question, settled or withdrawn, reopens it, as any
+///   decision's does (A383), and your answer then sets its plan again. A
+///   server from before A383 let a question go from its row once answered,
+///   or once its row set the plan; as it [start]s, each such question goes
+///   back to its row ([_relink]).
 ///
 /// It takes the readings from its making on, and acts on them once
 /// [start]ed, after the chats and the decisions are read.
@@ -75,6 +80,8 @@ final class PlanQuestions {
   /// Acts on the readings taken so far, and on each later one, and hears
   /// your answers.
   void start() {
+    // Ahead of any answer heard.
+    if (!_started.isCompleted) unawaited(_serial.run(_relink));
     _answers ??= decisions.serverAnswers.listen(
       (answer) => unawaited(_serial.run(() => _answered(answer))),
     );
@@ -86,15 +93,15 @@ final class PlanQuestions {
     await _answers?.cancel();
   }
 
-  /// Sets subscription [id]'s plan to [plan], as its row does: the question
-  /// open on it, if any, is withdrawn, as no longer needed.
+  /// Sets subscription [id]'s plan to [plan], as its row does: its
+  /// question, while it's open, is withdrawn, as no longer needed.
   ///
   /// Throws [AgentException] `notFound` for no such subscription kept.
   Future<void> setPlan(int id, SubscriptionPlan plan) async {
-    final open = await subscriptions.setPlan(id, plan);
-    if (open != null) {
+    final question = await subscriptions.setPlan(id, plan);
+    if (question != null) {
       await decisions.withdrawServerDecision(
-        open,
+        question,
         'Its plan was set on its row: ${_title(plan)}.',
       );
     }
@@ -124,6 +131,41 @@ final class PlanQuestions {
       at: read.reading.at,
       questionId: question,
     );
+  }
+
+  /// Links each subscription with no plan question kept to the one the
+  /// server asked of it, as a server from before A383 let it go once your
+  /// answer or its row set the plan: the server's own decision of [topic]
+  /// whose question is the one it wrote for the subscription's name, "What
+  /// plan is Second on?", or "What plan is Second on now?" as a change asked
+  /// it before S245, opened after the subscription was added (the
+  /// coordinator's ruling on A383's round 3): one opened before it, or
+  /// with no time kept, is a removed one's of the name it's added again
+  /// under, or can't be told from one. Linked only where exactly one is
+  /// its, and none other's; one renamed since, or matched twice, stays as
+  /// it is.
+  Future<void> _relink() async {
+    final rows = subscriptions.of(tokenAgent);
+    if (rows.every((row) => row.planQuestionId != null)) return;
+    final asked = await decisions.serverDecisionsOf(topic);
+    final kept = {for (final row in rows) ?row.planQuestionId};
+    for (final row in rows) {
+      if (row.planQuestionId != null) continue;
+      final questions = {
+        'What plan is ${row.name} on?',
+        'What plan is ${row.name} on now?',
+      };
+      final its = [
+        for (final decision in asked)
+          if (questions.contains(decision.question) &&
+              (decision.openedAt?.isAfter(row.addedAt) ?? false) &&
+              !kept.contains(decision.id))
+            decision.id,
+      ];
+      if (its.length != 1) continue;
+      await subscriptions.linkQuestion(row.id!, its.single);
+      kept.add(its.single);
+    }
   }
 
   Future<void> _answered(ServerAnswer answer) async {

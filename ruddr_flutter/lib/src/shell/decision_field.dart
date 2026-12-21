@@ -35,9 +35,11 @@ import 'pages_state.dart';
 /// decision's look: on the desktop, Enter or Ctrl+Enter gives what it holds
 /// and Shift+Enter starts a new line, as the composer sends; on the phone,
 /// Enter starts a new line (chat.md, *Enter sends on the desktop,
-/// Shift+Enter writes*).
+/// Shift+Enter writes*). Settled, built or withdrawn, it takes a note
+/// alone, with Send, which reopens the decision (A383).
 /// Under it, who waits for the decision, or why the last you gave didn't go
-/// (decisions-app.md, A37's answers). What it holds is the decision's, kept
+/// (decisions-app.md, A37's answers), nothing while it's closed, as its band
+/// says why. What it holds is the decision's, kept
 /// while the window runs ([decisionFieldProvider]).
 class DecisionFoot extends HookConsumerWidget {
   const DecisionFoot({
@@ -76,6 +78,9 @@ class DecisionFoot extends HookConsumerWidget {
     useKeysWhenAsked(context, ref, id, focus);
 
     final check = decision.kind == DecisionKind.check;
+    // Settled, built or withdrawn, it takes a note alone, which reopens it
+    // (A383).
+    final closed = !decision.open;
     final agent = ref.watch(agentNameProvider(decision.chat));
     // Your answer locks its options until its agent replies; notes still go
     // (design page 2's round 2).
@@ -111,7 +116,7 @@ class DecisionFoot extends HookConsumerWidget {
         giving != null && (giving.note || giving.options.isNotEmpty);
     // A check's Done waits with its page's notes once given, Delete in its
     // thread taking it back (S136).
-    final given = locked || decision.answerWaits;
+    final given = locked || decision.answerWaits || closed;
     // Gold answers what waits on you, an answer or a check's Done; a note
     // alone goes on your own time, in ink (shell.md, *What you do on your
     // own time is ink, as Send*).
@@ -157,6 +162,7 @@ class DecisionFoot extends HookConsumerWidget {
       send: BoxSend.none,
       focus: focus,
       hint: switch (decision.kind) {
+        _ when closed => 'Write to reopen it',
         // Round 2's: a note for its agent while your answer is with it, an
         // answer or a note once it replied to yours, and a note with an
         // answer you picked.
@@ -210,7 +216,8 @@ class DecisionFoot extends HookConsumerWidget {
     final agentChat = ref.watch(drawnChatOf(decision.chat)).chats.firstOrNull;
     final said = switch (field.refusal) {
       final reason? => 'Not sent: $reason',
-      null when expanded => null,
+      // Closed, its band says why, and nothing waits for it.
+      null when expanded || closed => null,
       null => whoWaitsFor(
         decision,
         chat,

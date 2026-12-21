@@ -168,6 +168,132 @@ void main() {
               });
             },
           );
+
+          group(
+            'when its chat\'s status line first reads its windows at 09:00, you answer Max, then note "It moved to Ultra this morning" on its question and answer Ultra,',
+            () {
+              setUp(() async {
+                world.machine.limits(
+                  chat,
+                  readingOf(DateTime.utc(2026, 11, 27, 9), weekUsed: 20),
+                );
+                await until(() => world.question('p1') != null, what: 'p1');
+                final question = world.question('p1')!.id!;
+                await world.decisions.decisions.answer(
+                  question,
+                  version: 1,
+                  options: ['B'],
+                );
+                await until(
+                  () =>
+                      world.subscriptions.byId(second)?.plan ==
+                      SubscriptionPlan.max,
+                  what: 'Second on Max',
+                );
+                await world.decisions.decisions.note(
+                  question,
+                  version: 1,
+                  pin: 'q',
+                  text: 'It moved to Ultra this morning',
+                );
+                await world.decisions.decisions.answer(
+                  question,
+                  version: 1,
+                  options: ['C'],
+                );
+                await until(
+                  () =>
+                      world.subscriptions.byId(second)?.plan ==
+                      SubscriptionPlan.ultra,
+                  what: 'Second on Ultra',
+                );
+              });
+
+              test(
+                'then Second is on Ultra, its question settled again (A383).',
+                () {
+                  expect(
+                    [
+                      world.subscriptions.byId(second)?.plan,
+                      world.question('p1')?.state,
+                    ],
+                    [SubscriptionPlan.ultra, DecisionState.settled],
+                  );
+                },
+              );
+            },
+          );
+
+          group(
+            'when its chat\'s status line first reads its windows at 09:00, you answer Max, its row lets its question go as a server before A383 did, the server starts again, and you note "It moved to Ultra this morning" on its question and answer Ultra,',
+            () {
+              setUp(() async {
+                world.machine.limits(
+                  chat,
+                  readingOf(DateTime.utc(2026, 11, 27, 9), weekUsed: 20),
+                );
+                await until(() => world.question('p1') != null, what: 'p1');
+                final question = world.question('p1')!.id!;
+                await world.decisions.decisions.answer(
+                  question,
+                  version: 1,
+                  options: ['B'],
+                );
+                await until(
+                  () =>
+                      world.subscriptions.byId(second)?.plan ==
+                      SubscriptionPlan.max,
+                  what: 'Second on Max',
+                );
+                final session = builder.build();
+                final row = (await AgentSubscription.db.findById(
+                  session,
+                  second,
+                ))!;
+                await AgentSubscription.db.updateRow(
+                  session,
+                  row.copyWith(planQuestionId: null),
+                  columns: (t) => [t.planQuestionId],
+                );
+                await world.startAgain(now: () => now);
+                await world.decisions.decisions.note(
+                  question,
+                  version: 1,
+                  pin: 'q',
+                  text: 'It moved to Ultra this morning',
+                );
+                await world.decisions.decisions.answer(
+                  question,
+                  version: 1,
+                  options: ['C'],
+                );
+                await until(
+                  () =>
+                      world.subscriptions.byId(second)?.plan ==
+                      SubscriptionPlan.ultra,
+                  what: 'Second on Ultra',
+                );
+              });
+
+              test(
+                'then Second is on Ultra, its question kept again and settled (A383).',
+                () {
+                  expect(
+                    [
+                      world.subscriptions.byId(second)?.plan,
+                      world.subscriptions.byId(second)?.planQuestionId,
+                      world.question('p1')?.state,
+                    ],
+                    [
+                      SubscriptionPlan.ultra,
+                      world.question('p1')?.id,
+                      DecisionState.settled,
+                    ],
+                  );
+                },
+              );
+            },
+          );
         },
       );
 
@@ -503,6 +629,119 @@ void main() {
               );
             });
           });
+        },
+      );
+
+      group(
+        'Given Second\'s plan question answered Max, Second removed and added again an hour later on Pro, and Third\'s question open, on a server whose clock the decisions share,',
+        () {
+          late PlanWorld world;
+          late DateTime clock;
+          late int replacement;
+          late int third;
+          late int secondQuestion;
+          late int thirdQuestion;
+
+          setUp(() async {
+            // The decisions open on the machine's clock, which the
+            // subscriptions' must keep up with for "added after" to read
+            // as the server's own.
+            clock = DateTime.now().toUtc();
+            world = await PlanWorld.start(builder, now: () => clock);
+            final second = (await world.subscriptions.add(
+              'Second',
+              token,
+            )).id!;
+            third = (await world.subscriptions.add(
+              'Third',
+              'sk-ant-oat01-third-made-up',
+            )).id!;
+            final decisions = world.decisions.decisions;
+            secondQuestion = await decisions.openServerDecision(
+              world.coordinator.chatId,
+              topic: PlanQuestions.topic,
+              kind: DecisionKind.one,
+              markdown: '# What plan is Second on?\n## A. Max\n## B. Ultra',
+            );
+            await world.subscriptions.asked(
+              second,
+              at: clock,
+              questionId: secondQuestion,
+            );
+            thirdQuestion = await decisions.openServerDecision(
+              world.coordinator.chatId,
+              topic: PlanQuestions.topic,
+              kind: DecisionKind.one,
+              markdown: '# What plan is Third on?\n## A. Max\n## B. Ultra',
+            );
+            await world.subscriptions.asked(
+              third,
+              at: clock,
+              questionId: thirdQuestion,
+            );
+            await decisions.answer(secondQuestion, version: 1, options: ['A']);
+            await until(
+              () =>
+                  world.subscriptions.byId(second)?.plan ==
+                  SubscriptionPlan.max,
+              what: 'Second on Max',
+            );
+            await world.subscriptions.remove(second);
+            clock = clock.add(const Duration(hours: 1));
+            replacement = (await world.subscriptions.add(
+              'Second',
+              'sk-ant-oat01-second-again-made-up',
+              plan: SubscriptionPlan.pro,
+            )).id!;
+          });
+
+          group(
+            'when the server starts again, you note "It moved to Ultra this morning" on the removed Second\'s question and answer Ultra, then answer Third\'s Max,',
+            () {
+              setUp(() async {
+                await world.startAgain(now: () => clock);
+                final decisions = world.decisions.decisions;
+                await decisions.note(
+                  secondQuestion,
+                  version: 1,
+                  pin: 'q',
+                  text: 'It moved to Ultra this morning',
+                );
+                await decisions.answer(
+                  secondQuestion,
+                  version: 1,
+                  options: ['B'],
+                );
+                // Third's answer goes through PlanQuestions after Second's,
+                // so once it's taken, Second's was too.
+                await decisions.answer(
+                  thirdQuestion,
+                  version: 1,
+                  options: ['A'],
+                );
+                await until(
+                  () =>
+                      world.subscriptions.byId(third)?.plan ==
+                      SubscriptionPlan.max,
+                  what: 'Third on Max',
+                );
+              });
+
+              test(
+                'then the Second added again stays on Pro, with no question linked, and the removed one\'s question is settled (A383, the coordinator\'s ruling on round 3).',
+                () {
+                  expect(
+                    [
+                      world.subscriptions.byId(replacement)?.plan,
+                      world.subscriptions.byId(replacement)?.planQuestionId,
+                      world.question('p1')?.state,
+                    ],
+                    [SubscriptionPlan.pro, isNull, DecisionState.settled],
+                  );
+                },
+              );
+            },
+          );
         },
       );
 

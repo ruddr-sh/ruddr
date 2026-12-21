@@ -164,8 +164,9 @@ abstract class AgentSubscription
   /// asked. No reading asks a set one (S245).
   DateTime? planAskedAt;
 
-  /// The server's decision that asks its plan now (S222), whose answer
-  /// sets it; null while none is open.
+  /// The server's decision that asked its plan (S222), whose answer sets
+  /// it, and sets it again after your note reopened it (A383); null while
+  /// none was asked. Its row setting the plan withdraws it while it's open.
   int? planQuestionId;
 
   @override
@@ -511,8 +512,9 @@ class AgentSubscriptionTable extends _is.Table<int?> {
   /// asked. No reading asks a set one (S245).
   late final _is.ColumnDateTime planAskedAt;
 
-  /// The server's decision that asks its plan now (S222), whose answer
-  /// sets it; null while none is open.
+  /// The server's decision that asked its plan (S222), whose answer sets
+  /// it, and sets it again after your note reopened it (A383); null while
+  /// none was asked. Its row setting the plan withdraws it while it's open.
   late final _is.ColumnInt planQuestionId;
 
   @override

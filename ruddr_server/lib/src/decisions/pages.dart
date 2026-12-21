@@ -2201,10 +2201,11 @@ final class PageService {
   /// whose notes went together, each thread that holds some is read at
   /// once, before anything moves, so one that can't be read fails the Send
   /// with nothing sent. Then one transaction sends them: its sentUpTo and
-  /// each question's moved to the latest of yours. Then a send entry in
-  /// each of those threads at this time, its record of that, the files
-  /// written beside each other at once, so their flushes share the disk's
-  /// ([DecisionService._sendEntryIn]). Then every device is told of the
+  /// each question's moved to the latest of yours, and each closed question
+  /// a note of yours among them reopened open again (A383). Then a send
+  /// entry in each of those threads at this time, its record of that, the
+  /// files written beside each other at once, so their flushes share the
+  /// disk's ([DecisionService._sendEntryIn]). Then every device is told of the
   /// rows back to back ([_kept], [DecisionService._keptAll]), so whom they
   /// wait on and what waits to be sent move in one step, and of the
   /// entries; then their lines in the chat at it, the page's and its
@@ -2262,6 +2263,18 @@ final class PageService {
       ...pageBatch,
       for (final question in sending) ...batches[question.id]!,
     ]);
+    // A closed question your note reopened while it waited reopens as it's
+    // sent (A383): nothing of it waits once this send is in.
+    final reopened = {
+      for (final question in sending)
+        if (DecisionService._isClosed(question) &&
+            DecisionService._closingIn(
+                  threads[question.id]!,
+                  (number) => false,
+                ) ==
+                _Closing.reopen)
+          question.id!,
+    };
     final moves = last > row.sentUpTo || notes != null;
     if (!moves && questions.isEmpty) return false;
     final (page, moved) = await _decisions.withSession(
@@ -2286,9 +2299,12 @@ final class PageService {
                     for (final question in questions)
                       question.copyWith(
                         sentUpTo: _decisions._lastNoted[question.id],
+                        state: reopened.contains(question.id)
+                            ? DecisionState.waiting
+                            : question.state,
                       ),
                   ],
-                  columns: (t) => [t.sentUpTo],
+                  columns: (t) => [t.sentUpTo, t.state],
                   transaction: transaction,
                 ),
         ),

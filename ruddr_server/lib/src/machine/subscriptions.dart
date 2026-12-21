@@ -406,9 +406,10 @@ final class Subscriptions {
   });
 
   /// Sets subscription [id]'s plan to [plan] (S222), as its row changes
-  /// it or your answer to the server's question does: the question, if
-  /// one is open, is no longer its ([AgentSubscription.planQuestionId]).
-  /// Returns the question that was open, for its asker to settle.
+  /// it or your answer to the server's question does. The question stays
+  /// its ([AgentSubscription.planQuestionId]), so that your answer after a
+  /// note reopened it sets the plan again (A383). Returns the question, for
+  /// its asker to withdraw while it's open.
   ///
   /// Throws [AgentException] `notFound` for no such subscription kept, and
   /// `invalid` for a plan it doesn't know ([SubscriptionPlan.unknown]).
@@ -417,19 +418,18 @@ final class Subscriptions {
     if (plan == SubscriptionPlan.unknown) {
       throw _invalid('no plan of that name is known');
     }
-    final open = row.planQuestionId;
-    final set = row.copyWith(plan: plan, planQuestionId: null);
+    final set = row.copyWith(plan: plan);
     await withSession(
       (session) => AgentSubscription.db.updateRow(
         session,
         set,
-        columns: (t) => [t.plan, t.planQuestionId],
+        columns: (t) => [t.plan],
       ),
     );
     _rows[id] = set;
     _log('subscription ${row.name} is on ${plan.name}');
     _changed();
-    return open;
+    return row.planQuestionId;
   });
 
   /// Keeps that the server asked subscription [id]'s plan for the reading
@@ -449,6 +449,23 @@ final class Subscriptions {
         );
         _rows[id] = kept;
       });
+
+  /// Keeps decision [questionId] as subscription [id]'s plan question
+  /// again (A383), as PlanQuestions finds it after an upgrade from a server
+  /// whose answer, or row, dropped it. Nothing for one removed meanwhile.
+  Future<void> linkQuestion(int id, int questionId) => _serial.run(() async {
+    final row = _rows[id];
+    if (row == null) return;
+    final kept = row.copyWith(planQuestionId: questionId);
+    await withSession(
+      (session) => AgentSubscription.db.updateRow(
+        session,
+        kept,
+        columns: (t) => [t.planQuestionId],
+      ),
+    );
+    _rows[id] = kept;
+  });
 
   /// Whether [name] is Main's or another of [kind]'s kept, case aside.
   bool taken(AgentKind kind, String name) =>

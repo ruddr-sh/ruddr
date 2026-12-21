@@ -107,12 +107,14 @@ void main() {
     });
 
     testWidgets('when its agent withdraws it at 14:33 with its reason, '
-        'then its foot, which takes an answer, goes.', (tester) async {
+        'then its field stays, asking for a note that reopens it (A383).', (
+      tester,
+    ) async {
       await showDecision(tester, backend, DecisionsPage.p8.id);
 
       await withdrawP8(tester, reason: p8Reason);
 
-      expect(decisionFoot, findsNothing);
+      expect(inFoot(find.text('Write to reopen it')), findsOneWidget);
     });
 
     testWidgets('when its agent withdraws it at 14:33 with its reason, '

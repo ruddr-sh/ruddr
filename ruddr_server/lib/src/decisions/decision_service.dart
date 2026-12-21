@@ -485,10 +485,7 @@ final class DecisionService {
         final thread = await _threadOf(row);
         _answers.decisionRead(row.id!, thread);
         _rows[row.id!] = await _summed(
-          await _withdrawnRecovered(
-            await _sentRecovered(row, thread),
-            thread,
-          ),
+          await _closedRecovered(await _sentRecovered(row, thread), thread),
         );
       }
       for (final row in _rows.values.toList()) {
@@ -803,6 +800,21 @@ final class DecisionService {
                 row.state == DecisionState.notBlocking))
           if (row.question case final question?)
             (id: row.id!, chatId: row.chatId, question: question),
+    ];
+  }
+
+  /// The server's own decisions of [topic], whatever they stand at (S222;
+  /// A383): each its row's id, its question, its v1's `#` line, and when it
+  /// opened, null for one opened before that was kept, as PlanQuestions
+  /// links its questions to their subscriptions again after an upgrade.
+  Future<List<({int id, String question, DateTime? openedAt})>>
+  serverDecisionsOf(String topic) async {
+    await _read.future;
+    return [
+      for (final row in _rows.values)
+        if (_serverChecks.contains(row.id) && row.topic == topic)
+          if (row.question case final question?)
+            (id: row.id!, question: question, openedAt: row.openedAt),
     ];
   }
 
@@ -1548,7 +1560,7 @@ final class DecisionService {
   /// Withdraws [row], open, with [reason], none for its page's drop
   /// ([PageService.drop]): its thread's entry, then its row, every device
   /// told; a start writes the row a stop between them left behind
-  /// ([_withdrawnRecovered]).
+  /// ([_closedRecovered]).
   Future<Decision> _withdraw(Decision row, {String? reason}) async {
     await _addToThread(row, {'kind': 'withdraw', 'text': ?reason});
     return _update(
@@ -2367,6 +2379,12 @@ final class DecisionService {
   /// an id taken before writes nothing, and is answered with the entry
   /// that one took ([_sentIn]).
   ///
+  /// On a settled, built or withdrawn decision it reopens it (A383): it
+  /// waits on its agent then, as after a note on an open one, keeping its
+  /// thread and the commits linked to it, until its agent settles it
+  /// again, patches, withdraws or links as on any open one. One that waits
+  /// with its page's notes reopens it once they're sent.
+  ///
   /// Throws [AgentException]: `notFound` as [get], or for a [pageVersion]
   /// its topic's page hasn't; `invalid` for blank [text] with no image, an
   /// image refused, a [pin] that is none of those, or a blank [path] or
@@ -2418,6 +2436,10 @@ final class DecisionService {
           throw _notFound('${row.topic} has no v$pageVersion');
         }
       }
+      // Yours on a closed decision reopens it (A383), the note marked so:
+      // a restart between it and its row's write reopens it all the same
+      // ([_closedRecovered]), and no note from before it reopens one.
+      final reopens = _isClosed(row);
       final added = await _addWithImages(row, images, {
         'kind': 'note',
         'id': 'n${_nextNumber(thread)}',
@@ -2432,8 +2454,16 @@ final class DecisionService {
         },
         'text': said,
         'sendId': ?sendId,
+        if (reopens) 'reopens': true,
       });
-      await _toldAfter(row.id!, ifMoved: true);
+      // It reopens as its agent gets it: at once, or, while it waits with
+      // its page's notes, as they're sent ([PageService._letGo]).
+      if (reopens && !pages._questionWaits(row, _numberOf(added.id))) {
+        await _reopen(_rows[row.id]!);
+        await _toldAfter(row.id!);
+      } else {
+        await _toldAfter(row.id!, ifMoved: true);
+      }
       return added;
     });
   }
@@ -3082,24 +3112,77 @@ final class DecisionService {
     );
   }
 
-  /// [row], a decision's, withdrawn, written, when its [thread] holds its
-  /// withdrawal and its row doesn't, as a stop between the withdrawal's
-  /// entry and its row's write leaves it (S83); else [row] as it is.
-  Future<Decision> _withdrawnRecovered(
+  /// [row], a decision's, as the latest close or reopening its [thread]
+  /// holds left it ([_closingIn]), written when its row is behind it, as a
+  /// stop between that entry and its row's write leaves it: withdrawn, for
+  /// a withdrawal its row doesn't have (S83); waiting, for your note that
+  /// reopened it while its row is still closed (A383). Else [row] as it is.
+  Future<Decision> _closedRecovered(
     Decision row,
     List<Map<String, Object?>> thread,
   ) async {
-    if (row.state == DecisionState.withdrawn ||
-        !thread.any((entry) => entry['kind'] == 'withdraw')) {
-      return row;
-    }
+    final state = switch (_closingIn(
+      thread,
+      (number) => pages._questionWaits(row, number),
+    )) {
+      _Closing.withdraw when row.state != DecisionState.withdrawn =>
+        DecisionState.withdrawn,
+      _Closing.reopen when _isClosed(row) => DecisionState.waiting,
+      _ => null,
+    };
+    if (state == null) return row;
     return withSession(
       (session) => Decision.db.updateRow(
         session,
-        row.copyWith(state: DecisionState.withdrawn, goesOnWith: null),
+        row.copyWith(state: state, goesOnWith: null),
         columns: (t) => [t.state, t.goesOnWith],
       ),
     );
+  }
+
+  /// The latest of [thread]'s settles, withdrawals and your notes that
+  /// reopened its decision (A383) that counts, null for none: a note that
+  /// reopened it counts once its agent gets it, never while it [waits]
+  /// with its page's notes by its number, nor once you deleted it there.
+  static _Closing? _closingIn(
+    List<Map<String, Object?>> thread,
+    bool Function(int number) waits,
+  ) {
+    final gone = _deletedIn(thread);
+    _Closing? last;
+    for (final entry in thread) {
+      switch (entry) {
+        case {'kind': 'settle'}:
+          last = _Closing.settle;
+        case {'kind': 'withdraw'}:
+          last = _Closing.withdraw;
+        case {'kind': 'note', 'reopens': true, 'id': final String id}
+            when !gone.contains(id) && !waits(_numberOf(id)):
+          last = _Closing.reopen;
+      }
+    }
+    return last;
+  }
+
+  /// Whether [row] is closed: settled, built or withdrawn.
+  static bool _isClosed(Decision row) =>
+      row.state == DecisionState.settled ||
+      row.state == DecisionState.built ||
+      row.state == DecisionState.withdrawn;
+
+  /// Writes [row], closed, open again, waiting (A383): your note reopened
+  /// it. It's kept so, and told by its caller once it's summed: its thread
+  /// says whom it waits on.
+  Future<void> _reopen(Decision row) async {
+    final open = row.copyWith(state: DecisionState.waiting, goesOnWith: null);
+    await withSession(
+      (session) => Decision.db.updateRow(
+        session,
+        open,
+        columns: (t) => [t.state, t.goesOnWith],
+      ),
+    );
+    _rows[row.id!] = open;
   }
 
   /// Lets go of what waits of your notes on [question], a page's question
@@ -3460,13 +3543,17 @@ final class DecisionService {
       for (final block in blocks.skip(2)) block.id: block.title ?? '',
     };
     final entries = thread ?? await _threadOf(row);
-    final settle = entries
-        .where((entry) => entry['kind'] == 'settle')
-        .lastOrNull;
+    // A reopened one's settle and withdrawal stay in its thread, and say
+    // nothing of it while it's open (A383).
+    final settled =
+        row.state == DecisionState.settled || row.state == DecisionState.built;
+    final settle = settled
+        ? entries.where((entry) => entry['kind'] == 'settle').lastOrNull
+        : null;
     final link = entries.where((entry) => entry['kind'] == 'link').lastOrNull;
-    final withdraw = entries
-        .where((entry) => entry['kind'] == 'withdraw')
-        .lastOrNull;
+    final withdraw = row.state == DecisionState.withdrawn
+        ? entries.where((entry) => entry['kind'] == 'withdraw').lastOrNull
+        : null;
     final turn = _turnIn(row, entries);
     return row.copyWith(
       question: blocks.first.text,
@@ -3549,6 +3636,10 @@ final class DecisionService {
     for (final entry in thread) {
       if (gone.contains(entry['id'])) continue;
       switch (entry['kind']) {
+        // Its agent settled on your answer: a reopened one's next note
+        // waits on it with that answer taken (A383).
+        case 'settle':
+          answered = null;
         case 'reply':
           if (waitsOn != DecisionWaitsOn.you) {
             waitsSince = switch (entry['at']) {
@@ -4310,6 +4401,11 @@ final class DecisionService {
 /// DecisionService.serverAnswers): its row's [id], and the titles of the
 /// [options] you picked, none for a check.
 typedef ServerAnswer = ({int id, List<String> options});
+
+/// What closes or reopens a decision in its thread
+/// ([DecisionService._closingIn]): its agent's settle or withdrawal, or
+/// your note that reopened it (A383).
+enum _Closing { settle, withdraw, reopen }
 
 /// A caller of the CLI: its chat; its project, none for a chat in no
 /// project; its place, where what it opens is kept ([ChatPlace.place]);

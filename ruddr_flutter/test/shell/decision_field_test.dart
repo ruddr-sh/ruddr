@@ -785,29 +785,33 @@ void main() {
     setUp(() => backend = DecisionsPage.backend());
 
     testWidgets('when its agent settles it, '
-        'then its field has gone.', (tester) async {
+        'then its field stays, asking for a note that reopens it (A383).', (
+      tester,
+    ) async {
       await showDecision(tester, backend, DecisionsPage.p8.id);
 
       agentSettlesP8OnA(backend);
       await deliver(tester);
       await settle(tester);
 
-      expect(decisionFoot, findsNothing);
+      expect(inFoot(find.text('Write to reopen it')), findsOneWidget);
     });
 
-    testWidgets('when its agent settles it, '
-        'then halfway through the field shows partly as it folds away.', (
-      tester,
-    ) async {
-      await showDecision(tester, backend, DecisionsPage.p8.id);
-      final open = foldShown(tester, decisionWords);
+    testWidgets(
+      'when its agent settles it, '
+      'then halfway through, the words under its field show partly as they fold away (A383).',
+      (tester) async {
+        await showDecision(tester, backend, DecisionsPage.p8.id);
+        final words = inFoot(find.text('Design pages waits for it'));
+        final open = foldShown(tester, words);
 
-      agentSettlesP8OnA(backend);
-      await deliver(tester);
-      await tester.pump(midMotion);
+        agentSettlesP8OnA(backend);
+        await deliver(tester);
+        await tester.pump(midMotion);
 
-      expect(foldShown(tester, decisionWords), inExclusiveRange(0, open));
-    });
+        expect(foldShown(tester, words), inExclusiveRange(0, open));
+      },
+    );
   });
 
   testWidgets('Given reduced motion, P8 in the side panel, nothing picked, '
