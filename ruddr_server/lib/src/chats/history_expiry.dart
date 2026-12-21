@@ -3,6 +3,7 @@ import 'dart:io';
 
 import '../agents/agent_programs.dart';
 import '../generated/protocol.dart';
+import '../serial.dart';
 import '../transcripts/transcript_service.dart';
 
 /// When each agent that deletes its transcripts starts deleting a chat's
@@ -15,6 +16,12 @@ import '../transcripts/transcript_service.dart';
 /// A chat's date is the soonest over its transcripts still there, for an
 /// agent that deletes them; a Codex chat has none, and neither has a chat
 /// whose transcripts are all gone.
+///
+/// Its looks, at a settings change, at each [recheckEvery] and as a follow
+/// begins, go one after another, and a look that a settings change came
+/// during tells no date (S558): the change's own look, after it, reads the
+/// settings and the files again. A follow hears no date of settings older
+/// than the last change.
 final class HistoryExpiry {
   HistoryExpiry({
     required this.transcripts,
@@ -48,6 +55,15 @@ final class HistoryExpiry {
   final void Function(String message) _log;
   final _follows = <int, Set<_Follow>>{};
 
+  /// Its looks, one after another ([_look]).
+  final _looks = Serial();
+
+  /// How many settings changes the watch has told.
+  var _changes = 0;
+
+  /// [_changes] as the look under way began.
+  var _began = 0;
+
   /// What each agent that deletes its transcripts keeps them for now.
   final _kept = <AgentKind, _Kept>{};
   Timer? _ticker;
@@ -59,12 +75,12 @@ final class HistoryExpiry {
   Duration? periodOf(AgentKind kind) => _kept[kind]?.period;
 
   /// Reads each agent's settings and starts watching them.
-  Future<void> start() async {
+  Future<void> start() => _look(() async {
     for (final kept in _kept.values) {
       await _readSettings(kept);
       _watch(kept);
     }
-  }
+  });
 
   void _watch(_Kept kept) {
     final path = kept.path;
@@ -74,7 +90,10 @@ final class HistoryExpiry {
     try {
       kept.watch = folder.watch().listen(
         (event) {
-          if (_named(event, path)) unawaited(_settingsChanged(kept));
+          if (_named(event, path)) {
+            _changes++;
+            unawaited(_look(() => _settingsChanged(kept)));
+          }
         },
         onError: (Object error) {
           _log('stopped watching $path: $error');
@@ -124,7 +143,7 @@ final class HistoryExpiry {
 
   /// Follows [chatId]'s date: [HistoryFollow.current] now, then each move,
   /// while the follow is open. Close it when done.
-  Future<HistoryFollow> follow(int chatId) async {
+  Future<HistoryFollow> follow(int chatId) => _look(() async {
     await _checkSettings();
     final follow = _Follow(chatId, await of(chatId), (follow) {
       _follows[follow.chatId]?.remove(follow);
@@ -143,22 +162,36 @@ final class HistoryExpiry {
     (_follows[chatId] ??= {}).add(follow);
     _ticker ??= Timer.periodic(recheckEvery, (_) => unawaited(_tick()));
     return follow;
-  }
+  });
 
+  /// A look at each [recheckEvery], unless the last one's is still to come.
   Future<void> _tick() async {
     if (_checking) return;
     _checking = true;
     try {
-      if (!await _checkSettings()) await _recheck();
+      await _look(() async {
+        if (!await _checkSettings()) await _recheck();
+      });
     } finally {
       _checking = false;
     }
   }
 
+  /// [work], one of its looks: once every look before it ended.
+  Future<T> _look<T>(Future<T> Function() work) => _looks.run(() {
+    _began = _changes;
+    return work();
+  });
+
+  /// Whether a settings change came during the look under way, whose own
+  /// look comes after it.
+  bool get _superseded => _changes != _began;
+
+  /// A settings change's look: [kept]'s settings, then each followed
+  /// chat's date, as a look before it may have told none ([_superseded]).
   Future<void> _settingsChanged(_Kept kept) async {
-    final before = kept.period;
     await _readSettings(kept);
-    if (kept.period != before) await _recheck();
+    await _recheck();
   }
 
   /// Reads each agent's settings again when the file changed since they
@@ -177,7 +210,8 @@ final class HistoryExpiry {
     return moved;
   }
 
-  /// Each followed chat's date again; a follow whose date moved hears it.
+  /// Each followed chat's date again; a follow whose date moved hears it,
+  /// unless a settings change came during the look.
   Future<void> _recheck() async {
     for (final chatId in _follows.keys.toList()) {
       final DateTime? at;
@@ -187,6 +221,7 @@ final class HistoryExpiry {
         _log('could not tell when chat $chatId\'s history expires: $error');
         continue;
       }
+      if (_superseded) return;
       for (final follow in _follows[chatId]?.toList() ?? <_Follow>[]) {
         follow.moveTo(at);
       }
@@ -194,12 +229,9 @@ final class HistoryExpiry {
   }
 
   /// Reads [kept]'s settings: their mark first, then the period, so a
-  /// change in between reads again. Reads can overlap (a watch event, a
-  /// tick, a follow); only the newest one begun applies, and one that lands
-  /// after it is dropped, so the period always goes with the mark it was
-  /// read at.
+  /// change in between reads again. One of its looks ([_looks]), so the
+  /// period always goes with the mark it was read at.
   Future<void> _readSettings(_Kept kept) async {
-    final read = ++kept.reads;
     final path = kept.path;
     if (path == null) {
       kept.period = kept.rule.kept;
@@ -207,7 +239,6 @@ final class HistoryExpiry {
     }
     final mark = await _markOf(path);
     final period = await _periodIn(kept.rule, path);
-    if (read != kept.reads) return;
     kept.mark = mark;
     kept.period = period;
   }
@@ -253,9 +284,6 @@ final class _Kept {
   final String? path;
   Duration period;
   String? mark;
-
-  /// Counts the settings reads begun, so a later one wins.
-  var reads = 0;
   StreamSubscription<FileSystemEvent>? watch;
 }
 

@@ -12,6 +12,10 @@ final class SettingsIo {
   Future<String> Function(String text)? afterRead;
   Stream<FileSystemEvent>? events;
 
+  /// What a stat waits for, given its path, as a test holds one of a
+  /// transcript's.
+  Future<void> Function(String path)? beforeStat;
+
   T run<T>(T Function() body) => IOOverrides.runZoned(
     body,
     createFile: (path) => _SettingsFile(
@@ -19,9 +23,10 @@ final class SettingsIo {
       () => reads.add(path),
       (text) async => await afterRead?.call(text) ?? text,
     ),
-    stat: (path) {
+    stat: (path) async {
       stats.add(path);
-      return Future.value(_outside.run(() => FileStat.statSync(path)));
+      await beforeStat?.call(path);
+      return _outside.run(() => FileStat.statSync(path));
     },
     fsWatch: (path, flags, recursive) {
       watches.add((path: path, recursive: recursive));

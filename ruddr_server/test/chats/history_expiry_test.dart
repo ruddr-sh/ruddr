@@ -590,6 +590,165 @@ void main() {
       );
 
       group(
+        'Given an ended Claude chat last written on Oct 1 and Oct 20, settings that keep transcripts 90 days, its date followed, and its files looked at often,',
+        () {
+          late String home;
+          late List<String> paths;
+          late SettingsIo io;
+          late StreamController<FileSystemEvent> changes;
+          late List<DateTime?> moves;
+
+          setUp(() async {
+            home = await scratchHome(settings: '{"cleanupPeriodDays": 90}');
+            final Chat chat;
+            (chat, paths) = await endedChat(
+              AgentKind.claude,
+              writes: [october1, october20],
+            );
+            final world = await ChatWorld.start(sessionBuilder);
+            changes = StreamController<FileSystemEvent>.broadcast(sync: true);
+            addTearDown(changes.close);
+            io = SettingsIo()..events = changes.stream;
+            final history = HistoryExpiry(
+              transcripts: world.transcripts,
+              chatOf: world.agents.chat,
+              home: home,
+              recheckEvery: const Duration(milliseconds: 50),
+            );
+            await io.run(history.start);
+            addTearDown(history.close);
+            final follow = await io.run(() => history.follow(chat.id!));
+            addTearDown(follow.close);
+            moves = [];
+            final subscription = follow.moves.listen(moves.add);
+            addTearDown(subscription.cancel);
+          });
+
+          test(
+            'when a look at its files begun with 90 days waits, the settings change to 60 days, and that look goes on, '
+            'then its follow hears Nov 30 alone, never the 90 days\' Dec 30 after it.',
+            () async {
+              final looking = Completer<void>();
+              final goOn = Completer<void>();
+              io.beforeStat = (path) async {
+                if (path != paths[0] || looking.isCompleted) return;
+                looking.complete();
+                await untilDone(goOn.future, 'the held look let go on');
+              };
+              await untilDone(
+                looking.future,
+                'a look at the Oct 1 transcript begun with 90 days',
+              );
+              await writeSettings(home, '{"cleanupPeriodDays": 60}');
+              changes.add(
+                FileSystemMoveEvent(
+                  '$home/.claude/settings.json.next',
+                  false,
+                  '$home/.claude/settings.json',
+                ),
+              );
+              // The test's IO answers each look at once, so a look of the
+              // change's own that ran beside the one waiting would end
+              // within this turn: it comes first, as under a land's load.
+              await Future<void>.delayed(Duration.zero);
+              final looked = io.stats.where((path) => path == paths[0]).length;
+              goOn.complete();
+              // Two looks after it, so the one that waited has told its date.
+              await until(
+                () =>
+                    moves.isNotEmpty &&
+                    io.stats.where((path) => path == paths[0]).length >=
+                        looked + 2,
+                what: 'Nov 30, and two looks after the one that waited',
+              );
+
+              expect(moves, [DateTime.utc(2026, 11, 30, 8)]);
+            },
+          );
+
+          test(
+            'when a look at its files begun with 90 days waits, the settings change to 60 days, the Oct 1 transcript is written on Oct 10, and that look goes on, '
+            'then its follow hears Dec 9 alone, never the 90 days\' Jan 8 before it.',
+            () async {
+              final looking = Completer<void>();
+              final goOn = Completer<void>();
+              io.beforeStat = (path) async {
+                if (path != paths[0] || looking.isCompleted) return;
+                looking.complete();
+                await untilDone(goOn.future, 'the held look let go on');
+              };
+              await untilDone(
+                looking.future,
+                'a look at the Oct 1 transcript begun with 90 days',
+              );
+              await writeSettings(home, '{"cleanupPeriodDays": 60}');
+              changes.add(
+                FileSystemMoveEvent(
+                  '$home/.claude/settings.json.next',
+                  false,
+                  '$home/.claude/settings.json',
+                ),
+              );
+              await File(
+                paths[0],
+              ).setLastModified(DateTime.utc(2026, 10, 10, 8));
+              goOn.complete();
+              await until(
+                () => moves.contains(DateTime.utc(2026, 12, 9, 8)),
+                what: 'Dec 9, Oct 10 plus 60 days',
+              );
+
+              expect(moves, [DateTime.utc(2026, 12, 9, 8)]);
+            },
+          );
+
+          test(
+            'when a read of the settings changed to 60 days waits, the settings change to 120 days, and that read goes on, '
+            'then its follow hears Jan 29 alone, never the 60 days\' Nov 30 before it.',
+            () async {
+              final reading = Completer<void>();
+              final goOn = Completer<void>();
+              io.afterRead = (text) async {
+                if (text == '{"cleanupPeriodDays": 60}' &&
+                    !reading.isCompleted) {
+                  reading.complete();
+                  await untilDone(goOn.future, 'the held read let go on');
+                }
+                return text;
+              };
+              await writeSettings(home, '{"cleanupPeriodDays": 60}');
+              changes.add(
+                FileSystemMoveEvent(
+                  '$home/.claude/settings.json.next',
+                  false,
+                  '$home/.claude/settings.json',
+                ),
+              );
+              await untilDone(
+                reading.future,
+                'a read of the settings at 60 days',
+              );
+              await writeSettings(home, '{"cleanupPeriodDays": 120}');
+              changes.add(
+                FileSystemMoveEvent(
+                  '$home/.claude/settings.json.next',
+                  false,
+                  '$home/.claude/settings.json',
+                ),
+              );
+              goOn.complete();
+              await until(
+                () => moves.contains(DateTime.utc(2027, 1, 29, 8)),
+                what: 'Jan 29, Oct 1 plus 120 days',
+              );
+
+              expect(moves, [DateTime.utc(2027, 1, 29, 8)]);
+            },
+          );
+        },
+      );
+
+      group(
         'Given a watched ended Claude chat last written on Oct 1, settings that keep transcripts 90 days, and its files looked at only hourly,',
         () {
           late String home;
