@@ -1006,16 +1006,60 @@ bool _alive(int pid) {
 /// to come round, and dart:io signals by pid alone.
 Future<void> _stopStandIn(File pidFile) async {
   for (final pid in _pidsIn(pidFile)) {
-    final List<int> variables;
-    try {
-      variables = await File('/proc/$pid/environ').readAsBytes();
-    } on FileSystemException {
-      continue; // It ended, or it isn't ours to read.
-    }
-    // Any process's bytes, read as they come.
-    final entries = utf8.decode(variables, allowMalformed: true).split('\x00');
-    if (entries.contains('STAND_IN=${pidFile.path}')) {
+    if ((await _variablesOf(pid)).contains('STAND_IN=${pidFile.path}')) {
       Process.killPid(pid, ProcessSignal.sigkill);
     }
   }
+}
+
+/// Process [pid]'s variables, as `/proc` shows them once any exec it is in
+/// has set its new program up: none once it ended, or when it isn't ours
+/// to read.
+///
+/// A stand-in writes its pid and then execs its sleep, and from the moment
+/// the sleep replaces its memory until the kernel has laid out the sleep's
+/// stack, its `environ` reads empty (L489: 209 of 1,000 reads right after
+/// the pid was written, at a load of 34, each with `exe` already the
+/// sleep). The kernel marks that stretch: `env_end` in its `stat` stays 0
+/// until the stack is laid out, so an empty read is read again while it
+/// does. A process whose variables are truly none has its `env_end` set,
+/// and neither a kernel thread nor one ended has an exec under way.
+Future<List<String>> _variablesOf(int pid) async {
+  var variables = const <String>[];
+  await until(() async {
+    final environ = File('/proc/$pid/environ');
+    try {
+      var read = await environ.readAsBytes();
+      if (read.isEmpty) {
+        if (_execUnderWay(pid)) return false;
+        // Its exec may have laid out the stack between the two reads.
+        read = await environ.readAsBytes();
+      }
+      // Any process's bytes, read as they come.
+      variables = utf8.decode(read, allowMalformed: true).split('\x00');
+    } on FileSystemException {
+      // It ended, or it isn't ours to read.
+    }
+    return true;
+  }, what: 'process $pid\'s exec to set its program up');
+  return variables;
+}
+
+/// Whether process [pid] is in an exec that hasn't laid out its new
+/// program's stack yet ([_variablesOf]): running, not a kernel thread
+/// (`PF_KTHREAD` in its flags), and its `env_end` still 0, the 9th and the
+/// 51st of its `stat` (proc(5)).
+bool _execUnderWay(int pid) {
+  final String stat;
+  try {
+    stat = File('/proc/$pid/stat').readAsStringSync();
+  } on FileSystemException {
+    return false;
+  }
+  // The fields after the name, the 3rd on, whose parentheses may hold any.
+  final fields = stat.substring(stat.lastIndexOf(')') + 2).split(' ');
+  const kernelThread = 0x00200000;
+  return fields[0] != 'Z' &&
+      int.parse(fields[9 - 3]) & kernelThread == 0 &&
+      fields[51 - 3].trim() == '0';
 }
