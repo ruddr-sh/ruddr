@@ -16,10 +16,19 @@ import 'project_feed.dart';
 /// ([PageService.moved], [DecisionService.moved]), and told to its
 /// watches as they do ([feed]).
 final class ProjectPages {
-  ProjectPages(this.decisions, {void Function(String message)? log})
-    : _log = log ?? ((_) {});
+  ProjectPages(
+    this.decisions, {
+    required this.commits,
+    void Function(String message)? log,
+  }) : _log = log ?? ((_) {});
 
   final DecisionService decisions;
+
+  /// Whether its questions are whole, with their commits, for the watches
+  /// that take no cards, which wait for them while they're read; else as
+  /// their cards read them, waiting for no read of their commits (S545).
+  /// Each way is kept apart, so that neither waits for the other's reads.
+  final bool commits;
 
   final void Function(String message) _log;
 
@@ -142,10 +151,13 @@ final class ProjectPages {
 
   /// Reads question [decisionId] as a chat's model holds it, and keeps it,
   /// telling its project's watches when it changed. One that can't be read stays as it
-  /// was, logged.
+  /// was, logged. With its commits only with [commits].
   Future<void> _readQuestion(int decisionId) async {
     try {
-      final question = await decisions.standing(decisionId);
+      final question = await decisions.standing(
+        decisionId,
+        commits: commits,
+      );
       if (question == null || _closed) return;
       final projectId = question.decision.projectId;
       if (!_projects.containsKey(projectId)) return;

@@ -784,10 +784,18 @@ final class ChatList {
           _setAgent(chat.id!, byChat[chat.id]);
         }
         // Each snapshot may bring transcripts made while the server was
-        // away: read every chat's end again.
-        final summarizing = _summarizeAll().whenComplete(() {
-          if (!_summarized.isCompleted) _summarized.complete();
-        });
+        // away: read every chat's end again. Before the rows are ready,
+        // with every row's read kept, once they are (S545): the rows are
+        // served from their kept reads, and what the start reads for them
+        // goes first.
+        final kept = _rows.keys.every(_restored.containsKey);
+        final summarizing =
+            (!_isReady && kept
+                    ? _ready.future.then((_) => _summarizeAll())
+                    : _summarizeAll())
+                .whenComplete(() {
+                  if (!_summarized.isCompleted) _summarized.complete();
+                });
         unawaited(summarizing);
         // The rows know their agents now, and their stops and choices once
         // the server's state is whole, this snapshot's recovery stored
@@ -797,7 +805,7 @@ final class ChatList {
         // without what it shows (S301; startup.md, *What the app shows
         // stays until the server has it whole again*).
         if (!_isReady) {
-          final read = _rows.keys.every(_restored.containsKey)
+          final read = kept
               ? Future<void>.value()
               : summarizing.then<void>((_) {}, onError: (Object _) {});
           unawaited(

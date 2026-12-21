@@ -474,6 +474,8 @@ final class UnitWorld {
     await units.start();
     await wakes.start();
     await decisions.start();
+    // What follows git, which `run` sets off once its list is ready (S545).
+    await decisions.follow();
     await rows.start();
     addTearDown(units.close);
     addTearDown(wakes.close);

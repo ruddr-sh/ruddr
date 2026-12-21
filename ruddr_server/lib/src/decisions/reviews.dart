@@ -240,7 +240,9 @@ final class ReviewService {
   var _cleared = Future<void>.value();
 
   /// Completes once the start's clearing of what the reviews left on disk
-  /// ended (S177): their old bases, and their units' worktrees.
+  /// ended (S177): their old bases, and their units' worktrees. It begins
+  /// as the start sets off what follows git (DecisionService.follow, S545);
+  /// done before then.
   Future<void> get leftoversCleared => _cleared;
 
   /// Each review's last keep of its head's documents, as its head moved
@@ -437,17 +439,9 @@ final class ReviewService {
     ];
   }
 
-  /// Follows the head of each review its chat holds, not closed (S291),
-  /// once the rows were read: each reads its head as it starts, as it may
-  /// have moved while the server was stopped.
+  /// Follows the chats, the fleet and the units for the reviews, once the
+  /// rows were read; their heads wait for [_followAll] (S545).
   void _start() {
-    _cleared = _clearLeftovers();
-    for (final pageId in _rows.keys.toList()) {
-      if (_pages._rows[pageId]?.droppedAt == null &&
-          _rows[pageId]?.closed == null) {
-        _follow(pageId);
-      }
-    }
     if (_decisions.agents case final agents?) {
       for (final chat in agents.chats.values) {
         _resting[chat.id!] = _rests(chat);
@@ -462,6 +456,21 @@ final class ReviewService {
     }
     _waitsLoaded();
     _unitMoves = _decisions.teamUnits?.changes.listen(_unitMoved);
+  }
+
+  /// Sweeps what the reviews left ([leftoversCleared]), then follows the
+  /// head of each review its chat holds, not closed (S291): each reads its
+  /// head as it starts, as it may have moved while the server was stopped.
+  /// Once the server's start sets off what follows git
+  /// (DecisionService.follow, S545).
+  void _followAll() {
+    _cleared = _clearLeftovers();
+    for (final pageId in _rows.keys.toList()) {
+      if (_pages._rows[pageId]?.droppedAt == null &&
+          _rows[pageId]?.closed == null) {
+        _follow(pageId);
+      }
+    }
   }
 
   Future<void> _close() async {

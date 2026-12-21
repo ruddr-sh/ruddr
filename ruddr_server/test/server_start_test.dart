@@ -522,6 +522,11 @@ class StartedServer {
     );
   }
 
+  /// This server's process stopped, by its pid, its folder kept, for a
+  /// test to read or clear what it left before it starts again
+  /// ([restarted]).
+  Future<void> stopProcess() => _stopProcess(_process);
+
   /// This server stopped, by its pid, and started again in its folder with
   /// its environment, as the service's restart does: its database, its
   /// data folder and its settings as it left them. The one returned stops

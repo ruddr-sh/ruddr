@@ -109,7 +109,9 @@ final class DecisionWorld {
   /// (S352), when given, and name the units a team's land made of a
   /// commit as [teamUnits] tell them (S374), none without. Its chats'
   /// warming, once started, waits for [warmingPace] before each chat, as
-  /// [ChatWorld.start]'s does.
+  /// [ChatWorld.start]'s does. Its decisions follow git once started, as
+  /// `run` sets them off once its list is ready (S545); with [follows]
+  /// false, they wait for the test to ([DecisionService.follow]).
   static Future<DecisionWorld> start(
     TestSessionBuilder sessionBuilder, {
     WithSession? decisionSessions,
@@ -156,6 +158,7 @@ final class DecisionWorld {
     String? home,
     TeamUnits? teamUnits,
     Future<void> Function()? warmingPace,
+    bool follows = true,
   }) async {
     late final DecisionWorld world;
     final projects = ProjectService(
@@ -221,7 +224,8 @@ final class DecisionWorld {
           .._files = files
           .._serve = serve
           .._wslDistro = wslDistro
-          .._teamUnits = teamUnits;
+          .._teamUnits = teamUnits
+          .._follows = follows;
     world.decisions = await world._decisionsOn(
       decisionSessions ?? <T>(action) => action(sessionBuilder.build()),
     );
@@ -276,6 +280,9 @@ final class DecisionWorld {
   /// What names the units a land of a team made of a commit, when given
   /// (S374); none without.
   TeamUnits? _teamUnits;
+
+  /// Whether its decisions follow git once started ([start]'s `follows`).
+  var _follows = true;
   final String _git;
   final Map<String, String> _gitEnvironment;
   final FolderWatch? _watch;
@@ -336,12 +343,16 @@ final class DecisionWorld {
     decisions.chatWork = chats.transcripts.work;
     // A project's kept list sends its pages beside its artifacts, as `run`
     // wires it (S173).
-    chats.list.artifacts.pages = decisions.projectPages;
+    chats.list.artifacts
+      ..pages = decisions.projectPages
+      ..wholePages = decisions.wholeProjectPages;
     // Each row names the threads where its agent answered you, as `run`
     // wires it (S356).
     chats.list.followAnswers(decisions);
     await decisions.start();
     addTearDown(decisions.close);
+    // What follows git, which `run` sets off once its list is ready (S545).
+    if (_follows) await decisions.follow();
     return decisions;
   }
 

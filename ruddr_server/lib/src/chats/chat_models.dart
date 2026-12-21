@@ -142,7 +142,12 @@ final class ChatModels {
   final _turns = <int, _Reads<({ChatTurn turn, int? serial, int told})>>{};
   final _maps = <int, _Reads<({ChatMap map, MapRead read, Duration took})>>{};
   final _screens = <int, _Reads<String?>>{};
+
+  /// A decision's, as its card reads it, without its commits, and whole,
+  /// with them, as `chat.model` and an app from before take it: apart, so
+  /// that no card waits for a read of its commits (S545).
   final _decisionReads = <int, _Reads<ChatDecision?>>{};
+  final _wholeReads = <int, _Reads<ChatDecision?>>{};
   final _pageReads = <int, _Reads<ChatPageState?>>{};
 
   /// Each listed chat's history's date, followed while it's listed.
@@ -303,7 +308,8 @@ final class ChatModels {
   /// records of the pages of history that app reads ([historyBefore]).
   /// With [cards], it takes each decision and page as its card reads it,
   /// then what moved of it (S527; chat-open/p2 A; RecordCards), else each
-  /// whole, as an app from before does.
+  /// whole, as an app from before does, each decision read so apart
+  /// ([_wholeReads]; S545).
   Stream<ChatModelEvent> watch({
     ChatView? view,
     int? app,
@@ -516,8 +522,9 @@ final class ChatModels {
 
   /// Pages [pageIds] and decisions [decisionIds] as they stand, each with
   /// its read's place, and the questions of each page [asks] takes, all of
-  /// them when none is given: whole, for what no stream brings them to.
-  /// [asks] is told each page as it's read, before its questions are.
+  /// them when none is given: whole, for what no stream brings them to,
+  /// each decision with its commits ([_wholeReads]). [asks] is told each
+  /// page as it's read, before its questions are.
   Future<_Records> _recordsRead(
     Iterable<int> pageIds,
     Iterable<int> decisionIds, {
@@ -534,7 +541,7 @@ final class ChatModels {
         decisionList.addAll(page.questions);
       }
     }
-    final standing = _decisionsOf(decisionList);
+    final standing = _decisionsOf(decisionList, whole: true);
     return _Records(
       pages: [for (final (at, pageId) in pageList.indexed) (pageId, read[at])],
       decisions: await Future.wait([
@@ -650,34 +657,50 @@ final class ChatModels {
     ), read.seq);
   }
 
-  Future<_Seen<ChatDecision?>> _decisionOf(int decisionId) {
+  Future<_Seen<ChatDecision?>> _decisionOf(
+    int decisionId, {
+    required bool whole,
+  }) {
     final decisions = this.decisions;
     if (decisions == null) return Future.value(_Seen(null, ++_seq));
-    return (_decisionReads[decisionId] ??= _Reads(
-      () => _standingOf(decisions, decisionId),
-      this,
-    )).next();
+    return _readsOf(decisions, decisionId, whole: whole).next();
   }
 
-  /// Decision [decisionId] as [decisions] hold it, once [recordPace] says.
+  /// Decision [decisionId]'s reads, [whole] or as its card reads it
+  /// ([_decisionReads]).
+  _Reads<ChatDecision?> _readsOf(
+    DecisionService decisions,
+    int decisionId, {
+    required bool whole,
+  }) => (whole ? _wholeReads : _decisionReads)[decisionId] ??= _Reads(
+    () => _standingOf(decisions, decisionId, whole: whole),
+    this,
+  );
+
+  /// Decision [decisionId] as [decisions] hold it, once [recordPace] says:
+  /// [whole], with its commits, which it waits for while they're read, else
+  /// as its card reads it, without them, waiting for no read of them (S545;
+  /// chat-open/p2 A).
   Future<ChatDecision?> _standingOf(
     DecisionService decisions,
-    int decisionId,
-  ) async {
+    int decisionId, {
+    required bool whole,
+  }) async {
     await recordPace?.call(page: false, id: decisionId);
-    return decisions.standing(decisionId);
+    return decisions.standing(decisionId, commits: whole);
   }
 
   /// Decisions [decisionIds] as they stand, by id, each read as
-  /// [_decisionOf] reads one and given as it's read, whatever the others
-  /// wait for (chat-open/p1 A), one read of a decision under way at a time
-  /// (SPEC §12.5), the log saying when one is: one whose next read waits
-  /// already takes it, as [_Reads.next] has it, and one whose read is under
-  /// way begins once that read is done. Each is held by the decisions
+  /// [_decisionOf] reads one, [whole] or not, and given as it's read,
+  /// whatever the others wait for (chat-open/p1 A), one read of a decision
+  /// under way at a time in each (SPEC §12.5), the log saying when one is:
+  /// one whose next read waits already takes it, as [_Reads.next] has it,
+  /// and one whose read is under way begins once that read is done. Each is held by the decisions
   /// (S527; [DecisionService.standing]), so a read reads none of its files.
   Map<int, Future<_Seen<ChatDecision?>>> _decisionsOf(
-    Iterable<int> decisionIds,
-  ) {
+    Iterable<int> decisionIds, {
+    required bool whole,
+  }) {
     final decisions = this.decisions;
     if (decisions == null) {
       return {
@@ -685,11 +708,7 @@ final class ChatModels {
       };
     }
     final reads = {
-      for (final id in decisionIds)
-        id: _decisionReads[id] ??= _Reads(
-          () => _standingOf(decisions, id),
-          this,
-        ),
+      for (final id in decisionIds) id: _readsOf(decisions, id, whole: whole),
     };
     final busy = [
       for (final MapEntry(key: id, value: read) in reads.entries)
@@ -707,7 +726,7 @@ final class ChatModels {
       for (final MapEntry(key: id, value: one) in reads.entries)
         id: one.waits
             ? one.next()
-            : one.nextWith(() => _standingOf(decisions, id)),
+            : one.nextWith(() => _standingOf(decisions, id, whole: whole)),
     };
   }
 
@@ -987,28 +1006,58 @@ final class ChatModels {
     );
   }
 
+  /// Decision [decisionId] moved: read again, in each way a stream holds
+  /// it, whole or as its card reads it, apart (S545), each told to the
+  /// streams that take it so once read.
   void _onDecision(int decisionId) {
     final row = decisions?.rowOf(decisionId);
     final asks = row == null ? null : decisions!.pages.pageAsking(row);
-    final held = _clients.any((client) => client.holdsDecision(decisionId));
-    final asked =
-        asks != null && _clients.any((client) => client.holdsPage(asks));
-    if (!held && !asked) return;
+    final reads = [
+      for (final whole in const [false, true])
+        if (_heldAs(decisionId, asks, whole: whole) case final asked?)
+          (whole: whole, asked: asked),
+    ];
+    if (reads.isEmpty) return;
     final moved = _decisionMoved[decisionId] = ++_seq;
-    unawaited(
-      _decisionOf(decisionId).then(
-        (decision) {
-          _publish(_DecisionMoved(decisionId, decision.seq, decision.value));
-          // A new question of a page a turn holds moves the page too.
-          if (asked) _onPage(asks);
-        },
-        onError: (Object error) {
-          _log('could not read decision $decisionId: $error');
-          // Gone, for one on its way that waits for it.
-          _publish(_DecisionMoved(decisionId, moved, null));
-        },
-      ),
-    );
+    for (final (:whole, :asked) in reads) {
+      unawaited(
+        _decisionOf(decisionId, whole: whole).then(
+          (decision) {
+            _publish(
+              _DecisionMoved(
+                decisionId,
+                decision.seq,
+                decision.value,
+                whole: whole,
+              ),
+            );
+            // A new question of a page a turn holds moves the page too.
+            if (asked) _onPage(asks!);
+          },
+          onError: (Object error) {
+            _log('could not read decision $decisionId: $error');
+            // Gone, for one on its way that waits for it.
+            _publish(_DecisionMoved(decisionId, moved, null, whole: whole));
+          },
+        ),
+      );
+    }
+  }
+
+  /// Whether a stream that takes decisions [whole], or as their cards
+  /// read them, holds decision [decisionId], or page [asks], which asks
+  /// it: null for neither, else whether it holds the page.
+  bool? _heldAs(int decisionId, int? asks, {required bool whole}) {
+    final clients = [
+      for (final client in _clients)
+        if (client.cards != whole) client,
+    ];
+    final asked =
+        asks != null && clients.any((client) => client.holdsPage(asks));
+    if (asked) return true;
+    return clients.any((client) => client.holdsDecision(decisionId))
+        ? false
+        : null;
   }
 
   void _onPage(int pageId) {
@@ -1442,12 +1491,12 @@ final class _Client {
 
     return Future.wait([
       for (final MapEntry(key: id, value: read)
-          in models._decisionsOf(asked).entries)
+          in models._decisionsOf(asked, whole: !cards).entries)
         read.then(
           (read) => _recordIn(
             chatId,
             chat,
-            _DecisionMoved(id, read.seq, read.value),
+            _DecisionMoved(id, read.seq, read.value, whole: !cards),
           ),
           onError: (Object error) => unread(error, coming.decisions, id),
         ),
@@ -1717,6 +1766,8 @@ final class _Client {
   }
 
   void _onFact(_Fact fact) {
+    // A decision read in the other way is the other streams' (S545).
+    if (fact case _DecisionMoved(:final whole) when whole == cards) return;
     switch (fact) {
       case _Listing(:final chatId, :final listed):
         if (listed) {
@@ -2412,12 +2463,20 @@ final class _Records {
 }
 
 /// A decision as it stands now, the [seq]th read; null for one gone.
+/// [whole], with its commits, for the streams that take no cards, else as
+/// its card reads it, for those that do (S545).
 final class _DecisionMoved extends _Fact {
-  const _DecisionMoved(this.decisionId, this.seq, this.standing);
+  const _DecisionMoved(
+    this.decisionId,
+    this.seq,
+    this.standing, {
+    required this.whole,
+  });
 
   final int decisionId;
   final int seq;
   final ChatDecision? standing;
+  final bool whole;
 }
 
 /// A page as it stands now, the [seq]th read; null for one gone.

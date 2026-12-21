@@ -319,8 +319,11 @@ final class DecisionService {
   late final pages = PageService._(this);
 
   /// Every page of the projects watched, as a chat's model holds it, for
-  /// each project's kept list (S173).
-  late final projectPages = ProjectPages(this, log: _log);
+  /// each project's kept list (S173): their questions as their cards read
+  /// them, for a watch that takes cards, and [wholeProjectPages]' whole,
+  /// with their commits, for one that takes none, read apart (S545).
+  late final projectPages = ProjectPages(this, commits: false, log: _log);
+  late final wholeProjectPages = ProjectPages(this, commits: true, log: _log);
 
   /// The reviews (S115), each a page of its chat, whose notes are the
   /// page's.
@@ -373,6 +376,10 @@ final class DecisionService {
 
   /// The writes, one at a time, in the order the server took them.
   final _writes = Serial();
+
+  /// The reads of the projects' mains as they move, one at a time
+  /// ([_mainMoved]), beside the writes.
+  final _mainReads = Serial();
 
   /// The server's bound on the files it reads at once (S352;
   /// [filesAtOnce]), which its state shares: the start reads each
@@ -440,9 +447,8 @@ final class DecisionService {
   /// A note's, an answer's or a reply's id: `n` and its number.
   static final _entryId = RegExp(r'^n([1-9][0-9]*)$');
 
-  /// Reads the rows kept, builds each settled decision one of whose linked
-  /// commits reached main meanwhile, and follows the main of each project
-  /// with one still waiting for that.
+  /// Reads the rows kept, their pages and their reviews. What follows git,
+  /// the projects' mains and the reviews' heads, waits for [follow].
   Future<void> start() async {
     try {
       // One read for the decisions, their pages and the reviews.
@@ -486,11 +492,8 @@ final class DecisionService {
         );
       }
       for (final row in _rows.values.toList()) {
-        await _followMain(row);
         _lastNoted[row.id!] = _lastNotedIn(await _threadOf(row));
       }
-      await _followMains();
-      unawaited(_readLinked());
       // A member's ask and a unit's line are owed as a note is.
       for (final source in _lineSources) {
         _linesOwed.add(source.owed.listen(_noteCame));
@@ -508,14 +511,31 @@ final class DecisionService {
       if (!_read.isCompleted) _read.complete();
       // Each chat's threads where its agent answered you (S356).
       _answers.moved();
-      // Each review its chat holds follows its head again, which may have
-      // moved meanwhile (S115).
+      // What the reviews follow of the chats, the fleet and the units;
+      // their heads once the server's start sets off [follow].
       reviews._start();
       if (!_loaded.isCompleted) _loaded.complete();
     } on Object catch (error, stack) {
       if (!_read.isCompleted) _read.completeError(error, stack);
       rethrow;
     }
+  }
+
+  /// Sets off what follows git, which no first snapshot reads (S545;
+  /// docs/probes/s544-start-ready.md): builds each settled decision one of
+  /// whose linked commits reached main meanwhile ([_buildOnMain]), follows
+  /// the main of each project with one still waiting for that, reads the
+  /// commits linked, and has each review its
+  /// chat holds follow its head again, which may have moved meanwhile
+  /// (S115), its leftovers swept first. The server's start calls it once,
+  /// after [start], as its list can serve the first snapshots: a decision
+  /// built and a card read meanwhile come as changes.
+  Future<void> follow() async {
+    await _buildOnMain(_rows.values.toList());
+    if (_closed) return;
+    await _followMains();
+    unawaited(_readLinked());
+    reviews._followAll();
   }
 
   /// Ends the decisions' streams, and stops following the projects' mains.
@@ -533,6 +553,7 @@ final class DecisionService {
     await _changes.close();
     await _views.close();
     await projectPages.close();
+    await wholeProjectPages.close();
     await reviews._close();
     await pages._close();
     await _chatLines.close();
@@ -1438,7 +1459,8 @@ final class DecisionService {
   /// Settles the caller's decision [id] on [options], as `ruddr decision
   /// settle` does: one option of one choice, any of several, none for a
   /// check's Done. The chosen options' captures are kept and the rest
-  /// deleted. Returns the CLI's line, as `shell/p8 · settled on A · 8
+  /// deleted, and one with a linked commit on main now is built. Returns
+  /// the CLI's line, as `shell/p8 · settled on A · 8
   /// captures kept, 8 deleted`, or `round2/c1 · done` for a check.
   ///
   /// Throws [AgentException]: as [show] for the caller and [id]; `invalid`
@@ -1472,10 +1494,14 @@ final class DecisionService {
         }
       }
       if (deleted > 0) await _tellCaptures(row);
-      await _update(
+      final settled = await _update(
         row.copyWith(state: DecisionState.settled, goesOnWith: null),
         (t) => [t.state, t.goesOnWith],
       );
+      // One whose linked commit is on main already is built in this same
+      // write, as a link builds it, so that no read sees it settled between
+      // (S545): the main's follow reads git beside the writes.
+      await _followMain(settled);
       if (row.kind == DecisionKind.check) {
         return '${_idOf(row)} · ${_settledWordOf(row)}';
       }
@@ -2215,9 +2241,12 @@ final class DecisionService {
   /// server started, or as it was written since; the subjects and dates of
   /// the commits linked to it, once for the server's life ([_linked]),
   /// which a standing asked while the start's read of them is under way
-  /// waits for. Null for no such decision, and one whose latest version
-  /// can't be read.
-  Future<ChatDecision?> standing(int decisionId) async {
+  /// waits for. Without [commits], as its card reads it (RecordCards), its
+  /// version holds none of them, and it waits for no read of them (S545):
+  /// as the server starts, that read comes after the first snapshots, and
+  /// what reads the decision whole, with them, waits for it alone. Null
+  /// for no such decision, and one whose latest version can't be read.
+  Future<ChatDecision?> standing(int decisionId, {bool commits = true}) async {
     await _read.future;
     // Between two writes: after those given before it, its row as they
     // left it, never read half written (S352).
@@ -2228,9 +2257,11 @@ final class DecisionService {
     if (read == null) return null;
     return ChatDecision(
       decision: row,
-      version: read.version.copyWith(
-        commits: await _linked.of(row.projectId, read.linked),
-      ),
+      version: commits
+          ? read.version.copyWith(
+              commits: await _linked.of(row.projectId, read.linked),
+            )
+          : read.version,
       thread: read.thread,
     );
   }
@@ -3915,12 +3946,17 @@ final class DecisionService {
 
   /// [row], built when it is settled and one of the commits linked to it
   /// is on its project's `main` now; else as it was.
-  Future<Decision> _followMain(Decision row) async {
-    if (row.state != DecisionState.settled) return row;
+  Future<Decision> _followMain(Decision row) async =>
+      await _onMain(row) ? _built(row) : row;
+
+  /// Whether [row] is settled and one of the commits linked to it is on its
+  /// project's `main` now, as git tells.
+  Future<bool> _onMain(Decision row) async {
+    if (row.state != DecisionState.settled) return false;
     final linked = await _commitsOf(row);
-    if (linked.isEmpty) return row;
+    if (linked.isEmpty) return false;
     final gitDir = await _gitDirOrNull(row.projectId);
-    if (gitDir == null) return row;
+    if (gitDir == null) return false;
     for (final commit in linked) {
       if (await _gitHolds(gitDir, [
         'merge-base',
@@ -3928,13 +3964,33 @@ final class DecisionService {
         commit,
         'refs/heads/main',
       ])) {
-        return _update(
-          row.copyWith(state: DecisionState.built),
-          (t) => [t.state],
-        );
+        return true;
       }
     }
-    return row;
+    return false;
+  }
+
+  /// [row], built.
+  Future<Decision> _built(Decision row) =>
+      _update(row.copyWith(state: DecisionState.built), (t) => [t.state]);
+
+  /// Builds each of [rows] settled one of whose linked commits is on its
+  /// project's `main` now: git asked of each with no write waiting on it,
+  /// so that no standing waits for git (S545), and each built in a write
+  /// of its own, as it stands then: one that a write left unsettled
+  /// meanwhile stays as it is.
+  Future<void> _buildOnMain(Iterable<Decision> rows) async {
+    for (final row in rows) {
+      if (_closed) return;
+      if (!await _onMain(row)) continue;
+      await _write(() async {
+        if (_closed) return;
+        if (_rows[row.id!] case final now?
+            when now.state == DecisionState.settled) {
+          await _built(now);
+        }
+      });
+    }
   }
 
   /// Follows the main of each project one of whose settled decisions has
@@ -3982,22 +4038,22 @@ final class DecisionService {
 
   /// Builds each of project [projectId]'s settled decisions one of whose
   /// linked commits is on its main now, as its main may have moved: one
-  /// read at a time, and one more for all that came during it. Only a row
-  /// with commits linked has its thread read ([Decision.commits]; S491):
-  /// in one write, a project's hundreds read held every write.
+  /// read at a time, and one more for all that came during it, beside the
+  /// writes, which wait for none of its git ([_buildOnMain]; S545). Only a
+  /// row with commits linked has its thread read ([Decision.commits];
+  /// S491): in one write, a project's hundreds read held every write.
   Future<void> _mainMoved(int projectId) async {
     final follow = _mains[projectId];
     if (follow == null || follow.queued) return;
     follow.queued = true;
     try {
-      await _write(() async {
+      await _mainReads.run(() async {
         follow.queued = false;
         if (_closed) return;
-        for (final row in _rows.values.toList()) {
-          if (row.projectId == projectId && (row.commits ?? 0) > 0) {
-            await _followMain(row);
-          }
-        }
+        await _buildOnMain([
+          for (final row in _rows.values)
+            if (row.projectId == projectId && (row.commits ?? 0) > 0) row,
+        ]);
       });
     } on Object catch (error) {
       _log('could not read project $projectId\'s main: $error');

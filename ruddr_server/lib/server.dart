@@ -520,9 +520,10 @@ Future<Serverpod> run(List<String> args) async {
   // are read in the background from the start, so that Bring in never
   // waits on its CLI (S123), and so are New project's folders, so that the
   // first New project rarely waits on them (S126), and Bring in's list, so
-  // that the first look rarely does (S174).
-  if (agents.outside case final outside?) {
-    final found = RuddrServices.found = FoundAgents(
+  // that the first look rarely does (S174): once the first snapshots can
+  // be served (S545), below.
+  final found = switch (agents.outside) {
+    final outside? => RuddrServices.found = FoundAgents(
       agents: agents,
       outside: outside,
       projects: projects,
@@ -530,11 +531,9 @@ Future<Serverpod> run(List<String> args) async {
         orca: thisMachine[Tool.orca],
         log: (message) => stderr.writeln('found: $message'),
       ),
-    );
-    found.readWorktrees().ignore();
-    found.readFolders().ignore();
-    found.readFound().ignore();
-  }
+    ),
+    null => null,
+  };
   // The coordinators' units (S79): their briefs and queues in the data
   // directory's units/, and the team's workflow in its team.yaml, beside
   // the roles; the checkout's own for a development run (README).
@@ -980,8 +979,11 @@ Future<Serverpod> run(List<String> args) async {
   );
   // What the rows read and haven't kept yet is kept as the server stops.
   pod.experimental.shutdownTasks.addTask('Chat rows', chatList.keepNow);
-  // A project's kept list sends its pages beside its artifacts (S173).
-  chatList.artifacts.pages = decisions.projectPages;
+  // A project's kept list sends its pages beside its artifacts (S173),
+  // in the way its watch takes them, each read apart (S545).
+  chatList.artifacts
+    ..pages = decisions.projectPages
+    ..wholePages = decisions.wholeProjectPages;
   // Each row names the threads where its agent answered you (S356), as
   // the decisions' start tells them, then as they move.
   chatList.followAnswers(decisions);
@@ -1425,17 +1427,24 @@ Future<Serverpod> run(List<String> args) async {
   // Before the gateway starts, so its first snapshot settles the Allow?s
   // that went while the server was down.
   await approvalLines.start();
+  // Before the gateway starts (S545): the records' stores write the log
+  // against the rows it holds, which its start reads anew, so a move of
+  // hc's first snapshot's recovery before it would write against none.
   await compactions.start();
   // Before the chats load: one from before projects gets its own then.
   await projects.start();
   await asks.start();
   // Before the units and the decisions, which give their lines: a unit's
-  // item a stop left is whole first (S79).
+  // item a stop left is whole first (S79). Before the gateway starts, as
+  // the decisions: each hears hc's first snapshot tell the agents ready
+  // to type what they're owed, which isn't told again (S545).
   await state.start();
   // Before the decisions, which give its lines.
   await units.start();
   await wakes.start();
   await saves.start();
+  // Before the gateway starts, for hc's first snapshot's ready, as the
+  // state (S545).
   await decisions.start();
   // Once the decisions are read, whose settles start the rows' clocks.
   await rows.start();
@@ -1500,6 +1509,11 @@ Future<Serverpod> run(List<String> args) async {
   }
   // Before the chats load, whose sessions' words it takes (S98).
   await own.start();
+  // After every service an agent's call reaches (S545): its calls go on
+  // once the rows are loaded and hc first answered (AgentService
+  // .untilRead), and the asks, the units, the wakes, the saves and the
+  // rule rows have no read of their own to wait for, each filling its
+  // rows as it starts.
   await agents.load();
   // Before the gateway connects (S232): hc's core, started when none
   // answers. One that isn't is said here, and the gateway tries as ever.
@@ -1552,8 +1566,28 @@ Future<Serverpod> run(List<String> args) async {
   planQuestions.start();
   unawaited(relaunches.start());
   // Read in the background from here, so the first launches and resumes
-  // likely label their terminals with it (S147); its moves follow.
+  // likely label their terminals with it (S147); its moves follow. With
+  // hc or without, as Codex's update runs at the server's start
+  // (other-agents.md, *Its updates*): none of its runs is git.
   unawaited(versions.start().then((_) => versionMoves.start()));
+  // What no first snapshot reads, set off once the list can serve its rows
+  // (S545; docs/probes/s544-start-ready.md), the list's first readiness
+  // alone, so its git holds none of the start's reads up, a recovery from
+  // hc's retry's snapshot among them. No outcome of hc's sets it off:
+  // while hc gives no snapshot, none of it goes. The list closed first
+  // sets off none of it.
+  unawaited(
+    chatList.ready.then((_) {
+      if (!chatList.isReady) return;
+      // The projects' mains, the decisions' linked commits and the
+      // reviews' heads.
+      unawaited(decisions.follow());
+      found
+        ?..readWorktrees().ignore()
+        ..readFolders().ignore()
+        ..readFound().ignore();
+    }),
+  );
   // Each subscription no chat runs on and none of whose windows are known
   // is read with no message once hc gave its terminals, the start waiting
   // on none of it (S223).

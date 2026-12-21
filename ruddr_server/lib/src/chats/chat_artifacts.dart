@@ -41,8 +41,12 @@ final class ChatArtifacts {
   final _feed = ProjectFeed<ArtifactsEvent>();
 
   /// Every project's pages, which its watch sends beside its artifacts
-  /// (S173), as `run` wires them, before any watch; none without.
+  /// (S173), as `run` wires them, before any watch; none without: their
+  /// questions as their cards read them, for a watch that takes cards, and
+  /// [wholePages]' whole, with their commits, for one that takes none, each
+  /// read apart (S545).
   ProjectPages? pages;
+  ProjectPages? wholePages;
 
   StreamSubscription<ChatChange>? _chats;
   var _closed = false;
@@ -143,9 +147,10 @@ final class ChatArtifacts {
   /// and its pages as [pages] keeps them, with their questions, then each
   /// chat's whose change, its artifacts in the project whole, and each
   /// page and question as it moves. With [cards], each page and question
-  /// as its card reads it, then what moved of it (S527; RecordCards).
+  /// as its card reads it, then what moved of it (S527; RecordCards),
+  /// else each question whole, as [wholePages] keep them (S545).
   Stream<ArtifactsEvent> watch(int projectId, {bool cards = false}) {
-    final pages = this.pages;
+    final pages = cards ? this.pages : wholePages;
     final watched = _feed.watch(
       projectId,
       before: () async {

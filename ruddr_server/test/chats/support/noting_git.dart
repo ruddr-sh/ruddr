@@ -11,11 +11,13 @@ import '../../support/executables.dart';
 /// (S546), as a run through the server's spawner is known. Not the one Bring
 /// in's test notes with, which keeps a call's folder and command alone
 /// (`found_at_once_test`). A call naming the commit [hold] names waits,
-/// once noted, till [open]. Gone after the test or group that made it.
+/// once noted, till [open], and is noted again as it goes on ([letGo]).
+/// Gone after the test or group that made it.
 final class NotingGit {
   NotingGit._(this._folder)
     : calls = File('${_folder.path}/calls'),
-      _starts = File('${_folder.path}/starts');
+      _starts = File('${_folder.path}/starts'),
+      _letGo = File('${_folder.path}/let-go');
 
   final Directory _folder;
 
@@ -24,6 +26,8 @@ final class NotingGit {
 
   /// Each call's parent's pid, then its arguments, a line each, in order.
   final File _starts;
+
+  final File _letGo;
 
   /// The git to run in its place: a script that notes, holds, then runs
   /// git.
@@ -52,6 +56,7 @@ final class NotingGit {
       '        sleep 0.02\n'
       '        tries=\$((tries + 1))\n'
       '      done\n'
+      '      printf \'%s\\n\' "\$*" >> \'${git._letGo.path}\'\n'
       '      ;;\n'
       '  esac\n'
       'fi\n'
@@ -82,4 +87,9 @@ final class NotingGit {
             call: line.substring(space + 1),
           ),
   ];
+
+  /// The calls held so far that went on, each one's arguments, as they
+  /// went.
+  List<String> get letGo =>
+      _letGo.existsSync() ? _letGo.readAsLinesSync() : const [];
 }

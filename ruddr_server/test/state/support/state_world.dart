@@ -73,6 +73,9 @@ final class StateWorld {
       final decisions = world.decisions = world._decisionsOn();
       await decisions.start();
       addTearDown(decisions.close);
+      // What follows git, which `run` sets off once its list is ready
+      // (S545).
+      await decisions.follow();
     }
     // A server of its own: the log of the state's opens holds none of
     // another world's (S87), as its chats are its own.
@@ -173,6 +176,7 @@ final class StateWorld {
       await beforeDecisions();
       await decisions!.start();
       addTearDown(decisions!.close);
+      await decisions!.follow();
     }
   }
 

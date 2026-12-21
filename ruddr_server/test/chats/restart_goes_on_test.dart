@@ -515,7 +515,8 @@ void main() {
       group(
         'Given a Claude chat of session "s452-kept-held" in its turn on your prompt "Check the parser." at 14:32, '
         'and its Read call\'s output after it, 8 KiB long, at 14:33 as the server stopped, '
-        'and its row having read that output, the server keeping its rows\' reads and its transcripts\' scans,',
+        'and its row having read that output, the server keeping its rows\' reads and its transcripts\' scans, '
+        'and a Claude chat of session "s452-unkept" at rest, whose row\'s read the server didn\'t keep, as after a crash,',
         () {
           late ResumeWorld before;
           late _Agent agent;
@@ -546,10 +547,20 @@ void main() {
             // Its row read that output: each of its lines told, through its
             // bytes, the date alone matching a read earlier in that second.
             await before.readThrough(agent.chatId, agent.path);
+            final unkept = await before.idleAgent('s452-unkept');
             await before.close();
+            // Its row's read gone, as a crash before the server kept it
+            // leaves none: the one start where the list's first read can
+            // still come before a loss's store, since with every row's
+            // read kept it waits for the rows to be ready (S545), which
+            // wait for that store.
+            await ChatRowRead.db.deleteWhere(
+              builder.build(),
+              where: (read) => read.chatId.equals(unkept.chatId),
+            );
             readTo = await File(agent.path).length();
             // A server started again reads its files afresh.
-            await FileTail.forget([agent.path]);
+            await FileTail.forget([agent.path, unkept.path]);
           });
 
           group(
