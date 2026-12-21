@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.317.1
+<!-- at af894ef2 -->
+
+- fix: Shows a thread's answer after a usage limit or a failed try as the agent's own words, Codex's after its limit's reset too, with Ruddr's line of the limit, its switch or its wait, or of the tries, in place of the agent's notice of them, live as well as on a reopen. <!-- 20261221015431-S549.md -->
+- fix: Leaves out Claude's own "Usage limit reached · set to continue automatically" line after a limit, in the chat and its threads, where Ruddr's limit line and the switch's or the wait's say what happened. <!-- 20261221015431-S549.md -->
+- fix: Never counts an API error Ruddr can't name, such as Claude's request too large, as the agent answering you: a chat's answered mark, its row's line and a thread's replies leave it out, its words still shown. <!-- 20261221015431-S549.md -->
+- fix: Brings a thread from before this version in line as the server starts: a turn whose only reply was the agent's limit notice no longer counts as answered, and the limit's switch or wait line shows in it. <!-- 20261221015431-S549.md -->
+- fix: Fits Code's head in a narrow window: the folder after its name gives way first, then its switch's tabs narrow, then the worktree's name ends in …, then Code's, and where even that can't hold them the switch moves to a row of its own under the head. <!-- 20261221075120-L482.md -->
+- fix: A land's check the guard stops for this machine's memory, disk or drive checks again, never splitting its land nor sending its units back with findings <!-- 20261221091217-L483.md -->
+
 ## 0.317.0
 <!-- at 741ae578 -->
 
