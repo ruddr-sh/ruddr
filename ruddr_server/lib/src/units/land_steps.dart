@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:io/io.dart' show shellSplit;
+
 import '../generated/protocol.dart';
 import '../shell_word.dart';
 import 'team_settings.dart' show partHas;
@@ -106,6 +108,53 @@ List<LandStep> landStepsOf(
 /// [guard], guard words, as a step takes them: none for none or blank.
 String? _words(String? guard) =>
     (guard?.trim().isNotEmpty ?? false) ? guard : null;
+
+/// [guard], guard words, run from [checkout], its project's own checkout
+/// (L481): their command, the word after their leading assignments, when
+/// it's a path from the repository's top, as
+/// `.agents/skills/…/guarded-test.sh`, made that path in [checkout], so a
+/// check in a land's worktree, on any branch, runs the one guard that
+/// keeps one ledger for every run on the machine (S450), never the copy
+/// its worktree holds. Every other word stays as written, and words with
+/// no such command, as `sh guard.sh`, an absolute path or a command on the
+/// `PATH`, or that don't split as a shell splits them, stay whole. None
+/// for none.
+String? guardFrom(String? guard, String checkout) {
+  if (guard == null) return null;
+  for (final word in _shellWords.allMatches(guard)) {
+    final List<String> split;
+    try {
+      split = shellSplit(word[0]!);
+    } on FormatException {
+      return guard;
+    }
+    if (split.length != 1) return guard;
+    final command = split.single;
+    if (_assignment.hasMatch(command)) continue;
+    if (command.startsWith('/') ||
+        command.startsWith('~') ||
+        !command.contains('/') ||
+        word[0]!.contains(RegExp(r'[$`]'))) {
+      return guard;
+    }
+    final path = command.startsWith('./') ? command.substring(2) : command;
+    return guard.replaceRange(
+      word.start,
+      word.end,
+      shellWord('$checkout/$path'),
+    );
+  }
+  return guard;
+}
+
+/// A shell's word as written, quotes and escapes kept, up to the blank
+/// after it.
+final _shellWords = RegExp(
+  r'''(?:[^\s'"\\]+|'[^']*'|"(?:[^"\\]|\\.)*"|\\.)+''',
+);
+
+/// A shell's assignment word, its name then `=`.
+final _assignment = RegExp(r'^[A-Za-z_][A-Za-z0-9_]*=');
 
 /// The variable a check's script is started with that holds the guard
 /// words its steps run under when their part names none (S537): its
@@ -315,6 +364,9 @@ _start=${RUDDR_LAND_START:-}
 # its project's, as its start gives them (S537).
 _landGuard=${RUDDR_LAND_GUARD:-}
 unset RUDDR_LAND_RUNS RUDDR_LAND_START RUDDR_LAND_GUARD
+# Says the guard words its steps run under when their part names none, the
+# guard's path among them, from its project's checkout (L481).
+[ -z "$_landGuard" ] || printf 'ruddr-land guard: %s\n' "$_landGuard"
 # Notes the process group process $1 is in, with when its leader started,
 # in file $_runs, under the check's start $_start, then fails if a stop came
 # since that start (S510): a shell of this check's runs it first for its

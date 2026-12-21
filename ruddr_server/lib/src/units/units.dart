@@ -6052,7 +6052,11 @@ final class Units implements OwedLines, TeamUnits {
             worktree,
             command,
             run,
-            _checkEnvironment(checker, place),
+            _checkEnvironment(
+              checker,
+              place,
+              checkout: await _checkoutOf(place),
+            ),
           );
         }
         // One a land it's over left as it started (S456; [_overLeft]).
@@ -6455,15 +6459,37 @@ final class Units implements OwedLines, TeamUnits {
   /// which the settings' checks read, each when it names it; and the guard
   /// words of their steps whose part names none, its own, else its
   /// project's, empty for none, so none the server was started with counts
-  /// (S281; S537; [_guardEnvironment]).
+  /// (S281; S537; [_guardEnvironment]). Here, its [checkout], its
+  /// project's own, runs their guard ([guardFrom]; L481); on its host, its
+  /// folder there does.
   static Map<String, String> _checkEnvironment(
     LandChecker checker,
-    LandPlace place,
-  ) => {
+    LandPlace place, {
+    String? checkout,
+  }) => {
     if (checker.cores case final cores?) 'MAX_CPUS': '$cores',
     if (checker.jobs case final jobs?) 'RUDDR_TEST_JOBS': '$jobs',
-    ..._guardEnvironment(checker.guard ?? place.guard),
+    ..._guardEnvironment(
+      checkout == null
+          ? checker.guard ?? place.guard
+          : guardFrom(checker.guard ?? place.guard, checkout),
+    ),
   };
+
+  /// [place]'s project's own checkout, by its real path, whose guard its
+  /// checks here run (L481; [guardFrom]): the project's folder, whichever
+  /// worktree its team lands in; null for a land of no project.
+  Future<String?> _checkoutOf(LandPlace place) async {
+    final name = place.project;
+    if (name == null) return null;
+    final project = await withSession(
+      (session) => Project.db.findFirstRow(
+        session,
+        where: (t) => t.name.equals(name),
+      ),
+    );
+    return project == null ? null : Repositories.realPath(project.folder);
+  }
 
   /// A check's script's guard words, [guard], for its steps whose part
   /// names none (S537; landGuardVariable): the script keeps its parts'
@@ -6686,7 +6712,12 @@ final class Units implements OwedLines, TeamUnits {
       at.worktree!,
       _commandOf(checks),
       run,
-      _guardEnvironment(at.place.guard),
+      _guardEnvironment(
+        switch (await _checkoutOf(at.place)) {
+          final checkout? => guardFrom(at.place.guard, checkout),
+          null => at.place.guard,
+        },
+      ),
     );
     final ran = await _unlessClosed(landing.outcome(run));
     if (ran == null) {

@@ -1243,14 +1243,30 @@ wait
       group(
         'when the land\'s steps run, started with that guard\'s words as RUDDR_LAND_GUARD, as its checker\'s,',
         () {
+          late String log;
+
           setUpAll(() async {
-            await Process.run(
+            final ran = await Process.run(
               '/bin/bash',
               ['-c', landStepsScript('qa', steps)],
               workingDirectory: worktree,
               environment: {...scratchGit, landGuardVariable: '$fakes/guard'},
             );
+            log = ran.stdout as String;
           });
+
+          test(
+            'then its log names the guard words its steps ran under, the guard\'s path among them (L481).',
+            () {
+              expect(
+                [
+                  for (final line in const LineSplitter().convert(log))
+                    if (line.startsWith('ruddr-land guard: ')) line,
+                ],
+                ['ruddr-land guard: $fakes/guard'],
+              );
+            },
+          );
 
           test(
             'then its check ran under that guard, named as the notes part\'s check (S537).',
