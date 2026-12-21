@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.319.0
+<!-- at aee011d6 -->
+
+- feat: Keeps a closed decision's message box, and reopens the decision for its agent when you send a note there, its answer and linked commits kept. <!-- 20261221062054-A383.md -->
+
 ## 0.318.0
 <!-- at 6a35e24d -->
 
