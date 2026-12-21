@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.319.2
+<!-- at 64835156 -->
+
+- fix: The nightly counts each file its batched run and the units' run passed whole, never as not run when a units test runs a job of its own that writes a report <!-- 20261221155756-L486.md -->
+
 ## 0.319.1
 <!-- at 4afc8d08 -->
 
