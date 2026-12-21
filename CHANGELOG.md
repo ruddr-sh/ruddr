@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.318.0
+<!-- at 6a35e24d -->
+
+- feat: Runs Ruddr on iPhone as on Android: it pairs with your PC by its code, shows your chats and agents' pages, and sends your messages. <!-- 20261221015615-S548.md -->
+- fix: Shows your `/goal pause` in a Grok chat as yours when you pause while the server restarts or just as Ruddr starts following the session, and the pause Grok makes as its process ends as Grok's, even when its store was being rewritten then. <!-- 20261221111810-S554.md -->
+
 ## 0.317.1
 <!-- at af894ef2 -->
 
