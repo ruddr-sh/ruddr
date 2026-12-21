@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.316.5
+<!-- at 33183e63 -->
+
+- fix: Ruddr's servers no longer leave PowerShell running on Windows once they've ended. <!-- 20261220234902-S547.md -->
+
 ## 0.316.4
 <!-- at b5f68c13 -->
 
