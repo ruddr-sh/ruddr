@@ -10,11 +10,11 @@ import 'package:markdown/markdown.dart' as md;
 import 'package:mermaid_core/mermaid_core.dart' as mermaid;
 import 'package:mermaid_flutter/mermaid_flutter.dart'
     show FlutterTextMeasurer, ScenePainter;
+import 'package:ruddr_client/message_words.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../backend/backend.dart' show agentProvider, chatsProvider;
 import '../model/agents.dart';
-import '../model/chat.dart';
 import '../model/code_grammar.dart' show CodeGrammar, grammarOf, grammarOfFence;
 import '../model/project.dart';
 import '../model/review.dart' show CodeTokens;
@@ -36,394 +36,9 @@ import 'live_pages.dart';
 import 'mentions.dart';
 import 'open_chat.dart';
 
-/// What a message's Markdown parses to, which a bubble draws (shell.md,
-/// *Formatted messages*): GitHub's flavour of Markdown, its HTML kept as
-/// written, each mention of an agent [targets] has a [_WrittenMention] or a
-/// [_Mention], and each token of one of the [images] the message carried an
-/// [_ImageToken], and each chat it lists written by its number, `chat 26`,
-/// that chat's [_ChatByNumber]. Read as a line's words ([line]), each
-/// mention written out reads its name alone ([_MentionAsName]), and each
-/// chat [chats] lists written by its number `@name`, or its mention where
-/// the line draws [chips]. Your words to [agent] draw each skill, command
-/// and file you picked back as its chip ([_WrittenPicks]), as [lists], what
-/// the box listed for it, name them.
-List<md.Node> _parseMessage(
-  String text, {
-  MentionTargets targets = MentionTargets.none,
-  ChatNames chats = ChatNames.none,
-  int images = 0,
-  bool line = false,
-  bool chips = false,
-  AgentDescriptor? agent,
-  ChatShortcuts? lists,
-}) {
-  final nodes = md.Document(
-    extensionSet: md.ExtensionSet.gitHubFlavored,
-    encodeHtml: false,
-    inlineSyntaxes: [
-      if (line) _MentionAsName(),
-      if (line && !chats.isEmpty) _ChatByNumber(chats, line: !chips),
-      if (targets.names.isNotEmpty || targets.bare.isNotEmpty)
-        _WrittenMention(targets),
-      if (targets.bare.isNotEmpty) _Mention(targets.bare),
-      if (agent != null) ..._WrittenPicks.of(text, agent, lists),
-      if (!targets.chats.isEmpty) _ChatByNumber(targets.chats),
-      if (images > 0) _ImageToken(images),
-    ],
-  ).parseLines(const LineSplitter().convert(text));
-  return targets.chats.isEmpty && chats.isEmpty
-      ? nodes
-      : _chatsInLinksAsWritten(nodes);
-}
-
-/// The numbers of the images, of the [images] a message of yours carried,
-/// whose tokens its [text] holds where your bubble draws them as markers:
-/// none in code, none past its images (A66).
-Set<int> markedImagesIn(String text, int images) {
-  if (images == 0 || !imageTokens.hasMatch(text)) return const {};
-  final numbers = <int>{};
-  void visit(md.Node node) {
-    if (node is! md.Element) return;
-    if (node.tag == _ImageMark.tag) numbers.add(int.parse(node.textContent));
-    node.children?.forEach(visit);
-  }
-
-  _parseMessage(text, images: images).forEach(visit);
-  return numbers;
-}
-
-/// The token of one of the [images] a message of yours carried, where it
-/// stood in your words (A66): `[image 1]`, read among Markdown's own
-/// syntaxes, so that one in code stays as written, which the bubble draws
-/// as the image's numbered marker ([_ImageMark]). One whose number is past
-/// the images stays as written.
-class _ImageToken extends md.InlineSyntax {
-  _ImageToken(this.images) : super(imageTokens.pattern, startCharacter: _open);
-
-  final int images;
-
-  /// The code unit of the `[` it starts with.
-  static const _open = 0x5B;
-
-  /// Leaves a token past the images to the other syntaxes, as written: an
-  /// [onMatch] that declines leaves the parser where it stood, so the
-  /// token is declined here, before it matches.
-  @override
-  bool tryMatch(md.InlineParser parser, [int? startMatchPos]) {
-    final match = pattern.matchAsPrefix(
-      parser.source,
-      startMatchPos ?? parser.pos,
-    );
-    final number = match == null ? null : int.tryParse(match[1]!);
-    return number != null &&
-        number <= images &&
-        super.tryMatch(parser, startMatchPos);
-  }
-
-  @override
-  bool onMatch(md.InlineParser parser, Match match) {
-    parser.addNode(md.Element.text(_ImageMark.tag, match[1]!));
-    return true;
-  }
-}
-
-/// An @ naming an agent the app lists by one of the names in [bare]
-/// (mentions.md, *Every message draws its mentions as chips*), its chat's
-/// team's first, else every other chat's ([MentionTargets.bare]), which the
-/// Markdown parser reads among its own syntaxes, so that one in code or in
-/// a link's address stays as written. It reads an @ as the server does (SPEC
-/// §20, *Names*): not after a letter, a digit, `_`, `-` or another @, nor
-/// before one, so that an address or a longer name names no one, the
-/// longest name first. An @ written out with its chat is the written
-/// mention's, whatever its words start with ([_WrittenMention]). It parses
-/// to a mention's element ([_MentionMark]).
-class _Mention extends md.InlineSyntax {
-  _Mention(this.bare)
-    : super(
-        '(?<![A-Za-z0-9_@-])@('
-        '${([...bare.keys]..sort((a, b) => b.length - a.length)).map(RegExp.escape).join('|')}'
-        ')(?![A-Za-z0-9_-])',
-        startCharacter: _MentionMark.at,
-      );
-
-  final Map<String, ChatId> bare;
-
-  @override
-  bool onMatch(md.InlineParser parser, Match match) {
-    final name = match[1]!;
-    parser.addNode(_MentionMark.element(Mention(bare[name]!, name)));
-    return true;
-  }
-}
-
-/// A skill, a command or a file you picked, as your words reached their
-/// agent in its own form (A175; shortcuts.md, *What the agent gets*): the
-/// agent's mark before a skill's name the agent lists, before a command's
-/// it lists at the message's start, and before a file's path, quoted where
-/// it holds a space (Claude's `@`). Each parses to its pick's element
-/// ([_PickMark]), read among Markdown's syntaxes so that one in code or in
-/// a link's address stays as written. A name the lists don't hold, and a
-/// file of an agent that takes a path alone, with no mark, stays as
-/// written: nothing marks it (the coordinator's answer 1 on A175). A file
-/// is one the app lists, as an @ draws a chat's chip only where the app
-/// lists the chat (mentions.md): of the chat's worktree, in Files' tree, or
-/// on the machine, from `~/` or `/`; any other @ stays as written.
-class _WrittenPicks extends md.InlineSyntax {
-  _WrittenPicks(
-    super.pattern,
-    this.kind, {
-    required String mark,
-    this.once = false,
-  }) : super(startCharacter: mark.codeUnitAt(0));
-
-  final ChipKind kind;
-
-  /// Whether it reads one alone, the first, as a command at the message's
-  /// start.
-  final bool once;
-  var _read = false;
-
-  /// The syntaxes [text], your words to [agent], reads its picks with: a
-  /// file by its absolute path alone, as every pick sends one (A175's
-  /// ruling), with nothing read of where it is.
-  static List<md.InlineSyntax> of(
-    String text,
-    AgentDescriptor agent,
-    ChatShortcuts? lists,
-  ) {
-    String names(List<Shortcut> of) => ([
-      for (final each in of) each.name,
-    ]..sort((a, b) => b.length - a.length)).map(RegExp.escape).join('|');
-    // An absolute path, quoted where it holds a space, else up to what ends
-    // it.
-    const quoted = r'/[^"\n]*';
-    const bare = r'/[^\s"]*[^\s".,;:!?)\]]';
-    final commandMark = agent.commandMark;
-    final command = lists == null || commandMark == null
-        ? null
-        : switch (writtenCommandIn(text, commandMark)) {
-            final name? when lists.lists(ChipKind.command, name) => name,
-            _ => null,
-          };
-    return [
-      if (command != null)
-        _WrittenPicks(
-          '${RegExp.escape(commandMark!)}(${RegExp.escape(command)})'
-          r'(?![\w:-])',
-          ChipKind.command,
-          mark: commandMark,
-          once: true,
-        ),
-      if (agent.skillMark case final mark?
-          when lists != null && lists.skills.isNotEmpty)
-        _WrittenPicks(
-          r'(?<![A-Za-z0-9_$/-])'
-          '${RegExp.escape(mark)}(${names(lists.skills)})'
-          r'(?![\w:-])',
-          ChipKind.skill,
-          mark: mark,
-        ),
-      if (agent.fileMark case final mark?)
-        _WrittenPicks(
-          '(?<![A-Za-z0-9_@-])${RegExp.escape(mark)}'
-          '(?:"($quoted)"|($bare)'
-          r'(?![^\s".,;:!?)\]]))',
-          ChipKind.file,
-          mark: mark,
-        ),
-    ];
-  }
-
-  @override
-  bool tryMatch(md.InlineParser parser, [int? startMatchPos]) =>
-      !(once && _read) && super.tryMatch(parser, startMatchPos);
-
-  @override
-  bool onMatch(md.InlineParser parser, Match match) {
-    _read = true;
-    parser.addNode(
-      _PickMark.element(ShortcutChip(kind, match[1] ?? match[2]!)),
-    );
-    return true;
-  }
-}
-
-/// The command [text] starts with, after [mark], by its name, as an agent
-/// takes one at a message's start; null for none.
-String? writtenCommandIn(String text, String mark) {
-  final words = text.trimLeft();
-  if (!words.startsWith(mark)) return null;
-  return RegExp(
-    r'^[A-Za-z0-9](?:[\w:.-]*\w)?',
-  ).stringMatch(words.substring(mark.length));
-}
-
-/// A mention as your words went out of the box, `@app-implementer (chat
-/// 8)` (mentions.md, *A mention sends nothing anywhere*), which is its
-/// chat's: of a chat [targets] lists, by a name it goes by, it parses to
-/// the mention's element as a bare one does; any other, of a chat gone or
-/// renamed, stays as written, whole, so that no name it starts with names
-/// another chat (A85, rounds 1 and 2).
-class _WrittenMention extends md.InlineSyntax {
-  _WrittenMention(this.targets)
-    : super(writtenMentions.pattern, startCharacter: _MentionMark.at);
-
-  final MentionTargets targets;
-
-  @override
-  bool onMatch(md.InlineParser parser, Match match) {
-    parser.addNode(switch (targets.writtenAs(
-      match[1]!,
-      ChatId(int.parse(match[2]!)),
-    )) {
-      final mention? => _MentionMark.element(mention),
-      null => md.Text(match[0]!),
-    });
-    return true;
-  }
-}
-
-/// A chat written by its number, `chat 26` or `chat:26`, as agents write one
-/// (mentions.md, *A chat written by its number is its chip too*; L181),
-/// read among Markdown's own syntaxes, so that one in code or in a URL
-/// stays as written: of a chat [chats] lists, it parses to that chat's
-/// mention, by its name now, as a mention's element ([_MentionMark]) that
-/// keeps its words ([_MentionMark.written]), or, read as a line's words
-/// ([line]), to `@name`, plain. A number the app lists no chat by stays as
-/// written. `@name (chat N)` is the written mention's, whole, before this
-/// reads its `chat N` ([_WrittenMention]).
-///
-/// A list of them, `chats 16 and 25` (L185), parses to a chip for each,
-/// the word `chats` gone and the words between kept, only while the app
-/// lists every chat in it; else the whole list stays as written. The first
-/// chip keeps `chats 16`, the others their numbers, so that a link's words
-/// read as written again.
-class _ChatByNumber extends md.InlineSyntax {
-  _ChatByNumber(this.chats, {this.line = false}) : super(chatNumbers.pattern);
-
-  final ChatNames chats;
-  final bool line;
-
-  /// The code units of the `c` and the `C` it starts with.
-  static const _lower = 0x63, _upper = 0x43;
-
-  /// The tag of a chat by its number as a line reads it, its words `@name`,
-  /// which a line draws plain.
-  static const _lineTag = 'chat-name';
-
-  /// Leaves a number the app lists no chat by to the other syntaxes, as
-  /// written, as [_ImageToken.tryMatch] does.
-  @override
-  bool tryMatch(md.InlineParser parser, [int? startMatchPos]) {
-    final at = startMatchPos ?? parser.pos;
-    final unit = parser.source.codeUnitAt(at);
-    if (unit != _lower && unit != _upper) return false;
-    final match = pattern.matchAsPrefix(parser.source, at);
-    final numbers = match == null ? null : _numbersIn(match);
-    return numbers != null &&
-        numbers.every((number) => chats.numbered(number) != null) &&
-        super.tryMatch(parser, startMatchPos);
-  }
-
-  /// The numbers [match] writes: its one chat's, or each of its list's.
-  static List<int>? _numbersIn(Match match) => switch ((match[1], match[2])) {
-    (final one?, _) => [int.parse(one)],
-    (null, final list?) => [
-      for (final number in chatListNumbers.allMatches(list))
-        int.parse(number[0]!),
-    ],
-    (null, null) => null,
-  };
-
-  @override
-  bool onMatch(md.InlineParser parser, Match match) {
-    final whole = match[0]!;
-    final list = match[2];
-    if (list == null) {
-      parser.addNode(_chip(int.parse(match[1]!), whole));
-      return true;
-    }
-    // `chats `, which the first chip keeps.
-    final lead = whole.substring(0, whole.length - list.length);
-    var from = 0;
-    for (final number in chatListNumbers.allMatches(list)) {
-      if (number.start > from) {
-        parser.addNode(md.Text(list.substring(from, number.start)));
-      }
-      parser.addNode(
-        _chip(
-          int.parse(number[0]!),
-          from == 0 ? '$lead${number[0]}' : number[0]!,
-        ),
-      );
-      from = number.end;
-    }
-    return true;
-  }
-
-  /// Chat [number]'s chip, or its `@name` on a line, keeping [written].
-  md.Element _chip(int number, String written) {
-    final mention = chats.numbered(number)!;
-    return (line
-          ? md.Element.text(_lineTag, '@${mention.name}')
-          : _MentionMark.element(mention))
-      ..attributes[_MentionMark.written] = written;
-  }
-}
-
-/// [nodes], with each chat written by its number inside a link's words
-/// back as written ([_ChatByNumber]): a link's words are the link's, and a
-/// chip in them would take a click away from it.
-List<md.Node> _chatsInLinksAsWritten(List<md.Node> nodes) {
-  void unmark(md.Element element, {required bool inLink}) {
-    final children = element.children;
-    if (children == null) return;
-    final linked = inLink || element.tag == 'a';
-    for (final (index, child) in children.indexed) {
-      if (child is! md.Element) continue;
-      switch (child.attributes[_MentionMark.written]) {
-        case final words? when linked:
-          children[index] = md.Text(words);
-        case null:
-          unmark(child, inLink: linked);
-        case _:
-      }
-    }
-  }
-
-  for (final node in nodes) {
-    if (node is md.Element) unmark(node, inLink: false);
-  }
-  return nodes;
-}
-
-/// A mention written out, `@app-reviewer (chat 92)`, as a line's words read
-/// it, the rail's and a notification's, read most (the coordinator's gate on
-/// A85): `@app-reviewer`, plain, its chat's number left out; one in code
-/// stays as written.
-class _MentionAsName extends md.InlineSyntax {
-  _MentionAsName()
-    : super(writtenMentions.pattern, startCharacter: _MentionMark.at);
-
-  @override
-  bool onMatch(md.InlineParser parser, Match match) {
-    parser.addNode(md.Text('@${match[1]}'));
-    return true;
-  }
-}
-
-/// The first line of a message's words as its Markdown reads them, with no
-/// marks: those its line draws ([MessageLine]), each chat [chats] lists
-/// written by its number `@name`.
-String firstLineOf(String text, {ChatNames chats = ChatNames.none}) =>
-    _linesOf(text, first: true, chats: chats).map((run) => run.words).join();
-
-/// A message's words as its bubble reads them, with no marks, every
-/// block's, a block a line, as [MessageLine] reads them where it shows them
-/// all, or as a table's cell's where [inline]: what a Find looks in for the
-/// words you see (A295), whatever marks they're written with.
-String messageWordsOf(String text, {bool inline = false}) =>
-    _linesOf(text, first: false, inline: inline).map((run) => run.words).join();
+// A message's words as they're read, which the server reads too (A386).
+export 'package:ruddr_client/message_words.dart'
+    show firstLineOf, markedImagesIn, messageWordsOf, writtenCommandIn;
 
 /// A message's words where they show on a line, or a title's few, as its
 /// bubble reads them (A69): their bold, italic, struck and code words drawn
@@ -504,7 +119,7 @@ class MessageLine extends StatelessWidget {
     final words = around.style.merge(style);
     final fontSize = words.fontSize ?? FontSizes.m;
     final palette = Palette.of(context);
-    final runs = _linesOf(
+    final runs = lineRunsOf(
       text,
       first: !written && (first ?? (maxLines ?? around.maxLines) == 1),
       inline: inline,
@@ -559,246 +174,21 @@ List<TextSpan> messageLineSpans(
   bool inline = false,
   ChatNames chats = ChatNames.none,
 }) => [
-  for (final run in _linesOf(text, first: first, inline: inline, chats: chats))
+  for (final run in lineRunsOf(
+    text,
+    first: first,
+    inline: inline,
+    chats: chats,
+  ))
     TextSpan(text: run.words, style: run.marks.style(palette, fontSize)),
 ];
 
-/// The runs of [text]'s line, or of its lines, as [MessageLine] reads them,
-/// which each text keeps once read: a long message is read once, however
-/// often its row is drawn. Words that write no chat by its number read
-/// alike whatever [chats] lists; each it lists is its chip's run where the
-/// line draws [chips]. Words read [written] are a run as written, but for
-/// those chats.
-List<_Run> _linesOf(
-  String text, {
-  required bool first,
-  bool inline = false,
-  ChatNames chats = ChatNames.none,
-  bool chips = false,
-  bool written = false,
-}) {
-  final named = chats.isEmpty || !chatNumbers.hasMatch(text)
-      ? ChatNames.none
-      : chats;
-  if (written && named.isEmpty) return [_Run(text)];
-  final key = (text, first, inline, named, chips, written);
-  if (_read.remove(key) case final runs?) return _read[key] = runs;
-  if (_read.length == _readMost) _read.remove(_read.keys.first);
-  return _read[key] = written
-      ? _readWritten(text, chats: named)
-      : inline
-      ? _readCell(text, first: first, chats: named, chips: chips)
-      : _readLines(text, first: first, chats: named, chips: chips);
-}
-
-final _read = <(String, bool, bool, ChatNames, bool, bool), List<_Run>>{};
-
-/// The runs of [text] as written, each chat [chats] lists by its number its
-/// chip's, read by the syntax a message reads them with ([_ChatByNumber])
-/// and no other.
-List<_Run> _readWritten(String text, {required ChatNames chats}) {
-  final runs = <_Run>[];
-  _runsOf(
-    md.Document(
-      extensionSet: md.ExtensionSet.none,
-      encodeHtml: false,
-      withDefaultInlineSyntaxes: false,
-      inlineSyntaxes: [_ChatByNumber(chats)],
-    ).parseInline(text),
-    const _Marks(),
-    runs,
-    first: false,
-  );
-  return runs;
-}
-
-/// How many texts' lines are kept read: more than a screen shows at once.
-const _readMost = 512;
-
-/// The runs of [text] read as GitHub reads a table's cell, its words alone.
-List<_Run> _readCell(
-  String text, {
-  required bool first,
-  required ChatNames chats,
-  bool chips = false,
-}) {
-  final runs = <_Run>[];
-  _runsOf(
-    _chatsInLinksAsWritten(
-      md.Document(
-        extensionSet: md.ExtensionSet.gitHubFlavored,
-        encodeHtml: false,
-        inlineSyntaxes: [
-          _MentionAsName(),
-          if (!chats.isEmpty) _ChatByNumber(chats, line: !chips),
-        ],
-      ).parseInline(text),
-    ),
-    const _Marks(),
-    runs,
-    first: first,
-  );
-  return runs.any((run) => run.words.trim().isNotEmpty)
-      ? _trimmed(runs)
-      : [_Run(text.trim())];
-}
-
-List<_Run> _readLines(
-  String text, {
-  required bool first,
-  required ChatNames chats,
-  bool chips = false,
-}) {
-  final lines = <List<_Run>>[];
-  // What the next line leads with on lines of their own: its list item's
-  // disc, or its number and a stop, as the bubble draws them.
-  String? item;
-  void visit(List<md.Node> nodes, {md.Element? list}) {
-    var own = <md.Node>[];
-    void close() {
-      if (first && lines.isNotEmpty) return;
-      final runs = <_Run>[];
-      _runsOf(own, const _Marks(), runs, first: first);
-      own = [];
-      if (!runs.any((run) => run.words.trim().isNotEmpty)) return;
-      lines.add([if (item case final lead? when !first) _Run(lead), ...runs]);
-      item = null;
-    }
-
-    for (final (index, node) in nodes.indexed) {
-      if (node is md.Element && _blocks.contains(node.tag)) {
-        close();
-        if (node.tag == 'li' && list != null) {
-          item = list.tag == 'ol'
-              ? '${(int.tryParse(list.attributes['start'] ?? '') ?? 1) + index}. '
-              : '• ';
-        }
-        visit(node.children ?? const [], list: node);
-        item = null;
-      } else {
-        own.add(node);
-      }
-    }
-    close();
-  }
-
-  visit(_parseMessage(text, chats: chats, line: true, chips: chips));
-  if (lines.isEmpty) {
-    final written = text.trim();
-    return [_Run(first ? written.split('\n').first.trim() : written)];
-  }
-  return [
-    for (final (index, line) in lines.indexed) ...[
-      if (index > 0) const _Run('\n'),
-      ..._trimmed(line),
-    ],
-  ];
-}
-
-/// [line]'s runs without the room before its first words and after its
-/// last, such as the line break that ends a code block's code.
-List<_Run> _trimmed(List<_Run> line) {
-  final runs = [...line];
-  while (runs.first.words.trim().isEmpty) {
-    runs.removeAt(0);
-  }
-  while (runs.last.words.trim().isEmpty) {
-    runs.removeLast();
-  }
-  final start = runs.first;
-  if (start.chip == null) {
-    runs.first = _Run(start.words.trimLeft(), start.marks);
-  }
-  final end = runs.last;
-  if (end.chip == null) runs.last = _Run(end.words.trimRight(), end.marks);
-  return runs;
-}
-
-/// Adds the runs of [nodes], a block's own, with [marks] and each node's
-/// own, to [runs]: up to the first line break past its first words when
-/// [first], which it returns whether it reached. A chat's mention adds its
-/// chip's run.
-bool _runsOf(
-  List<md.Node> nodes,
-  _Marks marks,
-  List<_Run> runs, {
-  required bool first,
-}) {
-  bool add(String words) {
-    final begun = runs.any((run) => run.words.trim().isNotEmpty);
-    final from = first && !begun ? words.trimLeft() : words;
-    final end = first ? from.indexOf('\n') : -1;
-    runs.add(_Run(end < 0 ? from : from.substring(0, end), marks));
-    return end >= 0;
-  }
-
-  bool chip(md.Element mention) {
-    runs.add(_Run.chip(_MentionMark.mentionOf(mention)));
-    return false;
-  }
-
-  for (final node in nodes) {
-    final ended = switch (node) {
-      md.Text(:final text) => add(text),
-      md.Element(tag: _MentionMark.tag) => chip(node),
-      md.Element(tag: 'br') => add('\n'),
-      md.Element(tag: 'img') => add(node.attributes['alt'] ?? ''),
-      md.Element(:final tag, :final children?) => _runsOf(
-        children,
-        marks.and(tag),
-        runs,
-        first: first,
-      ),
-      _ => false,
-    };
-    if (ended) return true;
-  }
-  return false;
-}
-
-/// Some of a line's words, and the [marks] they are drawn with.
-@immutable
-class _Run {
-  const _Run(this.words, [this.marks = const _Marks()]) : chip = null;
-
-  /// A chat's chip ([chip]), its words `@name`, as a line reads it.
-  _Run.chip(Mention this.chip)
-    : words = '@${chip.name}',
-      marks = const _Marks();
-
-  final String words;
-  final _Marks marks;
-
-  /// The chat whose chip it draws in place of its words; null for words.
-  final Mention? chip;
-}
-
-/// The marks a line draws: bold, italic, struck and code, as the bubble's
-/// own (MessageText's sheet and its code spans).
-@immutable
-class _Marks {
-  const _Marks({
-    this.bold = false,
-    this.italic = false,
-    this.struck = false,
-    this.code = false,
-  });
-
-  final bool bold;
-  final bool italic;
-  final bool struck;
-  final bool code;
-
-  /// These marks and [tag]'s, a Markdown element's.
-  _Marks and(String tag) => _Marks(
-    bold: bold || tag == 'strong',
-    italic: italic || tag == 'em',
-    struck: struck || tag == 'del',
-    code: code || tag == 'code',
-  );
-
+/// The marks a line draws as the bubble's own (MessageText's sheet and its
+/// code spans).
+extension on LineMarks {
   /// Their style on words of [fontSize]: code in the bubble's code type, as
-  /// much smaller than the words as a bubble's, its weight and slant its own.
+  /// much smaller than the words as a bubble's, its weight and slant its
+  /// own.
   TextStyle? style(Palette palette, double fontSize) =>
       !(bold || italic || struck || code)
       ? null
@@ -821,31 +211,6 @@ class _Marks {
         );
 }
 
-/// The tags of the blocks Markdown parses to, which hold lines of their own;
-/// every other tag is formatting within a line, such as bold or a code span.
-const _blocks = {
-  'p',
-  'h1',
-  'h2',
-  'h3',
-  'h4',
-  'h5',
-  'h6',
-  'blockquote',
-  'pre',
-  'hr',
-  'ul',
-  'ol',
-  'li',
-  'table',
-  'thead',
-  'tbody',
-  'tr',
-  'th',
-  'td',
-  'section',
-};
-
 /// Whether a link to [href] opens: one to a page on the web. A link of any
 /// other kind draws as its words alone, since it opens nothing.
 bool opensLink(String? href) => webAddressOf(href) != null;
@@ -865,6 +230,21 @@ final launchLinkProvider =
 /// open.
 void openWebPage(WidgetRef ref, Uri url, {ChatId? from}) =>
     openLivePage(ref.read, url, from: from ?? ref.read(openChatIdProvider));
+
+/// What your words to [agent] draw back as the chips you picked (A175): its
+/// marks, and the skills and the commands [lists], what its box listed,
+/// name; none where they went to no agent.
+AgentPicks? _picksOf(AgentDescriptor? agent, ChatShortcuts? lists) =>
+    switch (agent) {
+      final agent? => AgentPicks(
+        skillMark: agent.skillMark,
+        commandMark: agent.commandMark,
+        fileMark: agent.fileMark,
+        skills: [for (final each in lists?.skills ?? const []) each.name],
+        commands: [for (final each in lists?.commands ?? const []) each.name],
+      ),
+      null => null,
+    };
 
 /// A message's words as its bubble draws them (shell.md, *Formatted
 /// messages*): its Markdown, in the bubble's own type, which
@@ -1121,12 +501,11 @@ class _MessageTextState extends ConsumerState<MessageText>
     // items sit closer.
     final blocks = <Widget>[];
     for (final node in _shown(
-      _parseMessage(
+      parseMessage(
         widget.text,
         targets: _targets,
         images: widget.images,
-        agent: _agent,
-        lists: _lists,
+        picks: _picksOf(_agent, _lists),
       ),
       top: true,
     )) {
@@ -1675,7 +1054,7 @@ class _CodeSpan extends MarkdownElementBuilder {
 /// An image's token in your words, as its numbered marker (A66).
 class _ImageMark extends MarkdownElementBuilder {
   /// The tag the bubble gives an image's token.
-  static const tag = 'image-mark';
+  static const tag = imageTag;
 
   @override
   Widget visitElementAfterWithContext(
@@ -1688,7 +1067,7 @@ class _ImageMark extends MarkdownElementBuilder {
       children: [
         WidgetSpan(
           alignment: PlaceholderAlignment.middle,
-          child: ImageMarker(number: int.parse(element.textContent)),
+          child: ImageMarker(number: imageIn(element)),
         ),
       ],
     ),
@@ -1701,26 +1080,7 @@ class _MentionMark extends MarkdownElementBuilder {
   _MentionMark({required this.ground, required this.open});
 
   /// The tag the bubble gives a mention.
-  static const tag = 'mention';
-
-  /// The code unit of the @ a mention starts with.
-  static const at = 0x40;
-
-  /// The attribute that keeps the words of a chat written by its number
-  /// ([_ChatByNumber]), as they were written.
-  static const written = 'written';
-
-  /// The element [mention] parses to: its name its words, its chat's number
-  /// its attribute.
-  static md.Element element(Mention mention) =>
-      md.Element.text(tag, mention.name)
-        ..attributes['chat'] = '${mention.chat.value}';
-
-  /// The mention [element] stands for, as [_MentionMark.element] made it.
-  static Mention mentionOf(md.Element element) => Mention(
-    ChatId(int.parse(element.attributes['chat']!)),
-    element.textContent,
-  );
+  static const tag = mentionTag;
 
   final Color? ground;
   final void Function(Mention mention) open;
@@ -1732,7 +1092,7 @@ class _MentionMark extends MarkdownElementBuilder {
     TextStyle? preferredStyle,
     TextStyle? parentStyle,
   ) {
-    final mention = mentionOf(element);
+    final mention = mentionIn(element);
     return Text.rich(
       TextSpan(
         children: [
@@ -1758,12 +1118,7 @@ class _PickMark extends MarkdownElementBuilder {
   _PickMark({required this.ground, required this.project});
 
   /// The tag the bubble gives a pick.
-  static const tag = 'pick';
-
-  /// The element [chip] parses to: its value its words, its kind its
-  /// attribute.
-  static md.Element element(ShortcutChip chip) =>
-      md.Element.text(tag, chip.value)..attributes['kind'] = chip.kind.name;
+  static const tag = pickTag;
 
   final Color? ground;
   final ProjectId? project;
@@ -1780,10 +1135,7 @@ class _PickMark extends MarkdownElementBuilder {
         WidgetSpan(
           alignment: PlaceholderAlignment.middle,
           child: ShortcutChipView(
-            chip: ShortcutChip(
-              ChipKind.values.byName(element.attributes['kind']!),
-              element.textContent,
-            ),
+            chip: pickIn(element),
             ground: ground,
             fontSize: parentStyle?.fontSize,
             project: project,

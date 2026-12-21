@@ -1,8 +1,8 @@
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:ruddr_client/message_words.dart';
 
 import '../backend/backend.dart';
 import '../model/agents.dart';
@@ -25,6 +25,19 @@ import 'open_chat.dart';
 import 'team.dart';
 import 'time.dart';
 
+// What a box's chips stand for, the chats a mention or a number names, and
+// how words write them, which a message's words read (A386).
+export 'package:ruddr_client/message_words.dart'
+    show
+        BoxChip,
+        ChatNames,
+        Mention,
+        MentionTargets,
+        ShortcutChip,
+        chatListNumbers,
+        chatNumbers,
+        writtenMentions;
+
 // Mentions (mentions.md; design page 16, v2; A85): @ in any box opens the
 // agents you can mention, this chat's team first, then every chat in every
 // project, other teams' members included (L271); a pick is a chip in your
@@ -33,80 +46,6 @@ import 'time.dart';
 // draws a mention as a chip, a click away from its chat. The same list
 // opens for `$`, `/` and `#` (A175; shortcuts.md), and their picks are
 // chips in the same words (box_lists.dart).
-
-/// What a chip in a box's words stands for (A85, A175): an agent a mention
-/// names ([Mention]), or a skill, a command or a file you picked
-/// ([ShortcutChip]).
-@immutable
-sealed class BoxChip {
-  const BoxChip();
-
-  /// The chip as your words go out of the box: into your draft, onto the
-  /// clipboard and to Search, from which it comes back as its chip.
-  String get written;
-}
-
-/// A skill `$` lists, a command `/` lists, or a file `#` lists, picked in a
-/// box's words (A175; shortcuts.md, *What the agent gets*): its [kind] and
-/// what it names, [value], the skill's or the command's name, or the file's
-/// path.
-final class ShortcutChip extends BoxChip {
-  const ShortcutChip(this.kind, this.value);
-
-  final ChipKind kind;
-  final String value;
-
-  /// The mark it's typed with: `$`, `/` or `#`, which its chip draws.
-  String get mark => switch (kind) {
-    ChipKind.skill => r'$',
-    ChipKind.command => '/',
-    ChipKind.file => '#',
-  };
-
-  /// As you'd type it: `$test`, `/compact`, `#docs/features/terminal.md`,
-  /// a path with a space quoted, `#"a b.md"`.
-  @override
-  String get written => kind == ChipKind.file && value.contains(_space)
-      ? '#"$value"'
-      : '$mark$value';
-
-  static final _space = RegExp(r'\s');
-
-  @override
-  bool operator ==(Object other) =>
-      other is ShortcutChip && other.kind == kind && other.value == value;
-
-  @override
-  int get hashCode => Object.hash(kind, value);
-
-  @override
-  String toString() => 'ShortcutChip(${kind.name}, $value)';
-}
-
-/// An agent a mention names: its [chat], by the [name] the mention calls
-/// it.
-final class Mention extends BoxChip {
-  const Mention(this.chat, this.name);
-
-  final ChatId chat;
-  final String name;
-
-  /// The mention as your words go out of the box, and as the agent gets
-  /// them (mentions.md, *A mention sends nothing anywhere*):
-  /// `@app-implementer (chat 8)`.
-  @override
-  String get written => '@$name (chat ${chat.value})';
-
-  @override
-  bool operator ==(Object other) =>
-      other is Mention && other.chat == chat && other.name == name;
-
-  @override
-  int get hashCode => Object.hash(chat, name);
-
-  @override
-  String toString() => 'Mention(${chat.value}, $name)';
-}
 
 /// [chat]'s team, as an @ in a box of its names it, each by its name there
 /// (SPEC §20, *Names*): a coordinator's members, and a member's coordinator,
@@ -165,148 +104,53 @@ List<Chat> everyChatFor(Chat? open, List<Chat> chats) {
   ].where((chat) => chat.id != open?.id && !team.contains(chat.id)).toList();
 }
 
-/// Every chat the app lists by its number, archived and ended ones too, each
-/// by its name as it is now: what a chat written by its number, `chat 26`,
-/// names (mentions.md, *A chat written by its number is its chip too*;
-/// L181).
-@immutable
-final class ChatNames {
-  const ChatNames._(this._names);
-
-  factory ChatNames.of(List<Chat> chats) =>
-      ChatNames._({for (final chat in chats) chat.id: chat.name});
-
-  /// Each chat of [names] by its number, as a call names those its title
-  /// numbers (S376; [Call.titleChats]), one with no name yet as the rail
-  /// names it ([chatNameOf]), New chat.
-  factory ChatNames.byNumber(Map<int, String?> names) => ChatNames._({
-    for (final MapEntry(key: number, value: name) in names.entries)
-      ChatId(number): chatNameOf(title: name),
-  });
-
-  static const none = ChatNames._({});
-
-  final Map<ChatId, String> _names;
-
-  /// Chat [number] as a mention of it, by its name now; null for a number
-  /// the app lists no chat by.
-  Mention? numbered(int number) => switch (_names[ChatId(number)]) {
-    final name? => Mention(ChatId(number), name),
-    null => null,
-  };
-
-  bool get isEmpty => _names.isEmpty;
-
-  @override
-  bool operator ==(Object other) =>
-      other is ChatNames && mapEquals(other._names, _names);
-
-  @override
-  int get hashCode => Object.hashAllUnordered(
-    _names.entries.map((each) => Object.hash(each.key, each.value)),
-  );
-}
+/// Every chat of [chats] by its number, by its name as it is now
+/// ([ChatNames]).
+ChatNames chatNamesOf(List<Chat> chats) =>
+    ChatNames({for (final chat in chats) chat.id: chat.name});
 
 /// The chats the app lists by their numbers ([ChatNames]), as they are now.
 final chatNamesProvider = Provider<ChatNames>(
-  (ref) => ChatNames.of(ref.watch(chatsProvider).value ?? const <Chat>[]),
+  (ref) => chatNamesOf(ref.watch(chatsProvider).value ?? const <Chat>[]),
 );
 
-/// A chat written by its number, as agents write one: `chat 26` or
-/// `chat:26`, its first letter in either case, its number the first group;
-/// or a list of them, `chats 16 and 25` or `chats 16, 25, and 27`, with `or`
-/// for `and` too, the list after `chats ` the second group (L185). It
-/// comes after no letter, digit, `_`, `-`, `@` or `/`, and before no letter,
-/// digit or `_`, so that `chat 26's` leaves its 's, and `webchat 2` or
-/// `chat 26th` names none.
-final chatNumbers = RegExp(
-  r'(?<![A-Za-z0-9_@/-])[Cc]hat'
-  r'(?:[ :]([0-9]+)|s ([0-9]+(?:, [0-9]+)*,? (?:and|or) [0-9]+))'
-  r'(?![A-Za-z0-9_])',
-);
-
-/// The numbers in a list of chats ([chatNumbers]' second group).
-final chatListNumbers = RegExp('[0-9]+');
-
-/// What the app lists that a mention can name, as a box and a message read
-/// it, for the chat [open] (mentions.md, *Every message draws its mentions
-/// as chips*): each chat by the names a mention written out may call it
-/// ([names]), each name a bare @ gives to its chat ([bare]): [open]'s
-/// team's first, then the chats' under Every chat ([everyChatFor]), but a
-/// name two of those go by, which names neither (L271), and [open]'s own;
-/// and each chat by its number ([chats]).
-@immutable
-final class MentionTargets {
-  const MentionTargets._(this.names, this.bare, this.chats);
-
-  factory MentionTargets.of(Chat? open, List<Chat> chats) {
-    final names = <ChatId, Set<String>>{};
-    void name(ChatId chat, String name) => (names[chat] ??= {}).add(name);
-    for (final chat in chats) {
-      name(chat.id, chat.name);
-      if (chat.memberName case final member?) name(chat.id, member);
-      if (chat.members.isNotEmpty) name(chat.id, 'coordinator');
-      for (final member in chat.members) {
-        name(member.chat, member.name);
-      }
+/// What the app lists that a mention can name for the chat [open], of
+/// [chats] (MentionTargets): each chat by the names a mention written out
+/// may call it, its name, a member's name in its team, and `coordinator`
+/// for a team's coordinator; each name a bare @ gives to its chat:
+/// [open]'s team's first, then the chats' under Every chat
+/// ([everyChatFor]), but a name two of those go by, which names neither
+/// (L271), and [open]'s own; and each chat by its number.
+MentionTargets mentionTargetsOf(Chat? open, List<Chat> chats) {
+  final names = <ChatId, Set<String>>{};
+  void name(ChatId chat, String name) => (names[chat] ??= {}).add(name);
+  for (final chat in chats) {
+    name(chat.id, chat.name);
+    if (chat.memberName case final member?) name(chat.id, member);
+    if (chat.members.isNotEmpty) name(chat.id, 'coordinator');
+    for (final member in chat.members) {
+      name(member.chat, member.name);
     }
-    final team = <String, ChatId>{};
-    if (open != null) {
-      for (final mention in teamOf(open, chats)) {
-        team.putIfAbsent(mention.name, () => mention.chat);
-      }
-    }
-    // Its own name, which names no one else, as its team's names don't.
-    final own = {?open?.name, ?open?.memberName};
-    final others = <String, Set<ChatId>>{};
-    for (final chat in everyChatFor(open, chats)) {
-      (others[chat.name] ??= {}).add(chat.id);
-    }
-    final bare = {
-      ...team,
-      for (final MapEntry(key: name, value: ids) in others.entries)
-        if (!team.containsKey(name) && !own.contains(name) && ids.length == 1)
-          name: ids.single,
-    };
-    return MentionTargets._(names, bare, ChatNames.of(chats));
   }
-
-  static const none = MentionTargets._({}, {}, ChatNames.none);
-
-  /// The names each chat may be written out by: its name, the rail's for
-  /// one not titled yet, its name in its team, and `coordinator` for a
-  /// team's coordinator.
-  final Map<ChatId, Set<String>> names;
-
-  /// The chat each name a bare @ names.
-  final Map<String, ChatId> bare;
-
-  /// Every chat the app lists, by its number.
-  final ChatNames chats;
-
-  /// The mention written out as `@<name> (chat <chat>)`, where [chat] is
-  /// one the app lists and [name] one it goes by; else null.
-  Mention? writtenAs(String name, ChatId chat) =>
-      (names[chat]?.contains(name) ?? false) ? Mention(chat, name) : null;
-
-  @override
-  bool operator ==(Object other) =>
-      other is MentionTargets &&
-      mapEquals(other.bare, bare) &&
-      other.chats == chats &&
-      other.names.length == names.length &&
-      names.entries.every(
-        (entry) => setEquals(other.names[entry.key], entry.value),
-      );
-
-  @override
-  int get hashCode => Object.hash(
-    Object.hashAllUnordered(
-      bare.entries.map((e) => Object.hash(e.key, e.value)),
-    ),
-    names.length,
-    chats,
-  );
+  final team = <String, ChatId>{};
+  if (open != null) {
+    for (final mention in teamOf(open, chats)) {
+      team.putIfAbsent(mention.name, () => mention.chat);
+    }
+  }
+  // Its own name, which names no one else, as its team's names don't.
+  final own = {?open?.name, ?open?.memberName};
+  final others = <String, Set<ChatId>>{};
+  for (final chat in everyChatFor(open, chats)) {
+    (others[chat.name] ??= {}).add(chat.id);
+  }
+  final bare = {
+    ...team,
+    for (final MapEntry(key: name, value: ids) in others.entries)
+      if (!team.containsKey(name) && !own.contains(name) && ids.length == 1)
+        name: ids.single,
+  };
+  return MentionTargets(names: names, bare: bare, chats: chatNamesOf(chats));
 }
 
 /// What a mention can name in words for a chat's agent (MentionTargets): its
@@ -316,7 +160,7 @@ final mentionTargetsProvider = Provider.family<MentionTargets, ChatId?>((
   chat,
 ) {
   final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
-  return MentionTargets.of(
+  return mentionTargetsOf(
     chats.where((each) => each.id == chat).firstOrNull,
     chats,
   );
@@ -365,13 +209,6 @@ class MentionsFor extends InheritedTheme {
   bool updateShouldNotify(MentionsFor oldWidget) =>
       oldWidget.chat != chat || oldWidget.note != note;
 }
-
-/// A mention written out, `@name (chat N)`: its name and its chat's number
-/// the groups. Its @ comes after no letter, digit, `_`, `-` or other @, as
-/// an @ that names someone does (SPEC §20, *Names*).
-final writtenMentions = RegExp(
-  r'(?<![A-Za-z0-9_@-])@([^@\n]{1,80}?) \(chat ([0-9]+)\)',
-);
 
 /// Where each chip stands in a box's words (A85, A175), as an image's mark
 /// does (A66): a character of its own from Unicode's private use area,

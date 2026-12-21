@@ -5,11 +5,11 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:ruddr_client/call_words.dart' show notifiedTitleOf;
 
 import '../app.dart' show appName;
 import '../model/call.dart';
 import 'mentions.dart' show ChatNames;
-import 'message_text.dart' show firstLineOf;
 
 /// The desktop's notifications, for the calls made while its window is
 /// behind (shell page, Calls; calls.md, *A42's answers*).
@@ -59,16 +59,13 @@ String toastXml(Call call, {ChatNames chats = ChatNames.none}) {
       '</toast>';
 }
 
-/// [call]'s title as a system notification says it, which draws no marks:
-/// words its agent wrote as their first line's words, as their bubble reads
-/// them (A69), each chat [chats] lists written by its number `@name`
-/// (L181); any other as written. The phone's push, with no list of chats,
-/// names them by the call's own ([Call.titleChats], S376).
+/// [call]'s title as a system notification says it, which draws no marks
+/// ([notifiedTitleOf]): words its agent wrote as their first line's words,
+/// as their bubble reads them (A69), each chat [chats] lists written by its
+/// number `@name` (L181); any other as written. The phone's push, with no
+/// list of chats, names them by the call's own ([Call.titleChats], S376).
 String? notifiedTitle(Call call, {ChatNames chats = ChatNames.none}) =>
-    switch (call.title) {
-      final title? when call.titleWritten => firstLineOf(title, chats: chats),
-      final title => title,
-    };
+    notifiedTitleOf(call.item.type, call.title, chats: chats);
 
 /// [text] as XML's text and attributes take it.
 String _escaped(String text) => text

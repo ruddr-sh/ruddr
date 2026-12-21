@@ -1,7 +1,11 @@
 import 'package:flutter/foundation.dart';
+import 'package:ruddr_client/call_words.dart' show DecisionKind;
 
 import 'chat.dart';
 import 'project.dart';
+
+// How a decision is answered, which a call's words read too (A386).
+export 'package:ruddr_client/call_words.dart' show DecisionKind;
 
 /// A decision's id: its row's on the server.
 extension type const DecisionId(int value) {}
@@ -23,12 +27,6 @@ String topicLabelOf(String topic) {
 /// withdraw`, or its page's drop, S83), and it takes no answer from then
 /// on.
 enum DecisionState { waiting, notBlocking, settled, built, withdrawn }
-
-/// How a decision is answered: with one of its options, lettered A, B…,
-/// with any of them, numbered 1, 2…, or, for a check, with its one answer,
-/// [CheckAnswer], since it has no options (quiet.md, *A check is a decision
-/// whose one answer is Done*).
-enum DecisionKind { one, several, check }
 
 /// A check's one answer, as its word says it wherever it shows (S86,
 /// decisions.md; the owner, 2026-11-12: "Done" makes it seem like I would

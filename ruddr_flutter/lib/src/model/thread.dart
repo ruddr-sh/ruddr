@@ -9,6 +9,10 @@ import 'machine.dart' show UsageWindowKind;
 import 'page.dart';
 import 'shortcuts.dart' show MessageChip;
 
+// A token of [imageToken]'s in a message's words, its number the group,
+// which a message's words read too (A386).
+export 'package:ruddr_client/message_words.dart' show imageTokens;
+
 /// An item of a chat's thread: what one line of its agent's transcript draws
 /// (SPEC §9.4, §9.5).
 @immutable
@@ -224,9 +228,6 @@ String imageNameOf(String id) =>
 /// the agent gets them: `[image 1]`, which the server can't take for
 /// Claude's own `[Image #1]`, its paths after the words in the same order.
 String imageToken(int number) => '[image $number]';
-
-/// A token of [imageToken]'s in a message's words, its number the group.
-final imageTokens = RegExp(r'\[image ([1-9][0-9]*)\]');
 
 /// Your messages Up took back from a chat's queue (shell.md, *Up takes the
 /// queue back*): their words, the oldest first, a line apart, as Claude's

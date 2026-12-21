@@ -1,16 +1,17 @@
 import 'package:flutter/foundation.dart';
+import 'package:ruddr_client/message_words.dart' show ChipKind;
 
 import 'agents.dart';
 import 'chat.dart';
 import 'thread.dart' show imageTokens;
 
+// What a chip in your words names, which a message's words read too
+// (A386).
+export 'package:ruddr_client/message_words.dart' show ChipKind;
+
 // What a box's $, / and # list, and what a pick makes (A175; shortcuts.md):
 // the skills and commands a chat's agent lists itself (S230), and the
 // chips your words carry to it.
-
-/// What a chip in your words names: a skill `$` lists, a command `/` lists
-/// at the message's start, or a file `#` lists.
-enum ChipKind { skill, command, file }
 
 /// A skill, a command or a file you picked in your words (S230's
 /// MessageChip): the part of the words that go from [start] to [end], in

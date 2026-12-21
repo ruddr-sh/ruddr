@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:ruddr_client/agent_name.dart';
+import 'package:ruddr_client/message_words.dart' show ChatId;
 
 import 'answered_thread.dart';
 import 'chat_thread.dart';
@@ -7,8 +8,9 @@ import 'machine.dart' show UsageWindowKind;
 import 'project.dart';
 import 'thread.dart' show LiveStep, ThreadItem, entriesOf;
 
-/// A chat's id: the server's chat row (SPEC §6).
-extension type const ChatId(int value) {}
+// A chat's id, and its name as the list shows it, which a message's words
+// read too (A386).
+export 'package:ruddr_client/message_words.dart' show ChatId, chatNameOf;
 
 /// What a chat's agent is doing, as the window tells it apart.
 enum AgentState {
@@ -788,12 +790,6 @@ class AgentContext {
   @override
   int get hashCode => Object.hash(tokens, window);
 }
-
-/// A chat's name as the list shows it: a member by its name in its team,
-/// [member], never by its first prompt or its transcript's title, which
-/// name nothing in the app (L232); else its [title]; else New chat.
-String chatNameOf({String? member, String? title}) =>
-    member ?? title ?? 'New chat';
 
 /// The project a folder holds: this round, its repository's name.
 String projectOf(String folder) =>

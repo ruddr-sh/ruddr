@@ -1,0 +1,86 @@
+/// A call's words, as its notification says them (SPEC §24; calls.md,
+/// *A42's answers*; A386): its kind, its heading and its title, the one
+/// reading the app shows and the server writes into a push. They take plain
+/// values, the server's generated enums mapped onto these. Apart from the
+/// client's main library, as it holds no protocol.
+library;
+
+import 'message_words.dart';
+
+/// What a call is about (SPEC §24; calls.md, *Rule*): its item's kind, as
+/// its push's `type` names it. Each kind keeps its own rule and words.
+enum CallType {
+  /// A decision or a check that waits for you.
+  decision,
+
+  /// A turn you started that ended, an output for you.
+  finished,
+
+  /// An Allow? card.
+  approval,
+
+  /// An agent stopped by a failure.
+  stopped,
+
+  /// A reply to your note on a decision that waits.
+  reply,
+
+  /// A review's notes that wait for you.
+  review,
+
+  /// The inbox's badge growing.
+  github,
+}
+
+/// How a decision is answered: with one of its options, lettered A, B…,
+/// with any of them, numbered 1, 2…, or, for a check, with its one answer,
+/// since it has no options (quiet.md, *A check is a decision whose one
+/// answer is Done*).
+enum DecisionKind { one, several, check }
+
+/// [type]'s words (the shell page's Calls; A42's answers): Decision, Allow?,
+/// Stopped, Reply and Finished, and Review and GitHub, which don't call yet;
+/// Ready to check for a decision that's a check, [decision] its kind.
+String kindOf(CallType type, [DecisionKind? decision]) => switch (type) {
+  CallType.decision when decision == DecisionKind.check => 'Ready to check',
+  CallType.decision => 'Decision',
+  CallType.approval => 'Allow?',
+  CallType.stopped => 'Stopped',
+  CallType.reply => 'Reply',
+  CallType.finished => 'Finished',
+  CallType.review => 'Review',
+  CallType.github => 'GitHub',
+};
+
+/// Whether the title of a call of [type] is words an agent wrote, in
+/// Markdown: a decision's question, or a reply's or a turn's first line. An
+/// Allow?'s summary, a stop's and the rest are a command or the app's
+/// words, as written.
+bool titleWrittenOf(CallType type) => switch (type) {
+  CallType.decision || CallType.reply || CallType.finished => true,
+  _ => false,
+};
+
+/// What a system notification of a call of [type] is titled: its chat,
+/// [chatName], and its kind, [decision] the kind of its decision (calls.md,
+/// *A42's answers*), or the kind alone for a chat with no name.
+String headingOf(CallType type, {DecisionKind? decision, String? chatName}) =>
+    switch (chatName) {
+      final name? when name.isNotEmpty => '$name · ${kindOf(type, decision)}',
+      _ => kindOf(type, decision),
+    };
+
+/// The [title] of a call of [type] as a system notification says it, which
+/// draws no marks: words its agent wrote ([titleWrittenOf]) as their first
+/// line's words, as their bubble reads them (A69), each chat [chats] lists
+/// written by its number `@name` (L181); any other as written. A device
+/// with no list of chats, as the phone's push behind the app, names them by
+/// the call's own (`titleChats`, S376: [ChatNames.byNumber]).
+String? notifiedTitleOf(
+  CallType type,
+  String? title, {
+  ChatNames chats = ChatNames.none,
+}) => switch (title) {
+  final title? when titleWrittenOf(type) => firstLineOf(title, chats: chats),
+  final title => title,
+};

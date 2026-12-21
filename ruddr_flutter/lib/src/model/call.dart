@@ -1,32 +1,12 @@
 import 'package:flutter/foundation.dart';
+import 'package:ruddr_client/call_words.dart';
 
 import 'chat.dart';
 import 'decision.dart';
 
-/// What a call is about (SPEC §24; calls.md, *Rule*): its item's kind, as
-/// its push's `type` names it. Each kind keeps its own rule and words.
-enum CallType {
-  /// A decision or a check that waits for you.
-  decision,
-
-  /// A turn you started that ended, an output for you.
-  finished,
-
-  /// An Allow? card.
-  approval,
-
-  /// An agent stopped by a failure.
-  stopped,
-
-  /// A reply to your note on a decision that waits.
-  reply,
-
-  /// A review's notes that wait for you.
-  review,
-
-  /// The inbox's badge growing.
-  github,
-}
+// What a call is about, and its words, which the server writes into its
+// push too (A386).
+export 'package:ruddr_client/call_words.dart' show CallType, kindOf;
 
 /// How an app shows a call, as the server routes it (calls.md, *Rule*):
 /// its quiet toast while it's in front, a system notification while it's
@@ -93,19 +73,6 @@ class CallItem {
   String toString() => 'CallItem(${data.values.join(', ')})';
 }
 
-/// [type]'s words (the shell page's Calls; A42's answers): Decision, Allow?,
-/// Stopped, Reply and Finished, and Review and GitHub, which don't call yet.
-String kindOf(CallType type, [DecisionKind? decision]) => switch (type) {
-  CallType.decision when decision == DecisionKind.check => 'Ready to check',
-  CallType.decision => 'Decision',
-  CallType.approval => 'Allow?',
-  CallType.stopped => 'Stopped',
-  CallType.reply => 'Reply',
-  CallType.finished => 'Finished',
-  CallType.review => 'Review',
-  CallType.github => 'GitHub',
-};
-
 /// A call (SPEC §24; calls.md, *S51's answers*): its item, how this app
 /// shows it, and its words as the server read them when it made it.
 @immutable
@@ -159,20 +126,14 @@ class Call {
   /// What it is, in words: Ready to check for a check.
   String get kind => kindOf(item.type, decisionKind);
 
-  /// Whether its [title] is words an agent wrote, in Markdown: a decision's
-  /// question, or a reply's or a turn's first line. An Allow?'s summary, a
-  /// stop's and the rest are a command or the app's words, as written.
-  bool get titleWritten => switch (item.type) {
-    CallType.decision || CallType.reply || CallType.finished => true,
-    _ => false,
-  };
+  /// Whether its [title] is words an agent wrote, in Markdown
+  /// ([titleWrittenOf]).
+  bool get titleWritten => titleWrittenOf(item.type);
 
-  /// What a system notification of it is titled: its chat and its kind
-  /// (calls.md, *A42's answers*), or the kind alone for a chat with no name.
-  String get heading => switch (chatName) {
-    final name? when name.isNotEmpty => '$name · $kind',
-    _ => kind,
-  };
+  /// What a system notification of it is titled: its chat and its kind, or
+  /// the kind alone for a chat with no name ([headingOf]).
+  String get heading =>
+      headingOf(item.type, decision: decisionKind, chatName: chatName);
 }
 
 /// Where an app is (calls.md, *S51's answers*): what it runs on, whether

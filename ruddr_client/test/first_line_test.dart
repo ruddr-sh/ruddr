@@ -1,5 +1,5 @@
-import 'package:ruddr_flutter/src/shell/message_text.dart';
-import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_client/message_words.dart';
+import 'package:test/test.dart';
 
 void main() {
   test('Given words that open with bold, a code span and a link, '
