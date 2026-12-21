@@ -193,6 +193,63 @@ void main() {
     );
 
     group(
+      'Given the machine signed in to Ruddr\'s cloud as "credential-of-devbox", '
+      'and the Android phone "phone-1" and the iPhone "iphone-1" registered with their note keys, '
+      'and each push handed to the account through a relay that notes its kind,',
+      () {
+        late Map<String, List<cloud.PushKind>> kinds;
+        late FcmSender sender;
+
+        setUp(() async {
+          await world.signsIn(
+            world.account.signIn,
+            credential: 'credential-of-devbox',
+            account: account,
+          );
+          await devices.register(
+            DevicePlatform.android,
+            'phone-1',
+            noteKey: NoteKeyPair.generate().publicKey,
+          );
+          await devices.register(
+            DevicePlatform.iOS,
+            'iphone-1',
+            noteKey: NoteKeyPair.generate().publicKey,
+          );
+          kinds = {};
+          sender = senderThrough(
+            (token, note, kind) {
+              (kinds[token] ??= []).add(kind);
+              return world.account.push(token, note, kind);
+            },
+            devices: devices,
+            log: [],
+          );
+        });
+
+        test(
+          'when an approval call on chat 3, Allow? "a1", is pushed, and then its gone, '
+          "then each phone's call goes to the account as an alert and its gone in the background, an iPhone's as an Android's (S551).",
+          () async {
+            const data = (
+              type: CallType.approval,
+              chatId: 3,
+              decisionId: null,
+              approvalId: 'a1',
+            );
+            final reached = await sender.push(data);
+            await sender.gone(data, reached);
+
+            expect(kinds, {
+              'phone-1': [cloud.PushKind.alert, cloud.PushKind.background],
+              'iphone-1': [cloud.PushKind.alert, cloud.PushKind.background],
+            });
+          },
+        );
+      },
+    );
+
+    group(
       'Given a home of its own holding, at the old path .config/ruddr/fcm-service-account.json and at mode 0600, a service account of the project "ruddr-own", '
       'and the machine signed in to Ruddr\'s cloud as "credential-of-devbox", '
       'and the phone "phone-1" registered with its note key,',
@@ -994,8 +1051,8 @@ void main() {
             withSession: <T>(action) => action(sessionBuilder.build()),
           );
           sender = senderThrough(
-            (token, note) async {
-              final answer = await world.account.push(token, note);
+            (token, note, kind) async {
+              final answer = await world.account.push(token, note, kind);
               if (token == 'phone-1') await pairing.reset();
               return answer;
             },

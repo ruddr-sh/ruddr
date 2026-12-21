@@ -1,0 +1,134 @@
+import Foundation
+import XCTest
+
+@testable import PushNote
+
+/// notes.json: notes the app's own PushNote sealed, as the server seals
+/// one, to a key made for the fixture alone, never the owner's
+/// (test/phone/push_note_ios_test.dart holds it to the app).
+private struct Fixture: Decodable {
+  struct Sealed: Decodable {
+    let note: String
+    let fields: [String: String]
+  }
+
+  let kinds: [String: String]
+  let key: String
+  let notes: [String: Sealed]
+
+  static let here: Fixture = {
+    let url = Bundle.module.url(forResource: "notes", withExtension: "json")!
+    return try! JSONDecoder().decode(Fixture.self, from: Data(contentsOf: url))
+  }()
+
+  func message(_ name: String) -> [AnyHashable: Any] {
+    ["note": notes[name]!.note, "aps": ["alert": ["title": "Ruddr"], "mutable-content": 1]]
+  }
+}
+
+/// When the push was posted, in these tests: 2026-12-21 03:00:00 UTC.
+private let posted = Date(timeIntervalSince1970: 1_766_286_000)
+
+final class PushNoteTests: XCTestCase {
+  func testGivenANoteSealedToThePhonesKeyWhenOpenedThenItGivesTheFieldsSealed() {
+    let fixture = Fixture.here
+
+    let fields = PushNote.open(fixture.notes["words"]!.note, key: fixture.key)
+
+    XCTAssertEqual(fields, fixture.notes["words"]!.fields)
+  }
+
+  func testGivenANoteCarryingItsCallsWordsWhenShownThenItsHeadingIsTheTitleAndItsTitleTheBody() {
+    let fixture = Fixture.here
+
+    let shown = PushNote.shown(userInfo: fixture.message("words"), key: fixture.key, posted: posted)
+
+    XCTAssertEqual(shown.title, "Search · Decision")
+    XCTAssertEqual(shown.body, "Which empty state ships first?")
+  }
+
+  func testGivenANoteCarryingItsCallsWordsWhenShownWithNoneShowingThenItKeepsItsItemWhenItWasPostedAndTheIdOfItsSecond() {
+    let fixture = Fixture.here
+
+    let shown = PushNote.shown(userInfo: fixture.message("words"), key: fixture.key, posted: posted)
+
+    XCTAssertEqual(
+      shown.payload,
+      ["type": "decision", "chatId": "12", "decisionId": "7", "posted": "1766286000000"]
+    )
+    XCTAssertEqual(shown.id, 1_766_286_000)
+  }
+
+  func testGivenANotificationShowingUnderTheIdOfThePushsSecondWhenThePushIsShownThenItGoesUnderTheNextIdApart() {
+    let fixture = Fixture.here
+
+    let shown = PushNote.shown(
+      userInfo: fixture.message("words"), key: fixture.key, posted: posted,
+      taken: [1_766_286_000])
+
+    XCTAssertEqual(shown.id, 1_766_286_001)
+  }
+
+  func testGivenANoteWithNoWordsWhenShownThenItShowsItsKindAlone() {
+    let fixture = Fixture.here
+
+    let shown = PushNote.shown(userInfo: fixture.message("kindAlone"), key: fixture.key, posted: posted)
+
+    XCTAssertEqual(shown.title, "Allow?")
+    XCTAssertEqual(shown.body, "")
+  }
+
+  func testGivenANoteSealedForAnotherKeyWhenShownThenItShowsRuddrAloneAndKeepsNothing() {
+    let fixture = Fixture.here
+
+    let shown = PushNote.shown(userInfo: fixture.message("otherKey"), key: fixture.key, posted: posted)
+
+    XCTAssertEqual(shown, .placeholder)
+    XCTAssertEqual(shown.title, "Ruddr")
+    XCTAssertTrue(shown.kept.isEmpty)
+  }
+
+  func testGivenAPhoneWithNoNoteKeyWhenAPushIsShownThenItShowsRuddrAlone() {
+    let fixture = Fixture.here
+
+    let shown = PushNote.shown(userInfo: fixture.message("words"), key: nil, posted: posted)
+
+    XCTAssertEqual(shown, .placeholder)
+  }
+
+  func testGivenACallsGoneWhenShownThenItShowsRuddrAlone() {
+    let fixture = Fixture.here
+
+    let shown = PushNote.shown(userInfo: fixture.message("gone"), key: fixture.key, posted: posted)
+
+    XCTAssertEqual(shown, .placeholder)
+  }
+
+  func testGivenANoteOfAKindTheAppDoesntKnowAsALaterServersWhenShownThenItShowsRuddrAloneAndKeepsNothing() {
+    let fixture = Fixture.here
+
+    let shown = PushNote.shown(userInfo: fixture.message("unknownKind"), key: fixture.key, posted: posted)
+
+    XCTAssertEqual(shown, .placeholder)
+    XCTAssertTrue(shown.kept.isEmpty)
+  }
+
+  func testGivenTheKindsTheAppNamesWhenTheExtensionNamesThemThenItNamesEachAsTheAppDoes() {
+    let fixture = Fixture.here
+
+    XCTAssertEqual(PushNote.kinds, fixture.kinds)
+  }
+
+  func testGivenAShownCallWhenItsKeptFieldsAreWrittenThenTheyAreTheAppsNotificationIdAndItsPayloadAsJSON() {
+    let fixture = Fixture.here
+    let shown = PushNote.shown(userInfo: fixture.message("words"), key: fixture.key, posted: posted)
+
+    let kept = shown.kept
+
+    XCTAssertEqual(kept["NotificationId"] as? Int, 1_766_286_000)
+    XCTAssertEqual(
+      kept["payload"] as? String,
+      #"{"chatId":"12","decisionId":"7","posted":"1766286000000","type":"decision"}"#
+    )
+  }
+}

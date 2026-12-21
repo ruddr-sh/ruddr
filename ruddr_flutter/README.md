@@ -163,6 +163,21 @@ as Android 17's ask does; the simulator, which iOS never asks, goes on at
 once. Signing for a device or the App Store comes with
 its own unit.
 
+A call's push comes as an alert whose text is the placeholder "Ruddr" and
+its note, sealed to the phone's note key. Ruddr's Notification Service
+Extension (`ios/RuddrPush`, `sh.ruddr.app.push`) opens the note with the
+key the app keeps in the App Group's keychain (`group.sh.ruddr.app`), and
+shows the call as Android's notification does, even while the app isn't
+running; a note it can't open keeps the placeholder. It opens notes
+through `ios/PushNote`, a Swift package whose tests run on the Mac:
+
+```sh
+cd ios/PushNote && swift test
+```
+
+The simulator's `xcrun simctl push` never starts the extension: a real
+push from APNs, to a device or to a simulator's own token, does.
+
 ## Tests
 
 ```sh

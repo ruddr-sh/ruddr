@@ -46,10 +46,16 @@ final class FcmSender {
   final Devices devices;
 
   /// Pushes a note to the phone of a token through Anywhere's relay
-  /// (CloudAccount.push): what came of it. It throws an [AgentException],
-  /// `invalid` while the machine isn't signed in, `unavailable` when the
-  /// cloud couldn't be reached.
-  final Future<cloud.PushAnswer> Function(String token, String note) relay;
+  /// (CloudAccount.push), as its kind says the relay sends it on to an
+  /// iPhone: a call's as an alert, its gone in the background. What came of
+  /// it. It throws an [AgentException], `invalid` while the machine isn't
+  /// signed in, `unavailable` when the cloud couldn't be reached.
+  final Future<cloud.PushAnswer> Function(
+    String token,
+    String note,
+    cloud.PushKind kind,
+  )
+  relay;
 
   /// How many more times an answer of later is tried.
   final int retries;
@@ -115,7 +121,12 @@ final class FcmSender {
         : 'a ${data.type.name} call';
     final reached = <int>[];
     for (final device in targets) {
-      final took = await _relay(device.fcmToken, fields, what);
+      final took = await _relay(
+        device.fcmToken,
+        fields,
+        gone ? cloud.PushKind.background : cloud.PushKind.alert,
+        what,
+      );
       if (took == _Took.stop) return reached;
       if (took == _Took.sent) reached.add(device.id!);
     }
@@ -123,12 +134,13 @@ final class FcmSender {
   }
 
   /// Sends [fields], a data message's, to the phone of [token] through
-  /// [relay], each try sealed to the note key its device holds then; none
-  /// to a device that holds none. Its log names it as [what], never by its
-  /// token, nor its note.
+  /// [relay] as a push of [kind], each try sealed to the note key its device
+  /// holds then; none to a device that holds none. Its log names it as
+  /// [what], never by its token, nor its note.
   Future<_Took> _relay(
     String token,
     Map<String, String> fields,
+    cloud.PushKind kind,
     String what,
   ) async {
     for (var retry = 0; ; retry++) {
@@ -150,7 +162,7 @@ final class FcmSender {
       }
       final cloud.PushAnswer answer;
       try {
-        answer = await relay(token, note);
+        answer = await relay(token, note, kind);
       } on AgentException catch (error) {
         // Unreachable, the account logged it.
         if (error.kind != AgentErrorKind.invalid) return _Took.not;

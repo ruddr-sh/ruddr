@@ -95,6 +95,16 @@ final class KeychainTokens implements TokenKeep {
   static const _told = 'ruddr.pairing.told';
   static const _noteKey = 'ruddr.note.key';
 
+  /// Where an iPhone keeps its note key (S551): in the App Group's
+  /// keychain, which Ruddr's Notification Service Extension reads it from
+  /// to open each push (ios/RuddrPush), from the phone's first unlock on,
+  /// as a push may come while it's locked, and on this phone alone. Its
+  /// other entries stay the app's own.
+  static const noteKeyOnIPhone = IOSOptions(
+    groupId: 'group.sh.ruddr.app',
+    accessibility: KeychainAccessibility.first_unlock_this_device,
+  );
+
   /// A PC paired with on the Wi-Fi with its token, as one entry: the PC
   /// alone once its token is forgotten.
   static const _paired = 'ruddr.pairing.pc';
@@ -170,13 +180,17 @@ final class KeychainTokens implements TokenKeep {
   Future<NoteKeyPair> noteKey() async {
     if (await keptNoteKey() case final kept?) return kept;
     final made = NoteKeyPair.generate();
-    await _storage.write(key: _noteKey, value: made.text);
+    await _storage.write(
+      key: _noteKey,
+      value: made.text,
+      iOptions: noteKeyOnIPhone,
+    );
     return made;
   }
 
   @override
   Future<NoteKeyPair?> keptNoteKey() async {
-    final text = await _storage.read(key: _noteKey);
+    final text = await _storage.read(key: _noteKey, iOptions: noteKeyOnIPhone);
     return text == null ? null : NoteKeyPair.fromText(text);
   }
 

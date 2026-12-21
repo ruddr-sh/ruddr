@@ -7,5 +7,11 @@
 	     it production's. -->
 	<key>aps-environment</key>
 	<string>development</string>
+	<!-- The App Group whose keychain the app keeps the note key in, which
+	     its Notification Service Extension opens each push with (S551). -->
+	<key>com.apple.security.application-groups</key>
+	<array>
+		<string>group.sh.ruddr.app</string>
+	</array>
 </dict>
 </plist>

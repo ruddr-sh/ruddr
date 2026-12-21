@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show MethodChannel;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ruddr_client/local_server.dart' show findWithin;
@@ -40,7 +41,8 @@ abstract interface class Push {
   Stream<CallItem> get tapped;
 
   /// The item of each call FCM says stopped waiting on you while the app
-  /// is in front (S112), whose notification goes.
+  /// is in front (S112), whose notification goes, the first as one it
+  /// brought before anything listened.
   Stream<CallItem> get gone;
 
   /// Each pairing code the server pushes the phone while the app is in
@@ -257,9 +259,18 @@ final class CallNotifications {
         (id: id, tag: shown.tag, item: item, posted: posted),
   ];
 
-  /// Takes [call]'s notification down.
-  Future<void> remove(PushedCall call) =>
-      _plugin.cancel(id: call.id, tag: call.tag);
+  /// Takes [call]'s notification down: on an iPhone through the runner,
+  /// which takes down one its Notification Service Extension showed from a
+  /// push as well as one the app posted (S551), as the plugin cancels only
+  /// those it posted.
+  Future<void> remove(PushedCall call) => switch (defaultTargetPlatform) {
+    TargetPlatform.iOS => _shownOnIPhone.invokeMethod<void>('remove', call.id),
+    _ => _plugin.cancel(id: call.id, tag: call.tag),
+  };
+
+  /// The runner's take-down of a call's notification on an iPhone
+  /// (ios/Runner/ShownNotifications.swift).
+  static const _shownOnIPhone = MethodChannel('ruddr/notifications');
 
   /// Takes down each notification of [item] showing, by the id and the
   /// tag it was posted with; with none, does nothing.
@@ -485,11 +496,14 @@ final class FirebasePush implements Push {
   /// The push posting through [_notifications], which hears [inFront],
   /// FCM's data messages while the app is in front, in order, each note
   /// opened with the pair [keep] holds: only gones and pairing codes, as
-  /// the app's stream shows each call there.
+  /// the app's stream shows each call there. It hears [opened] too, FCM's
+  /// taps on a notification iOS showed from a push (S551), each opening
+  /// the call its payload keeps, as a tap on one the app posted does.
   FirebasePush(
     Stream<RemoteMessage> inFront,
     this._notifications, {
     required TokenKeep keep,
+    Stream<RemoteMessage> opened = const Stream.empty(),
   }) {
     inFront
         .asyncMap((message) => pushedFieldsOf(message.data, keep: keep))
@@ -498,6 +512,7 @@ final class FirebasePush implements Push {
           if (goneOf(data) case final gone?) _gone.add(gone);
           if (pairingCodeOf(data) case final code?) _codes.add(code);
         });
+    opened.listen(_openPushed);
   }
 
   final CallNotifications _notifications;
@@ -505,7 +520,10 @@ final class FirebasePush implements Push {
   /// What was tapped, as the tap that started the app, before anything
   /// listened too.
   final _tapped = HeldUntilHeard<CallItem>();
-  final _gone = StreamController<CallItem>.broadcast();
+
+  /// The calls FCM said stopped waiting, as a gone it brought as the app
+  /// opened, before the shell listened too (S551).
+  final _gone = HeldUntilHeard<CallItem>();
 
   /// The pairing codes FCM brought in front, as one the server pushed as
   /// the app opened, before the window listened too.
@@ -530,16 +548,31 @@ final class FirebasePush implements Push {
       FirebaseMessaging.onMessage,
       CallNotifications(FlutterLocalNotificationsPlugin()),
       keep: KeychainTokens(),
+      opened: FirebaseMessaging.onMessageOpenedApp,
     );
     await push._notifications.start(onTap: push._open);
     if (await push._notifications.launchTap() case final tap?) {
       push._open(tap);
     }
+    // A tap on one iOS showed from a push, which started the app (S551).
+    if (await FirebaseMessaging.instance.getInitialMessage() case final tap?) {
+      push._openPushed(tap);
+    }
     return push;
   }
 
-  void _open(NotificationResponse response) {
-    final payload = response.payload;
+  void _open(NotificationResponse response) => _openKept(response.payload);
+
+  /// Opens the call a notification iOS showed from [message] keeps, as
+  /// its Notification Service Extension kept it (ios/RuddrPush): under
+  /// `payload`, as a notification the app posts keeps it.
+  void _openPushed(RemoteMessage message) =>
+      _openKept(switch (message.data['payload']) {
+        final String payload => payload,
+        _ => null,
+      });
+
+  void _openKept(String? payload) {
     if (payload == null || !_opened.add(payload)) return;
     final pushed = pushedOf(payload);
     if (pushed == null) return;

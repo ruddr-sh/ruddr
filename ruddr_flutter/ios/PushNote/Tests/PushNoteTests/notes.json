@@ -1,0 +1,58 @@
+{
+  "kinds": {
+    "decision": "Decision",
+    "finished": "Finished",
+    "approval": "Allow?",
+    "stopped": "Stopped",
+    "reply": "Reply",
+    "review": "Review",
+    "github": "GitHub"
+  },
+  "key": "Xlt7allD9q1wgVpHhuZNyYOLTQJG74xAzy06wjMItSU",
+  "publicKey": "3U6Qq5y2DYc5_iY7uUaetVfk55ITFIJPQFBDiu-wPmc",
+  "notes": {
+    "words": {
+      "note": "6S1_FBj13_j4KnHPb6Aqas7-ciClWJlJ070_es236z4EBgdqGB49vAdKAQCAH8cUZnXtEQi8l2ZFfHN8dZ990lYBuUoLkbPdWZnDViAMwaDQagY5jGkINcnBnXQFBii-6f3JkOW_d53rqBvgFdxpSL4LuQBOL4aKqm7W6m-gfWsHAZrbdJOUwypUFkVPlf_fS4NecyISciFcXr95UZ2IkvH-G11t2ywTz9o",
+      "fields": {
+        "type": "decision",
+        "chatId": "12",
+        "decisionId": "7",
+        "heading": "Search · Decision",
+        "title": "Which empty state ships first?"
+      }
+    },
+    "kindAlone": {
+      "note": "PFthDpyQP3YmnEwFHcjDXZ7YjX0Ktnj4-Lpo7WQD5TfyYMC4sMFwfs38HQw_7FU8169AW0YGWOEjoW_exo6auGHcv-5hfA-N7tkI3XEmD7BOK3ZRj642Q2QFKUcWuBRCGl5AvA",
+      "fields": {
+        "type": "approval",
+        "chatId": "31",
+        "approvalId": "a-9"
+      }
+    },
+    "gone": {
+      "note": "jjIDCYvXlQiMBOeMRKo4taEpKBu4Sf-4PYXyamQlmh0b9uWr1WrHw35TWZoDrHT89VrrUeBU7sS8xQFPeLL0pPN8EJdERC7A2t5fZZeNn96JjQNl_bHUHOo",
+      "fields": {
+        "type": "reply",
+        "chatId": "12",
+        "gone": "1"
+      }
+    },
+    "unknownKind": {
+      "note": "B1U10Qm-snYale9-Z9uD5fMMmCP12GjUUEexiNqvjxPDFwl60QxkOu_BqPi08gh2Q3zxGkaPXO0jCW1DcvvMpDvq8xIvABwDBDJwu1YSS8U",
+      "fields": {
+        "type": "meeting",
+        "chatId": "12"
+      }
+    },
+    "otherKey": {
+      "note": "YGk8_ujf_UciiRr61wc-vmBdLkQ2JoRgn5SndzICrBs3laMSjxgSNr8BRgXVJ0RMJohi2H_XKxd_Wif2fBlccGSkoGXyGgXZt9OMqMYUVW6In5IndYbj-yg_opEPV3eQBq8qXlpeSFr9U4kardebFp8Uk7CJ7UX7iHf-jYoy9mawQ6ODYLwyiqHa0MYvdin923rnUT0UEZewc-RcExr0rs6JFalpDmM3IlQ",
+      "fields": {
+        "type": "decision",
+        "chatId": "12",
+        "decisionId": "7",
+        "heading": "Search · Decision",
+        "title": "Which empty state ships first?"
+      }
+    }
+  }
+}

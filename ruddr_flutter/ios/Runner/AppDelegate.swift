@@ -4,8 +4,9 @@ import UserNotifications
 
 /// The app's delegate on an iPhone (S548): the notification centre's too,
 /// so that the calls' notifications the app posts show and open it as on
-/// Android (calls.md, *A42's answers*), and the runner's own channel, the
-/// local network's ask (LocalNetworkAsk), on the engine's.
+/// Android (calls.md, *A42's answers*), and the runner's own channels, the
+/// local network's ask (LocalNetworkAsk) and the calls' notifications'
+/// take-down (ShownNotifications), on the engine's.
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   override func application(
@@ -20,6 +21,9 @@ import UserNotifications
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "LocalNetworkAsk") {
       LocalNetworkAsk.register(with: registrar)
+    }
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "ShownNotifications") {
+      ShownNotifications.register(with: registrar)
     }
   }
 }

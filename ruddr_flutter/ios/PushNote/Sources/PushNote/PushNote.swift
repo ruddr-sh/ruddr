@@ -1,0 +1,126 @@
+import Clibsodium
+import Foundation
+
+/// A call's push as an iPhone shows it (S551; SPEC §24): the note the
+/// server sealed to this phone's note key, opened as the app's PushNote
+/// opens one (ruddr_client/lib/push_note.dart), libsodium's sealed box
+/// (`crypto_box_seal`), and the words it carries, the call's heading and
+/// its title as Android's notification shows them.
+public enum PushNote {
+  /// The fields [note] sealed, opened with the note key [key] keeps: the
+  /// private half, unpadded base64url, as the app's `NoteKeyPair.text`
+  /// writes it. Nil for a note sealed to another key, one changed on its
+  /// way, or text that isn't a note or a key.
+  public static func open(_ note: String, key: String) -> [String: String]? {
+    guard sodium_init() >= 0,
+      let sealed = bytes(of: note), sealed.count >= Int(crypto_box_sealbytes()),
+      let secret = bytes(of: key), secret.count == Int(crypto_box_secretkeybytes())
+    else { return nil }
+    var publicKey = [UInt8](repeating: 0, count: Int(crypto_box_publickeybytes()))
+    guard crypto_scalarmult_base(&publicKey, secret) == 0 else { return nil }
+    var plain = [UInt8](repeating: 0, count: sealed.count - Int(crypto_box_sealbytes()))
+    guard
+      crypto_box_seal_open(&plain, sealed, UInt64(sealed.count), publicKey, secret) == 0,
+      let object = try? JSONSerialization.jsonObject(with: Data(plain)),
+      let fields = object as? [String: Any]
+    else { return nil }
+    var strings = [String: String]()
+    for (name, value) in fields {
+      // What a note seals is strings alone, as its push's data.
+      guard let string = value as? String else { return nil }
+      strings[name] = string
+    }
+    return strings
+  }
+
+  /// What a push whose message carried [userInfo] shows, its note opened
+  /// with [key], posted at [posted] while notifications show under the ids
+  /// [taken]: its call's heading over its title, as
+  /// Android's notification of it, when the note carries them, else its
+  /// kind alone, as Android's shows when it can't read them; or, for a
+  /// note that doesn't open, a gone's, one of a kind the app doesn't know,
+  /// or no key, [Shown.placeholder].
+  public static func shown(
+    userInfo: [AnyHashable: Any], key: String?, posted: Date, taken: Set<Int> = []
+  ) -> Shown {
+    guard let note = userInfo["note"] as? String, let key,
+      let fields = open(note, key: key),
+      fields["gone"] != "1",
+      let type = fields["type"], let kind = kinds[type],
+      let chat = fields["chatId"], Int(chat) != nil
+    else { return .placeholder }
+    let heading = fields["heading"].flatMap { $0.isEmpty ? nil : $0 }
+    let millis = Int64((posted.timeIntervalSince1970 * 1000).rounded(.down))
+    // As the app's payloadOf keeps a call's notification: its item's data
+    // and when it was posted, which `showing()`, its take-down and its tap
+    // read back (push.dart).
+    var kept = ["type": type, "chatId": chat, "posted": "\(millis)"]
+    if let decision = fields["decisionId"] { kept["decisionId"] = decision }
+    if let approval = fields["approvalId"], !approval.isEmpty { kept["approvalId"] = approval }
+    return Shown(
+      title: heading ?? kind,
+      body: heading == nil ? "" : fields["title"] ?? "",
+      id: freeId(from: posted, taken: taken),
+      payload: kept
+    )
+  }
+
+  /// The id a call's notification goes under, as the app's own post picks
+  /// one for a call it didn't read (push.dart, `_freeIdFrom`): the first
+  /// from the second [posted] falls in that none of the ids [taken], those
+  /// of the notifications showing, is, so that each shows apart and the
+  /// app takes it down alone.
+  static func freeId(from posted: Date, taken: Set<Int>) -> Int {
+    var id = Int(Int64(posted.timeIntervalSince1970.rounded(.down)) % 0x7fff_ffff)
+    while taken.contains(id) { id = (id + 1) % 0x7fff_ffff }
+    return id
+  }
+
+  /// Each kind of call by its push's `type`, in the words the app's
+  /// `kindOf` gives it before its decision is read (model/call.dart), as
+  /// notes.json holds them, which the app's tests hold to `kindOf`.
+  static let kinds = [
+    "decision": "Decision",
+    "finished": "Finished",
+    "approval": "Allow?",
+    "stopped": "Stopped",
+    "reply": "Reply",
+    "review": "Review",
+    "github": "GitHub",
+  ]
+
+  /// [text]'s bytes, unpadded base64url as the app writes a note and a
+  /// key; nil for text that isn't.
+  static func bytes(of text: String) -> [UInt8]? {
+    var standard = text.replacingOccurrences(of: "-", with: "+")
+      .replacingOccurrences(of: "_", with: "/")
+    standard += String(repeating: "=", count: (4 - standard.count % 4) % 4)
+    return Data(base64Encoded: standard).map { [UInt8]($0) }
+  }
+}
+
+/// A call's notification on an iPhone: its [title] and [body], and what the
+/// app keeps of it, its [id] and its [payload], under the keys of the
+/// calls' notifications the app posts itself (flutter_local_notifications'
+/// `NotificationId` and `payload`), so that the app lists it among them,
+/// takes it down and opens it as one of its own.
+public struct Shown: Equatable {
+  public let title: String
+  public let body: String
+  public let id: Int?
+  public let payload: [String: String]?
+
+  /// What a push shows when its note doesn't open: Ruddr's name alone,
+  /// never the note it carried.
+  public static let placeholder = Shown(title: "Ruddr", body: "", id: nil, payload: nil)
+
+  /// What the notification's userInfo gains: its id and its payload, as
+  /// JSON text, as the app's own notifications keep them.
+  public var kept: [String: Any] {
+    guard let id, let payload,
+      let data = try? JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys]),
+      let text = String(data: data, encoding: .utf8)
+    else { return [:] }
+    return ["NotificationId": id, "payload": text]
+  }
+}

@@ -36,7 +36,12 @@ Future<void> pairedPhone(Session session, {required int id}) async {
 /// logs to [log]; closed after the test or group. It tries again at once
 /// unless [backoff] says otherwise.
 FcmSender senderThrough(
-  Future<cloud.PushAnswer> Function(String token, String note) relay, {
+  Future<cloud.PushAnswer> Function(
+    String token,
+    String note,
+    cloud.PushKind kind,
+  )
+  relay, {
   required Devices devices,
   required List<String> log,
   Duration Function(int retry)? backoff,

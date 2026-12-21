@@ -1,0 +1,3 @@
+// The extension's settings (S551): Flutter's, for the build's name and
+// number its Info.plist takes, as the app's are.
+#include? "../Flutter/Generated.xcconfig"

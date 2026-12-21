@@ -8,10 +8,11 @@ import '../support/calls.dart';
 import '../support/ios_notifications.dart';
 
 // The calls' notifications on an iPhone (S548), as on Android (calls.md,
-// *A42's answers*): posted, read back by what they keep, which iOS lists
-// in their payloads, taken down, and the permission to show them asked
-// for as Android's is. Without its Firebase settings, an iPhone's build
-// runs without push, as Android's does.
+// *A42's answers*): posted, or shown by Ruddr's extension from a push
+// (S551), read back by what they keep, which iOS lists in their payloads,
+// taken down, and the permission to show them asked for as Android's is.
+// Without its Firebase settings, an iPhone's build runs without push, as
+// Android's does.
 
 /// Firebase's start on its iOS side, as it answers once the build had no
 /// `GoogleService-Info.plist`: no app of its own.
@@ -76,6 +77,63 @@ void main() {
 
     expect(iOS.shown, isEmpty);
   });
+
+  test(
+    "Given Search's decision shown on an iPhone by Ruddr's extension from its push, under APNs' own identifier, "
+    'when the app reads the notifications showing, '
+    "then it finds Search's decision, posted when the push came (S551).",
+    () async {
+      FakeIOSNotifications(messenger).showFromPush(
+        'apns-5f2c',
+        id: 1766286000,
+        title: 'Search · Decision',
+        body: 'Search: empty state',
+        payload: payloadOf(CallsPage.searchDecision.item, CallsPage.at),
+      );
+      final notifications = CallNotifications(
+        FlutterLocalNotificationsPlugin(),
+      );
+      await notifications.start();
+
+      final showing = await notifications.showing();
+
+      expect(
+        [for (final shown in showing) (shown.id, shown.item, shown.posted)],
+        [(1766286000, CallsPage.searchDecision.item, CallsPage.at)],
+      );
+    },
+  );
+
+  test(
+    "Given Search's decision and Observações's check shown on an iPhone by Ruddr's extension from their pushes, each under APNs' own identifier, "
+    "when the app takes Search's decision down, "
+    "then iOS shows Observações's check alone (S551).",
+    () async {
+      final iOS = FakeIOSNotifications(messenger)
+        ..showFromPush(
+          'apns-5f2c',
+          id: 1766286000,
+          title: 'Search · Decision',
+          body: 'Search: empty state',
+          payload: payloadOf(CallsPage.searchDecision.item, CallsPage.at),
+        )
+        ..showFromPush(
+          'apns-9b1e',
+          id: 1766286001,
+          title: 'Observações · Ready to check',
+          body: 'Screen check',
+          payload: payloadOf(CallsPage.screenCheck.item, CallsPage.at),
+        );
+      final notifications = CallNotifications(
+        FlutterLocalNotificationsPlugin(),
+      );
+      await notifications.start();
+
+      await notifications.takeDown(CallsPage.searchDecision.item);
+
+      expect(iOS.shown.keys, ['apns-9b1e']);
+    },
+  );
 
   test(
     "Given Search's decision and Observações's check pushed to an iPhone, neither call read in time, "

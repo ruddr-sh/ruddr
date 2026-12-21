@@ -351,12 +351,20 @@ final class CloudAccount {
   /// Pushes [note], sealed to its phone's key, to the phone whose FCM token
   /// is [token], through Ruddr's relay (S449; SPEC §24), as the calls'
   /// pushes ask: what the cloud says came of it. Neither the token nor the
-  /// note is logged.
+  /// note is logged. [kind] is how the relay sends it on to an iPhone
+  /// (S551): a call's as an alert, whose Notification Service Extension
+  /// opens its note into what it shows, and its gone in the background,
+  /// which shows nothing. It isn't passed to the cloud yet, which sends a
+  /// push of no kind as it did before kinds, until S557 passes it.
   ///
   /// Throws [AgentException]: `invalid` while it isn't signed in, or when
   /// the cloud refused the credential, signed out; `unavailable` when the
   /// cloud couldn't be reached.
-  Future<cloud.PushAnswer> push(String token, String note) async {
+  Future<cloud.PushAnswer> push(
+    String token,
+    String note,
+    cloud.PushKind kind,
+  ) async {
     final credential = _credentialNow();
     try {
       return await client.machine.push(

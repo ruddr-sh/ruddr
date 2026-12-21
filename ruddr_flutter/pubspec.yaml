@@ -142,6 +142,10 @@ dev_dependencies:
   # network security config and the iPhone's Info.plist (S548); the lock
   # pins its version.
   xml: any
+  # Firebase's own stand-in for its start on the phone, for the tests that
+  # start the phone's push as the app does (S551); the lock pins its
+  # version.
+  firebase_core_platform_interface: any
   # A pass the tests sign for the server they start with Anywhere (A332),
   # as the cloud signs one.
   ruddr_pass:
