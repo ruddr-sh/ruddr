@@ -53,13 +53,14 @@ dependencies:
   pasteboard: 0.6.0
   # A page in the app (decisions.md, *A page in the app*; pages.md, K4):
   # WebView2 on Windows, Android's WebView on the phone (L56), and WKWebView
-  # on macOS (A123), with the app's script in the page's world and its
-  # JavaScript handlers. Pinned, as it draws the agent's page. The Windows,
-  # Android and macOS parts and their interface only, not the umbrella
-  # package; the Android part as the app forks it, as pub.dev's doesn't
-  # build on AGP 9.
+  # on macOS (A123) and on an iPhone (S548), with the app's script in the
+  # page's world and its JavaScript handlers. Pinned, as it draws the
+  # agent's page. The Windows, Android, macOS and iOS parts and their
+  # interface only, not the umbrella package; the Android part as the app
+  # forks it, as pub.dev's doesn't build on AGP 9.
   flutter_inappwebview_platform_interface: 1.3.0+1
   flutter_inappwebview_android: 1.1.3
+  flutter_inappwebview_ios: 1.1.2
   flutter_inappwebview_macos: 1.1.2
   flutter_inappwebview_windows: 0.6.0
   # The token this app was given at pairing (S269; platform.md, *Answering
@@ -98,7 +99,8 @@ dependencies:
   qr: 3.0.3
   # The phone's Scan of that QR (phone.md, *On your own Wi-Fi*; A315):
   # Android's camera through CameraX and ML Kit's bundled barcode reader,
-  # BSD-3. Pinned, as it reads what pairs the phone.
+  # an iPhone's through AVFoundation and Vision (S548), BSD-3. Pinned, as
+  # it reads what pairs the phone.
   mobile_scanner: 7.5.1
   # Anywhere (anywhere.md, *The binding*; A330): iroh's QUIC to your server
   # through our relays, Apache-2.0. Its Rust core built from this version's
@@ -136,6 +138,10 @@ dev_dependencies:
   # What the leak tracker finds left undisposed (A244); flutter_test pins
   # its version.
   leak_tracker: any
+  # The runners' own files, read as the platforms read them: Android's
+  # network security config and the iPhone's Info.plist (S548); the lock
+  # pins its version.
+  xml: any
   # A pass the tests sign for the server they start with Anywhere (A332),
   # as the cloud signs one.
   ruddr_pass:

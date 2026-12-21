@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
+import 'phone_platform.dart';
+
 // The app's own changelog (design page 13, What's new): the entries of the
 // repository's changelog.d, as `dart run tool/changelog.dart bake --for app`
 // writes them into `assets/changes.json`, which a build carries.
@@ -32,8 +34,8 @@ enum ChangeKind {
 }
 
 /// The one platform a change ships on, when the commit that landed it
-/// changed what that platform alone ships: the phone, Android, until an
-/// iPhone's app has code of its own (S272); Windows, macOS or Linux.
+/// changed what that platform alone ships: the phone, Android or iOS, whose
+/// apps share their code (S272, S548); Windows, macOS or Linux.
 enum ChangeOnly { phone, windows, macOS, linux }
 
 /// One entry of the changelog: its sentence for you, its kind, the file it
@@ -76,11 +78,12 @@ class Change {
   /// its file is pending (L282).
   final String? version;
 
-  /// Whether it ships on [platform]: one for the phone alone on Android,
-  /// one for Windows, macOS or Linux alone there, and any other on all.
+  /// Whether it ships on [platform]: one for the phone alone on Android and
+  /// iOS ([isPhone]), one for Windows, macOS or Linux alone there, and any
+  /// other on all.
   bool shipsOn(TargetPlatform platform) => switch (only) {
     null => true,
-    ChangeOnly.phone => platform == TargetPlatform.android,
+    ChangeOnly.phone => isPhone(platform),
     ChangeOnly.windows => platform == TargetPlatform.windows,
     ChangeOnly.macOS => platform == TargetPlatform.macOS,
     ChangeOnly.linux => platform == TargetPlatform.linux,

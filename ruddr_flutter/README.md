@@ -1,7 +1,7 @@
 # ruddr_flutter
 
-The app's Flutter client, for Windows, macOS and Android; Linux is for local
-runs. Its screens are the design pages' drawings (`design/<area>/index.html`)
+The app's Flutter client, for Windows, macOS, Android and iOS; Linux is for
+local runs. Its screens are the design pages' drawings (`design/<area>/index.html`)
 and the rules in `docs/features/`. The theme mirrors `design/shell/app.css`, and every
 transition moves as `docs/features/motion.md` says.
 
@@ -26,7 +26,9 @@ debug build `http://10.0.2.2`, the emulator's way to Windows' localhost: a
 debug build that names none talks to `http://10.0.2.2:8740/`. A build that
 names another server stops at start with an error that names
 `RUDDR_SERVER`; a profile or release build that names none has none built
-in, and the phone goes to the PC it paired with on the Wi-Fi (A314).
+in, and the phone goes to the PC it paired with on the Wi-Fi (A314). An
+iPhone's build takes the same rule, but for the emulator's address: none
+names a server unless `RUDDR_SERVER` does, its debug build included.
 
 Before the rename to Ruddr (2026-11-08) the app was Windows' `command.exe`
 and Android's `io.github.marcelomendoncasoares.command`, built with
@@ -131,6 +133,35 @@ it as macOS writes it: ⌘N, ⇧⌘N, ⌥←
 terminal's keys stay Ctrl. Until their units come: the system's
 notifications, its idle and lock state, the traffic lights, Reopen's
 install and Ruddr's own icon.
+
+## iOS
+
+`ios/` builds Ruddr for the iPhone alone (`sh.ruddr.app`, the Mac's id, so
+Apple sees one app), for iOS 15 and later, as the phone it is on Android:
+the phone's layout and ways, its pages in WKWebView, Scan through the
+camera, Anywhere through iroh's xcframework, the images you send through
+the photo picker, and its push through Firebase. On a Mac, with CocoaPods
+on PATH for the web view's plugin, a build for the simulator:
+
+```sh
+FLUTTER_XCODE_ARCHS=arm64 flutter build ios --simulator
+```
+
+Its push takes Firebase's settings from
+`~/.config/ruddr/GoogleService-Info.plist`, or the file
+`RUDDR_GOOGLE_SERVICE_INFO` names, read at the build and never committed,
+as Android's build reads its `google-services.json`. A build without them
+has no push, which its Xcode log says as a warning ("no Firebase settings
+at <path>: this build has no push"); Flutter's own output drops Xcode's
+warnings, so `flutter build ios -v` shows it. Like Android's network
+security config, App Transport Security lets the web view load plain HTTP
+only from `*.ts.net`, `127.0.0.1` and `localhost` from iOS 17 on, and the
+view's own content rules hold it to them on iOS 15 and 16 too, where ATS
+lets every local host through. Pair with your PC asks iOS once to reach
+the Wi-Fi (`ios/Runner/LocalNetworkAsk.swift`), and waits for your answer,
+as Android 17's ask does; the simulator, which iOS never asks, goes on at
+once. Signing for a device or the App Store comes with
+its own unit.
 
 ## Tests
 

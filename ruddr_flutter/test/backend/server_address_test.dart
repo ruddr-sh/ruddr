@@ -32,6 +32,74 @@ void main() {
     expect(address, isNull);
   });
 
+  test(
+    "Given an iPhone's debug build with no server define, "
+    'when its server address is resolved, '
+    "then it has none built in, as the simulator's localhost is the Mac's own (S548).",
+    () {
+      final address = serverAddress(
+        defined: '',
+        platform: TargetPlatform.iOS,
+        debug: true,
+      );
+
+      expect(address, isNull);
+    },
+  );
+
+  test("Given an iPhone's release build with no server define, "
+      'when its server address is resolved, '
+      'then it has none built in (S548).', () {
+    final address = serverAddress(
+      defined: '',
+      platform: TargetPlatform.iOS,
+      debug: false,
+    );
+
+    expect(address, isNull);
+  });
+
+  test("Given an iPhone's release build with an HTTP tailnet server define, "
+      'when its server address is resolved, '
+      'then it selects the defined server (S548).', () {
+    final address = serverAddress(
+      defined: 'http://pc.tailnet.ts.net:8740/',
+      platform: TargetPlatform.iOS,
+      debug: false,
+    );
+
+    expect(address, Uri.parse('http://pc.tailnet.ts.net:8740/'));
+  });
+
+  test("Given an iPhone's debug build with an HTTP loopback server define, "
+      'when its server address is resolved, '
+      'then it refuses with an error that names RUDDR_SERVER (S548).', () {
+    expect(
+      () => serverAddress(
+        defined: 'http://127.0.0.1:41917/',
+        platform: TargetPlatform.iOS,
+        debug: true,
+      ),
+      throwsErrorNamingRuddrServer,
+    );
+  });
+
+  test(
+    "Given an iPhone's debug build with an HTTP define at Android's emulator gateway, "
+    'when its server address is resolved, '
+    'then it refuses with an error that names RUDDR_SERVER (S548).',
+    () {
+      expect(
+        () => serverAddress(
+          defined: 'http://10.0.2.2:41917/',
+          platform: TargetPlatform.iOS,
+          debug: true,
+        ),
+        throwsErrorNamingRuddrServer,
+      );
+    },
+  );
+
   test('Given a Windows debug build with no server define, '
       'when its server address is resolved, '
       'then it selects localhost on port 8740.', () {

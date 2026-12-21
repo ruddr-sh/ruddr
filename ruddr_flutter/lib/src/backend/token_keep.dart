@@ -74,8 +74,8 @@ abstract interface class TokenKeep {
 typedef AnywhereAt = ({List<String> relays, List<String> directs});
 
 /// The token in this device's own keychain, through flutter_secure_storage:
-/// Android's Keystore, the Mac's Keychain, Windows' Credential Manager and
-/// Linux's Secret Service. No agent is given it, and the server keeps its
+/// Android's Keystore, an iPhone's and the Mac's Keychain, Windows'
+/// Credential Manager and Linux's Secret Service. No agent is given it, and the server keeps its
 /// hash alone. A phone's PC and its token are one entry, written at once,
 /// and what's tidied after a write never undoes it.
 final class KeychainTokens implements TokenKeep {

@@ -4,7 +4,10 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_inappwebview_android/flutter_inappwebview_android.dart';
+import 'package:flutter_inappwebview_ios/flutter_inappwebview_ios.dart';
 import 'package:flutter_inappwebview_macos/flutter_inappwebview_macos.dart';
+import 'package:flutter_inappwebview_platform_interface/flutter_inappwebview_platform_interface.dart'
+    show UserScriptInjectionTime;
 import 'package:flutter_inappwebview_windows/flutter_inappwebview_windows.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
@@ -181,8 +184,36 @@ abstract class PlatformViewCreation {
   /// sends them to the platform.
   final settings = <String, Object?>{};
 
+  /// The scripts the views were made to run in their pages, in turn, as the
+  /// plugin sends them to the platform: each one's source, and when in the
+  /// page's load it runs.
+  final scripts = <({Object? source, UserScriptInjectionTime? at})>[];
+
   /// How many views were made.
   var made = 0;
+
+  /// Whether the content rules the view was made with let it load
+  /// [address], as WebKit holds a load to them: each rule whose address
+  /// pattern matches, in turn, blocks the load or lifts the ones before it;
+  /// a load none blocks goes.
+  bool lets(String address) {
+    var blocked = false;
+    for (final rule in settings['contentBlockers'] as List? ?? const []) {
+      final trigger = (rule as Map)['trigger'] as Map;
+      final matches = RegExp(
+        trigger['url-filter'] as String,
+        caseSensitive: trigger['url-filter-is-case-sensitive'] == true,
+      ).hasMatch(address);
+      if (!matches) continue;
+      switch ((rule['action'] as Map)['type']) {
+        case 'block':
+          blocked = true;
+        case 'ignore-previous-rules':
+          blocked = false;
+      }
+    }
+    return !blocked;
+  }
 
   /// Whether the view made last was asked of Flutter's platform views by
   /// hybrid composition, its view over the app's frames; else it draws
@@ -248,6 +279,15 @@ abstract class PlatformViewCreation {
               in (params['initialSettings'] as Map).entries)
             '$key': value,
         });
+        scripts.addAll([
+          for (final script in params['initialUserScripts'] as List? ?? [])
+            (
+              source: (script as Map)['source'],
+              at: UserScriptInjectionTime.fromNativeValue(
+                script['injectionTime'] as int?,
+              ),
+            ),
+        ]);
         hybrid = (call.arguments as Map)['hybrid'] == true;
         final view =
             params['keepAliveId'] ?? (call.arguments as Map)['id'] as Object;
@@ -369,6 +409,14 @@ class AndroidWebViewCreation extends PlatformViewCreation {
       await rendererGoesOn(tester, channel);
     }
   }
+}
+
+/// A page's view on an iPhone's WKWebView, as the app makes it there
+/// (S548): the plugin's iOS part over Flutter's platform views, whose
+/// `create` the test answers and keeps.
+class IOSWebViewCreation extends PlatformViewCreation {
+  @override
+  void register() => IOSInAppWebViewPlatform.registerWith();
 }
 
 /// The app's own runner on a Mac, answered as it answers, on the app's one
@@ -623,8 +671,9 @@ class MacHeadlessRun extends PlatformHeadlessRun {
 }
 
 /// Shows a page's view on the plugin's platform the test answers, WebView2's
-/// ([WebViewChannels]), Android's ([AndroidWebViewCreation]) or a Mac's
-/// ([MacWebViewCreation]), as the app does, a page of the app's or, with [site], a site's by its address,
+/// ([WebViewChannels]), Android's ([AndroidWebViewCreation]), a Mac's
+/// ([MacWebViewCreation]) or an iPhone's ([IOSWebViewCreation]), as the
+/// app does, a page of the app's or, with [site], a site's by its address,
 /// [size] big in the app's points, at the window's top left or [at] from it
 /// in the app's points as that changes, under the app's zoom of [zoom], on
 /// a screen of a pixel a point, and lets the view take its size; each time

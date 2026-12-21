@@ -279,6 +279,22 @@ void main() {
       expect(start.newsNode?.changes, [l56, l81]);
     });
 
+    test(
+      'when b2 starts on an iPhone carrying L56, for the phone alone, and L81, '
+      "then What's new shows L56 and L81, as on Android (S548).",
+      () async {
+        final start = await KnownChanges.load(
+          build: 'b2',
+          asset: bakedAsset([l56, l81, l80]),
+          kept: kept,
+          now: nextRan,
+          platform: TargetPlatform.iOS,
+        );
+
+        expect(start.newsNode?.changes, [l56, l81]);
+      },
+    );
+
     test('when b2 starts on a Mac carrying L90, for macOS alone, and L81, '
         'then What\'s new shows L81 and L90.', () async {
       final start = await KnownChanges.load(

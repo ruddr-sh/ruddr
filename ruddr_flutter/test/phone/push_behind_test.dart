@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:ruddr_flutter/src/backend/token_keep.dart';
@@ -142,6 +143,44 @@ void main() {
       await pairBehind('C1', api: api, keep: keep);
 
       expect((await keep.read(), keep.pc), ('new-token', pc));
+    },
+  );
+
+  test(
+    "Given an iPhone's build that names no server, and the phone keeping the test PC at 127.0.0.1, whose token a reset forgot, "
+    'when its push brings the code C1 behind the app, '
+    'then its claim names the phone an iPhone, as its platform is (S548).',
+    () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      final [port] = await freePorts(1);
+      final claimed = <Object?>[];
+      await fakeRuddr(
+        port,
+        secure: testPcSecurity(),
+        calls: {
+          '/pairing/claimWithKeys': (arguments) {
+            claimed.add(arguments['platform']);
+            return wire.PairingToken(token: 'new-token').toJson();
+          },
+        },
+      );
+      final keep = MemoryTokens(
+        'old-token',
+        PairedPc(
+          addresses: const ['127.0.0.1'],
+          port: port,
+          key: testPcKey,
+          name: 'Studio-PC',
+        ),
+      );
+      await keep.clear();
+
+      final api = await apiBehind(keep: keep, built: null);
+      addTearDown(() => api.client.close());
+      await pairBehind('C1', api: api, keep: keep);
+
+      expect(claimed, [wire.DevicePlatform.iOS.toJson()]);
     },
   );
 

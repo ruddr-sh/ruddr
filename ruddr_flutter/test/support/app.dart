@@ -50,7 +50,8 @@ import 'motion.dart';
 /// telling the time by [clock], or by the page's when none is given, and
 /// drawing new avatars from [seeds] when given, with any other [overrides].
 /// It stands for the phone when [onPhone] says so, else as its window
-/// starts ([startsOnPhone]).
+/// starts ([startsOnPhone]); with [asItsPlatform], as the platform it runs
+/// on says, as the app does ([onPhoneProvider]).
 Future<void> pumpApp(
   WidgetTester tester, {
   Backend? backend,
@@ -58,6 +59,7 @@ Future<void> pumpApp(
   Clock? clock,
   String Function()? seeds,
   bool? onPhone,
+  bool asItsPlatform = false,
   List<Override> overrides = const [],
 }) async {
   await tester.pumpWidget(
@@ -67,7 +69,8 @@ Future<void> pumpApp(
         windowFrameProvider.overrideWithValue(frame),
         clockProvider.overrideWithValue(clock ?? drawingClock()),
         if (seeds != null) seedProvider.overrideWithValue(seeds),
-        onPhoneProvider.overrideWithValue(onPhone ?? startsOnPhone(tester)),
+        if (!asItsPlatform)
+          onPhoneProvider.overrideWithValue(onPhone ?? startsOnPhone(tester)),
         ...overrides,
       ],
       child: const RuddrApp(),

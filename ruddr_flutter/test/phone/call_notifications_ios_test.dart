@@ -1,0 +1,209 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/phone/push.dart';
+
+import '../support/calls.dart';
+import '../support/ios_notifications.dart';
+
+// The calls' notifications on an iPhone (S548), as on Android (calls.md,
+// *A42's answers*): posted, read back by what they keep, which iOS lists
+// in their payloads, taken down, and the permission to show them asked
+// for as Android's is. Without its Firebase settings, an iPhone's build
+// runs without push, as Android's does.
+
+/// Firebase's start on its iOS side, as it answers once the build had no
+/// `GoogleService-Info.plist`: no app of its own.
+const _firebaseStarts = BasicMessageChannel<Object?>(
+  'dev.flutter.pigeon.firebase_core_platform_interface.FirebaseCoreHostApi.initializeCore',
+  StandardMessageCodec(),
+);
+
+void main() {
+  late TestDefaultBinaryMessenger messenger;
+
+  setUp(() {
+    messenger =
+        TestWidgetsFlutterBinding.ensureInitialized().defaultBinaryMessenger;
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    IOSFlutterLocalNotificationsPlugin.registerWith();
+  });
+
+  tearDown(() => debugDefaultTargetPlatformOverride = null);
+
+  test("Given Search's decision posted as a notification on an iPhone, "
+      'when the app reads the notifications showing, which iOS lists with their payloads and no tag, '
+      "then it finds Search's decision, posted when it was (S548).", () async {
+    FakeIOSNotifications(messenger);
+    final notifications = CallNotifications(FlutterLocalNotificationsPlugin());
+    await notifications.start();
+    await notifications.post(
+      CallsPage.searchDecision.item,
+      CallsPage.searchDecision,
+      posted: CallsPage.at,
+    );
+
+    final showing = await notifications.showing();
+
+    expect(
+      [for (final shown in showing) (shown.id, shown.item, shown.posted)],
+      [
+        (
+          CallsPage.searchDecision.id,
+          CallsPage.searchDecision.item,
+          CallsPage.at,
+        ),
+      ],
+    );
+  });
+
+  test("Given Search's decision's notification showing on an iPhone, "
+      'when the app takes it down, '
+      'then iOS shows none (S548).', () async {
+    final iOS = FakeIOSNotifications(messenger);
+    final notifications = CallNotifications(FlutterLocalNotificationsPlugin());
+    await notifications.start();
+    await notifications.post(
+      CallsPage.searchDecision.item,
+      CallsPage.searchDecision,
+      posted: CallsPage.at,
+    );
+
+    for (final shown in await notifications.showing()) {
+      await notifications.remove(shown);
+    }
+
+    expect(iOS.shown, isEmpty);
+  });
+
+  test(
+    "Given Search's decision and Observações's check pushed to an iPhone, neither call read in time, "
+    'when the app posts both notifications within one second, '
+    'then iOS shows both, as each goes under its own id (S548).',
+    () async {
+      FakeIOSNotifications(messenger);
+      final notifications = CallNotifications(
+        FlutterLocalNotificationsPlugin(),
+      );
+      await notifications.start();
+
+      await notifications.post(
+        CallsPage.searchDecision.item,
+        null,
+        posted: CallsPage.at,
+      );
+      await notifications.post(
+        CallsPage.screenCheck.item,
+        null,
+        posted: CallsPage.at.add(const Duration(milliseconds: 200)),
+      );
+      final showing = await notifications.showing();
+
+      expect(
+        [for (final shown in showing) shown.item],
+        unorderedEquals([
+          CallsPage.searchDecision.item,
+          CallsPage.screenCheck.item,
+        ]),
+      );
+    },
+  );
+
+  test(
+    "Given two replies to your notes on Search's decision pushed to an iPhone, alike in what their pushes name, neither call read in time, "
+    'when the app posts the first and, a minute later, the second, '
+    'then iOS shows both, each posted when it was (S548).',
+    () async {
+      FakeIOSNotifications(messenger);
+      final notifications = CallNotifications(
+        FlutterLocalNotificationsPlugin(),
+      );
+      await notifications.start();
+
+      await notifications.post(
+        CallsPage.searchReply.item,
+        null,
+        posted: CallsPage.searchReply.at,
+      );
+      await notifications.post(
+        CallsPage.searchSecondReply.item,
+        null,
+        posted: CallsPage.searchSecondReply.at,
+      );
+      final showing = await notifications.showing();
+
+      expect(
+        [for (final shown in showing) (shown.item, shown.posted)],
+        unorderedEquals([
+          (CallsPage.searchReply.item, CallsPage.searchReply.at),
+          (CallsPage.searchSecondReply.item, CallsPage.searchSecondReply.at),
+        ]),
+      );
+    },
+  );
+
+  test(
+    "Given the calls' notifications started on an iPhone, "
+    'when the app asks for its permission to notify, '
+    'then iOS is asked to show and sound them, and nothing else (S548).',
+    () async {
+      final iOS = FakeIOSNotifications(messenger);
+      final notifications = CallNotifications(
+        FlutterLocalNotificationsPlugin(),
+      );
+      await notifications.start();
+
+      await notifications.askPermission();
+
+      expect(
+        [
+          for (final asked in iOS.asked)
+            {
+              for (final MapEntry(:key, :value) in asked.entries)
+                if (value == true) key,
+            },
+        ],
+        [
+          {'alert', 'sound'},
+        ],
+      );
+    },
+  );
+
+  test(
+    "Given an iPhone's build with no Firebase settings, whose Firebase starts with no app of its own, "
+    'when the app starts, '
+    'then it starts with no push (S548).',
+    () async {
+      messenger.setMockMessageHandler(
+        _firebaseStarts.name,
+        (_) async =>
+            _firebaseStarts.codec.encodeMessage(<Object?>[<Object?>[]]),
+      );
+      addTearDown(
+        () => messenger.setMockMessageHandler(_firebaseStarts.name, null),
+      );
+
+      final push = await startPush(TargetPlatform.iOS);
+
+      expect(push, isNull);
+    },
+  );
+
+  test(
+    "Given an iPhone's build whose Firebase starts from its settings, "
+    'when the app starts, '
+    "then it starts with Firebase's push, as Android's does (S548).",
+    () async {
+      final firebase = FakePush();
+
+      final push = await startPush(
+        TargetPlatform.iOS,
+        firebase: () async => firebase,
+      );
+
+      expect(push, same(firebase));
+    },
+  );
+}

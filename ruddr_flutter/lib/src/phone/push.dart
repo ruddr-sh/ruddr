@@ -8,7 +8,6 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ruddr_client/local_server.dart' show findWithin;
 import 'package:ruddr_client/push_note.dart';
-import 'package:ruddr_client/ruddr_client.dart' as wire;
 
 import '../backend/anywhere_way.dart';
 import '../backend/backend.dart';
@@ -17,12 +16,14 @@ import '../backend/server_address.dart';
 import '../backend/server_api.dart';
 import '../backend/server_backend.dart';
 import '../backend/token_keep.dart';
+import '../backend/wire.dart' show devicePlatformOf;
 import '../model/call.dart';
+import '../model/phone_platform.dart';
 import '../shell/mentions.dart' show ChatNames;
 import '../shell/system_notifications.dart' show notifiedTitle;
 
 /// The phone's push (calls.md, *A42's answers*), behind one interface so
-/// that a test stands in: FCM's token, Android's permission to notify, and
+/// that a test stands in: FCM's token, the phone's permission to notify, and
 /// the calls' notifications the app posted while it was behind.
 abstract interface class Push {
   /// The phone's FCM token, or null while FCM has none.
@@ -31,7 +32,7 @@ abstract interface class Push {
   /// Each token FCM gives the phone after the first.
   Stream<String> get tokens;
 
-  /// Asks Android for its permission to notify, while it isn't given.
+  /// Asks the phone for its permission to notify, while it isn't given.
   Future<void> askPermission();
 
   /// The item of each notification you tap, the one that started the app
@@ -53,8 +54,9 @@ abstract interface class Push {
   Future<void> remove(PushedCall call);
 }
 
-/// The phone's push, which `main` sets on Android once Firebase starts from
-/// the build's settings; without them, there's none.
+/// The phone's push, which `main` sets on the phone, Android or an iPhone,
+/// once Firebase starts from the build's settings; without them, there's
+/// none.
 final pushProvider = Provider<Push?>((ref) => null);
 
 /// A call's notification on the phone: its [id] and its [tag], which
@@ -156,12 +158,13 @@ const _channel = AndroidNotificationChannel(
 /// The notifications' small icon: the app's mark, in one colour.
 const _icon = 'ic_call';
 
-/// The calls' notifications on Android, through flutter_local_notifications,
-/// on the one Calls channel: each posted by FCM's handler behind the app,
-/// read and taken down by the app in front. Each keeps its item and when
-/// it was posted in its tag, as in its payload: Android lists the
-/// notifications showing with their tags, but with no payload (calls.md,
-/// A42's correction 1).
+/// The calls' notifications on the phone, through
+/// flutter_local_notifications, on Android's one Calls channel: each posted
+/// by FCM's handler behind the app, read and taken down by the app in
+/// front. Each keeps its item and when it was posted in its tag, as in its
+/// payload: Android lists the notifications showing with their tags, but
+/// with no payload (calls.md, A42's correction 1), and iOS with their
+/// payloads, with no tag (S548).
 final class CallNotifications {
   CallNotifications(this._plugin);
 
@@ -175,6 +178,13 @@ final class CallNotifications {
     await _plugin.initialize(
       settings: const InitializationSettings(
         android: AndroidInitializationSettings(_icon),
+        // Its permission is asked as Android's is ([askPermission]), never
+        // as the plugin starts.
+        iOS: DarwinInitializationSettings(
+          requestAlertPermission: false,
+          requestBadgePermission: false,
+          requestSoundPermission: false,
+        ),
       ),
       onDidReceiveNotificationResponse: onTap,
     );
@@ -190,12 +200,22 @@ final class CallNotifications {
   }
 
   /// Posts [item]'s notification, [posted] now: its [call]'s words when
-  /// they were read, else its kind alone.
-  Future<void> post(CallItem item, Call? call, {required DateTime posted}) {
+  /// they were read, else its kind alone. It goes under its call's id, its
+  /// own row's on the server; or, when its call wasn't read, under one no
+  /// notification showing has ([_freeIdFrom]). iOS shows one notification
+  /// per id, and replaces the one showing under an id posted again, so
+  /// that two calls their pushes name alike, as two replies to your notes
+  /// on one decision, show both (S548).
+  Future<void> post(
+    CallItem item,
+    Call? call, {
+    required DateTime posted,
+  }) async {
     final words = pushedWords(item, call);
     final kept = payloadOf(item, posted);
-    return _plugin.show(
-      id: call?.id ?? posted.millisecondsSinceEpoch ~/ 1000 % 0x7fffffff,
+    final id = call?.id ?? await _freeIdFrom(posted);
+    await _plugin.show(
+      id: id,
       title: words.title,
       body: words.body,
       notificationDetails: NotificationDetails(
@@ -213,10 +233,24 @@ final class CallNotifications {
     );
   }
 
-  /// The calls' notifications showing now, by what their tags keep.
+  /// The first id from the second [posted] falls in that no notification
+  /// showing goes under, each one after a taken one tried in turn.
+  Future<int> _freeIdFrom(DateTime posted) async {
+    final taken = {
+      for (final shown in await _plugin.getActiveNotifications()) shown.id,
+    };
+    var id = posted.millisecondsSinceEpoch ~/ 1000 % 0x7fffffff;
+    while (taken.contains(id)) {
+      id = (id + 1) % 0x7fffffff;
+    }
+    return id;
+  }
+
+  /// The calls' notifications showing now, by what their tags keep, or
+  /// their payloads on iOS, which lists no tags.
   Future<List<PushedCall>> showing() async => [
     for (final shown in await _plugin.getActiveNotifications())
-      if ((shown.id, pushedOf(shown.tag)) case (
+      if ((shown.id, pushedOf(shown.tag ?? shown.payload)) case (
         final id?,
         (:final item, :final posted),
       ))
@@ -235,14 +269,21 @@ final class CallNotifications {
     }
   }
 
-  /// Asks Android for its permission to notify, while it isn't given.
+  /// Asks the phone for its permission to notify, while it isn't given:
+  /// Android's, or an iPhone's to show and sound its notifications.
   Future<void> askPermission() async {
     await _android?.requestNotificationsPermission();
+    await _iOS?.requestPermissions(alert: true, sound: true);
   }
 
   AndroidFlutterLocalNotificationsPlugin? get _android => _plugin
       .resolvePlatformSpecificImplementation<
         AndroidFlutterLocalNotificationsPlugin
+      >();
+
+  IOSFlutterLocalNotificationsPlugin? get _iOS => _plugin
+      .resolvePlatformSpecificImplementation<
+        IOSFlutterLocalNotificationsPlugin
       >();
 }
 
@@ -394,7 +435,7 @@ Future<void> pairBehind(
 }) async {
   final key = await keep.phoneKey();
   final claimed = await api.claimPairing(
-    wire.DevicePlatform.android,
+    devicePlatformOf(defaultTargetPlatform),
     code,
     endpointId: key.endpointId,
   );
@@ -429,6 +470,15 @@ final class HeldUntilHeard<T> {
     listener.onCancel = heard.cancel;
   });
 }
+
+/// The push the app starts with on [platform] (main): on the phone, Android
+/// or an iPhone ([isPhone]), [firebase]'s, FirebasePush's unless told
+/// another, which is none for a build that had no Firebase settings; away
+/// from the phone none, with nothing of Firebase started.
+Future<Push?> startPush(
+  TargetPlatform platform, {
+  Future<Push?> Function() firebase = FirebasePush.start,
+}) async => isPhone(platform) ? await firebase() : null;
 
 /// The phone's push through FlutterFire and flutter_local_notifications.
 final class FirebasePush implements Push {
@@ -465,9 +515,10 @@ final class FirebasePush implements Push {
   /// one that started the app both to the tap's callback and as its launch.
   final _opened = <String>{};
 
-  /// Starts Firebase from the resources the build read from the owner's
-  /// `google-services.json`, and hears FCM's data messages; null when the
-  /// build had none, so the phone runs without push.
+  /// Starts Firebase from the settings the build read from the owner's
+  /// `google-services.json` on Android, or its `GoogleService-Info.plist`
+  /// on an iPhone, and hears FCM's data messages; null when the build had
+  /// none, so the phone runs without push.
   static Future<FirebasePush?> start() async {
     try {
       await Firebase.initializeApp();

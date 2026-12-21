@@ -7,6 +7,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_inappwebview_android/flutter_inappwebview_android.dart'
     show AndroidInAppWebViewController, AndroidInAppWebViewPlatform;
+import 'package:flutter_inappwebview_ios/flutter_inappwebview_ios.dart'
+    show IOSInAppWebViewController, IOSInAppWebViewPlatform;
 import 'package:flutter_inappwebview_macos/flutter_inappwebview_macos.dart'
     show MacOSInAppWebViewController, MacOSInAppWebViewPlatform;
 import 'package:flutter_inappwebview_platform_interface/flutter_inappwebview_platform_interface.dart';
@@ -23,6 +25,7 @@ import 'package:ruddr_client/page_kit.dart';
 import '../backend/backend.dart';
 import '../backend/server_address.dart' show LocalServer;
 import '../model/phone_pairing.dart' show PairedPc;
+import '../model/phone_platform.dart';
 import '../backend/keyed_reads.dart';
 import '../model/page.dart';
 import '../model/page_changes.dart';
@@ -2204,10 +2207,10 @@ const _drawsWithin = Duration(seconds: 2);
 /// frame lands, or [within] when none comes, as for a page that didn't
 /// move, since WebView2 draws a frame only for a change; Android's, once
 /// its visual state callback tells that what the page draws now is in the
-/// view's next draw; WebKit's on a Mac, once a snapshot of a point of it,
-/// taken after its screen updates, comes. Android and WebKit answer as
-/// the view draws, [_drawsWithin] at most. A view that went has nothing
-/// more to show.
+/// view's next draw; WebKit's on a Mac and an iPhone, once a snapshot of a
+/// point of it, taken after its screen updates, comes. Android and WebKit
+/// answer as the view draws, [_drawsWithin] at most. A view that went has
+/// nothing more to show.
 Future<void> drawnIn(
   PlatformInAppWebViewController controller, {
   required Duration within,
@@ -2219,7 +2222,7 @@ Future<void> drawnIn(
           _drawsWithin,
           onTimeout: () => false,
         );
-      case MacOSInAppWebViewController():
+      case MacOSInAppWebViewController() || IOSInAppWebViewController():
         await controller
             .takeScreenshot(
               screenshotConfiguration: ScreenshotConfiguration(
@@ -2682,6 +2685,53 @@ SiteLink? _linkOf(List<Object?> arguments) {
 /// its own screen for a site (live.md, *Round 2*).
 String get siteKeys => handedKeys(head: true, links: true);
 
+/// What an iPhone's view runs in every page and site so that it lays the
+/// page out at the view's own width, as Android's view does with no wide
+/// viewport, never at a desktop's width zoomed out to fit (design page 9
+/// v3, *Phone*, rule 1; L56; S548): the viewport WebKit lays out by, at
+/// the device's width, from the document's start, and every viewport the
+/// page names made it, once the page is parsed, as Android reads none of
+/// them. A pinch still zooms it.
+const phoneViewport = '''
+(() => {
+  const content = 'width=device-width, initial-scale=1';
+  const meta = document.createElement('meta');
+  meta.name = 'viewport';
+  meta.content = content;
+  document.documentElement.appendChild(meta);
+  addEventListener('DOMContentLoaded', () => {
+    for (const each of document.querySelectorAll('meta[name="viewport"]')) {
+      each.content = content;
+    }
+  });
+})();
+''';
+
+/// What an iPhone's view loads over plain HTTP, as Android's network
+/// security config has it (SPEC §13; S548): the tailnet's *.ts.net hosts,
+/// 127.0.0.1 and localhost, at any port, and no other host. WebKit's
+/// content rules hold every load to it, each rule that matches a load's
+/// address, in turn, blocking it or lifting the ones before: one blocks
+/// every plain HTTP load, and one for each host lifts it. App Transport
+/// Security holds to the same hosts from iOS 17 on, but lets every local
+/// host through on iOS 15 and 16 (Info.plist), which these hold too. The
+/// rules' patterns are within WebKit's own regular expressions: no
+/// alternation, and a host's name is all before the address's first `/`,
+/// with no `@` of a user's in it.
+final plainHttpOnIPhone = [
+  ContentBlocker(
+    trigger: ContentBlockerTrigger(urlFilter: '^http:'),
+    action: ContentBlockerAction(type: ContentBlockerActionType.BLOCK),
+  ),
+  for (final host in [r'[^/@]*\.ts\.net', r'127\.0\.0\.1', 'localhost'])
+    ContentBlocker(
+      trigger: ContentBlockerTrigger(urlFilter: '^http://$host(:[0-9]+)?/'),
+      action: ContentBlockerAction(
+        type: ContentBlockerActionType.IGNORE_PREVIOUS_RULES,
+      ),
+    ),
+];
+
 /// What a page's view runs to hand the window its keys (navigation.md,
 /// *Doors, menus and keys*, rule 5), each as its [SiteKey.code], to
 /// [siteKeysHandler]: Ctrl+T, Ctrl+N, Ctrl+1 to 4, Ctrl+Shift+N,
@@ -2716,13 +2766,12 @@ String handedKeys({required bool head, bool links = false}) {
   final (primary, other) = primaryIsCommand
       ? ('metaKey', 'ctrlKey')
       : ('ctrlKey', 'metaKey');
-  // Ctrl+Tab's walk is the desktop's: on the phone's app, Android's
-  // (`onPhoneProvider`), the page keeps both keys.
-  final chats = defaultTargetPlatform != TargetPlatform.android;
-  // Android keeps the system's theme, and leaves Ctrl+Shift+L to the page.
-  final theme = defaultTargetPlatform == TargetPlatform.android
-      ? ''
-      : " : key === 'l' ? '${SiteKey.theme.code}'";
+  // Ctrl+Tab's walk is the desktop's: on the phone's app, Android's or
+  // iOS's (`onPhoneProvider`), the page keeps both keys.
+  final phone = isPhone(defaultTargetPlatform);
+  final chats = !phone;
+  // The phone keeps the system's theme, and leaves Ctrl+Shift+L to the page.
+  final theme = phone ? '' : " : key === 'l' ? '${SiteKey.theme.code}'";
   return '''
 (() => {
   if (window.__ruddrKeys) return;
@@ -3026,7 +3075,14 @@ class _WebViewState extends State<_WebView> {
           UserScript(
             // The phone keeps its own screen for a site, its links' clicks
             // the view's (live.md, *Round 2*).
-            source: _onAndroid ? handedKeys(head: true) : siteKeys,
+            source: _onPhone ? handedKeys(head: true) : siteKeys,
+            injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
+          ),
+        // An iPhone's view lays the page out at its own width, as
+        // Android's does without its wide viewport, below.
+        if (_onIOS)
+          UserScript(
+            source: phoneViewport,
             injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
           ),
       ]),
@@ -3037,7 +3093,8 @@ class _WebViewState extends State<_WebView> {
         // WebView2 lays it out docked, never at a desktop's width zoomed
         // out to fit, which drew its words a few pixels high; a pinch still
         // zooms it (design page 9 v3, *Phone*, rule 1; L56). WebView2 has
-        // neither setting.
+        // neither setting, nor has WebKit, whose iPhone view takes
+        // [phoneViewport] instead.
         useWideViewPort: false,
         loadWithOverviewMode: false,
         // On Android, the view draws into a texture in the app's own
@@ -3057,6 +3114,9 @@ class _WebViewState extends State<_WebView> {
         // would add to its menu (docs.md, *In a chat*). Only Android reads
         // it.
         disabledActionModeMenuItems: ActionModeMenuItem.MENU_ITEM_PROCESS_TEXT,
+        // An iPhone's view loads plain HTTP from the same hosts alone as
+        // Android's, whatever iOS's version ([plainHttpOnIPhone]).
+        contentBlockers: _onIOS ? plainHttpOnIPhone : const [],
       ),
       onWebViewCreated: (controller) =>
           widget.onCreated(controller as PlatformInAppWebViewController),
@@ -3108,9 +3168,16 @@ class _WebViewState extends State<_WebView> {
     ),
   );
 
-  /// Whether it runs on the phone's web view, Android's.
+  /// Whether it runs on Android's web view.
   static bool get _onAndroid =>
       InAppWebViewPlatform.instance is AndroidInAppWebViewPlatform;
+
+  /// Whether it runs on an iPhone's web view, WebKit's (S548).
+  static bool get _onIOS =>
+      InAppWebViewPlatform.instance is IOSInAppWebViewPlatform;
+
+  /// Whether it runs on the phone's web view, Android's or an iPhone's.
+  static bool get _onPhone => _onAndroid || _onIOS;
 
   @override
   void initState() {

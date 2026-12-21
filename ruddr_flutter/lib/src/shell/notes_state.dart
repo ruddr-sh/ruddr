@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/misc.dart' show KeepAliveLink;
 
 import '../backend/backend.dart';
 import '../model/chat.dart';
+import '../model/phone_platform.dart';
 import '../model/project.dart';
 import '../model/thread.dart';
 import 'composer_images.dart';
@@ -754,10 +755,7 @@ class NotesNotifier extends Notifier<Notes> {
 
   /// Whether the app runs on a phone, which the system may end once it
   /// leaves the screen.
-  static bool get _onPhone => switch (defaultTargetPlatform) {
-    TargetPlatform.android || TargetPlatform.iOS => true,
-    _ => false,
-  };
+  static bool get _onPhone => isPhone(defaultTargetPlatform);
 
   /// Saves the note [id] as it is once the saves before it have landed, so
   /// that it names each image they kept by its id, the new ones with their

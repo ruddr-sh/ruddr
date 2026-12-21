@@ -2,17 +2,16 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../model/phone_platform.dart';
 import '../widgets/zoom.dart';
 
-/// Whether the app runs on the phone, Android, rather than on the desktop,
-/// whatever size its window has: what the phone keeps apart from the
-/// desktop, as its style of the lists of pages (pages.md, *One style
-/// everywhere*), stays the phone's on a screen as big as a desktop's window,
-/// and the desktop's when its window narrows or shortens to the phone's
-/// ([FormFactor]).
-final onPhoneProvider = Provider<bool>(
-  (ref) => defaultTargetPlatform == TargetPlatform.android,
-);
+/// Whether the app runs on the phone, Android or iOS ([isPhone]), rather
+/// than on the desktop, whatever size its window has: what the phone keeps
+/// apart from the desktop, as its style of the lists of pages (pages.md,
+/// *One style everywhere*), stays the phone's on a screen as big as a
+/// desktop's window, and the desktop's when its window narrows or shortens
+/// to the phone's ([FormFactor]).
+final onPhoneProvider = Provider<bool>((ref) => isPhone(defaultTargetPlatform));
 
 /// Which frame the app draws its shared widgets in: the phone's, or the
 /// desktop's. The app's root decides it from the window's width and height

@@ -15,6 +15,7 @@ import 'src/backend/server_api.dart';
 import 'src/backend/server_backend.dart';
 import 'src/backend/token_keep.dart';
 import 'src/licences.dart';
+import 'src/model/phone_platform.dart';
 import 'src/phone/push.dart';
 import 'src/shell/bar_windows.dart';
 import 'src/shell/carried_server.dart';
@@ -63,9 +64,9 @@ const installedBuild = String.fromEnvironment('RUDDR_BUILD');
 Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
   registerLicences();
-  // A build whose server the app may not talk to stops here; an Android
-  // one that names none has none built in, its phone going to the PC it
-  // paired with (A314).
+  // A build whose server the app may not talk to stops here; a phone's
+  // that names none has none built in, the phone going to the PC it paired
+  // with (A314).
   final server = serverAddress(
     defined: definedServer,
     platform: defaultTargetPlatform,
@@ -89,9 +90,12 @@ Future<void> main(List<String> args) async {
           widths: SideWidthsFile.here(),
         )
       : null;
+  // Android's or an iPhone's: the phone, with its layout and behaviour
+  // (S548).
+  final phone = isPhone(defaultTargetPlatform);
   // The calls (calls.md, *A42's answers*): Windows reads the PC's presence
   // and shows its notifications, with the icon its build put beside the
-  // executable; Android takes its push, when its build had Firebase's
+  // executable; the phone takes its push, when its build had Firebase's
   // settings.
   final windows = defaultTargetPlatform == TargetPlatform.windows;
   final notifications = windows
@@ -138,9 +142,7 @@ Future<void> main(List<String> args) async {
     ),
     _ => null,
   };
-  final push = defaultTargetPlatform == TargetPlatform.android
-      ? await FirebasePush.start()
-      : null;
+  final push = await startPush(defaultTargetPlatform);
   // The view the window Reopen replaced handed over, when it did.
   final start = startViewOf(args);
   // Each chat's live pages as the window before left them, asleep in their
@@ -177,10 +179,6 @@ Future<void> main(List<String> args) async {
     now: DateTime.now(),
     platform: defaultTargetPlatform,
   );
-  final phone = switch (defaultTargetPlatform) {
-    TargetPlatform.android || TargetPlatform.iOS => true,
-    _ => false,
-  };
   final keep = KeychainTokens();
   // A phone goes to the PC it paired with on the Wi-Fi, at the first of
   // its ways in that answers, else through Anywhere (A332), its https

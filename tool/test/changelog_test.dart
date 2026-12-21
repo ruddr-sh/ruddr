@@ -806,6 +806,27 @@ void main() {
     });
   });
 
+  group('Given L87 landed in the iPhone\'s runner,', () {
+    setUp(() async {
+      write('ruddr_flutter/ios/Runner/a.swift', '');
+      write('changelog.d/20261112100000-L87.md', '- fix: Fixes A.\n');
+      await commit(at: '2026-11-12T10:00:00Z');
+    });
+
+    test(
+      'when the app\'s entries are baked, '
+      'then L87\'s is marked phone, as Android\'s runner\'s are (S548).',
+      () async {
+        final result = await changelog(['bake', '--for', 'app']);
+
+        expect(
+          {for (final entry in baked(result)) entry['unit']: entry['only']},
+          {'L87': 'phone'},
+        );
+      },
+    );
+  });
+
   group(
     'Given L84 landed in macOS\' runner, L85 in Linux\'s runner, and L86 in both,',
     () {

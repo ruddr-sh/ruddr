@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:ruddr_client/local_server.dart';
 
+import '../model/phone_platform.dart';
+
 /// A DNS name under ts.net, such as `pc.tailnet.ts.net`, as [Uri.host] gives
 /// it, in lowercase: labels of letters, digits and hyphens, so never an IP
 /// literal or a zone.
@@ -11,45 +13,50 @@ final _tailnetName = RegExp(r'^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+ts\.net$');
 /// on the phone for now (SPEC §13, D10), or on a Mac for the server on
 /// another machine on the tailnet (A123). Without one, a debug build on
 /// Android talks to 10.0.2.2, the emulator's way to Windows' localhost, and
-/// every build but an Android one to this machine's server, which Windows
+/// every build away from the phone to this machine's server, which Windows
 /// reaches through WSL's localhost and a Mac on its own (SPEC §14): at 8740
 /// until [localServerFor] finds it on another of its ports (A121).
 ///
-/// Away from Android, the address is the build's as it names it, plain
+/// Away from the phone, the address is the build's as it names it, plain
 /// http to a `*.ts.net` host included: dart:io's sockets aren't held to
 /// macOS's App Transport Security, which the app's web view alone is.
 ///
-/// On Android the app talks to its server over https, or over http to a
-/// `*.ts.net` host on the tailnet, or to the emulator's `10.0.2.2` in a debug
-/// build. dart:io's sockets don't follow Android's network security config, so
+/// On the phone ([isPhone]) the app talks to its server over https, or over
+/// http to a `*.ts.net` host on the tailnet, or to the emulator's
+/// `10.0.2.2` in an Android debug build. dart:io's sockets follow neither
+/// Android's network security config nor iOS's App Transport Security, so
 /// the address is checked here: a build that names any other server is
-/// refused with an [ArgumentError] that names `RUDDR_SERVER`. A profile or
-/// release build for Android that names none has none built in (null): the
-/// phone goes to the PC it paired with on the Wi-Fi (phone.md, *On your own
-/// Wi-Fi*; A314).
+/// refused with an [ArgumentError] that names `RUDDR_SERVER`. A phone's
+/// build that names none has none built in (null), but Android's debug
+/// build, whose emulator reaches the PC: the phone goes to the PC it paired
+/// with on the Wi-Fi (phone.md, *On your own Wi-Fi*; A314). An iPhone's
+/// debug build has none either (S548), as the simulator's localhost is the
+/// Mac's own, whose server is yours.
 Uri? serverAddress({
   required String defined,
   required TargetPlatform platform,
   required bool debug,
 }) {
-  if (platform != TargetPlatform.android) {
+  if (!isPhone(platform)) {
     return Uri.parse(
       defined.isEmpty ? 'http://localhost:${serverPorts.first}/' : defined,
     );
   }
+  final emulates = debug && platform == TargetPlatform.android;
   if (defined.isEmpty) {
-    return debug ? Uri.parse('http://10.0.2.2:8740/') : null;
+    return emulates ? Uri.parse('http://10.0.2.2:8740/') : null;
   }
   final address = Uri.parse(defined);
   final tailnet = _tailnetName.hasMatch(address.host);
-  final emulator = debug && address.host == '10.0.2.2';
+  final emulator = emulates && address.host == '10.0.2.2';
   if (address.scheme != 'https' &&
       !(address.scheme == 'http' && (tailnet || emulator))) {
     throw ArgumentError.value(
       defined,
       'RUDDR_SERVER',
-      'an Android build talks to its server over https, or over http to a '
-          '*.ts.net host, or in a debug build to the emulator\'s 10.0.2.2',
+      'a phone\'s build talks to its server over https, or over http to a '
+          '*.ts.net host, or in an Android debug build to the emulator\'s '
+          '10.0.2.2',
     );
   }
   return address;
@@ -61,7 +68,7 @@ Uri? serverAddress({
 /// Linux and macOS, else at the first of [ports] that answers as Ruddr's,
 /// all of them asked at once within [within]. Windows reads no data folder,
 /// as its server is WSL's. Null for a build that names its server, which
-/// the app goes to as [serverAddress] says, and for Android's.
+/// the app goes to as [serverAddress] says, and for the phone's.
 Future<LocalServer?> localServerFor({
   required String defined,
   required TargetPlatform platform,

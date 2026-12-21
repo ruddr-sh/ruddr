@@ -3,9 +3,10 @@ import 'dart:async';
 import 'package:flutter/foundation.dart' show TargetPlatform;
 import 'package:flutter/widgets.dart' show Size;
 import 'package:flutter_inappwebview_platform_interface/flutter_inappwebview_platform_interface.dart'
-    show ActionModeMenuItem;
+    show ActionModeMenuItem, UserScriptInjectionTime;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ruddr_flutter/src/shell/page_web.dart' show WebSurface;
+import 'package:ruddr_flutter/src/shell/page_web.dart'
+    show WebSurface, handedKeys, phoneViewport;
 
 import '../support/phone.dart';
 import '../support/webview.dart';
@@ -20,8 +21,11 @@ import '../support/webview.dart';
 // the app's, while Android keeps its own, its plugin's other way loading a
 // blank page after the failure (L352). The menu of words selected in it
 // offers no other app's text action (A372). It shows what its page draws once
-// its platform says so: Android by its visual state callback, a Mac by
-// WebKit's snapshot after its screen updates (L260).
+// its platform says so: Android by its visual state callback, a Mac and an
+// iPhone by WebKit's snapshot after its screen updates (L260). An iPhone's
+// view lays its page out at its own width too, by the viewport it runs from
+// the document's start, and a site's runs the phone's keys alone, as
+// Android's does (S548).
 
 void main() {
   group("Given a page's view on Android's web view, as big as the phone's "
@@ -221,5 +225,130 @@ void main() {
       );
     },
     variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+  );
+
+  testWidgets(
+    "Given a page's view on an iPhone's WKWebView, as big as the phone's screen, "
+    'when it is made, '
+    "then it runs the phone's viewport from the document's start, which lays the page out at the view's own width (S548).",
+    (tester) async {
+      final view = IOSWebViewCreation()..answer(tester);
+
+      await showPageView(tester, size: phoneDrawing, zoom: 1);
+
+      expect(
+        view.scripts,
+        contains((
+          source: phoneViewport,
+          at: UserScriptInjectionTime.AT_DOCUMENT_START,
+        )),
+      );
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+  );
+
+  testWidgets(
+    "Given a site's view on an iPhone's WKWebView, as big as the phone's screen, "
+    'when it is made, '
+    "then its content rules let it load plain HTTP from the tailnet's *.ts.net, 127.0.0.1 and localhost alone, as Android's view does, whatever iOS's version (S548).",
+    (tester) async {
+      final view = IOSWebViewCreation()..answer(tester);
+
+      await showPageView(tester, size: phoneDrawing, zoom: 1, site: true);
+
+      expect(
+        {
+          for (final address in [
+            'http://studio.local/',
+            'http://192.168.1.23:8744/',
+            'http://printer/',
+            'http://pc.ts.net:word@studio.local/',
+            'http://pc.ts.net.studio.local/',
+            'http://pc.tail1a2b.ts.net/',
+            'http://pc.tail1a2b.ts.net:8742/review',
+            'http://127.0.0.1:8742/page',
+            'http://localhost:3000/',
+            'https://studio.local/',
+          ])
+            address: view.lets(address),
+        },
+        {
+          'http://studio.local/': false,
+          'http://192.168.1.23:8744/': false,
+          'http://printer/': false,
+          'http://pc.ts.net:word@studio.local/': false,
+          'http://pc.ts.net.studio.local/': false,
+          'http://pc.tail1a2b.ts.net/': true,
+          'http://pc.tail1a2b.ts.net:8742/review': true,
+          'http://127.0.0.1:8742/page': true,
+          'http://localhost:3000/': true,
+          'https://studio.local/': true,
+        },
+      );
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+  );
+
+  testWidgets(
+    "Given a site's view on an iPhone's WKWebView, as big as the phone's screen, "
+    'when it is made, '
+    "then it runs the phone's keys alone and the phone's viewport, as Android's runs the phone's keys (S548).",
+    (tester) async {
+      final view = IOSWebViewCreation()..answer(tester);
+
+      await showPageView(tester, size: phoneDrawing, zoom: 1, site: true);
+
+      expect(view.scripts, [
+        (
+          source: handedKeys(head: true),
+          at: UserScriptInjectionTime.AT_DOCUMENT_START,
+        ),
+        (source: phoneViewport, at: UserScriptInjectionTime.AT_DOCUMENT_START),
+      ]);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+  );
+
+  testWidgets(
+    "Given a page's view on an iPhone's WKWebView, its snapshot after the screen updates coming a second after it's asked, "
+    'when the app waits for it to show what its page draws, '
+    "then the wait ends with WebKit's snapshot, taken after its screen updates, not before (S548).",
+    (tester) async {
+      final view = IOSWebViewCreation()..answer(tester);
+      final snapshot = Completer<void>();
+      view.drawWaits.add(snapshot.future);
+      late WebSurface surface;
+      await showPageView(
+        tester,
+        size: phoneDrawing,
+        zoom: 1,
+        onSurface: (made) => surface = made,
+      );
+
+      var drawn = false;
+      unawaited(surface.drawn().then((_) => drawn = true));
+      await tester.pump(const Duration(seconds: 1));
+      final before = drawn;
+      snapshot.complete();
+      await tester.pump();
+
+      expect(
+        (
+          before: before,
+          after: drawn,
+          asked: [
+            for (final call in view.drawCalls)
+              '${call.method} after screen updates: '
+                  '${((call.arguments as Map)['screenshotConfiguration'] as Map)['afterScreenUpdates']}',
+          ].join(', '),
+        ),
+        (
+          before: false,
+          after: true,
+          asked: 'takeScreenshot after screen updates: true',
+        ),
+      );
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
   );
 }
