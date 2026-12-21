@@ -1767,15 +1767,26 @@ Future<List<WorkEvent>> _followingWork(
   Teammate caller,
 ) => followingWork(world.reviews.work(world.projectOf(caller)));
 
-/// Waits until [caller]'s review on [topic] closed: its thread holds its
-/// close.
-Future<void> _closed(DecisionWorld world, Teammate caller, String topic) =>
-    until(
-      () => world
-          .pageThreadOf(caller, topic)
-          .any((entry) => entry['kind'] == 'close'),
-      what: '$topic to close',
-    );
+/// Waits until [caller]'s review on [topic] closed: its close's line in
+/// [caller]'s chat, as the app reads it, which the server holds once it
+/// took the close. Its thread's file holds the close a moment before, as
+/// the server writes it, when a read of the chat finds none yet (S562).
+Future<void> _closed(
+  DecisionWorld world,
+  Teammate caller,
+  String topic,
+) async {
+  final pageId = (await world.pageRowsOf(
+    caller,
+  )).singleWhere((row) => row.topic == topic).id;
+  await until(
+    () async => (await world.streams.page(caller.chatId)).items.any(
+      (item) =>
+          item.pageId == pageId && item.pageEntry?.kind == PageEntryKind.close,
+    ),
+    what: '$topic to close',
+  );
+}
 
 /// The closes' lines [chat] holds, each how it closed and its PR's URL.
 List<(String?, String?)> _closesIn(ChatPage chat) => [

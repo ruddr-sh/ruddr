@@ -27,21 +27,33 @@ Future<T> next<T extends HcChange>(
     .first
     .timeout(hangAfter);
 
-/// Waits until [condition] holds, checking every 10 ms, for up to
-/// [within]; then fails naming [what] it waited for, when given.
+/// Waits until [condition] holds, checking again 10 ms after each check
+/// ends, for up to [within]; then fails naming [what] it waited for, when
+/// given. A check that reads, as a call does, has what's left of [within]
+/// to answer in, so that one that never answers fails there too: as the
+/// app reads a chat's page through the server, where a test's own read of
+/// a server's file may see a write before the server took it (S562).
 Future<void> until(
-  bool Function() condition, {
+  FutureOr<bool> Function() condition, {
   Duration within = hangAfter,
   String? what,
 }) async {
   final deadline = DateTime.now().add(within);
-  while (!condition()) {
-    if (DateTime.now().isAfter(deadline)) {
-      throw TimeoutException(
-        what == null ? 'the condition never held' : 'waited for $what',
-        within,
-      );
+  Never late() => throw TimeoutException(
+    what == null ? 'the condition never held' : 'waited for $what',
+    within,
+  );
+  for (;;) {
+    final held = condition();
+    if (held is bool
+        ? held
+        : await held.timeout(
+            deadline.difference(DateTime.now()),
+            onTimeout: late,
+          )) {
+      return;
     }
+    if (DateTime.now().isAfter(deadline)) late();
     await Future<void>.delayed(const Duration(milliseconds: 10));
   }
 }
