@@ -1131,19 +1131,14 @@ class ClientApi implements ServerApi {
     : this._(client, null, streams);
 
   /// The client of the server at [uri], such as `http://localhost:8740/`.
-  ClientApi.at(Uri uri)
-    : this(wire.Client('$uri'), streams: wire.Client('$uri'));
+  ClientApi.at(Uri uri) : this(_made('$uri'), streams: _made('$uri'));
 
   /// The client of Ruddr's server on this machine (A121), where [local]
   /// last found it. Each of its streams that ends or fails, as when the
   /// server it went to is gone, has [local] look for it again, and the
   /// calls and streams after the look go where it found it.
   ClientApi.local(LocalServer local)
-    : this._(
-        wire.Client('${local.address}'),
-        local,
-        wire.Client('${local.address}'),
-      );
+    : this._(_made('${local.address}'), local, _made('${local.address}'));
 
   ClientApi._(wire.Client client, this._local, wire.Client? streams)
     : _client = client,
@@ -1151,6 +1146,18 @@ class ClientApi implements ServerApi {
     client.authKeyProvider = _held;
     if (!identical(_streams, client)) _streams.authKeyProvider = _key;
   }
+
+  /// How long a stream's connect waits for its server's answer, the
+  /// WebSocket's upgrade and then the stream's opening, before it gives up
+  /// and the app's reconnect takes over (L487): as Serverpod waited before
+  /// 4.2 made it 20 s, which a phone waking on a network that isn't up yet
+  /// would wait out before it tried again.
+  static const streamConnectTimeout = Duration(seconds: 5);
+
+  /// The generated client of the server at [host], as the app makes each
+  /// one: its streams' connect gives up after [streamConnectTimeout].
+  static wire.Client _made(String host) =>
+      wire.Client(host, streamingConnectionTimeout: streamConnectTimeout);
 
   final LocalServer? _local;
   wire.Client _client;
@@ -1196,8 +1203,8 @@ class ClientApi implements ServerApi {
     final local = _local;
     if (local == null || _client.host == '${local.address}') return;
     final before = [_client, _streams];
-    _client = wire.Client('${local.address}')..authKeyProvider = _held;
-    _streams = wire.Client('${local.address}')..authKeyProvider = _key;
+    _client = _made('${local.address}')..authKeyProvider = _held;
+    _streams = _made('${local.address}')..authKeyProvider = _key;
     for (final client in before) {
       client.close();
     }
@@ -2540,7 +2547,7 @@ class ClientApi implements ServerApi {
     String code, {
     String? endpointId,
   }) async {
-    final bare = wire.Client('$address');
+    final bare = _made('$address');
     try {
       return await bare.pairing.claimWithKeys(
         platform,
@@ -2613,7 +2620,7 @@ Future<wire.ReviewCode?> _codeOffThread(
   String path,
   String? commit,
 ) => PinnedHttps.run(() async {
-  final client = wire.Client(host)..authKeyProvider = _HeaderKey(key);
+  final client = ClientApi._made(host)..authKeyProvider = _HeaderKey(key);
   try {
     return await client.reviews.code(pageId, path, commit: commit);
   } finally {

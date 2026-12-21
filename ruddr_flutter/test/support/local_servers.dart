@@ -229,3 +229,25 @@ Future<void> otherServer(int port, {required String name}) async {
     await request.response.close();
   });
 }
+
+/// A server on [port] that takes each connection and never answers on it,
+/// neither a call nor a WebSocket's upgrade, as a network that isn't up
+/// yet holds an app's connections. Its stop, which takes no more and drops
+/// those it took, as when it closes once the test or group ends.
+Future<Future<void> Function()> stalledServer(int port) async {
+  final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, port);
+  final taken = <Socket>[];
+  server.listen(taken.add);
+  var stopped = false;
+  Future<void> stop() async {
+    if (stopped) return;
+    stopped = true;
+    await server.close();
+    for (final socket in taken) {
+      socket.destroy();
+    }
+  }
+
+  addTearDown(stop);
+  return stop;
+}
