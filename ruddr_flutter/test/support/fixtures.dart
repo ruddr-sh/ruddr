@@ -1,3 +1,4 @@
+import 'package:ruddr_flutter/src/demo/demo_world.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/project.dart';
 import 'package:ruddr_flutter/src/model/role.dart';
@@ -66,28 +67,14 @@ abstract final class Projects {
 
 /// Made-up projects and their chats, at rest, for the tests of the open
 /// paths, which name none of the owner's projects nor their folders
-/// (AGENTS.md, *The open paths name neither*).
+/// (AGENTS.md, *The open paths name neither*): the demo's projects, so that
+/// one set serves both (A382's map, *What I'd build*, 3).
 abstract final class MadeUp {
-  static const atlas = Project(
-    id: ProjectId(11),
-    name: 'atlas',
-    folder: '/work/atlas',
-    palette: ProjectPalette.warm,
-  );
+  static const atlas = DemoWorld.atlas;
 
-  static const harbor = Project(
-    id: ProjectId(12),
-    name: 'harbor',
-    folder: '/work/harbor',
-    palette: ProjectPalette.teal,
-  );
+  static const harbor = DemoWorld.harbor;
 
-  static const tide = Project(
-    id: ProjectId(13),
-    name: 'tide',
-    folder: '/work/tide',
-    palette: ProjectPalette.blue,
-  );
+  static const tide = DemoWorld.tide;
 
   /// atlas's chat, its agent asking you since 14:25 to allow a push.
   static final mapTiles = Chat(
