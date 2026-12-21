@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.316.7
+<!-- at 1fbee252 -->
+
+- fix: Shows a model's own week, as Fable's, with the room its chats can start in: a subscription that reports no such week, as a token, counts its own week's room there, and none while a limit on that model holds it out, until that limit's reset. <!-- 20261221013812-A378.md -->
+
 ## 0.316.6
 <!-- at 69f4c60e -->
 
