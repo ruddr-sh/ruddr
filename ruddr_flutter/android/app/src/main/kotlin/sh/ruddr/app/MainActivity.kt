@@ -1,4 +1,4 @@
-package io.github.marcelomendoncasoares.ruddr
+package sh.ruddr.app
 
 import android.content.pm.PackageManager
 import android.os.Build

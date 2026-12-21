@@ -71,7 +71,7 @@ read_for() {
 }
 ask_device shell dumpsys SurfaceFlinger --timestats -enable -clear
 ask_device shell am start --user 0 \
-  -n "$PKG/io.github.marcelomendoncasoares.ruddr.MainActivity"
+  -n "$PKG/sh.ruddr.app.MainActivity"
 handled=0
 declare -A seen
 finished=

@@ -8,3 +8,8 @@ tags:
   # `flutter test --tags service --run-skipped`.
   service:
     skip: 'builds the server for production and installs it; run with `flutter test --tags service --run-skipped`'
+  # Tests that build the Android app with Gradle, as `flutter build apk`
+  # and `flutter build appbundle` do, with a scratch upload key and
+  # Firebase json: run them with `flutter test --tags android --run-skipped`.
+  android:
+    skip: 'builds the Android app with Gradle; run with `flutter test --tags android --run-skipped`'

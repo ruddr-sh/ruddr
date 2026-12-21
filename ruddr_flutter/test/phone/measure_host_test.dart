@@ -144,7 +144,7 @@ void main() {
       () async {
         final run = await runHost(
           folder,
-          package: 'io.github.marcelomendoncasoares.ruddr.measure',
+          package: 'sh.ruddr.app.measure',
           lines: oneStep,
         );
 
@@ -158,7 +158,7 @@ void main() {
       () async {
         final run = await runHost(
           folder,
-          package: 'io.github.marcelomendoncasoares.ruddr.measure',
+          package: 'sh.ruddr.app.measure',
           lines: oneStep,
           fails: '*framestats',
         );
@@ -173,7 +173,7 @@ void main() {
       () async {
         final run = await runHost(
           folder,
-          package: 'io.github.marcelomendoncasoares.ruddr.measure',
+          package: 'sh.ruddr.app.measure',
           lines: [...oneStep.take(3), 'A184-HOST failed', 'A184-HOST done'],
         );
 
@@ -185,7 +185,7 @@ void main() {
         'then the host asks the device nothing, and exits 2.', () async {
       final run = await runHost(
         folder,
-        package: 'io.github.marcelomendoncasoares.ruddr',
+        package: 'sh.ruddr.app',
         lines: oneStep,
       );
 

@@ -24,14 +24,69 @@ flutter build apk --dart-define=RUDDR_SERVER=http://<host>.ts.net:8740/
 On Android the server is `https`, or `http` to a `*.ts.net` host, or in a
 debug build `http://10.0.2.2`, the emulator's way to Windows' localhost: a
 debug build that names none talks to `http://10.0.2.2:8740/`. A build that
-names another server, or a profile or release build that names none, stops at
-start with an error that names `RUDDR_SERVER`.
+names another server stops at start with an error that names
+`RUDDR_SERVER`; a profile or release build that names none has none built
+in, and the phone goes to the PC it paired with on the Wi-Fi (A314).
 
 Before the rename to Ruddr (2026-11-08) the app was Windows' `command.exe`
 and Android's `io.github.marcelomendoncasoares.command`, built with
 `COMMAND_SERVER`. The renamed app is a new one on the phone, installed beside
 the old: uninstall the old one once it runs. The server talks to both alike,
 since the wire never names the package.
+
+## Android
+
+The phone's app is `sh.ruddr.app`, under ruddr.sh as the Mac's is (A377).
+A debug or profile build, as a test or `flutter run` puts on a phone, is
+`sh.ruddr.app.debug`, an app of its own beside Ruddr, never in its place
+(A329). Until A377 Ruddr's id kept the `io.github` one the rename left
+(above): the new id is a new app on the phone, which pairs once, and the
+old one comes off once the new one runs.
+
+A release build signs with the upload key, `~/.config/ruddr/upload.jks`,
+its passwords and alias in `upload.properties` beside it, or with the
+keystore `RUDDR_UPLOAD_KEY` names by its whole path, its `.properties`
+beside it under its name. Make it once:
+
+```sh
+android/upload_key.sh
+```
+
+It draws the password at random into the properties, both files mode 600,
+never prints it, and keeps a key that is already there. It refuses a key
+named by a relative path, which the build would look for in `android/app`,
+and one in a git checkout that doesn't ignore the key and its properties.
+Keep a copy of both somewhere safe: Google Play takes only what that key
+signs, until Google resets it. Without the key, a release APK is signed with
+the debug key, and the build says so.
+
+Google Play takes the bundle, signed with the upload key:
+
+```sh
+flutter build appbundle --build-number=<n>
+```
+
+It lands in `build/app/outputs/bundle/release/app-release.aab`, and it
+refuses to build without the upload key, saying where the key goes. Each
+upload takes a build number above the last one's. It names no server: the
+phone goes to the PC it paired with. Play signs the copies it hands out
+with its own key (Play App Signing), so a copy from Play and a build of
+yours can't install over each other: a phone keeps the builds you install
+on it.
+
+A release build's push comes from your Firebase project's
+`google-services.json`, `~/.config/ruddr/google-services.json` or the one
+`RUDDR_GOOGLE_SERVICES` names, never committed: its client for
+`sh.ruddr.app` (calls.md, *A42's answers*). A json with no client for it
+builds without push, and the build says so; without a json, the build has
+no push either.
+
+The build's tests build each of these with Gradle, from a scratch upload
+key and a made-up Firebase project, never yours:
+
+```sh
+flutter test --tags android --run-skipped test/android
+```
 
 ## macOS
 
