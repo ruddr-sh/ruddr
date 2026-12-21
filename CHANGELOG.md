@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.319.1
+<!-- at 4afc8d08 -->
+
+- fix: The server's PowerShell loop on Windows ends within four of its turns of its server's end, even when a server killed as it started a program leaves a copy of itself holding the loop open <!-- 20261221132705-L485.md -->
+
 ## 0.319.0
 <!-- at aee011d6 -->
 
