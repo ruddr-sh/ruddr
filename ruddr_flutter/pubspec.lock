@@ -1035,34 +1035,34 @@ packages:
     dependency: transitive
     description:
       name: serverpod_auth_core_client
-      sha256: f1e11405306fe598d4e96b03c3297980da76b1256b27adac6b7fd643ce9afab8
+      sha256: "9afc96b7aca2fbc1c4592624736ed56d2f6a9683bc0d2e21bef4637e7b5939d7"
       url: "https://pub.dev"
     source: hosted
-    version: "4.1.1"
+    version: "4.2.0"
   serverpod_auth_idp_client:
     dependency: transitive
     description:
       name: serverpod_auth_idp_client
-      sha256: "8a7862dc6dad52ac30e045a102f055ef638dd238c372c2ab92bc3f0dacc5fb25"
+      sha256: "52e00cd6ece2ee7285bf39b2efa93cfa5732fde66bb63cde6fd8c8a2e32fcf09"
       url: "https://pub.dev"
     source: hosted
-    version: "4.1.1"
+    version: "4.2.0"
   serverpod_client:
     dependency: "direct main"
     description:
       name: serverpod_client
-      sha256: "44f4cc17f3fd410f7d28d355288c2da359a99ed57df1bf2e15cbed739bd2899f"
+      sha256: a68459c844cb2e6b46c33c2980fbab1ab000fe0df14c870467e45981c918a18d
       url: "https://pub.dev"
     source: hosted
-    version: "4.1.1"
+    version: "4.2.0"
   serverpod_serialization:
     dependency: transitive
     description:
       name: serverpod_serialization
-      sha256: "6b892d984f122c0c82a5359396c5416b304ca9159eb76aa11e825db7ff9a1aec"
+      sha256: de812e8dae9824056e4cc8d7bd2906022546776c47eeb32d15b19570423201c5
       url: "https://pub.dev"
     source: hosted
-    version: "4.1.1"
+    version: "4.2.0"
   shiki_flutter:
     dependency: "direct main"
     description:

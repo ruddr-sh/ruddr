@@ -1,6 +1,6 @@
 # ruddr_server
 
-The app's server (SPEC §5.3): Serverpod 4.1.1 with SQLite (D7). Its generated
+The app's server (SPEC §5.3): Serverpod 4.2.0 with SQLite (D7). Its generated
 client is `../ruddr_client`.
 
 ## Run

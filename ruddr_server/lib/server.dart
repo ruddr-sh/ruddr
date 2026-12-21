@@ -76,6 +76,7 @@ import 'src/projects/project_service.dart';
 import 'src/projects/ruddr_folder.dart';
 import 'src/local_proxy.dart';
 import 'src/loopback.dart';
+import 'src/stream_compression.dart';
 import 'src/machine/app_restart.dart';
 import 'src/machine/carried_server.dart';
 import 'src/machine/core_start.dart';
@@ -230,13 +231,18 @@ Future<Serverpod> run(List<String> args) async {
     authenticationHandler: (session, token) async =>
         await RuddrServices.pairingIfSet?.authenticate(session, token) ??
         await RuddrServices.agentsIfSet?.authenticate(token),
-    configOverride: (config) => switch (thisMachine.port) {
-      final port? => config.copyWith(
-        apiServer: config.apiServer.withResolvedPort(port),
+    // On dart:io's adapter, whose sockets bind the loopback alone
+    // (onDartIo; S550).
+    configOverride: (config) => switch ((onDartIo(config), thisMachine.port)) {
+      (final served, final port?) => served.copyWith(
+        apiServer: served.apiServer.withResolvedPort(port),
       ),
-      null => config,
+      (final served, null) => served,
     },
   );
+  // A device's streams go compressed, as they did before Serverpod 4.2.0
+  // and relic_io 2.1 stopped asking (S550; SPEC §5.3).
+  compressStreams(pod.server);
   if (adoptFormerMigrations(
     database: pod.config.database,
     serverDirectory: pod.serverDirectory,

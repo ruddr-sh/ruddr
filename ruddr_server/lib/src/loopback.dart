@@ -1,12 +1,13 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:serverpod/serverpod.dart' show Session;
+import 'package:serverpod/serverpod.dart'
+    show ServerpodConfig, ServerpodHttpAdapter, Session;
 
 /// Runs [body] with every server socket it binds to a wildcard address bound
-/// to 127.0.0.1 instead.
+/// to 127.0.0.1 instead, on Serverpod's dart:io adapter ([onDartIo]).
 ///
-/// Serverpod 4.1.1 always binds `::`, every interface, and has no setting for
+/// Serverpod 4.2.0 always binds `::`, every interface, and has no setting for
 /// it. The server controls agents, which means shell access (SPEC §15), so it
 /// listens on the loopback only: Windows reaches it through WSL's localhost
 /// forwarding and the phone through `tailscale serve` (SPEC §14).
@@ -23,6 +24,15 @@ Future<T> onLoopbackOnly<T>(
   Future<T> Function() body, {
   SecurityContext? secure,
 }) => IOOverrides.runWithIOOverrides(body, _LoopbackOnly(secure));
+
+/// [config] serving its API, Insights and web servers on the dart:io HTTP
+/// adapter (S550), whose sockets [onLoopbackOnly] binds, whatever a config
+/// file or SERVERPOD_HTTP_ADAPTER names. Serverpod 4.2 serves on
+/// relic_native by default, which binds its sockets natively, where no
+/// [IOOverrides] reaches: on every interface, the Wi-Fi listener's in plain
+/// http.
+ServerpodConfig onDartIo(ServerpodConfig config) =>
+    config.copyWith(httpAdapter: ServerpodHttpAdapter.io);
 
 final class _LoopbackOnly extends IOOverrides {
   _LoopbackOnly(this._secure);

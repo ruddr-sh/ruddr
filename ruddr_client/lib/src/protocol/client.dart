@@ -5863,86 +5863,59 @@ class Client extends _isc.ServerpodClientShared {
          disconnectStreamsOnLostInternetConnection:
              disconnectStreamsOnLostInternetConnection,
          httpClientOverride: httpClientOverride,
-       ) {
-    account = EndpointAccount(this);
-    agents = EndpointAgents(this);
-    hooks = EndpointHooks(this);
-    approvals = EndpointApprovals(this);
-    calls = EndpointCalls(this);
-    devices = EndpointDevices(this);
-    changes = EndpointChanges(this);
-    chat = EndpointChat(this);
-    chats = EndpointChats(this);
-    decisions = EndpointDecisions(this);
-    files = EndpointFiles(this);
-    machine = EndpointMachine(this);
-    ruddr = EndpointRuddr(this);
-    pages = EndpointPages(this);
-    pairing = EndpointPairing(this);
-    notes = EndpointNotes(this);
-    projects = EndpointProjects(this);
-    reviews = EndpointReviews(this);
-    roles = EndpointRoles(this);
-    rows = EndpointRows(this);
-    state = EndpointState(this);
-    team = EndpointTeam(this);
-    terminals = EndpointTerminals(this);
-    threads = EndpointThreads(this);
-    units = EndpointUnits(this);
-    wakes = EndpointWakes(this);
-  }
+       );
 
-  late final EndpointAccount account;
+  late final EndpointAccount account = EndpointAccount(this);
 
-  late final EndpointAgents agents;
+  late final EndpointAgents agents = EndpointAgents(this);
 
-  late final EndpointHooks hooks;
+  late final EndpointHooks hooks = EndpointHooks(this);
 
-  late final EndpointApprovals approvals;
+  late final EndpointApprovals approvals = EndpointApprovals(this);
 
-  late final EndpointCalls calls;
+  late final EndpointCalls calls = EndpointCalls(this);
 
-  late final EndpointDevices devices;
+  late final EndpointDevices devices = EndpointDevices(this);
 
-  late final EndpointChanges changes;
+  late final EndpointChanges changes = EndpointChanges(this);
 
-  late final EndpointChat chat;
+  late final EndpointChat chat = EndpointChat(this);
 
-  late final EndpointChats chats;
+  late final EndpointChats chats = EndpointChats(this);
 
-  late final EndpointDecisions decisions;
+  late final EndpointDecisions decisions = EndpointDecisions(this);
 
-  late final EndpointFiles files;
+  late final EndpointFiles files = EndpointFiles(this);
 
-  late final EndpointMachine machine;
+  late final EndpointMachine machine = EndpointMachine(this);
 
-  late final EndpointRuddr ruddr;
+  late final EndpointRuddr ruddr = EndpointRuddr(this);
 
-  late final EndpointPages pages;
+  late final EndpointPages pages = EndpointPages(this);
 
-  late final EndpointPairing pairing;
+  late final EndpointPairing pairing = EndpointPairing(this);
 
-  late final EndpointNotes notes;
+  late final EndpointNotes notes = EndpointNotes(this);
 
-  late final EndpointProjects projects;
+  late final EndpointProjects projects = EndpointProjects(this);
 
-  late final EndpointReviews reviews;
+  late final EndpointReviews reviews = EndpointReviews(this);
 
-  late final EndpointRoles roles;
+  late final EndpointRoles roles = EndpointRoles(this);
 
-  late final EndpointRows rows;
+  late final EndpointRows rows = EndpointRows(this);
 
-  late final EndpointState state;
+  late final EndpointState state = EndpointState(this);
 
-  late final EndpointTeam team;
+  late final EndpointTeam team = EndpointTeam(this);
 
-  late final EndpointTerminals terminals;
+  late final EndpointTerminals terminals = EndpointTerminals(this);
 
-  late final EndpointThreads threads;
+  late final EndpointThreads threads = EndpointThreads(this);
 
-  late final EndpointUnits units;
+  late final EndpointUnits units = EndpointUnits(this);
 
-  late final EndpointWakes wakes;
+  late final EndpointWakes wakes = EndpointWakes(this);
 
   @override
   Map<String, _isc.EndpointRef> get endpointRefLookup => {

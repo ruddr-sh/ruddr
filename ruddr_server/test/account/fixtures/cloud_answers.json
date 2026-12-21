@@ -1,0 +1,59 @@
+{
+  "writtenBy": "serverpod_serialization 4.1.1",
+  "answers": {
+    "machineSignIn.start": {
+      "status": 200,
+      "body": "{\"__className__\":\"MachineSignInStarted\",\"link\":\"https://ruddr.sh/sign-in#a-sign-in-token\",\"secret\":\"a-sign-in-secret\",\"endsAt\":\"2026-12-10T09:15:00.000Z\"}"
+    },
+    "machineSignIn.collect": {
+      "status": 200,
+      "body": "{\"__className__\":\"MachineSignInCollected\",\"finished\":true,\"credential\":\"a-machine-credential\",\"account\":\"0b9d2c4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e\",\"pass\":\"a.signed.pass\"}"
+    },
+    "machine.renewPass": {
+      "status": 200,
+      "body": "\"a.renewed.pass\""
+    },
+    "machine.signOut": {
+      "status": 200,
+      "body": "null"
+    },
+    "machine.plan": {
+      "status": 200,
+      "body": "{\"__className__\":\"MachinePlan\",\"plan\":\"anywhere\",\"cycle\":\"yearly\",\"through\":\"paddle\",\"status\":\"active\",\"until\":\"2027-12-10T00:00:00.000Z\",\"nextCharge\":{\"__className__\":\"NextCharge\",\"at\":\"2027-12-10T00:00:00.000Z\",\"total\":{\"__className__\":\"Money\",\"amount\":\"96.00\",\"currency\":\"USD\"}},\"card\":{\"__className__\":\"PaymentCard\",\"brand\":\"visa\",\"last4\":\"4242\",\"expiryMonth\":12,\"expiryYear\":2028}}"
+    },
+    "machine.push": {
+      "status": 200,
+      "body": "{\"__className__\":\"PushAnswer\",\"outcome\":\"later\",\"waitSeconds\":30}"
+    },
+    "machine.setKeys": {
+      "status": 200,
+      "body": "null"
+    },
+    "machine.setHomeRelay": {
+      "status": 200,
+      "body": "null"
+    },
+    "machine.setPairingTicket": {
+      "status": 200,
+      "body": "true"
+    },
+    "machine.siteLink": {
+      "status": 200,
+      "body": "\"https://ruddr.sh/account#a-site-token\""
+    }
+  },
+  "refusals": {
+    "machineSignIn.start": {
+      "status": 400,
+      "body": "{\"className\":\"MachineSignInRefused\",\"data\":{\"__className__\":\"MachineSignInRefused\",\"reason\":\"tooManyAttempts\"}}"
+    },
+    "machine.renewPass": {
+      "status": 400,
+      "body": "{\"className\":\"MachineCredentialRefused\",\"data\":{\"__className__\":\"MachineCredentialRefused\",\"message\":\"That credential isn't this machine's any more.\"}}"
+    },
+    "machine.setHomeRelay": {
+      "status": 400,
+      "body": "{\"className\":\"HomeRelayRefused\",\"data\":{\"__className__\":\"HomeRelayRefused\",\"message\":\"That relay isn't one of n0's.\"}}"
+    }
+  }
+}

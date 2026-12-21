@@ -149,6 +149,13 @@ final class StandInCloud {
   /// status, and the body, as a cloud's server that fails answers.
   ({int status, String body})? failure;
 
+  /// Each call's answer as the cloud's own Serverpod wrote it (S550), by
+  /// its `endpoint.method`: its status and its body, given back as they
+  /// are, as that server sends them. While set, it answers every call: one
+  /// it doesn't hold is answered 404, as a server with no such method, and
+  /// never with the stand-in's own answer.
+  Map<String, ({int status, String body})>? written;
+
   /// Whether each collect is answered with a credential that isn't a
   /// string, which the client can't read.
   var malformedCollects = false;
@@ -220,6 +227,16 @@ final class StandInCloud {
     }
     if (arguments['credential'] case final String credential) {
       credentials.add(credential);
+    }
+    if (written case final written?) {
+      final (:status, :body) =
+          written[call] ?? (status: HttpStatus.notFound, body: '');
+      request.response
+        ..statusCode = status
+        ..headers.contentType = ContentType.json
+        ..write(body);
+      await request.response.close();
+      return;
     }
     if (failure case (:final status, :final body)) {
       request.response

@@ -23,7 +23,7 @@ dependencies:
   flutter_riverpod: ^3.5.0
   hooks_riverpod: ^3.5.0
   path_parsing: ^1.1.0
-  serverpod_client: 4.1.1
+  serverpod_client: 4.2.0
   window_manager: ^0.5.2
   # The screens' work areas, which a desktop's window opens inside.
   screen_retriever: ^0.2.2

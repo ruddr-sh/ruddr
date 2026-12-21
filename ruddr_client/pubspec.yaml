@@ -19,7 +19,7 @@ dependencies:
   # The cloud's models the server's account carries (S419).
   ruddr_cloud_client:
     path: ../ruddr_cloud/ruddr_cloud_client
-  serverpod_client: 4.1.1
+  serverpod_client: 4.2.0
 
 dev_dependencies:
   test: ^1.25.5

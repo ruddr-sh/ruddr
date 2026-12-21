@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:serverpod/serverpod.dart';
 
 import '../loopback.dart';
+import '../stream_compression.dart';
 import 'pairing.dart';
 
 /// The server's listener for a phone on your Wi-Fi (S448; SPEC §14 and
@@ -44,6 +45,8 @@ final class WifiListener {
     final api = pod.server;
     final server = _WifiServer(api, port: port, endpoints: _Gated(api));
     server.messageCentral = api.messageCentral;
+    // Its streams go compressed, as the API's (S550; SPEC §5.3).
+    compressStreams(server);
     final started = await onLoopbackOnly(
       () => server.start(authenticationHandler: api.authenticationHandler),
       secure: secure,

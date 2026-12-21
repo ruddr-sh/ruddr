@@ -21,7 +21,7 @@ final class Harbor {
   final Map<String, String> committed;
 
   /// The Serverpod version its pubspecs pin: this server's.
-  static const serverpod = '4.1.1';
+  static const serverpod = '4.2.0';
 
   /// harbor with [models], `lib/src/<name>.spy.yaml` each, by its name,
   /// and the migration its `serverpod_cli` makes of them (mechanics only).

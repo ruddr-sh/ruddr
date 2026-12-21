@@ -6,7 +6,12 @@ import 'package:serverpod/serverpod.dart';
 /// Exercises the same startup and loopback wrapper as bin/main.dart, with an
 /// actual web route: configuration alone does not activate Serverpod's web app.
 Future<void> main(List<String> args) async {
-  final pod = Serverpod(args, Protocol(), Endpoints());
+  final pod = Serverpod(
+    args,
+    Protocol(),
+    Endpoints(),
+    configOverride: onDartIo,
+  );
   pod.webServer.addRoute(_ProbeRoute());
 
   await onLoopbackOnly(pod.start);
