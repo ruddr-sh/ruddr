@@ -9,8 +9,15 @@ const recordedHooks = ['on-session-start', 'on-permission', 'on-ask'];
 
 /// A copy of [repoHooks] in [into], its [recordedHooks] each keeping, in
 /// [out], its input as `<ns>-<name>.json` and its end as `<ns>-<name>.end`,
-/// `<ns>` the time it ran, in nanoseconds since the epoch; [into].
-Future<String> recordingHooks(String repoHooks, String into, String out) async {
+/// `<ns>` the time it ran, in nanoseconds since the epoch; with [lines],
+/// Claude's status line keeping each line it draws there, for the run to
+/// read as the server does (RunStatusLines, S566); [into].
+Future<String> recordingHooks(
+  String repoHooks,
+  String into,
+  String out, {
+  String? lines,
+}) async {
   await Directory(out).create(recursive: true);
   final copied = await Process.run('cp', ['-r', repoHooks, into]);
   if (copied.exitCode != 0) throw StateError('cp: ${copied.stderr}');
@@ -50,8 +57,35 @@ Future<String> recordingHooks(String repoHooks, String into, String out) async {
     ]);
     if (made.exitCode != 0) throw StateError('chmod: ${made.stderr}');
   }
+  // Claude's status line (S566), each line it draws kept whole in [lines]
+  // as `<ns>.line`, the terminal it drew in on its first line, then the
+  // line's input, written beside it and moved in, so a reader never finds
+  // half of one; then the real one, with the same input.
+  final claudeLine = File('$into/$claudeStatusLine');
+  if (lines != null && claudeLine.existsSync()) {
+    await Directory(lines).create(recursive: true);
+    final real = '$into/statusline.real.sh';
+    await claudeLine.rename(real);
+    await File('$into/$claudeStatusLine').writeAsString(
+      '#!/bin/sh\n'
+      'at=\$(date +%s%N)\n'
+      'j=\$(cat; printf .)\n'
+      'j=\${j%.}\n'
+      'printf \'%s\\n%s\' "\${HC_TERMINAL_ID:-}" "\$j" > "$lines/.\$at.part"\n'
+      'mv "$lines/.\$at.part" "$lines/\$at$statusLineEnding"\n'
+      'printf \'%s\' "\$j" | "$real" "\$@"\n',
+    );
+    final made = await Process.run('chmod', ['+x', '$into/$claudeStatusLine']);
+    if (made.exitCode != 0) throw StateError('chmod: ${made.stderr}');
+  }
   return into;
 }
+
+/// Claude's status line, in the hooks' folder.
+const claudeStatusLine = 'statusline.sh';
+
+/// How the name of each line Claude's status line kept ends.
+const statusLineEnding = '.line';
 
 /// Antigravity's status line, in the hooks' folder.
 const antigravityStatusLine = 'antigravity/statusline.sh';

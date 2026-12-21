@@ -38,6 +38,7 @@ import 'agents.dart';
 import 'hooks.dart';
 import 'owner_settings.dart';
 import 'probe_core.dart';
+import 'status_lines.dart';
 
 /// The role the run's agent is launched with.
 const role = 'You are a probe agent. Answer in as few words as you can.';
@@ -76,21 +77,24 @@ Future<void> recordSession(
   TranscriptMirrors? mirrors;
   final environment = {...Platform.environment, ...exports};
   final home = program.homeIn(environment, environment['HOME']);
-  if (program.mirror != null) {
+  RunStatusLines? statusLines;
+  if (program.mirror != null || readsStatusLines(kit)) {
     gateway = HcGateway(
       socketPath: probe.core.socketPath,
       filter: const {'app': 'ruddr'},
     );
+  }
+  if (program.mirror != null) {
     mirrors = TranscriptMirrors(
-      gateway: gateway,
+      gateway: gateway!,
       folder: '$out/mirror',
       homes: {agent.kind: ?home},
       onRead: (session, rest) =>
           rests.add({'session': session, ...rest.toJson()}),
       log: (message) => note('${agent.name}: its transcript: $message'),
     )..start();
-    gateway.start();
   }
+  gateway?.start();
   // Its session's store as it stands at [phase]'s end, for an agent whose
   // store the server follows (LiveAgent.history): at its first turn's, its
   // second's, which a follow sees grow from the first's, and its Allow?'s
@@ -109,11 +113,15 @@ Future<void> recordSession(
   }
 
   try {
-    final hooks = await recordingHooks(
+    final run = await runHooks(
+      kit,
       repoHooks,
       '${probe.root}/hooks',
-      '$out/hooks',
+      out,
+      gateway,
     );
+    final hooks = run.hooks;
+    statusLines = run.lines;
     final subscription = await probe.hc.subscribe({'app': 'ruddr'});
     subscription.notifications.listen(
       (notification) {
@@ -310,25 +318,16 @@ Future<void> recordSession(
               ? '$out/screen-switch-model.json'
               : null,
         );
-        final effort = command.startsWith('/effort');
-        await until(() async {
-          // Read again, as Picks reads it once typed: hc tells no rest of
-          // a pick (S317's probe).
-          mirrors?.readNow(terminal);
-          if (kit.way('runsOn') == 'labels') {
-            final labels = await probe.labels(terminal);
-            return effort
-                ? labels[LaunchRecipe.effortLabel] == 'medium'
-                : labels[LaunchRecipe.modelLabel] == agent.picked
-                ? true
-                : null;
-          }
-          return File(
-                transcript!,
-              ).readAsStringSync().substring(before).contains('"medium"')
-              ? true
-              : null;
-        }, 'its session naming $command');
+        await untilPicked(
+          probe,
+          terminal,
+          kit,
+          command,
+          picked: agent.picked,
+          mirrors: mirrors,
+          transcript: transcript,
+          before: before,
+        );
       }
       await mark(phase);
     }
@@ -592,6 +591,7 @@ Future<void> recordSession(
     await Future<void>.delayed(const Duration(seconds: 1));
   } finally {
     await File('$out/events.jsonl').writeAsString(jsonLines(events));
+    await statusLines?.close();
     await mirrors?.close();
     await gateway?.stop();
     if (mirrors != null) {
@@ -599,6 +599,74 @@ Future<void> recordSession(
     }
     await probe.stop();
   }
+}
+
+/// Whether a live run of [kit]'s agent reads its status line itself, as
+/// the server labels a terminal from it (S566): a kit that runs on labels
+/// (`runsOn: labels`) sees a pick's model and effort there.
+bool readsStatusLines(Kit kit) => kit.way('runsOn') == 'labels';
+
+/// The run's hooks for [kit]'s agent, written from [repoHooks] into
+/// [into], each call kept in [out]'s `hooks` (recordingHooks); and, for a
+/// kit whose run reads its agent's status line ([readsStatusLines]), the
+/// reader of each line they keep in [out]'s `statuslines`, which labels
+/// its terminal through [gateway], one of the run's core, as the server
+/// does (RunStatusLines): close it before the core stops.
+Future<({String hooks, RunStatusLines? lines})> runHooks(
+  Kit kit,
+  String repoHooks,
+  String into,
+  String out,
+  HcGateway? gateway,
+) async {
+  final lines = readsStatusLines(kit) ? '$out/statuslines' : null;
+  final hooks = await recordingHooks(
+    repoHooks,
+    into,
+    '$out/hooks',
+    lines: lines,
+  );
+  return (
+    hooks: hooks,
+    lines: lines == null ? null : await RunStatusLines.start(lines, gateway!),
+  );
+}
+
+/// Until [terminal]'s session names [command], a pick's: [picked], or the
+/// effort `medium` for `/effort`, as Picks reads it once typed. A kit that
+/// runs on labels (`runsOn: labels`) reads them in [terminal]'s labels, as
+/// the server labels them from its status line (RunStatusLines); else in
+/// [transcript], past [before], read again by [mirrors] for an agent whose
+/// transcript the server writes. Throws [StateError] once it waited 3 min.
+Future<void> untilPicked(
+  ProbeCore probe,
+  String terminal,
+  Kit kit,
+  String command, {
+  required String picked,
+  TranscriptMirrors? mirrors,
+  String? transcript,
+  int before = 0,
+}) async {
+  final effort = command.startsWith('/effort');
+  await until<bool>(() async {
+    // Read again, as Picks reads it once typed: hc tells no rest of a pick
+    // (S317's probe).
+    mirrors?.readNow(terminal);
+    if (kit.way('runsOn') == 'labels') {
+      final labels = await probe.labels(terminal);
+      return effort
+          ? labels[LaunchRecipe.effortLabel] == 'medium'
+          : labels[LaunchRecipe.modelLabel] == picked
+          ? true
+          : null;
+    }
+    return File(
+          transcript!,
+        ).readAsStringSync().substring(before).contains('"medium"')
+        ? true
+        : null;
+  }, 'its session naming $command');
 }
 
 /// Until what [mirrors] read of the rests hc reported by now is written:
