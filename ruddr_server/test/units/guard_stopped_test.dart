@@ -61,6 +61,141 @@ void main() {
   );
 
   group(
+    'Given the guard, the free memory it keeps above all this machine has, and GUARD_ROOM and GUARD_STOPPED naming files, '
+    'when a run of sleep 60 starts under it at once,',
+    () {
+      late String folder;
+
+      setUpAll(() async {
+        folder = await scratchFolder('guard');
+        await _guardedSleep(folder, {
+          'MIN_AVAILABLE_MB': '99999999',
+          'MIN_DISK_MB': '0',
+          'GUARD_DRIVE': '$folder/no-drive',
+          'MAX_QUIET_SECONDS': '0',
+          'GUARD_ROOM': '$folder/room',
+          'GUARD_STOPPED': '$folder/stopped',
+        });
+      });
+
+      test(
+        'then its GUARD_ROOM file says why, on one line, as a stop for this machine\'s room: the free memory under the 99999999 MB it keeps (L483).',
+        () {
+          expect(
+            File('$folder/room').readAsStringSync(),
+            matches(RegExp(r'^MemAvailable \d+ MB < 99999999 MB\n$')),
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given the guard, the disk room it keeps above all this machine has, and GUARD_ROOM and GUARD_STOPPED naming files, '
+    'when a run of sleep 60 starts under it at once,',
+    () {
+      late String folder;
+
+      setUpAll(() async {
+        folder = await scratchFolder('guard');
+        await _guardedSleep(folder, {
+          'MIN_AVAILABLE_MB': '0',
+          'MIN_DISK_MB': '999999999',
+          'GUARD_DRIVE': '$folder/no-drive',
+          'MAX_QUIET_SECONDS': '0',
+          'GUARD_ROOM': '$folder/room',
+          'GUARD_STOPPED': '$folder/stopped',
+        });
+      });
+
+      test(
+        'then its GUARD_ROOM file says why, on one line, as a stop for this machine\'s room: the disk room under the 999999999 MB it keeps (L483).',
+        () {
+          expect(
+            File('$folder/room').readAsStringSync(),
+            matches(RegExp(r'^disk room -?\d+ MB < 999999999 MB\n$')),
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given the guard, a drive whose floor is above all its free space, the disk room it keeps below any, and GUARD_ROOM and GUARD_STOPPED naming files, '
+    'when a run of sleep 60 starts under it at once,',
+    () {
+      late String folder;
+
+      setUpAll(() async {
+        folder = await scratchFolder('guard');
+        await File(
+          '$folder/drive',
+        ).writeAsString('999999999999999999 $folder\n');
+        await _guardedSleep(folder, {
+          'MIN_AVAILABLE_MB': '0',
+          'MIN_DISK_MB': '-999999999999',
+          'GUARD_DRIVE': '$folder/drive',
+          'MAX_QUIET_SECONDS': '0',
+          'GUARD_ROOM': '$folder/room',
+          'GUARD_STOPPED': '$folder/stopped',
+        });
+      });
+
+      test(
+        'then its GUARD_ROOM file says why, on one line, as a stop for this machine\'s room: the drive\'s free space under its floor (L483).',
+        () {
+          expect(
+            File('$folder/room').readAsStringSync(),
+            matches(
+              RegExp(
+                '^the drive of ${RegExp.escape(folder)} has \\d+ bytes free, '
+                'under its 999999999999999999 floor\n\$',
+              ),
+            ),
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given the guard, the free memory and disk room it keeps below any, a quiet log of a second ending its run, and GUARD_ROOM and GUARD_STOPPED naming files, '
+    'when a run of sleep 60 starts under it at once,',
+    () {
+      late String folder;
+
+      setUpAll(() async {
+        folder = await scratchFolder('guard');
+        await _guardedSleep(folder, {
+          'MIN_AVAILABLE_MB': '0',
+          'MIN_DISK_MB': '0',
+          'GUARD_DRIVE': '$folder/no-drive',
+          'MAX_QUIET_SECONDS': '1',
+          'GUARD_ROOM': '$folder/room',
+          'GUARD_STOPPED': '$folder/stopped',
+        });
+      });
+
+      test(
+        'then its GUARD_STOPPED file says it stopped it for its quiet log.',
+        () {
+          expect(
+            File('$folder/stopped').readAsStringSync(),
+            matches(RegExp(r'^the log got nothing for \d+ s, ')),
+          );
+        },
+      );
+
+      test(
+        'then it wrote no GUARD_ROOM file: a quiet log is the run\'s, never this machine\'s room (L483).',
+        () {
+          expect(File('$folder/room').existsSync(), isFalse);
+        },
+      );
+    },
+  );
+
+  group(
     'Given the guard holding a run that goes on till it\'s ended, '
     'and a sleep that sends the guard a TERM as it next waits a second with it, once armed,',
     () {
@@ -157,6 +292,31 @@ void main() {
     },
   );
 }
+
+/// Runs `sleep 60` under the guard at once, in [folder], its state and
+/// TMPDIR there, with [environment], the floors and files of its scenario,
+/// over its small profile and one CPU; returns once the guard ended
+/// (mechanics only).
+Future<ProcessResult> _guardedSleep(
+  String folder,
+  Map<String, String> environment,
+) => Process.run(
+  File(
+    '../.agents/skills/design-qa-coordinator/scripts/guarded-test.sh',
+  ).absolute.path,
+  ['$folder/run.log', 'sleep', '60'],
+  environment: {
+    'GUARD_STATE': '$folder/state',
+    'GUARD_TMP_ROOT': folder,
+    'GUARD_PROFILE': 'small',
+    'MAX_MEMORY': '256M',
+    'MAX_CPUS': '1',
+    'GUARD_WAIT': '0',
+    'GUARD_CPU_WAIT': '0',
+    'SAMPLE_SECONDS': '1',
+    ...environment,
+  },
+).timeout(const Duration(minutes: 2));
 
 /// Arms the tool [_guarding] put in [folder], and waits for [guard], which
 /// takes a TERM as it next runs it, to end (mechanics only).

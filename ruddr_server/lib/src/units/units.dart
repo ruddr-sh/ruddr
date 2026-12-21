@@ -6032,8 +6032,10 @@ final class Units implements OwedLines, TeamUnits {
       if (land.checks.isNotEmpty) {
         final (:log, :run) = _checkFiles(land);
         final command = _commandOf(land.checks);
-        // Why a check before it left its host, for this one's alone.
+        // Why a check before it left its host, or was stopped for this
+        // machine's room, for this one's alone.
         await _deleteIfThere(_awayFile(land));
+        await _deleteIfThere(_roomFile(land));
         if (checker.host case final host?) {
           await landing.startOn(
             host,
@@ -6048,16 +6050,14 @@ final class Units implements OwedLines, TeamUnits {
             files: run,
           );
         } else {
-          await _startHere(
-            worktree,
-            command,
-            run,
-            _checkEnvironment(
+          await _startHere(worktree, command, run, {
+            ..._checkEnvironment(
               checker,
               place,
               checkout: await _checkoutOf(place),
             ),
-          );
+            landRoomVariable: _roomFile(land),
+          });
         }
         // One a land it's over left as it started (S456; [_overLeft]).
         if (_restarts.contains(land.key)) {
@@ -6071,6 +6071,9 @@ final class Units implements OwedLines, TeamUnits {
       final ran = await _unlessClosed(landing.outcome(run));
       if (_restarts.remove(land.key)) return _startsAgain(land);
       if (await _awayWords(land) case final words?) {
+        return _wentAway(land, names, checker, words);
+      }
+      if (await _roomWords(land) case final words?) {
         return _wentAway(land, names, checker, words);
       }
       if (ran == null) {
@@ -6402,12 +6405,31 @@ final class Units implements OwedLines, TeamUnits {
     }
   }
 
-  /// [land], whose check on [checker], on another machine, didn't run to
-  /// its end there for the reason [words] gives, back to the queue's front
-  /// (S281; SPEC §19, Checkers, a pool): it goes next, its checks the same,
-  /// on a checker here while its pool has one (S438; [UnitLand.checksHere]),
-  /// as a check its host's guard stopped never fails its unit, and
-  /// [checker]'s host takes no land till it's asked again.
+  /// The file the guards of [land]'s check here say a stop for this
+  /// machine's room in (L483; [landRoomVariable]).
+  static String _roomFile(UnitLand land) => '${land.worktree}.room';
+
+  /// Why the guard of a step of [land]'s check here stopped it for this
+  /// machine's room, its memory, the disk or the drive (L483), as its room
+  /// file says; null for one it didn't stop so.
+  static Future<String?> _roomWords(UnitLand land) async {
+    try {
+      final words = (await File(_roomFile(land)).readAsString()).trim();
+      return words.isEmpty ? null : words;
+    } on FileSystemException {
+      return null;
+    }
+  }
+
+  /// [land], whose check on [checker] didn't run to its end for the reason
+  /// [words] gives, back to the queue's front (S281; SPEC §19, Checkers, a
+  /// pool): it goes next, its checks the same, never failing or splitting
+  /// its units. One on another machine checks on a checker here while its
+  /// pool has one (S438; [UnitLand.checksHere]), as a check its host's
+  /// guard stopped never fails its unit, and [checker]'s host takes no land
+  /// till it's asked again; one here its guard stopped for this machine's
+  /// room (L483; [_roomWords]) checks again on any, its guard waiting for
+  /// room before it starts it.
   Future<UnitLand> _wentAway(
     UnitLand land,
     List<String> names,
@@ -6422,11 +6444,19 @@ final class Units implements OwedLines, TeamUnits {
       ));
     }
     _log(
-      'the land of ${names.join(' ')} goes back to the queue\'s front: its '
-      'check on ${checker.name} didn\'t end there: $words',
+      checker.host == null
+          ? 'the land of ${names.join(' ')} goes back to the queue\'s front: '
+                'its guard on ${checker.name} stopped its check for this '
+                'machine\'s room: $words'
+          : 'the land of ${names.join(' ')} goes back to the queue\'s front: '
+                'its check on ${checker.name} didn\'t end there: $words',
     );
     return _saveLand(
-      land.copyWith(phase: LandPhase.queued, goesNext: true, checksHere: true),
+      land.copyWith(
+        phase: LandPhase.queued,
+        goesNext: true,
+        checksHere: checker.host != null || (land.checksHere ?? false),
+      ),
     );
   }
 
@@ -6682,8 +6712,12 @@ final class Units implements OwedLines, TeamUnits {
   /// commits go on, its own patches applied on its branch's tip, under its
   /// project's guard, with its log and its runner's files a check's
   /// ([_checkFiles]). One a stop left running is stopped first, and a
-  /// start runs it again. Returns [land] as it was written, with [checks]
-  /// and the check's start.
+  /// start runs it again. One its guard stopped for this machine's room
+  /// runs again there, in place, its guard waiting for room before it
+  /// starts it, each stop logged, never failing or splitting its units
+  /// (L483; [_roomWords]): its land holds its branch's turn, where it would
+  /// go back to. Returns [land] as it was written, with [checks] and the
+  /// check's start.
   ///
   /// Throws [_CheckFails] once it fails; [_LandEnds] for one whose end was
   /// lost; [_Stopped] once the units close.
@@ -6694,39 +6728,53 @@ final class Units implements OwedLines, TeamUnits {
   ) async {
     final (:log, :run) = _checkFiles(land);
     await _unlessClosed(landing.stop(run));
-    // Its check's status is this check's alone, never one before it.
-    await _deleteIfThere(run.status);
-    final at = await _saveLand(
-      land.copyWith(
-        checks: checks,
-        checkingAt: _now().toUtc(),
-        // It hasn't passed till this check does ([_checksInItsCommit]).
-        checker: null,
-      ),
-    );
-    _log(
-      'the land of ${names.join(' ')} checks its project\'s check in its '
-      'commit, off the checkers: its check holds no part\'s',
-    );
-    await _startHere(
-      at.worktree!,
-      _commandOf(checks),
-      run,
-      _guardEnvironment(
-        switch (await _checkoutOf(at.place)) {
-          final checkout? => guardFrom(at.place.guard, checkout),
-          null => at.place.guard,
-        },
-      ),
-    );
-    final ran = await _unlessClosed(landing.outcome(run));
-    if (ran == null) {
-      throw _LandEnds(
-        'not landed: its check was lost in a restart, so nothing was '
-        'committed · its log $log · its worktree ${at.worktree}',
+    var at = land;
+    var again = false;
+    while (true) {
+      // Its check's status is this check's alone, never one before it, and
+      // so is a stop for room.
+      await _deleteIfThere(run.status);
+      await _deleteIfThere(_roomFile(at));
+      at = await _saveLand(
+        at.copyWith(
+          checks: checks,
+          checkingAt: _now().toUtc(),
+          // It hasn't passed till this check does ([_checksInItsCommit]).
+          checker: null,
+        ),
       );
-    }
-    if (ran.exit != 0) {
+      if (!again) {
+        _log(
+          'the land of ${names.join(' ')} checks its project\'s check in '
+          'its commit, off the checkers: its check holds no part\'s',
+        );
+      }
+      await _startHere(at.worktree!, _commandOf(checks), run, {
+        ..._guardEnvironment(
+          switch (await _checkoutOf(at.place)) {
+            final checkout? => guardFrom(at.place.guard, checkout),
+            null => at.place.guard,
+          },
+        ),
+        landRoomVariable: _roomFile(at),
+      });
+      final ran = await _unlessClosed(landing.outcome(run));
+      if (ran == null) {
+        throw _LandEnds(
+          'not landed: its check was lost in a restart, so nothing was '
+          'committed · its log $log · its worktree ${at.worktree}',
+        );
+      }
+      if (await _roomWords(at) case final words?) {
+        _log(
+          'the land of ${names.join(' ')} checks its project\'s check again '
+          'in its commit: its guard stopped it for this machine\'s room: '
+          '$words',
+        );
+        again = true;
+        continue;
+      }
+      if (ran.exit == 0) return at;
       // Its step, as its log says it (S469).
       final steps = LandStepsRan.read(await _logText(log), at.key);
       throw _CheckFails(
@@ -6736,7 +6784,6 @@ final class Units implements OwedLines, TeamUnits {
         log: log,
       );
     }
-    return at;
   }
 
   // A land by pull request's (S425; lands.md, A unit's way to projects).

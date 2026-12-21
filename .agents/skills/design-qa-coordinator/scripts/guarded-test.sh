@@ -35,6 +35,10 @@
 #      GUARD_STOPPED (default none) - a file the guard writes why into, one line, when it stops the run itself: for
 #        memory, the disk, the drive or a quiet log. A land's check on another machine sets it, so a check the guard
 #        there stops goes back to the queue and checks again here, never failing its unit (S438).
+#      GUARD_ROOM (default none) - a file the guard writes why into, one line, when it stops the run itself for this
+#        machine's room: its memory, the disk or the drive, never the run's own cap or a quiet log, which are the run's.
+#        A land's check here sets it for each of its steps, so a check the guard stops for room checks again, never
+#        failing or splitting its units (L483).
 #      GUARD_KEY (default none) - the run's name in the history, in place of its command's words, so its runs are sized
 #        from the last ones of that name whatever their words: a land's check runs each of its steps under the guard
 #        named `land <part> <kind>`, as `land app tests`, `-` for its project's own check, and a rerun of a few of its
@@ -774,10 +778,11 @@ trap cut_short INT
 trap 'exit 143' TERM
 (( interrupted != 0 )) && exit "$interrupted"
 
-# Kills the run for the reason given.
+# Kills the run for the reason given; `room` after it says the reason is this machine's room (GUARD_ROOM).
 kill_run() {
   echo "GUARD: $1, killing the run" | tee -a "$log" >&2
   [[ -n ${GUARD_STOPPED:-} ]] && printf '%s\n' "$1" > "$GUARD_STOPPED"
+  [[ ${2:-} == room && -n ${GUARD_ROOM:-} ]] && printf '%s\n' "$1" > "$GUARD_ROOM"
   killed=1
   kill -TERM -- "-$pid" 2>/dev/null; sleep 5; kill -KILL -- "-$pid" 2>/dev/null
 }
@@ -807,15 +812,15 @@ while kill -0 "$pid" 2>/dev/null; do
     break
   fi
   if (( avail < min_mb )); then
-    kill_run "MemAvailable ${avail} MB < ${min_mb} MB"
+    kill_run "MemAvailable ${avail} MB < ${min_mb} MB" room
     break
   fi
   if (( room < min_disk_mb )); then
-    kill_run "disk room ${room} MB < ${min_disk_mb} MB"
+    kill_run "disk room ${room} MB < ${min_disk_mb} MB" room
     break
   fi
   if drive_now=$(drive_free) && (( drive_now < drive_floor )); then
-    kill_run "the drive of ${drive_path} has ${drive_now} bytes free, under its ${drive_floor} floor"
+    kill_run "the drive of ${drive_path} has ${drive_now} bytes free, under its ${drive_floor} floor" room
     break
   fi
   if (( quiet_limit > 0 )); then

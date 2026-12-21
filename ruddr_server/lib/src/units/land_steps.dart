@@ -163,6 +163,15 @@ final _assignment = RegExp(r'^[A-Za-z_][A-Za-z0-9_]*=');
 /// step's tests never takes it.
 const landGuardVariable = 'RUDDR_LAND_GUARD';
 
+/// The variable a check's script is started with that names the file its
+/// steps' guards write why into, one line, should one stop its run for
+/// this machine's room, its memory, the disk or the drive (L483; the
+/// guard's `GUARD_ROOM`): a check here, so one stopped so checks again,
+/// never failing its units. The script reads it once and gives it to its
+/// steps' guards alone, never to what they run, so a guard in a step's
+/// tests never writes it.
+const landRoomVariable = 'RUDDR_LAND_ROOM';
+
 /// What the guard's history names step [step]'s runs by (S537; the guard's
 /// `GUARD_KEY`): a land's, or with [alone] a nightly's, then its part, `-`
 /// for its project's own check, and its kind, as `land app tests`; with
@@ -271,7 +280,10 @@ const outputDrain = 30;
 /// step, `GUARD_KEY` ([landStepName]), so it's sized from that step's last
 /// whole runs, their rerun and their rest by a name of their own, as they
 /// run a few of the step's files; its output passed on as it comes,
-/// `GUARD_ECHO`, as the check reads it, the guard's own words among it.
+/// `GUARD_ECHO`, as the check reads it, the guard's own words among it;
+/// and the file a stop for this machine's room is said in, `GUARD_ROOM`,
+/// as its check was started with it ([landRoomVariable]; L483), which the
+/// step's line runs without.
 /// The end of tests that stop at their first failure sends its INT to the
 /// guard alone, which passes it on to its run, a session of its own, and
 /// marks it cut short, so it teaches the step's history nothing; a TERM,
@@ -363,7 +375,10 @@ _start=${RUDDR_LAND_START:-}
 # The guard words of the steps whose part names none: its checker's, else
 # its project's, as its start gives them (S537).
 _landGuard=${RUDDR_LAND_GUARD:-}
-unset RUDDR_LAND_RUNS RUDDR_LAND_START RUDDR_LAND_GUARD
+# The file its steps' guards say a stop for this machine's room in, none
+# for none (L483).
+_landRoom=${RUDDR_LAND_ROOM:-}
+unset RUDDR_LAND_RUNS RUDDR_LAND_START RUDDR_LAND_GUARD RUDDR_LAND_ROOM
 # Says the guard words its steps run under when their part names none, the
 # guard's path among them, from its project's checkout (L481).
 [ -z "$_landGuard" ] || printf 'ruddr-land guard: %s\n' "$_landGuard"
@@ -405,15 +420,16 @@ if [ -n "${_innerAt:-}" ]; then
   ps -o pgid= -p $$ | tr -d " " > "$_innerAt"
 fi
 unset -f _noted
-unset _runs _start _group _since _innerAt GUARD_KEY GUARD_ECHO
+unset _runs _start _group _since _innerAt GUARD_KEY GUARD_ECHO GUARD_ROOM
 '
 # The words that run line $2 of step $1, given the words after it, into
 # _job (S537): a shell of its own, which says _lead first with _leading 1;
 # under the step's guard words, its part's, else _landGuard, when there
 # are some, always so, the guard given its log in the check's scratch,
 # named by the run and the land, the run's name for its history,
-# GUARD_KEY, _name as its caller sets it, and GUARD_ECHO, to pass the run's
-# output on as it comes. Its guard is the job's own process, as bash runs
+# GUARD_KEY, _name as its caller sets it, GUARD_ECHO, to pass the run's
+# output on as it comes, and GUARD_ROOM, _landRoom, for a stop for this
+# machine's room (L483). Its guard is the job's own process, as bash runs
 # a line of one command in its own place, so a stop's INT reaches it.
 _jobOf() {
   _g=$1
@@ -422,7 +438,7 @@ _jobOf() {
   _guard=${_guards[$_g]:-$_landGuard}
   if [ -n "$_guard" ]; then
     _job=(env "_runs=$_runs" "_start=$_start" "_innerAt=$_scratch/inner"
-      "GUARD_KEY=$_name" GUARD_ECHO=1
+      "GUARD_KEY=$_name" GUARD_ECHO=1 "GUARD_ROOM=$_landRoom"
       /bin/bash -c "$_guard \"\$@\"" ruddr-guard
       "$_scratch/$(printf '%s' "$_name" | tr ' ' -).$_key.log"
       /bin/bash -c "$_joins$_lead$_l" ruddr-land "$@")

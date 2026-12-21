@@ -194,6 +194,33 @@ fi
 ''');
 }
 
+/// A stand-in guard, `guard.sh` in [scripts], that stops its first runs
+/// for this machine's room, one for each of [stops] (L483; mechanics
+/// only): it writes that stop's words, as the guard says why, to the file
+/// `GUARD_ROOM` names, when it names one, and ends at 143, as a run its
+/// guard ended on its TERM does, never running its command; then runs its
+/// command as [writeStandInGuard]'s does.
+Future<void> writeRoomStoppingGuard(String scripts, List<String> stops) async {
+  await File(
+    '$scripts/room-stops',
+  ).writeAsString(stops.map((stop) => '$stop\n').join());
+  writeExecutable('$scripts/guard.sh', r'''#!/bin/bash
+log=$1
+shift
+stops="$(dirname "$0")/room-stops"
+if [ -s "$stops" ]; then
+  [ -z "${GUARD_ROOM:-}" ] || head -n 1 "$stops" > "$GUARD_ROOM"
+  tail -n +2 "$stops" > "$stops.next" && mv "$stops.next" "$stops"
+  exit 143
+fi
+if [ "${GUARD_ECHO:-0}" = 1 ]; then
+  "$@" 2>&1 | tee "$log"
+  exit "${PIPESTATUS[0]}"
+fi
+"$@" > "$log" 2>&1
+''');
+}
+
 /// The lines the stand-in guard in [scripts] noted, one a run, in their
 /// order ([writeStandInGuard]; mechanics only).
 List<String> guardedIn(String scripts) {
