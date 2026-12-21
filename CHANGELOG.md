@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.319.3
+<!-- at b73dad80 -->
+
+- fix: Keeps a Claude chat's history expiry date on the retention its settings name now: a change to `cleanupPeriodDays` moves it to the new period's date alone, never first to one of a period it replaced. <!-- 20261221154000-S558.md -->
+
 ## 0.319.2
 <!-- at 64835156 -->
 
