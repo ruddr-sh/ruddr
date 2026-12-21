@@ -48,7 +48,8 @@ Future<String> _build(String target) async {
 ///   profiles and the server the agents' homes, never the owner's, and the
 ///   system's own XDG folders alone;
 /// - a PATH of [directory]'s `bin`, where a test puts the stand-ins it
-///   runs, and the system's folders alone;
+///   runs, then the tests' own stand-ins for the system's tools
+///   ([noWindows]), then the system's folders alone;
 /// - a socket no core answers on, so it never reaches the owner's.
 ///
 /// With [hcSession], the variables of a scratch hc session
@@ -83,8 +84,16 @@ Map<String, String> serverEnvironment(
       if (key != 'PATH') key: value,
   'XDG_CONFIG_DIRS': '/etc/xdg',
   'XDG_DATA_DIRS': '/usr/local/share:/usr/share',
-  'PATH': '$directory/bin:/usr/bin:/bin',
+  'PATH': '$directory/bin:$noWindows:/usr/bin:/bin',
 };
+
+/// The folder of the tests' `wslpath` (S547), on each test server's PATH
+/// ([serverEnvironment]): WSL's own, but it names no folder for Windows'
+/// drives, so a test's server finds no drive C:, starts no PowerShell loop
+/// on the Windows beside it, and reaches nothing else of it, as reg.exe.
+/// A test of the loop gives its server a `wslpath` of its own, in its
+/// `bin`, which comes first.
+String get noWindows => '${Directory.current.path}/test/support/no_windows';
 
 /// The Mac app in [directory], `Ruddr.app`, carrying the server compiled
 /// from the sources ([compiledServer]) in its `Contents/Resources/server`,

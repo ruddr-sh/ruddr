@@ -598,6 +598,11 @@ Map<String, Object?> limitsLabelOf(
   };
 }
 
+/// How long a loop may take to end once its stdin ended (S547): a few
+/// seconds, as it ends at once, with room for a loaded machine. One that
+/// ends later fails its test.
+const loopEndsWithin = Duration(seconds: 15);
+
 /// Whether Windows' PowerShell is here, to run the loop's pieces in.
 bool get windowsPowerShell => File(MachineService.powershell).existsSync();
 

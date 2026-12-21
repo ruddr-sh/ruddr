@@ -1,10 +1,16 @@
+import 'dart:io';
+
 import 'package:ruddr_server/src/machine/wsl_distro.dart';
 import 'package:test/test.dart';
+
+import '../support/scratch_files.dart' show newScratch;
+import 'support/machine_world.dart' show powershellStandIn, wslPaths;
 
 /// The WSL distro the server runs in, found once at its start (S141): the
 /// machine's loop finds WSL's disk image by it, and Files names it for Open
 /// in VS Code on Windows. `WSL_DISTRO_NAME` names it, which a service's
-/// environment hasn't; else `wslpath -w /`'s root; none is guessed.
+/// environment hasn't; else `wslpath -w /`'s root; none is guessed. And
+/// what the server asks of the Windows beside it, on the drive WSL names.
 void main() {
   test(
     'Given a service\'s environment with no WSL_DISTRO_NAME, and wslpath naming WSL\'s root "\\\\wsl.localhost\\Ubuntu-24.04\\", '
@@ -88,5 +94,29 @@ void main() {
 
       expect(distro, 'Ubuntu-24.04');
     },
+  );
+
+  test(
+    'Given WSL\'s drive C: at a scratch folder, whose stand-in PowerShell prints "C:\\Users\\tide\\AppData\\Local", '
+    'when the server asks Windows\' local app data, '
+    'then it is that folder as wslpath names it in WSL, asked of that PowerShell (S547).',
+    () async {
+      final drive = await newScratch('drive');
+      await powershellStandIn(
+        drive,
+        r"printf 'C:\\Users\\tide\\AppData\\Local\r\n'",
+      );
+      final named = await Process.run('wslpath', [
+        '-u',
+        r'C:\Users\tide\AppData\Local',
+      ]);
+
+      final folder = await WslDistro.localAppData(
+        windowsDrive: () async => drive,
+      );
+
+      expect(folder, '${named.stdout}'.trim());
+    },
+    skip: wslPaths ? false : 'no wslpath here',
   );
 }

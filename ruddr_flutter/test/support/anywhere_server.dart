@@ -16,34 +16,18 @@ import 'iroh.dart';
 final testPassKey = PassSigningKey.generate(id: 'the-anywhere-tests-key');
 
 /// This machine's id as Ruddr's server reads it (`MachineId`, S418): the
-/// SHA-256 of Ruddr's salt and the system's own id, Windows'
-/// `MachineGuid` inside WSL, else Linux's `/etc/machine-id`. A pass names
-/// the machine it's for by it. A copy of the server's reading: the server
+/// SHA-256 of Ruddr's salt and the system's own id. A pass names the
+/// machine it's for by it. The server these tests start finds no drive of
+/// Windows' (S547; `StartedServer`), so its id is Linux's `/etc/machine-id`
+/// inside WSL too, never Windows' `MachineGuid`, and so is this one, read
+/// with no Windows program. A copy of the server's reading: the server
 /// tells its id to ruddr.sh alone, as a sign-in starts, never to the app,
 /// and the server these tests start is signed in already (A332's review).
 Future<String> thisMachineId() async {
-  String? system;
-  final version = await File('/proc/version').readAsString();
-  if (version.toLowerCase().contains('microsoft')) {
-    final drive = '${(await Process.run('wslpath', ['-u', r'C:\'])).stdout}'
-        .trim();
-    final told = await Process.run(
-      '${drive.endsWith('/') ? drive.substring(0, drive.length - 1) : drive}'
-      '/Windows/System32/reg.exe',
-      ['query', r'HKLM\SOFTWARE\Microsoft\Cryptography', '/v', 'MachineGuid'],
-      workingDirectory: drive,
-    );
-    system = RegExp(
-      r'^\s*MachineGuid\s+REG_SZ\s+(\S+)\s*$',
-      multiLine: true,
-    ).firstMatch('${told.stdout}')?[1];
-  }
-  system ??= (await File('/etc/machine-id').readAsString()).trim();
+  final system = (await File('/etc/machine-id').readAsString()).trim();
   return sha256
       .convert(
-        utf8.encode(
-          'ruddr.sh machine id, 2026-12\n${system.trim().toLowerCase()}',
-        ),
+        utf8.encode('ruddr.sh machine id, 2026-12\n${system.toLowerCase()}'),
       )
       .toString();
 }

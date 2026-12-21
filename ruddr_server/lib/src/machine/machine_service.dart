@@ -351,8 +351,13 @@ final class MachineService implements SubscriptionRooms {
   /// ([lineWriter]), with Windows' CPUs and name, and the app's processes
   /// and its pages' web views ([processReader]). Its counters are made
   /// once, and the image found once ([imageLookup]), so a line costs
-  /// little; the server reads what the image holds (S332). A write that
-  /// fails, as once the server is gone, ends it.
+  /// little; the server reads what the image holds (S332). Its stdin's
+  /// end ends it at once (S547; [_loopHead]): the server holds its stdin
+  /// open, and writes nothing to it, for as long as it runs, so the loop
+  /// ends with its server however it ends, stopped, killed or ended by the
+  /// OOM killer, with no one stopping it. WSL's stub for it, which an
+  /// ended server leaves behind, lives for as long as the loop does, and
+  /// a write to it still goes through, so no write that fails ends it.
   /// An error ends it ([counters]' `Stop`), and [errorTrap] writes its
   /// words.
   static const script =
@@ -459,11 +464,18 @@ if ($v2) {
 ''';
 
   /// The loop's start, then what each of its turns reads before its line.
+  /// Each turn waits its 5 s on a read of its stdin, `$ended`, begun once,
+  /// rather than sleeping: a read that ends, at the stdin's end or with
+  /// anything on it, which the server never writes, ends the loop with 0
+  /// at once (S547).
   static const _loopHead = r'''
 $null = $cpu.NextValue()
 $out = [Console]::Out
+$in = [Console]::OpenStandardInput()
+$buffer = [byte[]]::new(1)
+$ended = $in.ReadAsync($buffer, 0, 1)
 while ($true) {
-Start-Sleep -Seconds 5
+if ($ended.Wait(5000)) { exit 0 }
 $c = [System.IO.DriveInfo]::new('C')
 $vm = Get-Process -Name vmmemWSL -ErrorAction SilentlyContinue | Select-Object -First 1
 $held = if ($vm) { $vm.WorkingSet64 } else { 0 }
@@ -1297,6 +1309,9 @@ $out.Flush()
     _looping = true;
     final Process process;
     try {
+      // Its stdin is the server's alone, open and unwritten while the
+      // server runs, closed by the system as the server ends, however it
+      // ends: the loop ends at its end (S547; [script]).
       process = await Process.start(
         command.first,
         command.sublist(1),

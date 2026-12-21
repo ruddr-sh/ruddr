@@ -1,0 +1,15 @@
+#!/bin/sh
+# The tests' wslpath (S547), on a test server's PATH after its own
+# stand-ins (serverEnvironment): WSL's own, but it names no folder for any
+# of Windows' drives, as a WSL that mounts none, so the server finds no
+# drive C: and reaches nothing of the Windows beside it, its PowerShell
+# loop or reg.exe among it. A test of the loop gives its server a wslpath
+# of its own, first on its PATH.
+for path; do :; done
+case "$path" in
+  [A-Za-z]:*)
+    echo "wslpath: $path: no such drive here" >&2
+    exit 1
+    ;;
+esac
+exec /usr/bin/wslpath "$@"

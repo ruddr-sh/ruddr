@@ -13,7 +13,9 @@ import 'scratch_core.dart';
 /// HOME is the core's and whose PATH holds the system's folders alone, as
 /// the server's own tests give it (`serverEnvironment`, S437): its login
 /// shell finds none of the host's agents, and runs none of their updaters,
-/// as Codex's `codex update`. It binds a port of the system's choosing, and
+/// as Codex's `codex update`. Before them, the server's tests' `wslpath`
+/// (S547; `noWindows`), which names no drive of Windows', so it runs no
+/// program on the Windows beside WSL: no PowerShell loop, no reg.exe. It binds a port of the system's choosing, and
 /// [port] is the one it bound, read from its own sockets: never the
 /// service's 8740, nor Serverpod's 8080 to 8082, which the owner's other
 /// projects hold, and never a port another test's server answers on. Never
@@ -110,7 +112,7 @@ final class StartedServer {
       workingDirectory: _directory.path,
       environment: {
         'HOME': _core.home,
-        'PATH': '/usr/bin:/bin',
+        'PATH': '$package/test/support/no_windows:/usr/bin:/bin',
         'LANG': 'C.UTF-8',
         // The port it bound before, after a restart; else one of the
         // system's choosing, so no other process can hold it first.

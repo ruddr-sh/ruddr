@@ -572,6 +572,13 @@ class StartedServer {
     }
   }();
 
+  /// This server's process killed with SIGKILL, by its pid, as the OOM
+  /// killer ends one: none of its stop runs. Its folder stays, for [stop].
+  Future<void> kill() async {
+    _process.kill(ProcessSignal.sigkill);
+    await untilDone(_process.exitCode, 'the server to end, killed');
+  }
+
   /// Stops the process this server started, by its pid, then removes its
   /// scratch directory.
   Future<void> stop() async {

@@ -32,9 +32,12 @@ final testPassKey = PassSigningKey.generate(id: 'the-anywhere-tests-key');
 /// alone, which the address [anywhereEnvironment] names fails.
 Future<Map<String, String>> signedInWithAnywhere() async {
   const account = '00000000-0000-4000-8000-000000000001';
+  // As the test's server reads it, which finds no drive of Windows'
+  // (S547; serverEnvironment): Linux's own id, in WSL too.
   final machine = await MachineId(
     os: MachineOs.linux,
     vm: ThisMachine.vmOf(MachineOs.linux),
+    windowsDrive: () async => null,
   ).read();
   final now = DateTime.now().toUtc();
   return {

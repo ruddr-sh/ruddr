@@ -14,7 +14,8 @@ abstract final class WslDistro {
   /// Windows' own PowerShell, by its path where WSL mounts Windows' drive
   /// C: by default, `/mnt/c` ([powershellOn]): the service's PATH holds
   /// none of Windows' folders. Lifted from the machine's loop (S176), which
-  /// runs it from the drive [drive] finds (S270).
+  /// runs it from the drive [drive] finds (S270), as [localAppData] does
+  /// (S547).
   static const powershell =
       '/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe';
 
@@ -53,10 +54,18 @@ abstract final class WslDistro {
 
   /// Windows' `%LOCALAPPDATA%`, the folder the app keeps its own settings
   /// in (window.json, rail.json), as WSL reaches it
-  /// (`/mnt/c/Users/<you>/AppData/Local`): asked of Windows' [powershell],
-  /// in UTF-8, and turned into WSL's path ([pathOf]). Null where either
-  /// fails, as with no Windows beside the server.
-  static Future<String?> localAppData() async {
+  /// (`/mnt/c/Users/<you>/AppData/Local`): asked of Windows' PowerShell on
+  /// drive C: wherever WSL mounts it ([windowsDrive], [drive] by default;
+  /// [powershellOn]), as the machine's loop runs it (S270), in UTF-8, and
+  /// turned into WSL's path ([pathOf]). Null where any fails, as with no
+  /// Windows beside the server, or none WSL names a drive of, as for a
+  /// test's server (S547).
+  static Future<String?> localAppData({
+    Future<String?> Function() windowsDrive = drive,
+  }) async {
+    final folder = await windowsDrive();
+    if (folder == null) return null;
+    final powershell = powershellOn(folder);
     if (!File(powershell).existsSync()) return null;
     try {
       final asked = await Process.run(
@@ -69,7 +78,7 @@ abstract final class WslDistro {
               r'$env:LOCALAPPDATA',
         ],
         // Windows' own folder: a WSL one is a UNC path PowerShell warns of.
-        workingDirectory: Directory('/mnt/c').existsSync() ? '/mnt/c' : null,
+        workingDirectory: folder,
         stdoutEncoding: const Utf8Codec(allowMalformed: true),
       );
       final windows = '${asked.stdout}'.trim();

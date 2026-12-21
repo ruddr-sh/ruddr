@@ -161,6 +161,56 @@ void main() {
   );
 
   group(
+    'Given Windows\' PowerShell here, and the loop the server made for WSL\'s distro ruddr-test in a scratch folder, run by its command, its first line given,',
+    () {
+      late Process process;
+
+      setUpAll(() async {
+        final folder = await Directory.systemTemp.createTemp('machine-loop.');
+        addTearDown(() => folder.delete(recursive: true));
+        final loop = await MachineService.defaultLoop(
+          distro: 'ruddr-test',
+          folder: folder.path,
+        );
+        final command = loop.command!;
+        process = await Process.start(
+          command.first,
+          command.sublist(1),
+          workingDirectory: loop.folder,
+        );
+        // WSL's stub for it ended, the loop ends at its next line.
+        addTearDown(() => process.kill());
+        await untilDone(
+          process.stdout
+              .transform(utf8.decoder)
+              .transform(const LineSplitter())
+              .first,
+          'the loop\'s first line',
+        );
+      });
+
+      group('when its stdin ends, as it does once its server ended,', () {
+        late int code;
+
+        setUpAll(() async {
+          await process.stdin.close();
+          code = await untilDone(
+            process.exitCode,
+            'the loop to end',
+            within: loopEndsWithin,
+          );
+        });
+
+        test('then it ends, with 0 (S547).', () {
+          expect(code, 0);
+        });
+      });
+    },
+    tags: 'here',
+    skip: windowsPowerShell ? false : 'no Windows PowerShell here',
+  );
+
+  group(
     'Given Windows\' PowerShell here, the loop the server made for WSL\'s distro ruddr-test in a scratch folder, its script then taken away, its restarts held,',
     () {
       late MachineWorld world;

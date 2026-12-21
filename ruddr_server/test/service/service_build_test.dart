@@ -12,15 +12,17 @@ import 'package:test/test.dart';
 import 'package:cryptography/cryptography.dart' show Ed25519;
 import 'package:ruddr_client/endpoint_id.dart';
 import 'package:ruddr_server/src/pairing/anywhere_endpoint.dart';
+import 'package:ruddr_server/src/machine/this_machine.dart';
 import 'package:ruddr_server/src/pairing/endpoint_key.dart';
 
-import '../hc/support/waits.dart' show until;
+import '../hc/support/waits.dart' show until, untilDone;
 import '../server_start_test.dart' show StartedServer;
 import '../pairing/support/anywhere_phones.dart'
     show anywhereEnvironment, signedInWithAnywhere;
 import '../support/executables.dart' show writeExecutable;
 import '../support/iroh_library.dart';
 import '../support/scratch_files.dart' show writeFiles;
+import '../support/server_process.dart' show noWindows;
 
 /// The real `tool/install_service.sh` from this checkout, building the
 /// server's bundle for production and installing it into scratch XDG folders
@@ -164,7 +166,9 @@ void main() {
               environment: {
                 ...unitEnvironment,
                 'HOME': '${root.path}/home',
-                'PATH': '/usr/local/bin:/usr/bin:/bin',
+                // The tests' wslpath first, so it finds no drive of Windows'
+                // (S547; noWindows).
+                'PATH': '$noWindows:/usr/local/bin:/usr/bin:/bin',
                 'XDG_RUNTIME_DIR': runtime.path,
                 'LANG': 'C.UTF-8',
                 'HC_SOCKET': '${runtime.path}/no-core.sock',
@@ -176,7 +180,7 @@ void main() {
             addTearDown(() async {
               if (!stopped) {
                 server.kill(ProcessSignal.sigkill);
-                await server.exitCode;
+                await untilDone(server.exitCode, 'the server to end, killed');
               }
             });
             final lines = StringBuffer();
@@ -277,6 +281,27 @@ void main() {
               expect(exitCode, 0, reason: output);
             },
           );
+
+          test(
+            'then it says its PowerShell loop can\'t run, as WSL names no folder for Windows\' drive C: (S547).',
+            () {
+              expect(
+                output,
+                contains(
+                  'machine: the PowerShell loop can\'t run: WSL names no '
+                  'folder for Windows\' drive C:, so Windows\' figures '
+                  'can\'t be read.',
+                ),
+              );
+            },
+            skip: ThisMachine.vmOf(MachineOs.linux) == 'WSL'
+                ? false
+                : 'not in WSL',
+          );
+
+          test('then it writes no loop for PowerShell in its folder.', () {
+            expect(files, isNot(contains('machine.ps1')));
+          });
         },
       );
 
@@ -308,7 +333,9 @@ void main() {
                 ...unitEnvironment,
                 ...await anywhereEnvironment(),
                 'HOME': '${root.path}/home',
-                'PATH': '/usr/local/bin:/usr/bin:/bin',
+                // The tests' wslpath first, so it finds no drive of Windows'
+                // (S547; noWindows).
+                'PATH': '$noWindows:/usr/local/bin:/usr/bin:/bin',
                 'XDG_RUNTIME_DIR': runtime.path,
                 'LANG': 'C.UTF-8',
                 'HC_SOCKET': '${runtime.path}/no-core.sock',
