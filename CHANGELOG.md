@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.317.0
+<!-- at 741ae578 -->
+
+- feat: Builds the Android app for Google Play as `sh.ruddr.app`, signed with your upload key, so your phone's Ruddr installs as a new app that you pair once. <!-- 20261221013105-A377.md -->
+
 ## 0.316.7
 <!-- at 1fbee252 -->
 
