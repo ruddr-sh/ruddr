@@ -14,6 +14,7 @@ import 'src/backend/server_address.dart';
 import 'src/backend/server_api.dart';
 import 'src/backend/server_backend.dart';
 import 'src/backend/token_keep.dart';
+import 'src/licences.dart';
 import 'src/phone/push.dart';
 import 'src/shell/bar_windows.dart';
 import 'src/shell/carried_server.dart';
@@ -61,6 +62,7 @@ const installedBuild = String.fromEnvironment('RUDDR_BUILD');
 
 Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
+  registerLicences();
   // A build whose server the app may not talk to stops here; an Android
   // one that names none has none built in, its phone going to the PC it
   // paired with (A314).
