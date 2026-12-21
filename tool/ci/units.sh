@@ -65,6 +65,11 @@ done
 shard=$1
 total=$2
 shift 2
+# Where its report goes, which its tests run without (L486): the check's
+# report is the job's to write, and a test that runs a job of its own, as
+# ci_jobs_test runs tool/ci/app.sh, would write that job's over it.
+report_to=${RUDDR_TESTS_REPORT:-}
+unset RUDDR_TESTS_REPORT
 cd "$(dirname "$0")/../.."
 root=$PWD
 tool/ci/fetch.sh ruddr_client ruddr_server
@@ -206,7 +211,7 @@ fi
 # after a run that names and counts the job's files, as a run of them all
 # would.
 reports=0
-if [ -n "${RUDDR_TESTS_REPORT:-}" ]; then
+if [ -n "$report_to" ]; then
   reports=1
   {
     echo '{"type":"start","time":0}'
@@ -214,7 +219,7 @@ if [ -n "${RUDDR_TESTS_REPORT:-}" ]; then
     for index in "${!files[@]}"; do
       echo "{\"suite\":{\"id\":$index,\"platform\":\"vm\",\"path\":\"${files[index]}\"},\"type\":\"suite\",\"time\":0}"
     done
-  } >> "$RUDDR_TESTS_REPORT"
+  } >> "$report_to"
 fi
 
 # Each runner runs in a copy of this folder of its own, beside it, as its
@@ -299,7 +304,7 @@ while [ "${#runner_of[@]}" != 0 ]; do
     { print }
   ' "$work/$index.log"
   if [ "$reports" = 1 ] && [ -f "$work/$index.json" ]; then
-    cat "$work/$index.json" >> "$RUDDR_TESTS_REPORT"
+    cat "$work/$index.json" >> "$report_to"
   fi
   case $status in
     0) echo "units.sh: $file passed in $took s" ;;

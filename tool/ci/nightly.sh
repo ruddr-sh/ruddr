@@ -31,8 +31,13 @@
 #
 # With RUDDR_TESTS_REPORT, as the nightly's check gives its runs (S487),
 # each dart test's json report joins that file once it ended, and units.sh
-# writes its files' there itself.
+# writes its files' there itself. Its tests run without it (L486): the
+# check's report is the nightly's to write, and a test that runs a job of
+# its own, as ci_jobs_test runs tool/ci/app.sh, would write that job's over
+# it.
 set -uo pipefail
+report_to=${RUDDR_TESTS_REPORT:-}
+unset RUDDR_TESTS_REPORT
 cd "$(dirname "$0")/../.." || exit 70
 jobs=${RUDDR_TEST_JOBS:-5}
 
@@ -46,9 +51,9 @@ files() {
 }
 
 # Runs dart test from ruddr_server with the words given, its json report
-# joining RUDDR_TESTS_REPORT once it ends, when the check gives one.
+# joining the check's once it ends, when the check gives one.
 tests() {
-  if [ -z "${RUDDR_TESTS_REPORT:-}" ]; then
+  if [ -z "$report_to" ]; then
     (cd ruddr_server && dart test "$@")
     return
   fi
@@ -56,7 +61,7 @@ tests() {
   report=$(mktemp) || return 70
   (cd ruddr_server && dart test --file-reporter "json:$report" "$@")
   local ran=$?
-  cat -- "$report" >> "$RUDDR_TESTS_REPORT"
+  cat -- "$report" >> "$report_to"
   rm -f -- "$report"
   return "$ran"
 }
@@ -70,7 +75,7 @@ if [ $# -gt 0 ]; then
   status=0
   for file in "$@"; do
     case $file in
-      test/units/*) tool/ci/units.sh --here 1 1 "$file" ;;
+      test/units/*) RUDDR_TESTS_REPORT=$report_to tool/ci/units.sh --here 1 1 "$file" ;;
       *) tests -j 1 "$file" ;;
     esac
     ran=$?
@@ -98,7 +103,7 @@ done
 # shellcheck disable=SC2086 # each path a word
 tests -j "$jobs" $paths "${tops[@]}"
 server=$?
-tool/ci/units.sh --here 1 1
+RUDDR_TESTS_REPORT=$report_to tool/ci/units.sh --here 1 1
 units=$?
 echo "nightly: the server's tests exit $server; units exit $units"
 [ "$server" = 0 ] || exit "$server"

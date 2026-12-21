@@ -316,7 +316,117 @@ mkdir -p node_modules
       );
     },
   );
+
+  group(
+    'Given a checkout whose server tests test/notes/a_test.dart and test/notes/b_test.dart pass in their batch, '
+    'and whose units test test/units/c_test.dart passes, writing a report of a job of its own where the report it\'s given goes, as ci_jobs_test runs tool/ci/app.sh, under the real units.sh,',
+    () {
+      late ({String checkout, String bin}) checkout;
+
+      setUpAll(() async {
+        checkout = await _checkout(
+          files: [
+            'test/notes/a_test.dart',
+            'test/notes/b_test.dart',
+            'test/units/c_test.dart',
+          ],
+          dart: _dart('''
+      *test/units/c_test.dart*)
+        $_writesOverItsReport
+        passed "\$@"
+        exit 0 ;;
+      *.dart_tool/test_batches/*)
+        batched "\$@" -- test/notes/a_test.dart:success test/notes/b_test.dart:success
+        exit 0 ;;
+'''),
+        );
+      });
+
+      test(
+        'when its nightly\'s check runs, '
+        'then it counts each of the three whole, the batch\'s two among them, so the night passed whole (L486).',
+        () async {
+          final steps = await _night(checkout);
+
+          expect(
+            [steps.whole, steps.notWhole, steps.passedWhole],
+            [(passed: 3, listed: 3), isEmpty, true],
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a checkout whose server test test/notes/a_test.dart fails in its batch, then passes alone, and test/notes/b_test.dart passes in that batch, '
+    'and whose units test test/units/c_test.dart passes, writing a report of a job of its own where the report it\'s given goes, as ci_jobs_test runs tool/ci/app.sh, under the real units.sh,',
+    () {
+      late ({String checkout, String bin}) checkout;
+
+      setUpAll(() async {
+        checkout = await _checkout(
+          files: [
+            'test/notes/a_test.dart',
+            'test/notes/b_test.dart',
+            'test/units/c_test.dart',
+          ],
+          dart: _dart('''
+      *test/units/c_test.dart*)
+        $_writesOverItsReport
+        passed "\$@"
+        exit 0 ;;
+      *.dart_tool/test_batches/*)
+        batched "\$@" -- test/notes/a_test.dart:failure test/notes/b_test.dart:success
+        echo '+1 -1: .dart_tool/test_batches/batch_000_test.dart: test/notes/a_test.dart a note [E]'
+        exit 1 ;;
+      *test/notes/a_test.dart*)
+        passed "\$@"
+        exit 0 ;;
+'''),
+        );
+      });
+
+      group('when its nightly\'s check runs,', () {
+        late LandStepsRan steps;
+
+        setUpAll(() async {
+          steps = await _night(checkout);
+        });
+
+        test('then test/notes/a_test.dart passed alone, a flake (L486).', () {
+          expect(
+            [
+              for (final rerun in steps.reruns) [rerun.files, rerun.passed],
+            ],
+            [
+              [
+                ['test/notes/a_test.dart'],
+                true,
+              ],
+            ],
+          );
+        });
+
+        test(
+          'then it counts each of the three whole, test/notes/b_test.dart in its batch, so the night passed whole (L486).',
+          () {
+            expect(
+              [steps.whole, steps.notWhole, steps.passedWhole],
+              [(passed: 3, listed: 3), isEmpty, true],
+            );
+          },
+        );
+      });
+    },
+  );
 }
+
+/// What a units test does that runs a job of its own, as ci_jobs_test
+/// runs tool/ci/app.sh, which writes its report where RUDDR_TESTS_REPORT
+/// says, from its start (mechanics only): over the check's, when that
+/// reaches it.
+const _writesOverItsReport =
+    r'''if [ -n "${RUDDR_TESTS_REPORT:-}" ]; then echo '{"type":"start","time":0}' > "$RUDDR_TESTS_REPORT"; fi''';
 
 /// A checkout holding this repository's nightly.sh, units.sh and fetch.sh,
 /// with an empty ruddr_client and a ruddr_server whose test folder holds
@@ -378,8 +488,33 @@ late final String _listing;
 /// branches on its words, and exits 71 on any other. `passed` writes each
 /// test file of its words into the json report its `--file-reporter`
 /// names, as passing whole, its one test done, as dart test writes it.
+/// `batched`, given dart test's words, `--`, then a batch's files, each
+/// with its one test's result after a colon, as `test/a_test.dart:success`,
+/// writes them into that report as a batch's groups, by their paths, as
+/// dart test writes tool/test_batches.dart's batch.
 String _dart(String cases) =>
     '''#!/bin/bash
+batched() {
+  local out= id=2 held file
+  while [ "\$1" != -- ]; do
+    case \$1 in json:*) out=\${1#json:} ;; esac
+    shift
+  done
+  shift
+  [ -n "\$out" ] || return 0
+  {
+    echo '{"protocolVersion":"0.1.2","type":"start","time":0}'
+    echo '{"suite":{"id":0,"platform":"vm","path":".dart_tool/test_batches/batch_000_test.dart"},"type":"suite","time":0}'
+    echo "{\\"group\\":{\\"id\\":1,\\"suiteID\\":0,\\"parentID\\":null,\\"name\\":\\"\\",\\"testCount\\":\$#},\\"type\\":\\"group\\",\\"time\\":0}"
+    for held; do
+      file=\${held%:*}
+      echo "{\\"group\\":{\\"id\\":\$id,\\"suiteID\\":0,\\"parentID\\":1,\\"name\\":\\"\$file\\",\\"testCount\\":1},\\"type\\":\\"group\\",\\"time\\":0}"
+      echo "{\\"test\\":{\\"id\\":\$((id + 1)),\\"name\\":\\"\$file a note\\",\\"suiteID\\":0,\\"groupIDs\\":[1,\$id]},\\"type\\":\\"testStart\\",\\"time\\":0}"
+      echo "{\\"testID\\":\$((id + 1)),\\"result\\":\\"\${held##*:}\\",\\"skipped\\":false,\\"hidden\\":false,\\"type\\":\\"testDone\\",\\"time\\":0}"
+      id=\$((id + 2))
+    done
+  } >> "\$out"
+}
 passed() {
   local out= id=0 arg
   for arg; do
