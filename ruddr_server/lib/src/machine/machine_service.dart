@@ -325,6 +325,18 @@ final class MachineService implements SubscriptionRooms {
   /// How long after the loop ends it starts again.
   final Duration restartAfter;
 
+  /// How often the server beats on its loop's stdin, a line each, which
+  /// keeps it running (L485; [script]): each of the loop's turns.
+  static const loopBeat = Duration(milliseconds: _turnMs);
+
+  /// The loop's turn, in milliseconds, as its script waits it.
+  static const _turnMs = 5000;
+
+  /// How many of its turns in a row the loop runs with no beat on its
+  /// stdin before it ends (L485; [script]), as a check on another machine
+  /// ends once it heard no beat for four of its runner's (remoteCheck).
+  static const loopBeatsMissed = 4;
+
   /// How many of the loop's runs in a row may end before a line, or not
   /// start, before it stops (S270).
   final int stopAfter;
@@ -351,15 +363,20 @@ final class MachineService implements SubscriptionRooms {
   /// ([lineWriter]), with Windows' CPUs and name, and the app's processes
   /// and its pages' web views ([processReader]). Its counters are made
   /// once, and the image found once ([imageLookup]), so a line costs
-  /// little; the server reads what the image holds (S332). Its stdin's
-  /// end ends it at once (S547; [_loopHead]): the server holds its stdin
-  /// open, and writes nothing to it, for as long as it runs, so the loop
-  /// ends with its server however it ends, stopped, killed or ended by the
-  /// OOM killer, with no one stopping it. WSL's stub for it, which an
-  /// ended server leaves behind, lives for as long as the loop does, and
-  /// a write to it still goes through, so no write that fails ends it.
-  /// An error ends it ([counters]' `Stop`), and [errorTrap] writes its
-  /// words.
+  /// little; the server reads what the image holds (S332). It runs on
+  /// while its server beats on its stdin, a line each [loopBeat], and ends
+  /// with 0 at its stdin's end, or once it heard no beat for
+  /// [loopBeatsMissed] of its turns (L485; [_loopHead]), as a check on
+  /// another machine ends once its runner's beats stop: so it ends with its
+  /// server however it ends, stopped, killed or ended by the OOM killer,
+  /// with no one stopping it, even when something else holds its stdin
+  /// open, as the copy of a server killed as it started a process does,
+  /// forked and never started, which holds all of the server's files
+  /// (S547's premise, that the server holds its stdin alone, doesn't hold
+  /// under Dart's start of a process). WSL's stub for it, which an ended
+  /// server leaves behind, lives for as long as the loop does, and a write
+  /// to it still goes through, so no write that fails ends it. An error
+  /// ends it ([counters]' `Stop`), and [errorTrap] writes its words.
   static const script =
       '$errorTrap$counters$processState$imageLookup$_loopHead$processReader$lineWriter}\n';
 
@@ -464,18 +481,37 @@ if ($v2) {
 ''';
 
   /// The loop's start, then what each of its turns reads before its line.
-  /// Each turn waits its 5 s on a read of its stdin, `$ended`, begun once,
-  /// rather than sleeping: a read that ends, at the stdin's end or with
-  /// anything on it, which the server never writes, ends the loop with 0
-  /// at once (S547).
-  static const _loopHead = r'''
+  /// Each turn waits its 5 s ([loopBeat]) on reads of its stdin, `$beat`,
+  /// rather than sleeping, the rest of them after each beat: a read that
+  /// ends at the stdin's end ends the loop with 0 at once (S547); one that
+  /// reads a beat begins the next, and a turn that heard none counts
+  /// toward the [loopBeatsMissed] in a row that end it with 0 (L485).
+  static const _loopHead =
+      r'''
 $null = $cpu.NextValue()
 $out = [Console]::Out
 $in = [Console]::OpenStandardInput()
 $buffer = [byte[]]::new(1)
-$ended = $in.ReadAsync($buffer, 0, 1)
+$beat = $in.ReadAsync($buffer, 0, 1)
+$missed = 0
 while ($true) {
-if ($ended.Wait(5000)) { exit 0 }
+$turn = [System.Diagnostics.Stopwatch]::StartNew()
+$heard = $false
+while (($left = '''
+      '$_turnMs'
+      r''' - $turn.ElapsedMilliseconds) -gt 0) {
+  if ($beat.Wait([int]$left)) {
+    if ($beat.Result -eq 0) { exit 0 }
+    $heard = $true
+    $beat = $in.ReadAsync($buffer, 0, 1)
+  }
+}
+if ($heard) { $missed = 0 } else {
+  $missed++
+  if ($missed -ge '''
+      '$loopBeatsMissed'
+      r''') { exit 0 }
+}
 $c = [System.IO.DriveInfo]::new('C')
 $vm = Get-Process -Name vmmemWSL -ErrorAction SilentlyContinue | Select-Object -First 1
 $held = if ($vm) { $vm.WorkingSet64 } else { 0 }
@@ -1309,9 +1345,9 @@ $out.Flush()
     _looping = true;
     final Process process;
     try {
-      // Its stdin is the server's alone, open and unwritten while the
-      // server runs, closed by the system as the server ends, however it
-      // ends: the loop ends at its end (S547; [script]).
+      // Its stdin is the server's, beaten on each of its turns while the
+      // server runs: the loop ends at its end, or once its beats stop,
+      // however the server ends (S547; L485; [script]).
       process = await Process.start(
         command.first,
         command.sublist(1),
@@ -1328,6 +1364,16 @@ $out.Flush()
       return;
     }
     _process = process;
+    // Its beats, a line each [loopBeat], till it ends: a write's failure,
+    // as to a loop that ended, goes to its stdin's end, read below.
+    unawaited(process.stdin.done.catchError((Object _) {}));
+    final beats = Timer.periodic(loopBeat, (_) {
+      try {
+        process.stdin.writeln();
+      } on StateError {
+        // Its stdin is closed: its end is read below.
+      }
+    });
     var read = false;
     final errors = _Errors();
     final errorsRead = process.stderr
@@ -1355,6 +1401,7 @@ $out.Flush()
           .then((_) => errorsRead)
           .then((_) => process.exitCode)
           .then((code) {
+            beats.cancel();
             if (_closed) return;
             _log('the PowerShell loop ended with $code');
             _process = null;

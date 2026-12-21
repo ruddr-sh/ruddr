@@ -211,6 +211,69 @@ void main() {
   );
 
   group(
+    'Given Windows\' PowerShell here, and the loop the server made for WSL\'s distro ruddr-test in a scratch folder, run by its command, its first line given, '
+    'and its stdin held open and never written, as a copy of its server, killed as it started a process, holds it, forked and never started,',
+    () {
+      late _LoopRun run;
+
+      setUpAll(() async {
+        run = await _LoopRun.start();
+      });
+
+      group('when its turns pass with no beat on its stdin,', () {
+        late int code;
+
+        setUpAll(() async {
+          code = await untilDone(run.process.exitCode, 'the loop to end');
+        });
+
+        test(
+          'then it ends, with 0, once it heard no beat for 4 of its turns (L485).',
+          () {
+            expect(code, 0);
+          },
+        );
+      });
+    },
+    tags: 'here',
+    skip: windowsPowerShell ? false : 'no Windows PowerShell here',
+  );
+
+  group(
+    'Given Windows\' PowerShell here, and the loop the server made for WSL\'s distro ruddr-test in a scratch folder, run by its command, its first line given, '
+    'and a beat on its stdin with each of its lines, as its server beats on it,',
+    () {
+      late _LoopRun run;
+
+      setUpAll(() async {
+        run = await _LoopRun.start(beatEachLine: true);
+      });
+
+      group(
+        'when 5 more of its lines came, more turns than the 4 with no beat that end it,',
+        () {
+          late bool ended;
+
+          setUpAll(() async {
+            final first = run.lines.length;
+            await until(
+              () => run.lines.length >= first + 5 || run.ended,
+              what: 'the loop\'s 5 more lines',
+            );
+            ended = run.ended;
+          });
+
+          test('then it still runs (L485).', () {
+            expect(ended, isFalse);
+          });
+        },
+      );
+    },
+    tags: 'here',
+    skip: windowsPowerShell ? false : 'no Windows PowerShell here',
+  );
+
+  group(
     'Given Windows\' PowerShell here, the loop the server made for WSL\'s distro ruddr-test in a scratch folder, its script then taken away, its restarts held,',
     () {
       late MachineWorld world;
@@ -722,4 +785,45 @@ exit 1''',
       );
     },
   );
+}
+
+/// The loop the server made for WSL's distro ruddr-test in a scratch
+/// folder, run by its command once its first line came, its lines kept as
+/// they come, and with [start]'s `beatEachLine` a beat on its stdin with
+/// each, as its server beats on it (mechanics only). Its stdin is held
+/// open, never closed; it's killed after the test.
+final class _LoopRun {
+  _LoopRun._(this.process);
+
+  final Process process;
+  final lines = <String>[];
+  var ended = false;
+
+  static Future<_LoopRun> start({bool beatEachLine = false}) async {
+    final folder = await Directory.systemTemp.createTemp('machine-loop.');
+    addTearDown(() => folder.delete(recursive: true));
+    final loop = await MachineService.defaultLoop(
+      distro: 'ruddr-test',
+      folder: folder.path,
+    );
+    final command = loop.command!;
+    final process = await Process.start(
+      command.first,
+      command.sublist(1),
+      workingDirectory: loop.folder,
+    );
+    addTearDown(() => process.kill());
+    final run = _LoopRun._(process);
+    unawaited(process.exitCode.then((_) => run.ended = true));
+    unawaited(process.stdin.done.catchError((Object _) {}));
+    process.stdout
+        .transform(utf8.decoder)
+        .transform(const LineSplitter())
+        .listen((line) {
+          run.lines.add(line);
+          if (beatEachLine && !run.ended) process.stdin.writeln();
+        });
+    await until(() => run.lines.isNotEmpty, what: 'the loop\'s first line');
+    return run;
+  }
 }
