@@ -8,7 +8,10 @@ import '../hc/support/waits.dart';
 /// A chat that shows holds back the reads not begun until its own ends
 /// (S520; StartReads): the start's reads and each device's stream's builds
 /// of the chats' models, the chat you look at first, then the rest, the
-/// most recently active first, a few at a time.
+/// most recently active first, a few at a time. A test that holds a read
+/// lets go of it and waits for the reads to end as it ends: a batch runs
+/// the next files in the same isolate, where a read still held fails its
+/// wait minutes after its test passed (S560).
 void main() {
   const leastRecent = 1;
   const middle = 2;
@@ -43,6 +46,11 @@ void main() {
             }),
           );
         }
+      });
+
+      tearDown(() async {
+        if (!shownRead.isCompleted) shownRead.complete();
+        await reads.idle;
       });
 
       test(
@@ -128,6 +136,11 @@ void main() {
         unawaited(reads.run(newest, () async => begun.add(newest)));
       });
 
+      tearDown(() async {
+        if (!turnRead.isCompleted) turnRead.complete();
+        await reads.idle;
+      });
+
       test(
         'when the reads are taken, '
         'then the newer chat\'s waits while the shown chat\'s own read runs.',
@@ -173,8 +186,9 @@ void main() {
         unawaited(reads.run(newest, () async => begun.add(newest)));
       });
 
-      tearDown(() {
+      tearDown(() async {
         if (!shownRead.isCompleted) shownRead.complete();
+        await reads.idle;
       });
 
       test(
@@ -306,8 +320,9 @@ void main() {
         );
       });
 
-      tearDown(() {
+      tearDown(() async {
         if (!newerRead.isCompleted) newerRead.complete();
+        await reads.idle;
       });
 
       test(
