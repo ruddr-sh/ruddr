@@ -27,6 +27,9 @@ import 'unselected.dart';
 /// its `.chip.sm`, [large] at the phone's sizes, as New team's From in its
 /// sheet (design page 68's `.nt .chip`), and [bare], with no outline, as a
 /// token's plan on its subscription's head (design page 66's `.pc.gh`).
+/// [givesWay], its least width is its chevron with no more of its choice
+/// than its …, so that a head short of room cuts it that far before what
+/// stands beside it gives way, as the worktree's in Code's head (L482).
 class HeaderChip extends StatefulWidget {
   const HeaderChip({
     super.key,
@@ -39,6 +42,7 @@ class HeaderChip extends StatefulWidget {
     this.small = false,
     this.detail,
     this.leading,
+    this.givesWay = false,
   });
 
   /// How far a [bare] chip's words stand inside its ground, which reaches
@@ -74,6 +78,10 @@ class HeaderChip extends StatefulWidget {
   /// What stands after its choice, muted, as `kestrel's` after a template's
   /// name: outlined only.
   final String? detail;
+
+  /// Whether its least width keeps no more of its choice than its …,
+  /// rather than its choice's longest word.
+  final bool givesWay;
 
   @override
   State<HeaderChip> createState() => _HeaderChipState();
@@ -180,29 +188,32 @@ class _HeaderChipState extends State<HeaderChip> {
                         const SizedBox(width: 3),
                       ],
                       Flexible(
-                        child: Text(
-                          widget.label,
-                          maxLines: 1,
-                          softWrap: false,
-                          overflow: TextOverflow.ellipsis,
-                          style: outlined
-                              ? TextStyle(
-                                  fontSize: small
-                                      ? FontSizes.xs
-                                      : widget.large
-                                      ? FontSizes.l
-                                      : FontSizes.s,
-                                  height: 1,
-                                  color: small ? palette.ink2 : palette.ink,
-                                )
-                              : TextStyle(
-                                  fontSize: widget.large
-                                      ? FontSizes.m
-                                      : FontSizes.s,
-                                  fontWeight: FontWeight.w500,
-                                  height: 1,
-                                  color: palette.ink2,
-                                ),
+                        child: _CutTo(
+                          cuts: widget.givesWay,
+                          child: Text(
+                            widget.label,
+                            maxLines: 1,
+                            softWrap: false,
+                            overflow: TextOverflow.ellipsis,
+                            style: outlined
+                                ? TextStyle(
+                                    fontSize: small
+                                        ? FontSizes.xs
+                                        : widget.large
+                                        ? FontSizes.l
+                                        : FontSizes.s,
+                                    height: 1,
+                                    color: small ? palette.ink2 : palette.ink,
+                                  )
+                                : TextStyle(
+                                    fontSize: widget.large
+                                        ? FontSizes.m
+                                        : FontSizes.s,
+                                    fontWeight: FontWeight.w500,
+                                    height: 1,
+                                    color: palette.ink2,
+                                  ),
+                          ),
                         ),
                       ),
                       if (outlined && detail != null)
@@ -240,6 +251,61 @@ class _HeaderChipState extends State<HeaderChip> {
       ),
     );
   }
+}
+
+/// [child], a [Text] that ends in … in less room than it needs, whose
+/// least width is its first character and its … while it [cuts], rather
+/// than its longest word: what lays it out by its least gives it that
+/// little room before anything else gives way ([HeaderChip.givesWay]). In
+/// less, a line that ends in … shows nothing at all.
+class _CutTo extends SingleChildRenderObjectWidget {
+  const _CutTo({required this.cuts, required Text super.child});
+
+  final bool cuts;
+
+  @override
+  _RenderCutTo createRenderObject(BuildContext context) =>
+      _RenderCutTo(cuts ? _leastIn(context) : null);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderCutTo renderObject) =>
+      renderObject.least = cuts ? _leastIn(context) : null;
+
+  /// How wide its child's first character and … stand, in its child's type
+  /// over [context]'s.
+  double _leastIn(BuildContext context) {
+    final text = child! as Text;
+    final painter = TextPainter(
+      text: TextSpan(
+        text: '${(text.data ?? '').characters.take(1)}…',
+        style: DefaultTextStyle.of(context).style.merge(text.style),
+      ),
+      maxLines: 1,
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout();
+    final width = painter.width.ceilToDouble();
+    painter.dispose();
+    return width;
+  }
+}
+
+class _RenderCutTo extends RenderProxyBox {
+  _RenderCutTo(this._least);
+
+  /// Its least width, or its child's while null.
+  double? _least;
+  set least(double? least) {
+    if (least == _least) return;
+    _least = least;
+    markNeedsLayout();
+  }
+
+  @override
+  double computeMinIntrinsicWidth(double height) => switch (_least) {
+    final least? => math.min(least, super.computeMinIntrinsicWidth(height)),
+    null => super.computeMinIntrinsicWidth(height),
+  };
 }
 
 /// A choice of one among a few, side by side (app.css's `.tabs`): the chosen

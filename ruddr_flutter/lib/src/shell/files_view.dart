@@ -112,13 +112,31 @@ import 'side_widths.dart';
 /// (motion.md, *Another view fades in*): Files, forward, from below, and
 /// Work, back, from above; the one it leaves only fades.
 class ProjectCode extends ConsumerWidget {
-  const ProjectCode({super.key, required this.project});
+  const ProjectCode({
+    super.key,
+    required this.project,
+    this.switchOver = false,
+  });
 
   final Project project;
 
+  /// Whether Code's switch stands over what it shows, in a band of its own
+  /// ([CodeSwitchBand]), as where its view's header can't hold it beside
+  /// its heading (L482).
+  final bool switchOver;
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) =>
-      _codeView(project, ref.watch(codeShowsProvider(project.id)));
+  Widget build(BuildContext context, WidgetRef ref) {
+    final view = _codeView(project, ref.watch(codeShowsProvider(project.id)));
+    if (!switchOver) return view;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        CodeSwitchBand(child: CodeSwitch(project: project.id)),
+        Expanded(child: view),
+      ],
+    );
+  }
 }
 
 /// [project]'s Code as [shows] says, narrowed to [chat]'s work when
@@ -184,25 +202,13 @@ class ChatCode extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // In a band of its own, as far under the door's title as over the
-        // column's edge, as the review's list holds its keys (A272;
-        // review.md, *Round 5*, *Code's switch*).
-        Padding(
-          padding: const EdgeInsets.fromLTRB(
-            codeColumnSide,
-            codeSwitchBand,
-            codeColumnSide,
-            codeSwitchBand,
-          ),
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: Tabs<CodeShows>(
-              values: CodeShows.values,
-              chosen: shows,
-              labelOf: (shows) => shows.label,
-              onChosen: ref.read(sidePanelProvider.notifier).showCode,
-              height: Tabs.heightOn(context),
-            ),
+        CodeSwitchBand(
+          child: Tabs<CodeShows>(
+            values: CodeShows.values,
+            chosen: shows,
+            labelOf: (shows) => shows.label,
+            onChosen: ref.read(sidePanelProvider.notifier).showCode,
+            height: Tabs.heightOn(context),
           ),
         ),
         Expanded(child: _codeView(project, shows, chat: chat)),
@@ -211,9 +217,34 @@ class ChatCode extends ConsumerWidget {
   }
 }
 
+/// Code's switch, [child], in a band of its own over what it shows, from
+/// the edge both its views stand their content on, Files' Find's and
+/// Work's rows' ([codeColumnSide]; look.md, *Tabs*), as far under the head
+/// as over the column's edge, as the review's list holds its keys (A272;
+/// review.md, *Round 5*, *Code's switch*): a chat's Code door's, and a
+/// project's Code's where its header can't hold it (L482).
+class CodeSwitchBand extends StatelessWidget {
+  const CodeSwitchBand({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(
+      codeColumnSide,
+      codeSwitchBand,
+      codeColumnSide,
+      codeSwitchBand,
+    ),
+    child: Align(alignment: Alignment.centerLeft, child: child),
+  );
+}
+
 /// What Code's head holds after its switch while Files shows (`.cvh .wt`,
 /// `.ib2`): the worktree's picker, Wrap while a file shows
-/// (review-speed/p4 n3) and Open in VS Code.
+/// (review-speed/p4 n3) and Open in VS Code. Short of room, the picker's
+/// words end in …, its chevron kept, and the two buttons stay whole
+/// (L482).
 class FilesHeadActions extends ConsumerWidget {
   const FilesHeadActions({super.key, required this.project});
 
@@ -234,7 +265,7 @@ class FilesHeadActions extends ConsumerWidget {
               mainAxisSize: MainAxisSize.min,
               spacing: 8,
               children: [
-                WorktreePicker(files: files),
+                Flexible(child: WorktreePicker(files: files)),
                 if (ref.watch(filesPlaceProvider(files)).file != null)
                   const CodeWrapButton(),
                 OpenInVsCode(files: files),
@@ -288,6 +319,9 @@ class WorktreePicker extends HookConsumerWidget {
           label: worktreeLabel(shown),
           onTap: toggle,
           large: large,
+          // Short of room in a head, its words give way to … before
+          // what stands beside them does (L482).
+          givesWay: true,
         ),
         panel: (context, close) => _WorktreeMenu(
           project: files.project,

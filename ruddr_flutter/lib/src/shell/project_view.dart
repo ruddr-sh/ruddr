@@ -48,6 +48,7 @@ import 'project_decisions.dart';
 import 'project_rename.dart';
 import 'project_terminals.dart';
 import 'files_view.dart';
+import '../widgets/giving_head.dart';
 import 'project_work.dart';
 import 'rail_state.dart';
 import 'send_note.dart';
@@ -79,9 +80,11 @@ String overviewSummary({
 /// One of [project]'s views, [page], with its header: its Overview, its
 /// Decisions, its Pages, with Find and the style button, its Notes, its
 /// Code, its folder after its name and its switch after them (A115), or its
-/// Terminals, how many run and ended after its name (A258). It
-/// takes the keyboard, clicks and taps only while the chat area shows it.
-class ProjectPageView extends ConsumerWidget {
+/// Terminals, how many run and ended after its name (A258); Code's
+/// switch on a row of its own under the header where the header can't
+/// hold it (L482). It takes the keyboard, clicks and taps only while the
+/// chat area shows it.
+class ProjectPageView extends HookConsumerWidget {
   const ProjectPageView({super.key, required this.project, required this.page});
 
   final Project project;
@@ -93,6 +96,9 @@ class ProjectPageView extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
+    // Whether Code's switch stands beside its heading, as its header last
+    // said it fits there.
+    final switchBeside = useState(true);
     return InputWhileShown(
       shows: (ref) => switch (ref.read(openPageProvider)) {
         (final shown, final page) =>
@@ -140,29 +146,18 @@ class ProjectPageView extends ConsumerWidget {
                           find: NotesFind(project: project),
                           action: NewNoteButton(project: project),
                         ),
-                        // The heading and the switch take the room up to
-                        // Files' actions, so they stand at the end: a loose
-                        // Flexible beside a Spacer kept half of it (L208).
-                        ProjectPage.code => Row(
-                          children: [
-                            Expanded(
-                              child: Row(
-                                children: [
-                                  Flexible(
-                                    child: _Heading(
-                                      title: ProjectPage.code.label,
-                                      detail:
-                                          '${project.name} · ${homeShortened(project.folder)}',
-                                      fills: false,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 18),
-                                  CodeSwitch(project: project.id),
-                                ],
-                              ),
-                            ),
-                            FilesHeadActions(project: project.id),
-                          ],
+                        // Files' actions stand at the head's end, however
+                        // long what comes before them (L208).
+                        ProjectPage.code => _HeadingBeside(
+                          title: ProjectPage.code.label,
+                          detail:
+                              '${project.name} · ${homeShortened(project.folder)}',
+                          beside: switchBeside.value
+                              ? CodeSwitch(project: project.id)
+                              : const SizedBox.shrink(),
+                          widths: CodeSwitch.widthsIn(context),
+                          onBesideFits: (fits) => switchBeside.value = fits,
+                          end: FilesHeadActions(project: project.id),
                         ),
                         ProjectPage.terminals => _TerminalsHeader(
                           project: project,
@@ -182,7 +177,10 @@ class ProjectPageView extends ConsumerWidget {
                   wide: true,
                 ),
                 ProjectPage.notes => ProjectNotes(project: project),
-                ProjectPage.code => ProjectCode(project: project),
+                ProjectPage.code => ProjectCode(
+                  project: project,
+                  switchOver: !switchBeside.value,
+                ),
                 ProjectPage.terminals => ProjectTerminals(project: project),
               },
             ),
@@ -254,15 +252,47 @@ class _Heading extends StatelessWidget {
   /// does with its switch after it.
   final bool fills;
 
+  /// Its name's type, in its [ink].
+  static TextStyle _titledIn(Color ink) =>
+      TextStyle(fontSize: FontSizes.l, fontWeight: FontWeight.w600, color: ink);
+
+  /// What comes after the name's muted type, in its [ink].
+  static TextStyle _mutedIn(Color ink) =>
+      TextStyle(fontSize: FontSizes.s, color: ink);
+
+  /// The room between the name and what comes after it.
+  static const detailGap = 8.0;
+
+  /// How wide [title] stands whole as a heading's name in [context]'s
+  /// type, to the next whole point.
+  static double nameWidthIn(BuildContext context, String title) =>
+      _widthIn(context, title, _titledIn(Palette.of(context).ink));
+
+  /// How wide [detail] stands whole after a heading's name in [context]'s
+  /// type, to the next whole point.
+  static double detailWidthIn(BuildContext context, String detail) =>
+      _widthIn(context, detail, _mutedIn(Palette.of(context).ink3));
+
+  static double _widthIn(BuildContext context, String text, TextStyle style) {
+    final painter = TextPainter(
+      text: TextSpan(
+        text: text,
+        style: DefaultTextStyle.of(context).style.merge(style),
+      ),
+      maxLines: 1,
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout();
+    final width = painter.width.ceilToDouble();
+    painter.dispose();
+    return width;
+  }
+
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    final titled = TextStyle(
-      fontSize: FontSizes.l,
-      fontWeight: FontWeight.w600,
-      color: palette.ink,
-    );
-    final muted = TextStyle(fontSize: FontSizes.s, color: palette.ink3);
+    final titled = _titledIn(palette.ink);
+    final muted = _mutedIn(palette.ink3);
     return LayoutBuilder(
       builder: (context, room) => Row(
         mainAxisSize: fills ? MainAxisSize.max : MainAxisSize.min,
@@ -283,7 +313,7 @@ class _Heading extends StatelessWidget {
           ),
           Flexible(
             child: Padding(
-              padding: const EdgeInsets.only(left: 8),
+              padding: const EdgeInsets.only(left: detailGap),
               child:
                   detailed?.call(muted) ??
                   Text(
@@ -297,6 +327,55 @@ class _Heading extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// A view's [_Heading] and its switch after it, [beside], and what
+/// stands at its [end], as Code's head with Files' actions (look.md,
+/// *Tabs*: a view's header keeps its picker beside its heading). Short of
+/// room, what comes after the name gives way first, then the switch's tabs
+/// narrow their sides, from its [widths]' whole down to its least, then
+/// what stands at its end gives way as far as it can, as the worktree's
+/// words end in …, then the name ends in … (L482). Where even that can't
+/// hold them, [beside] doesn't fit, and the head tells [onBesideFits].
+class _HeadingBeside extends StatelessWidget {
+  const _HeadingBeside({
+    required this.title,
+    required this.detail,
+    required this.beside,
+    required this.widths,
+    this.onBesideFits,
+    this.end,
+  });
+
+  final String title;
+  final String detail;
+  final Widget beside;
+  final Widget? end;
+
+  /// What learns whether [beside] fits beside the heading
+  /// ([GivingHead.onBesideFits]).
+  final ValueChanged<bool>? onBesideFits;
+
+  /// How wide [beside] stands with its tabs' sides whole, and at its
+  /// least.
+  final ({double whole, double least}) widths;
+
+  @override
+  Widget build(BuildContext context) {
+    final name = _Heading.nameWidthIn(context, title);
+    return GivingHead(
+      name: (whole: name, least: _Heading.nameWidthIn(context, '…')),
+      heading:
+          name + _Heading.detailGap + _Heading.detailWidthIn(context, detail),
+      beside: widths,
+      onBesideFits: onBesideFits,
+      children: [
+        _Heading(title: title, detail: detail, fills: false),
+        beside,
+        end ?? const SizedBox.shrink(),
+      ],
     );
   }
 }

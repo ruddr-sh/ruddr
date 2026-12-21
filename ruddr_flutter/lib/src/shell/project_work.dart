@@ -133,13 +133,36 @@ class CodeSwitch extends ConsumerWidget {
 
   final ProjectId project;
 
-  @override
-  Widget build(BuildContext context, WidgetRef ref) => Tabs<CodeShows>(
+  /// How wide it stands in [context]'s type: with its tabs' sides whole,
+  /// and at its least, their sides narrowed as far as a picker short of
+  /// room narrows them (look.md, *Tabs*), as a head lays out what stands
+  /// beside it.
+  static ({double whole, double least}) widthsIn(BuildContext context) {
+    final tabs = _tabs(context, CodeShows.work, onChosen: (_) {});
+    return (
+      whole: tabs.wholeWidthIn(context),
+      least: tabs.leastWidthIn(context),
+    );
+  }
+
+  /// Its tabs, [chosen] raised, a click on one [onChosen].
+  static Tabs<CodeShows> _tabs(
+    BuildContext context,
+    CodeShows chosen, {
+    required ValueChanged<CodeShows> onChosen,
+  }) => Tabs<CodeShows>(
     values: CodeShows.values,
-    chosen: ref.watch(codeShowsProvider(project)),
+    chosen: chosen,
     labelOf: (shows) => shows.label,
-    onChosen: ref.read(codeShowsProvider(project).notifier).show,
+    onChosen: onChosen,
     height: Tabs.heightOn(context),
+  );
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => _tabs(
+    context,
+    ref.watch(codeShowsProvider(project)),
+    onChosen: ref.read(codeShowsProvider(project).notifier).show,
   );
 }
 
