@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.316.6
+<!-- at 69f4c60e -->
+
+- perf: Serves your chats as soon as the server starts again after an install, reading the reviews' and decisions' git and Bring in's lists after them, so the app hears the server again within a few seconds, not 15 to 30. <!-- 20261220171751-S545.md -->
+
 ## 0.316.5
 <!-- at 33183e63 -->
 
