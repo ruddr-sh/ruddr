@@ -278,6 +278,9 @@ final class ChatWorld {
       senderChat: agents.chatAt,
       teamTarget: team.lineTarget,
       recordedLines: recordedLines,
+      // The lines its usage limits' lines take the place of, as the
+      // server's (S549).
+      limitLines: agents.limitLinesOf,
       images: images,
       // Only a message Ruddr typed shows queued as yours, as the server's
       // (S220), unless the test says what Ruddr typed.
@@ -296,6 +299,8 @@ final class ChatWorld {
     // left going or typed settles, and a start proves its asks, against the
     // transcript (§21, S207), as the server has it.
     agents.letQueueGo = transcripts.letQueueGo;
+    // A limit met in a thread's turn is that thread's too (S549).
+    agents.threadRunning = transcripts.threadRunningIn;
     agents.readTranscript = transcripts.page;
     agents.readNotes = transcripts.notesSince;
     final world = ChatWorld._(

@@ -62,6 +62,13 @@ fields:
   waitsFor: LimitWait?
   ### A wait's: when it goes on, or moves; null for none known.
   goesOnAt: DateTime?
+  ### The chat's thread whose turn it came in (S549; threads.md), by its
+  ### row's id: a limit's, a wait's, an answer's or a switch's, met while
+  ### a message of yours in the thread had its agent's turn going. Its line
+  ### is that thread's too, in its pages and its live stream, the chat's
+  ### own kept. Null for a turn of the chat's, and for a pin and a pick,
+  ### which you made.
+  threadId: int?
 indexes:
   chat_switch_chat_idx:
     fields: chatId

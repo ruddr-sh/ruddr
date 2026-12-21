@@ -205,6 +205,20 @@ String antigravityStep(
       : content,
 });
 
+/// Antigravity's `ERROR_MESSAGE` step [index], at [at] to the second, in
+/// agy's words of its failed try, [error], as its transcript writes one
+/// (S359): "You have exhausted your quota on this model." for its spent
+/// quota.
+String antigravityErrorStep(int index, String error, DateTime at) =>
+    jsonEncode({
+      'step_index': index,
+      'source': 'SYSTEM',
+      'type': 'ERROR_MESSAGE',
+      'status': 'DONE',
+      'error': error,
+      'created_at': '${at.toUtc().toIso8601String().split('.').first}Z',
+    });
+
 /// Waits until [agent]'s chat's row has read its transcript's turn that
 /// ended at [at], or a later one.
 Future<void> _turnRead(PauseWorld world, AgentView agent, DateTime at) =>

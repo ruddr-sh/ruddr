@@ -12,6 +12,7 @@ import '../chats/chat_images.dart';
 import '../generated/protocol.dart';
 import '../timing/model_build.dart' show BuildTiming;
 import 'adapter.dart';
+import 'answered.dart' show isAgentWords;
 import 'chat_links.dart';
 import 'chat_map.dart';
 import 'chat_tokens.dart';
@@ -87,6 +88,7 @@ final class TranscriptService {
     this.teamTarget,
     this.compactionLine,
     this.recordedLines,
+    this.limitLines,
     this.images,
     this.typedByRuddr,
     this.withSendId,
@@ -148,6 +150,13 @@ final class TranscriptService {
   /// decisions' cards and lines (§25), and its Allow?s that went (S31). A
   /// page takes them by time. None without it.
   final FutureOr<List<ChatItem>> Function(int chatId)? recordedLines;
+
+  /// The ids of the lines of chat `chatId`'s transcripts its usage limits'
+  /// lines take the place of (S204; AgentService.limitLinesOf), the
+  /// agent's own words of each: a notice it wrote after one of them, as
+  /// Claude's informational line, draws nothing wherever it's read (S549),
+  /// as one after a usage limit's line read with it. None without it.
+  final Set<String> Function(int chatId)? limitLines;
 
   /// Chat [chatId]'s [recordedLines], their read's time counted for the
   /// model build that asked for them, if any (S342; [BuildTiming]).
@@ -1116,15 +1125,18 @@ final class TranscriptService {
             each,
       ];
       final windows = <List<ChatItem>>[];
-      final read = await _pager(adapterFor(chat.agentKind)).readOn(
-        bounded,
-        PagePosition(start.index - file, start.offset),
-        (items) {
-          windows.add(items);
-          return false;
-        },
-        ledgerOf: _ledgerOf(chat),
-      );
+      final read =
+          await _pager(
+            _withoutLimitNotices(adapterFor(chat.agentKind), chatId),
+          ).readOn(
+            bounded,
+            PagePosition(start.index - file, start.offset),
+            (items) {
+              windows.add(items);
+              return false;
+            },
+            ledgerOf: _ledgerOf(chat),
+          );
       if (read == ReadOn.spent) return null;
       for (final window in windows.reversed) {
         // As its pages draw them, its tries' lines left out (S244).
@@ -2961,22 +2973,43 @@ final class TranscriptService {
   /// [before], or its newest (S94), as [page] reads the chat's: the lines
   /// of its spans in their order, each item marked with it, the other
   /// threads' messages among them left out, and its [recorded] lines, its
-  /// agent's messages through `ruddr thread`, among them by time.
+  /// agent's messages through `ruddr thread` and its chat's lines of the
+  /// turns it ran (S549), among them by time, one under an item's id in
+  /// that item's place. Of its chat's runs of tries of a lost connection or
+  /// capacity, [runs], those whose tries the page holds are its too, as
+  /// its chat's pages take them (S244, S549): each its line, in place of
+  /// what its tries drew, the agent's error and Ruddr's resume, which the
+  /// page leaves out. Of its chat's limits no thread was recorded for,
+  /// [unplaced], as one kept before a limit's thread was (S549), each whose
+  /// line's item the page holds is its too: its line in that item's place,
+  /// and the lines of its wait, its switch and its answer after it, those
+  /// before its agent's first words after it on the page.
   ///
   /// Throws [FormatException] for a cursor this server did not make.
   Future<ChatPage> threadPage(
     int chatId,
     int threadId, {
     List<ChatItem> recorded = const [],
+    List<ChatItem> runs = const [],
+    List<({ChatItem limit, List<ChatItem> after})> unplaced = const [],
     String? before,
   }) async => _outPage(
-    await _threadPage(chatId, threadId, recorded: recorded, before: before),
+    await _threadPage(
+      chatId,
+      threadId,
+      recorded: recorded,
+      runs: runs,
+      unplaced: unplaced,
+      before: before,
+    ),
   );
 
   Future<ChatPage> _threadPage(
     int chatId,
     int threadId, {
     List<ChatItem> recorded = const [],
+    List<ChatItem> runs = const [],
+    List<({ChatItem limit, List<ChatItem> after})> unplaced = const [],
     String? before,
   }) async {
     final chat = chatOf(chatId);
@@ -3027,14 +3060,42 @@ final class TranscriptService {
         ? null
         : page.items.firstOrNull?.at ?? cursor?.until;
     final until = cursor?.until;
+    // The runs of tries whose tries it holds are its own (S549): each
+    // line stands in its thread for what they drew, as in its chat.
+    final ownRuns = [
+      for (final run in runs)
+        if (page.items.any((item) => standsFor(run, item)))
+          run.copyWith(threadId: threadId),
+    ];
+    // A limit no thread was recorded for, whose line's item it holds, is
+    // its own, and so is what followed it until its agent's first words
+    // after it, which went on with its turn (S549): a switch you made
+    // later, as a pick's once it has room, is the chat's.
+    final placed = <ChatItem>[];
+    for (final (:limit, :after) in unplaced) {
+      final at = page.items.indexWhere((item) => item.id == limit.id);
+      if (at < 0) continue;
+      final answeredAt = page.items
+          .skip(at + 1)
+          .where(isAgentWords)
+          .firstOrNull
+          ?.at;
+      placed.addAll([
+        for (final line in [limit, ...after])
+          if (identical(line, limit) ||
+              answeredAt == null ||
+              line.at.isBefore(answeredAt))
+            line.copyWith(threadId: threadId),
+      ]);
+    }
     final inRange = _byTime([
-      for (final line in recorded)
+      for (final line in [...recorded, ...ownRuns, ...placed])
         if ((from == null || !line.at.isBefore(from)) &&
             (until == null || line.at.isBefore(until)))
           line,
     ]);
     final read = [
-      for (final item in page.items)
+      for (final item in withoutTries(page.items, runs))
         item.threadId == null ? item.copyWith(threadId: threadId) : item,
     ];
     final items = inRange.isEmpty ? read : _merged(read, inRange);
@@ -3051,7 +3112,7 @@ final class TranscriptService {
         items,
         told: cursor?.turn,
         lines: _byTime([
-          for (final line in recorded)
+          for (final line in [...recorded, ...runs])
             if (from != null && line.at.isBefore(from)) line,
         ]),
       ),
@@ -3129,13 +3190,17 @@ final class TranscriptService {
   /// transcript at [path] holds, read on from there as its tail reads one
   /// ([ThreadRouting]) (S94: a run whose lines came while the server was
   /// away): where it ends, at its turn's end or at your next message, null
-  /// while it goes on or once [maxScan] bytes are read; and when its
-  /// agent's latest words in it came, null for none. Null when no run of a
-  /// thread starts there.
-  Future<({int? end, DateTime? wordsAt})?> runOf(
+  /// while it goes on or once [maxScan] bytes are read; when its agent's
+  /// latest words in it came, null for none; and whether it was read
+  /// [whole], to its end or to its transcript's, before [maxScan] bytes
+  /// ran out. Null when no run of a thread starts there: your message
+  /// tagged with it, or Ruddr's resume going on with thread [threadId]'s
+  /// run a failure's end cut short (S549; ThreadRouting).
+  Future<({int? end, DateTime? wordsAt, bool whole})?> runOf(
     int chatId,
     String path,
     int start, {
+    required int threadId,
     int maxScan = 64 * 1024 * 1024,
   }) async {
     final chat = chatOf(chatId);
@@ -3144,14 +3209,19 @@ final class TranscriptService {
     if (!await source.exists()) return null;
     final adapter = _adapterOf(chat);
     final hints = adapter.queueHints;
-    final routing = ThreadRouting();
+    final routing = ThreadRouting((
+      threadId: threadId,
+      start: start,
+      at: DateTime.utc(0),
+    ));
     DateTime? wordsAt;
+    final budget = ReadBudget(maxScan);
     final raf = await source.open();
     try {
       await for (final (:offset, :text) in linesFrom(
         raf,
         start,
-        budget: ReadBudget(maxScan),
+        budget: budget,
       )) {
         if (text == null) continue;
         // Its first line is your message that started it; of the rest,
@@ -3174,15 +3244,16 @@ final class TranscriptService {
                     ? offset + utf8.encode(text).length + 1
                     : offset,
                 wordsAt: wordsAt,
+                whole: true,
               );
-            } else if (item.kind == ChatItemKind.assistantText &&
+            } else if (isAgentWords(item) &&
                 step.threadId != null &&
                 step.threadId == routing.run?.threadId &&
                 (wordsAt == null || item.at.isAfter(wordsAt))) {
               wordsAt = item.at;
             }
           case TurnAborted() when offset > start:
-            return (end: offset, wordsAt: wordsAt);
+            return (end: offset, wordsAt: wordsAt, whole: true);
           default:
             if (offset == start) return null;
         }
@@ -3194,13 +3265,14 @@ final class TranscriptService {
                 ? offset + utf8.encode(text).length + 1
                 : offset,
             wordsAt: wordsAt,
+            whole: true,
           );
         }
       }
     } finally {
       await raf.close();
     }
-    return (end: null, wordsAt: wordsAt);
+    return (end: null, wordsAt: wordsAt, whole: !budget.spent);
   }
 
   /// What the app's thread holds as it reaches the first of [items], [chat]'s
@@ -3249,22 +3321,25 @@ final class TranscriptService {
       }
     }
 
-    final read = await _pager(adapterFor(chat.agentKind)).readOn(
-      files,
-      before,
-      ledgerOf: _ledgerOf(chat),
-      (read) {
-        // As its pages draw them, its tries' lines left out (S244).
-        for (final item in withoutTries(read, lines).reversed) {
-          takeLinesFrom(item.at);
-          reader
-            ..takeTurns(item)
-            ..takeRun(item);
-          if (reader.told) return true;
-        }
-        return false;
-      },
-    );
+    final read =
+        await _pager(
+          _withoutLimitNotices(adapterFor(chat.agentKind), chat.id!),
+        ).readOn(
+          files,
+          before,
+          ledgerOf: _ledgerOf(chat),
+          (read) {
+            // As its pages draw them, its tries' lines left out (S244).
+            for (final item in withoutTries(read, lines).reversed) {
+              takeLinesFrom(item.at);
+              reader
+                ..takeTurns(item)
+                ..takeRun(item);
+              if (reader.told) return true;
+            }
+            return false;
+          },
+        );
     final ChatPageLead? lead;
     if (read == ReadOn.atStart && !reader.told) {
       takeLinesFrom(null);
@@ -3310,6 +3385,13 @@ final class TranscriptService {
     return merged..addAll(recorded.skip(next));
   }
 
+  /// [inner], chat [chatId]'s reader, drawing nothing of a notice its agent
+  /// wrote after a usage limit's own line (S549; [_WithoutLimitNotices]).
+  _WithoutLimitNotices _withoutLimitNotices(
+    TranscriptAdapter inner,
+    int chatId,
+  ) => _WithoutLimitNotices(inner, limitLines?.call(chatId) ?? const {});
+
   /// [chat]'s agent's adapter, its messages from other agents naming their
   /// sender's chat, its team lines naming their member's chat (§20), and
   /// your messages showing their images (S72). A tail's, with its
@@ -3331,7 +3413,7 @@ final class TranscriptService {
     PagesPass? pass,
   }) {
     final agent = adapterFor(chat.agentKind, wholeToolText: wholeToolText);
-    final read = pass?.over(agent) ?? agent;
+    final read = _withoutLimitNotices(pass?.over(agent) ?? agent, chat.id!);
     final withImages = switch (images) {
       final images? => _WithImages(
         read,
@@ -3399,6 +3481,13 @@ final class TranscriptService {
     }
     return null;
   }
+
+  /// The chat's thread whose turn chat [chatId]'s agent works on now, by
+  /// its row's id, as its rail's tail routes its lines (S549;
+  /// ChatTail.runningThread): a message of yours in it started that turn,
+  /// not yet ended. Null for a turn of the chat's, at rest, or with no
+  /// tail.
+  int? threadRunningIn(int chatId) => _feeding[chatId]?.runningThread;
 
   /// The messages in chat [chatId]'s agent's own queue now, as its rail's
   /// tail reads them from its transcript (§9.4; S154): none with no tail.
@@ -4878,6 +4967,53 @@ final class _WithCompactions implements TranscriptAdapter {
     // A page's next window is older: what this one read came after it.
     if (!live) _latest = null;
     return inner.settle(items);
+  }
+}
+
+/// [inner], drawing nothing of a notice its agent wrote after a usage
+/// limit's own line (S549): Claude's informational line whose parent is its
+/// API error line of a usage limit ([ItemEntry.parentLine]), "Usage limit
+/// reached · set to continue automatically at 11am". The limit's line
+/// stands for both (S204), and the wait's or the switch's after it say
+/// what happened. Its parent is a line its chat's limit lines take the
+/// place of ([limits], as the reader begins), or one this reader parsed
+/// before it as a usage limit's ([ChatItem.failureCause]), as a read in
+/// their order meets it before its notice.
+final class _WithoutLimitNotices implements TranscriptAdapter {
+  _WithoutLimitNotices(this.inner, Set<String> limits) : _limits = {...limits};
+
+  final TranscriptAdapter inner;
+
+  /// The ids of the lines known to be a usage limit's own.
+  final Set<String> _limits;
+
+  @override
+  List<String> get queueHints => inner.queueHints;
+
+  @override
+  bool mayTellAnswer(String line) => inner.mayTellAnswer(line);
+
+  @override
+  String lineMarkOf(String itemId) => inner.lineMarkOf(itemId);
+
+  @override
+  VersionNamed? versionOf(String line) => inner.versionOf(line);
+
+  @override
+  List<ChatItem> settle(List<ChatItem> items) => inner.settle(items);
+
+  @override
+  TranscriptEntry parse(String line) {
+    final entry = inner.parse(line);
+    if (entry is! ItemEntry) return entry;
+    final item = entry.item;
+    if (item.failureCause == InterruptionCause.usageLimit) _limits.add(item.id);
+    return switch (entry.parentLine) {
+      final parent?
+          when item.kind == ChatItemKind.notice && _limits.contains(parent) =>
+        const Skipped(),
+      _ => entry,
+    };
   }
 }
 

@@ -485,6 +485,49 @@ void main() {
       );
 
       group(
+        'Given a Claude chat whose agent answered "Write the landing copy." with "On it." at 16:50,',
+        () {
+          late ResumeWorld world;
+          late _Agent agent;
+
+          setUpAll(() async {
+            world = await ResumeWorld.start(builder, clock: FakeClock(limitAt));
+            agent = await world.idleAgent('s549-too-large');
+            await world.writes(agent.path, [
+              claudePrompt('p1', 'Write the landing copy.', answeredAt),
+              claudeReply('r1', 'On it.', answeredAt, tokens: 5000),
+              claudeTurnEnd('e1', answeredAt),
+            ]);
+            await world.readThrough(agent.chatId, agent.path);
+          });
+
+          test(
+            'when you write "Shorten it." at 17:00, and Claude\'s request fails as too large, saying "API Error: Request is too large", '
+            'then its row\'s line is your "Shorten it.", never the error\'s words.',
+            () async {
+              await world.writes(agent.path, [
+                claudePrompt('p2', 'Shorten it.', limitAt),
+                claudeApiError(
+                  'e2',
+                  'API Error: Request is too large',
+                  limitAt,
+                  error: 'invalid_request',
+                  apiError: 'prompt_too_long',
+                ),
+              ]);
+              await world.readThrough(agent.chatId, agent.path);
+
+              final line = world.chats.list.rowOf(agent.chatId)?.line;
+              expect(
+                [line?.kind, line?.text],
+                [ChatItemKind.userText, 'Shorten it.'],
+              );
+            },
+          );
+        },
+      );
+
+      group(
         'Given a coordinator whose agent answered "Plan round 3." with "Landing round 2 is under way." at 17:00, its row on the rail,',
         () {
           late StateWorld world;

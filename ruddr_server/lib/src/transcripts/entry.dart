@@ -89,9 +89,15 @@ final class ItemEntry extends TranscriptEntry {
     this.endsSession,
     this.pollsSession,
     this.pollsCell,
+    this.parentLine,
   });
 
   final ChatItem item;
+
+  /// The id of the line its agent wrote it after, as its line names its
+  /// parent (S549): Claude's informational line's `parentUuid`, which a
+  /// usage limit's API error line is the parent of; null for any other.
+  final String? parentLine;
 
   /// The session whose command its line's record ends, as Codex's
   /// CommandExecution names its `process_id` (S58): one a call left
@@ -181,6 +187,7 @@ final class ItemEntry extends TranscriptEntry {
     endsSession: endsSession,
     pollsSession: pollsSession,
     pollsCell: pollsCell,
+    parentLine: parentLine,
   );
 
   /// This entry, drawing [after] after its item.
@@ -201,6 +208,7 @@ final class ItemEntry extends TranscriptEntry {
     endsSession: endsSession,
     pollsSession: pollsSession,
     pollsCell: pollsCell,
+    parentLine: parentLine,
   );
 
   /// This entry, its line the message [sentAs] in its agent's own queue
@@ -222,6 +230,7 @@ final class ItemEntry extends TranscriptEntry {
     endsSession: endsSession,
     pollsSession: pollsSession,
     pollsCell: pollsCell,
+    parentLine: parentLine,
   );
 
   /// The other Claude session a message from it, or a message to it,

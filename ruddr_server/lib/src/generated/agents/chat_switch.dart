@@ -44,6 +44,7 @@ abstract class ChatSwitch
     this.by,
     this.waitsFor,
     this.goesOnAt,
+    this.threadId,
   });
 
   factory ChatSwitch({
@@ -63,6 +64,7 @@ abstract class ChatSwitch
     String? by,
     _izyc8b3z.LimitWait? waitsFor,
     DateTime? goesOnAt,
+    int? threadId,
   }) = _ChatSwitchImpl;
 
   factory ChatSwitch.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -99,6 +101,7 @@ abstract class ChatSwitch
       goesOnAt: jsonSerialization['goesOnAt'] == null
           ? null
           : _is.DateTimeJsonExtension.fromJson(jsonSerialization['goesOnAt']),
+      threadId: jsonSerialization['threadId'] as int?,
     );
   }
 
@@ -174,6 +177,14 @@ abstract class ChatSwitch
   /// A wait's: when it goes on, or moves; null for none known.
   DateTime? goesOnAt;
 
+  /// The chat's thread whose turn it came in (S549; threads.md), by its
+  /// row's id: a limit's, a wait's, an answer's or a switch's, met while
+  /// a message of yours in the thread had its agent's turn going. Its line
+  /// is that thread's too, in its pages and its live stream, the chat's
+  /// own kept. Null for a turn of the chat's, and for a pin and a pick,
+  /// which you made.
+  int? threadId;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -197,6 +208,7 @@ abstract class ChatSwitch
     String? by,
     _izyc8b3z.LimitWait? waitsFor,
     DateTime? goesOnAt = const _is.$UndefinedDateTime(),
+    int? threadId,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -218,6 +230,7 @@ abstract class ChatSwitch
       if (by != null) 'by': by,
       if (waitsFor != null) 'waitsFor': waitsFor?.toJson(),
       if (goesOnAt != null) 'goesOnAt': goesOnAt?.toJson(),
+      if (threadId != null) 'threadId': threadId,
     };
   }
 
@@ -274,6 +287,7 @@ class _ChatSwitchImpl extends ChatSwitch {
     String? by,
     _izyc8b3z.LimitWait? waitsFor,
     DateTime? goesOnAt,
+    int? threadId,
   }) : super._(
          id: id,
          chatId: chatId,
@@ -291,6 +305,7 @@ class _ChatSwitchImpl extends ChatSwitch {
          by: by,
          waitsFor: waitsFor,
          goesOnAt: goesOnAt,
+         threadId: threadId,
        );
 
   /// Returns a shallow copy of this [ChatSwitch]
@@ -314,6 +329,7 @@ class _ChatSwitchImpl extends ChatSwitch {
     Object? by = _Undefined,
     Object? waitsFor = _Undefined,
     DateTime? goesOnAt = const _is.$UndefinedDateTime(),
+    Object? threadId = _Undefined,
   }) {
     return ChatSwitch(
       id: id is int? ? id : this.id,
@@ -332,6 +348,7 @@ class _ChatSwitchImpl extends ChatSwitch {
       by: by is String? ? by : this.by,
       waitsFor: waitsFor is _izyc8b3z.LimitWait? ? waitsFor : this.waitsFor,
       goesOnAt: goesOnAt is _is.UndefinedSentinel ? this.goesOnAt : goesOnAt,
+      threadId: threadId is int? ? threadId : this.threadId,
     );
   }
 }
@@ -419,6 +436,11 @@ class ChatSwitchUpdateTable extends _is.UpdateTable<ChatSwitchTable> {
         table.goesOnAt,
         value,
       );
+
+  _is.ColumnValue<int, int> threadId(int? value) => _is.ColumnValue(
+    table.threadId,
+    value,
+  );
 }
 
 class ChatSwitchTable extends _is.Table<int?> {
@@ -484,6 +506,10 @@ class ChatSwitchTable extends _is.Table<int?> {
     );
     goesOnAt = _is.ColumnDateTime(
       'goesOnAt',
+      this,
+    );
+    threadId = _is.ColumnInt(
+      'threadId',
       this,
     );
   }
@@ -555,6 +581,14 @@ class ChatSwitchTable extends _is.Table<int?> {
   /// A wait's: when it goes on, or moves; null for none known.
   late final _is.ColumnDateTime goesOnAt;
 
+  /// The chat's thread whose turn it came in (S549; threads.md), by its
+  /// row's id: a limit's, a wait's, an answer's or a switch's, met while
+  /// a message of yours in the thread had its agent's turn going. Its line
+  /// is that thread's too, in its pages and its live stream, the chat's
+  /// own kept. Null for a turn of the chat's, and for a pin and a pick,
+  /// which you made.
+  late final _is.ColumnInt threadId;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -573,6 +607,7 @@ class ChatSwitchTable extends _is.Table<int?> {
     by,
     waitsFor,
     goesOnAt,
+    threadId,
   ];
 }
 

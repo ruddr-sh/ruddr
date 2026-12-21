@@ -127,8 +127,21 @@ final class ThreadStep {
 /// queue's items and what the server typed never move a run, and the
 /// chat's pages keep the first two where the run leaves them ([inRunOf]);
 /// a compaction neither starts a turn nor carries one on.
+///
+/// Ruddr's resume goes on with the turn a failure's end cut short, whoever
+/// started it (S549; team/p29 A, as TurnAnswers reads it): one that
+/// starts the next turn opens that run's thread's again, as Codex's failed
+/// task ends its turn before Ruddr resumes it at the limit's reset.
 final class ThreadRouting {
+  /// With the run a failure's end cut short before the first line it
+  /// takes, if any: a run read on from Ruddr's resume that went on with it.
+  ThreadRouting([this._cut]);
+
   ThreadRun? _run;
+
+  /// The run a failure's end cut short, until the next turn starts: Ruddr's
+  /// resume starting it goes on with that run's thread.
+  ThreadRun? _cut;
 
   /// The newest message of yours in the turn under way, by its item's id:
   /// the one that opened it, or one it took while it worked; null for none
@@ -144,6 +157,11 @@ final class ThreadRouting {
 
   /// The run under way; null for none.
   ThreadRun? get run => _run;
+
+  /// The thread whose turn goes on: the run under way's, or the one a
+  /// failure's end cut short, which Ruddr's resume goes on with; null for
+  /// none.
+  int? get turnThread => (_run ?? _cut)?.threadId;
 
   /// Takes the line at [offset] whose first item is [item]; returns what
   /// it did.
@@ -166,6 +184,12 @@ final class ThreadRouting {
     }
     final starts = !_turnGoesOn;
     _turnGoesOn = true;
+    final cut = _cut;
+    if (starts) _cut = null;
+    if (starts && cut != null && item.ruddrResume == true) {
+      _run = (threadId: cut.threadId, start: offset, at: item.at);
+      return ThreadStep(threadId: cut.threadId, opens: ThreadSpanKind.turn);
+    }
     if (item.kind == ChatItemKind.userText) {
       _yours = item.id;
       final ended = _run;
@@ -193,10 +217,12 @@ final class ThreadRouting {
   }
 
   /// Takes a turn's end, Claude's turn_duration or Codex's task_complete
-  /// or interrupt; returns the run it ended, if any.
-  ThreadRun? endTurn() {
+  /// or interrupt, [failed] when a failure ended it; returns the run it
+  /// ended, if any.
+  ThreadRun? endTurn({bool failed = false}) {
     final run = _run;
     _run = null;
+    _cut = failed ? run : null;
     _yours = null;
     _turnGoesOn = false;
     return run;

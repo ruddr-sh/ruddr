@@ -538,7 +538,8 @@ abstract class ChatItem
 
   /// Why its line's turn ended short (S146), as its adapter reads it: a
   /// lost connection or capacity's line is its run's, which its
-  /// lostConnection line stands for (S244); null for any other item.
+  /// lostConnection line stands for (S244); unknown for a failure whose
+  /// cause it maps to none (S549); null for any other item.
   _ip0x67ji.InterruptionCause? failureCause;
 
   /// True for an item its agent's transcript made (S242): set by the one

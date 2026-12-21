@@ -17,6 +17,7 @@ import 'package:ruddr_server/src/machine/provider_accounts.dart'
 import 'package:ruddr_server/src/machine/subscription_room.dart';
 import 'package:ruddr_server/src/machine/subscriptions.dart';
 import 'package:ruddr_server/src/roles/roles.dart';
+import 'package:ruddr_server/src/threads/thread_service.dart';
 import 'package:test/test.dart';
 
 import '../../agents/support/fake_terminals.dart';
@@ -25,6 +26,7 @@ import '../../decisions/support/decision_world.dart';
 import '../../hc/support/fake_core.dart';
 import '../../hc/support/waits.dart';
 import '../../integration/test_tools/serverpod_test_tools.dart';
+import '../../transcripts/support/fixtures.dart' show scratchFolder;
 import 'chat_world.dart';
 import 'fake_clock.dart';
 import 'held_sessions.dart';
@@ -42,6 +44,7 @@ final class ResumeWorld {
     this.logLines,
     this.calls,
     this.picks,
+    this.threads,
   );
 
   /// Starts the services, on a new fake core, or on [core] and its
@@ -76,7 +79,8 @@ final class ResumeWorld {
   /// status, with when it runs out, is [loginStatus]'s, a subscription's
   /// under its login file or its token (S371). With [picksWithin], your
   /// picks go into its agents as the server types them (Picks), each
-  /// taken within it (S506).
+  /// taken within it (S506). With [threads], its chats' threads run as
+  /// `run` wires them (S94), their lines in its chats' pages.
   static Future<ResumeWorld> start(
     TestSessionBuilder sessionBuilder, {
     required FakeClock clock,
@@ -111,6 +115,7 @@ final class ResumeWorld {
     })?
     loginStatus,
     Duration? picksWithin,
+    bool threads = false,
   }) async {
     // The chats the scenarios before it left in the database are none of
     // its own: once its scenario is done, those it made go as a deletion
@@ -177,6 +182,24 @@ final class ResumeWorld {
       starting = resume.start();
     }
 
+    // Its chats' threads, read once the agents start, before the rail's rows
+    // start their tails, as ThreadWorld starts them.
+    ThreadService? threading;
+    Future<void> startThreads(ChatWorld chats) async {
+      if (!threads) return;
+      final started = threading = ThreadService(
+        directory: (await scratchFolder()).path,
+        withSession: chats.withSession,
+        agents: chats.agents,
+        transcripts: chats.transcripts,
+        team: chats.team,
+        list: chats.list,
+        now: clock.now,
+      );
+      await started.start();
+      addTearDown(started.close);
+    }
+
     final ChatWorld chats;
     DecisionWorld? decisions;
     if (checks) {
@@ -216,6 +239,8 @@ final class ResumeWorld {
           ...started.agents.switchLinesOf(chatId),
           // Its runs of tries (S244), as `run` has them.
           ...started.agents.lostConnectionLinesOf(chatId),
+          // Its threads' lines (S94).
+          ...?threading?.chatLinesOf(chatId),
         ],
         agentSessions: agentSessions,
         waitsForHc: waitsForHc,
@@ -226,7 +251,10 @@ final class ResumeWorld {
         // AutoResume follows the rows' tails before they open, as `run`
         // starts it (S343): a tail tells the turn its transcript holds
         // open as it opens, to whoever follows it then.
-        beforeRows: (world) async => startResume(world, null),
+        beforeRows: (world) async {
+          await startThreads(world);
+          startResume(world, null);
+        },
         tailPace: tailPace,
       );
     }
@@ -293,8 +321,12 @@ final class ResumeWorld {
       logLines,
       calling,
       picks,
+      threading,
     );
   }
+
+  /// Its chats' threads, with [ResumeWorld.start]'s `threads`.
+  final ThreadService? threads;
 
   /// Your picks of what its agents run on, with [ResumeWorld.start]'s
   /// `picksWithin`.
@@ -320,6 +352,7 @@ final class ResumeWorld {
   /// core and its terminals remain.
   Future<void> close() async {
     await resume.close();
+    await threads?.close();
     await chats.close();
   }
 
@@ -493,6 +526,27 @@ String claudeApiError(
         'resetsAt': ?_seconds(resetsAt),
       },
     },
+});
+
+/// Claude's informational line [id], at [at], in its [text], after the
+/// line [parent] names, as Claude Code 2.1.353 writes one after its API
+/// error line of a usage limit (S549): "Usage limit reached · set to
+/// continue automatically at 11am".
+String claudeInformational(
+  String id,
+  String text,
+  DateTime at, {
+  required String parent,
+}) => jsonEncode({
+  'parentUuid': parent,
+  'isSidechain': false,
+  'type': 'system',
+  'subtype': 'informational',
+  'content': text,
+  'isMeta': false,
+  'timestamp': at.toUtc().toIso8601String(),
+  'uuid': id,
+  'level': 'notice',
 });
 
 /// [at] in seconds since the epoch, as Claude's rate limits give it.

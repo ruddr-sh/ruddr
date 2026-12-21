@@ -6,6 +6,7 @@ import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../transcripts/support/fixtures.dart';
 import 'support/compaction_world.dart';
+import 'support/resume_world.dart' show claudeApiError;
 
 /// A chat's row says when its agent last answered you (S82; the owner,
 /// 2026-11-11: "an answer from a question of mine is [a dot]"): the end of
@@ -287,6 +288,36 @@ void main() {
                   'p2',
                   'And the lexer?',
                   DateTime.utc(2026, 11, 12, 10, 10),
+                ),
+                claudeTurnEnd('e2', DateTime.utc(2026, 11, 12, 10, 10, 6)),
+              ],
+              end: DateTime.utc(2026, 11, 12, 10, 10, 6),
+            );
+
+            expect(row.answeredAt, DateTime.utc(2026, 11, 12, 10, 0, 6));
+          },
+        );
+
+        test(
+          'when your message comes, Claude\'s request fails as too large, saying "API Error: Request is too large", and its turn ends at 10:10:06, '
+          'then its row still says it answered you at 10:00:06.',
+          () async {
+            final row = await rowAfter(
+              world,
+              agent.chatId,
+              path,
+              [
+                claudePrompt(
+                  'p2',
+                  'And the lexer?',
+                  DateTime.utc(2026, 11, 12, 10, 10),
+                ),
+                claudeApiError(
+                  'r2',
+                  'API Error: Request is too large',
+                  DateTime.utc(2026, 11, 12, 10, 10, 5),
+                  error: 'invalid_request',
+                  apiError: 'prompt_too_long',
                 ),
                 claudeTurnEnd('e2', DateTime.utc(2026, 11, 12, 10, 10, 6)),
               ],

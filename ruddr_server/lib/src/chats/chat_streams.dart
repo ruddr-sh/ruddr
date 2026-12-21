@@ -15,7 +15,7 @@ import '../transcripts/chat_tail.dart';
 import '../transcripts/entry.dart' show RunningCalls;
 import '../transcripts/tail_view.dart';
 import '../transcripts/transcript_service.dart';
-import 'auto_resume.dart' show heldForLostConnection;
+import 'auto_resume.dart' show heldFromLive;
 import 'chat_list.dart';
 import 'chat_models.dart';
 import 'history_expiry.dart';
@@ -579,7 +579,7 @@ final class ChatStreams {
         ) {
           final shown = [
             for (final item in items)
-              if (!heldForLostConnection(agents, chatId, item)) item,
+              if (!heldFromLive(agents, chatId, item)) item,
           ];
           toldCalls
             ..addAll([
@@ -599,8 +599,9 @@ final class ChatStreams {
             (event) {
               final out = switch (event) {
                 // A run of tries' line stands for what each try draws
-                // (S244): its error and Ruddr's resume stay out. Then the
-                // calls it told that stopped.
+                // (S244): its error and Ruddr's resume stay out, as a
+                // limit's agent's error does (S549). Then the calls it told
+                // that stopped.
                 TailItems(
                   :final items,
                   :final removedIds,

@@ -192,7 +192,8 @@ fields:
   lostConnection: LostConnectionLine?
   ### Why its line's turn ended short (S146), as its adapter reads it: a
   ### lost connection or capacity's line is its run's, which its
-  ### lostConnection line stands for (S244); null for any other item.
+  ### lostConnection line stands for (S244); unknown for a failure whose
+  ### cause it maps to none (S549); null for any other item.
   failureCause: InterruptionCause?, scope=serverOnly
   ### True for an item its agent's transcript made (S242): set by the one
   ### maker of the vendor adapters' items and by a fill's rests, which

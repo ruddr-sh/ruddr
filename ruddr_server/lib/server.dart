@@ -877,6 +877,9 @@ Future<Serverpod> run(List<String> args) async {
       ...RuddrServices.threads.chatLinesOf(chatId),
       ...compactions.notSeenLinesOf(chatId),
     ],
+    // The lines its usage limits' lines take the place of, whose notice of
+    // its agent's after them draws nothing (S549).
+    limitLines: agents.limitLinesOf,
     images: images,
     // Only a message Ruddr typed shows queued as yours (S220).
     typedByRuddr: agents.typedQueued,
@@ -952,6 +955,8 @@ Future<Serverpod> run(List<String> args) async {
   agents.forgetTranscript = transcripts.forgetSession;
   // A restart at a limit takes Claude's queue along (S204).
   agents.letQueueGo = transcripts.letQueueGo;
+  // A limit met in a thread's turn is that thread's too (S549).
+  agents.threadRunning = transcripts.threadRunningIn;
   final approvals = RuddrServices.approvals = ApprovalService(
     agents: agents,
     lines: approvalLines,

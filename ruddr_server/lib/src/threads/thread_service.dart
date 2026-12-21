@@ -10,6 +10,7 @@ import '../decisions/thread_file.dart';
 import '../generated/protocol.dart';
 import '../team/team_service.dart';
 import '../transcripts/adapter.dart' show oneLine;
+import '../transcripts/answered.dart' show isAgentWords;
 import '../transcripts/chat_tail.dart';
 import '../transcripts/thread_routing.dart';
 import '../transcripts/transcript_service.dart';
@@ -345,7 +346,16 @@ final class ThreadService implements ThreadIndex {
   /// The page of thread [threadId]'s messages ending at the cursor
   /// [before], or its newest (threads.page), as a chat's pages read: the
   /// message it started from, yours, the turns they started and its
-  /// agent's messages through `ruddr thread`, each item marked with it.
+  /// agent's messages through `ruddr thread`, each item marked with it;
+  /// and the chat's lines of its switches at a limit met in those turns
+  /// (S549; AgentService.switchLinesIn), a limit's in place of the agent's
+  /// own line of it, and of its runs of tries of a lost connection or
+  /// capacity whose tries those turns hold (AgentService
+  /// .lostConnectionLinesOf), in place of what they drew, as the chat's
+  /// pages hold them; a limit no thread was recorded for, as one kept
+  /// before S549, its line in the place of its item there, with the lines
+  /// of its wait, its switch and its answer after it (AgentService
+  /// .unplacedLimitsOf).
   ///
   /// Throws [AgentException]: `notFound` for no such thread, `invalid` for
   /// a cursor the server didn't make.
@@ -356,7 +366,12 @@ final class ThreadService implements ThreadIndex {
       return await transcripts.threadPage(
         row.chatId,
         threadId,
-        recorded: await _messagesOf(row),
+        recorded: [
+          ...await _messagesOf(row),
+          ...agents.switchLinesIn(row.chatId, threadId),
+        ],
+        runs: agents.lostConnectionLinesOf(row.chatId),
+        unplaced: agents.unplacedLimitsOf(row.chatId),
         before: before,
       );
     } on FormatException catch (error) {
@@ -710,12 +725,12 @@ final class ThreadService implements ThreadIndex {
             ),
           ),
         );
+      // Its agent's words alone: a limit's notice, or any line its adapter
+      // reads as a failure, is no answer of its (S549).
       case TailItems(:final items):
         final words = [
           for (final item in items)
-            if (item.threadId != null &&
-                item.kind == ChatItemKind.assistantText &&
-                !item.queued)
+            if (item.threadId != null && isAgentWords(item) && !item.queued)
               item,
         ];
         if (words.isNotEmpty) _inTurn(() => _answered(told.chatId, words));
@@ -827,9 +842,17 @@ final class ThreadService implements ThreadIndex {
   /// Reads [span]'s run on from its start as the tail would have read it:
   /// it closes where its transcript shows its end, and its agent's latest
   /// words in it are taken ([_agentWords]), those that came while the
-  /// server was away included.
+  /// server was away included. One counted answered that holds none of its
+  /// agent's words, read whole, answered no one: a server before S549
+  /// counted a failure's line as its words, as Claude's notice of its
+  /// usage limit ([isAgentWords]), and that count goes ([_unanswered]).
   Future<void> _settle(ThreadSpan span) async {
-    final run = await transcripts.runOf(span.chatId, span.path, span.start);
+    final run = await transcripts.runOf(
+      span.chatId,
+      span.path,
+      span.start,
+      threadId: span.threadId,
+    );
     if (run == null) return;
     var kept = span;
     if (run.end case final end?) {
@@ -837,9 +860,64 @@ final class ThreadService implements ThreadIndex {
       await _keepSpan(kept);
     }
     final row = _threads[span.threadId];
-    if (row != null && run.wordsAt != null) {
-      await _agentWords(row, run.wordsAt!, kept);
+    if (row == null) return;
+    if (run.wordsAt case final at?) {
+      await _agentWords(row, at, kept);
+    } else if (kept.answered && run.whole) {
+      await _unanswered(row, kept);
     }
+  }
+
+  /// [turn], thread [row]'s turn counted answered, answered no one
+  /// ([_settle]): it counts no more among its replies, and its agent's
+  /// latest words are those it had besides, its messages through `ruddr
+  /// thread` and its other turns' words; its latest message, theirs or
+  /// yours, whichever came last: yours its row's last where that was
+  /// yours, as one Claude holds queued, or the latest starting one of its
+  /// spans.
+  Future<void> _unanswered(ChatThread row, ThreadSpan turn) async {
+    await _keepSpan(turn.copyWith(answered: false));
+    DateTime? agentAt;
+    for (final message in await _messagesOf(row)) {
+      agentAt = _later(agentAt, message.at);
+    }
+    final spans = [
+      for (final span in _spans[row.chatId] ?? const <ThreadSpan>[])
+        if (span.threadId == row.id) span,
+    ];
+    for (final other in spans) {
+      if (other.kind != ThreadSpanKind.turn ||
+          !other.answered ||
+          (other.path == turn.path && other.start == turn.start)) {
+        continue;
+      }
+      final run = await transcripts.runOf(
+        other.chatId,
+        other.path,
+        other.start,
+        threadId: other.threadId,
+      );
+      if (run?.wordsAt case final at?) agentAt = _later(agentAt, at);
+    }
+    // Yours, the latest: the row's last message where it was yours, as a
+    // message Claude holds queued that starts no span yet, else the
+    // latest that started one of its spans.
+    var yours = turn.at;
+    if (row.lastAt case final at? when !row.lastByAgent) {
+      yours = _later(yours, at);
+    }
+    for (final span in spans) {
+      if (span.kind != ThreadSpanKind.from) yours = _later(yours, span.at);
+    }
+    final written = await _update(
+      row.copyWith(
+        replies: row.replies > 0 ? row.replies - 1 : 0,
+        agentAt: agentAt,
+        lastAt: _later(agentAt, yours),
+        lastByAgent: agentAt != null && !yours.isAfter(agentAt),
+      ),
+    );
+    _tellRow(written.chatId);
   }
 
   /// [row]'s agent wrote in it at [at]: an event for you, in a thread you

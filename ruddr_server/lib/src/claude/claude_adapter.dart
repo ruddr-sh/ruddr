@@ -378,10 +378,12 @@ final class ClaudeAdapter implements TranscriptAdapter {
   /// on the model it names. A line that draws nothing still tells it.
   /// [entry], the item of Claude's API error line [json], with the failure
   /// it tells (S146; claudeFailureOf), told by that item in its words, and
-  /// its item marked with its cause: its words still draw as the agent's,
-  /// but a usage limit's, whose line the server records in their place
-  /// (S204), and a lost connection's or capacity's, which its run's line
-  /// stands for (S244).
+  /// its item marked with its cause, unknown for one it maps to none, as a
+  /// request too large (S549): never the agent's words to whoever's turn
+  /// it is (isAgentWords). Its words still draw as the agent's, but a
+  /// usage limit's, whose line the server records in their place (S204),
+  /// and a lost connection's or capacity's, which its run's line stands for
+  /// (S244).
   static TranscriptEntry _failed(
     TranscriptEntry entry,
     Map<String, Object?> json,
@@ -392,9 +394,9 @@ final class ClaudeAdapter implements TranscriptAdapter {
       final failure?,
     ) =>
       ItemEntry(
-        failure.cause == null
-            ? item
-            : item.copyWith(failureCause: failure.cause),
+        item.copyWith(
+          failureCause: failure.cause ?? InterruptionCause.unknown,
+        ),
         transient: transient,
         context: context,
         peer: peer,
@@ -660,6 +662,13 @@ final class ClaudeAdapter implements TranscriptAdapter {
     if (text.isEmpty) return const Skipped();
     return ItemEntry(
       chatItem(id: id, kind: ChatItemKind.notice, at: at, text: text),
+      // Its informational line names the line it tells of as its parent:
+      // 2.1.353's of a usage limit, "Usage limit reached · set to continue
+      // automatically at 11am", its API error line's (S549).
+      parentLine: switch ((json['subtype'], json['parentUuid'])) {
+        ('informational', final String parent) => parent,
+        _ => null,
+      },
     );
   }
 

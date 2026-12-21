@@ -18,7 +18,7 @@ import '../transcripts/page_lead.dart'
     show OpenRun, RunStamper, isRuddrs, noRun, runOfLead;
 import '../transcripts/transcript_service.dart';
 import '../transcripts/whole_at.dart';
-import 'auto_resume.dart' show heldForLostConnection;
+import 'auto_resume.dart' show heldFromLive;
 import 'chat_goals.dart';
 import 'chat_list.dart';
 import 'start_reads.dart';
@@ -184,10 +184,11 @@ final class ChatModels {
         transcripts.newestItems.listen(
           (told) => _items(
             told.chatId,
-            // A run of tries' line stands for what each try draws (S244).
+            // A run of tries' line stands for what each try draws (S244),
+            // and a limit's line for the agent's error of it (S549).
             [
               for (final item in told.event.items)
-                if (!heldForLostConnection(agents, told.chatId, item)) item,
+                if (!heldFromLive(agents, told.chatId, item)) item,
             ],
             removed: told.event.removedIds,
             pulled: told.event.pulledIds,

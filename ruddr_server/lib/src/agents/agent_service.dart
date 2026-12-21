@@ -497,6 +497,15 @@ final class AgentService {
   /// read; without it, nothing of Claude's queue is kept.
   List<QueuedMessage> Function(int chatId)? letQueueGo;
 
+  /// The chat's thread whose turn chat `chatId`'s agent works on now, by
+  /// its row's id, as its rail's tail routes its lines (S549;
+  /// TranscriptService.threadRunningIn): a message of yours in it started
+  /// that turn, which goes on, or a failure's end cut it short and Ruddr's
+  /// resume goes on with it. Null for a turn of the chat's, or at rest. Set once the
+  /// transcripts are read; without it, every switch line is the chat's
+  /// alone.
+  int? Function(int chatId)? threadRunning;
+
   /// The skills a Codex agent is taught (S45), read from the hooks' folder:
   /// in a new session's developer instructions, else typed in once its
   /// agent is ready; in the rules of an agent that reads them in its folder
@@ -9160,9 +9169,8 @@ final class AgentService {
     }
     final was = _switchLine(kept[index]).id;
     kept[index] = corrected;
-    final told = _switchLine(corrected);
-    if (!_liveLines.isClosed) _liveLines.add((chatId: chatId, line: told));
-    if (told.id != was && !_linesGone.isClosed) {
+    _tellSwitch(corrected);
+    if (_switchLine(corrected).id != was && !_linesGone.isClosed) {
       _linesGone.add((chatId: chatId, id: was));
     }
   }
@@ -9560,18 +9568,65 @@ final class AgentService {
   }
 
   /// Keeps [record], one of its chat's switch lines, and tells its
-  /// watchers its line.
+  /// watchers its line. One met in a turn a message of yours in one of the
+  /// chat's threads started is that thread's too ([_threadOf]; S549).
   Future<void> _keepSwitch(ChatSwitch record) async {
     final ChatSwitch kept;
     try {
-      kept = await withSession((db) => ChatSwitch.db.insertRow(db, record));
+      kept = await withSession(
+        (db) => ChatSwitch.db.insertRow(
+          db,
+          record.copyWith(threadId: _threadOf(record)),
+        ),
+      );
     } on Object catch (error) {
       _log('could not record chat ${record.chatId}\'s switch line: $error');
       return;
     }
     (_switches[record.chatId] ??= []).add(kept);
-    if (!_liveLines.isClosed) {
-      _liveLines.add((chatId: record.chatId, line: _switchLine(kept)));
+    _tellSwitch(kept);
+  }
+
+  /// The chat's thread whose turn [record] was met in, about to be kept
+  /// (S549; [ChatSwitch.threadId]): a limit's, the thread its chat's rail's
+  /// tail routes the turn it read the limit in to ([threadRunning]); a
+  /// wait's, an answer's or a switch's, its chat's latest limit's, while
+  /// the turn that limit stopped goes on there: its thread's run begun by
+  /// then still open ([ThreadIndex.spansOf]), as Claude's goes on across
+  /// its new process before that process's tail reads it; or cut short
+  /// by a failure's end, waiting for Ruddr's resume to go on with it, as
+  /// its tail routes it ([threadRunning]), as Codex's failed task ends it.
+  /// None for one met in a turn of the chat's, nor for a pin or a pick,
+  /// which you made.
+  int? _threadOf(ChatSwitch record) {
+    final chatId = record.chatId;
+    if (record.pinned != null || record.picked != null) return null;
+    final running = threadRunning?.call(chatId);
+    if (record.ranOut) return running;
+    final limit = _switches[chatId]?.where((each) => each.ranOut).lastOrNull;
+    final threadId = limit?.threadId;
+    if (limit == null || threadId == null) return null;
+    final open = (threads?.spansOf(chatId) ?? const <ThreadSpan>[]).any(
+      (span) =>
+          span.threadId == threadId &&
+          span.kind == ThreadSpanKind.turn &&
+          span.end == null &&
+          !span.at.isAfter(limit.at),
+    );
+    return open || running == threadId ? threadId : null;
+  }
+
+  /// Tells [record]'s line to its watchers: its chat's, and its thread's
+  /// copy, marked with it, for one met in a thread's turn (S549).
+  void _tellSwitch(ChatSwitch record) {
+    if (_liveLines.isClosed) return;
+    final line = _switchLine(record);
+    _liveLines.add((chatId: record.chatId, line: line));
+    if (record.threadId case final threadId?) {
+      _liveLines.add((
+        chatId: record.chatId,
+        line: line.copyWith(threadId: threadId),
+      ));
     }
   }
 
@@ -9630,6 +9685,53 @@ final class AgentService {
     for (final each in _switches[chatId] ?? const <ChatSwitch>[])
       _switchLine(each),
   ];
+
+  /// The lines of [chatId]'s switches at a limit met in the turns its
+  /// thread [threadId] ran (S549; [ChatSwitch.threadId]), oldest first,
+  /// each marked with it: the thread's copies of those its chat shows too,
+  /// a limit's in place of the agent's own line of it, as the chat's.
+  List<ChatItem> switchLinesIn(int chatId, int threadId) => [
+    for (final each in _switches[chatId] ?? const <ChatSwitch>[])
+      if (each.threadId == threadId)
+        _switchLine(each).copyWith(threadId: threadId),
+  ];
+
+  /// Chat [chatId]'s usage limits that no thread was recorded for (S549;
+  /// [ChatSwitch.threadId]), oldest first, as one kept before a limit's
+  /// thread was, or met while its rail's tail was down: each limit's line,
+  /// and the lines of its wait, its switch and its answer after it, up to
+  /// the chat's next limit, none recorded for a thread either. A thread's
+  /// page takes each whose transcript line it holds, in that line's place,
+  /// with those of the lines after it that came before its agent's words
+  /// went on with its turn. A pin or a pick, which you made, is none.
+  List<({ChatItem limit, List<ChatItem> after})> unplacedLimitsOf(
+    int chatId,
+  ) {
+    final limits = <({ChatItem limit, List<ChatItem> after})>[];
+    List<ChatItem>? after;
+    for (final each in _switches[chatId] ?? const <ChatSwitch>[]) {
+      if (each.ranOut) {
+        after = null;
+        if (each.line != null && each.threadId == null) {
+          limits.add((limit: _switchLine(each), after: after = []));
+        }
+      } else if (each.threadId == null &&
+          each.pinned == null &&
+          each.picked == null) {
+        after?.add(_switchLine(each));
+      }
+    }
+    return limits;
+  }
+
+  /// The ids of the lines of chat [chatId]'s transcripts its usage limits'
+  /// lines take the place of (S204), the agent's own words of each limit:
+  /// a notice its agent wrote after one of them, as Claude's informational
+  /// line, draws nothing (S549; TranscriptService.limitLines).
+  Set<String> limitLinesOf(int chatId) => {
+    for (final each in _switches[chatId] ?? const <ChatSwitch>[])
+      if (each.ranOut) ?each.line,
+  };
 
   /// Keeps a line of your housekeeping (S358): what [kind] changed for chat
   /// [chatId]'s agent's call, now, once it succeeded, its line told to its

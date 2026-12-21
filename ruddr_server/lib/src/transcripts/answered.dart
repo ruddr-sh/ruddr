@@ -6,7 +6,8 @@ import 'entry.dart';
 /// but an error's line that a cause marks ([ChatItem.failureCause]), which
 /// the thread never draws as its words (S204, S244): a usage limit's line
 /// stands in its place, and a lost connection's or capacity's run's line
-/// for it.
+/// for it; one whose cause its adapter maps to none, unknown, still draws
+/// as the agent's, but answers no one (S549).
 bool isAgentWords(ChatItem item) =>
     item.kind == ChatItemKind.assistantText && item.failureCause == null;
 

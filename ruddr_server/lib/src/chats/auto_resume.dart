@@ -3219,6 +3219,16 @@ bool heldForLostConnection(AgentService agents, int chatId, ChatItem item) {
   return item.ruddrResume == true && agents.lostConnectionOf(chatId) != null;
 }
 
+/// Whether chat [chatId]'s live items leave [item] out, a line of
+/// Ruddr's standing for it as its pages have it: the agent's own error of
+/// a usage limit, whose limit's line comes in its place under its id
+/// (S204, S549: never drawn as the agent's words, in its chat or its
+/// thread, before that line comes); or what a run of tries' line stands
+/// for ([heldForLostConnection]).
+bool heldFromLive(AgentService agents, int chatId, ChatItem item) =>
+    item.failureCause == InterruptionCause.usageLimit ||
+    heldForLostConnection(agents, chatId, item);
+
 /// [vendor]'s usage limit's reset as the Providers panel reads [windows]
 /// (S145): the latest reset among its windows at 100%; null for none.
 DateTime? usageResetOf(List<UsageWindow> windows, AgentKind vendor) {

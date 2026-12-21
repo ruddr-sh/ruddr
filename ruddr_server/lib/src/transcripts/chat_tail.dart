@@ -444,6 +444,12 @@ final class ChatTail {
   /// Which thread the lines go to (S94).
   var _routing = ThreadRouting();
 
+  /// The thread whose run the lines read so far leave going, by its row's
+  /// id: the turn a message of yours in it started, not yet ended, or cut
+  /// short by a failure's end, which Ruddr's resume goes on with (S549;
+  /// ThreadRouting.turnThread); null for none.
+  int? get runningThread => _routing.turnThread;
+
   /// The calls its transcript runs (S279): seeded by its read back, back
   /// to its last turn's end, then told each end as it reads on.
   var _calls = RunningCalls();
@@ -947,8 +953,11 @@ final class ChatTail {
           stopped = _calls.take(entry);
       }
       _stepWith(entry, drawn, stopped);
-      // A failure's end, after what its line holds.
-      if (turnEndIn(entry) != null) _routing.endTurn();
+      // A failure's end, after what its line holds: Ruddr's resume goes on
+      // with the run it cut short (S549).
+      if (turnEndIn(entry) case TurnFinished(:final failure)) {
+        _routing.endTurn(failed: failure != null);
+      }
     }
     // Back to work after its last line.
     wentToWork();
@@ -1123,9 +1132,13 @@ final class ChatTail {
 
     // A turn's end ends the run it holds, at the end's line.
     // What its program's version is, as the newest of these lines that
-    void turnEnded(TailLine line, {bool withIt = false}) {
+    void turnEnded(
+      TailLine line, {
+      bool withIt = false,
+      bool failed = false,
+    }) {
       final path = _path;
-      final run = _routing.endTurn();
+      final run = _routing.endTurn(failed: failed);
       if (path == null || run == null) return;
       flush();
       _tell(
@@ -1323,7 +1336,7 @@ final class ChatTail {
       )) {
         if (entry is! ItemEntry) ended.addAll(_calls.turnEnded());
         flush();
-        turnEnded(line, withIt: entry is ItemEntry);
+        turnEnded(line, withIt: entry is ItemEntry, failed: failure != null);
         if (failure != null) _tell(TailTurnFailed(failure));
         _tell(
           TailTurnFinished(
