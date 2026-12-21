@@ -130,7 +130,7 @@ void main() {
 
       testWidgets(
         'when you click Claude, '
-        "then Claude's one row reads the 5 hours 91% left, Second's alone, resetting in 4h 33m; the week 33% left, Second's 99% weighed as Max beside Main's none as Ultra, resetting in 1d 12h, Second's; and Fable 0% left, resetting in 2d 22h, Main's.",
+        "then Claude's one row reads the 5 hours 91% left, Second's alone, resetting in 4h 33m; the week 33% left, Second's 99% weighed as Max beside Main's none as Ultra, resetting in 1d 12h, Second's; and Fable 33% left, Second's week's 99% as its part, as it reports no Fable week of its own (A378), resetting in 2d 22h, Main's.",
         (tester) async {
           await showDesktop(tester, backend);
 
@@ -146,7 +146,7 @@ void main() {
             '33% left',
             'resets in 1d 12h',
             'Fable · week',
-            '0% left',
+            '33% left',
             'resets in 2d 22h',
             'Second · 8 chats',
             'Main · none until Mon 12:31',
@@ -162,7 +162,10 @@ void main() {
 
           await openProvidersPanel(tester, claudeMark);
 
-          final (:fill, :track) = fillOf(tester, barBeside(tester, '33% left'));
+          final (:fill, :track) = fillOf(
+            tester,
+            barBeside(tester, 'resets in 1d 12h'),
+          );
           expect(
             fill.width / track.width,
             moreOrLessEquals(.99 * 5 / 15, epsilon: .005),
@@ -172,7 +175,7 @@ void main() {
 
       testWidgets(
         'when the window opens, '
-        "then the status bar's Claude reads the week's 33% in all with Second's 1d 12h, then its 5 hours' 91% and Fable's 0% each after a dot, with no subscription's name.",
+        "then the status bar's Claude reads the week's 33% in all with Second's 1d 12h, then its 5 hours' 91% and Fable's 33% each after a dot, Second's part its week's room (A378), with no subscription's name.",
         (tester) async {
           await showDesktop(tester, backend);
 
@@ -183,7 +186,7 @@ void main() {
             '91%',
             '5 h',
             '·',
-            '0%',
+            '33%',
             'Fable · week',
             '68%',
           ]);
@@ -256,7 +259,7 @@ void main() {
 
       testWidgets(
         "when you click Claude, rest on Fable · week's row, click its eye, and click the crossed eye, "
-        "then the status bar's Claude reads Fable's 0% again after its 5 hours.",
+        "then the status bar's Claude reads Fable's 33% again after its 5 hours (A378).",
         (tester) async {
           await showDesktop(tester, backend);
           await openProvidersPanel(tester, claudeMark);
@@ -274,7 +277,7 @@ void main() {
             '91%',
             '5 h',
             '·',
-            '0%',
+            '33%',
             'Fable · week',
             '68%',
           ]);
@@ -865,7 +868,7 @@ void main() {
 
       testWidgets(
         'when you click Claude, '
-        "then Claude's one row reads no 5 hours, Main's week left without them, and the week 33% left in all, resetting in 1d 12h, Second's, and Fable's 100%, resetting in 2d 22h, Main's.",
+        "then Claude's one row reads no 5 hours, Main's week left without them, and the week 33% left in all, resetting in 1d 12h, Second's, and Fable's 99%, Main's all left beside Second's week's 97% as its part, as it reports no Fable week of its own (A378), resetting in 2d 22h, Main's.",
         (tester) async {
           await showDesktop(tester, backend);
 
@@ -878,7 +881,7 @@ void main() {
             '33% left',
             'resets in 1d 12h',
             'Fable · week',
-            '100% left',
+            '99% left',
             'resets in 2d 22h',
             'Main · 8 chats',
             'Second · no chats',
@@ -888,7 +891,7 @@ void main() {
 
       testWidgets(
         'when the window opens, '
-        "then the status bar's Claude reads the week's 33% in all with Second's 1d 12h, then Fable's 100% after a dot, with no 5 hours.",
+        "then the status bar's Claude reads the week's 33% in all with Second's 1d 12h, then Fable's 99% after a dot, Second's part its week's room (A378), with no 5 hours.",
         (tester) async {
           await showDesktop(tester, backend);
 
@@ -896,7 +899,7 @@ void main() {
             '33%',
             '1d 12h',
             '·',
-            '100%',
+            '99%',
             'Fable · week',
             '68%',
           ]);

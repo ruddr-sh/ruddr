@@ -46,7 +46,7 @@ void main() {
 
       testWidgets(
         'when you click Claude, '
-        "then its week reads 62% left, resetting in 1d 12h as Second comes back, and Fable's 100% left, resetting in 2d 22h with Main's week, no row saying in all.",
+        "then its week reads 62% left, resetting in 1d 12h as Second comes back, and Fable's 66% left, Second's part out with its week, as it reports no Fable week of its own, resetting in 1d 12h as Second comes back with it (A378), no row saying in all.",
         (tester) async {
           await showDesktop(tester, backend);
 
@@ -59,8 +59,8 @@ void main() {
             '62% left',
             'resets in 1d 12h',
             'Fable · week',
-            '100% left',
-            'resets in 2d 22h',
+            '66% left',
+            'resets in 1d 12h',
             'Main · 8 chats',
             'Second · none until Sun 02:31',
           ]);
@@ -73,7 +73,11 @@ void main() {
         (tester) async {
           await showDesktop(tester, backend);
           await openProvidersPanel(tester, claudeMark);
-          final words = inProvidersPanel(find.text('resets in 1d 12h'));
+          final words = textOnRow(
+            tester,
+            windowName('Week', first: true),
+            'resets in 1d 12h',
+          );
 
           await restOn(tester, words);
 
@@ -136,16 +140,17 @@ void main() {
         },
       );
 
-      testWidgets('when you click Claude, '
-          "then Fable's bar, none of it used, has no pace mark (L385).", (
-        tester,
-      ) async {
-        await showDesktop(tester, backend);
+      testWidgets(
+        'when you click Claude, '
+        "then Fable's bar, none of Main's used and Second's part out with its week (A378), has no pace mark (L385).",
+        (tester) async {
+          await showDesktop(tester, backend);
 
-        await openProvidersPanel(tester, claudeMark);
+          await openProvidersPanel(tester, claudeMark);
 
-        expect(marksOn(tester, barBeside(tester, '100% left')), 0);
-      });
+          expect(marksOn(tester, barBeside(tester, '66% left')), 0);
+        },
+      );
 
       testWidgets(
         'when you click Claude and its head, '
@@ -277,7 +282,7 @@ void main() {
 
       testWidgets(
         'when you click Claude, '
-        "then its week reads 0% left, resetting in 1d 12h as Second comes back, and Fable's 0% left, resetting in 2d 22h, each saying when they're back.",
+        "then its week reads 0% left, resetting in 1d 12h as Second comes back, and Fable's 0% left, resetting in 1d 12h too, as Second comes back with its part (A378), each saying when they're back.",
         (tester) async {
           await showDesktop(tester, backend);
 
@@ -291,7 +296,7 @@ void main() {
             'resets in 1d 12h',
             'Fable · week',
             '0% left',
-            'resets in 2d 22h',
+            'resets in 1d 12h',
             'Main · none until Mon 12:31',
             'Second · none until Sun 02:31',
           ]);

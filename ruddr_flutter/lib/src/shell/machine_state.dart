@@ -535,12 +535,14 @@ List<BarWindow> _leading(List<(BarWindow, UsageWindowKind, int?)> windows) {
 /// changes after [now]: as one of the minutes left to a reset either may
 /// show goes down by one, of the machine's windows or of any
 /// subscription's, or to the return of one out of its week, which the
-/// combined week counts as its reset (A220).
+/// combined week counts as its reset (A220), or of one a model's own week
+/// holds out, which that model's bar counts so (A378).
 DateTime? barResetChange(Machine machine, DateTime now) => _nextMinuteChange([
   for (final window in machine.remaining) window.resetsAt,
   for (final each in machine.subscriptions) ...[
     for (final window in each.windows) window.resetsAt,
     each.weekOutUntil,
+    ...each.modelsOutUntil.values,
   ],
 ], now);
 
@@ -566,6 +568,7 @@ class CombinedWindow {
     this.own,
     this.length,
     this.resets = const [],
+    this.unreported = const [],
     this.paces = const [],
   });
 
@@ -659,12 +662,18 @@ class CombinedWindow {
   /// What resting on its words says at [now] (design page 66): each
   /// subscription's reset ([resetsNamed]), the window named by its length
   /// after its own name, as "Second's week resets Sun 02:31 · Main's Mon
-  /// 12:31" or "Main's 5 h resets 14:00 · Second's 16:00"; none with fewer
-  /// than two to come, its words saying it all.
+  /// 12:31" or "Main's 5 h resets 14:00 · Second's 16:00", then each part
+  /// that isn't reported as such ([unreported]), as "Second: not reported,
+  /// its week's room" (A378); none with fewer than two resets to come and
+  /// no such part, its words saying it all.
   String? resetsTipAt(DateTime now) {
     final window = [?own, ?length].join(' ');
     final named = resetsNamed(now, what: window.isEmpty ? name : window);
-    return named.length < 2 ? null : named.join(' · ');
+    if (unreported.isEmpty && named.length < 2) return null;
+    return [
+      ...named,
+      for (final each in unreported) "$each: not reported, its week's room",
+    ].join(' · ');
   }
 
   /// Which window, by its name ([windowNameOf]), as 5 h, Week or Fable ·
@@ -689,6 +698,14 @@ class CombinedWindow {
   /// its subscription's name.
   final List<({String name, DateTime at})> resets;
 
+  /// The subscriptions whose part of a model's own week is their own
+  /// week's room, as none of their readings reports that model's (A378),
+  /// as a token's Fable: by their names, in their order. One out of its
+  /// week names its return in [resets] too, as that part's reset; one a
+  /// limit on that model holds out isn't one of them, its part that
+  /// limit's, its return in [resets].
+  final List<String> unreported;
+
   /// The first of [resets] after [now], as its row says it; none with none
   /// to come.
   DateTime? resetAfter(DateTime now) =>
@@ -704,6 +721,7 @@ class CombinedWindow {
       listEquals(other.rooms, rooms) &&
       other.left.shown == left.shown &&
       listEquals(other.resets, resets) &&
+      listEquals(other.unreported, unreported) &&
       listEquals(other.paces, paces);
 
   @override
@@ -715,6 +733,7 @@ class CombinedWindow {
     Object.hashAll(rooms),
     left.shown,
     Object.hashAll(resets),
+    Object.hashAll(unreported),
     Object.hashAll(paces),
   );
 }
@@ -726,8 +745,14 @@ class CombinedWindow {
 ///   ([Subscription.stale]), combining those read since alone;
 /// - then the week, combining each subscription that read it and each out
 ///   of it;
-/// - then each other window, as a model's own, combining each subscription
-///   that read it.
+/// - then each other window, combining each subscription that read it;
+///   a model's own week, as Fable's, combining each of them (A378;
+///   subscriptions.md, *A model's own week counts for that model's
+///   chats*): one that reads it as it reads it, and one none of whose
+///   readings reports it, as a token's, by its own week's room, as new
+///   chats of that model start on it, none while that model's own week
+///   holds it out as the server's room reads it
+///   ([Subscription.modelsOutUntil]), that its reset.
 ///
 /// Each subscription's part of a bar is its plan's week ([Subscription.weeks]),
 /// filled by what's left of its own window. One out of its week counts none
@@ -766,6 +791,7 @@ List<CombinedWindow> combinedOf(Machine machine, AgentDescriptor agent) {
     required UsageWindow? Function(Subscription each) windowOf,
     required bool Function(Subscription each) out,
     DateTime? Function(Subscription each)? backOf,
+    bool Function(Subscription each)? unreported,
   }) => _combine(
     subscriptions,
     name,
@@ -775,12 +801,18 @@ List<CombinedWindow> combinedOf(Machine machine, AgentDescriptor agent) {
     windowOf: windowOf,
     out: out,
     backOf: backOf,
+    unreported: unreported,
   );
   // Whether it has window [name], read since its account's read failed
   // or before it (S286): a stale window still says it has it.
   bool has(Subscription each, String name) =>
       windowOf(each, name) != null ||
       each.stale.any((window) => windowNameOf(window) == name);
+  // Its own week, which a model's own it doesn't report takes the room of
+  // (A378).
+  UsageWindow? weekOf(Subscription each) => each.windows
+      .where((window) => ofKind(window, UsageWindowKind.week))
+      .firstOrNull;
   return [
     for (final MapEntry(key: name, value: first) in named.entries)
       if (ofKind(first, UsageWindowKind.fiveHours) &&
@@ -794,23 +826,45 @@ List<CombinedWindow> combinedOf(Machine machine, AgentDescriptor agent) {
           // no reading names.
           out: (each) => each.outUntil != null,
         ),
-    for (final kinds in [
-      [UsageWindowKind.week],
-      [UsageWindowKind.model, UsageWindowKind.other],
-    ])
-      for (final MapEntry(key: name, value: first) in named.entries)
-        if (kinds.contains(first.kind))
-          combine(
-            name,
-            first,
-            windowOf: (each) => windowOf(each, name),
-            out: (each) => !hasWeek(each),
-            // Out of its week, it counts none in the week's bar whether it
-            // read it or not, back once its week is (A220).
-            backOf: kinds.contains(UsageWindowKind.week)
-                ? (each) => each.weekOutUntil
-                : null,
-          ),
+    for (final MapEntry(key: name, value: first) in named.entries)
+      if (ofKind(first, UsageWindowKind.week))
+        combine(
+          name,
+          first,
+          windowOf: (each) => windowOf(each, name),
+          out: (each) => !hasWeek(each),
+          // Out of its week, it counts none in the week's bar whether it
+          // read it or not, back once its week is (A220).
+          backOf: (each) => each.weekOutUntil,
+        ),
+    for (final MapEntry(key: name, value: first) in named.entries)
+      if (ofKind(first, UsageWindowKind.model))
+        combine(
+          name,
+          first,
+          // One that doesn't report it, by its own week's room (A378).
+          windowOf: (each) =>
+              has(each, name) ? windowOf(each, name) : weekOf(each),
+          out: (each) =>
+              !hasWeek(each) ||
+              (!has(each, name) && each.modelsOutUntil[first.name] != null),
+          // One that doesn't report it is back once that model's own week
+          // and its week both are, the later of them: its room comes back
+          // then, which the bar's soonest reset says (subscriptions.md,
+          // *Providers*).
+          backOf: (each) => has(each, name)
+              ? null
+              : _later(each.modelsOutUntil[first.name], each.weekOutUntil),
+          unreported: (each) =>
+              !has(each, name) && each.modelsOutUntil[first.name] == null,
+        )
+      else if (ofKind(first, UsageWindowKind.other))
+        combine(
+          name,
+          first,
+          windowOf: (each) => windowOf(each, name),
+          out: (each) => !hasWeek(each),
+        ),
   ];
 }
 
@@ -819,6 +873,9 @@ List<CombinedWindow> combinedOf(Machine machine, AgentDescriptor agent) {
 /// it, or none while it's [out]; one [out] that [backOf] says is back at a
 /// time, taking its part with none left whether it has one to give or not,
 /// and resetting then, whatever its own names; the rest standing out of it.
+/// One [unreported] fills its part from the window [windowOf] gives in this
+/// one's place, whose reset isn't this window's, and is named apart,
+/// [backOf] saying when it's back while it's [out] (A378).
 CombinedWindow _combine(
   List<Subscription> subscriptions,
   String name,
@@ -828,10 +885,16 @@ CombinedWindow _combine(
   required UsageWindow? Function(Subscription each) windowOf,
   required bool Function(Subscription each) out,
   DateTime? Function(Subscription each)? backOf,
+  bool Function(Subscription each)? unreported,
 }) {
   final windows = [for (final each in subscriptions) windowOf(each)];
   final backs = [
     for (final each in subscriptions) out(each) ? backOf?.call(each) : null,
+  ];
+  // Those whose part isn't reported as such, whose window's reset isn't
+  // this window's.
+  final aside = [
+    for (final each in subscriptions) unreported?.call(each) ?? false,
   ];
   final lefts = [
     for (final (index, each) in subscriptions.indexed)
@@ -869,8 +932,13 @@ CombinedWindow _combine(
         : _leftFigure((inAll / whole + 1e-9).floor()),
     resets: [
       for (final (index, window) in windows.indexed)
-        if (backs[index] ?? window?.resetsAt case final at?)
+        if (backs[index] ?? (aside[index] ? null : window?.resetsAt)
+            case final at?)
           (name: subscriptions[index].name, at: at),
+    ],
+    unreported: [
+      for (final (index, each) in subscriptions.indexed)
+        if (aside[index] && lefts[index] != null) each.name,
     ],
     paces: [
       for (final (index, each) in subscriptions.indexed)
@@ -880,6 +948,10 @@ CombinedWindow _combine(
     ],
   );
 }
+
+/// The later of [a] and [b]; either without the other; none with neither.
+DateTime? _later(DateTime? a, DateTime? b) =>
+    a == null || (b != null && b.isAfter(a)) ? b : a;
 
 /// The week as Claude's combined row names it while no subscription read
 /// one ([combinedOf]): its kind and length alone, by which [windowNameOf]

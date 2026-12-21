@@ -38,6 +38,16 @@ fields:
   ### week, Grok's month; null while its week has room. A chat's card names
   ### it.
   weekOutWindow: RoomWindow?
+  ### Until when each model's own week holds it out (S500, A378;
+  ### subscriptions.md, A model's own week counts for that model's chats),
+  ### by the name that week goes by, as Fable: its reading's reset while
+  ### that week is used up, else a limit's on that model, as the room new
+  ### chats of that model start by reads it ([Room.modelOutUntil]). A
+  ### model whose own week has room on it is left out, and so is one no
+  ### reading nor limit of the agent's names; null from a server before
+  ### A378. The app counts a token's part of that model's bar, which no
+  ### reading of its reports, by it.
+  modelsOutUntil: Map<String, DateTime>?
   ### Whether a new chat starts on it now (p1 A, limits/p2 A): the first
   ### with room in the order chats take them, the one whose week resets
   ### first, Providers' order on a tie; Main when none has.

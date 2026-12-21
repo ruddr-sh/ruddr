@@ -422,6 +422,7 @@ class Subscription {
     this.outUntil,
     this.weekOutUntil,
     this.weekOutWindow = RoomWindow.week,
+    this.modelsOutUntil = const {},
     this.startsNew = false,
     this.plan,
     this.stale = const [],
@@ -455,8 +456,9 @@ class Subscription {
 
   /// It with what [was], the same subscription as last read, read of it
   /// where it has none: its windows and when, as a reading that hasn't read
-  /// it yet keeps them (S301; [Machine.over]). Until when it's out stands
-  /// as the server sends it, held or not: the server keeps its limits in
+  /// it yet keeps them (S301; [Machine.over]). Until when it's out, of
+  /// each model's own week too ([modelsOutUntil]), stands as the server
+  /// sends it, held or not: the server keeps its limits in
   /// its own records, so one it no longer sends has ended, never unread
   /// (A220).
   Subscription readAs(Subscription was) => Subscription(
@@ -472,6 +474,7 @@ class Subscription {
     outUntil: outUntil,
     weekOutUntil: weekOutUntil,
     weekOutWindow: weekOutWindow,
+    modelsOutUntil: modelsOutUntil,
     startsNew: startsNew,
     plan: plan,
     stale: stale,
@@ -498,6 +501,14 @@ class Subscription {
   /// its week, else the one its agent's account names a window of no kind
   /// of its own by, as Grok's month. The week from a server before it.
   final RoomWindow weekOutWindow;
+
+  /// Until when each model's own week holds it out, by the name that week
+  /// goes by, as Fable (S500, A378; wire's
+  /// ProviderSubscription.modelsOutUntil): as the room new chats of that
+  /// model start by reads it, its reading's reset or a limit's on that
+  /// model; none for a model whose own week has room on it, and from a
+  /// server before A378.
+  final Map<String, DateTime> modelsOutUntil;
 
   /// Whether new chats start on it now (p1 A): Main while it has room, then
   /// the next with room.
@@ -550,6 +561,7 @@ class Subscription {
     outUntil: outUntil,
     weekOutUntil: weekOutUntil,
     weekOutWindow: weekOutWindow,
+    modelsOutUntil: modelsOutUntil,
     startsNew: startsNew,
     plan: plan,
     stale: stale,
@@ -572,6 +584,7 @@ class Subscription {
       other.outUntil == outUntil &&
       other.weekOutUntil == weekOutUntil &&
       other.weekOutWindow == weekOutWindow &&
+      mapEquals(other.modelsOutUntil, modelsOutUntil) &&
       listEquals(other.stale, stale);
 
   @override
@@ -588,6 +601,9 @@ class Subscription {
     outUntil,
     weekOutUntil,
     weekOutWindow,
+    Object.hashAllUnordered([
+      for (final MapEntry(:key, :value) in modelsOutUntil.entries) (key, value),
+    ]),
     startsNew,
     plan,
     Object.hashAll(stale),

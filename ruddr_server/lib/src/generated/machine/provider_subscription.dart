@@ -32,6 +32,7 @@ abstract class ProviderSubscription
     this.outUntil,
     this.weekOutUntil,
     this.weekOutWindow,
+    this.modelsOutUntil,
     this.startsNew,
     this.plan,
   });
@@ -46,6 +47,7 @@ abstract class ProviderSubscription
     DateTime? outUntil,
     DateTime? weekOutUntil,
     _im272a0p.RoomWindow? weekOutWindow,
+    Map<String, DateTime>? modelsOutUntil,
     bool? startsNew,
     _idjx4ap3.SubscriptionPlan? plan,
   }) = _ProviderSubscriptionImpl;
@@ -82,6 +84,11 @@ abstract class ProviderSubscription
           ? null
           : _im272a0p.RoomWindow.fromJson(
               (jsonSerialization['weekOutWindow'] as String),
+            ),
+      modelsOutUntil: jsonSerialization['modelsOutUntil'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<Map<String, DateTime>>(
+              jsonSerialization['modelsOutUntil'],
             ),
       startsNew: jsonSerialization['startsNew'] == null
           ? null
@@ -137,6 +144,17 @@ abstract class ProviderSubscription
   /// it.
   _im272a0p.RoomWindow? weekOutWindow;
 
+  /// Until when each model's own week holds it out (S500, A378;
+  /// subscriptions.md, A model's own week counts for that model's chats),
+  /// by the name that week goes by, as Fable: its reading's reset while
+  /// that week is used up, else a limit's on that model, as the room new
+  /// chats of that model start by reads it ([Room.modelOutUntil]). A
+  /// model whose own week has room on it is left out, and so is one no
+  /// reading nor limit of the agent's names; null from a server before
+  /// A378. The app counts a token's part of that model's bar, which no
+  /// reading of its reports, by it.
+  Map<String, DateTime>? modelsOutUntil;
+
   /// Whether a new chat starts on it now (p1 A, limits/p2 A): the first
   /// with room in the order chats take them, the one whose week resets
   /// first, Providers' order on a tie; Main when none has.
@@ -160,6 +178,8 @@ abstract class ProviderSubscription
     DateTime? outUntil = const _is.$UndefinedDateTime(),
     DateTime? weekOutUntil = const _is.$UndefinedDateTime(),
     _im272a0p.RoomWindow? weekOutWindow,
+    Map<String, DateTime>? modelsOutUntil =
+        const _is.$UndefinedMap<String, DateTime>(),
     bool? startsNew,
     _idjx4ap3.SubscriptionPlan? plan,
   });
@@ -177,6 +197,10 @@ abstract class ProviderSubscription
       if (outUntil != null) 'outUntil': outUntil?.toJson(),
       if (weekOutUntil != null) 'weekOutUntil': weekOutUntil?.toJson(),
       if (weekOutWindow != null) 'weekOutWindow': weekOutWindow?.toJson(),
+      if (modelsOutUntil != null)
+        'modelsOutUntil': modelsOutUntil?.toJson(
+          valueToJson: (v) => v.toJson(),
+        ),
       if (startsNew != null) 'startsNew': startsNew,
       if (plan != null) 'plan': plan?.toJson(),
     };
@@ -196,6 +220,10 @@ abstract class ProviderSubscription
       if (outUntil != null) 'outUntil': outUntil?.toJson(),
       if (weekOutUntil != null) 'weekOutUntil': weekOutUntil?.toJson(),
       if (weekOutWindow != null) 'weekOutWindow': weekOutWindow?.toJson(),
+      if (modelsOutUntil != null)
+        'modelsOutUntil': modelsOutUntil?.toJson(
+          valueToJson: (v) => v.toJson(),
+        ),
       if (startsNew != null) 'startsNew': startsNew,
       if (plan != null) 'plan': plan?.toJson(),
     };
@@ -220,6 +248,7 @@ class _ProviderSubscriptionImpl extends ProviderSubscription {
     DateTime? outUntil,
     DateTime? weekOutUntil,
     _im272a0p.RoomWindow? weekOutWindow,
+    Map<String, DateTime>? modelsOutUntil,
     bool? startsNew,
     _idjx4ap3.SubscriptionPlan? plan,
   }) : super._(
@@ -232,6 +261,7 @@ class _ProviderSubscriptionImpl extends ProviderSubscription {
          outUntil: outUntil,
          weekOutUntil: weekOutUntil,
          weekOutWindow: weekOutWindow,
+         modelsOutUntil: modelsOutUntil,
          startsNew: startsNew,
          plan: plan,
        );
@@ -251,6 +281,8 @@ class _ProviderSubscriptionImpl extends ProviderSubscription {
     DateTime? outUntil = const _is.$UndefinedDateTime(),
     DateTime? weekOutUntil = const _is.$UndefinedDateTime(),
     Object? weekOutWindow = _Undefined,
+    Map<String, DateTime>? modelsOutUntil =
+        const _is.$UndefinedMap<String, DateTime>(),
     Object? startsNew = _Undefined,
     Object? plan = _Undefined,
   }) {
@@ -272,6 +304,17 @@ class _ProviderSubscriptionImpl extends ProviderSubscription {
       weekOutWindow: weekOutWindow is _im272a0p.RoomWindow?
           ? weekOutWindow
           : this.weekOutWindow,
+      modelsOutUntil: modelsOutUntil is _is.UndefinedSentinel
+          ? this.modelsOutUntil?.map(
+              (
+                key0,
+                value0,
+              ) => MapEntry(
+                key0,
+                value0,
+              ),
+            )
+          : modelsOutUntil,
       startsNew: startsNew is bool? ? startsNew : this.startsNew,
       plan: plan is _idjx4ap3.SubscriptionPlan? ? plan : this.plan,
     );

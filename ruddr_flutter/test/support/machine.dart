@@ -116,8 +116,28 @@ List<String> providersWords(WidgetTester tester) =>
 
 /// The bar in the Providers panel nearest [label]'s line, as a window's
 /// figure.
-Finder barBeside(WidgetTester tester, String label) {
-  final line = tester.getRect(inProvidersPanel(find.text(label))).center.dy;
+Finder barBeside(WidgetTester tester, String label) =>
+    barOn(tester, inProvidersPanel(find.text(label)));
+
+/// The words [text] in Providers on the line of the row whose name [name]
+/// finds ([windowName]), as its reset where another row says the same.
+Finder textOnRow(WidgetTester tester, Finder name, String text) {
+  final line = tester.getRect(name);
+  final on = [
+    for (final element in inProvidersPanel(find.text(text)).evaluate())
+      if (tester
+              .getCenter(find.byElementPredicate((each) => each == element))
+              .dy
+          case final y when y >= line.top && y <= line.bottom)
+        element,
+  ];
+  return find.byElementPredicate(on.contains);
+}
+
+/// The bar in the Providers panel nearest the line of what [name] finds,
+/// as a window's name or its figure.
+Finder barOn(WidgetTester tester, Finder name) {
+  final line = tester.getRect(name).center.dy;
   double away(Element bar) =>
       (tester
                   .getRect(find.byElementPredicate((each) => each == bar))

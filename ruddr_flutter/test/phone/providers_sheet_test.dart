@@ -403,7 +403,7 @@ void main() {
 
       testWidgets(
         "when you tap the vendors' half of Home's foot, "
-        "then Claude's week says on its line it resets in 1d 12h and Fable's in 2d 22h, with no word of a pace.",
+        "then Claude's week says on its line it resets in 1d 12h and Fable's too, as Second comes back with its part (A378), with no word of a pace.",
         (tester) async {
           await showPhone(tester, backend);
 
@@ -417,7 +417,7 @@ void main() {
             '1d 12h',
             'Fable · week',
             '0% left',
-            '2d 22h',
+            '1d 12h',
             'Main · none until Mon 12:31',
             'Second · none until Sun 02:31',
           ]);
@@ -453,8 +453,10 @@ void main() {
 
           await openProvidersSheet(tester);
 
-          final week = tester.getRect(barBeside(tester, '1d 12h'));
-          final fable = tester.getRect(barBeside(tester, '2d 22h'));
+          final week = tester.getRect(
+            barOn(tester, windowName('Week', first: true)),
+          );
+          final fable = tester.getRect(barBeside(tester, 'Fable · week'));
           final runs = tester.getRect(
             inProvidersPanel(find.textContaining('Main · none until')),
           );
@@ -468,7 +470,11 @@ void main() {
         (tester) async {
           await showPhone(tester, backend);
           await openProvidersSheet(tester);
-          final row = inProvidersPanel(find.text('1d 12h'));
+          final row = textOnRow(
+            tester,
+            windowName('Week', first: true),
+            '1d 12h',
+          );
 
           await tapInProviders(tester, row);
 
@@ -491,7 +497,7 @@ void main() {
         FakeBackend(machine: PlansDrawn.machineWith(PlansDrawn.secondOutOnly)),
       );
       await openProvidersSheet(tester);
-      final row = inProvidersPanel(find.text('1d 12h'));
+      final row = textOnRow(tester, windowName('Week', first: true), '1d 12h');
 
       await tapInProviders(tester, row);
 

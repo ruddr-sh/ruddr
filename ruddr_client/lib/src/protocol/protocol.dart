@@ -1426,6 +1426,8 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<List<_i1pfxwxd.AgentSessions>?>,
           _isc.getType<List<_i1vr4tis.ProviderSubscription>>,
           _isc.getType<List<_i1vr4tis.ProviderSubscription>?>,
+          _isc.getType<Map<String, DateTime>>,
+          _isc.getType<Map<String, DateTime>?>,
           _isc.getType<List<_i5h3fpey.MarkdownChange>>,
           _isc.getType<List<_i5h3fpey.MarkdownChange>?>,
           _isc.getType<List<_ig0e5iww.Page>>,
@@ -4490,6 +4492,24 @@ class Protocol extends _isc.SerializationManager
               ? (data as List)
                     .map((e) => deserialize<_i1vr4tis.ProviderSubscription>(e))
                     .toList()
+              : null)
+          as T;
+    }
+    if (t == Map<String, DateTime>) {
+      return (data as Map).map(
+            (k, v) =>
+                MapEntry(deserialize<String>(k), deserialize<DateTime>(v)),
+          )
+          as T;
+    }
+    if (t == _isc.getType<Map<String, DateTime>?>()) {
+      return (data != null
+              ? (data as Map).map(
+                  (k, v) => MapEntry(
+                    deserialize<String>(k),
+                    deserialize<DateTime>(v),
+                  ),
+                )
               : null)
           as T;
     }

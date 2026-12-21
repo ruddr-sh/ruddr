@@ -406,6 +406,48 @@ void main() {
     );
 
     test(
+      "when a reading comes as the server's JSON with Claude's Second held out of Fable's own week until Sat 18:31, and Main naming no model's week out, as a server before A378 names none, "
+      "then the machine has Second's Fable week out until Sat 18:31, and none of Main's (A378).",
+      () async {
+        final fableBack = DateTime.utc(2026, 11, 7, 18, 31);
+        await api.tellMachine(
+          wire.MachineEvent.fromJson({
+            'kind': 'reading',
+            'machine': {
+              'providers': [
+                {
+                  'vendor': 'claude',
+                  'subscriptions': [
+                    {'name': 'Main'},
+                    {
+                      'id': 1,
+                      'name': 'Second',
+                      'modelsOutUntil': {'Fable': fableBack.toIso8601String()},
+                    },
+                  ],
+                },
+              ],
+            },
+          }),
+        );
+
+        expect(
+          [
+            for (final each in machines.said.single.subscriptions)
+              [each.name, each.modelsOutUntil],
+          ],
+          [
+            ['Main', <String, DateTime>{}],
+            [
+              'Second',
+              {'Fable': fableBack},
+            ],
+          ],
+        );
+      },
+    );
+
+    test(
       "when a reading comes with Claude's Main on Ultra, Second on Max, Third on a plan this app doesn't know and Fourth with none set, "
       'then the machine has Main on Ultra, Second on Max, and Third and Fourth with no plan.',
       () async {

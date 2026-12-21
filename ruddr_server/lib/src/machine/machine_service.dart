@@ -2056,8 +2056,9 @@ $out.Flush()
 
   /// [vendor]'s subscriptions as of [now], Main first, then the others in
   /// the order they were added: each one's windows, its chats, its
-  /// token's end, until when it's out of its week, and whether new chats
-  /// start on it ([startsOn]). Main alone without [subscriptions].
+  /// token's end, until when it's out of its week and of each model's own
+  /// (S500, A378), and whether new chats start on it ([startsOn]). Main
+  /// alone without [subscriptions].
   List<ProviderSubscription> _subscriptionsAt(AgentKind vendor, DateTime now) {
     final chats = _chatsOn(vendor);
     ProviderSubscription rowOf(
@@ -2082,6 +2083,12 @@ $out.Flush()
         outUntil: room.until,
         weekOutUntil: room.weekBack,
         weekOutWindow: room.weekOutWindow,
+        // Each model's own week as its new chats' room reads it (S500,
+        // A378), a token's that no reading reports included.
+        modelsOutUntil: {
+          for (final model in _ownWeeksOf(vendor))
+            model: ?_roomAt(vendor, id, now, model: model).modelOutUntil,
+        },
         startsNew: false,
         plan: plan,
       );

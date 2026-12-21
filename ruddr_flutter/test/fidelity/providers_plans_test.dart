@@ -383,7 +383,11 @@ void main() {
           setSystemBrightness(tester, Brightness.light);
           await showSearchWithMachine(tester, machine);
           await openProvidersPanel(tester, claudeMark);
-          final words = inProvidersPanel(find.text('resets in 1d 12h'));
+          final words = textOnRow(
+            tester,
+            windowName('Week', first: true),
+            'resets in 1d 12h',
+          );
 
           await restOn(tester, words);
           await captureWindow(tester, 'providers-66-folded.light');
@@ -403,7 +407,11 @@ void main() {
           setSystemBrightness(tester, Brightness.dark);
           await showSearchWithMachine(tester, machine);
           await openProvidersPanel(tester, claudeMark);
-          final words = inProvidersPanel(find.text('resets in 1d 12h'));
+          final words = textOnRow(
+            tester,
+            windowName('Week', first: true),
+            'resets in 1d 12h',
+          );
 
           await restOn(tester, words);
           await captureWindow(tester, 'providers-66-folded.dark');
@@ -502,7 +510,7 @@ void main() {
       testWidgets(
         'on the phone, in the light theme, '
         "when Providers' sheet opens and the screen is captured, "
-        "then the capture shows each of Claude's windows on one line, its week resetting in 1d 12h and Fable's in 2d 22h, with no word of a pace.",
+        "then the capture shows each of Claude's windows on one line, its week resetting in 1d 12h and Fable's too, as Second comes back with its part (A378), with no word of a pace.",
         (tester) async {
           setSystemBrightness(tester, Brightness.light);
           await showPhone(tester, pageBackend(machine));
@@ -518,7 +526,7 @@ void main() {
               '1d 12h',
               'Fable · week',
               '0% left',
-              '2d 22h',
+              '1d 12h',
             ]),
           );
         },
@@ -527,7 +535,7 @@ void main() {
       testWidgets(
         'on the phone, in the dark theme, '
         "when Providers' sheet opens and the screen is captured, "
-        "then the capture shows each of Claude's windows on one line, its week resetting in 1d 12h and Fable's in 2d 22h, with no word of a pace.",
+        "then the capture shows each of Claude's windows on one line, its week resetting in 1d 12h and Fable's too, as Second comes back with its part (A378), with no word of a pace.",
         (tester) async {
           setSystemBrightness(tester, Brightness.dark);
           await showPhone(tester, pageBackend(machine));
@@ -543,7 +551,7 @@ void main() {
               '1d 12h',
               'Fable · week',
               '0% left',
-              '2d 22h',
+              '1d 12h',
             ]),
           );
         },

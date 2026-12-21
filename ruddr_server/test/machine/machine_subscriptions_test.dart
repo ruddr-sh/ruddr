@@ -813,6 +813,172 @@ void main() {
           );
         },
       );
+
+      group(
+        "Given Main's account reading its week all used until 11:00 and its Fable week 1% used at 08:50, and Second, a Fable chat's limit there at 08:58 holding Fable's week out until Nov 27 at 09:00, its chat's status line labelling its week 26% used at 08:59 and no Fable week,",
+        () {
+          final fableBack = DateTime.utc(2026, 11, 27, 9);
+          late MachineWorld world;
+
+          setUpAll(() async {
+            final subscriptions = await keptSubscriptions(
+              builder,
+              now: () => added,
+            );
+            final second = await subscriptions.add('Second', 'second-token');
+            world = await MachineWorld.start(
+              now: () => now,
+              subscriptions: subscriptions,
+              accounts: GivenAccounts(
+                claude: [
+                  weekWindow(
+                    used: 100,
+                    resetsAt: DateTime.utc(2026, 11, 25, 11),
+                  ),
+                  modelWindow(
+                    'Fable',
+                    used: 1,
+                    resetsAt: DateTime.utc(2026, 11, 28, 11),
+                  ),
+                ],
+                at: () => DateTime.utc(2026, 11, 25, 8, 50),
+              ),
+            );
+            await world.machine.room.ranOut(
+              second.id,
+              UsageWindowKind.model,
+              fableBack,
+              chatId: null,
+              at: DateTime.utc(2026, 11, 25, 8, 58),
+              model: 'Fable',
+            );
+            final onSecond = await world.agent(
+              AgentKind.claude,
+              chatId: 2,
+              subscription: second.id,
+            );
+            world.limits(onSecond, {
+              'at': secondsOf(DateTime.utc(2026, 11, 25, 8, 59)),
+              'seven_day': {
+                'used_percentage': 26,
+                'resets_at': secondsOf(DateTime.utc(2026, 11, 30)),
+              },
+            });
+          });
+
+          group('when the app watches the machine as Providers opens,', () {
+            late Machine machine;
+
+            setUpAll(() async {
+              final events = world.watching();
+              await world.machine.readProviders();
+              await until(
+                () =>
+                    events.lastOrNull?.machine?.providers?.any(
+                      (provider) =>
+                          provider.subscriptions?.every(
+                            (each) => each.readAt != null,
+                          ) ??
+                          false,
+                    ) ??
+                    false,
+                what: "Main's and Second's windows",
+              );
+              machine = events.last.machine!;
+            });
+
+            test(
+              "then Second's row says Fable's own week holds it out until Nov 27 at 09:00, as its limit named, and Main's says none, its Fable week 1% used, its week out apart (A378).",
+              () {
+                expect(
+                  [
+                    for (final each in claudeIn(machine))
+                      [each.name, each.modelsOutUntil],
+                  ],
+                  [
+                    [Subscriptions.main, <String, DateTime>{}],
+                    [
+                      'Second',
+                      {'Fable': fableBack},
+                    ],
+                  ],
+                );
+              },
+            );
+          });
+        },
+      );
+
+      group(
+        "Given Main's account reading its week 40% used and its Fable week all used until Nov 28 at 11:00 at 08:50, and Second, which nothing read yet,",
+        () {
+          late MachineWorld world;
+
+          setUpAll(() async {
+            final subscriptions = await keptSubscriptions(
+              builder,
+              now: () => added,
+            );
+            await subscriptions.add('Second', 'second-token');
+            world = await MachineWorld.start(
+              now: () => now,
+              subscriptions: subscriptions,
+              accounts: GivenAccounts(
+                claude: [
+                  weekWindow(used: 40, resetsAt: DateTime.utc(2026, 11, 30)),
+                  modelWindow(
+                    'Fable',
+                    used: 100,
+                    resetsAt: DateTime.utc(2026, 11, 28, 11),
+                  ),
+                ],
+                at: () => DateTime.utc(2026, 11, 25, 8, 50),
+              ),
+            );
+          });
+
+          group('when the app watches the machine as Providers opens,', () {
+            late Machine machine;
+
+            setUpAll(() async {
+              final events = world.watching();
+              await world.machine.readProviders();
+              await until(
+                () =>
+                    events.lastOrNull?.machine?.providers?.any(
+                      (provider) =>
+                          provider.subscriptions?.any(
+                            (each) => each.id == null && each.readAt != null,
+                          ) ??
+                          false,
+                    ) ??
+                    false,
+                what: "Main's windows",
+              );
+              machine = events.last.machine!;
+            });
+
+            test(
+              "then Main's row says Fable's own week holds it out until Nov 28 at 11:00, its reading's reset, and Second's says none, as no reading nor limit of its holds Fable out (A378).",
+              () {
+                expect(
+                  [
+                    for (final each in claudeIn(machine))
+                      [each.name, each.modelsOutUntil],
+                  ],
+                  [
+                    [
+                      Subscriptions.main,
+                      {'Fable': DateTime.utc(2026, 11, 28, 11)},
+                    ],
+                    ['Second', <String, DateTime>{}],
+                  ],
+                );
+              },
+            );
+          });
+        },
+      );
     },
     rollbackDatabase: RollbackDatabase.disabled,
   );

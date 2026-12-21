@@ -9851,6 +9851,7 @@ class FakeBackend implements Backend {
               outUntil: each.outUntil,
               weekOutUntil: each.weekOutUntil,
               weekOutWindow: each.weekOutWindow,
+              modelsOutUntil: each.modelsOutUntil,
               startsNew: each.startsNew,
               plan: plan,
             )

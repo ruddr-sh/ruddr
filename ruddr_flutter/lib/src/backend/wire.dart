@@ -2206,7 +2206,8 @@ ProviderReading? providerReadingOf(wire.ProviderReading reading) =>
 /// for one with no name: Main, the stored login, the one with no id; its
 /// windows as [usageWindowOf] reads them; [readApart] for one read under
 /// its own login file, apart from its agent's account (S319); the window
-/// out of it as the server names it (S421).
+/// out of it as the server names it (S421), and until when each model's
+/// own week holds it out (A378).
 Subscription? subscriptionOf(
   wire.ProviderSubscription subscription, {
   required AgentKind vendor,
@@ -2238,6 +2239,8 @@ Subscription? subscriptionOf(
       wire.RoomWindow.unknown ||
       null => RoomWindow.week,
     },
+    // None from a server before A378.
+    modelsOutUntil: Map.unmodifiable(subscription.modelsOutUntil ?? const {}),
     startsNew: subscription.startsNew ?? false,
     plan: switch (subscription.plan) {
       wire.SubscriptionPlan.pro => SubscriptionPlan.pro,
