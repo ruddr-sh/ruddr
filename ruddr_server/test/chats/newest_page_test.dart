@@ -1766,7 +1766,7 @@ void main() {
     );
 
     group(
-      'Given a working Claude chat whose agent ran a session of your message "Plan the parser." and its reply "Planned.", then another of its reply "They pass." alone, its rail\'s tail switching to it from the first, so its turn begins in the first, its pages two items at least, its turn kept as its newest page was asked, no warming to read it again, and the next read of its first transcript held,',
+      'Given a working Claude chat whose agent ran a session of your message "Plan the parser." and its reply "Planned.", then another of its reply "They pass." alone, its rail\'s tail switching to it from the first, so its turn begins in the first, its row reading "They pass." there, its pages two items at least, its turn kept as its newest page was asked, no warming to read it again, and the next read of its first transcript held,',
       () {
         final reads = Reads();
         late ChatWorld world;
@@ -1831,6 +1831,13 @@ void main() {
           await untilDone(
             switched,
             'its rail\'s tail switching to its second transcript',
+          );
+          // Its row reads the second from its end, as its tail found it
+          // there (S96), back to its turn's start in the first: that read
+          // is its Given's, done before the hold, which is the build's.
+          await until(
+            () => world.list.rowOf(agent.chatId)?.latestMessage == 'They pass.',
+            what: 'its row reading "They pass." from its second transcript',
           );
           await world.streams.page(agent.chatId);
           await until(
