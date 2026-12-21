@@ -81,11 +81,6 @@ final class TranscriptMirrors {
   final _given = <String, Map<String, String>>{};
   final _pending = <String, List<_Given>>{};
 
-  /// The sessions whose follow hasn't caught up once since it started
-  /// (S541): what it gives meanwhile is its first read's, a conversation
-  /// as it was left while no process its terminal runs changed it.
-  final _firstReads = <String>{};
-
   /// Each followed session's steps that wait for its terminal's next rest
   /// (S541; TranscriptMirror.endedBefore), each with what it stands for
   /// once its process ended first.
@@ -271,10 +266,13 @@ final class TranscriptMirrors {
     if (program == null || program.mirror == null) return;
     final session = program.sessionIn(terminal.argv);
     if (session == null) return;
+    // Whether it held its session's label as it came: a server that took
+    // it before labelled it, so its process ran then (S554).
+    final ran = terminal.labels.containsKey('$sessionPrefix${session.id}');
     _label(terminal, session);
     final address = terminal.address;
     if (terminal.live) {
-      _follow(program, session.id, address);
+      _follow(program, session.id, address, ran: ran);
     } else if (_follows[session.id]?.address == address) {
       _unfollow(session.id);
     }
@@ -355,7 +353,23 @@ final class TranscriptMirrors {
   /// each line its follow gives that its transcript doesn't hold as it is
   /// now goes after what it holds. A follow that fails, or ends, is
   /// followed again at its terminal's next change.
-  void _follow(AgentProgram program, String session, String address) {
+  ///
+  /// The first line it gives of each id is its first read's (S541, S554):
+  /// a follow gives each line of the conversation as it found it, then only
+  /// what's new or changed since, by its id (TranscriptMirror.follow). For
+  /// a terminal that held no label of its session as it came, as one a
+  /// resume starts, that line holds the conversation as it was left while
+  /// no process its terminal runs changed it, however late it comes; one it
+  /// gives again is a change it saw as it followed, however early. One
+  /// that [ran] before, labelled by a server that took it, as through a
+  /// restart, ran as the conversation changed: each of its lines is a
+  /// change its process made.
+  void _follow(
+    AgentProgram program,
+    String session,
+    String address, {
+    required bool ran,
+  }) {
     if (_follows.containsKey(session)) return;
     final home = homes[program.kind];
     if (home == null) {
@@ -369,8 +383,18 @@ final class TranscriptMirrors {
     );
     late final StreamSubscription<void> lines;
     final mirror = program.mirror!;
+    final seen = <String>{};
     lines = follow.lines.listen(
-      (line) => _give(session, line, mirror, follow),
+      (line) => _give(
+        session,
+        line,
+        mirror,
+        follow,
+        between: switch (line['id']) {
+          final String id => !ran && seen.add(id),
+          _ => false,
+        },
+      ),
       onError: (Object error) {
         _log('${program.name}\'s session $session: $error');
         if (identical(_follows[session]?.lines, lines)) {
@@ -385,22 +409,11 @@ final class TranscriptMirrors {
       },
     );
     _follows[session] = (address: address, follow: follow, lines: lines);
-    // What it gives before its first catch-up is what it found as it
-    // started (S541).
-    _firstReads.add(session);
-    unawaited(
-      follow.caughtUp().whenComplete(() {
-        if (identical(_follows[session]?.follow, follow)) {
-          _firstReads.remove(session);
-        }
-      }),
-    );
   }
 
   void _unfollow(String session) {
     final follow = _follows.remove(session);
     if (follow != null) unawaited(follow.lines.cancel());
-    _firstReads.remove(session);
     // The steps that waited for a rest its process never reached stand
     // for what they are once it ended first (S541).
     if (_toRest.remove(session) case final waiting?) {
@@ -427,18 +440,15 @@ final class TranscriptMirrors {
 
   /// Takes [line] of [session]'s follow [by], written with those that
   /// came with it, once the writes before them ended: marked its first
-  /// read's while that follow hasn't caught up once (S541).
+  /// read's [between] (S541, S554; [_follow]).
   void _give(
     String session,
     Map<String, Object?> line,
     TranscriptMirror mirror,
-    MirrorFollow by,
-  ) {
-    final given = (
-      line: line,
-      by: by,
-      between: _firstReads.contains(session),
-    );
+    MirrorFollow by, {
+    required bool between,
+  }) {
+    final given = (line: line, by: by, between: between);
     final pending = _pending[session];
     if (pending != null) {
       pending.add(given);

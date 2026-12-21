@@ -1249,6 +1249,107 @@ void main() {
   );
 
   group(
+    'Given the server following hc for the transcripts it writes, and a Grok on Grok\'s recorded goal session, labelled with it, its reader\'s first ask held, its transcript caught up with its store, which holds its goal active,',
+    () {
+      late GrokMirrors grok;
+      late List<MirrorRest> read;
+      late String address;
+      late Future<void> Function() letGo;
+
+      setUp(() async {
+        read = [];
+        grok = await GrokMirrors.follow(
+          gateway,
+          onRead: (_, rest) => read.add(rest),
+        );
+        await grok.storesAsAt(goals, 'goal');
+        grok.goalHolds(goals, status: 'active');
+        letGo = await grok.holdsReaderAsks();
+        address = await runs('grok', ['grok', '-s', goals, '--trust']);
+        await toldOn(address, goals);
+        await until(
+          () => goalStatusIn(grok.wholeLinesOf(goals)) == 'active',
+          what: 'its goal active',
+        );
+      });
+
+      test(
+        'when its store holds the goal paused after no goal turn that called nothing, as your /goal pause writes it, before its reader takes that ask, then the ask goes on, and hc reports it working, then done, '
+        'then its transcript gains the goal\'s pause, by you, at that rest.',
+        () async {
+          grok.goalHolds(goals, status: 'paused');
+          await until(
+            () => goalStatusIn(grok.wholeLinesOf(goals)) == 'paused',
+            what: 'its goal paused',
+          );
+          await letGo();
+          terminals.status(address, 'working');
+          terminals.status(address, 'done');
+          await until(() => read.length == 1, what: 'its rest read');
+          await grok.mirrors.settled;
+
+          expect(stepsIn(grok.linesOf(goals)), [('paused', 'you')]);
+        },
+      );
+    },
+  );
+
+  group(
+    'Given the server following hc for the transcripts it writes, and a Grok on Grok\'s recorded goal session, labelled with it, its transcript caught up with its store, which holds its goal active, and the server stopped,',
+    () {
+      late GrokMirrors grok;
+      late String address;
+      late HcGateway restarted;
+      late GrokMirrors again;
+      late List<MirrorRest> read;
+
+      setUp(() async {
+        grok = await GrokMirrors.follow(gateway);
+        await grok.storesAsAt(goals, 'goal');
+        grok.goalHolds(goals, status: 'active');
+        address = await runs('grok', ['grok', '-s', goals, '--trust']);
+        await toldOn(address, goals);
+        await until(
+          () => goalStatusIn(grok.wholeLinesOf(goals)) == 'active',
+          what: 'its goal active',
+        );
+        read = [];
+        restarted = HcGateway(
+          socketPath: core.socketPath,
+          filter: ServerHc.filter,
+          requiredFeatures: ServerHc.requiredFeatures,
+        );
+        again = await grok.restarted(
+          restarted,
+          onRead: (_, rest) => read.add(rest),
+        );
+      });
+
+      test(
+        'when its store holds the goal paused after no goal turn that called nothing, as your /goal pause writes it, hc reports it working, then done, and the server starts again, '
+        'then its transcript gains the goal\'s pause, by you, at that rest.',
+        () async {
+          grok.goalHolds(goals, status: 'paused');
+          terminals.status(address, 'working');
+          terminals.status(address, 'done');
+          await hcHolds(
+            gateway,
+            address: address,
+            shows: (terminal) => terminal.status?.state == 'done',
+            what: 'its rest',
+          );
+          restarted.start();
+          addTearDown(restarted.stop);
+          await until(() => read.length == 1, what: 'its rest read');
+          await again.mirrors.settled;
+
+          expect(stepsIn(again.linesOf(goals)), [('paused', 'you')]);
+        },
+      );
+    },
+  );
+
+  group(
     'Given the server following hc for the transcripts it writes, and Grok\'s recorded goal session, its transcript, this server\'s, holding its goal active as its process ended while no server ran, its store holding it paused after no goal turn that called nothing, as that end paused it,',
     () {
       late GrokMirrors grok;
@@ -1271,6 +1372,31 @@ void main() {
         () async {
           final address = await runs('grok', ['grok', '-s', goals, '--trust']);
           await toldOn(address, goals);
+          await until(
+            () => goalStatusIn(grok.wholeLinesOf(goals)) == 'paused',
+            what: 'its goal paused',
+          );
+          terminals.status(address, 'working');
+          terminals.status(address, 'done');
+          await until(() => read.length == 1, what: 'its rest read');
+          await grok.mirrors.settled;
+
+          expect(stepsIn(grok.linesOf(goals)), [('pausedAtEnd', null)]);
+        },
+      );
+
+      test(
+        'when a Grok resumed on it is labelled with it while its store is gone a moment, as Grok writes it anew, its follow finding none of it, its store comes back, and hc reports it working, then done, '
+        'then its transcript gains no pause by you, but the mark of the pause its end made (S541, the coordinator\'s answer 4).',
+        () async {
+          final store = File(
+            '${grokSessionFolder(grok.home, goals)}/session.sqlite',
+          );
+          final aside = await store.rename('${store.path}.aside');
+          final address = await runs('grok', ['grok', '-s', goals, '--trust']);
+          await toldOn(address, goals);
+          await grok.mirrors.caughtUp(address);
+          await aside.rename(store.path);
           await until(
             () => goalStatusIn(grok.wholeLinesOf(goals)) == 'paused',
             what: 'its goal paused',

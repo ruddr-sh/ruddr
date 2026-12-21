@@ -70,6 +70,46 @@ final class GrokMirrors {
   /// Grok's own folder, `~/.grok`, as the server found it.
   final String home;
 
+  /// Holds the first read the server asks of the next reader it starts
+  /// until the returned call, as a reader slow to take what it's asked
+  /// holds it (mechanics only): the reader reads as it starts and as the
+  /// store changes, but that ask, and those after it, reach it once let
+  /// go. Its Node, its runtime's, starts through a script that holds its
+  /// input's first line; let go after the test too.
+  Future<Future<void> Function()> holdsReaderAsks() async {
+    final node = '$home/runtime/test/node/bin/node';
+    await Link(node).rename('$node.real');
+    final gate = '$node.gate';
+    final made = await Process.run('mkfifo', [gate]);
+    if (made.exitCode != 0) throw StateError('mkfifo: ${made.stderr}');
+    await File(node).writeAsString(r'''#!/bin/bash
+# The reader's Node, its input's first line held until its gate opens.
+exec "$0.real" "$@" < <(
+  exec 3<> "$0.gate"
+  IFS= read -r ask || exit 0
+  IFS= read -r _ <&3
+  printf '%s\n' "$ask"
+  exec cat
+)
+''');
+    final executable = await Process.run('chmod', ['+x', node]);
+    if (executable.exitCode != 0) {
+      throw StateError('chmod: ${executable.stderr}');
+    }
+    var open = false;
+    Future<void> letGo() async {
+      if (open) return;
+      open = true;
+      // Read and write, so it never waits for the script to take it.
+      final opening = await File(gate).open(mode: FileMode.write);
+      await opening.writeString('go\n');
+      await opening.close();
+    }
+
+    addTearDown(letGo);
+    return letGo;
+  }
+
   /// Has session [id] hold the store Grok's kit recorded of session
   /// [recorded] at [phase], its `session.sqlite` and its `meta.json`: its
   /// own, unless another's is named, as a chat's whose session the server
