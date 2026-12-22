@@ -3,7 +3,7 @@ import 'dart:typed_data';
 import 'dart:ui' show Color, Rect;
 
 /// Pixels to paint a PNG on: rectangles, square or rounded, in colours, as
-/// the demo draws its pictures and the tests their fixtures'.
+/// the tests paint their fixtures.
 class Pixels {
   Pixels(this.width, this.height) : _rgba = Uint8List(width * height * 4);
 

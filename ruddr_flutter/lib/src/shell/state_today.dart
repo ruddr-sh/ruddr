@@ -3055,9 +3055,15 @@ class _NextHead extends StatelessWidget {
       return Row(
         spacing: look.nextGap,
         children: [
-          // Cut short too where the chat area narrows, as a page given the
-          // window takes its room.
-          Flexible(child: time),
+          // Its own width first, Next taking what's left; cut short too
+          // where the chat area narrows, as a page given the window takes
+          // its room.
+          ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: math.max(0, room.maxWidth - look.nextGap),
+            ),
+            child: time,
+          ),
           Flexible(
             child: Text(
               'Next',

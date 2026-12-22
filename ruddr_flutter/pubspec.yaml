@@ -170,6 +170,7 @@ flutter:
     - assets/fonts/jetbrains_mono/OFL.txt
     - assets/fonts/seti/ThirdPartyNotices.txt
     - assets/marks/serverpod/
+    - assets/demo/
     - assets/licenses/elk/
 
   # app.css's three families, at the weights it sets, the chat's code, the

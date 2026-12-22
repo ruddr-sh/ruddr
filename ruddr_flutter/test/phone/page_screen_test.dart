@@ -70,6 +70,39 @@ Finder get n1Thread => threadOn(PagesPage.ruleText);
   );
 }
 
+/// The points the light line from the sheet's thread paints through now,
+/// a point apart, in the window; none while it paints none.
+List<Offset> risingLinePointsOf(WidgetTester tester) {
+  final line = find.byType(PageThreadLine);
+  Path? path;
+  final painted = paints
+    ..something((method, arguments) {
+      if (method != #drawPath) return false;
+      path = arguments[0] as Path;
+      return true;
+    });
+  if (!(painted as Matcher).matches(line, {})) return const [];
+  final box = tester.renderObject<RenderBox>(line);
+  return [
+    for (final metric in path!.computeMetrics())
+      for (var along = 0.0; along <= metric.length; along++)
+        box.localToGlobal(metric.getTangentForOffset(along)!.position),
+  ];
+}
+
+/// The sheet's › in a thread, to the thread after.
+Finder get threadAfter => inPage(findTip('The thread after'));
+
+/// Ends on [element]'s foot, under it and within its width.
+Matcher endsOnFootOf(Rect element) => predicate<Offset>(
+  (end) =>
+      end.dx >= element.left &&
+      end.dx <= element.right &&
+      end.dy > element.bottom &&
+      end.dy < element.bottom + 20,
+  'ends under $element, within its width',
+);
+
 /// The page's ←, in its app bar.
 Finder get pageBack => inPage(find.bySemanticsLabel('Back'));
 
@@ -713,6 +746,24 @@ void main() {
         },
       );
 
+      testWidgets("when n4's row is picked, "
+          "then the light line and the thread's › don't meet.", (tester) async {
+        await openFromCard(tester, web);
+
+        await tester.tap(n4Row);
+        await letPageSettle(tester);
+
+        final points = risingLinePointsOf(tester);
+        final after = tester.getRect(threadAfter);
+        expect(
+          (
+            painted: points.isNotEmpty,
+            meeting: points.where(after.contains).length,
+          ),
+          (painted: true, meeting: 0),
+        );
+      });
+
       testWidgets("when n4's row is picked and then ‹ Threads, "
           'then the sheet shows the list again.', (tester) async {
         await openFromCard(tester, web);
@@ -810,6 +861,49 @@ void main() {
         expect(
           find.descendant(of: theSheet, matching: find.text('THREADS')),
           findsOneWidget,
+        );
+      });
+    },
+  );
+
+  group(
+    "Given the decisions page full screen on the phone from its card, its threads up in the sheet, and your two open notes on it, n4's element 30 points down the page's window and nearly as wide as it, its ring reaching the line's side,",
+    () {
+      const wide = Rect.fromLTWH(24, 30, 364, 22);
+      late FakePageWeb web;
+
+      setUp(() => web = webWith(n4: wide, n1: n1OnPhone));
+
+      testWidgets(
+        "when n4's row is picked, "
+        "then the light line rises from n4's thread in the sheet to the ring's foot, within its element's width.",
+        (tester) async {
+          await openFromCard(tester, web);
+
+          await tester.tap(n4Row);
+          await letPageSettle(tester);
+
+          final line = risingLineOf(tester);
+          expect(tester.getRect(theSheet).contains(line!.start), isTrue);
+          expect(line.end, endsOnFootOf(onScreen(tester, wide)));
+        },
+      );
+
+      testWidgets("when n4's row is picked, "
+          "then the light line and the thread's › don't meet.", (tester) async {
+        await openFromCard(tester, web);
+
+        await tester.tap(n4Row);
+        await letPageSettle(tester);
+
+        final points = risingLinePointsOf(tester);
+        final after = tester.getRect(threadAfter);
+        expect(
+          (
+            painted: points.isNotEmpty,
+            meeting: points.where(after.contains).length,
+          ),
+          (painted: true, meeting: 0),
         );
       });
     },

@@ -5,11 +5,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/demo/demo_backend.dart';
 import 'package:ruddr_flutter/src/demo/demo_world.dart';
+import 'package:ruddr_flutter/src/model/page.dart' show PageEntryKind;
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/phone/chat_screen.dart';
 import 'package:ruddr_flutter/src/shell/page_web.dart';
+import 'package:ruddr_flutter/src/shell/team.dart' show StripRow, TeamButton;
 
 import '../support/app.dart';
+import 'demo_backend_test.dart' show beats;
 import '../support/captures.dart';
 import '../support/focus.dart';
 import '../support/motion.dart';
@@ -17,7 +20,10 @@ import '../support/page_fixtures.dart' show renderedOf;
 import '../support/pages.dart';
 import '../support/phone.dart';
 import '../support/phone_decision.dart';
+import '../support/reviews.dart'
+    show inReviewList, inReviewSheet, openOnPhone, phoneLine;
 import '../support/semantics.dart';
+import '../support/state_strip.dart' show inToday, nextBlockOf, openState;
 import '../support/system.dart';
 
 // The demo's world (phone.md, *A demo*; design page 100, *The demo*; A389):
@@ -95,8 +101,10 @@ FakePageWeb welcomeWeb() => FakePageWeb(
 
 /// Every text the world holds that the app draws or loads, by where it
 /// is: each chat's name, project, folder and line, its Allow?s, its
-/// thread's words and calls, the page's title, file and notes, its HTML,
-/// and the decisions' questions, options, entries and captures' names.
+/// thread's words, calls and team's lines, its team's state, Search's
+/// review, its files' lines, its commit and its notes, the page's title,
+/// file and notes, its HTML, and the decisions' questions, options,
+/// entries and captures' names.
 Map<String, String> textsOf(DemoWorld world) => {
   for (final chat in world.chats) ...{
     '${chat.name}: name': chat.name,
@@ -116,8 +124,32 @@ Map<String, String> textsOf(DemoWorld world) => {
           summary ?? '',
           ...?files,
         ].join(' '),
+        FromAgent(:final text) => text,
+        TeamCall(:final text) => text,
         _ => '',
       },
+  for (final MapEntry(key: chat, value: state) in world.states.entries) ...{
+    for (final block in state.blocks)
+      for (final line in block.lines)
+        'state ${chat.value}: ${block.id} ${line.version}': [
+          block.title ?? '',
+          line.text,
+        ].join(' '),
+    for (final unit in state.units)
+      'state ${chat.value}: unit ${unit.name}': unit.title,
+  },
+  'review: branch': world.searchReview.branch,
+  for (final file in world.searchReview.files)
+    for (final change in file.changes)
+      for (final (at, line) in change.lines.indexed)
+        'review: ${file.path} ${change.id} $at': line.text,
+  for (final MapEntry(key: (_, path, _), value: lines)
+      in DemoWorld.reviewFiles.entries)
+    'review: $path at its head': lines.join('\n'),
+  for (final commit in world.searchReview.commits)
+    'review: commit ${commit.sha}': '${commit.subject} ${commit.author}',
+  for (final entry in world.searchReviewView.thread)
+    'review: ${entry.id}': [entry.words, entry.text, entry.path].join(' '),
   'page: title': world.welcomePage.title ?? '',
   'page: file': world.welcomePage.file,
   for (final entry in world.welcomeView.thread)
@@ -233,7 +265,11 @@ void main() {
               '14:06',
               'The welcome page is ready for you to look at.',
             ],
-            'Search': ['Search · harbor', '13:53', 'Its change is in.'],
+            'Search': [
+              'Search · harbor',
+              '13:59',
+              'Review · match.ts 7: Search replied',
+            ],
             'Pricing table': [
               'Pricing table · tide',
               'Yesterday',
@@ -475,19 +511,173 @@ void main() {
         await swipeLeft(tester);
 
         expect(imagesOnDecision(tester, DemoWorld.oneListCapture), [
-          DemoWorld.captures[(
-            DemoWorld.releaseNotesLayoutId,
-            DemoWorld.oneListCapture,
-          )]!(),
+          File(
+            DemoWorld.captures[(
+              DemoWorld.releaseNotesLayoutId,
+              DemoWorld.oneListCapture,
+            )]!,
+          ).readAsBytesSync(),
         ]);
       },
+    );
+
+    testWidgets(
+      "when Search opens and its review's card's Open review is tapped, "
+      'then its review lists its three files: the matcher, its words and its test.',
+      (tester) async {
+        await showDemo(tester, at: at, brightness: Brightness.light);
+        await showChat(tester, DemoWorld.searchId);
+
+        await tester.tap(find.text('Open review'));
+        await letPageOpen(tester);
+
+        expect(
+          [
+            for (final words in ['match.ts', 'words.ts', 'match.test.ts'])
+              inReviewList(find.text(words)).evaluate().isNotEmpty,
+          ],
+          [true, true, true],
+        );
+      },
+    );
+
+    testWidgets(
+      "when Search's review opens and the matcher under Waiting on you is tapped, "
+      "then its line 7 shows, your note's thread over it with its agent's answer.",
+      (tester) async {
+        await showDemo(tester, at: at, brightness: Brightness.light);
+        await showChat(tester, DemoWorld.searchId);
+        await tester.tap(find.text('Open review'));
+        await letPageOpen(tester);
+
+        await openOnPhone(tester, 'match.ts');
+
+        expect(
+          (
+            line: phoneLine(
+              'return words.every((word) => haystack.includes(word));',
+            ).evaluate().length,
+            note: inReviewSheet(
+              find.textContaining(
+                'Does an empty search still match everything?',
+                findRichText: true,
+              ),
+            ).evaluate().length,
+            answer: inReviewSheet(
+              find.textContaining('every() is true', findRichText: true),
+            ).evaluate().length,
+          ),
+          (line: 1, note: 1, answer: 1),
+        );
+      },
+    );
+
+    testWidgets(
+      "when Onboarding opens and its team's faces, then its implementer, are tapped, "
+      "then the implementer's chat shows, running its sign-up hint's tests.",
+      (tester) async {
+        await showDemo(tester, at: at, brightness: Brightness.light);
+        await showChat(tester, DemoWorld.onboardingId);
+
+        await tester.tap(find.byType(TeamButton));
+        await settle(tester);
+        await tester.tap(find.widgetWithText(StripRow, 'implementer'));
+        await settle(tester);
+
+        expect(
+          (
+            chat: tester
+                .widgetList<ChatScreen>(find.byType(ChatScreen))
+                .last
+                .chat
+                .id,
+            words: onChat("Run the sign-up hint's tests"),
+          ),
+          (chat: DemoWorld.implementerId, words: 1),
+        );
+      },
+    );
+
+    testWidgets(
+      "when Onboarding opens and its team's faces, then its reviewer, are tapped, "
+      "then the reviewer's chat shows, its command reading the sample layers' loader running.",
+      (tester) async {
+        await showDemo(tester, at: at, brightness: Brightness.light);
+        await showChat(tester, DemoWorld.onboardingId);
+
+        await tester.tap(find.byType(TeamButton));
+        await settle(tester);
+        await tester.tap(find.widgetWithText(StripRow, 'reviewer'));
+        await settle(tester);
+
+        expect(
+          (
+            chat: tester
+                .widgetList<ChatScreen>(find.byType(ChatScreen))
+                .last
+                .chat
+                .id,
+            words: onChat("sed -n '1,120p' src/layers/samples.ts"),
+          ),
+          (chat: DemoWorld.reviewerId, words: 1),
+        );
+      },
+    );
+
+    testWidgets(
+      "when Onboarding opens and its state's strip is tapped, "
+      "then its Today shows Empty map hint landed on its coordinator's lane, and Invites as its implementer's Next.",
+      (tester) async {
+        await showDemo(tester, at: at, brightness: Brightness.light);
+        await showChat(tester, DemoWorld.onboardingId);
+
+        await openState(tester);
+
+        expect(
+          (
+            landed: inToday(
+              find.text('Empty map hint landed'),
+            ).evaluate().length,
+            next: nextBlockOf('Invites').evaluate().length,
+          ),
+          (landed: 1, next: 1),
+        );
+      },
+    );
+  });
+
+  testWidgets("Given the demo's backend, "
+      "when you write a note on Search's review, on words.ts's line 5, and two beats pass, "
+      "then its agent answers it in the note's thread.", (tester) async {
+    final backend = DemoBackend();
+
+    final note = await backend.noteOnPage(
+      DemoWorld.searchReviewId,
+      version: 0,
+      path: 'src/search/words.ts:5',
+      text: r'  const words = normalize(query).split(/\s+/).filter(Boolean);',
+      address: 'e7c41a9b3f2d8e5c6a0b9d1f4e3c2a7b8d6f5e01',
+      words: 'Should this split on commas too?',
+    );
+    await beats(tester, 2);
+
+    final answer = backend.pageViewOf(DemoWorld.searchReviewId)!.thread.last;
+    expect(
+      (kind: answer.kind, note: answer.note, words: answer.words),
+      (
+        kind: PageEntryKind.reply,
+        note: note.note,
+        words:
+            'Good point. I will take it into the next commit, and answer '
+            'here once it is in.',
+      ),
     );
   });
 
   test(
     'Given the demo opened at 09:05 on 22 December 2026, '
     'when its world is made, '
-    'then each chat had its latest that long before: none, 2, 10, 25 and 38 minutes, and Pricing table the day before at 09:05.',
+    "then each chat had its latest that long before: none, 2, 10, 25 and 38 minutes, Pricing table the day before at 09:05, and Onboarding's implementer 1 minute and its reviewer 2.",
     () {
       final now = DateTime(2026, 12, 22, 9, 5);
 
@@ -502,6 +692,8 @@ void main() {
           'Onboarding': DateTime(2026, 12, 22, 8, 40),
           'Search': DateTime(2026, 12, 22, 8, 27),
           'Pricing table': DateTime(2026, 12, 21, 9, 5),
+          'implementer': DateTime(2026, 12, 22, 9, 4),
+          'reviewer': DateTime(2026, 12, 22, 9, 3),
         },
       );
     },
@@ -510,7 +702,7 @@ void main() {
   test(
     'Given the demo opened at 14:31 on 21 December 2026, '
     'when its world is made, '
-    'then each chat\'s thread holds two turns of yours, an earlier one answered and the last.',
+    'then each chat\'s thread holds two turns of yours, an earlier one answered and the last, and a team member\'s none, its coordinator writing to it.',
     () {
       final world = DemoWorld.at(DateTime(2026, 12, 21, 14, 31));
 
@@ -527,6 +719,8 @@ void main() {
           DemoWorld.onboardingId: 2,
           DemoWorld.searchId: 2,
           DemoWorld.pricingTableId: 2,
+          DemoWorld.implementerId: 0,
+          DemoWorld.reviewerId: 0,
         },
       );
     },

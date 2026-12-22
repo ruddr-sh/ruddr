@@ -50,8 +50,9 @@ class PageThreadLine extends StatefulWidget {
   State<PageThreadLine> createState() => _PageThreadLineState();
 }
 
-/// Where a line goes from and to, and whether it rises from the sheet.
-typedef _Ends = ({Offset from, Offset to, bool rising});
+/// Where a line goes from and to, whether it rises from the sheet, and
+/// whether it ends beside the ring, level, rather than up at its foot.
+typedef _Ends = ({Offset from, Offset to, bool rising, bool beside});
 
 class _PageThreadLineState extends State<PageThreadLine>
     with TickerProviderStateMixin {
@@ -123,6 +124,7 @@ class _PageThreadLineState extends State<PageThreadLine>
       from: Offset.lerp(was.from, target.from, t)!,
       to: Offset.lerp(was.to, target.to, t)!,
       rising: target.rising,
+      beside: target.beside,
     );
   }
 
@@ -139,6 +141,10 @@ class _PageThreadLineState extends State<PageThreadLine>
   /// The room a line rising from the sheet keeps to turn to the ring
   /// beside it, rather than rise to its foot.
   static const _turn = 12.0;
+
+  /// How far in from the sheet's edge a line rises from it: clear of its
+  /// thread's ‹ and ›, as page 9's path rises (*A thread*: 9 of 385).
+  static const _sheetEdge = 9.0;
 
   /// Where the line for [card] goes, as [line] lays it out: null while the
   /// card or its element isn't laid out, or the element reaches the card,
@@ -172,17 +178,18 @@ class _PageThreadLineState extends State<PageThreadLine>
       final sheet = sheetOf();
       if (sheet == null) return null;
       final start = Offset(
-        sheet.right - SheetSizes.side,
+        sheet.right - _sheetEdge,
         sheet.top + _sheetFirstLine,
       );
       // Beside the ring, or, where the ring reaches the line's side, at
-      // its foot.
-      final beside = to.right + _ring * scale;
-      final end = beside < start.dx - _turn
-          ? Offset(beside, level)
-          : Offset(start.dx, to.bottom + _ringFoot * scale);
+      // its foot, within its width.
+      final ringRight = to.right + _ring * scale;
+      final beside = ringRight < start.dx - _turn;
+      final end = beside
+          ? Offset(ringRight, level)
+          : Offset(math.min(start.dx, to.right), to.bottom + _ringFoot * scale);
       if (end.dy >= sheet.top) return null;
-      return (from: start, to: end, rising: true);
+      return (from: start, to: end, rising: true, beside: beside);
     }
     // A question whole goes from its header's middle, under the margin's
     // head.
@@ -201,7 +208,7 @@ class _PageThreadLineState extends State<PageThreadLine>
       level,
     );
     if (end.dx >= start.dx) return null;
-    return (from: start, to: end, rising: false);
+    return (from: start, to: end, rising: false, beside: true);
   }
 
   @override
@@ -239,7 +246,7 @@ class _LinePainter extends CustomPainter {
     final opacity = shown.value;
     final line = ends();
     if (opacity <= 0 || line == null) return;
-    final (:from, to: end, :rising) = line;
+    final (:from, to: end, :rising, :beside) = line;
     // From the margin, it stays inside the page's view, under the panel's
     // bars: an element scrolled past the view's top or foot is met at that
     // edge (L109).
@@ -249,14 +256,13 @@ class _LinePainter extends CustomPainter {
     final path = Path()..moveTo(from.dx, from.dy);
     if (rising) {
       // Up from the sheet, then level into the ring beside it, as page 9's
-      // path curves; or straight up to its foot.
+      // path curves; or up into its foot.
       final rise = from.dy - to.dy;
-      final level = to.dx < from.dx;
       path.cubicTo(
         from.dx,
         from.dy - rise / 2,
-        level ? from.dx : to.dx,
-        level ? to.dy : to.dy + rise / 2,
+        beside ? from.dx : to.dx,
+        beside ? to.dy : to.dy + rise / 2,
         to.dx,
         to.dy,
       );

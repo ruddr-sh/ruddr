@@ -1,6 +1,6 @@
 import 'dart:typed_data';
 
-export 'package:ruddr_flutter/src/demo/pixels.dart' show Pixels;
+export 'pixels.dart' show Pixels;
 
 /// What [paint] paints for [key], painted once in the test file and kept,
 /// each call given its own copy of its bytes, so that no test changes what

@@ -146,7 +146,9 @@ class MachineFoot extends HookConsumerWidget {
 /// Machine's foot ([_MachineHold]), and Ruddr's version under it
 /// ([_RuddrVersion]). Each of its parts stands the same room from the
 /// next, the line too, as app.css's `.ph-stat` spreads them ([_EvenLine];
-/// L287).
+/// L287). With no agent on the machine, as a PC with none set up yet, the
+/// machine's half stands alone over the whole line, with no line before
+/// it (L499).
 class _Figures extends ConsumerWidget {
   const _Figures({required this.pulls, required this.onWhatsNew});
 
@@ -212,10 +214,11 @@ class _Figures extends ConsumerWidget {
       panel: panel,
     );
     final agents = ref.watch(agentsProvider).value ?? Agents.none;
+    final shown = agentsShown(machine, agents);
     final providers = half(
       label: 'Providers',
       figures: [
-        for (final vendor in agentsShown(machine, agents))
+        for (final vendor in shown)
           if (agents.of(vendor) case final vendor)
             (
               agentMarkOf(vendor),
@@ -235,7 +238,9 @@ class _Figures extends ConsumerWidget {
         (Glyphs.ram, 'RAM', ramOf(machine)),
         (Glyphs.disk, 'Disk', diskOf(machine)),
       ],
-      room: const EdgeInsets.only(right: _side),
+      room: shown.isEmpty
+          ? const EdgeInsets.symmetric(horizontal: _side)
+          : const EdgeInsets.only(right: _side),
       panel: (context, close) => MachinePanel(
         onClose: close,
         foot: Column(
@@ -272,20 +277,21 @@ class _Figures extends ConsumerWidget {
               height: room.maxHeight,
               child: _EvenLine(
                 gaps: [
-                  math.max(0, agentsShown(machine, agents).length - 1),
-                  0,
+                  if (shown.isNotEmpty) ...[shown.length - 1, 0],
                   2,
                 ],
                 least: _gap,
                 children: [
-                  providers,
-                  Center(
-                    child: SizedBox(
-                      width: 1,
-                      height: 14,
-                      child: ColoredBox(color: palette.line2),
+                  if (shown.isNotEmpty) ...[
+                    providers,
+                    Center(
+                      child: SizedBox(
+                        width: 1,
+                        height: 14,
+                        child: ColoredBox(color: palette.line2),
+                      ),
                     ),
-                  ),
+                  ],
                   figures,
                 ],
               ),

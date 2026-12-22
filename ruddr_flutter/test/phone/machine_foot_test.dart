@@ -1,9 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/chat.dart' show AgentKind;
+import 'package:ruddr_flutter/src/model/machine.dart';
 import 'package:ruddr_flutter/src/phone/home.dart';
 import 'package:ruddr_flutter/src/shell/chat_list.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
 
+import 'machine_foot_captures_test.dart' show footLine;
 import '../support/app.dart';
 import '../support/fixtures.dart';
 import '../support/machine.dart';
@@ -121,6 +124,54 @@ void main() {
     expect(foot.bottom, moreOrLessEquals(home.bottom));
     expect(tester.getRect(find.byType(ChatList)).top, lessThan(foot.top));
   });
+
+  testWidgets("Given the page's machine, Claude's and Codex's figures on it, "
+      'when Home opens, '
+      "then its foot draws its line between Codex's figure and CPU's (L499).", (
+    tester,
+  ) async {
+    await showPhone(tester, FakeBackend(machine: MachinePage.drawn));
+
+    final line = tester.getRect(footLine);
+    expect(
+      (
+        afterCodex: line.left > tester.getRect(onFoot(find.text('28%'))).right,
+        beforeCpu:
+            line.right < tester.getRect(onFoot(findGlyph(Glyphs.cpu))).left,
+      ),
+      (afterCodex: true, beforeCpu: true),
+    );
+  });
+
+  testWidgets(
+    "Given the page's machine with neither Claude nor Codex on it, as a PC with no agent set up yet, "
+    'when Home opens, '
+    "then its foot reads CPU's, RAM's and Disk's figures alone, with no line before them (L499).",
+    (tester) async {
+      await showPhone(
+        tester,
+        FakeBackend(
+          machine: MachinePage.drawn.copyWith(
+            providers: const [
+              ProviderReading(
+                vendor: AgentKind.claude,
+                state: ProviderReadState.notHere,
+              ),
+              ProviderReading(
+                vendor: AgentKind.codex,
+                state: ProviderReadState.notHere,
+              ),
+            ],
+          ),
+        ),
+      );
+
+      expect(
+        (words: footWords(tester).join(' '), lines: footLine.evaluate().length),
+        (words: '48% 55% 87%', lines: 0),
+      );
+    },
+  );
 
   testWidgets('Given no reading yet, '
       'when Home opens, '

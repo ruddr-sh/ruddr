@@ -1,10 +1,13 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:clock/clock.dart';
+import 'package:flutter/services.dart' show AssetBundle, rootBundle;
 
 import '../backend/fake_backend.dart';
 import '../model/chat.dart';
 import '../model/decision.dart';
+import '../model/machine.dart';
 import '../model/page.dart';
 import '../model/shortcuts.dart';
 import '../model/thread.dart';
@@ -23,7 +26,10 @@ typedef _Turn = List<_Step> Function();
 /// demo opens, and taking what you do as the fake takes it, in memory. It
 /// starts nothing outside the phone. Claude and Codex are its agents, Grok
 /// none, as its sign-in can't end in a demo; it has no machine, its band
-/// standing where the machine's figures would.
+/// standing where the machine's figures would, unless [machine] gives it
+/// one, as the stores' pictures do (L499). Its decisions' captures are the
+/// app's own pictures ([DemoWorld.captures]), read from [bundle] as they
+/// are first asked for.
 ///
 /// Its agents answer as agents do, scripted ([DemoScript]; A390). A message
 /// of yours that goes in puts its chat to work, then its thinking, its
@@ -42,11 +48,16 @@ typedef _Turn = List<_Step> Function();
 /// demo [end]s, no step comes.
 class DemoBackend extends FakeBackend {
   /// The demo on its world as [clock] reads the time now.
-  DemoBackend({Clock clock = const Clock()}) : this._(clock, clock.now());
+  DemoBackend({
+    Clock clock = const Clock(),
+    Machine machine = const Machine(),
+    AssetBundle? bundle,
+  }) : this._(clock, clock.now(), machine, bundle ?? rootBundle);
 
-  DemoBackend._(Clock clock, DateTime now) : this._on(DemoWorld.at(now), clock);
+  DemoBackend._(Clock clock, DateTime now, Machine machine, AssetBundle bundle)
+    : this._on(DemoWorld.at(now), clock, machine, bundle);
 
-  DemoBackend._on(DemoWorld world, Clock clock)
+  DemoBackend._on(DemoWorld world, Clock clock, Machine machine, this._bundle)
     : _clock = clock,
       super(
         chats: world.chats,
@@ -54,13 +65,17 @@ class DemoBackend extends FakeBackend {
         projects: DemoWorld.projects,
         decisions: world.decisions,
         decisionViews: world.decisionViews,
-        pages: [world.welcomePage],
-        pageViews: {DemoWorld.welcomePageId: world.welcomeView},
-        pageFiles: world.pageFiles,
-        captures: {
-          for (final MapEntry(:key, value: paint) in DemoWorld.captures.entries)
-            key: paint(),
+        states: world.states,
+        pages: [world.welcomePage, world.searchReviewRow],
+        pageViews: {
+          DemoWorld.welcomePageId: world.welcomeView,
+          DemoWorld.searchReviewId: world.searchReviewView,
         },
+        pageFiles: world.pageFiles,
+        reviews: {DemoWorld.searchReviewId: world.searchReview},
+        reviewOpens: {DemoWorld.searchId: world.searchReviewRow},
+        reviewFiles: DemoWorld.reviewFiles,
+        machine: machine,
         clock: clock,
         described: FakeAgents.all,
       );
@@ -69,6 +84,30 @@ class DemoBackend extends FakeBackend {
   static const beat = Duration(seconds: 1);
 
   final Clock _clock;
+
+  final AssetBundle _bundle;
+
+  /// Each of the world's captures, once its read from the app's assets
+  /// has started, or once another was put in its place.
+  final _read = <(DecisionId, String), Future<void>>{};
+
+  @override
+  Future<Uint8List> capture(DecisionId id, String name) async {
+    if (DemoWorld.captures[(id, name)] case final asset?) {
+      await (_read[(id, name)] ??= _bundle
+          .load(asset)
+          .then(
+            (data) => super.setCapture(id, name, Uint8List.sublistView(data)),
+          ));
+    }
+    return super.capture(id, name);
+  }
+
+  @override
+  void setCapture(DecisionId id, String name, Uint8List bytes) {
+    _read[(id, name)] ??= Future.value();
+    super.setCapture(id, name, bytes);
+  }
 
   /// The chats whose agent is at a turn of the demo's, and the timer of each
   /// one's next step.

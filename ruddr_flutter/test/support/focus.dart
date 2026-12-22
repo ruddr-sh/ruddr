@@ -80,10 +80,11 @@ double goldOpen(WidgetTester tester, String name) => tester
     .sizeFactor
     .value;
 
-/// The dot the avatar of the row of the chat named [name] carries, if any.
+/// The dot the avatar of the row of the chat named [name] carries, if any:
+/// its own, the first, before its team's faces.
 AvatarMark? dotOn(WidgetTester tester, String name) => tester
     .widget<Avatar>(
-      find.descendant(of: chatRowOf(name), matching: find.byType(Avatar)),
+      find.descendant(of: chatRowOf(name), matching: find.byType(Avatar)).first,
     )
     .mark;
 

@@ -44,6 +44,7 @@ import 'phone.dart';
 class FakePageSurface implements PageSurface {
   FakePageSurface({
     this.still,
+    this.stillScale = 1,
     this.loadTakes = Duration.zero,
     this.paintsLate = false,
     bool paintWaits = false,
@@ -52,6 +53,10 @@ class FakePageSurface implements PageSurface {
   }) : _painting = paintWaits ? Completer<void>() : null;
 
   final Uint8List? still;
+
+  /// How many of [still]'s pixels make a point, as a page drawn at the
+  /// screen's pixel ratio has.
+  final double stillScale;
 
   /// The title the page at each address tells once it loads, as its script
   /// tells its document's `<title>` (L259, L286); null for a page with none.
@@ -218,6 +223,7 @@ class FakePageSurface implements PageSurface {
         builder: (context, blank, _) => switch (still) {
           final still? when !blank => Image.memory(
             still,
+            scale: stillScale,
             fit: BoxFit.none,
             alignment: Alignment.topCenter,
             semanticLabel: 'The page',
@@ -815,6 +821,9 @@ class FakePageWeb implements PageWeb {
   /// The still each new surface draws.
   Uint8List? still = pageStill(1);
 
+  /// How many of [still]'s pixels make a point.
+  double stillScale = 1;
+
   /// How long each new surface takes over a load.
   Duration loadTakes = Duration.zero;
 
@@ -997,6 +1006,7 @@ class FakePageWeb implements PageWeb {
     final surface =
         FakePageSurface(
             still: still,
+            stillScale: stillScale,
             loadTakes: loadTakes,
             paintsLate: paintsLate,
             paintWaits: paintWaits,

@@ -230,6 +230,9 @@ abstract final class DemoScript {
   static const pageReplies = <PageId, String>{
     DemoWorld.welcomePageId:
         'Good point. I will work it into the next version of the page.',
+    DemoWorld.searchReviewId:
+        'Good point. I will take it into the next commit, and answer here '
+        'once it is in.',
   };
 
   /// The reply its agent gives your note on a page or a decision the script

@@ -1,21 +1,23 @@
 import 'dart:convert';
 import 'dart:typed_data';
-import 'dart:ui' show Color, Rect;
 
 import '../model/chat.dart';
 import '../model/decision.dart';
 import '../model/page.dart';
 import '../model/project.dart';
+import '../model/review.dart';
+import '../model/state.dart';
 import '../model/thread.dart';
-import 'pixels.dart';
 
 /// The world a demo opens on (phone.md, *A demo*; design page 100, *The
 /// demo*): three made-up projects, atlas, harbor and tide, and six chats on
 /// them, one asking Allow?, one at work, one with a decision waiting on
 /// you and one with a page, each with a few turns; the page, Onboarding's,
-/// with its HTML and a note's thread; and two decisions, Release notes'
-/// waiting, a capture of each option's layout on its pages, and Search's
-/// settled. Every time in it is made
+/// with its HTML and a note's thread; Onboarding's team, an implementer and
+/// a reviewer at work on its units, with its state; Search's review, its
+/// change in three files with a note of yours and its agent's answer; and
+/// two decisions, Release notes' waiting, a capture of each option's layout
+/// on its pages, and Search's settled (L499). Every time in it is made
 /// from [now], the clock as the demo opens. It names no address outside
 /// the phone: no link, no live page and no remote image, and its page's
 /// resources are its own. Claude's chats and Codex's write their threads
@@ -75,6 +77,8 @@ final class DemoWorld {
   static const onboardingId = ChatId(4);
   static const searchId = ChatId(5);
   static const pricingTableId = ChatId(6);
+  static const implementerId = ChatId(7);
+  static const reviewerId = ChatId(8);
 
   /// atlas's Map tiles, Claude's, its agent asking you now to allow the
   /// tile tests.
@@ -138,7 +142,8 @@ final class DemoWorld {
     seenAt: _ago(9),
   );
 
-  /// atlas's Onboarding, Claude's, its welcome page ready.
+  /// atlas's Onboarding, Claude's, its welcome page ready, coordinating
+  /// its team: an implementer and a reviewer, the shipped roles.
   late final onboarding = Chat(
     id: onboardingId,
     name: 'Onboarding',
@@ -149,8 +154,56 @@ final class DemoWorld {
     latest: 'The welcome page is ready for you to look at.',
     latestAt: _ago(25),
     seed: 'd4o9',
-    createdAt: _ago(58),
+    createdAt: _ago(150),
     seenAt: _ago(24),
+    role: 'coordinator',
+    members: const [
+      Member(chat: implementerId, name: 'implementer'),
+      Member(chat: reviewerId, name: 'reviewer'),
+    ],
+  );
+
+  /// Onboarding's implementer, Claude's, at work on the sign-up hint.
+  late final implementer = Chat(
+    id: implementerId,
+    name: 'implementer',
+    project: atlas.name,
+    projectId: atlas.id,
+    palette: atlas.palette,
+    folder: atlas.folder,
+    state: AgentState.working,
+    running: true,
+    turnSince: _ago(38),
+    latest: "Running the sign-up hint's tests",
+    latestAt: _ago(1),
+    seed: 'd7i4',
+    createdAt: _ago(145),
+    seenAt: _ago(1),
+    coordinator: onboardingId,
+    memberName: 'implementer',
+    role: 'implementer',
+  );
+
+  /// Onboarding's reviewer, Codex's, reviewing the sample layers.
+  late final reviewer = Chat(
+    id: reviewerId,
+    name: 'reviewer',
+    project: atlas.name,
+    projectId: atlas.id,
+    palette: atlas.palette,
+    folder: atlas.folder,
+    kind: AgentKind.codex,
+    state: AgentState.working,
+    running: true,
+    turnSince: _ago(40),
+    latest: "Reading the sample layers' loader",
+    latestAt: _ago(2),
+    seed: 'd8r6',
+    createdAt: _ago(145),
+    seenAt: _ago(2),
+    coordinator: onboardingId,
+    memberName: 'reviewer',
+    role: 'reviewer',
   );
 
   /// harbor's Search, Codex's, its change in once its decision settled.
@@ -164,6 +217,8 @@ final class DemoWorld {
     kind: AgentKind.codex,
     latest: 'Its change is in.',
     latestAt: _ago(38),
+    // Its agent's answer to your note on its review, news to you.
+    newsAt: _ago(32),
     seed: 'd5s3',
     createdAt: _ago(96),
     seenAt: _ago(37),
@@ -193,6 +248,8 @@ final class DemoWorld {
     onboarding,
     search,
     pricingTable,
+    implementer,
+    reviewer,
   ];
 
   // Their threads.
@@ -345,23 +402,50 @@ final class DemoWorld {
     onboardingId: [
       YourMessage(
         id: 'welcome-0a',
-        at: _ago(58),
+        at: _ago(150),
         text: 'What does someone new to atlas see first?',
       ),
       claudeCall(
         'welcome-0b',
-        _ago(57),
+        _ago(149),
         'Read',
         ToolKind.read,
         '/work/atlas/src/app/start.tsx',
         file: true,
       ),
-      AgentMessage(
+      TeamCall(
         id: 'welcome-0c',
-        at: _ago(56),
+        at: _ago(146),
+        kind: TeamCallKind.started,
+        text: _implementerTask,
+        toName: 'implementer',
+        toChat: implementerId,
+      ),
+      TeamCall(
+        id: 'welcome-0d',
+        at: _ago(146),
+        kind: TeamCallKind.started,
+        text: _reviewerTask,
+        toName: 'reviewer',
+        toChat: reviewerId,
+      ),
+      AgentMessage(
+        id: 'welcome-0e',
+        at: _ago(145),
         text:
-            'An empty map with a search field. Nothing says what to do '
-            'next.',
+            'An empty map with a search field: nothing says what to do '
+            'next. The team is on its first three units, starting with a '
+            'hint on the empty map.',
+      ),
+      FromAgent(
+        id: 'welcome-0f',
+        at: _ago(130),
+        text:
+            'Empty map hint passed: its tests pass, and it reads well on a '
+            'narrow window.',
+        terminal: 't8',
+        name: 'reviewer',
+        chat: reviewerId,
       ),
       YourMessage(
         id: 'welcome-1',
@@ -450,7 +534,107 @@ final class DemoWorld {
             'Search now matches every word you type, in any order, and its '
             'tests pass.',
       ),
+      PageCard(
+        id: 'page-card:${searchReviewId.value}',
+        at: _ago(38),
+        page: searchReviewId,
+      ),
       AgentMessage(id: 'search-8', at: _ago(38), text: 'Its change is in.'),
+    ],
+    implementerId: [
+      FromAgent(
+        id: 'impl-0',
+        at: _ago(146),
+        text: _implementerTask,
+        terminal: 't4',
+        name: 'coordinator',
+        chat: onboardingId,
+      ),
+      claudeCall(
+        'impl-1',
+        _ago(143),
+        'Edit',
+        ToolKind.edit,
+        '/work/atlas/src/app/empty-map-hint.tsx',
+        file: true,
+      ),
+      AgentMessage(
+        id: 'impl-2',
+        at: _ago(136),
+        text:
+            'The empty map hint is done: it shows once, and goes as the '
+            'first layer comes in.',
+      ),
+      claudeCall(
+        'impl-3',
+        _ago(133),
+        'Write',
+        ToolKind.edit,
+        '/work/atlas/src/layers/samples.ts',
+        file: true,
+      ),
+      AgentMessage(
+        id: 'impl-4',
+        at: _ago(40),
+        text:
+            'Sample layers is done: three small layers, offered on the '
+            'empty map.',
+      ),
+      claudeCall(
+        'impl-5',
+        _ago(30),
+        'Edit',
+        ToolKind.edit,
+        '/work/atlas/src/app/sign-up-hint.tsx',
+        file: true,
+      ),
+      claudeCall(
+        'impl-6',
+        _ago(1),
+        'Bash',
+        ToolKind.run,
+        "Run the sign-up hint's tests",
+        running: true,
+      ),
+    ],
+    reviewerId: [
+      FromAgent(
+        id: 'rev-0',
+        at: _ago(146),
+        text: _reviewerTask,
+        terminal: 't4',
+        name: 'coordinator',
+        chat: onboardingId,
+      ),
+      Thinking(id: 'rev-1', at: _ago(134)),
+      codexCommand('rev-2', _ago(133), 'npm test -- empty-map'),
+      AgentMessage(
+        id: 'rev-3',
+        at: _ago(130),
+        text:
+            'Empty map hint passes: its tests pass, and it reads well on '
+            'a narrow window.',
+      ),
+      Thinking(id: 'rev-4', at: _ago(39)),
+      AgentMessage(
+        id: 'rev-5',
+        at: _ago(38),
+        progress: true,
+        text: 'Reviewing sample layers: the loader first, then its tests.',
+      ),
+      codexCommand('rev-6', _ago(12), 'git diff main -- src/layers'),
+      AgentMessage(
+        id: 'rev-7',
+        at: _ago(2),
+        progress: true,
+        text: "Reading the sample layers' loader",
+      ),
+      codexCommand(
+        'rev-8',
+        _ago(2),
+        "sed -n '1,120p' src/layers/samples.ts",
+        running: true,
+      ),
     ],
     pricingTableId: [
       YourMessage(
@@ -503,6 +687,161 @@ final class DemoWorld {
       ),
     ],
   };
+
+  /// The task Onboarding started its implementer with.
+  static const _implementerTask =
+      'Build the welcome flow, one unit at a time: the empty map hint, the '
+      'sample layers, then the sign-up hint.';
+
+  /// The task Onboarding started its reviewer with.
+  static const _reviewerTask =
+      "Review each of the welcome flow's units as its implementer hands it "
+      'in.';
+
+  // Onboarding's team's state (state.md, *A chat with a team*): its
+  // headline, the welcome flow in Today with its three units, one landed,
+  // one in review and one under way, and Invites as Next.
+
+  /// A step of a unit of Onboarding's team, [minutes] before [now].
+  UnitStep _step(UnitStepKind kind, int minutes, String by) =>
+      UnitStep(at: _ago(minutes), kind: kind, by: by);
+
+  /// A unit of Onboarding's team, built by its implementer and reviewed by
+  /// its reviewer.
+  StateUnit _unit(
+    String name,
+    String title, {
+    required UnitStatus status,
+    required int place,
+    required String item,
+    required List<UnitStep> steps,
+  }) => StateUnit(
+    name: name,
+    title: title,
+    kind: StateKind.feature,
+    member: 'implementer',
+    reviewer: 'reviewer',
+    status: status,
+    place: place,
+    item: item,
+    steps: steps,
+  );
+
+  /// Onboarding's state, as its team stands.
+  late final onboardingState = StateView(
+    blocks: [
+      StateBlock(
+        id: StateBlock.now,
+        lines: [
+          StateLine(
+            version: 3,
+            text: 'Sample layers is in review',
+            at: _ago(38),
+          ),
+        ],
+        changedAt: _ago(38),
+        version: 3,
+      ),
+      StateBlock(
+        id: 'welcome',
+        title: 'Welcome flow',
+        kind: StateKind.feature,
+        members: const [
+          Member(chat: implementerId, name: 'implementer'),
+          Member(chat: reviewerId, name: 'reviewer'),
+        ],
+        lines: [
+          StateLine(
+            version: 3,
+            text: 'Sample layers is in review',
+            at: _ago(40),
+            unit: 'A2',
+          ),
+          StateLine(
+            version: 2,
+            text: 'Empty map hint has landed',
+            at: _ago(128),
+            unit: 'A1',
+          ),
+          StateLine(
+            version: 1,
+            text:
+                'Three units: the empty map hint, sample layers and a '
+                'sign-up hint',
+            at: _ago(146),
+          ),
+        ],
+        changedAt: _ago(40),
+        version: 3,
+      ),
+      StateBlock(
+        id: 'invites',
+        title: 'Invites',
+        kind: StateKind.feature,
+        upNext: true,
+        lines: [
+          StateLine(
+            version: 1,
+            text: 'Next: invite someone to a map by a link',
+            at: _ago(146),
+          ),
+        ],
+        changedAt: _ago(146),
+        version: 1,
+      ),
+    ],
+    units: [
+      _unit(
+        'A1',
+        'Empty map hint',
+        status: UnitStatus.landed,
+        place: 1,
+        item: 'welcome',
+        steps: [
+          _step(UnitStepKind.added, 146, 'coordinator'),
+          _step(UnitStepKind.started, 143, 'implementer'),
+          _step(UnitStepKind.done, 136, 'implementer'),
+          _step(UnitStepKind.passed, 130, 'reviewer'),
+          _step(UnitStepKind.landed, 128, 'coordinator'),
+        ],
+      ),
+      _unit(
+        'A2',
+        'Sample layers',
+        status: UnitStatus.review,
+        place: 2,
+        item: 'welcome',
+        steps: [
+          _step(UnitStepKind.added, 146, 'coordinator'),
+          _step(UnitStepKind.started, 135, 'implementer'),
+          _step(UnitStepKind.done, 40, 'implementer'),
+        ],
+      ),
+      _unit(
+        'A3',
+        'Sign-up hint',
+        status: UnitStatus.working,
+        place: 3,
+        item: 'welcome',
+        steps: [
+          _step(UnitStepKind.added, 146, 'coordinator'),
+          _step(UnitStepKind.started, 38, 'implementer'),
+        ],
+      ),
+      _unit(
+        'A4',
+        'Invites',
+        status: UnitStatus.queued,
+        place: 4,
+        item: 'invites',
+        steps: [_step(UnitStepKind.added, 146, 'coordinator')],
+      ),
+    ],
+    seenAt: _ago(24),
+  );
+
+  /// Each chat's state, by its chat: Onboarding's, its team's.
+  late final states = <ChatId, StateView>{onboardingId: onboardingState};
 
   // Onboarding's page.
 
@@ -594,6 +933,321 @@ li b { display: block; }
     (welcomePageId, 1, onboardingPageFile): Uint8List.fromList(
       utf8.encode(welcomeHtml),
     ),
+  };
+
+  // Search's review (review.md): its branch's one commit, which makes a
+  // search match every word you type, in any order, over three files, with
+  // your note on the line that matches them and its agent's answer.
+
+  static const searchReviewId = PageId(2);
+
+  static const _matchFile = 'src/search/match.ts';
+  static const _wordsFile = 'src/search/words.ts';
+  static const _matchTestFile = 'test/search/match.test.ts';
+
+  static const _reviewBase = '5b1e0c7a2d9f4e6b8a3c1d0e9f7a6b5c4d3e2f10';
+  static const _reviewHead = 'e7c41a9b3f2d8e5c6a0b9d1f4e3c2a7b8d6f5e01';
+
+  /// The review's row, its notes each reaching its agent as you write it.
+  late final searchReviewRow = AgentPage(
+    id: searchReviewId,
+    project: harbor.id,
+    topic: 'review-search',
+    chat: searchId,
+    file: '',
+    latestVersion: 0,
+    kind: PageKind.review,
+    openedAt: _ago(38),
+  );
+
+  /// The line your note is on: the one that matches every word.
+  static const _everyLine =
+      '  return words.every((word) => haystack.includes(word));';
+
+  /// The review's thread: your note on the line that matches every word,
+  /// and its agent's answer, which you haven't read yet.
+  late final searchReviewView = AgentPageView(
+    page: searchReviewId,
+    version: 0,
+    file: '',
+    unread: const {'n1'},
+    thread: [
+      PageEntry(
+        kind: PageEntryKind.note,
+        at: _ago(33),
+        id: 'n1',
+        note: 'n1',
+        words: 'Does an empty search still match everything?',
+        path: '$_matchFile:7',
+        text: _everyLine,
+        address: _reviewHead,
+      ),
+      PageEntry(
+        kind: PageEntryKind.reply,
+        at: _ago(32),
+        id: 'n2',
+        note: 'n1',
+        words:
+            'Yes: with no words, every() is true, as the phrase was before. '
+            'A test says so in the next commit.',
+      ),
+    ],
+  );
+
+  /// The matcher's change: the phrase gone, every word in its place.
+  static const _matchChange = ReviewChange(
+    id: 'c1',
+    oldStart: 1,
+    oldCount: 6,
+    newStart: 1,
+    newCount: 8,
+    commits: [_reviewHead],
+    lines: [
+      ReviewLine(
+        kind: ReviewLineKind.context,
+        oldLine: 1,
+        newLine: 1,
+        text: "import { normalize } from './normalize';",
+      ),
+      ReviewLine(
+        kind: ReviewLineKind.added,
+        newLine: 2,
+        text: "import { wordsOf } from './words';",
+        commit: _reviewHead,
+      ),
+      ReviewLine(
+        kind: ReviewLineKind.context,
+        oldLine: 2,
+        newLine: 3,
+        text: '',
+      ),
+      ReviewLine(
+        kind: ReviewLineKind.context,
+        oldLine: 3,
+        newLine: 4,
+        text: 'export function matches(query: string, text: string) {',
+      ),
+      ReviewLine(
+        kind: ReviewLineKind.removed,
+        oldLine: 4,
+        text: '  const phrase = normalize(query);',
+        commit: _reviewHead,
+      ),
+      ReviewLine(
+        kind: ReviewLineKind.removed,
+        oldLine: 5,
+        text: '  return normalize(text).includes(phrase);',
+        commit: _reviewHead,
+      ),
+      ReviewLine(
+        kind: ReviewLineKind.added,
+        newLine: 5,
+        text: '  const words = wordsOf(query);',
+        commit: _reviewHead,
+      ),
+      ReviewLine(
+        kind: ReviewLineKind.added,
+        newLine: 6,
+        text: '  const haystack = normalize(text);',
+        commit: _reviewHead,
+      ),
+      ReviewLine(
+        kind: ReviewLineKind.added,
+        newLine: 7,
+        text: _everyLine,
+        commit: _reviewHead,
+      ),
+      ReviewLine(
+        kind: ReviewLineKind.context,
+        oldLine: 6,
+        newLine: 8,
+        text: '}',
+      ),
+    ],
+  );
+
+  /// The new file that splits a search into its words.
+  static const _wordsChange = ReviewChange(
+    id: 'c2',
+    newStart: 1,
+    newCount: 7,
+    commits: [_reviewHead],
+    lines: [
+      ReviewLine(
+        kind: ReviewLineKind.added,
+        newLine: 1,
+        text: "import { normalize } from './normalize';",
+        commit: _reviewHead,
+      ),
+      ReviewLine(
+        kind: ReviewLineKind.added,
+        newLine: 2,
+        text: '',
+        commit: _reviewHead,
+      ),
+      ReviewLine(
+        kind: ReviewLineKind.added,
+        newLine: 3,
+        text: '/** The words of a search, each once, as typed. */',
+        commit: _reviewHead,
+      ),
+      ReviewLine(
+        kind: ReviewLineKind.added,
+        newLine: 4,
+        text: 'export function wordsOf(query: string): string[] {',
+        commit: _reviewHead,
+      ),
+      ReviewLine(
+        kind: ReviewLineKind.added,
+        newLine: 5,
+        text: r"  const words = normalize(query).split(/\s+/).filter(Boolean);",
+        commit: _reviewHead,
+      ),
+      ReviewLine(
+        kind: ReviewLineKind.added,
+        newLine: 6,
+        text: '  return [...new Set(words)];',
+        commit: _reviewHead,
+      ),
+      ReviewLine(
+        kind: ReviewLineKind.added,
+        newLine: 7,
+        text: '}',
+        commit: _reviewHead,
+      ),
+    ],
+  );
+
+  /// The matcher's tests: two more, any order and every word.
+  static const _matchTestChange = ReviewChange(
+    id: 'c3',
+    oldStart: 5,
+    oldCount: 1,
+    newStart: 5,
+    newCount: 9,
+    commits: [_reviewHead],
+    lines: [
+      ReviewLine(
+        kind: ReviewLineKind.context,
+        oldLine: 5,
+        newLine: 5,
+        text: '});',
+      ),
+      ReviewLine(
+        kind: ReviewLineKind.added,
+        newLine: 6,
+        text: '',
+        commit: _reviewHead,
+      ),
+      ReviewLine(
+        kind: ReviewLineKind.added,
+        newLine: 7,
+        text: "test('finds the words in any order', () => {",
+        commit: _reviewHead,
+      ),
+      ReviewLine(
+        kind: ReviewLineKind.added,
+        newLine: 8,
+        text: "  expect(matches('map harbor', 'The harbor map')).toBe(true);",
+        commit: _reviewHead,
+      ),
+      ReviewLine(
+        kind: ReviewLineKind.added,
+        newLine: 9,
+        text: '});',
+        commit: _reviewHead,
+      ),
+      ReviewLine(
+        kind: ReviewLineKind.added,
+        newLine: 10,
+        text: '',
+        commit: _reviewHead,
+      ),
+      ReviewLine(
+        kind: ReviewLineKind.added,
+        newLine: 11,
+        text: "test('needs every word', () => {",
+        commit: _reviewHead,
+      ),
+      ReviewLine(
+        kind: ReviewLineKind.added,
+        newLine: 12,
+        text: "  expect(matches('harbor tide', 'The harbor map')).toBe(false);",
+        commit: _reviewHead,
+      ),
+      ReviewLine(
+        kind: ReviewLineKind.added,
+        newLine: 13,
+        text: '});',
+        commit: _reviewHead,
+      ),
+    ],
+  );
+
+  /// The review as the server reads it: its three files to review, the
+  /// matcher waiting on you, its agent having answered your note on it.
+  late final searchReview = Review(
+    page: searchReviewId,
+    branch: 'search-every-word',
+    baseBranch: 'main',
+    base: _reviewBase,
+    head: _reviewHead,
+    files: const [
+      ReviewFile(path: _matchFile, changes: [_matchChange]),
+      ReviewFile(
+        path: _wordsFile,
+        status: ReviewFileStatus.added,
+        changes: [_wordsChange],
+      ),
+      ReviewFile(path: _matchTestFile, changes: [_matchTestChange]),
+    ],
+    commits: [
+      ReviewCommit(
+        sha: _reviewHead,
+        subject: 'feat: Search matches every word, in any order',
+        author: 'Search',
+        at: _ago(44),
+        files: const [_matchFile, _wordsFile, _matchTestFile],
+        changes: const ['c1', 'c2', 'c3'],
+        parents: const [_reviewBase],
+      ),
+    ],
+    state: const ReviewState(
+      head: _reviewHead,
+      files: [
+        ReviewRow(key: _matchFile, group: ReviewGroup.waitingOnYou, changes: 1),
+        ReviewRow(key: _wordsFile, group: ReviewGroup.toReview, changes: 1),
+        ReviewRow(key: _matchTestFile, group: ReviewGroup.toReview, changes: 1),
+      ],
+      commits: [
+        ReviewRow(key: _reviewHead, group: ReviewGroup.toReview, changes: 3),
+      ],
+    ),
+  );
+
+  /// Each of the review's files at its head, by the review, its path and
+  /// its side, as the code shows them whole.
+  static final reviewFiles = <(PageId, String, CodeSide), List<String>>{
+    (searchReviewId, _matchFile, CodeSide.head): [
+      "import { normalize } from './normalize';",
+      "import { wordsOf } from './words';",
+      '',
+      'export function matches(query: string, text: string) {',
+      '  const words = wordsOf(query);',
+      '  const haystack = normalize(text);',
+      _everyLine,
+      '}',
+    ],
+    (searchReviewId, _wordsFile, CodeSide.head): [
+      for (final line in _wordsChange.lines) line.text,
+    ],
+    (searchReviewId, _matchTestFile, CodeSide.head): [
+      "import { matches } from '../../src/search/match';",
+      '',
+      "test('finds a phrase', () => {",
+      "  expect(matches('harbor map', 'The harbor map')).toBe(true);",
+      for (final line in _matchTestChange.lines) line.text,
+    ],
   };
 
   // The decisions.
@@ -716,11 +1370,12 @@ li b { display: block; }
     searchMatchId: searchMatchView,
   };
 
-  /// Each decision's captures, by the decision and the capture's name, each
-  /// painted as the demo's backend opens, into the fake's own store.
-  static final captures = <(DecisionId, String), Uint8List Function()>{
-    (releaseNotesLayoutId, oneListCapture): () => _notes(byArea: false),
-    (releaseNotesLayoutId, byAreaCapture): () => _notes(byArea: true),
+  /// Each decision's captures, by the decision and the capture's name: the
+  /// app's assets they are read from, the 2.4 notes as each option lays
+  /// them out, on the phone, light.
+  static const captures = <(DecisionId, String), String>{
+    (releaseNotesLayoutId, oneListCapture): 'assets/demo/$oneListCapture',
+    (releaseNotesLayoutId, byAreaCapture): 'assets/demo/$byAreaCapture',
   };
 }
 
@@ -779,61 +1434,3 @@ ToolCall codexEdit(String id, DateTime at, String path) => ToolCall(
   files: [path],
   callId: 'call-$id',
 );
-
-/// The 2.4 notes on the phone, light, in shapes, half the phone's size: its
-/// bar and title, then the twelve changes as one list, the three that
-/// matter on top, or [byArea], under maps, sharing and accounts, each a
-/// heading over its own short list.
-Uint8List _notes({required bool byArea}) {
-  const width = 412.0;
-  const height = 915.0;
-  const ground = Color(0xFFFFFFFF);
-  const line = Color(0xFFE2E3E8);
-  const ink = Color(0xFFC3C5CD);
-  const ink2 = Color(0xFF8E909B);
-  const mark = Color(0xFF2F8F5B);
-  final pixels = Pixels((width / 2).round(), (height / 2).round());
-  void box(
-    double left,
-    double top,
-    double across,
-    double down,
-    Color color, [
-    double radius = 0,
-  ]) => pixels.fill(
-    Rect.fromLTWH(left / 2, top / 2, across / 2, down / 2),
-    color,
-    radius: radius / 2,
-  );
-  box(0, 0, width, height, ground);
-  box(18, 14, 34, 10, ink2, 4);
-  box(16, 52, width * .5, 18, ink2, 8);
-  box(16, 88, width - 32, 1.5, line);
-  var top = 106.0;
-  if (byArea) {
-    for (final count in [4, 5, 3]) {
-      box(16, top, width * .3, 14, mark, 6);
-      top += 30;
-      for (var change = 0; change < count; change++) {
-        box(32, top, width * (.5 + (change % 3) * .1), 10, ink, 5);
-        top += 22;
-      }
-      top += 18;
-    }
-  } else {
-    for (var change = 0; change < 12; change++) {
-      final matters = change < 3;
-      box(16, top + 2, 8, 8, matters ? mark : ink, 4);
-      box(
-        34,
-        top,
-        width * (.55 + (change % 3) * .1),
-        12,
-        matters ? ink2 : ink,
-        6,
-      );
-      top += 34;
-    }
-  }
-  return pixels.png;
-}

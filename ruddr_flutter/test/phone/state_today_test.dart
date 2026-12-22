@@ -1,7 +1,8 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart'
-    show Scrollable, ScrollableState, ScrollPosition;
+    show RichText, Scrollable, ScrollableState, ScrollPosition;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/phone/app_bar.dart';
@@ -163,6 +164,16 @@ Future<void> pressBack(WidgetTester tester) async {
   await tester.pump(Duration.zero);
   await letMotionEnd(tester);
 }
+
+/// Whether [words] in Today and Next are cut short, as they draw now.
+bool cutShort(WidgetTester tester, String words) => tester
+    .renderObject<RenderParagraph>(
+      find.descendant(
+        of: inToday(find.text(words)),
+        matching: find.byType(RichText),
+      ),
+    )
+    .didExceedMaxLines;
 
 void main() {
   group(
@@ -1279,6 +1290,29 @@ void main() {
         ),
         (words: true, at: true),
       );
+    },
+  );
+
+  group(
+    "Given Sync v2 coming back with its team's units at 18:51, upright on the phone,",
+    () {
+      late FakeBackend backend;
+
+      setUp(() => backend = StatePage.backend(state: StatePage.today));
+
+      testWidgets('when its state opens 402 points wide, '
+          "then now 18:51 reads whole at Next's head.", (tester) async {
+        await openTodayOnPhone(tester, backend, window: const Size(402, 874));
+
+        expect(cutShort(tester, 'now 18:51'), isFalse);
+      });
+
+      testWidgets('when its state opens 411 points wide, '
+          "then now 18:51 reads whole at Next's head.", (tester) async {
+        await openTodayOnPhone(tester, backend, window: const Size(411, 914));
+
+        expect(cutShort(tester, 'now 18:51'), isFalse);
+      });
     },
   );
 }
