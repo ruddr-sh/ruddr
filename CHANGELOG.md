@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.319.4
+<!-- at f103db92 -->
+
+- fix: A test's lines in a review's Tests show the code's colours, as its file's lines do in the code <!-- 20261221164059-A388.md -->
+
 ## 0.319.3
 <!-- at b73dad80 -->
 
