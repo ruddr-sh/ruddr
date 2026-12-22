@@ -36,6 +36,58 @@ and Android's `io.github.marcelomendoncasoares.command`, built with
 the old: uninstall the old one once it runs. The server talks to both alike,
 since the wire never names the package.
 
+## Windows
+
+`windows/` builds `ruddr.exe`, which can carry a server for it to set up
+in WSL at its first start. Flutter builds for Windows only on Windows ("build
+windows" only supported on Windows hosts), so it takes two machines in one:
+- **In WSL,** this checkout, with Dart, cargo for iroh's library and npm
+  for Grok's reader, as the server's bundle builds.
+- **On Windows,** Flutter for Windows, with Visual Studio's "Desktop
+  development with C++".
+
+First, in WSL, stage the server the app carries:
+
+```sh
+ruddr_server/tool/build_iroh.sh       # once for each iroh version
+ruddr_flutter/tool/stage_server.sh
+```
+
+It builds the server's bundle from this checkout into `ruddr_flutter/server/`,
+which git doesn't list: `ruddr.tar.gz`, its `install.sh` and its
+`changes.json`. `stage_server.sh --none` takes it away.
+
+Then copy the app into a Windows folder with Windows' own robocopy, as
+WSL's cp can't set a file's mode or time there. Leave out `build`,
+`.dart_tool` and `ephemeral`, whose plugin links Windows can't follow: the
+build makes them again. Copy each package `pubspec.yaml` reads by path with
+it, in the same places beside it: `ruddr_client`,
+`ruddr_cloud/ruddr_cloud_client` and `ruddr_cloud/ruddr_pass`. For each
+one, from a Windows terminal:
+
+```bat
+robocopy \\wsl.localhost\<distro>\<checkout>\ruddr_flutter C:\src\ruddr\ruddr_flutter /MIR /XD build .dart_tool ephemeral
+```
+
+On Windows, in that `ruddr_flutter`:
+
+```bat
+flutter build windows
+```
+
+It lands in `build\windows\x64\runner\Release\`: `ruddr.exe`, with the
+staged server beside it in `server\` (`tool/carry_server.cmake`). A Debug
+build, as `flutter run` makes, carries none, and neither does a build with
+nothing staged. Either takes out what an earlier build into that folder
+carried. An app that carries no server sets none up, and talks to the one
+already running in WSL ([Server](#server)).
+
+The pairing's token is kept by `flutter_secure_storage`, in
+`%APPDATA%\io.github.marcelomendoncasoares\Ruddr`. `path_provider` names that
+folder after the `CompanyName` and `ProductName` of
+`windows/runner/Runner.rc`, so `CompanyName` stays as it is: another name
+would leave the pairing behind.
+
 ## Android
 
 The phone's app is `sh.ruddr.app`, under ruddr.sh as the Mac's is (A377).
