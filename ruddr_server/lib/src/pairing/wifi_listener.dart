@@ -4,31 +4,51 @@ import 'dart:io';
 import 'package:serverpod/serverpod.dart';
 
 import '../loopback.dart';
+import '../serial.dart';
 import '../stream_compression.dart';
 import 'pairing.dart';
 
 /// The server's listener for a phone on your Wi-Fi (S448; SPEC §14 and
 /// §15; phone.md, On your own Wi-Fi): https on 127.0.0.1, with the
 /// certificate a phone pins by the key its pairing QR carries, where
-/// Ruddr's Windows app forwards your Wi-Fi's connections, unread. It
-/// serves the API's endpoints, as Serverpod's own server for them, a
-/// second one: Serverpod's TLS takes all of a server's ports or none.
+/// Ruddr's Windows app forwards your Wi-Fi's connections, unread, and
+/// Anywhere's endpoint its phones' (S479). It serves the API's endpoints,
+/// as Serverpod's own server for them, a second one: Serverpod's TLS takes
+/// all of a server's ports or none.
+///
+/// On a Mac or a Linux PC, with no WSL between, it answers your network
+/// itself (S573): [answerNetwork] has it listen on every IPv4 address the
+/// machine has, 127.0.0.1 among them, so one it takes later, as on another
+/// Wi-Fi, needs nothing; then on 127.0.0.1 alone again. It answers private
+/// networks alone, never the Internet ([onPrivateNetwork]); a VPN's peer or
+/// a container meets the gate as one on your Wi-Fi does.
 ///
 /// Its gate is its own, whatever the API's port takes: no call or stream
 /// without a paired app's token but `ruddr.identify`, `pairing.watch`, and
 /// `pairing.claim` and `pairing.claimWithKeys` (S477) with a code; never
 /// what SPEC §15 takes from loopback alone, the open claim,
 /// `pairing.reset` and `ruddr savings`.
-/// Its calls come from 127.0.0.1, through the forwarder, yet none is
-/// loopback: [carries] tells them. What it refuses, Serverpod refuses as
-/// it does a call its endpoint's login refuses: 401 for no paired token,
-/// 403 for what it never takes, and a stream's opening alike.
+/// No call through it is loopback, though one comes from 127.0.0.1, through
+/// the forwarder, or from the machine itself: [carries] tells them. What it
+/// refuses, Serverpod refuses as it does a call its endpoint's login
+/// refuses: 401 for no paired token, 403 for what it never takes, and a
+/// stream's opening alike.
 final class WifiListener {
-  WifiListener._(this._server);
+  WifiListener._(this._api, this._secure, this._log, this._server);
 
-  final Server _server;
+  final Server _api;
+  final SecurityContext _secure;
+  final void Function(String message) _log;
 
-  /// The port it listens on.
+  /// What it listens with: another each time [answerNetwork] moves it.
+  _WifiServer _server;
+
+  /// Whether it listens on your network too.
+  var _onNetwork = false;
+  var _closed = false;
+  final _serial = Serial();
+
+  /// The port it listens on, the same wherever it does.
   int get port => _server.port;
 
   /// Starts it on 127.0.0.1's [port], 0 for a free one, serving https with
@@ -41,25 +61,78 @@ final class WifiListener {
     required Serverpod pod,
     required int port,
     required SecurityContext secure,
-  }) async {
-    final api = pod.server;
+    void Function(String message)? log,
+  }) async => WifiListener._(
+    pod.server,
+    secure,
+    log ?? ((_) {}),
+    await _listen(pod.server, port, secure, InternetAddress.loopbackIPv4),
+  );
+
+  /// Listens [at] an address's [port].
+  static Future<_WifiServer> _listen(
+    Server api,
+    int port,
+    SecurityContext secure,
+    InternetAddress at,
+  ) async {
     final server = _WifiServer(api, port: port, endpoints: _Gated(api));
     server.messageCentral = api.messageCentral;
     // Its streams go compressed, as the API's (S550; SPEC §5.3).
     compressStreams(server);
     final started = await onLoopbackOnly(
       () => server.start(authenticationHandler: api.authenticationHandler),
-      secure: secure,
+      secure: (context: secure, at: at),
     );
     if (!started) {
-      throw SocketException('can\'t listen on 127.0.0.1:$port', port: port);
+      throw SocketException(
+        'can\'t listen on ${at.address}:$port',
+        address: at,
+        port: port,
+      );
     }
-    return WifiListener._(server);
+    return server;
   }
+
+  /// Listens on every IPv4 address the machine has while your network is
+  /// let in ([open]), and on 127.0.0.1 alone while it isn't (S573): done
+  /// once it does. Moving, it closes the streams it holds, those of phones
+  /// reset or never paired (Pairing.network). Whether it listens as asked:
+  /// where it can't on your network, logged, it goes on on 127.0.0.1, and
+  /// tries again as it's next asked.
+  Future<bool> answerNetwork({required bool open}) => _serial.run(() async {
+    if (_closed || open == _onNetwork) return !_closed;
+    final port = this.port;
+    await _server.shutdown();
+    _onNetwork = false;
+    if (open) {
+      try {
+        _server = await _listen(_api, port, _secure, InternetAddress.anyIPv4);
+        _onNetwork = true;
+        _log('your network reaches this server on port $port');
+        return true;
+      } on SocketException catch (error) {
+        _log('your network can\'t reach this server: $error');
+      }
+    }
+    try {
+      _server = await _listen(
+        _api,
+        port,
+        _secure,
+        InternetAddress.loopbackIPv4,
+      );
+      if (!open) _log('your network reaches this server no more');
+      return !open;
+    } on SocketException catch (error) {
+      _log('no phone can reach this server: $error');
+      return false;
+    }
+  });
 
   /// Whether [session]'s call came through it: never a loopback one,
   /// though it comes from 127.0.0.1.
-  bool carries(Session session) => identical(session.server, _server);
+  bool carries(Session session) => session.server is _WifiServer;
 
   /// The address [session]'s call came from as it sees it, its source for
   /// the limit on wrong claims (Pairing.claim); null for a call that didn't
@@ -69,7 +142,10 @@ final class WifiListener {
       : null;
 
   /// Stops it, its streams closed.
-  Future<void> close() => _server.shutdown();
+  Future<void> close() => _serial.run(() async {
+    _closed = true;
+    await _server.shutdown();
+  });
 }
 
 /// Serverpod's server for the listener, its database the API's.

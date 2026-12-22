@@ -725,24 +725,23 @@ void main() {
     },
   );
 
-  testWidgets(
-    'Given Ruddr signed in where this PC reads no network, as off Windows, '
-    'when the R is clicked, '
-    'then its menu holds no Pair a phone (the coordinator on A308, 3).',
-    (tester) async {
-      final clock = halfPastTwo();
-      await startPairing(
-        tester,
-        FakeBackend(chats: [ChatState.search], clock: clock),
-        clock: clock,
-        network: null,
-      );
+  testWidgets('Given Ruddr signed in where nothing reads this PC\'s network, '
+      'when the R is clicked, '
+      'then its menu holds no Pair a phone (the coordinator on A308, 3).', (
+    tester,
+  ) async {
+    final clock = halfPastTwo();
+    await startPairing(
+      tester,
+      FakeBackend(chats: [ChatState.search], clock: clock),
+      clock: clock,
+      network: null,
+    );
 
-      await clickAndSettle(tester, theR);
+    await clickAndSettle(tester, theR);
 
-      expect(pairPhoneItem, findsNothing);
-    },
-  );
+    expect(pairPhoneItem, findsNothing);
+  });
 
   testWidgets(
     "Given a server that can't pair a phone on the Wi-Fi yet, this PC on its Wi-Fi at 192.168.1.23, "

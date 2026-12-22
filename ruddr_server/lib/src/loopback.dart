@@ -18,12 +18,18 @@ import 'package:serverpod/serverpod.dart'
 /// With [secure], the first server socket [body] binds serves TLS with it
 /// (S448): the Wi-Fi listener's, which is Serverpod's plain server, as
 /// its TLS takes all of a server's ports or none, on a socket that speaks
-/// https. Its address is the loopback's whatever it asked for: a secure
-/// socket binds where no override reaches.
+/// https. Its address is [secure]'s whatever it asked for: the loopback's,
+/// or outside WSL every one of the machine's while your network is let in
+/// (S573), where it takes private networks' connections alone
+/// ([onPrivateNetwork]).
 Future<T> onLoopbackOnly<T>(
   Future<T> Function() body, {
-  SecurityContext? secure,
+  SecureBind? secure,
 }) => IOOverrides.runWithIOOverrides(body, _LoopbackOnly(secure));
+
+/// Where a server socket that speaks https binds, [at], with its
+/// certificate's [context].
+typedef SecureBind = ({SecurityContext context, InternetAddress at});
 
 /// [config] serving its API, Insights and web servers on the dart:io HTTP
 /// adapter (S550), whose sockets [onLoopbackOnly] binds, whatever a config
@@ -37,8 +43,9 @@ ServerpodConfig onDartIo(ServerpodConfig config) =>
 final class _LoopbackOnly extends IOOverrides {
   _LoopbackOnly(this._secure);
 
-  /// The TLS the next server socket bound serves; none once it took it.
-  SecurityContext? _secure;
+  /// What the next server socket bound serves TLS with, and where; none
+  /// once it took it.
+  SecureBind? _secure;
 
   /// The type of what's at [path], as [FileSystemEntity.typeSync] tells it:
   /// what `FileSystemEntity.type`, `isDirectory`, `isFile`, `isLink` and
@@ -63,13 +70,9 @@ final class _LoopbackOnly extends IOOverrides {
   }) {
     if (_secure case final secure?) {
       _secure = null;
-      return SecureServerSocket.bind(
-        InternetAddress.loopbackIPv4,
-        port,
-        secure,
-        backlog: backlog,
-        shared: shared,
-      ).then(_Secure.new);
+      return super
+          .serverSocketBind(secure.at, port, backlog: backlog, shared: shared)
+          .then((socket) => _Secure(socket, secure.context));
     }
     return super.serverSocketBind(
       _isWildcard(address) ? InternetAddress.loopbackIPv4 : address,
@@ -89,13 +92,70 @@ final class _LoopbackOnly extends IOOverrides {
   };
 }
 
-/// A secure server socket as a plain one, which an `HttpServer` serves on:
-/// each connection once its handshake is done, a [SecureSocket] being a
-/// [Socket]; one whose handshake failed is an error the server skips.
-final class _Secure extends StreamView<Socket> implements ServerSocket {
-  _Secure(this._socket) : super(_socket);
+/// Whether [address] is on a private network (S573; SPEC §15), such as your
+/// Wi-Fi, and never the Internet's: loopback, RFC 1918's 10.0.0.0/8,
+/// 172.16.0.0/12 and 192.168.0.0/16, link-local's 169.254.0.0/16, or
+/// 100.64.0.0/10, a tailnet's. Of IPv6's, loopback alone: what asks listens
+/// on IPv4.
+bool onPrivateNetwork(InternetAddress address) => switch (address.rawAddress) {
+  _ when address.isLoopback => true,
+  [10, _, _, _] => true,
+  [172, >= 16 && < 32, _, _] => true,
+  [192, 168, _, _] => true,
+  [169, 254, _, _] => true,
+  [100, >= 64 && < 128, _, _] => true,
+  _ => false,
+};
 
-  final SecureServerSocket _socket;
+/// A server socket that speaks https with a certificate, as a plain one,
+/// which an `HttpServer` serves on: each connection once its handshake is
+/// done, a [SecureSocket] being a [Socket]; one whose handshake failed is an
+/// error the server skips. One from no private network ([onPrivateNetwork])
+/// is closed before its handshake, so it's shown no certificate: a machine
+/// with an address on the Internet never answers it.
+final class _Secure extends StreamView<Socket> implements ServerSocket {
+  _Secure(this._socket, SecurityContext context)
+    : super(_secured(_socket, context));
+
+  final ServerSocket _socket;
+
+  static Stream<Socket> _secured(ServerSocket socket, SecurityContext context) {
+    late final StreamController<Socket> secured;
+    late final StreamSubscription<Socket> connections;
+    Future<void> secure(Socket connection) async {
+      try {
+        final socket = await SecureSocket.secureServer(connection, context);
+        if (secured.isClosed || !secured.hasListener) return socket.destroy();
+        secured.add(socket);
+      } on Object catch (error, stack) {
+        if (!secured.isClosed) secured.addError(error, stack);
+      }
+    }
+
+    secured = StreamController(
+      onListen: () => connections = socket.listen(
+        (connection) => _isPrivate(connection)
+            ? unawaited(secure(connection))
+            : connection.destroy(),
+        onError: secured.addError,
+        onDone: secured.close,
+      ),
+      onPause: () => connections.pause(),
+      onResume: () => connections.resume(),
+      onCancel: () => connections.cancel(),
+    );
+    return secured.stream;
+  }
+
+  /// Whether [connection] comes from a private network: not one already
+  /// gone, whose address none can tell.
+  static bool _isPrivate(Socket connection) {
+    try {
+      return onPrivateNetwork(connection.remoteAddress);
+    } on SocketException {
+      return false;
+    }
+  }
 
   @override
   int get port => _socket.port;
@@ -119,9 +179,10 @@ final class _Secure extends StreamView<Socket> implements ServerSocket {
 /// is never this machine's; nor is one with a standard `Forwarded`. Nor is
 /// one through a server of its pod but the API's own, as the Wi-Fi
 /// listener's (S448), whose calls Ruddr's Windows app forwards from
-/// 127.0.0.1 too, with no such header (SPEC §15). A call with no request,
-/// as the server's own or a test's, comes from no process but the
-/// server's, and is.
+/// 127.0.0.1 too, with no such header (SPEC §15), and which a Mac or a Linux
+/// PC answers your network on, its own calls by its address there too
+/// (S573). A call with no request, as the server's own or a test's, comes
+/// from no process but the server's, and is.
 bool fromThisMachine(Session session) {
   if (!identical(session.server, session.server.serverpod.server)) {
     return false;

@@ -28,12 +28,50 @@ class TableNetwork implements PcNetwork {
   int? routed;
 
   @override
-  PcAddresses read() => (routed: routed, addresses: addresses);
+  PcAddresses read() => windowsAddresses(addresses, routed: routed);
+}
+
+/// A Mac's network as macOS reads it (S573): its [addresses], each on its
+/// interface, and the one it calls the internet [from], none while it can't.
+class MacTable implements PcNetwork {
+  const MacTable(this.addresses, {required this.from});
+
+  final List<NamedAddress> addresses;
+  final String? from;
+
+  @override
+  PcAddresses read() => macAddresses(addresses, from: from);
+}
+
+/// A Linux PC's network as Linux reads it (S573): its [addresses], each on its
+/// interface, the one it calls the internet [from], none while it can't, and
+/// by their names the interfaces that stand on its own [hardware] and its
+/// [tunnels]'.
+class LinuxTable implements PcNetwork {
+  const LinuxTable(
+    this.addresses, {
+    required this.from,
+    required this.hardware,
+    required this.tunnels,
+  });
+
+  final List<NamedAddress> addresses;
+  final String? from;
+  final Set<String> hardware;
+  final Set<String> tunnels;
+
+  @override
+  PcAddresses read() => linuxAddresses(
+    addresses,
+    from: from,
+    standsOnHardware: hardware.contains,
+    isTunnel: tunnels.contains,
+  );
 }
 
 /// Starts the app on [backend] in a desktop window, telling the time by
-/// [clock], as the server does, and reading this PC's [network] as Windows
-/// does, or none, as off Windows.
+/// [clock], as the server does, and reading this PC's [network] as its
+/// system does, or none.
 Future<void> startPairing(
   WidgetTester tester,
   FakeBackend backend, {

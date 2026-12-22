@@ -284,6 +284,49 @@ void main() {
     });
   });
 
+  group('Given Ruddr on Windows, this PC on its Wi-Fi at 192.168.1.23 and its tailnet at 100.101.102.103, with a virtual adapter at 100.96.0.1, in Tailscale\'s range too, '
+      "and Pair a phone's Allow clicked before,", () {
+    setUp(() {
+      network = TableNetwork([
+        (address: '192.168.1.23', interface: 12),
+        (address: '100.101.102.103', interface: 9),
+        (address: '100.96.0.1', interface: 20),
+      ], routed: 12);
+    });
+
+    Future<void> start(WidgetTester tester) => startForwarding(
+      tester,
+      backend,
+      clock: clock,
+      network: network,
+      firewall: AnsweringFirewall(allowedThere),
+      relay: relay,
+      kept: KeptHere((allowed: true, last: allowedThere)),
+    );
+
+    testWidgets(
+      'when the app starts, '
+      'then it listens on 192.168.1.23 and 100.101.102.103, never on the virtual adapter.',
+      (tester) async {
+        await start(tester);
+
+        expect(relay.told.join(' / '), '192.168.1.23, 100.101.102.103');
+      },
+    );
+
+    testWidgets(
+      'when Pair a phone is opened, '
+      "then its QR carries 192.168.1.23 and 100.101.102.103, never the virtual adapter's address.",
+      (tester) async {
+        await start(tester);
+
+        await openPairPhone(tester);
+
+        expect(qrShown(tester)?.addresses, ['192.168.1.23', '100.101.102.103']);
+      },
+    );
+  });
+
   group('Given Ruddr on Windows, this PC on its Wi-Fi at 192.168.1.23 and its tailnet at 100.101.102.103, '
       "and Pair a phone's Allow clicked before, Windows' rules last read blocking the app on the Wi-Fi marked Private, and blocking it still,", () {
     late AnsweringFirewall firewall;

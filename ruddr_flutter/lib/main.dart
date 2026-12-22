@@ -217,17 +217,24 @@ Future<void> main(List<String> args) async {
       ),
     );
   }
-  // This PC's addresses, and your Wi-Fi forwarded to the server in WSL from
-  // Pair a phone's first Allow on, listening as the app starts (A310).
-  final network = windows ? WindowsNetwork() : null;
-  final forward = network == null
-      ? null
-      : WifiForward(
+  // This PC's addresses, or this Mac's; and on Windows, your Wi-Fi forwarded
+  // to the server in WSL from Pair a phone's first Allow on, listening as the
+  // app starts (A310). A Mac's server and a Linux PC's answer your network
+  // themselves (S573).
+  final network = switch (defaultTargetPlatform) {
+    TargetPlatform.windows => WindowsNetwork(),
+    TargetPlatform.macOS => MacNetwork(),
+    TargetPlatform.linux => LinuxNetwork(),
+    _ => null,
+  };
+  final forward = windows && network != null
+      ? WifiForward(
           network: network,
           firewall: WindowsFirewall(),
           relay: WifiRelay(),
           kept: WifiKeptFile.here(),
-        );
+        )
+      : null;
   if (forward != null) unawaited(forward.start());
   // What every root of the app takes: the phone's roots each add their
   // backend, their push, their localhost links' way and what the device
@@ -238,8 +245,9 @@ Future<void> main(List<String> args) async {
     serverAddressProvider.overrideWithValue(local == null ? server : null),
     windowFrameProvider.overrideWithValue(frame),
     pcPresenceProvider.overrideWithValue(windows ? WindowsPresence() : null),
-    // This PC's addresses, which Pair a phone's QR carries: Windows'
-    // alone, where the app forwards the phone's Wi-Fi (A308, A310).
+    // This PC's addresses, which Pair a phone's QR carries: Windows',
+    // where the app forwards the phone's Wi-Fi (A308, A310), a Mac's
+    // and a Linux PC's (S573).
     pcNetworkProvider.overrideWithValue(network),
     wifiForwardProvider.overrideWithValue(forward),
     systemNotificationsProvider.overrideWithValue(notifications),

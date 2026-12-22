@@ -34,6 +34,9 @@ import '../team/tokens.dart' show newTokenSecret, tokenHashOf;
 ///   [heldOff] at its [wrongTriesPerSource]th.
 /// - **Anywhere admits** (S479; [admitsOnAnywhere]) a phone whose claim
 ///   named its EndpointId, and any while a code a paired app made pairs.
+/// - **Your network is let in** (S573; [network]), where the server
+///   answers it itself, outside WSL, only while a phone is paired or a Pair
+///   a phone panel is open.
 /// - **A reset** (`ruddr pairing reset`, yours, in your own terminal)
 ///   clears every pairing and code, so the open claim is free again: your
 ///   app claims it at once.
@@ -95,6 +98,17 @@ final class Pairing {
   /// newest code's. None where Anywhere doesn't run, when a QR carries
   /// none.
   Future<String?> Function()? ticket;
+
+  /// Lets your network in, or shuts it out (S573;
+  /// WifiListener.answerNetwork), done once it does, and whether it could:
+  /// asked, by [reachNetwork], as a Pair a phone panel opens, before its
+  /// first code, and closes, and at each claim and reset. None where the
+  /// server never answers your network itself, as behind Ruddr's Windows
+  /// app.
+  Future<bool> Function({required bool open})? network;
+
+  /// The Pair a phone panels open now ([pairPhone]).
+  var _panels = 0;
 
   final Random _random;
   final DateTime Function() _now;
@@ -195,8 +209,39 @@ final class Pairing {
       _wrongTries.remove(code);
       _ended.add((code: code, by: platform));
     }
+    unawaited(reachNetwork());
     return token;
   });
+
+  /// Lets your network in while a phone is paired or a Pair a phone panel is
+  /// open, and shuts it out while neither holds ([network]), as each stands
+  /// once the claims and resets before it are done. Whether it could: always
+  /// where the server never answers it itself.
+  Future<bool> reachNetwork() async {
+    final network = this.network;
+    if (network == null) return true;
+    try {
+      // Asked in turn, and awaited out of it: shutting out waits for the
+      // calls under way there, a claim among them, which waits its turn.
+      final (reached,) = await _serial.run(
+        () async => (network(open: _panels > 0 || await _phonePaired()),),
+      );
+      return await reached;
+    } on Object catch (error) {
+      _log('could not let your network in, or shut it out: $error');
+      return false;
+    }
+  }
+
+  Future<bool> _phonePaired() => withSession(
+    (session) async =>
+        await PairedDevice.db.count(
+          session,
+          where: (t) =>
+              t.platform.inSet(DevicePlatform.values.where(onPhone).toSet()),
+        ) >
+        0,
+  );
 
   /// Whether Anywhere's endpoint admits a connection from [endpointId]
   /// (S479; anywhere.md, How the two meet): a paired phone's, the one its
@@ -407,6 +452,9 @@ final class Pairing {
   /// the phone runs on, and the stream ends. A [reset], which unpairs the
   /// app it shows for and ends its code, ends it too; one that can't make
   /// a code ends with the error. Cancelled, it ends the code shown at once.
+  /// Your network is let in before its first code, and until it ends or is
+  /// cancelled, where the server answers it ([network]); where it can't be,
+  /// the stream ends with the error, and no code.
   Stream<PhonePairingEvent> pairPhone() {
     late final StreamController<PhonePairingEvent> out;
     StreamSubscription<({int code, DevicePlatform? by})>? ended;
@@ -425,6 +473,19 @@ final class Pairing {
     void finish() {
       stop();
       unawaited(out.close());
+    }
+
+    Future<void> letNetworkIn() async {
+      if (await reachNetwork() || !giving) return;
+      out.addError(
+        AgentException(
+          kind: AgentErrorKind.unavailable,
+          message:
+              'a phone can\'t reach this server on your network: port '
+              '${wifi?.port} couldn\'t be opened there',
+        ),
+      );
+      finish();
     }
 
     void next() {
@@ -477,10 +538,16 @@ final class Pairing {
           shown = null;
           finish();
         });
+        _panels++;
+        made = letNetworkIn();
         next();
       },
       onCancel: () async {
         stop();
+        // Before [made], which may wait on ruddr.sh for a code's ticket: no
+        // panel is open from now on, whatever it answers.
+        _panels--;
+        unawaited(reachNetwork());
         await ended?.cancel();
         await reset?.cancel();
         await made;
@@ -547,6 +614,9 @@ final class Pairing {
         _log('could not close an unpaired app\'s streams: $error');
       }
     }
+    // Only now, so that each phone's streams say it's unpaired before your
+    // network is shut out.
+    unawaited(reachNetwork());
     return unpaired.length;
   }
 

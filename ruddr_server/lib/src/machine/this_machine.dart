@@ -244,8 +244,9 @@ final class ThisMachine {
   final int? proxyPort;
 
   /// The port of the listener a phone on your Wi-Fi reaches the server
-  /// through (S448; WifiListener), on 127.0.0.1; 0 for a free one; null
-  /// for none.
+  /// through (S448; WifiListener), on 127.0.0.1, and outside WSL on your
+  /// network itself while it's let in (S573); 0 for a free one; null for
+  /// none.
   final int? wifiPort;
 
   /// The login shell, a full path; null for none known.
@@ -409,7 +410,8 @@ final class ThisMachine {
   static const wifiPortVariable = 'RUDDR_WIFI_PORT';
 
   /// The Wi-Fi listener's port on an installed server (S448; SPEC §14),
-  /// which Ruddr's Windows app forwards your Wi-Fi's 8744 to.
+  /// which Ruddr's Windows app forwards your Wi-Fi's 8744 to, and a Mac or
+  /// a Linux PC answers your network on (S573).
   static const installedWifiPort = 8744;
 
   /// The line the login shell prints its PATH on, after anything its

@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:ruddr_client/paired_key.dart';
 import 'package:ruddr_client/ruddr_client.dart';
 import 'package:test/test.dart';
 
@@ -12,55 +11,6 @@ import 'support/wifi_clients.dart';
 /// a free port, serving https with the certificate a phone pins by the key
 /// a code's QR carries, kept across restarts, behind a gate of its own.
 void main() {
-  const listens = 'wifi: a phone on your Wi-Fi reaches this server through';
-
-  /// The compiled server, with its Wi-Fi listener on a free port, once it
-  /// listens there.
-  Future<StartedServer> startWithWifi() async {
-    final server = await StartedServer.start(
-      listeners: 2,
-      environment: {'RUDDR_WIFI_PORT': '0'},
-    );
-    addTearDown(server.stop);
-    await server.untilSaid(listens);
-    return server;
-  }
-
-  /// [call] on [server]'s API port, with [token], a paired app's, or none.
-  Future<T> onApi<T>(
-    StartedServer server,
-    String? token,
-    Future<T> Function(Client client) call,
-  ) async {
-    final client = Client('http://127.0.0.1:${server.port}/')
-      ..authKeyProvider = PairedKey(token);
-    try {
-      return await call(client);
-    } finally {
-      client.close();
-    }
-  }
-
-  /// [call] through [server]'s Wi-Fi listener, pinned to [key], with
-  /// [token], a paired app's, or none.
-  Future<T> onWifi<T>(
-    StartedServer server,
-    String key,
-    String? token,
-    Future<T> Function(Client client) call,
-  ) async {
-    final client = wifiClient(server.wifiPort!, key, token: token);
-    try {
-      return await call(client);
-    } finally {
-      client.close();
-    }
-  }
-
-  /// The failure of [call], or null when it went through.
-  Future<Object?> failureOf(Future<Object?> Function() call) =>
-      call().then<Object?>((_) => null, onError: (Object error) => error);
-
   group(
     'Given the compiled server with its Wi-Fi listener on a free port, your desktop app paired with it on the API\'s port, and a code your app asked for there,',
     () {
@@ -363,7 +313,7 @@ void main() {
           setUpAll(() async {
             final restarted = await server.restarted();
             addTearDown(restarted.stop);
-            await restarted.untilSaid(listens);
+            await restarted.untilSaid(wifiListens);
             after = (await onApi(
               restarted,
               token,

@@ -6,6 +6,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:qr/qr.dart';
 
 import '../backend/backend.dart';
+import '../model/machine.dart' show Machine;
 import '../model/phone_pairing.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
@@ -16,7 +17,7 @@ import '../widgets/popover.dart';
 import '../widgets/turning.dart';
 import '../widgets/whole_pixels.dart';
 import 'chat_name.dart' show NameField, NameFieldLook, foldedName;
-import 'machine_state.dart' show machineProvider;
+import 'machine_state.dart' show machineName, machineProvider;
 import 'menu_toast.dart';
 import 'on_its_way.dart' show secondsLeft, secondsLeftChange;
 import 'pc_network.dart';
@@ -146,6 +147,19 @@ class PairPhone extends Notifier<PairPhoneShown> {
         ),
       );
 }
+
+/// What Pair a phone's words call the machine it pairs a phone with (S573):
+/// this Mac, where Machine's head says This Mac ([machineName]), else this
+/// PC.
+final _thisPcProvider = Provider<String>(
+  (ref) => ref.watch(
+    machineProvider.select(
+      (machine) => machineName(machine.value ?? const Machine()) == 'This Mac'
+          ? 'this Mac'
+          : 'this PC',
+    ),
+  ),
+);
 
 /// What the toast says once a phone on [system] paired (#desk-paired).
 String pairedHead(String? system) => switch (system) {
@@ -285,18 +299,19 @@ class PairPhoneCode extends HookConsumerWidget {
   /// The side of the QR's square (`.nw-qp`'s `--q`).
   static const qrSide = 152.0;
 
-  /// The owner's lede, beside the QR.
-  static const lede =
-      'With your phone connected on the same Wi-Fi as this PC, open Ruddr '
+  /// The owner's lede, beside the QR, on [thisPc] ([_thisPcProvider]).
+  static String _lede(String thisPc) =>
+      'With your phone connected on the same Wi-Fi as $thisPc, open Ruddr '
       'and scan the QR code.';
 
-  /// What its foot says of the QR.
-  static const lock =
-      "The QR code also carries this PC's key, which the phone checks";
+  /// What its foot says of the QR, on [thisPc].
+  static String _lock(String thisPc) =>
+      "The QR code also carries $thisPc's key, which the phone checks";
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
+    final thisPc = ref.watch(_thisPcProvider);
     final shown = ref.watch(pairPhoneProvider);
     final pairing = ref.watch(pairPhoneProvider.notifier);
     ref.listen(pairPhoneProvider, (was, now) {
@@ -348,7 +363,7 @@ class PairPhoneCode extends HookConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 10,
       children: [
-        Text(lede, style: TextStyle(color: palette.ink3)),
+        Text(_lede(thisPc), style: TextStyle(color: palette.ink3)),
         _NameField(name: qr?.name, onRename: pairing.rename),
         _Wait(endsAt: shown.endsAt),
       ],
@@ -374,7 +389,7 @@ class PairPhoneCode extends HookConsumerWidget {
             Glyph(Glyphs.lock, size: 14, color: palette.ink3),
             Flexible(
               child: Text(
-                lock,
+                _lock(thisPc),
                 maxLines: 1,
                 softWrap: false,
                 overflow: TextOverflow.ellipsis,

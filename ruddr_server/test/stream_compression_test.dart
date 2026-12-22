@@ -17,14 +17,7 @@ void main() {
       late StartedServer server;
 
       setUpAll(() async {
-        server = await StartedServer.start(
-          listeners: 2,
-          environment: {'RUDDR_WIFI_PORT': '0'},
-        );
-        addTearDown(server.stop);
-        await server.untilSaid(
-          'wifi: a phone on your Wi-Fi reaches this server through',
-        );
+        server = await startWithWifi();
         final wifi = server.wifiPort!;
         pinStreams(wifi, await keyServedOn(wifi));
       });

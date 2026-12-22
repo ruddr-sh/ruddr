@@ -45,9 +45,29 @@ final pcOnWiFi = TableNetwork([
   (address: '100.101.102.103', interface: 9),
 ], routed: 12);
 
-/// Opens Pair a phone at the owner's window on [backend], Search's chat
-/// open, and lets 48 s of its code go by.
-Future<void> showPairing(WidgetTester tester, FakeBackend backend) async {
+/// The same chats on a Mac named studio (S573), whose panel says this Mac.
+FakeBackend macBackend() => FakeBackend(
+  chats: ChatState.atRest,
+  clock: drawingClock(DateTime(2026, 12, 13, 14, 30)),
+  machine: const Machine(name: 'studio', os: 'macOS 27'),
+);
+
+/// It on its Wi-Fi, en0 at 192.168.1.23, and on its tailnet at
+/// 100.101.102.103.
+const macOnWifi = MacTable([
+  (address: '127.0.0.1', name: 'lo0', interface: 1),
+  (address: '192.168.1.23', name: 'en0', interface: 11),
+  (address: '100.101.102.103', name: 'utun4', interface: 22),
+], from: '192.168.1.23');
+
+/// Opens Pair a phone at the owner's window on [backend], on [network],
+/// this PC's Wi-Fi unless it's named, Search's chat open, and lets 48 s of
+/// its code go by.
+Future<void> showPairing(
+  WidgetTester tester,
+  FakeBackend backend, {
+  PcNetwork? network,
+}) async {
   setDesktopDrawingSize(tester);
   await pumpApp(
     tester,
@@ -55,7 +75,7 @@ Future<void> showPairing(WidgetTester tester, FakeBackend backend) async {
     frame: FakeFrame(),
     clock: drawingClock(DateTime(2026, 12, 13, 14, 30)),
     overrides: [
-      pcNetworkProvider.overrideWithValue(pcOnWiFi),
+      pcNetworkProvider.overrideWithValue(network ?? pcOnWiFi),
       // Search open, as on the page.
       startChatProvider.overrideWithValue(ChatState.search.id),
     ],
@@ -140,6 +160,50 @@ void main() {
       expect(
         (size: size, code: inPairPanel(find.text('KTF 4QX')).evaluate().length),
         (size: desktopDrawing, code: 1),
+      );
+    },
+  );
+
+  testWidgets(
+    'Given Pair a phone open for 48 s on a Mac, in the light theme, '
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing, its lede saying this Mac.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await showPairing(tester, macBackend(), network: macOnWifi);
+
+      final size = await captureWindow(tester, 'pair-phone-mac.light');
+
+      expect(
+        (
+          size: size,
+          lede: inPairPanel(
+            find.textContaining('the same Wi-Fi as this Mac'),
+          ).evaluate().length,
+        ),
+        (size: desktopDrawing, lede: 1),
+      );
+    },
+  );
+
+  testWidgets(
+    'Given Pair a phone open for 48 s on a Mac, in the dark theme, '
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing, its lede saying this Mac.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await showPairing(tester, macBackend(), network: macOnWifi);
+
+      final size = await captureWindow(tester, 'pair-phone-mac.dark');
+
+      expect(
+        (
+          size: size,
+          lede: inPairPanel(
+            find.textContaining('the same Wi-Fi as this Mac'),
+          ).evaluate().length,
+        ),
+        (size: desktopDrawing, lede: 1),
       );
     },
   );

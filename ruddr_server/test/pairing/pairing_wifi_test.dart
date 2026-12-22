@@ -459,6 +459,99 @@ void main() {
       },
     );
 
+    group(
+      'Given the pairing on a Mac, your network let in by Pair a phone\'s open panel, and shut out only once the calls under way on it are answered,',
+      () {
+        late Pairing pairing;
+        late Completer<void> shutting;
+        late Completer<void> answered;
+        late StreamSubscription<PhonePairingEvent> panel;
+
+        setUp(() async {
+          shutting = Completer<void>();
+          answered = Completer<void>();
+          pairing = pairingHere()
+            ..network = ({required open}) async {
+              if (open) return true;
+              shutting.complete();
+              await untilDone(answered.future, 'the claim to be answered');
+              return true;
+            };
+          final events = <PhonePairingEvent>[];
+          panel = pairing.pairPhone().listen(events.add);
+          await until(() => events.isNotEmpty, what: 'the panel\'s first code');
+        });
+
+        test(
+          'when the panel closes, and a phone\'s claim with a wrong code is under way on it, '
+          'then the claim is answered, as wrong, before your network is shut out (S573).',
+          () async {
+            await panel.cancel();
+            await untilDone(shutting.future, 'your network to be shutting');
+            final failure = await untilDone(
+              failureOf(
+                () => pairing.claim(
+                  DevicePlatform.android,
+                  code: 'AAA-AAA',
+                  source: '192.168.1.40',
+                ),
+              ),
+              'the claim\'s answer',
+            );
+            answered.complete();
+
+            expect(
+              failure,
+              isA<AgentException>().having(
+                (error) => error.message,
+                'message',
+                startsWith('that code pairs nothing'),
+              ),
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given the pairing on a Mac, Pair a phone open and your network let in by it, its first code waiting for ruddr.sh to take its ticket,',
+      () {
+        late Completer<String?> took;
+        late Completer<void> shut;
+        late StreamSubscription<PhonePairingEvent> panel;
+
+        setUp(() async {
+          final waiting = Completer<void>();
+          final letIn = Completer<void>();
+          took = Completer<String?>();
+          shut = Completer<void>();
+          final pairing = pairingHere()
+            ..network = ({required open}) async {
+              (open ? letIn : shut).complete();
+              return true;
+            }
+            ..ticket = () {
+              waiting.complete();
+              return took.future;
+            };
+          panel = pairing.pairPhone().listen((_) {});
+          await untilDone(letIn.future, 'your network to be let in');
+          await untilDone(waiting.future, 'the first code to wait');
+        });
+
+        test('when the panel closes, '
+            'then your network is shut out before ruddr.sh answers.', () async {
+          final closing = panel.cancel();
+          await untilDone(shut.future, 'your network to be shut out');
+          final answered = took.isCompleted;
+          took.complete(null);
+          await closing;
+
+          expect(answered, isFalse);
+        });
+      },
+    );
+
     group('Given a pairing whose database fails,', () {
       late Pairing pairing;
 

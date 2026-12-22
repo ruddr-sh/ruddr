@@ -161,8 +161,15 @@ import 'src/agents/model_reads.dart';
 /// executable so to start its git runs (`Starts.spawnerHere`), and one
 /// that ran as a second server instead would start its own, without end.
 ///
+/// It finds itself on [os], its system's own files under [root]: the system
+/// it runs on, unless a test gives another (ThisMachine.find).
+///
 /// Returns the started [Serverpod], whose API port is `pod.server.port`.
-Future<Serverpod> run(List<String> args) async {
+Future<Serverpod> run(
+  List<String> args, {
+  MachineOs? os,
+  String root = '',
+}) async {
   if (args case [startsArgument]) exit(await serveStarts(stdin, stdout));
   final environment = Platform.environment;
   final carried = CarriedServer.startedBy(args);
@@ -205,6 +212,8 @@ Future<Serverpod> run(List<String> args) async {
       environment: environment,
       installed: installed,
       serverFolder: Directory.current.absolute.path,
+      os: os,
+      root: root,
       log: (message) => stderr.writeln('machine: $message'),
     );
   } on MachineException catch (error) {
@@ -1371,8 +1380,9 @@ Future<Serverpod> run(List<String> args) async {
   }
   // A phone on your Wi-Fi reaches the server through its own listener
   // (S448; SPEC §14): https on 127.0.0.1, which Ruddr's Windows app
-  // forwards your Wi-Fi to, its certificate made once in the data folder
-  // and pinned by the key a pairing's QR carries.
+  // forwards your Wi-Fi to, and outside WSL on your network itself (S573),
+  // its certificate made once in the data folder and pinned by the key a
+  // pairing's QR carries.
   if (thisMachine.wifiPort case final port?) {
     await _listenOnWifi(pod, thisMachine, pairing, port);
   }
@@ -1670,9 +1680,11 @@ final class _TimedEndpoints extends Endpoints {
 }
 
 /// Starts the listener for a phone on your Wi-Fi on [port] (S448), beside
-/// [pod]'s API, and gives [pairing] its port and key for a code's QR. It
-/// doesn't start, logged, without its certificate, or where it can't
-/// listen.
+/// [pod]'s API, and gives [pairing] its port and key for a code's QR.
+/// Outside WSL, on a Mac or a Linux PC, where no Windows app stands before
+/// it to forward, it answers your network itself while [pairing] lets it in
+/// (S573). It doesn't start, logged, without its certificate, or where it
+/// can't listen.
 Future<void> _listenOnWifi(
   Serverpod pod,
   ThisMachine thisMachine,
@@ -1692,6 +1704,7 @@ Future<void> _listenOnWifi(
       pod: pod,
       port: port,
       secure: certificate.context,
+      log: log,
     );
   } on Object catch (error) {
     log('a phone on your Wi-Fi can\'t reach this server: $error');
@@ -1700,10 +1713,16 @@ Future<void> _listenOnWifi(
   RuddrServices.wifi = listener;
   pairing.wifi = (port: listener.port, key: certificate.key);
   pod.experimental.shutdownTasks.addTask('Wi-Fi', listener.close);
+  final answersNetwork = thisMachine.vm == null;
   log(
     'a phone on your Wi-Fi reaches this server through '
-    '127.0.0.1:${listener.port}, its key ${certificate.key}',
+    '127.0.0.1:${listener.port}, its key ${certificate.key}'
+    '${answersNetwork ? ', once it\'s paired or Pair a phone is open' : ''}',
   );
+  if (answersNetwork) {
+    pairing.network = listener.answerNetwork;
+    await pairing.reachNetwork();
+  }
 }
 
 /// [settings], a session slow from 100 ms (S155).

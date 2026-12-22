@@ -161,8 +161,8 @@ class AccountMenu extends ConsumerWidget {
 
   final VoidCallback close;
 
-  /// What Pair a phone does: none where this PC reads no network, as off
-  /// Windows, which leaves it out.
+  /// What Pair a phone does: none where nothing reads this PC's network,
+  /// which leaves it out.
   final VoidCallback? onPair;
 
   /// How wide it stands (the page's `.si-menu`).
