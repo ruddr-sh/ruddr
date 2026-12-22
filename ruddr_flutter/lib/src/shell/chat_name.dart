@@ -143,7 +143,8 @@ class NewChatName extends ConsumerWidget {
 /// as it opened, kept as it was, changes nothing, or [unchanged] when
 /// given. On the desktop its tip says Rename. [asked] opens the field as a
 /// click does, once the name shows, not warming out of sight, and tells
-/// [onAskTaken]. While the field is open, [refusal] floats under it in the
+/// [onAskTaken]. The field takes the cursor as it opens, from whatever box
+/// held it. While the field is open, [refusal] floats under it in the
 /// negative's ink, until you type or it closes, which it tells [onEdited].
 class NameInPlace extends HookWidget {
   const NameInPlace({
@@ -225,6 +226,13 @@ class NameInPlace extends HookWidget {
         selection: TextSelection(baseOffset: 0, extentOffset: opening.length),
       );
       editing.value = true;
+      // The cursor comes to the field, once it's in the tree, from whatever
+      // box held it: the field's own autofocus yields to any focus in its
+      // scope, so F2 pressed in the composer, a card's box, the note's or a
+      // page's view opened it without the cursor, and Escape went to that
+      // box, up a level (A393). From a page's view, the window takes the
+      // keyboard back from it as the focus comes into the window.
+      focus.requestFocus();
     }
 
     // An ask opens it as the click does, the name shown, not warming out of

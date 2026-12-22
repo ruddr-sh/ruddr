@@ -21,6 +21,7 @@ import 'find_field.dart';
 import 'live_pages.dart';
 import 'live_terminal.dart' show hasLiveTerminal;
 import 'new_chat.dart';
+import 'news.dart' show chatsOnScreenProvider;
 import 'open_chat.dart' show openScreenProvider;
 import 'page_pane.dart' show sendNotesOn;
 import 'page_web.dart';
@@ -211,7 +212,10 @@ void windowKey(WidgetRef ref, SiteKey key) {
 /// shows open, whole in its card or given the panel, else a new chat's
 /// name (L178), else the project whose Overview the window shows (A111),
 /// else the chat it shows, but a member, whose name is its team's (L232);
-/// with none, nothing.
+/// with none, nothing. F2 renames only what's in sight (navigation.md, rule
+/// 5; A393): with the panel over the chat, given the window or in a window
+/// too narrow for both, only the thread it shows, as the rest stands under
+/// it.
 void renameWhatsOpen(WidgetRef ref) {
   final panel = ref.read(sidePanelProvider);
   if (panel.threadsShown != null) {
@@ -229,6 +233,13 @@ void renameWhatsOpen(WidgetRef ref) {
     return;
   }
   if (ref.read(panelOwnerProvider) case final ChatId chat) {
+    // Its name stands in its head, over its thread, and under the panel as
+    // its thread is, given the window or in a window too narrow for both.
+    // Covered, it hears no ask until the cover goes (its ticker off pauses
+    // what it watches), and its field would open by itself as the panel
+    // closed. A new chat's head has no doors, and an Overview opens nothing
+    // in its panel, so neither has one over it.
+    if (!ref.read(chatsOnScreenProvider).contains(chat)) return;
     final member = ref
         .read(chatsProvider)
         .value
