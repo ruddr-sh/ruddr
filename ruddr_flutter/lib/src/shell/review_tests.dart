@@ -20,6 +20,7 @@ import '../widgets/state_fade.dart';
 import '../widgets/wheel_glide.dart';
 import 'code_layout.dart';
 import 'code_peek.dart' show CodePopups;
+import 'code_texts.dart' show CodeText;
 import 'code_wrap.dart' show codeWrapsProvider;
 import 'review_code.dart';
 import 'review_state.dart';
@@ -52,45 +53,96 @@ final reviewScopedTestsProvider = Provider.autoDispose
 /// A test call of review [key].$1's test file at [key].$2, by its key.
 typedef TestCallKey = (PageId page, String path, String call);
 
-/// The lines a click opens under a test call's row, and how they read.
-typedef TestCallLines = ({
-  List<ReviewLine> lines,
-
-  /// The head those around its changes were read at, and their tokens as
-  /// its language's server read them; none when its changes held all.
-  String? head,
-  CodeTokens tokens,
-});
-
 /// The lines a click opens under a test call's row (review.md, *Tests as
 /// sentences*: "a test its body, a group its own lines, the lines it
-/// removed beside the ones it has"), as the review's diff of its file has
-/// them, those around its changes read at the head with their tokens;
-/// none for a call its tests or its file no longer hold.
+/// removed beside the ones it has"), as the review holds its file's
+/// lines, read as the code reads a file it shows (A388): it tells the
+/// review its file shows ([Backend.showReviewFile]), as the code does, and
+/// its lines, texts and code come in the review's stream, read by their
+/// grammar there ([reviewProvider]); a folded file's are its fold's read
+/// ([reviewFoldedProvider]), the code's alike, the file then shown with
+/// them. Those around its changes come as the code's between changes do:
+/// from the file's text at the head once the review holds it, else read
+/// there by their numbers as a fold's are, their tokens in the code's
+/// language with a fold's ([reviewLinesHeldProvider]). None while
+/// its lines are on their way, and for a call its tests or its file no
+/// longer hold.
 final reviewTestLinesProvider = FutureProvider.autoDispose
-    .family<TestCallLines?, TestCallKey>((ref, key) async {
+    .family<List<ReviewLine>?, TestCallKey>((ref, key) async {
       final (page, path, call) = key;
-      final tests = await ref.watch(reviewTestsProvider(page).future);
-      final file = tests?.files.where((each) => each.path == path).firstOrNull;
-      final index = file?.calls.indexWhere((each) => each.key == call) ?? -1;
-      if (file == null || index < 0) return null;
-      final backend = ref.read(backendProvider);
-      final read = await backend.reviewChanges(page, path);
-      if (read == null) return null;
-      final heads = testCallHeadLines(file, index, read.changes);
-      final text = <int, String>{};
-      ReviewLinesRead? around;
-      if (heads case (:final from, :final to)) {
-        around = await backend.reviewLines(page, path, CodeSide.head, from, to);
-        for (final (at, line) in around.lines.indexed) {
-          text[around.first + at] = line;
-        }
-      }
-      return (
-        lines: testCallLinesOf(file, index, read.changes, text: text),
-        head: around?.head,
-        tokens: around?.tokens ?? const {},
+      final file = ref.watch(
+        reviewScopedProvider(page).select((read) => read.value?.fileAt(path)),
       );
+      // Its text at the head, once the review holds it (S172).
+      final text = ref.watch(
+        reviewScopedProvider(page).select((read) {
+          final review = read.value;
+          return switch (review?.fileAt(path)) {
+            final file? => review!.linesAt(file, CodeSide.head),
+            null => null,
+          };
+        }),
+      );
+      final foldRead = file != null && file.folded
+          ? ref.watch(
+              reviewFoldedProvider(
+                page,
+              ).select((read) => read[file.changes.firstOrNull?.id]),
+            )
+          : null;
+      // Taken before what it waits for: what it reads again as its file
+      // changes passes this read by.
+      final backend = ref.read(backendProvider);
+      final folded = ref.read(reviewFoldedProvider(page).notifier);
+      final heldLines = ref.read(reviewLinesHeldProvider(page).notifier);
+      final tests = await ref.watch(reviewTestsProvider(page).future);
+      final testFile = tests?.files
+          .where((each) => each.path == path)
+          .firstOrNull;
+      final index =
+          testFile?.calls.indexWhere((each) => each.key == call) ?? -1;
+      if (file == null || testFile == null || index < 0) return null;
+      final ReviewFile held;
+      if (file.folded) {
+        final read = foldRead ?? await folded.read(file);
+        if (read == null) return null;
+        held = read;
+        // Shown with the lines its fold read, for its code (S161, S202).
+        backend.showReviewFile(page, path, opened: true);
+      } else {
+        backend.showReviewFile(page, path);
+        if (!file.linesIn) return null;
+        held = file;
+      }
+      final heads = testCallHeadLines(testFile, index, held.changes);
+      final around = <int, String>{};
+      switch ((heads, text)) {
+        case ((:final from, :final to), final text?):
+          for (var number = from; number <= to; number++) {
+            if (number <= text.length) around[number] = text[number - 1];
+          }
+        // Read as a fold of the code reads them, once, whichever asks
+        // first ([reviewLinesHeldProvider]).
+        case ((:final from, :final to), null):
+          final head = ref
+              .read(reviewScopedProvider(page))
+              .value
+              ?.endsOf(path)
+              .head;
+          final read = await heldLines.read(
+            path,
+            CodeSide.head,
+            from,
+            to,
+            atHead: head,
+          );
+          if (read == null) return null;
+          for (var number = from; number <= to; number++) {
+            if (read.lines[number] case final line?) around[number] = line;
+          }
+        case (null, _):
+      }
+      return testCallLinesOf(testFile, index, held.changes, text: around);
     });
 
 /// The first and last of the lines of [file]'s call at [index] at the head
@@ -586,6 +638,7 @@ class ReviewTestsView extends ConsumerStatefulWidget {
     required this.onMarkFile,
     required this.onOpenAt,
     this.language = CodeLanguage.none,
+    this.textOf,
     this.takesKeys = false,
   });
 
@@ -593,6 +646,11 @@ class ReviewTestsView extends ConsumerStatefulWidget {
   final ReviewTests tests;
   final TestsReading reading;
   final CodeLanguage language;
+
+  /// A file's whole text at an end, once read, as the code's
+  /// ([ReviewCode.textOf]): its brackets, each line's in its depth's
+  /// colour, as a test's lines take them in their file (A388).
+  final CodeText? Function(ReviewFile file, CodeSide side)? textOf;
 
   /// Whether it takes the keys as it opens, as the review's code does
   /// given the window (A155): j and k work at once, with no click first.
@@ -639,7 +697,8 @@ class _ReviewTestsViewState extends ConsumerState<ReviewTestsView>
   /// how far they stand open as they open or fold back; and what hears
   /// each one's lines read, which opens them once they're read.
   final _open = <Object, AnimationController>{};
-  final _reads = <Object, ProviderSubscription<AsyncValue<TestCallLines?>>>{};
+  final _reads =
+      <Object, ProviderSubscription<AsyncValue<List<ReviewLine>?>>>{};
 
   /// What opens or folds the rows under a row of its own, a fold's or a
   /// file's head's, by its key, as they open or fold back.
@@ -774,6 +833,13 @@ class _ReviewTestsViewState extends ConsumerState<ReviewTestsView>
           duration: Motion.of(context).medium,
         );
         setState(() => _open[key] = controller);
+        // Its file's lines that couldn't be read are read again, as the
+        // code's Again reads them (S224; [Review.linesFailed]).
+        if (_review.linesFailed.containsKey(path)) {
+          ref
+              .read(backendProvider)
+              .showReviewFile(_review.page, path, again: true);
+        }
         // Its lines grow open from under it once they're read, never
         // before, so that what stands under them moves as they open
         // (motion.md, *The review*).
@@ -977,44 +1043,6 @@ class _ReviewTestsViewState extends ConsumerState<ReviewTestsView>
     );
   }
 
-  /// The code's language, the pane's, with the tokens of the lines [reads]
-  /// read around their changes at the review's head, under its own, as a
-  /// fold's lines take theirs (S224): every line's colours from one place.
-  /// The same while they are.
-  CodeLanguage _languageWith(List<(String, TestCallLines)> reads) {
-    final language = widget.language;
-    final kept = _language;
-    if (kept != null &&
-        identical(kept.language, language) &&
-        kept.reads.length == reads.length &&
-        [
-          for (final (at, (path, read)) in reads.indexed)
-            kept.reads[at].$1 == path && identical(kept.reads[at].$2, read),
-        ].every((same) => same)) {
-      return kept.made;
-    }
-    final code = {...language.code};
-    for (final (path, read) in reads) {
-      if (read.head == null || read.head != _review.endsOf(path).head) {
-        continue;
-      }
-      code[path] = (code[path] ?? const ReviewFileCode()).withRead(
-        CodeSide.head,
-        read.tokens,
-      );
-    }
-    final made = CodeLanguage(code: code, grammar: language.grammar);
-    _language = (language: language, reads: reads, made: made);
-    return made;
-  }
-
-  ({
-    CodeLanguage language,
-    List<(String, TestCallLines)> reads,
-    CodeLanguage made,
-  })?
-  _language;
-
   /// Lays out [rows] as the code's rows: each its own row, the lines open
   /// under a row after it in their box, and the rows a fold or a file's
   /// head opens or folds back moving under it as they go.
@@ -1120,23 +1148,20 @@ class _ReviewTestsViewState extends ConsumerState<ReviewTestsView>
     final left = _leftIn(shown, marked: marked, parts: parts);
     final front = _frontIn(left);
     // The lines open under their rows, once read, and those read around
-    // their changes.
+    // their changes, whose tokens the code's language holds as a fold's
+    // (S224).
     final lines = <Object, List<ReviewLine>>{};
-    final reads = <(String, TestCallLines)>[];
     for (final row in shown) {
       if (!_open.containsKey(row.key)) continue;
       if (row case _CallRow(:final file, :final call)) {
         final read = ref.watch(
           reviewTestLinesProvider((_review.page, file.path, call.key)),
         );
-        if (read.value case final opened?) {
-          lines[row.key] = opened.lines;
-          reads.add((file.path, opened));
-        }
+        if (read.value case final opened?) lines[row.key] = opened;
       }
     }
     _layOut(rows, lines);
-    final language = _languageWith(reads);
+    final language = widget.language;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _read();
     });
@@ -1174,6 +1199,7 @@ class _ReviewTestsViewState extends ConsumerState<ReviewTestsView>
               ground: ground,
               scroll: _scroll,
               language: language,
+              textOf: widget.textOf,
               wraps: wraps,
               marked: const {},
               notes: const [],
@@ -1191,6 +1217,7 @@ class _ReviewTestsViewState extends ConsumerState<ReviewTestsView>
               // Room at its foot for the pill, as the code keeps.
               metrics: CodeMetrics.desktop,
               language: language,
+              textOf: widget.textOf,
               wraps: wraps,
               marked: const {},
               asideOf: asideOf,

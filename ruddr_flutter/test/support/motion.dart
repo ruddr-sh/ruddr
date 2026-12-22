@@ -154,6 +154,23 @@ Future<Duration> settle(WidgetTester tester) async {
   return moved;
 }
 
+/// Pumps frames, no time passing between them, until [finder] finds what
+/// an action brings some frames on, as the lines a read lands: what moves
+/// as it comes starts in the frame after. One never found throws after
+/// [most] frames.
+Future<void> framesUntilFound(
+  WidgetTester tester,
+  Finder finder, {
+  int most = 20,
+}) async {
+  for (var frame = 0; finder.evaluate().isEmpty; frame++) {
+    if (frame == most) {
+      throw StateError('Not found after $most frames: $finder');
+    }
+    await tester.pump();
+  }
+}
+
 /// Pumps one frame after another, a screen's frame apart, until [time] has
 /// passed, and gives back what [read] reads after each, in turn.
 Future<List<T>> eachFrame<T>(

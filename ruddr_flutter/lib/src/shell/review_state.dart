@@ -585,6 +585,265 @@ class ReviewColours extends Notifier<int> {
   void came() => state++;
 }
 
+/// Review [page]'s folded files whose lines were read (S160, S202), by
+/// their one change's id, which keys its content: each read once, as its
+/// fold opens in the code, or as a test's lines open over it in Tests
+/// (A388), whichever asks first, by its grammar before it shows
+/// ([ReviewFolded.read]). Kept while a pane of the review stands, and
+/// while the review holds them folded as they were read: what a new head
+/// changed, or a closed review no longer holds, no longer stands, and is
+/// read anew as it's next asked (review/p7 A).
+final reviewFoldedProvider = NotifierProvider.autoDispose
+    .family<ReviewFolded, Map<String, ReviewFile>, PageId>(ReviewFolded.new);
+
+/// Reads review [page]'s folded files' lines, each once
+/// ([reviewFoldedProvider]).
+class ReviewFolded extends Notifier<Map<String, ReviewFile>> {
+  ReviewFolded(this.page);
+
+  final PageId page;
+
+  /// Those being read, by their one change's id.
+  final _reading = <String, Future<ReviewFile?>>{};
+
+  /// How many times each file it held stopped standing, by its one
+  /// change's id: a read of it begun before keeps nothing.
+  final _dropped = <String, int>{};
+
+  @override
+  Map<String, ReviewFile> build() {
+    ref.listen(reviewScopedProvider(page), (_, now) {
+      if (now.value case final review?) _standing(foldedIdsOf(review));
+    });
+    return const {};
+  }
+
+  /// Keeps of what it holds, and of what it reads, the files [ids] name,
+  /// those the review holds folded.
+  void _standing(Set<String> ids) {
+    final gone = {...state.keys, ..._reading.keys}.difference(ids);
+    if (gone.isEmpty) return;
+    for (final id in gone) {
+      _dropped[id] = (_dropped[id] ?? 0) + 1;
+    }
+    _reading.removeWhere((id, _) => gone.contains(id));
+    state = {
+      for (final MapEntry(:key, :value) in state.entries)
+        if (!gone.contains(key)) key: value,
+    };
+  }
+
+  /// Folded [file] with its lines, once they were read; none before.
+  ReviewFile? of(ReviewFile file) => switch (file.changes.firstOrNull?.id) {
+    final id? => state[id],
+    null => null,
+  };
+
+  /// Folded [file] with its lines: its one change's read from the server,
+  /// the review holding none of them (the one read of a file's changes,
+  /// S224), and by its grammar, when they're short enough to read at once
+  /// (A129), before it gives them, else after them, as a file's that shows
+  /// ([reviewProvider]), their colours told as they come
+  /// ([reviewColoursProvider]). Those read before at once; those being read
+  /// the same read. None when its folder moved as they were read, its new
+  /// head coming. A read that fails fails each that asked for it, and is
+  /// read again as it's next asked.
+  Future<ReviewFile?> read(ReviewFile file) {
+    final id = file.changes.firstOrNull?.id;
+    if (id == null) return Future.value();
+    if (state[id] case final read?) return Future.value(read);
+    if (_reading[id] case final reading?) return reading;
+    // Let go once done, unless another read took its place as what it
+    // held stopped standing: a block, as the future it removes is this
+    // one, which it would otherwise wait on.
+    late final Future<ReviewFile?> reading;
+    reading = _read(file, id).whenComplete(() {
+      if (identical(_reading[id], reading)) _reading.remove(id);
+    });
+    return _reading[id] = reading;
+  }
+
+  Future<ReviewFile?> _read(ReviewFile file, String id) async {
+    // Taken before the server answers: the review may be gone by then.
+    final backend = ref.read(backendProvider);
+    final grammar = ref.read(changesGrammarProvider);
+    final dropped = _dropped[id];
+    final changes = await backend.reviewChanges(page, file.path);
+    if (!ref.mounted || changes == null) return null;
+    final opened = file.withChanges(changes.changes);
+    if (grammar.readsNow([opened])) {
+      await grammar.readFiles([opened]);
+    } else {
+      unawaited(
+        grammar.readFiles([opened]).then((_) {
+          if (ref.mounted) {
+            ref.read(reviewColoursProvider(page).notifier).came();
+          }
+        }),
+      );
+    }
+    if (!ref.mounted) return null;
+    // What a new head changed, or a close took, as it was read no longer
+    // stands.
+    final review = ref.read(reviewScopedProvider(page)).value;
+    if (dropped != _dropped[id] ||
+        review == null ||
+        !foldedIdsOf(review).contains(id)) {
+      return null;
+    }
+    state = {...state, id: opened};
+    return opened;
+  }
+}
+
+/// The lines of a file at an end read from the server by their numbers,
+/// as the review didn't hold its text yet (S117), at the head they were
+/// read at, with their tokens as its language's server read them, and
+/// where the file ends, once a read came short of it.
+typedef HeldLines = ({
+  String head,
+  Map<int, String> lines,
+  CodeTokens tokens,
+  int? end,
+});
+
+/// Review [page]'s lines read by their numbers ([HeldLines]), by their
+/// file's path and end: those a fold of the code opens, those around a
+/// test's changes that Tests opens (A388), and those Whole file shows, read
+/// once whichever asks first ([ReviewLinesHeld.read]). Kept while a pane of
+/// the review stands, as its folds are, until the review closes: a closed
+/// review keeps no code, and Reopen reads it live (review/p7 A).
+final reviewLinesHeldProvider = NotifierProvider.autoDispose
+    .family<ReviewLinesHeld, Map<(String, CodeSide), HeldLines>, PageId>(
+      ReviewLinesHeld.new,
+    );
+
+/// Reads review [page]'s lines by their numbers ([reviewLinesHeldProvider]).
+class ReviewLinesHeld extends Notifier<Map<(String, CodeSide), HeldLines>> {
+  ReviewLinesHeld(this.page);
+
+  final PageId page;
+
+  /// The reads on their way, by their file's path and end.
+  final _reading = <(String, CodeSide), List<_LinesReading>>{};
+
+  /// How many times the review closed: a read begun before keeps nothing.
+  var _closed = 0;
+
+  @override
+  Map<(String, CodeSide), HeldLines> build() {
+    ref.listen(reviewScopedProvider(page), (_, now) {
+      if (now.value?.closed == null) return;
+      _closed++;
+      _reading.clear();
+      if (state.isNotEmpty) state = const {};
+    });
+    return const {};
+  }
+
+  /// Whether the lines read of the file at [path], at [side], hold its
+  /// lines [first] to [last] at its [head].
+  bool holds(String path, CodeSide side, String head, int first, int last) {
+    final held = state[(path, side)];
+    if (held == null || held.head != head) return false;
+    for (var number = first; number <= last; number++) {
+      if (!held.lines.containsKey(number)) return false;
+    }
+    return true;
+  }
+
+  /// Reads lines [first] to [last] of the file at [path], at [side], with
+  /// their tokens as its language's server read them, and holds them with
+  /// those read before at the same head, while [lands] says it's still
+  /// asked for; a read that comes short of [last] tells where the file
+  /// ends. Those it holds at the file's head now, [atHead], at either end
+  /// of them, it doesn't read again, and none when it holds them all; those
+  /// on their way there it waits for first. What it holds of that file at
+  /// that end once read; none for a read no longer asked for, or begun
+  /// before the review closed.
+  Future<HeldLines?> read(
+    String path,
+    CodeSide side,
+    int first,
+    int last, {
+    String? atHead,
+    bool Function()? lands,
+  }) async {
+    final at = (path, side);
+    final closed = _closed;
+    // Those on their way at that head first, then what they didn't bring.
+    while (atHead != null) {
+      final before = [
+        for (final reading in _reading[at] ?? const <_LinesReading>[])
+          if (reading.head == atHead &&
+              reading.first <= last &&
+              first <= reading.last)
+            reading.done.future,
+      ];
+      if (before.isEmpty) break;
+      await Future.wait(before);
+      if (!ref.mounted || closed != _closed) return null;
+    }
+    if (state[at] case final held? when held.head == atHead) {
+      while (first <= last && held.lines.containsKey(first)) {
+        first++;
+      }
+      while (last >= first && held.lines.containsKey(last)) {
+        last--;
+      }
+      if (first > last) return held;
+    }
+    final reading = _LinesReading(atHead, first, last);
+    if (atHead != null) (_reading[at] ??= []).add(reading);
+    try {
+      final read = await ref
+          .read(backendProvider)
+          .reviewLines(page, path, side, first, last);
+      if (!ref.mounted || closed != _closed || !(lands?.call() ?? true)) {
+        return null;
+      }
+      final held = state[at];
+      final same = held != null && held.head == read.head;
+      final count = read.lines.length;
+      final now = (
+        head: read.head,
+        lines: {
+          if (same) ...held.lines,
+          for (final (index, text) in read.lines.indexed)
+            read.first + index: text,
+        },
+        tokens: {if (same) ...held.tokens, ...read.tokens},
+        end: read.first + count - 1 < last
+            ? read.first + count - 1
+            : (same ? held.end : null),
+      );
+      state = {...state, at: now};
+      return now;
+    } finally {
+      _reading[at]?.remove(reading);
+      reading.done.complete();
+    }
+  }
+}
+
+/// A read of [ReviewLinesHeld] on its way: lines [first] to [last] at
+/// [head], done once what it read is held, or it failed.
+final class _LinesReading {
+  _LinesReading(this.head, this.first, this.last);
+
+  final String? head;
+  final int first;
+  final int last;
+  final done = Completer<void>();
+}
+
+/// The one change's id of each file [review] holds folded (S160, S202),
+/// which keys its content.
+Set<String> foldedIdsOf(Review review) => {
+  for (final file in review.files)
+    if (file.folded) ?file.changes.firstOrNull?.id,
+};
+
 /// The list's keys (review.md, *Its list*): a team's units (S131; round
 /// 3), its files, or its commits. Chains wait (the owner, 2026-11-15).
 enum ReviewKey {

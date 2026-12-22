@@ -45,9 +45,12 @@ abstract final class TestsPage {
   static final pickerChange = pickerChangeExpecting(throwsExpect);
 
   /// picker_test.dart's one change, its test over no models expecting its
-  /// throw on [throwing]'s line.
-  static ReviewChange pickerChangeExpecting(String throwing) => ReviewChange(
-    id: 'c4',
+  /// throw on [throwing]'s line, by its [id].
+  static ReviewChange pickerChangeExpecting(
+    String throwing, {
+    String id = 'c4',
+  }) => ReviewChange(
+    id: id,
     oldStart: 3,
     oldCount: 12,
     newStart: 3,
@@ -334,11 +337,15 @@ abstract final class TestsPage {
 
   /// The review with its two test files beside the picker, standing with
   /// [marked] reviewed and the [parts] marked through tests' marks,
-  /// picker_test.dart changed as [picker] has it.
+  /// picker_test.dart changed as [picker] has it, and folded as too long
+  /// to show whole (S202) when [pickerFolded], models_test.dart when
+  /// [modelsFolded].
   static Review reviewOf({
     Set<String> marked = const {},
     Set<String> parts = const {},
     ReviewChange? picker,
+    bool pickerFolded = false,
+    bool modelsFolded = false,
   }) {
     final base = ReviewPage.stateOf(marked: marked, testChanges: const ['c4']);
     ReviewRow rowOf(String key, List<String> changes) => ReviewRow(
@@ -355,10 +362,15 @@ abstract final class TestsPage {
           path: ReviewPage.picker,
           changes: [ReviewPage.pickChange, ReviewPage.keepChange],
         ),
-        ReviewFile(path: pickerTest, changes: [picker ?? pickerChange]),
+        ReviewFile(
+          path: pickerTest,
+          folded: pickerFolded,
+          changes: [picker ?? pickerChange],
+        ),
         ReviewFile(
           path: modelsTest,
           status: ReviewFileStatus.added,
+          folded: modelsFolded,
           changes: [modelsChange],
         ),
       ],

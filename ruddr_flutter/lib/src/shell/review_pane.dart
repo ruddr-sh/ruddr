@@ -377,17 +377,10 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       <String, ({CodeFoldOpened open, String head, String path})>{};
   final _whole = <String>{};
 
-  /// The lines of a file at an end read from the server for a fold, by its
-  /// path and end, as the review didn't hold its text yet (S117), at the
-  /// head they were read at, with their tokens as its language's server
-  /// read them, and where the file ends, once a read came short of it; the
-  /// folds whose lines are being read, by their keys, and why those that
+  /// The folds whose lines are being read from the server, as the review
+  /// didn't hold their file's text yet (S117; [reviewLinesHeldProvider],
+  /// which holds them once read), by their keys, and why those that
   /// couldn't be read failed.
-  final _readLines =
-      <
-        (String, CodeSide),
-        ({String head, Map<int, String> lines, CodeTokens tokens, int? end})
-      >{};
   final _reading = <String>{};
   final _failed = <String, ViewFailed>{};
 
@@ -443,20 +436,13 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
 
   /// Keeps of the folded files read as they opened, and of the commits
   /// that wrote their lines, those [review] still holds folded, by their
-  /// one change's id ([_foldedIdsOf]): what a new head changed no longer
+  /// one change's id ([foldedIdsOf]): what a new head changed no longer
   /// stands.
   void _foldedStanding(Review review) {
-    final ids = _foldedIdsOf(review);
+    final ids = foldedIdsOf(review);
     _folded.removeWhere((id, _) => !ids.contains(id));
     _foldedWriters.removeWhere((id, _) => !ids.contains(id));
   }
-
-  /// The one change's id of each file [review] holds folded (S160, S202),
-  /// which keys its content.
-  static Set<String> _foldedIdsOf(Review review) => {
-    for (final file in review.files)
-      if (file.folded) ?file.changes.firstOrNull?.id,
-  };
 
   /// What the code went on to once the commits that wrote a file's lines
   /// came after them ([_onceWritten]), once [review] has them.
@@ -3163,49 +3149,31 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
 
   /// Opens folded [file] (S160, S202), growing its lines open from its
   /// divider: its one change's lines read from the server first, the
-  /// review having none of them, and by its grammar. One being read stays
-  /// as it is, and one read before opens at once.
+  /// review having none of them, and by its grammar, the review's one read
+  /// of them ([reviewFoldedProvider]), which Tests may have made as a
+  /// test's lines opened over them (A388). One being read stays as it is,
+  /// and one read before opens at once.
   Future<void> _openFolded(ReviewFile file) async {
     final key = foldedKeyOf(file);
     final id = file.changes.firstOrNull?.id;
     if (id == null || _foldedReading.contains(id)) return;
     final read = _reads.begin((lines: key, path: file.path));
     if (!_folded.containsKey(id)) {
-      setState(() => _foldedReading.add(id));
       // Taken before the server answers: the pane may be gone by then.
       final backend = ref.read(backendProvider);
-      final grammar = ref.read(changesGrammarProvider);
+      final folded = ref.read(reviewFoldedProvider(widget.page).notifier);
+      final held = folded.of(file);
+      if (held == null) setState(() => _foldedReading.add(id));
       try {
-        // The one read of a file's changes (S224), as any file's as it
-        // shows; none when its folder moved as it was read, its new head
-        // coming.
-        final changes = await backend.reviewChanges(widget.page, file.path);
-        if (!mounted || changes == null) return;
-        final opened = file.withChanges(changes.changes);
+        // None when its folder moved as it was read, its new head coming.
+        final opened = held ?? await folded.read(file);
+        if (!mounted || opened == null) return;
         // Its lines' commits after them, painted on the lines that stand
         // (S517): a blame that fails leaves them as they are.
         unawaited(_foldedCommits(backend, id, opened));
-        // Its colours with its lines when they're short enough to read at
-        // once (A129), else after them, as a file's that shows (S517;
-        // [reviewProvider]): its lines bare first, the code read again as
-        // they come ([reviewColoursProvider]).
-        if (grammar.readsNow([opened])) {
-          await grammar.readFiles([opened]);
-        } else {
-          // Told only while the pane stands, as [reviewProvider] tells its
-          // own once its own stands.
-          unawaited(
-            grammar.readFiles([opened]).then((_) {
-              if (mounted) {
-                ref.read(reviewColoursProvider(widget.page).notifier).came();
-              }
-            }),
-          );
-        }
-        if (!mounted) return;
         final review = ref.read(reviewScopedProvider(widget.page)).value;
         // What a new head changed as it was read no longer stands.
-        if (review == null || !_foldedIdsOf(review).contains(id)) return;
+        if (review == null || !foldedIdsOf(review).contains(id)) return;
         _folded[id] = opened;
         _rowsVersion++;
       } catch (error, stack) {
@@ -3220,7 +3188,9 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         );
         return;
       } finally {
-        if (mounted) setState(() => _foldedReading.remove(id));
+        if (mounted && held == null) {
+          setState(() => _foldedReading.remove(id));
+        }
       }
     }
     if (!mounted || _unfolded.contains(key) || !read.lands) return;
@@ -3529,33 +3499,30 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     required VoidCallback again,
   }) async {
     final reading = _readingBy[key] = _reads.begin((lines: key, path: path));
+    // Taken before the server answers: the pane may be gone by then.
+    final lines = ref.read(reviewLinesHeldProvider(widget.page).notifier);
     setState(() {
       _failed.remove(key);
       _reading.add(key);
       _rowsVersion++;
     });
     try {
-      final read = await ref
-          .read(backendProvider)
-          .reviewLines(widget.page, path, side, first, last);
-      // The view changed meanwhile: the fold stays as it was.
-      if (!mounted || !reading.lands) return null;
-      final at = (path, side);
-      final held = _readLines[at];
-      final same = held != null && held.head == read.head;
-      final count = read.lines.length;
-      _readLines[at] = (
-        head: read.head,
-        lines: {
-          if (same) ...held.lines,
-          for (final (index, text) in read.lines.indexed)
-            read.first + index: text,
-        },
-        tokens: {if (same) ...held.tokens, ...read.tokens},
-        end: read.first + count - 1 < last
-            ? read.first + count - 1
-            : (same ? held.end : null),
+      // What it holds already at the head now, as Tests' lines around a
+      // test (A388), it reads no more; and the view changed meanwhile, the
+      // fold stays as it was.
+      final held = await lines.read(
+        path,
+        side,
+        first,
+        last,
+        atHead: ref
+            .read(reviewScopedProvider(widget.page))
+            .value
+            ?.endsOf(path)
+            .head,
+        lands: () => mounted && reading.lands,
       );
+      if (!mounted || !reading.lands || held == null) return null;
       return true;
     } catch (error) {
       if (!mounted || !reading.lands) return null;
@@ -3620,7 +3587,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       }
       before = change;
     }
-    final held = _readLines[(path, side)];
+    final held = ref.read(reviewLinesHeldProvider(widget.page))[(path, side)];
     final end = held != null && held.head == head ? held.end : null;
     if (before != null && end == null) {
       final key = codeFoldKeyOf(file, side, before);
@@ -3651,9 +3618,10 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// whole file's haven't come (S117): the whole file's stand where they
   /// have.
   Map<String, ReviewFileCode> _codeWithReads(Review review) {
-    if (_readLines.isEmpty) return review.code;
+    final held = ref.read(reviewLinesHeldProvider(widget.page));
+    if (held.isEmpty) return review.code;
     final code = {...review.code};
-    for (final MapEntry(key: (path, side), :value) in _readLines.entries) {
+    for (final MapEntry(key: (path, side), :value) in held.entries) {
       if (value.tokens.isEmpty || value.head != review.endsOf(path).head) {
         continue;
       }
@@ -3673,14 +3641,9 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     String head,
     int first,
     int last,
-  ) {
-    final held = _readLines[(path, side)];
-    if (held == null || held.head != head) return false;
-    for (var number = first; number <= last; number++) {
-      if (!held.lines.containsKey(number)) return false;
-    }
-    return true;
-  }
+  ) => ref
+      .read(reviewLinesHeldProvider(widget.page).notifier)
+      .holds(path, side, head, first, last);
 
   /// Shows the file at [path] whole, [whole], or its changes alone (round
   /// 5's `.cv-seg`; review.md, *Round 5*'s *The code*): whole, each of its
@@ -3964,16 +3927,17 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         ? (from: _growingFrom, growth: _foldInCurved as Animation<double>)
         : null;
     // The folds opened at their file's head, and the lines read for them.
+    final held = ref.read(reviewLinesHeldProvider(widget.page));
     final opened = {
       for (final MapEntry(:key, :value) in _foldsOpen.entries)
         if (value.head == review?.endsOf(value.path).head) key: value.open,
     };
     final readLines = {
-      for (final MapEntry(:key, :value) in _readLines.entries)
+      for (final MapEntry(:key, :value) in held.entries)
         if (value.head == review?.endsOf(key.$1).head) key: value.lines,
     };
     final readEnds = {
-      for (final MapEntry(:key, :value) in _readLines.entries)
+      for (final MapEntry(:key, :value) in held.entries)
         if (value.end case final end?
             when value.head == review?.endsOf(key.$1).head)
           key: end,
@@ -4341,10 +4305,17 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     final testsShown = shows is ReviewTestsShows
         ? ref.watch(reviewScopedTestsProvider(widget.page))
         : null;
+    // The folded files whose lines were read, in the code or in Tests,
+    // kept while the pane stands; and the lines read by their numbers,
+    // with their tokens, for a fold or around a test's changes.
+    final folded = ref.watch(reviewFoldedProvider(widget.page));
+    final held = ref.watch(reviewLinesHeldProvider(widget.page));
     final languageFor = (
       review?.code,
       sections,
       testsShown,
+      folded,
+      held,
       _rowsVersion,
       ref.watch(reviewColoursProvider(widget.page)),
     );
@@ -4356,14 +4327,17 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
               code: _codeWithReads(review),
               // Its files as their grammars read them, whole once the
               // review holds their texts (A129; round 5); the test files
-              // Tests shows, so that a test's lines take the colours they
-              // take in the file.
+              // Tests shows, a folded one's with the lines its fold read,
+              // so that a test's lines take the colours they take in the
+              // file (A388).
               grammar: {
                 for (final section in sections)
                   section.file.path: grammar.of(section.file),
                 for (final tests in testsShown?.files ?? const [])
                   if (review.fileAt(tests.path) case final file?)
-                    file.path: grammar.of(file),
+                    file.path: grammar.of(
+                      folded[file.changes.firstOrNull?.id] ?? file,
+                    ),
               },
             );
       // Its language's server's tokens name what the cursor stands on:
@@ -5956,6 +5930,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       tests: tests,
       reading: _testsReading,
       language: _language,
+      textOf: _textOf,
       takesKeys: widget.expanded,
       onMark: (path, calls, marked) {
         _yourMarks++;

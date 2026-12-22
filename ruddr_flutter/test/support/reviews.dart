@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/code_grammar.dart' show CodeGrammar;
+import 'package:ruddr_flutter/src/model/review.dart' show ReviewLineKind;
 import 'package:ruddr_flutter/src/shell/on_its_way.dart' show OnItsWayLine;
 import 'package:ruddr_flutter/src/shell/page_pane.dart'
     show CardFoot, NoteCard, PageBar;
@@ -874,6 +875,69 @@ Color? colourOf(WidgetTester tester, Finder line, String word) {
 
   walk(root, null);
   return found;
+}
+
+/// Each line of the code [code] finds, the desktop's or the phone's, by
+/// where it stands in its file, as `22 +`, `9 −` or `25`: its number at
+/// the end it's noted at, then its sign; and the colours its text is drawn
+/// in, as runs of its characters in one colour each with the colour's
+/// ARGB, as `test ff795e26`, in its order, joined by ` · `: its rows'
+/// together as it wraps, its spaces left out, so that where it wraps
+/// doesn't count, and the + a line under the pointer shows in its gutter
+/// ([NotePlus]) aside (A388).
+Map<String, String> inksByLineIn(WidgetTester tester, Finder code) {
+  final rows = find.descendant(
+    of: code,
+    matching: find.byWidgetPredicate(
+      (widget) => widget is ReviewLineRow || widget is ReviewPhoneLine,
+    ),
+  );
+  final inked = <String, String>{};
+  for (var at = 0; at < rows.evaluate().length; at++) {
+    final row = rows.at(at);
+    final line = switch (tester.widget(row)) {
+      ReviewLineRow(:final row) || ReviewPhoneLine(:final row) => row.line,
+      _ => throw StateError('no line'),
+    };
+    final where = switch (line.kind) {
+      ReviewLineKind.added => '${line.newLine} +',
+      ReviewLineKind.removed => '${line.oldLine} −',
+      ReviewLineKind.context => '${line.newLine}',
+    };
+    final plus = find
+        .descendant(
+          of: find.descendant(of: row, matching: find.byType(NotePlus)),
+          matching: find.byType(RichText),
+        )
+        .evaluate()
+        .toSet();
+    final runs = <(String, String)>[];
+    void walk(InlineSpan span, Color? around) {
+      if (span is! TextSpan) return;
+      final colour = span.style?.color ?? around;
+      final ink = colour?.toARGB32().toRadixString(16) ?? 'none';
+      for (final character in (span.text ?? '').split('')) {
+        if (character.trim().isEmpty) continue;
+        if (runs.lastOrNull case (final text, final last) when last == ink) {
+          runs.last = ('$text$character', ink);
+        } else {
+          runs.add((character, ink));
+        }
+      }
+      for (final child in span.children ?? const <InlineSpan>[]) {
+        walk(child, colour);
+      }
+    }
+
+    for (final text
+        in find
+            .descendant(of: row, matching: find.byType(RichText))
+            .evaluate()) {
+      if (!plus.contains(text)) walk((text.widget as RichText).text, null);
+    }
+    inked[where] = [for (final (text, ink) in runs) '$text $ink'].join(' · ');
+  }
+  return inked;
 }
 
 /// The decoration [word], its first, is drawn with, in the text [line]
