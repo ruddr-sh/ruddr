@@ -38,6 +38,8 @@ void main() {
           nextPath = '${folder.path}/next.jsonl';
           await writeLines(firstPath, [prompt('old', 'Earlier')]);
           await world.labelSession(agent.id, sessionId: 'old', path: firstPath);
+          // Held by its chat before it's watched (L508).
+          await world.holdsTranscript(agent.chatId, firstPath);
           events = collect(world.streams.watch(agent.chatId));
           await until(() => events.isNotEmpty);
           await writeLines(nextPath, [
@@ -123,6 +125,8 @@ void main() {
           path = '${(await scratchFolder()).path}/shared.jsonl';
           await writeLines(path, [prompt('before', 'First chat')]);
           await world.labelSession(first.id, sessionId: 'session', path: path);
+          // Held by its chat before it's watched (L508).
+          await world.holdsTranscript(first.chatId, path);
           events = collect(world.streams.watch(first.chatId));
           await until(() => events.isNotEmpty);
         });

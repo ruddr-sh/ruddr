@@ -206,7 +206,9 @@ final class UnitWorld {
       await File('${directory.path}/team.yaml').writeAsString(team);
     }
     // A land's git and its commands read no configuration of yours, and its
-    // login shell no profile of yours.
+    // login shell no profile of yours. A land never runs inside the workflow
+    // that tests it: its dart tests print their expanded report, as here,
+    // never GitHub's, which names no failing test to run again (L508).
     final home = await Directory('/dev/shm').createTemp('home.');
     addTearDown(() => home.delete(recursive: true));
     final landEnvironment = {
@@ -217,6 +219,7 @@ final class UnitWorld {
       'GIT_AUTHOR_EMAIL': 'test@example.com',
       'GIT_COMMITTER_NAME': 'Test',
       'GIT_COMMITTER_EMAIL': 'test@example.com',
+      'GITHUB_ACTIONS': 'false',
       'TMPDIR': ?landTemp,
     };
     final compactor = Compactor(

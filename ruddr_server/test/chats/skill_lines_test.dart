@@ -643,7 +643,9 @@ void main() {
               ).writeAsString(
                 _skillFile('ruddr', 'Work through Ruddr, as next.'),
               );
-              await _turnTaking(world, agent, world.typedInto(agent.id).single);
+              // The quiet skill's line, the first: the server may have typed
+              // the ruddr skill's by now, its chat still resting (L508).
+              await _turnTaking(world, agent, world.typedInto(agent.id).first);
               await until(
                 () => world.typedInto(agent.id).length > 1,
                 what: 'chat ${agent.chatId}\'s next line to be typed in',

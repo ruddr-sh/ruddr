@@ -235,9 +235,12 @@ void main() {
               ),
             ];
             // Run for its resume, so after its pause (S168: an unlabelled
-            // terminal made before it isn't the resume's).
-            core.terminals.single['created_ms'] =
-                DateTime.now().millisecondsSinceEpoch;
+            // terminal made before it isn't the resume's): a second after
+            // it, never the clock read again, which can give its own
+            // millisecond (L508).
+            core.terminals.single['created_ms'] = chat.agentState.pausedAt!
+                .add(const Duration(seconds: 1))
+                .millisecondsSinceEpoch;
           });
 
           group('when the server starts again,', () {

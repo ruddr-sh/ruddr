@@ -42,6 +42,8 @@ void main() {
           }),
         ]);
         await world.labelSession(agent.id, sessionId: 'turn', path: path);
+        // Held by its chat before it's watched (L508).
+        await world.holdsTranscript(agent.chatId, path);
       });
 
       group(

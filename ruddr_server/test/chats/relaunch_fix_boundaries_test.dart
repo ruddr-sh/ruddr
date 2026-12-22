@@ -33,13 +33,14 @@ void main() {
           );
           await before.close();
           chat = (await Chat.db.findById(builder.build(), old.chatId))!;
+          final pausedAt = DateTime.now().toUtc();
           // Its record written by hand, as its columns were (S170).
           await Chat.db.updateRow(
             builder.build(),
             withState(
               chat.copyWith(sessionId: 'review-adopt-mark'),
               AgentColumns(
-                pausedAt: DateTime.now().toUtc(),
+                pausedAt: pausedAt,
                 relaunching: true,
                 resuming: true,
               ),
@@ -59,9 +60,12 @@ void main() {
             status: {'state': 'done'},
           );
           // Run for its resume, so after its pause (S168: an unlabelled
-          // terminal made before it isn't the resume's).
-          before.terminals.records['t71']!['created_ms'] =
-              DateTime.now().millisecondsSinceEpoch;
+          // terminal made before it isn't the resume's): a second after it,
+          // never the clock read again, which can give its own millisecond
+          // (L508).
+          before.terminals.records['t71']!['created_ms'] = pausedAt
+              .add(const Duration(seconds: 1))
+              .millisecondsSinceEpoch;
           before.core.terminals = before.terminals.records.values.toList();
           final writing = Completer<void>();
           release = Completer<void>();

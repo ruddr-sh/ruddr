@@ -410,16 +410,25 @@ final class ChatWorld {
     final path = '${folder.path}/$session.jsonl';
     await File(path).writeAsString(lines.map((line) => '$line\n').join());
     await labelSession(agent.id, sessionId: session, path: path);
+    await holdsTranscript(agent.chatId, path);
+    return path;
+  }
+
+  /// Waits until chat [chatId]'s transcripts hold the one at [path] (S130):
+  /// the chat takes a session's label a moment after hc's gateway holds it
+  /// ([labelSession]), and a watch opened in between finds no transcript,
+  /// so its tail reads this one from its start once it comes, telling what
+  /// it held before too (L508).
+  Future<void> holdsTranscript(int chatId, String path) async {
     final deadline = DateTime.now().add(hangAfter);
     while (!(await transcripts.transcriptsOf(
-      agent.chatId,
+      chatId,
     )).any((row) => row.path == path)) {
       if (DateTime.now().isAfter(deadline)) {
-        throw StateError('chat ${agent.chatId} never took $session');
+        throw StateError('chat $chatId never took $path');
       }
       await Future<void>.delayed(const Duration(milliseconds: 10));
     }
-    return path;
   }
 
   /// Launches [kind] in [cwd], else a scratch folder, its avatar drawn from

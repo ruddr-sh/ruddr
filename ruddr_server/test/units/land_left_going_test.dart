@@ -34,7 +34,9 @@ void main() {
           'test',
           'test/units/support/gate_left_shut.dart',
         ],
-        environment: {'GATE': gate},
+        // Its own report, as here, never GitHub's when this file runs there
+        // (L508).
+        environment: {'GATE': gate, 'GITHUB_ACTIONS': 'false'},
       );
       addTearDown(() => run.kill(ProcessSignal.sigkill));
       final output = StringBuffer();

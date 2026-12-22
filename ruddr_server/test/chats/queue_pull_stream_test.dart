@@ -31,6 +31,8 @@ void main() {
         claudeEnqueue(queued, at.add(const Duration(seconds: 1))),
       ]);
       await world.labelSession(agent.id, sessionId: 'pulled', path: path);
+      // Held by its chat before it's watched (L508).
+      await world.holdsTranscript(agent.chatId, path);
       return (agent, path);
     }
 

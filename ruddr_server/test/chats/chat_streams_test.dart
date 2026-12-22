@@ -59,6 +59,8 @@ void main() {
           await writeLines(path, lines.take(lines.length ~/ 2));
           rest = lines.skip(lines.length ~/ 2).toList();
           await world.labelSession(agent.id, sessionId: 's-1', path: path);
+          // Held by its chat before it's watched (L508).
+          await world.holdsTranscript(agent.chatId, path);
         });
 
         group('when the chat is watched and the agent writes the rest,', () {

@@ -38,6 +38,8 @@ void main() {
             claudeTurnEnd('end-1', at.add(const Duration(seconds: 6))),
           ]);
           await world.labelSession(agent.id, sessionId: 's53', path: path);
+          // Held by its chat before it's watched (L508).
+          await world.holdsTranscript(agent.chatId, path);
           events = [];
           final watch = world.streams.watch(agent.chatId).listen(events.add);
           addTearDown(watch.cancel);

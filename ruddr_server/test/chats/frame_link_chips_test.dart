@@ -376,6 +376,8 @@ void main() {
                 ),
             ]);
             await world.labelSession(agent.id, sessionId: 'live', path: path);
+            // Held by its chat before it's watched (L508).
+            await world.holdsTranscript(chatId, path);
             newest = await world.streams.page(chatId);
             events = [];
             final watching = world.streams.watch(chatId).listen(events.add);

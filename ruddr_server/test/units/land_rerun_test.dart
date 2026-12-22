@@ -792,8 +792,8 @@ exit 1
       units:
         paths: [ruddr_server/test/units/]
         check: 'chmod +x tool/ci/fetch.sh ruddr_server/tool/grok_sdk.sh'
-        tests: 'export PUB_CACHE=$_pubCache RUDDR_TEST_JOBS=1 GITHUB_ACTIONS=false; bash tool/ci/units.sh --here 1 1'
-        rerun: 'export PUB_CACHE=$_pubCache RUDDR_TEST_JOBS=1 GITHUB_ACTIONS=false; bash tool/ci/units.sh --here 1 1 "\$@"'
+        tests: 'export PUB_CACHE=$_pubCache RUDDR_TEST_JOBS=1; bash tool/ci/units.sh --here 1 1'
+        rerun: 'export PUB_CACHE=$_pubCache RUDDR_TEST_JOBS=1; bash tool/ci/units.sh --here 1 1 "\$@"'
 ''',
               base: {
                 for (final script in ['units.sh', 'fetch.sh'])
