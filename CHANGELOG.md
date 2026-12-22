@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.321.3
+<!-- at 0ee18f68 -->
+
+- fix: F2 puts the cursor in the rename box, so Esc cancels the rename and leaves the panel open. <!-- 20261222021015-A393.md -->
+
 ## 0.321.2
 <!-- at 1049145d -->
 
