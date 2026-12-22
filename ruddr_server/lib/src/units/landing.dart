@@ -11,6 +11,7 @@ import '../git_folder.dart';
 import '../shell_word.dart';
 import '../starts/starts.dart';
 import 'land_runner.dart';
+import 'part_paths.dart' show changedArguments, changedIn;
 import 'land_steps.dart' show landRunsVariable, landStartVariable;
 import 'remote_checks.dart';
 import 'team_settings.dart' show LandHost, guardSettingsOf;
@@ -373,19 +374,9 @@ final class Landing {
   /// The files [from] to [to] changes in [cwd]'s repository, both sides of
   /// a rename.
   Future<List<String>> changed(String cwd, String from, String to) async {
-    final diff = await _git(cwd, [
-      'diff',
-      '--name-only',
-      '--no-renames',
-      '-z',
-      from,
-      to,
-    ]);
+    final diff = await _git(cwd, changedArguments(from, to));
     if (diff.exitCode != 0) throw LandException(_words(diff));
-    return [
-      for (final path in '${diff.stdout}'.split('\u0000'))
-        if (path.isNotEmpty) path,
-    ];
+    return changedIn('${diff.stdout}');
   }
 
   /// The commits from [from] to [to] in [cwd]'s repository that change

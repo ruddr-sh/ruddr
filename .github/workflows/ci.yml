@@ -3,9 +3,11 @@
 # tells which of team.yaml's parts a pull request touches, by their paths
 # in tool/ci/parts.txt, written from those parts by
 # ruddr_server/tool/ci_parts.dart, and runs the project's own check; then
-# each touched part's jobs run, as S366 §4 deals them. Each job's commands
-# are a script of tool/ci/, which runs on a machine of ours as it does here.
-# A run by hand takes every part.
+# each touched part's jobs run, on as many machines as
+# ruddr_server/tool/ci_touched.dart deals each (L516): of the 20 GitHub
+# gives at once, the app's tests take what the others leave. Each job's
+# commands are a script of tool/ci/, which runs on a machine of ours as it
+# does here. A run by hand takes every part.
 name: Checks
 
 on:
@@ -37,6 +39,16 @@ jobs:
       server: ${{ steps.parts.outputs.server }}
       units: ${{ steps.parts.outputs.units }}
       app: ${{ steps.parts.outputs.app }}
+      analysis_jobs: ${{ steps.parts.outputs.analysis_jobs }}
+      analysis_shards: ${{ steps.parts.outputs.analysis_shards }}
+      client_jobs: ${{ steps.parts.outputs.client_jobs }}
+      client_shards: ${{ steps.parts.outputs.client_shards }}
+      server_jobs: ${{ steps.parts.outputs.server_jobs }}
+      server_shards: ${{ steps.parts.outputs.server_shards }}
+      units_jobs: ${{ steps.parts.outputs.units_jobs }}
+      units_shards: ${{ steps.parts.outputs.units_shards }}
+      app_jobs: ${{ steps.parts.outputs.app_jobs }}
+      app_shards: ${{ steps.parts.outputs.app_shards }}
     steps:
       # A pull request's merge commit and its first parent, the tip of the
       # branch it merges into.
@@ -47,7 +59,9 @@ jobs:
         with:
           packages: ruddr_client ruddr_server tool
       # Its outputs only once the parts were read: a selection that fails
-      # fails the job, and with it every part's.
+      # fails the job, and with it every part's. A job none of whose parts
+      # is touched takes 0 machines, and its `if` skips it before its
+      # matrix, then empty, is read.
       - name: The parts it touches
         id: parts
         run: |
@@ -64,7 +78,7 @@ jobs:
   analysis:
     name: analysis
     needs: project
-    if: needs.project.outputs.app == 'true' || needs.project.outputs.server == 'true'
+    if: needs.project.outputs.analysis_jobs != '0'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -80,15 +94,15 @@ jobs:
         run: tool/ci/analysis.sh server
 
   app:
-    name: app ${{ matrix.shard }} of 8
+    name: app ${{ matrix.shard }} of ${{ needs.project.outputs.app_jobs }}
     needs: project
-    if: needs.project.outputs.app == 'true'
+    if: needs.project.outputs.app_jobs != '0'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+        shard: ${{ fromJSON(needs.project.outputs.app_shards) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
@@ -96,18 +110,18 @@ jobs:
           needs: chromium
           packages: ruddr_client ruddr_flutter
       - name: Its tests
-        run: tool/ci/app.sh ${{ matrix.shard }} 8
+        run: tool/ci/app.sh ${{ matrix.shard }} ${{ needs.project.outputs.app_jobs }}
 
   server:
-    name: server ${{ matrix.shard }} of 4
+    name: server ${{ matrix.shard }} of ${{ needs.project.outputs.server_jobs }}
     needs: project
-    if: needs.project.outputs.server == 'true'
+    if: needs.project.outputs.server_jobs != '0'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: ${{ fromJSON(needs.project.outputs.server_shards) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
@@ -115,15 +129,12 @@ jobs:
           needs: hc grok shells chromium
           packages: ruddr_client ruddr_server
       - name: Its tests
-        run: tool/ci/server.sh ${{ matrix.shard }} 4
+        run: tool/ci/server.sh ${{ matrix.shard }} ${{ needs.project.outputs.server_jobs }}
 
   client:
     name: client
     needs: project
-    if: >-
-      needs.project.outputs.client == 'true' ||
-      needs.project.outputs.generated == 'true' ||
-      needs.project.outputs.wire == 'true'
+    if: needs.project.outputs.client_jobs != '0'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -146,15 +157,15 @@ jobs:
         run: tool/ci/wire.sh
 
   units:
-    name: units ${{ matrix.shard }} of 2
+    name: units ${{ matrix.shard }} of ${{ needs.project.outputs.units_jobs }}
     needs: project
-    if: needs.project.outputs.units == 'true'
+    if: needs.project.outputs.units_jobs != '0'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: ${{ fromJSON(needs.project.outputs.units_shards) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
@@ -165,7 +176,7 @@ jobs:
         if: matrix.shard == 1
         run: tool/ci/analysis.sh units
       - name: Its tests
-        run: tool/ci/units.sh ${{ matrix.shard }} 2
+        run: tool/ci/units.sh ${{ matrix.shard }} ${{ needs.project.outputs.units_jobs }}
 
   # One check for the branch's protection to require: it fails when a job
   # failed or was cancelled, and passes when each passed or wasn't needed.
