@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.321.2
+<!-- at 1049145d -->
+
+- fix: Runs a team's lands and guarded test runs as written on a machine with systemd 258 or later, such as Ubuntu 26.04, where systemd expanded the `$` in their commands first. <!-- 20261222071655-S583.md -->
+
 ## 0.321.1
 <!-- at 8ad82fb2 -->
 
