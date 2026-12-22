@@ -1,0 +1,79 @@
+# Look (L506): one of the repository's scripts, run by hand on a GitHub
+# runner of the system chosen, for what only a real desktop shows: a Mac's
+# window and its notifications, Linux's app, Windows' own wsl --install.
+# The one door to the runners' desktops: no unit writes a workflow of its
+# own. The script runs by bash from the repository's root, given a folder
+# to write into, and what it wrote there is kept as the run's artifact for
+# 7 days, whether it passed or failed.
+name: Look
+
+on:
+  workflow_dispatch:
+    inputs:
+      os:
+        description: The runner's system.
+        type: choice
+        options:
+          - macos-latest
+          - windows-latest
+          - ubuntu-latest
+        required: true
+      script:
+        description: The script, a path in the repository from its root, as tool/ci/look.sh.
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+# Bash with -e and pipefail, as GitHub runs a step whose shell is named,
+# on Windows too: its Git Bash.
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  look:
+    name: ${{ inputs.script }} on ${{ inputs.os }}
+    runs-on: ${{ inputs.os }}
+    timeout-minutes: 60
+    steps:
+      # Each file's line ends as the repository holds them, a script's
+      # LF, where Windows' git would write CRLF, which bash can't run.
+      - name: Line ends as committed
+        if: runner.os == 'Windows'
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The setup, with no needs, runs on a Mac's and Windows' runners as
+      # on Linux's: Flutter's action and its cache run on each, and
+      # fetch.sh runs in the job's bash, Git Bash on Windows.
+      - uses: ./.github/actions/setup
+        with:
+          packages: ruddr_client ruddr_flutter
+      # The path comes through the environment, never written into the
+      # command, and is run only as a file the repository tracks, matched
+      # as written, never as a pattern. Linux's runner has no screen, so
+      # its script runs under a virtual one.
+      - name: The script
+        id: script
+        env:
+          SCRIPT: ${{ inputs.script }}
+          LOOKS: ${{ runner.temp }}/look
+        run: |
+          if [ "$(git ls-files -- ":(literal)$SCRIPT")" != "$SCRIPT" ]; then
+            echo "look: $SCRIPT is no file the repository tracks" >&2
+            exit 1
+          fi
+          mkdir -p "$LOOKS"
+          if [ "$RUNNER_OS" = Linux ]; then
+            xvfb-run --auto-servernum bash -- "$SCRIPT" "$LOOKS"
+          else
+            bash -- "$SCRIPT" "$LOOKS"
+          fi
+      - name: What it wrote
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: look
+          path: ${{ runner.temp }}/look
+          retention-days: 7
