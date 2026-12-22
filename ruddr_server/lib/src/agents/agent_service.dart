@@ -2404,24 +2404,43 @@ final class AgentService {
   /// move ends keeps first what it ran with, its turn ended and nothing
   /// more typed: its resume passes it (S48).
   Future<void> _endTerminal(int chatId, String terminal) async {
-    final record = _moves.recordOf(chatId);
-    if (record?.openPause != null || record?.openMove != null) {
-      await _keepChoices(chatId);
-    }
-    // A try on another subscription (S204) takes Claude's queue along.
-    if (record?.openMove case final move?
-        when move.kind == m.MoveKind.tryAgain && move.stops == terminal) {
-      await _takeQueueAlong(chatId);
-    }
-    // Gone meanwhile, as its end asked again ended it (hc back): nothing
-    // left to end.
-    if (gateway.terminals[terminal] == null) return;
+    // Its removal is this end's from here, for whoever else would remove
+    // it ([_removeEnded]), as a pause's paused entry does (L495).
+    final removed = _ownEnds[terminal] = Completer<bool>();
+    var removes = false;
     try {
-      await gateway.endTerminal(terminal, within: stopWait, now: _now);
-    } on HcException catch (error) {
-      // Gone already: its end is its removal, the server's own.
-      if (error.kind != 'not_found') rethrow;
-      _report(chatId, m.ProcessEnded(terminal, killed: true));
+      final record = _moves.recordOf(chatId);
+      if (record?.openPause != null || record?.openMove != null) {
+        await _keepChoices(chatId);
+      }
+      // A try on another subscription (S204) takes Claude's queue along.
+      if (record?.openMove case final move?
+          when move.kind == m.MoveKind.tryAgain && move.stops == terminal) {
+        await _takeQueueAlong(chatId);
+      }
+      // Gone meanwhile, as its end asked again ended it (hc back): nothing
+      // left to end.
+      if (gateway.terminals[terminal] == null) {
+        removes = true;
+        return;
+      }
+      try {
+        await gateway.endTerminal(terminal, within: stopWait, now: _now);
+        removes = true;
+      } on HcException catch (error) {
+        // Gone already: its end is its removal, the server's own.
+        if (error.kind != 'not_found') rethrow;
+        removes = true;
+        _report(chatId, m.ProcessEnded(terminal, killed: true));
+      }
+    } finally {
+      // One it didn't remove is anyone's to remove again, and one hc no
+      // longer lists is no one's.
+      if ((!removes || gateway.terminals[terminal] == null) &&
+          identical(_ownEnds[terminal], removed)) {
+        _ownEnds.remove(terminal);
+      }
+      removed.complete(removes);
     }
   }
 
@@ -11289,6 +11308,7 @@ final class AgentService {
         _sessionsNamed.remove(terminal.address);
         _stoppingSeconds.remove(terminal.address);
         _strays.remove(terminal.address);
+        _ownEnds.remove(terminal.address);
         _reportTerminal(terminal, removed: true);
     }
   }
@@ -11350,6 +11370,12 @@ final class AgentService {
 
   /// The latest stray's end by chat, while it runs.
   final _strayEnds = <int, Future<void>>{};
+
+  /// The server's own ends of terminals ([_endTerminal]) by address, each
+  /// to whether it removed its terminal from hc: from its start, until hc's
+  /// word of the removal, or its failure. [_removeEnded] leaves a terminal
+  /// whose end removes it (L495).
+  final _ownEnds = <String, Completer<bool>>{};
 
   /// The latest end of a move's terminal by chat ([relaunch]).
   final _moveEnds = <int, Future<void>>{};
@@ -11615,6 +11641,7 @@ final class AgentService {
     _sessionSeen.removeWhere((address, _) => unlisted(address));
     _sessionsNamed.removeWhere((address, _) => unlisted(address));
     _strangers.removeWhere(unlisted);
+    _ownEnds.removeWhere((address, _) => unlisted(address));
     for (final address in _readiness.keys.where(unlisted).toList()) {
       _readiness.remove(address)?.cancel();
     }
@@ -13174,9 +13201,14 @@ final class AgentService {
 
   /// Removes the ended terminal at [address] from hc, as a pause's own end
   /// does (S104): nothing for none, or one that runs. A failed removal is
-  /// logged: the fleet shows it no more anyway.
+  /// logged: the fleet shows it no more anyway. One the server ends itself
+  /// is that end's to remove ([_ownEnds]), once, as hc's word of it may
+  /// come after this asks (L495): this removes it only once that end has
+  /// failed to.
   Future<void> _removeEnded(String? address) async {
     if (address == null) return;
+    final end = _ownEnds[address];
+    if (end != null && await end.future) return;
     final terminal = gateway.terminals[address];
     if (terminal == null || terminal.live) return;
     try {

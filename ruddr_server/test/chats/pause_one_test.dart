@@ -4,6 +4,7 @@ import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
 import '../agents/support/held_messages.dart';
+import '../hc/support/fake_core.dart' show FakeHcError;
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../support/agent_state.dart';
@@ -53,10 +54,67 @@ void main() {
             : answer(method, params);
       }
 
+      /// Holds hc's word of [agent]'s terminal's removal, its `removed`
+      /// event, until its chat has logged its pause, which it does once its
+      /// pause's row is written: hc answers each `terminal.rm` of it at
+      /// once, and removes it only then (L495).
+      void holdRemovalTillPaused(PauseWorld world, AgentView agent) {
+        final answer = world.core.onCall;
+        var held = false;
+        world.core.onCall = (method, params) {
+          if (method != 'terminal.rm' || params['terminal'] != agent.id) {
+            return answer(method, params);
+          }
+          if (!held) {
+            held = true;
+            unawaited(
+              until(
+                () => world.logLines.any(
+                  (line) => line.startsWith('chat ${agent.chatId} paused,'),
+                ),
+                what: 'chat ${agent.chatId} logging its pause',
+              ).then((_) => world.terminals.remove(agent.id)),
+            );
+          }
+          return {'removed': agent.id};
+        };
+      }
+
+      /// Refuses [agent]'s terminal's first `terminal.rm` with [kind], as hc
+      /// does while it can't remove it, and answers the rest as hc does.
+      void refuseFirstRemoval(
+        PauseWorld world,
+        AgentView agent, {
+        required String kind,
+      }) {
+        final answer = world.core.onCall;
+        var refused = false;
+        world.core.onCall = (method, params) {
+          if (method == 'terminal.rm' &&
+              params['terminal'] == agent.id &&
+              !refused) {
+            refused = true;
+            throw FakeHcError(kind, 'refused: $kind');
+          }
+          return answer(method, params);
+        };
+      }
+
       /// [future]'s error, or null once it completes: a pause left running
       /// past its test fails nothing.
       Future<Object?> outcomeOf(Future<void> future) =>
           future.then<Object?>((_) => null, onError: (Object error) => error);
+
+      /// Waits until the server has heard [agentId]'s terminal removed, then
+      /// asks hc of it once more: hc answers in order, so whatever the
+      /// server asked of it before has reached hc.
+      Future<void> untilRemovalHeard(PauseWorld world, String agentId) async {
+        await until(
+          () => !world.agents.gateway.terminals.containsKey(agentId),
+          what: 'the server hearing $agentId removed',
+        );
+        await outcomeOf(world.agents.gateway.get(agentId));
+      }
 
       /// The stops hc was asked for on [agentId], in order.
       List<String> stopsOf(PauseWorld world, String agentId) => [
@@ -80,11 +138,13 @@ void main() {
           late List<String> typed;
 
           setUpAll(() async {
+            holdRemovalTillPaused(world, agent);
             await world.pauses.pause(agent.chatId);
             await until(
               () => world.callsTo(agent.id).contains('terminal.rm'),
               what: 'hc hearing its terminal removed',
             );
+            await untilRemovalHeard(world, agent.id);
             stored = (await Chat.db.findById(builder.build(), agent.chatId))!;
             stops = stopsOf(world, agent.id);
             lines = [
@@ -126,6 +186,45 @@ void main() {
           });
         });
       });
+
+      group(
+        'Given an idle Claude chat reporting session "s-refused", whose first removal hc refuses as unavailable,',
+        () {
+          late PauseWorld world;
+          late AgentView agent;
+
+          setUpAll(() async {
+            world = await PauseWorld.start(builder);
+            (agent, _) = await chatOf(world, session: 's-refused');
+            refuseFirstRemoval(world, agent, kind: 'unavailable');
+          });
+
+          group('when you pause it,', () {
+            late List<String> stops;
+            late bool held;
+
+            setUpAll(() async {
+              await world.pauses.pause(agent.chatId);
+              await untilRemovalHeard(world, agent.id);
+              stops = stopsOf(world, agent.id);
+              held = world.terminals.records.containsKey(agent.id);
+            });
+
+            test(
+              'then its terminal is ended, then removed by its pause after its end\'s removal failed (L495).',
+              () {
+                expect(
+                  (stops: stops.join(', '), held: held),
+                  (
+                    stops: 'terminal.kill, terminal.rm, terminal.rm',
+                    held: false,
+                  ),
+                );
+              },
+            );
+          });
+        },
+      );
 
       group(
         'Given a Claude chat reporting session "s-busy", in the turn of "Go on", which the server typed,',
@@ -888,6 +987,7 @@ void main() {
             'when hc tells its terminal finished for the reason holder_lost, its holder having died,',
             () {
               late Chat stored;
+              late List<String> stops;
 
               setUpAll(() async {
                 world.terminals.finish(agent.id, reason: 'holder_lost');
@@ -899,7 +999,16 @@ void main() {
                   builder.build(),
                   agent.chatId,
                 ))!;
+                await untilRemovalHeard(world, agent.id);
+                stops = stopsOf(world, agent.id);
               });
+
+              test(
+                'then its finished terminal is removed once, with no end of the server\'s (L495).',
+                () {
+                  expect(stops, ['terminal.rm']);
+                },
+              );
 
               test(
                 'then its chat reads as paused with that session, ready to resume.',
