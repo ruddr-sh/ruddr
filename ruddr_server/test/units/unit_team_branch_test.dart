@@ -6,6 +6,7 @@ import 'package:test/test.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../projects/support/folders.dart';
 import '../team/support/team_support.dart';
+import 'support/team_places.dart';
 import 'support/unit_world.dart';
 
 /// A team on its own branch (S134; team/p12 A): `team.yaml`'s
@@ -19,32 +20,6 @@ void main() {
   withServerpod(
     'A team on its own branch',
     (sessionBuilder, _) {
-      /// The worktree [name] beside [repository], on [branch], a branch
-      /// from main, whose one commit, [message], writes [notes] as
-      /// notes.txt; returns its path.
-      Future<String> worktreeWith(
-        UnitWorld world,
-        String repository, {
-        required String name,
-        required String branch,
-        required String message,
-        required String notes,
-      }) async {
-        final worktree = '${Directory(repository).parent.path}/$name';
-        await world.git(repository, [
-          'worktree',
-          'add',
-          '-q',
-          '-b',
-          branch,
-          worktree,
-          'main',
-        ]);
-        await File('$worktree/notes.txt').writeAsString(notes);
-        await world.git(worktree, ['commit', '-q', '-am', message]);
-        return worktree;
-      }
-
       group(
         'Given a project app landing on main, pushed to its remote, checked that notes.txt holds S134\'s line, with an after-land script that notes what it\'s handed; '
         'its coordinator Payments named in its teams, landing on cloud in the worktree app-cloud, whose commit adds "cloud" to notes.txt; '

@@ -25,6 +25,7 @@ abstract class LandPlace
     this.project,
     required this.folder,
     required this.branch,
+    this.repository,
     required this.push,
     this.guard,
     this.after,
@@ -38,6 +39,7 @@ abstract class LandPlace
     String? project,
     required String folder,
     required String branch,
+    String? repository,
     required List<String> push,
     String? guard,
     String? after,
@@ -52,6 +54,7 @@ abstract class LandPlace
       project: jsonSerialization['project'] as String?,
       folder: jsonSerialization['folder'] as String,
       branch: jsonSerialization['branch'] as String,
+      repository: jsonSerialization['repository'] as String?,
       push: _i9eg9cwp.Protocol().deserialize<List<String>>(
         jsonSerialization['push'],
       ),
@@ -74,6 +77,13 @@ abstract class LandPlace
   String folder;
 
   String branch;
+
+  /// The repository it lands in, by its main folder, as [folder]'s
+  /// (ReviewWorktrees.repositoryOf; S571): a branch is its repository and
+  /// its name together, as a team's in another repository has a main of
+  /// its own. Null for a land from before it, whose project stands for
+  /// its repository, and for a folder in none.
+  String? repository;
 
   /// The branches it's pushed as; none for no push.
   List<String> push;
@@ -102,6 +112,7 @@ abstract class LandPlace
     String? project,
     String? folder,
     String? branch,
+    String? repository,
     List<String>? push,
     String? guard,
     String? after,
@@ -118,6 +129,7 @@ abstract class LandPlace
       if (project != null) 'project': project,
       'folder': folder,
       'branch': branch,
+      if (repository != null) 'repository': repository,
       'push': push.toJson(),
       if (guard != null) 'guard': guard,
       if (after != null) 'after': after,
@@ -146,6 +158,7 @@ class _LandPlaceImpl extends LandPlace {
     String? project,
     required String folder,
     required String branch,
+    String? repository,
     required List<String> push,
     String? guard,
     String? after,
@@ -157,6 +170,7 @@ class _LandPlaceImpl extends LandPlace {
          project: project,
          folder: folder,
          branch: branch,
+         repository: repository,
          push: push,
          guard: guard,
          after: after,
@@ -174,6 +188,7 @@ class _LandPlaceImpl extends LandPlace {
     Object? project = _Undefined,
     String? folder,
     String? branch,
+    Object? repository = _Undefined,
     List<String>? push,
     Object? guard = _Undefined,
     Object? after = _Undefined,
@@ -187,6 +202,7 @@ class _LandPlaceImpl extends LandPlace {
       project: project is String? ? project : this.project,
       folder: folder ?? this.folder,
       branch: branch ?? this.branch,
+      repository: repository is String? ? repository : this.repository,
       push: push ?? this.push.map((e0) => e0).toList(),
       guard: guard is String? ? guard : this.guard,
       after: after is String? ? after : this.after,

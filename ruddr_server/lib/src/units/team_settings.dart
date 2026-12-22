@@ -241,7 +241,9 @@ final _filesEnding = RegExp(r'^([^*]*/)?\*\*/\*([^*/]+)$');
 /// team/p12 A), each null where it names none: the branch it lands on, the
 /// project's when none; the worktree that branch is checked out in, its
 /// path from the repository's parent, as `kestrel-cloud`, the project's own
-/// folder when none; the branches its remote takes the landed commit as;
+/// folder when none, and for a branch of its own a worktree of another
+/// repository too, whose remote its push goes to (S571); the branches its
+/// remote takes the landed commit as;
 /// its check, the project's when none; and its after-land script, run in
 /// its worktree. A team on a branch of its own pushes and runs after its
 /// land only what it names; one on the project's branch, the project's

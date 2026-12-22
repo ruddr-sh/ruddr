@@ -363,7 +363,11 @@ final class Nightlies {
     );
     final coordinators = project == null
         ? const <int>[]
-        : units.coordinatorsLandingOn(project.id!, run.project);
+        : units.coordinatorsLandingOn(
+            project.id!,
+            run.project,
+            folder: project.folder,
+          );
     if (coordinators.isEmpty) {
       await withSession((session) => NightlyRun.db.updateRow(session, ended));
       _log('$line\n(no coordinator lands on ${run.project}\'s branch)');

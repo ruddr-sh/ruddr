@@ -3861,12 +3861,47 @@ final class PageService {
   };
 
   /// [file], an absolute path, as its path from [root], each with its
-  /// links read; null for one outside it.
+  /// links read; for one outside it reached through a link in it, as
+  /// `design`, a link to a folder outside the repository (S571), its path
+  /// as written from where it enters [root], made whole first, each `..`
+  /// taking the folder before it, as from a package's folder
+  /// `../design/x/index.html` is `design/x/index.html`, so it's the page
+  /// it was before `design` became a link; null for one no link in [root]
+  /// reaches.
   static Future<String?> _fromRoot(String root, String file) async {
     final real = await File(file).resolveSymbolicLinks();
     final base = await Directory(root).resolveSymbolicLinks();
-    if (!real.startsWith('$base/')) return null;
-    return real.substring(base.length + 1);
+    if (real.startsWith('$base/')) return real.substring(base.length + 1);
+    // The path as written, made whole: each `..` takes the folder before
+    // it, as the caller's folder named it.
+    final parts = <String>[];
+    for (final part in File(file).absolute.path.split('/')) {
+      if (part == '..') {
+        if (parts.isNotEmpty) parts.removeLast();
+      } else if (part.isNotEmpty && part != '.') {
+        parts.add(part);
+      }
+    }
+    // Where it enters the root: its first folder whose links lead into
+    // it, the rest as written; none where a folder of it isn't there, as
+    // one a `..` named past a link.
+    for (var at = 1; at < parts.length; at++) {
+      final String entered;
+      try {
+        entered = await Directory(
+          '/${parts.take(at).join('/')}',
+        ).resolveSymbolicLinks();
+      } on FileSystemException {
+        return null;
+      }
+      if (entered == base || entered.startsWith('$base/')) {
+        return [
+          if (entered != base) entered.substring(base.length + 1),
+          ...parts.skip(at),
+        ].join('/');
+      }
+    }
+    return null;
   }
 
   /// The CLI's words for [missing], the files a page names that weren't

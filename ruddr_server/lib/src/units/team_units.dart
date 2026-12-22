@@ -49,4 +49,10 @@ abstract interface class TeamUnits {
   /// project's `teams:` name it, else its coordinator's folder; null for
   /// no such chat.
   Future<String?> folderOf(int chatId);
+
+  /// The folder coordinator [chatId]'s team's units land from where its
+  /// project's `teams:` name its team (S571), whichever folder its
+  /// coordinator runs in, that one too; null where they name none, as
+  /// [folderOf] takes its coordinator's folder then, and for no such chat.
+  Future<String?> teamFolderOf(int chatId);
 }

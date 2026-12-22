@@ -46,6 +46,9 @@ final class LandedUnits implements TeamUnits {
 
   @override
   Future<String?> folderOf(int chatId) async => null;
+
+  @override
+  Future<String?> teamFolderOf(int chatId) async => null;
 }
 
 /// Unit [name], [title], built by [member], landed in round [round] by the

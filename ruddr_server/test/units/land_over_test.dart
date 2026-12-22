@@ -18,6 +18,136 @@ void main() {
     'Lands of a unit another is built over',
     (sessionBuilder, endpoints) {
       group(
+        'Given a team whose project app lands on main by pull request, prs: true, S80 passed, writing app/s80.txt, and S81, writing app/s81.txt, built over S80 and passed,',
+        () {
+          late _Pair pair;
+
+          setUpAll(() async {
+            pair = await _Pair.start(
+              sessionBuilder,
+              base: ('S80', 'app/s80.txt'),
+              over: ('S81', 'app/s81.txt'),
+              prs: true,
+            );
+          });
+
+          test(
+            'when you land S80 and S81 in one call, then the land is refused, naming S80 to land first, with --alone, as S81 is built over it (go-to-market/p2 A).',
+            () async {
+              final refused = await _refusal(
+                pair.world.units.land(
+                  pair.coordinator.token,
+                  ['S80', 'S81'],
+                  message: 'feat: Add S80\nfeat: Add S81',
+                ),
+              );
+
+              expect(
+                refused,
+                'S80 and S81 land by pull request, as prs: true says, a unit '
+                'at a time: land S80 first, with --alone, as S81 is built over '
+                'it',
+              );
+            },
+          );
+
+          test(
+            'when you land S80 and S81 in one call with --pr, then the land is refused as without it, naming S80 to land first, with --alone (go-to-market/p2 A).',
+            () async {
+              final refused = await _refusal(
+                pair.world.units.land(
+                  pair.coordinator.token,
+                  ['S80', 'S81'],
+                  message: 'feat: Add S80\nfeat: Add S81',
+                  pr: true,
+                ),
+              );
+
+              expect(
+                refused,
+                'S80 and S81 land by pull request, as prs: true says, a unit '
+                'at a time: land S80 first, with --alone, as S81 is built over '
+                'it',
+              );
+            },
+          );
+
+          test(
+            'when you land S81 alone, then the land is refused, naming S80 to land first, with --alone, never the two together (go-to-market/p2 A).',
+            () async {
+              final refused = await _refusal(
+                pair.world.units.land(pair.coordinator.token, [
+                  'S81',
+                ], message: 'feat: Add S81'),
+              );
+
+              expect(
+                refused,
+                'S81 lands by pull request, as prs: true says, a unit at a '
+                'time: land S80 first, with --alone, as S81 is built over it',
+              );
+            },
+          );
+
+          test(
+            'when you land S80 with no --alone, then the land is refused, naming S80 to land first, with --alone, never the two together (go-to-market/p2 A).',
+            () async {
+              final refused = await _refusal(
+                pair.world.units.land(pair.coordinator.token, [
+                  'S80',
+                ], message: 'feat: Add S80'),
+              );
+
+              expect(
+                refused,
+                'S80 lands by pull request, as prs: true says, a unit at a '
+                'time: land S80 first, with --alone, as S81 is built over it',
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a team whose project app lands on main by pull request, prs: true, S80 passed, writing app/s80.txt, then S82, writing app/s82.txt, standing alone, '
+        'and S81, writing app/s81.txt, built over S80 and passed,',
+        () {
+          late _Pair pair;
+
+          setUpAll(() async {
+            pair = await _Pair.start(
+              sessionBuilder,
+              base: ('S80', 'app/s80.txt'),
+              beside: ('S82', 'app/s82.txt'),
+              over: ('S81', 'app/s81.txt'),
+              prs: true,
+            );
+          });
+
+          test(
+            'when you land S80 and S82 in one call with --alone, then the land is refused, naming S80 to land first, with --alone still, as S81, left out, is built over it (go-to-market/p2 A).',
+            () async {
+              final refused = await _refusal(
+                pair.world.units.land(
+                  pair.coordinator.token,
+                  ['S80', 'S82'],
+                  message: 'feat: Add S80\nfeat: Add S82',
+                  alone: true,
+                ),
+              );
+
+              expect(
+                refused,
+                'S80 and S82 land by pull request, as prs: true says, a unit '
+                'at a time: land S80 first, with --alone, as S81 is built over '
+                'it',
+              );
+            },
+          );
+        },
+      );
+
+      group(
         'Given a team whose project app lands on main, S80 passed, writing app/s80.txt, and S81, writing app/s81.txt, built over S80 and passed,',
         () {
           late _Pair pair;
@@ -282,8 +412,9 @@ Future<String?> _refusal(Future<String> call) async {
 }
 
 /// A team of [quietTeam], with its implementer and its reviewer, whose
-/// project app lands on main, its check passing, with [base] passed and
-/// [over] built over it and passed, or sent back to its member with
+/// project app lands on main, by pull request with [prs], its check
+/// passing, with [base] passed, then [beside], standing alone, passed when
+/// given, and [over] built over [base] and passed, or sent back to its member with
 /// [overFindings] when they're given, each by its name, writing the file
 /// it names (mechanics only).
 final class _Pair {
@@ -300,7 +431,9 @@ final class _Pair {
     TestSessionBuilder sessionBuilder, {
     required (String, String) base,
     required (String, String) over,
+    (String, String)? beside,
     String? overFindings,
+    bool prs = false,
   }) async {
     final world = await UnitWorld.start(sessionBuilder, team: quietTeam);
     final coordinator = await world.coordinator();
@@ -319,7 +452,7 @@ $quietTeam
 projects:
   app:
     branch: main
-''');
+${prs ? '    prs: true\n' : ''}''');
     final repository = world.repositoryOf(coordinator);
     final before = await world.git(repository, ['rev-parse', 'main']);
     final (baseName, baseFile) = base;
@@ -330,6 +463,15 @@ projects:
       baseName,
       await world.patchWriting(coordinator, {baseFile: '$baseName\n'}),
     );
+    if (beside case (final name, final file)?) {
+      await world.passedWith(
+        coordinator,
+        implementer,
+        reviewer,
+        name,
+        await world.patchWriting(coordinator, {file: '$name\n'}),
+      );
+    }
     final (overName, overFile) = over;
     await world.units.add(
       coordinator.token,

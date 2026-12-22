@@ -4116,8 +4116,11 @@ final class ReviewService {
     return folders;
   }
 
-  /// The common git folder of [chat]'s project's repository: its project's
-  /// folder's, else [anchor]'s; null for neither in a repository. Each
+  /// The common git folder of the repository [chat]'s work is in: its
+  /// team's folder's, where its project's `teams:` name its team, a
+  /// member's its coordinator's, as a team's units land there, in another
+  /// repository too (S571; [TeamUnits.folderOf]); else its project's
+  /// folder's; else [anchor]'s; null for none in a repository. Each
   /// folder's read by [pathsOf], which a read of the folders shares.
   Future<String?> _commonOf(
     Chat chat,
@@ -4130,7 +4133,12 @@ final class ReviewService {
         : await _decisions.withSession(
             (session) => Project.db.findById(session, projectId),
           );
-    for (final folder in [?project?.folder, anchor]) {
+    // Its team's place, where `teams:` give it one, its coordinator's
+    // folder too.
+    final team = await _decisions.teamUnits?.teamFolderOf(
+      chat.coordinatorChatId ?? chat.id!,
+    );
+    for (final folder in [?team, ?project?.folder, anchor]) {
       if (await _topOf(folder) == null) continue;
       if (await pathsOf(folder) case final paths?) return paths.common;
     }

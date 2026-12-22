@@ -10,6 +10,12 @@ fields:
   project: String?
   folder: String
   branch: String
+  ### The repository it lands in, by its main folder, as [folder]'s
+  ### (ReviewWorktrees.repositoryOf; S571): a branch is its repository and
+  ### its name together, as a team's in another repository has a main of
+  ### its own. Null for a land from before it, whose project stands for
+  ### its repository, and for a folder in none.
+  repository: String?
   ### The branches it's pushed as; none for no push.
   push: List<String>
   guard: String?

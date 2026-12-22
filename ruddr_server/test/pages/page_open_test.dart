@@ -296,5 +296,338 @@ void main() {
         );
       },
     );
+
+    group(
+      'Given a coordinator in the git repository "app", its design a link to a folder outside it, which holds x/index.html, loading ../shell/app.css, and shell/app.css,',
+      () {
+        late DecisionWorld world;
+        late String repository;
+        late Teammate coordinator;
+        late String outside;
+
+        setUpAll(() async {
+          world = await DecisionWorld.start(sessionBuilder);
+          repository = await gitRepository(name: 'app');
+          coordinator = await world.coordinatorInRepository(repository);
+          outside = await folderOutside();
+          await writeIn(
+            outside,
+            'x/index.html',
+            '<link rel="stylesheet" href="../shell/app.css"><p>First</p>\n',
+          );
+          await writeIn(outside, 'shell/app.css', 'p {}');
+          await Link('$repository/design').create(outside);
+        });
+
+        group(
+          'when its coordinator opens design/x/index.html on "design", x/index.html then changes, and it publishes the page (S571),',
+          () {
+            late String opened;
+            late Page row;
+            late PageVersion second;
+            late String read;
+            late String stylesheet;
+
+            setUpAll(() async {
+              opened = await world.pages.open(
+                coordinator.token,
+                file: '$repository/design/x/index.html',
+                topic: 'design',
+              );
+              await writeIn(
+                outside,
+                'x/index.html',
+                '<link rel="stylesheet" href="../shell/app.css"><p>Second</p>\n',
+              );
+              await world.pages.publish(coordinator.token, topic: 'design');
+              row = (await world.pageRowsOf(coordinator)).single;
+              second = (await world.pageViewing(
+                row.id!,
+                version: 2,
+              )).first.version!;
+              read = utf8.decode(
+                (await world.pages.file(
+                  row.id!,
+                  2,
+                  'design/x/index.html',
+                )).buffer.asUint8List(),
+              );
+              stylesheet = utf8.decode(
+                (await world.pages.file(
+                  row.id!,
+                  2,
+                  'design/shell/app.css',
+                )).buffer.asUint8List(),
+              );
+            });
+
+            test(
+              'then it opened as v1, its row holding design/x/index.html, its path as written from the repository\'s root.',
+              () {
+                expect(
+                  (opened, row.file),
+                  (
+                    'design · page · v1 · links no kit: `ruddr page new` '
+                        'starts one with it',
+                    'design/x/index.html',
+                  ),
+                );
+              },
+            );
+
+            test(
+              'then v2 keeps the page as it is now and the stylesheet it loads, by their paths through design.',
+              () {
+                expect(second.files, [
+                  'design/x/index.html',
+                  'design/shell/app.css',
+                ]);
+                expect(
+                  read,
+                  '<link rel="stylesheet" href="../shell/app.css"><p>Second</p>\n',
+                );
+              },
+            );
+
+            test(
+              'then v2 serves that stylesheet, by its path through design, as the folder outside holds it.',
+              () {
+                expect(stylesheet, 'p {}');
+              },
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a coordinator in the git repository "app", its docs a link to a folder outside it, which holds notes.md, "# Notes", a blank line and "First.", and the page on "notes" opened from docs/notes.md,',
+      () {
+        late DecisionWorld world;
+        late String outside;
+        late Page row;
+
+        setUpAll(() async {
+          world = await DecisionWorld.start(sessionBuilder);
+          final repository = await gitRepository(name: 'app');
+          final coordinator = await world.coordinatorInRepository(repository);
+          outside = await folderOutside();
+          await writeIn(outside, 'notes.md', '# Notes\n\nFirst.\n');
+          await Link('$repository/docs').create(outside);
+          await world.pages.open(
+            coordinator.token,
+            file: '$repository/docs/notes.md',
+            topic: 'notes',
+          );
+          row = (await world.pageRowsOf(coordinator)).single;
+        });
+
+        group('when the app saves v1\'s line 3 as "Second." (S571),', () {
+          late MarkdownSaved saved;
+          late String file;
+          late String kept;
+
+          setUpAll(() async {
+            saved = await world.pages.save(
+              row.id!,
+              version: 1,
+              changes: [
+                MarkdownChange(from: 3, to: 3, lines: ['Second.']),
+              ],
+            );
+            file = await File('$outside/notes.md').readAsString();
+            kept = utf8.decode(
+              (await world.pages.file(
+                row.id!,
+                2,
+                'docs/notes.md',
+              )).buffer.asUint8List(),
+            );
+          });
+
+          test(
+            'then the file outside holds it, and v2 keeps it, the line saved.',
+            () {
+              expect(
+                (file, kept, saved.saved.length),
+                ('# Notes\n\nSecond.\n', '# Notes\n\nSecond.\n', 1),
+              );
+            },
+          );
+        });
+      },
+    );
+
+    group(
+      'Given the page on "design" opened from design/x/index.html as v1, its file "first", and design then moved out of the repository, a link to where it went in its place,',
+      () {
+        late DecisionWorld world;
+        late String repository;
+        late Teammate coordinator;
+        late Page before;
+
+        setUpAll(() async {
+          world = await DecisionWorld.start(sessionBuilder);
+          repository = await gitRepository(name: 'app');
+          coordinator = await world.coordinatorInRepository(repository);
+          await writeIn(repository, 'design/x/index.html', 'first');
+          await world.pages.open(
+            coordinator.token,
+            file: '$repository/design/x/index.html',
+            topic: 'design',
+          );
+          before = (await world.pageRowsOf(coordinator)).single;
+          final outside = await folderOutside();
+          await Directory(
+            '$repository/design',
+          ).rename('$outside/design');
+          await Link('$repository/design').create('$outside/design');
+        });
+
+        group(
+          'when its coordinator opens design/x/index.html on "design" again, the file then "second", and publishes it (S571),',
+          () {
+            late String opened;
+            late List<Page> rows;
+            late (String, String) read;
+
+            setUpAll(() async {
+              opened = await world.pages.open(
+                coordinator.token,
+                file: '$repository/design/x/index.html',
+                topic: 'design',
+              );
+              await writeIn(repository, 'design/x/index.html', 'second');
+              await world.pages.publish(coordinator.token, topic: 'design');
+              rows = await world.pageRowsOf(coordinator);
+              Future<String> version(int number) async => utf8.decode(
+                (await world.pages.file(
+                  before.id!,
+                  number,
+                  'design/x/index.html',
+                )).buffer.asUint8List(),
+              );
+              read = (await version(1), await version(2));
+            });
+
+            test(
+              'then it is the same page, at v1 still as it opened.',
+              () {
+                expect(
+                  opened,
+                  'design · page · v1 · links no kit: `ruddr page new` '
+                  'starts one with it',
+                );
+                expect([for (final row in rows) row.id], [before.id]);
+              },
+            );
+
+            test(
+              'then its v1 is the file as it was, and its v2 the file as it is now.',
+              () {
+                expect(read, ('first', 'second'));
+              },
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given the page on "design" opened from design/x/index.html as v1, in the git repository "app", which holds the folder server, and design then moved out of the repository, a link to where it went in its place,',
+      () {
+        late DecisionWorld world;
+        late String repository;
+        late Teammate coordinator;
+        late Page before;
+
+        setUpAll(() async {
+          world = await DecisionWorld.start(sessionBuilder);
+          repository = await gitRepository(name: 'app');
+          coordinator = await world.coordinatorInRepository(repository);
+          await writeIn(repository, 'design/x/index.html', 'first');
+          await writeIn(repository, 'server/README.md', 'The server.');
+          await world.pages.open(
+            coordinator.token,
+            file: '$repository/design/x/index.html',
+            topic: 'design',
+          );
+          before = (await world.pageRowsOf(coordinator)).single;
+          final outside = await folderOutside();
+          await Directory(
+            '$repository/design',
+          ).rename('$outside/design');
+          await Link('$repository/design').create('$outside/design');
+        });
+
+        test(
+          'when its coordinator opens ../design/x/index.html from server on "design", as the CLI sends it, its folder before it, '
+          'then it is the same page, at v1 still (S571).',
+          () async {
+            final opened = await world.pages.open(
+              coordinator.token,
+              file: '$repository/server/../design/x/index.html',
+              topic: 'design',
+            );
+            final rows = await world.pageRowsOf(coordinator);
+
+            expect(
+              opened,
+              'design · page · v1 · links no kit: `ruddr page new` starts one '
+              'with it',
+            );
+            expect([for (final row in rows) row.id], [before.id]);
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a coordinator in the git repository "app", its design a link to a folder outside it, and a page in another folder outside it, which no link in the repository reaches,',
+      () {
+        late DecisionWorld world;
+        late Teammate coordinator;
+        late String other;
+
+        setUpAll(() async {
+          world = await DecisionWorld.start(sessionBuilder);
+          final repository = await gitRepository(name: 'app');
+          coordinator = await world.coordinatorInRepository(repository);
+          final linked = await folderOutside();
+          await writeIn(linked, 'x/index.html', 'drawn');
+          await Link('$repository/design').create(linked);
+          other = await folderOutside();
+          await writeIn(other, 'page.html', 'away');
+        });
+
+        test(
+          'when its coordinator opens that page, '
+          'then it is refused, as outside its repository (S571).',
+          () async {
+            final refusal = await world.pages
+                .open(
+                  coordinator.token,
+                  file: '$other/page.html',
+                  topic: 'design',
+                )
+                .then<Object?>((_) => null, onError: (Object error) => error);
+
+            expect(
+              (refusal as AgentException?)?.message,
+              '$other/page.html is outside your repository: a page is a file '
+              'in it',
+            );
+          },
+        );
+      },
+    );
   }, rollbackDatabase: RollbackDatabase.disabled);
+}
+
+/// A scratch folder outside every repository, gone with the group or test
+/// that made it (mechanics only).
+Future<String> folderOutside() async {
+  final folder = await Directory('/dev/shm').createTemp('outside.');
+  addTearDown(() => folder.delete(recursive: true));
+  return folder.path;
 }

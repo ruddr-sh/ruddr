@@ -910,6 +910,14 @@ final class Units implements OwedLines, TeamUnits {
     return (await _placeOf(coordinator, checked: false)).folder;
   }
 
+  @override
+  Future<String?> teamFolderOf(int chatId) async {
+    final coordinator = agents.chat(chatId);
+    if (coordinator == null) return null;
+    final place = await _placeOf(coordinator, checked: false);
+    return place.team == null ? null : place.folder;
+  }
+
   /// Tells a team's review [unit] as it's kept now (S131).
   void _told(TeamUnit unit) {
     if (!_unitChanges.isClosed) _unitChanges.add(unit);
@@ -2938,21 +2946,23 @@ final class Units implements OwedLines, TeamUnits {
   /// an after-step; once committed, what follows doesn't run, and the
   /// units that start after their land are held, for the coordinator to
   /// release. A land that passes shows in the units' items alone. With
-  /// [pr], `--pr`, or its place's `prs: true` for one unit, it lands by
-  /// pull request (S425; lands.md): its pull request opened at once, its
-  /// CI on GitHub its check, its turn the first whose CI passed among
-  /// those that wait, merged there ([_readPulls], [_pullTurns]). Returns
-  /// the CLI's line, as `S80 · landing on projects now`, or `S80 · queued
-  /// to land on projects, behind S78 and S79`, or `S80 · landing on
+  /// [pr], `--pr`, or its place's `prs: true`, it lands by pull request,
+  /// one unit at a time (S425, S571; lands.md): its pull request opened at
+  /// once, its CI on GitHub its check, its turn the first whose CI passed
+  /// among those that wait, merged there ([_readPulls], [_pullTurns]).
+  /// Returns the CLI's line, as `S80 · landing on projects now`, or `S80 ·
+  /// queued to land on projects, behind S78 and S79`, or `S80 · landing on
   /// projects by pull request`.
   ///
   /// Throws [AgentException]: `unauthorized` for a [token] of no live
   /// chat; `invalid` for a member as caller, no message, or not one line
-  /// for each of several units, several units with [pr], no gh on this
-  /// machine for a land by pull request, a unit not passed or
-  /// landing now, one built over a unit not landed that the land doesn't
-  /// take, one that another unit not landed is built over, unless [alone]
-  /// ([_refuseUnder], L276), a project the team's settings have no land for, a team they put
+  /// for each of several units, several units with [pr] or under its
+  /// place's `prs: true`, which names the one to land first ([_oneAtATime],
+  /// S571), no gh on this machine for a land by pull request, a unit not
+  /// passed or landing now, one built over a unit not landed that the land
+  /// doesn't take, one that another unit not landed is built over, unless
+  /// [alone] ([_refuseUnder], L276), a project the team's settings have no
+  /// land for, a team they put
   /// where it can't be, a branch the repository hasn't, a patch changed
   /// since its pass, or a unit whose patch doesn't apply on the branch
   /// after those it's built over; `notFound` for a unit the team hasn't.
@@ -2978,8 +2988,28 @@ final class Units implements OwedLines, TeamUnits {
         "pipe the commit's message in: unit land ${names.join(' ')} <<'MD'",
       );
     }
-    final units = _toLand(teamId, names);
-    if (!alone) _refuseUnder(teamId, units);
+    // By pull request with [pr], or its place's `prs: true` (S425), a unit
+    // at a time, as a squash merge makes one commit (S571): what the
+    // refusals of a stack say then. Its place is checked after them, as
+    // before.
+    final prs = (await _placeOf(caller, checked: false)).land?.prs ?? false;
+    final byPull = pr || prs;
+    final units = _toLand(teamId, names, prs: prs);
+    if (!alone) _refuseUnder(units, prs: prs);
+    if (prs && units.length > 1) {
+      final first = _readyOrder(
+        units,
+        readyAt: (unit) => (unit.passedAt ?? _now()).toUtc(),
+        unitOf: (unit) => unit.id!,
+      ).first;
+      throw _invalid(_oneAtATime(units, first: first));
+    }
+    if (pr && units.length > 1) {
+      throw _invalid(
+        'a land by pull request takes one unit: land '
+        '${_namesOf(units)} one at a time, or without --pr',
+      );
+    }
     // Each unit's message, by the order named.
     final named = <int>[];
     for (final name in names) {
@@ -3002,16 +3032,6 @@ final class Units implements OwedLines, TeamUnits {
     };
     final place = await _placeOf(caller);
     final land = _landOf(place);
-    // By pull request with [pr], or its place's `prs: true` for one unit
-    // (S425): a squash merge makes one commit, so several land as before.
-    if (pr && units.length > 1) {
-      throw _invalid(
-        'a land by pull request takes one unit: land '
-        '${_namesOf(units)} one at a time, or without --pr',
-      );
-    }
-    final byPull = pr || (land.prs && units.length == 1);
-    if (byPull) _mayPull(pr);
     final cwd = place.folder;
     final tip =
         await landing.tipOf(cwd, land.branch) ??
@@ -3046,6 +3066,7 @@ final class Units implements OwedLines, TeamUnits {
         ),
       );
     }
+    if (byPull) _mayPull(pr);
     // Each unit applies on the branch after the units it's built over, as
     // a call of its own would; what they change together is the queue's
     // check to find, which splits it and gives back the unit that doesn't
@@ -3110,6 +3131,22 @@ final class Units implements OwedLines, TeamUnits {
       'gh isn\'t on this machine, so no land goes by pull request: '
       '${asked ? 'land without --pr' : 'take prs: true out of its project\'s settings'}',
     );
+  }
+
+  /// Why [units] don't land as asked where its place's `prs: true` lands
+  /// each by pull request (S571; go-to-market/p2 A; lands.md, One unit a
+  /// pull request), `--pr` too or not, in one sentence for each such
+  /// refusal, so none advises a land that's refused in its turn: a unit
+  /// at a time, [first] first, the one the queue would land first of
+  /// several ([_readyOrder]), or the base one of them needs; and `--alone`
+  /// for it while units of its team, neither landed nor dropped, are built
+  /// over it, among [units] or not, as [_refuseUnder] refuses it without.
+  String _oneAtATime(List<TeamUnit> units, {required TeamUnit first}) {
+    final over = _builtOver(first);
+    return '${_namesOf(units)} land${units.length == 1 ? 's' : ''} by pull '
+        'request, as prs: true says, a unit at a time: land ${first.name} '
+        'first${over.isEmpty ? '' : ', with --alone, as ${_namesOf(over)} '
+                  '${over.length == 1 ? 'is' : 'are'} built over it'}';
   }
 
   /// Queues the caller's staged files to land as a commit of its own, with
@@ -3305,6 +3342,9 @@ final class Units implements OwedLines, TeamUnits {
     LandPullRequest? pullRequest,
   }) async {
     final land = place.land!;
+    // The repository its branch is of (S571), read before the queue's
+    // lock, as nothing in it waits on git.
+    final repository = await worktrees.repositoryOf(place.folder);
     final asked = await _locked(() async {
       ready();
       final last =
@@ -3346,6 +3386,7 @@ final class Units implements OwedLines, TeamUnits {
                   project: place.project,
                   folder: place.folder,
                   branch: land.branch,
+                  repository: repository,
                   push: land.push,
                   guard: land.guard,
                   after: land.after,
@@ -4191,14 +4232,19 @@ final class Units implements OwedLines, TeamUnits {
   static bool _shares(UnitLand a, UnitLand b) =>
       _sameBranch(a, b) && _sharedWith(a, _partsOf(b).toSet()).isNotEmpty;
 
-  /// Whether [a] and [b] land on one branch (S280): of one project, by its
-  /// name, as its coordinators may each start in a folder of their own
-  /// within it; of one folder, for a land of none.
+  /// Whether [a] and [b] land on one branch (S280): by its name, in one
+  /// repository (S571), as a team's in another repository has a branch of
+  /// that name of its own; for a land from before it, which names none, of
+  /// one project, by its name, as its coordinators may each start in a
+  /// folder of their own within it, and of one folder for a land of none.
   static bool _sameBranch(UnitLand a, UnitLand b) =>
       a.place.branch == b.place.branch &&
-      switch ((a.place.project, b.place.project)) {
+      switch ((a.place.repository, b.place.repository)) {
         (final one?, final other?) => one == other,
-        _ => a.place.folder == b.place.folder,
+        _ => switch ((a.place.project, b.place.project)) {
+          (final one?, final other?) => one == other,
+          _ => a.place.folder == b.place.folder,
+        },
       };
 
   /// Checks [first], which its checker took ([_taken]), from where it
@@ -4835,10 +4881,12 @@ final class Units implements OwedLines, TeamUnits {
   /// none, with its check, the project's when it names none, under the
   /// project's guard. A team on its project's branch is in the project's
   /// own folder when it names no worktree; one on a branch of its own
-  /// names its worktree, pushes and runs after its land only what it
-  /// names, its after-land script in its worktree, and its project's parts'
-  /// checks, none of their after-steps (S227). Without [checked], it isn't
-  /// refused.
+  /// names its worktree, of its project's repository or of another, whose
+  /// own repository holds its branch, its review worktrees, its lands'
+  /// worktrees, their commits and their push (S571), and pushes and runs
+  /// after its land only what it names, its after-land script in its
+  /// worktree, and its project's parts' checks, none of their after-steps
+  /// (S227). Without [checked], it isn't refused.
   ///
   /// Throws [AgentException] `invalid` for a team on its project's branch
   /// in a worktree that isn't the project's, one on a branch of its own
@@ -4870,7 +4918,14 @@ final class Units implements OwedLines, TeamUnits {
     final worktree = await Repositories.realPath('$parent/$named');
     final branch = team.branch ?? land.branch;
     final placed = (name: name, named: named, branch: branch);
-    final own = branch != land.branch;
+    // A branch of its own: another name, or one of another repository,
+    // which may have a branch of the project's name too (S571).
+    final own =
+        branch != land.branch ||
+        (worktree != home &&
+            await Directory(worktree).exists() &&
+            await worktrees.repositoryOf(worktree) !=
+                await worktrees.repositoryOf(home));
     if (checked && !own && worktree != home) {
       throw _invalid(
         'team $name lands on ${land.branch}, ${project.name}\'s own branch, '
@@ -4887,10 +4942,16 @@ final class Units implements OwedLines, TeamUnits {
       );
     }
     if (checked) {
+      // The worktree's own repository says who has its branch: one of a
+      // branch of its own may be another's than its project's (S571); the
+      // project's, as before, when the worktree isn't there.
       if (await _offBranch(
             placed,
             worktree,
-            await landing.holderOf(home, branch),
+            await landing.holderOf(
+              await Directory(worktree).exists() ? worktree : home,
+              branch,
+            ),
           )
           case final words?) {
         throw _invalid(words);
@@ -4959,8 +5020,13 @@ final class Units implements OwedLines, TeamUnits {
 
   /// Team [teamId]'s units [names], each passed and landing in no land now,
   /// in the order they land: each after the units it's built over, which
-  /// must land with it.
-  List<TeamUnit> _toLand(int teamId, List<String> names) {
+  /// must land with it; under [prs], `prs: true`, which lands a unit at a
+  /// time, that base first, `--alone` ([_oneAtATime], S571).
+  List<TeamUnit> _toLand(
+    int teamId,
+    List<String> names, {
+    required bool prs,
+  }) {
     final named = <TeamUnit>[];
     for (final name in names) {
       final unit = _unitIn(teamId, name);
@@ -4980,8 +5046,11 @@ final class Units implements OwedLines, TeamUnits {
         final taken = named.where((each) => each.id == over.id).firstOrNull;
         if (taken == null) {
           throw _invalid(
-            '${unit.name} is built over ${over.name}, not landed: land them '
-            'together, ruddr unit land ${over.name} ${unit.name}',
+            prs
+                ? _oneAtATime(named, first: over)
+                : '${unit.name} is built over ${over.name}, not landed: '
+                      'land them together, ruddr unit land ${over.name} '
+                      '${unit.name}',
           );
         }
         place(taken);
@@ -4993,28 +5062,37 @@ final class Units implements OwedLines, TeamUnits {
     return ordered;
   }
 
-  /// Refuses to land [units], team [teamId]'s, while a unit neither landed
+  /// The units of [base]'s team, neither landed nor dropped, that name it
+  /// as the unit they're built over, by their ids' order.
+  List<TeamUnit> _builtOver(TeamUnit base) => [
+    for (final unit in _units.values)
+      if (unit.coordinatorChatId == base.coordinatorChatId &&
+          !_isOver(unit) &&
+          unit.overUnit != null &&
+          _named(base.coordinatorChatId, unit.overUnit!)?.id == base.id)
+        unit,
+  ]..sort((a, b) => a.id!.compareTo(b.id!));
+
+  /// Refuses to land [units], a team's, while a unit neither landed
   /// nor dropped is built over one of them and isn't among them (L276):
   /// it needs its base, and the base, as a rule, what it adds, as a new
   /// value of an enum the unit over takes. `--alone` says the base stands
-  /// on its own. [_toLand]'s rule, from the base's side.
+  /// on its own. [_toLand]'s rule, from the base's side; under [prs], `prs:
+  /// true`, a unit at a time, the base first, `--alone`
+  /// ([_oneAtATime], S571).
   ///
   /// Throws [AgentException] `invalid`, naming the first such unit.
-  void _refuseUnder(int teamId, List<TeamUnit> units) {
+  void _refuseUnder(List<TeamUnit> units, {required bool prs}) {
     for (final base in units) {
-      for (final over in _units.values) {
-        if (over.coordinatorChatId != teamId ||
-            _isOver(over) ||
-            over.overUnit == null ||
-            units.any((each) => each.id == over.id) ||
-            _named(teamId, over.overUnit!)?.id != base.id) {
-          continue;
-        }
+      for (final over in _builtOver(base)) {
+        if (units.any((each) => each.id == over.id)) continue;
         final together = [for (final each in units) each.name, over.name];
         throw _invalid(
-          '${over.name} is built over ${base.name}: land them together, '
-          'ruddr unit land ${together.join(' ')}, or pass --alone if '
-          '${base.name} stands without it',
+          prs
+              ? _oneAtATime(units, first: base)
+              : '${over.name} is built over ${base.name}: land them '
+                    'together, ruddr unit land ${together.join(' ')}, or '
+                    'pass --alone if ${base.name} stands without it',
         );
       }
     }
@@ -5136,30 +5214,45 @@ final class Units implements OwedLines, TeamUnits {
 
   /// [entries] in the order they land (S227): the first ready first, as
   /// its unit passed or its commit was asked, each unit after the units
-  /// among them it's built over.
-  List<LandEntry> _inOrder(List<LandEntry> entries) {
-    final ready = [...entries.indexed]
+  /// among them it's built over ([_readyOrder]).
+  List<LandEntry> _inOrder(List<LandEntry> entries) => _readyOrder(
+    entries,
+    readyAt: (entry) => entry.readyAt,
+    unitOf: (entry) => entry.unit,
+  );
+
+  /// [items], each of the unit [unitOf] gives, none for your own commit's,
+  /// in the order they land, as [_inOrder] lands a land's entries: the
+  /// first ready by [readyAt] first, the order given between equals, each
+  /// after the units among them it's built over; a land's units so before
+  /// it has entries (S571).
+  List<T> _readyOrder<T extends Object>(
+    List<T> items, {
+    required DateTime Function(T item) readyAt,
+    required int? Function(T item) unitOf,
+  }) {
+    final ready = [...items.indexed]
       ..sort(
-        (a, b) => switch (a.$2.readyAt.compareTo(b.$2.readyAt)) {
+        (a, b) => switch (readyAt(a.$2).compareTo(readyAt(b.$2))) {
           0 => a.$1.compareTo(b.$1),
           final order => order,
         },
       );
-    final ordered = <LandEntry>[];
-    void place(LandEntry entry) {
-      if (ordered.any((each) => identical(each, entry))) return;
-      if (_units[entry.unit] case final unit?) {
+    final ordered = <T>[];
+    void place(T item) {
+      if (ordered.any((each) => identical(each, item))) return;
+      if (_units[unitOf(item)] case final unit?) {
         for (final over in _overChain(unit)) {
           for (final (_, base) in ready) {
-            if (base.unit == over.id) place(base);
+            if (unitOf(base) == over.id) place(base);
           }
         }
       }
-      ordered.add(entry);
+      ordered.add(item);
     }
 
-    for (final (_, entry) in ready) {
-      place(entry);
+    for (final (_, item) in ready) {
+      place(item);
     }
     return ordered;
   }
@@ -10154,16 +10247,27 @@ final class Units implements OwedLines, TeamUnits {
   /// The coordinators whose teams land on project [name]'s own branch
   /// (S473), its row's id [projectId]: those of the units' rows, their
   /// chats alive and in that project, but a team's that its project's
-  /// `teams:` give a branch of their own; in their chats' order. A
-  /// project's nightly wakes them.
-  List<int> coordinatorsLandingOn(int projectId, String name) {
+  /// `teams:` give a branch of their own, by its name, or in a worktree
+  /// beside the project's [folder] that isn't it, which is another
+  /// repository's branch of that name, or no place at all (S571;
+  /// [_placeOf]); in their chats' order. A project's nightly wakes them.
+  List<int> coordinatorsLandingOn(
+    int projectId,
+    String name, {
+    String? folder,
+  }) {
     final land = settings.current.projects[name];
+    final own = folder == null ? null : Repositories.trimmed(folder);
     final chats = <int>{};
     for (final unit in _units.values) {
       final chat = agents.chat(unit.coordinatorChatId);
       if (chat == null || chat.projectId != projectId) continue;
       final team = chat.name == null ? null : land?.teams[chat.name];
       if (team?.branch case final branch? when branch != land?.branch) {
+        continue;
+      }
+      if (team?.worktree case final named?
+          when own != null && named != own.split('/').last) {
         continue;
       }
       chats.add(unit.coordinatorChatId);

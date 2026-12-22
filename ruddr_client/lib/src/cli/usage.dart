@@ -565,15 +565,16 @@ const commandHelps = [
       `S80 · queued to land on <branch>, behind S79`, and the queue runs
       on: anything else that fails wakes you, and a land that passes shows
       in the units' items. `unit move` moves it while it waits, or takes
-      it back out with --out. With --pr, or the project's `prs: true` for
-      one unit, it lands by pull request, a unit at a time: its commit is
-      pushed as `unit/<unit>` and its pull request opened at once, or the
-      unit's open one reused, its CI on GitHub standing for its check. It
-      waits in the queue while that runs, and a red run sends the unit
-      back with the failed jobs' log. At its turn, the first in the queue
-      whose CI passed, it's rebased and run again when the branch moved
-      since, then merged squashed with your message, which the branch
-      follows.''',
+      it back out with --out. With --pr, or the project's `prs: true`, it
+      lands by pull request, a unit at a time, several in one call refused
+      naming the one to land first, with --alone when another is built
+      over it: its commit is pushed as `unit/<unit>` and its pull request
+      opened at once, or the unit's open one reused, its CI on GitHub
+      standing for its check. It waits in the queue while that runs, and a
+      red run sends the unit back with the failed jobs' log. At its turn,
+      the first in the queue whose CI passed, it's rebased and run again
+      when the branch moved since, then merged squashed with your message,
+      which the branch follows.''',
   ),
   CommandHelp(
     'unit',

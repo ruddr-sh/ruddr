@@ -1275,7 +1275,7 @@ projects:
           });
 
           test(
-            'when you land S80 and S81 together with --pr, then it\'s refused, as a land by pull request takes one unit.',
+            'when you land S80 and S81 together with --pr, then it\'s refused as without --pr, naming S80 to land first, as each unit goes by a pull request of its own (go-to-market/p2 A).',
             () async {
               final refused = lands.pool.world.units.land(
                 lands.pool.coordinator.token,
@@ -1290,8 +1290,8 @@ projects:
                   isA<AgentException>().having(
                     (error) => error.message,
                     'message',
-                    'a land by pull request takes one unit: land S80 and S81 '
-                        'one at a time, or without --pr',
+                    'S80 and S81 land by pull request, as prs: true says, a '
+                        'unit at a time: land S80 first',
                   ),
                 ),
               );
@@ -1299,25 +1299,51 @@ projects:
           );
 
           group('when you land S80 and S81 together, with no --pr,', () {
+            late Object? refusal;
             late List<String> landed;
+            late List<(String, bool)> queue;
             late List<List<String>> calls;
+            late List<UnitStatus> statuses;
 
             setUpAll(() async {
-              await lands.pool.world.units.land(
-                lands.pool.coordinator.token,
-                ['S80', 'S81'],
-                message: 'feat: Add S80\nfeat: Add S81',
-              );
+              refusal = await lands.pool.world.units
+                  .land(
+                    lands.pool.coordinator.token,
+                    ['S80', 'S81'],
+                    message: 'feat: Add S80\nfeat: Add S81',
+                  )
+                  .then<Object?>((_) => null, onError: (Object error) => error);
               await lands.pool.world.units.lands;
               landed = await lands.pool.landed();
+              queue = lands.pool.queue();
               calls = lands.gh.calls;
+              statuses = [
+                for (final name in ['S80', 'S81'])
+                  (await lands.pool.world.unitOf(
+                    lands.pool.coordinator,
+                    name,
+                  )).status,
+              ];
             });
 
             test(
-              'then they land as before, a commit each, with no pull request (the coordinator\'s answer to S425\'s question 1).',
+              'then it\'s refused, naming S80 to land first, as each unit goes by a pull request of its own (go-to-market/p2 A).',
               () {
-                expect(landed, ['feat: Add S80', 'feat: Add S81']);
+                expect(
+                  (refusal as AgentException?)?.message,
+                  'S80 and S81 land by pull request, as prs: true says, a unit '
+                  'at a time: land S80 first',
+                );
+              },
+            );
+
+            test(
+              'then nothing is queued, committed or opened, and both stay passed.',
+              () {
+                expect(landed, isEmpty);
+                expect(queue, isEmpty);
                 expect(calls, isEmpty);
+                expect(statuses, [UnitStatus.passed, UnitStatus.passed]);
               },
             );
           });
