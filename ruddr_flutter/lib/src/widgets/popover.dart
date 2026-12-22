@@ -197,6 +197,12 @@ class Popover extends StatefulWidget {
   static void growSheet(BuildContext context) =>
       _Sheet.of(context)?.route!._grow();
 
+  /// [child], which floats from [context] on its own, as a selection's menu
+  /// does, held by each popover [context] is in, as This PC, so that a
+  /// press on it closes none of them.
+  static Widget holding(BuildContext context, Widget child) =>
+      _Within.hold(_Within.of(context), child);
+
   @override
   State<Popover> createState() => _PopoverState();
 }
@@ -630,13 +636,7 @@ class _PopoverState extends State<Popover> implements TickerProvider {
 
   /// [child] inside each popover this one stands in ([_within]), so that a
   /// tap on it closes none of them.
-  Widget _inWithin(Widget child) {
-    var inside = child;
-    for (final popover in _within) {
-      inside = TapRegion(groupId: popover, child: inside);
-    }
-    return inside;
-  }
+  Widget _inWithin(Widget child) => _Within.hold(_within, child);
 
   /// Puts what floats away once its close has ended, and tells
   /// [Popover.onGone].
@@ -837,6 +837,15 @@ class _Within extends InheritedWidget {
   static List<Object> of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<_Within>()?.popovers ??
       const [];
+
+  /// [child] inside each of [popovers], so that a tap on it closes none.
+  static Widget hold(List<Object> popovers, Widget child) {
+    var inside = child;
+    for (final popover in popovers) {
+      inside = TapRegion(groupId: popover, child: inside);
+    }
+    return inside;
+  }
 
   @override
   bool updateShouldNotify(_Within oldWidget) =>
