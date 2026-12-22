@@ -1,24 +1,49 @@
 # ruddr_flutter
 
-The app's Flutter client, for Windows, macOS, Android and iOS; Linux is for
-local runs. Its screens are the design pages' drawings (`design/<area>/index.html`)
-and the rules in `docs/features/`. The theme mirrors `design/shell/app.css`, and every
-transition moves as `docs/features/motion.md` says.
+Ruddr's app, in Flutter, for Windows, macOS, Android and iPhone.
+[The server](../ruddr_server/README.md) keeps your chats, decisions, pages and
+reviews, and the app shows them. On a desktop, it talks to the server on the
+same machine. A phone pairs with that desktop.
+
+## Build it from source
+
+Set up [the server](../ruddr_server/README.md) first: without one, the app has
+nothing to show. Then, with Flutter at
+[the version our checks run](../.github/actions/setup/action.yml), from this
+folder:
+
+| For | On | With | Run |
+|---|---|---|---|
+| Windows | Windows, beside WSL | Visual Studio's C++ tools | [its own steps](#windows) |
+| macOS | a Mac | Xcode and CocoaPods | `flutter build macos --debug` |
+| Android | any of them | the Android SDK, its NDK and cargo | `flutter build apk` |
+| the iPhone's simulator | a Mac | Xcode and CocoaPods | `FLUTTER_XCODE_ARCHS=arm64 flutter build ios --simulator` |
+
+- **On a Mac,** the app lands in `build/macos/Build/Products/Debug/Ruddr.app`.
+  A debug build needs no Apple account.
+- **For Android,** it lands in `build/app/outputs/flutter-apk/app-release.apk`,
+  signed with Android's debug key. The first build is a long one: it compiles
+  iroh, in Rust, for each kind of phone.
+- **To pair a phone,** click the R at the foot of the desktop app, then Pair a
+  phone.
+
+The rest of this file is how each platform is built and why. The design docs
+its comments name are private: the code and its tests show each screen.
 
 ## Server
 
 The app talks to the server a build names, else to this machine's, which
-Windows reaches through WSL's localhost (SPEC §14). A desktop build finds
+Windows reaches through WSL's localhost. A desktop build finds
 it as it starts (`lib/src/backend/server_address.dart`): at the port the
 server wrote in its data folder on Linux and macOS, else on the first of
 8740, 8741 and 8742 that answers as Ruddr's (`ruddr.identify`), else at
 8740, where it waits for it. Each stream to it that is lost looks again, so
 a server that comes up later on another of its ports is reached with no
-restart. The phone names the server on the tailnet, over plain HTTP for now
-(SPEC §13, D10):
+restart. A phone pairs with your PC, so its build names no server. One can name
+a server of your tailnet, over plain HTTP, with your host's name for `HOST`:
 
 ```sh
-flutter build apk --dart-define=RUDDR_SERVER=http://<host>.ts.net:8740/
+flutter build apk --dart-define=RUDDR_SERVER=http://HOST.ts.net:8740/
 ```
 
 On Android the server is `https`, or `http` to a `*.ts.net` host, or in a
@@ -30,12 +55,6 @@ in, and the phone goes to the PC it paired with on the Wi-Fi (A314). An
 iPhone's build takes the same rule, but for the emulator's address: none
 names a server unless `RUDDR_SERVER` does, its debug build included.
 
-Before the rename to Ruddr (2026-11-08) the app was Windows' `command.exe`
-and Android's `io.github.marcelomendoncasoares.command`, built with
-`COMMAND_SERVER`. The renamed app is a new one on the phone, installed beside
-the old: uninstall the old one once it runs. The server talks to both alike,
-since the wire never names the package.
-
 ## Windows
 
 `windows/` builds `ruddr.exe`, which can carry a server for it to set up
@@ -46,7 +65,7 @@ windows" only supported on Windows hosts), so it takes two machines in one:
 - **On Windows,** Flutter for Windows, with Visual Studio's "Desktop
   development with C++".
 
-First, in WSL, stage the server the app carries:
+First, in WSL, from the root of the checkout, stage the server the app carries:
 
 ```sh
 ruddr_server/tool/build_iroh.sh       # once for each iroh version
@@ -60,13 +79,13 @@ which git doesn't list: `ruddr.tar.gz`, its `install.sh` and its
 Then copy the app into a Windows folder with Windows' own robocopy, as
 WSL's cp can't set a file's mode or time there. Leave out `build`,
 `.dart_tool` and `ephemeral`, whose plugin links Windows can't follow: the
-build makes them again. Copy each package `pubspec.yaml` reads by path with
-it, in the same places beside it: `ruddr_client`,
-`ruddr_cloud/ruddr_cloud_client` and `ruddr_cloud/ruddr_pass`. For each
-one, from a Windows terminal:
+build makes them again. Copy `ruddr_client` beside it, which its
+`pubspec.yaml` reads by path. From a Windows terminal, with your distro's
+name for `DISTRO` and the checkout's path in it for `CHECKOUT`:
 
 ```bat
-robocopy \\wsl.localhost\<distro>\<checkout>\ruddr_flutter C:\src\ruddr\ruddr_flutter /MIR /XD build .dart_tool ephemeral
+robocopy \\wsl.localhost\DISTRO\CHECKOUT\ruddr_flutter C:\src\ruddr\ruddr_flutter /MIR /XD build .dart_tool ephemeral
+robocopy \\wsl.localhost\DISTRO\CHECKOUT\ruddr_client C:\src\ruddr\ruddr_client /MIR /XD build .dart_tool
 ```
 
 On Windows, in that `ruddr_flutter`:
@@ -90,12 +109,15 @@ would leave the pairing behind.
 
 ## Android
 
+For a phone of yours, `flutter build apk` is enough. With no upload key, below,
+it signs with Android's debug key, and says so. A debug build is for the
+emulator: it looks for the server at `10.0.2.2`, the emulator's way to the
+machine it runs on.
+
 The phone's app is `sh.ruddr.app`, under ruddr.sh as the Mac's is (A377).
 A debug or profile build, as a test or `flutter run` puts on a phone, is
 `sh.ruddr.app.debug`, an app of its own beside Ruddr, never in its place
-(A329). Until A377 Ruddr's id kept the `io.github` one the rename left
-(above): the new id is a new app on the phone, which pairs once, and the
-old one comes off once the new one runs.
+(A329).
 
 A release build signs with the upload key, `~/.config/ruddr/upload.jks`,
 its passwords and alias in `upload.properties` beside it, or with the
@@ -111,18 +133,17 @@ never prints it, and keeps a key that is already there. It refuses a key
 named by a relative path, which the build would look for in `android/app`,
 and one in a git checkout that doesn't ignore the key and its properties.
 Keep a copy of both somewhere safe: Google Play takes only what that key
-signs, until Google resets it. Without the key, a release APK is signed with
-the debug key, and the build says so.
+signs, until Google resets it.
 
-Google Play takes the bundle, signed with the upload key:
+Google Play takes the bundle, signed with the upload key, with a number above
+your last upload's for `BUILD_NUMBER`:
 
 ```sh
-flutter build appbundle --build-number=<n>
+flutter build appbundle --build-number=BUILD_NUMBER
 ```
 
 It lands in `build/app/outputs/bundle/release/app-release.aab`, and it
-refuses to build without the upload key, saying where the key goes. Each
-upload takes a build number above the last one's. It names no server: the
+refuses to build without the upload key, saying where the key goes. It names no server: the
 phone goes to the PC it paired with. Play signs the copies it hands out
 with its own key (Play App Signing), so a copy from Play and a build of
 yours can't install over each other: a phone keeps the builds you install
@@ -152,8 +173,22 @@ signed ad hoc, for its own Mac. On a Mac, with CocoaPods on PATH for the
 web view's plugin:
 
 ```sh
+flutter build macos --debug
+```
+
+A Debug build carries no server. A Release or Profile one does, so make what
+the server's bundle takes first, with cargo and npm, from the root of the
+checkout:
+
+```sh
+ruddr_server/tool/build_iroh.sh    # once for each iroh version
+ruddr_server/tool/grok_sdk.sh
+```
+
+Then, in `ruddr_flutter`:
+
+```sh
 FLUTTER_XCODE_ARCHS=arm64 flutter build macos
-FLUTTER_XCODE_ARCHS=arm64 flutter build macos --dart-define=RUDDR_SERVER=http://<host>.ts.net:8740/
 ```
 
 What you hand out comes from `macos/release.sh <folder>` (S413): the
@@ -182,9 +217,8 @@ it from a server of the app's on 127.0.0.1.
 Every key that takes Ctrl on Windows takes ⌘ on a Mac, and every label names
 it as macOS writes it: ⌘N, ⇧⌘N, ⌥←
 (`lib/src/widgets/primary_key.dart`). Ctrl+C sent to an agent and the
-terminal's keys stay Ctrl. Until their units come: the system's
-notifications, its idle and lock state, the traffic lights, Reopen's
-install and Ruddr's own icon.
+terminal's keys stay Ctrl. Still to come: the system's notifications, its
+idle and lock state, the traffic lights and Reopen's install.
 
 ## iOS
 
@@ -212,8 +246,7 @@ view's own content rules hold it to them on iOS 15 and 16 too, where ATS
 lets every local host through. Pair with your PC asks iOS once to reach
 the Wi-Fi (`ios/Runner/LocalNetworkAsk.swift`), and waits for your answer,
 as Android 17's ask does; the simulator, which iOS never asks, goes on at
-once. Signing for a device or the App Store comes with
-its own unit.
+once. Signing for a device or the App Store is still to come.
 
 A call's push comes as an alert whose text is the placeholder "Ruddr" and
 its note, sealed to the phone's note key. Ruddr's Notification Service
@@ -238,8 +271,8 @@ flutter test
 
 Every test sets its text in the app's fonts (`test/flutter_test_config.dart`).
 Captures are widget tests that paint the window at the drawings' 1280 × 800;
-name a folder and they write their PNGs to it:
+name a folder for `FOLDER` and they write their PNGs to it:
 
 ```sh
-flutter test test/fidelity --dart-define=CAPTURES_DIR=<folder>
+flutter test test/fidelity --dart-define=CAPTURES_DIR=FOLDER
 ```
