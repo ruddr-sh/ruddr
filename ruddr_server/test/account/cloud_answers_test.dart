@@ -2,7 +2,6 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:ruddr_cloud_client/ruddr_cloud_client.dart' as cloud;
-import 'package:ruddr_pass/ruddr_pass.dart';
 import 'package:test/test.dart';
 
 import 'support/stand_in_cloud.dart';
@@ -25,7 +24,6 @@ void main() {
         file = await answersFile();
         standIn = await StandInCloud.start(
           now: () => DateTime.utc(2026, 12, 10, 9),
-          key: PassSigningKey.generate(id: 'the-tests-key'),
         );
         standIn.written = writtenIn(file, 'answers');
       });
@@ -33,7 +31,7 @@ void main() {
       group('when the server\'s cloud client makes each of those calls,', () {
         late cloud.MachineSignInStarted started;
         late cloud.MachineSignInCollected? collected;
-        late String? renewed;
+        late cloud.MachineHolding? holding;
         late cloud.MachinePlan? plan;
         late cloud.PushAnswer push;
         late bool ticketTaken;
@@ -51,7 +49,7 @@ void main() {
             secret: 'a-sign-in-secret',
           );
           const credential = 'a-machine-credential';
-          renewed = await client.machine.renewPass(credential: credential);
+          holding = await client.machine.holding(credential: credential);
           plan = await client.machine.plan(credential: credential);
           push = await client.machine.push(
             credential: credential,
@@ -101,28 +99,36 @@ void main() {
         );
 
         test(
-          'then its collect reads it finished, with its credential, its account and its pass.',
+          'then its collect reads it finished, with its credential and its account.',
           () {
             expect(
               [
                 collected?.finished,
                 collected?.credential,
                 '${collected?.account}',
-                collected?.pass,
               ],
               [
                 true,
                 'a-machine-credential',
                 '0b9d2c4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e',
-                'a.signed.pass',
               ],
             );
           },
         );
 
-        test('then a pass\'s renewal reads the pass.', () {
-          expect(renewed, 'a.renewed.pass');
-        });
+        test(
+          'then what the account holds reads Anywhere, for you@example.com, until 2026-12-24 at 09:00.',
+          () {
+            expect(
+              [holding?.plan, holding?.email, holding?.until],
+              [
+                cloud.MachinePlanName.anywhere,
+                'you@example.com',
+                DateTime.utc(2026, 12, 24, 9),
+              ],
+            );
+          },
+        );
 
         test(
           'then the plan reads Anywhere, yearly through Paddle, active until 2027-12-10, its next charge of 96.00 USD that day, on a Visa ending 4242.',
@@ -182,7 +188,7 @@ void main() {
   );
 
   group(
-    'Given Ruddr\'s cloud refusing a sign-in\'s start, a pass\'s renewal and a home relay as its Serverpod 4.1.1 server wrote those refusals, '
+    'Given Ruddr\'s cloud refusing a sign-in\'s start, what an account holds and a home relay as its Serverpod 4.1.1 server wrote those refusals, '
     'and its values made up (fixtures/cloud_answers.json),',
     () {
       late StandInCloud standIn;
@@ -190,14 +196,13 @@ void main() {
       setUpAll(() async {
         standIn = await StandInCloud.start(
           now: () => DateTime.utc(2026, 12, 10, 9),
-          key: PassSigningKey.generate(id: 'the-tests-key'),
         );
         standIn.written = writtenIn(await answersFile(), 'refusals');
       });
 
       group('when the server\'s cloud client makes those calls,', () {
         late Object? start;
-        late Object? renewal;
+        late Object? holding;
         late Object? homeRelay;
 
         setUpAll(() async {
@@ -210,8 +215,8 @@ void main() {
               name: 'studio',
             ),
           );
-          renewal = await refusalOf(
-            client.machine.renewPass(credential: credential),
+          holding = await refusalOf(
+            client.machine.holding(credential: credential),
           );
           homeRelay = await refusalOf(
             client.machine.setHomeRelay(
@@ -233,10 +238,10 @@ void main() {
         });
 
         test(
-          'then the renewal is refused as a credential not this machine\'s, in the cloud\'s words.',
+          'then what the account holds is refused as a credential not this machine\'s, in the cloud\'s words.',
           () {
             expect(
-              renewal,
+              holding,
               isA<cloud.MachineCredentialRefused>().having(
                 (refused) => refused.message,
                 'message',

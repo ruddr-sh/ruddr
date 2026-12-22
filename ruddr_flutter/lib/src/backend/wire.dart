@@ -1882,9 +1882,9 @@ StateEntry? stateEntryOf(wire.StateEntry entry) {
 
 /// [account] as the window reads where the machine stands with its Ruddr
 /// account (S418): its link and when that ends while signing in; the plan
-/// its pass names, as the pass words it, the email it names and when the
-/// pass ends, while signed in, with the plan its account holds as the R
-/// reads it ([heldPlanOf]; S419). A stage the app doesn't know, or signing
+/// its account holds, as the server words it, its email and when that
+/// ends, while signed in, with that plan as the R reads it
+/// ([heldPlanOf]; S419). A stage the app doesn't know, or signing
 /// in with no link, reads as [AccountUnknown]: no reading (SPEC §12.1).
 Account accountOf(wire.RuddrAccount account) => switch (account) {
   wire.RuddrAccount(stage: wire.RuddrAccountStage.signedOut) =>

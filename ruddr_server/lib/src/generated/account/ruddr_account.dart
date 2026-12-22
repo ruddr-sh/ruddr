@@ -15,10 +15,10 @@ import 'package:serverpod/serverpod.dart' as _is;
 import '../account/ruddr_account_stage.dart' as _i6v8bnpl;
 
 /// Where this machine stands with its Ruddr account (S418; payments.md,
-/// Signing in and the pass), for the app's watch: signed out; signing in,
+/// Signing in and the plan), for the app's watch: signed out; signing in,
 /// with the link its browser opens and when that ends; or signed in, to its
-/// account, with the plan and the end of the pass it holds, or with none,
-/// and the plan its account holds, as the R reads it (S419).
+/// account, with the plan it holds and its end, as Ruddr's cloud said them
+/// last (S576), or with none, and that plan as the R reads it (S419).
 /// Never the credential the server calls the cloud with, nor the secret it
 /// collects its sign-in with.
 abstract class RuddrAccount
@@ -79,18 +79,19 @@ abstract class RuddrAccount
   /// Signed in: the id of the account it is signed in to.
   _is.UuidValue? account;
 
-  /// Signed in: the plan its pass names, as the pass words it, such as
-  /// `anywhere` (ruddr_pass's Plan): the raw word, so an app that doesn't know
-  /// a plan the cloud adds still reads the rest (SPEC §12.1). None while it
-  /// holds no pass.
+  /// Signed in: the plan its account holds, by the cloud client's name for
+  /// it (MachinePlanName), such as `anywhere`, or `unknown` for one this
+  /// server doesn't know: a word, so an app that doesn't know a plan the
+  /// cloud adds still reads the rest (SPEC §12.1). None while it holds
+  /// nothing, and until the cloud first said.
   String? plan;
 
-  /// Signed in: the email its account signed up with, as its pass names it
-  /// (cloud's C29). None while it holds no pass, or holds one the cloud
-  /// signed before its passes named one.
+  /// Signed in: its account's email (cloud's C29). None while [plan] is
+  /// none, and while the account has none.
   String? email;
 
-  /// Signed in: when its pass ends; none while it holds no pass.
+  /// Signed in: how long [plan] stands without the cloud saying it again;
+  /// none while [plan] is none.
   DateTime? until;
 
   /// Signed in: the plan its account holds, as Ruddr's cloud last read it

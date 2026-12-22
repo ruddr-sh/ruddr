@@ -8,7 +8,7 @@ import '../support/executables.dart' show writeExecutable;
 import '../support/scratch_files.dart';
 
 /// This machine's id for Ruddr's cloud (S418; payments.md, Signing in and
-/// the pass): the hash of the system's own id, which never leaves the
+/// the plan): the hash of the system's own id, which never leaves the
 /// machine, so it holds across Ruddr's reinstalls. macOS's IOPlatformUUID,
 /// Windows' MachineGuid inside WSL, read with reg.exe, else Linux's
 /// /etc/machine-id, which a WSL without interop reads, saying so once (S418

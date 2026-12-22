@@ -482,7 +482,7 @@ void main() {
   );
 
   testWidgets(
-    'Given Ruddr signed in on Anywhere, its pass naming no email, at 14:30 on Dec 10, its plan renewing on Jan 9 at \$9.99 a month on the card ending 4242, '
+    'Given Ruddr signed in on Anywhere, its account with no email, at 14:30 on Dec 10, its plan renewing on Jan 9 at \$9.99 a month on the card ending 4242, '
     'when the R is clicked, '
     'then its menu reads "Anywhere" alone over "Renews Jan 9 · card ending 4242", Manage your plan on ruddr.sh and Sign out.',
     (tester) async {
@@ -1290,8 +1290,8 @@ void main() {
   );
 
   testWidgets(
-    'Given Ruddr signed in to account acct-you on a pass that names no email, at 14:30 on Nov 27, its card ending 4242 declined at 09:12 that day, its toast shown and its time up, '
-    'when the pass renews, naming you@example.com, '
+    'Given Ruddr signed in to account acct-you, with no email, at 14:30 on Nov 27, its card ending 4242 declined at 09:12 that day, its toast shown and its time up, '
+    'when the server tells its email, you@example.com, '
     'then no toast of your plan shows again.',
     (tester) async {
       final clock = drawingClock(DateTime(2026, 11, 27, 14, 30));
@@ -1520,7 +1520,7 @@ void main() {
   );
 
   testWidgets(
-    'Given Ruddr signed in at 14:30 on Dec 10, holding no pass yet, its account read granted Anywhere until Jan 9, '
+    'Given Ruddr signed in at 14:30 on Dec 10, holding no plan yet, its account read granted Anywhere until Jan 9, '
     'when the R is clicked, '
     'then its menu reads "Anywhere" over "Granted until Jan 9", the plan as read (the coordinator on A286, round 1, 2).',
     (tester) async {

@@ -6,7 +6,6 @@ import 'package:ruddr_client/local_server.dart';
 import 'package:ruddr_cloud_client/ruddr_cloud_client.dart'
     as cloud
     show Client;
-import 'package:ruddr_pass/ruddr_pass.dart' show PassCheck, cloudPassKeys;
 import 'package:serverpod/protocol.dart' as serverpod show RuntimeSettings;
 import 'package:serverpod/serverpod.dart';
 // Serverpod's reader of its arguments, which it doesn't export: the run
@@ -1125,11 +1124,10 @@ Future<Serverpod> run(
   // A coordinator compacts its member through the team (S165, S175).
   team.compactor = compactor;
   // This machine's Ruddr account (S418; payments.md, Signing in and the
-  // pass): its sign-in through your browser, and the pass it keeps and
-  // renews, read back as the server starts. The desk is never gated by it
-  // (go-to-market/p1 A); Anywhere's endpoint follows it (S479). A
-  // development run checks passes against the keys RUDDR_PASS_KEYS names
-  // too, as a test's stand-in cloud signs them.
+  // plan): its sign-in through your browser, and what the account holds, as
+  // Ruddr's cloud says it (S576), read back as the server starts. The desk is
+  // never gated by it (go-to-market/p1 A); Anywhere's endpoint follows it
+  // (S479).
   final account = RuddrServices.account = CloudAccount(
     client: cloud.Client(thisMachine.cloud),
     folder: '${thisMachine.dataFolder}/account',
@@ -1139,16 +1137,6 @@ Future<Serverpod> run(
       log: (message) => stderr.writeln('account: $message'),
     ).read,
     name: thisMachine.host ?? 'Ruddr',
-    check: PassCheck(
-      keys: {
-        ...cloudPassKeys,
-        if (!installed)
-          ...CloudAccount.passKeysNamed(
-            environment[CloudAccount.passKeysVariable],
-            log: (message) => stderr.writeln('account: $message'),
-          ),
-      },
-    ),
     log: (message) => stderr.writeln('account: $message'),
   );
   await account.start();

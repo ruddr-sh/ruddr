@@ -23,7 +23,7 @@ import '../support/started_server.dart';
 /// The phone's calls and streams through Anywhere reach Ruddr's server
 /// through its own endpoint and its pipe into the Wi-Fi listener (S479;
 /// A332; anywhere.md, *How the two meet*): the server the app's tests
-/// start, signed in with a pass holding Anywhere, and a phone of the
+/// start, signed in to an account holding Anywhere, and a phone of the
 /// test's own on this machine's iroh library, dialling the server's
 /// endpoint directly on loopback.
 void main() {
@@ -37,7 +37,7 @@ void main() {
   });
 
   group(
-    "Given Ruddr's server signed in with a pass holding Anywhere, its Wi-Fi listener and Anywhere's endpoint on, and a code of its Pair a phone,",
+    "Given Ruddr's server signed in to an account holding Anywhere, its Wi-Fi listener and Anywhere's endpoint on, and a code of its Pair a phone,",
     () {
       late StartedServer server;
       late wire.PairingQr qr;
@@ -47,7 +47,7 @@ void main() {
         server = await StartedServer.start(
           core: core,
           environment: await anywhereEnvironment(),
-          files: await signedInWithAnywhere(),
+          files: signedInWithAnywhere(),
         );
         addTearDown(server.stop);
         await until(

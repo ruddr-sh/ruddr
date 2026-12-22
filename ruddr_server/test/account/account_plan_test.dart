@@ -13,7 +13,6 @@ import 'package:ruddr_cloud_client/ruddr_cloud_client.dart'
         NextCharge,
         PaymentCard,
         SiteLinkPage;
-import 'package:ruddr_pass/ruddr_pass.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:serverpod/serverpod.dart' show UuidValue;
 import 'package:test/test.dart';
@@ -44,7 +43,7 @@ void main() {
           machineId: '5d41402abc4b2a76b9719d911017c592',
         );
         await world.serverStarts();
-        world.cloud.holding = Plan.anywhere;
+        world.cloud.holding = MachinePlanName.anywhere;
         world.appWatches(endpoints.account.watch(builder));
         await world.appReads(RuddrAccountStage.signedOut);
       });
@@ -143,7 +142,7 @@ void main() {
             machineId: '5d41402abc4b2a76b9719d911017c592',
           );
           await world.serverStarts();
-          world.cloud.holding = Plan.anywhere;
+          world.cloud.holding = MachinePlanName.anywhere;
           world.cloud.machinePlan = pastDue;
           world.appWatches(endpoints.account.watch(builder));
           await world.appReads(RuddrAccountStage.signedOut);
@@ -159,7 +158,7 @@ void main() {
           });
 
           test(
-            'then the app reads that plan whole, beside its pass\'s Anywhere.',
+            'then the app reads that plan whole, beside the Anywhere its account holds.',
             () {
               expect(
                 [world.seen.last.plan, world.seen.last.planHeld?.toJson()],
@@ -169,23 +168,23 @@ void main() {
           );
 
           test(
-            'then the cloud was asked the plan right after the pass\'s renewal.',
+            'then the cloud was asked the plan right after what the account holds.',
             () {
               expect(world.cloud.calls, [
                 'machineSignIn.start',
                 'machineSignIn.collect',
-                'machine.renewPass',
+                'machine.holding',
                 'machine.plan',
               ]);
             },
           );
 
           test(
-            'then its file keeps the credential, the account, the pass and the renewal, and no plan.',
+            'then its file keeps the credential, the account, what it holds and the renewal, and not that plan.',
             () {
               expect(
                 (jsonDecode(File(world.file).readAsStringSync()) as Map).keys,
-                ['credential', 'account', 'pass', 'renewAt'],
+                ['credential', 'account', 'holds', 'renewAt'],
               );
             },
           );
@@ -203,7 +202,7 @@ void main() {
             machineId: '5d41402abc4b2a76b9719d911017c592',
           );
           await world.serverStarts();
-          world.cloud.holding = Plan.anywhere;
+          world.cloud.holding = MachinePlanName.anywhere;
           world.cloud.machinePlan = MachinePlan(
             plan: MachinePlanName.anywhere,
             cycle: MachinePlanCycle.monthly,
@@ -301,7 +300,7 @@ void main() {
             machineId: '5d41402abc4b2a76b9719d911017c592',
           );
           await world.serverStarts();
-          world.cloud.holding = Plan.anywhere;
+          world.cloud.holding = MachinePlanName.anywhere;
           world.cloud.machinePlan = trialing;
           world.appWatches(endpoints.account.watch(builder));
           await world.signsIn(
@@ -313,7 +312,7 @@ void main() {
 
         test(
           'when a day passes with the plan active since, '
-          'then the app reads it active once the pass is renewed.',
+          'then the app reads it active once the account is renewed.',
           () async {
             world.cloud.machinePlan = trialing.copyWith(
               status: MachinePlanStatus.active,
@@ -459,7 +458,7 @@ void main() {
 
             setUp(() async {
               await world.account.close();
-              world.cloud.failing.add('machine.renewPass');
+              world.cloud.failing.add('machine.holding');
               world.cloud.machinePlan = trialing.copyWith(
                 status: MachinePlanStatus.pastDue,
               );

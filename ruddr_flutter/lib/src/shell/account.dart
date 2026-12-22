@@ -19,7 +19,7 @@ import 'plan.dart';
 import 'time.dart';
 
 /// Where this machine stands with its Ruddr account (S418; payments.md,
-/// *Signing in and the pass*), as the server's watch tells it: none until
+/// *Signing in and the plan*), as the server's watch tells it: none until
 /// its first reading.
 final accountProvider = StreamProvider<Account>(
   (ref) => ref.watch(backendProvider).watchAccount(),
@@ -126,10 +126,10 @@ class SignInAsk extends Notifier<SignInAsked> {
 }
 
 /// The plans the app names (payments.md, *What the plan allows*), by the
-/// word their pass gives.
+/// word the server gives.
 const _plans = {'desk': 'Desk', 'anywhere': 'Anywhere'};
 
-/// The plan [plan], a pass's word, as the R's head names it (design page
+/// The plan [plan], the server's word, as the R's head names it (design page
 /// 79, rule 6): a plan the app knows capitalised, as "Anywhere", and one it
 /// doesn't, which the cloud added since, as it comes (SPEC §12.1).
 String planName(String plan) => _plans[plan] ?? plan;
@@ -400,9 +400,9 @@ class _Link extends StatelessWidget {
 
 /// Signed in (#r-in; the payments page's #paying, rules 2 and 4): its head
 /// names the plan your account holds once it's read, as it may have
-/// changed on the site since the pass was signed, else the plan the pass
-/// gives, else "Signed in" while the machine holds no pass yet (the
-/// coordinator on A286, round 1, 2); then the email its account signed up
+/// changed on the site since the server last asked, else the plan the
+/// server gives, else "Signed in" while it gives none (the coordinator on
+/// A286, round 1, 2); then the email its account signed up
 /// with; under them, once the plan your account holds is read, what it
 /// says of it ([planLines]), which opens in as it comes. Then Manage your
 /// plan, or Update card in its place while the card is declined, which

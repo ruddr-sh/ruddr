@@ -1,7 +1,8 @@
 import 'dart:async';
 
 import 'package:ruddr_client/endpoint_id.dart';
-import 'package:ruddr_pass/ruddr_pass.dart' show Plan;
+import 'package:ruddr_cloud_client/ruddr_cloud_client.dart'
+    show MachinePlanName;
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/pairing/anywhere_record.dart';
 import 'package:ruddr_server/src/pairing/pairing.dart';
@@ -24,7 +25,7 @@ void main() {
   withServerpod('Pairing tickets', (sessionBuilder, endpoints) {
     /// A world whose machine is signed in, its account holding [holding]
     /// as the browser finishes it.
-    Future<AccountWorld> signedIn({required Plan? holding}) async {
+    Future<AccountWorld> signedIn({required MachinePlanName? holding}) async {
       final world = await AccountWorld.make(
         machineId: '5d41402abc4b2a76b9719d911017c592',
       );
@@ -46,13 +47,13 @@ void main() {
     )..ticket = world.account.sendPairingTicket;
 
     group(
-      'Given the machine signed in, its account holding Anywhere, so it keeps a pass, and the pairing sending a ticket with each code,',
+      'Given the machine signed in, its account holding Anywhere, and the pairing sending a ticket with each code,',
       () {
         late AccountWorld world;
         late Pairing pairing;
 
         setUp(() async {
-          world = await signedIn(holding: Plan.anywhere);
+          world = await signedIn(holding: MachinePlanName.anywhere);
           pairing = pairingFor(world);
         });
 
@@ -85,13 +86,13 @@ void main() {
     );
 
     group(
-      'Given the machine signed in with a pass that holds Anywhere, its account on ruddr.sh holding it no more, and the pairing sending a ticket with each code,',
+      'Given the machine signed in, its account holding Anywhere as ruddr.sh last said, and holding nothing there since, and the pairing sending a ticket with each code,',
       () {
         late AccountWorld world;
         late Pairing pairing;
 
         setUp(() async {
-          world = await signedIn(holding: Plan.anywhere);
+          world = await signedIn(holding: MachinePlanName.anywhere);
           world.cloud.holding = null;
           pairing = pairingFor(world);
         });
@@ -118,7 +119,7 @@ void main() {
         late Pairing pairing;
 
         setUp(() async {
-          world = await signedIn(holding: Plan.anywhere);
+          world = await signedIn(holding: MachinePlanName.anywhere);
           world.cloud.failing.add('machine.setPairingTicket');
           pairing = pairingFor(world);
         });
@@ -144,7 +145,7 @@ void main() {
     );
 
     group(
-      'Given the machine signed in, its account holding nothing, so it keeps no pass, and the pairing sending a ticket with each code,',
+      'Given the machine signed in, its account holding nothing, and the pairing sending a ticket with each code,',
       () {
         late AccountWorld world;
         late Pairing pairing;
@@ -170,7 +171,7 @@ void main() {
     );
 
     group(
-      'Given the machine signed in, its account holding nothing, so it keeps no pass, '
+      'Given the machine signed in, its account holding nothing, '
       'and ruddr.sh holding back the keys Anywhere\'s record told it, the pairing sending a ticket with each code,',
       () {
         late AccountWorld world;

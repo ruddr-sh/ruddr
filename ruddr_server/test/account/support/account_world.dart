@@ -1,8 +1,8 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:ruddr_cloud_client/ruddr_cloud_client.dart' as rc;
-import 'package:ruddr_pass/ruddr_pass.dart';
 import 'package:ruddr_server/src/account/cloud_account.dart';
 import 'package:ruddr_server/src/account/machine_id.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
@@ -15,15 +15,13 @@ import '../../hc/support/waits.dart';
 import '../../support/scratch_files.dart';
 import 'stand_in_cloud.dart';
 
-/// A server's Ruddr account (S418; mechanics only): its data folder and
-/// the system's own files, `/etc/machine-id` among them, in scratch
-/// folders; Ruddr's cloud a stand-in ([StandInCloud]); every time on a
-/// clock the test moves ([clock]); and each pass checked against the
-/// test's own key pair ([key]), as ruddr_pass builds in none yet. Its
-/// server starts with [serverStarts], again on the same data folder as a
-/// restart does, or on a fresh one.
+/// A server's Ruddr account (S418; mechanics only): its data folder and the
+/// system's own files, `/etc/machine-id` among them, in scratch folders;
+/// Ruddr's cloud a stand-in ([StandInCloud]); and every time on a clock the
+/// test moves ([clock]). Its server starts with [serverStarts], again on the
+/// same data folder as a restart does, or on a fresh one.
 final class AccountWorld {
-  AccountWorld._(this.root, this.clock, this.key, this.cloud);
+  AccountWorld._(this.root, this.clock, this.cloud);
 
   /// A world on a machine whose `/etc/machine-id` holds [machineId], the
   /// clock at 2026-12-10 09:00 UTC; its server not started.
@@ -31,9 +29,8 @@ final class AccountWorld {
     final root = await newScratch('account-root');
     await writeFiles(root, {'etc/machine-id': '$machineId\n'});
     final clock = FakeClock(DateTime.utc(2026, 12, 10, 9));
-    final key = PassSigningKey.generate(id: 'the-tests-key');
-    final cloud = await StandInCloud.start(now: clock.now, key: key);
-    return AccountWorld._(root, clock, key, cloud);
+    final cloud = await StandInCloud.start(now: clock.now);
+    return AccountWorld._(root, clock, cloud);
   }
 
   /// Where the system's own files are.
@@ -41,10 +38,6 @@ final class AccountWorld {
 
   /// The clock the server and the cloud run on.
   final FakeClock clock;
-
-  /// The key the server knows, which the cloud signs with unless told
-  /// otherwise.
-  final PassSigningKey key;
 
   final StandInCloud cloud;
 
@@ -77,7 +70,6 @@ final class AccountWorld {
       folder: '${this.dataFolder}/account',
       machineId: MachineId(os: MachineOs.linux, root: root).read,
       name: name,
-      check: PassCheck(keys: {key.id: key.publicKey}),
       now: clock.now,
       timer: clock.timer,
       log: said.add,
@@ -186,4 +178,25 @@ final class AccountWorld {
   /// [path]'s mode, as `ls` shows its permissions.
   static String modeOf(String path) =>
       FileStat.statSync(path).modeString().substring(0, 9);
+}
+
+/// A fresh data folder holding the file a server from before S576 kept of
+/// a machine signed in to [account] with [credential], its next renewal at
+/// [renewAt]: a signed pass where this one keeps what the account holds,
+/// which it doesn't read, so any word stands for it.
+Future<String> keptBeforePlainAnswers({
+  required String credential,
+  required rc.UuidValue account,
+  required DateTime renewAt,
+}) async {
+  final folder = await newScratch('account-data');
+  await writeFiles(folder, {
+    'account/${CloudAccount.fileName}': jsonEncode({
+      'credential': credential,
+      'account': account.uuid,
+      'pass': 'a.signed.pass',
+      'renewAt': renewAt.toIso8601String(),
+    }),
+  });
+  return folder;
 }

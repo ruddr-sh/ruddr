@@ -5,11 +5,7 @@ import 'dart:io';
 import 'package:iroh_quic/iroh_quic.dart';
 import 'package:ruddr_client/endpoint_id.dart';
 import 'package:ruddr_client/socket_pass.dart';
-import 'package:ruddr_pass/ruddr_pass.dart';
-import 'package:ruddr_server/src/account/cloud_account.dart';
-import 'package:ruddr_server/src/account/machine_id.dart';
 import 'package:ruddr_server/src/generated/protocol.dart' show RuddrAccount;
-import 'package:ruddr_server/src/machine/this_machine.dart';
 import 'package:ruddr_server/src/pairing/anywhere_endpoint.dart';
 import 'package:ruddr_server/src/pairing/endpoint_key.dart';
 import 'package:test/test.dart';
@@ -19,48 +15,32 @@ import '../../server_start_test.dart' show StartedServer;
 import '../../support/iroh_library.dart';
 import '../../support/scratch_files.dart' show newScratch;
 
-/// The key the tests sign their machines' passes with, which
-/// [anywhereEnvironment] names to a development run (S479;
-/// CloudAccount.passKeysVariable).
-final testPassKey = PassSigningKey.generate(id: 'the-anywhere-tests-key');
-
 /// What a machine signed in keeps in its data folder (S418;
 /// CloudAccount), as [StartedServer.start]'s files: a credential and an
-/// account no cloud knows, and a pass [testPassKey] signed for this
-/// machine, holding Anywhere for 14 days from now; its renewal far off, so
-/// the server starts signed in with it and asks the cloud for its plan
-/// alone, which the address [anywhereEnvironment] names fails.
-Future<Map<String, String>> signedInWithAnywhere() async {
-  const account = '00000000-0000-4000-8000-000000000001';
-  // As the test's server reads it, which finds no drive of Windows'
-  // (S547; serverEnvironment): Linux's own id, in WSL too.
-  final machine = await MachineId(
-    os: MachineOs.linux,
-    vm: ThisMachine.vmOf(MachineOs.linux),
-    windowsDrive: () async => null,
-  ).read();
-  final now = DateTime.now().toUtc();
-  return {
-    'account/account.json': jsonEncode({
-      'credential': 'a-test-credential',
-      'account': account,
-      'pass': testPassKey.sign(
-        account: account,
-        machine: machine!,
-        plan: Plan.anywhere,
-        issuedAt: now,
-        endsAt: now.add(const Duration(days: 14)),
-      ),
-      'renewAt': '2099-01-01T00:00:00.000Z',
-    }),
-  };
-}
+/// account no cloud knows, which holds Anywhere for 14 days from now; its
+/// renewal far off, so the server starts signed in with it and asks the
+/// cloud for its plan alone, which the address [anywhereEnvironment] names
+/// fails.
+Map<String, String> signedInWithAnywhere() => {
+  'account/account.json': jsonEncode({
+    'credential': 'a-test-credential',
+    'account': '00000000-0000-4000-8000-000000000001',
+    'holds': {
+      'plan': 'anywhere',
+      'email': 'you@example.com',
+      'until': DateTime.now()
+          .toUtc()
+          .add(const Duration(days: 14))
+          .toIso8601String(),
+    },
+    'renewAt': '2099-01-01T00:00:00.000Z',
+  }),
+};
 
-/// The environment of a compiled server that runs Anywhere's endpoint
-/// (S479), mechanics only: its Wi-Fi listener on a free port, iroh's
-/// library as this machine built it, [testPassKey] among the pass keys it
-/// checks, Ruddr's cloud at a port of 127.0.0.1 that nothing listens on,
-/// and no Codex, which it would run for its models, writing its journal in
+/// The environment of a compiled server that runs Anywhere's endpoint (S479),
+/// mechanics only: its Wi-Fi listener on a free port, iroh's library as this
+/// machine built it, Ruddr's cloud at a port of 127.0.0.1 that nothing listens
+/// on, and no Codex, which it would run for its models, writing its journal in
 /// the scratch home.
 Future<Map<String, String>> anywhereEnvironment() async {
   final closed = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
@@ -71,9 +51,6 @@ Future<Map<String, String>> anywhereEnvironment() async {
   return {
     'RUDDR_WIFI_PORT': '0',
     AnywhereEndpoint.libraryVariable: irohLibrary(),
-    CloudAccount.passKeysVariable: jsonEncode({
-      testPassKey.id: testPassKey.publicKey,
-    }),
     'RUDDR_CLOUD': 'http://127.0.0.1:$port/',
     'RUDDR_CODEX': '${noCodex.path}/codex',
   };

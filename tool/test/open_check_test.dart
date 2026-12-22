@@ -253,7 +253,7 @@ void main() {
 
   group(
     'Given a words file that holds orchard, '
-    'and a repository whose tracked ruddr_cloud/ruddr_cloud_client/lib/client.dart and ruddr_cloud/ruddr_pass/lib/pass.dart, which go public, '
+    'and a repository whose tracked ruddr_cloud/ruddr_cloud_client/lib/client.dart, which goes public, '
     'and ruddr_cloud/ruddr_cloud_server/lib/server.dart, which stays private, each say orchard on their line 1,',
     () {
       late Directory repo;
@@ -262,7 +262,6 @@ void main() {
       setUpAll(() async {
         repo = await scratchRepo(words: 'orchard\n', {
           'ruddr_cloud/ruddr_cloud_client/lib/client.dart': '// The orchard.\n',
-          'ruddr_cloud/ruddr_pass/lib/pass.dart': '// The orchard.\n',
           'ruddr_cloud/ruddr_cloud_server/lib/server.dart': '// The orchard.\n',
         });
         addTearDown(() => repo.parent.delete(recursive: true));
@@ -274,21 +273,17 @@ void main() {
           checked = await check(repo);
         });
 
-        test(
-          'then it fails, naming the client\'s line and the pass\'s alone.',
-          () {
-            expect(
-              [checked.exitCode, checked.stderr],
-              [
-                1,
-                'open: 2 lines under the open paths name a word of '
-                    '../private.words. Rename each to a made-up one:\n'
-                    '  ruddr_cloud/ruddr_cloud_client/lib/client.dart:1: orchard\n'
-                    '  ruddr_cloud/ruddr_pass/lib/pass.dart:1: orchard\n',
-              ],
-            );
-          },
-        );
+        test('then it fails, naming the client\'s line alone.', () {
+          expect(
+            [checked.exitCode, checked.stderr],
+            [
+              1,
+              'open: 1 line under the open paths names a word of '
+                  '../private.words. Rename each to a made-up one:\n'
+                  '  ruddr_cloud/ruddr_cloud_client/lib/client.dart:1: orchard\n',
+            ],
+          );
+        });
       });
     },
   );
@@ -387,8 +382,7 @@ void main() {
                 1,
                 'open: ruddr_server/../docs is in none of the open paths: '
                     'ruddr_flutter, ruddr_server, ruddr_client, '
-                    'ruddr_cloud/ruddr_cloud_client, ruddr_cloud/ruddr_pass, '
-                    'tool, .github, '
+                    'ruddr_cloud/ruddr_cloud_client, tool, .github, '
                     '.agents/skills/design-qa-coordinator/scripts, changelog.d, '
                     'CHANGELOG.md, .gitignore\n',
               ],

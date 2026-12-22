@@ -2,7 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:ruddr_pass/ruddr_pass.dart';
+import 'package:ruddr_cloud_client/ruddr_cloud_client.dart'
+    show MachinePlanName;
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:serverpod/serverpod.dart' show UuidValue;
 import 'package:test/test.dart';
@@ -10,22 +11,21 @@ import 'package:test/test.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import 'support/account_world.dart';
-import 'support/passes.dart';
 import 'support/stand_in_cloud.dart';
 
 /// This machine signed in to its Ruddr account through its owner's browser,
-/// and the pass it keeps (S418; payments.md, Signing in and the pass;
-/// payments/p3 A): the server asks Ruddr's cloud for a sign-in, gives the
-/// app its link, and collects it until the browser finished it, with no
-/// port opened; it keeps the credential and the pass in a file readable by
-/// you alone, renews the pass right after and each day, keeps it while it
-/// checks, and forgets both as it signs out. Through the account's
-/// endpoints, against a stand-in cloud on a clock the test moves, each pass
-/// checked against the test's own key pair.
+/// and what it keeps of what the account holds (S418, S576; payments.md,
+/// Signing in; payments/p3 A): the server asks Ruddr's cloud for a sign-in,
+/// gives the app its link, and collects it until the browser finished it,
+/// with no port opened; it asks the cloud what the account holds right
+/// after and each day, keeps the answer until the end it names, with the
+/// credential, in a file readable by you alone, and forgets both as it
+/// signs out. Through the account's endpoints, against a stand-in cloud on
+/// a clock the test moves.
 void main() {
   withServerpod('This machine\'s Ruddr account', (builder, endpoints) {
     group(
-      'Given the server signed out, on a machine whose /etc/machine-id is 5d41402abc4b2a76b9719d911017c592, named devbox, and Ruddr\'s cloud whose account holds Anywhere,',
+      'Given the server signed out, on a machine whose /etc/machine-id is 5d41402abc4b2a76b9719d911017c592, named devbox, and Ruddr\'s cloud whose account holds Anywhere, with no email,',
       () {
         late AccountWorld world;
 
@@ -34,7 +34,7 @@ void main() {
             machineId: '5d41402abc4b2a76b9719d911017c592',
           );
           await world.serverStarts(name: 'devbox');
-          world.cloud.holding = Plan.anywhere;
+          world.cloud.holding = MachinePlanName.anywhere;
           world.appWatches(endpoints.account.watch(builder));
           await world.appReads(RuddrAccountStage.signedOut);
         });
@@ -93,35 +93,42 @@ void main() {
                 account: account,
               );
               await world.nextWait();
-              read = await world.appReads(RuddrAccountStage.signedIn);
+              // Its first renewal, right after, is done: the app read it
+              // signed in with no plan for as long as that took.
               await world.serverWaitsFor(DateTime.utc(2026, 12, 11, 9, 0, 6));
+              read = await world.appReadsNow();
             });
 
             test(
               'then the app reads it signed in to that account, on Anywhere, until 14 days from the second collect.',
               () {
                 expect(
-                  [read.account, read.plan, read.until],
-                  [account, 'anywhere', DateTime.utc(2026, 12, 24, 9, 0, 6)],
+                  [read.stage, read.account, read.plan, read.until],
+                  [
+                    RuddrAccountStage.signedIn,
+                    account,
+                    'anywhere',
+                    DateTime.utc(2026, 12, 24, 9, 0, 6),
+                  ],
                 );
               },
             );
 
             test(
-              'then the app reads it with no email, as its pass names none (L389).',
+              'then the app reads it with no email, as its account has none (L389).',
               () {
                 expect(read.email, isNull);
               },
             );
 
             test(
-              'then the cloud was asked to collect twice, then to renew the pass at once, and to read its plan (S419).',
+              'then the cloud was asked to collect twice, then what the account holds at once, and its plan (S419).',
               () {
                 expect(world.cloud.calls, [
                   'machineSignIn.start',
                   'machineSignIn.collect',
                   'machineSignIn.collect',
-                  'machine.renewPass',
+                  'machine.holding',
                   'machine.plan',
                 ]);
               },
@@ -148,7 +155,7 @@ void main() {
     );
 
     group(
-      'Given the server signed out, and Ruddr\'s cloud whose account holds Anywhere, its passes naming you@example.com,',
+      'Given the server signed out, and Ruddr\'s cloud whose account holds Anywhere and signed up with you@example.com,',
       () {
         final account = UuidValue.fromString(
           '0b8f6c2e-3d1a-4c5e-9f7a-2e4b6d8c0a13',
@@ -161,7 +168,7 @@ void main() {
           );
           await world.serverStarts();
           world.cloud
-            ..holding = Plan.anywhere
+            ..holding = MachinePlanName.anywhere
             ..email = 'you@example.com';
           world.appWatches(endpoints.account.watch(builder));
           await world.appReads(RuddrAccountStage.signedOut);
@@ -211,7 +218,7 @@ void main() {
           machineId: '5d41402abc4b2a76b9719d911017c592',
         );
         await world.serverStarts();
-        world.cloud.holding = Plan.anywhere;
+        world.cloud.holding = MachinePlanName.anywhere;
         world.appWatches(endpoints.account.watch(builder));
         await endpoints.account.signIn(builder);
         await world.appReads(RuddrAccountStage.signingIn);
@@ -273,7 +280,7 @@ void main() {
     });
 
     group(
-      'Given the server signed in at 09:00:03 to an account holding Anywhere, with credential credential-of-devbox,',
+      'Given the server signed in at 09:00:03 to an account holding Anywhere, signed up with you@example.com, with credential credential-of-devbox,',
       () {
         final account = UuidValue.fromString(
           '0b8f6c2e-3d1a-4c5e-9f7a-2e4b6d8c0a13',
@@ -285,7 +292,9 @@ void main() {
             machineId: '5d41402abc4b2a76b9719d911017c592',
           );
           await world.serverStarts();
-          world.cloud.holding = Plan.anywhere;
+          world.cloud
+            ..holding = MachinePlanName.anywhere
+            ..email = 'you@example.com';
           world.appWatches(endpoints.account.watch(builder));
           await world.signsIn(
             () => endpoints.account.signIn(builder),
@@ -296,13 +305,13 @@ void main() {
 
         test(
           'when a day passes, '
-          'then the server renews the pass, which the app reads until 14 days from then, and reads its plan after it (S419).',
+          'then the server asks what the account holds, which the app reads until 14 days from then, and its plan after it (S419).',
           () async {
             world.clock.moveTo(DateTime.utc(2026, 12, 11, 9, 0, 3));
             await until(
               () =>
                   world.seen.last.until == DateTime.utc(2026, 12, 25, 9, 0, 3),
-              what: 'the renewed pass',
+              what: 'the renewal',
             );
             await world.serverWaitsFor(DateTime.utc(2026, 12, 12, 9, 0, 3));
 
@@ -311,24 +320,24 @@ void main() {
                 world.seen.last.plan,
                 ...world.cloud.calls.skip(world.cloud.calls.length - 2),
               ],
-              ['anywhere', 'machine.renewPass', 'machine.plan'],
+              ['anywhere', 'machine.holding', 'machine.plan'],
             );
           },
         );
 
         test(
-          'when a day passes, the cloud\'s passes now naming you@example.com, '
-          'then the app reads the renewed pass\'s email, you@example.com (L389).',
+          'when a day passes, the account\'s email changed to new@example.com since, '
+          'then the app reads new@example.com (L389).',
           () async {
-            world.cloud.email = 'you@example.com';
+            world.cloud.email = 'new@example.com';
             world.clock.moveTo(DateTime.utc(2026, 12, 11, 9, 0, 3));
             await until(
               () =>
                   world.seen.last.until == DateTime.utc(2026, 12, 25, 9, 0, 3),
-              what: 'the renewed pass',
+              what: 'the renewal',
             );
 
-            expect(world.seen.last.email, 'you@example.com');
+            expect(world.seen.last.email, 'new@example.com');
           },
         );
 
@@ -340,7 +349,7 @@ void main() {
             world.clock.moveTo(DateTime.utc(2026, 12, 11, 9, 0, 3));
             await until(
               () => world.seen.last.plan == null,
-              what: 'the pass to go',
+              what: 'Anywhere to go',
             );
             await world.account.written;
             read = world.seen.last;
@@ -353,9 +362,9 @@ void main() {
             );
           });
 
-          test('then its file keeps no pass.', () {
+          test('then its file keeps nothing the account holds.', () {
             expect(
-              jsonDecode(File(world.file).readAsStringSync())['pass'],
+              jsonDecode(File(world.file).readAsStringSync())['holds'],
               isNull,
             );
           });
@@ -397,7 +406,7 @@ void main() {
                 () =>
                     world.seen.last.until ==
                     DateTime.utc(2026, 12, 25, 10, 0, 3),
-                what: 'the renewed pass',
+                what: 'the renewal',
               );
               await world.serverWaitsBetween(
                 DateTime.utc(2026, 12, 11, 10, 0, 3),
@@ -410,7 +419,7 @@ void main() {
               () {
                 expect(
                   world.cloud.calls.where(
-                    (call) => call == 'machine.renewPass',
+                    (call) => call == 'machine.holding',
                   ),
                   hasLength(3),
                 );
@@ -439,14 +448,14 @@ void main() {
               world.clock.moveTo(DateTime.utc(2026, 12, 24, 9, 0, 3));
               await until(
                 () => world.seen.last.plan == null,
-                what: 'the pass to go',
+                what: 'Anywhere to go',
               );
               await world.account.written;
               read = world.seen.last;
             });
 
             test(
-              'then the app reads it signed in, with no plan, as its pass ended.',
+              'then the app reads it signed in, with no plan, as Anywhere ended.',
               () {
                 expect(
                   [read.stage, read.plan, read.until],
@@ -455,9 +464,9 @@ void main() {
               },
             );
 
-            test('then its file keeps no pass.', () {
+            test('then its file keeps nothing the account holds.', () {
               expect(
-                jsonDecode(File(world.file).readAsStringSync())['pass'],
+                jsonDecode(File(world.file).readAsStringSync())['holds'],
                 isNull,
               );
             });
@@ -465,7 +474,7 @@ void main() {
         );
 
         group(
-          'when the cloud holds the day\'s renewal unanswered past the pass\'s end, 14 days on,',
+          'when the cloud holds the day\'s renewal unanswered past Anywhere\'s end, 14 days on,',
           () {
             late RuddrAccount read;
 
@@ -476,7 +485,7 @@ void main() {
               await until(
                 () =>
                     world.cloud.calls
-                        .where((call) => call == 'machine.renewPass')
+                        .where((call) => call == 'machine.holding')
                         .length ==
                     2,
                 what: 'the day\'s renewal to reach the cloud',
@@ -484,14 +493,14 @@ void main() {
               world.clock.moveTo(DateTime.utc(2026, 12, 24, 9, 0, 3));
               await until(
                 () => world.seen.last.plan == null,
-                what: 'the pass to go',
+                what: 'Anywhere to go',
               );
               await world.account.written;
               read = world.seen.last;
             });
 
             test(
-              'then the app reads it signed in, with no plan, as its pass ended.',
+              'then the app reads it signed in, with no plan, as Anywhere ended.',
               () {
                 expect(
                   [read.stage, read.plan, read.until],
@@ -514,7 +523,7 @@ void main() {
               await until(
                 () =>
                     world.cloud.calls
-                        .where((call) => call == 'machine.renewPass')
+                        .where((call) => call == 'machine.holding')
                         .length ==
                     2,
                 what: 'the day\'s renewal to reach the cloud',
@@ -531,7 +540,7 @@ void main() {
             });
 
             test(
-              'then the server renews the new sign-in\'s pass right after, with its credential, which the app reads until 14 days on.',
+              'then the server asks what the new sign-in\'s account holds right after, with its credential, which the app reads until 14 days on.',
               () {
                 expect(
                   [world.cloud.credentials.last, read.plan, read.until],
@@ -645,46 +654,31 @@ void main() {
         });
 
         group(
-          'when the server stops, its file\'s pass swapped for one naming desk until 14 days on, as the cloud signed before it stopped selling Desk (go-to-market/p1 A), and starts again on its data folder,',
+          'when the cloud can\'t be reached from then on, and the server starts again on its data folder 13 days on,',
           () {
             late RuddrAccount read;
 
             setUp(() async {
               await world.account.close();
-              final kept =
-                  jsonDecode(File(world.file).readAsStringSync())
-                      as Map<String, dynamic>;
-              kept['pass'] = passNaming(
-                world.key,
-                plan: 'desk',
-                account: account.uuid,
-                machine: world.cloud.starts.single.machineId,
-                issuedAt: DateTime.utc(2026, 12, 10, 9, 0, 3),
-                endsAt: DateTime.utc(2026, 12, 24, 9, 0, 3),
-              );
-              File(world.file).writeAsStringSync(jsonEncode(kept));
+              world.cloud.reachable = false;
+              world.clock.moveTo(DateTime.utc(2026, 12, 23, 9, 0, 3));
               world.seen.clear();
               await world.serverStarts(dataFolder: world.dataFolder);
               world.appWatches(endpoints.account.watch(builder));
-              read = await world.appReads(RuddrAccountStage.signedIn);
+              await world.serverWaitsFor(DateTime.utc(2026, 12, 23, 10, 0, 3));
+              read = await world.appReadsNow();
             });
 
             test(
-              'then the app reads it signed in to the same account, with no plan, as that pass isn\'t kept.',
+              'then the app reads it on Anywhere still, with its email, until the same time.',
               () {
                 expect(
-                  [read.account, read.plan, read.until],
-                  [account, null, null],
-                );
-              },
-            );
-
-            test(
-              'then the server\'s log says that pass was refused as malformed.',
-              () {
-                expect(
-                  world.said,
-                  contains('a pass was refused, and isn\'t kept: malformed'),
+                  [read.plan, read.email, read.until],
+                  [
+                    'anywhere',
+                    'you@example.com',
+                    DateTime.utc(2026, 12, 24, 9, 0, 3),
+                  ],
                 );
               },
             );
@@ -693,7 +687,7 @@ void main() {
 
         test(
           'when the server stops, and starts again on its data folder 14 days on, with the cloud unreachable, '
-          'then the app reads it signed in, with no plan, as its pass ended.',
+          'then the app reads it signed in, with no plan, as Anywhere ended.',
           () async {
             await world.account.close();
             world.cloud.reachable = false;
@@ -710,8 +704,11 @@ void main() {
     );
 
     group(
-      'Given Ruddr\'s cloud whose account holds Anywhere, its passes signed by a key the server doesn\'t know,',
+      'Given Ruddr\'s cloud whose account holds a plan named team, one a later cloud sells, and signed up with you@example.com,',
       () {
+        final account = UuidValue.fromString(
+          '0b8f6c2e-3d1a-4c5e-9f7a-2e4b6d8c0a13',
+        );
         late AccountWorld world;
 
         setUp(() async {
@@ -719,142 +716,122 @@ void main() {
             machineId: '5d41402abc4b2a76b9719d911017c592',
           );
           await world.serverStarts();
-          world.cloud.holding = Plan.anywhere;
-          world.cloud.signer = PassSigningKey.generate(id: 'another-key');
+          world.cloud
+            ..holding = MachinePlanName.anywhere
+            ..planWord = 'team'
+            ..email = 'you@example.com';
           world.appWatches(endpoints.account.watch(builder));
         });
 
-        group('when the app signs it in, and the browser finishes it,', () {
-          late RuddrAccount read;
-
-          setUp(() async {
+        test(
+          'when the app signs it in, and the browser finishes it, '
+          'then the app reads it signed in, its plan unknown, with you@example.com.',
+          () async {
             await world.signsIn(
               () => endpoints.account.signIn(builder),
               credential: 'credential-of-devbox',
-              account: UuidValue.fromString(
-                '0b8f6c2e-3d1a-4c5e-9f7a-2e4b6d8c0a13',
-              ),
+              account: account,
             );
-            read = world.seen.last;
-          });
+            final read = world.seen.last;
 
-          test('then the app reads it signed in, with no plan.', () {
-            expect([read.plan, read.until], [null, null]);
-          });
-
-          test('then its file keeps no pass.', () {
             expect(
-              jsonDecode(File(world.file).readAsStringSync())['pass'],
-              isNull,
+              [read.stage, read.account, read.plan, read.email],
+              [
+                RuddrAccountStage.signedIn,
+                account,
+                'unknown',
+                'you@example.com',
+              ],
             );
-          });
-        });
-      },
-    );
-
-    group(
-      'Given Ruddr\'s cloud whose account holds Anywhere, its passes naming another machine,',
-      () {
-        late AccountWorld world;
-
-        setUp(() async {
-          world = await AccountWorld.make(
-            machineId: '5d41402abc4b2a76b9719d911017c592',
-          );
-          await world.serverStarts();
-          world.cloud.holding = Plan.anywhere;
-          world.cloud.passMachine = 'another-machines-id';
-          world.appWatches(endpoints.account.watch(builder));
-        });
-
-        group('when the app signs it in, and the browser finishes it,', () {
-          late RuddrAccount read;
-
-          setUp(() async {
-            await world.signsIn(
-              () => endpoints.account.signIn(builder),
-              credential: 'credential-of-devbox',
-              account: UuidValue.fromString(
-                '0b8f6c2e-3d1a-4c5e-9f7a-2e4b6d8c0a13',
-              ),
-            );
-            read = world.seen.last;
-          });
-
-          test('then the app reads it signed in, with no plan.', () {
-            expect([read.plan, read.until], [null, null]);
-          });
-
-          test('then its file keeps no pass.', () {
-            expect(
-              jsonDecode(File(world.file).readAsStringSync())['pass'],
-              isNull,
-            );
-          });
-        });
-      },
-    );
-
-    group(
-      'Given Ruddr\'s cloud whose account holds Anywhere, its passes naming another account than the one signed in to (S418 answer 2),',
-      () {
-        late AccountWorld world;
-
-        setUp(() async {
-          world = await AccountWorld.make(
-            machineId: '5d41402abc4b2a76b9719d911017c592',
-          );
-          await world.serverStarts();
-          world.cloud.holding = Plan.anywhere;
-          world.cloud.passAccount = 'a3c9e5f1-7b2d-4e6a-8c0f-1d3b5a7c9e2f';
-          world.appWatches(endpoints.account.watch(builder));
-        });
-
-        group(
-          'when the app signs it in, and the browser finishes it for account 0b8f6c2e-3d1a-4c5e-9f7a-2e4b6d8c0a13,',
-          () {
-            late RuddrAccount read;
-
-            setUp(() async {
-              await world.signsIn(
-                () => endpoints.account.signIn(builder),
-                credential: 'credential-of-devbox',
-                account: UuidValue.fromString(
-                  '0b8f6c2e-3d1a-4c5e-9f7a-2e4b6d8c0a13',
-                ),
-              );
-              read = world.seen.last;
-            });
-
-            test(
-              'then the app reads it signed in to that account, with no plan.',
-              () {
-                expect(
-                  [read.account, read.plan, read.until],
-                  [
-                    UuidValue.fromString(
-                      '0b8f6c2e-3d1a-4c5e-9f7a-2e4b6d8c0a13',
-                    ),
-                    null,
-                    null,
-                  ],
-                );
-              },
-            );
-
-            test('then its file keeps no pass.', () {
-              expect(
-                jsonDecode(File(world.file).readAsStringSync())['pass'],
-                isNull,
-              );
-            });
           },
         );
       },
     );
 
     group(
-      'Given the server signed in at 09:00:03 with credential credential-of-devbox, the link the app was given kept,',
+      'Given the file a server from before S576 kept of a machine signed in, a signed pass and its renewal 23 hours away in it, and its account holding Anywhere, signed up with you@example.com,',
+      () {
+        final account = UuidValue.fromString(
+          '0b8f6c2e-3d1a-4c5e-9f7a-2e4b6d8c0a13',
+        );
+        late AccountWorld world;
+        late String dataFolder;
+
+        setUp(() async {
+          world = await AccountWorld.make(
+            machineId: '5d41402abc4b2a76b9719d911017c592',
+          );
+          world.cloud
+            ..holding = MachinePlanName.anywhere
+            ..email = 'you@example.com'
+            ..knows(credential: 'credential-of-devbox', account: account);
+          dataFolder = await keptBeforePlainAnswers(
+            credential: 'credential-of-devbox',
+            account: account,
+            renewAt: DateTime.utc(2026, 12, 11, 8),
+          );
+        });
+
+        group('when the server starts on it,', () {
+          late RuddrAccount read;
+
+          setUp(() async {
+            await world.serverStarts(dataFolder: dataFolder);
+            world.appWatches(endpoints.account.watch(builder));
+            await world.serverWaitsFor(DateTime.utc(2026, 12, 11, 9));
+            read = await world.appReadsNow();
+          });
+
+          test(
+            'then the app reads it signed in to the same account, on Anywhere, with its email, until 14 days on.',
+            () {
+              expect(
+                [read.stage, read.account, read.plan, read.email, read.until],
+                [
+                  RuddrAccountStage.signedIn,
+                  account,
+                  'anywhere',
+                  'you@example.com',
+                  DateTime.utc(2026, 12, 24, 9),
+                ],
+              );
+            },
+          );
+
+          test(
+            'then the cloud was asked what the account holds, and its plan, and no sign-in.',
+            () {
+              expect(world.cloud.calls, ['machine.holding', 'machine.plan']);
+            },
+          );
+        });
+
+        group('when the server starts on it with the cloud unreachable,', () {
+          late RuddrAccount read;
+
+          setUp(() async {
+            world.cloud.reachable = false;
+            await world.serverStarts(dataFolder: dataFolder);
+            world.appWatches(endpoints.account.watch(builder));
+            await world.serverWaitsFor(DateTime.utc(2026, 12, 10, 10));
+            read = await world.appReadsNow();
+          });
+
+          test(
+            'then the app reads it signed in to the same account, with no plan.',
+            () {
+              expect(
+                [read.stage, read.account, read.plan],
+                [RuddrAccountStage.signedIn, account, null],
+              );
+            },
+          );
+        });
+      },
+    );
+
+    group(
+      'Given the server signed in at 09:00:03 to an account signed up with you@example.com, with credential credential-of-devbox, the link the app was given kept,',
       () {
         late AccountWorld world;
         late String link;
@@ -864,7 +841,9 @@ void main() {
             machineId: '5d41402abc4b2a76b9719d911017c592',
           );
           await world.serverStarts();
-          world.cloud.holding = Plan.anywhere;
+          world.cloud
+            ..holding = MachinePlanName.anywhere
+            ..email = 'you@example.com';
           world.appWatches(endpoints.account.watch(builder));
           await world.signsIn(
             () async => link = await endpoints.account.signIn(builder),
@@ -881,7 +860,7 @@ void main() {
             await until(
               () =>
                   world.seen.last.until == DateTime.utc(2026, 12, 25, 9, 0, 3),
-              what: 'the renewed pass',
+              what: 'the renewal',
             );
             await endpoints.account.signOut(builder);
             await world.appReads(RuddrAccountStage.signedOut);
@@ -906,6 +885,17 @@ void main() {
               );
             },
           );
+
+          test('then the server\'s log never holds the account\'s email.', () {
+            expect(
+              [
+                world.said.isNotEmpty,
+                world.seen.any((read) => read.email == 'you@example.com'),
+                world.said.any((line) => line.contains('you@example.com')),
+              ],
+              [true, true, false],
+            );
+          });
         });
       },
     );

@@ -754,7 +754,7 @@ void main() {
   testWidgets(
     'Given Ruddr signed in on "team", a plan the app doesn\'t know, '
     'when the R is clicked, '
-    'then its head reads "team", as the pass words it (the coordinator on A285, 1).',
+    'then its head reads "team", as the server words it (the coordinator on A285, 1).',
     (tester) async {
       await pumpApp(
         tester,
@@ -772,7 +772,7 @@ void main() {
     },
   );
 
-  testWidgets('Given Ruddr signed in, holding no pass yet, '
+  testWidgets('Given Ruddr signed in, holding no plan yet, '
       'when the R is clicked, '
       'then its head reads "Signed in" (the coordinator on A285, 1).', (
     tester,

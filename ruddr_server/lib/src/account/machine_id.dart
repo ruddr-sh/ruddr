@@ -7,7 +7,7 @@ import '../machine/this_machine.dart' show MachineOs;
 import '../machine/wsl_distro.dart';
 
 /// This machine's id for Ruddr's cloud (S418; payments.md, Signing in and
-/// the pass): the SHA-256 of a fixed Ruddr salt and the system's own id
+/// the plan): the SHA-256 of a fixed Ruddr salt and the system's own id
 /// for the machine, in hex, so it holds across Ruddr's reinstalls, a fresh
 /// data folder's included, and the system's id never leaves the machine.
 ///

@@ -4,15 +4,15 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:ruddr_cloud_client/ruddr_cloud_client.dart' as cloud;
-import 'package:ruddr_pass/ruddr_pass.dart';
 
 import '../generated/protocol.dart';
 import '../kept_then_told.dart';
 import '../serial.dart';
 import '../whole_file.dart';
 
-/// This machine's Ruddr account (S418; payments.md, Signing in and the
-/// pass): its sign-in through its owner's browser, and the pass it keeps.
+/// This machine's Ruddr account (S418; payments.md, Signing in and the plan):
+/// its sign-in through its owner's browser, and what it keeps of what the
+/// account holds, as Ruddr's cloud says it in plain (S576).
 ///
 /// - **Signing in** ([signIn]) asks Ruddr's cloud for a sign-in of this
 ///   machine ([machineId], [name]), whose link the app opens and shows to
@@ -20,34 +20,33 @@ import '../whole_file.dart';
 ///   [collectEvery] until the browser finished it, or the app cancelled it
 ///   ([cancel]); it ends, signed out, as its link ends, whatever the cloud
 ///   answered. Nothing listens on a port.
-/// - **What it keeps,** once collected: the credential it calls the cloud
-///   with and the pass, in its file in [folder] ([fileName]), the folder
-///   and the file readable by you alone. The credential reaches the
-///   cloud's `machine` calls alone: it is never logged, nor in a command
-///   line, nor in what the app reads ([watch]); nor is the secret. A
-///   failure is logged by its kind alone, never by what the cloud answered.
-/// - **The pass** is renewed through the cloud right after signing in,
-///   then [renewEvery] after the last renewal that went through; one that
-///   failed, as with the cloud unreachable, is tried again [retryAfter]
-///   later. It is kept while [check] accepts it, signed by a key the server
-///   knows, for this machine, and not ended, and while it names the
-///   account the machine signed in to; it's dropped as it ends, whatever
-///   the cloud is doing. A renewal that answers none, as while the account
-///   holds nothing, leaves none; one refused is not kept, the one before it
-///   staying.
-/// - **Signing out** ([signOut]) tells the cloud, then forgets the
-///   credential and the pass, even when the cloud can't be reached. A
+/// - **What it keeps,** once collected: the credential it calls the cloud with
+///   and what the account holds, in its file in [folder] ([fileName]), the
+///   folder and the file readable by you alone. The credential reaches the
+///   cloud's `machine` calls alone: it is never logged, nor in a command line,
+///   nor in what the app reads ([watch]); nor is the secret. A failure is
+///   logged by its kind alone, never by what the cloud answered.
+/// - **What the account holds,** its plan, its email and its end, is asked
+///   of the cloud right after signing in, then [renewEvery] after the last
+///   ask that went through; one that failed, as with the cloud unreachable,
+///   is tried again [retryAfter] later. It is kept until its end, then
+///   dropped, whatever the cloud is doing. An ask that answers none, as
+///   while the account holds nothing, leaves none. A file a server from
+///   before S576 wrote says nothing of it in plain: it's asked at once as
+///   the server starts.
+/// - **Signing out** ([signOut]) tells the cloud, then forgets the credential
+///   and what the account holds, even when the cloud can't be reached. A
 ///   renewal the cloud refuses the credential for forgets them too, as the
 ///   cloud says to sign in again, and so does any call of the cloud's that
 ///   carries it.
-/// - **The plan** its account holds (S419; payments.md, Your plan, in the
-///   app), as the app's R reads it: read from the cloud with each renewal,
-///   once its pass is in or failed, the one right after signing in among
-///   them, as the server starts signed in unless its renewal is due then,
-///   and as the app asks ([readPlan]). One read that failed leaves the
-///   last, until the next; one asked before another already shown is
-///   dropped. It is never kept in the file. [siteLink] gives a link to the
-///   site signed in, and a sign-in may start for a plan's checkout.
+/// - **The plan** its account holds (S419; payments.md, Your plan, in the app),
+///   as the app's R reads it: read from the cloud with each renewal, once what
+///   the account holds is in or failed, the one right after signing in among
+///   them, as the server starts signed in unless its renewal is due then, and
+///   as the app asks ([readPlan]). One read that failed leaves the last, until
+///   the next; one asked before another already shown is dropped. It is never
+///   kept in the file. [siteLink] gives a link to the site signed in, and a
+///   sign-in may start for a plan's checkout.
 /// - **A push** through Ruddr's relay ([push], S449) goes with its
 ///   credential, as the calls' pushes ask.
 /// - **What Anywhere tells the cloud** (S480; anywhere.md, What ruddr.sh
@@ -63,16 +62,15 @@ import '../whole_file.dart';
 /// to a sign-in cancelled or ended since, or to a credential forgotten
 /// since, is dropped. The file is written one write after another, each
 /// writing where the machine stands as it runs. The desk is never gated by
-/// the pass (go-to-market/p1 A; payments.md: "An ended plan stops those,
-/// never the desk"): Anywhere's endpoint alone follows it, running while
-/// one is kept (S479; AnywhereEndpoint).
+/// what the account holds (go-to-market/p1 A; payments.md: "An ended plan
+/// stops those, never the desk"): Anywhere's endpoint alone follows it,
+/// running while it's Anywhere (S479; AnywhereEndpoint).
 final class CloudAccount {
   CloudAccount({
     required this.client,
     required this.folder,
     required this.machineId,
     required this.name,
-    PassCheck? check,
     Random? random,
     DateTime Function()? now,
     Timer Function(Duration after, void Function() then)? timer,
@@ -80,8 +78,7 @@ final class CloudAccount {
     this.renewEvery = const Duration(days: 1),
     this.retryAfter = const Duration(hours: 1),
     void Function(String message)? log,
-  }) : check = check ?? const PassCheck(),
-       _random = random ?? Random.secure(),
+  }) : _random = random ?? Random.secure(),
        _now = now ?? DateTime.now,
        _timer = timer ?? Timer.new,
        _log = log ?? ((_) {});
@@ -100,9 +97,6 @@ final class CloudAccount {
   /// which the sign-in's page shows.
   final String name;
 
-  /// The check each pass is kept by, against the cloud's public keys.
-  final PassCheck check;
-
   /// How long the server waits between two collects of its sign-in.
   final Duration collectEvery;
 
@@ -117,34 +111,9 @@ final class CloudAccount {
   final Timer Function(Duration after, void Function() then) _timer;
   final void Function(String message) _log;
 
-  /// The file the credential and the pass are kept in, in [folder].
+  /// The file the credential and what the account holds are kept in, in
+  /// [folder].
   static const fileName = 'account.json';
-
-  /// The variable a development run takes more pass keys from (S479), as
-  /// a test's stand-in cloud signs with its own: a JSON object of each
-  /// key's id to its public key, in base64url, as [PassCheck] takes them.
-  /// An installed server reads none.
-  static const passKeysVariable = 'RUDDR_PASS_KEYS';
-
-  /// The keys [named], [passKeysVariable]'s, gives: none when it names
-  /// none, nor when it holds anything but such an object, which is logged
-  /// to [log].
-  static Map<String, String> passKeysNamed(
-    String? named, {
-    void Function(String message)? log,
-  }) {
-    if (named == null || named.isEmpty) return const {};
-    try {
-      if (jsonDecode(named) case final Map<String, Object?> keys
-          when keys.values.every((key) => key is String)) {
-        return keys.cast<String, String>();
-      }
-    } on FormatException {
-      // Logged below.
-    }
-    log?.call('$passKeysVariable holds no pass keys by their ids; none taken');
-    return const {};
-  }
 
   String get _file => '$folder/$fileName';
 
@@ -156,8 +125,8 @@ final class CloudAccount {
   final _timers = <Timer>[];
   Future<String>? _starting;
 
-  /// The credentials whose renewal is under way, its pass, then its plan:
-  /// one at a time for each.
+  /// The credentials whose renewal is under way, what the account holds,
+  /// then its plan: one at a time for each.
   final _renewing = <String>{};
 
   /// What Anywhere tells the cloud, one after another (S480).
@@ -168,21 +137,19 @@ final class CloudAccount {
   var _planShown = 0;
   var _closed = false;
 
-  /// Reads what was kept, as the server starts: the account signed in, its
-  /// pass kept while it's accepted, and its renewal due as it was, or now
-  /// when that's past; its plan read then, or now when its renewal isn't
-  /// due, without waiting for it. With nothing kept, it's signed out.
+  /// Reads what was kept, as the server starts: the account signed in,
+  /// what it holds kept until its end, and its renewal due as it was, or
+  /// now when that's past, or when a server from before S576 wrote the
+  /// file; its plan read then, or now when its renewal isn't due, without
+  /// waiting for it. With nothing kept, it's signed out.
   Future<void> start() async {
     final kept = await _readKept();
     if (kept == null) return;
-    final pass = kept.pass == null
-        ? null
-        : await _accepted(kept.pass!, kept.account);
     _enter(
       _SignedIn(
         credential: kept.credential,
         account: kept.account,
-        pass: pass,
+        holds: _untilItsEnd(kept.holds),
         renewAt: kept.renewAt,
         plan: null,
       ),
@@ -231,7 +198,7 @@ final class CloudAccount {
   }
 
   Future<String> _start({
-    required Plan? plan,
+    required cloud.Plan? plan,
     required cloud.BillingCycle? cycle,
   }) async {
     final id = await machineId();
@@ -281,7 +248,8 @@ final class CloudAccount {
   }
 
   /// Signs the machine out, as the app asks: the cloud is told, then the
-  /// credential and the pass are forgotten, even when it can't be reached.
+  /// credential and what the account holds are forgotten, even when it
+  /// can't be reached.
   /// A sign-in under way is cancelled. Nothing happens while signed out.
   Future<void> signOut() async {
     switch (_stage) {
@@ -420,19 +388,18 @@ final class CloudAccount {
     }
   }).then((took) => took ?? false);
 
-  /// A pairing ticket for a code's QR (S480; anywhere.md, How the two
-  /// meet): while the machine keeps a pass that holds Anywhere, 16 random
-  /// bytes, as 22 base64url characters with no padding, sent to the cloud
-  /// in place of the one before, the ticket once the cloud took it. Null
-  /// when it didn't, as while its account holds Anywhere no more, and when
-  /// it couldn't be reached. With no such pass, none is made: null at
-  /// once, never behind what's told before it, so a code on your Wi-Fi
-  /// never waits on the cloud.
+  /// A pairing ticket for a code's QR (S480; anywhere.md, How the two meet):
+  /// while the machine's account holds Anywhere, 16 random bytes, as 22
+  /// base64url characters with no padding, sent to the cloud in place of the
+  /// one before, the ticket once the cloud took it. Null when it didn't, as
+  /// while its account holds Anywhere no more there, and when it couldn't be
+  /// reached. Without Anywhere, none is made: null at once, never behind what's
+  /// told before it, so a code on your Wi-Fi never waits on the cloud.
   Future<String?> sendPairingTicket() {
-    if (!_keepsAnywhere) return Future.value();
+    if (!_holdsAnywhere) return Future.value();
     return _tell<String?>('a pairing ticket', (credential) async {
-      // Its pass may have gone while what came before was told.
-      if (!_keepsAnywhere) return null;
+      // It may have gone while what came before was told.
+      if (!_holdsAnywhere) return null;
       final ticket = base64Url
           .encode([for (var i = 0; i < 16; i++) _random.nextInt(256)])
           .replaceAll('=', '');
@@ -444,9 +411,9 @@ final class CloudAccount {
     });
   }
 
-  /// Whether the machine keeps a pass that holds Anywhere now.
-  bool get _keepsAnywhere => switch (_stage) {
-    _SignedIn(:final pass?) => pass.read.plan == Plan.anywhere,
+  /// Whether the machine's account holds Anywhere, as the cloud last said.
+  bool get _holdsAnywhere => switch (_stage) {
+    _SignedIn(:final holds?) => holds.plan == cloud.MachinePlanName.anywhere,
     _ => false,
   };
 
@@ -502,8 +469,8 @@ final class CloudAccount {
         _at(signingIn.endsAt, () => _ends(signingIn));
       case final _SignedIn signedIn:
         _at(signedIn.renewAt, _renew);
-        if (signedIn.pass case final pass?) {
-          _at(pass.endsAt, () => _passEnds(pass));
+        if (signedIn.holds case final holds?) {
+          _at(holds.until, () => _holdingEnds(holds));
         }
     }
     if (!identical(stage, before)) unawaited(_write());
@@ -544,7 +511,7 @@ final class CloudAccount {
   }
 
   /// Collects [signingIn]: not yet, until its browser finished it; then
-  /// keeps its credential and its pass, signed in, and renews the pass at
+  /// keeps its credential, signed in, and asks what the account holds at
   /// once. One the cloud knows no more ends, signed out; one whose collect
   /// failed, whatever the cloud answered, is collected again
   /// [collectEvery] later, until its link ends.
@@ -567,16 +534,13 @@ final class CloudAccount {
         finished: true,
         :final credential?,
         :final account?,
-        :final pass,
       ):
-        final accepted = pass == null ? null : await _accepted(pass, account);
-        if (!identical(_stage, signingIn)) return;
         _log('signed in to Ruddr\'s account ${account.uuid}');
         _enter(
           _SignedIn(
             credential: credential,
             account: account,
-            pass: accepted,
+            holds: null,
             renewAt: _now(),
             plan: null,
           ),
@@ -586,52 +550,60 @@ final class CloudAccount {
     }
   }
 
-  /// Renews the pass of the machine signed in, as its renewal comes due:
-  /// its pass, then its plan ([_thenPlan]). Nothing happens while it isn't
-  /// signed in, nor while its credential's renewal is under way, which is
-  /// its only one; another credential's, as after signing out and in
-  /// again, goes on beside it.
+  /// Renews the account of the machine signed in, as its renewal comes due:
+  /// what it holds, then its plan ([_thenPlan]). Nothing happens while it isn't
+  /// signed in, nor while its credential's renewal is under way, which is its
+  /// only one; another credential's, as after signing out and in again, goes on
+  /// beside it.
   void _renew() {
     final asked = _stage;
     if (asked is! _SignedIn || !_renewing.add(asked.credential)) return;
     unawaited(
       _thenPlan(
         asked,
-        _renewPass(asked),
+        _askHeld(asked),
       ).whenComplete(() => _renewing.remove(asked.credential)),
     );
   }
 
-  /// Renews [asked]'s pass: the cloud's new one kept at once while it's
-  /// accepted, none while its account holds nothing. One the cloud refused
-  /// the credential for forgets the sign-in. What the cloud answers counts
+  /// Asks what [asked]'s account holds, kept at once in place of what it
+  /// held, none while it holds nothing. One the cloud refused the
+  /// credential for forgets the sign-in. What the cloud answers counts
   /// only while the same credential is held: the machine may have signed
-  /// out, or its pass ended, meanwhile.
-  Future<_Renewal> _renewPass(_SignedIn asked) async {
-    final String? token;
+  /// out, or what it held ended, meanwhile.
+  Future<_Renewal> _askHeld(_SignedIn asked) async {
+    final cloud.MachineHolding? answer;
     try {
-      token = await client.machine.renewPass(credential: asked.credential);
+      answer = await client.machine.holding(credential: asked.credential);
     } on cloud.MachineCredentialRefused {
       await _forget(asked.credential, _noLongerKnown);
       return _Renewal.forgotten;
     } on Object catch (error) {
       if (_heldNow(asked.credential) != null) {
-        _log('the pass couldn\'t be renewed now: ${_why(error)}; tried again');
+        _log(
+          'what the account holds couldn\'t be read now: ${_why(error)}; '
+          'tried again',
+        );
       }
       return _Renewal.failed;
     }
-    final accepted = token == null
-        ? null
-        : await _accepted(token, asked.account);
     final now = _heldNow(asked.credential);
     if (now == null) return _Renewal.forgotten;
-    if (token == null) _log('the account holds nothing: no pass is kept');
-    _enter(now.copy(pass: token == null ? null : accepted ?? now.pass));
+    if (answer == null) _log('the account holds nothing');
+    final holds = switch (answer) {
+      null => null,
+      final answer => _Holds(
+        plan: answer.plan,
+        email: answer.email,
+        until: answer.until,
+      ),
+    };
+    _enter(now.copy(holds: _untilItsEnd(holds)));
     return _Renewal.answered;
   }
 
-  /// Once [renewal], [asked]'s renewal of its pass, is done, whatever it
-  /// did: its plan read and shown, then its next renewal due [renewEvery]
+  /// Once [renewal], the ask of what [asked]'s account holds, is done, whatever
+  /// it did: its plan read and shown, then its next renewal due [renewEvery]
   /// from now, or [retryAfter] when [renewal] failed. Nothing more once the
   /// sign-in is forgotten. What fails is logged.
   Future<void> _thenPlan(_SignedIn asked, Future<_Renewal> renewal) async {
@@ -653,14 +625,18 @@ final class CloudAccount {
     }
   }
 
-  /// Drops [pass], which ended, while it's the one held.
-  void _passEnds(_KeptPass pass) {
+  /// Drops [holds], which ended, while it's what the account holds.
+  void _holdingEnds(_Holds holds) {
     if (_stage case final _SignedIn signedIn
-        when identical(signedIn.pass, pass)) {
-      _log('the pass ended');
-      _enter(signedIn.copy(pass: null));
+        when identical(signedIn.holds, holds)) {
+      _log('what the account held ended');
+      _enter(signedIn.copy(holds: null));
     }
   }
+
+  /// [holds] until its end; null from then on.
+  _Holds? _untilItsEnd(_Holds? holds) =>
+      holds != null && holds.until.isAfter(_now()) ? holds : null;
 
   /// The plan [credential]'s account holds now, as the cloud reads it, or
   /// none when it never held one; null when it couldn't be read, which is
@@ -709,27 +685,8 @@ final class CloudAccount {
     _ => null,
   };
 
-  /// [token]'s pass, read, when [check] accepts it for this machine now and
-  /// it names [account]; null, and why logged, when it's refused.
-  Future<_KeptPass?> _accepted(String token, cloud.UuidValue account) async {
-    final id = await machineId();
-    if (id == null) return null;
-    final Pass pass;
-    try {
-      pass = check.check(token, machine: id, at: _now());
-    } on PassRefused catch (refused) {
-      _log('a pass was refused, and isn\'t kept: ${refused.why.name}');
-      return null;
-    }
-    if (pass.account != account.uuid) {
-      _log('a pass was refused, and isn\'t kept: otherAccount');
-      return null;
-    }
-    return _KeptPass(token, pass);
-  }
-
-  /// Forgets [credential] and its pass, while it's the one held: the
-  /// machine signed out, as [why] says in the log, and its file gone.
+  /// Forgets [credential] and what its account holds, while it's the one
+  /// held: the machine signed out, as [why] says in the log, and its file gone.
   Future<void> _forget(String credential, String why) async {
     if (_heldNow(credential) == null) return;
     _log(why);
@@ -747,7 +704,7 @@ final class CloudAccount {
         case _SignedIn(
           :final credential,
           :final account,
-          :final pass,
+          :final holds,
           :final renewAt,
         ):
           await writeFileWhole(
@@ -755,7 +712,7 @@ final class CloudAccount {
             jsonEncode({
               'credential': credential,
               'account': account.uuid,
-              'pass': pass?.token,
+              'holds': holds?.kept,
               'renewAt': renewAt.toUtc().toIso8601String(),
             }),
             yoursAlone: true,
@@ -771,7 +728,8 @@ final class CloudAccount {
   });
 
   /// What its file keeps; null with none, and for one that can't be read,
-  /// which is logged.
+  /// which is logged. One a server from before S576 wrote has no `holds`:
+  /// its renewal is due at once.
   Future<_Kept?> _readKept() async {
     final String text;
     try {
@@ -787,14 +745,26 @@ final class CloudAccount {
         {
           'credential': final String credential,
           'account': final String account,
-          'pass': final String? pass,
+          'holds': final Map<String, dynamic>? holds,
           'renewAt': final String renewAt,
         } =>
           _Kept(
             credential: credential,
             account: cloud.UuidValue.fromString(account),
-            pass: pass,
+            holds: holds == null ? null : _Holds.fromKept(holds),
             renewAt: DateTime.parse(renewAt),
+          ),
+        {
+                  'credential': final String credential,
+                  'account': final String account,
+                } &&
+                final Map<String, dynamic> kept
+            when !kept.containsKey('holds') =>
+          _Kept(
+            credential: credential,
+            account: cloud.UuidValue.fromString(account),
+            holds: null,
+            renewAt: _now(),
           ),
         _ => throw const FormatException('not a sign-in'),
       };
@@ -828,12 +798,12 @@ final class CloudAccount {
         'again',
   );
 
-  /// The pass's plan for the app's [plan]; null for none.
+  /// The cloud's plan for the app's [plan]; null for none.
   ///
   /// Throws [AgentException] `invalid` for one this server doesn't know.
-  static Plan? _planOf(cloud.MachinePlanName? plan) => switch (plan) {
+  static cloud.Plan? _planOf(cloud.MachinePlanName? plan) => switch (plan) {
     null => null,
-    cloud.MachinePlanName.anywhere => Plan.anywhere,
+    cloud.MachinePlanName.anywhere => cloud.Plan.anywhere,
     cloud.MachinePlanName.unknown => throw AgentException(
       kind: AgentErrorKind.invalid,
       message: 'this Ruddr doesn\'t know that plan',
@@ -865,10 +835,10 @@ final class CloudAccount {
   };
 }
 
-/// How a renewal of the pass went.
+/// How an ask of what the account holds went.
 enum _Renewal {
-  /// The cloud answered: its new pass kept, none while the account holds
-  /// nothing, or the one before it staying when the check refused it.
+  /// The cloud answered: what it said kept, none while the account holds
+  /// nothing.
   answered,
 
   /// The cloud couldn't be reached, or failed: tried again later.
@@ -884,24 +854,48 @@ final class _Kept {
   const _Kept({
     required this.credential,
     required this.account,
-    required this.pass,
+    required this.holds,
     required this.renewAt,
   });
 
   final String credential;
   final cloud.UuidValue account;
-  final String? pass;
+  final _Holds? holds;
   final DateTime renewAt;
 }
 
-/// A pass kept: as the cloud signed it, and as the check read it.
-final class _KeptPass {
-  const _KeptPass(this.token, this.read);
+/// What the account holds, as the cloud said it: its plan, unknown for one
+/// a later cloud sells, its email, none while it has none, and its end.
+final class _Holds {
+  const _Holds({required this.plan, required this.email, required this.until});
 
-  final String token;
-  final Pass read;
+  /// What [kept], the file's, says.
+  ///
+  /// Throws a [FormatException] when it's none.
+  factory _Holds.fromKept(Map<String, dynamic> kept) => switch (kept) {
+    {
+      'plan': final String plan,
+      'email': final String? email,
+      'until': final String until,
+    } =>
+      _Holds(
+        plan: cloud.MachinePlanName.fromJson(plan),
+        email: email,
+        until: DateTime.parse(until),
+      ),
+    _ => throw const FormatException('not what an account holds'),
+  };
 
-  DateTime get endsAt => read.endsAt;
+  final cloud.MachinePlanName plan;
+  final String? email;
+  final DateTime until;
+
+  /// It as the file keeps it.
+  Map<String, Object?> get kept => {
+    'plan': plan.name,
+    'email': email,
+    'until': until.toUtc().toIso8601String(),
+  };
 }
 
 /// Where the machine stands.
@@ -944,7 +938,7 @@ final class _SignedIn extends _Stage {
   const _SignedIn({
     required this.credential,
     required this.account,
-    required this.pass,
+    required this.holds,
     required this.renewAt,
     required this.plan,
   });
@@ -953,9 +947,12 @@ final class _SignedIn extends _Stage {
   /// is given.
   final String credential;
 
-  /// The account it signed in to, which every pass it keeps names.
+  /// The account it signed in to.
   final cloud.UuidValue account;
-  final _KeptPass? pass;
+
+  /// What the account holds, as the cloud last said, until its end; none
+  /// while it holds nothing, and until it's first asked.
+  final _Holds? holds;
 
   /// When its next renewal is due.
   final DateTime renewAt;
@@ -965,13 +962,13 @@ final class _SignedIn extends _Stage {
   final cloud.MachinePlan? plan;
 
   _SignedIn copy({
-    Object? pass = _same,
+    Object? holds = _same,
     DateTime? renewAt,
     Object? plan = _same,
   }) => _SignedIn(
     credential: credential,
     account: account,
-    pass: identical(pass, _same) ? this.pass : pass as _KeptPass?,
+    holds: identical(holds, _same) ? this.holds : holds as _Holds?,
     renewAt: renewAt ?? this.renewAt,
     plan: identical(plan, _same) ? this.plan : plan as cloud.MachinePlan?,
   );
@@ -980,9 +977,9 @@ final class _SignedIn extends _Stage {
   RuddrAccount get wire => RuddrAccount(
     stage: RuddrAccountStage.signedIn,
     account: account,
-    plan: pass?.read.plan.name,
-    email: pass?.read.email,
-    until: pass?.endsAt,
+    plan: holds?.plan.name,
+    email: holds?.email,
+    until: holds?.until,
     planHeld: plan,
   );
 }

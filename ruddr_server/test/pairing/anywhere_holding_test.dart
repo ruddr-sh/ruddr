@@ -4,7 +4,9 @@ library;
 
 import 'dart:async';
 
-import 'package:ruddr_pass/ruddr_pass.dart' show Plan;
+import 'package:ruddr_cloud_client/ruddr_cloud_client.dart'
+    show MachinePlanName;
+import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/pairing/anywhere_endpoint.dart';
 import 'package:ruddr_server/src/pairing/anywhere_record.dart';
 import 'package:ruddr_server/src/pairing/endpoint_key.dart';
@@ -16,7 +18,7 @@ import '../hc/support/waits.dart';
 import 'support/anywhere_phones.dart';
 import 'support/iroh_relays.dart';
 
-/// Anywhere's endpoint follows the machine's pass (S479; anywhere.md, The
+/// Anywhere's endpoint follows what the machine's account holds (S479, S576; anywhere.md, The
 /// relays; payments.md: "An ended plan stops those, never the desk"), and
 /// Anywhere's record tells ruddr.sh the endpoint's home relay (S480;
 /// anywhere.md, What ruddr.sh does), in the test's own process, on this machine's iroh library: the machine's
@@ -30,7 +32,7 @@ void main() {
   );
 
   group(
-    'Given the machine signed in, its account holding Anywhere, so it keeps a pass, Anywhere\'s endpoint following it, and a phone connected to it, its stream echoed,',
+    'Given the machine signed in, its account holding Anywhere, Anywhere\'s endpoint following it, and a phone connected to it, its stream echoed,',
     () {
       late AccountWorld world;
       late StringBuffer said;
@@ -41,7 +43,7 @@ void main() {
           machineId: '5d41402abc4b2a76b9719d911017c592',
         );
         await world.serverStarts();
-        world.cloud.holding = Plan.anywhere;
+        world.cloud.holding = MachinePlanName.anywhere;
         world.appWatches(world.account.watch());
         await world.signsIn(
           () => world.account.signIn(),
@@ -67,7 +69,7 @@ void main() {
       });
 
       group(
-        'when its next renewal answers no pass, as its account holds nothing then,',
+        'when its account holds nothing at its next renewal,',
         () {
           late String closed;
           late String closureLog;
@@ -87,25 +89,25 @@ void main() {
           });
 
           test(
-            'then the endpoint closes, the phone\'s connection with it, as the machine keeps no pass with Anywhere.',
+            'then the endpoint closes, the phone\'s connection with it, as the account holds no Anywhere.',
             () {
               expect(
                 [closed, closureLog],
                 [
                   isNotEmpty,
                   contains(
-                    'Anywhere\'s endpoint closed: this machine keeps no pass with Anywhere',
+                    'Anywhere\'s endpoint closed: this machine\'s account holds no Anywhere',
                   ),
                 ],
               );
             },
           );
 
-          group('and the renewal after it answers a pass again,', () {
+          group('and holds Anywhere again at the renewal after it,', () {
             late Object? echoed;
 
             setUpAll(() async {
-              world.cloud.holding = Plan.anywhere;
+              world.cloud.holding = MachinePlanName.anywhere;
               await world.nextWait();
               await until(
                 () => anywhereBound.allMatches('$said').length == 2,
@@ -132,7 +134,301 @@ void main() {
   );
 
   group(
-    'Given the machine signed in, its account holding Anywhere, so it keeps a pass, a relay whose gate denies every key, '
+    'Given the machine signed in at 09:00:03, its account holding Anywhere until December 24 at 09:00:03, Anywhere\'s endpoint following it, bound, and Ruddr\'s cloud unreachable since,',
+    () {
+      late AccountWorld world;
+      late StringBuffer said;
+
+      setUpAll(() async {
+        world = await AccountWorld.make(
+          machineId: '5d41402abc4b2a76b9719d911017c592',
+        );
+        await world.serverStarts();
+        world.cloud.holding = MachinePlanName.anywhere;
+        world.appWatches(world.account.watch());
+        await world.signsIn(
+          () => world.account.signIn(),
+          credential: 'credential-of-devbox',
+          account: account,
+        );
+        said = StringBuffer();
+        await endpointFollowing(
+          world.account.watch(),
+          wifiPort: (await EchoListener.start()).port,
+          admits: (_) async => true,
+          relays: const [],
+          said: said,
+        );
+        await until(
+          () => '$said'.contains(anywhereBound),
+          what: 'the endpoint to bind',
+        );
+        world.cloud.reachable = false;
+      });
+
+      group('when 13 days pass, and a phone dials it,', () {
+        late String echoed;
+        late String saidThen;
+
+        setUpAll(() async {
+          world.clock.moveTo(DateTime.utc(2026, 12, 23, 9, 0, 3));
+          await world.serverWaitsFor(DateTime.utc(2026, 12, 23, 10, 0, 3));
+          final phone = await (await AnywherePhone.make()).dial(
+            await anywhereSaid('$said'),
+          );
+          echoed = await echoOf(phone.port);
+          saidThen = '$said';
+        });
+
+        test('then its stream is echoed, the endpoint never closed.', () {
+          expect(
+            [echoed, saidThen],
+            ['ping', isNot(contains('Anywhere\'s endpoint closed'))],
+          );
+        });
+
+        group('and December 24 at 09:00:03 comes,', () {
+          late String closureLog;
+
+          setUpAll(() async {
+            world.clock.moveTo(DateTime.utc(2026, 12, 24, 9, 0, 3));
+            await until(
+              () => '$said'.contains('Anywhere\'s endpoint closed'),
+              what: 'the endpoint to close',
+            );
+            closureLog = '$said';
+          });
+
+          test('then the endpoint closes, as Anywhere ended.', () {
+            expect(
+              closureLog,
+              contains(
+                'Anywhere\'s endpoint closed: this machine\'s account holds no Anywhere',
+              ),
+            );
+          });
+        });
+      });
+    },
+  );
+
+  group(
+    'Given the machine signed in at 09:00:03, its account holding Anywhere until December 24 at 09:00:03, its server stopped, and Ruddr\'s cloud unreachable since,',
+    () {
+      late AccountWorld world;
+
+      setUpAll(() async {
+        world = await AccountWorld.make(
+          machineId: '5d41402abc4b2a76b9719d911017c592',
+        );
+        await world.serverStarts();
+        world.cloud.holding = MachinePlanName.anywhere;
+        world.appWatches(world.account.watch());
+        await world.signsIn(
+          () => world.account.signIn(),
+          credential: 'credential-of-devbox',
+          account: account,
+        );
+        await world.account.close();
+        world.cloud.reachable = false;
+      });
+
+      group(
+        'when the server starts again on its data folder 13 days on, Anywhere\'s endpoint following it, and a phone dials it,',
+        () {
+          late StringBuffer said;
+          late PhoneConnection connection;
+          late String echoed;
+
+          setUpAll(() async {
+            world.clock.moveTo(DateTime.utc(2026, 12, 23, 9, 0, 3));
+            await world.serverStarts(dataFolder: world.dataFolder);
+            said = StringBuffer();
+            await endpointFollowing(
+              world.account.watch(),
+              wifiPort: (await EchoListener.start()).port,
+              admits: (_) async => true,
+              relays: const [],
+              said: said,
+            );
+            // The cloud was asked as it started, in vain: the next try is
+            // an hour on.
+            await world.serverWaitsFor(DateTime.utc(2026, 12, 23, 10, 0, 3));
+            await until(
+              () => '$said'.contains(anywhereBound),
+              what: 'the endpoint to bind',
+            );
+            connection = await (await AnywherePhone.make()).dial(
+              await anywhereSaid('$said'),
+            );
+            echoed = await echoOf(connection.port);
+          });
+
+          test('then its stream is echoed.', () {
+            expect(echoed, 'ping');
+          });
+
+          group('and December 24 at 09:00:03 comes,', () {
+            late String closed;
+            late String closureLog;
+
+            setUpAll(() async {
+              world.clock.moveTo(DateTime.utc(2026, 12, 24, 9, 0, 3));
+              closed = await untilDone(
+                connection.closed,
+                'the phone\'s connection to close',
+              );
+              await until(
+                () => '$said'.contains('Anywhere\'s endpoint closed'),
+                what: 'the endpoint to close',
+              );
+              closureLog = '$said';
+            });
+
+            test(
+              'then the endpoint closes, the phone\'s connection with it, as Anywhere ended.',
+              () {
+                expect(
+                  [closed, closureLog],
+                  [
+                    isNotEmpty,
+                    contains(
+                      'Anywhere\'s endpoint closed: this machine\'s account holds no Anywhere',
+                    ),
+                  ],
+                );
+              },
+            );
+          });
+        },
+      );
+    },
+  );
+
+  group(
+    'Given the machine signed in, its account holding Anywhere, and Anywhere\'s endpoint following it, bound,',
+    () {
+      late AccountWorld world;
+      late StringBuffer said;
+
+      setUpAll(() async {
+        world = await AccountWorld.make(
+          machineId: '5d41402abc4b2a76b9719d911017c592',
+        );
+        await world.serverStarts();
+        world.cloud.holding = MachinePlanName.anywhere;
+        world.appWatches(world.account.watch());
+        await world.signsIn(
+          () => world.account.signIn(),
+          credential: 'credential-of-devbox',
+          account: account,
+        );
+        said = StringBuffer();
+        await endpointFollowing(
+          world.account.watch(),
+          wifiPort: (await EchoListener.start()).port,
+          admits: (_) async => true,
+          relays: const [],
+          said: said,
+        );
+        await until(
+          () => '$said'.contains(anywhereBound),
+          what: 'the endpoint to bind',
+        );
+      });
+
+      group(
+        'when its next renewal says the account holds a plan named team, one a later cloud sells,',
+        () {
+          late String closureLog;
+          late RuddrAccount read;
+
+          setUpAll(() async {
+            world.cloud.planWord = 'team';
+            await world.nextWait();
+            await until(
+              () => '$said'.contains('Anywhere\'s endpoint closed'),
+              what: 'the endpoint to close',
+            );
+            closureLog = '$said';
+            read = await world.appReadsNow();
+          });
+
+          test(
+            'then the endpoint closes, as the account holds no Anywhere, and the machine stays signed in.',
+            () {
+              expect(
+                [read.stage, read.plan, closureLog],
+                [
+                  RuddrAccountStage.signedIn,
+                  'unknown',
+                  contains(
+                    'Anywhere\'s endpoint closed: this machine\'s account holds no Anywhere',
+                  ),
+                ],
+              );
+            },
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given the file a server from before S576 kept of a machine signed in, a signed pass and its renewal 23 hours away in it, and its account holding Anywhere,',
+    () {
+      late AccountWorld world;
+
+      setUpAll(() async {
+        world = await AccountWorld.make(
+          machineId: '5d41402abc4b2a76b9719d911017c592',
+        );
+        world.cloud
+          ..holding = MachinePlanName.anywhere
+          ..knows(credential: 'credential-of-devbox', account: account);
+      });
+
+      group(
+        'when the server starts on it, Anywhere\'s endpoint following the account, and a phone dials it,',
+        () {
+          late String echoed;
+
+          setUpAll(() async {
+            await world.serverStarts(
+              dataFolder: await keptBeforePlainAnswers(
+                credential: 'credential-of-devbox',
+                account: account,
+                renewAt: DateTime.utc(2026, 12, 11, 8),
+              ),
+            );
+            final said = StringBuffer();
+            await endpointFollowing(
+              world.account.watch(),
+              wifiPort: (await EchoListener.start()).port,
+              admits: (_) async => true,
+              relays: const [],
+              said: said,
+            );
+            await until(
+              () => '$said'.contains(anywhereBound),
+              what: 'the endpoint to bind',
+            );
+            final phone = await (await AnywherePhone.make()).dial(
+              await anywhereSaid('$said'),
+            );
+            echoed = await echoOf(phone.port);
+          });
+
+          test('then its stream is echoed.', () {
+            expect(echoed, 'ping');
+          });
+        },
+      );
+    },
+  );
+
+  group(
+    'Given the machine signed in, its account holding Anywhere, a relay whose gate denies every key, '
     'and Anywhere\'s endpoint following the account, dialing that relay once ruddr.sh took its keys from Anywhere\'s record, which follows them both,',
     () {
       late AccountWorld world;
@@ -146,7 +442,7 @@ void main() {
           machineId: '5d41402abc4b2a76b9719d911017c592',
         );
         await world.serverStarts();
-        world.cloud.holding = Plan.anywhere;
+        world.cloud.holding = MachinePlanName.anywhere;
         world.appWatches(world.account.watch());
         await world.signsIn(
           () => world.account.signIn(),
@@ -196,11 +492,11 @@ void main() {
         });
 
         test(
-          'then the endpoint says it runs direct, its relays dialed again at the next pass, and binds again.',
+          'then the endpoint says it runs direct, its relays dialed again at the next renewal, and binds again.',
           () {
             final denial = denialAndBindLog.indexWhere(
               (line) => line.contains(
-                'it runs direct, its relays dialed again at the next pass',
+                'it runs direct, its relays dialed again at the next renewal',
               ),
             );
             expect(
@@ -237,29 +533,32 @@ void main() {
               },
             );
 
-            group('and the next pass comes, with another end,', () {
-              late int asksAtPass;
+            group(
+              'and the next renewal says Anywhere holds, until another end,',
+              () {
+                late int asksAtRenewal;
 
-              setUpAll(() async {
-                await world.nextWait();
-                await until(
-                  () => '$said'.contains('a new pass came'),
-                  what: 'the endpoint to take the new pass',
-                );
-                await until(
-                  () => gate.asksAbout(endpoint.key.id) > asksAfter,
-                  what: 'the gate to be asked about the server\'s key again',
-                );
-                asksAtPass = gate.asksAbout(endpoint.key.id);
-              });
+                setUpAll(() async {
+                  await world.nextWait();
+                  await until(
+                    () => '$said'.contains('ruddr.sh says Anywhere holds'),
+                    what: 'the endpoint to take the renewal',
+                  );
+                  await until(
+                    () => gate.asksAbout(endpoint.key.id) > asksAfter,
+                    what: 'the gate to be asked about the server\'s key again',
+                  );
+                  asksAtRenewal = gate.asksAbout(endpoint.key.id);
+                });
 
-              test(
-                'then the endpoint dials its relay again, the gate asked about its key once more.',
-                () {
-                  expect(asksAtPass, greaterThan(asksAfter));
-                },
-              );
-            });
+                test(
+                  'then the endpoint dials its relay again, the gate asked about its key once more.',
+                  () {
+                    expect(asksAtRenewal, greaterThan(asksAfter));
+                  },
+                );
+              },
+            );
           },
         );
       });
@@ -267,7 +566,7 @@ void main() {
   );
 
   group(
-    'Given the machine signed in, its account holding Anywhere, so it keeps a pass, a relay whose gate denies every key, '
+    'Given the machine signed in, its account holding Anywhere, a relay whose gate denies every key, '
     'and Anywhere\'s endpoint following the account, the relay\'s denial come and the endpoint bound again direct, Anywhere\'s record following them both,',
     () {
       late AccountWorld world;
@@ -283,7 +582,7 @@ void main() {
           machineId: '5d41402abc4b2a76b9719d911017c592',
         );
         await world.serverStarts();
-        world.cloud.holding = Plan.anywhere;
+        world.cloud.holding = MachinePlanName.anywhere;
         world.appWatches(world.account.watch());
         await world.signsIn(
           () => world.account.signIn(),
@@ -322,7 +621,7 @@ void main() {
       });
 
       group(
-        'when a phone is paired, and ruddr.sh takes the keys again under the same pass,',
+        'when a phone is paired, and ruddr.sh takes the keys again before the next renewal,',
         () {
           late int bindsBefore;
           late int bindsAfter;
@@ -340,7 +639,7 @@ void main() {
           });
 
           test(
-            'then the endpoint binds no more, keeping what\'s connected direct and dialing no relay until the next pass (S479).',
+            'then the endpoint binds no more, keeping what\'s connected direct and dialing no relay until the next renewal (S479).',
             () {
               expect(bindsAfter, bindsBefore);
             },
@@ -351,7 +650,7 @@ void main() {
   );
 
   group(
-    'Given the machine signed in, its account holding Anywhere, so it keeps a pass, a relay ruddr.sh holds as its own whose gate admits only the keys ruddr.sh holds, as ruddr.sh\'s gate, '
+    'Given the machine signed in, its account holding Anywhere, a relay ruddr.sh holds as its own whose gate admits only the keys ruddr.sh holds, as ruddr.sh\'s gate, '
     'and ruddr.sh holding back the keys Anywhere\'s record tells it, Anywhere\'s endpoint following the account, with that relay, and the record following them both,',
     () {
       late AccountWorld world;
@@ -364,7 +663,7 @@ void main() {
           machineId: '5d41402abc4b2a76b9719d911017c592',
         );
         await world.serverStarts();
-        world.cloud.holding = Plan.anywhere;
+        world.cloud.holding = MachinePlanName.anywhere;
         world.appWatches(world.account.watch());
         await world.signsIn(
           () => world.account.signIn(),
@@ -446,7 +745,7 @@ void main() {
   );
 
   group(
-    'Given the machine signed in, its account holding Anywhere, so it keeps a pass, a relay whose gate admits every key and which ruddr.sh holds as one of its own, '
+    'Given the machine signed in, its account holding Anywhere, a relay whose gate admits every key and which ruddr.sh holds as one of its own, '
     'and Anywhere\'s endpoint following the account, dialing that relay, and Anywhere\'s record following them both,',
     () {
       late AccountWorld world;
@@ -457,7 +756,7 @@ void main() {
           machineId: '5d41402abc4b2a76b9719d911017c592',
         );
         await world.serverStarts();
-        world.cloud.holding = Plan.anywhere;
+        world.cloud.holding = MachinePlanName.anywhere;
         world.appWatches(world.account.watch());
         await world.signsIn(
           () => world.account.signIn(),
@@ -520,7 +819,7 @@ void main() {
   );
 
   group(
-    'Given the machine signed in, its account holding Anywhere, so it keeps a pass, two relays whose gates admit every key and which ruddr.sh holds as its own, '
+    'Given the machine signed in, its account holding Anywhere, two relays whose gates admit every key and which ruddr.sh holds as its own, '
     'and Anywhere\'s endpoint following the account, dialing both, and Anywhere\'s record following them both,',
     () {
       late AccountWorld world;
@@ -531,7 +830,7 @@ void main() {
           machineId: '5d41402abc4b2a76b9719d911017c592',
         );
         await world.serverStarts();
-        world.cloud.holding = Plan.anywhere;
+        world.cloud.holding = MachinePlanName.anywhere;
         world.appWatches(world.account.watch());
         await world.signsIn(
           () => world.account.signIn(),
@@ -590,7 +889,7 @@ void main() {
   );
 
   group(
-    'Given the machine signed in, its account holding Anywhere, so it keeps a pass, a relay whose gate admits every key, which ruddr.sh doesn\'t hold as its own, as before its relays are deployed, '
+    'Given the machine signed in, its account holding Anywhere, a relay whose gate admits every key, which ruddr.sh doesn\'t hold as its own, as before its relays are deployed, '
     'and Anywhere\'s endpoint following the account, dialing that relay, and Anywhere\'s record following them both,',
     () {
       late AccountWorld world;
@@ -601,7 +900,7 @@ void main() {
           machineId: '5d41402abc4b2a76b9719d911017c592',
         );
         await world.serverStarts();
-        world.cloud.holding = Plan.anywhere;
+        world.cloud.holding = MachinePlanName.anywhere;
         world.appWatches(world.account.watch());
         await world.signsIn(
           () => world.account.signIn(),

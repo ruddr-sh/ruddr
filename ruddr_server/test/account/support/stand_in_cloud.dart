@@ -3,33 +3,27 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:ruddr_cloud_client/ruddr_cloud_client.dart' as cloud;
-import 'package:ruddr_pass/ruddr_pass.dart';
 import 'package:test/test.dart';
 
 /// Ruddr's cloud, stood in for the account's tests (S418, S419; mechanics
 /// only): an HTTP server on a free port of 127.0.0.1 that answers the calls
-/// ruddr_cloud_client makes of the cloud's machine endpoints, in the
-/// client's own encoding, as ruddr_cloud_server's machines.dart and
-/// machine_endpoints.dart answer them, with no database. It holds one
-/// sign-in at a time, whose link lasts 15 minutes on the test's clock
-/// ([now]), and signs each pass for 14 days from then, for the account its
-/// browser finished it for, with [key] unless [signer] names another. Its
-/// `machine` calls take the credential its collect gave alone, as the
-/// cloud's do; its plan is [machinePlan]. Each push it relays (S449) is
-/// sent unless [answerPushes] says otherwise. What it was asked is in
-/// [calls], [starts], [startedFor], [siteLinks], [pushes] and
-/// [credentials]; what Anywhere told it (S480) in [keys], [homeRelays]
-/// and [tickets].
+/// ruddr_cloud_client makes of the cloud's machine endpoints, in the client's
+/// own encoding, as ruddr_cloud_server's machines.dart and
+/// machine_endpoints.dart answer them, with no database. It holds one sign-in
+/// at a time, whose link lasts 15 minutes on the test's clock ([now]), and says
+/// what its account holds ([holding]) until 14 days from then. Its `machine`
+/// calls take the credential its collect gave, or [knows] named, alone, as the
+/// cloud's do; its plan is [machinePlan]. Each push it relays (S449) is sent
+/// unless [answerPushes] says otherwise. What it was asked is in [calls],
+/// [starts], [startedFor], [siteLinks], [pushes] and [credentials]; what
+/// Anywhere told it (S480) in [keys], [homeRelays] and [tickets].
 final class StandInCloud {
-  StandInCloud._(this._server, {required this.now, required this.key});
+  StandInCloud._(this._server, {required this.now});
 
   /// One on a free port, stopped after the test that made it.
-  static Future<StandInCloud> start({
-    required DateTime Function() now,
-    required PassSigningKey key,
-  }) async {
+  static Future<StandInCloud> start({required DateTime Function() now}) async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-    final cloud = StandInCloud._(server, now: now, key: key);
+    final cloud = StandInCloud._(server, now: now);
     server.listen(cloud._answer);
     addTearDown(cloud.stop);
     return cloud;
@@ -39,9 +33,6 @@ final class StandInCloud {
 
   /// The test's clock.
   final DateTime Function() now;
-
-  /// The key it signs passes with.
-  final PassSigningKey key;
 
   /// Its address, as ThisMachine.cloud gives one.
   String get address => 'http://127.0.0.1:${_server.port}/';
@@ -58,8 +49,9 @@ final class StandInCloud {
   /// How long a sign-in's link lasts, as the cloud's.
   static const signInLasts = Duration(minutes: 15);
 
-  /// How long a pass lasts, as the cloud's.
-  static const passLasts = Duration(days: 14);
+  /// How long what its account holds stands once it said it, as the
+  /// cloud's.
+  static const holdingLasts = Duration(days: 14);
 
   /// Each call it was asked, as `endpoint.method`, in order, those it
   /// didn't answer while [reachable] was false among them.
@@ -118,32 +110,21 @@ final class StandInCloud {
   /// ([holding]), as the cloud's.
   final tickets = <({String ticket, bool took})>[];
 
-  /// The plan the account holds, which its passes name; none while it
-  /// holds nothing, and its passes are none.
-  Plan? holding;
+  /// The plan the account holds, as `machine.holding` answers it; none
+  /// while it holds nothing.
+  cloud.MachinePlanName? holding;
 
   /// What `machine.plan` answers: the plan the account holds as the app's
   /// R reads it; none while it never held one.
   cloud.MachinePlan? machinePlan;
 
-  /// The word [machinePlan]'s plan is sent as, when set, such as one a
-  /// later cloud sells.
+  /// The word [holding] and [machinePlan]'s plan are sent as, when set,
+  /// such as one a later cloud sells.
   String? planWord;
 
-  /// The email its passes name; none, as a pass the cloud signed before
-  /// its passes named one.
+  /// The account's email, which `machine.holding` names; none while it has
+  /// none.
   String? email;
-
-  /// The key its passes are signed with: [key] unless it names another.
-  PassSigningKey? signer;
-
-  /// The machine its passes name: the one signed in unless it names
-  /// another.
-  String? passMachine;
-
-  /// The account its passes name: the one signed in unless it names
-  /// another.
-  String? passAccount;
 
   /// What each call is answered with while set, whatever it asks: the
   /// status, and the body, as a cloud's server that fails answers.
@@ -174,7 +155,7 @@ final class StandInCloud {
   Completer<void>? keysHeld;
 
   /// The calls answered 503, as by a cloud's server that fails, while
-  /// named here, such as `machine.renewPass`.
+  /// named here, such as `machine.holding`.
   final failing = <String>{};
 
   /// Whether it refuses every credential, as one no machine's.
@@ -185,29 +166,20 @@ final class StandInCloud {
   var reachable = true;
 
   DateTime? _endsAt;
-  String? _machine;
   ({String credential, cloud.UuidValue account})? _finished;
   ({String credential, cloud.UuidValue account})? _collected;
 
   /// Finishes the sign-in under way as its browser does, for [account]:
-  /// its next collect gives [credential], and the pass its holding makes.
+  /// its next collect gives [credential].
   void finish({required String credential, required cloud.UuidValue account}) {
     _finished = (credential: credential, account: account);
   }
 
-  /// The pass it signs now for [machine] and [account], or none while it
-  /// holds nothing.
-  String? passFor(String machine, cloud.UuidValue account) => switch (holding) {
-    null => null,
-    final plan => (signer ?? key).sign(
-      account: passAccount ?? account.uuid,
-      email: email,
-      machine: passMachine ?? machine,
-      plan: plan,
-      issuedAt: now(),
-      endsAt: now().add(passLasts),
-    ),
-  };
+  /// Knows [credential] as [account]'s machine's, as one signed in before
+  /// the test.
+  void knows({required String credential, required cloud.UuidValue account}) {
+    _collected = (credential: credential, account: account);
+  }
 
   /// Stops it: each call after is refused.
   Future<void> stop() => _server.close(force: true);
@@ -251,7 +223,7 @@ final class StandInCloud {
       return;
     }
     final held = switch (call) {
-      'machine.renewPass' => renewalsHeld,
+      'machine.holding' => renewalsHeld,
       'machine.plan' => plansHeld,
       _ => null,
     };
@@ -265,10 +237,7 @@ final class StandInCloud {
           'credential': 42,
         },
         'machineSignIn.collect' => _collect(arguments),
-        'machine.renewPass' => _holding(
-          arguments,
-          (collected) => passFor(_machine!, collected.account),
-        ),
+        'machine.holding' => _holding(arguments, (_) => _held()),
         'machine.signOut' => _holding(arguments, (_) {
           _collected = null;
           return null;
@@ -316,7 +285,6 @@ final class StandInCloud {
       plan: arguments['plan'] as String?,
       cycle: arguments['cycle'] as String?,
     ));
-    _machine = arguments['machineId'] as String;
     _endsAt = now().add(signInLasts);
     _finished = null;
     return cloud.MachineSignInStarted(
@@ -341,9 +309,21 @@ final class StandInCloud {
       finished: true,
       credential: finished.credential,
       account: finished.account,
-      pass: passFor(_machine!, finished.account),
     );
   }
+
+  /// [holding], its plan sent as [planWord] when set.
+  Map<String, dynamic>? _held() => switch (holding) {
+    null => null,
+    final plan => {
+      ...cloud.MachineHolding(
+        email: email,
+        plan: plan,
+        until: now().add(holdingLasts),
+      ).toJson(),
+      'plan': planWord ?? plan.name,
+    },
+  };
 
   /// [machinePlan], its plan sent as [planWord] when set.
   Map<String, dynamic>? _plan() => switch (machinePlan) {
@@ -427,7 +407,7 @@ final class StandInCloud {
             'with no padding.',
       );
     }
-    final took = holding == Plan.anywhere;
+    final took = holding == cloud.MachinePlanName.anywhere;
     tickets.add((ticket: ticket, took: took));
     return took;
   }

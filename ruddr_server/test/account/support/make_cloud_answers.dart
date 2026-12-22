@@ -43,10 +43,15 @@ Future<void> main() async {
         account: cloud.UuidValue.fromString(
           '0b9d2c4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e',
         ),
-        pass: 'a.signed.pass',
       ),
     ),
-    'machine.renewPass': answer('a.renewed.pass'),
+    'machine.holding': answer(
+      cloud.MachineHolding(
+        email: 'you@example.com',
+        plan: cloud.MachinePlanName.anywhere,
+        until: DateTime.utc(2026, 12, 24, 9),
+      ),
+    ),
     'machine.signOut': answer(null),
     'machine.plan': answer(
       cloud.MachinePlan(
@@ -81,7 +86,7 @@ Future<void> main() async {
         reason: cloud.MachineSignInRefusal.tooManyAttempts,
       ),
     ),
-    'machine.renewPass': refusal(
+    'machine.holding': refusal(
       cloud.MachineCredentialRefused(
         message: 'That credential isn\'t this machine\'s any more.',
       ),

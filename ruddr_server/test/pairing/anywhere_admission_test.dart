@@ -4,7 +4,8 @@ library;
 
 import 'dart:async';
 
-import 'package:ruddr_pass/ruddr_pass.dart' show Plan;
+import 'package:ruddr_cloud_client/ruddr_cloud_client.dart'
+    show MachinePlanName;
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/pairing/pairing.dart';
 import 'package:test/test.dart';
@@ -33,8 +34,8 @@ void main() {
       wifi = await EchoListener.start();
     });
 
-    /// The endpoint in front of [wifi], for a machine whose pass holds
-    /// Anywhere, admitting whom [admits] says: what a phone dials.
+    /// The endpoint in front of [wifi], for a machine whose account
+    /// holds Anywhere, admitting whom [admits] says: what a phone dials.
     Future<StringBuffer> endpointOf(
       Future<bool> Function(String endpointId) admits,
     ) async {
@@ -43,7 +44,7 @@ void main() {
         Stream.value(
           RuddrAccount(
             stage: RuddrAccountStage.signedIn,
-            plan: Plan.anywhere.name,
+            plan: MachinePlanName.anywhere.name,
             until: DateTime.utc(2026, 12, 15),
           ),
         ),

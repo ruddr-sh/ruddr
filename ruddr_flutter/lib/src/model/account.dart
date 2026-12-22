@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 /// Where this machine stands with its Ruddr account, as the server's watch
-/// tells it (S418; payments.md, *Signing in and the pass*): signed out,
+/// tells it (S418; payments.md, *Signing in and the plan*): signed out,
 /// signing in through your browser, or signed in. Nothing on the desk waits
 /// on it (go-to-market/p1 A): signing in is for Anywhere.
 @immutable
@@ -39,14 +39,14 @@ final class SigningIn extends Account {
 }
 
 /// Signed in, to the account whose [id] Ruddr's cloud gives it, which
-/// stays the same through its passes; with the [plan] its pass names, as
-/// the pass words it, such as `anywhere`: the raw word, so that a plan the
-/// cloud adds still reads (SPEC §12.1); the [email] its account signed up
-/// with, as its pass names it, none for a pass signed before passes named
-/// one; and when the pass ends, [until]. Each but the id is none while it
-/// holds no pass yet. [held] is the plan its account holds, as Ruddr's
-/// cloud last read it for the R (S419; payments.md, *Your plan, in the
-/// app*): none until it's read, and for one the app doesn't know.
+/// stays the same through its plans; with the [plan] it holds, as the
+/// server words it, such as `anywhere`: the raw word, so that a plan the
+/// cloud adds still reads (SPEC §12.1); its account's [email], none while
+/// it has none; and when that ends unless the cloud says more, [until].
+/// Each but the id is none while the account holds nothing, and until the
+/// cloud first says. [held] is that plan as Ruddr's cloud last read it for
+/// the R (S419; payments.md, *Your plan, in the app*): none until it's
+/// read, and for one the app doesn't know.
 final class SignedIn extends Account {
   const SignedIn({this.id, this.plan, this.email, this.until, this.held});
 

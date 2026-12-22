@@ -150,7 +150,6 @@ const openPaths = [
   'ruddr_server',
   'ruddr_client',
   'ruddr_cloud/ruddr_cloud_client',
-  'ruddr_cloud/ruddr_pass',
   'tool',
   '.github',
   '.agents/skills/design-qa-coordinator/scripts',

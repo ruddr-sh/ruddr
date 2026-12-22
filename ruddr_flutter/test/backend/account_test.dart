@@ -8,7 +8,7 @@ import '../support/heard.dart';
 import 'server_backend_test.dart' show backendOver;
 
 // This machine's Ruddr account as the window reads it from the server's
-// watch (S418; payments.md, *Signing in and the pass*), and its sign-in and
+// watch (S418; payments.md, *Signing in and the plan*), and its sign-in and
 // sign-out as the window asks the server for them.
 
 void main() {
@@ -53,7 +53,7 @@ void main() {
     );
 
     test(
-      'when the server tells it signed in to account 6f1c3a52-0b7e-4c1d-9a2f-3e5b8d7c4a10, its pass on Anywhere until Dec 24, '
+      'when the server tells it signed in to account 6f1c3a52-0b7e-4c1d-9a2f-3e5b8d7c4a10, on Anywhere until Dec 24, '
       'then the window reads it signed in to that account, on anywhere, until Dec 24.',
       () async {
         await api.tellAccount(
@@ -79,7 +79,7 @@ void main() {
     );
 
     test(
-      'when the server tells it signed in as you@example.com, its pass on Anywhere until Dec 24, its account holding Anywhere monthly through Paddle in its 7 days until Nov 26, \$9.99 charged then on the card ending 4242, '
+      'when the server tells it signed in as you@example.com, on Anywhere until Dec 24, its account holding Anywhere monthly through Paddle in its 7 days until Nov 26, \$9.99 charged then on the card ending 4242, '
       'then the window reads it signed in as you@example.com on anywhere until Dec 24, holding that plan.',
       () async {
         await api.tellAccount(
@@ -195,7 +195,7 @@ void main() {
       },
     );
 
-    test('when the server tells it signed in, holding no pass yet, '
+    test('when the server tells it signed in, holding no plan yet, '
         'then the window reads it signed in, on no plan.', () async {
       await api.tellAccount(
         wire.RuddrAccount(stage: wire.RuddrAccountStage.signedIn),

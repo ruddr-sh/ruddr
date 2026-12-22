@@ -1,5 +1,6 @@
 import 'package:ruddr_client/endpoint_id.dart';
-import 'package:ruddr_pass/ruddr_pass.dart' show Plan;
+import 'package:ruddr_cloud_client/ruddr_cloud_client.dart'
+    show MachinePlanName;
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/pairing/anywhere_record.dart';
 import 'package:ruddr_server/src/pairing/pairing.dart';
@@ -31,7 +32,7 @@ void main() {
 
     /// A world whose machine is signed in, the browser finishing it as
     /// the cloud gives `credential-of-devbox`.
-    Future<AccountWorld> signedIn({required Plan? holding}) async {
+    Future<AccountWorld> signedIn({required MachinePlanName? holding}) async {
       final world = await AccountWorld.make(
         machineId: '5d41402abc4b2a76b9719d911017c592',
       );
@@ -87,7 +88,7 @@ void main() {
         late Pairing pairing;
 
         setUp(() async {
-          world = await signedIn(holding: Plan.anywhere);
+          world = await signedIn(holding: MachinePlanName.anywhere);
           pairing = pairingHere();
           recordFollows(world, pairing);
           await keysTaken(world, 1);
@@ -121,7 +122,7 @@ void main() {
         late Pairing pairing;
 
         setUp(() async {
-          world = await signedIn(holding: Plan.anywhere);
+          world = await signedIn(holding: MachinePlanName.anywhere);
           pairing = pairingHere();
           await phoneClaims(pairing, phoneA);
           recordFollows(world, pairing);
@@ -154,7 +155,7 @@ void main() {
             machineId: '5d41402abc4b2a76b9719d911017c592',
           );
           await world.serverStarts();
-          world.cloud.holding = Plan.anywhere;
+          world.cloud.holding = MachinePlanName.anywhere;
           world.appWatches(world.account.watch());
           pairing = pairingHere();
           await phoneClaims(pairing, phoneA);
@@ -193,7 +194,7 @@ void main() {
         late Pairing pairing;
 
         setUp(() async {
-          world = await signedIn(holding: Plan.anywhere);
+          world = await signedIn(holding: MachinePlanName.anywhere);
           pairing = pairingHere();
           await phoneClaims(pairing, phoneA);
           await world.account.close();
@@ -229,7 +230,7 @@ void main() {
         late Pairing pairing;
 
         setUp(() async {
-          world = await signedIn(holding: Plan.anywhere);
+          world = await signedIn(holding: MachinePlanName.anywhere);
           pairing = pairingHere();
           recordFollows(world, pairing);
           await keysTaken(world, 1);

@@ -16,9 +16,8 @@ import 'package:ruddr_server/src/machine/this_machine.dart';
 import 'package:ruddr_server/src/pairing/endpoint_key.dart';
 
 import '../hc/support/waits.dart' show until, untilDone;
-import '../server_start_test.dart' show StartedServer;
 import '../pairing/support/anywhere_phones.dart'
-    show anywhereEnvironment, signedInWithAnywhere;
+    show anywhereBound, anywhereEnvironment, signedInWithAnywhere;
 import '../support/executables.dart' show writeExecutable;
 import '../support/iroh_library.dart';
 import '../support/scratch_files.dart' show writeFiles;
@@ -306,16 +305,21 @@ void main() {
       );
 
       group(
-        'when the unit\'s command runs signed in with a pass the test\'s key signed, RUDDR_PASS_KEYS naming that key, Ruddr\'s cloud at a port nothing listens on (S479),',
+        'when the unit\'s command runs signed in to an account that holds Anywhere, its Wi-Fi listener on a free port, naming no iroh library, Ruddr\'s cloud at a port nothing listens on (S479),',
         () {
+          late List<int> carried;
           late String output;
+          late String keyId;
 
           setUpAll(() async {
+            carried = await File(
+              '$serviceDir/bundle/bin/libirohdart_ffi.so',
+            ).readAsBytes();
             final account = Directory('$serviceDir/account');
             addTearDown(() async {
               if (await account.exists()) await account.delete(recursive: true);
             });
-            await writeFiles(serviceDir, await signedInWithAnywhere());
+            await writeFiles(serviceDir, signedInWithAnywhere());
             final runtime = await Directory('${root.path}/run').create();
             await Process.run('chmod', ['700', runtime.path]);
             final command = unit['ExecStart']!;
@@ -331,7 +335,8 @@ void main() {
               workingDirectory: unit['WorkingDirectory'],
               environment: {
                 ...unitEnvironment,
-                ...await anywhereEnvironment(),
+                ...await anywhereEnvironment()
+                  ..remove(AnywhereEndpoint.libraryVariable),
                 'HOME': '${root.path}/home',
                 // The tests' wslpath first, so it finds no drive of Windows'
                 // (S547; noWindows).
@@ -357,56 +362,17 @@ void main() {
               server.stderr.transform(utf8.decoder).forEach(lines.write),
             ]);
             await until(
-              () => '$lines'.contains('account: a pass was refused'),
+              () => '$lines'.contains('anywhere: $anywhereBound'),
               within: const Duration(seconds: 60),
-              what: 'its account to read the pass it keeps',
+              what: 'its Anywhere endpoint to bind',
             );
             server.kill(ProcessSignal.sigterm);
             await server.exitCode.timeout(const Duration(seconds: 30));
             stopped = true;
             await done.timeout(const Duration(seconds: 30));
             output = '$lines';
-          });
-
-          test(
-            'then it refuses the pass, its key not the cloud\'s, as an installed server takes no other.',
-            () {
-              expect(
-                output,
-                contains(
-                  'account: a pass was refused, and isn\'t kept: unknownKey',
-                ),
-              );
-            },
-          );
-        },
-      );
-
-      group(
-        'when the bundle\'s server runs as a development run in a folder of its own, signed in with a pass the test\'s key signed, its Wi-Fi listener on a free port, naming no iroh library (S479),',
-        () {
-          late List<int> carried;
-          late StartedServer server;
-          late String keyId;
-
-          setUpAll(() async {
-            carried = await File(
-              '$serviceDir/bundle/bin/libirohdart_ffi.so',
-            ).readAsBytes();
-            server = await StartedServer.start(
-              executable: '$serviceDir/bundle/bin/main',
-              listeners: 2,
-              files: await signedInWithAnywhere(),
-              environment: {
-                ...await anywhereEnvironment(),
-              }..remove(AnywhereEndpoint.libraryVariable),
-            );
-            addTearDown(server.stop);
-            await server.untilSaid(
-              'anywhere: your phones reach this server through Anywhere as',
-            );
             final secret = await File(
-              '${server.folder}/${EndpointKey.folderName}/${EndpointKey.fileName}',
+              '$serviceDir/${EndpointKey.folderName}/${EndpointKey.fileName}',
             ).readAsBytes();
             final public = await (await Ed25519().newKeyPairFromSeed(
               secret,
@@ -425,7 +391,7 @@ void main() {
             'then its server binds Anywhere\'s endpoint as its key\'s EndpointId, with the library beside it.',
             () {
               expect(
-                server.output,
+                output,
                 contains(
                   'anywhere: your phones reach this server through Anywhere '
                   'as $keyId, directly at ',

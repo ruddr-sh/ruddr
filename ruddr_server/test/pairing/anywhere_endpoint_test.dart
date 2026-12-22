@@ -18,10 +18,8 @@ import 'support/wifi_clients.dart';
 
 /// Anywhere's endpoint on the server (S479; anywhere.md, How the two meet;
 /// anywhere/p1 A), on this machine's iroh library: the compiled server,
-/// signed in with a pass the test's own key signed, as a development run
-/// takes one (CloudAccount.passKeysVariable), its Wi-Fi listener on a free
-/// port behind its endpoint, and
-/// phones of the test's own, each an iroh endpoint dialling it directly on
+/// signed in to an account that holds Anywhere, its Wi-Fi listener on a
+/// free port behind its endpoint, and phones of the test's own, each an iroh endpoint dialling it directly on
 /// loopback, with no relay. A test's client calls through a phone's
 /// connection as through the Wi-Fi listener, pinning the key a code's QR
 /// carries: each of its TCP connections a stream of that connection.
@@ -59,7 +57,7 @@ void main() {
       .then<Object?>((answer) => answer, onError: (Object error) => error);
 
   group(
-    'Given the compiled server signed in with a pass that holds Anywhere, with its Wi-Fi listener on a free port, and a phone that paired on the Wi-Fi with the code your app made, naming its EndpointId,',
+    'Given the compiled server signed in to an account that holds Anywhere, with its Wi-Fi listener on a free port, and a phone that paired on the Wi-Fi with the code your app made, naming its EndpointId,',
     () {
       late StartedServer server;
       late EndpointAddr at;
@@ -70,7 +68,7 @@ void main() {
       setUpAll(() async {
         server = await StartedServer.start(
           listeners: 2,
-          files: await signedInWithAnywhere(),
+          files: signedInWithAnywhere(),
           environment: await anywhereEnvironment(),
         );
         addTearDown(server.stop);
@@ -238,7 +236,7 @@ void main() {
   );
 
   group(
-    'Given the compiled server signed in with a pass that holds Anywhere, with its Wi-Fi listener on a free port, and your app\'s Pair a phone panel open, showing a code,',
+    'Given the compiled server signed in to an account that holds Anywhere, with its Wi-Fi listener on a free port, and your app\'s Pair a phone panel open, showing a code,',
     () {
       late StartedServer server;
       late EndpointAddr at;
@@ -248,7 +246,7 @@ void main() {
       setUpAll(() async {
         server = await StartedServer.start(
           listeners: 2,
-          files: await signedInWithAnywhere(),
+          files: signedInWithAnywhere(),
           environment: await anywhereEnvironment(),
         );
         addTearDown(server.stop);
@@ -423,7 +421,7 @@ void main() {
   );
 
   group(
-    'Given the compiled server signed in with a pass that holds Anywhere, with its Wi-Fi listener on a free port, and a phone paired on the Wi-Fi with its EndpointId, its call through Anywhere answered,',
+    'Given the compiled server signed in to an account that holds Anywhere, with its Wi-Fi listener on a free port, and a phone paired on the Wi-Fi with its EndpointId, its call through Anywhere answered,',
     () {
       late StartedServer server;
       late String appToken;
@@ -432,7 +430,7 @@ void main() {
       setUpAll(() async {
         server = await StartedServer.start(
           listeners: 2,
-          files: await signedInWithAnywhere(),
+          files: signedInWithAnywhere(),
           environment: await anywhereEnvironment(),
         );
         addTearDown(server.stop);
@@ -469,14 +467,14 @@ void main() {
         });
 
         test(
-          'then the phone\'s connection closes, the endpoint closed as the machine keeps no pass.',
+          'then the phone\'s connection closes, the endpoint closed as the machine holds no Anywhere signed out.',
           () {
             expect(
               [closed, server.output],
               [
                 isNotEmpty,
                 contains(
-                  'anywhere: Anywhere\'s endpoint closed: this machine keeps no pass with Anywhere',
+                  'anywhere: Anywhere\'s endpoint closed: this machine\'s account holds no Anywhere',
                 ),
               ],
             );
@@ -487,7 +485,7 @@ void main() {
   );
 
   group(
-    'Given the compiled server signed in with a pass that holds Anywhere, with its Wi-Fi listener on a free port, Ruddr\'s cloud answering each call with a failure, '
+    'Given the compiled server signed in to an account that holds Anywhere, with its Wi-Fi listener on a free port, Ruddr\'s cloud answering each call with a failure, '
     'and a phone that paired on the Wi-Fi with the code your app made, naming its EndpointId, the keys failing to reach ruddr.sh as the server started and at the claim,',
     () {
       late StartedServer server;
@@ -497,14 +495,11 @@ void main() {
       late String token;
 
       setUpAll(() async {
-        final cloud = await StandInCloud.start(
-          now: DateTime.now,
-          key: testPassKey,
-        );
+        final cloud = await StandInCloud.start(now: DateTime.now);
         cloud.failure = (status: 503, body: '');
         server = await StartedServer.start(
           listeners: 2,
-          files: await signedInWithAnywhere(),
+          files: signedInWithAnywhere(),
           environment: {
             ...await anywhereEnvironment(),
             'RUDDR_CLOUD': cloud.address,

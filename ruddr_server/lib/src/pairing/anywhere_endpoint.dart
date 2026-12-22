@@ -6,7 +6,8 @@ import 'package:iroh_quic/iroh_quic.dart';
 import 'package:ruddr_client/anywhere.dart';
 import 'package:ruddr_client/endpoint_id.dart';
 import 'package:ruddr_client/socket_pass.dart';
-import 'package:ruddr_pass/ruddr_pass.dart' show Plan;
+import 'package:ruddr_cloud_client/ruddr_cloud_client.dart'
+    show MachinePlanName;
 
 import '../generated/protocol.dart';
 import '../serial.dart';
@@ -20,21 +21,20 @@ import 'endpoint_key.dart';
 /// nothing reaches n0's servers, as it binds with an address lookup of its
 /// own that finds no one, never iroh's plain `bind`.
 ///
-/// - **It runs while the machine's pass holds Anywhere** ([follow]):
-///   while it's signed in and keeps a pass, the plan Ruddr sells. It binds
-///   as a pass comes, and closes, its connections with it, as the machine
-///   keeps none: signed out, a renewal that answered none, or a pass that
-///   ended. A relay checks a key only as it connects, so a connection
-///   open when the plan ends would go on relaying (anywhere.md, The
-///   relays). The desk is never gated (go-to-market/p1 A).
+/// - **It runs while the machine's account holds Anywhere** ([follow]), as
+///   Ruddr's cloud last said and until the end it said. It binds as that
+///   starts, and closes, its connections with it, as that ends: signed out,
+///   holding nothing any more, or past that end. A relay checks a key only as it
+///   connects, so a connection open when the plan ends would go on relaying
+///   (anywhere.md, The relays). The desk is never gated (go-to-market/p1 A).
 /// - **It dials its relays once ruddr.sh holds its keys** ([keysTaken];
 ///   S480): a relay admits only the keys ruddr.sh holds, and a sign-in
 ///   replaces the machine's record there, its keys with it. Until then,
 ///   and after each sign-out, it runs direct alone.
 /// - **A relay's denial** stops its dialing: it binds again with no
-///   relays, direct alone, until the next pass, one with another end, or
-///   until ruddr.sh takes its keys again, as each retry would be a call to
-///   ruddr.sh.
+///   relays, direct alone, until ruddr.sh says Anywhere holds until
+///   another end, as each day's renewal does, or until it takes its keys
+///   again, as each retry would be a call to ruddr.sh.
 /// - **Whom it admits** ([admits]; Pairing.admitsOnAnywhere): asked as a
 ///   connection opens, and again at each stream it opens. One it doesn't
 ///   admit is closed there, before any of its bytes reach the Wi-Fi
@@ -105,12 +105,12 @@ final class AnywhereEndpoint {
   String? _homeRelay;
   var _closed = false;
 
-  /// The end of the pass the machine keeps, as [follow] read it last;
-  /// none while it keeps none.
-  DateTime? _pass;
+  /// The end of the account's Anywhere, as [follow] read it last; none
+  /// while it doesn't hold it.
+  DateTime? _until;
 
-  /// The end of the pass a relay denied this server under, until the next
-  /// pass comes: while set, it dials no relay.
+  /// The end of the Anywhere a relay denied this server under, until the
+  /// cloud says it holds with another: while set, it dials no relay.
   DateTime? _deniedUnder;
 
   /// Whether ruddr.sh took the server's keys under the machine's sign-in
@@ -126,14 +126,14 @@ final class AnywhereEndpoint {
   Stream<String> get homeRelays => _homeRelays.stream;
 
   /// Binds as [account], the machine's account as the server watches it,
-  /// says the machine keeps a pass, and closes as it says it keeps none.
+  /// says it holds Anywhere, and closes as it says it doesn't.
   void follow(Stream<RuddrAccount> account) {
     _following = account.listen((read) {
       final signedIn = read.stage == RuddrAccountStage.signedIn;
-      final pass = signedIn && read.plan == Plan.anywhere.name
+      final until = signedIn && read.plan == MachinePlanName.anywhere.name
           ? read.until
           : null;
-      unawaited(_turns.run(() => _passIs(pass, signedIn: signedIn)));
+      unawaited(_turns.run(() => _heldUntil(until, signedIn: signedIn)));
     });
   }
 
@@ -142,44 +142,44 @@ final class AnywhereEndpoint {
   /// from then on, bound again with them where it ran direct alone for want
   /// of them. Done once that's done. A take after the first under a
   /// sign-in, as at a claim or a reset, changes nothing: a relay's denial
-  /// holds until the next pass (anywhere.md), and what's connected direct
+  /// holds until the next renewal (anywhere.md), and what's connected direct
   /// stays.
   Future<void> keysTaken() => _turns.run(() async {
     if (_keysTaken) return;
     _keysTaken = true;
-    if (_closed || _deniedUnder != null || relays.isEmpty || _pass == null) {
+    if (_closed || _deniedUnder != null || relays.isEmpty || _until == null) {
       return;
     }
     await _shut(null);
     await _bind();
   });
 
-  /// Binds while [pass], the end of the one the machine keeps, is there,
-  /// or closes while none is; and dials the relays again once a pass comes
-  /// that isn't the one a relay denied. Signed out, [signedIn] false, the
+  /// Binds while [until], the end of the account's Anywhere, is there, or
+  /// closes while none is; and dials the relays again once it's another
+  /// than the one a relay denied it under. Signed out, [signedIn] false, the
   /// keys ruddr.sh held for it are gone with its record there.
-  Future<void> _passIs(DateTime? pass, {required bool signedIn}) async {
-    _pass = pass;
+  Future<void> _heldUntil(DateTime? until, {required bool signedIn}) async {
+    _until = until;
     if (!signedIn) _keysTaken = false;
-    if (pass == null) {
-      return _shut('this machine keeps no pass with Anywhere');
+    if (until == null) {
+      return _shut('this machine\'s account holds no Anywhere');
     }
-    if (_deniedUnder case final denied? when denied != pass) {
+    if (_deniedUnder case final denied? when denied != until) {
       _deniedUnder = null;
-      _log('a new pass came: its relays are dialed again');
+      _log('ruddr.sh says Anywhere holds: its relays are dialed again');
       await _shut(null);
     }
     await _bind();
   }
 
   /// A relay's denial of [endpoint], for [reason]: it binds again with no
-  /// relay until the next pass.
+  /// relay until the next renewal.
   Future<void> _denied(Endpoint endpoint, String reason) async {
     if (!identical(_endpoint, endpoint) || _deniedUnder != null) return;
-    _deniedUnder = _pass;
+    _deniedUnder = _until;
     _log(
       'a relay refused this server ($reason): it runs direct, its relays '
-      'dialed again at the next pass',
+      'dialed again at the next renewal',
     );
     await _shut(null);
     await _bind();

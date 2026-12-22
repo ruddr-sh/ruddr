@@ -1531,10 +1531,10 @@ abstract interface class Backend {
   Stream<Machine> watchMachine();
 
   /// Where this machine stands with its Ruddr account (S418; payments.md,
-  /// *Signing in and the pass*), now, then again at each change: signed
+  /// *Signing in and the plan*), now, then again at each change: signed
   /// out, signing in through your browser, with its link and when that
-  /// ends, or signed in, with the plan and the email its pass names, when
-  /// the pass ends, and the plan its account holds, once read.
+  /// ends, or signed in, with the plan its account holds, its email and
+  /// the plan's end, and that plan as the R shows it, once read.
   Stream<Account> watchAccount();
 
   /// Starts signing the machine in (S418): the link for your browser to
@@ -1548,7 +1548,7 @@ abstract interface class Backend {
   Future<void> cancelSignIn();
 
   /// Signs the machine out (S418): the server forgets its credential and
-  /// its pass, even when Ruddr's cloud can't be reached, and
+  /// what its account holds, even when Ruddr's cloud can't be reached, and
   /// [watchAccount] reads it signed out.
   Future<void> signOut();
 

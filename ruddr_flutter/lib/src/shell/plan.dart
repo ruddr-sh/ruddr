@@ -144,7 +144,7 @@ enum PlanToast { declined, trialEnds }
 typedef PlanTold = ({DateTime? declined, DateTime? trialEnds});
 
 /// What this machine has told of each account's plan ([PlanTold]), by the
-/// account's id ([SignedIn.id]), which stays through its passes, as you
+/// account's id ([SignedIn.id]), which stays through its plans, as you
 /// may sign in to another account on it and back, each told its own. An
 /// account the server reads no id for is told under none, "".
 typedef PlansTold = Map<String, PlanTold>;

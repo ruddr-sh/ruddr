@@ -316,8 +316,8 @@ final class ThisMachine {
   final FolderPaths paths;
 
   /// The address of Ruddr's cloud (S418; payments.md, Signing in and the
-  /// pass), which the machine signs in to and renews its pass from, with
-  /// its trailing `/`: [defaultCloud] unless [cloudVariable] or the
+  /// plan), which the machine signs in to and asks what its account holds,
+  /// with its trailing `/`: [defaultCloud] unless [cloudVariable] or the
   /// settings file's `cloud:` names another.
   final String cloud;
 

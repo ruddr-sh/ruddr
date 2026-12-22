@@ -15,7 +15,7 @@ import '../support/system.dart';
 // Signing in as design page 79 v3 draws it, at its window's size: the R's
 // menu signed out (#r-out), its wait while your browser signs you in
 // (#r-wait), a link that ran out (#r-ended), and your account once you're
-// in (#r-in), its head naming the plan alone until the pass names the
+// in (#r-in), its head naming the plan alone until the server names the
 // account (the coordinator on A285, 1). Made-up chats, each a still.
 
 /// A clock at 14:30 that day, so that the link works until 14:45.

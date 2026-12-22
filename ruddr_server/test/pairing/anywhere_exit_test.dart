@@ -17,7 +17,7 @@ import '../hc/support/waits.dart';
 /// timeout. The runner ends them itself.
 void main() {
   group(
-    'Given the endpoint\'s pass test, which binds the server\'s endpoint and a phone\'s, '
+    'Given the endpoint\'s holding test, which binds the server\'s endpoint and a phone\'s, '
     'when it runs in a process of its own, and its tests pass,',
     () {
       late int exitCode;
@@ -27,7 +27,7 @@ void main() {
           'test',
           '-r',
           'expanded',
-          'test/pairing/anywhere_pass_test.dart',
+          'test/pairing/anywhere_holding_test.dart',
           '--plain-name',
           'then the endpoint binds again',
         ]);

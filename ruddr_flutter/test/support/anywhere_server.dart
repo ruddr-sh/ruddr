@@ -1,9 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:crypto/crypto.dart' show sha256;
 import 'package:ruddr_flutter/src/backend/token_keep.dart';
-import 'package:ruddr_pass/ruddr_pass.dart';
 
 import 'iroh.dart';
 
@@ -11,54 +9,28 @@ import 'iroh.dart';
 // own tests start it (`signedInWithAnywhere`, `anywhereEnvironment`), which
 // the app's tests can't import, mechanics only.
 
-/// The key the tests sign the server's pass with, which
-/// [anywhereEnvironment] names to it.
-final testPassKey = PassSigningKey.generate(id: 'the-anywhere-tests-key');
-
-/// This machine's id as Ruddr's server reads it (`MachineId`, S418): the
-/// SHA-256 of Ruddr's salt and the system's own id. A pass names the
-/// machine it's for by it. The server these tests start finds no drive of
-/// Windows' (S547; `StartedServer`), so its id is Linux's `/etc/machine-id`
-/// inside WSL too, never Windows' `MachineGuid`, and so is this one, read
-/// with no Windows program. A copy of the server's reading: the server
-/// tells its id to ruddr.sh alone, as a sign-in starts, never to the app,
-/// and the server these tests start is signed in already (A332's review).
-Future<String> thisMachineId() async {
-  final system = (await File('/etc/machine-id').readAsString()).trim();
-  return sha256
-      .convert(
-        utf8.encode('ruddr.sh machine id, 2026-12\n${system.toLowerCase()}'),
-      )
-      .toString();
-}
-
 /// What a machine signed in keeps in its data folder: a credential and an
-/// account no cloud knows, and a pass [testPassKey] signed for this
-/// machine, holding Anywhere for 14 days from now; its renewal far off, so
-/// the server starts signed in with it.
-Future<Map<String, String>> signedInWithAnywhere() async {
-  const account = '00000000-0000-4000-8000-000000000001';
-  final now = DateTime.now().toUtc();
-  return {
-    'account/account.json': jsonEncode({
-      'credential': 'a-test-credential',
-      'account': account,
-      'pass': testPassKey.sign(
-        account: account,
-        machine: await thisMachineId(),
-        plan: Plan.anywhere,
-        issuedAt: now,
-        endsAt: now.add(const Duration(days: 14)),
-      ),
-      'renewAt': '2099-01-01T00:00:00.000Z',
-    }),
-  };
-}
+/// account no cloud knows, which holds Anywhere for 14 days from now; its
+/// renewal far off, so the server starts signed in with it.
+Map<String, String> signedInWithAnywhere() => {
+  'account/account.json': jsonEncode({
+    'credential': 'a-test-credential',
+    'account': '00000000-0000-4000-8000-000000000001',
+    'holds': {
+      'plan': 'anywhere',
+      'email': 'you@example.com',
+      'until': DateTime.now()
+          .toUtc()
+          .add(const Duration(days: 14))
+          .toIso8601String(),
+    },
+    'renewAt': '2099-01-01T00:00:00.000Z',
+  }),
+};
 
 /// The environment of a server that runs Anywhere's endpoint: its Wi-Fi
-/// listener on a free port, iroh's library as this machine built it,
-/// [testPassKey] among the pass keys it checks, and Ruddr's cloud at a
-/// port of 127.0.0.1 that nothing listens on.
+/// listener on a free port, iroh's library as this machine built it, and
+/// Ruddr's cloud at a port of 127.0.0.1 that nothing listens on.
 Future<Map<String, String>> anywhereEnvironment() async {
   final closed = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
   final port = closed.port;
@@ -66,7 +38,6 @@ Future<Map<String, String>> anywhereEnvironment() async {
   return {
     'RUDDR_WIFI_PORT': '0',
     'RUDDR_IROH_LIBRARY': irohLibrary(),
-    'RUDDR_PASS_KEYS': jsonEncode({testPassKey.id: testPassKey.publicKey}),
     'RUDDR_CLOUD': 'http://127.0.0.1:$port/',
   };
 }

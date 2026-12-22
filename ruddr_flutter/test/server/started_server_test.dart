@@ -5,9 +5,11 @@ library;
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_client/ruddr_client.dart' as wire;
+import 'package:ruddr_flutter/src/backend/server_api.dart';
 
-import '../support/anywhere_server.dart' show signedInWithAnywhere;
 import '../support/iroh.dart' show until;
+import '../support/local_servers.dart' show freePorts, reachLoopback;
 import '../support/scratch_core.dart';
 import '../support/started_server.dart';
 
@@ -63,17 +65,29 @@ void main() {
   );
 
   group(
-    'Given WSL, and a pass for this machine kept in the server\'s data folder,',
+    'Given WSL, and Ruddr\'s cloud at a port nothing listens on,',
     () {
-      group('when an app test starts the server,', () {
+      group('when an app test starts the server, and signs it in,', () {
         late StartedServer server;
+        late Object? refused;
 
         setUpAll(() async {
+          reachLoopback();
+          final [closed] = await freePorts(1);
           server = await StartedServer.start(
             core: core,
-            files: await signedInWithAnywhere(),
+            environment: {'RUDDR_CLOUD': 'http://127.0.0.1:$closed/'},
           );
           addTearDown(server.stop);
+          final app = ClientApi.at(
+            Uri.parse('http://localhost:${server.port}/'),
+          );
+          addTearDown(app.client.close);
+          await pairAsDesktop(app);
+          refused = await app.client.account.signIn().then<Object?>(
+            (_) => null,
+            onError: (Object error) => error,
+          );
           await until(
             () =>
                 server.output.contains('machine: the PowerShell loop') &&
@@ -105,6 +119,20 @@ void main() {
                 'account: Windows\' MachineGuid couldn\'t be read (Windows\' '
                 'drive C: isn\'t mounted): this machine\'s id is WSL\'s own '
                 '/etc/machine-id, which a new distro changes',
+              ),
+            );
+          },
+        );
+
+        test(
+          'then the sign-in is refused, as the cloud can\'t be reached.',
+          () {
+            expect(
+              refused,
+              isA<wire.AgentException>().having(
+                (error) => error.kind,
+                'kind',
+                wire.AgentErrorKind.unavailable,
               ),
             );
           },

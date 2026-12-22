@@ -201,7 +201,7 @@ import 'package:serverpod_client/serverpod_client.dart' as _isc;
 import 'protocol.dart' as _il2as5qe;
 
 /// This machine's Ruddr account (S418; payments.md, Signing in and the
-/// pass): where it stands, its sign-in through your browser, and its
+/// plan): where it stands, its sign-in through your browser, and its
 /// sign-out; and its plan, as the R reads it, and the site opened signed
 /// in (S419; payments.md, Your plan, in the app). For the owner alone.
 /// Errors are [AgentException]s: `unauthorized` for an agent's process.
@@ -214,8 +214,8 @@ class EndpointAccount extends _isc.EndpointRef {
 
   /// Where the machine stands now, then again at each change: signed out;
   /// signing in, with its link and when that ends; or signed in, with its
-  /// account, its pass's plan and end, or none, and the plan its account
-  /// holds, as Ruddr's cloud last read it.
+  /// account, the plan it holds, its email and its end, or none, and that
+  /// plan as the R shows it, as Ruddr's cloud last read it.
   _ida.Stream<_ilrcjoq0.RuddrAccount> watch() =>
       caller.callStreamingServerEndpoint<
         _ida.Stream<_ilrcjoq0.RuddrAccount>,
@@ -258,7 +258,8 @@ class EndpointAccount extends _isc.EndpointRef {
   );
 
   /// Signs the machine out: Ruddr's cloud is told, and the server forgets
-  /// its credential and its pass, even when the cloud can't be reached.
+  /// its credential and what its account holds, even when the cloud can't be
+  /// reached.
   _ida.Future<void> signOut() => caller.callServerEndpoint<void>(
     'account',
     'signOut',
