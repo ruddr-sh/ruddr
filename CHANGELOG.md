@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.320.0
+<!-- at f86b1f4d -->
+
+- feat: Pairs your phone with a Mac or a Linux PC on its own Wi-Fi or Tailscale, from Pair a phone in the R's menu. <!-- 20261221233348-S573.md -->
+
 ## 0.319.4
 <!-- at f103db92 -->
 
