@@ -19,7 +19,8 @@ enum FrameKind {
 
   /// Let a command's stdout or stderr give that many more bytes: the
   /// stream, by its frame's kind's byte, [out] or [err], then the count,
-  /// 4 bytes ([outputAhead]).
+  /// 4 bytes ([outputAhead], and the one read of dart:io's it may take
+  /// past it).
   more(5),
 
   /// Stop reading a command's stdout or stderr, its reader gone, so the
@@ -58,10 +59,13 @@ enum FrameKind {
 /// reads ahead of what the server's reader took (S546): it reads no more
 /// until the server gives it more ([FrameKind.more]), which it does as
 /// its reader takes them, so a reader that pauses holds the command at
-/// its pipe, as dart:io's does, and nothing piles up in the server. The
-/// spawner reads none before the server's reader listens, as dart:io
-/// reads none, and all that's left once the command ended, or the
-/// server's frames did, which let none go on after.
+/// its pipe, as dart:io's does. Past it, the spawner takes at most one of
+/// dart:io's reads, which goes on while the pipe refills, up to 4 MiB,
+/// so a held reader's command can give that much more into the server,
+/// once, before it waits at its pipe (L501). The spawner reads none
+/// before the server's reader listens, as dart:io reads none, and all
+/// that's left once the command ended, or the server's frames did, which
+/// let none go on after.
 const outputAhead = 1 << 18;
 
 /// One frame: its [kind], the [id] of the command it's of, and its

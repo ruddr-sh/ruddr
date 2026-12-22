@@ -20,8 +20,8 @@ const startsArgument = '--starts';
 /// own to [output]. Each command starts with dart:io's `Process.start`,
 /// with the environment the server sent alone, never the spawner's own,
 /// several at once, in no order but the server's. Each one's output goes
-/// back as it comes, as far as the server lets it ([outputAhead]), then
-/// its exit.
+/// back as it comes, as far as the server lets it ([outputAhead]), and at
+/// most one of dart:io's reads past that, up to 4 MiB, then its exit.
 ///
 /// Once [input] ends, as it does when the server goes, each command's stdin
 /// is closed, and what it prints is read whole, as no more can come to let

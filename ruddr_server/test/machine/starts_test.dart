@@ -198,15 +198,21 @@ void main() {
   );
 
   group(
-    'Given a repository whose commit holds big.bin, 16 times the bytes a run\'s output is read ahead of its reader,',
+    'Given a repository whose commit holds big.bin, 64 times the bytes a run\'s output is read ahead of its reader,',
     () {
       late String repository;
 
       setUpAll(() async {
         repository = await gitRepository(name: 'app');
-        await File('$repository/big.bin').writeAsBytes([
-          for (var i = 0; i < 16 * outputAhead; i++) i % 251,
-        ]);
+        // 16 MiB: past what it was let read, the spawner may take one of
+        // dart:io's reads, up to 4 MiB, as the pipe refills under load
+        // (L501), so a smaller file could come whole while the reader
+        // holds; this one can't.
+        final big = Uint8List(64 * outputAhead);
+        for (var i = 0; i < big.length; i++) {
+          big[i] = i % 251;
+        }
+        await File('$repository/big.bin').writeAsBytes(big);
         await gitIn(repository, ['add', 'big.bin']);
         await gitIn(repository, ['commit', '-q', '-m', 'Add the big file']);
       });

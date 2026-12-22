@@ -21,7 +21,8 @@ import 'spawner.dart' show startsArgument;
 /// [run]'s additions, or those alone, sent whole, its PATH among them, so
 /// the same names resolve; its folder the server's own unless named; its
 /// output as bytes, decoded here, read only as its reader takes it
-/// ([outputAhead]); a ProcessException of the same text when it can't
+/// ([outputAhead], and at most one of dart:io's reads past it, up to
+/// 4 MiB); a ProcessException of the same text when it can't
 /// start. The spawner starts each at once, in no order but the caller's.
 ///
 /// A spawner that ends, killed or crashed, fails the runs it held as a git
@@ -419,8 +420,9 @@ final class _Run implements Process {
 /// A run's stdout or stderr, its [_stream] ([FrameKind.out] or
 /// [FrameKind.err]), as its reader takes it: the spawner reads it only
 /// once its reader listens, gives at most [outputAhead] bytes ahead of
-/// what its reader took, more as it takes them, and stops reading it once
-/// its reader cancels, as dart:io's own pipe gives a command's output.
+/// what its reader took, and one of dart:io's reads past that, up to
+/// 4 MiB, more as it takes them, and stops reading it once its reader
+/// cancels, as dart:io's own pipe gives a command's output.
 final class _Given {
   _Given(this._run, this._stream);
 
