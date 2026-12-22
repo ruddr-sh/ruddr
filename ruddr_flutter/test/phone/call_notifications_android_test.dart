@@ -1,11 +1,15 @@
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/token_keep.dart';
 import 'package:ruddr_flutter/src/phone/push.dart';
 
 import '../support/android_notifications.dart';
 import '../support/calls.dart';
+import '../support/local_servers.dart';
+import '../support/paired_runtime.dart';
 
 void main() {
   late TestDefaultBinaryMessenger messenger;
@@ -121,10 +125,12 @@ void main() {
   });
 
   test(
-    "Given Retry fix's Allow?'s notification showing on Android, "
+    "Given Retry fix's Allow?'s notification showing on Android, on a phone that holds its pairing's token, "
     "when FCM brings Search's decision's own push while the app is behind and the server refuses its read, "
     "then Search's decision's notification shows too, its kind alone.",
     () async {
+      FlutterSecureStorage.setMockInitialValues({});
+      await KeychainTokens().write('token-1');
       final android = FakeAndroidNotifications(messenger);
       final notifications = CallNotifications(
         FlutterLocalNotificationsPlugin(),
@@ -144,6 +150,61 @@ void main() {
       expect(
         [for (final shown in android.shown.values) shown['title']],
         [CallsPage.retryPush.heading, 'Decision'],
+      );
+    },
+  );
+
+  group(
+    "Given Retry fix's Allow?'s notification showing on Android, on a phone that holds no token and keeps Studio-PC, as after its PC reset its pairing,",
+    () {
+      late FakeAndroidNotifications android;
+      late Outside outside;
+
+      setUp(() async {
+        reachLoopback();
+        FlutterSecureStorage.setMockInitialValues({});
+        outside = await Outside.stand(messenger);
+        final keep = KeychainTokens();
+        await keep.writePaired('token-1', outside.studio);
+        await keep.clear();
+        android = FakeAndroidNotifications(messenger);
+        final notifications = CallNotifications(
+          FlutterLocalNotificationsPlugin(),
+        );
+        await notifications.start();
+        await notifications.post(
+          CallsPage.retryPush.item,
+          CallsPage.retryPush,
+          posted: CallsPage.at,
+        );
+      });
+
+      group(
+        "when FCM brings Search's decision's own push while the app is behind,",
+        () {
+          setUp(
+            () => onPushBehind(
+              RemoteMessage(data: CallsPage.searchDecision.item.data),
+            ),
+          );
+
+          test(
+            "then Search's decision's notification shows too, its kind alone (A387).",
+            () {
+              expect(
+                [for (final shown in android.shown.values) shown['title']],
+                [CallsPage.retryPush.heading, 'Decision'],
+              );
+            },
+          );
+
+          test(
+            'then the handler looks for no PC: Studio-PC\'s ways in see no look (A387).',
+            () {
+              expect(outside.looks, 0);
+            },
+          );
+        },
       );
     },
   );

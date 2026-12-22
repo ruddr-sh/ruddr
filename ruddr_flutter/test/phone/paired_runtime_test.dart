@@ -1,0 +1,1524 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_client/ruddr_client.dart' as wire;
+import 'package:ruddr_flutter/src/backend/token_keep.dart';
+import 'package:ruddr_flutter/src/model/call.dart';
+import 'package:ruddr_flutter/src/model/change.dart' show RanBuild;
+import 'package:ruddr_flutter/src/model/phone_pairing.dart';
+import 'package:ruddr_flutter/src/phone/pair_with_pc.dart';
+import 'package:ruddr_flutter/src/phone/phone_runtime.dart';
+import 'package:ruddr_flutter/src/phone/push.dart';
+import 'package:ruddr_flutter/src/shell/changes_state.dart';
+import 'package:ruddr_flutter/src/shell/kept_at_start.dart';
+import 'package:ruddr_flutter/src/shell/search_engine.dart';
+
+import '../shell/changes_at_start_test.dart' show bakedAsset, l80, l81;
+import '../support/fake_api.dart';
+import '../support/anywhere_ways.dart' show testServerId;
+import '../support/calls.dart';
+import '../support/iroh.dart' show until;
+import '../support/keychains.dart';
+import '../support/local_servers.dart';
+import '../support/paired_runtime.dart';
+import '../support/pc_tls.dart';
+
+// The phone's paired runtime (A382's map, §4; A387): a launch that holds
+// no token reaches nothing outside the phone, whether or not it keeps a
+// PC; a paired one starts its push, its look at its PC and its watch; and
+// a runtime ended, by its PC's reset or by a pairing left with nothing
+// paired, turns FCM's auto-init off again, so that the next launch
+// reaches nothing either, and keeps none of what its work under way
+// brings back late.
+
+/// The phone's roots as the app launches them on [platform], its keychain
+/// [keep], its build naming no server, reaching [outside], each root
+/// starting from what [kept] reads; the runtime its root holds then ends
+/// with the test.
+Future<PhoneRuntimes> launch(
+  TargetPlatform platform,
+  TokenKeep keep,
+  Outside outside, {
+  KeptAtStart? kept,
+}) async {
+  final runtimes = await PhoneRuntimes.launch(
+    keep: keep,
+    built: null,
+    platform: platform,
+    starts: outside.starts,
+    kept: (kept ?? KeptAtStart()).read,
+  );
+  addTearDown(() async => runtimes.root.runtime?.end());
+  // What it started goes on through FCM's channel and the watch.
+  await pumpEventQueue();
+  return runtimes;
+}
+
+/// Opens [screen] from [runtimes]' unpaired root, as Pair with your PC's
+/// Scan or Type it does, and gives the providers of the pairing's root
+/// that takes its place.
+Future<ProviderContainer> openPairing(
+  PhoneRuntimes runtimes,
+  PairScreen screen,
+) async {
+  final unpaired = ProviderContainer(overrides: runtimes.root.overrides);
+  addTearDown(unpaired.dispose);
+  unpaired.read(pairingOpensProvider)!(screen);
+  await until(() => runtimes.root.runtime != null, what: 'the pairing\'s root');
+  final pairing = ProviderContainer(overrides: runtimes.root.overrides);
+  addTearDown(pairing.dispose);
+  return pairing;
+}
+
+/// Goes Back from Scan or Type it in the pairing [pairing] holds the
+/// providers of, as their Back does.
+void goBack(ProviderContainer pairing) =>
+    pairing.read(pairScreenProvider.notifier).leave();
+
+/// Tells [pairing]'s root that the phone rests on Pair with your PC, as the
+/// phone's shell does once Scan or Type it has gone, and lets what it does
+/// then be done.
+Future<void> restOnPairing(ProviderContainer pairing) async {
+  pairing.read(pairingRestsProvider)!();
+  await pumpEventQueue();
+}
+
+/// Leaves the pairing [pairing] holds the providers of with nothing
+/// paired: Back, then the phone resting on Pair with your PC again, its
+/// runtime ended and an unpaired root in its place.
+Future<void> leavePairing(
+  PhoneRuntimes runtimes,
+  ProviderContainer pairing,
+) async {
+  goBack(pairing);
+  await restOnPairing(pairing);
+  await until(() => runtimes.root.runtime == null, what: 'the unpaired root');
+}
+
+/// Search's decision's gone, as FCM brings it (S112).
+final searchDecisionGone = {...CallsPage.searchDecision.item.data, 'gone': '1'};
+
+/// flutter_local_notifications' channel to its native side.
+const notificationsChannel = MethodChannel(
+  'dexterous.com/flutter/local_notifications',
+);
+
+/// What the app asked of FCM's auto-init, in order: on, then off.
+List<String> autoInits(Outside outside) => [
+  for (final call in outside.firebase.calls)
+    if (call.startsWith('Messaging#setAutoInitEnabled')) call,
+];
+
+void main() {
+  late TestDefaultBinaryMessenger messenger;
+
+  setUp(() {
+    messenger =
+        TestWidgetsFlutterBinding.ensureInitialized().defaultBinaryMessenger;
+    FlutterSecureStorage.setMockInitialValues({});
+    reachLoopback();
+  });
+
+  group('Given an Android phone that holds no token and keeps no PC,', () {
+    late Outside outside;
+
+    setUp(() async {
+      standPhone(TargetPlatform.android, messenger);
+      outside = await Outside.stand(messenger);
+    });
+
+    test(
+      'when the app launches, '
+      'then nothing reaches outside the phone: no call to FCM, no look, no dial and no watch.',
+      () async {
+        await launch(TargetPlatform.android, MemoryTokens(), outside);
+
+        expect(outside.reached, Outside.nothing);
+      },
+    );
+  });
+
+  group(
+    'Given an Android phone that holds no token and keeps Studio-PC, as after its PC reset its pairing,',
+    () {
+      late Outside outside;
+      late PhoneRuntimes runtimes;
+
+      setUp(() async {
+        standPhone(TargetPlatform.android, messenger);
+        outside = await Outside.stand(messenger);
+        runtimes = await launch(
+          TargetPlatform.android,
+          MemoryTokens(null, outside.studio),
+          outside,
+        );
+      });
+
+      test(
+        'when the app launches, '
+        'then nothing reaches outside the phone: no call to FCM, no look at Studio-PC, no dial and no watch.',
+        () {
+          expect(outside.reached, Outside.nothing);
+        },
+      );
+
+      test('when the app launches, '
+          'then Pair with your PC names Studio-PC.', () {
+        expect(runtimes.root.backend.pairedPc.value?.name, 'Studio-PC');
+      });
+    },
+  );
+
+  group('Given an iPhone that holds no token and keeps no PC,', () {
+    late Outside outside;
+
+    setUp(() async {
+      standPhone(TargetPlatform.iOS, messenger);
+      outside = await Outside.stand(messenger);
+    });
+
+    test(
+      'when the app launches, '
+      'then nothing reaches outside the phone: no call to FCM, no look, no dial and no watch.',
+      () async {
+        await launch(TargetPlatform.iOS, MemoryTokens(), outside);
+
+        expect(outside.reached, Outside.nothing);
+      },
+    );
+  });
+
+  group(
+    'Given an iPhone that holds no token and keeps Studio-PC, as after its PC reset its pairing,',
+    () {
+      late Outside outside;
+
+      setUp(() async {
+        standPhone(TargetPlatform.iOS, messenger);
+        outside = await Outside.stand(messenger);
+      });
+
+      test(
+        'when the app launches, '
+        'then nothing reaches outside the phone: no call to FCM, no look at Studio-PC, no dial and no watch.',
+        () async {
+          await launch(
+            TargetPlatform.iOS,
+            MemoryTokens(null, outside.studio),
+            outside,
+          );
+
+          expect(outside.reached, Outside.nothing);
+        },
+      );
+    },
+  );
+
+  group(
+    'Given an Android phone paired with Studio-PC, whose ways in don\'t answer, FCM\'s auto-init off,',
+    () {
+      late Outside outside;
+      late PhoneRuntimes runtimes;
+
+      setUp(() async {
+        standPhone(TargetPlatform.android, messenger);
+        outside = await Outside.stand(messenger);
+        runtimes = await launch(
+          TargetPlatform.android,
+          MemoryTokens('token-1', outside.studio),
+          outside,
+        );
+      });
+
+      group(
+        "when FCM brings Search's decision's gone while the app is in front,",
+        () {
+          late CallItem heard;
+
+          setUp(() async {
+            final app = ProviderContainer(overrides: runtimes.root.overrides);
+            addTearDown(app.dispose);
+            final gone = app.read(pushProvider)!.gone.first;
+            await outside.firebase.bringInFront(searchDecisionGone);
+            heard = await gone.timeout(const Duration(seconds: 10));
+          });
+
+          test(
+            "then the app's push gives it, Search's decision, whose notification goes.",
+            () {
+              expect(heard, CallsPage.searchDecision.item);
+            },
+          );
+        },
+      );
+
+      test(
+        'when the app launches, '
+        'then FCM\'s auto-init is turned on before its target is asked for.',
+        () {
+          expect(
+            [
+              for (final call in outside.firebase.calls)
+                if (call.startsWith('Messaging#setAutoInitEnabled') ||
+                    call == 'Messaging#getToken')
+                  call,
+            ],
+            ['Messaging#setAutoInitEnabled true', 'Messaging#getToken'],
+          );
+        },
+      );
+
+      test('when the app launches, '
+          'then it looks for Studio-PC at its ways in.', () {
+        expect(outside.looks, greaterThan(0));
+      });
+
+      test(
+        'when the app launches, '
+        'then its pairing\'s watch opens, naming its push target and carrying its token.',
+        () {
+          expect(
+            [
+              for (final watch in outside.api.pairingWatches)
+                (watch.target, watch.token),
+            ],
+            [('fcm-target', 'token-1')],
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given an iPhone paired with Studio-PC, whose ways in don\'t answer, FCM\'s auto-init off,',
+    () {
+      late Outside outside;
+      late PhoneRuntimes runtimes;
+
+      setUp(() async {
+        standPhone(TargetPlatform.iOS, messenger);
+        outside = await Outside.stand(messenger);
+        runtimes = await launch(
+          TargetPlatform.iOS,
+          MemoryTokens('token-1', outside.studio),
+          outside,
+        );
+      });
+
+      group(
+        "when FCM brings Search's decision's gone while the app is in front,",
+        () {
+          late CallItem heard;
+
+          setUp(() async {
+            final app = ProviderContainer(overrides: runtimes.root.overrides);
+            addTearDown(app.dispose);
+            final gone = app.read(pushProvider)!.gone.first;
+            await outside.firebase.bringInFront(searchDecisionGone);
+            heard = await gone.timeout(const Duration(seconds: 10));
+          });
+
+          test(
+            "then the app's push gives it, Search's decision, whose notification goes.",
+            () {
+              expect(heard, CallsPage.searchDecision.item);
+            },
+          );
+        },
+      );
+
+      test(
+        'when the app launches, '
+        'then FCM\'s auto-init is turned on before its target is asked for.',
+        () {
+          expect(
+            [
+              for (final call in outside.firebase.calls)
+                if (call.startsWith('Messaging#setAutoInitEnabled') ||
+                    call == 'Messaging#getToken')
+                  call,
+            ],
+            ['Messaging#setAutoInitEnabled true', 'Messaging#getToken'],
+          );
+        },
+      );
+
+      test('when the app launches, '
+          'then it looks for Studio-PC at its ways in.', () {
+        expect(outside.looks, greaterThan(0));
+      });
+
+      test(
+        'when the app launches, '
+        'then its pairing\'s watch opens, naming its push target and carrying its token.',
+        () {
+          expect(
+            [
+              for (final watch in outside.api.pairingWatches)
+                (watch.target, watch.token),
+            ],
+            [('fcm-target', 'token-1')],
+          );
+        },
+      );
+    },
+  );
+
+  group('Given an Android phone paired with Studio-PC, launched,', () {
+    late Outside outside;
+    late MemoryTokens keep;
+
+    setUp(() async {
+      standPhone(TargetPlatform.android, messenger);
+      outside = await Outside.stand(messenger);
+      keep = MemoryTokens('token-1', outside.studio);
+      await launch(TargetPlatform.android, keep, outside);
+    });
+
+    group('when its PC resets its pairing,', () {
+      setUp(() async {
+        outside.api.pairingWatches.last.states.add(
+          wire.PairingState(stand: wire.PairingStand.open),
+        );
+        await pumpEventQueue();
+      });
+
+      test(
+        'then FCM\'s auto-init, turned on at the launch, is turned off again, which FCM keeps for the next launch.',
+        () {
+          expect(autoInits(outside), [
+            'Messaging#setAutoInitEnabled true',
+            'Messaging#setAutoInitEnabled false',
+          ]);
+        },
+      );
+    });
+
+    group('when its PC resets its pairing, and the app launches again,', () {
+      setUp(() async {
+        outside.api.pairingWatches.last.states.add(
+          wire.PairingState(stand: wire.PairingStand.open),
+        );
+        await pumpEventQueue();
+        outside.forget();
+        await launch(TargetPlatform.android, keep, outside);
+      });
+
+      test(
+        'then nothing reaches outside the phone at that launch: no call to FCM, no look at Studio-PC, no dial and no watch.',
+        () {
+          expect(outside.reached, Outside.nothing);
+        },
+      );
+    });
+  });
+
+  group('Given an iPhone paired with Studio-PC, launched,', () {
+    late Outside outside;
+    late MemoryTokens keep;
+
+    setUp(() async {
+      standPhone(TargetPlatform.iOS, messenger);
+      outside = await Outside.stand(messenger);
+      keep = MemoryTokens('token-1', outside.studio);
+      await launch(TargetPlatform.iOS, keep, outside);
+    });
+
+    group('when its PC resets its pairing,', () {
+      setUp(() async {
+        outside.api.pairingWatches.last.states.add(
+          wire.PairingState(stand: wire.PairingStand.open),
+        );
+        await pumpEventQueue();
+      });
+
+      test(
+        'then FCM\'s auto-init, turned on at the launch, is turned off again, which FCM keeps for the next launch.',
+        () {
+          expect(autoInits(outside), [
+            'Messaging#setAutoInitEnabled true',
+            'Messaging#setAutoInitEnabled false',
+          ]);
+        },
+      );
+    });
+
+    group('when its PC resets its pairing, and the app launches again,', () {
+      setUp(() async {
+        outside.api.pairingWatches.last.states.add(
+          wire.PairingState(stand: wire.PairingStand.open),
+        );
+        await pumpEventQueue();
+        outside.forget();
+        await launch(TargetPlatform.iOS, keep, outside);
+      });
+
+      test(
+        'then nothing reaches outside the phone at that launch: no call to FCM, no look at Studio-PC, no dial and no watch.',
+        () {
+          expect(outside.reached, Outside.nothing);
+        },
+      );
+    });
+  });
+
+  group(
+    'Given an Android phone that holds no token, launched, its pairing opened on Scan and started by its first outside work, as a QR\'s read,',
+    () {
+      late Outside outside;
+      late MemoryTokens keep;
+      late PhoneRuntimes runtimes;
+      late ProviderContainer pairing;
+
+      setUp(() async {
+        standPhone(TargetPlatform.android, messenger);
+        outside = await Outside.stand(messenger);
+        keep = MemoryTokens();
+        runtimes = await launch(TargetPlatform.android, keep, outside);
+        pairing = await openPairing(runtimes, PairScreen.scan);
+        await pairing.read(pairingStartsProvider)();
+      });
+
+      group('when the pairing is left with nothing paired,', () {
+        setUp(() => leavePairing(runtimes, pairing));
+
+        test(
+          'then FCM\'s auto-init, turned on as the pairing started, is turned off again, which FCM keeps for the next launch.',
+          () {
+            expect(autoInits(outside), [
+              'Messaging#setAutoInitEnabled true',
+              'Messaging#setAutoInitEnabled false',
+            ]);
+          },
+        );
+      });
+
+      group(
+        'when the pairing is left with nothing paired, and the app launches again,',
+        () {
+          setUp(() async {
+            await leavePairing(runtimes, pairing);
+            outside.forget();
+            await launch(TargetPlatform.android, keep, outside);
+          });
+
+          test(
+            'then nothing reaches outside the phone at that launch: no call to FCM, no look, no dial and no watch.',
+            () {
+              expect(outside.reached, Outside.nothing);
+            },
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given an iPhone that holds no token, launched, its pairing opened on Scan and started by its first outside work, as a QR\'s read,',
+    () {
+      late Outside outside;
+      late MemoryTokens keep;
+      late PhoneRuntimes runtimes;
+      late ProviderContainer pairing;
+
+      setUp(() async {
+        standPhone(TargetPlatform.iOS, messenger);
+        outside = await Outside.stand(messenger);
+        keep = MemoryTokens();
+        runtimes = await launch(TargetPlatform.iOS, keep, outside);
+        pairing = await openPairing(runtimes, PairScreen.scan);
+        await pairing.read(pairingStartsProvider)();
+      });
+
+      group('when the pairing is left with nothing paired,', () {
+        setUp(() => leavePairing(runtimes, pairing));
+
+        test(
+          'then FCM\'s auto-init, turned on as the pairing started, is turned off again, which FCM keeps for the next launch.',
+          () {
+            expect(autoInits(outside), [
+              'Messaging#setAutoInitEnabled true',
+              'Messaging#setAutoInitEnabled false',
+            ]);
+          },
+        );
+      });
+
+      group(
+        'when the pairing is left with nothing paired, and the app launches again,',
+        () {
+          setUp(() async {
+            await leavePairing(runtimes, pairing);
+            outside.forget();
+            await launch(TargetPlatform.iOS, keep, outside);
+          });
+
+          test(
+            'then nothing reaches outside the phone at that launch: no call to FCM, no look, no dial and no watch.',
+            () {
+              expect(outside.reached, Outside.nothing);
+            },
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given an Android phone that holds no token, launched, its first pairing opened on Scan and started while its notifications still set up,',
+    () {
+      late Outside outside;
+      late Completer<void> setUpEnds;
+      late PhoneRuntimes runtimes;
+      late ProviderContainer first;
+      late Future<void> startingFirst;
+
+      setUp(() async {
+        standPhone(TargetPlatform.android, messenger);
+        outside = await Outside.stand(messenger);
+        final settingUp = Completer<void>();
+        setUpEnds = Completer<void>();
+        messenger.setMockMethodCallHandler(notificationsChannel, (call) async {
+          if (call.method != 'initialize') return null;
+          if (!settingUp.isCompleted) {
+            settingUp.complete();
+            await setUpEnds.future.timeout(const Duration(seconds: 10));
+          }
+          return true;
+        });
+        runtimes = await launch(
+          TargetPlatform.android,
+          MemoryTokens(),
+          outside,
+        );
+        first = await openPairing(runtimes, PairScreen.scan);
+        startingFirst = first.read(pairingStartsProvider)();
+        await settingUp.future.timeout(const Duration(seconds: 10));
+      });
+
+      group(
+        'when it is left, a second pairing opens on Type it and starts, and the first\'s notifications then end setting up,',
+        () {
+          setUp(() async {
+            await leavePairing(runtimes, first);
+            final second = await openPairing(runtimes, PairScreen.type);
+            await second.read(pairingStartsProvider)();
+            setUpEnds.complete();
+            await startingFirst;
+          });
+
+          test(
+            'then FCM\'s auto-init stays on, as the second pairing turned it on.',
+            () {
+              expect(outside.firebase.autoInit, isTrue);
+            },
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given an Android phone that holds no token, launched, its notifications failing to set up, its pairing opened on Scan,',
+    () {
+      late Outside outside;
+      late ProviderContainer pairing;
+
+      setUp(() async {
+        standPhone(TargetPlatform.android, messenger);
+        outside = await Outside.stand(messenger);
+        messenger.setMockMethodCallHandler(notificationsChannel, (call) async {
+          if (call.method == 'initialize') {
+            throw PlatformException(code: 'unavailable');
+          }
+          return null;
+        });
+        final runtimes = await launch(
+          TargetPlatform.android,
+          MemoryTokens(),
+          outside,
+        );
+        pairing = await openPairing(runtimes, PairScreen.scan);
+      });
+
+      group('when its first outside work starts it,', () {
+        setUp(() => pairing.read(pairingStartsProvider)());
+
+        test(
+          'then FCM\'s auto-init, turned on as it started, is turned off again, which FCM keeps for the next launch.',
+          () {
+            expect(autoInits(outside), [
+              'Messaging#setAutoInitEnabled true',
+              'Messaging#setAutoInitEnabled false',
+            ]);
+          },
+        );
+
+        test('then the pairing goes on without push: its app hears none.', () {
+          expect(pairing.read(pushProvider), isNull);
+        });
+      });
+    },
+  );
+
+  group(
+    'Given an Android phone that holds no token, launched, its pairing started on Type it, its backend\'s start waiting on the keychain\'s read,',
+    () {
+      late SlowKeychain keep;
+      late FakePush push;
+      late ProviderContainer pairing;
+
+      setUp(() async {
+        standPhone(TargetPlatform.android, messenger);
+        final outside = await Outside.stand(messenger);
+        keep = SlowKeychain();
+        push = FakePush(first: 'fcm-target');
+        final runtimes = await PhoneRuntimes.launch(
+          keep: keep,
+          built: null,
+          platform: TargetPlatform.android,
+          starts: (
+            push: () => HeldPushStarts(push),
+            anywhere: (_) => outside.anywhere,
+            api: (_) => outside.api,
+          ),
+        );
+        addTearDown(() async => runtimes.root.runtime?.end());
+        pairing = await openPairing(runtimes, PairScreen.type);
+        keep.holdingReads = true;
+        await pairing.read(pairingStartsProvider)();
+        await until(
+          () => keep.heldReads.isNotEmpty,
+          what: 'the keychain\'s read',
+        );
+      });
+
+      group('when Back is taken, and the keychain\'s read then answers,', () {
+        setUp(() async {
+          goBack(pairing);
+          for (final read in keep.heldReads) {
+            read.complete();
+          }
+          await pumpEventQueue();
+        });
+
+        test('then nothing hears the targets FCM gives from then on.', () {
+          expect(push.tokensHeard, isFalse);
+        });
+      });
+    },
+  );
+
+  group(
+    'Given an Android phone that holds no token, launched, Type it\'s address typed, and its read of the PC\'s key there under way,',
+    () {
+      late Outside outside;
+      late MemoryTokens keep;
+      late ProviderContainer pairing;
+      late Future<String?> reads;
+
+      setUp(() async {
+        standPhone(TargetPlatform.android, messenger);
+        outside = await Outside.stand(messenger);
+        final [port] = await freePorts(1);
+        await fakeRuddr(port, secure: testPcSecurity());
+        keep = MemoryTokens();
+        final runtimes = await launch(TargetPlatform.android, keep, outside);
+        pairing = await openPairing(runtimes, PairScreen.type);
+        await pairing.read(pairingStartsProvider)();
+        reads = runtimes.root.backend.keyAt('127.0.0.1', port);
+      });
+
+      group(
+        'when Back is taken, the read then ends, and the phone rests on Pair with your PC,',
+        () {
+          setUp(() async {
+            goBack(pairing);
+            await reads.then((_) {}, onError: (Object _) {});
+            await restOnPairing(pairing);
+          });
+
+          test(
+            'then nothing is claimed, and the phone keeps no token.',
+            () async {
+              expect(
+                {
+                  'claims': [
+                    for (final call in outside.api.calls)
+                      if (call.first == 'claimPairingAt') call,
+                  ],
+                  'token': await keep.read(),
+                },
+                {'claims': isEmpty, 'token': null},
+              );
+            },
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given an Android phone that holds no token, launched, Scan\'s QR read, its PC answering at none of its ways in but through Anywhere, and its dial there under way,',
+    () {
+      late Outside outside;
+      late MemoryTokens keep;
+      late Completer<void> dialAnswers;
+      late PhoneRuntimes runtimes;
+      late ProviderContainer pairing;
+      late Future<void> pairs;
+
+      setUp(() async {
+        dialAnswers = Completer<void>();
+        standPhone(TargetPlatform.android, messenger);
+        final [port] = await freePorts(1);
+        await fakeRuddr(port, secure: testPcSecurity());
+        outside = await Outside.stand(
+          messenger,
+          dialsAnswer: dialAnswers.future,
+          anywhereReaches: port,
+        );
+        outside.api.claimAnswers.add(
+          wire.PairingToken(token: 'token-late', endpointId: testServerId),
+        );
+        keep = MemoryTokens();
+        runtimes = await launch(TargetPlatform.android, keep, outside);
+        pairing = await openPairing(runtimes, PairScreen.scan);
+        await pairing.read(pairingStartsProvider)();
+        pairs = runtimes.root.backend.pairOnWiFi(
+          outside.studioQr(endpointId: testServerId, ticket: 'ticket-1'),
+        );
+        await until(
+          () => outside.anywhere.reached.isNotEmpty,
+          what: 'the dial through Anywhere',
+        );
+      });
+
+      group(
+        'when Back is taken, the dial then reaches the PC, and the phone rests on Pair with your PC,',
+        () {
+          setUp(() async {
+            goBack(pairing);
+            dialAnswers.complete();
+            await pairs.then((_) {}, onError: (Object _) {});
+            await restOnPairing(pairing);
+          });
+
+          test('then no claim is made.', () {
+            expect([
+              for (final call in outside.api.calls)
+                if (call.first == 'claimPairingAt') call,
+            ], isEmpty);
+          });
+
+          test('then the phone keeps no token.', () async {
+            expect(await keep.read(), isNull);
+          });
+
+          test('then an unpaired root takes the pairing\'s place.', () {
+            expect(runtimes.root.runtime, isNull);
+          });
+        },
+      );
+    },
+  );
+
+  group(
+    'Given an iPhone that holds no token, launched, Scan\'s QR read, its PC answering at none of its ways in but through Anywhere, and its dial there under way,',
+    () {
+      late Outside outside;
+      late MemoryTokens keep;
+      late Completer<void> dialAnswers;
+      late PhoneRuntimes runtimes;
+      late ProviderContainer pairing;
+      late Future<void> pairs;
+
+      setUp(() async {
+        dialAnswers = Completer<void>();
+        standPhone(TargetPlatform.iOS, messenger);
+        final [port] = await freePorts(1);
+        await fakeRuddr(port, secure: testPcSecurity());
+        outside = await Outside.stand(
+          messenger,
+          dialsAnswer: dialAnswers.future,
+          anywhereReaches: port,
+        );
+        outside.api.claimAnswers.add(
+          wire.PairingToken(token: 'token-late', endpointId: testServerId),
+        );
+        keep = MemoryTokens();
+        runtimes = await launch(TargetPlatform.iOS, keep, outside);
+        pairing = await openPairing(runtimes, PairScreen.scan);
+        await pairing.read(pairingStartsProvider)();
+        pairs = runtimes.root.backend.pairOnWiFi(
+          outside.studioQr(endpointId: testServerId, ticket: 'ticket-1'),
+        );
+        await until(
+          () => outside.anywhere.reached.isNotEmpty,
+          what: 'the dial through Anywhere',
+        );
+      });
+
+      group(
+        'when Back is taken, the dial then reaches the PC, and the phone rests on Pair with your PC,',
+        () {
+          setUp(() async {
+            goBack(pairing);
+            dialAnswers.complete();
+            await pairs.then((_) {}, onError: (Object _) {});
+            await restOnPairing(pairing);
+          });
+
+          test('then no claim is made.', () {
+            expect([
+              for (final call in outside.api.calls)
+                if (call.first == 'claimPairingAt') call,
+            ], isEmpty);
+          });
+
+          test('then the phone keeps no token.', () async {
+            expect(await keep.read(), isNull);
+          });
+
+          test('then an unpaired root takes the pairing\'s place.', () {
+            expect(runtimes.root.runtime, isNull);
+          });
+        },
+      );
+    },
+  );
+
+  group(
+    'Given an Android phone that holds no token, launched, Scan\'s QR read, its PC answering at its Wi-Fi\'s way in, and its claim there under way,',
+    () {
+      late MemoryTokens keep;
+      late Completer<String> claimAnswers;
+      late PhoneRuntimes runtimes;
+      late ProviderContainer pairing;
+      late Future<void> pairs;
+
+      setUp(() async {
+        claimAnswers = Completer<String>();
+        standPhone(TargetPlatform.android, messenger);
+        final outside = await Outside.stand(messenger);
+        final [port] = await freePorts(1);
+        await fakeRuddr(port, secure: testPcSecurity());
+        outside.api.claimAnswers.add(claimAnswers.future);
+        keep = MemoryTokens();
+        runtimes = await launch(TargetPlatform.android, keep, outside);
+        pairing = await openPairing(runtimes, PairScreen.scan);
+        await pairing.read(pairingStartsProvider)();
+        pairs = runtimes.root.backend.pairOnWiFi(studioAt(port));
+        await until(
+          () => outside.api.calls.any((call) => call.first == 'claimPairingAt'),
+          what: 'the claim at the Wi-Fi\'s way in',
+        );
+      });
+
+      group(
+        'when Back is taken, the claim then answers with its token, and the phone rests on Pair with your PC,',
+        () {
+          setUp(() async {
+            goBack(pairing);
+            claimAnswers.complete('token-late');
+            await pairs.then((_) {}, onError: (Object _) {});
+            await restOnPairing(pairing);
+          });
+
+          test('then the phone keeps no token.', () async {
+            expect(await keep.read(), isNull);
+          });
+
+          test('then an unpaired root takes the pairing\'s place.', () {
+            expect(runtimes.root.runtime, isNull);
+          });
+        },
+      );
+    },
+  );
+
+  group(
+    'Given an iPhone that holds no token, launched, Scan\'s QR read, its PC answering at its Wi-Fi\'s way in, and its claim there under way,',
+    () {
+      late MemoryTokens keep;
+      late Completer<String> claimAnswers;
+      late PhoneRuntimes runtimes;
+      late ProviderContainer pairing;
+      late Future<void> pairs;
+
+      setUp(() async {
+        claimAnswers = Completer<String>();
+        standPhone(TargetPlatform.iOS, messenger);
+        final outside = await Outside.stand(messenger);
+        final [port] = await freePorts(1);
+        await fakeRuddr(port, secure: testPcSecurity());
+        outside.api.claimAnswers.add(claimAnswers.future);
+        keep = MemoryTokens();
+        runtimes = await launch(TargetPlatform.iOS, keep, outside);
+        pairing = await openPairing(runtimes, PairScreen.scan);
+        await pairing.read(pairingStartsProvider)();
+        pairs = runtimes.root.backend.pairOnWiFi(studioAt(port));
+        await until(
+          () => outside.api.calls.any((call) => call.first == 'claimPairingAt'),
+          what: 'the claim at the Wi-Fi\'s way in',
+        );
+      });
+
+      group(
+        'when Back is taken, the claim then answers with its token, and the phone rests on Pair with your PC,',
+        () {
+          setUp(() async {
+            goBack(pairing);
+            claimAnswers.complete('token-late');
+            await pairs.then((_) {}, onError: (Object _) {});
+            await restOnPairing(pairing);
+          });
+
+          test('then the phone keeps no token.', () async {
+            expect(await keep.read(), isNull);
+          });
+
+          test('then an unpaired root takes the pairing\'s place.', () {
+            expect(runtimes.root.runtime, isNull);
+          });
+        },
+      );
+    },
+  );
+
+  group(
+    'Given an Android phone that holds no token, launched, Scan\'s QR read, its claim at its Wi-Fi\'s way in answered, and its keychain still keeping the token,',
+    () {
+      late SlowKeychain keep;
+      late PhoneRuntimes runtimes;
+      late ProviderContainer pairing;
+      late Future<void> pairs;
+
+      setUp(() async {
+        standPhone(TargetPlatform.android, messenger);
+        final outside = await Outside.stand(messenger);
+        final [port] = await freePorts(1);
+        await fakeRuddr(port, secure: testPcSecurity());
+        outside.api.claimAnswers.add('token-late');
+        keep = SlowKeychain();
+        runtimes = await launch(TargetPlatform.android, keep, outside);
+        pairing = await openPairing(runtimes, PairScreen.scan);
+        await pairing.read(pairingStartsProvider)();
+        keep.holdingWrites = true;
+        pairs = runtimes.root.backend.pairOnWiFi(studioAt(port));
+        await until(
+          () => keep.heldWrites.isNotEmpty,
+          what: 'the keychain\'s write',
+        );
+      });
+
+      group(
+        'when Back is taken, the keychain then keeps it, and the phone rests on Pair with your PC,',
+        () {
+          setUp(() async {
+            goBack(pairing);
+            for (final write in keep.heldWrites) {
+              write.complete();
+            }
+            await pairs.then((_) {}, onError: (Object _) {});
+            await restOnPairing(pairing);
+          });
+
+          test(
+            'then the phone keeps no token, as its next launch would find one.',
+            () async {
+              expect(await keep.read(), isNull);
+            },
+          );
+
+          test('then an unpaired root takes the pairing\'s place.', () {
+            expect(runtimes.root.runtime, isNull);
+          });
+        },
+      );
+    },
+  );
+
+  group(
+    'Given an Android phone that holds no token, launched, DuckDuckGo the search engine it keeps,',
+    () {
+      late SearchEngineFile engines;
+      late PhoneRuntimes runtimes;
+
+      setUp(() async {
+        final folder = await Directory.systemTemp.createTemp('kept-at-start.');
+        addTearDown(() => folder.delete(recursive: true));
+        engines = SearchEngineFile(File('${folder.path}/search_engine.json'));
+        await engines.write(SearchEngine.duckDuckGo);
+        standPhone(TargetPlatform.android, messenger);
+        final outside = await Outside.stand(messenger);
+        runtimes = await launch(
+          TargetPlatform.android,
+          MemoryTokens(),
+          outside,
+          kept: KeptAtStart(searchEngine: engines),
+        );
+      });
+
+      group(
+        'when Bing is chosen, as the search engine\'s menu keeps it, and Scan opens a pairing,',
+        () {
+          late ProviderContainer pairing;
+
+          setUp(() async {
+            await engines.write(SearchEngine.bing);
+            pairing = await openPairing(runtimes, PairScreen.scan);
+          });
+
+          test(
+            'then the pairing\'s root starts from Bing, not from the launch\'s DuckDuckGo.',
+            () {
+              expect(
+                pairing.read(searchEngineAtStartProvider),
+                SearchEngine.bing,
+              );
+            },
+          );
+        },
+      );
+    },
+  );
+  group(
+    'Given an Android phone that holds no token, launched, DuckDuckGo the search engine its file keeps, the file slow to take what\'s written,',
+    () {
+      late Completer<void> takes;
+      late SlowSearchEngineFile engines;
+      late PhoneRuntimes runtimes;
+
+      setUp(() async {
+        final folder = await Directory.systemTemp.createTemp('kept-at-start.');
+        addTearDown(() => folder.delete(recursive: true));
+        final file = File('${folder.path}/search_engine.json');
+        await SearchEngineFile(file).write(SearchEngine.duckDuckGo);
+        takes = Completer<void>();
+        engines = SlowSearchEngineFile(file, takes.future);
+        addTearDown(() async {
+          if (!takes.isCompleted) takes.complete();
+          await engines.written;
+        });
+        standPhone(TargetPlatform.android, messenger);
+        final outside = await Outside.stand(messenger);
+        runtimes = await launch(
+          TargetPlatform.android,
+          MemoryTokens(),
+          outside,
+          kept: KeptAtStart(searchEngine: engines),
+        );
+      });
+
+      group(
+        'when Bing is chosen in its root, as the search engine\'s menu chooses it, and Scan opens a pairing before the file took it,',
+        () {
+          late ProviderContainer pairing;
+
+          setUp(() async {
+            final unpaired = ProviderContainer(
+              overrides: [
+                searchEngineFileProvider.overrideWithValue(engines),
+                ...runtimes.root.overrides,
+              ],
+            );
+            addTearDown(unpaired.dispose);
+            unpaired
+                .read(searchEngineProvider.notifier)
+                .choose(SearchEngine.bing);
+            pairing = await openPairing(runtimes, PairScreen.scan);
+          });
+
+          test(
+            'then the pairing\'s root starts from Bing, as the launch holds it.',
+            () {
+              expect(
+                pairing.read(searchEngineAtStartProvider),
+                SearchEngine.bing,
+              );
+            },
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given an Android phone that holds no token, launched, Type it open, its push still starting as an address on a PC that answers is typed,',
+    () {
+      late ServerSocket pc;
+      late Completer<Push?> pushStarts;
+      late PhoneRuntimes runtimes;
+      late ProviderContainer pairing;
+      late Future<void> looking;
+      var connections = 0;
+
+      setUp(() async {
+        standPhone(TargetPlatform.android, messenger);
+        final outside = await Outside.stand(messenger);
+        connections = 0;
+        pc = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+        addTearDown(pc.close);
+        pc.listen((connection) {
+          connections++;
+          connection.destroy();
+        });
+        pushStarts = Completer<Push?>();
+        final starting = Completer<void>();
+        runtimes = await PhoneRuntimes.launch(
+          keep: MemoryTokens(),
+          built: null,
+          platform: TargetPlatform.android,
+          starts: (
+            push: () => SlowPushStarts(starting, pushStarts.future),
+            anywhere: (_) => outside.anywhere,
+            api: (_) => outside.api,
+          ),
+        );
+        addTearDown(() async => runtimes.root.runtime?.end());
+        pairing = await openPairing(runtimes, PairScreen.type);
+        final backend = runtimes.root.backend;
+        // As Type it reads the typed address's key: once its pairing
+        // started.
+        looking = () async {
+          await pairing.read(pairingStartsProvider)();
+          await backend.keyAt('127.0.0.1', pc.port);
+        }();
+        await starting.future.timeout(const Duration(seconds: 10));
+      });
+
+      group(
+        'when Back is taken, the phone rests on Pair with your PC, and the push\'s start then ends,',
+        () {
+          setUp(() async {
+            await leavePairing(runtimes, pairing);
+            pushStarts.complete(null);
+            await looking.timeout(const Duration(seconds: 10));
+          });
+
+          test('then nothing connects to the typed PC.', () {
+            expect(connections, 0);
+          });
+        },
+      );
+    },
+  );
+
+  group(
+    'Given an Android phone that holds no token, launched as its build changed, What\'s new holding L81, which it hadn\'t shown,',
+    () {
+      late PhoneRuntimes runtimes;
+
+      setUp(() async {
+        final folder = await Directory.systemTemp.createTemp('kept-builds.');
+        addTearDown(() => folder.delete(recursive: true));
+        final builds = BuildsFile(File('${folder.path}/builds.json'));
+        await builds.write(
+          KeptBuilds(
+            builds: [
+              RanBuild(
+                build: 'b1',
+                firstRan: DateTime.utc(2026, 11, 12),
+                files: [l80.file],
+              ),
+            ],
+          ),
+        );
+        standPhone(TargetPlatform.android, messenger);
+        final outside = await Outside.stand(messenger);
+        runtimes = await launch(
+          TargetPlatform.android,
+          MemoryTokens(),
+          outside,
+          kept: KeptAtStart(
+            changes: () => KnownChanges.load(
+              build: 'b2',
+              asset: bakedAsset([l80, l81]),
+              kept: builds,
+              now: DateTime.utc(2026, 11, 13),
+              platform: TargetPlatform.android,
+            ),
+          ),
+        );
+      });
+
+      group('when Scan opens a pairing,', () {
+        late ProviderContainer pairing;
+
+        setUp(() async {
+          pairing = await openPairing(runtimes, PairScreen.scan);
+        });
+
+        test(
+          'then the pairing\'s root, which shows Home once paired, still holds L81 for What\'s new.',
+          () {
+            expect(
+              [
+                for (final change in pairing.read(changesAtStartProvider).news)
+                  change.file,
+              ],
+              [l81.file],
+            );
+          },
+        );
+      });
+    },
+  );
+  group(
+    'Given an Android phone that holds no token, launched, a first pairing started on Scan and left, FCM not yet answering the off its end asked for,',
+    () {
+      late Outside outside;
+      late PhoneRuntimes runtimes;
+
+      setUp(() async {
+        standPhone(TargetPlatform.android, messenger);
+        outside = await Outside.stand(messenger);
+        runtimes = await launch(
+          TargetPlatform.android,
+          MemoryTokens(),
+          outside,
+        );
+        final first = await openPairing(runtimes, PairScreen.scan);
+        await first.read(pairingStartsProvider)();
+        outside.firebase.holdingAutoInit = true;
+        await leavePairing(runtimes, first);
+      });
+
+      group(
+        'when a second pairing opens on Type it and starts, and FCM then answers each ask,',
+        () {
+          late List<String> beforeFcmAnswered;
+
+          setUp(() async {
+            final second = await openPairing(runtimes, PairScreen.type);
+            final starting = second.read(pairingStartsProvider)();
+            await pumpEventQueue();
+            beforeFcmAnswered = autoInits(outside);
+            outside.firebase.holdingAutoInit = false;
+            while (outside.firebase.heldAutoInits.isNotEmpty) {
+              outside.firebase.heldAutoInits.removeAt(0).complete();
+              await pumpEventQueue();
+            }
+            await starting.timeout(const Duration(seconds: 10));
+          });
+
+          test(
+            'then the second\'s on is asked only once FCM answered the first\'s off.',
+            () {
+              expect(beforeFcmAnswered, [
+                'Messaging#setAutoInitEnabled true',
+                'Messaging#setAutoInitEnabled false',
+              ]);
+            },
+          );
+
+          test('then FCM\'s auto-init ends on, for the second pairing.', () {
+            expect(outside.firebase.autoInit, isTrue);
+          });
+        },
+      );
+    },
+  );
+  group(
+    'Given an Android phone that holds no token, launched, Scan open, its push still starting as the QR of a PC that answers is read,',
+    () {
+      late ServerSocket pc;
+      late Completer<Push?> pushStarts;
+      late PhoneRuntimes runtimes;
+      late ProviderContainer pairing;
+      late Future<void> pairs;
+      var connections = 0;
+
+      setUp(() async {
+        standPhone(TargetPlatform.android, messenger);
+        final outside = await Outside.stand(messenger);
+        connections = 0;
+        pc = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+        addTearDown(pc.close);
+        pc.listen((connection) {
+          connections++;
+          connection.destroy();
+        });
+        pushStarts = Completer<Push?>();
+        final starting = Completer<void>();
+        runtimes = await PhoneRuntimes.launch(
+          keep: MemoryTokens(),
+          built: null,
+          platform: TargetPlatform.android,
+          starts: (
+            push: () => SlowPushStarts(starting, pushStarts.future),
+            anywhere: (_) => outside.anywhere,
+            api: (_) => outside.api,
+          ),
+        );
+        addTearDown(() async => runtimes.root.runtime?.end());
+        pairing = await openPairing(runtimes, PairScreen.scan);
+        final backend = runtimes.root.backend;
+        // As Scan pairs by the QR it read: once its pairing started.
+        pairs = () async {
+          await pairing.read(pairingStartsProvider)();
+          await backend.pairOnWiFi(studioAt(pc.port));
+        }();
+        await starting.future.timeout(const Duration(seconds: 10));
+      });
+
+      group(
+        'when Back is taken, the phone rests on Pair with your PC, and the push\'s start then ends,',
+        () {
+          setUp(() async {
+            await leavePairing(runtimes, pairing);
+            pushStarts.complete(null);
+            await pairs
+                .then((_) {}, onError: (Object _) {})
+                .timeout(const Duration(seconds: 10));
+          });
+
+          test('then nothing connects to the PC.', () {
+            expect(connections, 0);
+          });
+        },
+      );
+    },
+  );
+
+  group(
+    'Given an Android phone paired with Studio-PC, launched as its build changed, its What\'s new due with L81, which you then closed,',
+    () {
+      late FakeApi api;
+      late PhoneRuntimes runtimes;
+      late PairedRuntime launched;
+
+      setUp(() async {
+        standPhone(TargetPlatform.android, messenger);
+        final outside = await Outside.stand(messenger);
+        api = outside.api;
+        final changes = KnownChanges(
+          build: 'b2',
+          own: const [l81],
+          news: const [l81],
+          ran: [
+            RanBuild(
+              build: 'b2',
+              firstRan: DateTime.utc(2026, 11, 13),
+              files: [l81.file],
+            ),
+          ],
+        );
+        runtimes = await launch(
+          TargetPlatform.android,
+          MemoryTokens('token-1', outside.studio),
+          outside,
+          kept: KeptAtStart(changes: () async => changes),
+        );
+        launched = runtimes.root.runtime!;
+        final app = ProviderContainer(overrides: runtimes.root.overrides);
+        addTearDown(app.dispose);
+        // What What's new's sheet tells as it opens by itself and closes.
+        app.read(changesProvider.notifier)
+          ..opening()
+          ..shown();
+      });
+
+      group(
+        'when its PC resets its pairing, the phone rests on Pair with your PC, and a pairing opens on Scan and works,',
+        () {
+          late ProviderContainer pairing;
+
+          setUp(() async {
+            api.pairingWatches.last.states.add(
+              wire.PairingState(stand: wire.PairingStand.open),
+            );
+            await until(() => launched.ended, what: 'the reset\'s end');
+            final reset = ProviderContainer(overrides: runtimes.root.overrides);
+            addTearDown(reset.dispose);
+            await restOnPairing(reset);
+            await until(
+              () => runtimes.root.runtime == null,
+              what: 'the unpaired root',
+            );
+            pairing = await openPairing(runtimes, PairScreen.scan);
+            await pairing
+                .read(pairingStartsProvider)()
+                .timeout(const Duration(seconds: 10));
+            api.claimAnswers.add('token-2');
+            await runtimes.root.backend.pairWith('KTF4QX');
+            api.pairingWatches.last.states.add(
+              wire.PairingState(stand: wire.PairingStand.paired),
+            );
+            await pumpEventQueue();
+          });
+
+          test(
+            'then What\'s new stays closed in the pairing\'s root, once shown in the launch.',
+            () {
+              expect(
+                pairing.read(changesProvider).whatsNew,
+                WhatsNewStage.done,
+              );
+            },
+          );
+        },
+      );
+    },
+  );
+}
+
+/// Studio-PC's QR, its Wi-Fi's way in the loopback's [port], where a
+/// server answers as the PC.
+PairingQr studioAt(int port) => PairingQr(
+  addresses: const ['127.0.0.1'],
+  port: port,
+  code: 'KTF4QX',
+  key: testPcKey,
+  name: 'Studio-PC',
+);
+
+/// A paired runtime's push that starts as [push], with nothing of FCM's.
+final class HeldPushStarts implements PushStarts {
+  HeldPushStarts(this.push);
+
+  final FakePush push;
+
+  @override
+  Future<Push?> start() async => push;
+
+  @override
+  Future<void> end() async {}
+}
+
+/// A paired runtime's push whose start tells [starting], then ends once
+/// [ends] does, as one whose notifications set up slowly.
+final class SlowPushStarts implements PushStarts {
+  SlowPushStarts(this.starting, this.ends);
+
+  final Completer<void> starting;
+  final Future<Push?> ends;
+
+  @override
+  Future<Push?> start() {
+    starting.complete();
+    return ends;
+  }
+
+  @override
+  Future<void> end() async {}
+}
+
+/// A search engine's file that takes what's written to it only once
+/// [takes] completes, as a device slow to write does.
+class SlowSearchEngineFile extends SearchEngineFile {
+  SlowSearchEngineFile(super.file, this.takes);
+
+  final Future<void> takes;
+
+  @override
+  Future<void> write(SearchEngine engine) async {
+    await takes;
+    await super.write(engine);
+  }
+}

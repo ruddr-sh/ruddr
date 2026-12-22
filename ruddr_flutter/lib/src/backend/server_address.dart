@@ -112,11 +112,19 @@ final class LocalServer {
     Future<void>? opens,
   }) async {
     final server = LocalServer(find: find, fallback: fallback);
-    final first = server.lookAgain().then((_) {
-      server._trusted = server._found.value;
-    });
-    await (opens == null ? first : Future.any([first, opens]));
+    await server.firstLook(opens: opens);
     return server;
+  }
+
+  /// Its first look, as [start] makes it: done once the look has ended,
+  /// or, given [opens], once [opens] has, the look going on; what it found
+  /// trusted once it ends. A phone's paired runtime makes it as it starts,
+  /// after it was made, its streams waiting for it until then (A387).
+  Future<void> firstLook({Future<void>? opens}) {
+    final first = lookAgain().then((_) {
+      _trusted = _found.value;
+    });
+    return opens == null ? first : Future.any([first, opens]);
   }
 
   /// Where it is now, or null when nothing answers as Ruddr's.

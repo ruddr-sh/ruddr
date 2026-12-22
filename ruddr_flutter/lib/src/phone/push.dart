@@ -302,7 +302,8 @@ final class CallNotifications {
 /// §24; calls.md, *A42's answers*): its fields, opened from their note when
 /// they come sealed ([pushedFieldsOf]), name a call, whose words it reads
 /// from the server within [readWithin] and posts its notification, or the
-/// kind alone. A call's gone (S112) posts nothing and takes its
+/// kind alone, as on a phone that holds no token, which reads none and
+/// looks for no PC (A387). A call's gone (S112) posts nothing and takes its
 /// notification down; a note that doesn't open does nothing. A message in
 /// front is FCM's onMessage's: the app drops a call's, as its stream shows
 /// the call there, and takes a gone's down ([Push.gone]).
@@ -331,15 +332,29 @@ Future<void> onPushBehind(RemoteMessage message) async {
   }
   final item = CallItem.fromData(data);
   if (item == null) return;
-  // A build with no server it may reach posts the kind alone.
-  final call = await withServerBehind(
-    (api) => readCallBehind(item, api: api, keep: keep),
-    keep: keep,
-    built: _built,
-  );
+  // A build with no server it may reach posts the kind alone, and so does
+  // a phone that isn't paired, as one whose PC reset its pairing before a
+  // push came late: it reads no call and looks for no PC (A387).
+  final call = await _holdsToken(keep)
+      ? await withServerBehind(
+          (api) => readCallBehind(item, api: api, keep: keep),
+          keep: keep,
+          built: _built,
+        )
+      : null;
   final notifications = CallNotifications(FlutterLocalNotificationsPlugin());
   await notifications.start();
   await notifications.post(item, call, posted: DateTime.now());
+}
+
+/// Whether the phone holds a pairing's token, as [keep] reads it: not
+/// while it can't be read.
+Future<bool> _holdsToken(TokenKeep keep) async {
+  try {
+    return await keep.read() != null;
+  } catch (_) {
+    return false;
+  }
 }
 
 /// The server the build names, as the app's [serverAddress]: one the app
@@ -491,6 +506,54 @@ Future<Push?> startPush(
   Future<Push?> Function() firebase = FirebasePush.start,
 }) async => isPhone(platform) ? await firebase() : null;
 
+/// What the phone's paired runtime starts of its push, and ends (A382's
+/// map, §4, 1 to 3; A387): FCM's auto-init, off in the manifest and the
+/// plist until a pairing or a paired launch turns it on, its handlers and
+/// its token, so that a phone that isn't paired registers nothing.
+abstract interface class PushStarts {
+  /// The phone's push, started: FCM's auto-init on, then its handlers;
+  /// none for a build with no Firebase settings.
+  Future<Push?> start();
+
+  /// Ends what [start] started: FCM's messages in front heard no more, and
+  /// its auto-init off, which persists, so that the phone's next launch
+  /// registers nothing, natively either.
+  Future<void> end();
+}
+
+/// [PushStarts] through FlutterFire: [startPush]'s, on the phone it runs
+/// on. Ended while it starts, its start turns nothing on, or ends what it
+/// started as it comes back, and gives none.
+final class FirebasePushStarts implements PushStarts {
+  FirebasePush? _push;
+
+  /// Whether it [end]ed.
+  var _ended = false;
+
+  @override
+  Future<Push?> start() async {
+    final push = await startPush(
+      defaultTargetPlatform,
+      firebase: () => FirebasePush.start(ended: () => _ended),
+    );
+    if (push is! FirebasePush) return push;
+    if (_ended) {
+      await push._end();
+      return null;
+    }
+    _push = push;
+    return push;
+  }
+
+  @override
+  Future<void> end() async {
+    _ended = true;
+    final push = _push;
+    _push = null;
+    await push?._end();
+  }
+}
+
 /// The phone's push through FlutterFire and flutter_local_notifications.
 final class FirebasePush implements Push {
   /// The push posting through [_notifications], which hears [inFront],
@@ -504,18 +567,40 @@ final class FirebasePush implements Push {
     this._notifications, {
     required TokenKeep keep,
     Stream<RemoteMessage> opened = const Stream.empty(),
+    this._turnedOn,
   }) {
-    inFront
+    _inFront = inFront
         .asyncMap((message) => pushedFieldsOf(message.data, keep: keep))
         .listen((data) {
           if (data == null) return;
           if (goneOf(data) case final gone?) _gone.add(gone);
           if (pairingCodeOf(data) case final code?) _codes.add(code);
         });
-    opened.listen(_openPushed);
+    _tapsShown = opened.listen(_openPushed);
   }
 
   final CallNotifications _notifications;
+
+  /// FCM's messages in front, as it hears them.
+  late final StreamSubscription<void> _inFront;
+
+  /// FCM's taps on a notification iOS showed from a push, as it hears them.
+  late final StreamSubscription<void> _tapsShown;
+
+  /// Whether a push of this run took the tap that started the app: a
+  /// paired runtime started again, after a reset, takes it no more (A387).
+  static var _launchTaken = false;
+
+  /// How many starts turned FCM's auto-init on in this run. The flag is the
+  /// phone's, not a push's: the newest start holds it, and only its end
+  /// turns it off, so that a start that ended late, as a pairing left
+  /// while its notifications set up, turns off none of the next one's
+  /// (A387).
+  static var _autoInitsOn = 0;
+
+  /// Which of [_autoInitsOn] its start was; none for a push made with no
+  /// start, as a test makes one.
+  final int? _turnedOn;
 
   /// What was tapped, as the tap that started the app, before anything
   /// listened too.
@@ -537,29 +622,89 @@ final class FirebasePush implements Push {
   /// `google-services.json` on Android, or its `GoogleService-Info.plist`
   /// on an iPhone, and hears FCM's data messages; null when the build had
   /// none, so the phone runs without push.
-  static Future<FirebasePush?> start() async {
+  ///
+  /// FCM's auto-init, off in the manifest and the plist, is turned on
+  /// before anything asks for a token (A387): FCM registers the phone from
+  /// then on, at every launch, until [_end] turns it off.
+  ///
+  /// One [ended] once Firebase started turns nothing on, and gives none.
+  /// One whose notifications fail to start ends what it started, its
+  /// auto-init off again, then fails.
+  static Future<FirebasePush?> start({bool Function()? ended}) async {
     try {
       await Firebase.initializeApp();
     } catch (_) {
       return null;
     }
-    FirebaseMessaging.onBackgroundMessage(onPushBehind);
-    final push = FirebasePush(
-      FirebaseMessaging.onMessage,
-      CallNotifications(FlutterLocalNotificationsPlugin()),
-      keep: KeychainTokens(),
-      opened: FirebaseMessaging.onMessageOpenedApp,
-    );
-    await push._notifications.start(onTap: push._open);
-    if (await push._notifications.launchTap() case final tap?) {
-      push._open(tap);
+    if (ended?.call() ?? false) return null;
+    // Taken with nothing waiting between it and the check above.
+    final turnedOn = ++_autoInitsOn;
+    await _autoInit(true);
+    FirebasePush? push;
+    try {
+      FirebaseMessaging.onBackgroundMessage(onPushBehind);
+      push = FirebasePush(
+        FirebaseMessaging.onMessage,
+        CallNotifications(FlutterLocalNotificationsPlugin()),
+        keep: KeychainTokens(),
+        opened: FirebaseMessaging.onMessageOpenedApp,
+        turnedOn: turnedOn,
+      );
+      await push._notifications.start(onTap: push._open);
+      if (!_launchTaken) {
+        _launchTaken = true;
+        if (await push._notifications.launchTap() case final tap?) {
+          push._open(tap);
+        }
+        // A tap on one iOS showed from a push, which started the app (S551).
+        if (await FirebaseMessaging.instance.getInitialMessage()
+            case final tap?) {
+          push._openPushed(tap);
+        }
+      }
+      return push;
+    } catch (_) {
+      await (push?._end() ?? _autoInitOff(turnedOn));
+      rethrow;
     }
-    // A tap on one iOS showed from a push, which started the app (S551).
-    if (await FirebaseMessaging.instance.getInitialMessage() case final tap?) {
-      push._openPushed(tap);
-    }
-    return push;
   }
+
+  /// Ends it, as its paired runtime ends (A387): FCM's messages in front
+  /// and its taps on what iOS showed heard no more, and its auto-init off,
+  /// persisted, while no start since turned it on.
+  Future<void> _end() async {
+    // Asked before anything here waits, so that no newer start comes
+    // between the check and the ask.
+    final off = _autoInitOff(_turnedOn);
+    await _inFront.cancel();
+    await _tapsShown.cancel();
+    await off;
+  }
+
+  /// Turns FCM's auto-init off, persisted, while the start that turned it
+  /// on, [turnedOn], is the newest.
+  static Future<void> _autoInitOff(int? turnedOn) async {
+    if (turnedOn == null || turnedOn != _autoInitsOn) return;
+    await _autoInit(false);
+  }
+
+  /// Sets FCM's auto-init, which its SDK persists, once FCM answered what
+  /// was asked of it before: FlutterFire's Android side sets each on a
+  /// pool of threads, where two asked together may land in either order,
+  /// an older off after a newer on (A387).
+  static Future<void> _autoInit(bool on) =>
+      _autoInitAsked = _autoInitAsked.then((_) async {
+        try {
+          await FirebaseMessaging.instance.setAutoInitEnabled(on);
+        } catch (_) {
+          // On, its token is asked for all the same, and given while FCM
+          // can; off, the manifest's and the plist's holds at the next
+          // install.
+        }
+      });
+
+  /// What was last asked of FCM's auto-init, done once FCM answered it.
+  static Future<void> _autoInitAsked = Future.value();
 
   void _open(NotificationResponse response) => _openKept(response.payload);
 

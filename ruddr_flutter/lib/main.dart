@@ -7,21 +7,20 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'src/app.dart';
-import 'src/backend/anywhere_way.dart';
 import 'src/backend/backend.dart';
-import 'src/backend/phone_ways.dart';
 import 'src/backend/server_address.dart';
 import 'src/backend/server_api.dart';
 import 'src/backend/server_backend.dart';
 import 'src/backend/token_keep.dart';
 import 'src/licences.dart';
 import 'src/model/phone_platform.dart';
-import 'src/phone/push.dart';
+import 'src/phone/phone_runtime.dart';
 import 'src/shell/bar_windows.dart';
 import 'src/shell/carried_server.dart';
 import 'src/shell/server_setup.dart';
 import 'src/shell/changes_state.dart';
 import 'src/shell/decisions_state.dart';
+import 'src/shell/kept_at_start.dart';
 import 'src/shell/live_pages.dart';
 import 'src/shell/page_web.dart' show localhostHostOf, localhostHostProvider;
 import 'src/shell/code_wrap.dart';
@@ -30,8 +29,7 @@ import 'src/shell/open_chat.dart';
 import 'src/shell/out_of_reach.dart';
 import 'src/shell/pc_network.dart';
 import 'src/shell/pc_presence.dart';
-import 'src/shell/plan.dart'
-    show PlanToldFile, planToldAtStartProvider, planToldFileProvider;
+import 'src/shell/plan.dart' show PlanToldFile, planToldFileProvider;
 import 'src/shell/phone_decision.dart'
     show startPhoneDecisionProvider, startPhoneHistoryProvider;
 import 'src/shell/project_work.dart' show startCodeShowsProvider;
@@ -142,81 +140,83 @@ Future<void> main(List<String> args) async {
     ),
     _ => null,
   };
-  final push = await startPush(defaultTargetPlatform);
   // The view the window Reopen replaced handed over, when it did.
   final start = startViewOf(args);
   // Each chat's live pages as the window before left them, asleep in their
   // places, on the desktop and on the phone (live.md; L105, A93).
   final livePages = LivePagesFile.here();
-  final pagesAtStart = await livePages?.read() ?? const LivePages();
   // Your search engine as this device keeps it, the phone its own (L119).
   final searchEngine = SearchEngineFile.here();
-  final engineAtStart = await searchEngine?.read();
   // Whether the code's long lines wrap on this device (review-speed/p4 n3).
   final codeWrap = CodeWrapFile.here();
-  final codeWrapsAtStart = await codeWrap?.read();
   // The theme this device keeps, on the desktop: the phone follows the
   // system (navigation.md, *Ctrl+Shift+L turns the theme*).
   final themeKept = await keptTheme(desktop ? ThemeChoiceFile.here() : null);
   // How you left the list's filter and grouping on this device (L202).
   final railChoices = RailChoicesFile.here();
-  final railChoicesAtStart = await railChoices?.read();
   // What your plan's toasts told on this machine, so each shows once
   // (payments.md, *Your plan, in the app*).
   final planTold = PlanToldFile.here();
-  final planToldAtStart = await planTold?.read();
   // The windows whose figures you took off the status bar on this device
   // (other-agents.md, *Usage, read alike*).
   final barWindows = BarWindowsFile.here();
-  final barWindowsHiddenAtStart = await barWindows?.read();
   // What the build brought that this device hadn't shown, for What's new to
   // show as the window does (design page 13).
   final builds = BuildsFile.here();
-  final changes = await KnownChanges.load(
-    build: installedBuild,
-    asset: changesAsset(rootBundle),
-    kept: builds,
-    now: DateTime.now(),
-    platform: defaultTargetPlatform,
-  );
-  final keep = KeychainTokens();
-  // A phone goes to the PC it paired with on the Wi-Fi, at the first of
-  // its ways in that answers, else through Anywhere (A332), its https
-  // taking that PC's key alone; one paired before, at its build's address
-  // (A309). Its way through Anywhere is lent to the push handler while the
-  // app runs, so that the two dial once, and its window opens on the look
-  // at its ways in, Anywhere's try going on behind it (A332's review).
-  final ways = phone
-      ? await PhoneWays.start(
-          keep: keep,
-          built: server,
-          anywhere: IrohAnywhere(keep: keep, cloud: RuddrSh(RuddrSh.defined))
-            ..lendBehind(),
-          beforeAnywhere: true,
-        )
-      : null;
-  final backend = ServerBackend(switch ((local, ways)) {
-    (final local?, _) => ClientApi.local(local),
-    (_, final ways?) => ClientApi.local(ways.server),
-    // Away from the phone, a build always has its server's address.
-    _ => ClientApi.at(server!),
-  });
-  // What you send in your voice carries the token this app was given at
-  // pairing (S269): a desktop app takes the open claim after the update, a
-  // phone the code its server pushes it, or its pairing on the Wi-Fi, and
-  // each keeps its token in its own keychain.
-  unawaited(
-    backend.startPairing(
-      keep: keep,
+  // What each of those files holds, read as a root starts: the desktop's
+  // one, or each of the phone's, which a pairing or a reset makes after
+  // the launch (A387).
+  final kept = KeptAtStart(
+    livePages: livePages,
+    searchEngine: searchEngine,
+    codeWrap: codeWrap,
+    railChoices: railChoices,
+    planTold: planTold,
+    barWindows: barWindows,
+    changes: () => KnownChanges.load(
+      build: installedBuild,
+      asset: changesAsset(rootBundle),
+      kept: builds,
+      now: DateTime.now(),
       platform: defaultTargetPlatform,
-      phone: phone,
-      ways: ways,
-      pushTarget: push?.token,
-      pushTargets: push?.tokens,
-      // The phone's push handler pairs it behind the app, and says so.
-      keptBehind: phone ? KeptBehind.heard() : null,
     ),
   );
+  final keep = KeychainTokens();
+  // The phone starts what reaches outside it only from a pairing or a
+  // paired launch, its paired runtime (A382's map, §4; A387). A launch that
+  // finds its token starts it: its push, its ways in to the PC it paired
+  // with, else Anywhere (A332), or its build's address (A309), and its
+  // watch, its window opening on the look at its ways in, Anywhere's try
+  // going on behind it (A332's review). One that finds none starts
+  // nothing outside the phone, the PC it kept read to name it, until Scan
+  // or Type it starts a pairing.
+  final runtimes = phone
+      ? await PhoneRuntimes.launch(
+          keep: keep,
+          built: server,
+          platform: defaultTargetPlatform,
+          kept: kept.read,
+        )
+      : null;
+  // What you send in your voice carries the token this app was given at
+  // pairing (S269): a desktop app takes the open claim after the update,
+  // and keeps its token in its keychain, as a phone does its own.
+  final backend = runtimes == null
+      ? ServerBackend(switch (local) {
+          final local? => ClientApi.local(local),
+          // Away from the phone, a build always has its server's address.
+          null => ClientApi.at(server!),
+        })
+      : null;
+  if (backend != null) {
+    unawaited(
+      backend.startPairing(
+        keep: keep,
+        platform: defaultTargetPlatform,
+        phone: false,
+      ),
+    );
+  }
   // This PC's addresses, and your Wi-Fi forwarded to the server in WSL from
   // Pair a phone's first Allow on, listening as the app starts (A310).
   final network = windows ? WindowsNetwork() : null;
@@ -229,92 +229,85 @@ Future<void> main(List<String> args) async {
           kept: WifiKeptFile.here(),
         );
   if (forward != null) unawaited(forward.start());
-  runApp(
-    ProviderScope(
-      overrides: [
-        backendProvider.overrideWithValue(backend),
-        // Where the server is, which says whether it is on a tailnet when
-        // it can't be reached (loading.md).
-        serverAddressProvider.overrideWithValue(local == null ? server : null),
-        // Where the phone's web views reach its PC's localhost links: the
-        // tailnet's way in alone (SPEC §14; A314).
-        localhostHostProvider.overrideWith(
-          (ref) => localhostHostOf(
-            ref,
-            local: local,
-            kept: ways?.kept,
-            built: server,
-          ),
-        ),
-        windowFrameProvider.overrideWithValue(frame),
-        pcPresenceProvider.overrideWithValue(
-          windows ? WindowsPresence() : null,
-        ),
-        // This PC's addresses, which Pair a phone's QR carries: Windows'
-        // alone, where the app forwards the phone's Wi-Fi (A308, A310).
-        pcNetworkProvider.overrideWithValue(network),
-        wifiForwardProvider.overrideWithValue(forward),
-        systemNotificationsProvider.overrideWithValue(notifications),
-        // WSL, which the foot asks whether it runs, and starts (A179).
-        wslProvider.overrideWithValue(wsl ? const WslExe() : null),
-        wslFileProvider.overrideWithValue(wslFile),
-        wslDistroAtStartProvider.overrideWithValue(wslDistro),
-        signInStartProvider.overrideWithValue(signInStart),
-        carriedServerProvider.overrideWithValue(carried),
-        serverSetupProvider.overrideWithValue(setup),
-        // Whether the look as the app started found its server, which asks
-        // WSL at once when it didn't (startup.md).
-        serverFoundAtStartProvider.overrideWithValue(local?.trusted ?? true),
-        pushProvider.overrideWithValue(push),
-        // The executable as the app starts: an install renames it aside
-        // and puts the new one in its place. None on macOS, where a .app
-        // changed in place breaks its signature, until its installer comes
-        // (platform.md, *macOS*; A123).
-        installProvider.overrideWithValue(
-          desktop && defaultTargetPlatform != TargetPlatform.macOS
-              ? InstalledApp(Platform.resolvedExecutable)
-              : null,
-        ),
-        startChatProvider.overrideWithValue(start.chat),
-        startRailProvider.overrideWithValue(start.rail),
-        startPhoneDecisionProvider.overrideWithValue(start.decision),
-        startPhoneHistoryProvider.overrideWithValue(start.history),
-        startCodeShowsProvider.overrideWithValue(start.code),
-        startFilesPlacesProvider.overrideWithValue(start.files),
-        startPanelsProvider.overrideWithValue(start.panels),
-        startReviewPlacesProvider.overrideWithValue(start.places),
-        startTerminalsProvider.overrideWithValue(start.terminals),
-        changesAtStartProvider.overrideWithValue(changes),
-        buildsFileProvider.overrideWithValue(builds),
-        livePagesFileProvider.overrideWithValue(livePages),
-        livePagesAtStartProvider.overrideWithValue(pagesAtStart),
-        searchEngineFileProvider.overrideWithValue(searchEngine),
-        searchEngineAtStartProvider.overrideWithValue(engineAtStart),
-        codeWrapFileProvider.overrideWithValue(codeWrap),
-        codeWrapsAtStartProvider.overrideWithValue(codeWrapsAtStart ?? true),
-        ...themeKept,
-        // A Mac's window, whose appearance its web views draw their pages
-        // in, takes the theme too (A374).
-        macAppearanceProvider.overrideWithValue(
-          defaultTargetPlatform == TargetPlatform.macOS
-              ? const MacAppearance()
-              : null,
-        ),
-        railChoicesFileProvider.overrideWithValue(railChoices),
-        railChoicesAtStartProvider.overrideWithValue(
-          railChoicesAtStart ?? const RailChoices(),
-        ),
-        planToldFileProvider.overrideWithValue(planTold),
-        planToldAtStartProvider.overrideWithValue(
-          planToldAtStart ?? PlanToldFile.nothingTold,
-        ),
-        barWindowsFileProvider.overrideWithValue(barWindows),
-        barWindowsHiddenAtStartProvider.overrideWithValue(
-          barWindowsHiddenAtStart ?? const {},
-        ),
-      ],
-      child: const RuddrApp(),
+  // What every root of the app takes: the phone's roots each add their
+  // backend, their push, their localhost links' way and what the device
+  // keeps as each starts, as the desktop's one does below.
+  final shared = [
+    // Where the server is, which says whether it is on a tailnet when
+    // it can't be reached (loading.md).
+    serverAddressProvider.overrideWithValue(local == null ? server : null),
+    windowFrameProvider.overrideWithValue(frame),
+    pcPresenceProvider.overrideWithValue(windows ? WindowsPresence() : null),
+    // This PC's addresses, which Pair a phone's QR carries: Windows'
+    // alone, where the app forwards the phone's Wi-Fi (A308, A310).
+    pcNetworkProvider.overrideWithValue(network),
+    wifiForwardProvider.overrideWithValue(forward),
+    systemNotificationsProvider.overrideWithValue(notifications),
+    // WSL, which the foot asks whether it runs, and starts (A179).
+    wslProvider.overrideWithValue(wsl ? const WslExe() : null),
+    wslFileProvider.overrideWithValue(wslFile),
+    wslDistroAtStartProvider.overrideWithValue(wslDistro),
+    signInStartProvider.overrideWithValue(signInStart),
+    carriedServerProvider.overrideWithValue(carried),
+    serverSetupProvider.overrideWithValue(setup),
+    // Whether the look as the app started found its server, which asks
+    // WSL at once when it didn't (startup.md).
+    serverFoundAtStartProvider.overrideWithValue(local?.trusted ?? true),
+    // The executable as the app starts: an install renames it aside
+    // and puts the new one in its place. None on macOS, where a .app
+    // changed in place breaks its signature, until its installer comes
+    // (platform.md, *macOS*; A123).
+    installProvider.overrideWithValue(
+      desktop && defaultTargetPlatform != TargetPlatform.macOS
+          ? InstalledApp(Platform.resolvedExecutable)
+          : null,
     ),
+    startChatProvider.overrideWithValue(start.chat),
+    startRailProvider.overrideWithValue(start.rail),
+    startPhoneDecisionProvider.overrideWithValue(start.decision),
+    startPhoneHistoryProvider.overrideWithValue(start.history),
+    startCodeShowsProvider.overrideWithValue(start.code),
+    startFilesPlacesProvider.overrideWithValue(start.files),
+    startPanelsProvider.overrideWithValue(start.panels),
+    startReviewPlacesProvider.overrideWithValue(start.places),
+    startTerminalsProvider.overrideWithValue(start.terminals),
+    buildsFileProvider.overrideWithValue(builds),
+    livePagesFileProvider.overrideWithValue(livePages),
+    searchEngineFileProvider.overrideWithValue(searchEngine),
+    codeWrapFileProvider.overrideWithValue(codeWrap),
+    ...themeKept,
+    // A Mac's window, whose appearance its web views draw their pages
+    // in, takes the theme too (A374).
+    macAppearanceProvider.overrideWithValue(
+      defaultTargetPlatform == TargetPlatform.macOS
+          ? const MacAppearance()
+          : null,
+    ),
+    railChoicesFileProvider.overrideWithValue(railChoices),
+    planToldFileProvider.overrideWithValue(planTold),
+    barWindowsFileProvider.overrideWithValue(barWindows),
+  ];
+  final desktopKept = runtimes == null ? await kept.read() : null;
+  runApp(
+    runtimes != null
+        ? PhoneRoots(
+            runtimes: runtimes,
+            overrides: shared,
+            child: const RuddrApp(),
+          )
+        : ProviderScope(
+            overrides: [
+              backendProvider.overrideWithValue(backend!),
+              // A desktop's web views reach its own localhost links, or,
+              // for a build that names its server, that server's (SPEC §14).
+              localhostHostProvider.overrideWith(
+                (ref) => localhostHostOf(ref, local: local, built: server),
+              ),
+              ...shared,
+              ...?desktopKept,
+            ],
+            child: const RuddrApp(),
+          ),
   );
   // The runner leaves the window hidden for the app to show, where it
   // opens, once its first frame is drawn.

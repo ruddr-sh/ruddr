@@ -101,8 +101,66 @@ class PhoneShell extends ConsumerStatefulWidget {
   ConsumerState<PhoneShell> createState() => _PhoneShellState();
 }
 
+/// Whether the phone rests on Pair with your PC, nothing over it (A387).
+final _restsOnPairingProvider = Provider<bool>(
+  (ref) =>
+      ref.watch(appPairingProvider) == AppPairing.unpaired &&
+      ref.watch(pairScreenProvider) == null,
+);
+
 class _PhoneShellState extends ConsumerState<PhoneShell> {
   final _navigator = GlobalKey<NavigatorState>();
+
+  @override
+  void initState() {
+    super.initState();
+    // Resting on Pair with your PC, nothing over it, it tells its root
+    // once what took it there has moved (A387): Scan or Type it slid out,
+    // or Pair with your PC faded in as a reset took Home's place.
+    ref.listenManual(
+      _restsOnPairingProvider,
+      (_, rests) => _restsOnPairing(rests),
+      fireImmediately: true,
+    );
+  }
+
+  @override
+  void dispose() {
+    _resting?.cancel();
+    super.dispose();
+  }
+
+  /// The wait, once the phone rests on Pair with your PC, for what took it
+  /// there to have moved, and how many it waited: one that it rests no more
+  /// before, or a newer one, tells nothing.
+  Timer? _resting;
+  var _restings = 0;
+
+  /// Tells the root, where it names one to tell ([pairingRestsProvider]),
+  /// that the phone rests on Pair with your PC, once it has [Motion]'s
+  /// long time, the longest any screen takes to slide out or a view to
+  /// fade in, from the frame that drew it resting, and after the frame
+  /// drawn then: the last frame before the root gives way is Pair with your
+  /// PC alone, as the next one's first is.
+  void _restsOnPairing(bool rests) {
+    _resting?.cancel();
+    _resting = null;
+    final resting = ++_restings;
+    final rested = ref.read(pairingRestsProvider);
+    if (!rests || rested == null) return;
+    bool still() =>
+        mounted && resting == _restings && ref.read(_restsOnPairingProvider);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!still()) return;
+      _resting = Timer(Motion.of(context).long, () {
+        WidgetsBinding.instance
+          ..addPostFrameCallback((_) {
+            if (still()) rested();
+          })
+          ..ensureVisualUpdate();
+      });
+    });
+  }
 
   static const _home = ValueKey(Home);
 
@@ -292,23 +350,27 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
   @override
   Widget build(BuildContext context) {
     final frame = ref.watch(windowFrameProvider);
-    // Each chat's Allow?s and stops are kept from the start, whether or not
-    // its chat is open as they come and go.
-    ref.listen(attentionsProvider, (_, _) {});
-    // So are the names kept from a chat's name field and the idle rules as
-    // you turned them, which hear each row as it comes until it brings them,
-    // and the pauses, resumes and picks you asked for, until the server
-    // answers, whether or not their chat or its sheet is open.
-    ref.listen(keptNamesProvider, (_, _) {});
-    ref.listen(keptRulesProvider, (_, _) {});
-    ref.listen(keptPausesProvider, (_, _) {});
-    ref.listen(keptPicksProvider, (_, _) {});
-    // The server hears as you see a chat and stop seeing it, from the
-    // start.
-    ref.listen(chatSeenProvider, (_, _) {});
-    // And the pages, from the start, as a page's question opens its page
-    // (L56).
-    ref.listen(agentPagesProvider, (_, _) {});
+    // What follows is kept from the start in a root whose readers of its
+    // backend run, never an unpaired phone's (A382's map, §4, row 7; A387).
+    if (ref.watch(rootReadsProvider)) {
+      // Each chat's Allow?s and stops are kept from the start, whether or
+      // not its chat is open as they come and go.
+      ref.listen(attentionsProvider, (_, _) {});
+      // So are the names kept from a chat's name field and the idle rules
+      // as you turned them, which hear each row as it comes until it
+      // brings them, and the pauses, resumes and picks you asked for, until
+      // the server answers, whether or not their chat or its sheet is open.
+      ref.listen(keptNamesProvider, (_, _) {});
+      ref.listen(keptRulesProvider, (_, _) {});
+      ref.listen(keptPausesProvider, (_, _) {});
+      ref.listen(keptPicksProvider, (_, _) {});
+      // The server hears as you see a chat and stop seeing it, from the
+      // start.
+      ref.listen(chatSeenProvider, (_, _) {});
+      // And the pages, from the start, as a page's question opens its page
+      // (L56).
+      ref.listen(agentPagesProvider, (_, _) {});
+    }
     // In a desktop window narrowed to its frame, the theme Ctrl+Shift+L
     // turned to, said by the app's one toast, its sun or moon before it,
     // as no foot stands under every screen (navigation.md, *Ctrl+Shift+L

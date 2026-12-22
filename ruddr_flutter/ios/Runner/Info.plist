@@ -24,6 +24,14 @@
 	<string>????</string>
 	<key>CFBundleVersion</key>
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
+	<!-- FCM registers the phone only once it pairs, or launches paired
+	     (A387): Firebase starts here as its plug-in registers, and its
+	     messaging would ask for APNs and a token at once while this is
+	     on. The paired runtime turns it on before it asks for a token,
+	     and a reset or an abandoned pairing turns it off again, as that
+	     choice persists across launches. -->
+	<key>FirebaseMessagingAutoInitEnabled</key>
+	<false/>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<!-- The app talks to its server (SPEC §13), as Android's network

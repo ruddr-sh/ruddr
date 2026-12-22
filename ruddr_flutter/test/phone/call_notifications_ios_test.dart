@@ -1,11 +1,16 @@
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/token_keep.dart';
 import 'package:ruddr_flutter/src/phone/push.dart';
 
 import '../support/calls.dart';
 import '../support/ios_notifications.dart';
+import '../support/local_servers.dart';
+import '../support/paired_runtime.dart';
 
 // The calls' notifications on an iPhone (S548), as on Android (calls.md,
 // *A42's answers*): posted, or shown by Ruddr's extension from a push
@@ -262,6 +267,61 @@ void main() {
       );
 
       expect(push, same(firebase));
+    },
+  );
+
+  group(
+    "Given Retry fix's Allow?'s notification showing on an iPhone, on a phone that holds no token and keeps Studio-PC, as after its PC reset its pairing,",
+    () {
+      late FakeIOSNotifications iOS;
+      late Outside outside;
+
+      setUp(() async {
+        reachLoopback();
+        FlutterSecureStorage.setMockInitialValues({});
+        outside = await Outside.stand(messenger);
+        final keep = KeychainTokens();
+        await keep.writePaired('token-1', outside.studio);
+        await keep.clear();
+        iOS = FakeIOSNotifications(messenger);
+        final notifications = CallNotifications(
+          FlutterLocalNotificationsPlugin(),
+        );
+        await notifications.start();
+        await notifications.post(
+          CallsPage.retryPush.item,
+          CallsPage.retryPush,
+          posted: CallsPage.at,
+        );
+      });
+
+      group(
+        "when FCM brings Search's decision's own push while the app is behind,",
+        () {
+          setUp(
+            () => onPushBehind(
+              RemoteMessage(data: CallsPage.searchDecision.item.data),
+            ),
+          );
+
+          test(
+            "then Search's decision's notification shows too, its kind alone (A387).",
+            () {
+              expect(
+                [for (final shown in iOS.shown.values) shown['title']],
+                [CallsPage.retryPush.heading, 'Decision'],
+              );
+            },
+          );
+
+          test(
+            'then the handler looks for no PC: Studio-PC\'s ways in see no look (A387).',
+            () {
+              expect(outside.looks, 0);
+            },
+          );
+        },
+      );
     },
   );
 }

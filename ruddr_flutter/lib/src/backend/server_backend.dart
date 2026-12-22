@@ -57,6 +57,20 @@ final class ServerBackend implements Backend {
   /// The backend over the server at [uri].
   ServerBackend.at(Uri uri) : this(ClientApi.at(uri));
 
+  /// The backend of a phone that launched holding no token (A387), which
+  /// runs no paired runtime: it reaches nothing outside the phone. Its
+  /// calls and streams are held for good, at an address no network names
+  /// ([PhoneWays.nowhere]); it stands unpaired, and names the PC [kept],
+  /// read on the phone alone, on Pair with your PC.
+  factory ServerBackend.unpaired({PairedPc? kept}) {
+    final backend = ServerBackend(ClientApi.at(PhoneWays.nowhere));
+    backend._api.paired = false;
+    backend._phone = true;
+    backend._kept = ValueNotifier(kept);
+    backend.pairing.value = AppPairing.unpaired;
+    return backend;
+  }
+
   final ServerApi _api;
 
   /// How long it waits before it opens a dropped stream again.
@@ -3794,6 +3808,54 @@ final class ServerBackend implements Backend {
   /// (A309); none for a desktop.
   PhoneWays? _ways;
 
+  /// The PC an unpaired phone's backend names, with no ways
+  /// ([ServerBackend.unpaired]).
+  ValueNotifier<PairedPc?>? _kept;
+
+  /// Whether it stands unpaired before its pairing starts ([standBy]).
+  var _stoodBy = false;
+
+  /// Whether it [end]ed.
+  var _ended = false;
+
+  /// Stands as the backend of a phone that holds no token, before the
+  /// pairing its paired runtime was made for starts (A387): unpaired, the
+  /// PC [ways] keep named, its calls and streams held, reaching nothing
+  /// outside the phone until [startPairing].
+  void standBy(PhoneWays ways) {
+    _ways = ways;
+    _phone = true;
+    _stoodBy = true;
+    _api.paired = false;
+    pairing.value = AppPairing.unpaired;
+  }
+
+  /// Ends what it reaches outside the phone, whole, as its paired runtime
+  /// ends (A387): its watch, the token kept behind it and FCM's new
+  /// targets heard no more, and its clients closed, its calls and streams
+  /// held from now on. What comes back late, a claim's answer, a watch's
+  /// word or a token kept behind it, keeps nothing.
+  Future<void> end() async {
+    _ended = true;
+    _claimsOnWiFi++;
+    _watches++;
+    _stopWatchingWhenBack();
+    _api.paired = false;
+    final ending = [_pairingWatch, _keptBehind, _newTargets];
+    _pairingWatch = null;
+    _keptBehind = null;
+    _newTargets = null;
+    for (final heard in ending) {
+      await heard?.cancel();
+    }
+    if (_api case final ClientApi client) client.close();
+  }
+
+  /// Told as it forgets a token the server no longer takes, as once its
+  /// PC's pairing was reset (A387).
+  ValueListenable<bool> get tokenForgotten => _forgotten;
+  final _forgotten = ValueNotifier(false);
+
   /// Starts this app's pairing (S269; platform.md, *Answering as you*):
   /// every call and stream carries the token [keep] holds, and it watches
   /// where this app stands. A desktop app on [platform] takes the open
@@ -3825,8 +3887,11 @@ final class ServerBackend implements Backend {
     _phone = phone;
     _pushTarget = pushTarget;
     // A phone that pairs on the Wi-Fi shows neither Home nor Pair with
-    // your PC until its keychain says which (A315).
-    if (phone && ways != null) pairing.value = AppPairing.reading;
+    // your PC until its keychain says which (A315), unless it stood
+    // unpaired already, as a pairing's runtime does (A387).
+    if (phone && ways != null && !_stoodBy) {
+      pairing.value = AppPairing.reading;
+    }
     final listened = [_keptBehind, _newTargets];
     // Listened to before the keychain is read: a token kept behind the app
     // after that read is told.
@@ -3847,6 +3912,8 @@ final class ServerBackend implements Backend {
     }
     final token = await kept;
     await noting;
+    // Ended while it read: it hears nothing more, nor watches (A387).
+    if (_ended) return;
     // Read: it stands as nothing has told it yet, unless a token taken up
     // meanwhile already told it.
     if (pairing.value == AppPairing.reading) pairing.value = AppPairing.unknown;
@@ -3876,6 +3943,7 @@ final class ServerBackend implements Backend {
   }
 
   Future<void> _watchPairing() async {
+    if (_ended) return;
     final watch = ++_watches;
     _stopWatchingWhenBack();
     await _pairingWatch?.cancel();
@@ -3927,8 +3995,9 @@ final class ServerBackend implements Backend {
   /// push handler keeps one behind the app: the watch opens again with it.
   /// Whether there was one.
   Future<bool> _takeUpKept() async {
+    if (_ended) return false;
     final kept = await _keep?.read();
-    if (kept == null || kept == _token) return false;
+    if (_ended || kept == null || kept == _token) return false;
     _useToken(kept);
     await _watchPairing();
     return true;
@@ -4000,6 +4069,7 @@ final class ServerBackend implements Backend {
     if (_token == null) return;
     await _keep?.clear();
     _useToken(null);
+    _forgotten.value = true;
   }
 
   /// The EndpointId this app's claim names (anywhere.md, *How the two
@@ -4024,6 +4094,8 @@ final class ServerBackend implements Backend {
         code,
         endpointId: endpointId,
       )).token;
+      // One that ended meanwhile keeps nothing (A387).
+      if (_ended) return;
       // Its calls carry the token at once; the keychain keeps it after.
       _useToken(token);
     } on wire.AgentException catch (error) {
@@ -4070,12 +4142,15 @@ final class ServerBackend implements Backend {
       final endpointId = await _claimedAs();
       paired = await ways.pairingWith(
         pc,
-        (address) => _api.claimPairingAt(
-          address,
-          _platform,
-          qr.code,
-          endpointId: endpointId,
-        ),
+        // None goes once it ended, its ways in found meanwhile (A387).
+        (address) => _ended
+            ? throw StateError('Its paired runtime ended')
+            : _api.claimPairingAt(
+                address,
+                _platform,
+                qr.code,
+                endpointId: endpointId,
+              ),
         ticket: qr.ticket,
       );
       if (newer()) return;
@@ -4089,6 +4164,12 @@ final class ServerBackend implements Backend {
       }
       kept = pc.reaching(answered);
       await _keep?.writePaired(paired.claimed.token, kept);
+      // Ended, or a newer claim started, while the keychain kept it: its
+      // token goes again, unless the newer kept its own since (A387).
+      if (newer()) {
+        await _forgetClaimed(paired.claimed.token);
+        return;
+      }
     } on wire.AgentException catch (error) {
       throw refusedOf(error);
     } finally {
@@ -4101,8 +4182,15 @@ final class ServerBackend implements Backend {
     await _watchPairing();
   }
 
+  /// Forgets [token], a claim's that came back once it ended or a newer one
+  /// started, while the keychain still holds it.
+  Future<void> _forgetClaimed(String token) async {
+    final keep = _keep;
+    if (keep != null && await keep.read() == token) await keep.clear();
+  }
+
   @override
-  ValueListenable<PairedPc?> get pairedPc => _ways?.kept ?? _noPc;
+  ValueListenable<PairedPc?> get pairedPc => _ways?.kept ?? _kept ?? _noPc;
 
   /// What a desktop, or a phone with no ways, keeps of a PC: none.
   static final _noPc = ValueNotifier<PairedPc?>(null);

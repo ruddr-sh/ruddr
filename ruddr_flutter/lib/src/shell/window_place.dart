@@ -119,6 +119,42 @@ Future<void> writeWhole(File file, String contents) async {
   await next.rename(file.path);
 }
 
+/// A file this device keeps a value in, whole ([write]), and what the
+/// launch kept in it last, which it holds as it keeps it, outside the app's
+/// roots: a root made after the launch's first, as the phone's pairing or
+/// its reset makes one, starts from what it [held] as it stands then,
+/// written to the file yet or not (A387). Each value goes to the file in
+/// turn, whichever root kept it.
+mixin KeptWhole<T extends Object> {
+  /// What the file holds; null, or what holds none, where it holds nothing.
+  Future<T?> read();
+
+  /// Writes [value] to the file, whole or not at all.
+  Future<void> write(T value);
+
+  /// What the launch kept last; null while it kept none.
+  T? get held => _held;
+  T? _held;
+
+  /// The writing of each value kept so far, in turn; none before the first.
+  /// It starts with the first keep, in its zone, as a notifier's own chain
+  /// did: a test's fake clock runs only what starts in its own zone.
+  Future<void>? _keeping;
+
+  /// Holds [value] as the launch's, and writes it to the file after every
+  /// value kept before; one that can't be written is held all the same.
+  void keep(T value) {
+    _held = value;
+    final before = _keeping;
+    _keeping =
+        (before == null ? write(value) : before.then((_) => write(value)))
+            .catchError((Object _) {});
+  }
+
+  /// Once every value kept so far is in the file.
+  Future<void> get written => _keeping ?? Future.value();
+}
+
 /// The file a desktop's window keeps its place in on this machine.
 class PlaceFile {
   PlaceFile(this.file);

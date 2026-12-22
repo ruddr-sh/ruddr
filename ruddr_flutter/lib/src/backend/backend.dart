@@ -1789,6 +1789,13 @@ final backendProvider = Provider<Backend>(
   (ref) => throw UnimplementedError('The app sets its backend at startup.'),
 );
 
+/// Whether the root's readers of its backend run: every listed chat's model
+/// kept current, and the calls watched with the app's places and routed
+/// (app.dart). Not in the root of a phone that holds no token, whose
+/// backend reaches nothing outside the phone (A382's map, §4, row 7;
+/// A387).
+final rootReadsProvider = Provider<bool>((ref) => true);
+
 /// Each agent Ruddr runs, as the server's registry describes it
 /// ([Backend.agents]): none described until it is read, and while the
 /// server can't be reached, read again as Riverpod retries it. Read again

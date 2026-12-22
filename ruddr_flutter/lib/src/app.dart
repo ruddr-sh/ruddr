@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
+import 'backend/backend.dart' show rootReadsProvider;
 import 'phone/phone_shell.dart';
 import 'shell.dart';
 import 'shell/calls.dart';
@@ -56,7 +57,9 @@ class RuddrApp extends ConsumerWidget {
 
 /// The frame of the window's form factor: the phone's, with Home, under the
 /// phone's width or height, which a phone turned sideways gets too, and the
-/// desktop's from both, with the calls over either. Android's bars over either take
+/// desktop's from both, with the calls over either, but in a root whose
+/// readers of its backend don't run ([rootReadsProvider]), as an unpaired
+/// phone's. Android's bars over either take
 /// the theme's contrast. The window's keys work wherever the focus is in
 /// either frame on the desktop, its status bar's and a window narrowed to
 /// the phone's included ([WindowKeys]; navigation.md, *Doors, menus and
@@ -68,16 +71,16 @@ class _Frame extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     // Every listed chat's model, kept current from the window's start, so
     // that opening one draws it as it stands, reading nothing (A131).
-    ref.listen(chatModelsProvider, (_, _) {});
+    final reads = ref.watch(rootReadsProvider);
+    if (reads) ref.listen(chatModelsProvider, (_, _) {});
     final frame = switch (FormFactor.of(context)) {
       FormFactor.phone => const PhoneShell(),
       FormFactor.desktop => const Shell(),
     };
-    return SystemBars(
-      child: Calls(
-        child: windowKeysWork(context, ref) ? WindowKeys(child: frame) : frame,
-      ),
-    );
+    final keyed = windowKeysWork(context, ref)
+        ? WindowKeys(child: frame)
+        : frame;
+    return SystemBars(child: reads ? Calls(child: keyed) : keyed);
   }
 }
 

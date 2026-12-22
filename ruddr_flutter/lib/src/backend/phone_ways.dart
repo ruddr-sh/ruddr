@@ -224,6 +224,30 @@ final class PhoneWays {
     Duration anywhereWithin = IrohAnywhere.dialsWithin,
     bool beforeAnywhere = false,
   }) async {
+    final ways = await ready(
+      keep: keep,
+      built: built,
+      within: within,
+      anywhere: anywhere,
+      anywhereWithin: anywhereWithin,
+    );
+    await ways.begin(beforeAnywhere: beforeAnywhere);
+    return ways;
+  }
+
+  /// The phone's ways as [start] makes them, with nothing looked at and
+  /// nothing dialled (A387): the PC [keep] holds, read on the phone alone,
+  /// and its https made the app's own. Every look its [server] is asked for
+  /// waits for [begin], so that a paired runtime made as a pairing opens
+  /// reaches nothing outside the phone until the pairing's first outside
+  /// work.
+  static Future<PhoneWays> ready({
+    required TokenKeep keep,
+    required Uri? built,
+    Duration within = findWithin,
+    AnywhereWay? anywhere,
+    Duration anywhereWithin = IrohAnywhere.dialsWithin,
+  }) async {
     PairedPc? pc;
     try {
       pc = await keep.readPc();
@@ -240,13 +264,42 @@ final class PhoneWays {
       anywhere,
       anywhereWithin,
     );
-    ways.server = await LocalServer.start(
+    ways.server = LocalServer(
       find: ways._find,
       fallback: pc?.ways.first ?? built ?? nowhere,
-      opens: beforeAnywhere ? ways._anywhereDials.future : null,
     );
     return ways;
   }
+
+  /// Makes the first look, which ends once every way in was asked within
+  /// its time, as [start] says, or with [beforeAnywhere], once Anywhere's
+  /// try goes on: the looks asked for before it go on with it. Once.
+  Future<void> begin({bool beforeAnywhere = false}) {
+    if (!_begun.isCompleted) _begun.complete();
+    return _beginning ??= server.firstLook(
+      opens: beforeAnywhere ? _anywhereDials.future : null,
+    );
+  }
+
+  /// Done as [begin] lets the looks go.
+  final _begun = Completer<void>();
+  Future<void>? _beginning;
+
+  /// Whether it [end]ed.
+  var _ended = false;
+
+  /// Ends it whole, as its paired runtime ends (A387): no look goes out
+  /// from now on, a look under way goes no further than its ways in, and
+  /// Anywhere closes, a dial under way with it, so that what comes late
+  /// keeps nothing.
+  Future<void> end() async {
+    _ended = true;
+    await _anywhere?.close();
+  }
+
+  /// What a look gives once its ways ended: nothing, ever, so that each
+  /// stream that waits for it waits on, reaching nowhere.
+  static Future<Uri?> _never() => Completer<Uri?>().future;
 
   /// Where a phone with no PC kept and no address built in goes: nowhere
   /// its https reaches ([PinnedHttps]), so that each call and stream fails
@@ -299,15 +352,17 @@ final class PhoneWays {
   /// within [wifiAhead] of its answer while the Wi-Fi's hasn't, as away
   /// from home; each look again goes back to the Wi-Fi's as it answers;
   /// only when neither answers, Anywhere's ([_overAnywhere]). Or, with none
-  /// kept, the build's address.
+  /// kept, the build's address. None looks before [begin], nor once it
+  /// [end]ed.
   Future<Uri?> _find() async {
+    await _begun.future;
+    if (_ended) return _never();
     final pc = _pc;
     if (pc == null) return built;
-    final wayIn = await firstAnswering(
-      pc.ways,
-      within: _within,
-      ahead: wifiAhead,
+    final wayIn = await _outside(
+      () => firstAnswering(pc.ways, within: _within, ahead: wifiAhead),
     );
+    if (_ended) return _never();
     if (wayIn != null || _anywhere == null) return wayIn;
     if (!_anywhereDials.isCompleted) _anywhereDials.complete();
     return _overAnywhere(pc);
@@ -322,8 +377,11 @@ final class PhoneWays {
     final way = _anywhere;
     if (way == null) return null;
     Future<Uri?> trying() async {
-      if (!await way.reach(pc)) return null;
-      return await answersAsRuddr(anywhere, within: _within) ? anywhere : null;
+      if (await _outside(() => way.reach(pc)) != true) return null;
+      final answers = await _outside(
+        () => answersAsRuddr(anywhere, within: _within),
+      );
+      return answers == true ? anywhere : null;
     }
 
     return trying().timeout(_anywhereWithin, onTimeout: () => null);
@@ -348,7 +406,7 @@ final class PhoneWays {
     final pins = PinnedHttps._(pc)..anywhere = _anywhere;
     return HttpOverrides.runWithHttpOverrides(() async {
       final address =
-          await firstAnswering(pc.ways, within: _within) ??
+          await _outside(() => firstAnswering(pc.ways, within: _within)) ??
           await _pairingOverAnywhere(pc, ticket) ??
           (throw pins.otherKeyAt.isEmpty ? NoWayIn(pc) : KeyChanged(pc));
       return (address: address, claimed: await claim(address));
@@ -360,7 +418,7 @@ final class PhoneWays {
   Future<Uri?> _pairingOverAnywhere(PairedPc pc, String? ticket) async {
     final way = _anywhere;
     if (way == null || ticket == null || pc.endpointId == null) return null;
-    if (!await way.admit(pc, ticket)) return null;
+    if (await _outside(() => way.admit(pc, ticket)) != true) return null;
     return _overAnywhere(pc);
   }
 
@@ -369,6 +427,7 @@ final class PhoneWays {
   /// from now on, its https taking [pc]'s key alone
   /// ([LocalServer.foundAt]).
   void paired(PairedPc pc, {required Uri address}) {
+    if (_ended) return;
     _pc = pc;
     _kept.value = pc;
     pins.pc = pc;
@@ -378,8 +437,9 @@ final class PhoneWays {
   /// The key the server at [host] offers on [port], the SHA-256 of its
   /// certificate in hex, whatever its roots or the pins say of it, for you
   /// to match with your PC's, as Type it reads it (A315): none when
-  /// nothing answers there over TLS within the look's time.
-  Future<String?> keyAt(String host, int port) async {
+  /// nothing answers there over TLS within the look's time, nor once its
+  /// ways [end]ed ([_outside]).
+  Future<String?> keyAt(String host, int port) => _outside(() async {
     final connecting = SecureSocket.connect(
       host,
       port,
@@ -398,7 +458,17 @@ final class PhoneWays {
       );
       return null;
     }
-  }
+  });
+
+  /// Starts [work], what the ways reach outside the phone for, while they
+  /// haven't [end]ed, and gives what it found; once they have, it starts
+  /// none and gives none (A382's map, §4, row 9; A387). The one place a
+  /// look at the PC's ways in, a read of its key and a dial or an
+  /// admission through Anywhere begin, so that whatever goes on after Back,
+  /// from Scan, Type it or any caller after them, finds the ways ended
+  /// there and reaches nothing.
+  Future<T?> _outside<T>(Future<T?> Function() work) async =>
+      _ended ? null : await work();
 
   /// Takes the [name] the machine's info gives its PC, in place of the one
   /// kept: none, from a server that gives none, keeps it.

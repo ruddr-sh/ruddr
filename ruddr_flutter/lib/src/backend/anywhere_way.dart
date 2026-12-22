@@ -169,6 +169,10 @@ final class IrohAnywhere implements AnywhereWay {
   /// Whether it was closed ([close]): it dials nothing more.
   var _closed = false;
 
+  /// What the push handler asks it through while it's lent
+  /// ([lendBehind]).
+  ReceivePort? _lent;
+
   /// The connection that stands to each server, by its EndpointId.
   final _connections = <String, Connection>{};
 
@@ -216,8 +220,10 @@ final class IrohAnywhere implements AnywhereWay {
   /// that the two never dial the relay on one key at once. The handler
   /// runs in an engine of its own, so what goes between them is what any
   /// isolate takes: strings, ports and bytes.
+  /// Its [close] lends it no more, the handler then dialling its own.
   void lendBehind() {
     final asks = ReceivePort();
+    _lent = asks;
     IsolateNameServer.removePortNameMapping(AnywhereBehind.portName);
     IsolateNameServer.registerPortWithName(
       asks.sendPort,
@@ -348,6 +354,15 @@ final class IrohAnywhere implements AnywhereWay {
   @override
   Future<void> close() async {
     _closed = true;
+    if (_lent case final asks?) {
+      _lent = null;
+      // Another way lent since, as the next paired runtime's, stays lent.
+      if (IsolateNameServer.lookupPortByName(AnywhereBehind.portName) ==
+          asks.sendPort) {
+        IsolateNameServer.removePortNameMapping(AnywhereBehind.portName);
+      }
+      asks.close();
+    }
     final bound = _endpoint;
     _endpoint = null;
     _connections.clear();

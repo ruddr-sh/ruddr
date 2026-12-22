@@ -1,0 +1,88 @@
+import 'package:flutter/foundation.dart' show ValueNotifier;
+import 'package:flutter_riverpod/misc.dart' show Override;
+
+import 'bar_windows.dart';
+import 'changes_state.dart';
+import 'code_wrap.dart';
+import 'live_pages.dart';
+import 'plan.dart' show PlanToldFile, planToldAtStartProvider;
+import 'rail_choices.dart';
+import 'search_engine.dart';
+import 'window_place.dart' show KeptWhole;
+
+/// What this device keeps that the app's providers start from, read as a
+/// root of the app starts: each chat's live pages (live.md; L105), the
+/// search engine (L119), whether code's long lines wrap (review-speed/p4
+/// n3), the list's filter and grouping (L202), what your plan's toasts told
+/// (payments.md, *Your plan, in the app*), the windows taken off the status
+/// bar (other-agents.md, *Usage, read alike*), and what the build brought
+/// that the device hadn't shown ([changes]; design page 13). Each file is
+/// null where the device has no folder for it. The desktop reads them once,
+/// as it starts; the phone again as each of its roots starts, so that one
+/// made after the launch, a pairing's or a reset's, starts from each as it
+/// stands then: what the launch kept in it, held outside the roots
+/// ([KeptWhole.held]), or else what the file holds (A387). What the build
+/// brought is the launch's, read at its first root alone: reading it keeps
+/// the build as run, so a later read would find nothing new. What you did
+/// with it, What's new closed among it, is the launch's too, held here
+/// outside the roots, each root starting from it as it stands
+/// ([changesHeldProvider]).
+final class KeptAtStart {
+  KeptAtStart({
+    this.livePages,
+    this.searchEngine,
+    this.codeWrap,
+    this.railChoices,
+    this.planTold,
+    this.barWindows,
+    this.changes,
+  });
+
+  final LivePagesFile? livePages;
+  final SearchEngineFile? searchEngine;
+  final CodeWrapFile? codeWrap;
+  final RailChoicesFile? railChoices;
+  final PlanToldFile? planTold;
+  final BarWindowsFile? barWindows;
+
+  /// What the build brought that the device hadn't shown, as What's new
+  /// reads it from the builds it keeps, and keeps this build among them;
+  /// none when not given.
+  final Future<KnownChanges> Function()? changes;
+
+  /// What [changes] read at the first root, for every root of the launch.
+  Future<KnownChanges>? _known;
+
+  /// What the launch knows of its changes now, as its roots left it.
+  ValueNotifier<KnownChanges>? _held;
+
+  /// What each holds now, as the provider a root starts from.
+  Future<List<Override>> read() async {
+    Future<T?> now<T extends Object>(KeptWhole<T>? file) async =>
+        file == null ? null : file.held ?? await file.read();
+
+    final pages = await now(livePages) ?? const LivePages();
+    final engine = await now(searchEngine);
+    final wraps = await now(codeWrap);
+    final choices = await now(railChoices);
+    final told = await now(planTold);
+    final hidden = await now(barWindows);
+    final known = await (_known ??=
+        changes?.call() ?? Future.value(KnownChanges.none));
+    final held = _held ??= ValueNotifier(known.started());
+    return [
+      changesAtStartProvider.overrideWithValue(known),
+      changesHeldProvider.overrideWithValue(held),
+      livePagesAtStartProvider.overrideWithValue(pages),
+      searchEngineAtStartProvider.overrideWithValue(engine),
+      codeWrapsAtStartProvider.overrideWithValue(wraps ?? true),
+      railChoicesAtStartProvider.overrideWithValue(
+        choices ?? const RailChoices(),
+      ),
+      planToldAtStartProvider.overrideWithValue(
+        told ?? PlanToldFile.nothingTold,
+      ),
+      barWindowsHiddenAtStartProvider.overrideWithValue(hidden ?? const {}),
+    ];
+  }
+}

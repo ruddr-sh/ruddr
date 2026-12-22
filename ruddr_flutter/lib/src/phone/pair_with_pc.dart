@@ -40,15 +40,56 @@ class PairScreens extends Notifier<PairScreen?> {
   @override
   PairScreen? build() => null;
 
-  /// Opens Scan, the camera.
-  void scan() => state = PairScreen.scan;
+  /// Opens Scan, the camera: in place, or in the root the phone's
+  /// [pairingOpensProvider] names.
+  void scan() => _open(PairScreen.scan);
 
-  /// Opens Type it, in Scan's place when it shows.
-  void type() => state = PairScreen.type;
+  /// Opens Type it, in Scan's place when it shows: in place, or in the
+  /// root the phone's [pairingOpensProvider] names.
+  void type() => _open(PairScreen.type);
 
-  /// Back, or paired: what showed under it shows.
-  void leave() => state = null;
+  void _open(PairScreen screen) {
+    if (ref.read(pairingOpensProvider)?.call(screen) ?? false) return;
+    state = screen;
+  }
+
+  /// Back, or paired: what showed under it shows, and the phone's
+  /// [pairingLeftProvider] is told.
+  void leave() {
+    state = null;
+    ref.read(pairingLeftProvider)?.call();
+  }
 }
+
+/// Where Scan and Type it open in another root, saying whether it opened
+/// them there: a phone's root that runs no paired runtime, or one whose
+/// runtime ended, as Back or a reset ends it, opens each in a fresh paired
+/// runtime's root, made as it opens (A387). None, or a no, where they open
+/// in place, as in a paired runtime's root that goes on.
+final pairingOpensProvider = Provider<bool Function(PairScreen screen)?>(
+  (ref) => null,
+);
+
+/// What a pairing starts before its first outside work, a QR read or an
+/// address typed: the paired runtime of its root, made as Scan or Type it
+/// opened, which starts nothing outside the phone before (A387). Nothing
+/// where its root runs one started, or none, as on the desktop.
+final pairingStartsProvider = Provider<Future<void> Function()>(
+  (ref) => () async {},
+);
+
+/// What's told as Scan or Type it is left, by Back or paired: a paired
+/// runtime's root, which ends at once a runtime that paired nothing, its
+/// work under way with it, so that what that work brings back late, a
+/// claim's token among it, keeps nothing (A382's map, §4, row 9; A387).
+/// None in any other root.
+final pairingLeftProvider = Provider<VoidCallback?>((ref) => null);
+
+/// What's told once the phone rests on Pair with your PC, nothing over it
+/// and its motion done: a paired runtime's root, which then ends a runtime
+/// that paired nothing, as a pairing left or a reset ends it, and gives way
+/// to an unpaired one that draws the same (A387). None in any other root.
+final pairingRestsProvider = Provider<VoidCallback?>((ref) => null);
 
 /// The phone's camera, reading QR codes (A315): Scan's view, which the
 /// tests stand a still one in for.
@@ -238,8 +279,12 @@ class ScanScreen extends HookConsumerWidget {
       final qr = PairingQr.read(words);
       if (qr == null) return;
       pairing.value = qr;
+      // Read before anything waits: Scan may be gone once it's done.
+      final network = ref.read(localNetworkProvider);
+      final starts = ref.read(pairingStartsProvider);
       try {
-        await ref.read(localNetworkProvider)?.ask();
+        await network?.ask();
+        await starts();
         await backend.pairOnWiFi(qr);
         if (!context.mounted) return;
         ref.read(pairScreenProvider.notifier).leave();
@@ -467,8 +512,12 @@ class TypeItScreen extends HookConsumerWidget {
       final at = _addressOf(words);
       if (at == null) return;
       final (host, port) = at;
+      // Read before anything waits: Type it may be gone once it's done.
+      final network = ref.read(localNetworkProvider);
+      final starts = ref.read(pairingStartsProvider);
       unawaited(() async {
-        await ref.read(localNetworkProvider)?.ask();
+        await network?.ask();
+        await starts();
         final key = await backend.keyAt(host, port);
         if (!context.mounted || reading != typed.value) return;
         read.value = (host, port, key);

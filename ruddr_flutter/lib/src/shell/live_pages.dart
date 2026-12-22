@@ -336,7 +336,7 @@ final liveLimitsProvider = Provider<LiveLimits>(
 /// The file the window keeps each chat's live pages in on this machine,
 /// beside its other settings ([keptFileHere]): each page's chat, address,
 /// title, icon and pin, in its order, and which its chat's panel shows.
-class LivePagesFile {
+class LivePagesFile with KeptWhole<LivePages> {
   LivePagesFile(this.file);
 
   final File file;
@@ -350,6 +350,7 @@ class LivePagesFile {
 
   /// What's kept, every page asleep in its place; none while nothing is,
   /// or what's kept can't be read as pages.
+  @override
   Future<LivePages> read() async {
     try {
       return decode(await file.readAsString());
@@ -360,6 +361,7 @@ class LivePagesFile {
   }
 
   /// Keeps [pages], whole or not at all ([writeWhole]).
+  @override
   Future<void> write(LivePages pages) => writeWhole(file, encode(pages));
 
   /// [kept] as pages, every one asleep in its place; none when it can't be
@@ -479,9 +481,6 @@ class LivePagesNotifier extends Notifier<LivePages> {
 
   /// The panel that shows, as the window heard it last.
   SidePanel _panel = const SidePanel();
-
-  /// The keeping of each change so far, in turn.
-  Future<void> _kept = Future.value();
 
   /// What the head's keys ask of each page, as they come from it.
   final _keys = StreamController<(int, SiteKey)>.broadcast();
@@ -800,7 +799,8 @@ class LivePagesNotifier extends Notifier<LivePages> {
 
   /// Waits for what's changed to be kept, as Reopen does before it starts
   /// the next window.
-  Future<void> kept() => _kept;
+  Future<void> kept() =>
+      ref.read(livePagesFileProvider)?.written ?? Future.value();
 
   /// [pages] with a new page at [url] after [chat]'s others, or [at] that
   /// place among them all, and its id.
@@ -1001,9 +1001,6 @@ class LivePagesNotifier extends Notifier<LivePages> {
   /// Keeps the pages as they are now in the file, after what was kept
   /// before.
   void _keep() {
-    final file = ref.read(livePagesFileProvider);
-    if (file == null) return;
-    final pages = state;
-    _kept = _kept.then((_) => file.write(pages)).catchError((Object _) {});
+    ref.read(livePagesFileProvider)?.keep(state);
   }
 }

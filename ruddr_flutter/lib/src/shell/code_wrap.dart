@@ -670,7 +670,7 @@ bool codeWrapKey(WidgetRef ref, KeyEvent event) {
 
 /// The file this device keeps whether code wraps in, beside the window's
 /// other files ([keptFileHere]).
-class CodeWrapFile {
+class CodeWrapFile with KeptWhole<bool> {
   CodeWrapFile(this.file);
 
   final File file;
@@ -684,6 +684,7 @@ class CodeWrapFile {
 
   /// Whether code wraps, as kept; on while nothing is, or what's kept
   /// can't be read as it.
+  @override
   Future<bool> read() async {
     try {
       return decode(await file.readAsString());
@@ -694,6 +695,7 @@ class CodeWrapFile {
   }
 
   /// Keeps [wraps], whole or not at all ([writeWhole]).
+  @override
   Future<void> write(bool wraps) => writeWhole(file, encode(wraps));
 
   /// [kept] as whether code wraps; on for what says neither.
@@ -722,9 +724,6 @@ final codeWrapsAtStartProvider = Provider<bool>((ref) => true);
 final codeWrapsProvider = NotifierProvider<CodeWraps, bool>(CodeWraps.new);
 
 class CodeWraps extends Notifier<bool> {
-  /// The keeping of each change so far, in turn.
-  Future<void> _kept = Future.value();
-
   @override
   bool build() => ref.read(codeWrapsAtStartProvider);
 
@@ -732,12 +731,11 @@ class CodeWraps extends Notifier<bool> {
   /// window.
   void toggle() {
     final wraps = state = !state;
-    final file = ref.read(codeWrapFileProvider);
-    if (file == null) return;
-    _kept = _kept.then((_) => file.write(wraps)).catchError((Object _) {});
+    ref.read(codeWrapFileProvider)?.keep(wraps);
   }
 
   /// Once every change so far is kept.
   @visibleForTesting
-  Future<void> kept() => _kept;
+  Future<void> kept() =>
+      ref.read(codeWrapFileProvider)?.written ?? Future.value();
 }

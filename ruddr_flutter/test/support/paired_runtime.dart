@@ -1,0 +1,238 @@
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show ObjectKey;
+import 'package:flutter_riverpod/misc.dart' show Override;
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/app.dart';
+import 'package:ruddr_flutter/src/backend/token_keep.dart';
+import 'package:ruddr_flutter/src/model/phone_pairing.dart';
+import 'package:ruddr_flutter/src/phone/local_network.dart';
+import 'package:ruddr_flutter/src/phone/pair_with_pc.dart';
+import 'package:ruddr_flutter/src/phone/phone_runtime.dart';
+import 'package:ruddr_flutter/src/phone/push.dart';
+import 'package:ruddr_flutter/src/shell/time.dart';
+import 'package:ruddr_flutter/src/shell/window_frame.dart';
+import 'package:ruddr_flutter/src/theme/form_factor.dart';
+
+import 'android_notifications.dart';
+import 'anywhere_ways.dart';
+import 'app.dart' show deliver, drawingClock;
+import 'fake_api.dart';
+import 'firebase.dart';
+import 'ios_notifications.dart';
+import 'local_servers.dart';
+import 'pair_with_pc.dart';
+import 'pc_tls.dart';
+import 'phone.dart';
+
+/// What the phone's paired runtime reaches outside it (A382's map, §4;
+/// A387), each stood in for: FCM behind its channels, the PC's ways in on
+/// the loopback, which count each look at them and close it at once, as a
+/// PC whose server doesn't answer, Anywhere, and the server's API, which
+/// holds the pairing's watch. Its ways in close as the test ends.
+final class Outside {
+  Outside._(this.firebase, this._waysIn, this.anywhere, this.api);
+
+  /// It, its FCM behind [messenger]'s channels, and Anywhere's each dial
+  /// waiting for [dialsAnswer], when given, before it reaches the PC, its
+  /// streams reaching the server on the loopback's [anywhereReaches], one
+  /// answering as the PC's; else the ways in, which don't answer.
+  static Future<Outside> stand(
+    TestDefaultBinaryMessenger messenger, {
+    Future<void>? dialsAnswer,
+    int? anywhereReaches,
+  }) async {
+    final [port] = await freePorts(1);
+    final waysIn = await ServerSocket.bind(InternetAddress.loopbackIPv4, port);
+    addTearDown(waysIn.close);
+    final outside = Outside._(
+      FakeFirebase(messenger),
+      waysIn,
+      StandInAnywhere(behind: anywhereReaches ?? port, answering: dialsAnswer),
+      FakeApi(),
+    );
+    waysIn.listen((look) {
+      outside.looks++;
+      look.destroy();
+    });
+    return outside;
+  }
+
+  /// FCM.
+  final FakeFirebase firebase;
+
+  final ServerSocket _waysIn;
+
+  /// Anywhere.
+  final StandInAnywhere anywhere;
+
+  /// The server's API, at whichever way in the phone finds.
+  final FakeApi api;
+
+  /// Each look at the PC's ways in.
+  var looks = 0;
+
+  /// Studio-PC's QR, its way in these, with [code], and its server's
+  /// [endpointId] and Anywhere's [ticket], none unless given.
+  PairingQr studioQr({
+    String code = 'KTF4QX',
+    String? endpointId,
+    String? ticket,
+  }) => PairingQr(
+    addresses: const ['127.0.0.1'],
+    port: _waysIn.port,
+    code: code,
+    key: testPcKey,
+    name: 'Studio-PC',
+    endpointId: endpointId,
+    ticket: ticket,
+  );
+
+  /// Studio-PC, as the phone keeps it once paired.
+  PairedPc get studio => PairedPc.of(studioQr());
+
+  /// What the paired runtime is made with, here.
+  PairedStarts get starts => (
+    push: FirebasePushStarts.new,
+    anywhere: (_) => anywhere,
+    api: (_) => api,
+  );
+
+  /// What reached outside the phone, by what it reached: each call to FCM,
+  /// each look at the PC's ways in, each PC Anywhere dialled, and each
+  /// opening of the pairing's watch.
+  Map<String, Object> get reached => {
+    'fcm': [...firebase.calls],
+    'looks': looks,
+    'dials': [...anywhere.reached],
+    'watches': api.pairingWatches.length,
+  };
+
+  /// Forgets what reached outside so far: a later launch's test reads
+  /// what that launch alone reached.
+  void forget() {
+    firebase.calls.clear();
+    looks = 0;
+    anywhere.reached.clear();
+    api.pairingWatches.clear();
+  }
+
+  /// Nothing reached outside the phone, as [reached] says it.
+  static const nothing = <String, Object>{
+    'fcm': <String>[],
+    'looks': 0,
+    'dials': <PairedPc>[],
+    'watches': 0,
+  };
+}
+
+/// The phone as [platform]'s, its notifications behind [messenger]'s
+/// channel, as its push posts them, until the test ends.
+void standPhone(TargetPlatform platform, TestDefaultBinaryMessenger messenger) {
+  debugDefaultTargetPlatformOverride = platform;
+  addTearDown(() => debugDefaultTargetPlatformOverride = null);
+  switch (platform) {
+    case TargetPlatform.iOS:
+      IOSFlutterLocalNotificationsPlugin.registerWith();
+      FakeIOSNotifications(messenger);
+    default:
+      AndroidFlutterLocalNotificationsPlugin.registerWith();
+      FakeAndroidNotifications(messenger);
+  }
+}
+
+/// The phone's roots as an Android phone's app launches them, its keychain
+/// [keep], its build naming no server, its paired runtimes made with
+/// [starts], each root starting from what [kept] reads, nothing unless
+/// given: the https its ways stand put back, and the runtime its root then
+/// holds ended, as the test ends.
+Future<PhoneRuntimes> launchRoots(
+  TokenKeep keep,
+  PairedStarts starts, {
+  Future<List<Override>> Function()? kept,
+}) async {
+  final https = HttpOverrides.current;
+  addTearDown(() => HttpOverrides.global = https);
+  final runtimes = await PhoneRuntimes.launch(
+    keep: keep,
+    built: null,
+    platform: TargetPlatform.android,
+    starts: starts,
+    kept: kept,
+  );
+  addTearDown(() async => runtimes.root.runtime?.end());
+  return runtimes;
+}
+
+/// What a paired runtime is made with in a widget test, which reaches no
+/// socket: FCM's push, behind the channels a [FakeFirebase] answers,
+/// Anywhere stood in for, and [api].
+PairedStarts startsOn(FakeApi api) => (
+  push: FirebasePushStarts.new,
+  anywhere: (_) => StandInAnywhere(behind: 1),
+  api: (_) => api,
+);
+
+/// Starts the phone's app over [runtimes]' roots, at the drawing's size,
+/// its camera [scanner], its ask of the Wi-Fi [network], one asking
+/// nothing unless given, and lets its first lists come.
+Future<void> showRoots(
+  WidgetTester tester,
+  PhoneRuntimes runtimes, {
+  required StillScanner scanner,
+  LocalNetwork? network,
+}) async {
+  setPhoneDrawingSize(tester);
+  await tester.pumpWidget(
+    PhoneRoots(
+      runtimes: runtimes,
+      overrides: [
+        windowFrameProvider.overrideWithValue(null),
+        clockProvider.overrideWithValue(drawingClock()),
+        onPhoneProvider.overrideWithValue(true),
+        qrScannerProvider.overrideWithValue(scanner),
+        localNetworkProvider.overrideWithValue(network ?? AskedNetwork()),
+      ],
+      child: const RuddrApp(),
+    ),
+  );
+  await deliver(tester);
+}
+
+/// What the phone's screen shows, as its last frame drew it.
+Future<ui.Image> screenNow(WidgetTester tester) async => (await tester.runAsync(
+  () => captureImage(find.byType(PhoneRoots).evaluate().single),
+))!;
+
+/// Does [action], then pumps one frame after another, a screen's frame
+/// apart, until [runtimes] shows another root and that root has drawn its
+/// first frame, and gives back the last frame the root before it drew. One
+/// that shows none within ten seconds throws.
+Future<ui.Image> lastFrameBeforeTheSwap(
+  WidgetTester tester,
+  PhoneRuntimes runtimes,
+  Future<void> Function() action,
+) async {
+  const frame = Duration(milliseconds: 16);
+  const loop = Duration(seconds: 10);
+  final before = runtimes.root;
+  bool drawsAnother() =>
+      !identical(runtimes.root, before) &&
+      find.byKey(ObjectKey(runtimes.root)).evaluate().isNotEmpty;
+  var last = await screenNow(tester);
+  await action();
+  for (var passed = Duration.zero; ; passed += frame) {
+    if (!identical(runtimes.root, before)) {
+      // Shown since the last frame: its first is the next.
+      await tester.pump();
+      return last;
+    }
+    if (passed >= loop) throw StateError('No root took its place in $loop');
+    await tester.pump(frame);
+    if (drawsAnother()) return last;
+    last = await screenNow(tester);
+  }
+}

@@ -349,6 +349,63 @@ void main() {
     );
   });
 
+  testWidgets(
+    'Given a phone that keeps nothing, its pairing\'s start held, '
+    'when Scan the code is tapped and the camera reads Studio-PC\'s QR, and the start then ends, '
+    'then it claims by that QR only once its pairing started (A387).',
+    (tester) async {
+      final backend = phoneKeepingNothing();
+      final scanner = StillScanner();
+      final starting = Completer<void>();
+      await showPairingPhone(
+        tester,
+        backend,
+        scanner: scanner,
+        overrides: [
+          pairingStartsProvider.overrideWithValue(() => starting.future),
+        ],
+      );
+
+      await tapAndSlide(tester, find.text('Scan the code'));
+      scanner.shows(studioQr().payload);
+      await tester.pump();
+      final whileStarting = backend.pairedOnWiFi.length;
+      starting.complete();
+      await tester.pump();
+
+      expect((whileStarting, backend.pairedOnWiFi.length), (0, 1));
+    },
+  );
+
+  testWidgets(
+    'Given a phone that keeps nothing, its pairing\'s start held, '
+    'when Type it instead is tapped and 192.168.1.23:8744 typed, and the start then ends, '
+    'then it reads the key there only once its pairing started (A387).',
+    (tester) async {
+      final backend = phoneKeepingNothing();
+      final starting = Completer<void>();
+      await showPairingPhone(
+        tester,
+        backend,
+        scanner: StillScanner(),
+        overrides: [
+          pairingStartsProvider.overrideWithValue(() => starting.future),
+        ],
+      );
+
+      await tapAndSlide(tester, find.text('Type it instead'));
+      await typeIn(tester, 'Address', '192.168.1.23:8744');
+      final whileStarting = backend.keysRead.length;
+      starting.complete();
+      await tester.pump();
+
+      expect(
+        (whileStarting, backend.keysRead.join()),
+        (0, '192.168.1.23:8744'),
+      );
+    },
+  );
+
   group('Given a phone that keeps nothing, on Type it,', () {
     testWidgets('when 192.168.1.23:8744 and KTF 4QX are typed, '
         'then the key it found there reads 3F9A C21E.', (tester) async {

@@ -98,7 +98,7 @@ List<Chat> listedIn(
 
 /// The file this device keeps the rail's choices in, beside the window's
 /// other files ([keptFileHere]).
-class RailChoicesFile {
+class RailChoicesFile with KeptWhole<RailChoices> {
   RailChoicesFile(this.file);
 
   final File file;
@@ -112,6 +112,7 @@ class RailChoicesFile {
 
   /// The choices kept; the list as it first shows while none are, or what's
   /// kept can't be read as them.
+  @override
   Future<RailChoices> read() async {
     try {
       return decode(await file.readAsString());
@@ -122,6 +123,7 @@ class RailChoicesFile {
   }
 
   /// Keeps [choices], whole or not at all ([writeWhole]).
+  @override
   Future<void> write(RailChoices choices) => writeWhole(file, encode(choices));
 
   /// [kept] as the choices it holds; the list as it first shows for what
@@ -172,9 +174,6 @@ final railChoicesProvider = NotifierProvider<RailChoicesNotifier, RailChoices>(
 );
 
 class RailChoicesNotifier extends Notifier<RailChoices> {
-  /// The keeping of each change so far, in turn.
-  Future<void> _kept = Future.value();
-
   @override
   RailChoices build() => ref.read(railChoicesAtStartProvider);
 
@@ -196,12 +195,11 @@ class RailChoicesNotifier extends Notifier<RailChoices> {
 
   void _keep(RailChoices choices) {
     state = choices;
-    final file = ref.read(railChoicesFileProvider);
-    if (file == null) return;
-    _kept = _kept.then((_) => file.write(choices)).catchError((Object _) {});
+    ref.read(railChoicesFileProvider)?.keep(choices);
   }
 
   /// Once every change so far is kept.
   @visibleForTesting
-  Future<void> kept() => _kept;
+  Future<void> kept() =>
+      ref.read(railChoicesFileProvider)?.written ?? Future.value();
 }

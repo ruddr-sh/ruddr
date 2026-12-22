@@ -41,6 +41,15 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <!-- FCM registers the phone only once it pairs, or launches
+             paired (A387): Firebase starts before main, and its messaging
+             would make a token at once while this is on. The paired
+             runtime turns it on before it asks for a token, and a reset
+             or an abandoned pairing turns it off again, as that choice
+             persists across launches. -->
+        <meta-data
+            android:name="firebase_messaging_auto_init_enabled"
+            android:value="false" />
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

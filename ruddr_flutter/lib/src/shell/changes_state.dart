@@ -514,6 +514,16 @@ final installedBuildNumberProvider = Provider<int?>(
   (ref) => int.tryParse(const String.fromEnvironment('RUDDR_BUILD_NUMBER')),
 );
 
+/// What the app knows of its changes as its launch holds them, outside its
+/// roots (A387): each root's [changesProvider] starts from it as it stands
+/// and writes each change back to it, so that a root made after the launch,
+/// as the phone's pairing or its reset makes one, never brings back What's
+/// new you closed. None where the app's one root starts from
+/// [changesAtStartProvider].
+final changesHeldProvider = Provider<ValueNotifier<KnownChanges>?>(
+  (ref) => null,
+);
+
 /// What the app knew of its changes as it started, which `main` reads before
 /// the first frame, so What's new is there as the window shows.
 final changesAtStartProvider = Provider<KnownChanges>(
@@ -557,7 +567,11 @@ class ChangesKnown extends Notifier<KnownChanges> {
       _reached = true;
       unawaited(_ask());
     }, fireImmediately: true);
-    return ref.read(changesAtStartProvider).started();
+    // Each change goes to what the launch holds, which the next root
+    // starts from.
+    final held = ref.read(changesHeldProvider);
+    if (held != null) listenSelf((_, now) => held.value = now);
+    return held?.value ?? ref.read(changesAtStartProvider).started();
   }
 
   /// Its asks of what the server runs (SPEC §12.5): only the newest lands,

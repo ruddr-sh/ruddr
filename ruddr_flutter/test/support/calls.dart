@@ -203,6 +203,9 @@ class FakePush implements Push {
   /// Gives the phone [token], as FCM does when it changes one.
   void refresh(String token) => _tokens.add(token);
 
+  /// Whether anything listens for the tokens FCM gives after the first.
+  bool get tokensHeard => _tokens.hasListener;
+
   @override
   Future<void> askPermission() async => asked++;
 

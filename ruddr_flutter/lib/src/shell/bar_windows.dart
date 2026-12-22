@@ -26,7 +26,7 @@ typedef KeptWindow = (AgentKind, String);
 /// The file this device keeps the windows taken off the status bar in,
 /// beside the window's other files ([keptFileHere]): `bar_models.json`,
 /// where A167 kept the models' it hid.
-class BarWindowsFile {
+class BarWindowsFile with KeptWhole<Set<KeptWindow>> {
   BarWindowsFile(this.file);
 
   final File file;
@@ -40,6 +40,7 @@ class BarWindowsFile {
 
   /// The windows kept off; none while none is kept, or what's kept can't
   /// be read as them.
+  @override
   Future<Set<KeptWindow>> read() async {
     try {
       return decode(await file.readAsString());
@@ -50,6 +51,7 @@ class BarWindowsFile {
   }
 
   /// Keeps [hidden], whole or not at all ([writeWhole]).
+  @override
   Future<void> write(Set<KeptWindow> hidden) =>
       writeWhole(file, encode(hidden));
 
@@ -110,9 +112,6 @@ bool keptOff(Set<KeptWindow> hidden, AgentKind agent, BarWindow window) =>
     (window.own != null && hidden.contains((agent, window.own!)));
 
 class BarWindowsHidden extends Notifier<Set<KeptWindow>> {
-  /// The keeping of each change so far, in turn.
-  Future<void> _kept = Future.value();
-
   @override
   Set<KeptWindow> build() => ref.read(barWindowsHiddenAtStartProvider);
 
@@ -129,12 +128,11 @@ class BarWindowsHidden extends Notifier<Set<KeptWindow>> {
       hidden.add((agent, window.name));
     }
     state = Set.unmodifiable(hidden);
-    final file = ref.read(barWindowsFileProvider);
-    if (file == null) return;
-    _kept = _kept.then((_) => file.write(hidden)).catchError((Object _) {});
+    ref.read(barWindowsFileProvider)?.keep(hidden);
   }
 
   /// Once every change so far is kept.
   @visibleForTesting
-  Future<void> kept() => _kept;
+  Future<void> kept() =>
+      ref.read(barWindowsFileProvider)?.written ?? Future.value();
 }

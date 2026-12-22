@@ -17,7 +17,7 @@ import 'account.dart' show accountProvider;
 import 'call_toast.dart' show CallToastLayer;
 import 'message_text.dart' show launchLinkProvider;
 import 'time.dart';
-import 'window_place.dart' show keptFileHere, writeWhole;
+import 'window_place.dart' show KeptWhole, keptFileHere, writeWhole;
 
 // Your plan, behind the R (payments.md, *Your plan, in the app*; design
 // page 79's #r-in, rules 6 and 7, and the payments page's #paying, rules 1,
@@ -202,7 +202,7 @@ DateTime? _toastChange(HeldPlan plan, DateTime now) {
 /// The file this machine keeps what your plan's toasts told in, beside the
 /// window's other files ([keptFileHere]), so that each shows once, through
 /// a restart.
-class PlanToldFile {
+class PlanToldFile with KeptWhole<PlansTold> {
   PlanToldFile(this.file);
 
   final File file;
@@ -216,6 +216,7 @@ class PlanToldFile {
 
   /// What's kept; nothing told while nothing is, or what's kept can't be
   /// read as it.
+  @override
   Future<PlansTold> read() async {
     try {
       return decode(await file.readAsString());
@@ -226,6 +227,7 @@ class PlanToldFile {
   }
 
   /// Keeps [told], whole or not at all ([writeWhole]).
+  @override
   Future<void> write(PlansTold told) => writeWhole(file, encode(told));
 
   /// Nothing told yet, of any account.
@@ -309,9 +311,6 @@ class PlanToasts extends Notifier<PlanToastShown?> {
   /// starts.
   Timer? _next;
 
-  /// The keeping of each change so far, in turn.
-  Future<void> _kept = Future.value();
-
   @override
   PlanToastShown? build() {
     _told = ref.read(planToldAtStartProvider);
@@ -325,7 +324,8 @@ class PlanToasts extends Notifier<PlanToastShown?> {
   }
 
   /// Once what's told is kept, as the next window reads it.
-  Future<void> kept() => _kept;
+  Future<void> kept() =>
+      ref.read(planToldFileProvider)?.written ?? Future.value();
 
   /// Your account, by its id ([PlansTold]), and the plan it holds; none
   /// signed out, before it's read, or on the phone, which shows no toast
@@ -407,9 +407,7 @@ class PlanToasts extends Notifier<PlanToastShown?> {
   void _keep(String account, PlanTold told) {
     final all = {..._told, account: told};
     _told = all;
-    if (ref.read(planToldFileProvider) case final file?) {
-      _kept = _kept.then((_) => file.write(all)).catchError((Object _) {});
-    }
+    ref.read(planToldFileProvider)?.keep(all);
   }
 
   /// Takes [shown] down, as its time is up or its button opens the site.

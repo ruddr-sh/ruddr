@@ -37,7 +37,7 @@ enum SearchEngine {
 
 /// The file this machine keeps your search engine in, beside the window's
 /// other files ([keptFileHere]).
-class SearchEngineFile {
+class SearchEngineFile with KeptWhole<SearchEngine> {
   SearchEngineFile(this.file);
 
   final File file;
@@ -51,6 +51,7 @@ class SearchEngineFile {
       };
 
   /// The engine kept; null while none is, or what's kept names none.
+  @override
   Future<SearchEngine?> read() async {
     try {
       return decode(await file.readAsString());
@@ -61,6 +62,7 @@ class SearchEngineFile {
   }
 
   /// Keeps [engine], whole or not at all ([writeWhole]).
+  @override
   Future<void> write(SearchEngine engine) => writeWhole(file, encode(engine));
 
   /// [kept] as the engine it names; null for none.
@@ -98,9 +100,6 @@ SearchEngine searchingWith(SearchEngine? chosen) =>
     chosen ?? SearchEngine.google;
 
 class SearchEngineChoice extends Notifier<SearchEngine?> {
-  /// The keeping of each choice so far, in turn.
-  Future<void> _kept = Future.value();
-
   @override
   SearchEngine? build() => ref.read(searchEngineAtStartProvider);
 
@@ -108,13 +107,12 @@ class SearchEngineChoice extends Notifier<SearchEngine?> {
   void choose(SearchEngine engine) {
     if (engine == state) return;
     state = engine;
-    final file = ref.read(searchEngineFileProvider);
-    if (file == null) return;
-    _kept = _kept.then((_) => file.write(engine)).catchError((Object _) {});
+    ref.read(searchEngineFileProvider)?.keep(engine);
   }
 
   /// Once every choice so far is kept.
-  Future<void> kept() => _kept;
+  Future<void> kept() =>
+      ref.read(searchEngineFileProvider)?.written ?? Future.value();
 }
 
 /// What a new page's field takes [typed] for (live.md, *A new page*): the
