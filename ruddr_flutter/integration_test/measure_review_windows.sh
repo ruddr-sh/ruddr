@@ -3,11 +3,13 @@
 # 7; review.md, *Round 5*'s *Loading*): a tool run when asked, never part
 # of the app's suite or a land's check.
 #
-#   integration_test/measure_review_windows.sh <side> <tree> [<rounds>]
+#   integration_test/measure_review_windows.sh <side> <tree> <cloud> [<rounds>]
 #
 # Copies <tree>'s ruddr_flutter and ruddr_client, a checkout of the side to
 # measure, into %TEMP%\reviewmeasure\<side>, with this folder's measure in
-# its integration_test, so a side from before the measure runs it the same.
+# its integration_test, so a side from before the measure runs it the same,
+# and the cloud's client and pass, which they read by path, from <cloud>, the
+# folder of the cloud's packages, kept apart from the app.
 # It patches the copy's runner to show its window off screen at the bottom,
 # never activated, builds it in profile mode with
 # `-t integration_test/measure_review.dart`, and runs it <rounds> times (3)
@@ -23,7 +25,16 @@
 set -euo pipefail
 side=$1
 tree=$(cd "$2" && pwd)
-rounds=${3:-3}
+cloud=${3:-}
+for package in ruddr_cloud_client ruddr_pass; do
+  if [ ! -f "$cloud/$package/pubspec.yaml" ]; then
+    echo "measure_review_windows.sh: no $package in the cloud's folder," \
+      "${cloud:-(none named)}: pass it after <tree>" >&2
+    exit 64
+  fi
+done
+cloud=$(cd "$cloud" && pwd)
+rounds=${4:-3}
 here=$(cd "$(dirname "$0")/.." && pwd)
 cmd=/mnt/c/Windows/System32/cmd.exe
 powershell=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe
@@ -48,9 +59,8 @@ copy() {
 }
 copy "$tree/ruddr_flutter" "$dest/ruddr_flutter"
 copy "$tree/ruddr_client" "$dest/ruddr_client"
-# And what the client reads by path: the cloud's client and its pass.
-copy "$tree/ruddr_cloud/ruddr_cloud_client" "$dest/ruddr_cloud/ruddr_cloud_client"
-copy "$tree/ruddr_cloud/ruddr_pass" "$dest/ruddr_cloud/ruddr_pass"
+copy "$cloud/ruddr_cloud_client" "$dest/ruddr_cloud/ruddr_cloud_client"
+copy "$cloud/ruddr_pass" "$dest/ruddr_cloud/ruddr_pass"
 cp "$here/integration_test/review_measure.dart" \
   "$here/integration_test/measure_review.dart" \
   "$dest/ruddr_flutter/integration_test/"

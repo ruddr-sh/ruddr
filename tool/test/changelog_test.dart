@@ -6,7 +6,7 @@ import 'package:test/test.dart';
 /// The tool, compiled once for every run.
 late String tool;
 
-/// A scratch git repository on a `projects` branch, with an empty
+/// A scratch git repository on a `main` branch, with an empty
 /// `changelog.d`, where the tool runs.
 late Directory repo;
 
@@ -28,7 +28,7 @@ void main() {
   setUp(() async {
     repo = await Directory.systemTemp.createTemp('changelog-repo-');
     addTearDown(() => repo.delete(recursive: true));
-    await git(['init', '--quiet', '--initial-branch=projects']);
+    await git(['init', '--quiet', '--initial-branch=main']);
     write('changelog.d/README.md', '# Changelog.d\n');
   });
 
@@ -374,9 +374,9 @@ void main() {
       });
 
       test(
-        'then it prints the version 0.2.0 and the build number 2, one line.',
+        'then it prints the version 0.2.0 and the build number 1, the first commit\'s own count, one line.',
         () {
-          expect(result.stdout, '0.2.0+2\n');
+          expect(result.stdout, '0.2.0+1\n');
         },
       );
 
@@ -457,6 +457,163 @@ void main() {
         );
       });
     });
+  });
+
+  // The build number is the commit's own, whatever branch it's built on, so
+  // it counts the same in any repository (S570; go-to-market/p2 A).
+  group('Given a main of 3 commits, '
+      'and a branch the tool runs on, 2 commits past main\'s second,', () {
+    late String second;
+
+    setUp(() async {
+      write('ruddr_flutter/lib/a.dart', '');
+      await commit(at: '2026-11-11T08:00:00Z');
+      write('ruddr_flutter/lib/a.dart', '// B.\n');
+      await commit(at: '2026-11-12T08:00:00Z');
+      second = await headCommit();
+      write('ruddr_flutter/lib/a.dart', '// C.\n');
+      await commit(at: '2026-11-13T08:00:00Z');
+      await git(['checkout', '--quiet', '-b', 'light', second]);
+      write('ruddr_flutter/lib/b.dart', '');
+      await commit(at: '2026-11-14T08:00:00Z');
+      write('ruddr_flutter/lib/b.dart', '// B.\n');
+      await commit(at: '2026-11-15T08:00:00Z');
+    });
+
+    test('when the build number is asked for with no commit, '
+        'then it is 4, the commits in HEAD\'s history.', () async {
+      final result = await changelog(['number']);
+
+      expect((result.exitCode, result.stdout), (0, '4\n'));
+    });
+
+    test('when the build number is asked for at main\'s second commit, '
+        'then it is 2, the commits in that one\'s history.', () async {
+      final result = await changelog(['number', '--at', second]);
+
+      expect((result.exitCode, result.stdout), (0, '2\n'));
+    });
+
+    test(
+      'when the build number is asked for at a commit the repository doesn\'t have, '
+      'then it is refused.',
+      () async {
+        final result = await changelog(['number', '--at', 'beefbeef']);
+
+        expect(
+          (result.exitCode, result.stdout, result.stderr),
+          (1, '', '"beefbeef" is no commit of this repository.\n'),
+        );
+      },
+    );
+  });
+
+  group('Given a changelog with 0.2.0, on 2 commits, '
+      'and a tool/build_offset that holds 700,', () {
+    late String head;
+
+    setUp(() async {
+      write('CHANGELOG.md', '# Changelog\n\n## 0.2.0\n\n$adds79\n');
+      await commit(at: '2026-11-11T08:00:00Z');
+      write('tool/build_offset', '700\n');
+      await commit(at: '2026-11-12T08:00:00Z');
+      head = await headCommit();
+    });
+
+    test('when the build number is asked for, '
+        'then it is 702, its 2 commits and the offset\'s 700.', () async {
+      final result = await changelog(['number']);
+
+      expect((result.exitCode, result.stdout), (0, '702\n'));
+    });
+
+    test('when an install releases at the head, '
+        'then it prints the version 0.2.0 and the build number 702.', () async {
+      final result = await changelog(['release', '--at', head]);
+
+      expect((result.exitCode, result.stdout), (0, '0.2.0+702\n'));
+    });
+  });
+
+  test(
+    'Given a changelog with 0.2.0 and an entry file for L80, a feat, on 1 commit, whose tool/build_offset holds 700, '
+    'when an install releases at that commit, '
+    'then it prints the version 0.3.0 and the build number 701.',
+    () async {
+      write('CHANGELOG.md', '# Changelog\n\n## 0.2.0\n\n$adds79\n');
+      write('changelog.d/20261111090000-L80.md', '- feat: Adds B.\n');
+      write('tool/build_offset', '700\n');
+      await commit(at: '2026-11-11T08:00:00Z');
+
+      final result = await changelog(['release', '--at', await headCommit()]);
+
+      expect((result.exitCode, result.stdout), (0, '0.3.0+701\n'));
+    },
+  );
+
+  group('Given a commit with no tool/build_offset, '
+      'and one after it that adds the file, holding 700,', () {
+    late String before;
+    late String after;
+
+    setUp(() async {
+      write('ruddr_flutter/lib/a.dart', '// A.\n');
+      await commit(at: '2026-11-11T08:00:00Z');
+      before = await headCommit();
+      write('tool/build_offset', '700\n');
+      await commit(at: '2026-11-12T08:00:00Z');
+      after = await headCommit();
+    });
+
+    test(
+      'when the first one\'s build number is asked for with the second checked out, '
+      'then it is 1, its history\'s count alone.',
+      () async {
+        final result = await changelog(['number', '--at', before]);
+
+        expect((result.exitCode, result.stdout), (0, '1\n'));
+      },
+    );
+
+    test(
+      'when the second one\'s build number is asked for with the first checked out, '
+      'then it is 702, its 2 commits and the offset\'s 700.',
+      () async {
+        await git(['checkout', '--quiet', before]);
+
+        final result = await changelog(['number', '--at', after]);
+
+        expect((result.exitCode, result.stdout), (0, '702\n'));
+      },
+    );
+  });
+
+  test('Given a tool/build_offset that holds nothing, '
+      'when the build number is asked for, '
+      'then it is refused, saying the file holds no number.', () async {
+    write('tool/build_offset', '\n');
+    await commit(at: '2026-11-11T08:00:00Z');
+
+    final result = await changelog(['number']);
+
+    expect(
+      (result.exitCode, result.stdout, result.stderr),
+      (1, '', 'tool/build_offset holds "", which is no number.\n'),
+    );
+  });
+
+  test('Given a tool/build_offset that holds "about 700", '
+      'when the build number is asked for, '
+      'then it is refused, saying what the file holds.', () async {
+    write('tool/build_offset', 'about 700\n');
+    await commit(at: '2026-11-11T08:00:00Z');
+
+    final result = await changelog(['number']);
+
+    expect(
+      (result.exitCode, result.stdout, result.stderr),
+      (1, '', 'tool/build_offset holds "about 700", which is no number.\n'),
+    );
   });
 
   group(
@@ -744,6 +901,83 @@ void main() {
       });
     });
   });
+
+  // The public history holds no commit that changed private code alone,
+  // though its entry stays in the version that brought it (S570).
+  group(
+    'Given a version 0.2.0 that holds L80\'s entry, which landed in the app, '
+    'and C1\'s, whose landing isn\'t in this repository\'s history,',
+    () {
+      setUp(() async {
+        write('ruddr_flutter/lib/a.dart', '');
+        write('changelog.d/20261111100000-L80.md', '- feat: Adds B.\n');
+        await commit(at: '2026-11-11T10:00:00Z');
+        File('${repo.path}/changelog.d/20261111100000-L80.md').deleteSync();
+        write(
+          'CHANGELOG.md',
+          '# Changelog\n\n## 0.2.0\n\n'
+              '- feat: Adds B. <!-- 20261111100000-L80.md -->\n'
+              '- feat: Adds C. <!-- 20261111110000-C1.md -->\n',
+        );
+        await commit(at: '2026-11-11T12:00:00Z');
+      });
+
+      test('when the app\'s entries are baked, '
+          'then they are L80\'s alone.', () async {
+        final result = await changelog(['bake', '--for', 'app']);
+
+        expect(units(result), ['L80']);
+      });
+
+      test('when the server\'s entries are baked, '
+          'then there are none.', () async {
+        final result = await changelog(['bake', '--for', 'server']);
+
+        expect(units(result), isEmpty);
+      });
+    },
+  );
+
+  group(
+    'Given a version 0.2.0 that holds L80\'s entry, named for 10:00, whose file no commit in this repository\'s history added, '
+    'and the app\'s change that landed at 10:00,',
+    () {
+      late String landing;
+
+      setUp(() async {
+        write('ruddr_flutter/lib/a.dart', '');
+        await commit(at: '2026-11-12T10:00:00Z');
+        landing = await headCommit();
+        write(
+          'CHANGELOG.md',
+          '# Changelog\n\n## 0.2.0\n\n'
+              '- feat: Adds B. <!-- 20261112100000-L80.md -->\n',
+        );
+        await commit(at: '2026-11-12T15:00:00Z');
+      });
+
+      test('when the app\'s entries are baked, '
+          'then L80\'s carries that landing.', () async {
+        final result = await changelog(['bake', '--for', 'app']);
+
+        expect(baked(result), [
+          allOf(
+            containsPair('unit', 'L80'),
+            containsPair('version', '0.2.0'),
+            containsPair('commit', landing),
+            containsPair('at', '2026-11-12T10:00:00.000Z'),
+          ),
+        ]);
+      });
+
+      test('when the server\'s entries are baked, '
+          'then there are none.', () async {
+        final result = await changelog(['bake', '--for', 'server']);
+
+        expect(units(result), isEmpty);
+      });
+    },
+  );
 
   group('Given L80 landed in the app at 10:00 without an entry, '
       'and its entry file, named for 10:00, added on its own at 14:00,', () {

@@ -7,8 +7,29 @@ import 'package:ruddr_flutter/src/theme/palette.dart';
 import '../../tool/kit_tokens.dart';
 
 // The kit's tokens are the app's theme's, written by a tool, never typed
-// (L303; fidelity/p1 A): app.css and page_kit.dart hold palette.dart's
-// colours between their markers, as tool/kit_tokens.dart writes them.
+// (L303; fidelity/p1 A): page_kit.dart and the design pages' app.css hold
+// palette.dart's colours between their markers, as tool/kit_tokens.dart
+// writes them. app.css is kept apart from the app, so the one on disk is
+// covered where `--dart-define=APP_CSS=<path>` names it alone.
+
+/// The app.css this run names, empty for none.
+const namedAppCss = String.fromEnvironment('APP_CSS');
+
+/// An app.css before the tool writes it: its light and dark blocks empty
+/// between their markers, and a colour of its own typed outside them.
+const unwrittenAppCss = '''
+:root {
+  /* palette.dart's light colours */
+  /* end of palette.dart's colours */
+  --paper: #FAF7F0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    /* palette.dart's dark colours */
+    /* end of palette.dart's colours */
+  }
+}
+''';
 
 /// What [KitFile.differences] finds in each of [sources] against [light]
 /// and [dark], the files in order.
@@ -45,25 +66,70 @@ List<(String, String)> changedLines(String before, String after) {
 }
 
 void main() {
-  group("Given the repository's app.css and page_kit.dart,", () {
+  test("Given the repository's page_kit.dart, "
+      "when it is compared with palette.dart's light and dark colours, "
+      'then no token differs.', () {
+    final source = File('../ruddr_client/lib/page_kit.dart').readAsStringSync();
+
+    final differences = differencesIn(
+      {KitFile.pageKit: source},
+      light: Palette.light,
+      dark: Palette.dark,
+    );
+
+    expect(differences, isEmpty);
+  });
+
+  test('Given a run that names no app.css, '
+      'when the tool lists the files it covers, '
+      "then it is the repository's page_kit.dart alone.", () {
+    final paths = [for (final file in KitFile.covered) file.path];
+
+    expect(paths, ['../ruddr_client/lib/page_kit.dart']);
+  }, skip: namedAppCss.isEmpty ? false : 'this run names an app.css');
+
+  group(
+    'Given a run that names an app.css with APP_CSS,',
+    () {
+      test('when the tool lists the files it covers, '
+          "then they are that app.css and the repository's page_kit.dart.", () {
+        final paths = [for (final file in KitFile.covered) file.path];
+
+        expect(paths, [namedAppCss, '../ruddr_client/lib/page_kit.dart']);
+      });
+
+      test(
+        "when that app.css is compared with palette.dart's light and dark colours, "
+        'then no token differs.',
+        () {
+          final source = File(namedAppCss).readAsStringSync();
+
+          final differences = differencesIn(
+            {KitFile.appCss: source},
+            light: Palette.light,
+            dark: Palette.dark,
+          );
+
+          expect(differences, isEmpty);
+        },
+      );
+    },
+    skip: namedAppCss.isEmpty ? 'this run names no app.css' : false,
+  );
+
+  group("Given the repository's page_kit.dart, "
+      "and an app.css the tool wrote from palette.dart's colours,", () {
     late Map<KitFile, String> sources;
 
     setUpAll(() {
       sources = {
-        for (final file in KitFile.values)
-          file: File(file.path).readAsStringSync(),
+        KitFile.appCss: KitFile.appCss.write(
+          unwrittenAppCss,
+          light: Palette.light,
+          dark: Palette.dark,
+        ),
+        KitFile.pageKit: File(KitFile.pageKit.path).readAsStringSync(),
       };
-    });
-
-    test("when they are compared with palette.dart's light and dark colours, "
-        'then no token differs.', () {
-      final differences = differencesIn(
-        sources,
-        light: Palette.light,
-        dark: Palette.dark,
-      );
-
-      expect(differences, isEmpty);
     });
 
     test(
@@ -78,7 +144,7 @@ void main() {
 
         expect(differences, [
           (
-            file: 'design/shell/app.css',
+            file: 'app.css',
             theme: 'light',
             token: '--ink',
             written: '#191A1E',

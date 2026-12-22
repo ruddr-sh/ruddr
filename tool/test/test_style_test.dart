@@ -5,7 +5,7 @@ import 'package:test/test.dart';
 /// The check, compiled once for every run.
 late String check;
 
-/// A scratch git repository whose `projects` branch holds `a_test.dart`,
+/// A scratch git repository whose `main` branch holds `a_test.dart`,
 /// where the check runs.
 late Directory repo;
 
@@ -39,14 +39,14 @@ void main() {
   setUp(() async {
     repo = await Directory.systemTemp.createTemp('test-style-repo-');
     addTearDown(() => repo.delete(recursive: true));
-    await git(['init', '--quiet', '--initial-branch', 'projects']);
+    await git(['init', '--quiet', '--initial-branch', 'main']);
     write('test/a_test.dart', kept);
     await git(['add', '--all']);
     await git(['commit', '--quiet', '--message', 'Base']);
   });
 
   test(
-    'Given a test file changed since projects with a when clause split across two strings, '
+    'Given a test file changed since main with a when clause split across two strings, '
     'when the changes are checked, '
     'then the check reports the split at its second string, exiting 1.',
     () async {
@@ -73,7 +73,7 @@ void main() {
   );
 
   test(
-    'Given a test file changed since projects whose description ends a clause in each string and begins the next with when, then, and or but, '
+    'Given a test file changed since main whose description ends a clause in each string and begins the next with when, then, and or but, '
     'when the changes are checked, '
     'then the check reports nothing, exiting 0.',
     () async {
@@ -97,7 +97,7 @@ void main() {
   );
 
   test(
-    'Given a test file whose group\'s setUp was taken out since projects, leaving it one test and no setup, '
+    'Given a test file whose group\'s setUp was taken out since main, leaving it one test and no setup, '
     'when the changes are checked, '
     'then the check reports the group, exiting 1.',
     () async {
@@ -124,7 +124,7 @@ void main() {
   );
 
   test(
-    'Given a test file changed since projects with a group holding one test and its setUp, '
+    'Given a test file changed since main with a group holding one test and its setUp, '
     'when the changes are checked, '
     'then the check reports nothing, exiting 0.',
     () async {
@@ -146,7 +146,7 @@ setUp(() {});
   );
 
   test(
-    'Given a test file changed since projects that waits a second with Future.delayed, '
+    'Given a test file changed since main that waits a second with Future.delayed, '
     'when the changes are checked, '
     'then the check reports the sleep, exiting 1.',
     () async {
@@ -173,7 +173,7 @@ void main() {
     },
   );
 
-  test('Given a test file changed since projects that calls sleep, '
+  test('Given a test file changed since main that calls sleep, '
       'when the changes are checked, '
       'then the check reports the sleep, exiting 1.', () async {
     write('test/a_test.dart', '''
@@ -201,7 +201,7 @@ void main() {
   });
 
   test(
-    'Given a test file changed since projects that yields a turn with Future.delayed of Duration.zero, '
+    'Given a test file changed since main that yields a turn with Future.delayed of Duration.zero, '
     'when the changes are checked, '
     'then the check reports nothing, exiting 0.',
     () async {
@@ -225,7 +225,7 @@ void main() {
   );
 
   test(
-    'Given projects holding a group of one test in a_test.dart, and a change since to that file\'s other lines alone, '
+    'Given main holding a group of one test in a_test.dart, and a change since to that file\'s other lines alone, '
     'when the changes are checked, '
     'then the check reports nothing, exiting 0.',
     () async {
@@ -288,7 +288,7 @@ void main() {
   );
 
   test(
-    'Given a test file changed since projects whose wait reads hc\'s mirror for an ended terminal, '
+    'Given a test file changed since main whose wait reads hc\'s mirror for an ended terminal, '
     'when the changes are checked, '
     'then the check reports the ended terminal read where it fades, exiting 1.',
     () async {
@@ -321,7 +321,7 @@ void main() {
   );
 
   test(
-    'Given a test file changed since projects whose wait reads the fleet\'s view as not live, or gone, '
+    'Given a test file changed since main whose wait reads the fleet\'s view as not live, or gone, '
     'when the changes are checked, '
     'then the check reports the ended terminal read where it fades, exiting 1.',
     () async {
@@ -354,7 +354,7 @@ void main() {
   );
 
   test(
-    'Given a test file changed since projects whose wait reads whether hc\'s mirror holds a terminal, '
+    'Given a test file changed since main whose wait reads whether hc\'s mirror holds a terminal, '
     'when the changes are checked, '
     'then the check reports hc\'s mirror read in a wait, exiting 1.',
     () async {
@@ -386,7 +386,7 @@ void main() {
   );
 
   test(
-    'Given a test file changed since projects whose wait reads that hc\'s mirror no longer holds a terminal, '
+    'Given a test file changed since main whose wait reads that hc\'s mirror no longer holds a terminal, '
     'when the changes are checked, '
     'then the check reports nothing, exiting 0.',
     () async {
@@ -413,7 +413,7 @@ void main() {
   );
 
   test(
-    'Given a test file changed since projects whose wait reads a row\'s turn\'s end, '
+    'Given a test file changed since main whose wait reads a row\'s turn\'s end, '
     'when the changes are checked, '
     'then the check reports the row\'s turn\'s end in a wait, exiting 1.',
     () async {
@@ -445,7 +445,7 @@ void main() {
   );
 
   test(
-    'Given a test file changed since projects whose waits are terminalEnded, hcHolds and rowRead, '
+    'Given a test file changed since main whose waits are terminalEnded, hcHolds and rowRead, '
     'when the changes are checked, '
     'then the check reports nothing, exiting 0.',
     () async {
@@ -471,7 +471,7 @@ void main() {
   );
 
   test(
-    'Given a test file changed since projects that awaits a stream\'s first event with no bound, '
+    'Given a test file changed since main that awaits a stream\'s first event with no bound, '
     'when the changes are checked, '
     'then the check reports the wait with no bound, exiting 1.',
     () async {
@@ -500,7 +500,7 @@ void main() {
   );
 
   test(
-    'Given a test file changed since projects that awaits a stream\'s first event with a timeout, '
+    'Given a test file changed since main that awaits a stream\'s first event with a timeout, '
     'when the changes are checked, '
     'then the check reports nothing, exiting 0.',
     () async {
@@ -524,7 +524,7 @@ void main() {
   );
 
   test(
-    'Given a test file changed since projects that awaits a stream\'s first event through then, with no bound, '
+    'Given a test file changed since main that awaits a stream\'s first event through then, with no bound, '
     'when the changes are checked, '
     'then the check reports the wait with no bound, exiting 1.',
     () async {
@@ -553,7 +553,7 @@ void main() {
   );
 
   test(
-    'Given a test file changed since projects that awaits a completer\'s future with no bound, '
+    'Given a test file changed since main that awaits a completer\'s future with no bound, '
     'when the changes are checked, '
     'then the check reports the wait with no bound, exiting 1.',
     () async {
@@ -582,7 +582,7 @@ void main() {
   );
 
   test(
-    'Given a test file changed since projects that loops over a stream with await for and no bound, '
+    'Given a test file changed since main that loops over a stream with await for and no bound, '
     'when the changes are checked, '
     'then the check reports the wait with no bound at its await, exiting 1.',
     () async {
@@ -613,7 +613,7 @@ void main() {
   );
 
   test(
-    'Given a test file changed since projects that waits for a stream\'s first event through untilDone, naming what it waits on, '
+    'Given a test file changed since main that waits for a stream\'s first event through untilDone, naming what it waits on, '
     'when the changes are checked, '
     'then the check reports nothing, exiting 0.',
     () async {
@@ -636,7 +636,7 @@ void main() {
     },
   );
 
-  test('Given a test file changed since projects that awaits Future.any, '
+  test('Given a test file changed since main that awaits Future.any, '
       'when the changes are checked, '
       'then the check reports nothing, exiting 0.', () async {
     write('test/a_test.dart', '''
@@ -658,7 +658,7 @@ void main() {
   });
 
   test(
-    'Given a test file changed since projects that keeps a stream\'s wait for its switch before the action and awaits it after, with no bound, '
+    'Given a test file changed since main that keeps a stream\'s wait for its switch before the action and awaits it after, with no bound, '
     'when the changes are checked, '
     'then the check reports the wait with no bound, exiting 1.',
     () async {
@@ -689,7 +689,7 @@ void main() {
   );
 
   test(
-    'Given a test file changed since projects that keeps a stream\'s wait for its switch before the action and awaits it after with a timeout, '
+    'Given a test file changed since main that keeps a stream\'s wait for its switch before the action and awaits it after with a timeout, '
     'when the changes are checked, '
     'then the check reports nothing, exiting 0.',
     () async {
@@ -715,7 +715,7 @@ void main() {
   );
 
   test(
-    'Given a test file changed since projects that awaits an expectLater of a stream\'s events in order with no bound, '
+    'Given a test file changed since main that awaits an expectLater of a stream\'s events in order with no bound, '
     'when the changes are checked, '
     'then the check reports the wait with no bound, exiting 1.',
     () async {
@@ -744,7 +744,7 @@ void main() {
   );
 
   test(
-    'Given a test file changed since projects that awaits an expectLater of a future\'s completion, '
+    'Given a test file changed since main that awaits an expectLater of a future\'s completion, '
     'when the changes are checked, '
     'then the check reports nothing, exiting 0.',
     () async {
@@ -768,7 +768,7 @@ void main() {
   );
 
   test(
-    'Given a test file changed since projects that awaits a process\'s exit code with no bound, '
+    'Given a test file changed since main that awaits a process\'s exit code with no bound, '
     'when the changes are checked, '
     'then the check reports the wait with no bound, exiting 1.',
     () async {
@@ -797,7 +797,7 @@ void main() {
   );
 
   test(
-    'Given a test file changed since projects that awaits Future.any through a prefixed import of dart:async, '
+    'Given a test file changed since main that awaits Future.any through a prefixed import of dart:async, '
     'when the changes are checked, '
     'then the check reports nothing, exiting 0.',
     () async {
@@ -823,7 +823,7 @@ void main() {
   );
 
   test(
-    'Given a test file changed since projects that waits for a chat\'s record with the server\'s until, bounded by its timeout, '
+    'Given a test file changed since main that waits for a chat\'s record with the server\'s until, bounded by its timeout, '
     'when the changes are checked, '
     'then the check reports nothing, exiting 0.',
     () async {
@@ -847,7 +847,7 @@ void main() {
   );
 
   test(
-    'Given a test file changed since projects whose Given keeps a stream\'s first event with no bound in its setUp and whose when awaits it, '
+    'Given a test file changed since main whose Given keeps a stream\'s first event with no bound in its setUp and whose when awaits it, '
     'when the changes are checked, '
     'then the check reports the wait with no bound at the when\'s await, exiting 1.',
     () async {
@@ -883,7 +883,7 @@ void main() {
   );
 
   test(
-    'Given a test file changed since projects that awaits a first event kept with a timeout, then keeps the next with none and awaits it, '
+    'Given a test file changed since main that awaits a first event kept with a timeout, then keeps the next with none and awaits it, '
     'when the changes are checked, '
     'then the check reports the second wait alone, exiting 1.',
     () async {
@@ -915,7 +915,7 @@ void main() {
   );
 
   test(
-    'Given projects holding in a_test.dart an await for over a stream kept with a timeout, and a change since to that stream\'s declaration alone that drops its timeout, '
+    'Given main holding in a_test.dart an await for over a stream kept with a timeout, and a change since to that stream\'s declaration alone that drops its timeout, '
     'when the changes are checked, '
     'then the check reports the await for as a wait with no bound, exiting 1.',
     () async {
@@ -960,7 +960,7 @@ void main() {
   );
 
   test(
-    'Given projects holding in a_test.dart an expectLater of a stream kept with a timeout, and a change since to that stream\'s declaration alone that drops its timeout, '
+    'Given main holding in a_test.dart an expectLater of a stream kept with a timeout, and a change since to that stream\'s declaration alone that drops its timeout, '
     'when the changes are checked, '
     'then the check reports the expectLater as a wait with no bound, exiting 1.',
     () async {
@@ -1001,7 +1001,7 @@ void main() {
   );
 
   test(
-    'Given a test file changed since projects with an until that names nothing it waits on, '
+    'Given a test file changed since main with an until that names nothing it waits on, '
     'when the changes are checked, '
     'then the check reports the wait that names nothing, exiting 1.',
     () async {
@@ -1030,7 +1030,7 @@ void main() {
   );
 
   test(
-    'Given a test file changed since projects with an until whose what: is null, '
+    'Given a test file changed since main with an until whose what: is null, '
     'when the changes are checked, '
     'then the check reports the wait that names nothing, exiting 1.',
     () async {
@@ -1059,7 +1059,7 @@ void main() {
   );
 
   test(
-    'Given a test file changed since projects with an until naming what it waits on with what:, '
+    'Given a test file changed since main with an until naming what it waits on with what:, '
     'when the changes are checked, '
     'then the check reports nothing, exiting 0.',
     () async {
@@ -1083,7 +1083,7 @@ void main() {
   );
 
   test(
-    'Given projects holding in a_test.dart a first event awaited with no bound and an until that names nothing, and a change since to that file\'s other lines alone, '
+    'Given main holding in a_test.dart a first event awaited with no bound and an until that names nothing, and a change since to that file\'s other lines alone, '
     'when the changes are checked, '
     'then the check reports nothing, exiting 0.',
     () async {
@@ -1122,7 +1122,7 @@ void helper() => print('changed');
     },
   );
 
-  test('Given the repository with no change since projects, '
+  test('Given the repository with no change since main, '
       'when the check is run with no command, '
       'then it prints its usage and nothing else, exiting 2.', () async {
     final result = await style([]);

@@ -100,8 +100,8 @@ cp -p "$source_dir/config/models.yaml" "$work/config/" ||
   fail "copying config/models.yaml failed"
 # The server's build and its changes (S90), baked from the checkout's own git
 # at the commit it builds, into config/changes.json: the commit; its number,
-# the commits in its history, as an install's build number counts them, so
-# a later build has a larger one, which an app carrying the server compares
+# as tool/changelog.dart number gives an install's build its own, so a
+# later build has a larger one, which an app carrying the server compares
 # (S282); and the entries of changelog.d that landed with the server or the
 # client, as tool/changelog.dart bake --for server gives them. Nothing is
 # fetched. A checkout that isn't a repository of its own bakes none: its
@@ -110,9 +110,8 @@ repo_dir=$(dirname "$source_dir")
 if build=$(GIT_CEILING_DIRECTORIES=$(dirname "$repo_dir") \
   git -C "$repo_dir" rev-parse --verify --quiet HEAD 2>/dev/null); then
   printf '%s\n' "Baking the server's changes at $build"
-  number=$(GIT_CEILING_DIRECTORIES=$(dirname "$repo_dir") \
-    git -C "$repo_dir" rev-list --count HEAD) ||
-    fail "counting the commits of $build failed"
+  number=$(cd "$repo_dir" && "$dart" run tool/changelog.dart number \
+    --at "$build") || fail "counting the commits of $build failed"
   (cd "$repo_dir" && "$dart" run tool/changelog.dart bake --for server \
     --out "$work/changes.part") || fail "baking the server's changes failed"
   {

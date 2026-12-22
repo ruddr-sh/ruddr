@@ -1,7 +1,7 @@
 # Ruddr's checks on GitHub's runners (S399; docs/features/lands.md, The
 # checks on GitHub; docs/probes/s366-clean-runner.md). The project's job
-# tells which of team.yaml's parts a pull request to projects touches, by
-# their paths in tool/ci/parts.txt, written from those parts by
+# tells which of team.yaml's parts a pull request touches, by their paths
+# in tool/ci/parts.txt, written from those parts by
 # ruddr_server/tool/ci_parts.dart, and runs the project's own check; then
 # each touched part's jobs run, as S366 §4 deals them. Each job's commands
 # are a script of tool/ci/, which runs on a machine of ours as it does here.
@@ -10,7 +10,6 @@ name: Checks
 
 on:
   pull_request:
-    branches: [projects]
   workflow_dispatch:
 
 permissions:
@@ -39,8 +38,8 @@ jobs:
       units: ${{ steps.parts.outputs.units }}
       app: ${{ steps.parts.outputs.app }}
     steps:
-      # A pull request's merge commit and its first parent, the tip of
-      # projects it merges into.
+      # A pull request's merge commit and its first parent, the tip of the
+      # branch it merges into.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 2
@@ -168,7 +167,7 @@ jobs:
       - name: Its tests
         run: tool/ci/units.sh ${{ matrix.shard }} 2
 
-  # One check for projects' protection to require: it fails when a job
+  # One check for the branch's protection to require: it fails when a job
   # failed or was cancelled, and passes when each passed or wasn't needed.
   checks:
     name: checks

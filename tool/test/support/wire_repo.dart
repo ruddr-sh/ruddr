@@ -6,7 +6,7 @@ import 'dart:io';
 final class WireRepo {
   WireRepo._(this.directory);
 
-  /// Makes a repository on a `projects` branch, as the repository's, with
+  /// Makes a repository on a `main` branch, as the public repository's, with
   /// the client's and the app's packages, their libraries and the app's
   /// package config, and no endpoint, model or call yet; deleted when
   /// [tearDown] runs.
@@ -14,7 +14,7 @@ final class WireRepo {
     final repo = WireRepo._(
       await Directory.systemTemp.createTemp('wire-check-repo-'),
     );
-    await repo.git(['init', '--quiet', '--initial-branch=projects']);
+    await repo.git(['init', '--quiet', '--initial-branch=main']);
     repo
       ..write('ruddr_client/pubspec.yaml', 'name: ruddr_client\n')
       ..write('ruddr_client/lib/ruddr_client.dart', '''

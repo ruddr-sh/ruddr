@@ -12,11 +12,8 @@ import 'package:ruddr_cloud_client/ruddr_cloud_client.dart' as cloud;
 /// `encodeWithTypeForProtocol`, 400 (serverpod 4.1.1,
 /// lib/src/server/server.dart).
 ///
-/// Run on the cloud workspace's packages, whose Serverpod is its server's,
-/// from ruddr_server, once `dart pub get` has fetched them there:
-///
-///     dart --packages=../ruddr_cloud/.dart_tool/package_config.json \
-///       test/account/support/make_cloud_answers.dart
+/// Run by `make_cloud_answers.sh`, on the cloud workspace's packages, whose
+/// Serverpod is its server's.
 ///
 /// The file names the serverpod_serialization that wrote it, the version
 /// the account's test reads it as.

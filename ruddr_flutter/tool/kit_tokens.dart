@@ -2,16 +2,19 @@
 /// (L303; fidelity/p1 A; pages.md, *A drawing stays true to the app*: "The
 /// kit's tokens are made from the app's theme, never typed").
 ///
-/// Two files hold them, each between its markers: design/shell/app.css,
-/// which the design pages draw the app with, takes every colour of
-/// [Palette] but code's inks; ruddr_client/lib/page_kit.dart, which every
-/// agent's page bakes, takes the ones it has always had ([kitTokenNames]).
-/// A token the palette has no field for stays typed outside the markers.
+/// Two files hold them, each between its markers:
+/// ruddr_client/lib/page_kit.dart, which every agent's page bakes, takes the
+/// ones it has always had ([kitTokenNames]); the design pages' app.css, which
+/// they draw the app with and which is kept apart from the app, takes every
+/// colour of [Palette] but code's inks. A token the palette has no field for
+/// stays typed outside the markers.
 ///
 /// Run it from ruddr_flutter, as Flutter's engine draws the palette's
-/// colours: `flutter test tool/kit_tokens.dart`. The check
-/// (test/theme/kit_tokens_test.dart) fails while either file differs from
-/// what it writes, naming each token.
+/// colours: `flutter test tool/kit_tokens.dart`, which writes page_kit.dart,
+/// and app.css too where its path is named, as
+/// `--dart-define=APP_CSS=<path>`. The check
+/// (test/theme/kit_tokens_test.dart), which takes the same path, fails while
+/// a file it covers differs from what the tool writes, naming each token.
 library;
 
 import 'dart:io';
@@ -90,14 +93,27 @@ const kitTokenNames = [
   '--shadow-2',
 ];
 
-/// A file the tool writes, from ruddr_flutter.
+/// A file the tool writes, its path from ruddr_flutter.
 enum KitFile {
-  appCss('../design/shell/app.css'),
-  pageKit('../ruddr_client/lib/page_kit.dart');
+  appCss('app.css', String.fromEnvironment('APP_CSS')),
+  pageKit(
+    'ruddr_client/lib/page_kit.dart',
+    '../ruddr_client/lib/page_kit.dart',
+  );
 
-  const KitFile(this.path);
+  const KitFile(this.label, this.path);
 
+  /// How a difference names it.
+  final String label;
+
+  /// Empty for app.css where none is named.
   final String path;
+
+  /// The files this run covers: page_kit.dart, and app.css where it's named.
+  static List<KitFile> get covered => [
+    for (final file in values)
+      if (file.path.isNotEmpty) file,
+  ];
 
   /// The tokens it takes.
   List<String> get tokens =>
@@ -145,7 +161,7 @@ enum KitFile {
       for (final token in {...given.keys, ...written.keys})
         if (written[token] != given[token])
           (
-            file: path.substring('../'.length),
+            file: label,
             theme: theme,
             token: token,
             written: written[token],
@@ -161,17 +177,17 @@ enum KitFile {
     for (var i = 0; i < lines.length; i++) {
       if (lines[i].contains(_begins)) {
         if (first != null) {
-          throw StateError('$path:${i + 1}: a block in a block');
+          throw StateError('$label:${i + 1}: a block in a block');
         }
         first = i;
       } else if (lines[i].contains(_ends)) {
-        if (first == null) throw StateError('$path:${i + 1}: an end alone');
+        if (first == null) throw StateError('$label:${i + 1}: an end alone');
         regions.add((first: first, last: i));
         first = null;
       }
     }
-    if (first != null) throw StateError('$path:${first + 1}: a block unended');
-    if (regions.isEmpty) throw StateError('$path: no block of the palette');
+    if (first != null) throw StateError('$label:${first + 1}: a block unended');
+    if (regions.isEmpty) throw StateError('$label: no block of the palette');
     return regions;
   }
 
@@ -243,7 +259,7 @@ typedef TokenDifference = ({
 
 void main() {
   test("writes the kit's tokens from palette.dart", () {
-    for (final file in KitFile.values) {
+    for (final file in KitFile.covered) {
       final disk = File(file.path);
       final source = disk.readAsStringSync();
       final written = file.write(

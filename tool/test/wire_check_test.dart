@@ -854,7 +854,7 @@ List<String> listNotes(LocalClient client) => client.notes.list();
 
   // An install names the commit it builds as its version's, which the
   // check then finds (changelog/p4 D; L334).
-  group('Given a commit on projects whose app streams chats, '
+  group('Given a commit on main whose app streams chats, '
       "and L80's entry file pending,", () {
     late WireRepo repo;
     late String built;

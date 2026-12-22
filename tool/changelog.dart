@@ -15,6 +15,7 @@ import 'dart:io';
 ///   version, which semver gives them unless named, naming the commit it is
 ///   installed from, deletes the entry files, and prints the version and the
 ///   build number for the install's build.
+/// - `number`: prints a commit's build number, as a server's build counts it.
 /// - `release`: what an install runs at the commit it builds: collects the
 ///   pending entries under the next version, naming that commit, or, with
 ///   none, keeps the newest version; either way prints the version and the
@@ -78,6 +79,9 @@ Commands:
       one it is installed from, for the install to land as its fold; with
       none, keep the newest version. Either way print the version and the
       build number, as 0.2.0+812, for the install to pass to the build.
+  number [--at <commit>]
+      Print the build number of <commit>, HEAD unless given: the commits in
+      its history, and $_buildOffsetFile's number when its tree holds one.
   rebuild --installs <file>
       Fold the entry files into a version per installed commit, the file's
       lines in history order, each starting with its commit; once, before
@@ -124,6 +128,10 @@ final _commands = <String, _Command>{
   ),
   'release': _Command(
     (options) => _release(at: options['at']?.single),
+    single: {'at'},
+  ),
+  'number': _Command(
+    (options) => _number(at: options['at']?.single),
     single: {'at'},
   ),
   'rebuild': _Command(
@@ -183,8 +191,11 @@ const _changelogFile = 'CHANGELOG.md';
 /// a build from the tree.
 const _pubspec = 'ruddr_flutter/pubspec.yaml';
 
-/// The branch whose commit count is the build number.
-const _buildBranch = 'projects';
+/// The number a commit's count is raised by for its build number, one line,
+/// where a history starts over shorter than the builds before it counted: a
+/// phone refuses a build numbered below the one it has. A commit whose tree
+/// has no such file raises none.
+const _buildOffsetFile = 'tool/build_offset';
 
 /// The commit types that can describe a change the owner or an agent notices.
 const _entryTypes = ['feat', 'fix', 'perf', 'refactor', 'docs', 'chore'];
@@ -295,7 +306,7 @@ Future<({_Version version, int build})> _collect({
   if (sections.any((section) => section.version == '$next')) {
     _fail('$_changelogFile already has a "## $next" section.');
   }
-  final build = await _buildNumber();
+  final build = await _buildNumber(installed);
 
   final changelog = File(_changelogFile);
   final lines = changelog.existsSync()
@@ -360,7 +371,7 @@ Future<void> _release({required String? at}) async {
     );
   }
   final newest = sections.first.version;
-  final build = await _buildNumber();
+  final build = await _buildNumber(commit);
   stderr.writeln('No pending entries: kept $newest, nothing to fold.');
   stdout.writeln('$newest+$build');
 }
@@ -409,7 +420,7 @@ Future<void> _rebuild({required String? installs}) async {
       ),
     );
   }
-  final build = await _buildNumber();
+  final build = await _buildNumber('HEAD');
 
   File(
     _changelogFile,
@@ -579,10 +590,17 @@ Future<void> _bake({required String? part, required String? out}) async {
   ];
   final baked = <({_Source file, _Landing? landing, String? only})>[];
   for (final file in sources) {
-    final landing = await _landingOf(file.name, file.timestamp);
-    // A file not committed yet has no landing to tell its part by.
-    if (landing != null &&
-        !landing.paths.any((path) => folders.any(path.startsWith))) {
+    final landing = await _landingOf(
+      file.name,
+      file.timestamp,
+      folded: file.version != null,
+    );
+    // A file not committed yet has no landing to tell its part by. An entry
+    // a version holds was committed before that version was cut, so one with
+    // no landing changed what this repository's history doesn't hold.
+    if (landing == null
+        ? file.version != null
+        : !landing.paths.any((path) => folders.any(path.startsWith))) {
       continue;
     }
     baked.add((
@@ -637,8 +655,14 @@ Future<void> _bake({required String? part, required String? out}) async {
 ///
 /// A file added on its own, after its change landed (as the first entries
 /// were), names that landing by its time: the commit made at that second
-/// stands for it, when there is one.
-Future<_Landing?> _landingOf(String name, String timestamp) async {
+/// stands for it, when there is one. So does one a version holds ([folded])
+/// that no commit here added: the public history has no commit that brought
+/// entries alone.
+Future<_Landing?> _landingOf(
+  String name,
+  String timestamp, {
+  bool folded = false,
+}) async {
   final path = '$_changelogDir/$name';
   final log = await _run('git', [
     'log',
@@ -648,12 +672,13 @@ Future<_Landing?> _landingOf(String name, String timestamp) async {
     '--',
     path,
   ]);
-  if (log == null) return null;
+  if (log == null && !folded) return null;
 
-  final added = await _landing(log);
-  if (added.paths.any(
-    (path) => _parts.values.any((folders) => folders.any(path.startsWith)),
-  )) {
+  final added = log == null ? null : await _landing(log);
+  if (added != null &&
+      added.paths.any(
+        (path) => _parts.values.any((folders) => folders.any(path.startsWith)),
+      )) {
     return added;
   }
 
@@ -786,11 +811,36 @@ List<_Section> _readSections() {
   return sections;
 }
 
-/// The build number of an install: the commit count of [_buildBranch].
-Future<int> _buildNumber() async {
-  final count = await _run('git', ['rev-list', '--count', _buildBranch]);
-  return int.tryParse(count ?? '') ??
-      _fail('No $_buildBranch branch to count the build number from.');
+/// Prints the build number of [at], HEAD's unless given, its one line on
+/// stdout, as the server's bundle takes it (tool/build_bundle.sh).
+Future<void> _number({required String? at}) async {
+  final commit =
+      await _commitOf(at ?? 'HEAD') ??
+      _fail('"${at ?? 'HEAD'}" is no commit of this repository.');
+  stdout.writeln(await _buildNumber(commit));
+}
+
+/// The build number of [commit]: the commits in its history, raised by
+/// [_buildOffsetFile]'s number when that commit's own tree holds one,
+/// whatever is checked out, so a commit has one number and a later build a
+/// larger one, whatever branch it's built on.
+Future<int> _buildNumber(String commit) async {
+  final count =
+      int.tryParse(
+        await _run('git', ['rev-list', '--count', commit, '--']) ?? '',
+      ) ??
+      _fail('git didn\'t count the commits of $commit.');
+  final offset = await _run('git', [
+    'rev-parse',
+    '--verify',
+    '--quiet',
+    '$commit:$_buildOffsetFile',
+  ]);
+  if (offset == null) return count;
+  final raised = await _run('git', ['cat-file', 'blob', offset]) ?? '';
+  return count +
+      (int.tryParse(raised) ??
+          _fail('$_buildOffsetFile holds "$raised", which is no number.'));
 }
 
 /// Stamps [_pubspec] with [version] and [build], as `0.2.0+812`.

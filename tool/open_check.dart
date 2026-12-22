@@ -2,16 +2,18 @@ import 'dart:convert';
 import 'dart:io';
 
 /// Checks that the open paths name none of the owner's other projects
-/// (S441; go-to-market/p1 A; AGENTS.md, *The open paths name neither*):
-/// fails, naming each file and line, when a file git tracks under
-/// [openPaths] holds one of the words in [wordsFile], in any case.
+/// (S441; go-to-market/p1 A): fails, naming each file and line, when a file
+/// git tracks under [openPaths], or the commit's message given, holds one of
+/// the words, in any case. In the public repository, whose tree holds
+/// [_publicFile], every file git tracks is open.
 ///
-/// The words live in [wordsFile], tracked at the repository's root,
-/// outside the open paths, so that neither this check nor its tests name
-/// them: one a line, blank lines aside. It refuses to run without it. It
-/// reads the files git tracks, as the working tree holds them, so a
-/// scratch or an ignored file never counts, and it holds nothing to allow:
-/// a name found is a name to rename.
+/// The words come from the file `--words` names, kept outside what goes
+/// public, so that neither this check nor its tests name them: one a line,
+/// blank lines aside. With none named, as on GitHub, it checks no words,
+/// says so and passes; one named that isn't there fails it. It reads the
+/// files git tracks, as the working tree holds them, so a scratch or an
+/// ignored file never counts, and it holds nothing to allow: a name found
+/// is a name to rename.
 ///
 /// A kit's terminal recording (`terminal/<name>.jsonl`), whose output and
 /// input are base64, a chunk a line, is read as the recordings' sanitizer
@@ -20,29 +22,55 @@ import 'dart:io';
 /// at the line of the chunk it starts in.
 ///
 /// Run from the repository's root, with the Dart SDK alone:
-/// `dart run tool/open_check.dart [<path>…]`. Paths given narrow it to
-/// those, each an open path or inside one once its `.` and `..` are read,
-/// as while a package's own rename is still to land.
+///
+///     dart run tool/open_check.dart [--words <file>] [--message <file>] [<path>…]
+///
+/// `--message` reads the file too, a commit's message, since a message goes
+/// public with its commit. Paths given narrow it to those, each an open
+/// path or inside one once its `.` and `..` are read, as while a package's
+/// own rename is still to land.
 Future<void> main(List<String> arguments) async {
+  final public = File(_publicFile).existsSync();
+  String? wordsFile;
+  String? messageFile;
   final narrowed = <String>[];
-  for (final path in arguments) {
-    final normal = _normalized(path);
+  for (var i = 0; i < arguments.length; i++) {
+    final argument = arguments[i];
+    if (argument.startsWith('--')) {
+      if (i + 1 == arguments.length ||
+          !const ['--words', '--message'].contains(argument)) {
+        _fail(_usage);
+      }
+      final file = arguments[++i];
+      argument == '--words' ? wordsFile = file : messageFile = file;
+      continue;
+    }
+    final normal = _normalized(argument);
     if (normal == null ||
-        !openPaths.any(
-          (open) => normal == open || normal.startsWith('$open/'),
-        )) {
+        !public &&
+            !openPaths.any(
+              (open) => normal == open || normal.startsWith('$open/'),
+            )) {
       _fail(
-        'open: $path is in none of the open paths: ${openPaths.join(', ')}',
+        public
+            ? 'open: $argument is outside this repository.'
+            : 'open: $argument is in none of the open paths: '
+                  '${openPaths.join(', ')}',
       );
     }
-    narrowed.add(normal);
+    narrowed.add(normal.isEmpty ? '.' : normal);
+  }
+  if (wordsFile == null) {
+    stdout.writeln(
+      'open: no words file named (--words <file>): checked no words.',
+    );
+    return;
   }
   final words = File(wordsFile);
-  if (!words.existsSync()) {
-    _fail(
-      'open: no $wordsFile here. Run this script from the root of the '
-      'repository: `dart run tool/open_check.dart`.',
-    );
+  if (!words.existsSync()) _fail('open: no words file at $wordsFile.');
+  final message = messageFile == null ? null : File(messageFile);
+  if (message != null && !message.existsSync()) {
+    _fail('open: no message at $messageFile.');
   }
   final named = [
     for (final line in words.readAsLinesSync())
@@ -52,7 +80,7 @@ Future<void> main(List<String> arguments) async {
     'ls-files',
     '-z',
     '--',
-    ...(narrowed.isEmpty ? openPaths : narrowed),
+    if (narrowed.isNotEmpty) ...narrowed else if (!public) ...openPaths,
   ], stdoutEncoding: utf8);
   if (listed.exitCode != 0) {
     _fail("open: git didn't list the tracked files:\n${listed.stderr}");
@@ -63,7 +91,7 @@ Future<void> main(List<String> arguments) async {
   ];
   final found = <String>[];
   var read = 0;
-  for (final path in paths) {
+  for (final path in [...paths, ?messageFile]) {
     final file = File(path);
     // Tracked, but gone from the working tree: nothing there to name.
     if (!file.existsSync()) continue;
@@ -92,23 +120,31 @@ Future<void> main(List<String> arguments) async {
         '$path:$line: $word$where',
     ]);
   }
+  final inMessage = message == null ? '' : ' and the message';
   if (found.isEmpty) {
+    final files = message == null ? read : read - 1;
     stdout.writeln(
-      'open: ${_counted(read, 'tracked file')} under the open paths '
+      'open: ${_counted(files, 'tracked file')} under the open paths$inMessage '
       '${_name(read)} none of the ${_counted(named.length, 'word')} in $wordsFile',
     );
     return;
   }
   _fail(
-    'open: ${_counted(found.length, 'line')} under the open paths '
+    'open: ${_counted(found.length, 'line')} under the open paths$inMessage '
     '${_name(found.length)} a word of $wordsFile. Rename each to a made-up one:\n'
     '${found.map((line) => '  $line').join('\n')}',
   );
 }
 
-/// The paths that go public (go-to-market/p1 A), from the repository's
-/// root: the cloud's client and its pass where the cloud keeps them, beside
-/// its server and its site, which stay private.
+/// The file the public repository's first commit adds, the number its builds
+/// count on from (tool/changelog.dart), which no other tree holds.
+const _publicFile = 'tool/build_offset';
+
+/// The paths that go public (go-to-market/p1 A, p2 A), from the private
+/// repository's root: the cloud's client and its pass where the cloud keeps
+/// them, beside its server and its site, which stay private; the guard's
+/// scripts, which the land system's tests run; and the root's files both
+/// repositories hold.
 const openPaths = [
   'ruddr_flutter',
   'ruddr_server',
@@ -117,10 +153,15 @@ const openPaths = [
   'ruddr_cloud/ruddr_pass',
   'tool',
   '.github',
+  '.agents/skills/design-qa-coordinator/scripts',
+  'changelog.d',
+  'CHANGELOG.md',
+  '.gitignore',
 ];
 
-/// The words no open path may hold, at the repository's root.
-const wordsFile = 'open_check.words';
+const _usage =
+    'Usage: dart run tool/open_check.dart [--words <file>] [--message <file>] '
+    '[<path>…]';
 
 /// [path], a path from the repository's root, with its `.` and `..`
 /// segments read, as git reads it: null for an absolute one, or one that

@@ -261,6 +261,38 @@ WantedBy=default.target
     },
   );
 
+  group(
+    'Given the service scripts in a checkout that is a git repository of 2 commits, whose tool/build_offset holds 700,',
+    () {
+      late _Scripts scripts;
+
+      setUpAll(() async {
+        scripts = await _Scripts.create(root, 'offset');
+        await scripts.makeRepository();
+        await scripts.commit({
+          'tool/build_offset': '700\n',
+        }, at: '2026-11-12T10:00:00Z');
+      });
+
+      test(
+        'when the service is installed, '
+        'then the server\'s config holds the build number 702, its 2 commits and the offset\'s 700.',
+        () async {
+          await scripts.run('install_service.sh');
+
+          expect(
+            jsonDecode(
+              File(
+                '${scripts.serviceDir}/config/changes.json',
+              ).readAsStringSync(),
+            ),
+            containsPair('buildNumber', 702),
+          );
+        },
+      );
+    },
+  );
+
   group('Given an installed service whose server made its database,', () {
     late _Scripts scripts;
 

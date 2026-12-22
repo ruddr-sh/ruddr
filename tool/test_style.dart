@@ -58,14 +58,14 @@ import 'package:analyzer/source/line_info.dart';
 /// `dart run tool/test_style.dart check [--base <rev>]`, once
 /// `dart pub get --directory tool` has fetched `package:analyzer`, as a
 /// `dart run` in `tool/` does by itself. It reads the
-/// `*_test.dart` files changed since the fork point of `<rev>`, `projects`
+/// `*_test.dart` files changed since the fork point of `<rev>`, `main`
 /// by default, committed or not (new files marked with `git add -N`, or
 /// untracked), and reports only the misses that touch a changed line, one
 /// line each, `path:line: <rule> — <what to do>`. It exits 1 with any, 0
 /// with none, and 2 when it can't run.
 Future<void> main(List<String> arguments) async {
   final base = switch (arguments) {
-    ['check'] => 'projects',
+    ['check'] => 'main',
     ['check', '--base', final rev] => rev,
     _ => null,
   };
@@ -106,7 +106,7 @@ Future<void> main(List<String> arguments) async {
 
 const _usage = '''
 Checks the test skill's mechanical items in the Dart test files changed since
-the fork point of <rev>, projects by default.
+the fork point of <rev>, main by default.
 
 Usage: dart run tool/test_style.dart check [--base <rev>]''';
 
