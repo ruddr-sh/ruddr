@@ -39,9 +39,9 @@ Map<String, String> signedInWithAnywhere() => {
 
 /// The environment of a compiled server that runs Anywhere's endpoint (S479),
 /// mechanics only: its Wi-Fi listener on a free port, iroh's library as this
-/// machine built it, Ruddr's cloud at a port of 127.0.0.1 that nothing listens
-/// on, and no Codex, which it would run for its models, writing its journal in
-/// the scratch home.
+/// machine built it, no relays, so it never dials Ruddr's, Ruddr's cloud at a
+/// port of 127.0.0.1 that nothing listens on, and no Codex, which it would run
+/// for its models, writing its journal in the scratch home.
 Future<Map<String, String>> anywhereEnvironment() async {
   final closed = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
   final port = closed.port;
@@ -51,6 +51,7 @@ Future<Map<String, String>> anywhereEnvironment() async {
   return {
     'RUDDR_WIFI_PORT': '0',
     AnywhereEndpoint.libraryVariable: irohLibrary(),
+    AnywhereEndpoint.relaysVariable: '',
     'RUDDR_CLOUD': 'http://127.0.0.1:$port/',
     'RUDDR_CODEX': '${noCodex.path}/codex',
   };
