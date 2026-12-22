@@ -1300,6 +1300,83 @@ wait
   );
 
   group(
+    'Given a worktree whose part notes\' tests, under the guard, its quiet log of a second ending their run, write nothing, go on till a TERM and end at exit 0 on it, as the flutter tool does, and whose rerun notes it ran and passes,',
+    () {
+      late String worktree;
+      late String fakes;
+      late List<LandStep> steps;
+
+      setUpAll(() async {
+        worktree = await gitRepository(name: 'atlas');
+        fakes = await scratchFolder('fakes');
+        final guard = File(
+          '../.agents/skills/design-qa-coordinator/scripts/guarded-test.sh',
+        ).absolute.path;
+        steps = [
+          _tests(
+            'notes',
+            'trap "exit 0" TERM; while :; do sleep 0.2; done',
+            rerun: 'echo rerun >> $fakes/reran',
+            guard:
+                'GUARD_STATE=$fakes/state GUARD_TMP_ROOT=$fakes '
+                'GUARD_PROFILE=small MAX_MEMORY=256M MAX_CPUS=1 GUARD_WAIT=0 '
+                'GUARD_CPU_WAIT=0 SAMPLE_SECONDS=1 MIN_AVAILABLE_MB=0 '
+                'MIN_DISK_MB=0 GUARD_DRIVE=$fakes/no-drive '
+                'MAX_QUIET_SECONDS=1 $guard',
+          ),
+        ];
+      });
+
+      group('when the land\'s steps run,', () {
+        late ProcessResult ran;
+
+        setUpAll(() async {
+          ran = await Process.run(
+            '/bin/bash',
+            ['-c', landStepsScript('qa', steps)],
+            workingDirectory: worktree,
+            environment: scratchGit,
+          ).timeout(const Duration(minutes: 2));
+        });
+
+        test(
+          'then the check fails with 137, as its guard killed their run (L502).',
+          () {
+            expect(ran.exitCode, 137);
+          },
+        );
+
+        test(
+          'then its log says their guard killed their run, for its quiet log, so it fails with 137 whatever its command returned (L502).',
+          () {
+            expect(
+              '${ran.stdout}',
+              contains(
+                'GUARD: the guard killed the run, so it fails with 137 '
+                'whatever its command returned (0): the log got nothing for ',
+              ),
+            );
+          },
+        );
+
+        test(
+          'then its log says they don\'t run again, as a kill ends them, and their rerun never ran (L502).',
+          () {
+            expect(
+              '${ran.stdout}',
+              contains(
+                '${landStepsMark('qa')}no rerun: they ended with exit 137, '
+                'as a kill ends them',
+              ),
+            );
+            expect(File('$fakes/reran').existsSync(), isFalse);
+          },
+        );
+      });
+    },
+  );
+
+  group(
     'Given a worktree whose nightly lists test/a_test.dart to test/d_test.dart, whose tests fail a test in each, '
     'and whose rerun runs each file given, test/a_test.dart failing again and the others passing whole in their reports,',
     () {

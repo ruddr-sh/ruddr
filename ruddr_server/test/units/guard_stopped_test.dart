@@ -196,6 +196,121 @@ void main() {
   );
 
   group(
+    'Given the guard, the free memory and disk room it keeps below any, and a quiet log of a second ending its run, '
+    'when a run of bash that ends at exit 0 on a TERM, as the flutter tool does, starts under it at once and writes nothing,',
+    () {
+      late ProcessResult ran;
+
+      setUpAll(() async {
+        final folder = await scratchFolder('guard');
+        ran = await _guarded(folder, _endsAt('0'), {
+          'MIN_AVAILABLE_MB': '0',
+          'MIN_DISK_MB': '0',
+          'GUARD_DRIVE': '$folder/no-drive',
+          'MAX_QUIET_SECONDS': '1',
+        });
+      });
+
+      test(
+        'then the guard fails with 137, whatever its command returned (L502).',
+        () {
+          expect(ran.exitCode, 137);
+        },
+      );
+
+      test(
+        'then its words say it killed the run, for its quiet log, so it fails with 137 whatever its command returned (L502).',
+        () {
+          expect(
+            '${ran.stderr}',
+            contains(
+              'GUARD: the guard killed the run, so it fails with 137 whatever '
+              'its command returned (0): the log got nothing for ',
+            ),
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given the guard, the free memory it keeps above all this machine has, and GUARD_ROOM naming a file, '
+    'when a run of bash that ends at exit 0 on a TERM, as the flutter tool does, starts under it at once,',
+    () {
+      late String folder;
+      late ProcessResult ran;
+
+      setUpAll(() async {
+        folder = await scratchFolder('guard');
+        ran = await _guarded(folder, _endsAt('0'), {
+          'MIN_AVAILABLE_MB': '99999999',
+          'MIN_DISK_MB': '0',
+          'GUARD_DRIVE': '$folder/no-drive',
+          'MAX_QUIET_SECONDS': '0',
+          'GUARD_ROOM': '$folder/room',
+        });
+      });
+
+      test(
+        'then the guard fails with 137, whatever its command returned (L502).',
+        () {
+          expect(ran.exitCode, 137);
+        },
+      );
+
+      test(
+        'then its GUARD_ROOM file still says why, as a stop for this machine\'s room: the free memory under the 99999999 MB it keeps (L483).',
+        () {
+          expect(
+            File('$folder/room').readAsStringSync(),
+            matches(RegExp(r'^MemAvailable \d+ MB < 99999999 MB\n$')),
+          );
+        },
+      );
+    },
+  );
+
+  test(
+    'Given the guard, the free memory and disk room it keeps below any, and a quiet log of a second ending its run, '
+    'when a run of bash that ends at exit 3 on a TERM starts under it at once and writes nothing, '
+    'then the guard fails with its command\'s own exit, 3 (L502).',
+    () async {
+      final folder = await scratchFolder('guard');
+
+      final ran = await _guarded(folder, _endsAt('3'), {
+        'MIN_AVAILABLE_MB': '0',
+        'MIN_DISK_MB': '0',
+        'GUARD_DRIVE': '$folder/no-drive',
+        'MAX_QUIET_SECONDS': '1',
+      });
+
+      expect(ran.exitCode, 3);
+    },
+  );
+
+  test(
+    'Given the guard, the free memory and disk room it keeps below any, and a quiet log of a minute ending its run, '
+    'when a run of true starts under it at once and ends by itself at exit 0, '
+    'then the guard passes, with exit 0 (L502).',
+    () async {
+      final folder = await scratchFolder('guard');
+
+      final ran = await _guarded(
+        folder,
+        ['true'],
+        {
+          'MIN_AVAILABLE_MB': '0',
+          'MIN_DISK_MB': '0',
+          'GUARD_DRIVE': '$folder/no-drive',
+          'MAX_QUIET_SECONDS': '60',
+        },
+      );
+
+      expect(ran.exitCode, 0);
+    },
+  );
+
+  group(
     'Given the guard holding a run that goes on till it\'s ended, '
     'and a sleep that sends the guard a TERM as it next waits a second with it, once armed,',
     () {
@@ -300,11 +415,29 @@ void main() {
 Future<ProcessResult> _guardedSleep(
   String folder,
   Map<String, String> environment,
+) => _guarded(folder, ['sleep', '60'], environment);
+
+/// A run of bash that goes on till a TERM, which it ends on at exit
+/// [exit], as the flutter tool ends at 0 on one.
+List<String> _endsAt(String exit) => [
+  '/bin/bash',
+  '-c',
+  'trap "exit $exit" TERM; while :; do sleep 0.2; done',
+];
+
+/// Runs [command] under the guard at once, in [folder], its state and
+/// TMPDIR there, with [environment], the floors and files of its scenario,
+/// over its small profile and one CPU; returns once the guard ended
+/// (mechanics only).
+Future<ProcessResult> _guarded(
+  String folder,
+  List<String> command,
+  Map<String, String> environment,
 ) => Process.run(
   File(
     '../.agents/skills/design-qa-coordinator/scripts/guarded-test.sh',
   ).absolute.path,
-  ['$folder/run.log', 'sleep', '60'],
+  ['$folder/run.log', ...command],
   environment: {
     'GUARD_STATE': '$folder/state',
     'GUARD_TMP_ROOT': folder,

@@ -85,6 +85,9 @@
 # An INT once its run started, as a land's stop sends it (S537), goes on to the run's process group, which then ends as
 # it would with no guard, writing its report whole; the run is cut short, so it fails with 130 whatever its command
 # returned, and its peaks teach the history nothing. A second INT ends the guard and its run at once.
+# A run the guard kills itself, for its cap, the machine's room or a quiet log, fails with 137 whatever its command
+# returned, when that was 0, and with its command's own exit otherwise (L502): the flutter tool exits 0 on the guard's
+# TERM, with its tests unrun, and a land reads an exit past 127 as a kill's, never running its tests again.
 # Never edit this file in place while a run uses it: bash reads it by offset. Replace it with a rename.
 set -uo pipefail
 # A TERM ends the run wherever it lands (S510). What reads the guard's words may be gone by then, as a land's runner is,
@@ -702,7 +705,7 @@ tmp_on_disk=1
 in_ram "$run_tmp" && tmp_on_disk=0
 mem_log="${log%.log}.mem.tsv"
 peak_rss=0; low_avail=999999; peak_tmp=0; peak_load=0; peak_run=0; first_cap=$cpu_cap
-peak_disk=0; low_room=999999999; killed=0; oom_kills=0; cut=0
+peak_disk=0; low_room=999999999; killed=0; killed_for=""; oom_kills=0; cut=0
 
 # Waits for the reader of the run's output (GUARD_ECHO) to have written it all: it ends once nothing of the run, stopped
 # by now, holds its pipe open. One still there after five seconds, as with a run that never opened it, is ended.
@@ -784,6 +787,7 @@ kill_run() {
   [[ -n ${GUARD_STOPPED:-} ]] && printf '%s\n' "$1" > "$GUARD_STOPPED"
   [[ ${2:-} == room && -n ${GUARD_ROOM:-} ]] && printf '%s\n' "$1" > "$GUARD_ROOM"
   killed=1
+  killed_for=$1
   kill -TERM -- "-$pid" 2>/dev/null; sleep 5; kill -KILL -- "-$pid" 2>/dev/null
 }
 
@@ -851,6 +855,11 @@ wait "$pid"; status=$?
 if (( cut )); then
   echo "GUARD: the run was cut short by an INT, so it fails with 130 whatever its command returned (${status})" | tee -a "$log" >&2
   status=130
+elif (( killed && status == 0 )); then
+  echo "GUARD: the guard killed the run, so it fails with 137 whatever its command returned (${status}): ${killed_for}" | tee -a "$log" >&2
+  status=137
+elif (( killed )); then
+  echo "GUARD: the guard killed the run, so it fails with its command's own exit (${status}): ${killed_for}" | tee -a "$log" >&2
 fi
 # The scope's own record says whether the kernel killed anything in the run, whatever its command returned.
 oom_now=$(oom_kills_now)
