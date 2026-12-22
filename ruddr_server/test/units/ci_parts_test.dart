@@ -1,13 +1,18 @@
 import 'dart:io';
 
-import 'package:ruddr_server/src/starts/starts.dart';
-import 'package:ruddr_server/src/units/landing.dart';
 import 'package:test/test.dart';
 import 'package:yaml/yaml.dart';
 
 import '../../tool/ci_parts.dart' as ci_parts;
-import '../../tool/ci_parts.dart'
-    show ciPartsFile, ciPartsOf, ciPartsText, ciPartsTouched, teamYamlHere;
+import '../../tool/ci_parts.dart' show ciPartsOf, ciPartsText, teamYamlHere;
+import '../../tool/ci_touched.dart'
+    show
+        CiChangeException,
+        ciJobs,
+        ciJobsFor,
+        ciPartsFile,
+        ciPartsTouched,
+        ciTouchedLines;
 import '../projects/support/folders.dart';
 import '../reviews/support/review_repos.dart';
 import '../team/support/team_support.dart';
@@ -151,7 +156,7 @@ projects:
     });
 
     test(
-      'then the project job gives each part\'s output, and no other, as the parts step gave it for that part (S399).',
+      'then the project job gives each part\'s output, then each job\'s machines and shards, and no other, as the parts step gave them (S399, L516).',
       () {
         final outputs = jobs['project']['outputs'] as YamlMap;
 
@@ -160,30 +165,72 @@ projects:
           [
             for (final part in parts)
               (part, '\${{ steps.parts.outputs.$part }}'),
+            for (final job in ciJobs) ...[
+              (
+                '${job.name}_jobs',
+                '\${{ steps.parts.outputs.${job.name}_jobs }}',
+              ),
+              (
+                '${job.name}_shards',
+                '\${{ steps.parts.outputs.${job.name}_shards }}',
+              ),
+            ],
           ],
         );
       },
     );
 
-    test('then each part\'s output starts a job of its own (S399).', () {
-      final conditions = [
-        for (final job in jobs.values)
-          if ((job as YamlMap)['if'] case final String condition) condition,
-      ];
-
+    test('then each part starts a job of the tool\'s deal (S399, L516).', () {
       expect(
         [
           for (final part in parts)
-            if (!conditions.any(
-              (condition) => condition.contains(
-                'needs.project.outputs.$part == \'true\'',
-              ),
-            ))
-              part,
+            if (!ciJobs.any((job) => job.parts.contains(part))) part,
         ],
         isEmpty,
       );
     });
+
+    test(
+      'then each job of the deal runs once its machines aren\'t 0 (L516).',
+      () {
+        expect(
+          [for (final job in ciJobs) (job.name, jobs[job.name]?['if'])],
+          [
+            for (final job in ciJobs)
+              (job.name, 'needs.project.outputs.${job.name}_jobs != \'0\''),
+          ],
+        );
+      },
+    );
+
+    test(
+      'then the app\'s, the server\'s and the units\' jobs are dealt their shards, the total in each one\'s name and in its tests\' command (L516).',
+      () {
+        String? commandOf(String job) => [
+          for (final step in jobs[job]['steps'] as YamlList)
+            if (step case {'name': 'Its tests', 'run': final String run}) run,
+        ].singleOrNull;
+
+        expect(
+          [
+            for (final job in ['app', 'server', 'units'])
+              (
+                jobs[job]['strategy']['matrix']['shard'],
+                jobs[job]['name'],
+                commandOf(job),
+              ),
+          ],
+          [
+            for (final job in ['app', 'server', 'units'])
+              (
+                '\${{ fromJSON(needs.project.outputs.${job}_shards) }}',
+                '$job \${{ matrix.shard }} of \${{ needs.project.outputs.${job}_jobs }}',
+                'tool/ci/$job.sh \${{ matrix.shard }} \${{ needs.project.outputs.${job}_jobs }}',
+              ),
+          ],
+        );
+      },
+    );
   });
 
   group(
@@ -241,7 +288,7 @@ projects:
             to: 'HEAD',
           );
 
-          await expectLater(asked, throwsA(isA<LandException>()));
+          await expectLater(asked, throwsA(isA<CiChangeException>()));
         },
       );
     },
@@ -351,90 +398,227 @@ projects:
   );
 
   group(
-    'Given a repository whose CI filters give the part units, at ruddr_server/test/units/, and whose last commit adds ruddr_server/test/units/notes.md, '
-    'and the server\'s spawner, started through a shell that writes its pid,',
+    'Given a repository whose CI filters give the parts generated, at ruddr_server/lib/src/generated/, wire, at ruddr_client/lib/src/protocol/, client, at ruddr_client/, server, at ruddr_server/ and ruddr_client/, units, at ruddr_server/lib/src/units/, and app, at ruddr_flutter/,',
     () {
       late String repository;
-      late File spawnerPid;
 
-      setUpAll(() async {
+      setUp(() async {
         repository = await gitRepository();
         await commitChanges(
           repository,
           'Its parts',
           branch: 'main',
           at: '2026-12-22T09:00:00Z',
-          files: {ciPartsFile: 'units ruddr_server/test/units/\n'},
-        );
-        await commitChanges(
-          repository,
-          'A change',
-          branch: 'main',
-          at: '2026-12-22T09:10:00Z',
-          files: {'ruddr_server/test/units/notes.md': 'A note\n'},
-        );
-        spawnerPid = File('${await scratchFolder('spawner')}/pid');
-      });
-
-      group('when the parts of its last commit are asked,', () {
-        late List<(String, bool)> touched;
-
-        setUpAll(() async {
-          touched = await ciPartsTouched(
-            repository,
-            from: 'HEAD^1',
-            to: 'HEAD',
-            spawner: () => spawnerWritingPid(spawnerPid),
-          );
-        });
-
-        test('then units is told as touched (S399).', () {
-          expect(touched, [('units', true)]);
-        });
-
-        test(
-          'then the spawner it started has ended once they\'re told, so the tool\'s process ends after its lines (L515).',
-          () {
-            expect(running(pidIn(spawnerPid)), isFalse);
+          files: {
+            ciPartsFile:
+                'generated ruddr_server/lib/src/generated/\n'
+                'wire ruddr_client/lib/src/protocol/\n'
+                'client ruddr_client/\n'
+                'server ruddr_server/ ruddr_client/\n'
+                'units ruddr_server/lib/src/units/\n'
+                'app ruddr_flutter/\n',
           },
         );
       });
 
-      group(
-        'when the parts of a change from a commit it hasn\'t are asked,',
-        () {
-          late Object? failure;
+      /// The machines each job takes for what the last commit of
+      /// [repository] changes.
+      Future<Map<String, int>> jobsOfLastCommit() async => ciJobsFor(
+        await ciPartsTouched(repository, from: 'HEAD^1', to: 'HEAD'),
+      );
 
-          setUpAll(() async {
-            spawnerPid.deleteSync();
-            try {
-              await ciPartsTouched(
-                repository,
-                from: 'HEAD~5',
-                to: 'HEAD',
-                spawner: () => spawnerWritingPid(spawnerPid),
-              );
-              failure = null;
-            } on Object catch (error) {
-              failure = error;
-            }
+      test(
+        'when a change edits ruddr_flutter/lib/main.dart alone, and its jobs are dealt, '
+        'then analysis takes 1 machine and the app\'s tests the other 19, all 20 at once (L516).',
+        () async {
+          await commitChanges(
+            repository,
+            'The app',
+            branch: 'main',
+            at: '2026-12-22T09:10:00Z',
+            files: {'ruddr_flutter/lib/main.dart': 'void main() {}\n'},
+          );
+
+          final jobs = await jobsOfLastCommit();
+
+          expect(jobs, {
+            'analysis': 1,
+            'client': 0,
+            'server': 0,
+            'units': 0,
+            'app': 19,
           });
-
-          test(
-            'then the asking fails, as what it changes can\'t be read (S399).',
-            () {
-              expect(failure, isA<LandException>());
-            },
-          );
-
-          test(
-            'then the spawner it started has ended once it fails, so the tool\'s process ends after its error (L515).',
-            () {
-              expect(running(pidIn(spawnerPid)), isFalse);
-            },
-          );
+          expect(jobs.values.fold(0, (sum, each) => sum + each), 20);
         },
       );
+
+      test(
+        'when a change edits ruddr_server/lib/src/chats/chat_list.dart alone, and its jobs are dealt, '
+        'then analysis takes 1 machine and the server\'s tests 4, 5 in all (L516).',
+        () async {
+          await commitChanges(
+            repository,
+            'The server',
+            branch: 'main',
+            at: '2026-12-22T09:10:00Z',
+            files: {
+              'ruddr_server/lib/src/chats/chat_list.dart':
+                  'class ChatList {}\n',
+            },
+          );
+
+          final jobs = await jobsOfLastCommit();
+
+          expect(jobs, {
+            'analysis': 1,
+            'client': 0,
+            'server': 4,
+            'units': 0,
+            'app': 0,
+          });
+          expect(jobs.values.fold(0, (sum, each) => sum + each), 5);
+        },
+      );
+
+      test(
+        'when a change edits ruddr_flutter/lib/main.dart and ruddr_server/lib/src/chats/chat_list.dart, and its jobs are dealt, '
+        'then analysis takes 1 machine, the server\'s tests 4 and the app\'s the other 15, all 20 at once (L516).',
+        () async {
+          await commitChanges(
+            repository,
+            'Both',
+            branch: 'main',
+            at: '2026-12-22T09:10:00Z',
+            files: {
+              'ruddr_flutter/lib/main.dart': 'void main() {}\n',
+              'ruddr_server/lib/src/chats/chat_list.dart':
+                  'class ChatList {}\n',
+            },
+          );
+
+          final jobs = await jobsOfLastCommit();
+
+          expect(jobs, {
+            'analysis': 1,
+            'client': 0,
+            'server': 4,
+            'units': 0,
+            'app': 15,
+          });
+          expect(jobs.values.fold(0, (sum, each) => sum + each), 20);
+        },
+      );
+
+      test(
+        'when a change edits a file of each part, and its jobs are dealt, '
+        'then analysis and the client take 1 machine each, the server\'s and the units\' tests 4 each, and the app\'s the other 10, all 20 at once (L516).',
+        () async {
+          await commitChanges(
+            repository,
+            'Everything',
+            branch: 'main',
+            at: '2026-12-22T09:10:00Z',
+            files: {
+              'ruddr_server/lib/src/generated/protocol.dart': '// Made.\n',
+              'ruddr_client/lib/src/protocol/client.dart': '// Made.\n',
+              'ruddr_server/lib/src/units/units.dart': 'class Units {}\n',
+              'ruddr_flutter/lib/main.dart': 'void main() {}\n',
+            },
+          );
+
+          final jobs = await jobsOfLastCommit();
+
+          expect(jobs, {
+            'analysis': 1,
+            'client': 1,
+            'server': 4,
+            'units': 4,
+            'app': 10,
+          });
+          expect(jobs.values.fold(0, (sum, each) => sum + each), 20);
+        },
+      );
+
+      test(
+        'when a change edits README.md alone, at the root, and its jobs are dealt, '
+        'then none takes a machine (L516).',
+        () async {
+          await commitChanges(
+            repository,
+            'The root',
+            branch: 'main',
+            at: '2026-12-22T09:10:00Z',
+            files: {'README.md': '# Atlas\n'},
+          );
+
+          final jobs = await jobsOfLastCommit();
+
+          expect(jobs, {
+            'analysis': 0,
+            'client': 0,
+            'server': 0,
+            'units': 0,
+            'app': 0,
+          });
+        },
+      );
+
+      test(
+        'when its parts are told as a run by hand takes them, '
+        'then the tool prints each part touched, then each job\'s machines and its matrix\'s shards, the app\'s tests taking the 10 the others leave (L516).',
+        () async {
+          final lines = ciTouchedLines(await ciPartsTouched(repository));
+
+          expect(lines, [
+            'generated=true',
+            'wire=true',
+            'client=true',
+            'server=true',
+            'units=true',
+            'app=true',
+            'analysis_jobs=1',
+            'analysis_shards=[1]',
+            'client_jobs=1',
+            'client_shards=[1]',
+            'server_jobs=4',
+            'server_shards=[1,2,3,4]',
+            'units_jobs=4',
+            'units_shards=[1,2,3,4]',
+            'app_jobs=10',
+            'app_shards=[1,2,3,4,5,6,7,8,9,10]',
+          ]);
+        },
+      );
+    },
+  );
+
+  test(
+    'Given this repository, '
+    'when the tool runs as the project job runs it, on a change of nothing, from HEAD to HEAD, '
+    'then it ends, exit 0, having printed each part untouched and each job at 0 machines (L515, L516).',
+    () async {
+      final parts = [
+        for (final line in partLines(
+          inRepository('tool/ci/parts.txt').readAsStringSync(),
+        ))
+          line.split(' ').first,
+      ];
+
+      final run = await Process.run(Platform.resolvedExecutable, [
+        'run',
+        'tool/ci_touched.dart',
+        'HEAD',
+        'HEAD',
+      ]).timeout(const Duration(minutes: 2));
+
+      expect(run.exitCode, 0);
+      expect('${run.stdout}'.trim().split('\n'), [
+        for (final part in parts) '$part=false',
+        for (final job in ciJobs) ...[
+          '${job.name}_jobs=0',
+          '${job.name}_shards=[]',
+        ],
+      ]);
     },
   );
 
@@ -450,24 +634,4 @@ projects:
       await expectLater(asked, throwsA(isA<FileSystemException>()));
     },
   );
-}
-
-/// The server's spawner ([Starts.spawnerHere]), run through a shell that
-/// first writes its pid, the spawner's once it execs, to [file].
-Future<List<String>> spawnerWritingPid(File file) async => [
-  'sh',
-  '-c',
-  r'echo $$ > "$0" && exec "$@"',
-  file.path,
-  ...await Starts.spawnerHere(),
-];
-
-/// The pid in [file], as [spawnerWritingPid] wrote it.
-int pidIn(File file) => int.parse(file.readAsStringSync().trim());
-
-/// Whether process [pid] runs, neither gone nor waiting to be reaped.
-bool running(int pid) {
-  final shown = Process.runSync('ps', ['-o', 'stat=', '-p', '$pid']);
-  final state = '${shown.stdout}'.trim();
-  return state.isNotEmpty && !state.startsWith('Z');
 }

@@ -1,12 +1,9 @@
 // The CI's parts (S399; docs/features/lands.md, The checks on GitHub): the
 // parts stay one list, team.yaml's, which the server's own parser reads
 // here as the lands do, and a pull request runs the jobs of the parts it
-// touches, as a land runs their checks, by the land system's own reading of
-// what it changes (Landing.changed) and of a part's paths (partHas).
+// touches, as a land runs their checks: tool/ci_touched.dart tells which.
 //
 //   dart run tool/ci_parts.dart [--team <file>] [--out <file>]
-//   dart run tool/ci_parts.dart touched <from> <to>
-//   dart run tool/ci_parts.dart touched --all
 //   dart run tool/ci_parts.dart reads [<part>] [--root <folder>]
 //
 // Run it from ruddr_server. The first writes each part of the ruddr
@@ -16,12 +13,6 @@
 // given: run it once the parts change. A test of the land system's
 // (test/units/ci_parts_test.dart) fails while the file isn't what this
 // machine's team.yaml gives.
-//
-// `touched` prints `<part>=true` or `<part>=false`, a line each, in
-// tool/ci/parts.txt's order, as GitHub's step outputs take them: whether
-// what <from> to <to> changes in the repository touches the part, or, with
-// --all, every part as touched, as a run by hand takes them. It exits 1,
-// saying why, when the file or the change can't be read.
 //
 // `reads` prints each read of the repository by path that a part's tests
 // make outside the part's paths in tool/ci/parts.txt (S466; ciReadsOf), a
@@ -38,15 +29,12 @@ import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:ruddr_client/local_server.dart';
-import 'package:ruddr_server/src/starts/starts.dart';
-import 'package:ruddr_server/src/units/landing.dart';
 import 'package:ruddr_server/src/units/team_settings.dart';
+
+import 'ci_touched.dart' show ciPartsFile, ciPartsIn;
 
 /// The project whose parts the CI runs: this repository's, in team.yaml.
 const ciProject = 'ruddr';
-
-/// The filters' file, from the repository's root.
-const ciPartsFile = 'tool/ci/parts.txt';
 
 /// The server's team.yaml on this machine, in its data folder; null with
 /// no home to find it from.
@@ -74,56 +62,6 @@ String ciPartsText(List<LandPartSetting> parts) => [
   for (final part in parts) [part.name, ...part.paths].join(' '),
   '',
 ].join('\n');
-
-/// Each part [root]'s repository's filters' file holds, in its order, with
-/// whether what [from] to [to] changes there touches it; each touched when
-/// both are null, as a run by hand takes them.
-///
-/// It reads the change through starts of its own, whose spawner is the
-/// command [spawner] gives, [Starts.spawnerHere]'s unless given, and ends
-/// that spawner before it returns, whether the change was read or not: one
-/// left running holds the tool's process open once it has printed its
-/// lines (L515).
-///
-/// Throws [FileSystemException] when the file can't be read, and
-/// [LandException] when the change can't.
-Future<List<(String, bool)>> ciPartsTouched(
-  String root, {
-  String? from,
-  String? to,
-  Future<List<String>> Function() spawner = Starts.spawnerHere,
-}) async {
-  final parts = ciPartsIn(root);
-  final List<String>? changed;
-  if (from == null || to == null) {
-    changed = null;
-  } else {
-    final starts = Starts(
-      spawner,
-      log: (message) => stderr.writeln('starts: $message'),
-    );
-    try {
-      changed = await Landing(starts: starts).changed(root, from, to);
-    } finally {
-      await starts.close();
-    }
-  }
-  return [
-    for (final (name, paths) in parts)
-      (name, changed?.any((path) => partHas(paths, path)) ?? true),
-  ];
-}
-
-/// Each part [root]'s repository's filters' file holds, in its order, with
-/// its paths.
-///
-/// Throws [FileSystemException] when the file can't be read.
-List<(String, List<String>)> ciPartsIn(String root) => [
-  for (final line in File('$root/$ciPartsFile').readAsLinesSync())
-    if (line.trim().isNotEmpty && !line.startsWith('#'))
-      if (line.trim().split(RegExp(r'\s+')) case final words)
-        (words.first, words.sublist(1)),
-];
 
 /// The tests each part runs, by its name, each a folder with its `/` or a
 /// file, from the repository at [root]'s root, a folder's tests its
@@ -679,33 +617,6 @@ Future<void> main(List<String> args) async {
     }
     outside.forEach(stdout.writeln);
     exit(outside.isEmpty ? 0 : 1);
-  }
-  if (args.firstOrNull == 'touched') {
-    final all = args.length == 2 && args[1] == '--all';
-    if (!all && args.length != 3) {
-      stderr.writeln('usage: ci_parts.dart touched <from> <to> | --all');
-      exit(64);
-    }
-    final List<(String, bool)> touched;
-    try {
-      touched = await ciPartsTouched(
-        root,
-        from: all ? null : args[1],
-        to: all ? null : args[2],
-      );
-    } on FileSystemException catch (error) {
-      stderr.writeln('ci_parts: $ciPartsFile can\'t be read: ${error.message}');
-      exit(1);
-    } on LandException catch (error) {
-      stderr.writeln(
-        'ci_parts: what the change touches can\'t be read: $error',
-      );
-      exit(1);
-    }
-    for (final (name, touches) in touched) {
-      stdout.writeln('$name=$touches');
-    }
-    return;
   }
   String? option(String name) => switch (args.indexOf(name)) {
     final at when at >= 0 && at + 1 < args.length => args[at + 1],

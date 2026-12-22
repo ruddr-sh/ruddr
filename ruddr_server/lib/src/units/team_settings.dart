@@ -6,7 +6,10 @@ import 'package:yaml_edit/yaml_edit.dart' show YamlEditor, wrapAsYamlNode;
 
 import '../generated/protocol.dart' show AgentRole;
 import '../team/branches.dart';
+import 'part_paths.dart' show partFilesEnding;
 import 'word_list.dart';
+
+export 'part_paths.dart' show partHas;
 
 /// A lane of the team's settings (S79): who reviews a unit in it, the
 /// coordinator's gate, whose every done wakes it, or its member's
@@ -214,28 +217,6 @@ typedef LandPartSetting = ({
   List<String> reads,
   String? guard,
 });
-
-/// Whether [path], a file from the repository's root, is one of [paths]',
-/// a part's (S227): that file, or a file in that folder, a folder with or
-/// without its `/`; for `<folder>/**/*<ending>`, a file at any depth under
-/// that folder whose name ends with `<ending>` (L477), as the generator's
-/// models, `ruddr_server/lib/src/**/*.spy.yaml`; `**/*<ending>` alone, any
-/// such file in the repository.
-bool partHas(List<String> paths, String path) => paths.any((each) {
-  if (_filesEnding.firstMatch(each) case final named?) {
-    final folder = named[1] ?? '';
-    final ending = named[2]!;
-    return path.length >= folder.length + ending.length &&
-        path.startsWith(folder) &&
-        path.endsWith(ending);
-  }
-  final folder = each.endsWith('/') ? each : '$each/';
-  return path == each || path.startsWith(folder);
-});
-
-/// A part's path that names the files under a folder by how their names
-/// end ([partHas]): the folder, with its `/`, if any, then the ending.
-final _filesEnding = RegExp(r'^([^*]*/)?\*\*/\*([^*/]+)$');
 
 /// How one coordinator's team's units land in its project (S134;
 /// team/p12 A), each null where it names none: the branch it lands on, the
@@ -1140,7 +1121,7 @@ LandPartSetting _part(YamlNode node, String name) {
             '${_at(item)}: part $name\'s paths are from the repository\'s '
             'root, as ruddr_server/, not $path',
           ),
-        final path when path.contains('*') && !_filesEnding.hasMatch(path) =>
+        final path when path.contains('*') && !partFilesEnding.hasMatch(path) =>
           throw TeamSettingsException(
             '${_at(item)}: part $name\'s paths name a folder\'s files by how '
             'their names end, as ruddr_server/lib/src/**/*.spy.yaml, not '
