@@ -38,6 +38,7 @@ import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:ruddr_client/local_server.dart';
+import 'package:ruddr_server/src/starts/starts.dart';
 import 'package:ruddr_server/src/units/landing.dart';
 import 'package:ruddr_server/src/units/team_settings.dart';
 
@@ -78,17 +79,35 @@ String ciPartsText(List<LandPartSetting> parts) => [
 /// whether what [from] to [to] changes there touches it; each touched when
 /// both are null, as a run by hand takes them.
 ///
+/// It reads the change through starts of its own, whose spawner is the
+/// command [spawner] gives, [Starts.spawnerHere]'s unless given, and ends
+/// that spawner before it returns, whether the change was read or not: one
+/// left running holds the tool's process open once it has printed its
+/// lines (L515).
+///
 /// Throws [FileSystemException] when the file can't be read, and
 /// [LandException] when the change can't.
 Future<List<(String, bool)>> ciPartsTouched(
   String root, {
   String? from,
   String? to,
+  Future<List<String>> Function() spawner = Starts.spawnerHere,
 }) async {
   final parts = ciPartsIn(root);
-  final changed = from == null || to == null
-      ? null
-      : await Landing().changed(root, from, to);
+  final List<String>? changed;
+  if (from == null || to == null) {
+    changed = null;
+  } else {
+    final starts = Starts(
+      spawner,
+      log: (message) => stderr.writeln('starts: $message'),
+    );
+    try {
+      changed = await Landing(starts: starts).changed(root, from, to);
+    } finally {
+      await starts.close();
+    }
+  }
   return [
     for (final (name, paths) in parts)
       (name, changed?.any((path) => partHas(paths, path)) ?? true),

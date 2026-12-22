@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:ruddr_server/src/starts/starts.dart';
 import 'package:ruddr_server/src/units/landing.dart';
 import 'package:test/test.dart';
 import 'package:yaml/yaml.dart';
@@ -349,6 +350,94 @@ projects:
     },
   );
 
+  group(
+    'Given a repository whose CI filters give the part units, at ruddr_server/test/units/, and whose last commit adds ruddr_server/test/units/notes.md, '
+    'and the server\'s spawner, started through a shell that writes its pid,',
+    () {
+      late String repository;
+      late File spawnerPid;
+
+      setUpAll(() async {
+        repository = await gitRepository();
+        await commitChanges(
+          repository,
+          'Its parts',
+          branch: 'main',
+          at: '2026-12-22T09:00:00Z',
+          files: {ciPartsFile: 'units ruddr_server/test/units/\n'},
+        );
+        await commitChanges(
+          repository,
+          'A change',
+          branch: 'main',
+          at: '2026-12-22T09:10:00Z',
+          files: {'ruddr_server/test/units/notes.md': 'A note\n'},
+        );
+        spawnerPid = File('${await scratchFolder('spawner')}/pid');
+      });
+
+      group('when the parts of its last commit are asked,', () {
+        late List<(String, bool)> touched;
+
+        setUpAll(() async {
+          touched = await ciPartsTouched(
+            repository,
+            from: 'HEAD^1',
+            to: 'HEAD',
+            spawner: () => spawnerWritingPid(spawnerPid),
+          );
+        });
+
+        test('then units is told as touched (S399).', () {
+          expect(touched, [('units', true)]);
+        });
+
+        test(
+          'then the spawner it started has ended once they\'re told, so the tool\'s process ends after its lines (L515).',
+          () {
+            expect(running(pidIn(spawnerPid)), isFalse);
+          },
+        );
+      });
+
+      group(
+        'when the parts of a change from a commit it hasn\'t are asked,',
+        () {
+          late Object? failure;
+
+          setUpAll(() async {
+            spawnerPid.deleteSync();
+            try {
+              await ciPartsTouched(
+                repository,
+                from: 'HEAD~5',
+                to: 'HEAD',
+                spawner: () => spawnerWritingPid(spawnerPid),
+              );
+              failure = null;
+            } on Object catch (error) {
+              failure = error;
+            }
+          });
+
+          test(
+            'then the asking fails, as what it changes can\'t be read (S399).',
+            () {
+              expect(failure, isA<LandException>());
+            },
+          );
+
+          test(
+            'then the spawner it started has ended once it fails, so the tool\'s process ends after its error (L515).',
+            () {
+              expect(running(pidIn(spawnerPid)), isFalse);
+            },
+          );
+        },
+      );
+    },
+  );
+
   test(
     'Given a repository with no tool/ci/parts.txt, '
     'when its parts are asked, '
@@ -361,4 +450,24 @@ projects:
       await expectLater(asked, throwsA(isA<FileSystemException>()));
     },
   );
+}
+
+/// The server's spawner ([Starts.spawnerHere]), run through a shell that
+/// first writes its pid, the spawner's once it execs, to [file].
+Future<List<String>> spawnerWritingPid(File file) async => [
+  'sh',
+  '-c',
+  r'echo $$ > "$0" && exec "$@"',
+  file.path,
+  ...await Starts.spawnerHere(),
+];
+
+/// The pid in [file], as [spawnerWritingPid] wrote it.
+int pidIn(File file) => int.parse(file.readAsStringSync().trim());
+
+/// Whether process [pid] runs, neither gone nor waiting to be reaped.
+bool running(int pid) {
+  final shown = Process.runSync('ps', ['-o', 'stat=', '-p', '$pid']);
+  final state = '${shown.stdout}'.trim();
+  return state.isNotEmpty && !state.startsWith('Z');
 }
