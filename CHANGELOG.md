@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.321.0
+<!-- at 14e53d62 -->
+
+- feat: No PC near you? Try a demo, at the foot of Pair with your PC, opens Ruddr on made-up projects whose agents answer as they would <!-- 20261222005834-A391.md -->
+
 ## 0.320.0
 <!-- at f86b1f4d -->
 
