@@ -251,42 +251,42 @@ void main() {
     },
   );
 
-  group(
-    'Given a words file that holds orchard, '
-    'and a repository whose tracked ruddr_cloud/ruddr_cloud_client/lib/client.dart, which goes public, '
-    'and ruddr_cloud/ruddr_cloud_server/lib/server.dart, which stays private, each say orchard on their line 1,',
-    () {
-      late Directory repo;
-      late ProcessResult checked;
+  group('Given a words file that holds orchard, '
+      'and a repository whose tracked ruddr_cloud/ruddr_cloud_client/lib/client.dart and ruddr_cloud/ruddr_cloud_server/lib/server.dart, which stay private, each say orchard on their line 1, '
+      'and whose ruddr_server/lib/notes.dart says nothing of it,', () {
+    late Directory repo;
+    late ProcessResult checked;
 
+    setUpAll(() async {
+      repo = await scratchRepo(words: 'orchard\n', {
+        'ruddr_cloud/ruddr_cloud_client/lib/client.dart': '// The orchard.\n',
+        'ruddr_cloud/ruddr_cloud_server/lib/server.dart': '// The orchard.\n',
+        'ruddr_server/lib/notes.dart': '// Notes.\n',
+      });
+      addTearDown(() => repo.parent.delete(recursive: true));
+      await git(repo, ['add', '.']);
+    });
+
+    group('when the check runs,', () {
       setUpAll(() async {
-        repo = await scratchRepo(words: 'orchard\n', {
-          'ruddr_cloud/ruddr_cloud_client/lib/client.dart': '// The orchard.\n',
-          'ruddr_cloud/ruddr_cloud_server/lib/server.dart': '// The orchard.\n',
-        });
-        addTearDown(() => repo.parent.delete(recursive: true));
-        await git(repo, ['add', '.']);
+        checked = await check(repo);
       });
 
-      group('when the check runs,', () {
-        setUpAll(() async {
-          checked = await check(repo);
-        });
-
-        test('then it fails, naming the client\'s line alone.', () {
+      test(
+        'then it passes, reading the server\'s file alone, as the cloud\'s folder is in none of the open paths (L500).',
+        () {
           expect(
-            [checked.exitCode, checked.stderr],
+            [checked.exitCode, checked.stdout],
             [
-              1,
-              'open: 1 line under the open paths names a word of '
-                  '../private.words. Rename each to a made-up one:\n'
-                  '  ruddr_cloud/ruddr_cloud_client/lib/client.dart:1: orchard\n',
+              0,
+              'open: 1 tracked file under the open paths names none of the '
+                  '1 word in ../private.words\n',
             ],
           );
-        });
-      });
-    },
-  );
+        },
+      );
+    });
+  });
 
   group(
     'Given a words file that holds orchard, '
@@ -382,7 +382,7 @@ void main() {
                 1,
                 'open: ruddr_server/../docs is in none of the open paths: '
                     'ruddr_flutter, ruddr_server, ruddr_client, '
-                    'ruddr_cloud/ruddr_cloud_client, tool, .github, '
+                    'tool, .github, '
                     '.agents/skills/design-qa-coordinator/scripts, changelog.d, '
                     'CHANGELOG.md, .gitignore\n',
               ],

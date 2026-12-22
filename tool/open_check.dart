@@ -141,15 +141,14 @@ Future<void> main(List<String> arguments) async {
 const _publicFile = 'tool/build_offset';
 
 /// The paths that go public (go-to-market/p1 A, p2 A), from the private
-/// repository's root: the cloud's client and its pass where the cloud keeps
-/// them, beside its server and its site, which stay private; the guard's
-/// scripts, which the land system's tests run; and the root's files both
-/// repositories hold.
+/// repository's root: the app's, the server's and the client's packages,
+/// never the cloud's folder, which stays private, its client checked where
+/// it's published, on pub.dev (L500); the guard's scripts, which the land
+/// system's tests run; and the root's files both repositories hold.
 const openPaths = [
   'ruddr_flutter',
   'ruddr_server',
   'ruddr_client',
-  'ruddr_cloud/ruddr_cloud_client',
   'tool',
   '.github',
   '.agents/skills/design-qa-coordinator/scripts',

@@ -964,9 +964,10 @@ packages:
   ruddr_cloud_client:
     dependency: "direct main"
     description:
-      path: "../ruddr_cloud/ruddr_cloud_client"
-      relative: true
-    source: path
+      name: ruddr_cloud_client
+      sha256: "40fac13c1ea1bb6e9e28403efb2f7d5a31395b191ce7e06cceb8509f283a383c"
+      url: "https://pub.dev"
+    source: hosted
     version: "0.1.0"
   screen_retriever:
     dependency: "direct main"

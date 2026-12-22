@@ -3,13 +3,15 @@
 # 7; review.md, *Round 5*'s *Loading*): a tool run when asked, never part
 # of the app's suite or a land's check.
 #
-#   integration_test/measure_review_windows.sh <side> <tree> <cloud> [<rounds>]
+#   integration_test/measure_review_windows.sh <side> <tree> [<cloud>] [<rounds>]
 #
 # Copies <tree>'s ruddr_flutter and ruddr_client, a checkout of the side to
 # measure, into %TEMP%\reviewmeasure\<side>, with this folder's measure in
 # its integration_test, so a side from before the measure runs it the same,
 # and the cloud's packages that side reads by path, from <cloud>, the folder
-# of the cloud's packages, kept apart from the app.
+# of the cloud's packages, kept apart from the app. A side from L500 on
+# reads none, its cloud's client from pub.dev, and names no <cloud>: '' for
+# none before <rounds>.
 # It patches the copy's runner to show its window off screen at the bottom,
 # never activated, builds it in profile mode with
 # `-t integration_test/measure_review.dart`, and runs it <rounds> times (3)
@@ -38,7 +40,9 @@ for package in $packages; do
     exit 64
   fi
 done
-cloud=$(cd "$cloud" && pwd)
+if [ -n "$packages" ]; then
+  cloud=$(cd "$cloud" && pwd)
+fi
 rounds=${4:-3}
 here=$(cd "$(dirname "$0")/.." && pwd)
 cmd=/mnt/c/Windows/System32/cmd.exe
