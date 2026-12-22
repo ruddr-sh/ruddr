@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.321.1
+<!-- at 8ad82fb2 -->
+
+- fix: Home's foot on the phone draws no line before CPU when no agent is on the machine <!-- 20261222000345-L499.md -->
+- fix: A note's light line on the phone rises by the sheet's edge, clear of the thread's ‹ and ›, and ends on its ring <!-- 20261222000345-L499.md -->
+- fix: Now's time at Next's head on the phone reads whole, Next taking the room left beside it <!-- 20261222000345-L499.md -->
+
 ## 0.321.0
 <!-- at 14e53d62 -->
 
