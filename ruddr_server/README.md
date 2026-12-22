@@ -1,15 +1,74 @@
 # ruddr_server
 
-The app's server (SPEC §5.3): Serverpod 4.2.0 with SQLite (D7). Its generated
-client is `../ruddr_client`.
+Ruddr's server. It runs on the machine your agents run on: Linux, a Mac, or
+Windows in WSL. The app, your phone and `ruddr`, the command your agents reach
+you with, all talk to it. It's written in Dart, on Serverpod 4.2.0 with
+SQLite.
 
-## Run
+## Install it from source
 
-By hand, from this folder:
+You need three tools:
+
+- **Flutter,** at [the version our checks run](../.github/actions/setup/action.yml).
+  Its Dart builds the server.
+- **[cargo](https://rustup.rs),** to build iroh, which connects your phone
+  from anywhere.
+- **npm,** for the reader of Grok's sessions.
+
+### Linux, and Windows in WSL
+
+From this folder:
 
 ```sh
-dart bin/main.dart --apply-migrations
+dart pub get
+tool/build_iroh.sh         # about ten minutes, once
+tool/install_service.sh
 ```
+
+The last one builds the server and sets it up as a systemd service of your
+own, with nothing to configure:
+
+- It puts `ruddr` in `~/.local/bin`, and keeps the server and its data in
+  `~/.local/share/ruddr`.
+- It names what your machine still lacks, such as
+  [herdr-core](https://herdr.dev/core), which runs the agents, or an agent's
+  own CLI, and offers to install each with its maker's installer.
+- In a WSL without systemd, it offers to turn systemd on, and stops there.
+  Restart WSL with `wsl.exe --shutdown` in Windows, which ends every program
+  in it, and run the install again.
+
+To update, `git pull` and run it again: your agents keep running.
+`~/.local/share/ruddr/uninstall.sh` takes the server out and leaves your data.
+
+### macOS
+
+The Mac's app carries this server and sets it up, but only in a build signed
+with an Apple Developer ID. Without one, install
+[herdr-core](https://herdr.dev/core), then run the server by hand, from this
+folder:
+
+```sh
+dart pub get
+mkdir -p ~/.local/bin
+(cd ../ruddr_client && dart compile exe bin/ruddr.dart -o ~/.local/bin/ruddr)
+dart run bin/main.dart --apply-migrations
+```
+
+It serves while that terminal is open, and keeps its data in this folder.
+
+Then build [the app](../ruddr_flutter/README.md), which finds the server by
+itself.
+
+## Run it by hand
+
+From this folder:
+
+```sh
+dart run bin/main.dart --apply-migrations
+```
+
+A clean checkout needs `dart run`, which builds SQLite's library first: `dart
+bin/main.dart` alone finds none.
 
 The development run mode serves the API on 127.0.0.1 only (SPEC §14), at
 the first free port from 8740 to 8742 (see *What it finds by itself*):
@@ -18,8 +77,8 @@ loopback. Windows reaches it as `http://localhost:8740`. `GET /readyz` answers
 200 once the server and its database are up. Its data folder is this one:
 the database is `ruddr_dev.db`, next to `config/`. The server finds hc's
 core as the `hc` CLI does (`HC_SOCKET`, else
-`$XDG_RUNTIME_DIR/herdr-core/<HC_SESSION>.sock`), and never starts one
-(§9.1).
+`$XDG_RUNTIME_DIR/herdr-core/<HC_SESSION>.sock`), and starts it when none
+runs, but where `HC_SOCKET` names one (`hooks/start-core.sh`).
 
 Every call takes a token (S446; SPEC §15): a paired app's, its scope
 `owner`, through Serverpod's `requiredScopes` on the classes that are yours
@@ -187,7 +246,7 @@ tool/install_service.sh   # build a bundle into build/bundle and install it
 tool/remove_service.sh    # the installed uninstall.sh
 ```
 
-Only you run these, or the coordinator with your OK; agents never do. Run an
+Only you run these: an agent never does. Run an
 install again with a newer bundle to update in place: the agents running keep
 running, and the server reconnects to them (SPEC §8.6). An install copies the
 bundle's files into `build.new/` beside the running service first, and stops
@@ -255,54 +314,6 @@ as each resume gives its agent a token the restored data knows; and Bring
 in the sessions newer than the backup, whose chats it doesn't hold. No
 agent restores: there's no `ruddr` call for it.
 
-## From before the rename
-
-Until the rename to Ruddr (2026-11-08) the service was `command-server`, run
-from `$XDG_DATA_HOME/command` with its database, `command.db`; the server
-labelled its terminals `app=command` and `command.*`, and its agents carried
-`COMMAND_AGENT` and `COMMAND_HOOKS`. What that left keeps working:
-
-- The first `tool/install_service.sh` after the rename stopped
-  `command-server`, moved `command.db`, with its `-wal` and `-shm`, into
-  `$XDG_DATA_HOME/ruddr` as `ruddr.db`, and its `roles/`, made the former
-  folder's `hooks/` a link to the new `hooks/`, for the agents running then,
-  and removed `command-server`'s unit and build. Installs from a bundle
-  (S138) no longer carry that move: the one install that needed it made it
-  on 2026-11-08, and the link stays where it put it.
-- Serverpod records a database's migrations under the server package's name:
-  the live one's are under `command`. At each start, before Serverpod
-  migrates, the server renames that record `ruddr` if it has no `ruddr` one
-  (`lib/src/former_migrations.dart`), so no migration runs twice.
-- The terminals labelled `app=command` and `command.*` were followed under
-  their new names until the server's hc client became the `hc_client`
-  package (S135, 2026-11-20), when none was left on the core: it reads each
-  label by its own name now.
-- The hooks read `COMMAND_AGENT` and `COMMAND_HOOKS` when the `RUDDR_*` ones
-  are missing (`hooks/README.md`).
-- Codex's `SessionStart` entry from before the rename runs
-  `$COMMAND_HOOKS/on-session-start.sh`: `dart run bin/install_codex_hooks.dart`
-  turns it into the new command in place, and Codex asks you to trust it again
-  ("Hooks need review") at its next start.
-
-To bring back the server from before the rename, stop `ruddr-server` first
-(`tool/remove_service.sh`), move `ruddr.db` (and its `-wal` and `-shm`) and
-`roles/` back as `command.db` and `roles/`, rename the record back with
-`sqlite3 command.db "UPDATE serverpod_migrations SET module = 'command' WHERE
-module = 'ruddr'"`, and label its terminals back, then install it:
-
-```sh
-hc ls --all --json --label app=ruddr | jq -r '.terminals[].address' |
-  while read -r t; do
-    if hc get "$t" | jq -e '.labels["command.chat"]' >/dev/null; then
-      hc label "$t" app=command
-    fi
-  done
-```
-
-It doesn't know the `ruddr.*` labels: the sessions a terminal from before
-began after the switch, and the agents the renamed server launched, stay out
-of its chats.
-
 ## Generate and migrate
 
 Use the project's own CLI, never a global `serverpod`:
@@ -369,15 +380,16 @@ end. `HC_BIN` names the `hc` to use. They never touch the owner's core.
 
 ## hc
 
-The HcGateway is the open-source `hc_client` package's (SPEC §5.3, §7,
-Appendix B), by git at a release's tag (`pubspec.yaml`): one framed
+The HcGateway is the open-source
+[`hc_client`](https://pub.dev/packages/hc_client) package's (SPEC §5.3, §7,
+Appendix B): one framed
 connection to an existing core, never starting one, the JSON-RPC calls of
 §7.2, and a mirror of the terminals labelled `app=ruddr`, rebuilt from a
 fresh snapshot at every reconnect, core restart and `missed`. The server
 scopes it to those terminals and requires `status` of the core
 (`lib/server.dart`); the package's defaults are every terminal, from any
 core. A change to the client is a release of the package, which the server
-takes by its tag. The tests' fakes are the package's too
+takes by its version. The tests' fakes are the package's too
 (`package:hc_client/testing.dart`), through `test/hc/support/fake_core.dart`,
 whose `terminalRecord` labels a terminal `app=ruddr` unless told otherwise.
 
