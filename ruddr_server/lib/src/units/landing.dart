@@ -160,23 +160,53 @@ final class Landing {
     '--',
   ];
 
+  /// [inScope], its command's words taken as written (S583): from 258 on,
+  /// systemd expands `$` in a scope's words unless told not to, and a
+  /// land's script is one of them. A systemd before 254 refuses the switch,
+  /// and expands nothing in a scope's words.
+  static const inScopeAsWritten = [
+    'systemd-run',
+    '--user',
+    '--scope',
+    '--quiet',
+    '--expand-environment=no',
+    '-p',
+    'CPUWeight=20',
+    '--',
+  ];
+
   /// `nice`'s 10, where systemd's user manager doesn't run, as on a Mac.
   static const niced = ['nice', '-n', '10'];
 
   /// What this machine runs a land's commands under (S155), found once as
-  /// the server starts: [inScope] where the user's systemd starts a scope,
-  /// else [niced], else none.
-  static Future<List<String>> lowFound() async {
-    for (final (lowered, probe) in [
-      (inScope, ['systemd-run', '--user', '--scope', '--quiet', 'true']),
-      (niced, [...niced, 'true']),
-    ]) {
+  /// the server starts, with [environment] over the server's, as a land's
+  /// commands start ([Landing.environment]): a scope where a trial one
+  /// starts, [inScopeAsWritten] where the user's systemd takes its switch,
+  /// else [inScope] (S583); else [niced], else none. Whether it takes the
+  /// switch is asked with `--version`, which starts nothing, so a trial
+  /// scope that fails for a while never picks the form that expands.
+  static Future<List<String>> lowFound({
+    Map<String, String>? environment,
+  }) async {
+    Future<bool> runs(List<String> command) async {
       try {
-        final ran = await Process.run(probe.first, probe.skip(1).toList());
-        if (ran.exitCode == 0) return lowered;
+        final ran = await Process.run(
+          command.first,
+          command.skip(1).toList(),
+          environment: environment,
+        );
+        return ran.exitCode == 0;
       } on ProcessException {
-        continue;
+        return false;
       }
+    }
+
+    final scope =
+        await runs(['systemd-run', '--expand-environment=no', '--version'])
+        ? inScopeAsWritten
+        : inScope;
+    for (final lowered in [scope, niced]) {
+      if (await runs([...lowered, 'true'])) return lowered;
     }
     return const [];
   }

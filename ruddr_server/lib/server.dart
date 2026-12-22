@@ -569,7 +569,9 @@ Future<Serverpod> run(
       // A land by pull request's gh, as your login (S425).
       gh: thisMachine[Tool.gh],
       environment: thisMachine.toolEnvironment,
-      lowered: await Landing.lowFound(),
+      lowered: await Landing.lowFound(
+        environment: thisMachine.toolEnvironment,
+      ),
       shell: loginShell,
     ),
     settings: TeamSettings(

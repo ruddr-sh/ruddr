@@ -350,11 +350,16 @@ else
   # Prints the size of each test cache file in folder $1 that no run used for $2 minutes, deleting it.
   stale_dills() { find "$1" -maxdepth 1 -type f -name '*.dill' -mmin +$2 -printf '%s\n' -delete 2>/dev/null; }
 
-  # Puts the run in a systemd user scope capping its memory and CPUs, or refuses an uncontained run.
+  # Puts the run in a systemd user scope capping its memory and CPUs, or refuses an uncontained run. The scope takes its
+  # run's words as written where systemd takes the switch for it (S583): from 258 on, systemd expands `$` in a scope's
+  # words unless told not to, and one before 254 refuses the switch and expands nothing there. `--version` asks whether
+  # it takes it, starting nothing, so a trial scope that fails never picks the form that expands.
   contain() {
     cap=()
-    if systemd-run --user --scope --quiet true 2>/dev/null; then
-      cap=(systemd-run --user --scope --quiet --unit="$scope" -p TimeoutStopSec=5s -p KillMode=control-group -p "MemoryMax=${max_memory}" -p MemorySwapMax=0 -p "CPUQuota=$((cpu_cap * 100))%" -p "CPUWeight=${weight}")
+    local as_written=''
+    systemd-run --expand-environment=no --version >/dev/null 2>&1 && as_written=--expand-environment=no
+    if systemd-run --user --scope --quiet ${as_written:+"$as_written"} true 2>/dev/null; then
+      cap=(systemd-run --user --scope --quiet ${as_written:+"$as_written"} --unit="$scope" -p TimeoutStopSec=5s -p KillMode=control-group -p "MemoryMax=${max_memory}" -p MemorySwapMax=0 -p "CPUQuota=$((cpu_cap * 100))%" -p "CPUWeight=${weight}")
       echo "GUARD: ${profile} run, hard memory cap ${max_memory} (cgroup, no swap), expecting ${expect_mb} MB; CPU cap ${cpu_cap} of ${cpus} on ${cores}; expecting ${expect_disk_mb} MB of disk; waited ${waited} s" | tee -a "$log" >&2
     else
       echo "GUARD: systemd user scopes unavailable; refusing to start an uncontained run" | tee -a "$log" >&2
