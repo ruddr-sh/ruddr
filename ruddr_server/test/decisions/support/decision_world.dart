@@ -401,8 +401,67 @@ final class DecisionWorld {
 
   /// Ends [chat]'s turn as Claude does, its transcript at [path] marking it
   /// after all it was typed, and hc saying it's idle; waits for its record
-  /// to read rest (mechanics only).
+  /// to read rest, followed from before the turn ends ([restsFrom])
+  /// (mechanics only).
   Future<void> turnEnds(Teammate chat, String path) async {
+    final rested = restsFrom(chat);
+    await _turnEndIn(path);
+    await chats.report(chat.agent.id, 'idle');
+    await rested();
+  }
+
+  /// The wait for [chat]'s record to read rest from now on, which its call
+  /// awaits: at the move that reaches it, followed from now, so a rest
+  /// that came and went before the call counts, as what the server owes
+  /// the chat goes in at that rest and its typing leaves it at once
+  /// (S561). Fails naming [chat] when no move reached rest within
+  /// [hangAfter] (mechanics only).
+  Future<void> Function() restsFrom(Teammate chat) {
+    final rested = chats.agents.until(
+      chat.chatId,
+      Compactor.settledIn,
+      timeout: hangAfter,
+    );
+    return () async {
+      if (await rested == null) {
+        throw TimeoutException(
+          'waited for chat ${chat.chatId} at rest',
+          hangAfter,
+        );
+      }
+    };
+  }
+
+  /// Marks [chat]'s turn's end in its transcript at [path], as Claude does
+  /// after all it was typed, and waits for its record to read it, hc not
+  /// told yet (S561; mechanics only).
+  Future<void> transcriptEnds(Teammate chat, String path) async {
+    final before = _newestEnd(chats.agents.recordOf(chat.chatId));
+    final read = chats.agents.until(
+      chat.chatId,
+      (record) => _newestEnd(record) != before,
+      timeout: hangAfter,
+    );
+    await _turnEndIn(path);
+    if (await read == null) {
+      throw TimeoutException(
+        'waited for chat ${chat.chatId}\'s turn end read',
+        hangAfter,
+      );
+    }
+  }
+
+  /// Waits for a `<ruddr-watch>` message typed into [chat]'s agent, its
+  /// record at work after it, as the turn its typing begins (S561;
+  /// mechanics only).
+  Future<void> noteStartsTurn(Teammate chat) => until(
+    () => typedInto(chat.agent.id).any(isTypedNote) && !_rests(chat),
+    what: 'a <ruddr-watch> message starting chat ${chat.chatId}\'s turn',
+  );
+
+  /// Appends a turn's reply and its end, Claude's, to the transcript at
+  /// [path], dated now.
+  Future<void> _turnEndIn(String path) async {
     final at = DateTime.now().toUtc();
     await appendLines(path, [
       claudeReply(
@@ -413,8 +472,18 @@ final class DecisionWorld {
       ),
       claudeTurnEnd('end-${at.microsecondsSinceEpoch}', at),
     ]);
-    await chats.report(chat.agent.id, 'idle');
-    await until(() => _rests(chat), what: 'chat ${chat.chatId} at rest');
+  }
+
+  /// The newest turn's end [record]'s terminals read in their transcripts.
+  static DateTime? _newestEnd(m.AgentRecord? record) {
+    DateTime? newest;
+    for (final terminal in record?.terminals ?? const <m.TerminalRec>[]) {
+      if (terminal.endedAt case final at?
+          when newest == null || at.isAfter(newest)) {
+        newest = at;
+      }
+    }
+    return newest;
   }
 
   /// Whether [chat]'s agent rests, as its record reads it.

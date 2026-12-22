@@ -295,6 +295,30 @@ void main() {
             );
           },
         );
+
+        test(
+          'when you save v1\'s line 3 as "A decision opens from its card.", its coordinator\'s turn then ends, its transcript read before hc says it\'s idle, and the line starts its next turn before the wait for its rest looks, '
+          'then it is told, in a <ruddr-watch> message, the file, v2 and line 3, old and new (S561).',
+          () async {
+            await endpoints.pages.save(asOwner(sessionBuilder), pageId, 1, [
+              change(3, 3, ['A decision opens from its card.']),
+            ]);
+            final rested = world.restsFrom(coordinator);
+            await world.transcriptEnds(coordinator, transcript);
+            await world.chats.report(coordinator.agent.id, 'idle');
+            await world.noteStartsTurn(coordinator);
+            await rested();
+
+            expect(
+              await world.nextWatch(coordinator),
+              'decisions page v2 · the owner saved docs/features/decisions.md '
+              'where they read it:\n'
+              '  line 3 of v1, now line 3:\n'
+              '  - A decision opens from its chat\'s card.\n'
+              '  + A decision opens from its card.',
+            );
+          },
+        );
       },
     );
 
