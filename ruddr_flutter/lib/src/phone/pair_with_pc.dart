@@ -9,7 +9,7 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 
 import '../backend/backend.dart';
 import '../model/phone_pairing.dart';
-import '../shell/out_of_reach.dart' show PhoneFootWords;
+import '../shell/out_of_reach.dart' show PhoneFootAction, PhoneFootWords;
 import '../shell/pair_phone.dart' show keyWords;
 import '../shell/pairing_state.dart' show pairedPcProvider;
 import '../theme/palette.dart';
@@ -90,6 +90,34 @@ final pairingLeftProvider = Provider<VoidCallback?>((ref) => null);
 /// that paired nothing, as a pairing left or a reset ends it, and gives way
 /// to an unpaired one that draws the same (A387). None in any other root.
 final pairingRestsProvider = Provider<VoidCallback?>((ref) => null);
+
+/// Try a demo, at Pair with your PC's foot (stores-demo/p3 A; A391): the
+/// phone's roots, which open the demo in a root of its own. None where no
+/// roots are, where the foot shows no Try a demo.
+final tryDemoProvider = Provider<VoidCallback?>((ref) => null);
+
+/// Leave, on the demo's band (stores-demo/p1 A; A391): the demo's root,
+/// which goes back to Pair with your PC, then gives way to a fresh unpaired
+/// root. None in any other root, where Home's foot shows no band.
+final leaveDemoProvider = Provider<VoidCallback?>((ref) => null);
+
+/// Where Pair with your PC stands scrolled, held over the phone's roots
+/// ([pairingScrollProvider]): a root that takes the place of another, as
+/// the demo's at Try a demo, draws it where the one before had it, on a
+/// phone on its side, whose screen scrolls (A391). The screen that shows
+/// keeps it as it scrolls, and puts it back at the top as it goes with no
+/// other in its place, so that the next to come starts there.
+final class PairingScroll {
+  /// How far down it stands.
+  double offset = 0;
+
+  /// The screen that keeps it now.
+  Object? _keeper;
+}
+
+/// Pair with your PC's scroll, the phone's roots' one; each place it shows
+/// with none has its own.
+final pairingScrollProvider = Provider<PairingScroll>((ref) => PairingScroll());
 
 /// The phone's camera, reading QR codes (A315): Scan's view, which the
 /// tests stand a still one in for.
@@ -184,68 +212,145 @@ String _firstWords(String? kept) => switch (kept) {
 
 /// Pair with your PC, in place of the phone's Home while it holds no token
 /// (design page 84, #phone-first): Ruddr's mark, what to do on the PC, and
-/// Scan the code or Type it instead. It needs no sign-in.
-class PairWithPcScreen extends ConsumerWidget {
+/// Scan the code or Type it instead, in the screen's middle. It needs no
+/// sign-in. At its foot, apart from them, "No PC near you? Try a demo",
+/// where the phone's roots open the demo ([tryDemoProvider]; design page
+/// 100's `#pair-foot`; stores-demo/p3 A): Scan and Type it stand where
+/// they stood without it, and on a screen too short for both, as a phone
+/// turned on its side, the foot comes after them as it scrolls.
+class PairWithPcScreen extends HookConsumerWidget {
   const PairWithPcScreen({super.key});
 
   /// The width of its two buttons (`.nw-first .btn`).
   static const _buttonWidth = 260.0;
 
+  /// How far Try a demo stands over the screen's foot (page 100's
+  /// `.dm-foot`).
+  static const _footRoom = 40.0;
+
+  /// The line Try a demo stands on, a touch high.
+  static const _footLine = minTouch;
+
+  /// Try a demo's words: its question, then what it does.
+  static const noPcWords = 'No PC near you? ';
+  static const tryDemoLabel = 'Try a demo';
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final tryDemo = ref.watch(tryDemoProvider);
+    // Where the one before it stood scrolled, when it takes its place.
+    final held = ref.watch(pairingScrollProvider);
+    final scroll = useScrollController(initialScrollOffset: held.offset);
+    useEffect(() {
+      final keeper = Object();
+      held._keeper = keeper;
+      void keep() {
+        held
+          ..offset = scroll.offset
+          .._keeper = keeper;
+      }
+
+      scroll.addListener(keep);
+      return () {
+        scroll.removeListener(keep);
+        if (identical(held._keeper, keeper)) held.offset = 0;
+      };
+    }, [held, scroll]);
+    // The foot's room under the group, and as much over it, so that the
+    // group stands in the screen's middle with the foot or without it.
+    final foot = tryDemo == null
+        ? 0.0
+        : _footLine + _footRoom + MediaQuery.paddingOf(context).bottom;
+    return CustomScrollView(
+      controller: scroll,
+      slivers: [
+        SliverFillRemaining(
+          hasScrollBody: false,
+          child: Column(
+            children: [
+              SizedBox(height: foot),
+              Expanded(
+                child: Center(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 28),
+                    child: _group(context, ref),
+                  ),
+                ),
+              ),
+              if (tryDemo != null)
+                Container(
+                  height: foot,
+                  alignment: Alignment.topCenter,
+                  child: SizedBox(
+                    height: _footLine,
+                    child: Align(
+                      alignment: Alignment.bottomCenter,
+                      child: PhoneFootAction(
+                        lead: noPcWords,
+                        label: tryDemoLabel,
+                        fontSize: 14,
+                        onTap: tryDemo,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// Its mark, its words and its two ways to pair.
+  Widget _group(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final screens = ref.read(pairScreenProvider.notifier);
-    return Center(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(horizontal: 28),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Glyph(Glyphs.mark, size: 44, color: palette.ink),
-            const SizedBox(height: 18),
-            Text(
-              'Pair with your PC',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 22,
-                fontWeight: FontWeight.w600,
-                color: palette.ink,
-              ),
-            ),
-            const SizedBox(height: 10),
-            Text(
-              _firstWords(ref.watch(pairedPcProvider.select((pc) => pc?.name))),
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: FontSizes.l,
-                height: 1.45,
-                color: palette.ink2,
-              ),
-            ),
-            const SizedBox(height: 24),
-            SizedBox(
-              width: _buttonWidth,
-              child: Button(
-                label: 'Scan the code',
-                glyph: Glyphs.scan,
-                look: ButtonLook.primary,
-                wide: true,
-                onPressed: screens.scan,
-              ),
-            ),
-            const SizedBox(height: 10),
-            SizedBox(
-              width: _buttonWidth,
-              child: Button(
-                label: 'Type it instead',
-                look: ButtonLook.ghost,
-                wide: true,
-                onPressed: screens.type,
-              ),
-            ),
-          ],
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Glyph(Glyphs.mark, size: 44, color: palette.ink),
+        const SizedBox(height: 18),
+        Text(
+          'Pair with your PC',
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontSize: 22,
+            fontWeight: FontWeight.w600,
+            color: palette.ink,
+          ),
         ),
-      ),
+        const SizedBox(height: 10),
+        Text(
+          _firstWords(ref.watch(pairedPcProvider.select((pc) => pc?.name))),
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontSize: FontSizes.l,
+            height: 1.45,
+            color: palette.ink2,
+          ),
+        ),
+        const SizedBox(height: 24),
+        SizedBox(
+          width: _buttonWidth,
+          child: Button(
+            label: 'Scan the code',
+            glyph: Glyphs.scan,
+            look: ButtonLook.primary,
+            wide: true,
+            onPressed: screens.scan,
+          ),
+        ),
+        const SizedBox(height: 10),
+        SizedBox(
+          width: _buttonWidth,
+          child: Button(
+            label: 'Type it instead',
+            look: ButtonLook.ghost,
+            wide: true,
+            onPressed: screens.type,
+          ),
+        ),
+      ],
     );
   }
 }
@@ -791,35 +896,12 @@ class PcMovedFoot extends ConsumerWidget {
   final String address;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final palette = Palette.of(context);
-    void scan() => ref.read(pairScreenProvider.notifier).scan();
-    return PhoneFootWords(
-      words: notAtWords(name, address),
-      glyph: Glyphs.alert,
-      action: TouchTarget(
-        child: Semantics(
-          button: true,
-          label: 'Scan again',
-          onTap: scan,
-          excludeSemantics: true,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: scan,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(8, 6, 7, 6),
-              child: Text(
-                'Scan again',
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w500,
-                  color: palette.ink,
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context, WidgetRef ref) => PhoneFootWords(
+    words: notAtWords(name, address),
+    glyph: Glyphs.alert,
+    action: PhoneFootAction(
+      label: 'Scan again',
+      onTap: () => ref.read(pairScreenProvider.notifier).scan(),
+    ),
+  );
 }

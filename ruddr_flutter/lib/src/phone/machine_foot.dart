@@ -31,7 +31,7 @@ import '../widgets/hold_button.dart';
 import '../widgets/popover.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/whole_pixels.dart';
-import 'pair_with_pc.dart' show PcMovedFoot;
+import 'pair_with_pc.dart' show PcMovedFoot, leaveDemoProvider;
 
 /// The machine at Home's foot (the shell page's home, its pin 4; shell.md,
 /// *The status bar*): the status bar's line, shorter, under a rule, in its
@@ -47,7 +47,8 @@ import 'pair_with_pc.dart' show PcMovedFoot;
 /// Pause all pauses, holds or resumes, what the bar says of it takes a line
 /// of its own over them, opening and folding there (the owner's answer on
 /// A86, 1). So do the agents interrupted, and the next try (S146), a tap on
-/// them opening Pause all's panel at them.
+/// them opening Pause all's panel at them. In the demo, the band says it's
+/// one in the figures' place, with Leave ([DemoBand]; stores-demo/p1 A).
 class MachineFoot extends HookConsumerWidget {
   const MachineFoot({super.key, this.onWhatsNew});
 
@@ -58,6 +59,10 @@ class MachineFoot extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
+    // The demo's root says it's the demo, in place of all the rest.
+    if (ref.watch(leaveDemoProvider) case final leave?) {
+      return DemoBand(onLeave: leave);
+    }
     // While the server can't be reached, the foot is painted and says so in
     // place of the figures, which are from before (loading.md); so it does
     // while another holds this app's claim (S269; the pairing page, 12),
@@ -593,6 +598,39 @@ class _PauseAllFoot extends HookConsumerWidget {
         ),
         figures,
       ],
+    );
+  }
+}
+
+/// The demo's band at Home's foot (design page 100's `.dm-band`;
+/// stores-demo/p1 A): its glyph, "This is a demo with made-up data", and
+/// Leave at its end, [onLeave], on the accent's tint, in the line the
+/// machine's figures stand in once paired.
+class DemoBand extends StatelessWidget {
+  const DemoBand({super.key, required this.onLeave});
+
+  final VoidCallback onLeave;
+
+  /// What it says, and its button.
+  static const words = 'This is a demo with made-up data';
+  static const leaveLabel = 'Leave';
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final ground = Color.alphaBlend(palette.accentSoft, palette.page);
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 8, 12, 10),
+      decoration: BoxDecoration(
+        color: ground,
+        border: PixelBorder.of(context, top: BorderSide(color: ground)),
+      ),
+      child: PhoneFootWords(
+        words: words,
+        glyph: Glyphs.play,
+        glyphInk: palette.ink,
+        action: PhoneFootAction(label: leaveLabel, onTap: onLeave),
+      ),
     );
   }
 }

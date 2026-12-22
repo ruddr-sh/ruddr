@@ -121,6 +121,9 @@ class KeptRailChoices extends RailChoicesFile {
   Future<void> write(RailChoices choices) async =>
       _kept = RailChoicesFile.encode(choices);
 
+  /// Whether anything was written to it.
+  bool get wroteAny => _kept != null;
+
   /// What it keeps now, as the next window reads it.
   RailChoices get now => switch (_kept) {
     final kept? => RailChoicesFile.decode(kept),

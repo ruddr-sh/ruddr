@@ -271,14 +271,16 @@ class UnreachedFoot extends HookConsumerWidget {
 
 /// What Home's foot says on the phone in place of the machine's figures
 /// (page 26's `.pfoot .reach`): its icon in the warning's colour by
-/// [words], and under them [detail], muted, when there's any; [action]
-/// at its end, when given, as Scan again (design page 84's `.nw-again`).
+/// [words], or in [glyphInk], and under them [detail], muted, when there's
+/// any; [action] at its end, when given, as Scan again (design page 84's
+/// `.nw-again`) or the demo's Leave ([PhoneFootAction]).
 class PhoneFootWords extends StatelessWidget {
   const PhoneFootWords({
     super.key,
     required this.words,
     this.detail,
     this.glyph = Glyphs.offline,
+    this.glyphInk,
     this.action,
   });
 
@@ -287,6 +289,9 @@ class PhoneFootWords extends StatelessWidget {
 
   /// Its icon: the server out of reach's, unless given.
   final GlyphData glyph;
+
+  /// Its icon's ink: the warning's, unless given.
+  final Color? glyphInk;
 
   final Widget? action;
 
@@ -299,7 +304,7 @@ class PhoneFootWords extends StatelessWidget {
       child: Row(
         spacing: 8,
         children: [
-          Glyph(glyph, size: 16, color: palette.levelWarn),
+          Glyph(glyph, size: 16, color: glyphInk ?? palette.levelWarn),
           Expanded(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -321,6 +326,71 @@ class PhoneFootWords extends StatelessWidget {
           ),
           ?action,
         ],
+      ),
+    );
+  }
+}
+
+/// What a foot offers on the phone: [label], in ink, after [lead], muted,
+/// when given, the whole of it taking the tap, [onTap], at [fontSize]. At
+/// Home's foot's end ([PhoneFootWords.action]), as Scan again (design page
+/// 84's `.nw-again`) and the demo's Leave (page 100's `.dm-band`) do; at
+/// Pair with your PC's, "No PC near you? Try a demo" (page 100's
+/// `.dm-try`).
+class PhoneFootAction extends StatelessWidget {
+  const PhoneFootAction({
+    super.key,
+    required this.label,
+    required this.onTap,
+    this.lead,
+    this.fontSize = 13,
+  });
+
+  final String label;
+  final VoidCallback onTap;
+
+  /// What it says before [label], muted, which a screen reader leaves out.
+  final String? lead;
+
+  final double fontSize;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final lead = this.lead;
+    return TouchTarget(
+      child: Semantics(
+        button: true,
+        label: label,
+        onTap: onTap,
+        excludeSemantics: true,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(8, 6, 7, 6),
+            child: Text.rich(
+              TextSpan(
+                children: [
+                  if (lead != null)
+                    TextSpan(
+                      text: lead,
+                      style: TextStyle(
+                        fontWeight: FontWeight.w400,
+                        color: palette.ink3,
+                      ),
+                    ),
+                  TextSpan(text: label),
+                ],
+              ),
+              style: TextStyle(
+                fontSize: fontSize,
+                fontWeight: FontWeight.w500,
+                color: palette.ink,
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

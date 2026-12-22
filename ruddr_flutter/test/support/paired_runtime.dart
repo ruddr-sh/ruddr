@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'dart:ui' as ui;
+import 'dart:ui' show IsolateNameServer;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart' show ObjectKey;
@@ -8,6 +9,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/app.dart';
 import 'package:ruddr_flutter/src/backend/token_keep.dart';
+import 'package:ruddr_flutter/src/demo/demo_backend.dart';
 import 'package:ruddr_flutter/src/model/phone_pairing.dart';
 import 'package:ruddr_flutter/src/phone/local_network.dart';
 import 'package:ruddr_flutter/src/phone/pair_with_pc.dart';
@@ -134,6 +136,16 @@ final class Outside {
 void standPhone(TargetPlatform platform, TestDefaultBinaryMessenger messenger) {
   debugDefaultTargetPlatformOverride = platform;
   addTearDown(() => debugDefaultTargetPlatformOverride = null);
+  standNotifications(platform, messenger);
+}
+
+/// [platform]'s notifications behind [messenger]'s channel, as its push
+/// posts them: a widget test's, whose variant makes the phone
+/// [platform]'s, as flutter_test checks it's put back before its tree goes.
+void standNotifications(
+  TargetPlatform platform,
+  TestDefaultBinaryMessenger messenger,
+) {
   switch (platform) {
     case TargetPlatform.iOS:
       IOSFlutterLocalNotificationsPlugin.registerWith();
@@ -144,26 +156,37 @@ void standPhone(TargetPlatform platform, TestDefaultBinaryMessenger messenger) {
   }
 }
 
-/// The phone's roots as an Android phone's app launches them, its keychain
-/// [keep], its build naming no server, its paired runtimes made with
-/// [starts], each root starting from what [kept] reads, nothing unless
-/// given: the https its ways stand put back, and the runtime its root then
-/// holds ended, as the test ends.
+/// The phone's roots as the app launches them on [platform]'s phone,
+/// Android's unless given, its keychain [keep], its build naming no server,
+/// its paired runtimes made with [starts], each root starting from what
+/// [kept] reads, nothing unless given, and its demo on the drawing's
+/// clock, its world made [demoAt], the page's evening unless given: the
+/// https its ways stand put back, and the runtime its root then holds
+/// ended, or its demo, as the test ends.
 Future<PhoneRuntimes> launchRoots(
   TokenKeep keep,
   PairedStarts starts, {
+  TargetPlatform platform = TargetPlatform.android,
   Future<List<Override>> Function()? kept,
+  DateTime? demoAt,
 }) async {
   final https = HttpOverrides.current;
   addTearDown(() => HttpOverrides.global = https);
   final runtimes = await PhoneRuntimes.launch(
     keep: keep,
     built: null,
-    platform: TargetPlatform.android,
+    platform: platform,
     starts: starts,
     kept: kept,
+    demo: () => DemoBackend(clock: drawingClock(demoAt)),
   );
-  addTearDown(() async => runtimes.root.runtime?.end());
+  addTearDown(() async {
+    // The demo that shows ends, and the name its root gave the handler
+    // behind the app goes with it.
+    runtimes.root.demo?.end();
+    IsolateNameServer.removePortNameMapping(DemoShows.portName);
+    await runtimes.root.runtime?.end();
+  });
   return runtimes;
 }
 

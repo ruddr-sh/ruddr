@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 import '../model/chat.dart';
 import '../theme/form_factor.dart';
 import 'decisions_state.dart';
+import 'menu_toast.dart';
 import 'page_life.dart';
 import 'page_web.dart';
 import 'time.dart';
@@ -433,6 +434,12 @@ final livePagesAtStartProvider = Provider<LivePages>(
   (ref) => const LivePages(),
 );
 
+/// What the app's door to the web says in place of opening an address,
+/// where it opens none: the demo's (A391; A382's map, §4, *The two doors to
+/// the web*), "The demo opens no web pages". None where it opens them.
+/// Its other door, to the browser, is [launchLinkProvider]'s.
+final webShutProvider = Provider<String?>((ref) => null);
+
 /// Opens [url] among [from]'s live pages, as the one it has at that address
 /// or a new one after them (live.md, *Tabs*), or, [next], right after the
 /// one on screen, as a new page asked for opens (live.md, *Round 2: the
@@ -440,12 +447,19 @@ final livePagesAtStartProvider = Provider<LivePages>(
 /// ([SidePanelNotifier.openWeb]), as [read] reads them: as a link or an
 /// artifact's line opens it, on the desktop and on the phone, where it has
 /// its own screen (A93).
+///
+/// Where the app opens no web page, as in the demo ([webShutProvider]), it
+/// opens nothing and its toast says so.
 void openLivePage(
   T Function<T>(ProviderListenable<T> provider) read,
   Uri url, {
   ChatId? from,
   bool next = false,
 }) {
+  if (read(webShutProvider) case final words?) {
+    read(menuToastProvider.notifier).show(words);
+    return;
+  }
   read(livePagesProvider.notifier).open(url, chat: from, next: next);
   read(sidePanelProvider.notifier).openWeb(url, from: from);
 }

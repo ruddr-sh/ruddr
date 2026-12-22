@@ -1,5 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:isolate' show ReceivePort;
+import 'dart:ui' show IsolateNameServer;
 
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
@@ -306,9 +308,13 @@ final class CallNotifications {
 /// looks for no PC (A387). A call's gone (S112) posts nothing and takes its
 /// notification down; a note that doesn't open does nothing. A message in
 /// front is FCM's onMessage's: the app drops a call's, as its stream shows
-/// the call there, and takes a gone's down ([Push.gone]).
+/// the call there, and takes a gone's down ([Push.gone]). While the demo
+/// shows ([DemoShows]), it drops what came before anything else: it reaches
+/// no server, and reads or writes no token (A382's map, §4, row 4; A391).
+/// A claim it sent before the demo opened keeps no token once it shows.
 @pragma('vm:entry-point')
 Future<void> onPushBehind(RemoteMessage message) async {
+  if (DemoShows.now) return;
   final keep = KeychainTokens();
   final data = await pushedFieldsOf(message.data, keep: keep);
   if (data == null) return;
@@ -345,6 +351,42 @@ Future<void> onPushBehind(RemoteMessage message) async {
   final notifications = CallNotifications(FlutterLocalNotificationsPlugin());
   await notifications.start();
   await notifications.post(item, call, posted: DateTime.now());
+}
+
+/// That the demo shows, told to the handler behind the app (A382's map,
+/// §4, row 4; A391): the demo's root names a port of its own by [portName]
+/// while it shows, as the app lends the handler its Anywhere by a port's
+/// name ([AnywhereBehind]). The name is the process's, so the handler finds
+/// it in whichever isolate it runs, its own engine's on Android or the
+/// app's.
+final class DemoShows {
+  /// The name its port goes by while the demo shows.
+  static const portName = 'ruddr.demo';
+
+  /// Whether the demo shows, as its port's name says.
+  static bool get now => IsolateNameServer.lookupPortByName(portName) != null;
+
+  ReceivePort? _port;
+
+  /// Names its port, as the demo's root shows.
+  void hold() {
+    if (_port != null) return;
+    final port = _port = ReceivePort();
+    IsolateNameServer.removePortNameMapping(portName);
+    IsolateNameServer.registerPortWithName(port.sendPort, portName);
+  }
+
+  /// Takes its port's name back, as the demo's root goes: a pushed code
+  /// then pairs as before.
+  void release() {
+    final port = _port;
+    if (port == null) return;
+    _port = null;
+    if (IsolateNameServer.lookupPortByName(portName) == port.sendPort) {
+      IsolateNameServer.removePortNameMapping(portName);
+    }
+    port.close();
+  }
 }
 
 /// Whether the phone holds a pairing's token, as [keep] reads it: not
@@ -453,7 +495,10 @@ Future<Call?> readCallBehind(
 /// it (S269), naming the phone's EndpointId, its key [keep] holds
 /// (anywhere.md, *How the two meet*; A331): its token kept in [keep], then
 /// the app in front, while it runs, told ([KeptBehind]), as its watch may
-/// have said its push target held before the token was kept.
+/// have said its push target held before the token was kept. A claim the
+/// PC answers once the demo shows keeps nothing, nor one whose token the
+/// keychain was still writing as the demo opened, as the demo pairs
+/// nothing (A382's map, §4, row 4; A391).
 Future<void> pairBehind(
   String code, {
   required ServerApi api,
@@ -465,7 +510,11 @@ Future<void> pairBehind(
     code,
     endpointId: key.endpointId,
   );
+  if (DemoShows.now) return;
   await keep.write(claimed.token);
+  // The demo opened while the keychain wrote it: it takes the token back,
+  // as the phone was before the claim, its PC kept.
+  if (DemoShows.now) return keep.clear();
   KeptBehind.tell();
 }
 

@@ -1121,11 +1121,10 @@ void main() {
           late ProviderContainer pairing;
 
           setUp(() async {
+            // The root's own overrides carry the file, as the launch's
+            // KeptAtStart gives it to each root.
             final unpaired = ProviderContainer(
-              overrides: [
-                searchEngineFileProvider.overrideWithValue(engines),
-                ...runtimes.root.overrides,
-              ],
+              overrides: runtimes.root.overrides,
             );
             addTearDown(unpaired.dispose);
             unpaired

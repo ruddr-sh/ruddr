@@ -256,8 +256,13 @@ Future<void> doubleClickThenRightClickWordIn(
 );
 
 /// Opens the rest of the platform's toolbar of a selection on the phone,
-/// what its row has no room for, as its ⋮ does, and waits for it.
-Future<void> openToolbarRest(WidgetTester tester) async {
+/// what its row has no room for, as its ⋮ does, and waits for it as
+/// [waits] does: till all rests, unless a screen that never rests is under
+/// it.
+Future<void> openToolbarRest(
+  WidgetTester tester, {
+  Future<Object?> Function(WidgetTester tester) waits = settle,
+}) async {
   await tester.tap(
     find.descendant(
       of: find.byType(AdaptiveTextSelectionToolbar),
@@ -265,5 +270,5 @@ Future<void> openToolbarRest(WidgetTester tester) async {
       matching: find.byTooltip('More'),
     ),
   );
-  await settle(tester);
+  await waits(tester);
 }

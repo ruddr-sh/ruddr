@@ -29,7 +29,7 @@ import 'src/shell/open_chat.dart';
 import 'src/shell/out_of_reach.dart';
 import 'src/shell/pc_network.dart';
 import 'src/shell/pc_presence.dart';
-import 'src/shell/plan.dart' show PlanToldFile, planToldFileProvider;
+import 'src/shell/plan.dart' show PlanToldFile;
 import 'src/shell/phone_decision.dart'
     show startPhoneDecisionProvider, startPhoneHistoryProvider;
 import 'src/shell/project_work.dart' show startCodeShowsProvider;
@@ -173,6 +173,7 @@ Future<void> main(List<String> args) async {
     railChoices: railChoices,
     planTold: planTold,
     barWindows: barWindows,
+    builds: builds,
     changes: () => KnownChanges.load(
       build: installedBuild,
       asset: changesAsset(rootBundle),
@@ -182,6 +183,26 @@ Future<void> main(List<String> args) async {
     ),
   );
   final keep = KeychainTokens();
+  // What the launch read and keeps, which every root takes but the demo's,
+  // which starts from none of it, its values at their defaults, and writes
+  // none of the device's files, which [kept] gives the others (A382's map,
+  // §4; A391): the server the build names, the views a Reopen handed over,
+  // and the theme.
+  final launched = [
+    // Where the server is, which says whether it is on a tailnet when
+    // it can't be reached (loading.md).
+    serverAddressProvider.overrideWithValue(local == null ? server : null),
+    startChatProvider.overrideWithValue(start.chat),
+    startRailProvider.overrideWithValue(start.rail),
+    startPhoneDecisionProvider.overrideWithValue(start.decision),
+    startPhoneHistoryProvider.overrideWithValue(start.history),
+    startCodeShowsProvider.overrideWithValue(start.code),
+    startFilesPlacesProvider.overrideWithValue(start.files),
+    startPanelsProvider.overrideWithValue(start.panels),
+    startReviewPlacesProvider.overrideWithValue(start.places),
+    startTerminalsProvider.overrideWithValue(start.terminals),
+    ...themeKept,
+  ];
   // The phone starts what reaches outside it only from a pairing or a
   // paired launch, its paired runtime (A382's map, §4; A387). A launch that
   // finds its token starts it: its push, its ways in to the PC it paired
@@ -189,13 +210,13 @@ Future<void> main(List<String> args) async {
   // watch, its window opening on the look at its ways in, Anywhere's try
   // going on behind it (A332's review). One that finds none starts
   // nothing outside the phone, the PC it kept read to name it, until Scan
-  // or Type it starts a pairing.
+  // or Type it starts a pairing, or Try a demo opens the demo (A391).
   final runtimes = phone
       ? await PhoneRuntimes.launch(
           keep: keep,
           built: server,
           platform: defaultTargetPlatform,
-          kept: kept.read,
+          kept: () async => [...launched, ...await kept.read()],
         )
       : null;
   // What you send in your voice carries the token this app was given at
@@ -236,13 +257,11 @@ Future<void> main(List<String> args) async {
         )
       : null;
   if (forward != null) unawaited(forward.start());
-  // What every root of the app takes: the phone's roots each add their
-  // backend, their push, their localhost links' way and what the device
-  // keeps as each starts, as the desktop's one does below.
+  // What every root of the app takes, what the device is, the demo's
+  // included: the phone's roots each add their backend, their push, their
+  // localhost links' way and what the device keeps as each starts, as the
+  // desktop's one does below.
   final shared = [
-    // Where the server is, which says whether it is on a tailnet when
-    // it can't be reached (loading.md).
-    serverAddressProvider.overrideWithValue(local == null ? server : null),
     windowFrameProvider.overrideWithValue(frame),
     pcPresenceProvider.overrideWithValue(windows ? WindowsPresence() : null),
     // This PC's addresses, which Pair a phone's QR carries: Windows',
@@ -270,20 +289,6 @@ Future<void> main(List<String> args) async {
           ? InstalledApp(Platform.resolvedExecutable)
           : null,
     ),
-    startChatProvider.overrideWithValue(start.chat),
-    startRailProvider.overrideWithValue(start.rail),
-    startPhoneDecisionProvider.overrideWithValue(start.decision),
-    startPhoneHistoryProvider.overrideWithValue(start.history),
-    startCodeShowsProvider.overrideWithValue(start.code),
-    startFilesPlacesProvider.overrideWithValue(start.files),
-    startPanelsProvider.overrideWithValue(start.panels),
-    startReviewPlacesProvider.overrideWithValue(start.places),
-    startTerminalsProvider.overrideWithValue(start.terminals),
-    buildsFileProvider.overrideWithValue(builds),
-    livePagesFileProvider.overrideWithValue(livePages),
-    searchEngineFileProvider.overrideWithValue(searchEngine),
-    codeWrapFileProvider.overrideWithValue(codeWrap),
-    ...themeKept,
     // A Mac's window, whose appearance its web views draw their pages
     // in, takes the theme too (A374).
     macAppearanceProvider.overrideWithValue(
@@ -291,9 +296,6 @@ Future<void> main(List<String> args) async {
           ? const MacAppearance()
           : null,
     ),
-    railChoicesFileProvider.overrideWithValue(railChoices),
-    planToldFileProvider.overrideWithValue(planTold),
-    barWindowsFileProvider.overrideWithValue(barWindows),
   ];
   final desktopKept = runtimes == null ? await kept.read() : null;
   runApp(
@@ -312,6 +314,7 @@ Future<void> main(List<String> args) async {
                 (ref) => localhostHostOf(ref, local: local, built: server),
               ),
               ...shared,
+              ...launched,
               ...?desktopKept,
             ],
             child: const RuddrApp(),

@@ -35,6 +35,7 @@ import '../widgets/zoom.dart';
 import 'app_bar.dart';
 import 'machine_foot.dart';
 import 'page_screen.dart' show FindBesideTitle;
+import 'pair_with_pc.dart' show leaveDemoProvider;
 
 /// Home, the phone's only root (shell.md, *Home is the phone's only root*): its
 /// app bar, then the rail's view, at touch size, scrolling under the app bar:
@@ -126,16 +127,18 @@ class Home extends HookConsumerWidget {
     // At its foot, the machine in Chats, and in Projects every project,
     // where the machine was, fading in and out as the views change; under
     // them, while the server can't be reached, the foot that says so, as
-    // the machine's does in Chats.
+    // the machine's does in Chats, and in the demo its band, with Leave,
+    // in either view (stores-demo/p1 A).
     // The same foot each time, so that what changes Home, as a chat's
     // latest line, builds no part of it.
     final machineFoot = useMemoized(
       () => MachineFoot(onWhatsNew: () => asked.value++),
     );
     final machine = Fold(fades: true, child: projects ? null : machineFoot);
+    final demo = ref.watch(leaveDemoProvider) != null;
     final lostFoot = Fold(
       fades: true,
-      child: projects && lost ? const MachineFoot() : null,
+      child: projects && (lost || demo) ? const MachineFoot() : null,
     );
     // Only the projects' foot reads the room's height; the rest is built
     // apart from it, so that the room the keyboard or the system's bars

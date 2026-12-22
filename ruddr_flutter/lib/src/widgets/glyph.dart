@@ -645,6 +645,12 @@ abstract final class Glyphs {
     PathMark('M5.75 3.5v9l7-4.5z', stroke: 1.6, join: StrokeJoin.round),
   ]);
 
+  /// `#i-play` (design page 100's `.dm-band`): the demo's band, a play
+  /// triangle in outline.
+  static const play = GlyphData([
+    PathMark('M5 3.6v8.8L12.2 8z', stroke: 1.4, join: StrokeJoin.round),
+  ]);
+
   /// `#i-alert`.
   static const alert = GlyphData([
     PathMark('M8 2.6l5.8 10.2H2.2z', stroke: 1.4, join: StrokeJoin.round),

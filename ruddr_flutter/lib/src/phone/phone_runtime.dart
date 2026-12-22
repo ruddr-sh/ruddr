@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
+import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 
 import '../backend/anywhere_way.dart';
 import '../backend/backend.dart';
@@ -12,7 +13,13 @@ import '../backend/server_address.dart';
 import '../backend/server_api.dart';
 import '../backend/server_backend.dart';
 import '../backend/token_keep.dart';
+import '../demo/demo_backend.dart';
+import '../model/pairing.dart';
 import '../model/phone_pairing.dart';
+import '../shell/kept_at_start.dart';
+import '../shell/live_pages.dart' show webShutProvider;
+import '../shell/menu_toast.dart';
+import '../shell/message_text.dart' show launchLinkProvider;
 import '../shell/page_web.dart' show localhostHostOf, localhostHostProvider;
 import 'pair_with_pc.dart';
 import 'push.dart';
@@ -159,11 +166,16 @@ final class PairedRuntime {
   }
 }
 
+/// What the demo says at a link or a Search, in place of the page
+/// (phone.md, *A demo*; page 100).
+const demoOpensNoWebWords = 'The demo opens no web pages';
+
 /// One of the phone's roots, each a ProviderScope of its own (A387): an
-/// unpaired phone's, whose backend reaches nothing, or a paired runtime's,
-/// as it launched paired or as a pairing opened Scan or Type it, [opens],
+/// unpaired phone's, whose backend reaches nothing, a paired runtime's, as
+/// it launched paired or as a pairing opened Scan or Type it, [opens],
 /// which then opens in it once its first frame, Pair with your PC, is
-/// drawn.
+/// drawn, or the demo's, on the fake alone, which takes nothing the device
+/// keeps (A391; A382's map, §4).
 final class PhoneRoot {
   PhoneRoot._(
     this._runtimes,
@@ -171,7 +183,16 @@ final class PhoneRoot {
     this._kept, {
     this.runtime,
     this.opens,
-  });
+  }) : demo = null;
+
+  /// The demo's root, on [demo], drawing Pair with your PC, as the root it
+  /// takes the place of did, until its first frame is drawn, then Home,
+  /// rising as after a pairing.
+  PhoneRoot._demo(this._runtimes, DemoBackend this.demo)
+    : backend = demo,
+      _kept = KeptAtStart.keepsNothing,
+      runtime = null,
+      opens = null;
 
   final PhoneRuntimes _runtimes;
 
@@ -190,11 +211,24 @@ final class PhoneRoot {
   /// root.
   final PairScreen? opens;
 
-  /// What its ProviderScope takes beside what every root does.
-  List<Override> get overrides => [..._kept, ..._own];
+  /// The demo's backend, in the demo's root alone.
+  final DemoBackend? demo;
 
-  List<Override> get _own => switch (runtime) {
-    final runtime? => [
+  /// Whether the demo's Leave was tapped: it goes back to Pair with your
+  /// PC, then gives way to a fresh unpaired root.
+  var _left = false;
+
+  /// What its ProviderScope takes beside what every root does: Pair with
+  /// your PC's scroll among it, the roots' one, so that it stands where the
+  /// root before had it.
+  List<Override> get overrides => [
+    ..._kept,
+    ..._own,
+    pairingScrollProvider.overrideWithValue(_runtimes._pairingScroll),
+  ];
+
+  List<Override> get _own => switch ((runtime, demo)) {
+    (final runtime?, _) => [
       backendProvider.overrideWithValue(backend),
       pushProvider.overrideWith((ref) => _heard(ref, runtime.push)),
       // Where the phone's web views reach its PC's localhost links: the
@@ -210,18 +244,49 @@ final class PhoneRoot {
       // Once its runtime ended, Pair with your PC, still shown here, opens
       // a pairing in a fresh runtime's root, as an unpaired root does.
       pairingOpensProvider.overrideWithValue(
-        (screen) => runtime.ended && _runtimes._opens(screen),
+        (screen) => runtime.ended && _runtimes._opens(this, screen),
       ),
       pairingLeftProvider.overrideWithValue(() => _runtimes._left(this)),
       pairingRestsProvider.overrideWithValue(() => _runtimes._rests(this)),
+      // Pair with your PC, as a reset brings it back, opens the demo, once
+      // its runtime ended.
+      tryDemoProvider.overrideWithValue(_runtimes._tryDemo),
     ],
-    null => [
+    (null, final demo?) => [
+      // The fake alone, with its own readers, no push, and no proxy: the
+      // demo starts nothing outside the phone (A382's map, §4).
+      backendProvider.overrideWithValue(demo),
+      localhostHostProvider.overrideWithValue(null),
+      // Its two doors to the web open nothing, and say so.
+      webShutProvider.overrideWithValue(demoOpensNoWebWords),
+      launchLinkProvider.overrideWith(
+        (ref) => (link, {mode = LaunchMode.platformDefault}) async {
+          ref.read(menuToastProvider.notifier).show(demoOpensNoWebWords);
+          return false;
+        },
+      ),
+      // Pair with your PC, as it shows going in, takes a tap on Scan or
+      // Type it and opens nothing: the demo goes on to Home, and only its
+      // Leave ends it. Once left, it pairs as it does anywhere.
+      pairingOpensProvider.overrideWithValue(
+        (screen) => !_left || _runtimes._opens(this, screen),
+      ),
+      tryDemoProvider.overrideWithValue(_runtimes._tryDemo),
+      leaveDemoProvider.overrideWithValue(() => _runtimes._leaveDemo(this)),
+      pairingRestsProvider.overrideWithValue(
+        () => _runtimes._restsAfterDemo(this),
+      ),
+    ],
+    (null, null) => [
       backendProvider.overrideWithValue(backend),
       // No push, no proxy, and none of the root's readers of its backend:
       // nothing outside the phone (A382's map, §4, row 7).
       localhostHostProvider.overrideWithValue(null),
       rootReadsProvider.overrideWithValue(false),
-      pairingOpensProvider.overrideWithValue(_runtimes._opens),
+      pairingOpensProvider.overrideWithValue(
+        (screen) => _runtimes._opens(this, screen),
+      ),
+      tryDemoProvider.overrideWithValue(_runtimes._tryDemo),
     ],
   };
 }
@@ -239,7 +304,9 @@ Push? _heard(Ref ref, ValueListenable<Push?> push) {
 /// to a fresh runtime's as either opens. That root's runtime ends whole,
 /// and gives way to a fresh unpaired root, once the phone rests on Pair
 /// with your PC holding no token: a pairing left with nothing paired, or
-/// a reset, which ends its runtime at once.
+/// a reset, which ends its runtime at once. Try a demo, on Pair with your
+/// PC, gives way to the demo's root, and its Leave to a fresh unpaired
+/// root, once Pair with your PC shows again (A391).
 final class PhoneRuntimes extends ChangeNotifier {
   PhoneRuntimes._(
     this._keep,
@@ -247,6 +314,7 @@ final class PhoneRuntimes extends ChangeNotifier {
     this._platform,
     this._starts,
     this._kept,
+    this._demo,
   );
 
   /// The roots of the phone on [platform] that keeps [keep], with its
@@ -254,13 +322,15 @@ final class PhoneRuntimes extends ChangeNotifier {
   /// [kept] reads of what the device keeps as it's made: a launch that
   /// finds a token in the keychain builds a paired runtime and starts it;
   /// one that finds none reads the PC kept, to name it, and starts nothing
-  /// outside the phone.
+  /// outside the phone. The demo's root runs on what [demo] makes, a
+  /// [DemoBackend] on the clock's time unless given.
   static Future<PhoneRuntimes> launch({
     required TokenKeep keep,
     required Uri? built,
     required TargetPlatform platform,
     PairedStarts? starts,
     Future<List<Override>> Function()? kept,
+    DemoBackend Function()? demo,
   }) async {
     final runtimes = PhoneRuntimes._(
       keep,
@@ -268,6 +338,7 @@ final class PhoneRuntimes extends ChangeNotifier {
       platform,
       starts ?? phoneStarts,
       kept ?? () async => const [],
+      demo ?? DemoBackend.new,
     );
     if (await _holdsToken(keep)) {
       final runtime = await runtimes._make();
@@ -294,6 +365,16 @@ final class PhoneRuntimes extends ChangeNotifier {
   /// starts from what the device keeps then, as a search engine you chose
   /// since (live.md; L119).
   final Future<List<Override>> Function() _kept;
+
+  /// Makes the demo's backend, fresh for each demo.
+  final DemoBackend Function() _demo;
+
+  /// The demo's port, named while its root shows, for the handler behind
+  /// the app ([DemoShows]).
+  final _demoShows = DemoShows();
+
+  /// Where Pair with your PC stands scrolled, over every root.
+  final _pairingScroll = PairingScroll();
 
   /// The root that shows.
   PhoneRoot get root => _root;
@@ -341,24 +422,30 @@ final class PhoneRuntimes extends ChangeNotifier {
   }
 
   /// Opens [screen] in a fresh paired runtime's root, as [_open] does,
-  /// saying that it does.
-  bool _opens(PairScreen screen) {
-    unawaited(_open(screen));
+  /// asked from [from], saying that it took the tap: here, never in place.
+  bool _opens(PhoneRoot from, PairScreen screen) {
+    unawaited(_open(from, screen));
     return true;
   }
 
   /// Opens [screen] in a fresh paired runtime's root, which takes the
   /// place of the one that shows at once, drawing the same: an unpaired
   /// root, or one whose runtime ended, which an unpaired one was to take
-  /// the place of.
-  Future<void> _open(PairScreen screen) async {
-    if (_opening) return;
+  /// the place of. Only [from], the root it was asked from, gives way: one
+  /// that no longer shows, as the demo's took its place, opens nothing,
+  /// whether as it's asked or once its runtime is made, which then ends.
+  Future<void> _open(PhoneRoot from, PairScreen screen) async {
+    if (_opening || !identical(from, _root)) return;
     if (_root.runtime case final runtime? when !runtime.ended) return;
     _opening = true;
     try {
       final runtime = await _make();
       runtime.backend.standBy(runtime.ways);
       final kept = await _kept();
+      if (!identical(from, _root)) {
+        unawaited(runtime.end());
+        return;
+      }
       _show(
         PhoneRoot._(
           this,
@@ -397,8 +484,52 @@ final class PhoneRuntimes extends ChangeNotifier {
     if (identical(root, _root)) _show(unpaired);
   }
 
+  /// Try a demo (A391): the demo, on a fresh [DemoBackend], in a root of
+  /// its own, which takes the place of the one that shows at once, drawing
+  /// the same Pair with your PC, the PC the phone keeps named as it was,
+  /// then Home rising as after a pairing. Nothing of a runtime under way
+  /// carries across: one that runs keeps its root. Tapped again in the
+  /// demo's root as it comes, it does nothing; once Leave took it back
+  /// there, it opens a fresh demo.
+  void _tryDemo() {
+    if (_root.runtime case final runtime? when !runtime.ended) return;
+    if (_root.demo != null && !_root._left) return;
+    final demo = _demo();
+    demo.pairing.value = AppPairing.unpaired;
+    demo.pairedPc.value = _root.backend.pairedPc.value;
+    _show(PhoneRoot._demo(this, demo));
+  }
+
+  /// Leave, on the demo's band in [root]: Pair with your PC comes back in
+  /// Home's place, fading in from above as after a reset; once it rests
+  /// there, a fresh unpaired root takes its place ([_restsAfterDemo]).
+  void _leaveDemo(PhoneRoot root) {
+    final demo = root.demo;
+    if (demo == null || root._left || !identical(root, _root)) return;
+    root._left = true;
+    demo.pairing.value = AppPairing.unpaired;
+  }
+
+  /// [root], the demo's, rests on Pair with your PC after its Leave: a
+  /// fresh unpaired root, read from the keychain on the phone alone, takes
+  /// its place, drawing the same.
+  Future<void> _restsAfterDemo(PhoneRoot root) async {
+    if (!identical(root, _root) || !root._left) return;
+    final unpaired = await _unpaired();
+    if (identical(root, _root)) _show(unpaired);
+  }
+
+  /// Shows [root] in the place of the one that showed, which, the demo's,
+  /// ends with it: its agents' turns stop, and the handler behind the app
+  /// is told it shows no more.
   void _show(PhoneRoot root) {
+    final gone = _root;
     _root = root;
+    if (root.demo != null) _demoShows.hold();
+    if (!identical(gone, root) && gone.demo != null) {
+      gone.demo!.end();
+      if (root.demo == null) _demoShows.release();
+    }
     notifyListeners();
   }
 }
@@ -426,9 +557,10 @@ class PhoneRoots extends StatelessWidget {
       return ProviderScope(
         key: ObjectKey(root),
         overrides: [...overrides, ...root.overrides],
-        child: switch (root.opens) {
-          final screen? => _OpensOnceDrawn(screen, child: child),
-          null => child,
+        child: switch ((root.opens, root.demo)) {
+          (final screen?, _) => _OpensOnceDrawn(screen, child: child),
+          (null, final demo?) => _DemoOnceDrawn(demo, child: child),
+          (null, null) => child,
         },
       );
     },
@@ -460,6 +592,32 @@ class _OpensOnceDrawnState extends ConsumerState<_OpensOnceDrawn> {
         case PairScreen.type:
           screens.type();
       }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
+/// [child], the demo's, Home rising in its place once its first frame,
+/// Pair with your PC as the root before it drew it, is drawn, as after a
+/// pairing (A391).
+class _DemoOnceDrawn extends StatefulWidget {
+  const _DemoOnceDrawn(this.demo, {required this.child});
+
+  final DemoBackend demo;
+  final Widget child;
+
+  @override
+  State<_DemoOnceDrawn> createState() => _DemoOnceDrawnState();
+}
+
+class _DemoOnceDrawnState extends State<_DemoOnceDrawn> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) widget.demo.pairing.value = AppPairing.paired;
     });
   }
 

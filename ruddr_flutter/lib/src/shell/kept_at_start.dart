@@ -5,7 +5,8 @@ import 'bar_windows.dart';
 import 'changes_state.dart';
 import 'code_wrap.dart';
 import 'live_pages.dart';
-import 'plan.dart' show PlanToldFile, planToldAtStartProvider;
+import 'plan.dart'
+    show PlanToldFile, planToldAtStartProvider, planToldFileProvider;
 import 'rail_choices.dart';
 import 'search_engine.dart';
 import 'window_place.dart' show KeptWhole;
@@ -26,7 +27,9 @@ import 'window_place.dart' show KeptWhole;
 /// the build as run, so a later read would find nothing new. What you did
 /// with it, What's new closed among it, is the launch's too, held here
 /// outside the roots, each root starting from it as it stands
-/// ([changesHeldProvider]).
+/// ([changesHeldProvider]). A root takes the files with their values, to
+/// write to as you change them, and the builds' file [builds], which keeps
+/// What's new's; the demo's takes none ([keepsNothing]; A391).
 final class KeptAtStart {
   KeptAtStart({
     this.livePages,
@@ -35,6 +38,7 @@ final class KeptAtStart {
     this.railChoices,
     this.planTold,
     this.barWindows,
+    this.builds,
     this.changes,
   });
 
@@ -44,6 +48,32 @@ final class KeptAtStart {
   final RailChoicesFile? railChoices;
   final PlanToldFile? planTold;
   final BarWindowsFile? barWindows;
+  final BuildsFile? builds;
+
+  /// What a root that keeps nothing takes, the demo's (A382's map, §4;
+  /// A391): no file to write to, each said so, so that one the device's
+  /// overrides held as well would be refused as the root starts. Its
+  /// values start at their defaults.
+  static final keepsNothing = _files();
+
+  /// The providers of [livePages] to [builds], each the file given, or none.
+  static List<Override> _files({
+    LivePagesFile? livePages,
+    SearchEngineFile? searchEngine,
+    CodeWrapFile? codeWrap,
+    RailChoicesFile? railChoices,
+    PlanToldFile? planTold,
+    BarWindowsFile? barWindows,
+    BuildsFile? builds,
+  }) => [
+    livePagesFileProvider.overrideWithValue(livePages),
+    searchEngineFileProvider.overrideWithValue(searchEngine),
+    codeWrapFileProvider.overrideWithValue(codeWrap),
+    railChoicesFileProvider.overrideWithValue(railChoices),
+    planToldFileProvider.overrideWithValue(planTold),
+    barWindowsFileProvider.overrideWithValue(barWindows),
+    buildsFileProvider.overrideWithValue(builds),
+  ];
 
   /// What the build brought that the device hadn't shown, as What's new
   /// reads it from the builds it keeps, and keeps this build among them;
@@ -56,7 +86,8 @@ final class KeptAtStart {
   /// What the launch knows of its changes now, as its roots left it.
   ValueNotifier<KnownChanges>? _held;
 
-  /// What each holds now, as the provider a root starts from.
+  /// Each file, and what each holds now, as the providers a root starts
+  /// from.
   Future<List<Override>> read() async {
     Future<T?> now<T extends Object>(KeptWhole<T>? file) async =>
         file == null ? null : file.held ?? await file.read();
@@ -71,6 +102,15 @@ final class KeptAtStart {
         changes?.call() ?? Future.value(KnownChanges.none));
     final held = _held ??= ValueNotifier(known.started());
     return [
+      ..._files(
+        livePages: livePages,
+        searchEngine: searchEngine,
+        codeWrap: codeWrap,
+        railChoices: railChoices,
+        planTold: planTold,
+        barWindows: barWindows,
+        builds: builds,
+      ),
       changesAtStartProvider.overrideWithValue(known),
       changesHeldProvider.overrideWithValue(held),
       livePagesAtStartProvider.overrideWithValue(pages),
