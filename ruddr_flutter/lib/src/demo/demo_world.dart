@@ -197,59 +197,6 @@ final class DemoWorld {
 
   // Their threads.
 
-  /// Claude's call of [tool] on [summary], at [at], by its id [id]: a
-  /// file's read or edit naming it, a command by its description.
-  ToolCall _claudeCall(
-    String id,
-    DateTime at,
-    String tool,
-    ToolKind kind,
-    String summary, {
-    bool file = false,
-    bool running = false,
-  }) => ToolCall(
-    id: id,
-    at: at,
-    name: tool,
-    kind: kind,
-    asCalled: tool,
-    summary: summary,
-    summaryCode: file ? null : false,
-    files: file ? [summary] : null,
-    callId: 'toolu-$id',
-    running: running,
-  );
-
-  /// Codex's command [command], at [at], by its id [id].
-  ToolCall _codexCommand(
-    String id,
-    DateTime at,
-    String command, {
-    bool running = false,
-  }) => ToolCall(
-    id: id,
-    at: at,
-    name: 'command',
-    kind: ToolKind.run,
-    asCalled: 'CommandExecution',
-    summary: command,
-    summaryCode: true,
-    callId: 'call-$id',
-    running: running,
-  );
-
-  /// Codex's patch of [path], at [at], by its id [id].
-  ToolCall _codexEdit(String id, DateTime at, String path) => ToolCall(
-    id: id,
-    at: at,
-    name: 'Edit',
-    kind: ToolKind.edit,
-    asCalled: 'FileChange',
-    summary: path,
-    files: [path],
-    callId: 'call-$id',
-  );
-
   /// Each chat's thread, by its chat.
   late final threads = <ChatId, List<ThreadItem>>{
     mapTilesId: [
@@ -258,7 +205,7 @@ final class DemoWorld {
         at: _ago(48),
         text: 'Where does the map keep the tiles it has already drawn?',
       ),
-      _claudeCall('tiles-0b', _ago(47), 'Grep', ToolKind.search, 'tileCache'),
+      claudeCall('tiles-0b', _ago(47), 'Grep', ToolKind.search, 'tileCache'),
       AgentMessage(
         id: 'tiles-0c',
         at: _ago(46),
@@ -280,7 +227,7 @@ final class DemoWorld {
             'A miss on every load means the key differs between the write '
             'and the read. The zoom is the likeliest part of it.',
       ),
-      _claudeCall(
+      claudeCall(
         'tiles-3',
         _ago(8),
         'Read',
@@ -288,8 +235,8 @@ final class DemoWorld {
         '/work/atlas/src/tiles/cache.ts',
         file: true,
       ),
-      _claudeCall('tiles-4', _ago(7), 'Grep', ToolKind.search, 'cacheKey'),
-      _claudeCall(
+      claudeCall('tiles-4', _ago(7), 'Grep', ToolKind.search, 'cacheKey'),
+      claudeCall(
         'tiles-5',
         _ago(5),
         'Edit',
@@ -306,7 +253,7 @@ final class DemoWorld {
         text: 'Which docs do we ship with the release?',
       ),
       Thinking(id: 'docs-0b', at: _ago(30)),
-      _codexCommand('docs-0c', _ago(30), 'ls docs'),
+      codexCommand('docs-0c', _ago(30), 'ls docs'),
       AgentMessage(
         id: 'docs-0d',
         at: _ago(29),
@@ -330,14 +277,14 @@ final class DemoWorld {
             "I'll list the docs first, then check each page against the "
             'code it describes, the setup guide first.',
       ),
-      _codexCommand('docs-4', _ago(3), 'ls docs'),
+      codexCommand('docs-4', _ago(3), 'ls docs'),
       AgentMessage(
         id: 'docs-5',
         at: _ago(2),
         progress: true,
         text: 'Reading docs/setup.md',
       ),
-      _codexCommand(
+      codexCommand(
         'docs-6',
         _ago(2),
         "sed -n '1,160p' docs/setup.md",
@@ -346,7 +293,7 @@ final class DemoWorld {
     ],
     releaseNotesId: [
       YourMessage(id: 'notes-0a', at: _ago(44), text: 'Is 2.4 ready to tag?'),
-      _claudeCall(
+      claudeCall(
         'notes-0b',
         _ago(43),
         'Bash',
@@ -370,7 +317,7 @@ final class DemoWorld {
             'Twelve changes since 2.3, most of them small. How they read '
             'depends on how they are grouped.',
       ),
-      _claudeCall(
+      claudeCall(
         'notes-3',
         _ago(14),
         'Bash',
@@ -401,7 +348,7 @@ final class DemoWorld {
         at: _ago(58),
         text: 'What does someone new to atlas see first?',
       ),
-      _claudeCall(
+      claudeCall(
         'welcome-0b',
         _ago(57),
         'Read',
@@ -430,7 +377,7 @@ final class DemoWorld {
             'Three steps: make a map, bring in a layer, share it. Each '
             'needs a line on what it gives them.',
       ),
-      _claudeCall(
+      claudeCall(
         'welcome-3',
         _ago(31),
         'Write',
@@ -438,7 +385,7 @@ final class DemoWorld {
         '/work/atlas/$onboardingPageFile',
         file: true,
       ),
-      _claudeCall(
+      claudeCall(
         'welcome-4',
         _ago(26),
         'Bash',
@@ -463,7 +410,7 @@ final class DemoWorld {
         text: 'How long does a search take on the full harbor index?',
       ),
       Thinking(id: 'search-0b', at: _ago(95)),
-      _codexCommand('search-0c', _ago(95), 'npm run bench -- search'),
+      codexCommand('search-0c', _ago(95), 'npm run bench -- search'),
       AgentMessage(
         id: 'search-0d',
         at: _ago(93),
@@ -494,8 +441,8 @@ final class DemoWorld {
         progress: true,
         text: 'Settled on every word, in any order. Changing the matcher.',
       ),
-      _codexEdit('search-5', _ago(46), '/work/harbor/src/search/match.ts'),
-      _codexCommand('search-6', _ago(42), 'npm test -- search'),
+      codexEdit('search-5', _ago(46), '/work/harbor/src/search/match.ts'),
+      codexCommand('search-6', _ago(42), 'npm test -- search'),
       AgentMessage(
         id: 'search-7',
         at: _ago(39),
@@ -512,7 +459,7 @@ final class DemoWorld {
         text: 'How many plans does the pricing table show today?',
       ),
       Thinking(id: 'pricing-0b', at: _yesterday(54)),
-      _codexCommand(
+      codexCommand(
         'pricing-0c',
         _yesterday(54),
         'grep -c "plan:" src/pricing/plans.ts',
@@ -538,17 +485,17 @@ final class DemoWorld {
             'One layout as cards stacked by plan, one as a table that '
             'scrolls sideways. Capturing both themes.',
       ),
-      _codexEdit(
+      codexEdit(
         'pricing-4',
         _yesterday(18),
         '/work/tide/src/pricing/cards.tsx',
       ),
-      _codexEdit(
+      codexEdit(
         'pricing-5',
         _yesterday(12),
         '/work/tide/src/pricing/table.tsx',
       ),
-      _codexCommand('pricing-6', _yesterday(6), 'npm run captures -- pricing'),
+      codexCommand('pricing-6', _yesterday(6), 'npm run captures -- pricing'),
       AgentMessage(
         id: 'pricing-7',
         at: _yesterday(0),
@@ -776,6 +723,62 @@ li b { display: block; }
     (releaseNotesLayoutId, byAreaCapture): () => _notes(byArea: true),
   };
 }
+
+// The demo's calls, as its world's threads hold them and its agents'
+// turns write them (demo_script.dart).
+
+/// Claude's call of [tool] on [summary], at [at], by its id [id]: a
+/// file's read or edit naming it, a command by its description.
+ToolCall claudeCall(
+  String id,
+  DateTime at,
+  String tool,
+  ToolKind kind,
+  String summary, {
+  bool file = false,
+  bool running = false,
+}) => ToolCall(
+  id: id,
+  at: at,
+  name: tool,
+  kind: kind,
+  asCalled: tool,
+  summary: summary,
+  summaryCode: file ? null : false,
+  files: file ? [summary] : null,
+  callId: 'toolu-$id',
+  running: running,
+);
+
+/// Codex's command [command], at [at], by its id [id].
+ToolCall codexCommand(
+  String id,
+  DateTime at,
+  String command, {
+  bool running = false,
+}) => ToolCall(
+  id: id,
+  at: at,
+  name: 'command',
+  kind: ToolKind.run,
+  asCalled: 'CommandExecution',
+  summary: command,
+  summaryCode: true,
+  callId: 'call-$id',
+  running: running,
+);
+
+/// Codex's patch of [path], at [at], by its id [id].
+ToolCall codexEdit(String id, DateTime at, String path) => ToolCall(
+  id: id,
+  at: at,
+  name: 'Edit',
+  kind: ToolKind.edit,
+  asCalled: 'FileChange',
+  summary: path,
+  files: [path],
+  callId: 'call-$id',
+);
 
 /// The 2.4 notes on the phone, light, in shapes, half the phone's size: its
 /// bar and title, then the twelve changes as one list, the three that

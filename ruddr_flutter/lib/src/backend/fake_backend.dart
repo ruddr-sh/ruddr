@@ -150,6 +150,10 @@ class FakeBackend implements Backend {
            key: [...value],
        },
        _chats = _withThreads(chats, chatThreads),
+       _lastChat = chats.fold(0, (last, chat) => math.max(last, chat.id.value)),
+       _lastThread = chatThreads.values
+           .expand((threads) => threads)
+           .fold(0, (last, thread) => math.max(last, thread.id.value)),
        _states = {...states},
        _decisions = List.unmodifiable(
          _decisionsGiven(decisions, decisionViews, pages),
@@ -677,6 +681,11 @@ class FakeBackend implements Backend {
   /// unless it has one: Allowed or Denied as [answer] took it, else No
   /// answer.
   set chats(List<Chat> chats) {
+    // A row told with an id past the last one given counts as given.
+    _lastChat = chats.fold(
+      _lastChat,
+      (last, chat) => math.max(last, chat.id.value),
+    );
     _endGone(chats);
     if (!_answeredFollowed) {
       _chats = _withThreads(chats, _chatThreads);
@@ -1644,6 +1653,7 @@ class FakeBackend implements Backend {
   /// Sets [thread] as the server has it now, in its place, or last when
   /// it's new, and tells whoever watches its chat's threads.
   void tellThread(ChatThread thread) {
+    _lastThread = math.max(_lastThread, thread.id.value);
     final threads = _chatThreads.putIfAbsent(thread.chat, () => []);
     final at = threads.indexWhere((each) => each.id == thread.id);
     if (at < 0) {
@@ -1781,10 +1791,7 @@ class FakeBackend implements Backend {
     final now = _clock.now();
     final items = _threads.putIfAbsent(chat, () => []);
     final from = items.indexWhere((item) => item.id == fromItem);
-    final all = [for (final threads in _chatThreads.values) ...threads];
-    final id = ChatThreadId(
-      all.fold(0, (most, each) => math.max(most, each.id.value)) + 1,
-    );
+    final id = ChatThreadId(++_lastThread);
     final title = topic?.trim() ?? '';
     final thread = ChatThread(
       id: id,
@@ -2579,7 +2586,15 @@ class FakeBackend implements Backend {
   @override
   Future<void> interrupt(ChatId chat) async {
     interrupted.add(chat);
-    // Claude's own queue: not what the server keeps.
+    takeQueue(chat);
+  }
+
+  /// What waits in [chat]'s agent's own queue goes in, as its turn ends:
+  /// each message you queued behind that turn, the oldest first, as typed
+  /// now, a goal's under its goal's line still (Claude's own queue, not what
+  /// the server keeps), as the fake's Esc ends a turn ([interrupt]) and a
+  /// demo's turn ends.
+  void takeQueue(ChatId chat) {
     final queued = [
       for (final item in _threads[chat] ?? const <ThreadItem>[])
         if (item case YourMessage(queued: true, held: false)) item,
@@ -2594,6 +2609,7 @@ class FakeBackend implements Backend {
             at: _clock.now(),
             text: item.text,
             images: item.images,
+            goal: item.goal,
           ),
       ],
       gone: [for (final item in queued) item.id],
@@ -3098,9 +3114,7 @@ class FakeBackend implements Backend {
       (final model?, final effort?) => RunsOn(model, effort),
       _ => null,
     };
-    final id = ChatId(
-      _chats.fold(0, (last, chat) => math.max(last, chat.id.value)) + 1,
-    );
+    final id = _nextChat();
     final now = _clock.now();
     final project = noProject ? null : _projectFor(folder);
     if (name != null) _yours[id] = name;
@@ -3476,8 +3490,7 @@ class FakeBackend implements Backend {
     await teamStartHeld;
     final project = _projectFor(folder);
     final now = _clock.now();
-    var last = _chats.fold(0, (last, chat) => math.max(last, chat.id.value));
-    final lead = ChatId(++last);
+    final lead = _nextChat();
     final taken = {Role.coordinator};
     final members = <(ChatId, String, TeamAgent)>[];
     for (final member in team.members) {
@@ -3486,7 +3499,7 @@ class FakeBackend implements Backend {
         name = '${member.name ?? member.role}-$number';
       }
       taken.add(name);
-      members.add((ChatId(++last), name, member));
+      members.add((_nextChat(), name, member));
     }
     final roles = [...?projectRoles[project.id], ...roleFiles];
     Chat chatOf(ChatId id, TeamAgent agent, {String? memberName}) {
@@ -4271,9 +4284,7 @@ class FakeBackend implements Backend {
             .where((each) => each.id == repository.projectId)
             .firstOrNull ??
         _projectFor(repository.folder);
-    final id = ChatId(
-      _chats.fold(0, (last, chat) => math.max(last, chat.id.value)) + 1,
-    );
+    final id = _nextChat();
     final leading = coordinator == null
         ? null
         : _chats.where((chat) => chat.id == coordinator).firstOrNull;
@@ -5559,9 +5570,10 @@ class FakeBackend implements Backend {
   );
 
   /// Decision [id]'s agent replies [text] in its thread, as `ruddr decision
-  /// reply` does: its view's thread gains the reply, and its row waits on
-  /// you again, since now (S82), with a reply you haven't seen and no answer
-  /// (S76).
+  /// reply` does, in any state: its view's thread gains the reply, and its
+  /// row marks a reply you haven't seen. An open one waits on you again,
+  /// since now (S82), with no answer (S76); a settled one waits on no one,
+  /// as it did (decisions.md).
   void replyToDecision(DecisionId id, String text) {
     final view = _views[id]!;
     final entry = DecisionEntry(
@@ -5573,14 +5585,17 @@ class FakeBackend implements Backend {
     tellView(id, view.gained(entry));
     decisions = [
       for (final each in _decisions)
-        each.id == id
-            ? each.copyWith(
-                waitsOn: () => WaitsOn.you,
-                answered: () => null,
-                replyUnseen: true,
-                waitsSince: () => _clock.now(),
-              )
-            : each,
+        if (each.id != id)
+          each
+        else if (each.open)
+          each.copyWith(
+            waitsOn: () => WaitsOn.you,
+            answered: () => null,
+            replyUnseen: true,
+            waitsSince: () => _clock.now(),
+          )
+        else
+          each.copyWith(replyUnseen: true),
     ];
   }
 
@@ -6344,6 +6359,19 @@ class FakeBackend implements Backend {
   /// The highest number page [id]'s thread gave, a deleted note's or
   /// write's included, as the server never gives one twice.
   final _highestOnPage = <PageId, int>{};
+
+  /// The last id a chat took: the largest the world opened with, then
+  /// each one given since, a deleted chat's included, or told. It only goes
+  /// up, as the server never gives an id twice, whatever was deleted.
+  int _lastChat;
+
+  /// The id the next chat takes, a new chat's, one brought in, a team's
+  /// coordinator's and each member's: the one after the last given.
+  ChatId _nextChat() => ChatId(++_lastChat);
+
+  /// The last id a chat's thread took, as [_lastChat] counts chats': its
+  /// threads go with a deleted chat, their ids with them.
+  int _lastThread;
 
   /// The number page [id]'s next note, write or reply takes, after [view]'s
   /// and what was deleted.
