@@ -62,9 +62,27 @@ final class AnywhereEndpoint {
   /// The protocol a phone dials it with ([anywhereAlpn]).
   static const alpn = anywhereAlpn;
 
-  /// The relays a phone reaches it through where no direct path opens
+  /// The relays a phone reaches it through where no direct path opens:
+  /// Ruddr's three, São Paulo's alone up until Ruddr opens to others
   /// ([anywhereRelays]).
   static const deployedRelays = anywhereRelays;
+
+  /// The variable that names the relays it dials in place of
+  /// [deployedRelays] ([relaysIn]), as a server a test starts names its
+  /// own, or none, so that no test reaches Ruddr's.
+  static const relaysVariable = 'RUDDR_ANYWHERE_RELAYS';
+
+  /// The relays [environment] names by [relaysVariable], their URLs with a
+  /// comma between each, none where it's empty; [deployedRelays] where it
+  /// names none.
+  static List<String> relaysIn(Map<String, String> environment) =>
+      switch (environment[relaysVariable]) {
+        null => deployedRelays,
+        final named => [
+          for (final url in named.split(','))
+            if (url.trim() case final relay when relay.isNotEmpty) relay,
+        ],
+      };
 
   /// The variable that names the file of iroh's library to load, in place
   /// of the one beside the server's program ([libraryBeside]).
@@ -88,7 +106,8 @@ final class AnywhereEndpoint {
   /// The file of iroh's library it loads as it first binds.
   final String library;
 
-  /// The relays it dials: [deployedRelays], unless a test names its own.
+  /// The relays it dials: [deployedRelays], unless a test names its own
+  /// ([relaysIn]).
   final List<String> relays;
 
   final void Function(String message) _log;

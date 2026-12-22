@@ -17,9 +17,16 @@ import 'socket_pass.dart';
 const anywhereAlpn = 'ruddr/1';
 
 /// The relays a phone and its server reach each other through where no
-/// direct path opens, iroh-relay's at Linode (anywhere/p2 A), which chat 26
-/// deploys: none yet, so both run direct alone.
-const anywhereRelays = <String>[];
+/// direct path opens: Ruddr's own, iroh-relay's at Vultr, in the US, Brazil
+/// and Europe (anywhere/p2 A). Both ends know all three from the start, so
+/// adding one takes no new version (anywhere/p4 B). Until Ruddr opens to
+/// others, São Paulo's alone is up: the other two names resolve nowhere,
+/// and an endpoint takes none of them as its home relay.
+const anywhereRelays = <String>[
+  'https://relay-us.ruddr.sh/',
+  'https://relay-br.ruddr.sh/',
+  'https://relay-eu.ruddr.sh/',
+];
 
 /// The QUIC error code a stream whose other side broke is ended with.
 const _broken = 2;

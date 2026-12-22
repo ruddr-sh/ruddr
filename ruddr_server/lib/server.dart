@@ -1388,6 +1388,7 @@ Future<Serverpod> run(
       library:
           environment[AnywhereEndpoint.libraryVariable] ??
           AnywhereEndpoint.libraryBeside(Platform.resolvedExecutable),
+      relays: AnywhereEndpoint.relaysIn(environment),
       log: (message) => stderr.writeln('anywhere: $message'),
     )..follow(account.watch());
     pod.experimental.shutdownTasks.addTask('Anywhere', anywhere.close);

@@ -153,7 +153,8 @@ final class IrohAnywhere implements AnywhereWay {
   /// Where it asks for a server's home relay, and a pairing's admission.
   final AnywhereCloud cloud;
 
-  /// The relays it dials.
+  /// The relays it dials: Ruddr's three ([anywhereRelays]), São Paulo's
+  /// alone up until Ruddr opens to others, unless a test names its own.
   final List<String> relays;
 
   /// How long a dial waits for its connection.

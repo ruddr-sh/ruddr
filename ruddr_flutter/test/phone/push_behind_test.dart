@@ -10,6 +10,7 @@ import 'package:ruddr_flutter/src/phone/push.dart';
 import 'package:serverpod_client/serverpod_client.dart'
     show SerializationManager;
 
+import '../support/anywhere_ways.dart';
 import '../support/calls.dart';
 import '../support/decision_fixtures.dart';
 import '../support/fixtures.dart';
@@ -285,6 +286,7 @@ void main() {
         (api) => pairBehind('KTF4QX', api: api, keep: keep),
         keep: keep,
         built: () => null,
+        anywhere: StandInAnywhere(behind: port, reaches: false),
         within: const Duration(seconds: 1),
       ).timeout(_wellBeforeTheClaimsWait);
 

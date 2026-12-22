@@ -15,7 +15,9 @@ import 'scratch_core.dart';
 /// shell finds none of the host's agents, and runs none of their updaters,
 /// as Codex's `codex update`. Before them, the server's tests' `wslpath`
 /// (S547; `noWindows`), which names no drive of Windows', so it runs no
-/// program on the Windows beside WSL: no PowerShell loop, no reg.exe. It binds a port of the system's choosing, and
+/// program on the Windows beside WSL: no PowerShell loop, no reg.exe. Its
+/// Anywhere names no relays (`RUDDR_ANYWHERE_RELAYS`), so it never dials
+/// Ruddr's. It binds a port of the system's choosing, and
 /// [port] is the one it bound, read from its own sockets: never the
 /// service's 8740, nor Serverpod's 8080 to 8082, which the owner's other
 /// projects hold, and never a port another test's server answers on. Never
@@ -119,6 +121,7 @@ final class StartedServer {
         'SERVERPOD_API_SERVER_PORT': '${_port ?? 0}',
         'SERVERPOD_SERVICE_SECRET': 'ruddr-test-only-service-secret',
         'HC_SOCKET': _core.socketPath,
+        'RUDDR_ANYWHERE_RELAYS': '',
         ..._environment,
       },
       includeParentEnvironment: false,

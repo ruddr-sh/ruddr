@@ -50,7 +50,9 @@ Future<String> _build(String target) async {
 /// - a PATH of [directory]'s `bin`, where a test puts the stand-ins it
 ///   runs, then the tests' own stand-ins for the system's tools
 ///   ([noWindows]), then the system's folders alone;
-/// - a socket no core answers on, so it never reaches the owner's.
+/// - a socket no core answers on, so it never reaches the owner's;
+/// - no relays for Anywhere's endpoint, `RUDDR_ANYWHERE_RELAYS` empty, so
+///   it never dials Ruddr's.
 ///
 /// With [hcSession], the variables of a scratch hc session
 /// (ScratchSession.environment), its home, runtime and XDG folders and its
@@ -85,6 +87,7 @@ Map<String, String> serverEnvironment(
   'XDG_CONFIG_DIRS': '/etc/xdg',
   'XDG_DATA_DIRS': '/usr/local/share:/usr/share',
   'PATH': '$directory/bin:$noWindows:/usr/bin:/bin',
+  'RUDDR_ANYWHERE_RELAYS': '',
 };
 
 /// The folder of the tests' `wslpath` (S547), on each test server's PATH
