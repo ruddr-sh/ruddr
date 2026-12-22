@@ -1,2 +1,5 @@
 #include? "Pods/Target Support Files/Pods-Runner/Pods-Runner.release.xcconfig"
 #include "Generated.xcconfig"
+// The app's App Store profile, which release.sh names (S577); a build that
+// names none is signed as Xcode does by itself.
+PROVISIONING_PROFILE_SPECIFIER = $(RUDDR_APP_PROFILE)

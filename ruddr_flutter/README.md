@@ -246,7 +246,28 @@ view's own content rules hold it to them on iOS 15 and 16 too, where ATS
 lets every local host through. Pair with your PC asks iOS once to reach
 the Wi-Fi (`ios/Runner/LocalNetworkAsk.swift`), and waits for your answer,
 as Android 17's ask does; the simulator, which iOS never asks, goes on at
-once. Signing for a device or the App Store is still to come.
+once.
+
+What goes to the App Store comes from `ios/release.sh` (S577), on a Mac,
+over SSH too:
+
+```sh
+ios/release.sh <keys> <folder> --build-name=<version> --build-number=<n>
+ios/release.sh <keys> <folder> --build-name=<version> --build-number=<n> --upload
+```
+
+It builds the app for a real iPhone and signs it by hand, with the
+distribution certificate and the two App Store profiles in `<keys>`. The
+build has a home folder and a keychain of its own, which go once it's
+signed, or as the run ends, however it does: your keychains and your
+profiles are never read or changed. It checks what it signed, then leaves
+`Ruddr.ipa` in `<folder>`, new, with its SHA-256 in `done`. With `--upload`,
+it first sends the app to App Store Connect and waits for Apple's answer. It
+never asks for a review, and adds no tester. Its header names each file
+`<keys>` holds, a folder only you can read. Each upload takes a build number
+above the last one's, as Google Play's do, and `--dart-define` goes on to
+Flutter. A build of any other kind names no profile, and Xcode signs it as
+it does by itself.
 
 A call's push comes as an alert whose text is the placeholder "Ruddr" and
 its note, sealed to the phone's note key. Ruddr's Notification Service

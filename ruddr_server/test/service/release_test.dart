@@ -284,17 +284,17 @@ Future<String> _checkout(
 }) async {
   final root = await newScratch(prefix);
   await writeFiles(
-    '$root/ruddr_flutter/macos',
+    '$root/ruddr_flutter',
     {
-      'release.sh': await File(
-        '../ruddr_flutter/macos/release.sh',
-      ).readAsString(),
-      'check_signed.sh': await File(
-        '../ruddr_flutter/macos/check_signed.sh',
-      ).readAsString(),
-      'Runner.xcodeproj/project.pbxproj': project,
+      for (final path in [
+        'macos/release.sh',
+        'macos/check_signed.sh',
+        'tool/release_steps.sh',
+      ])
+        path: await File('../ruddr_flutter/$path').readAsString(),
+      'macos/Runner.xcodeproj/project.pbxproj': project,
     },
-    runnable: {'release.sh', 'check_signed.sh'},
+    runnable: {'macos/release.sh', 'macos/check_signed.sh'},
   );
   await writeFiles(
     root,

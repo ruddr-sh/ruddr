@@ -1,3 +1,6 @@
 // The extension's settings (S551): Flutter's, for the build's name and
 // number its Info.plist takes, as the app's are.
 #include? "../Flutter/Generated.xcconfig"
+// Its own App Store profile, which release.sh names (S577), as the app's is
+// in Flutter/Release.xcconfig.
+PROVISIONING_PROFILE_SPECIFIER = $(RUDDR_PUSH_PROFILE)

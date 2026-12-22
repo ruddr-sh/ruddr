@@ -34,36 +34,14 @@ set -eu
 profile=ruddr-notary
 macos=$(cd "$(dirname "$0")" && pwd)
 app_root=$(dirname "$macos")
+. "$app_root/tool/release_steps.sh"
 
 if [ $# -ne 1 ] || [ -z "$1" ]; then
   echo "usage: release.sh <folder>" >&2
   exit 2
 fi
-case $1 in
-  /*) out=$1 ;;
-  *) out=$(pwd)/$1 ;;
-esac
-if [ -e "$out" ] || [ -L "$out" ]; then
-  printf 'release.sh: %s is there already; nothing changed.\n' "$out" >&2
-  exit 1
-fi
-mkdir -p "$out"
+new_folder "$1"
 app=$out/Ruddr.app
-
-current=
-# Starts a step: its name in <folder>/step and in the output.
-step() {
-  current=$1
-  printf '%s\n' "$current" > "$out/step"
-  printf '== %s\n' "$current"
-}
-
-# Ends the release at the step running, saying why.
-failed() {
-  printf '%s: %s\n' "$current" "$1" > "$out/failed"
-  printf 'release.sh: %s: %s\n' "$current" "$1" >&2
-  exit 1
-}
 
 step team
 # The project's one Team ID, which its Release build signs for.
@@ -131,19 +109,6 @@ done
 rm -rf "$out/downloaded"
 
 step zip
-# Ruddr.zip is there only with its SHA-256 in done: hashed before it's
-# named, and done written last.
 ditto -c -k --sequesterRsrc --keepParent "$app" "$out/Ruddr.zip.part" ||
   failed "zipping the app failed"
-digest=$(shasum -a 256 "$out/Ruddr.zip.part") ||
-  failed "hashing the zip failed"
-digest=${digest%% *}
-[ -n "$digest" ] || failed "hashing the zip failed"
-printf '%s  Ruddr.zip\n' "$digest" > "$out/done.part" ||
-  failed "writing done failed"
-mv "$out/Ruddr.zip.part" "$out/Ruddr.zip" || failed "naming the zip failed"
-if ! mv "$out/done.part" "$out/done"; then
-  rm -f "$out/Ruddr.zip"
-  failed "writing done failed"
-fi
-printf 'The app is %s/Ruddr.zip\n' "$out"
+hand_out "$out/Ruddr.zip.part" Ruddr.zip
