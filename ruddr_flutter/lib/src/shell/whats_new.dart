@@ -15,6 +15,7 @@ import '../widgets/state_fade.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
 import 'changes_state.dart';
+import 'list_groups.dart';
 import 'message_text.dart';
 import 'time.dart';
 import '../widgets/unselected.dart';
@@ -102,6 +103,10 @@ class ChangeLine extends StatelessWidget {
   /// The room the timeline's rail and dots take before a line on it.
   static const railRoom = 28.0;
 
+  /// The room its icon takes, and how far in its words stand past it.
+  static const _iconRoom = 16.0;
+  static const wordsIn = _iconRoom + 10;
+
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
@@ -116,7 +121,7 @@ class ChangeLine extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SizedBox(
-            width: 16,
+            width: _iconRoom,
             child: Padding(
               padding: EdgeInsets.only(top: place._iconDrop),
               child: Align(
@@ -125,7 +130,7 @@ class ChangeLine extends StatelessWidget {
               ),
             ),
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: wordsIn - _iconRoom),
           Expanded(
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.baseline,
@@ -162,10 +167,11 @@ class ChangeLine extends StatelessWidget {
   }
 }
 
-/// A build's node on the timeline (`.tl-v`): its dot on the rail, filled
-/// for the build running, then its version, or Since the last one for
-/// what's pending (L282), when it first ran, and its commit; a build
-/// before versions by when it first ran.
+/// A node on the timeline (`.tl-v`): its dot on the rail, filled for the
+/// build running, then its version, or Since the last one for what's
+/// pending (L282), when it first ran, and its commit; a build before
+/// versions by when it first ran; a release its version and the day it
+/// went out.
 class _Node extends HookConsumerWidget {
   const _Node({
     super.key,
@@ -184,7 +190,20 @@ class _Node extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final clock = ref.watch(clockProvider);
-    final now = useTime(clock, (now) => buildLabelChanges(node.firstRan, now));
+    final at = node.at;
+    final now = useTime(
+      clock,
+      (now) => at == null
+          ? null
+          : node.release
+          ? dayLabelChanges(at, now)
+          : buildLabelChanges(at, now),
+    );
+    final when = at == null
+        ? null
+        : node.release
+        ? dayLabel(at, now)
+        : buildLabel(at, now);
     final dot = node.running
         ? Container(
             width: 15,
@@ -233,7 +252,7 @@ class _Node extends HookConsumerWidget {
             textBaseline: TextBaseline.alphabetic,
             children: [
               Text(
-                node.name ?? buildLabel(node.firstRan, now),
+                node.name ?? when ?? '',
                 style: TextStyle(
                   fontSize: place._size,
                   height: Fonts.height,
@@ -241,30 +260,105 @@ class _Node extends HookConsumerWidget {
                   color: palette.ink,
                 ),
               ),
-              const SizedBox(width: 8),
-              if (node.name != null) ...[
+              if (node.name != null && when != null) ...[
+                const SizedBox(width: 8),
                 Text(
-                  buildLabel(node.firstRan, now),
+                  when,
                   style: TextStyle(
                     fontSize: FontSizes.xs,
                     height: Fonts.height,
                     color: palette.ink3,
                   ),
                 ),
-                const SizedBox(width: 8),
               ],
-              Text(
-                node.commit,
-                style: TextStyle(
-                  fontFamily: Fonts.mono,
-                  fontSize: FontSizes.xs,
-                  height: Fonts.height,
-                  color: palette.ink3,
+              if (node.commit.isNotEmpty) ...[
+                const SizedBox(width: 8),
+                Text(
+                  node.commit,
+                  style: TextStyle(
+                    fontFamily: Fonts.mono,
+                    fontSize: FontSizes.xs,
+                    height: Fonts.height,
+                    color: palette.ink3,
+                  ),
                 ),
-              ),
+              ],
             ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// How many smaller changes a release's rest holds, as its line says it.
+String smallerChanges(int count) =>
+    count == 1 ? '1 smaller change' : '$count smaller changes';
+
+/// The line a release's rest folds under (`.fr-rest`, design page 107): how
+/// many [count] are, a chevron before them where an entry's icon stands,
+/// which turns as a click, a tap or a key opens the rest under it, and its
+/// words in full ink under the pointer or the keyboard.
+class RestLine extends StatelessWidget {
+  const RestLine({
+    super.key,
+    required this.count,
+    required this.place,
+    required this.open,
+    required this.onTap,
+  });
+
+  final int count;
+  final ChangesPlace place;
+  final bool open;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(left: ChangeLine.railRoom),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: ListButton.byKeyboard(
+          label: smallerChanges(count),
+          expanded: open,
+          onTap: onTap,
+          builder: (context, look) {
+            final color = Color.lerp(palette.ink3, palette.ink, look.hover)!;
+            return Padding(
+              padding: EdgeInsets.fromLTRB(
+                0,
+                place._entryRoom,
+                6,
+                place._entryRoom,
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SizedBox(
+                    width: ChangeLine._iconRoom,
+                    child: Center(
+                      heightFactor: 1,
+                      child: FoldChevron(open: open, color: color),
+                    ),
+                  ),
+                  const SizedBox(
+                    width: ChangeLine.wordsIn - ChangeLine._iconRoom,
+                  ),
+                  Text(
+                    smallerChanges(count),
+                    style: TextStyle(
+                      fontSize: place._size,
+                      height: Fonts.height,
+                      color: color,
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        ),
       ),
     );
   }
@@ -277,10 +371,11 @@ extension on Palette {
       place == ChangesPlace.phoneScreen ? page : surface;
 }
 
-/// The changes' timeline (`.tl`): a node for each build, the newest first,
-/// its changes under it, on one rail. [all] shows every node; otherwise the
-/// first alone, and the rest open in under it as [all] turns on. Its rail
-/// [goesOn] past its foot into the dots that end it.
+/// The changes' timeline (`.tl`): each of [nodes], the newest first, its
+/// changes under it, on one rail, and a release's rest folded under those,
+/// but for the ones [open] names, which [onRest] opens and folds. What
+/// [nodes] gains, as All changes brings the older ones, opens in at its
+/// place. Its rail [goesOn] past its foot into the dots that end it.
 ///
 /// A sliver: the app's long list ([GlideList]), which builds only the rows
 /// in view and a little past them, however many builds it holds (A194;
@@ -291,13 +386,19 @@ class ChangeTimeline extends StatelessWidget {
     super.key,
     required this.nodes,
     required this.place,
-    this.all = true,
+    this.open = const {},
+    required this.onRest,
     this.goesOn = true,
   });
 
   final List<ChangeNode> nodes;
   final ChangesPlace place;
-  final bool all;
+
+  /// The releases whose rest is open, each by its [ChangeNode.id].
+  final Set<String> open;
+
+  /// Opens or folds a release's rest.
+  final ValueChanged<ChangeNode> onRest;
   final bool goesOn;
 
   /// Where the rail's middle runs, in from the timeline's side.
@@ -307,24 +408,34 @@ class ChangeTimeline extends StatelessWidget {
     // A unit's file can hold several entries: each line is known by its
     // file and its place among the lines of that file.
     final places = <String, int>{};
+    ChangeLine line(Change change) => ChangeLine(
+      key: ValueKey((
+        'line',
+        node.id,
+        change.file,
+        places.update(change.file, (n) => n + 1, ifAbsent: () => 0),
+      )),
+      change: change,
+      place: place,
+    );
+    final opened = open.contains(node.id);
     return [
       _Node(
-        key: ValueKey(('node', node.build)),
+        key: ValueKey(('node', node.id)),
         node: node,
         place: place,
         first: first,
       ),
-      for (final change in node.changes)
-        ChangeLine(
-          key: ValueKey((
-            'line',
-            node.build,
-            change.file,
-            places.update(change.file, (n) => n + 1, ifAbsent: () => 0),
-          )),
-          change: change,
+      ...node.changes.map(line),
+      if (node.rest.isNotEmpty)
+        RestLine(
+          key: ValueKey(('rest', node.id)),
+          count: node.rest.length,
           place: place,
+          open: opened,
+          onTap: () => onRest(node),
         ),
+      if (opened) ...node.rest.map(line),
     ];
   }
 
@@ -332,8 +443,7 @@ class ChangeTimeline extends StatelessWidget {
   Widget build(BuildContext context) {
     final color = Palette.of(context).line2;
     final rows = [
-      for (final (at, node) in (all ? nodes : nodes.take(1)).indexed)
-        ..._nodeOf(node, first: at == 0),
+      for (final (at, node) in nodes.indexed) ..._nodeOf(node, first: at == 0),
     ];
     return SliverPadding(
       padding: EdgeInsets.symmetric(horizontal: place._side),
@@ -491,6 +601,11 @@ String changesCount(int count) => count == 1 ? '1 change' : '$count changes';
 /// the first as the sheet grows down, its top kept, ending in Older builds
 /// as you scroll while more lies below. On the phone, All changes grows the
 /// sheet to the screen's top as well, still a sheet.
+///
+/// On a release (changelog.md, *Releases*), What's new holds a node for each
+/// release new to this device, Changes one for each there is, and each has
+/// its rest folded under its lines as the sheet opens. Opening one on the
+/// phone grows the sheet too.
 class WhatsNewSheet extends HookConsumerWidget {
   const WhatsNewSheet({super.key, required this.all, required this.onClose});
 
@@ -504,69 +619,77 @@ class WhatsNewSheet extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final palette = Palette.of(context);
     final motion = Motion.of(context);
     final known = ref.watch(changesProvider);
     final phone = Popover.inSheet(context);
     final place = phone ? ChangesPlace.phoneSheet : ChangesPlace.sheet;
     final all = useState(this.all);
-    final scroll = useWheelGlideController();
+    final wheel = useWheelGlideController();
+    final timelineScroll = Popover.scrollOf(context) ?? wheel;
+    // The keyboard is the sheet's while it shows a release, whose rests Tab
+    // reaches; closing it gives it back to what had it. An install's folds
+    // nothing, and takes no key.
+    final keys = useFocusScopeNode(debugLabel: "What's new");
+    useEffect(() {
+      if (known.release != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (context.mounted) keys.requestFocus();
+        });
+      }
+      return null;
+    }, const []);
     final more = useState(false);
     // Whether the timeline is longer than the sheet shows: its length, never
     // where it is scrolled to, sets the room over the foot, so nothing moves
     // as it scrolls.
     final scrolls = useState(false);
-    // What's new is the first node: the running build's, with its news,
-    // which it keeps as it folds away once they're shown; Changes, every
-    // node.
-    final news = useRef<ChangeNode?>(null);
-    news.value = known.newsNode ?? news.value;
-    final nodes = switch (news.value) {
-      final news? when !all.value => [
-        news,
-        ...known.nodes.where((node) => node.build != news.build),
-      ],
-      _ => known.nodes,
-    };
+    // What's new is the running build's node, with its news, or a node for
+    // each release that is news, which it keeps as it folds away once
+    // they're shown, and the first node with none; Changes, every node.
+    final news = useRef(const <ChangeNode>[]);
+    if (known.newsNodes case final now when now.isNotEmpty) news.value = now;
+    final nodes = all.value
+        ? known.nodes
+        : news.value.isNotEmpty
+        ? news.value
+        : [...known.nodes.take(1)];
+    // The releases whose rest is open: none as the sheet opens, nor as
+    // Changes takes What's new's place in it.
+    final open = useState(const <String>{});
+    void turnRest(ChangeNode node) {
+      final opens = !open.value.contains(node.id);
+      open.value = opens
+          ? {...open.value, node.id}
+          : {...open.value.where((id) => id != node.id)};
+      if (opens) Popover.growSheet(context);
+    }
+
     void allChanges() {
       all.value = true;
+      // Changes has each release's rest folded, as it opens.
+      open.value = const {};
       // On the phone the sheet grows to the screen's top as well.
       Popover.growSheet(context);
     }
 
+    final release = known.release;
     final head = all.value
         ? WindowSheetHead(
             key: const ValueKey('Changes'),
             title: 'Changes',
-            line: switch (known.serverCommit) {
-              final commit when commit.isNotEmpty => 'the server runs $commit',
-              _ => null,
-            },
+            about: [
+              if (release != null) 'Ruddr $release',
+              if (known.serverRuns case final runs?) 'the server runs $runs',
+            ],
             onClose: onClose,
           )
-        : Row(
+        : _HeadWords(
             key: const ValueKey('What\'s new'),
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
-            children: [
-              Text(
-                'What\'s new',
-                style: TextStyle(
-                  fontSize: phone ? 17 : FontSizes.l,
-                  fontWeight: FontWeight.w600,
-                  height: Fonts.height,
-                  color: palette.ink,
-                ),
-              ),
-              const SizedBox(width: 10),
-              Text(
-                changesCount(nodes.firstOrNull?.changes.length ?? 0),
-                style: TextStyle(
-                  fontSize: phone ? 14 : FontSizes.s,
-                  height: Fonts.height,
-                  color: palette.ink3,
-                ),
-              ),
+            title: 'What\'s new',
+            about: [
+              release == null
+                  ? changesCount(nodes.firstOrNull?.changes.length ?? 0)
+                  : 'Ruddr $release',
             ],
           );
     final foot = all.value
@@ -575,7 +698,9 @@ class WhatsNewSheet extends HookConsumerWidget {
                   key: const ValueKey('older'),
                   children: [
                     TimelineGoesOn(
-                      label: 'Older builds as you scroll',
+                      label: release == null
+                          ? 'Older builds as you scroll'
+                          : 'Older releases as you scroll',
                       place: place,
                     ),
                   ],
@@ -601,7 +726,7 @@ class WhatsNewSheet extends HookConsumerWidget {
           );
     // Whether the foot holds anything: Changes' at its end holds nothing.
     final footed = !all.value || more.value;
-    final body = Column(
+    final timeline = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -633,12 +758,13 @@ class WhatsNewSheet extends HookConsumerWidget {
                 scrollbar: true,
                 // It takes the height of what it holds, up to the sheet's.
                 shrinkWrap: true,
-                controller: phone ? Popover.scrollOf(context) : scroll,
+                controller: timelineScroll,
                 slivers: [
                   ChangeTimeline(
                     nodes: nodes,
                     place: place,
-                    all: all.value,
+                    open: open.value,
+                    onRest: turnRest,
                     goesOn: footed,
                   ),
                 ],
@@ -646,6 +772,14 @@ class WhatsNewSheet extends HookConsumerWidget {
             ),
           ),
         ),
+      ],
+    );
+    final body = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Flexible(child: timeline),
         // Where the timeline goes on stands 4 px out, so its dots are on the
         // rail.
         Padding(
@@ -671,7 +805,21 @@ class WhatsNewSheet extends HookConsumerWidget {
       // Its head and foot stand their words 12 px further in, at the
       // phone's 20 (L128).
       phoneSides: SheetSizes.side - 12,
-      child: ReadSelection(child: body),
+      // A release's rest grows the phone's sheet to the screen's top however
+      // little it holds, and the foot stays at the sheet's own.
+      fills: release != null,
+      child: release == null
+          ? ReadSelection(child: body)
+          // Page Down, Page Up and the arrows scroll its timeline from
+          // wherever the keyboard is in it, which brings what it doesn't
+          // build yet, as a rest far down, where Tab reaches it.
+          : PrimaryScrollController(
+              controller: timelineScroll,
+              child: FocusScope(
+                node: keys,
+                child: ReadSelection(tabStop: false, child: body),
+              ),
+            ),
     );
   }
 
@@ -680,26 +828,53 @@ class WhatsNewSheet extends HookConsumerWidget {
 }
 
 /// The head of a sheet over the window, as Changes' and Keys' (`.wn-h`):
-/// its [title], then its [line] fainter, and its × at the end, which closes
-/// it ([onClose]), at the phone's sizes in the phone's sheet. Delete's and
-/// New team's heads start with their glyph instead ([SheetHead]).
+/// its [title], then what it's [about] fainter, and its × at the end, which
+/// closes it ([onClose]), at the phone's sizes in the phone's sheet. Delete's
+/// and New team's heads start with their glyph instead ([SheetHead]).
 class WindowSheetHead extends StatelessWidget {
   const WindowSheetHead({
     super.key,
     required this.title,
-    this.line,
+    this.about = const [],
     required this.onClose,
   });
 
   final String title;
-  final String? line;
+  final List<String> about;
   final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    crossAxisAlignment: CrossAxisAlignment.center,
+    children: [
+      Expanded(
+        child: _HeadWords(title: title, about: about),
+      ),
+      IconButtonGhost(
+        glyph: Glyphs.x,
+        label: 'Close',
+        small: !Popover.inSheet(context),
+        onPressed: onClose,
+      ),
+    ],
+  );
+}
+
+/// A sheet's [title], and beside it, fainter, what it's [about], as how many
+/// changes there are, a release's version or what the server runs. Where the
+/// sheet is too narrow for all of it beside the title, as on a phone, the
+/// next stands under the first, and one too long for a line wraps under
+/// itself.
+class _HeadWords extends StatelessWidget {
+  const _HeadWords({super.key, required this.title, required this.about});
+
+  final String title;
+  final List<String> about;
 
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final phone = Popover.inSheet(context);
-    final line = this.line;
     final words = Text(
       title,
       style: TextStyle(
@@ -710,41 +885,32 @@ class WindowSheetHead extends StatelessWidget {
       ),
     );
     return Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
+      crossAxisAlignment: CrossAxisAlignment.baseline,
+      textBaseline: TextBaseline.alphabetic,
       children: [
-        // Its line wraps under itself where the sheet is too narrow for it
-        // beside the title, as in a window narrowed to the phone's frame.
-        Expanded(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
-            children: [
-              // The title takes the room it needs beside its line, which
-              // takes the rest; alone, as Send feedback's, it wraps where
-              // the sheet is too narrow for it.
-              if (line == null) Flexible(child: words) else words,
-              if (line != null) ...[
-                const SizedBox(width: 10),
-                Flexible(
-                  child: Text(
-                    line,
+        // The title takes the room it needs beside what it's about, which
+        // takes the rest; alone, as Send feedback's, it wraps where the
+        // sheet is too narrow for it.
+        if (about.isEmpty) Flexible(child: words) else words,
+        if (about.isNotEmpty) ...[
+          const SizedBox(width: 10),
+          Flexible(
+            child: Wrap(
+              spacing: 10,
+              children: [
+                for (final each in about)
+                  Text(
+                    each,
                     style: TextStyle(
                       fontSize: phone ? 14 : FontSizes.s,
                       height: Fonts.height,
                       color: palette.ink3,
                     ),
                   ),
-                ),
               ],
-            ],
+            ),
           ),
-        ),
-        IconButtonGhost(
-          glyph: Glyphs.x,
-          label: 'Close',
-          small: !phone,
-          onPressed: onClose,
-        ),
+        ],
       ],
     );
   }
@@ -875,7 +1041,9 @@ class _NameButtonState extends State<_NameButton> {
 
 /// What a golden Reopen brings, as the pointer rests on it (design page
 /// 13, 5; `.wn.tip`): Reopen brings and how many, then each change, by
-/// kind, with no timeline.
+/// kind, with no timeline; or a release's version, its lines, and how many
+/// smaller changes come with them, in words, with nothing to open. One
+/// taller than the window has room for scrolls.
 class ReopenBrings extends StatelessWidget {
   const ReopenBrings({super.key, required this.changes});
 
@@ -892,6 +1060,8 @@ class ReopenBrings extends StatelessWidget {
       height: Fonts.height,
       color: palette.ink3,
     );
+    final first = changes.first;
+    final rest = changes.where((c) => c.release == ReleasePart.rest).length;
     return Container(
       width: width,
       padding: const EdgeInsets.fromLTRB(6, 10, 6, 8),
@@ -919,22 +1089,45 @@ class ReopenBrings extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 10),
-                Text(changesCount(changes.length), style: head),
+                Text(
+                  first.release == null
+                      ? changesCount(changes.length)
+                      : 'Ruddr ${first.version}',
+                  style: head,
+                ),
               ],
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (final change in changes)
-                  ChangeLine(
-                    change: change,
-                    place: ChangesPlace.tip,
-                    onRail: false,
-                  ),
-              ],
+          // As tall as what it holds, up to the window's room, past which it
+          // scrolls.
+          Flexible(
+            child: GlideScrollView(
+              bars: BarsAt.both,
+              scrollbar: true,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final change in changes)
+                    if (change.release != ReleasePart.rest)
+                      ChangeLine(
+                        change: change,
+                        place: ChangesPlace.tip,
+                        onRail: false,
+                      ),
+                  if (rest > 0)
+                    Padding(
+                      // Its words stand under the lines', past their icons.
+                      padding: EdgeInsets.fromLTRB(
+                        ChangeLine.wordsIn,
+                        ChangesPlace.tip._entryRoom,
+                        0,
+                        ChangesPlace.tip._entryRoom,
+                      ),
+                      child: Text(smallerChanges(rest), style: head),
+                    ),
+                ],
+              ),
             ),
           ),
         ],

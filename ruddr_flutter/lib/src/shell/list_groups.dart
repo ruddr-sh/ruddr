@@ -212,33 +212,81 @@ class GroupRow extends HookWidget {
 class ListButton extends StatelessWidget {
   const ListButton({
     super.key,
-    required this.hovered,
+    required ValueNotifier<bool> this.hovered,
     required this.label,
     this.selected,
     this.expanded,
     required this.onTap,
-    required this.child,
-  });
+    required Widget this.child,
+  }) : builder = null,
+       byKeyboard = false;
 
-  final ValueNotifier<bool> hovered;
+  /// One a keyboard reaches too ([Control.byKeyboard]), which draws itself
+  /// by how far the pointer's or the keyboard's rest on it has come.
+  const ListButton.byKeyboard({
+    super.key,
+    required this.label,
+    this.expanded,
+    required this.onTap,
+    required Widget Function(BuildContext context, ControlLook look)
+    this.builder,
+  }) : hovered = null,
+       selected = null,
+       child = null,
+       byKeyboard = true;
+
+  final ValueNotifier<bool>? hovered;
   final String label;
   final bool? selected;
   final bool? expanded;
   final VoidCallback onTap;
-  final Widget child;
+  final Widget? child;
+  final Widget Function(BuildContext context, ControlLook look)? builder;
+  final bool byKeyboard;
 
   @override
   Widget build(BuildContext context) => Control(
     onTap: onTap,
-    onHover: (over) => hovered.value = over,
+    onHover: switch (hovered) {
+      final hovered? => (over) => hovered.value = over,
+      null => null,
+    },
     restsOnMove: true,
+    byKeyboard: byKeyboard,
     says: ControlSays.label,
     label: label,
     selected: selected,
     expanded: expanded,
     words: ControlWords.apart,
     opaque: true,
+    builder: switch (builder) {
+      final builder? => (context, look, _) => builder(context, look),
+      null => null,
+    },
     child: child,
+  );
+}
+
+/// The chevron at the head of what folds, [size] big: it points at its name
+/// while it's folded, and turns down as it opens.
+class FoldChevron extends StatelessWidget {
+  const FoldChevron({
+    super.key,
+    required this.open,
+    this.size = 12,
+    required this.color,
+  });
+
+  final bool open;
+  final double size;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => AnimatedRotation(
+    turns: open ? .25 : 0,
+    duration: Motion.of(context).short,
+    curve: Motion.curve,
+    child: Glyph(Glyphs.chevronRight, size: size, color: color),
   );
 }
 
@@ -268,7 +316,6 @@ class FoldingSection extends HookWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    final motion = Motion.of(context);
     return ListButton(
       hovered: useState(false),
       label: '$name, $count',
@@ -281,12 +328,7 @@ class FoldingSection extends HookWidget {
               left: 8,
               top: padding.top - padding.bottom,
             ),
-            child: AnimatedRotation(
-              turns: open ? .25 : 0,
-              duration: motion.short,
-              curve: Motion.curve,
-              child: Glyph(Glyphs.chevronRight, size: 12, color: palette.ink4),
-            ),
+            child: FoldChevron(open: open, color: palette.ink4),
           ),
           Expanded(
             child: ListSection(name, count, padding: padding, note: note),
@@ -384,7 +426,6 @@ class FoldHead extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    final motion = Motion.of(context);
     final phone = FormFactor.of(context) == FormFactor.phone;
     return Semantics(
       button: true,
@@ -402,16 +443,7 @@ class FoldHead extends StatelessWidget {
                     : const EdgeInsets.fromLTRB(4, 12, 10, 4),
                 child: Row(
                   children: [
-                    AnimatedRotation(
-                      turns: open ? .25 : 0,
-                      duration: motion.short,
-                      curve: Motion.curve,
-                      child: Glyph(
-                        Glyphs.chevronRight,
-                        size: 14,
-                        color: palette.ink4,
-                      ),
-                    ),
+                    FoldChevron(open: open, size: 14, color: palette.ink4),
                     const SizedBox(width: 8),
                     ListSection(title, count, padding: EdgeInsets.zero),
                     if (news > 0) ...[

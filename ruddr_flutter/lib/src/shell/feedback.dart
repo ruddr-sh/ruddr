@@ -183,7 +183,9 @@ class AnswerSheet extends HookConsumerWidget {
     final phone = Popover.inSheet(context);
     final form = ref.watch(answerFormProvider);
     final answer = form.answer;
-    final version = ref.watch(changesProvider.select((c) => c.serverVersion));
+    final version = ref.watch(
+      changesProvider.select((c) => c.serverVersion ?? ''),
+    );
     // Your words take the keys as it opens, as Post's title does, so that
     // Escape closes it from wherever they were, a terminal's included.
     final wordsFocus = useFocusNode(debugLabel: "What's wrong with it?");

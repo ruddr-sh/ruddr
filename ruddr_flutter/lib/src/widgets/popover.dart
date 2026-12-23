@@ -557,7 +557,9 @@ class _PopoverState extends State<Popover> implements TickerProvider {
     _growing.dispose();
     _growth.dispose();
     _takes.dispose();
-    _keys.dispose();
+    // What floats goes after this, in the same frame, and what has the focus
+    // in there lets go of it through this node, which goes once it has.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _keys.dispose());
     super.dispose();
   }
 
@@ -2238,6 +2240,7 @@ class SheetPanel extends StatelessWidget {
     required this.padding,
     this.phoneSides = SheetSizes.side,
     this.onPage = false,
+    this.fills = false,
     required this.child,
   });
 
@@ -2252,6 +2255,11 @@ class SheetPanel extends StatelessWidget {
   /// less for what stands its own words further in, as What's new's
   /// timeline does.
   final double phoneSides;
+
+  /// Whether [child] is at least as tall as the phone's sheet has grown
+  /// ([Popover.growSheet]), as one whose foot stays at the sheet's own;
+  /// else it takes the height it needs, at the sheet's top.
+  final bool fills;
 
   final Widget child;
 
@@ -2300,16 +2308,34 @@ class SheetPanel extends StatelessWidget {
         // Its rows' hovers go by its ground (L512).
         child: StandingOn(
           raised: !onPage,
-          child: phone
-              ? Column(
+          child: !phone
+              ? child
+              : fills
+              ? Stack(
+                  fit: StackFit.passthrough,
+                  children: [
+                    const Positioned(
+                      top: 0,
+                      left: 0,
+                      right: 0,
+                      child: SheetGrab.onTop,
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.only(
+                        top: SheetGrab.onTopHeight,
+                      ),
+                      child: child,
+                    ),
+                  ],
+                )
+              : Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     SheetGrab.onTop,
                     Flexible(child: child),
                   ],
-                )
-              : child,
+                ),
         ),
       ),
     );
@@ -2649,6 +2675,11 @@ class SheetGrab extends StatelessWidget {
     ),
   );
 
+  /// How tall it stands there, its room and all.
+  static const onTopHeight =
+      SheetSizes.overGrab + _height + SheetSizes.underGrab;
+  static const _height = 4.0;
+
   final EdgeInsets margin;
 
   @override
@@ -2660,7 +2691,7 @@ class SheetGrab extends StatelessWidget {
           color: Palette.of(context).line2,
           borderRadius: BorderRadius.circular(Radii.round),
         ),
-        child: const SizedBox(width: 36, height: 4),
+        child: const SizedBox(width: 36, height: _height),
       ),
     ),
   );
