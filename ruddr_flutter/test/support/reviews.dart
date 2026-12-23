@@ -265,6 +265,56 @@ int codeWindowLines(WidgetTester tester, Finder code) =>
           .ceil(),
 );
 
+/// Each frame from now, as a click or a tap was just sent, until what it
+/// moves has ended: how far down the window [row]'s top stands, and whether
+/// [held], what the click opens or folds away, shows.
+Future<List<({double top, bool held})>> framesAsItMoves(
+  WidgetTester tester,
+  Finder row, {
+  required Finder held,
+}) async {
+  final step = Motion.full.short ~/ 10;
+  ({double top, bool held}) read() =>
+      (top: tester.getRect(row).top, held: held.evaluate().isNotEmpty);
+  await tester.pump();
+  final frames = [read()];
+  for (var passed = Duration.zero; passed <= motionLimit; passed += step) {
+    await tester.pump(step);
+    frames.add(read());
+  }
+  await letPageSettle(tester);
+  return frames..add(read());
+}
+
+/// Matches the frames [framesAsItMoves] gives of a row that stands at
+/// [stood] on each of them, while what it holds folds away: showing on the
+/// first, or, [atOnce], gone by then, and gone on the last.
+Matcher foldsUnderARowAt(double stood, {bool atOnce = false}) =>
+    _framesOfARowAt(stood, first: !atOnce, last: false);
+
+/// As [foldsUnderARowAt], while what it holds opens: showing on the last,
+/// and, [atOnce], on the first.
+Matcher opensUnderARowAt(double stood, {bool atOnce = false}) =>
+    _framesOfARowAt(stood, first: atOnce ? true : null, last: true);
+
+Matcher _framesOfARowAt(double stood, {bool? first, required bool last}) =>
+    isA<List<({double top, bool held})>>()
+        .having(
+          (frames) => [for (final frame in frames) frame.top],
+          "the row's top on each frame",
+          everyElement(moreOrLessEquals(stood)),
+        )
+        .having(
+          (frames) => frames.first.held,
+          'what it holds showing on the first frame',
+          first ?? anything,
+        )
+        .having(
+          (frames) => frames.last.held,
+          'what it holds showing at rest',
+          last,
+        );
+
 /// How much of the review's code's view its rows stand in drawing nothing
 /// there: neither a line's words, a ground that shows, a fold, a reviewed
 /// change's row, a file's head nor its end once known, as a row standing
@@ -1286,6 +1336,12 @@ int foldsOverEachOther(WidgetTester tester) {
 Finder get phoneCode => inReview(find.byType(ReviewPhoneCode));
 Finder inPhoneCode(Finder finder) =>
     descendant(of: phoneCode, matching: finder);
+
+/// The change's box on the phone's line reading [text], its change's first.
+Finder phoneBoxOn(String text) => find.descendant(
+  of: phoneLine(text),
+  matching: find.bySemanticsLabel(RegExp(r'^(Mark reviewed|Reviewed)$')),
+);
 
 /// The phone's line of the code reading [text], past its spaces, and its
 /// text, its first row's as it wraps ([lineTextReading]).

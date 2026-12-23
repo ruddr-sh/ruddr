@@ -13,7 +13,7 @@ import '../support/review_fixtures.dart';
 import '../support/review_lists.dart';
 import '../support/reviews.dart';
 import '../support/semantics.dart';
-import 'review_phone_test.dart' show line10, phoneBoxOn, removed12;
+import 'review_phone_test.dart' show line10, removed12;
 
 // The review's list on the phone as page 4 drew it (A135): its progress,
 // a commit on two lines, History and All changes under Commits; and each
