@@ -681,7 +681,7 @@ $quietTeam
 projects:
   app:
     branch: main
-    guard: GUARD_STATE=$ledger GUARD_PROFILE=small MAX_MEMORY=512M MAX_CPUS=1 GUARD_WAIT=0 MIN_AVAILABLE_MB=0 MIN_DISK_MB=0 $guard
+    guard: GUARD_OWN_COPY=1 GUARD_STATE=$ledger GUARD_PROFILE=small MAX_MEMORY=512M MAX_CPUS=1 GUARD_WAIT=0 MIN_AVAILABLE_MB=0 MIN_DISK_MB=0 $guard
     check: ${Platform.resolvedExecutable} format --output=none --set-exit-if-changed .
 ''');
             await world.passedWith(

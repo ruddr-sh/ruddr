@@ -84,6 +84,7 @@ Future<ProcessResult> _guarded(
   ['$folder/run.log', ...command],
   workingDirectory: folder,
   environment: {
+    'GUARD_OWN_COPY': '1',
     'GUARD_STATE': '$folder/state',
     'GUARD_TMP_ROOT': folder,
     'GUARD_PROFILE': 'small',

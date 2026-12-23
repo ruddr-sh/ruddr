@@ -308,8 +308,10 @@ var _runs = 0;
 
 /// The guard's settings of a run in [folder] ([_guarded]): over [folder]'s
 /// history, ledger and temp root and no drive, at the small profile capped
-/// at 1G, started at once, sampled each second, keeping no floor.
+/// at 1G, started at once, sampled each second, keeping no floor, by this
+/// checkout's own copy of the guard (L526).
 Map<String, String> _settingsOf(String folder) => {
+  'GUARD_OWN_COPY': '1',
   'GUARD_STATE': '$folder/state',
   'GUARD_TMP_ROOT': '$folder/tmp',
   'GUARD_DRIVE': '$folder/no-drive',
