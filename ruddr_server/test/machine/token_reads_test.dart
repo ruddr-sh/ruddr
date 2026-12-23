@@ -23,9 +23,10 @@ import 'support/subscriptions.dart';
 /// Each of Claude's subscriptions other than Main read with no message
 /// (S223; subscriptions.md, Each subscription's windows): while no chat
 /// runs on it, a hidden terminal on its token, nothing typed into it,
-/// stopped at its first label with windows; as Providers opens, at most
-/// once each half hour, and as the server starts or it's added while none
-/// of its windows are known.
+/// stopped at its first label with windows; as Providers opens, a minute
+/// after its last read ended, and while it's out too (S663); by Ruddr
+/// itself at most once each half hour; and as the server starts or it's
+/// added while none of its windows are known.
 void main() {
   const token = 'sk-ant-oat01-second-made-up';
   final opened = DateTime.utc(2026, 11, 28, 8);
@@ -397,11 +398,12 @@ void main() {
         () {
           late DateTime now;
           late MachineWorld world;
+          late int second;
 
           setUp(() async {
             now = opened;
             final subscriptions = await keptSubscriptions(builder);
-            await subscriptions.add('Second', token);
+            second = (await subscriptions.add('Second', token)).id!;
             world = await MachineWorld.start(
               now: () => now,
               subscriptions: subscriptions,
@@ -412,11 +414,11 @@ void main() {
           });
 
           test(
-            'when Providers opens at 08:00 and again at 08:29, '
+            'when Providers opens at 08:00, its read ending then, and again at 08:00:59, '
             'then Second is read once.',
             () async {
               await world.machine.readProviders();
-              now = DateTime.utc(2026, 11, 28, 8, 29);
+              now = DateTime.utc(2026, 11, 28, 8, 0, 59);
               await world.machine.readProviders();
 
               expect(world.readsRun, hasLength(1));
@@ -424,14 +426,52 @@ void main() {
           );
 
           test(
-            'when Providers opens at 08:00 and again at 08:30, '
+            'when Providers opens at 08:00, its read ending then, and again at 08:01, '
+            'then Second is read twice (S663).',
+            () async {
+              await world.machine.readProviders();
+              now = DateTime.utc(2026, 11, 28, 8, 1);
+              await world.machine.readProviders();
+
+              expect(world.readsRun, hasLength(2));
+            },
+          );
+
+          test(
+            'when Providers opens at 08:00 and Ruddr reads Second by itself at 08:29, '
+            'then Second is read once.',
+            () async {
+              await world.machine.readProviders();
+              now = DateTime.utc(2026, 11, 28, 8, 29);
+              await world.machine.tokenReads!.read(second);
+
+              expect(world.readsRun, hasLength(1));
+            },
+          );
+
+          test(
+            'when Providers opens at 08:00 and Ruddr reads Second by itself at 08:30, '
             'then Second is read twice.',
             () async {
               await world.machine.readProviders();
               now = DateTime.utc(2026, 11, 28, 8, 30);
-              await world.machine.readProviders();
+              await world.machine.tokenReads!.read(second);
 
               expect(world.readsRun, hasLength(2));
+            },
+          );
+
+          test(
+            'when Providers opens at 08:00, '
+            'then as its read returns, Second\'s row says no read under way, nor one that brought no windows, its windows read (S663).',
+            () async {
+              await world.machine.readProviders();
+
+              final row = claudeIn(world.machine.machine).last;
+              expect(
+                (row.lookingSince, row.lookedAt, row.readAt != null),
+                (null, null, true),
+              );
             },
           );
         },
@@ -689,6 +729,123 @@ void main() {
             test('then Second has no windows.', () {
               expect(windowsOf(claudeIn(world.machine.machine).last), isEmpty);
             });
+          });
+        },
+      );
+
+      group(
+        'Given Second kept, which no chat runs on, its read\'s status line labelling none, and reads that wait a moment for one,',
+        () {
+          late DateTime now;
+          late MachineWorld world;
+          late ProviderSubscription during;
+
+          setUpAll(() async {
+            now = opened;
+            final subscriptions = await keptSubscriptions(builder);
+            await subscriptions.add('Second', token);
+            world = await MachineWorld.start(
+              now: () => now,
+              subscriptions: subscriptions,
+              readsWithNoMessage: true,
+              readWait: const Duration(milliseconds: 300),
+            );
+          });
+
+          group('when Providers opens at 08:00, its read ending at 08:00:30,', () {
+            setUpAll(() async {
+              final read = world.machine.readProviders();
+              await until(
+                () => claudeIn(world.machine.machine).last.lookingSince != null,
+                what: 'Second\'s read under way in Providers',
+              );
+              during = claudeIn(world.machine.machine).last;
+              now = DateTime.utc(2026, 11, 28, 8, 0, 30);
+              await read;
+              await until(
+                () => claudeIn(world.machine.machine).last.lookingSince == null,
+                what: 'Second\'s read ended in Providers',
+              );
+            });
+
+            test(
+              'then while it ran, Second\'s row said a read under way since 08:00 (S663).',
+              () {
+                expect((during.lookingSince, during.lookedAt), (opened, null));
+              },
+            );
+
+            test(
+              'then Second\'s row says its last read ended at 08:00:30 with no windows (S663).',
+              () {
+                final row = claudeIn(world.machine.machine).last;
+                expect(
+                  (row.lookingSince, row.lookedAt),
+                  (
+                    null,
+                    DateTime.utc(2026, 11, 28, 8, 0, 30),
+                  ),
+                );
+              },
+            );
+          });
+        },
+      );
+
+      group(
+        'Given Second, a chat on it whose status line labelled its week 100% used, resetting Nov 30 at 01:00, '
+        'and its read\'s status line labelling its week 30% used,',
+        () {
+          late MachineWorld world;
+
+          setUpAll(() async {
+            final subscriptions = await keptSubscriptions(builder);
+            final second = await subscriptions.add('Second', token);
+            world = await MachineWorld.start(
+              now: () => opened,
+              subscriptions: subscriptions,
+              readsShow: (_) => limitsLabelOf([
+                weekWindow(used: 30, resetsAt: weekBack),
+              ], at: drawn),
+            );
+            final chat = await world.agent(
+              AgentKind.claude,
+              chatId: 2,
+              subscription: second.id,
+            );
+            world.limits(
+              chat,
+              limitsLabelOf([
+                weekWindow(used: 100, resetsAt: weekBack),
+              ], at: DateTime.utc(2026, 11, 28, 7, 59)),
+            );
+            await until(
+              () => claudeIn(world.machine.machine).last.outUntil != null,
+              what: 'Second out in Providers',
+            );
+          });
+
+          group('when Providers opens at 08:00,', () {
+            setUpAll(() async {
+              await world.machine.readProviders();
+              await until(
+                () => claudeIn(world.machine.machine).last.outUntil == null,
+                what: 'Second with room in Providers',
+              );
+            });
+
+            test('then Second is read once, its chat on it (S663).', () {
+              expect(world.readsRun, hasLength(1));
+            });
+
+            test(
+              'then Second has room, its week 30% used as its read labelled it.',
+              () {
+                expect(windowsOf(claudeIn(world.machine.machine).last), [
+                  (UsageWindowKind.week, 30.0, drawn),
+                ]);
+              },
+            );
           });
         },
       );
