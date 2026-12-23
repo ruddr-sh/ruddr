@@ -27,7 +27,7 @@ Terminal managers keep your hands on every agent, and autonomous bots run withou
 
 ## Get it
 
-**Ruddr is being released in the coming weeks.** Leave your email at [ruddr.sh](https://ruddr.sh/?ref=github), and you get one message when it opens, nothing else.
+**Ruddr is being released in the coming weeks.** Leave your email at [ruddr.sh](https://ruddr.sh/?ref=github), and you get a message when it opens. Unsubscribe any time.
 
 It will be free on your own machines, with no account, your phone on your own Wi-Fi or Tailscale included. [Anywhere](https://ruddr.sh/#pricing), the plan we sell, will reach them from your phone wherever you are, with a push when something waits on you.
 
