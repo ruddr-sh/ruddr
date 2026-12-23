@@ -199,6 +199,8 @@ import 'files/files_tree_event.dart' as _ifv2531e;
 import 'files/files_tree_event_kind.dart' as _imzs5doi;
 import 'files/files_worktree.dart' as _iqjan5kk;
 import 'files/files_worktree_kind.dart' as _iebu9ehu;
+import 'github/collaborator.dart' as _i7qm067u;
+import 'github/collaborator_place.dart' as _iq5qxngv;
 import 'github/pull_request_issue.dart' as _inr2scs9;
 import 'github/pull_request_lane.dart' as _i8gj18a2;
 import 'github/pull_request_row.dart' as _igofs35x;
@@ -571,6 +573,8 @@ export 'files/files_tree_event.dart';
 export 'files/files_tree_event_kind.dart';
 export 'files/files_worktree.dart';
 export 'files/files_worktree_kind.dart';
+export 'github/collaborator.dart';
+export 'github/collaborator_place.dart';
 export 'github/pull_request_issue.dart';
 export 'github/pull_request_lane.dart';
 export 'github/pull_request_row.dart';
@@ -957,6 +961,8 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_imzs5doi.FilesTreeEventKind>,
           _is.getType<_iqjan5kk.FilesWorktree>,
           _is.getType<_iebu9ehu.FilesWorktreeKind>,
+          _is.getType<_i7qm067u.Collaborator>,
+          _is.getType<_iq5qxngv.CollaboratorPlace>,
           _is.getType<_inr2scs9.PullRequestIssue>,
           _is.getType<_i8gj18a2.PullRequestLane>,
           _is.getType<_igofs35x.PullRequestRow>,
@@ -1329,6 +1335,8 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_imzs5doi.FilesTreeEventKind?>,
           _is.getType<_iqjan5kk.FilesWorktree?>,
           _is.getType<_iebu9ehu.FilesWorktreeKind?>,
+          _is.getType<_i7qm067u.Collaborator?>,
+          _is.getType<_iq5qxngv.CollaboratorPlace?>,
           _is.getType<_inr2scs9.PullRequestIssue?>,
           _is.getType<_i8gj18a2.PullRequestLane?>,
           _is.getType<_igofs35x.PullRequestRow?>,
@@ -1910,6 +1918,8 @@ class Protocol extends _is.DatabaseSerializationManager
           'FilesTreeEventKind',
           'FilesWorktree',
           'FilesWorktreeKind',
+          'Collaborator',
+          'CollaboratorPlace',
           'PullRequestIssue',
           'PullRequestLane',
           'PullRequestRow',
@@ -8221,6 +8231,12 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _iebu9ehu.FilesWorktreeKind) {
       return _iebu9ehu.FilesWorktreeKind.fromJson(data) as T;
     }
+    if (t == _i7qm067u.Collaborator) {
+      return _i7qm067u.Collaborator.fromJson(data) as T;
+    }
+    if (t == _iq5qxngv.CollaboratorPlace) {
+      return _iq5qxngv.CollaboratorPlace.fromJson(data) as T;
+    }
     if (t == _inr2scs9.PullRequestIssue) {
       return _inr2scs9.PullRequestIssue.fromJson(data) as T;
     }
@@ -9402,6 +9418,13 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _is.getType<_iebu9ehu.FilesWorktreeKind?>()) {
       return (data != null ? _iebu9ehu.FilesWorktreeKind.fromJson(data) : null)
+          as T;
+    }
+    if (t == _is.getType<_i7qm067u.Collaborator?>()) {
+      return (data != null ? _i7qm067u.Collaborator.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_iq5qxngv.CollaboratorPlace?>()) {
+      return (data != null ? _iq5qxngv.CollaboratorPlace.fromJson(data) : null)
           as T;
     }
     if (t == _is.getType<_inr2scs9.PullRequestIssue?>()) {
@@ -11691,6 +11714,8 @@ class Protocol extends _is.DatabaseSerializationManager
       _imzs5doi.FilesTreeEventKind => 'FilesTreeEventKind',
       _iqjan5kk.FilesWorktree => 'FilesWorktree',
       _iebu9ehu.FilesWorktreeKind => 'FilesWorktreeKind',
+      _i7qm067u.Collaborator => 'Collaborator',
+      _iq5qxngv.CollaboratorPlace => 'CollaboratorPlace',
       _inr2scs9.PullRequestIssue => 'PullRequestIssue',
       _i8gj18a2.PullRequestLane => 'PullRequestLane',
       _igofs35x.PullRequestRow => 'PullRequestRow',
@@ -12229,6 +12254,10 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'FilesWorktree';
       case _iebu9ehu.FilesWorktreeKind():
         return 'FilesWorktreeKind';
+      case _i7qm067u.Collaborator():
+        return 'Collaborator';
+      case _iq5qxngv.CollaboratorPlace():
+        return 'CollaboratorPlace';
       case _inr2scs9.PullRequestIssue():
         return 'PullRequestIssue';
       case _i8gj18a2.PullRequestLane():
@@ -13142,6 +13171,12 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'FilesWorktreeKind') {
       return deserialize<_iebu9ehu.FilesWorktreeKind>(data['data']);
+    }
+    if (dataClassName == 'Collaborator') {
+      return deserialize<_i7qm067u.Collaborator>(data['data']);
+    }
+    if (dataClassName == 'CollaboratorPlace') {
+      return deserialize<_iq5qxngv.CollaboratorPlace>(data['data']);
     }
     if (dataClassName == 'PullRequestIssue') {
       return deserialize<_inr2scs9.PullRequestIssue>(data['data']);

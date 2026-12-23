@@ -31,6 +31,7 @@ import '../widgets/glyph.dart';
 import '../widgets/middle_cut.dart' show lineWidthOf;
 import '../widgets/popover.dart';
 import '../widgets/side_roll.dart' show EdgeFades;
+import '../widgets/switch_band.dart';
 import '../widgets/unread_dot.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
@@ -121,8 +122,8 @@ class ProjectCode extends ConsumerWidget {
   final Project project;
 
   /// Whether Code's switch stands over what it shows, in a band of its own
-  /// ([CodeSwitchBand]), as where its view's header can't hold it beside
-  /// its heading (L482).
+  /// ([SwitchBand]), as where its view's header can't hold it beside its
+  /// heading (L482).
   final bool switchOver;
 
   @override
@@ -132,7 +133,10 @@ class ProjectCode extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        CodeSwitchBand(child: CodeSwitch(project: project.id)),
+        SwitchBand(
+          side: codeColumnSide,
+          child: CodeSwitch(project: project.id),
+        ),
         Expanded(child: view),
       ],
     );
@@ -158,11 +162,6 @@ Widget _codeView(Project project, CodeShows shows, {ChatId? chat}) => ViewSwap(
     ),
   },
 );
-
-/// How far Code's switch in a chat's Code door stands under the door's
-/// title, and over the column under it (review.md, *Round 5*, *Code's
-/// switch*).
-const codeSwitchBand = 12.0;
 
 /// A chat's code in its Code door (A156; review.md, *Round 4*, Where a
 /// review opens): Code's switch over what it shows, [shows], as the door
@@ -202,7 +201,8 @@ class ChatCode extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        CodeSwitchBand(
+        SwitchBand(
+          side: codeColumnSide,
           child: Tabs<CodeShows>(
             values: CodeShows.values,
             chosen: shows,
@@ -215,29 +215,6 @@ class ChatCode extends ConsumerWidget {
       ],
     );
   }
-}
-
-/// Code's switch, [child], in a band of its own over what it shows, from
-/// the edge both its views stand their content on, Files' Find's and
-/// Work's rows' ([codeColumnSide]; look.md, *Tabs*), as far under the head
-/// as over the column's edge, as the review's list holds its keys (A272;
-/// review.md, *Round 5*, *Code's switch*): a chat's Code door's, and a
-/// project's Code's where its header can't hold it (L482).
-class CodeSwitchBand extends StatelessWidget {
-  const CodeSwitchBand({super.key, required this.child});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(
-      codeColumnSide,
-      codeSwitchBand,
-      codeColumnSide,
-      codeSwitchBand,
-    ),
-    child: Align(alignment: Alignment.centerLeft, child: child),
-  );
 }
 
 /// What Code's head holds after its switch while Files shows (`.cvh .wt`,

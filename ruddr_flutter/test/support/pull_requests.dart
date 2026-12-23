@@ -1,8 +1,11 @@
+import 'package:flutter/material.dart' show TextField;
 import 'package:flutter/rendering.dart' show RenderParagraph;
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/pull_request.dart';
+import 'package:ruddr_flutter/src/shell/collaborators_list.dart';
 import 'package:ruddr_flutter/src/shell/list_groups.dart' show GroupRow;
 import 'package:ruddr_flutter/src/shell/project_prs.dart';
 import 'package:ruddr_flutter/src/shell/project_view.dart' show ProjectPageView;
@@ -11,6 +14,7 @@ import 'package:ruddr_flutter/src/theme/motion.dart';
 import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart' show IconButtonGhost;
 import 'package:ruddr_flutter/src/widgets/github_face.dart';
+import 'package:ruddr_flutter/src/widgets/whole_pixels.dart' show PixelLine;
 
 import 'app.dart';
 import 'captures.dart' show setDesktopDrawingSize;
@@ -449,12 +453,38 @@ abstract final class HarborPulls {
   /// Every one of harbor's open pull requests.
   static final all = [...collaborators, ...upgrades, ...drafts, ...community];
 
+  /// harbor's Collaborators list as page 98's sheet draws it (A385), in
+  /// made-up logins and in no order, as the server tells it: the authors
+  /// of [collaborators] from GitHub, harbor-owner yours, and dependabot,
+  /// which starts under Added by you.
+  static const listed = [
+    Collaborator(login: 'pallas-o', place: CollaboratorPlace.fromGitHub),
+    Collaborator(
+      login: 'harbor-owner',
+      you: true,
+      place: CollaboratorPlace.fromGitHub,
+    ),
+    Collaborator(
+      login: 'tolsen',
+      avatarUrl: 'https://avatars.example/u/tolsen',
+      place: CollaboratorPlace.fromGitHub,
+    ),
+    Collaborator(login: 'renata-v', place: CollaboratorPlace.fromGitHub),
+    Collaborator(login: 'mira-k', place: CollaboratorPlace.fromGitHub),
+    Collaborator(login: 'jbollard', place: CollaboratorPlace.fromGitHub),
+    Collaborator(login: 'dependabot', place: CollaboratorPlace.added),
+  ];
+
   /// The made-up projects' chats at rest, harbor on GitHub, its open pull
-  /// requests [rows].
-  static FakeBackend backend(List<PullRequest> rows) => FakeBackend(
+  /// requests [rows], and its Collaborators list [collaborators].
+  static FakeBackend backend(
+    List<PullRequest> rows, {
+    List<Collaborator> collaborators = const [],
+  }) => FakeBackend(
     chats: MadeUp.chats,
     projects: [MadeUp.atlas, MadeUp.harborOnGitHub, MadeUp.tide],
     pullRequests: {MadeUp.harbor.id: rows},
+    collaborators: {MadeUp.harbor.id: collaborators},
   );
 }
 
@@ -478,6 +508,21 @@ Future<void> startOnHarbor(
 
 /// The PRs view's lane on show.
 Finder get prsLane => find.byType(ProjectPullRequests);
+
+/// The hairline under the lane's pinned rows (page 98's n11), as it's laid
+/// out, its room above and below it and at its sides with it.
+Finder get pinnedLine =>
+    find.descendant(of: prsLane, matching: find.byType(PixelLine));
+
+/// The line itself that [pinnedLine] draws, without its room.
+Finder get pinnedLineDrawn => find
+    .descendant(
+      of: pinnedLine,
+      matching: find.byWidgetPredicate(
+        (widget) => widget is DecoratedBox || widget is ColoredBox,
+      ),
+    )
+    .first;
 
 /// The row of pull request [number].
 Finder prRow(int number) => find.byWidgetPredicate(
@@ -739,4 +784,90 @@ Future<void> clickPin(WidgetTester tester, int number) async {
   await mouse.moveTo(pin);
   await mouse.down(pin);
   await mouse.up();
+}
+
+/// The Collaborators list's sheet on show (A385).
+Finder get collaboratorsSheet => find.byType(CollaboratorsSheet);
+
+/// [login]'s row in the Collaborators list's sheet.
+Finder collaboratorRow(String login) => find.byWidgetPredicate(
+  (widget) => widget is CollaboratorRow && widget.login.login == login,
+);
+
+/// Clicks the PRs view's Collaborators list, and lets its sheet come down.
+Future<void> openCollaborators(WidgetTester tester) async {
+  await tester.tap(find.text(CollaboratorsButton.label));
+  await waitOutMotion(tester);
+}
+
+/// Clicks the ✕ of [login]'s row in the sheet, which takes it off the
+/// list, and lets the lanes take its pull requests to Community.
+Future<void> takeOff(WidgetTester tester, String login) async {
+  await tester.tap(
+    find.descendant(
+      of: collaboratorRow(login),
+      matching: find.byType(IconButtonGhost),
+    ),
+  );
+  await waitOutMotion(tester);
+}
+
+/// Types [login] in the sheet's Add a login…, presses Enter, and lets the
+/// lanes take it.
+Future<void> addLogin(WidgetTester tester, String login) async {
+  await tester.tap(
+    find.descendant(of: collaboratorsSheet, matching: find.byType(TextField)),
+  );
+  await tester.enterText(
+    find.descendant(of: collaboratorsSheet, matching: find.byType(TextField)),
+    login,
+  );
+  await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+  await waitOutMotion(tester);
+}
+
+/// The Collaborators list's sheet as it reads from its top: each group's
+/// name, then each of its rows as its login, "you" after yours, and its
+/// count, as "harbor-owner you · 3 open", its face's initials left out.
+List<String> collaboratorsRead(WidgetTester tester) {
+  final read = <(double, String)>[
+    for (final group in ['From GitHub', 'Added by you'])
+      (
+        tester
+            .getTopLeft(
+              find.descendant(
+                of: collaboratorsSheet,
+                matching: find.text(group),
+              ),
+            )
+            .dy,
+        group,
+      ),
+    for (final row in tester.widgetList<CollaboratorRow>(
+      find.descendant(
+        of: collaboratorsSheet,
+        matching: find.byType(CollaboratorRow),
+      ),
+    ))
+      (
+        tester.getTopLeft(collaboratorRow(row.login.login)).dy,
+        [
+          for (final text in tester.widgetList<Text>(
+            find.descendant(
+              of: collaboratorRow(row.login.login),
+              matching: find.byType(Text),
+            ),
+          ))
+            if (!find
+                .ancestor(
+                  of: find.byWidget(text),
+                  matching: find.byType(GitHubFace),
+                )
+                .evaluate()
+                .isNotEmpty)
+              _wordsOf(text),
+        ].join(' · '),
+      ),
+  ]..sort((a, b) => a.$1.compareTo(b.$1));
+  return [for (final (_, words) in read) words];
 }

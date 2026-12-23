@@ -2720,6 +2720,26 @@ final class ServerBackend implements Backend {
     required bool pinned,
   }) => throw UnimplementedError("A project's PR pins come with S556.");
 
+  /// A project's Collaborators list comes from the server with S556 too,
+  /// which adds its endpoint and lands with A385.
+  @override
+  Stream<List<Collaborator>> watchCollaborators(ProjectId project) =>
+      throw UnimplementedError(
+        "A project's Collaborators list comes with S556.",
+      );
+
+  @override
+  Future<void> addCollaborator(ProjectId project, String login) =>
+      throw UnimplementedError(
+        "Adding to a project's Collaborators list comes with S556.",
+      );
+
+  @override
+  Future<void> removeCollaborator(ProjectId project, String login) =>
+      throw UnimplementedError(
+        "Taking a login off a project's Collaborators list comes with S556.",
+      );
+
   /// By their keys: a changed row keeps its place, and a new one comes
   /// last. After a drop, the server's snapshot gives them again, whole, not
   /// read until its `read` comes (S159); a row or an event of a kind the

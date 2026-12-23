@@ -948,6 +948,22 @@ abstract interface class Backend {
     required bool pinned,
   });
 
+  /// Project [project]'s Collaborators list (the GitHub page's
+  /// Collaborators; design page 98's sheet): each login on it and where it
+  /// stands, those you added in the order you added them, as the list
+  /// opens, then again as one comes or goes.
+  Stream<List<Collaborator>> watchCollaborators(ProjectId project);
+
+  /// Adds [login] to project [project]'s list, under Added by you, which
+  /// moves its pull requests to Collaborators, for every device.
+  Future<void> addCollaborator(ProjectId project, String login);
+
+  /// Takes [login], a member from GitHub or one you added, off project
+  /// [project]'s list, which sends its pull requests to Community, for
+  /// every device: Community is everyone the list doesn't hold (page 98's
+  /// n10).
+  Future<void> removeCollaborator(ProjectId project, String login);
+
   /// Marks [changes] of review [page] reviewed, or with [marked] false
   /// takes their marks back, for every device.
   Future<void> markReview(PageId page, List<String> changes, bool marked);

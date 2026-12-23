@@ -87,6 +87,7 @@ class PullRequest {
     this.generatedLines = 0,
     this.uncounted = false,
     this.checks = 0,
+    this.runningChecks = 0,
     this.failedChecks = 0,
     this.failingCheck,
     required this.openedAt,
@@ -127,9 +128,11 @@ class PullRequest {
   final int generatedLines;
   final bool uncounted;
 
-  /// How many checks ran on its head, none for none, how many failed, and
-  /// the first that failed, by its name.
+  /// How many checks ran or run on its head, none for none, how many of
+  /// them still run, how many failed, and the first that failed, by its
+  /// name.
   final int checks;
+  final int runningChecks;
   final int failedChecks;
   final String? failingCheck;
 
@@ -148,30 +151,38 @@ class PullRequest {
   bool get yourMove => onYou && !draft;
 
   /// It pinned at [pin], or unpinned with null.
-  PullRequest pinned(int? pin) => PullRequest(
-    number: number,
-    title: title,
-    author: author,
-    avatarUrl: avatarUrl,
-    byYou: byYou,
-    closes: closes,
-    lane: lane,
-    draft: draft,
-    dependabot: dependabot,
-    move: move,
-    onYou: onYou,
-    requestedAgain: requestedAgain,
-    lines: lines,
-    files: files,
-    generatedLines: generatedLines,
-    uncounted: uncounted,
-    checks: checks,
-    failedChecks: failedChecks,
-    failingCheck: failingCheck,
-    openedAt: openedAt,
-    pin: pin,
-    reviewPending: reviewPending,
-  );
+  PullRequest pinned(int? pin) => _with(lane: lane, pin: pin);
+
+  /// It in [lane], as a change of the Collaborators list moves its
+  /// author's (the GitHub page's Collaborators, rule 2).
+  PullRequest inLane(PullRequestLane lane) => _with(lane: lane, pin: pin);
+
+  PullRequest _with({required PullRequestLane lane, required int? pin}) =>
+      PullRequest(
+        number: number,
+        title: title,
+        author: author,
+        avatarUrl: avatarUrl,
+        byYou: byYou,
+        closes: closes,
+        lane: lane,
+        draft: draft,
+        dependabot: dependabot,
+        move: move,
+        onYou: onYou,
+        requestedAgain: requestedAgain,
+        lines: lines,
+        files: files,
+        generatedLines: generatedLines,
+        uncounted: uncounted,
+        checks: checks,
+        runningChecks: runningChecks,
+        failedChecks: failedChecks,
+        failingCheck: failingCheck,
+        openedAt: openedAt,
+        pin: pin,
+        reviewPending: reviewPending,
+      );
 
   @override
   bool operator ==(Object other) =>
@@ -193,6 +204,7 @@ class PullRequest {
       other.generatedLines == generatedLines &&
       other.uncounted == uncounted &&
       other.checks == checks &&
+      other.runningChecks == runningChecks &&
       other.failedChecks == failedChecks &&
       other.failingCheck == failingCheck &&
       other.openedAt == openedAt &&
@@ -218,6 +230,7 @@ class PullRequest {
     generatedLines,
     uncounted,
     checks,
+    runningChecks,
     failedChecks,
     failingCheck,
     openedAt,
@@ -244,4 +257,52 @@ class PullRequests {
 
   @override
   int get hashCode => Object.hash(Object.hashAll(rows), read);
+}
+
+/// Where a login stands on a project's Collaborators list (the GitHub
+/// page's Collaborators, rules 1 and 2; design page 98's sheet).
+enum CollaboratorPlace {
+  /// GitHub's author association lists it, MEMBER, OWNER or COLLABORATOR,
+  /// with open pull requests: under From GitHub, its pull requests in
+  /// Collaborators until its ✕ takes it off the list and them to
+  /// Community, which is everyone the list doesn't hold (page 98's n10).
+  fromGitHub,
+
+  /// A login you added, under Added by you, dependabot from the start and a
+  /// member you removed once you add it back: its pull requests in
+  /// Collaborators until its ✕ sends them back.
+  added,
+}
+
+/// A login on a project's Collaborators list, whose pull requests go to its
+/// Collaborators lane: its login, its avatar's address, whether it's yours,
+/// and where it stands on the list. How many pull requests it has open is
+/// the PRs view's to count.
+@immutable
+class Collaborator {
+  const Collaborator({
+    required this.login,
+    this.avatarUrl = '',
+    this.you = false,
+    required this.place,
+  });
+
+  final String login;
+  final String avatarUrl;
+
+  /// Whether it's yours, which its row says after its login as "you".
+  final bool you;
+
+  final CollaboratorPlace place;
+
+  @override
+  bool operator ==(Object other) =>
+      other is Collaborator &&
+      other.login == login &&
+      other.avatarUrl == avatarUrl &&
+      other.you == you &&
+      other.place == place;
+
+  @override
+  int get hashCode => Object.hash(login, avatarUrl, you, place);
 }

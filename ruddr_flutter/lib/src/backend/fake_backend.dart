@@ -113,6 +113,7 @@ class FakeBackend implements Backend {
     Map<ChatId, AgentPage> reviewOpens = const {},
     Map<ProjectId, List<WorkRow>> work = const {},
     Map<ProjectId, List<PullRequest>> pullRequests = const {},
+    Map<ProjectId, List<Collaborator>> collaborators = const {},
     Map<(PageId, String, CodeSide), List<String>> reviewFiles = const {},
     Map<(PageId, String, CodeSide), CodeTokens> reviewTokens = const {},
     Map<ReviewPosition, List<ReviewDefinition>> reviewDefinitions = const {},
@@ -179,6 +180,10 @@ class FakeBackend implements Backend {
        },
        _pullRequests = {
          for (final MapEntry(:key, :value) in pullRequests.entries)
+           key: List.unmodifiable(value),
+       },
+       _collaborators = {
+         for (final MapEntry(:key, :value) in collaborators.entries)
            key: List.unmodifiable(value),
        },
        _reviewFiles = {...reviewFiles},
@@ -7868,6 +7873,106 @@ class FakeBackend implements Backend {
         row.number != number || (pinned && row.pin != null)
             ? row
             : row.pinned(pinned ? next : null),
+    ]);
+    _pullRequestChanges.add(project);
+  }
+
+  /// Each project's Collaborators list, by its id, as its changes leave it.
+  final Map<ProjectId, List<Collaborator>> _collaborators;
+  final _collaboratorChanges = StreamController<ProjectId>.broadcast();
+
+  /// The projects whose Collaborators list the server hasn't read yet, as
+  /// [holdCollaborators] leaves them: a watch tells nothing until
+  /// [tellCollaborators] does.
+  final _collaboratorsHeld = <ProjectId>{};
+  final _collaboratorFailures =
+      StreamController<(ProjectId, Object)>.broadcast();
+
+  @override
+  Stream<List<Collaborator>> watchCollaborators(ProjectId project) =>
+      Stream.multi((listener) {
+        List<Collaborator> now() => _collaborators[project] ?? const [];
+        if (!_collaboratorsHeld.contains(project)) listener.add(now());
+        final changes = _collaboratorChanges.stream
+            .where((changed) => changed == project)
+            .listen((_) => listener.add(now()));
+        final failures = _collaboratorFailures.stream
+            .where((failed) => failed.$1 == project)
+            .listen((failed) {
+              unawaited(changes.cancel());
+              listener
+                ..addError(failed.$2)
+                ..close();
+            });
+        listener.onCancel = () {
+          unawaited(failures.cancel());
+          return changes.cancel();
+        };
+      });
+
+  /// Holds project [project]'s Collaborators list unread: each watch opened
+  /// from now tells nothing until [tellCollaborators], as while the server
+  /// reads it from GitHub.
+  void holdCollaborators(ProjectId project) => _collaboratorsHeld.add(project);
+
+  /// Tells each watch of project [project]'s Collaborators list, and each
+  /// opened after, [list], as the server tells what it read.
+  void tellCollaborators(ProjectId project, List<Collaborator> list) {
+    _collaborators[project] = List.unmodifiable(list);
+    _collaboratorsHeld.remove(project);
+    _collaboratorChanges.add(project);
+  }
+
+  /// Ends each watch of project [project]'s Collaborators list open now
+  /// with [failure], as the server's reading of it failing does; a watch
+  /// opened after reads it again.
+  void failCollaborators(ProjectId project, Object failure) =>
+      _collaboratorFailures.add((project, failure));
+
+  /// Adds [login] last, under Added by you, with the avatar of its pull
+  /// requests, and moves them to Collaborators, as the server would. A
+  /// login on the list already, or none, adds nothing.
+  @override
+  Future<void> addCollaborator(ProjectId project, String login) async {
+    final list = _collaborators[project] ?? const <Collaborator>[];
+    if (login.isEmpty || list.any((on) => on.login == login)) return;
+    final rows = (_pullRequests[project] ?? const <PullRequest>[]).where(
+      (row) => row.author == login,
+    );
+    _collaborators[project] = List.unmodifiable([
+      ...list,
+      Collaborator(
+        login: login,
+        avatarUrl: rows.firstOrNull?.avatarUrl ?? '',
+        you: rows.any((row) => row.byYou),
+        place: CollaboratorPlace.added,
+      ),
+    ]);
+    _collaboratorChanges.add(project);
+    _moveRowsOf(project, login, PullRequestLane.collaborators);
+  }
+
+  /// Takes [login], a member from GitHub or one you added, off the list,
+  /// and sends its pull requests to Community, as the server would.
+  @override
+  Future<void> removeCollaborator(ProjectId project, String login) async {
+    final list = _collaborators[project] ?? const <Collaborator>[];
+    if (!list.any((on) => on.login == login)) return;
+    _collaborators[project] = List.unmodifiable([
+      for (final on in list)
+        if (on.login != login) on,
+    ]);
+    _collaboratorChanges.add(project);
+    _moveRowsOf(project, login, PullRequestLane.community);
+  }
+
+  /// Moves project [project]'s pull requests by [login] to [lane], and
+  /// tells each watch of them.
+  void _moveRowsOf(ProjectId project, String login, PullRequestLane lane) {
+    final rows = _pullRequests[project];
+    if (rows == null) return;
+    _pullRequests[project] = List.unmodifiable([
+      for (final row in rows) row.author == login ? row.inLane(lane) : row,
     ]);
     _pullRequestChanges.add(project);
   }

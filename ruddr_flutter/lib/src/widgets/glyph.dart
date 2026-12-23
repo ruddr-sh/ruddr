@@ -1228,6 +1228,24 @@ abstract final class Glyphs {
     ),
   ]);
 
+  /// `#i-people` as design page 98 draws it: two heads and shoulders, as
+  /// the PRs view's Collaborators list and a member's move between the
+  /// lanes.
+  static const people = GlyphData([
+    CircleMark(6, 5.6, 2.2, stroke: 1.3),
+    PathMark(
+      'M2.4 13c.3-2.2 1.8-3.5 3.6-3.5s3.3 1.3 3.6 3.5',
+      stroke: 1.3,
+      cap: StrokeCap.round,
+    ),
+    CircleMark(11.2, 6.1, 1.8, stroke: 1.3),
+    PathMark(
+      'M10.9 9.6c1.5 0 2.6 1.1 2.9 2.9',
+      stroke: 1.3,
+      cap: StrokeCap.round,
+    ),
+  ]);
+
   /// `#i-more` (the chat page's phone): three dots, one over the other, as
   /// an app bar's ⋮.
   static const more = GlyphData([
