@@ -4,6 +4,7 @@ import 'dart:ui' show BoxWidthStyle;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart' show SchedulerBinding;
 import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
@@ -519,18 +520,18 @@ class BoxLook {
   /// fewer than its own asks.
   BoxLook upTo(int lines) => _with(lines: lines);
 
-  /// How many lines it grows to in [height] of room, its edge's included,
-  /// its words scaled by [scaler] as its field scales them, the system's
-  /// text size: its own most while they fit, else as many as do, one at
-  /// the least.
-  int linesIn(double height, TextScaler scaler) {
-    final most = lines;
-    final line = scaler.scale(fontSize) * (lineHeight ?? Fonts.height);
-    final room = height - padding.vertical - words.vertical;
-    // A hair over, so that lines that fit exactly aren't lost to rounding.
-    final fit = ((room + .01) / line).floor();
-    return math.max(1, most == null ? fit : math.min(most, fit));
-  }
+  /// How many lines fit in [room], what a place that holds fewer than it
+  /// shows leaves for its words once the rest of the box is taken out, its
+  /// edge, its row, and what stands over its words, as the images waiting
+  /// there ([BoxInRoom]), its lines [line] tall as its field draws them:
+  /// as many as fit round its words' own room, one at the least.
+  int linesFitIn(double room, double line) =>
+      // A hair over, so that lines that fit exactly aren't lost to rounding.
+      math.max(1, ((room - words.vertical + .01) / line).floor());
+
+  /// Whether [room], as [linesFitIn] takes it, holds one of its lines.
+  bool holdsALineIn(double room, double line) =>
+      room - words.vertical + .01 >= line;
 
   /// How many lines it shows while it has the caret (polish.md, *4*), its
   /// lines [line] tall as its field draws them, in [room]: what's left for
@@ -680,10 +681,16 @@ class _RenderBoxFit extends RenderProxyBox {
   /// The place it stands in, the nearest.
   _RenderBoxPlace? _place;
 
+  /// The room it stands in, the nearest, where its place gives it one.
+  _RenderBoxRoom? _room;
+
   @override
   void attach(PipelineOwner owner) {
     super.attach(owner);
     for (var above = parent; above != null; above = above.parent) {
+      if (above is _RenderBoxRoom && _room == null && _place == null) {
+        _room = above..boxes.add(this);
+      }
       if (above is _RenderBoxPlace) {
         _place = above..boxes.add(this);
         break;
@@ -695,6 +702,8 @@ class _RenderBoxFit extends RenderProxyBox {
   void detach() {
     _place?.boxes.remove(this);
     _place = null;
+    _room?.boxes.remove(this);
+    _room = null;
     super.detach();
   }
 
@@ -720,16 +729,42 @@ class _RenderBoxFit extends RenderProxyBox {
     final rest = _look.lines;
     final height = _place?.height;
     final grows = _caret && height != null && rest != null;
+    // In a room that holds fewer lines than it shows, as many as fit there
+    // once the rest of it is taken out, as last measured (L122).
+    final room = _room?.room;
+    int? fit() => room == null || words.line <= 0 || !child.hasSize
+        ? null
+        : _look.linesFitIn(
+            room - (child.size.height - words.height),
+            words.line,
+          );
+    var most = fit();
+    int? within(int? lines) =>
+        most == null ? lines : math.min(lines ?? most, most);
     // Without the caret, at its lines at rest; with it, as last measured,
     // then measured again.
-    _show(grows ? words.lines ?? rest : rest);
+    _show(within(grows ? words.lines ?? rest : rest));
     child.layout(constraints, parentUsesSize: true);
     if (grows && words.line > 0) {
       final around = child.size.height - words.height;
-      _show(_look.linesWithCaretIn(height / 2 - around, words.line));
+      _show(within(_look.linesWithCaretIn(height / 2 - around, words.line)));
       // Again only where its field's lines changed.
       child.layout(constraints, parentUsesSize: true);
     }
+    // Measured again where the rest of it grew past the room, as the
+    // images' row opens in over its words.
+    if (room != null && child.size.height > room + .01) {
+      most = fit();
+      _show(within(words.lines));
+      child.layout(constraints, parentUsesSize: true);
+    }
+    _room?.short =
+        room != null &&
+        words.line > 0 &&
+        !_look.holdsALineIn(
+          room - (child.size.height - words.height),
+          words.line,
+        );
     size = child.size;
   }
 }
@@ -986,6 +1021,159 @@ class DraftWords implements BoxWords {
   @override
   ProviderListenable<String> get kept =>
       composerDraftsProvider.select((all) => all[key] ?? '');
+}
+
+/// A message box, [child], where its place gives it less room than its
+/// lines take, as a window shortened or a phone's sheet over its keyboard
+/// does: it grows a line at a time as it does anywhere, up to as many as
+/// that room holds once the rest of the box is measured, the images
+/// waiting over its words among it, and what you write scrolls inside it
+/// past them, the line you write whole at its foot, as every box's does
+/// (L122; [BoxLook.linesFitIn]). Given fewer, it glides to them as it does
+/// to any change of its lines, cut at the room's foot meanwhile. Where the
+/// room holds its lines, it is as tall as they are, never as the room.
+///
+/// It's read as it's laid out, in the same frame as the box in it, as a
+/// box's place is ([BoxPlace]).
+class BoxInRoom extends SingleChildRenderObjectWidget {
+  const BoxInRoom({super.key, required Widget super.child});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderBoxRoom();
+}
+
+class _RenderBoxRoom extends RenderProxyBox {
+  /// How tall the box in it may be at the most: null with no end.
+  double? room;
+
+  /// The boxes in it, laid out again as its room changes.
+  final boxes = <_RenderBoxFit>{};
+
+  /// Whether its room holds less than the box's least, one of its lines
+  /// with the rest of it, as its box last measured it.
+  bool short = false;
+
+  /// What it tells whether it is [short], the nearest.
+  _RenderBoxRoomsShort? _watch;
+
+  final _clip = LayerHandle<ClipRectLayer>();
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    for (var above = parent; above != null; above = above.parent) {
+      if (above is _RenderBoxRoomsShort) {
+        _watch = above;
+        break;
+      }
+    }
+  }
+
+  @override
+  void detach() {
+    _watch?.tell(this, short: false);
+    _watch = null;
+    super.detach();
+  }
+
+  @override
+  void performLayout() {
+    final most = constraints.maxHeight;
+    final now = most.isFinite ? most : null;
+    if (now != room) {
+      room = now;
+      invokeLayoutCallback<BoxConstraints>((_) {
+        for (final box in boxes) {
+          box.markNeedsLayout();
+        }
+      });
+    }
+    final child = this.child;
+    if (child == null) {
+      size = constraints.smallest;
+      return;
+    }
+    child.layout(
+      constraints.copyWith(minHeight: 0, maxHeight: double.infinity),
+      parentUsesSize: true,
+    );
+    size = constraints.constrain(child.size);
+    _watch?.tell(this, short: short);
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final child = this.child;
+    if (child == null) return;
+    if (child.size.height <= size.height) {
+      _clip.layer = null;
+      context.paintChild(child, offset);
+      return;
+    }
+    _clip.layer = context.pushClipRect(
+      needsCompositing,
+      offset,
+      Offset.zero & size,
+      super.paint,
+      oldLayer: _clip.layer,
+    );
+  }
+
+  @override
+  void dispose() {
+    _clip.layer = null;
+    super.dispose();
+  }
+}
+
+/// Tells [onShort] whether a box in [child] stands in a room that holds
+/// less than its least, one of its lines with the rest of it ([BoxInRoom]),
+/// as a phone's sheet turned sideways over its keyboard can: told once the
+/// frame that measured it ends, and again only as that changes.
+class BoxRoomsShort extends SingleChildRenderObjectWidget {
+  const BoxRoomsShort({
+    super.key,
+    required this.onShort,
+    required Widget super.child,
+  });
+
+  final ValueChanged<bool> onShort;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderBoxRoomsShort(onShort);
+
+  @override
+  void updateRenderObject(BuildContext context, RenderObject renderObject) =>
+      (renderObject as _RenderBoxRoomsShort).onShort = onShort;
+}
+
+class _RenderBoxRoomsShort extends RenderProxyBox {
+  _RenderBoxRoomsShort(this.onShort);
+
+  ValueChanged<bool> onShort;
+
+  /// The rooms in it that are short.
+  final _short = <_RenderBoxRoom>{};
+
+  /// Whether it last told that one was, or will.
+  var _told = false;
+
+  /// Takes whether [room] is [short], and tells [onShort] as that changes
+  /// for the rooms in it, once the frame ends.
+  void tell(_RenderBoxRoom room, {required bool short}) {
+    if (short) {
+      _short.add(room);
+    } else {
+      _short.remove(room);
+    }
+    final now = _short.isNotEmpty;
+    if (now == _told) return;
+    _told = now;
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      if (attached && _told == now) onShort(now);
+    });
+  }
 }
 
 /// The one box a message is written in, everywhere one is (A70; the owner,

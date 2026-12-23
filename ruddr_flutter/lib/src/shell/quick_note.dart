@@ -746,37 +746,22 @@ class _NoteDialog extends HookConsumerWidget {
     // Ctrl+Enter in the box keeps the note through the box's own keys,
     // which leave a word an input method is composing to it. In a window
     // too short for its most lines, it grows to as many as the room the
-    // rest leaves it holds, and what you write scrolls inside it past them,
-    // the line you write whole at its foot, as every box's does, Keep in
-    // reach under it.
-    final messageBox = LayoutBuilder(
-      builder: (context, room) => UnconstrainedBox(
-        constrainedAxis: Axis.horizontal,
-        alignment: Alignment.topLeft,
-        // Shortened, the window gives it fewer lines, and it glides to them
-        // as it does to any change of its lines, cut at the room's foot
-        // meanwhile.
-        clipBehavior: Clip.hardEdge,
-        child: MessageBox(
-          draft: draft,
-          hint: 'Note',
-          look: BoxLook.quickNote.upTo(
-            BoxLook.quickNote.linesIn(
-              room.maxHeight,
-              MediaQuery.textScalerOf(context),
-            ),
-          ),
-          // Its images wait as chips over its words, its clip at the
-          // dialog's foot (design page 20; L114).
-          clip: false,
-          pick: pick.value,
-          send: BoxSend.none,
-          enterSends: false,
-          onEnter: keep,
-          ground: palette.page,
-          focus: box,
-          typeIn: typeIn,
-        ),
+    // rest leaves it holds, Keep in reach under it.
+    final messageBox = BoxInRoom(
+      child: MessageBox(
+        draft: draft,
+        hint: 'Note',
+        look: BoxLook.quickNote,
+        // Its images wait as chips over its words, its clip at the
+        // dialog's foot (design page 20; L114).
+        clip: false,
+        pick: pick.value,
+        send: BoxSend.none,
+        enterSends: false,
+        onEnter: keep,
+        ground: palette.page,
+        focus: box,
+        typeIn: typeIn,
       ),
     );
     return Focus(

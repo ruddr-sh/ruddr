@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/decision.dart';
+import 'package:ruddr_flutter/src/shell/composer.dart' show SendButton;
 import 'package:ruddr_flutter/src/shell/decision_field.dart';
 import 'package:ruddr_flutter/src/shell/decision_view.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
@@ -874,43 +875,106 @@ void main() {
       await settle(tester);
     }
 
+    // In the phone's frame, the phone's one foot (design page 108, A418).
+    Finder inPhoneFoot(Finder finder) => find.descendant(
+      of: inPanel(find.byType(PhoneDecisionFoot)),
+      matching: finder,
+    );
+
+    /// The ground the box's ↑ stands on, as it rests.
+    Color? arrowGround(WidgetTester tester) =>
+        (tester
+                    .widget<DecoratedBox>(
+                      inPhoneFoot(
+                        find.descendant(
+                          of: find.byType(SendButton),
+                          matching: find.byType(DecoratedBox),
+                        ),
+                      ),
+                    )
+                    .decoration
+                as BoxDecoration)
+            .color;
+
+    /// Whether the box's ↑ is faded, as it is while it can't send.
+    bool arrowFaded(WidgetTester tester) =>
+        tester
+            .widget<Opacity>(
+              inPhoneFoot(
+                find.descendant(
+                  of: find.byType(SendButton),
+                  matching: find.byType(Opacity),
+                ),
+              ).first,
+            )
+            .opacity <
+        1;
+
     testWidgets('when words are written, '
-        "then the field's Send is in ink, as it sends a note alone.", (
+        "then the box's ↑ is in ink, as it sends a note alone (L344, A418).", (
       tester,
     ) async {
       await showOnPhone(tester);
 
-      await writeInDecision(tester, 'Which screen is primary?');
+      await tester.enterText(
+        inPhoneFoot(find.byType(EditableText)),
+        'Which screen is primary?',
+      );
+      await tester.pump();
 
-      final send = footButton('Send');
-      expect(faceOf(tester, send), inkFace(paletteOf(tester, send)));
+      expect(
+        arrowGround(tester),
+        paletteOf(tester, inPhoneFoot(find.byType(SendButton))).ink,
+      );
     });
 
     testWidgets('when A is tapped, '
-        "then the field's Answer A is gold, as it answers.", (tester) async {
-      await showOnPhone(tester);
-
-      await tester.tap(inPanel(find.text('Docked, with Pop out')));
-      await settle(tester);
-
-      final answer = footButton('Answer A');
-      expect(faceOf(tester, answer), goldFace(paletteOf(tester, answer)));
-    });
-
-    testWidgets('when A is tapped, words are written and A is tapped again, '
-        "then the field's Send is back in ink, for the note kept.", (
+        'then Answer A is gold under the box, as it answers (A418).', (
       tester,
     ) async {
       await showOnPhone(tester);
 
       await tester.tap(inPanel(find.text('Docked, with Pop out')));
       await settle(tester);
-      await writeInDecision(tester, 'Which screen is primary?');
-      await tester.tap(inPanel(find.text('Docked, with Pop out')));
-      await settle(tester);
 
-      final send = footButton('Send');
-      expect(faceOf(tester, send), inkFace(paletteOf(tester, send)));
+      final answer = inPhoneFoot(find.widgetWithText(Button, 'Answer A'));
+      expect(faceOf(tester, answer), goldFace(paletteOf(tester, answer)));
     });
+
+    testWidgets(
+      'when A is tapped, words are written and A is tapped again, '
+      "then the box's ↑ is back in ink, for the note kept, and nothing answers (L344, A418).",
+      (tester) async {
+        await showOnPhone(tester);
+
+        await tester.tap(inPanel(find.text('Docked, with Pop out')));
+        await settle(tester);
+        await tester.enterText(
+          inPhoneFoot(find.byType(EditableText)),
+          'Which screen is primary?',
+        );
+        await tester.pump();
+        await tester.tap(inPanel(find.text('Docked, with Pop out')));
+        await settle(tester);
+
+        final arrow = inPhoneFoot(find.byType(SendButton));
+        expect(
+          (
+            arrows: arrow.evaluate().length,
+            ground: arrowGround(tester),
+            faded: arrowFaded(tester),
+            answers: inPhoneFoot(
+              find.textContaining('Answer'),
+            ).evaluate().length,
+          ),
+          (
+            arrows: 1,
+            ground: paletteOf(tester, arrow).ink,
+            faded: false,
+            answers: 0,
+          ),
+        );
+      },
+    );
   });
 }

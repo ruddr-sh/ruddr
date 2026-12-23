@@ -97,8 +97,9 @@ class _RenderLeastHeight extends RenderAligningShiftedBox {
 /// [top] over [body] over [foot], all the room tall, [body] taking what the
 /// other two leave. Given less room than [top] and [foot] take, [body] gives
 /// way first, to nothing, and then [top] goes out of sight above, [foot]
-/// standing on the room's foot: nothing in it overflows (L122). [top] and
-/// [foot] are as tall as they are, [body] as tall as it is given.
+/// standing on the room's foot: nothing in it overflows (L122). [top] is as
+/// tall as it is, [foot] as tall as it is up to the room, which a box in it
+/// takes its lines from, and [body] as tall as it is given.
 class GiveWay extends CustomMultiChildLayout {
   GiveWay({
     super.key,
@@ -129,7 +130,10 @@ class _GiveWayLayout extends MultiChildLayoutDelegate {
   void performLayout(Size size) {
     final loose = BoxConstraints.tightFor(width: size.width);
     final top = layoutChild(_Part.top, loose).height;
-    final foot = layoutChild(_Part.foot, loose).height;
+    final foot = layoutChild(
+      _Part.foot,
+      loose.copyWith(maxHeight: size.height),
+    ).height;
     final body = math.max(0.0, size.height - top - foot);
     layoutChild(_Part.body, BoxConstraints.tight(Size(size.width, body)));
     shift = math.max(0.0, top + foot - size.height);
