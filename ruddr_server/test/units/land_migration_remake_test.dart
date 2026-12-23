@@ -9,6 +9,7 @@ import '../integration/test_tools/serverpod_test_tools.dart';
 import 'support/harbor.dart';
 import 'support/land_gates.dart';
 import 'support/land_pool.dart';
+import 'support/land_pulls.dart';
 import 'support/stand_in_gh.dart';
 import 'support/stand_in_hosts.dart';
 import 'support/unit_world.dart' show briefOf;
@@ -1020,6 +1021,178 @@ projects:
                       'Unexpected end of input (at character 2)',
                     ),
                   );
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given harbor, a Serverpod project whose tables dock and buoy each have a name, at its first migration,',
+        () {
+          late Harbor harbor;
+
+          setUpAll(() async {
+            harbor = await Harbor.make({
+              'dock': 'class: Dock\ntable: dock\nfields:\n  name: String\n',
+              'buoy': 'class: Buoy\ntable: buoy\nfields:\n  name: String\n',
+            });
+          });
+
+          group(
+            'and a team whose project app lands on main, main holding harbor, '
+            'and S80, adding dock\'s berth with its migration, landed, '
+            'and S81, adding buoy\'s depth with its migration, and S82, changing the note at the top of the migration registry, each made before S80 landed, passed,',
+            () {
+              late LandPool pool;
+              late String note;
+
+              setUpAll(() async {
+                const registry =
+                    'harbor_server/migrations/migration_registry.txt';
+                final committed = harbor.committed[registry]!;
+                final [_, ...rest] = committed.split('\n');
+                note = '### Made by harbor\'s own generator, never by hand';
+                pool = await LandPool.start(
+                  sessionBuilder,
+                  remakes: remakes,
+                  projects: (_) => 'projects:\n  app:\n    branch: main\n',
+                  committed: harbor.committed,
+                  passed: {
+                    'S80': await harbor.changing('dock', _dockWithBerth),
+                    'S81': await harbor.changing(
+                      'buoy',
+                      'class: Buoy\ntable: buoy\nfields:\n'
+                          '  name: String\n  depth: int?\n',
+                    ),
+                    'S82': {
+                      registry: [note, ...rest].join('\n'),
+                    },
+                  },
+                );
+                await pool.land('S80');
+                await pool.untilLanded('S80');
+                await pool.world.units.lands;
+              });
+
+              group('when you land S81 and S82 together,', () {
+                late List<(int, LandPhase)> lands;
+                late List<String> registry;
+
+                setUpAll(() async {
+                  await pool.world.units.land(
+                    pool.coordinator.token,
+                    ['S81', 'S82'],
+                    message: 'feat: Add S81\nfeat: Add S82',
+                  );
+                  await pool.world.units.lands;
+                  lands = [
+                    for (final land in await pool.world.landsOf(
+                      pool.coordinator,
+                    ))
+                      (land.units.length, land.phase),
+                  ];
+                  registry =
+                      (await _harborOnMain(
+                            pool,
+                          ))['harbor_server/migrations/migration_registry.txt']!
+                          .split(
+                            '\n',
+                          );
+                });
+
+                test(
+                  'then both land in the one land, never split, S82\'s patch applied after S81\'s migration was made again, whose registry it changes (S620).',
+                  () {
+                    expect(lands, [
+                      (1, LandPhase.landed),
+                      (2, LandPhase.landed),
+                    ]);
+                  },
+                );
+
+                test(
+                  'then main\'s registry holds S82\'s note at its top, and three migrations, the last made again for S81.',
+                  () {
+                    expect(registry.first, note);
+                    expect(_registryIn(registry.join('\n')), hasLength(3));
+                  },
+                );
+              });
+            },
+          );
+
+          group(
+            'and a team whose project app lands on main by pull request, pushed to its remote, with a part app, of app/, with a check of its own, '
+            'and S80, adding dock\'s berth with its migration, and S81, adding buoy\'s depth with its migration, each over harbor\'s first, passed, each landed by pull request in that order,',
+            () {
+              late PullLands lands;
+              late String head81;
+
+              setUpAll(() async {
+                lands = await PullLands.start(
+                  sessionBuilder,
+                  remakes: remakes,
+                  projects: (_) =>
+                      'projects:\n  app:\n    branch: main\n'
+                      '    push: [main]\n    parts:\n'
+                      '      app: { paths: [app/], check: \'true\' }\n',
+                  committed: harbor.committed,
+                  passed: {
+                    'S80': await harbor.changing('dock', _dockWithBerth),
+                    'S81': await harbor.changing(
+                      'buoy',
+                      'class: Buoy\ntable: buoy\nfields:\n'
+                          '  name: String\n  depth: int?\n',
+                    ),
+                  },
+                );
+                await lands.land('S80');
+                await lands.land('S81');
+                head81 = await lands.headOf('unit/S81');
+              });
+
+              group(
+                'when S80\'s CI passes and a minute passes, and after it S81\'s,',
+                () {
+                  late String main;
+                  late String again;
+                  late String parent;
+                  late UnitLand land;
+                  late int merges;
+
+                  setUpAll(() async {
+                    await lands.gh.checksOn(await lands.headOf('unit/S80'), {
+                      'project': 'pass',
+                    });
+                    await lands.aMinutePasses();
+                    await lands.gh.checksOn(head81, {'project': 'pass'});
+                    await lands.aMinutePasses();
+                    final world = lands.pool.world;
+                    main = await world.git(lands.remote, ['rev-parse', 'main']);
+                    again = await lands.headOf('unit/S81');
+                    parent = await world.git(lands.remote, [
+                      'rev-parse',
+                      '$again^',
+                    ]);
+                    land = await lands.pool.landOf('S81');
+                    merges = lands.gh.callsOf('pr merge').length;
+                  });
+
+                  test(
+                    'then S81 was pushed again on S80\'s merge, its migration made again, though S80 touches none of its parts (S620).',
+                    () {
+                      expect(again, isNot(head81));
+                      expect(parent, main);
+                      expect(land.entries!.single.remade?.migration, isNotNull);
+                    },
+                  );
+
+                  test('then S81 runs its CI again, unmerged.', () {
+                    expect(land.phase, LandPhase.checking);
+                    expect(merges, 1);
+                  });
                 },
               );
             },

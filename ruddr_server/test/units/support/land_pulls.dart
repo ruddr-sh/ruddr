@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/units/migration_remake.dart';
 import 'package:ruddr_server/src/units/units.dart';
 
 import '../../hc/support/waits.dart' show until;
@@ -33,14 +34,18 @@ final class PullLands {
   final String remote;
 
   /// Starts it, its settings' `projects:` as [projects] gives them for
-  /// the scripts' folder, each of [passed], by its name, passed, writing
-  /// the files it names, its units' clock [now], the wall clock's unless
-  /// given, and each of its gh calls killed once [ghWait] passed, by its
-  /// [timers], which the test fires (S451).
+  /// the scripts' folder, main holding [committed]'s files first, when
+  /// given, each of [passed], by its name, passed, writing the files it
+  /// names, its units' clock [now], the wall clock's unless given, and
+  /// each of its gh calls killed once [ghWait] passed, by its [timers],
+  /// which the test fires (S451), and its patches' migrations made again
+  /// in [remakes]' folder, when given (S496).
   static Future<PullLands> start(
     TestSessionBuilder sessionBuilder, {
     required String Function(String scripts) projects,
     required Map<String, Map<String, String>> passed,
+    Map<String, String> committed = const {},
+    MigrationRemakes? remakes,
     DateTime Function()? now,
     Duration ghWait = const Duration(minutes: 2),
   }) async {
@@ -50,6 +55,8 @@ final class PullLands {
       sessionBuilder,
       projects: projects,
       passed: passed,
+      committed: committed,
+      remakes: remakes,
       landGh: gh.gh,
       landGhWait: ghWait,
       timers: timers,

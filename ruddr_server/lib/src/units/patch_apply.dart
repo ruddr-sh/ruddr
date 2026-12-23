@@ -388,7 +388,11 @@ Future<RemadeMigration> _madeAgain(
     if (added.exitCode != 0) throw cannot(_words(added));
   }
   if (!cached) {
-    final written = await git(['checkout-index', '-f', '--', ...paths]);
+    // Its files' times noted in the index as they're written (`-u`), so a
+    // later patch of the same land that changes one of them applies: an
+    // entry added by its object alone holds none, and git's apply to the
+    // index refuses its file as one that "does not match index" (S620).
+    final written = await git(['checkout-index', '-f', '-u', '--', ...paths]);
     if (written.exitCode != 0) throw cannot(_words(written));
   }
   return RemadeMigration(
