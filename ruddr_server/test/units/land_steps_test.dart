@@ -1320,7 +1320,7 @@ wait
             'trap "exit 0" TERM; while :; do sleep 0.2; done',
             rerun: 'echo rerun >> $fakes/reran',
             guard:
-                'GUARD_STATE=$fakes/state GUARD_TMP_ROOT=$fakes '
+                'GUARD_OWN_COPY=1 GUARD_STATE=$fakes/state GUARD_TMP_ROOT=$fakes '
                 'GUARD_PROFILE=small MAX_MEMORY=256M MAX_CPUS=1 GUARD_WAIT=0 '
                 'GUARD_CPU_WAIT=0 SAMPLE_SECONDS=1 MIN_AVAILABLE_MB=0 '
                 'MIN_DISK_MB=0 GUARD_DRIVE=$fakes/no-drive '

@@ -31,6 +31,7 @@ void main() {
           ).absolute.path,
           ['$folder/run.log', 'sleep', '60'],
           environment: {
+            'GUARD_OWN_COPY': '1',
             'GUARD_STATE': '$folder/state',
             'GUARD_TMP_ROOT': folder,
             'GUARD_PROFILE': 'small',
@@ -382,6 +383,7 @@ void main() {
         ],
         workingDirectory: folder,
         environment: {
+          'GUARD_OWN_COPY': '1',
           'GUARD_STATE': '$folder/state',
           'GUARD_TMP_ROOT': folder,
           'GUARD_PROFILE': 'small',
@@ -439,6 +441,7 @@ Future<ProcessResult> _guarded(
   ).absolute.path,
   ['$folder/run.log', ...command],
   environment: {
+    'GUARD_OWN_COPY': '1',
     'GUARD_STATE': '$folder/state',
     'GUARD_TMP_ROOT': folder,
     'GUARD_PROFILE': 'small',
@@ -499,6 +502,7 @@ Future<Process> _guarding(String folder, {required String sendsTerm}) async {
     ],
     workingDirectory: folder,
     environment: {
+      'GUARD_OWN_COPY': '1',
       'GUARD_STATE': '$folder/state',
       'GUARD_TMP_ROOT': folder,
       'GUARD_PROFILE': 'small',

@@ -8,6 +8,14 @@
 # MIN_AVAILABLE_MB, so the Mac's own use comes first; its CPU cap is noted, never enforced; the drive floor is WSL's.
 # Everything else, its settings, profiles, history, ledger, summary and digest, is the same on both.
 # Usage: guarded-test.sh <log-file> <command...>
+# One guard for the machine (L526): a copy started from a worktree hands its run, its words, its environment and its
+# folder as they were, over to the copy at the same path in its repository's main checkout, the one git's common
+# directory sits in, before it reads or writes anything, so every run on the machine waits in one line by one set of
+# rules, whatever its tree's base. It runs itself where that checkout has no copy, where it is that checkout's own,
+# as on GitHub's runners and in a clone, and with GUARD_OWN_COPY=1.
+# A run starts without GIT_DIR, GIT_WORK_TREE and GIT_INDEX_FILE (L526): set by another repository's tool, they made
+# Flutter read its own version through them, from a repository not its own, and every `pub get` on the machine failed
+# (23 December, 04:10). The guard says on its standard error which of them it unset.
 # Env: GUARD_PROFILE (default suite) - the run's hard caps, a cgroup with no swap:
 #        small  6G,  4 CPUs - a few test files at -j 4 or less;
 #        suite  13G, 8 CPUs - the Flutter suite at -j 8, with the 1 GB its temporary files hold in memory at once;
@@ -52,6 +60,8 @@
 #        CPU cap at what is free, at least 1: for a test of what the guard does around its run, on a machine whose
 #        room isn't the test's (S412: in a test on a GitHub runner, a land's guard waited for 14 GB of disk room in
 #        a /dev/shm of 3.9 GB until the test timed out). Its floors, MIN_AVAILABLE_MB and MIN_DISK_MB, still hold.
+#      GUARD_OWN_COPY (default 0) - 1 runs this copy, never the main checkout's: for the guard's own tests, which test
+#        their tree's copy, and its author's runs of a copy they changed (L526).
 #      GUARD_CPU_WAIT (default 1) - 0 starts the run once the machine has its memory and disk, without waiting for
 #        idle CPUs, its CPU cap its own from the start: its GUARD_CPU_WEIGHT shares the CPUs with the runs already
 #        going, as a land's check takes them (team.yaml's guard; S450: at a load of 27 on 15 CPUs, a server land
@@ -115,6 +125,34 @@
 # TERM, with its tests unrun, and a land reads an exit past 127 as a kill's, never running its tests again.
 # Never edit this file in place while a run uses it: bash reads it by offset. Replace it with a rename.
 set -uo pipefail
+# Before anything reads git, the hand-over below too, no other repository's git variables (L526).
+guard_git_set=""
+for guard_git in GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE; do
+  [[ -n ${!guard_git+set} ]] && guard_git_set="${guard_git_set:+$guard_git_set }$guard_git"
+done
+if [[ -n $guard_git_set ]]; then
+  echo "GUARD: unset ${guard_git_set}, which would point the run's git at another repository" >&2
+  unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
+fi
+unset guard_git guard_git_set
+# The copy at this one's path in its repository's main checkout runs the run in its place, unless it is this one
+# (L526). It comes before anything else, the log's folder too: the other copy may be of another version.
+if ! [[ ${GUARD_OWN_COPY:-0} =~ ^[01]$ ]]; then
+  echo "GUARD: GUARD_OWN_COPY must be 1, to run this copy, or 0, to hand over to the main checkout's, got '${GUARD_OWN_COPY}'" >&2
+  exit 2
+fi
+if [[ ${GUARD_OWN_COPY:-0} == 0 ]]; then
+  guard_here=$(dirname "${BASH_SOURCE[0]}")
+  guard_common=$(git -C "$guard_here" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)
+  guard_prefix=$(git -C "$guard_here" rev-parse --show-prefix 2>/dev/null)
+  if [[ $guard_common == */.git ]]; then
+    guard_main=${guard_common%/.git}/${guard_prefix}$(basename "${BASH_SOURCE[0]}")
+    if [[ -f $guard_main && -r $guard_main && ! $guard_main -ef ${BASH_SOURCE[0]} ]]; then
+      exec "$BASH" "$guard_main" "$@"
+    fi
+  fi
+  unset guard_here guard_common guard_prefix guard_main
+fi
 # A TERM ends the run wherever it lands (S510). What reads the guard's words may be gone by then, as a land's runner is,
 # stopped with it, and the guard would die of the next one, bash's own on a tool the TERM ended, before it stopped its
 # run: so a broken pipe only fails that write. A handler, never '', which the run would start with too.

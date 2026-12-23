@@ -19,7 +19,9 @@ final guardScript = File(
 
 /// A guarded run of a command, started in the background in a scratch
 /// folder with the guard's settings it is given, over that folder's
-/// ledger, temp root and no drive (mechanics only): the guard's own lines,
+/// ledger, temp root and no drive, by this checkout's copy of the guard,
+/// never its main checkout's (L526), unless [start]'s [guard] names another
+/// (mechanics only): the guard's own lines,
 /// those that say it waits among them, as they come, and its log. It stops
 /// with the test or group that started it.
 final class GuardRun {
@@ -46,17 +48,20 @@ final class GuardRun {
   /// with [settings] over [folder]'s ledger, temp root and no drive, an
   /// empty GUARD_TMP_ROOT naming none, as the guard reads it, and with no
   /// other of the guard's settings: a land's check sets them for the tests
-  /// it runs. [path], when given, is its PATH.
+  /// it runs. [path], when given, is its PATH. [guard], when given, is
+  /// the guard it runs, else [guardScript]; GUARD_OWN_COPY is 1 unless
+  /// [settings] say otherwise.
   static Future<GuardRun> start(
     String folder,
     Map<String, String> settings,
     List<String> command, {
     String? at,
     String? path,
+    String? guard,
   }) async {
     final log = '$folder/run-${_runs++}.log';
     final guardProcess = await Process.start(
-      guardScript,
+      guard ?? guardScript,
       [log, ...command],
       workingDirectory: at ?? folder,
       includeParentEnvironment: false,
@@ -66,6 +71,7 @@ final class GuardRun {
         'GUARD_STATE': '$folder/state',
         'GUARD_TMP_ROOT': '$folder/tmp',
         'GUARD_DRIVE': '$folder/no-drive',
+        'GUARD_OWN_COPY': '1',
         ...settings,
         'PATH': ?path,
       },
@@ -85,6 +91,9 @@ final class GuardRun {
 
   final Process _guardProcess;
   final String _log;
+
+  /// The log the run was given, the guard's first word.
+  String get log => _log;
   final _firstWait = Completer<String?>();
   final _read = Completer<void>();
 
