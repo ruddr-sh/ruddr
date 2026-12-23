@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../backend/acts.dart';
 import '../backend/backend.dart';
 import '../model/agents.dart';
 import '../model/chat.dart';
@@ -11,11 +12,16 @@ import '../theme/form_factor.dart' show onPhoneProvider;
 import 'pairing_state.dart' show pairedPcProvider;
 import 'time.dart';
 
+/// The machine's subscriptions your acts change on their way, by their ids
+/// (A426): a plan you pick on a token's row.
+const subscriptionActs = ActsOn<Subscription>('subscriptions');
+
 /// The machine as the server read it last (SPEC §23), the last reading
 /// standing while its stream opens again after a drop, each of its windows
-/// as it stands ([standing]). Until the first reading comes, it has no
-/// figure; from then on, a figure a reading hasn't read keeps the last one,
-/// as through a restart of the server (S301; [Machine.over]).
+/// as it stands ([standing]), and its subscriptions as your acts on their
+/// way make them ([subscriptionActs]). Until the first reading comes, it
+/// has no figure; from then on, a figure a reading hasn't read keeps the
+/// last one, as through a restart of the server (S301; [Machine.over]).
 final machineProvider = StreamProvider<Machine>((ref) {
   // A phone that pairs with another PC, or its PC where it moved, as Scan
   // again does, reads that one's from its first reading: none of the PC
@@ -26,10 +32,20 @@ final machineProvider = StreamProvider<Machine>((ref) {
     ),
   );
   Machine? last;
-  return ref
-      .watch(backendProvider)
-      .watchMachine()
-      .map((reading) => standing(last = reading.over(last)));
+  return heldWithActs(
+    ref,
+    subscriptionActs,
+    ref
+        .watch(backendProvider)
+        .watchMachine()
+        .map((reading) => standing(last = reading.over(last))),
+    (machine) => machine.subscriptions,
+    (subscription) => subscription.id,
+    withList: (machine, made, {required heard}) =>
+        machine.copyWith(subscriptions: made),
+    // Each reading tells every subscription as the server holds it then.
+    whole: true,
+  );
 });
 
 /// [machine] with the windows that stand (S286; other-agents.md, *Usage,

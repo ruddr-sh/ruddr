@@ -1086,11 +1086,14 @@ class ThreadNotifier extends Notifier<Thread> {
       ..._merge(
         [
           for (final item in items)
-            if (item is! Asked && item is! Stopped) item,
+            if (item is! Asked &&
+                item is! Stopped &&
+                !(item is Pause && item.starting))
+              item,
         ],
         [
           for (final piece in pieces)
-            if (piece is Stopped) piece,
+            if (piece is Stopped || piece is Pause) piece,
         ]..sort((a, b) => a.at.compareTo(b.at)),
       ),
       for (final piece in pieces)
@@ -3018,36 +3021,13 @@ final class _Again {
   }
 }
 
-/// The Allow?s answered from this window, each by its chat and its id. An
-/// answer goes once (SPEC §10): it holds from the press on, before the
-/// server has it, and while its card is built again, as you come back to
-/// its chat or from its screen. Only one that failed is given back.
-final answersProvider = NotifierProvider<Answers, Set<(ChatId, String)>>(
-  Answers.new,
-);
-
-class Answers extends Notifier<Set<(ChatId, String)>> {
-  @override
-  Set<(ChatId, String)> build() => const {};
-
-  /// Takes an answer to [chat]'s Allow? [approval]: false when it has one.
-  bool take(ChatId chat, String approval) {
-    if (state.contains((chat, approval))) return false;
-    state = {...state, (chat, approval)};
-    return true;
-  }
-
-  /// Gives back the answer to [chat]'s Allow? [approval], as when answering
-  /// failed.
-  void release(ChatId chat, String approval) =>
-      state = {...state}..remove((chat, approval));
-}
-
 /// The window's own pieces of each chat's thread: its Allow?s and its
 /// agent's stops, which the transcript doesn't hold (SPEC §10). An Allow?
 /// lasts while it waits, and the line the server keeps of it takes its place
 /// once it went (S31). A stop lasts as long as the window, and one that went
-/// stays, as gone, so a chat you come back to still shows it.
+/// stays, as gone, so a chat you come back to still shows it. Your Start
+/// fresh on its way stands where its line comes, as its row says it, until
+/// the server's line takes its place (A426).
 final attentionsProvider =
     NotifierProvider<Attentions, Map<ChatId, List<ThreadItem>>>(Attentions.new);
 
@@ -3133,6 +3113,12 @@ class Attentions extends Notifier<Map<ChatId, List<ThreadItem>>> {
             final asking? => Asked(asking),
             null => null,
           },
+          // Your Start fresh on its way stands at its foot while the row
+          // says so (A426), and goes as the server's line comes.
+          Pause(starting: true) => switch (chat.line) {
+            Pause(starting: true) => item,
+            _ => null,
+          },
           Stopped(went: false) when item.id == stop =>
             stopped
                 ? Stopped(
@@ -3158,6 +3144,10 @@ class Attentions extends Notifier<Map<ChatId, List<ThreadItem>>> {
     if (!stopped) _stops.remove(chat.id);
     for (final approval in asked.values) {
       next.add(Asked(approval));
+    }
+    if (chat.line case final Pause line
+        when line.starting && !next.any((each) => each.id == line.id)) {
+      next.add(line);
     }
     if (stopped && !_stops.containsKey(chat.id)) {
       final id = 'stop:${_made++}';

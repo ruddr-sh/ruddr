@@ -9,6 +9,8 @@ import 'package:ruddr_flutter/src/model/links.dart';
 import 'package:ruddr_flutter/src/model/role.dart';
 import 'package:ruddr_flutter/src/shell/bring_in.dart';
 import 'package:ruddr_flutter/src/shell/changes_state.dart';
+import 'package:ruddr_flutter/src/shell/chat_menu.dart'
+    show chatActionsProvider;
 import 'package:ruddr_flutter/src/shell/chat_links.dart';
 import 'package:ruddr_flutter/src/shell/new_chat.dart';
 import 'package:ruddr_flutter/src/shell/new_project.dart';
@@ -268,16 +270,23 @@ void main() {
       ..pausesWait.add(paused.future)
       ..resumesWait.add(resumed.future);
     final container = containerOver(backend);
-    final pauses = container.read(keptPausesProvider.notifier);
-    pauses.pause(ChatState.search.id);
+    final listening = container.listen(chatsProvider, (_, _) {});
+    addTearDown(listening.close);
+    await pumpEventQueue();
+    final actions = container.read(chatActionsProvider);
+    actions.pause(ChatState.search.id);
     await pumpEventQueue();
 
-    pauses.resume(ChatState.search.id);
+    actions.resume(ChatState.search.id);
     await pumpEventQueue();
     paused.complete();
     await pumpEventQueue();
 
-    expect(container.read(keptPausesProvider)[ChatState.search.id], isFalse);
+    final search = container
+        .read(chatsProvider)
+        .requireValue
+        .singleWhere((chat) => chat.id == ChatState.search.id);
+    expect(pauseOfferOf(search), PauseOffer.resuming);
   });
 
   test("Given a new chat in kestrel, its roles' listing held, "

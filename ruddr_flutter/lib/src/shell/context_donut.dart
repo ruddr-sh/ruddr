@@ -19,7 +19,7 @@ import '../widgets/state_fade.dart';
 import '../widgets/toggle_switch.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/whole_pixels.dart';
-import 'kept_choices.dart';
+import 'chat_menu.dart' show chatActionsProvider;
 import 'time.dart';
 import '../widgets/tip.dart';
 
@@ -469,10 +469,9 @@ class ContextPanel extends HookConsumerWidget {
         (chats) => chats.value?.where((each) => each.id == chat).firstOrNull,
       ),
     );
-    // The row as shown: with the idle rule as you last turned it, until the
-    // server took it and the row brought it.
-    final turned = ref.watch(keptRulesProvider.select((kept) => kept[chat]));
-    final shown = row?.copyWith(autoCompact: turned ?? row.autoCompact);
+    // The row as shown: with the idle rule as you last turned it, from the
+    // frame you turn it (A426).
+    final shown = row;
     final now = useTime(ref.watch(clockProvider), (now) {
       if (shown == null) return null;
       final changes = [
@@ -489,7 +488,7 @@ class ContextPanel extends HookConsumerWidget {
     final warm = agent.can.contains(AgentCan.warmCache);
 
     void turn(bool on) =>
-        ref.read(keptRulesProvider.notifier).turn(chat, on: on);
+        ref.read(chatActionsProvider).turnIdleRule(chat, on: on);
 
     void compact() {
       unawaited(
@@ -602,30 +601,6 @@ void _report(Object error, StackTrace stack, String doing) {
       context: ErrorDescription(doing),
     ),
   );
-}
-
-/// The idle rule of each chat as you last turned it, which its context's
-/// popover shows in place of its row's (SPEC §22), by [KeptChoices]' rule:
-/// until the server took it and the row brought it, and the latest's
-/// refusal turns it back. Each refusal is reported.
-final keptRulesProvider = NotifierProvider<KeptRules, Map<ChatId, bool>>(
-  KeptRules.new,
-);
-
-class KeptRules extends KeptChoices<bool> {
-  @override
-  bool shownBy(Chat row) => row.autoCompact;
-
-  /// Turns [chat]'s idle rule [on], or off.
-  void turn(ChatId chat, {required bool on}) => choose(
-    chat,
-    on,
-    () => ref.read(backendProvider).setAutoCompact(chat, on: on),
-  );
-
-  @override
-  void refused(Object error, StackTrace stack) =>
-      _report(error, stack, 'while turning the idle rule');
 }
 
 /// The popover's meter (app.css's `.meter.lg` and its `.ticks`):

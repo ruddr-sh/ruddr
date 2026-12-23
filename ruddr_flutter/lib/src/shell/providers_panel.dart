@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
+import '../backend/acts.dart';
 import '../backend/backend.dart';
 import '../model/agents.dart';
 import '../model/chat.dart' show AgentKind;
@@ -33,7 +34,6 @@ import 'bar_windows.dart';
 import 'bar_panel.dart';
 import 'chat_area.dart' show viewRise;
 import 'chat_terminals.dart' show PhoneYourTerminal, YourTerminalView;
-import 'kept_asks.dart';
 import 'live_terminal.dart' show liveTerminalProvider;
 import 'machine_state.dart';
 import 'on_its_way.dart' show whyOf;
@@ -1150,65 +1150,63 @@ class _Remove extends ConsumerWidget {
   }
 }
 
-/// The plan you picked on each token's row, by its subscription's id,
-/// kept from your pick until the server answers ([KeptAsks]): its chip
-/// reads it at once. Picks go to the server in turn, so that the last one
-/// is the plan it keeps, however its answers come.
-final keptPlansProvider =
-    NotifierProvider<KeptPlans, Map<int, SubscriptionPlan>>(KeptPlans.new);
+/// Sets the plans you pick on the tokens' rows (subscriptions.md,
+/// *Providers*), each an act of yours ([subscriptionActs]; A426): its
+/// chip, and all that weighs the subscription by its plan, read it from the
+/// frame you pick it, until the server answered it and its next reading
+/// tells it, or tells another plan since, as another device's. Picks go to
+/// the server in turn, so that the last one is the plan it keeps, however
+/// its answers come; one it refuses goes back, and is reported.
+final planPicksProvider = Provider<PlanPicks>(PlanPicks.new);
 
-/// The plans you picked, each kept past the server's answer until the
-/// machine's reading tells the plan again: the server answers once it set
-/// it, and its next reading comes after, so the reading in between still
-/// has the plan from before.
-class KeptPlans extends KeptAsks<int, SubscriptionPlan> {
-  /// Each answered pick's subscription, by its id, with the plan the
-  /// machine's reading had it on as the answer came.
-  final _answered = <int, SubscriptionPlan?>{};
+class PlanPicks {
+  PlanPicks(this._ref);
 
-  @override
-  Map<int, SubscriptionPlan> build() {
-    _answered.clear();
-    ref.listen(machineProvider, (_, reading) => _read(reading.value));
-    return super.build();
-  }
+  final Ref _ref;
+
+  /// The last pick of each subscription sent in turn, which the next one
+  /// waits for, by its id.
+  final _turns = <int, Future<void>>{};
 
   /// Sets subscription [id]'s plan to [plan]
   /// ([Backend.setSubscriptionPlan]).
   void pick(int id, SubscriptionPlan plan) {
-    _answered.remove(id);
-    ask(
-      id,
-      plan,
-      () => ref.read(backendProvider).setSubscriptionPlan(id, plan),
-      doing: "while setting a subscription's plan",
-      inTurn: true,
-    );
+    final before = _turns[id] ?? Future<void>.value();
+    late final Future<void> turn;
+    turn = _turns[id] = _ref
+        .read(actsProvider.notifier)
+        .act([
+          Touch<Subscription>(
+            subscriptionActs,
+            id,
+            makes: (held) => held.withPlan(plan),
+            shows: (held) => held.plan == plan,
+            reads: (held) => held.plan,
+          ),
+        ], () => before.then((_) => _send(id, plan)))
+        .then(
+          (_) {},
+          onError: (Object error, StackTrace stack) {
+            if (!_ref.mounted) return;
+            FlutterError.reportError(
+              FlutterErrorDetails(
+                exception: error,
+                stack: stack,
+                library: 'ruddr',
+                context: ErrorDescription(
+                  "while setting a subscription's plan",
+                ),
+              ),
+            );
+          },
+        )
+        .whenComplete(() {
+          if (identical(_turns[id], turn)) _turns.remove(id);
+        });
   }
 
-  /// Keeps [id]'s pick until a reading has its plan otherwise than the
-  /// one at hand has it: one that shows the pick already lets it go.
-  @override
-  void answered(int id) {
-    final plan = _planIn(ref.read(machineProvider).value, id);
-    if (plan == state[id]) return drop(id);
-    _answered[id] = plan;
-  }
-
-  /// Lets go of each answered pick whose subscription [machine], a new
-  /// reading, has on the pick, or on any plan but the one it had as the
-  /// answer came, or has no more.
-  void _read(Machine? machine) {
-    for (final MapEntry(key: id, value: before) in _answered.entries.toList()) {
-      final now = _planIn(machine, id);
-      if (now == before && now != state[id]) continue;
-      _answered.remove(id);
-      drop(id);
-    }
-  }
-
-  static SubscriptionPlan? _planIn(Machine? machine, int id) =>
-      machine?.subscriptions.where((each) => each.id == id).firstOrNull?.plan;
+  Future<void> _send(int id, SubscriptionPlan plan) =>
+      _ref.read(backendProvider).setSubscriptionPlan(id, plan);
 }
 
 /// A token's plan on its subscription's head (subscriptions.md,
@@ -1217,7 +1215,7 @@ class KeptPlans extends KeptAsks<int, SubscriptionPlan> {
 /// yet" while it has none, which opens Pro, Max and Ultra, its plan
 /// checked; a pick sets it on the server,
 /// which tells the machine's next reading. Your pick shows at once, and
-/// the menu checks it, until that reading comes ([keptPlansProvider]).
+/// the menu checks it, from the frame you pick it ([planPicksProvider]).
 class _PlanChip extends ConsumerWidget {
   const _PlanChip({
     required this.id,
@@ -1239,8 +1237,7 @@ class _PlanChip extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final shown =
-        ref.watch(keptPlansProvider.select((kept) => kept[id])) ?? plan;
+    final shown = plan;
     return Popover(
       anchor: (context, toggle) => HeaderChip(
         label: shown?.label ?? 'No plan yet',
@@ -1260,7 +1257,7 @@ class _PlanChip extends ConsumerWidget {
               onTap: () {
                 close();
                 if (each == shown) return;
-                ref.read(keptPlansProvider.notifier).pick(id, each);
+                ref.read(planPicksProvider).pick(id, each);
               },
             ),
         ],

@@ -22,6 +22,7 @@ import '../widgets/whole_pixels.dart';
 import 'interrupted.dart';
 import 'live_line.dart';
 import 'needs_you.dart';
+import 'chat_menu.dart' show chatActionsProvider;
 import 'pause.dart';
 import 'project_view.dart';
 import 'team.dart';
@@ -1195,8 +1196,8 @@ class PausedWithAll extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
-    final asked = ref.watch(keptPausesProvider.select((kept) => kept[chat.id]));
-    final resuming = asked == false || chat.resuming;
+    // Your Resume on its way shows on the row ([resuming]; A426).
+    final resuming = chat.resuming;
     return Row(
       spacing: 8,
       children: [
@@ -1220,7 +1221,7 @@ class PausedWithAll extends ConsumerWidget {
           small: true,
           onPressed: resuming
               ? null
-              : () => ref.read(keptPausesProvider.notifier).resume(chat.id),
+              : () => ref.read(chatActionsProvider).resume(chat.id),
         ),
       ],
     );

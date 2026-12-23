@@ -133,9 +133,11 @@ class DecisionFoot extends HookConsumerWidget {
     final closed = !decision.open;
     final answer = (decision.locked && !going) || closed
         ? null
-        : this.answer ?? _checkAnswerOf(decision);
-    // Its words go with the answer you picked, and as a note until then.
-    final picked = answer?.picked ?? false;
+        : this.answer ?? _checkAnswerOf(decision, going: going);
+    // Its words go with the answer you picked, and as a note until then;
+    // while your answer is on its way, they go as a note after it, the
+    // answer standing as it gave it (A426).
+    final picked = !going && (answer?.picked ?? false);
 
     // ↑: your words, as a note on what the pin says: what an answer that
     // didn't go left picked stays out of it, and on the phone, which has no
@@ -197,7 +199,7 @@ class DecisionFoot extends HookConsumerWidget {
         send: picked ? BoxSend.none : BoxSend.always,
         hint: switch (decision.kind) {
           _ when closed => 'Write to reopen it',
-          _ when decision.locked => 'Add a note for $agent',
+          _ when decision.locked || going => 'Add a note for $agent',
           _ when picked => 'Add a note to your answer',
           // The phone's box has no room for more.
           _ when phone => 'Write a note',
@@ -368,10 +370,12 @@ class FootAnswer {
 }
 
 /// A check's one answer, Done or Approve, once it can be given: none while
-/// it waits with its page's notes, given already (S136), nor for a decision
-/// with options.
-FootAnswer? _checkAnswerOf(Decision decision) =>
-    decision.kind != DecisionKind.check || decision.answerWaits
+/// it waits with its page's notes, given already (S136), but while it's on
+/// its way there, [going], when it stands as it gave it, taking no press,
+/// as every foot's answer does (L197; A426); nor for a decision with
+/// options.
+FootAnswer? _checkAnswerOf(Decision decision, {required bool going}) =>
+    decision.kind != DecisionKind.check || (decision.answerWaits && !going)
     ? null
     : FootAnswer(
         key: 'check',

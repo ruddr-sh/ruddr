@@ -31,6 +31,7 @@ import 'open_chat.dart';
 import 'rail_state.dart';
 import 'state_strip.dart';
 import 'state_today.dart';
+import 'chat_acts.dart' show chatActLateProvider;
 import 'time.dart';
 
 // A coordinator's team (SPEC §19, §20; the shell page's team state): the
@@ -817,7 +818,11 @@ class StripRow extends HookConsumerWidget {
           ? waitLabelChanges(commandSince, now)
           : limitWaitChange(wait, now),
     );
+    // An act of yours on it on its way past its wait says so in its step's
+    // place (A426's answer 1).
+    final late = ref.watch(chatActLateProvider(member.id));
     final step = switch (member) {
+      _ when late => const Text('On its way'),
       Chat(state: AgentState.stopped, :final stop?, :final kind) => Text(
         stopReason(
           stop,

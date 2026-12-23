@@ -2486,6 +2486,10 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
   /// another meanwhile, from the card or the panel, sends nothing.
   bool _answering = false;
 
+  /// Your latest answer's way to the server, whatever it comes to: a note
+  /// you give while it's on its way goes after it (A426).
+  Future<void> _answered = Future<void>.value();
+
   /// Your answer of [options] to [decision] at [view], as it touches the
   /// decisions' list and, where its chat's model holds it, the chat's card
   /// ([answering]): it stands in each until each tells it.
@@ -2623,18 +2627,22 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
     var marked = false;
     try {
       if (giving.note) {
+        final after = _answered;
         await ref
             .read(goingProvider.notifier)
             .send(
               decisionDraft(id),
-              (sendId) => backend.noteDecision(
-                id,
-                version: view.version,
-                pin: giving.pin,
-                text: kept,
-                images: images,
-                sendId: sendId,
-              ),
+              (sendId) async {
+                await after;
+                return backend.noteDecision(
+                  id,
+                  version: view.version,
+                  pin: giving.pin,
+                  text: kept,
+                  images: images,
+                  sendId: sendId,
+                );
+              },
               landed: (sendId, {made}) =>
                   decisionEntrySent(id, sendId, made: made),
               words: kept,
@@ -2669,6 +2677,7 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
             ),
             what: giving,
           );
+      _answered = going.then<void>((_) {}, onError: (Object _) {});
       _answering = false;
       went = true;
       passes?.call(word);
@@ -2741,6 +2750,7 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
             ),
             what: const DecisionGiving.answer([], ''),
           );
+      _answered = going.then<void>((_) {}, onError: (Object _) {});
       _answering = false;
       went = true;
       passes?.call(word);

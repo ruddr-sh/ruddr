@@ -7,7 +7,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
-import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../theme/form_factor.dart';
 import '../theme/motion.dart';
@@ -19,8 +18,8 @@ import '../widgets/popover.dart' show PopPanel;
 import '../widgets/touch_target.dart';
 import '../widgets/whole_pixels.dart';
 import '../widgets/tip.dart';
+import 'chat_acts.dart' show naming;
 import 'chat_menu.dart';
-import 'kept_choices.dart';
 import 'new_chat.dart';
 import 'warm_chat.dart';
 import 'window_keys.dart' show Keys;
@@ -29,32 +28,11 @@ import 'window_keys.dart' show Keys;
 /// space, and trimmed.
 String foldedName(String name) => name.trim().replaceAll(RegExp(r'\s+'), ' ');
 
-/// The names kept from the chats' name fields, which their headers show in
-/// place of their rows' names, by chat (shell.md, *Names are yours to
-/// change*), by [KeptChoices]' rule: a kept name shows until the server took
-/// it and the chat's row brought it, and the latest's refusal brings back
-/// the row's name.
-final keptNamesProvider = NotifierProvider<KeptNames, Map<ChatId, String>>(
-  KeptNames.new,
-);
-
-class KeptNames extends KeptChoices<String> {
-  @override
-  String shownBy(Chat row) => row.name;
-
-  /// Renames [chat] [name], folded, or clears your name for it when [name]
-  /// is blank, its agent's latest title showing again.
-  void keep(ChatId chat, String name) {
-    final yours = name.isEmpty ? null : name;
-    choose(chat, yours, () => ref.read(backendProvider).rename(chat, yours));
-  }
-}
-
 /// A chat's name in its header, which a click or a tap turns into a field
 /// in its place that renames the chat ([NameInPlace]; shell.md, *Names are
 /// yours to change*). Kept blank, the chat goes back to its agent's latest
-/// title. A name kept shows at once, until the server took it and the
-/// chat's row brought it ([keptNamesProvider]), and goes back if the server
+/// title. A name kept shows at once wherever the chat does, its row as you
+/// keep it ([naming]; A426), and goes back if the server
 /// refuses it. Rename in the chat's menu opens the field as a click does
 /// ([renameAskProvider]).
 class ChatName extends ConsumerWidget {
@@ -76,20 +54,15 @@ class ChatName extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final pending = ref.watch(
-      keptNamesProvider.select((kept) => kept[chat.id]),
-    );
     final id = chat.id;
     return NameInPlace(
-      name: pending ?? chat.name,
+      name: chat.name,
       // Nothing for a chat its agent hasn't titled, whose name stands in
       // for one.
-      opening: pending ?? (chat.titled ? chat.name : ''),
+      opening: chat.titled ? chat.name : '',
       style: style,
-      shownStyle: pending == null && !chat.titled
-          ? style.copyWith(color: untitled)
-          : null,
-      onKeep: (typed) => ref.read(keptNamesProvider.notifier).keep(id, typed),
+      shownStyle: !chat.titled ? style.copyWith(color: untitled) : null,
+      onKeep: (typed) => ref.read(chatActionsProvider).rename(id, typed),
       asked: ref.watch(renameAskProvider.select((ask) => ask == chat.id)),
       onAskTaken: () => ref.read(renameAskProvider.notifier).taken(id),
     );

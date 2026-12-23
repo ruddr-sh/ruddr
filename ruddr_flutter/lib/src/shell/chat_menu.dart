@@ -5,15 +5,16 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
+import '../backend/acts.dart';
 import '../backend/backend.dart';
 import '../model/agents.dart';
 import '../model/chat.dart';
 import '../model/chat_model.dart' show ChatModel;
 import '../model/live_terminal.dart' show ChatTerminal;
+import '../model/machine.dart' show Subscription;
 import '../model/page.dart' show PageId;
 import '../model/project.dart' show ProjectId;
 import '../model/role.dart';
-import '../model/thread.dart' show Pause, ThreadItem;
 import '../phone/phone_shell.dart';
 import '../theme/form_factor.dart';
 import '../theme/palette.dart';
@@ -29,6 +30,8 @@ import '../widgets/toast.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/zoom.dart';
 import 'call_toast.dart';
+import 'attention.dart' show stopRefusalsProvider;
+import 'chat_acts.dart';
 import 'chat_list.dart';
 import 'chat_models.dart' show chatModelsProvider;
 import 'chat_threads.dart' show newThreadAskProvider;
@@ -100,7 +103,7 @@ class FreshToast extends Notifier<({ChatId chat, int shown})?> {
 
   /// You asked [chat]'s Start fresh: its toast shows once its line comes.
   void asked(ChatId chat) => _asked[chat] = (
-    lines: _freshLinesOf(chat, ref.read(chatModelsProvider)),
+    lines: freshLinesOf(ref.read(chatModelsProvider)[chat]),
     waits: null,
   );
 
@@ -120,10 +123,12 @@ class FreshToast extends Notifier<({ChatId chat, int shown})?> {
   }
 
   /// A new fresh line in a chat whose Start fresh you asked shows its
-  /// toast, in place of the one that said it waits.
+  /// toast, in place of the one that said it waits; each chat's fresh
+  /// lines are what a Start fresh on its way waits for ([freshActs]).
   void _heard(Map<ChatId, ChatModel> models) {
+    heardFreshLines(ref.read(actsProvider.notifier), models);
     for (final MapEntry(key: chat, value: asked) in [..._asked.entries]) {
-      if (_freshLinesOf(chat, models).difference(asked.lines).isEmpty) {
+      if (freshLinesOf(models[chat]).difference(asked.lines).isEmpty) {
         continue;
       }
       _asked.remove(chat);
@@ -133,16 +138,6 @@ class FreshToast extends Notifier<({ChatId chat, int shown})?> {
       show(chat);
     }
   }
-
-  /// The ids of the lines where [chat]'s agent started fresh, as its model
-  /// among [models] holds them.
-  static Set<String> _freshLinesOf(
-    ChatId chat,
-    Map<ChatId, ChatModel> models,
-  ) => {
-    for (final item in models[chat]?.turn.items ?? const <ThreadItem>[])
-      if (item case Pause(fresh: true)) item.id,
-  };
 
   /// Shows [chat]'s toast.
   void show(ChatId chat) => state = (chat: chat, shown: ++_shown);
@@ -162,21 +157,34 @@ class ChatActions {
 
   final Ref _ref;
 
-  /// A new session in [chat], its name, face, place and role kept; its
-  /// toast shows once its line comes, as the server started it. One whose
-  /// agent's shells run on starts fresh once they end, a toast saying so
-  /// at once (L445).
+  /// A new session in [chat], its name, face, place and role kept:
+  /// "Starting fresh…" stands at its thread's foot and on its row from the
+  /// frame you ask ([startingFresh]; A426), until its line comes, as the
+  /// server started it, and its toast with it. One whose agent's shells
+  /// run on starts fresh once they end (L445): "Starting fresh…" leaves as
+  /// the server says it waits, and the toast that says so stands alone,
+  /// the row showing its agent's own lines until it starts (A426's answer
+  /// 2 of round 1). One the server refuses takes its line away, and its
+  /// toast says why.
   void startFresh(ChatId chat) {
     final fresh = _ref.read(freshToastProvider.notifier)..asked(chat);
     var waits = false;
-    _ask(
+    _act(
       chat,
+      startingFresh(
+        chat,
+        lines: freshLinesOf(_ref.read(chatModelsProvider)[chat]),
+        at: _now(),
+      ),
       (backend) async => waits = await backend.startFresh(chat),
       'while starting a chat fresh',
+      landed: () => waits ? const [] : null,
       then: () {
         if (waits) fresh.waits(chat);
       },
-      failed: () => fresh.refused(chat),
+      failed: (refusal) {
+        if (refusal != null) fresh.refused(chat);
+      },
     );
   }
 
@@ -191,19 +199,220 @@ class ChatActions {
     );
   }
 
-  /// Archives [chat], its agent paused, a coordinator's members with it.
-  void archive(ChatId chat) =>
-      _ask(chat, (backend) => backend.archive(chat), 'while archiving a chat');
-
-  /// Reopens archived [chat], resuming its session.
-  void reopen(ChatId chat) =>
-      _ask(chat, (backend) => backend.reopen(chat), 'while reopening a chat');
-
-  /// Has Ruddr forget [chat], a coordinator's members with it.
-  void delete(ChatId chat) => _ask(
+  /// Archives [chat], its agent paused, a coordinator's members with it:
+  /// each goes to the list's foot from the frame you archive it
+  /// ([archiving]), and one the server refuses comes back in its place.
+  void archive(ChatId chat) => _act(
     chat,
+    archiving(chat, _ref.read(chatsProvider).value, at: _now()),
+    (backend) => backend.archive(chat),
+    'while archiving a chat',
+  );
+
+  /// Reopens archived [chat], resuming its session, back in its place from
+  /// the frame you reopen it ([reopening]).
+  void reopen(ChatId chat) => _act(
+    chat,
+    reopening(chat, _ref.read(chatsProvider).value),
+    (backend) => backend.reopen(chat),
+    'while reopening a chat',
+  );
+
+  /// Has Ruddr forget [chat], a coordinator's members with it: each leaves
+  /// from the frame you delete it ([deleting]), and one the server refuses
+  /// comes back in its place.
+  void delete(ChatId chat) => _act(
+    chat,
+    deleting(chat, _ref.read(chatsProvider).value),
     (backend) => backend.deleteChat(chat),
     'while deleting a chat',
+  );
+
+  /// Renames [chat] [name], folded, or, blank, clears your name for it, its
+  /// agent's latest title showing again ([naming]): the name shows wherever
+  /// the chat does from the frame you keep it, and the row's again if the
+  /// server refuses it, the chat's toast saying why, with nothing in the
+  /// error log.
+  void rename(ChatId chat, String name) {
+    final yours = name.isEmpty ? null : name;
+    _act(
+      chat,
+      [naming(chat, yours)],
+      (backend) => backend.rename(chat, yours),
+      'while renaming a chat',
+      quiet: true,
+    );
+  }
+
+  /// Turns [chat]'s idle rule [on], or off ([turningIdleRule]).
+  void turnIdleRule(ChatId chat, {required bool on}) => _act(
+    chat,
+    [turningIdleRule(chat, on: on)],
+    (backend) => backend.setAutoCompact(chat, on: on),
+    'while turning the idle rule',
+    toasts: false,
+  );
+
+  /// Pauses [chat]'s agent once its turn ends (SPEC §21), a coordinator's
+  /// running members with it: pausing from the frame you ask ([pausing]).
+  /// The members' rows are an act of their own on the same answer, so that
+  /// each settles as its rows say, and a refusal takes both back.
+  void pause(ChatId chat) {
+    final touches = pausing(chat, _ref.read(chatsProvider).value);
+    late final Future<void> asked;
+    _act(chat, touches.take(1).toList(), (backend) {
+      return asked = backend.pause(chat);
+    }, "while pausing or resuming a chat's agent");
+    if (touches.length < 2) return;
+    _act(
+      chat,
+      touches.skip(1).toList(),
+      (_) => asked,
+      "while pausing a team's members",
+      toasts: false,
+      quiet: true,
+    );
+  }
+
+  /// Resumes [chat]'s paused agent with its session: resuming from the
+  /// frame you ask ([resuming]).
+  void resume(ChatId chat) => _act(
+    chat,
+    [resuming(chat)],
+    (backend) => backend.resume(chat),
+    "while pausing or resuming a chat's agent",
+  );
+
+  /// Resumes [chat]'s agent on its session from the card of its [stop]
+  /// (unbuilt/p1 (4)): the card takes no other press until it goes, as its
+  /// agent runs ([resumingStop]); one the server refuses says why under the
+  /// card ([stopRefusalsProvider]).
+  void resumeStop(ChatId chat, String stop) {
+    final refusals = _ref.read(stopRefusalsProvider.notifier)..clear(stop);
+    _act(
+      chat,
+      [resumingStop(chat)],
+      (backend) => backend.resume(chat),
+      'while resuming a stopped agent',
+      what: (stop: stop),
+      toasts: false,
+      failed: (refusal) {
+        if (refusal != null) refusals.say(stop, refusal.reason);
+      },
+    );
+  }
+
+  /// Has [chat]'s agent run on [runsOn] ([picking]; [Backend.pick]).
+  void pick(ChatId chat, RunsOn runsOn) => _act(
+    chat,
+    [picking(chat, runsOn)],
+    (backend) => backend.pick(chat, runsOn),
+    "while picking what a chat's agent runs on",
+    toasts: false,
+  );
+
+  /// Gives [chat] [role], a role's name or null for none ([givingRole];
+  /// [Backend.setRole]): its agent takes it at its next idle moment, or as
+  /// it resumes; its own role again calls off one waiting.
+  void giveRole(ChatId chat, String? role) => _act(
+    chat,
+    [givingRole(chat, role)],
+    (backend) => backend.setRole(chat, role),
+    'while giving a chat a role',
+    toasts: false,
+  );
+
+  /// Has [chat]'s agent move to [subscription] at its next rest
+  /// ([movingTo]; [Backend.pickSubscription]).
+  void moveTo(ChatId chat, Subscription subscription) => _act(
+    chat,
+    [movingTo(chat, subscription.name)],
+    (backend) => backend.pickSubscription(chat, subscription),
+    "while moving a chat's agent to another subscription",
+    toasts: false,
+  );
+
+  /// Pins [chat] to the subscription its agent runs on, or, not [pinned],
+  /// unpins it ([pinning]; [Backend.pinSubscription]).
+  void pin(ChatId chat, {required bool pinned}) => _act(
+    chat,
+    [pinning(chat, pinned: pinned, at: _now())],
+    (backend) => backend.pinSubscription(chat, pinned: pinned),
+    'while pinning a chat to its subscription',
+    toasts: false,
+  );
+
+  /// Answers [chat]'s Allow? [approval], [allow] or not (SPEC §10): it
+  /// leaves from the frame you answer it, every count with it
+  /// ([answeringAllow]); one answer, however often Allow and Deny are
+  /// pressed; one the server refuses comes back in its place, and the
+  /// chat's toast says why (A426's answer 3).
+  void answer(ChatId chat, Approval approval, {required bool allow}) {
+    final what = (chat: chat, approval: approval.id);
+    if (_ref.read(actsProvider).any((act) => act.what == what)) return;
+    _act(
+      chat,
+      [answeringAllow(chat, approval)],
+      (backend) => backend.answer(chat, approval, allow: allow),
+      'while answering an Allow?',
+      what: what,
+    );
+  }
+
+  DateTime _now() => _ref.read(clockProvider).now();
+
+  /// Your act on [chat], as [touches] make it, in the frame you act, sent
+  /// with [call] ([Acts.act]): one the server refuses takes back what it
+  /// set, and says why in the chat's toast, in the server's words, under
+  /// its name as its row has it (L320), unless it [toasts] none, and
+  /// [failed] hears it; one whose answer was lost stays on its way, its row
+  /// saying so past [Acts.wait], and [failed] hears it with no refusal.
+  /// Every failure goes to the error log, as [doing], but for one that's
+  /// [quiet], and none once the window has gone. Once the server answered
+  /// it, what it touches from then on is what [landed] says, where it
+  /// says it ([Acts.act]), and then [then].
+  void _act(
+    ChatId chat,
+    List<Touch<Object>> touches,
+    Future<void> Function(Backend backend) call,
+    String doing, {
+    Object? what,
+    bool toasts = true,
+    bool quiet = false,
+    List<Touch<Object>>? Function()? landed,
+    VoidCallback? then,
+    void Function(Refused? refusal)? failed,
+  }) => unawaited(
+    _ref
+        .read(actsProvider.notifier)
+        .act<void>(
+          touches,
+          () => call(_ref.read(backendProvider)),
+          what: what,
+          landed: landed == null ? null : (_) => landed(),
+        )
+        .then(
+          (_) {
+            if (_ref.mounted) then?.call();
+          },
+          onError: (Object error, StackTrace stack) {
+            if (!_ref.mounted) return;
+            final refusal = error is Refused ? error : null;
+            failed?.call(refusal);
+            if (refusal != null && toasts) {
+              _ref.read(menuToastProvider.notifier).showRefused(chat, refusal);
+            }
+            if (quiet) return;
+            FlutterError.reportError(
+              FlutterErrorDetails(
+                exception: error,
+                stack: stack,
+                library: 'ruddr',
+                context: ErrorDescription(doing),
+              ),
+            );
+          },
+        ),
   );
 
   /// New thread (threads.md, *Threads is the chat's third door*; L162):
@@ -550,8 +759,6 @@ class ChatMenuPanel extends ConsumerWidget {
     final actions = ref.read(chatActionsProvider);
     final rename = ref.read(renameAskProvider.notifier);
     final opening = ref.read(openChatIdProvider.notifier);
-    final pauses = ref.read(keptPausesProvider.notifier);
-    final asked = ref.watch(keptPausesProvider.select((kept) => kept[chat.id]));
     VoidCallback then(VoidCallback does) => () {
       close();
       does();
@@ -582,16 +789,16 @@ class ChatMenuPanel extends ConsumerWidget {
         ],
       );
     }
-    final pause = switch (pauseOfferOf(chat, asked)) {
+    final pause = switch (pauseOfferOf(chat)) {
       PauseOffer.pause => MenuItem(
         glyph: Glyphs.pause,
         label: 'Pause',
-        onTap: then(() => pauses.pause(chat.id)),
+        onTap: then(() => actions.pause(chat.id)),
       ),
       PauseOffer.resume => MenuItem(
         glyph: Glyphs.resume,
         label: 'Resume',
-        onTap: then(() => pauses.resume(chat.id)),
+        onTap: then(() => actions.resume(chat.id)),
       ),
       PauseOffer.pausing => const MenuItem(
         glyph: Glyphs.pause,

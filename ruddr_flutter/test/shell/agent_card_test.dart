@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart' show Text;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/backend.dart' show Refused;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/agents.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
@@ -879,7 +880,7 @@ void main() {
 
         await tester.tap(tabOf('high'));
         await tester.pump();
-        backend.answers.single.completeError(StateError('refused'));
+        backend.answers.single.completeError(const Refused('refused'));
         await deliver(tester);
         await tester.pump(motionLimit);
         final refusal = tester.takeException();
@@ -887,11 +888,7 @@ void main() {
         expect(rowsOf(tester).last.chosen, 'max');
         expect(
           refusal,
-          isA<StateError>().having(
-            (error) => error.message,
-            'message',
-            'refused',
-          ),
+          isA<Refused>().having((error) => error.reason, 'reason', 'refused'),
         );
       });
     },

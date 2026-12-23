@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:clock/clock.dart';
+import 'package:ruddr_flutter/src/backend/backend.dart' show Refused;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
@@ -26,6 +27,26 @@ class HeldAnswers extends FakeBackend {
   Future<void> answer(ChatId chat, Approval approval, {required bool allow}) {
     answered.add((approval.id, allow));
     return Completer<void>().future;
+  }
+}
+
+/// A backend that refuses each answer, as the server does one it can't
+/// take, in [refusal]'s words.
+class RefusingAnswers extends FakeBackend {
+  RefusingAnswers({super.chats, super.threads});
+
+  static const refusal = Refused('The agent asks no more.');
+
+  var tries = 0;
+
+  @override
+  Future<void> answer(
+    ChatId chat,
+    Approval approval, {
+    required bool allow,
+  }) async {
+    tries++;
+    throw refusal;
   }
 }
 
@@ -286,10 +307,10 @@ void main() {
     expect(tester.takeException(), isA<StateError>());
   });
 
-  testWidgets('Given Retry fix\'s Allow? and a server that can\'t be reached, '
+  testWidgets('Given Retry fix\'s Allow? and a server that refuses its answer, '
       'when you tap Allow, '
-      'then Allow can be tapped again.', (tester) async {
-    final backend = FailingAnswers(
+      'then Allow can be tapped again (A426).', (tester) async {
+    final backend = RefusingAnswers(
       chats: FailedState.atRest(FailedState.asking),
       threads: {ChatState.retryFix.id: FailedState.thread},
     );

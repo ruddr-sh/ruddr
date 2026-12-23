@@ -30,7 +30,7 @@ import '../widgets/whole_pixels.dart';
 import 'chat_avatar.dart';
 import 'chat_name.dart' show NameInPlace;
 import 'find_field.dart';
-import 'kept_asks.dart';
+import 'chat_menu.dart' show chatActionsProvider;
 import 'machine_state.dart' show machineProvider;
 import 'new_chat.dart';
 import 'new_team.dart' show NewTeamPopover, newTeamProvider;
@@ -40,77 +40,6 @@ import 'time.dart' show clockProvider, tryLabel;
 
 // The agent's card (picker.md; design page 28): what it runs on lives with
 // it, out of sight until you rest on its avatar or open its card.
-
-/// What you picked for each chat's agent to run on, kept from your pick
-/// until the server answers ([KeptAsks]): the card's rows mark it at once.
-final keptPicksProvider = NotifierProvider<KeptPicks, Map<ChatId, RunsOn>>(
-  KeptPicks.new,
-);
-
-class KeptPicks extends KeptAsks<ChatId, RunsOn> {
-  /// Has [chat]'s agent run on [runsOn] ([Backend.pick]).
-  void pick(ChatId chat, RunsOn runsOn) => ask(
-    chat,
-    runsOn,
-    () => ref.read(backendProvider).pick(chat, runsOn),
-    doing: "while picking what a chat's agent runs on",
-  );
-}
-
-/// The role you gave each chat, kept from your pick until the server
-/// answers ([KeptAsks]): the card's role row marks it at once (L215).
-final keptRolesProvider = NotifierProvider<KeptRoles, Map<ChatId, TakenRole>>(
-  KeptRoles.new,
-);
-
-class KeptRoles extends KeptAsks<ChatId, TakenRole> {
-  /// Gives [chat] [role], a role's name or null for none
-  /// ([Backend.setRole]): its agent takes it at its next idle moment, or as
-  /// it resumes; its own role again calls off one waiting.
-  void give(ChatId chat, String? role) => ask(
-    chat,
-    TakenRole(role),
-    () => ref.read(backendProvider).setRole(chat, role),
-    doing: 'while giving a chat a role',
-  );
-}
-
-/// The subscription you picked for each chat's agent to move to, by its
-/// name, kept from your pick until the server answers ([KeptAsks]): its
-/// card's Subscription row marks it at once (S221; A166).
-final keptSubscriptionsProvider =
-    NotifierProvider<KeptSubscriptions, Map<ChatId, String>>(
-      KeptSubscriptions.new,
-    );
-
-class KeptSubscriptions extends KeptAsks<ChatId, String> {
-  /// Has [chat]'s agent move to [subscription] at its next rest
-  /// ([Backend.pickSubscription]).
-  void pick(ChatId chat, Subscription subscription) => ask(
-    chat,
-    subscription.name,
-    () => ref.read(backendProvider).pickSubscription(chat, subscription),
-    doing: "while moving a chat's agent to another subscription",
-  );
-}
-
-/// Whether you pinned each chat to its subscription, or unpinned it, kept
-/// from your click until the server answers ([KeptAsks]): its card's pin
-/// shows it at once (S221; A166).
-final keptPinsProvider = NotifierProvider<KeptPins, Map<ChatId, bool>>(
-  KeptPins.new,
-);
-
-class KeptPins extends KeptAsks<ChatId, bool> {
-  /// Pins [chat] to the subscription its agent runs on, or, not [pinned],
-  /// unpins it ([Backend.pinSubscription]).
-  void pin(ChatId chat, {required bool pinned}) => ask(
-    chat,
-    pinned,
-    () => ref.read(backendProvider).pinSubscription(chat, pinned: pinned),
-    doing: 'while pinning a chat to its subscription',
-  );
-}
 
 /// What resting on [chat]'s avatar says (design page 12): its role, its
 /// agent, [agent], by its descriptor's name (A147), and what it runs on,
@@ -403,17 +332,17 @@ class AgentCard extends ConsumerWidget {
       ),
     );
     final lists = row == null ? null : _listsOf(ref, row.kind);
-    final kept = ref.watch(keptPicksProvider.select((kept) => kept[chat]));
+    final actions = ref.read(chatActionsProvider);
     // What it runs on, or the model its plan left out, before its session
-    // named what it runs on (A348).
-    final shown = kept ?? row?.pick ?? row?.runsOn ?? _refusedOn(row, lists);
+    // named what it runs on (A348): your pick on its way waits on its row
+    // from the frame you pick it ([picking]; A426).
+    final shown = row?.pick ?? row?.runsOn ?? _refusedOn(row, lists);
     // The roles it can be given, null while they're read, and the one
     // marked: what you picked, or what waits, else its own (L215).
     final roles = row == null
         ? null
         : ref.watch(rolesToTakeProvider(row.projectId)).value;
-    final keptRole = ref.watch(keptRolesProvider.select((kept) => kept[chat]));
-    final role = switch (keptRole ?? row?.takesRole) {
+    final role = switch (row?.takesRole) {
       final taken? => taken.role,
       null => row?.role,
     };
@@ -447,15 +376,11 @@ class AgentCard extends ConsumerWidget {
         )
         .all;
     final runsOnSubscription = row?.subscription;
-    final keptSubscription = ref.watch(
-      keptSubscriptionsProvider.select((kept) => kept[chat]),
-    );
-    final keptPin = ref.watch(keptPinsProvider.select((kept) => kept[chat]));
-    final movesTo = switch (keptSubscription ?? row?.subscriptionPick) {
+    final movesTo = switch (row?.subscriptionPick) {
       final to? when to != runsOnSubscription => to,
       _ => null,
     };
-    final pinned = keptPin ?? row?.pinned ?? false;
+    final pinned = row?.pinned ?? false;
     final subscriptionRow =
         row != null && runsOnSubscription != null && subscriptions.length > 1;
     final subscriptionWords = subscriptionRow
@@ -480,8 +405,7 @@ class AgentCard extends ConsumerWidget {
           : RoleChoice(
               roles: roles,
               chosen: role,
-              onChosen: (picked) =>
-                  ref.read(keptRolesProvider.notifier).give(chat, picked),
+              onChosen: (picked) => actions.giveRole(chat, picked),
               // At the chat's project, whose roles these are, the card
               // folding away as the view comes (L374); on the phone a new
               // chat's Role alone offers it (agents.md, *On the phone*).
@@ -499,12 +423,12 @@ class AgentCard extends ConsumerWidget {
       effort: shown?.effort,
       // A model that takes no effort is picked with none (S324). A pick
       // carries the id its tab showed (L428).
-      onModel: (model, effort) => ref
-          .read(keptPicksProvider.notifier)
-          .pick(chat, RunsOn(model, effort ?? '', id: lists?.idOf(model))),
-      onEffort: (effort) => ref
-          .read(keptPicksProvider.notifier)
-          .pick(chat, RunsOn(shown!.model, effort, id: shown.id)),
+      onModel: (model, effort) => actions.pick(
+        chat,
+        RunsOn(model, effort ?? '', id: lists?.idOf(model)),
+      ),
+      onEffort: (effort) =>
+          actions.pick(chat, RunsOn(shown!.model, effort, id: shown.id)),
       // It opens in place as a second subscription comes, and folds as it
       // goes (motion.md, fold in place).
       subscription: subscriptionRow
@@ -514,11 +438,8 @@ class AgentCard extends ConsumerWidget {
               runsOn: runsOnSubscription,
               pinned: pinned,
               now: ref.watch(clockProvider).now(),
-              onChosen: (picked) => ref
-                  .read(keptSubscriptionsProvider.notifier)
-                  .pick(chat, picked),
-              onPin: (pin) =>
-                  ref.read(keptPinsProvider.notifier).pin(chat, pinned: pin),
+              onChosen: (picked) => actions.moveTo(chat, picked),
+              onPin: (pin) => actions.pin(chat, pinned: pin),
             )
           : null,
       foot: TextSpan(

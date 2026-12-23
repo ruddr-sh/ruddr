@@ -37,34 +37,83 @@ final class ActsOn<T extends Object> {
 /// its own, as a thread you start, stands with the rest until the server
 /// tells the thing: by its key, the one [Acts.act]'s answer gives it, or,
 /// before the answer comes, the first of those the server tells that
-/// [finds] says is its.
+/// [finds] says is its. One that [reads] what it sets lets the server move
+/// past it once it answered ([readOf]).
 final class Touch<T extends Object> {
   const Touch(
     this.on,
     this.key, {
-    required this._makes,
-    required this._shows,
+    required T Function(T held) this._makes,
+    required bool Function(T held) this._shows,
     this.adds,
     this._finds,
-  });
+    this._reads,
+  }) : _fromTold = null,
+       removes = false;
+
+  /// One whose [makes] sets what it sets from the thing as the server
+  /// tells it, `told`, over what the acts before it `made` of it: a name
+  /// you clear shows the server's again, over a rename of yours still on
+  /// its way (A426).
+  const Touch.fromTold(
+    this.on,
+    this.key, {
+    required T Function(T made, T told) makes,
+    required bool Function(T held) this._shows,
+  }) : _makes = null,
+       _fromTold = makes,
+       _finds = null,
+       _reads = null,
+       adds = null,
+       removes = false;
+
+  /// One that takes the thing away, as the server will, as a chat you
+  /// delete: the server brings it once it tells the thing no more (A426).
+  const Touch.removes(this.on, this.key)
+    : _makes = null,
+      _fromTold = null,
+      _shows = null,
+      _finds = null,
+      _reads = null,
+      adds = null,
+      removes = true;
 
   final ActsOn<T> on;
   final Object? key;
-  final T Function(T held) _makes;
-  final bool Function(T held) _shows;
+  final T Function(T held)? _makes;
+  final T Function(T made, T told)? _fromTold;
+  final bool Function(T held)? _shows;
   final bool Function(T held)? _finds;
+  final Object? Function(T held)? _reads;
 
   /// The thing it adds, while the server tells none of it.
   final T? adds;
 
-  /// What it makes of [held].
-  T over(T held) => _makes(held);
+  /// Whether it takes the thing away.
+  final bool removes;
 
-  /// Whether [held] holds what it set.
-  bool shownBy(T held) => _shows(held);
+  /// What it makes of [made], what the acts before it made of the thing
+  /// the server tells as [told], or of [made] itself when none did.
+  T over(T made, {T? told}) => switch (_fromTold) {
+    final fromTold? => fromTold(made, told ?? made),
+    null => _makes?.call(made) ?? made,
+  };
+
+  /// Whether [held] holds what it set: never, for one that takes it away.
+  bool shownBy(T held) => _shows?.call(held) ?? false;
 
   /// Whether [held], told before the answer came, is the thing it adds.
   bool isAdded(T held) => _finds?.call(held) ?? false;
+
+  /// Whether it reads what it sets from what the server tells ([reads]).
+  bool get _readsBack => _reads != null;
+
+  /// What it sets, as [held] has it, when it [reads] it: once the server
+  /// answered it, what the server tells reading otherwise than it did at
+  /// the answer, and not as it set it, has moved past it, as another
+  /// device's choice made since, and brings it, as a plan you pick on a
+  /// subscription's row (A426).
+  Object? readOf(T held) => _reads?.call(held);
 }
 
 /// One act of yours on its way: what it changes, each [touches]' own, and
@@ -80,6 +129,8 @@ final class Act {
     this.late = false,
     this.brought = const {},
     this.found = const {},
+    this.read = const {},
+    this.relisted = const {},
     this.onFound,
   });
 
@@ -114,6 +165,15 @@ final class Act {
   /// found as theirs before the answer came, by the touches' places.
   final Map<int, Object?> found;
 
+  /// What its touches that read what they set read of their things as the
+  /// server told them when it answered ([Touch.readOf]), by their places.
+  final Map<int, Object?> read;
+
+  /// The kinds of what it touches the server listed all again while it was
+  /// on its way, not as it set them: its answer settles them as the server
+  /// listed them, whose word stands (A426).
+  final Set<ActsOn<Object>> relisted;
+
   bool get _settles => (answered || lost) && brought.length == touches.length;
 
   Act _with({
@@ -123,6 +183,8 @@ final class Act {
     bool? late,
     Set<int>? brought,
     Map<int, Object?>? found,
+    Map<int, Object?>? read,
+    Set<ActsOn<Object>>? relisted,
   }) => Act._(
     number,
     touches ?? this.touches,
@@ -132,12 +194,48 @@ final class Act {
     late: late ?? this.late,
     brought: brought ?? this.brought,
     found: found ?? this.found,
+    read: read ?? this.read,
+    relisted: relisted ?? this.relisted,
     onFound: onFound,
   );
 
   /// Whether it touches [key] of [on].
   bool touchesKey(ActsOn<Object> on, Object? key) =>
       touches.any((touch) => identical(touch.on, on) && touch.key == key);
+
+  /// The key of the thing its touch at [at] touches: the one it found as
+  /// its own, for one that adds a thing, else its own.
+  Object? _keyAt(int at) => found[at] ?? touches[at].key;
+
+  /// Whether one of its touches touches [key] of [on], by the key it
+  /// found as its own for one that adds a thing.
+  bool _touchesThing(ActsOn<Object> on, Object? key) => touches.indexed.any(
+    (each) => identical(each.$2.on, on) && _keyAt(each.$1) == key,
+  );
+
+  /// It, every touch of [on] brought, as what the server lists all again
+  /// has the last word on what it answered (A426).
+  Act _broughtOn(ActsOn<Object> on) {
+    final all = {
+      for (final (at, touch) in touches.indexed)
+        if (identical(touch.on, on)) at,
+    };
+    return brought.containsAll(all)
+        ? this
+        : _with(brought: {...brought, ...all});
+  }
+
+  /// It, its touches of what [later] touches brought: once a later act
+  /// stands as the server tells it, the server took what this one set
+  /// there before it (A426), as it took them in turn.
+  Act _broughtUnder(Act later) {
+    final under = {
+      for (final (at, touch) in touches.indexed)
+        if (!brought.contains(at) && later._touchesThing(touch.on, _keyAt(at)))
+          at,
+    };
+    return under.isEmpty ? this : _with(brought: {...brought, ...under});
+  }
 }
 
 /// The acts of yours on their way, in the order you made them ([Acts]).
@@ -171,7 +269,9 @@ class Acts extends Notifier<List<Act>> {
   /// Makes the act of [touches] on its way, at once, then gives it to the
   /// server with [send], and answers what [send] answered. Once it's
   /// answered, [landed], when given, says what it touches from then on, as
-  /// a thing it added under a key of its own then has the server's; before
+  /// a thing it added under a key of its own then has the server's, or,
+  /// null, that it touches what it did, and none for one the answer
+  /// settles; before
   /// that, [found] hears the server's key of a thing it added that the
   /// server told before the answer came. The server's refusal ([Refused])
   /// takes back what it set, and throws on. Any other failure [send]
@@ -182,7 +282,7 @@ class Acts extends Notifier<List<Act>> {
     List<Touch<Object>> touches,
     Future<T> Function() send, {
     Object? what,
-    List<Touch<Object>> Function(T answer)? landed,
+    List<Touch<Object>>? Function(T answer)? landed,
     void Function(Object? key)? found,
   }) async {
     final number = ++_made;
@@ -220,12 +320,17 @@ class Acts extends Notifier<List<Act>> {
     return answer;
   }
 
-  /// Whether what the server told last of [touch]'s thing holds what it
-  /// sets.
-  bool _shownNow(Touch<Object> touch) => switch (_told[touch.on]?[touch.key]) {
-    final held? => touch.shownBy(held),
-    null => false,
-  };
+  /// Whether what the server told last of [touch]'s thing, the one [key]
+  /// names when given, holds what it sets: for one that takes it away,
+  /// that the server, which told the thing's kind, tells it no more.
+  bool _shownNow(Touch<Object> touch, {Object? key}) {
+    final told = _told[touch.on];
+    if (told == null) return false;
+    return switch (told[key ?? touch.key]) {
+      final held? => !touch.removes && touch.shownBy(held),
+      null => touch.removes,
+    };
+  }
 
   /// Whether an act touches anything of [on].
   bool touchesAny(ActsOn<Object> on) =>
@@ -261,72 +366,99 @@ class Acts extends Notifier<List<Act>> {
     // key, as what it set does on it.
     Object? keyIn(Act act, int at, Touch<Object> touch) =>
         act.found[at] ?? touch.key;
-    // Each touch is of [on]'s kind, whatever the type it was made under.
-    T make(T thing, Object? key) {
-      var made = thing;
+    // Each touch is of [on]'s kind, whatever the type it was made under;
+    // one that takes the thing away leaves none of it.
+    T? make(T thing, Object? key) {
+      T? made = thing;
       for (final (act, at, touch) in touching) {
-        if (keyIn(act, at, touch) == key) made = touch.over(made) as T;
+        if (made == null || keyIn(act, at, touch) != key) continue;
+        made = touch.removes ? null : touch.over(made, told: thing) as T;
       }
       return made;
     }
 
     final keys = {for (final thing in held) keyOf(thing)};
     return [
-      for (final thing in held) make(thing, keyOf(thing)),
+      for (final thing in held) ?make(thing, keyOf(thing)),
       for (final (act, at, touch) in touching)
         if (touch.adds case final T added
             when !act.found.containsKey(at) &&
                 !keys.contains(touch.key) &&
                 (holds?.call(added) ?? true))
-          make(added, touch.key),
+          ?make(added, touch.key),
     ];
   }
 
   /// The server told [held] of [on], each thing known by [keyOf]: each act
   /// whose thing it tells as the act set it has been brought there, and one
-  /// both answered and brought leaves, the server's word standing.
+  /// both answered and brought leaves, the server's word standing. Behind
+  /// another act on the thing, a touch is brought only as the server's word
+  /// changes to what it sets, since what it told before can predate that
+  /// act's; and once the server [relisted] everything of [on] again, as it
+  /// does after a dropped connection, what it lists has the last word on
+  /// every act it answered or lost, and on one still on its way once its
+  /// answer comes (A426).
   ///
   /// Where [held] is one of the places that show a thing, and a place that
   /// doesn't hold it has nothing to bring, [absentBrings]: a touch on a
   /// thing it no longer holds has been brought there, as a chat's model
   /// dropped from the window holds nothing to wait for.
+  ///
+  /// Where each telling lists every thing of [on] as the server holds it
+  /// then, as a machine's reading does its subscriptions, [whole]: the
+  /// first since an act's answer was lost is the server's word on it, and
+  /// brings it, as a listing of everything again does (A426).
   void heard<T extends Object>(
     ActsOn<T> on,
     List<T> held,
     Object? Function(T thing) keyOf, {
     bool absentBrings = false,
+    bool relisted = false,
+    bool whole = false,
   }) {
     final byKey = {for (final thing in held) keyOf(thing): thing};
+    final before = _told[on];
     _told[on] = byKey;
     if (state.isEmpty) return;
-    var changed = false;
     final now = <Act>[];
     for (final act in state) {
-      final heard = _hear(act, on, byKey, held, keyOf, absentBrings);
-      if (!identical(heard, act)) changed = true;
+      var heard = _hear(
+        act,
+        on,
+        byKey,
+        before,
+        held,
+        keyOf,
+        absentBrings,
+        ahead: now,
+      );
+      if ((relisted && heard.answered) || ((relisted || whole) && heard.lost)) {
+        heard = heard._broughtOn(on);
+      } else if (relisted && !heard.relisted.contains(on)) {
+        heard = heard._with(relisted: {...heard.relisted, on});
+      }
       // What a touch that adds found as its own, told as the hearing ends.
       if (heard.onFound case final onFound?) {
         for (final MapEntry(key: at, value: key) in heard.found.entries) {
           if (!act.found.containsKey(at)) scheduleMicrotask(() => onFound(key));
         }
       }
-      if (heard._settles) {
-        _waits.remove(act.number)?.cancel();
-        continue;
-      }
       now.add(heard);
     }
-    if (changed) state = List.unmodifiable(now);
+    final settled = _settled(now);
+    if (!listEquals(settled, state)) state = List.unmodifiable(settled);
   }
 
   Act _hear<T extends Object>(
     Act act,
     ActsOn<T> on,
     Map<Object?, T> byKey,
+    Map<Object?, Object>? before,
     List<T> held,
     Object? Function(T thing) keyOf,
-    bool absentBrings,
-  ) {
+    bool absentBrings, {
+    required List<Act> ahead,
+  }) {
     var brought = act.brought;
     var found = act.found;
     for (final (at, touch) in act.touches.indexed) {
@@ -351,16 +483,83 @@ class Acts extends Notifier<List<Act>> {
           found = {...found, at: key};
         }
       }
-      if (thing == null
-          ? absentBrings && typed.adds == null
-          : typed.shownBy(thing)) {
+      final shows = thing == null
+          ? typed.removes || (absentBrings && typed.adds == null)
+          : !typed.removes && typed.shownBy(thing);
+      // What the server tells since its answer, read otherwise than it was
+      // then, has moved past what it set.
+      if (!shows &&
+          thing != null &&
+          act.read.containsKey(at) &&
+          typed.readOf(thing) != act.read[at]) {
         brought = {...brought, at};
+        continue;
       }
+      if (!shows) continue;
+      final behind = ahead.any((other) => other._touchesThing(on, key));
+      final shownBefore = switch (before?[key]) {
+        final was? => !typed.removes && typed.shownBy(was),
+        null => typed.removes && before != null,
+      };
+      if (!behind || !shownBefore) brought = {...brought, at};
     }
     if (identical(brought, act.brought) && identical(found, act.found)) {
       return act;
     }
     return act._with(brought: brought, found: found);
+  }
+
+  /// [acts], each that settled gone: answered, or lost, and brought
+  /// wherever it touches, the server's word standing from then on. One that
+  /// goes brings what the acts before it that the server answered, or
+  /// lost, set on what it touches, as the server took them before it; and
+  /// a touch that no act before it touches any more has been brought where
+  /// what the server told last holds what it sets (A426).
+  List<Act> _settled(List<Act> acts) {
+    var now = acts;
+    for (;;) {
+      final at = now.indexWhere((act) => act._settles);
+      if (at >= 0) {
+        final going = now[at];
+        _waits.remove(going.number)?.cancel();
+        now = [
+          for (final (index, act) in now.indexed)
+            if (index < at && (act.answered || act.lost))
+              act._broughtUnder(going)
+            else if (index != at)
+              act,
+        ];
+        continue;
+      }
+      final shown = _shownFirst(now);
+      if (identical(shown, now)) return now;
+      now = shown;
+    }
+  }
+
+  /// [acts], each touch that no act before it touches brought where what
+  /// the server told last holds what it sets; [acts] itself where none is.
+  List<Act> _shownFirst(List<Act> acts) {
+    var changed = false;
+    final shown = <Act>[];
+    for (final act in acts) {
+      final now = {
+        for (final (at, touch) in act.touches.indexed)
+          if (!act.brought.contains(at) &&
+              !shown.any(
+                (before) => before._touchesThing(touch.on, act._keyAt(at)),
+              ) &&
+              _shownNow(touch, key: act._keyAt(at)))
+            at,
+      };
+      if (now.isEmpty) {
+        shown.add(act);
+      } else {
+        changed = true;
+        shown.add(act._with(brought: {...act.brought, ...now}));
+      }
+    }
+    return changed ? shown : acts;
   }
 
   void _answered(int number, List<Touch<Object>>? landed) {
@@ -381,10 +580,22 @@ class Acts extends Notifier<List<Act>> {
         },
       );
     }
-    state = List.unmodifiable([
-      for (final each in state)
-        if (each.number != number) each else if (!answered._settles) answered,
-    ]);
+    for (final relisted in answered.relisted) {
+      answered = answered._broughtOn(relisted);
+    }
+    answered = answered._with(
+      read: {
+        for (final (at, touch) in answered.touches.indexed)
+          if (touch._readsBack)
+            if (_told[touch.on]?[answered._keyAt(at)] case final held?)
+              at: touch.readOf(held),
+      },
+    );
+    state = List.unmodifiable(
+      _settled([
+        for (final each in state) each.number == number ? answered : each,
+      ]),
+    );
   }
 
   void _lost(int number) {
@@ -392,10 +603,9 @@ class Acts extends Notifier<List<Act>> {
     final act = state.where((each) => each.number == number).firstOrNull;
     if (act == null) return;
     final lost = act._with(lost: true);
-    if (lost._settles) return _drop(number);
-    state = List.unmodifiable([
-      for (final each in state) each.number == number ? lost : each,
-    ]);
+    state = List.unmodifiable(
+      _settled([for (final each in state) each.number == number ? lost : each]),
+    );
   }
 
   void _late(int number) {
@@ -410,10 +620,12 @@ class Acts extends Notifier<List<Act>> {
   void _drop(int number) {
     _waits.remove(number)?.cancel();
     if (!ref.mounted) return;
-    state = List.unmodifiable([
-      for (final act in state)
-        if (act.number != number) act,
-    ]);
+    state = List.unmodifiable(
+      _settled([
+        for (final act in state)
+          if (act.number != number) act,
+      ]),
+    );
   }
 }
 
@@ -425,21 +637,62 @@ bool lateIn(List<Act> acts, ActsOn<Object> on, Object? key) =>
 /// [listed], what the server tells of [on], each thing known by [keyOf], as
 /// the acts on their way make it ([Acts.over]): told to the acts as it
 /// comes, as their word on what they brought, and again as they change.
+/// [keeps] makes the list told of what the acts made of a list of the
+/// server's, [heard] as it came or drawn again as the acts changed; and
+/// [relists] says of a list the server told whether it lists everything of
+/// [on] again, as after a dropped connection ([Acts.heard]).
 Stream<List<T>> listedWithActs<T extends Object>(
   Ref ref,
   ActsOn<T> on,
   Stream<List<T>> listed,
   Object? Function(T thing) keyOf, {
-  List<T> Function(List<T> made, List<T> held)? keeps,
+  List<T> Function(List<T> made, List<T> held, {required bool heard})? keeps,
+  bool Function(List<T> held)? relists,
+}) => heldWithActs(
+  ref,
+  on,
+  listed,
+  (held) => held,
+  keyOf,
+  withList: (held, made, {required heard}) =>
+      keeps?.call(made, held, heard: heard) ?? made,
+  relists: relists,
+);
+
+/// [told], what the server tells, each holding a list of [on]'s things
+/// that [listOf] reads, each known by [keyOf], as the acts on their way
+/// make that list, as [listedWithActs] makes a list: [withList] puts what
+/// they made back in what held it, [heard] as it came or drawn again as
+/// the acts changed, as a machine's reading holds its subscriptions; and
+/// where each told lists them all as the server holds them then, [whole]
+/// ([Acts.heard]).
+Stream<H> heldWithActs<H extends Object, T extends Object>(
+  Ref ref,
+  ActsOn<T> on,
+  Stream<H> told,
+  List<T> Function(H held) listOf,
+  Object? Function(T thing) keyOf, {
+  required H Function(H held, List<T> made, {required bool heard}) withList,
+  bool Function(H held)? relists,
+  bool whole = false,
 }) {
-  // At once, so that each list comes when the backend's does.
-  final shown = StreamController<List<T>>(sync: true);
-  List<T>? last;
-  List<T>? sent;
+  // At once, so that each comes when the backend's does.
+  final shown = StreamController<H>(sync: true);
+  H? last;
+  H? sent;
+  // Whether what it sent last is the server's own, no act touching it.
+  var asTold = false;
   var hearing = false;
-  void show(List<T> held) {
-    final made = ref.read(actsProvider.notifier).over(on, held, keyOf);
-    final kept = identical(made, held) ? held : keeps?.call(made, held) ?? made;
+  void show(H held, {required bool heard}) {
+    final list = listOf(held);
+    final made = ref.read(actsProvider.notifier).over(on, list, keyOf);
+    final untouched = identical(made, list);
+    if (untouched && asTold && !heard) return;
+    // What the acts alone draw again, as the last of them goes, isn't what
+    // the server told: a listing of everything again says it once, as it
+    // came, never again as an act goes.
+    final kept = untouched && heard ? held : withList(held, made, heard: heard);
+    asTold = untouched;
     if (identical(kept, sent)) return;
     sent = kept;
     shown.add(kept);
@@ -447,21 +700,29 @@ Stream<List<T>> listedWithActs<T extends Object>(
 
   ref.listen(actsProvider, (_, _) {
     if (hearing) return;
-    if (last case final held?) show(held);
+    if (last case final held?) show(held, heard: false);
   });
-  final told = listed.listen((held) {
+  final telling = told.listen((held) {
     last = held;
     hearing = true;
     try {
-      ref.read(actsProvider.notifier).heard(on, held, keyOf);
+      ref
+          .read(actsProvider.notifier)
+          .heard(
+            on,
+            listOf(held),
+            keyOf,
+            relisted: relists?.call(held) ?? false,
+            whole: whole,
+          );
     } finally {
       hearing = false;
     }
     sent = null;
-    show(held);
+    show(held, heard: true);
   }, onError: shown.addError);
   ref.onDispose(() {
-    told.cancel();
+    telling.cancel();
     shown.close();
   });
   return shown.stream;

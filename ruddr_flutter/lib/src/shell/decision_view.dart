@@ -1112,6 +1112,7 @@ class DecisionHeader extends ConsumerWidget {
     final (words, look) = standsOf(
       decision,
       agent: ref.watch(agentNameProvider(decision.chat)),
+      late: ref.watch(answerLateProvider(decision.id)),
     );
     // Back stands in the room before the code, as the page's `.dec-h`
     // draws it.
@@ -1524,52 +1525,62 @@ String? settledTitleOf(Decision decision) => switch (decision) {
 /// its header's, and its card's and its row's beside a page (L47). Open, it
 /// says whom it waits on (design page 2's round 2): you, or its agent,
 /// called [agent], once you answer it or write to it; or, while your answer
-/// waits with its page's notes, that it waits for Send notes (S136).
-(String, DecisionStands) standsOf(Decision decision, {String agent = ''}) =>
-    switch (decision) {
-      Decision(answerWaits: true, kind: DecisionKind.check) => (
-        '${decision.checkAnswer.given} · waits for Send notes',
-        DecisionStands.answered,
-      ),
-      Decision(answerWaits: true) => (
-        'Answered · waits for Send notes',
-        DecisionStands.answered,
-      ),
-      Decision(onAgent: true, kind: DecisionKind.check, answered: _?) => (
-        '${decision.checkAnswer.given} · waits on $agent',
-        DecisionStands.answered,
-      ),
-      Decision(onAgent: true, answered: _?) => (
-        'Answered · waits on $agent',
-        DecisionStands.answered,
-      ),
-      Decision(onAgent: true) => ('Waits on $agent', DecisionStands.answered),
-      Decision(state: DecisionState.waiting) => (
-        'Waits on you',
-        DecisionStands.waits,
-      ),
-      Decision(state: DecisionState.notBlocking, :final goesOnWith?)
-          when decision.kind != DecisionKind.check =>
-        ('Goes on with $goesOnWith', DecisionStands.goes),
-      Decision(state: DecisionState.notBlocking) => (
-        'Not blocking',
-        DecisionStands.goes,
-      ),
-      Decision(state: DecisionState.settled, kind: DecisionKind.check) => (
-        decision.checkAnswer.given,
-        DecisionStands.done,
-      ),
-      Decision(state: DecisionState.settled) => (
-        'Settled',
-        DecisionStands.done,
-      ),
-      Decision(state: DecisionState.built) => ('Built', DecisionStands.done),
-      // Nobody answered it, so it takes no positive colour (S83).
-      Decision(state: DecisionState.withdrawn) => (
-        'Withdrawn',
-        DecisionStands.answered,
-      ),
-    };
+/// waits with its page's notes, that it waits for Send notes (S136); or,
+/// while your answer has been on its way past its wait, [late], its answer
+/// lost, that it's on its way, as its card says it (A425's answer 2; A426).
+(String, DecisionStands) standsOf(
+  Decision decision, {
+  String agent = '',
+  bool late = false,
+}) => switch (decision) {
+  Decision(answered: _?, open: true, kind: DecisionKind.check) when late => (
+    '${decision.checkAnswer.given} · on its way',
+    DecisionStands.answered,
+  ),
+  Decision(answered: _?, open: true) when late => (
+    'Answered · on its way',
+    DecisionStands.answered,
+  ),
+  Decision(answerWaits: true, kind: DecisionKind.check) => (
+    '${decision.checkAnswer.given} · waits for Send notes',
+    DecisionStands.answered,
+  ),
+  Decision(answerWaits: true) => (
+    'Answered · waits for Send notes',
+    DecisionStands.answered,
+  ),
+  Decision(onAgent: true, kind: DecisionKind.check, answered: _?) => (
+    '${decision.checkAnswer.given} · waits on $agent',
+    DecisionStands.answered,
+  ),
+  Decision(onAgent: true, answered: _?) => (
+    'Answered · waits on $agent',
+    DecisionStands.answered,
+  ),
+  Decision(onAgent: true) => ('Waits on $agent', DecisionStands.answered),
+  Decision(state: DecisionState.waiting) => (
+    'Waits on you',
+    DecisionStands.waits,
+  ),
+  Decision(state: DecisionState.notBlocking, :final goesOnWith?)
+      when decision.kind != DecisionKind.check =>
+    ('Goes on with $goesOnWith', DecisionStands.goes),
+  Decision(state: DecisionState.notBlocking) => (
+    'Not blocking',
+    DecisionStands.goes,
+  ),
+  Decision(state: DecisionState.settled, kind: DecisionKind.check) => (
+    decision.checkAnswer.given,
+    DecisionStands.done,
+  ),
+  Decision(state: DecisionState.settled) => ('Settled', DecisionStands.done),
+  Decision(state: DecisionState.built) => ('Built', DecisionStands.done),
+  // Nobody answered it, so it takes no positive colour (S83).
+  Decision(state: DecisionState.withdrawn) => (
+    'Withdrawn',
+    DecisionStands.answered,
+  ),
+};
 
 /// How a decision's pill looks for where it stands.
 enum DecisionStands {

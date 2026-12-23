@@ -12,7 +12,7 @@ import '../model/chat.dart';
 import '../model/chat_thread.dart';
 import '../model/found.dart';
 import '../model/project.dart';
-import '../model/thread.dart' show LostConnection, SubscriptionChange;
+import '../model/thread.dart' show LostConnection, Pause, SubscriptionChange;
 import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
@@ -39,6 +39,7 @@ import 'answered_bar.dart' show answeredNameOf;
 import 'attention.dart';
 import 'bring_in.dart';
 import 'chat_avatar.dart';
+import 'chat_acts.dart' show chatActLateProvider;
 import 'chat_menu.dart';
 import 'info_run.dart'
     show subscriptionDetail, subscriptionDetailChanges, subscriptionLabel;
@@ -50,6 +51,7 @@ import 'composer.dart' show composerDraftsProvider;
 import 'new_chat.dart';
 import 'open_chat.dart';
 import 'open_item.dart';
+import 'pause.dart' show freshLabel;
 import 'projects_rail.dart' show ProjectDot;
 import 'rail_state.dart' show railProvider;
 import 'team.dart';
@@ -812,6 +814,13 @@ Widget latestOf(
       },
       style: style,
     ),
+  // Your Start fresh on its way, as its thread's foot says it (A426).
+  Chat(line: final Pause starting) when starting.starting => Text(
+    freshLabel(starting, now ?? starting.at),
+    maxLines: 1,
+    overflow: TextOverflow.ellipsis,
+    style: style,
+  ),
   Chat(latest: null || '', line: null) when from?.place != null => Text(
     'Came in from ${from!.place!.label}',
     maxLines: 1,
@@ -1089,10 +1098,11 @@ class ChatRow extends HookConsumerWidget {
     );
     final goesOn = wait == null ? null : limitWaitTime(wait, now);
     // A new chat whose start has been on its way past its wait says so in
-    // its time's place (A425's answer 2).
+    // its time's place (A425's answer 2), as does a chat with an act of
+    // yours on it as long (A426's answer 1).
     final startsLate = chat.id == NewChat.id
         ? ref.watch(newChatProvider.select((draft) => draft?.late ?? false))
-        : this.left?.late ?? false;
+        : (this.left?.late ?? false) || ref.watch(chatActLateProvider(chat.id));
     final time = switch ((archivedAt, at)) {
       _ when startsLate => 'On its way',
       _ when reads != RowReads.news =>
