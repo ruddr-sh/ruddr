@@ -190,7 +190,8 @@ class ListScreen extends StatelessWidget {
 /// going as it widens and coming back as it narrows (L155; L391). A title
 /// that [keepsWidth], as Home's Chats and Projects, which can't end in …,
 /// stands whole at rest, Find beside it as its glass alone, a head too
-/// short for the field (L397; doors/p2 A, pin 4). A tap on the glass opens
+/// short for the field (L397; doors/p2 A, pin 4), in the room the glass
+/// leaves it, which it shrinks to fit where it must (L513). A tap on the glass opens
 /// the field across the bar, with the focus and the keyboard; empty, it
 /// gives way to its glass again as the keyboard goes down or the focus
 /// leaves. Any other title gives way to Find's half.
@@ -277,15 +278,12 @@ class FindBesideTitle extends HookWidget {
             final glass = keepsWidth && !widens && t == 0;
             return Row(
               children: [
-                if (keepsWidth)
-                  title
-                else
-                  ConstrainedBox(
-                    constraints: BoxConstraints(
-                      maxWidth: math.max(0, whole - resting - _gap),
-                    ),
-                    child: title,
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: math.max(0, whole - resting - _gap),
                   ),
+                  child: title,
+                ),
                 SizedBox(width: _gap * (1 - t)),
                 // Find at its end, as wide as it is, or as the title leaves.
                 Expanded(

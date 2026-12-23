@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -201,7 +203,11 @@ class _Lockup extends StatelessWidget {
 /// phone on its views and chats, each view opening as a screen over them
 /// (the shell page's phone, note 1). While a swipe across the phone's Home
 /// moves between Focus and Projects, their inks follow the finger
-/// ([toProjects]).
+/// ([toProjects]). In less room than they take at the text's size, as the
+/// phone's bar on a narrow phone with its largest text, they shrink as
+/// one, both the same, to fit it: never under their size at 100 % where
+/// that fits, and under it only on a phone too narrow for it, as one 320
+/// wide (L513).
 class ViewLinks extends ConsumerWidget {
   const ViewLinks({super.key, this.toProjects});
 
@@ -215,7 +221,8 @@ class ViewLinks extends ConsumerWidget {
     final view = ref.watch(railProvider.select((rail) => rail.view));
     final views = ref.read(railProvider.notifier);
     final phone = FormFactor.of(context) == FormFactor.phone;
-    return Row(
+    final gap = Sizes.of(context).viewLinksGap;
+    final links = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         RailViewLink(
@@ -224,7 +231,7 @@ class ViewLinks extends ConsumerWidget {
           held: toProjects == null ? null : 1 - toProjects,
           onTap: views.showChats,
         ),
-        SizedBox(width: Sizes.of(context).viewLinksGap),
+        SizedBox(width: gap),
         RailViewLink(
           label: 'Projects',
           shown: view == RailView.projects,
@@ -233,6 +240,40 @@ class ViewLinks extends ConsumerWidget {
         ),
       ],
     );
+    return LayoutBuilder(
+      builder: (context, room) {
+        if (!room.hasBoundedWidth) return links;
+        // Their words' width at 100 %, which grows as their size does.
+        final words = [
+          'Chats',
+          'Projects',
+        ].fold(0.0, (width, label) => width + _widthAt100(context, label));
+        return MediaQuery.withClampedTextScaling(
+          maxScaleFactor: math.max(0, (room.maxWidth - gap) / words),
+          child: links,
+        );
+      },
+    );
+  }
+
+  /// How wide [label] is drawn at 100 %, under [context].
+  static double _widthAt100(BuildContext context, String label) {
+    var style = DefaultTextStyle.of(
+      context,
+    ).style.merge(RailViewLink.styleOf(context));
+    if (MediaQuery.boldTextOf(context)) {
+      style = style.merge(const TextStyle(fontWeight: FontWeight.bold));
+    }
+    final painter = TextPainter(
+      text: TextSpan(text: label, style: style),
+      textDirection: Directionality.of(context),
+      maxLines: 1,
+    )..layout();
+    try {
+      return painter.width;
+    } finally {
+      painter.dispose();
+    }
   }
 }
 
@@ -314,6 +355,12 @@ class RailViewLink extends HookWidget {
 
   final VoidCallback onTap;
 
+  /// How its words are set, but for their ink.
+  static TextStyle styleOf(BuildContext context) => TextStyle(
+    fontSize: Sizes.of(context).viewLink,
+    fontWeight: FontWeight.w600,
+  );
+
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
@@ -339,9 +386,7 @@ class RailViewLink extends HookWidget {
                 at: held,
                 builder: (context, show, _) => Text(
                   label,
-                  style: TextStyle(
-                    fontSize: Sizes.of(context).viewLink,
-                    fontWeight: FontWeight.w600,
+                  style: styleOf(context).copyWith(
                     color: Color.lerp(
                       Color.lerp(palette.ink3, palette.ink2, hover),
                       palette.ink,

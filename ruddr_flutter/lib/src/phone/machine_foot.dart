@@ -566,7 +566,8 @@ class _AskUnpair extends ConsumerWidget {
 /// privacy page in the phone's browser ([openPrivacyPage]; design pages 77
 /// and 101, pin 18; L498), and Send feedback at its end, [onFeedback],
 /// which opens the form on the last answer you had on screen (feedback.md,
-/// *Where it starts*; A403). Each line is a touch high at least.
+/// *Where it starts*; A403), or under Privacy where the two can't stand
+/// side by side (L513). Each line is a touch high at least.
 class _RuddrVersion extends ConsumerWidget {
   const _RuddrVersion({required this.onWhatsNew, required this.onFeedback});
 
@@ -611,23 +612,32 @@ class _RuddrVersion extends ConsumerWidget {
             ),
           ),
         ]),
-        line([
-          TouchTarget(
-            child: HeadLink(
-              label: privacyLabel,
-              onPressed: () => openPrivacyPage(ref),
-              child: Text(privacyLabel, style: link),
-            ),
-          ),
-          const Spacer(),
-          TouchTarget(
-            child: HeadLink(
-              label: AnswerSheet.title,
-              onPressed: onFeedback,
-              child: Text(AnswerSheet.title, style: link),
-            ),
-          ),
-        ]),
+        // Send feedback across from Privacy, or under it where the two
+        // can't stand side by side, as on a narrow phone with its largest
+        // text (L513).
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          spacing: BarPanel.gap(context),
+          children: [
+            for (final (label, onPressed) in [
+              (privacyLabel, () => openPrivacyPage(ref)),
+              (AnswerSheet.title, onFeedback),
+            ])
+              ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: minTouch),
+                child: Align(
+                  widthFactor: 1,
+                  child: TouchTarget(
+                    child: HeadLink(
+                      label: label,
+                      onPressed: onPressed,
+                      child: Text(label, style: link),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
       ],
     );
   }
