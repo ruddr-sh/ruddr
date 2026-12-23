@@ -24,6 +24,10 @@ abstract final class WslDistro {
   static String powershellOn(String drive) =>
       '$drive/Windows/System32/WindowsPowerShell/v1.0/powershell.exe';
 
+  /// Windows' own `wsl.exe` on Windows' drive C: as WSL mounts it at
+  /// [drive], as [powershellOn] is found (S644; WslHold).
+  static String wslOn(String drive) => '$drive/Windows/System32/wsl.exe';
+
   /// Windows' drive C: as WSL mounts it (S270): `/mnt/c`, or under the
   /// root `/etc/wsl.conf` names for its mounts, as `wslpath -u 'C:\'`
   /// gives it, its trailing slash left out. Null where it can't tell, as

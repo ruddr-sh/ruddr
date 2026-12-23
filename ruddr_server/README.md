@@ -193,6 +193,11 @@ running with no session of yours open (`loginctl enable-linger`), and says if
 that fails. It gets the environment systemd gives it, never a shell's, and
 reconnects to hc's core with backoff, so the two start in any order.
 
+**In WSL, the server also keeps WSL up.** WSL stops 15 seconds after the last
+`wsl.exe` on Windows ends, whatever still runs in it, services and lingering
+included. So the server runs one of its own, with no window, that only waits:
+`bash -c '…' ruddr-keeps-wsl-up` among your processes. It ends with the server.
+
 Ruddr installs from its bundle, which needs no Dart or checkout where it goes.
 `FOLDER` and `BACKUP` are yours to name:
 
