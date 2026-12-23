@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.0-5
+<!-- at a293421a -->
+
+- fix: A rename, a pause, a pick, Archive, Delete and an Allow show on the chat's row as you press them. <!-- 20261223111711-A426.md -->
+- fix: A message you send can no longer answer a permission that Claude asks for at the same moment. <!-- 20261223163015-S653.md -->
+- fix: A Deny on Antigravity or Grok can no longer press Enter while the dialog is still up, which would choose its Yes. <!-- 20261223163015-S653.md -->
+
 ## 1.1.0-4
 <!-- at 55d5347c -->
 
