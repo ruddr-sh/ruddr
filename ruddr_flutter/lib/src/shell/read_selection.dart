@@ -1,4 +1,9 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart' show ValueListenable;
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show SelectionGeometry, SelectionStatus;
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
@@ -9,12 +14,18 @@ import '../model/quoted_words.dart';
 import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
+import '../theme/tokens.dart';
+import '../widgets/control.dart';
+import '../widgets/escape_order.dart';
 import '../widgets/floating.dart';
+import '../widgets/glide_size.dart';
 import '../widgets/glyph.dart';
 import '../widgets/own_menu.dart';
-import '../widgets/popover.dart' show MenuDivider, MenuItem, MenuPanel;
+import '../widgets/popover.dart' show MenuDivider, MenuItem, MenuPanel, Popover;
 import '../widgets/primary_key.dart';
 import '../widgets/selection_lines.dart';
+import '../widgets/whole_pixels.dart';
+import 'copy_button.dart' show copiedFor;
 import 'decisions_state.dart' show sidePanelProvider;
 import 'open_chat.dart';
 import 'search_engine.dart';
@@ -29,7 +40,12 @@ import 'search_engine.dart';
 /// chat open (live.md, *A new page*), and, for words in one of a chat's
 /// messages (`QuotableWords`), a line, then Start a thread, which opens a
 /// new thread's card on them in its Threads (docs.md, *A note on words*).
-/// It grows from its corner at the pointer, as a menu does (motion.md). The
+/// It grows from its corner at the pointer, as a menu does (motion.md). As
+/// you let go of words you selected with the mouse, what of it is at hand
+/// stands by the pointer before you ask for it: Copy, then Start a thread
+/// where the menu has it ([SelectionBar]; the owner, 2026-12-22: "After
+/// selecting a text on the chat, immediately show the copy/start thread
+/// options on the landing place of the cursor"; design page 108). The
 /// phone keeps the platform's toolbar, in a window of any size, with the
 /// app's own actions alone (docs.md, *In a chat*; [ownMenuItems]): Start a
 /// thread first for the same words, which opens the same new thread's card
@@ -65,13 +81,19 @@ class ReadSelection extends HookConsumerWidget {
     // The desktop's menu, which stands in the overlay from here rather than
     // in the selection's toolbar, so that it folds back as the toolbar goes
     // at once (motion.md): the toolbar only says where it opened and what it
-    // holds, and when it goes ([_MenuAsked]).
+    // holds, and when it goes ([_MenuAsked]). The bar where you let go
+    // stands there too, by what tells that you did ([_LetGo]): the one or
+    // the other, never both.
     final grows = useAnimationController(duration: Motion.of(context).short);
     grows.duration = Motion.of(context).short;
     final growing = useMemoized(() => Motion.curved(grows), [grows]);
     final portal = useMemoized(OverlayPortalController.new);
-    final shown = useState<({Offset at, List<Widget> items})?>(null);
+    final shown = useState<({Offset at, List<SelectionAct> acts, bool bar})?>(
+      null,
+    );
     final asked = useRef<Object?>(null);
+    // What the bar asks by.
+    final bar = useMemoized(Object.new);
     final going = useState(false);
     useEffect(() {
       void gone(AnimationStatus status) {
@@ -87,21 +109,24 @@ class ReadSelection extends HookConsumerWidget {
     final host = useMemoized(
       () => _MenuHost(
         // Nothing once the region itself went, its toolbar with it.
-        open: (by, at, items) {
+        open: (by, at, acts) {
           if (!context.mounted) return;
           asked.value = by;
-          grows
-            ..stop()
-            ..value = 0;
-          shown.value = (at: at, items: items);
+          final was = shown.value;
+          final again = by == bar && was != null && was.bar && was.at == at;
+          grows.stop();
+          // The bar of the word you double-clicked, on its way out since the
+          // third click landed there too, turns back for the paragraph's.
+          if (!again) grows.value = 0;
+          shown.value = (at: at, acts: acts, bar: by == bar);
           going.value = false;
           portal.show();
           grows.forward();
         },
-        update: (by, items) {
+        update: (by, acts) {
           if (!context.mounted || asked.value != by) return;
-          if (shown.value case (:final at, items: _)) {
-            shown.value = (at: at, items: items);
+          if (shown.value case (:final at, acts: _, :final bar)) {
+            shown.value = (at: at, acts: acts, bar: bar);
           }
         },
         close: (by) {
@@ -112,6 +137,52 @@ class ReadSelection extends HookConsumerWidget {
         },
       ),
     );
+    void dropBar() => host.close(bar);
+
+    void startThread(
+      SelectableRegionState area,
+      ({ChatId chat, String item, QuotedWords words}) on,
+    ) {
+      area
+        ..hideToolbar()
+        ..clearSelection();
+      ref
+          .read(sidePanelProvider.notifier)
+          .replyInThread(on.chat, on.item, words: on.words);
+    }
+
+    // What the desktop offers for the words selected, which the menu shows
+    // whole and the bar what's at hand of.
+    List<SelectionAct> actsOf(
+      SelectableRegionState area, {
+      required VoidCallback onSearch,
+    }) {
+      final words = quotedIn(messages, selected.value);
+      final copy = area.contextMenuButtonItems
+          .where((item) => item.type == ContextMenuButtonType.copy)
+          .firstOrNull;
+      return [
+        SelectionAct(
+          label: 'Copy',
+          glyph: Glyphs.copy,
+          keys: primaryKey(LogicalKeyboardKey.keyC),
+          onTap: copy?.onPressed,
+          atHand: true,
+          done: 'Copied',
+        ),
+        if (selected.value.trim().isNotEmpty)
+          SelectionAct(label: 'Search', glyph: Glyphs.search, onTap: onSearch),
+        if (words != null)
+          SelectionAct(
+            label: 'Start a thread',
+            glyph: Glyphs.thread,
+            onTap: () => startThread(area, words),
+            apart: true,
+            atHand: true,
+          ),
+      ];
+    }
+
     void search(SelectableRegionState area) {
       area.hideToolbar();
       searchSelected(
@@ -129,24 +200,13 @@ class ReadSelection extends HookConsumerWidget {
           onSelectionChanged: (content) =>
               selected.value = content?.plainText ?? '',
           contextMenuBuilder: (context, area) {
-            final words = quotedIn(messages, selected.value);
-            void startThread(
-              ({ChatId chat, String item, QuotedWords words}) on,
-            ) {
-              area
-                ..hideToolbar()
-                ..clearSelection();
-              ref
-                  .read(sidePanelProvider.notifier)
-                  .replyInThread(on.chat, on.item, words: on.words);
-            }
-
             if (toolbar) {
+              final words = quotedIn(messages, selected.value);
               final thread = words == null
                   ? null
                   : ContextMenuButtonItem(
                       label: 'Start a thread',
-                      onPressed: () => startThread(words),
+                      onPressed: () => startThread(area, words),
                     );
               return AdaptiveTextSelectionToolbar.buttonItems(
                 anchors: area.contextMenuAnchors,
@@ -171,48 +231,50 @@ class ReadSelection extends HookConsumerWidget {
                       ],
               );
             }
-            final copy = area.contextMenuButtonItems
-                .where((item) => item.type == ContextMenuButtonType.copy)
-                .firstOrNull;
             return _MenuAsked(
               host: host,
               at: area.contextMenuAnchors.primaryAnchor,
-              items: [
-                MenuItem(
-                  label: 'Copy',
-                  glyph: Glyphs.copy,
-                  keys: primaryKey(LogicalKeyboardKey.keyC),
-                  onTap: copy?.onPressed,
-                ),
-                if (selected.value.trim().isNotEmpty)
-                  MenuItem(
-                    label: 'Search',
-                    glyph: Glyphs.search,
-                    onTap: () => search(area),
-                  ),
-                if (words != null) ...[
-                  const MenuDivider(),
-                  MenuItem(
-                    label: 'Start a thread',
-                    glyph: Glyphs.thread,
-                    onTap: () => startThread(words),
-                  ),
-                ],
-              ],
+              acts: actsOf(area, onSearch: () => search(area)),
             );
           },
-          child: child,
+          child: onPhone
+              ? child
+              : _LetGo(
+                  onLetGo: (area, at) {
+                    if (toolbar || selected.value.trim().isEmpty) return;
+                    final acts = [
+                      for (final act in actsOf(
+                        area,
+                        onSearch: () => search(area),
+                      ))
+                        if (act.atHand && act.onTap != null) act,
+                    ];
+                    if (acts.isNotEmpty) host.open(bar, at, acts);
+                  },
+                  onNone: dropBar,
+                  child: child,
+                ),
         ),
       ),
     );
     return OverlayPortal(
       controller: portal,
       overlayChildBuilder: (context) => switch (shown.value) {
-        (:final at, :final items) => SelectionMenu(
+        (:final at, :final acts, bar: false) => SelectionMenu(
           at: at,
           growth: growing,
           going: going.value,
-          children: items,
+          acts: acts,
+        ),
+        // One of its own for each selection, so that none says Copied for
+        // the one before.
+        (:final at, :final acts, bar: true) => SelectionBar(
+          key: ObjectKey(acts),
+          at: at,
+          growth: growing,
+          going: going.value,
+          acts: acts,
+          onGo: dropBar,
         ),
         null => const SizedBox.shrink(),
       },
@@ -221,9 +283,46 @@ class ReadSelection extends HookConsumerWidget {
   }
 }
 
+/// One of what the desktop offers for the words you selected ([label], by
+/// its [glyph], which a press does through [onTap]): the menu a right-click
+/// opens shows them all ([SelectionMenu]), and the bar where you let go
+/// those at hand ([SelectionBar]), so that the bar offers nothing the menu
+/// doesn't.
+class SelectionAct {
+  const SelectionAct({
+    required this.label,
+    required this.glyph,
+    required this.onTap,
+    this.keys,
+    this.apart = false,
+    this.atHand = false,
+    this.done,
+  });
+
+  final String label;
+  final GlyphData glyph;
+
+  /// What it does; null while it can't.
+  final VoidCallback? onTap;
+
+  /// The key that does the same, which the menu names.
+  final SingleActivator? keys;
+
+  /// Whether the menu parts it from those over it by a line.
+  final bool apart;
+
+  /// Whether the bar offers it as you let go.
+  final bool atHand;
+
+  /// What the bar says of it for a moment once it's done, the words still
+  /// selected, before it goes; null for what takes you elsewhere.
+  final String? done;
+}
+
 /// What the selection's toolbar tells its [ReadSelection]'s menu, each by
-/// the [_MenuAsked] that asked: that it opened at a place, with its items;
-/// its items as they're built again; and that it went.
+/// the [_MenuAsked] that asked: that it opened at a place, with what it
+/// offers; that as it's built again; and that it went. Its bar is told the
+/// same as you let go ([_LetGo]).
 class _MenuHost {
   const _MenuHost({
     required this.open,
@@ -231,22 +330,22 @@ class _MenuHost {
     required this.close,
   });
 
-  final void Function(Object by, Offset at, List<Widget> items) open;
-  final void Function(Object by, List<Widget> items) update;
+  final void Function(Object by, Offset at, List<SelectionAct> acts) open;
+  final void Function(Object by, List<SelectionAct> acts) update;
   final void Function(Object by) close;
 }
 
 /// What the selection's toolbar holds on the desktop: nothing it draws, but
 /// what tells [host] the menu it asks for, where it opened, [at], and its
-/// [items], from the frame it comes in, and that it went, from the frame it
+/// [acts], from the frame it comes in, and that it went, from the frame it
 /// goes in, as the toolbar comes and goes at once. A toolbar that went
 /// after another came closes nothing.
 class _MenuAsked extends StatefulWidget {
-  const _MenuAsked({required this.host, required this.at, required this.items});
+  const _MenuAsked({required this.host, required this.at, required this.acts});
 
   final _MenuHost host;
   final Offset at;
-  final List<Widget> items;
+  final List<SelectionAct> acts;
 
   @override
   State<_MenuAsked> createState() => _MenuAskedState();
@@ -262,13 +361,13 @@ class _MenuAskedState extends State<_MenuAsked> {
     // Where it opened is where the pointer was as it opened, which the
     // selection's anchors say once.
     final at = widget.at;
-    _then(() => widget.host.open(_by, at, widget.items));
+    _then(() => widget.host.open(_by, at, widget.acts));
   }
 
   @override
   void didUpdateWidget(_MenuAsked old) {
     super.didUpdateWidget(old);
-    _then(() => widget.host.update(_by, widget.items));
+    _then(() => widget.host.update(_by, widget.acts));
   }
 
   @override
@@ -285,6 +384,105 @@ class _MenuAskedState extends State<_MenuAsked> {
 
   @override
   Widget build(BuildContext context) => const SizedBox.shrink();
+}
+
+/// What tells, of the selection around [child], that you let go of words
+/// you selected with the mouse, and where the pointer landed, which may be
+/// anywhere in the window ([onLetGo]): by a drag, a double click, a third
+/// one or a click with Shift, never by a key, a right-click or a touch.
+/// Told again when the selection holds nothing ([onNone]), whatever let it
+/// go, as the message it was in leaving the thread.
+class _LetGo extends StatefulWidget {
+  const _LetGo({
+    required this.onLetGo,
+    required this.onNone,
+    required this.child,
+  });
+
+  final void Function(SelectableRegionState area, Offset at) onLetGo;
+  final VoidCallback onNone;
+  final Widget child;
+
+  @override
+  State<_LetGo> createState() => _LetGoState();
+}
+
+class _LetGoState extends State<_LetGo> {
+  /// Whether the selection is on its way or stands, as Flutter tells it.
+  ValueListenable<SelectableRegionSelectionStatus>? _status;
+
+  /// What it holds.
+  ValueListenable<SelectionGeometry>? _held;
+
+  /// The mouse's press on what you read; null for none, or a touch's. A
+  /// right-click's selects as it lands, before it's let go.
+  int? _pressed;
+
+  /// Where the mouse that pressed is let go, while that is told: the
+  /// selection stands by the end of it.
+  Offset? _landed;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final status = SelectableRegionSelectionStatusScope.maybeOf(context);
+    if (!identical(status, _status)) {
+      _status?.removeListener(_stands);
+      _status = status?..addListener(_stands);
+    }
+    final held = switch (SelectionContainer.maybeOf(context)) {
+      final ValueListenable<SelectionGeometry> held => held,
+      _ => null,
+    };
+    if (!identical(held, _held)) {
+      _held?.removeListener(_holds);
+      _held = held?..addListener(_holds);
+    }
+  }
+
+  @override
+  void dispose() {
+    _status?.removeListener(_stands);
+    _held?.removeListener(_holds);
+    super.dispose();
+  }
+
+  void _stands() {
+    final landed = _landed;
+    if (landed == null ||
+        _status?.value != SelectableRegionSelectionStatus.finalized) {
+      return;
+    }
+    _landed = null;
+    final area = context.findAncestorStateOfType<SelectableRegionState>();
+    if (area != null) widget.onLetGo(area, landed);
+  }
+
+  bool get _none => _held?.value.status != SelectionStatus.uncollapsed;
+
+  /// Once the frame is done: what it holds may be told as it's laid out,
+  /// where nothing may build.
+  void _holds() {
+    if (!_none) return;
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _none) widget.onNone();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => Listener(
+    behavior: HitTestBehavior.translucent,
+    onPointerDown: (event) =>
+        _pressed = event.kind == PointerDeviceKind.mouse ? event.pointer : null,
+    onPointerUp: (event) {
+      if (event.pointer != _pressed) return;
+      _pressed = null;
+      _landed = event.position;
+      // The selection hears it after this, before anything else happens.
+      scheduleMicrotask(() => _landed = null);
+    },
+    child: widget.child,
+  );
 }
 
 /// A chat's message whose words a selection can start a thread on: the
@@ -327,22 +525,17 @@ class _Quotables extends InheritedWidget {
 }
 
 /// The desktop's menu of what you selected (design page 73's `.sm`): the
-/// app's menu panel, [children] its items, standing at [at] where the
-/// pointer was as it opened, inside the window, and growing from its corner
-/// there by [growth], as a menu grows from its control's, and folding back
-/// into it as it goes, taking no clicks while it [going]s.
-///
-/// It stands in the overlay itself, as what floats does ([Floating]), out
-/// of the selection's toolbar's place, which follows the selection's area
-/// as if nothing zoomed the window (`CompositedTransformFollower`), and
-/// keeps to the group of taps the selection takes as its own.
+/// app's menu panel, [acts] its items, standing at [at] where the pointer
+/// was as it opened, inside the window, and growing from its corner there by
+/// [growth], as a menu grows from its control's, and folding back into it as
+/// it goes, taking no clicks while it [going]s.
 class SelectionMenu extends StatelessWidget {
   const SelectionMenu({
     super.key,
     required this.at,
     required this.growth,
     required this.going,
-    required this.children,
+    required this.acts,
   });
 
   /// Where it stands, in the window's pixels, as a pointer's place is.
@@ -350,10 +543,211 @@ class SelectionMenu extends StatelessWidget {
 
   final Animation<double> growth;
   final bool going;
-  final List<Widget> children;
+  final List<SelectionAct> acts;
 
   /// How wide it is (`.sm`).
   static const width = 208.0;
+
+  @override
+  Widget build(BuildContext context) => _ByPointer(
+    at: at,
+    growth: growth,
+    going: going,
+    child: MenuPanel(
+      width: width,
+      children: [
+        for (final act in acts) ...[
+          if (act.apart) const MenuDivider(),
+          MenuItem(
+            label: act.label,
+            glyph: act.glyph,
+            keys: act.keys,
+            onTap: act.onTap,
+          ),
+        ],
+      ],
+    ),
+  );
+}
+
+/// The bar where you let go of words you selected (design page 108's
+/// `.bar3`): [acts], those of the menu's at hand, side by side, each its
+/// glyph and its words, just under and right of where the pointer landed,
+/// [at], or over it where the window has no room below. It is never under
+/// the pointer, so that a third click still takes the paragraph. It grows
+/// from its corner by the pointer by [growth] and folds back into it, as the
+/// menu does.
+///
+/// It asks to go ([onGo]) as you press anywhere else, scroll or press a key,
+/// Escape first of what Escape closes; and a moment after it did what leaves
+/// the words selected, which it says meanwhile ([SelectionAct.done]).
+class SelectionBar extends HookWidget {
+  const SelectionBar({
+    super.key,
+    required this.at,
+    required this.growth,
+    required this.going,
+    required this.acts,
+    required this.onGo,
+  });
+
+  /// Where the pointer landed, in the window's pixels.
+  final Offset at;
+
+  final Animation<double> growth;
+  final bool going;
+  final List<SelectionAct> acts;
+  final VoidCallback onGo;
+
+  /// The pointer's own room, from where it points, which the bar stands
+  /// clear of (page 108).
+  static const _pointer = EdgeInsets.fromLTRB(0, 12, 10, 24);
+
+  /// The room around its buttons, and between them, and how tall they are.
+  static const _room = 3.0;
+  static const _gap = 1.0;
+  static const _height = 26.0;
+
+  /// The keys held with another, which do nothing by themselves.
+  static final _held = {
+    LogicalKeyboardKey.shift,
+    LogicalKeyboardKey.control,
+    LogicalKeyboardKey.alt,
+    LogicalKeyboardKey.meta,
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final done = useState<SelectionAct?>(null);
+    useEffect(() {
+      if (done.value == null) return null;
+      return Timer(copiedFor, onGo).cancel;
+    }, [done.value]);
+    useEffect(() {
+      if (going) return null;
+      bool keyed(KeyEvent event) {
+        final key = LogicalKeyboardKey.collapseSynonyms({
+          event.logicalKey,
+        }).first;
+        // Escape comes to it in its order, so that one press closes the bar
+        // alone.
+        if (event is KeyDownEvent &&
+            key != LogicalKeyboardKey.escape &&
+            !_held.contains(key)) {
+          onGo();
+        }
+        return false;
+      }
+
+      void pointed(PointerEvent event) {
+        if (event is PointerScrollEvent || event is PointerPanZoomStartEvent) {
+          onGo();
+        }
+      }
+
+      final leaveEscapes = EscapeOrder.join(() {
+        onGo();
+        return true;
+      });
+      HardwareKeyboard.instance.addHandler(keyed);
+      GestureBinding.instance.pointerRouter.addGlobalRoute(pointed);
+      return () {
+        leaveEscapes();
+        HardwareKeyboard.instance.removeHandler(keyed);
+        GestureBinding.instance.pointerRouter.removeGlobalRoute(pointed);
+      };
+    }, [going]);
+    final corner = Radii.control(_height);
+    return _ByPointer(
+      at: at,
+      clear: _pointer,
+      growth: growth,
+      going: going,
+      child: TapRegion(
+        onTapOutside: (_) => onGo(),
+        child: Container(
+          padding: const EdgeInsets.all(_room),
+          decoration: BoxDecoration(
+            color: palette.surface,
+            borderRadius: BorderRadius.circular(Radii.around(corner, _room)),
+            border: PixelBorder.allOf(context, color: palette.line2),
+            boxShadow: palette.shadow2,
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: _gap,
+            children: [
+              for (final act in acts)
+                Control(
+                  onTap: () {
+                    act.onTap?.call();
+                    if (act.done != null) done.value = act;
+                  },
+                  opaque: true,
+                  builder: (context, look, _) => Container(
+                    height: _height,
+                    padding: const EdgeInsets.only(left: 8, right: 9),
+                    decoration: BoxDecoration(
+                      color: palette.hoverRaised.withValues(
+                        alpha: palette.hoverRaised.a * look.hover,
+                      ),
+                      borderRadius: BorderRadius.circular(corner),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      spacing: 7,
+                      children: [
+                        Glyph(act.glyph, size: 14, color: palette.ink2),
+                        GlideSize(
+                          child: Text(
+                            done.value == act ? act.done! : act.label,
+                            maxLines: 1,
+                            softWrap: false,
+                            style: TextStyle(
+                              fontSize: FontSizes.s,
+                              color: palette.ink,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// [child], what a selection offers, standing by [at] where the pointer
+/// was, in the window's pixels: its corner there, or [clear] of it, on the
+/// far side of what the pointer takes, over it where the window has no room
+/// below; inside the window, and growing from its corner there by [growth].
+/// It takes no clicks while it [going]s.
+///
+/// It stands in the overlay itself, as what floats does ([Floating]), out
+/// of the selection's toolbar's place, which follows the selection's area
+/// as if nothing zoomed the window (`CompositedTransformFollower`). A press
+/// on it is one in what the selection stands in: it keeps to the group of
+/// taps the selection takes as its own, and closes no popover the words are
+/// in ([Popover.holding]).
+class _ByPointer extends StatelessWidget {
+  const _ByPointer({
+    required this.at,
+    this.clear = EdgeInsets.zero,
+    required this.growth,
+    required this.going,
+    required this.child,
+  });
+
+  final Offset at;
+  final EdgeInsets clear;
+  final Animation<double> growth;
+  final bool going;
+  final Widget child;
 
   @override
   Widget build(BuildContext context) {
@@ -361,14 +755,19 @@ class SelectionMenu extends StatelessWidget {
     final overlay =
         Overlay.of(context).context.findRenderObject() as RenderBox?;
     final local = overlay?.globalToLocal(at) ?? at;
-    return TextFieldTapRegion(
-      child: FloatingAt(
-        anchor: Rect.fromLTWH(local.dx, local.dy, 0, 0),
-        place: const FloatBelow(gap: 0),
-        growth: growth,
-        child: IgnorePointer(
-          ignoring: going,
-          child: MenuPanel(width: width, children: children),
+    return Popover.holding(
+      context,
+      TextFieldTapRegion(
+        child: FloatingAt(
+          anchor: Rect.fromLTRB(
+            local.dx + clear.right,
+            local.dy - clear.top,
+            local.dx + clear.right,
+            local.dy + clear.bottom,
+          ),
+          place: FloatBelow(gap: 0, orAbove: clear != EdgeInsets.zero),
+          growth: growth,
+          child: IgnorePointer(ignoring: going, child: child),
         ),
       ),
     );

@@ -4,10 +4,16 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart'
     show RenderBox, RenderParagraph, TextPosition, TextSelection;
 import 'package:flutter/material.dart'
-    show AdaptiveTextSelectionToolbar, EditableTextState, RichText, Text;
+    show
+        AdaptiveTextSelectionToolbar,
+        Container,
+        EditableTextState,
+        RichText,
+        Text;
 import 'package:flutter/services.dart' show SystemChannels;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ruddr_flutter/src/shell/read_selection.dart' show SelectionMenu;
+import 'package:ruddr_flutter/src/shell/read_selection.dart'
+    show SelectionBar, SelectionMenu;
 
 import 'motion.dart' show settle;
 
@@ -58,9 +64,13 @@ Finder inMenu(String label) => find.descendant(
 
 /// Right-clicks the middle of [finder], as a selection's menu opens, and
 /// waits for the menu to grow in.
-Future<void> rightClick(WidgetTester tester, Finder finder) async {
+Future<void> rightClick(WidgetTester tester, Finder finder) =>
+    rightClickAt(tester, tester.getCenter(finder));
+
+/// Right-clicks the window at [at], as [rightClick] does.
+Future<void> rightClickAt(WidgetTester tester, Offset at) async {
   final mouse = await tester.startGesture(
-    tester.getCenter(finder),
+    at,
     kind: PointerDeviceKind.mouse,
     buttons: kSecondaryMouseButton,
   );
@@ -109,30 +119,71 @@ Rect wordsRectIn(WidgetTester tester, Finder text, String words) =>
     ).reduce((all, line) => all.expandToInclude(line));
 
 /// Selects [words] in the paragraph [text] finds by a drag of the mouse
-/// from just inside their start to just inside their end, and opens the
-/// selection's menu with a right click on them, waiting for it to grow in.
+/// from just inside their start to just inside their end, lets go there,
+/// or at [lands] in the window when given, and says where.
+Future<Offset> dragOver(
+  WidgetTester tester,
+  Finder text,
+  String words, {
+  Offset? lands,
+}) async {
+  final lines = wordsLinesIn(tester, text, words);
+  final end = lands ?? lines.last.centerRight - const Offset(1, 0);
+  final mouse = await tester.startGesture(
+    lines.first.centerLeft + const Offset(1, 0),
+    kind: PointerDeviceKind.mouse,
+  );
+  await tester.pump();
+  await mouse.moveTo(end);
+  await tester.pump();
+  await mouse.up();
+  await tester.pump();
+  return end;
+}
+
+/// Clicks the mouse at [at], [times] times, each click as soon as it counts
+/// with the one before, as a double click's second does.
+Future<void> clickAt(
+  WidgetTester tester,
+  Offset at, {
+  required int times,
+}) async {
+  for (var click = 0; click < times; click++) {
+    if (click > 0) await tester.pump(kDoubleTapMinTime);
+    final mouse = await tester.startGesture(at, kind: PointerDeviceKind.mouse);
+    await mouse.up();
+  }
+  await tester.pump();
+}
+
+/// The bar where you let go of words you selected, as large as it's drawn.
+Finder get selectionBar => find
+    .descendant(of: find.byType(SelectionBar), matching: find.byType(Container))
+    .first;
+
+/// What the bar where you let go offers, in its order; nothing with no bar.
+List<String> barLabels(WidgetTester tester) => [
+  for (final label in tester.widgetList<Text>(
+    find.descendant(of: find.byType(SelectionBar), matching: find.byType(Text)),
+  ))
+    ?label.data,
+];
+
+/// The item [label] in the bar where you let go.
+Finder inBar(String label) =>
+    find.descendant(of: find.byType(SelectionBar), matching: find.text(label));
+
+/// Selects [words] in the paragraph [text] finds as [dragOver] does, and
+/// opens the selection's menu with a right click on them, waiting for it to
+/// grow in.
 Future<void> selectThenRightClick(
   WidgetTester tester,
   Finder text,
   String words,
 ) async {
   final at = wordsRectIn(tester, text, words);
-  final mouse = await tester.startGesture(
-    at.centerLeft + const Offset(1, 0),
-    kind: PointerDeviceKind.mouse,
-  );
-  await tester.pump();
-  await mouse.moveTo(at.centerRight - const Offset(1, 0));
-  await tester.pump();
-  await mouse.up();
-  await tester.pump();
-  final click = await tester.startGesture(
-    at.center,
-    kind: PointerDeviceKind.mouse,
-    buttons: kSecondaryMouseButton,
-  );
-  await click.up();
-  await settle(tester);
+  await dragOver(tester, text, words);
+  await rightClickAt(tester, at.center);
 }
 
 /// A touch held on [at] until it selects the word there, with frames drawn
