@@ -685,6 +685,26 @@ class Subscription {
   int get weeks =>
       (weighedBy ?? SubscriptionPlan.of(vendor).firstOrNull)?.weeks ?? 1;
 
+  /// It on [plan], as you pick it on its row (A426); the rest as it was.
+  Subscription withPlan(SubscriptionPlan plan) => Subscription(
+    vendor: vendor,
+    name: name,
+    id: id,
+    login: login,
+    readApart: readApart,
+    windows: windows,
+    readAt: readAt,
+    chats: chats,
+    tokenEnds: tokenEnds,
+    outUntil: outUntil,
+    weekOutUntil: weekOutUntil,
+    weekOutWindow: weekOutWindow,
+    modelsOutUntil: modelsOutUntil,
+    startsNew: startsNew,
+    plan: plan,
+    stale: stale,
+  );
+
   /// It with [windows] as given, and [stale] those a failed read left
   /// stale (S286); the rest as it was.
   Subscription withWindows(

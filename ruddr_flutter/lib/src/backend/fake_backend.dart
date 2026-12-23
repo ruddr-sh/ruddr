@@ -1743,6 +1743,19 @@ class FakeBackend implements Backend {
   /// unless set.
   String? launchRefusal;
 
+  /// What your acts on a chat wait for before the server takes them, its
+  /// answer and what it tells with it, when set, as over a slow connection
+  /// (A426): a rename, a pause or a resume, a pick, a role, a subscription,
+  /// a pin, the idle rule, Start fresh, Archive, Reopen, Delete and an
+  /// Allow? answered.
+  Future<void>? chatActsAfter;
+
+  /// What a rename, a pick, a subscription's pick, a pin, a turn of the
+  /// idle rule and an Allow? answered the server refuses throw, as its
+  /// refusal, once [chatActsAfter] lets them go; null while it takes them
+  /// (A426). [chatMenuRefusal] refuses the rest.
+  Object? chatActRefusal;
+
   /// What starting a thread, writing in one and resolving one wait for
   /// before the server takes them, its answer and what it tells with it,
   /// when set, as over a slow connection (A425).
@@ -2823,6 +2836,8 @@ class FakeBackend implements Backend {
     required bool allow,
   }) async {
     answered.add((approval.id, allow));
+    await chatActsAfter;
+    if (chatActRefusal case final refusal?) throw refusal;
     _answers[approval.id] = allow ? ApprovalEnd.allowed : ApprovalEnd.denied;
     chats = [
       for (final each in _chats)
@@ -3758,6 +3773,8 @@ class FakeBackend implements Backend {
   @override
   Future<void> pick(ChatId chat, RunsOn runsOn) async {
     picks.add((chat, runsOn));
+    await chatActsAfter;
+    if (chatActRefusal case final refusal?) throw refusal;
     final row = _chats.where((each) => each.id == chat).firstOrNull;
     if (row == null) return;
     if (row.state == AgentState.working || row.paused) {
@@ -3912,6 +3929,8 @@ class FakeBackend implements Backend {
   @override
   Future<void> pickSubscription(ChatId chat, Subscription subscription) async {
     subscriptionPicks.add((chat, subscription.name));
+    await chatActsAfter;
+    if (chatActRefusal case final refusal?) throw refusal;
     final row = _chats.where((each) => each.id == chat).firstOrNull;
     if (row == null || row.subscriptionPick == subscription.name) return;
     final to = subscription.name == row.subscription ? null : subscription.name;
@@ -3964,6 +3983,8 @@ class FakeBackend implements Backend {
   @override
   Future<void> pinSubscription(ChatId chat, {required bool pinned}) async {
     pins.add((chat, pinned));
+    await chatActsAfter;
+    if (chatActRefusal case final refusal?) throw refusal;
     final row = _chats.where((each) => each.id == chat).firstOrNull;
     final subscription = row?.subscription;
     if (row == null || subscription == null || row.pinned == pinned) return;
@@ -4012,6 +4033,8 @@ class FakeBackend implements Backend {
   @override
   Future<void> rename(ChatId chat, String? name) async {
     renamed.add((chat, name));
+    await chatActsAfter;
+    if (chatActRefusal case final refusal?) throw refusal;
     // As the server takes it: its runs of whitespace one space, trimmed, and
     // none when blank.
     final yours = switch (name?.trim().replaceAll(RegExp(r'\s+'), ' ')) {
@@ -4044,6 +4067,7 @@ class FakeBackend implements Backend {
   @override
   Future<void> setRole(ChatId chat, String? role) async {
     rolesGiven.add((chat, role));
+    await chatActsAfter;
     if (roleRefusals.isNotEmpty) throw Refused(roleRefusals.removeAt(0));
     chats = [
       for (final each in _chats)
@@ -4078,6 +4102,8 @@ class FakeBackend implements Backend {
   @override
   Future<void> setAutoCompact(ChatId chat, {required bool on}) async {
     autoCompacts.add((chat, on));
+    await chatActsAfter;
+    if (chatActRefusal case final refusal?) throw refusal;
     // Its row says so, as the server's does.
     chats = [
       for (final each in _chats)
@@ -4106,6 +4132,7 @@ class FakeBackend implements Backend {
   @override
   Future<void> pause(ChatId chat) async {
     pauses.add(chat);
+    await chatActsAfter;
     if (chatMenuRefusal case final refusal?) throw refusal;
     _pause(chat);
     if (pausesWait.isNotEmpty) await pausesWait.removeAt(0);
@@ -4147,6 +4174,7 @@ class FakeBackend implements Backend {
   @override
   Future<void> resume(ChatId chat) async {
     resumes.add(chat);
+    await chatActsAfter;
     if (chatMenuRefusal case final refusal?) throw refusal;
     _resume(chat);
     if (resumesWait.isNotEmpty) await resumesWait.removeAt(0);
@@ -4225,6 +4253,7 @@ class FakeBackend implements Backend {
   @override
   Future<bool> startFresh(ChatId chat) async {
     freshStarts.add(chat);
+    await chatActsAfter;
     if (chatMenuRefusal case final refusal?) throw refusal;
     if (shellsRunning.contains(chat)) {
       _freshAtRest.add(chat);
@@ -4402,6 +4431,7 @@ class FakeBackend implements Backend {
   @override
   Future<void> archive(ChatId chat) async {
     archives.add(chat);
+    await chatActsAfter;
     if (chatMenuRefusal case final refusal?) throw refusal;
     final archiving = _chats.where((each) => each.id == chat).firstOrNull;
     if (archiving == null) return;
@@ -4424,6 +4454,7 @@ class FakeBackend implements Backend {
   @override
   Future<void> reopen(ChatId chat) async {
     reopens.add(chat);
+    await chatActsAfter;
     if (chatMenuRefusal case final refusal?) throw refusal;
     final reopening = _chats.where((each) => each.id == chat).firstOrNull;
     if (reopening == null) return;
@@ -4443,6 +4474,7 @@ class FakeBackend implements Backend {
   @override
   Future<void> deleteChat(ChatId chat) async {
     deletes.add(chat);
+    await chatActsAfter;
     if (chatMenuRefusal case final refusal?) throw refusal;
     final deleting = _chats.where((each) => each.id == chat).firstOrNull;
     if (deleting == null) return;

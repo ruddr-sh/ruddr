@@ -4,6 +4,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/backend.dart' show Refused;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
@@ -102,9 +103,9 @@ double meterFill(WidgetTester tester) => tester
     )
     .width;
 
-/// The refusal [StateError]s these servers give, saying [message].
+/// The refusals these servers give, saying [message].
 Matcher refusalSaying(String message) =>
-    isA<StateError>().having((error) => error.message, 'message', message);
+    isA<Refused>().having((error) => error.reason, 'reason', message);
 
 /// A backend whose server answers each turn of an idle rule once the test
 /// lets it, in [answers], which can refuse it instead.
@@ -528,7 +529,7 @@ void main() {
 
               await tester.tap(find.byType(ToggleSwitch));
               await tester.pump();
-              backend.answers.single.completeError(StateError('refused'));
+              backend.answers.single.completeError(const Refused('refused'));
               await tester.pump();
               final refusal = tester.takeException();
 
@@ -554,7 +555,7 @@ void main() {
 
               await tester.tap(find.byType(ToggleSwitch));
               await tester.pump();
-              backend.answers.single.completeError(StateError('refused'));
+              backend.answers.single.completeError(const Refused('refused'));
               await tester.pump();
               final refusal = tester.takeException();
 
@@ -579,7 +580,7 @@ void main() {
               await tester.pump();
               await tester.tap(find.byType(ToggleSwitch));
               await tester.pump();
-              backend.answers.first.completeError(StateError('refused'));
+              backend.answers.first.completeError(const Refused('refused'));
               await tester.pump();
               final refusal = tester.takeException();
 
@@ -606,7 +607,7 @@ void main() {
               await tester.tap(find.byType(ToggleSwitch));
               await tester.pump();
               await closePopover(tester);
-              backend.answers.single.completeError(StateError('refused'));
+              backend.answers.single.completeError(const Refused('refused'));
               await tester.pump();
               final refusal = tester.takeException();
 

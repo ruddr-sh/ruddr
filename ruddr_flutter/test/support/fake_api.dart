@@ -619,9 +619,9 @@ class FakeApi implements ServerApi {
     if (chatMenuRefusal case final refusal?) throw refusal;
   }
 
-  /// What a Pause, a Start fresh, its Undo, an Archive, a Reopen and a
-  /// Delete the server refuses throw, as the server's refusal; none while
-  /// null.
+  /// What a Pause, a Start fresh, its Undo, an Archive, a Reopen, a
+  /// Delete, a rename, a pick, a pin and the idle rule the server refuses
+  /// throw, as the server's refusal; none while null.
   wire.AgentException? chatMenuRefusal;
 
   /// What a Start fresh's agent says of its wait for its next rest
@@ -781,12 +781,17 @@ class FakeApi implements ServerApi {
     return pulls[chatId];
   }
 
+  /// What an Allow?'s answer the server refuses throws, as the server's
+  /// refusal; none while null.
+  wire.AgentException? answerRefusal;
+
   @override
   Future<wire.ApprovalAnswer> answer(
     String approvalId, {
     required bool allow,
   }) async {
     calls.add(['answer', approvalId, allow]);
+    if (answerRefusal case final refusal?) throw refusal;
     return wire.ApprovalAnswer(
       outcome: wire.ApprovalOutcome.done,
       allow: allow,
@@ -1053,20 +1058,26 @@ class FakeApi implements ServerApi {
   }
 
   @override
-  Future<void> pick(int chatId, String model, String effort) async =>
-      calls.add(['pick', chatId, model, effort]);
+  Future<void> pick(int chatId, String model, String effort) async {
+    calls.add(['pick', chatId, model, effort]);
+    if (chatMenuRefusal case final refusal?) throw refusal;
+  }
 
   @override
   Future<void> pickSubscription(int chatId, int? subscriptionId) async =>
       calls.add(['pickSubscription', chatId, subscriptionId]);
 
   @override
-  Future<void> pinSubscription(int chatId, bool pinned) async =>
-      calls.add(['pinSubscription', chatId, pinned]);
+  Future<void> pinSubscription(int chatId, bool pinned) async {
+    calls.add(['pinSubscription', chatId, pinned]);
+    if (chatMenuRefusal case final refusal?) throw refusal;
+  }
 
   @override
-  Future<void> rename(int chatId, String? name) async =>
-      calls.add(['rename', chatId, name]);
+  Future<void> rename(int chatId, String? name) async {
+    calls.add(['rename', chatId, name]);
+    if (chatMenuRefusal case final refusal?) throw refusal;
+  }
 
   /// What the server says to a role given, when it refuses it.
   Object? roleRefusal;
@@ -1081,8 +1092,10 @@ class FakeApi implements ServerApi {
   Future<void> compact(int chatId) async => calls.add(['compact', chatId]);
 
   @override
-  Future<void> setAutoCompact(int chatId, bool on) async =>
-      calls.add(['setAutoCompact', chatId, on]);
+  Future<void> setAutoCompact(int chatId, bool on) async {
+    calls.add(['setAutoCompact', chatId, on]);
+    if (chatMenuRefusal case final refusal?) throw refusal;
+  }
 
   /// The number of each chat's last draft, by chat, which [setDraft]
   /// numbers the next one after.

@@ -118,6 +118,20 @@ class TellsPlansLater extends FakeBackend {
       _set.add((id, plan));
 }
 
+/// The fake backend whose connection drops under each plan set on a
+/// subscription's row before the server got it: its readings keep the
+/// plans it had.
+class LosesPlans extends FakeBackend {
+  LosesPlans({super.machine});
+
+  /// The machine's next reading comes, as it read it before.
+  void readAgain() => machine = machine;
+
+  @override
+  Future<void> setSubscriptionPlan(int id, SubscriptionPlan plan) async =>
+      throw StateError('Connection closed');
+}
+
 void main() {
   group(
     "Given the providers page's subscriptions after the move: Main on Ultra, out of its week for 2d 22h with Fable's own all left, and Second on Max with 91% of its five hours and 99% of its week left, 8 chats on it and new chats starting on it,",
@@ -1147,6 +1161,58 @@ void main() {
             )
             .onPressed,
         isNull,
+      );
+    },
+  );
+
+  group(
+    "Given the providers page's subscriptions after the move, Second on Max, and the connection dropping under each plan set before the server gets it,",
+    () {
+      late LosesPlans backend;
+
+      setUp(() {
+        backend = LosesPlans(machine: PlansDrawn.machineWith());
+      });
+
+      Future<void> pickUltra(WidgetTester tester) async {
+        await showDesktop(tester, backend);
+        await openProvidersPanel(tester, claudeMark);
+        await tapInProviders(tester, claudeHead);
+        await tapInProviders(tester, planChip);
+        await tapInProviders(tester, inPlanMenu(find.text('Ultra')));
+      }
+
+      testWidgets(
+        "when you pick Ultra on Second's row, "
+        "then Second's chip reads Ultra until the machine's next reading, the dropped connection reported.",
+        (tester) async {
+          await pickUltra(tester);
+          final reported = tester.takeException();
+
+          final words = providersWords(tester);
+          expect(
+            (chip: words[words.indexOf('Second') + 1], reported: '$reported'),
+            (chip: 'Ultra', reported: 'Bad state: Connection closed'),
+          );
+        },
+      );
+
+      testWidgets(
+        "when you pick Ultra on Second's row and the machine's next reading comes, "
+        "then Second's chip reads Max again, the plan the server has, the dropped connection reported (A426).",
+        (tester) async {
+          await pickUltra(tester);
+          final reported = tester.takeException();
+
+          backend.readAgain();
+          await deliver(tester);
+
+          final words = providersWords(tester);
+          expect(
+            (chip: words[words.indexOf('Second') + 1], reported: '$reported'),
+            (chip: 'Max', reported: 'Bad state: Connection closed'),
+          );
+        },
       );
     },
   );

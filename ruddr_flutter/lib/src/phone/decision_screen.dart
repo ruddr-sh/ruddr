@@ -261,7 +261,11 @@ class _Title extends ConsumerWidget {
     // As the panel's pill says it, in the line it stands in.
     final stands = at > 0
         ? '$at of $of waiting on you'
-        : switch (standsOf(decision, agent: agent).$1.replaceAll(' · ', ', ')) {
+        : switch (standsOf(
+            decision,
+            agent: agent,
+            late: ref.watch(answerLateProvider(decision.id)),
+          ).$1.replaceAll(' · ', ', ')) {
             final words => words[0].toLowerCase() + words.substring(1),
           };
     final under = [?chat, stands].join(' · ');

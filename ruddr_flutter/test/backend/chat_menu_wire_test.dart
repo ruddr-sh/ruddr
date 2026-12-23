@@ -231,6 +231,111 @@ void main() {
           "Search's agent has reported no session yet: start it fresh once it has",
         );
       });
+
+      test('when you rename it Sync, '
+          "then the refusal comes in the server's words (A426).", () async {
+        final refusal = await backend
+            .rename(ChatState.search.id, 'Sync')
+            .then<Object?>((_) => null, onError: (Object error) => error);
+
+        expect(
+          switch (refusal) {
+            Refused(:final reason) => reason,
+            _ => refusal,
+          },
+          "Search's agent has reported no session yet: start it fresh once it has",
+        );
+      });
+
+      test('when you pick Opus at high effort for it, '
+          "then the refusal comes in the server's words (A426).", () async {
+        final refusal = await backend
+            .pick(ChatState.search.id, const RunsOn('Opus', 'high'))
+            .then<Object?>((_) => null, onError: (Object error) => error);
+
+        expect(
+          switch (refusal) {
+            Refused(:final reason) => reason,
+            _ => refusal,
+          },
+          "Search's agent has reported no session yet: start it fresh once it has",
+        );
+      });
+
+      test('when you pin it to its subscription, '
+          "then the refusal comes in the server's words (A426).", () async {
+        final refusal = await backend
+            .pinSubscription(ChatState.search.id, pinned: true)
+            .then<Object?>((_) => null, onError: (Object error) => error);
+
+        expect(
+          switch (refusal) {
+            Refused(:final reason) => reason,
+            _ => refusal,
+          },
+          "Search's agent has reported no session yet: start it fresh once it has",
+        );
+      });
+
+      test('when you turn its idle rule on, '
+          "then the refusal comes in the server's words (A426).", () async {
+        final refusal = await backend
+            .setAutoCompact(ChatState.search.id, on: true)
+            .then<Object?>((_) => null, onError: (Object error) => error);
+
+        expect(
+          switch (refusal) {
+            Refused(:final reason) => reason,
+            _ => refusal,
+          },
+          "Search's agent has reported no session yet: start it fresh once it has",
+        );
+      });
+    },
+  );
+
+  group(
+    "Given Search listed with its Allow? to push, the server refusing its answer with \"hc hasn't told this server its terminals yet\", as while hc is out of reach,",
+    () {
+      late ServerBackend backend;
+
+      setUp(() async {
+        final api = FakeApi()
+          ..answerRefusal = wire.AgentException(
+            kind: wire.AgentErrorKind.unavailable,
+            message: "hc hasn't told this server its terminals yet",
+          );
+        backend = backendOver(api);
+        heard(backend.watchChats());
+        await pumpEventQueue();
+        await api.list(snapshotOf([searchRow()]));
+      });
+
+      test(
+        'when you allow it, '
+        "then the refusal comes in the server's words, as one that passes (A426's answer 3).",
+        () async {
+          final refusal = await backend
+              .answer(
+                ChatState.search.id,
+                Approval(
+                  id: 'push',
+                  summary: 'git push origin fix/sync-retry',
+                  requestedAt: DateTime.utc(2026, 11, 6, 14, 30),
+                ),
+                allow: true,
+              )
+              .then<Object?>((_) => null, onError: (Object error) => error);
+
+          expect(
+            switch (refusal) {
+              Refused(:final reason, :final passes) => (reason, passes),
+              _ => refusal,
+            },
+            ("hc hasn't told this server its terminals yet", true),
+          );
+        },
+      );
     },
   );
 }

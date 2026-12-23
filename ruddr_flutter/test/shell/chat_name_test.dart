@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:ruddr_flutter/src/backend/backend.dart' show Refused;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/shell/chat_list.dart';
@@ -66,7 +67,7 @@ class RefusesRenames extends FakeBackend {
 
   @override
   Future<void> rename(ChatId chat, String? name) async =>
-      throw StateError('The server went away.');
+      throw const Refused('No rename now.');
 }
 
 /// Renames that each wait for their own answer before the server takes
@@ -354,24 +355,25 @@ void main() {
     expect(fresh.inChatArea('Search'), findsOneWidget);
   });
 
-  testWidgets('Given a server that takes renames only later and Search open, '
-      'when another name is kept for it, '
-      'then the header shows the new name before the server takes it.', (
-    tester,
-  ) async {
-    final backend = HeldRenames(chats: ChatState.atRest);
-    await openNameField(
-      tester,
-      ChatState.search.id,
-      name: 'Search',
-      backend: backend,
-    );
+  testWidgets(
+    'Given a server that takes renames only later and Search open, '
+    'when another name is kept for it, '
+    "then the header and the list's row show the new name before the server takes it (A426).",
+    (tester) async {
+      final backend = HeldRenames(chats: ChatState.atRest);
+      await openNameField(
+        tester,
+        ChatState.search.id,
+        name: 'Search',
+        backend: backend,
+      );
 
-    await keep(tester, 'Search empty state');
+      await keep(tester, 'Search empty state');
 
-    expect(fresh.inChatArea('Search empty state'), findsOneWidget);
-    expect(rowName(tester, ChatState.search.id), 'Search');
-  });
+      expect(fresh.inChatArea('Search empty state'), findsOneWidget);
+      expect(rowName(tester, ChatState.search.id), 'Search empty state');
+    },
+  );
 
   testWidgets(
     'Given First and then Second kept for Search, both waiting on the server, '
@@ -389,7 +391,7 @@ void main() {
       await clickName(tester, 'First');
       await keep(tester, 'Second');
 
-      backend.asked.first.answer.completeError(StateError('Refused.'));
+      backend.asked.first.answer.completeError(const Refused('Refused.'));
       await deliver(tester);
 
       expect(fresh.inChatArea('Second'), findsOneWidget);
@@ -486,7 +488,7 @@ void main() {
       await clickName(tester, 'First');
       await keep(tester, 'Search');
 
-      backend.asked[1].answer.completeError(StateError('Refused.'));
+      backend.asked[1].answer.completeError(const Refused('Refused.'));
       await deliver(tester);
       backend.asked.last.answer.complete();
       await deliver(tester);
@@ -519,7 +521,7 @@ void main() {
       await keep(tester, 'First');
       await clickName(tester, 'First');
       await keep(tester, 'Agent title');
-      backend.asked[1].answer.completeError(StateError('Refused.'));
+      backend.asked[1].answer.completeError(const Refused('Refused.'));
       await deliver(tester);
       backend.asked.last.answer.complete();
       await deliver(tester);
@@ -548,7 +550,7 @@ void main() {
       await clickName(tester, 'First');
       await keep(tester, 'Search');
 
-      backend.asked[1].answer.completeError(StateError('Refused.'));
+      backend.asked[1].answer.completeError(const Refused('Refused.'));
       await deliver(tester);
       backend.asked.last.answer.complete();
       await deliver(tester);
@@ -649,7 +651,7 @@ void main() {
       await keep(tester, 'First');
       await clickName(tester, 'First');
       await keep(tester, 'Search');
-      backend.asked.first.answer.completeError(StateError('Refused.'));
+      backend.asked.first.answer.completeError(const Refused('Refused.'));
       await deliver(tester);
 
       backend.asked.last.answer.complete();
@@ -676,7 +678,7 @@ void main() {
       await keep(tester, 'First');
       await clickName(tester, 'First');
       await keep(tester, 'Search');
-      backend.asked.first.answer.completeError(StateError('Refused.'));
+      backend.asked.first.answer.completeError(const Refused('Refused.'));
       await deliver(tester);
 
       backend.relist(named(ChatState.search.id, 'Search'));
@@ -722,7 +724,7 @@ void main() {
     await keep(tester, 'Mine');
 
     await tester.pumpWidget(const SizedBox.shrink());
-    backend.asked.single.answer.completeError(StateError('Refused.'));
+    backend.asked.single.answer.completeError(const Refused('Refused.'));
     await deliver(tester);
 
     expect(tester.takeException(), isNull);

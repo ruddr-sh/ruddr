@@ -102,7 +102,7 @@ class SaveTemplateSheet extends HookConsumerWidget {
             chats.value?.where((each) => each.id == this.chat).firstOrNull,
       ),
     );
-    final name = ref.read(keptNamesProvider)[this.chat] ?? chat?.name ?? '';
+    final name = chat?.name ?? '';
     final place = useState(
       chat?.projectId == null ? TemplatePlace.yours : TemplatePlace.project,
     );

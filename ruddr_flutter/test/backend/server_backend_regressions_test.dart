@@ -126,24 +126,36 @@ void main() {
     },
   );
 
-  test('Given an answer refused by the server, '
-      'when you allow the request, '
-      'then the server error reaches the card failure path.', () async {
-    final failure = wire.AgentException(
-      kind: wire.AgentErrorKind.notFound,
-      message: 'Agent gone.',
-    );
-    final backend = ServerBackend(FailingApi(failure));
-    final approval = Approval(
-      id: 'push',
-      summary: 'git push',
-      requestedAt: DateTime.utc(2026, 11, 6),
-    );
+  test(
+    'Given an answer refused by the server, '
+    'when you allow the request, '
+    "then the card's failure path gets the server's refusal, in its words (A426's answer 3).",
+    () async {
+      final failure = wire.AgentException(
+        kind: wire.AgentErrorKind.notFound,
+        message: 'Agent gone.',
+      );
+      final backend = ServerBackend(FailingApi(failure));
+      final approval = Approval(
+        id: 'push',
+        summary: 'git push',
+        requestedAt: DateTime.utc(2026, 11, 6),
+      );
 
-    final answered = backend.answer(const ChatId(1), approval, allow: true);
+      final answered = backend.answer(const ChatId(1), approval, allow: true);
 
-    await expectLater(answered, throwsA(same(failure)));
-  });
+      await expectLater(
+        answered,
+        throwsA(
+          isA<Refused>().having(
+            (refused) => refused.reason,
+            'reason',
+            'Agent gone.',
+          ),
+        ),
+      );
+    },
+  );
 
   test('Given a thread stream for a chat the server does not have, '
       'when an AgentException terminates its source, '

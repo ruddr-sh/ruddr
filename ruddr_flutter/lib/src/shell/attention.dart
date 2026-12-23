@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
+import '../backend/acts.dart';
 import '../backend/backend.dart';
 import '../model/agents.dart';
 import '../model/chat.dart';
@@ -20,12 +21,11 @@ import 'agent_card.dart' show agentCardAsksProvider;
 import 'decision_card.dart' show CardRefusal;
 import 'info_run.dart';
 import 'interrupted.dart';
-import 'kept_asks.dart';
+import 'chat_menu.dart' show chatActionsProvider;
 import 'live_terminal.dart' show hasLiveTerminal;
 import 'message_text.dart';
 import 'open_chat.dart';
 import 'screen_view.dart';
-import 'thread_state.dart';
 import 'time.dart';
 
 /// Why [agent] stopped, as its card, its chat's row and Needs you say it
@@ -570,45 +570,18 @@ class _CardFoot extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final approval = this.approval;
-    // An answer goes once: the card waits for the Allow? to leave.
-    final answered =
-        approval != null &&
-        ref.watch(
-          answersProvider.select(
-            (answers) => answers.contains((chat.id, approval.id)),
-          ),
-        );
-
-    Future<void> answer(Approval approval, {required bool allow}) async {
-      final answers = ref.read(answersProvider.notifier);
-      // One answer, however often Allow and Deny are pressed before the
-      // card hears of the first.
-      if (!answers.take(chat.id, approval.id)) return;
-      try {
-        await ref.read(backendProvider).answer(chat.id, approval, allow: allow);
-      } catch (error, stack) {
-        // Unanswered after all, it can be answered again.
-        answers.release(chat.id, approval.id);
-        FlutterError.reportError(
-          FlutterErrorDetails(
-            exception: error,
-            stack: stack,
-            library: 'ruddr',
-            context: ErrorDescription('while answering an Allow?'),
-          ),
-        );
-      }
-    }
-
-    final answerable = approval != null && !answered;
+    final actions = ref.read(chatActionsProvider);
+    // An answer goes once: from the frame you press it, the Allow? leaves
+    // its chat ([answeringAllow]; A426), and its card with it.
+    final answerable = approval != null;
     final resumesStop = this.resumesStop;
-    // Its Resume on its way, or taken, until its card goes.
+    // Its Resume on its way, or taken, until its card goes ([resumingStop];
+    // A426).
     final resuming =
         resumesStop != null &&
         ref.watch(
-          stopResumesProvider.select(
-            (asked) =>
-                asked.containsKey(resumesStop) && asked[resumesStop] == null,
+          actsProvider.select(
+            (acts) => acts.any((act) => act.what == (stop: resumesStop)),
           ),
         );
     // A member's waits on its coordinator until the coordinator forwards it.
@@ -625,7 +598,7 @@ class _CardFoot extends ConsumerWidget {
               look: ButtonLook.primary,
               small: true,
               onPressed: answerable
-                  ? () => answer(approval, allow: true)
+                  ? () => actions.answer(chat.id, approval, allow: true)
                   : null,
             ),
             const SizedBox(width: 8),
@@ -633,7 +606,7 @@ class _CardFoot extends ConsumerWidget {
               label: 'Deny',
               small: true,
               onPressed: answerable
-                  ? () => answer(approval, allow: false)
+                  ? () => actions.answer(chat.id, approval, allow: false)
                   : null,
             ),
             const SizedBox(width: 8),
@@ -648,9 +621,7 @@ class _CardFoot extends ConsumerWidget {
               small: true,
               onPressed: resuming
                   ? null
-                  : () => ref
-                        .read(stopResumesProvider.notifier)
-                        .resume(chat.id, stop),
+                  : () => actions.resumeStop(chat.id, stop),
             ),
             const SizedBox(width: 8),
           ],
@@ -719,31 +690,29 @@ class _CardFoot extends ConsumerWidget {
   }
 }
 
-/// The resumes of stops you asked for on this device, by the stop's card
-/// ([Stopped.id]; unbuilt/p1 (4)): null while one is on its way, and once
-/// the server took it, until its card goes as its agent runs; the server's
-/// reason once it refused it, which its card says under its foot until you
-/// press Resume again. A later stop has a card of its own.
-final stopResumesProvider = NotifierProvider<StopResumes, Map<String, String?>>(
-  StopResumes.new,
-);
+/// Why the latest Resume of each stop's card ([Stopped.id]; unbuilt/p1 (4))
+/// didn't go, in the server's words, as you asked for it on this device:
+/// its card says it under its foot until you press Resume again. A later
+/// stop has a card of its own. The Resume itself is an act of yours
+/// ([ChatActions.resumeStop]; A426).
+final stopRefusalsProvider =
+    NotifierProvider<StopRefusals, Map<String, String>>(StopRefusals.new);
 
-class StopResumes extends KeptAsks<String, String?> {
-  /// Resumes [chat]'s agent on its session, from the card of its [stop].
-  void resume(ChatId chat, String stop) => ask(
-    stop,
-    null,
-    () => ref.read(backendProvider).resume(chat),
-    doing: 'while resuming a stopped agent',
-  );
-
-  /// Taken, it stays until the card goes, as the rows tell its agent runs.
+class StopRefusals extends Notifier<Map<String, String>> {
   @override
-  void answered(String key) {}
+  Map<String, String> build() => const {};
 
-  @override
-  void refused(String key, Refused refusal) =>
-      state = {...state, key: refusal.reason};
+  /// Says that [stop]'s Resume didn't go, for [reason].
+  void say(String stop, String reason) => state = {...state, stop: reason};
+
+  /// Lets go of why [stop]'s last Resume didn't go, as you press it again.
+  void clear(String stop) {
+    if (!state.containsKey(stop)) return;
+    state = {
+      for (final MapEntry(:key, :value) in state.entries)
+        if (key != stop) key: value,
+    };
+  }
 }
 
 /// Why a stop's Resume didn't go, under its card's foot, in the server's
@@ -758,7 +727,7 @@ class _NotResumed extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) => CardRefusal(
     words: switch (ref.watch(
-      stopResumesProvider.select((asked) => asked[stop]),
+      stopRefusalsProvider.select((refused) => refused[stop]),
     )) {
       final reason? => 'Not resumed: $reason',
       null => null,

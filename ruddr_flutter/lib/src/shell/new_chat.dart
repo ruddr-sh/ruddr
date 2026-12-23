@@ -16,7 +16,7 @@ import '../model/thread.dart';
 import '../model/shortcuts.dart';
 import 'bring_in.dart';
 import 'chat_models.dart' show chatModelsProvider;
-import 'chat_name.dart' show keptNamesProvider;
+import 'chat_menu.dart' show chatActionsProvider;
 import 'composer.dart' show MessageBox, composerDraftsProvider;
 import 'composer_images.dart' show composerImagesProvider;
 import 'draft_sync.dart';
@@ -577,7 +577,7 @@ class NewChatNotifier extends Notifier<NewChat?> {
     if (draft == null) return;
     state = draft.copyWith(name: typed.isEmpty ? null : typed);
     if (draft.started case final chat?) {
-      ref.read(keptNamesProvider.notifier).keep(chat, typed);
+      ref.read(chatActionsProvider).rename(chat, typed);
     }
   }
 
@@ -746,7 +746,7 @@ class NewChatNotifier extends Notifier<NewChat?> {
     }
     // A name given as it started renames its chat, as its header would.
     if (now.name != draft.name) {
-      ref.read(keptNamesProvider.notifier).keep(chat, now.name ?? '');
+      ref.read(chatActionsProvider).rename(chat, now.name ?? '');
     }
     state = now.copyWith(started: chat, late: false);
     _settle(ref.read(chatsProvider).value);

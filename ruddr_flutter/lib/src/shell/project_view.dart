@@ -55,6 +55,7 @@ import 'project_work.dart';
 import 'rail_state.dart';
 import 'send_note.dart';
 import 'team.dart';
+import 'chat_acts.dart' show chatActLateProvider;
 import 'time.dart';
 import 'window_bar.dart';
 import 'on_its_way.dart';
@@ -872,7 +873,11 @@ class TreeRow extends HookConsumerWidget {
     final word = isStarting(chat) ? '' : StatusWord.of(chat, ended: ended).$1;
     final cache = overviewCacheLabel(chat, agent, now);
     final muted = TextStyle(color: palette.ink3);
+    // An act of yours on it on its way past its wait says so in its step's
+    // place (A426's answer 1).
+    final late = ref.watch(chatActLateProvider(chat.id));
     final step = switch (chat) {
+      _ when late => Text('On its way', style: muted),
       Chat(state: AgentState.stopped, :final stop?) => Text(
         stopReason(stop, agent, interruption: chat.interruption),
         style: muted,

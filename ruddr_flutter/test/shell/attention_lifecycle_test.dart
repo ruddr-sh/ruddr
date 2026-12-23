@@ -53,27 +53,10 @@ void main() {
   });
 
   testWidgets('Given an Allow? whose first answer is still pending, '
-      'when you leave Retry fix and return to tap Deny, '
-      'then the pending answer is not sent again.', (tester) async {
-    final backend = PendingAnswers(
-      chats: FailedState.atRest(FailedState.asking),
-    );
-    await pumpApp(tester, backend: backend);
-    await showChat(tester, ChatState.retryFix.id);
-    await tester.tap(threadText('Allow'));
-    await tester.pump();
-
-    await showChat(tester, ChatState.search.id);
-    await showChat(tester, ChatState.retryFix.id);
-    await tester.tap(threadText('Deny'));
-    await tester.pump();
-
-    expect(backend.answered, [('push', true)]);
-  });
-
-  testWidgets('Given an Allow? whose first answer is still pending, '
       'when you leave Retry fix and return to it, '
-      'then its Deny shows as answered, not to be tapped.', (tester) async {
+      'then its card stays gone, no Deny to tap, the one answer sent (A426).', (
+    tester,
+  ) async {
     final backend = PendingAnswers(
       chats: FailedState.atRest(FailedState.asking),
     );
@@ -86,15 +69,18 @@ void main() {
     await showChat(tester, ChatState.retryFix.id);
 
     expect(
-      tester.getSemantics(threadText('Deny')),
-      isSemantics(isButton: true, isEnabled: false),
+      (
+        deny: threadText('Deny').evaluate().length,
+        sent: backend.answered.join(),
+      ),
+      (deny: 0, sent: [('push', true)].join()),
     );
   });
 
   testWidgets(
     'Given a dialog whose answer returned before its request left the list, '
-    'when you visit its screen and return to tap Deny, '
-    'then the answered request is not sent again.',
+    'when you leave Retry fix and return to it, '
+    'then its card stays gone, no Deny to tap, the one answer sent (A426).',
     (tester) async {
       final backend = PendingAnswers(
         chats: FailedState.atRest(FailedState.blocked),
@@ -105,17 +91,16 @@ void main() {
       backend.reply.complete();
       await tester.pump();
 
-      await tester.tap(threadText('Open screen'));
-      await tester.pump();
-      await tester.pump(motionLimit);
-      await tester.tap(find.text('Chat'));
-      await tester.pump();
-      await tester.pump(motionLimit);
-      await tester.pump();
-      await tester.tap(threadText('Deny'));
-      await tester.pump();
+      await showChat(tester, ChatState.search.id);
+      await showChat(tester, ChatState.retryFix.id);
 
-      expect(backend.answered, [('dialog', true)]);
+      expect(
+        (
+          deny: threadText('Deny').evaluate().length,
+          sent: backend.answered.join(),
+        ),
+        (deny: 0, sent: [('dialog', true)].join()),
+      );
     },
   );
 

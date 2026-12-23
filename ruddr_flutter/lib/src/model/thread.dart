@@ -500,6 +500,7 @@ final class Pause extends ThreadItem {
     this.resumed = false,
     this.member,
     this.fresh = false,
+    this.starting = false,
     this.why,
   });
 
@@ -509,6 +510,11 @@ final class Pause extends ThreadItem {
   /// Whether it is where the agent started fresh (S101; agents.md, *Start
   /// fresh*): a new session, which has none of what's above it.
   final bool fresh;
+
+  /// Whether it stands where your Start fresh's line comes, from the frame
+  /// you ask it until the server's line takes its place (A426): the
+  /// window's own, which no transcript holds.
+  final bool starting;
 
   /// The member that paused or resumed, by its name in its team, when it is
   /// in its coordinator's thread.

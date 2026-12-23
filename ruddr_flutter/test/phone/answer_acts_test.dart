@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/acts.dart' show Acts;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 
 import '../support/app.dart';
@@ -16,6 +17,37 @@ import '../support/semantics.dart';
 
 void main() {
   readsSemantics();
+
+  testWidgets(
+    "Given P13 alone waiting on you in Design pages, on the phone's screen 360 wide, the server answering nothing, "
+    'when you answer A and 10 s pass, '
+    'then its app bar says it was answered and is on its way, as its card would (A425\'s answer 2; A426).',
+    (tester) async {
+      final backend = PhoneDecisionPage.backend(
+        decisions: PhoneDecisionPage.p13Alone,
+      );
+      holdAnswers(backend);
+      setWindowSize(tester, narrowPhone);
+      await pumpApp(
+        tester,
+        backend: backend,
+        clock: drawingClock(DecisionsPage.drawnAt),
+      );
+      await readDecisions(tester);
+      await openPhoneDecision(tester, PhoneDecisionPage.p13.id);
+      await swipeToOption(tester, pages: 1);
+
+      await tester.tap(answerButton);
+      await tester.pump();
+      await tester.pump(Acts.wait);
+      await tester.pump();
+
+      expect(
+        find.textContaining('answered, on its way', findRichText: true),
+        findsOneWidget,
+      );
+    },
+  );
 
   group(
     "Given P13, and P10 at 14:40 and P8 at 14:45 opened after it, waiting on you in Design pages, P13 on the phone's screen 360 wide, the server holding your answers,",

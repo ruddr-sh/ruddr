@@ -1931,27 +1931,44 @@ final class ChatListing extends UnmodifiableListView<Chat> {
   final bool resync;
 }
 
-/// Every chat. Until the first list arrives, and while the backend fails,
-/// there are none to show. While a colour is tried on a project
+/// The chats your acts change on their way, by their ids (A426): a name, a
+/// pause or a resume, a pick, a role, a subscription, a pin, the idle
+/// rule, Archive, Reopen, Delete, Start fresh, and an Allow? answered.
+const chatActs = ActsOn<Chat>('chats');
+
+/// Every chat, as your acts on their way make them ([chatActs]), so that
+/// every place that shows a chat shows what you did in the frame you do
+/// it. Until the first list arrives, and while the backend fails, there
+/// are none to show. While a colour is tried on a project
 /// ([triedPaletteProvider]), that project's chats are drawn in it. A
 /// listing the backend brings says, as the backend's does, whether the
-/// server listed every chat again; one the try alone brings says it
-/// didn't.
+/// server listed every chat again; one the try or an act alone brings
+/// says it didn't.
 final chatsProvider = StreamProvider<List<Chat>>(
-  (ref) => _whileTried(ref, ref.watch(backendProvider).watchChats(), (
-    chats,
-    tried, {
-    required again,
-  }) {
-    if (tried == null && !again) return chats;
-    return ChatListing([
-      for (final chat in chats)
-        if (tried != null && chat.projectId == tried.project)
-          chat.copyWith(palette: tried.palette)
-        else
-          chat,
-    ], resync: !again && chats is ChatListing && chats.resync);
-  }),
+  (ref) => _whileTried(
+    ref,
+    listedWithActs(
+      ref,
+      chatActs,
+      ref.watch(backendProvider).watchChats(),
+      (chat) => chat.id,
+      keeps: (made, held, {required heard}) => ChatListing(
+        made,
+        resync: heard && held is ChatListing && held.resync,
+      ),
+      relists: (held) => held is ChatListing && held.resync,
+    ),
+    (chats, tried, {required again}) {
+      if (tried == null && !again) return chats;
+      return ChatListing([
+        for (final chat in chats)
+          if (tried != null && chat.projectId == tried.project)
+            chat.copyWith(palette: tried.palette)
+          else
+            chat,
+      ], resync: !again && chats is ChatListing && chats.resync);
+    },
+  ),
 );
 
 /// Every chat as a view draws them ([DrawnChats]), for a view to watch: it

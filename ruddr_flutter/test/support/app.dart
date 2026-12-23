@@ -219,6 +219,18 @@ Completer<void> holdThreadActs(FakeBackend backend) {
   return held;
 }
 
+/// Holds every act of yours on a chat [backend] takes, and what it tells
+/// with it, for as long as the test runs or until it completes, as a slow
+/// server does (A426): a rename, a pause, a pick, a pin, Archive, Delete,
+/// an Allow? answered and the rest; made in the test's own zone, where its
+/// frames run.
+Completer<void> holdChatActs(FakeBackend backend) {
+  final held = Completer<void>();
+  addTearDown(() => held.isCompleted ? null : held.complete());
+  backend.chatActsAfter = held.future;
+  return held;
+}
+
 /// Holds each decision's latest version [backend] sends on its way, for as
 /// long as the test runs or until it completes, made in the test's own
 /// zone, where its frames run.

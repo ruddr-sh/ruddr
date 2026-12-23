@@ -1138,14 +1138,16 @@ final class ServerBackend implements Backend {
   }
 
   /// The first answer counts, from any device: one that comes too late, or
-  /// after another, leaves the Allow? as the server settled it.
+  /// after another, leaves the Allow? as the server settled it. The
+  /// server's refusal, as while hc is out of reach, comes as [Refused], in
+  /// its words.
   @override
   Future<void> answer(
     ChatId chat,
     Approval approval, {
     required bool allow,
   }) async {
-    await _api.answer(approval.id, allow: allow);
+    await _refusedIn(() => _api.answer(approval.id, allow: allow));
   }
 
   /// The server's `agents.sizedTerminal`, opened again after each drop as
@@ -1350,9 +1352,10 @@ final class ServerBackend implements Backend {
     }
   }
 
+  /// The server's refusal comes as [Refused], in its words.
   @override
   Future<void> rename(ChatId chat, String? name) =>
-      _api.rename(chat.value, name);
+      _refusedIn(() => _api.rename(chat.value, name));
 
   /// Answered once the role waits on its row; the rows name it once its
   /// agent took it.
@@ -1368,9 +1371,10 @@ final class ServerBackend implements Backend {
   @override
   Future<void> compact(ChatId chat) => _api.compact(chat.value);
 
+  /// The server's refusal comes as [Refused], in its words.
   @override
   Future<void> setAutoCompact(ChatId chat, {required bool on}) =>
-      _api.setAutoCompact(chat.value, on);
+      _refusedIn(() => _api.setAutoCompact(chat.value, on));
 
   /// Answered once the pause is under way: the rows say the rest (SPEC §21).
   /// The server's refusal comes as [Refused], in its words.
@@ -1731,10 +1735,12 @@ final class ServerBackend implements Backend {
   /// Answered once the chat's row says it: what its session runs on, or the
   /// pick that waits (S85). It names the model by the id its tab showed
   /// where the lists tell one (L428), so a list read meanwhile never points
-  /// it at another model; else by its name.
+  /// it at another model; else by its name. The server's refusal comes as
+  /// [Refused], in its words.
   @override
-  Future<void> pick(ChatId chat, RunsOn runsOn) =>
-      _api.pick(chat.value, runsOn.id ?? runsOn.model, runsOn.effort);
+  Future<void> pick(ChatId chat, RunsOn runsOn) => _refusedIn(
+    () => _api.pick(chat.value, runsOn.id ?? runsOn.model, runsOn.effort),
+  );
 
   /// By its id in the server's store, Main's none (S221); answered once
   /// the chat's row carries the pick. A refusal, as for a subscription with
@@ -1748,9 +1754,10 @@ final class ServerBackend implements Backend {
     }
   }
 
+  /// The server's refusal comes as [Refused], in its words.
   @override
   Future<void> pinSubscription(ChatId chat, {required bool pinned}) =>
-      _api.pinSubscription(chat.value, pinned);
+      _refusedIn(() => _api.pinSubscription(chat.value, pinned));
 
   @override
   Future<List<Role>> roles({ProjectId? project}) async => [

@@ -13,6 +13,7 @@ import '../model/chat_model.dart';
 import '../model/decision.dart';
 import '../model/page.dart';
 import '../model/thread.dart';
+import 'chat_acts.dart' show heardFreshLines;
 import 'chat_view_size.dart';
 import 'draft_sync.dart';
 import 'new_chat.dart' show newChatProvider;
@@ -761,6 +762,11 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
     _listed
       ..clear()
       ..addAll(listing);
+    // Their turns have the last word on a Start fresh of yours that the
+    // server answered, or whose answer was lost (A426).
+    heardFreshLines(ref.read(actsProvider.notifier), {
+      for (final chat in listing) chat: ?state[chat],
+    }, relisted: true);
     final opened = _opened;
     bool stays(ChatId chat) =>
         _listed.contains(chat) ||

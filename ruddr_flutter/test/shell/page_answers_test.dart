@@ -438,6 +438,20 @@ void main() {
       });
 
       testWidgets(
+        'when P9 opens in the panel and its Done is clicked, the server holding it, '
+        'then its Done stands as it gave it, taking no click, as every foot does (A426; L197).',
+        (tester) async {
+          holdAnswers(backend);
+          await startWithPage(tester, backend, webWith());
+          await openP9(tester);
+
+          await clickFoot(tester, 'Done');
+
+          expect(tester.widget<Button>(footButton('Done')).onPressed, isNull);
+        },
+      );
+
+      testWidgets(
         'when P9 opens in the panel, its Done is clicked and it opens again, '
         "then its field's hint asks for a note alone, as the Done waits with the notes (L361).",
         (tester) async {

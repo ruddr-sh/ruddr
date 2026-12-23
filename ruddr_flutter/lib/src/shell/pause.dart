@@ -12,8 +12,7 @@ import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/glyph.dart';
 import '../widgets/line_box.dart';
-import 'kept_asks.dart';
-import 'menu_toast.dart';
+import 'chat_menu.dart' show chatActionsProvider;
 import 'queue_link.dart';
 import 'team.dart';
 import 'thread_state.dart';
@@ -42,11 +41,13 @@ String pauseLabel(Pause pause, DateTime now) {
 }
 
 /// What the line where an agent started fresh says (design page 17, Started
-/// fresh): `Started fresh at 01:14 · a new session`, in its own chat alone;
+/// fresh): `Started fresh at 01:14 · a new session`, in its own chat alone,
+/// `Starting fresh…` while your Start fresh is on its way (A426);
 /// its coordinator's shows the call that started it (S178; the owner's n6 on
 /// page 27).
-String freshLabel(Pause fresh, DateTime now) =>
-    '${whenLabelOf('Started fresh', fresh.at, now)} · a new session';
+String freshLabel(Pause fresh, DateTime now) => fresh.starting
+    ? 'Starting fresh…'
+    : '${whenLabelOf('Started fresh', fresh.at, now)} · a new session';
 
 /// [what] and when it was, at [at], as a pause's line says it: at its time
 /// today, then yesterday, then on its date, as `Paused at 18:42`; Pause
@@ -80,41 +81,6 @@ String heldLabel(Chat? agent) => switch (agent) {
   _ => 'Waiting to go in',
 };
 
-/// Whether you asked each chat's agent to pause, true, or to resume, false,
-/// until the server answers: from then on its row says the rest, pausing
-/// from the request until paused, and resuming from Resume's mark until a
-/// terminal joins (SPEC §21). An answer can come before the row that says
-/// so, which then shows a moment late; a pause that can't finish leaves the
-/// row as it was, and Pause shows again. A refusal is reported, and says why
-/// in the menu's toast, in the server's words (L320).
-final keptPausesProvider = NotifierProvider<KeptPauses, Map<ChatId, bool>>(
-  KeptPauses.new,
-);
-
-class KeptPauses extends KeptAsks<ChatId, bool> {
-  /// Pauses [chat]'s agent once its turn ends (SPEC §21).
-  void pause(ChatId chat) => ask(
-    chat,
-    true,
-    () => ref.read(backendProvider).pause(chat),
-    doing: _doing,
-  );
-
-  /// Resumes [chat]'s paused agent with its session.
-  void resume(ChatId chat) => ask(
-    chat,
-    false,
-    () => ref.read(backendProvider).resume(chat),
-    doing: _doing,
-  );
-
-  static const _doing = "while pausing or resuming a chat's agent";
-
-  @override
-  void refused(ChatId key, Refused refusal) =>
-      ref.read(menuToastProvider.notifier).showRefused(key, refusal);
-}
-
 /// What Pause offers for a chat, as its header's Pause and its menu show it.
 enum PauseOffer {
   /// A live agent: at rest, at work, or at its own dialog, whose turn the
@@ -133,14 +99,12 @@ enum PauseOffer {
   none,
 }
 
-/// What Pause offers for [chat], with what you [asked] of it on this device
-/// ([keptPausesProvider]): what you asked shows until the server took it and
-/// the row says so; then the row says what goes on, as another device's
-/// asking does.
-PauseOffer pauseOfferOf(Chat chat, bool? asked) => switch (chat) {
+/// What Pause offers for [chat], as its row says it, with what you asked of
+/// it on its way ([pausing], [resuming]; A426): what you asked shows from
+/// the frame you ask, until the server took it and the row says so; then
+/// the row says what goes on, as another device's asking does.
+PauseOffer pauseOfferOf(Chat chat) => switch (chat) {
   Chat(inPauseAll: true) => PauseOffer.none,
-  _ when asked == false => PauseOffer.resuming,
-  _ when asked == true => PauseOffer.pausing,
   Chat(resuming: true) => PauseOffer.resuming,
   Chat(pausing: true) => PauseOffer.pausing,
   Chat(paused: true) => PauseOffer.resume,
@@ -178,8 +142,7 @@ class PauseButton extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final asked = ref.watch(keptPausesProvider.select((kept) => kept[chat.id]));
-    final pauses = ref.read(keptPausesProvider.notifier);
+    final pauses = ref.read(chatActionsProvider);
     final name = teamNameOf(chat, coordinator);
     final pausing = (
       Glyphs.pause,
@@ -188,7 +151,7 @@ class PauseButton extends ConsumerWidget {
       null,
     );
     final resuming = (Glyphs.resume, 'Resuming $name', 'Resuming $name', null);
-    final (glyph, label, tip, onPressed) = switch (pauseOfferOf(chat, asked)) {
+    final (glyph, label, tip, onPressed) = switch (pauseOfferOf(chat)) {
       PauseOffer.none => (null, '', '', null),
       PauseOffer.resuming => resuming,
       PauseOffer.pausing => pausing,

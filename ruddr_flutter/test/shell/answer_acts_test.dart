@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:clock/clock.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/acts.dart' show Acts;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
@@ -196,6 +197,39 @@ void main() {
             (p10: 1, band: 1),
           );
         },
+      );
+    },
+  );
+
+  testWidgets(
+    'Given P8 alone waiting on you in Design pages, in the side panel of a desktop window, the server holding your answers, '
+    'when you answer A, write "Docked reads best." and press Enter, and the server takes them, '
+    'then it takes your answer, and then your note, which the box sent after it (A426).',
+    (tester) async {
+      final backend = DecisionsPage.backend(
+        decisions: [DecisionsPage.p8],
+        clock: Clock.fixed(DateTime(2026, 11, 6, 14, 41)),
+      );
+      final held = holdAnswers(backend);
+      await showDecision(
+        tester,
+        backend,
+        DecisionsPage.p8.id,
+        frame: FakeFrame(),
+      );
+      await answerP8WithA(tester);
+      await settle(tester);
+
+      await writeInDecision(tester, 'Docked reads best.');
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      held.complete();
+      await deliver(tester);
+      await settle(tester);
+
+      expect(
+        [for (final (_, entry) in backend.decided) entry.kind].join(', '),
+        'DecisionEntryKind.answer, DecisionEntryKind.note',
       );
     },
   );

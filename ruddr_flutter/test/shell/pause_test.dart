@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/backend.dart' show Refused;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/shell/chat_area.dart';
@@ -427,7 +428,7 @@ void main() {
 
         await tester.tap(pauseButton);
         await tester.pump();
-        backend.answers.single.completeError(StateError('refused'));
+        backend.answers.single.completeError(const Refused('refused'));
         await settle(tester);
         final refusal = tester.takeException();
 
@@ -437,11 +438,7 @@ void main() {
         );
         expect(
           refusal,
-          isA<StateError>().having(
-            (error) => error.message,
-            'message',
-            'refused',
-          ),
+          isA<Refused>().having((error) => error.reason, 'reason', 'refused'),
         );
       });
 
@@ -658,7 +655,7 @@ void main() {
 
         await tester.tap(pauseButton);
         await tester.pump();
-        backend.answers.single.completeError(StateError('refused'));
+        backend.answers.single.completeError(const Refused('refused'));
         await settle(tester);
         final refusal = tester.takeException();
 
@@ -666,7 +663,7 @@ void main() {
           (pauseIn(tester).label, pauseIn(tester).onPressed != null),
           ('Resume Search', true),
         );
-        expect(refusal, isA<StateError>());
+        expect(refusal, isA<Refused>());
       });
     },
   );
