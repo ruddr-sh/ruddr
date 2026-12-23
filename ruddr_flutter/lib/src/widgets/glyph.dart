@@ -1365,6 +1365,18 @@ abstract final class Glyphs {
     ),
   ]);
 
+  /// `#i-fb` as design page 77 draws it: a speech bubble with two lines in
+  /// it, as Send feedback in the R's menu leads.
+  static const feedback = GlyphData([
+    PathMark(
+      'M3 3.2h10a1 1 0 0 1 1 1v6.2a1 1 0 0 1-1 1H8.2L5 13.6v-2.2H3a1 1 0 0 '
+      '1-1-1V4.2a1 1 0 0 1 1-1z',
+      stroke: 1.35,
+      join: StrokeJoin.round,
+    ),
+    PathMark('M5 6.4h6M5 8.6h3.8', stroke: 1.25, cap: StrokeCap.round),
+  ]);
+
   /// `#i-user`: you, as your notes in a decision's thread are led.
   static const user = GlyphData([
     CircleMark(8, 5.6, 2.8),

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
@@ -323,6 +324,39 @@ void main() {
       );
     }
   });
+
+  testWidgets(
+    'Given the phone 360 points wide, starting after the update that brought 5ecfe92, with the server running 88be31a, '
+    'when All changes is tapped, '
+    "then Changes' head says the server runs 88be31a on one line, beside its title.",
+    (tester) async {
+      await startWith(
+        tester,
+        PageChanges.afterReopen,
+        backend: FakeBackend(
+          chats: ChatState.atRest,
+          serverRuns: PageChanges.serverRuns,
+        ),
+      );
+      setWindowSize(tester, const Size(360, 800));
+      await settle(tester);
+
+      await tester.tap(find.text('All changes'));
+      await settle(tester);
+      final line = tester.renderObject<RenderParagraph>(
+        find.descendant(
+          of: find.descendant(
+            of: sheet,
+            matching: find.textContaining('the server runs 88be31a'),
+          ),
+          matching: find.byType(RichText),
+        ),
+      );
+      final whole = line.getMaxIntrinsicWidth(double.infinity);
+
+      expect(line.size.width, greaterThanOrEqualTo(whole - 0.5));
+    },
+  );
 
   testWidgets('Given the phone started again on the build it ran before, '
       'with the server running 88be31a, which brings S86 and S83, '

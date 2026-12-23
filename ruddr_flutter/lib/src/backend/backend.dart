@@ -14,6 +14,7 @@ import '../model/change.dart';
 import '../model/chat.dart';
 import '../model/chat_thread.dart';
 import '../model/decision.dart';
+import '../model/feedback.dart';
 import '../model/files.dart';
 import '../model/found.dart';
 import '../model/chat_map.dart';
@@ -1748,6 +1749,13 @@ abstract interface class Backend {
   /// The server's build and its changes, as its install baked them (S90,
   /// `changes.list`). Throws for a server older than them, which can't say.
   Future<ServerChanges> serverChanges();
+
+  /// Hands [report] to your own server, which adds Ruddr's version and
+  /// sends it to ruddr.sh with no account (S581, `feedback.answer`;
+  /// feedback.md, *How it travels*), and says what came of it. One the
+  /// server refuses, as one too long, is [Refused], in its words; one that
+  /// can't reach the server throws.
+  Future<AnswerReported> reportAnswer(AnswerReport report);
 }
 
 /// A call the server refused, and why, in its own words, which the window

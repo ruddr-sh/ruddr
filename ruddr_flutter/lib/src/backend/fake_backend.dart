@@ -46,6 +46,7 @@ import '../model/chat_map.dart';
 import '../model/chat_model.dart';
 import '../model/chat_thread.dart';
 import '../model/decision.dart';
+import '../model/feedback.dart';
 import '../model/files.dart';
 import '../model/found.dart';
 import '../model/goals.dart';
@@ -10714,6 +10715,34 @@ class FakeBackend implements Backend {
   /// What the next askings of what the server runs wait for, one each in
   /// turn, each answered as it was when asked; none once it's spent.
   final serverChangesWait = <Future<void>>[];
+
+  /// The agents' answers handed to the server, the first first.
+  final answersReported = <AnswerReport>[];
+
+  /// What the server says came of the next reports, one each in turn:
+  /// sent once it's spent.
+  final answerOutcomes = <AnswerReported>[];
+
+  /// What the next reports wait for, one each in turn, each answered once
+  /// its own is done; none once it's spent.
+  final answerWaits = <Future<void>>[];
+
+  /// What the next report fails with, as a server out of reach or one that
+  /// refuses it, in place of its outcome; none once it's taken.
+  Object? answerFailure;
+
+  @override
+  Future<AnswerReported> reportAnswer(AnswerReport report) async {
+    if (answerWaits.isNotEmpty) await answerWaits.removeAt(0);
+    if (answerFailure case final failure?) {
+      answerFailure = null;
+      throw failure;
+    }
+    answersReported.add(report);
+    return answerOutcomes.isEmpty
+        ? AnswerReported.sent
+        : answerOutcomes.removeAt(0);
+  }
 
   /// The paused member of [to]'s team an @ in [text] names, if any.
   Chat? _pausedNamedIn(Chat to, String text) {

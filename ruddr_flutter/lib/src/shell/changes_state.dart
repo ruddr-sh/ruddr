@@ -460,6 +460,13 @@ class KnownChanges {
 
   /// The commit the server runs, as short as git's; empty while unknown.
   String get serverCommit => shortCommit(serverBuild);
+
+  /// Ruddr's version as the server's build names it, the one a report of an
+  /// agent's answer goes with (S581): the newest its changes are in, as
+  /// What's new names a build; empty while unknown, and for a build whose
+  /// changes name none, as one from a checkout.
+  String get serverVersion =>
+      newestVersion([for (final change in server) ?change.version]) ?? '';
 }
 
 /// [build], as short as git's.

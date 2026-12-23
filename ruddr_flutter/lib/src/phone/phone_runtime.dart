@@ -16,6 +16,7 @@ import '../backend/token_keep.dart';
 import '../demo/demo_backend.dart';
 import '../model/pairing.dart';
 import '../model/phone_pairing.dart';
+import '../shell/feedback.dart' show answersShutProvider;
 import '../shell/kept_at_start.dart';
 import '../shell/live_pages.dart' show webShutProvider;
 import '../shell/menu_toast.dart';
@@ -182,6 +183,10 @@ final class PairedRuntime {
 /// (phone.md, *A demo*; page 100).
 const demoOpensNoWebWords = 'The demo opens no web pages';
 
+/// What the demo's Send feedback says as Send it is tapped, in place of
+/// sending (feedback.md, *An agent's answer*; design page 77, *phone-demo*).
+const demoSendsNothingWords = 'A demo sends nothing';
+
 /// One of the phone's roots, each a ProviderScope of its own (A387): an
 /// unpaired phone's, whose backend reaches nothing, a paired runtime's, as
 /// it launched paired or as a pairing opened Scan or Type it, [opens],
@@ -271,6 +276,8 @@ final class PhoneRoot {
       localhostHostProvider.overrideWithValue(null),
       // Its two doors to the web open nothing, and say so.
       webShutProvider.overrideWithValue(demoOpensNoWebWords),
+      // Send feedback sends nothing, and says so (feedback.md).
+      answersShutProvider.overrideWithValue(demoSendsNothingWords),
       launchLinkProvider.overrideWith(
         (ref) => (link, {mode = LaunchMode.platformDefault}) async {
           ref.read(menuToastProvider.notifier).show(demoOpensNoWebWords);

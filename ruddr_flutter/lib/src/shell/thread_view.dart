@@ -51,6 +51,7 @@ import 'on_its_way.dart';
 import 'page_card.dart';
 import 'info_run.dart';
 import 'interrupted.dart';
+import 'last_answer.dart';
 import 'live_line.dart';
 import 'margin.dart' show AgentNote, YourNote;
 import 'message_frame.dart';
@@ -700,9 +701,40 @@ class ThreadView extends HookConsumerWidget {
           );
     }
 
+    // The lowest of the agent's replies any part of which shows, as the
+    // view rests, which Send feedback quotes while the chat is the last on
+    // screen (feedback.md, *An agent's answer*; A403): its blocks' ids,
+    // never their words.
+    void tellAnswer() {
+      if (!context.mounted || !laidOut() || !list.isAttached) return;
+      if (scroll.position.isScrollingNotifier.value) return;
+      final pieces = laid.value;
+      (int, Bubble)? lowest;
+      for (final each in list.itemPositions.value) {
+        if (each.index >= pieces.length) continue;
+        final piece = pieces[pieces.length - 1 - each.index].$2;
+        if (piece is! Bubble || piece.yours) continue;
+        if (lowest == null || each.index < lowest.$1) {
+          lowest = (each.index, piece);
+        }
+      }
+      ref.read(lastAnswerProvider.notifier).inView(chat.id, switch (lowest) {
+        (_, final answer)? => AnswerShown(chat.id, [
+          for (final block in answer.blocks) block.id,
+        ]),
+        null => null,
+      });
+    }
+
+    // Where it rests, as it lands and as a scroll ends.
+    void rested() {
+      tellPlace();
+      tellAnswer();
+    }
+
     useEffect(() {
-      list.itemPositions.addListener(tellPlace);
-      return () => list.itemPositions.removeListener(tellPlace);
+      list.itemPositions.addListener(rested);
+      return () => list.itemPositions.removeListener(rested);
     }, [list]);
     // Opened where you left it, the piece that stood at the view's foot
     // stands there again in its first frame (L191).
@@ -1318,7 +1350,7 @@ class ThreadView extends HookConsumerWidget {
           child: NotificationListener<ScrollEndNotification>(
             onNotification: (_) {
               if (holdsBelow.value) rests.value++;
-              WidgetsBinding.instance.addPostFrameCallback((_) => tellPlace());
+              WidgetsBinding.instance.addPostFrameCallback((_) => rested());
               return false;
             },
             child: ThumbHeld(

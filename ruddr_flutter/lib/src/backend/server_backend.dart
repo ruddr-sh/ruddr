@@ -16,6 +16,7 @@ import '../model/chat_map.dart';
 import '../model/chat_model.dart';
 import '../model/chat_thread.dart';
 import '../model/decision.dart';
+import '../model/feedback.dart';
 import '../model/files.dart';
 import '../model/found.dart';
 import '../model/links.dart';
@@ -4318,6 +4319,27 @@ final class ServerBackend implements Backend {
   @override
   Future<ServerChanges> serverChanges() async =>
       serverChangesOf(await _api.changes());
+
+  @override
+  Future<AnswerReported> reportAnswer(AnswerReport report) async {
+    final outcome = await _refusedIn(
+      () => _api.reportAnswer(
+        wire.AnsweredWrong(
+          quote: report.quote,
+          words: report.words,
+          agent: wireKindOf(report.agent),
+          model: report.model,
+        ),
+      ),
+    );
+    return switch (outcome) {
+      wire.AnswerReportOutcome.sent => AnswerReported.sent,
+      wire.AnswerReportOutcome.tooMany => AnswerReported.tooMany,
+      // A word this app doesn't know reads as out of reach (S581).
+      wire.AnswerReportOutcome.unreachable ||
+      wire.AnswerReportOutcome.unknown => AnswerReported.unreachable,
+    };
+  }
 
   /// The entry [call] made, as the decision's thread keeps it; what the
   /// server refused, as [Refused].

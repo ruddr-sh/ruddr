@@ -1369,7 +1369,10 @@ class MessageBox extends HookConsumerWidget {
   /// What stands over the chat's words, under the box's edge, opening in
   /// and folding away there (motion.md), as Pause all's line does, and the
   /// strip of the chat's goal or loop (design page 96, rule 3). Open, it
-  /// draws whole, past its edges where it reaches out to the box's.
+  /// draws whole, past its edges where it reaches out to the box's. In a
+  /// box of one row it stands over the words the same way, as the agent,
+  /// model and time over an answer Send feedback quotes (design page 77's
+  /// `.fb-quote`; A403).
   final Widget? over;
 
   /// What stands after the clip in the chat's row, as the ◎ that sets a
@@ -2366,12 +2369,23 @@ class MessageBox extends HookConsumerWidget {
       // The images' row opens in over the words and folds away as they
       // come and go, or as its place shows them elsewhere ([chips]), the
       // words gliding under it (L114).
-      inside = !takesImages && footed == null
+      inside = !takesImages && footed == null && over == null
           ? row
           : Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                Fold(
+                  fades: true,
+                  cutsOpen: false,
+                  child: switch (over) {
+                    final over? => Padding(
+                      padding: EdgeInsets.only(bottom: look.gap),
+                      child: over,
+                    ),
+                    null => null,
+                  },
+                ),
                 if (takesImages)
                   Fold(
                     child: chips == null

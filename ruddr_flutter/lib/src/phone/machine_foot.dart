@@ -12,6 +12,7 @@ import '../model/machine.dart';
 import '../model/pairing.dart';
 import '../shell/bar_panel.dart';
 import '../shell/changes_state.dart';
+import '../shell/feedback.dart' show AnswerSheet, feedbackAsksProvider;
 import '../shell/interrupted.dart';
 import '../shell/machine_panel.dart';
 import '../shell/machine_state.dart';
@@ -262,6 +263,10 @@ class _Figures extends ConsumerWidget {
                 close();
                 onWhatsNew?.call();
               },
+              onFeedback: () {
+                close();
+                ref.read(feedbackAsksProvider).ask();
+              },
             ),
           ],
         ),
@@ -484,12 +489,14 @@ class _MachineHold extends ConsumerWidget {
 /// app's name opens it on the desktop. Under it, a line of its own with
 /// Privacy at its start, as What's new is drawn, which opens Ruddr's
 /// privacy page in the phone's browser ([openPrivacyPage]; design pages 77
-/// and 101, pin 18; L498), its end left for Send feedback. Each line is a
-/// touch high at least.
+/// and 101, pin 18; L498), and Send feedback at its end, [onFeedback],
+/// which opens the form on the last answer you had on screen (feedback.md,
+/// *Where it starts*; A403). Each line is a touch high at least.
 class _RuddrVersion extends ConsumerWidget {
-  const _RuddrVersion({required this.onWhatsNew});
+  const _RuddrVersion({required this.onWhatsNew, required this.onFeedback});
 
   final VoidCallback onWhatsNew;
+  final VoidCallback onFeedback;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -538,6 +545,13 @@ class _RuddrVersion extends ConsumerWidget {
             ),
           ),
           const Spacer(),
+          TouchTarget(
+            child: HeadLink(
+              label: AnswerSheet.title,
+              onPressed: onFeedback,
+              child: Text(AnswerSheet.title, style: link),
+            ),
+          ),
         ]),
       ],
     );
@@ -637,19 +651,22 @@ class _PauseAllFoot extends HookConsumerWidget {
 
 /// The demo's band at Home's foot (design page 100's `.dm-band`;
 /// stores-demo/p1 A): its glyph, "This is a demo with made-up data", and
-/// Leave at its end, [onLeave], on the accent's tint, in the line the
+/// Feedback, which opens Send feedback's form, as the demo has no Machine
+/// (design page 77, *phone-demo*; feedback.md, *Where it starts*; A403),
+/// then Leave at its end, [onLeave], on the accent's tint, in the line the
 /// machine's figures stand in once paired.
-class DemoBand extends StatelessWidget {
+class DemoBand extends ConsumerWidget {
   const DemoBand({super.key, required this.onLeave});
 
   final VoidCallback onLeave;
 
-  /// What it says, and its button.
+  /// What it says, and its buttons.
   static const words = 'This is a demo with made-up data';
+  static const feedbackLabel = 'Feedback';
   static const leaveLabel = 'Leave';
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final ground = Color.alphaBlend(palette.accentSoft, palette.page);
     return Container(
@@ -662,7 +679,16 @@ class DemoBand extends StatelessWidget {
         words: words,
         glyph: Glyphs.play,
         glyphInk: palette.ink,
-        action: PhoneFootAction(label: leaveLabel, onTap: onLeave),
+        action: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            PhoneFootAction(
+              label: feedbackLabel,
+              onTap: ref.read(feedbackAsksProvider).ask,
+            ),
+            PhoneFootAction(label: leaveLabel, onTap: onLeave),
+          ],
+        ),
       ),
     );
   }
