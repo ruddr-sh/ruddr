@@ -20,11 +20,15 @@ double _sheetHeightIn(
   BuildContext context,
   double room, {
   double keyboard = 0,
-}) =>
-    MediaQuery.sizeOf(context).height * Zoom.factorOf(context) <
-        FormFactor.desktopFromHeight
+}) => _inShortWindow(context)
     ? math.max(0.0, room - math.max(keyboard, _aboveSheet))
     : room / 2;
+
+/// Whether the window is shorter than a desktop's, as a phone turned
+/// sideways is ([_sheetHeightIn]).
+bool _inShortWindow(BuildContext context) =>
+    MediaQuery.sizeOf(context).height * Zoom.factorOf(context) <
+    FormFactor.desktopFromHeight;
 
 /// The share of the page's [room] the sheet covers at the most
 /// ([_sheetHeightIn]), from its foot: what a go to a note's place keeps it
@@ -112,17 +116,31 @@ const _sheetFirstLine =
 /// its list once that's at its top, to the room under the app bar, the
 /// page dimmed under it and the light line gone, and rests again pulled
 /// down, as the popover's sheet does ([SheetRests]; A96).
+///
+/// While you write in a window that short, over the keyboard, where the
+/// room the keyboard leaves doesn't hold a box in it at its least, its
+/// words and their button come first: all that stands over its foot goes
+/// out of sight, its grab, and as it says in [takesAll], the page's own bar,
+/// which its place puts away, as what it holds puts away what stands over
+/// its foot (L122). All of it comes back as the keyboard goes, or as the
+/// window's size changes, as when you turn the phone, the next layout
+/// deciding again for the new one (A418).
 class PageSheet extends StatefulWidget {
   const PageSheet({
     super.key,
     required this.child,
     required this.line,
     required this.onClose,
+    this.takesAll,
   });
 
   final Widget? child;
   final Widget Function(Rect? Function() sheet, Listenable moving) line;
   final VoidCallback onClose;
+
+  /// Where it says whether it takes all the room the keyboard leaves, for
+  /// its place to put away its bar meanwhile.
+  final ValueNotifier<bool>? takesAll;
 
   @override
   State<PageSheet> createState() => _PageSheetState();
@@ -163,6 +181,31 @@ class _PageSheetState extends State<PageSheet>
   /// holds hears ([_InPageSheet]).
   var _pulledUp = false;
 
+  /// Whether it takes all the room the keyboard leaves, all that stands
+  /// over its foot out of sight ([PageSheet]): from when a box in it was
+  /// short of room while the keyboard was up, until the keyboard goes or
+  /// the window's size changes from [_takenIn], whatever the room it then
+  /// gives the box.
+  var _takesAll = false;
+
+  /// The window's size when it took all the room, which what it put out
+  /// of sight holds for.
+  Size? _takenIn;
+
+  /// A box in it is [short] of room, or no longer is ([BoxRoomsShort]).
+  void _boxShort(bool short) {
+    if (!short || _takesAll || !mounted) return;
+    if (MediaQuery.viewInsetsOf(context).bottom <= 0) return;
+    if (!_inShortWindow(context)) return;
+    _takenIn = MediaQuery.sizeOf(context);
+    _say(takesAll: true);
+  }
+
+  void _say({required bool takesAll}) {
+    setState(() => _takesAll = takesAll);
+    widget.takesAll?.value = takesAll;
+  }
+
   void _pulled() {
     final up = _rests.pulled.value > 0;
     if (up != _pulledUp && mounted) setState(() => _pulledUp = up);
@@ -189,6 +232,17 @@ class _PageSheetState extends State<PageSheet>
     super.didChangeDependencies();
     _rise.duration = Motion.of(context).medium;
     if (widget.child != null && _rise.isDismissed) _up();
+    // Back as it was once the keyboard goes, or once the window's size
+    // changes, its place told once this frame is built; the next layout
+    // decides again for the window it's in.
+    if (_takesAll &&
+        (MediaQuery.viewInsetsOf(context).bottom <= 0 ||
+            MediaQuery.sizeOf(context) != _takenIn)) {
+      _takesAll = false;
+      SchedulerBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !_takesAll) widget.takesAll?.value = false;
+      });
+    }
   }
 
   @override
@@ -322,27 +376,36 @@ class _PageSheetState extends State<PageSheet>
         // does, and a question pulled up takes the height of these
         // rests, built after them: the last layout's are a keyboard's
         // as it goes.
-        final content = SheetPulls(
-          sheet: this,
-          child: _InPageSheet(
-            scroll: _scroll,
-            child: _SheetRoom(
-              tallest: _pulledUp
-                  ? _rests.full - bar
-                  : _sheetHeightIn(context, room.maxHeight, keyboard: keyboard),
-              child: AnimatedSwitcher(
-                duration: motion.medium,
-                switchInCurve: Motion.curve,
-                switchOutCurve: Motion.reverseCurve,
-                layoutBuilder: (current, previous) => Stack(
-                  alignment: Alignment.topLeft,
-                  children: [
-                    for (final each in previous)
-                      Positioned(left: 0, top: 0, right: 0, child: each),
-                    ?current,
-                  ],
+        // A box in what it holds short of room, while you write over the
+        // keyboard, has it take all of it.
+        final content = BoxRoomsShort(
+          onShort: _boxShort,
+          child: SheetPulls(
+            sheet: this,
+            child: _InPageSheet(
+              scroll: _scroll,
+              child: _SheetRoom(
+                tallest: _pulledUp
+                    ? _rests.full - bar
+                    : _sheetHeightIn(
+                        context,
+                        room.maxHeight,
+                        keyboard: keyboard,
+                      ),
+                child: AnimatedSwitcher(
+                  duration: motion.medium,
+                  switchInCurve: Motion.curve,
+                  switchOutCurve: Motion.reverseCurve,
+                  layoutBuilder: (current, previous) => Stack(
+                    alignment: Alignment.topLeft,
+                    children: [
+                      for (final each in previous)
+                        Positioned(left: 0, top: 0, right: 0, child: each),
+                      ?current,
+                    ],
+                  ),
+                  child: held,
                 ),
-                child: held,
               ),
             ),
           ),
@@ -434,8 +497,23 @@ class _PageSheetState extends State<PageSheet>
                                             crossAxisAlignment:
                                                 CrossAxisAlignment.stretch,
                                             children: [
-                                              _grab,
-                                              const SizedBox(height: _sheetGap),
+                                              // Out of sight while it
+                                              // takes all the room.
+                                              Fold(
+                                                child: _takesAll
+                                                    ? null
+                                                    : const Column(
+                                                        crossAxisAlignment:
+                                                            CrossAxisAlignment
+                                                                .stretch,
+                                                        children: [
+                                                          _grab,
+                                                          SizedBox(
+                                                            height: _sheetGap,
+                                                          ),
+                                                        ],
+                                                      ),
+                                              ),
                                               Flexible(
                                                 // Pulled up, what it holds takes the
                                                 // sheet's height with the finger.

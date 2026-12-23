@@ -1,13 +1,33 @@
 import 'package:flutter/foundation.dart' show precisionErrorTolerance;
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ruddr_flutter/src/shell/decision_field.dart';
+import 'package:ruddr_flutter/src/model/thread.dart' show YourImage;
+import 'package:ruddr_flutter/src/shell/composer_images.dart' show ImageChips;
+import 'package:ruddr_flutter/src/shell/decision_field.dart'
+    show PhoneDecisionFoot;
+import 'package:ruddr_flutter/src/shell/page_pane.dart' show PagePhoneBar;
+import 'package:ruddr_flutter/src/widgets/fold.dart' show Fold;
+import 'package:ruddr_flutter/src/widgets/popover.dart' show SheetGrab;
 
 import '../shell/page_margin_test.dart' show twoNotesBackend, webWith;
 import '../support/app.dart';
+import '../support/images.dart';
+import '../support/motion.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
+import '../support/phone.dart' show phoneDrawing, setWindowSize;
 import '../support/semantics.dart';
+import '../support/system.dart';
+import 'decision_foot_test.dart'
+    show
+        footButton,
+        inFoot,
+        p9B,
+        pickInSheet,
+        sheetBox,
+        sheetBoxWhole,
+        writeInSheet;
 import 'page_screen_test.dart' show n1OnPhone, n4OnPhone;
 import 'sideways_test.dart' show bars, setKeyboard;
 
@@ -18,11 +38,12 @@ import 'sideways_test.dart' show bars, setKeyboard;
 /// A phone turned sideways, as wide as a Pixel 7 is tall.
 const sideways = Size(915, 412);
 
-/// P9's box, at the foot of its question in the sheet.
+/// P9's box, at the foot of its question in the sheet: the phone's one
+/// foot (A418).
 Finder get p9Box => find.descendant(
   of: theSheet,
   matching: find.descendant(
-    of: find.byType(DecisionFoot),
+    of: find.byType(PhoneDecisionFoot),
     matching: find.byType(EditableText),
   ),
 );
@@ -39,8 +60,11 @@ Finder get firstOption => find.descendant(
 
 /// Opens Design pages' page on a phone turned sideways, from its card, and
 /// takes the sheet back to the page's threads, and waits out what that
-/// moves.
-Future<void> showThreadsSideways(WidgetTester tester) async {
+/// moves; with what [overrides] give, as the images the clip picks.
+Future<void> showThreadsSideways(
+  WidgetTester tester, {
+  List<Override> overrides = const [],
+}) async {
   tester.view.padding = bars;
   tester.view.viewPadding = bars;
   await startPhoneWithPage(
@@ -48,6 +72,7 @@ Future<void> showThreadsSideways(WidgetTester tester) async {
     twoNotesBackend(),
     webWith(n4: n4OnPhone, n1: n1OnPhone),
     size: sideways,
+    overrides: overrides,
   );
   await showChat(tester, PagesPage.chat.id);
   await tester.tap(find.text('Open page'));
@@ -56,12 +81,73 @@ Future<void> showThreadsSideways(WidgetTester tester) async {
 }
 
 /// Opens P9 from its row in the sheet of the page shown as
-/// [showThreadsSideways] shows it, and waits out what that moves.
-Future<void> openP9FromTheSheet(WidgetTester tester) async {
-  await showThreadsSideways(tester);
+/// [showThreadsSideways] shows it, with what [overrides] give, and waits
+/// out what that moves.
+Future<void> openP9FromTheSheet(
+  WidgetTester tester, {
+  List<Override> overrides = const [],
+}) async {
+  await showThreadsSideways(tester, overrides: overrides);
   await tester.tap(p9Row);
   await letPageSettle(tester);
 }
+
+/// Opens P9 sideways from the sheet, as [openP9FromTheSheet] does, with
+/// what [overrides] give, picks [p9B] in it, and puts the caret in P9's
+/// box, the keyboard still down, and waits out what that moves.
+Future<void> putTheCaretInB(
+  WidgetTester tester, {
+  List<Override> overrides = const [],
+}) async {
+  await openP9FromTheSheet(tester, overrides: overrides);
+  await pickInSheet(tester, p9B);
+  await tester.tap(sheetBox);
+  await letPageSettle(tester);
+}
+
+/// Puts the caret in P9's box with [p9B] picked, as [putTheCaretInB]
+/// does, with what [overrides] give, brings the keyboard up [keyboard] px
+/// tall, and writes [words] there.
+Future<void> writeOverTheKeyboard(
+  WidgetTester tester, {
+  required double keyboard,
+  required String words,
+  List<Override> overrides = const [],
+}) async {
+  await putTheCaretInB(tester, overrides: overrides);
+  setKeyboard(tester, keyboard);
+  await letPageSettle(tester);
+  await writeInSheet(tester, words);
+  await letPageSettle(tester);
+}
+
+/// Twenty lines of a draft.
+final twentyLines = [
+  for (var line = 1; line <= 20; line++) 'Draft line $line.',
+].join('\n');
+
+/// How many of the page's bars stand in sight.
+int barsInSight() => find.byType(PagePhoneBar).evaluate().length;
+
+/// The fold the page's bar stands in, which folds it away while you write
+/// over the keyboard in a short window, and opens it again as the keyboard
+/// goes (A418).
+Finder get barFold => find
+    .ancestor(of: find.byType(PagePhoneBar), matching: find.byType(Fold))
+    .first;
+
+/// How much of the page's bar its fold shows, of the bar's own height: 1
+/// open, 0 folded away and out of sight.
+double barShown(WidgetTester tester) => barsInSight() == 0
+    ? 0
+    : tester.getSize(barFold).height /
+          tester.getSize(find.byType(PagePhoneBar)).height;
+
+/// How many grabs the sheet holds.
+int grabsInTheSheet() => find
+    .descendant(of: theSheet, matching: find.byType(SheetGrab))
+    .evaluate()
+    .length;
 
 /// Whether [finder]'s widget stands whole in sight in the sheet: inside it,
 /// and inside each view that scrolls around it.
@@ -145,6 +231,231 @@ void main() {
       final box = tester.getRect(p9Box);
       expect(box.bottom, lessThanOrEqualTo(sideways.height - 200));
       expect(wholeInTheSheet(tester, p9Box), isTrue);
+    },
+  );
+
+  testWidgets(
+    "Given P9 opened from the sheet of Design pages' page on a phone turned sideways, B picked, and the keyboard up 200 px tall, "
+    'when twenty lines are written in its box, '
+    "then its box stands whole over Answer B above the keyboard, the page's bar and the sheet's grab out of sight, nothing overflowing (L122, A418).",
+    (tester) async {
+      await writeOverTheKeyboard(tester, keyboard: 200, words: twentyLines);
+
+      expect(tester.takeException(), isNull);
+      final box = tester.getRect(sheetBoxWhole);
+      final answer = tester.getRect(footButton('Answer B'));
+      expect(
+        (
+          box: wholeInTheSheet(tester, sheetBoxWhole),
+          overAnswer: box.bottom <= answer.top + precisionErrorTolerance,
+          aboveKeyboard: answer.bottom <= sideways.height - 200,
+          bars: barsInSight(),
+          grabs: grabsInTheSheet(),
+        ),
+        (box: true, overAnswer: true, aboveKeyboard: true, bars: 0, grabs: 0),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given P9 opened from the sheet of Design pages' page on a phone turned sideways, B picked, the keyboard up 200 px tall, and twenty lines written in its box, "
+    "when a screenshot is attached with its box's clip, "
+    "then its box stands whole over Answer B, the screenshot's row in sight in it, nothing overflowing (L122, A418).",
+    (tester) async {
+      final screenshot = YourImage(
+        name: 'search-today.png',
+        bytes: searchScreen(),
+      );
+      await writeOverTheKeyboard(
+        tester,
+        keyboard: 200,
+        words: twentyLines,
+        overrides: [
+          GivenImages(files: [screenshot]).override,
+        ],
+      );
+
+      await tester.tap(inFoot(find.bySemanticsLabel('Attach an image')));
+      // Its row opens over the words, and the box glides to the lines its
+      // room then holds.
+      await letPageSettle(tester);
+      await letPageSettle(tester);
+
+      expect(tester.takeException(), isNull);
+      final box = tester.getRect(sheetBoxWhole);
+      final answer = tester.getRect(footButton('Answer B'));
+      expect(
+        (
+          box: wholeInTheSheet(tester, sheetBoxWhole),
+          row: wholeInTheSheet(tester, inFoot(find.byType(ImageChips))),
+          overAnswer: box.bottom <= answer.top + precisionErrorTolerance,
+          aboveKeyboard: answer.bottom <= sideways.height - 200,
+        ),
+        (box: true, row: true, overAnswer: true, aboveKeyboard: true),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given P9 opened from the sheet of Design pages' page on a phone turned sideways, B picked, and Keep the bar. written in its box over the keyboard, 200 px tall, "
+    'when the keyboard goes down, '
+    "then the page's bar, the sheet's grab and its nav stand in sight again (A418).",
+    (tester) async {
+      await writeOverTheKeyboard(tester, keyboard: 200, words: 'Keep the bar.');
+
+      setKeyboard(tester, 0);
+      await letPageSettle(tester);
+
+      expect(
+        (
+          bars: barsInSight(),
+          underTheBar:
+              tester.getRect(theSheet).top >=
+              tester.getRect(find.byType(PagePhoneBar)).bottom -
+                  precisionErrorTolerance,
+          grabs: grabsInTheSheet(),
+          nav: wholeInTheSheet(
+            tester,
+            find.descendant(of: theSheet, matching: find.text('1 of 1')),
+          ),
+        ),
+        (bars: 1, underTheBar: true, grabs: 1, nav: true),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given P9 opened from the sheet of Design pages' page on a phone turned sideways, B picked, and Keep the bar. written in its box over the keyboard, 200 px tall, "
+    'when the phone turns upright with the keyboard still up, 300 px tall, '
+    "then the page's bar and the sheet's grab stand in sight again (A418).",
+    (tester) async {
+      await writeOverTheKeyboard(tester, keyboard: 200, words: 'Keep the bar.');
+
+      setWindowSize(tester, phoneDrawing);
+      tester.view.viewPadding = const FakeViewPadding(top: 24, bottom: 20);
+      setKeyboard(tester, 300);
+      await letPageSettle(tester);
+
+      expect(
+        (bars: barsInSight(), grabs: grabsInTheSheet()),
+        (bars: 1, grabs: 1),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given P9 opened from the sheet of Design pages' page on a phone turned sideways, B picked, the caret in its box, and the phone turned upright with the keyboard up, 300 px tall, "
+    'when the phone turns sideways again with the keyboard still up, 200 px tall, '
+    "then the page's bar and the sheet's grab go out of sight (A418).",
+    (tester) async {
+      await putTheCaretInB(tester);
+      setWindowSize(tester, phoneDrawing);
+      tester.view.viewPadding = const FakeViewPadding(top: 24, bottom: 20);
+      setKeyboard(tester, 300);
+      await letPageSettle(tester);
+
+      setWindowSize(tester, sideways);
+      tester.view.viewPadding = bars;
+      setKeyboard(tester, 200);
+      await letPageSettle(tester);
+
+      expect(
+        (bars: barsInSight(), grabs: grabsInTheSheet()),
+        (bars: 0, grabs: 0),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given P9 opened from the sheet of Design pages' page on a phone turned sideways, B picked, and the caret in its box, "
+    'when the keyboard comes up 200 px tall, '
+    "then the page's bar starts folding away (A418).",
+    (tester) async {
+      await putTheCaretInB(tester);
+
+      setKeyboard(tester, 200);
+      final shown = await eachFrame(tester, midMotion, () => barShown(tester));
+
+      expect(shown.last, inExclusiveRange(0, 1));
+    },
+  );
+
+  testWidgets(
+    "Given P9 opened from the sheet of Design pages' page on a phone turned sideways, B picked, and the caret in its box, "
+    'when the keyboard comes up 200 px tall, '
+    "then within motion.md's limit the page's bar and the sheet's grab are out of sight, nothing moving (A418).",
+    (tester) async {
+      await putTheCaretInB(tester);
+
+      setKeyboard(tester, 200);
+      final frames = await eachFrame(
+        tester,
+        motionLimit,
+        () => (
+          bars: barsInSight(),
+          grabs: grabsInTheSheet(),
+          moving: moving(tester),
+        ),
+      );
+
+      expect(frames.last, (bars: 0, grabs: 0, moving: false));
+    },
+  );
+
+  testWidgets(
+    "Given P9 opened from the sheet of Design pages' page on a phone turned sideways, B picked, and Keep the bar. written in its box over the keyboard, 200 px tall, "
+    'when the keyboard goes down, '
+    "then the page's bar starts opening again (A418).",
+    (tester) async {
+      await writeOverTheKeyboard(tester, keyboard: 200, words: 'Keep the bar.');
+
+      setKeyboard(tester, 0);
+      final shown = await eachFrame(tester, midMotion, () => barShown(tester));
+
+      expect(shown.last, inExclusiveRange(0, 1));
+    },
+  );
+
+  testWidgets(
+    "Given P9 opened from the sheet of Design pages' page on a phone turned sideways, B picked, and Keep the bar. written in its box over the keyboard, 200 px tall, "
+    'when the keyboard goes down, '
+    "then within motion.md's limit the page's bar and the sheet's grab stand whole, nothing moving (A418).",
+    (tester) async {
+      await writeOverTheKeyboard(tester, keyboard: 200, words: 'Keep the bar.');
+
+      setKeyboard(tester, 0);
+      final frames = await eachFrame(
+        tester,
+        motionLimit,
+        () => (
+          bar: barShown(tester),
+          grabs: grabsInTheSheet(),
+          moving: moving(tester),
+        ),
+      );
+
+      expect(frames.last, (bar: 1.0, grabs: 1, moving: false));
+    },
+  );
+
+  testWidgets(
+    "Given P9 opened from the sheet of Design pages' page on a phone turned sideways under reduced motion, B picked, and the caret in its box, "
+    'when the keyboard comes up 200 px tall, '
+    "then by the next frame the page's bar and the sheet's grab are out of sight, nothing moving (A418).",
+    (tester) async {
+      setReducedMotion(tester);
+      await putTheCaretInB(tester);
+
+      setKeyboard(tester, 200);
+      // The keyboard's frame finds the box's room short, and the next takes
+      // what stands over the foot out of sight.
+      await tester.pump();
+      await tester.pump();
+
+      expect(
+        (bars: barsInSight(), grabs: grabsInTheSheet(), moving: moving(tester)),
+        (bars: 0, grabs: 0, moving: false),
+      );
     },
   );
 }

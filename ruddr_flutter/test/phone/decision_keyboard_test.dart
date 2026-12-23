@@ -232,15 +232,15 @@ void main() {
       );
 
       testWidgets(
-        'when you write Keep the bar. in its field with the keyboard up and tap Send, '
-        'then the keyboard goes down.',
+        "when you write Keep the bar. in its field with the keyboard up and tap its box's ↑, "
+        'then the keyboard goes down (A418).',
         (tester) async {
           await showP9InItsSheet(tester, backend);
           await tester.showKeyboard(pageSheetField);
           await tester.enterText(pageSheetField, 'Keep the bar.');
           await tester.pump();
 
-          await tapAndSettle(tester, inPageSheet(find.text('Send')));
+          await tapAndSettle(tester, inPageSheet(find.byType(SendButton)));
 
           expect(tester.testTextInput.isVisible, isFalse);
         },

@@ -17,6 +17,7 @@ import '../widgets/buttons.dart';
 import '../widgets/fold.dart';
 import '../widgets/glide_size.dart';
 import '../widgets/glyph.dart';
+import '../widgets/pointer_gate.dart';
 import '../widgets/popover.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/whole_pixels.dart';
@@ -280,6 +281,277 @@ class DecisionFoot extends HookConsumerWidget {
       ),
     );
   }
+}
+
+/// A decision's one foot on the phone, wherever it opens: on its own
+/// screen, and in a page's sheet (design page 108, A418; decisions.md, *The
+/// phone answers on the option's screen*). The box takes the whole width
+/// for your words, and grows with them (L122); its ↑ sends them as a note on
+/// the question, and a check has Done or Approve under it, wide. Where an
+/// option answers, its [answer], the ↑ gives way to Answer under the box,
+/// wide, which takes your words with it. What's under the box cross-fades as
+/// it changes, and the foot's height glides to what comes (motion.md). Why
+/// the last you gave didn't go stands under the box, as on the desktop.
+/// Settled, built or withdrawn, or while your answer locks its options, it
+/// is the box alone, whose ↑ sends a note on the question, which reopens a
+/// closed one (A383). Your answer on its way reads as taken, and takes no
+/// other tap until the server takes it or refuses it (L197).
+class PhoneDecisionFoot extends HookConsumerWidget {
+  const PhoneDecisionFoot({
+    super.key,
+    required this.decision,
+    required this.view,
+    required this.whenGiven,
+    this.answer,
+  });
+
+  final Decision decision;
+  final DecisionView view;
+
+  /// What answers under the box, in place of its ↑; null while your words
+  /// go as a note on the question. Neither, settled, built or withdrawn, or
+  /// while your answer locks its options.
+  final FootAnswer? answer;
+
+  /// Asked as an answer goes, for what comes once the server takes it,
+  /// called then with what it answered: where it stands as it goes is
+  /// where it passes on from.
+  final ValueChanged<String> Function() whenGiven;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final motion = Motion.of(context);
+    final id = decision.id;
+    // Your answer locks the options until its agent replies: the foot is
+    // the box then, for a note (design page 2's round 2); and a closed
+    // one's is, a note reopening it (A383).
+    final closed = !decision.open;
+    final answer = decision.locked || closed ? null : this.answer;
+    final notifier = ref.read(decisionFieldProvider(id).notifier);
+    final refusal = ref.watch(
+      decisionFieldProvider(id).select((field) => field.refusal),
+    );
+    final focus = useFocusNode();
+    useKeysWhenAsked(context, ref, id, focus);
+    final agent = ref.watch(agentNameProvider(decision.chat));
+    final going = ref.watch(
+      answersGoingProvider.select((going) => going.containsKey(id)),
+    );
+
+    // With nothing answering, only your words go, as a note on the
+    // question: what an answer that didn't go left picked stays out of it,
+    // and ↑ with none sends nothing, where the desktop's field would answer
+    // none. The keyboard goes as it does, as the composer's Send puts it
+    // away (phone.md, *Send puts the keyboard away*; L129, L174).
+    void send() {
+      final field = ref.read(decisionFieldProvider(id));
+      if (field.words.trim().isEmpty) return;
+      if (field.picked.isNotEmpty) notifier.pickJust(const []);
+      if (field.pin != 'q') notifier.pinTo('q');
+      focus.unfocus();
+      unawaited(notifier.give(decision, view));
+    }
+
+    // Answer and a check's Done: once the server takes it, the box lets the
+    // keys go, closing the keyboard (L174), and the foot passes on as
+    // [whenGiven] says; one it refuses stays, with why under the box, and
+    // one while another answer is on its way sends nothing.
+    Future<void> give({List<String>? options}) async {
+      if (ref.read(answersGoingProvider).containsKey(id)) return;
+      final given = whenGiven();
+      // The field picks just what it answers, whatever an answer that
+      // didn't go, or one that waits for Send notes, left picked.
+      if (options != null) notifier.pickJust(options);
+      final answer = options == null
+          ? await notifier.give(decision, view, done: true)
+          : await notifier.give(decision, view);
+      if (answer == null) return;
+      if (context.mounted) focus.unfocus();
+      given(answer);
+    }
+
+    final answers = answer?.options;
+    final onAnswer = answers == null || going
+        ? null
+        : () => unawaited(give(options: answers));
+    final Widget under = switch (answer) {
+      // Given, while it waits with its page's notes too (S136).
+      null
+          when decision.kind == DecisionKind.check &&
+              !decision.locked &&
+              !decision.answerWaits &&
+              !closed =>
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Button(
+            label: decision.checkAnswer.word,
+            look: ButtonLook.primary,
+            wide: true,
+            onPressed: going ? null : () => unawaited(give()),
+          ),
+        ),
+      null => const SizedBox(width: double.infinity),
+      FootAnswer(:final label, :final beside) => Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: Row(
+          spacing: 8,
+          children: [
+            if (beside != null) Expanded(child: beside),
+            Expanded(
+              child: Button(
+                label: label,
+                look: ButtonLook.primary,
+                wide: true,
+                onPressed: onAnswer,
+              ),
+            ),
+          ],
+        ),
+      ),
+    };
+    // The decision's message box (A70), its words kept in its field. Where
+    // an option answers, they go with Answer, which is its ↑. Given less
+    // room than its lines and what answers under it take, as over the
+    // keyboard on a phone turned sideways, it takes what they leave (L122).
+    final box = BoxInRoom(
+      child: MessageBox(
+        draft: decisionDraft(id),
+        words: DecisionBoxWords(id),
+        look: BoxLook.phone,
+        focus: focus,
+        send: answer == null ? BoxSend.always : BoxSend.none,
+        hint: switch (decision) {
+          _ when closed => 'Write to reopen it',
+          Decision(locked: true) => 'Add a note for $agent',
+          _ => 'Write a note',
+        },
+        onEnter: answer == null ? send : onAnswer,
+      ),
+    );
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+      decoration: BoxDecoration(
+        color: palette.page,
+        border: Border(top: BorderSide(color: palette.line)),
+      ),
+      // Where its place bounds it, as a page's sheet does, the box takes what
+      // what's under it leaves of that room; on the decision's own screen,
+      // it grows to its own most lines.
+      child: LayoutBuilder(
+        builder: (context, room) => Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (room.hasBoundedHeight) Flexible(child: box) else box,
+            if (refusal != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: NotSent(refusal),
+              ),
+            GlideSize(
+              alignment: Alignment.topCenter,
+              child: AnimatedSwitcher(
+                duration: motion.short,
+                switchInCurve: Motion.curve,
+                switchOutCurve: Motion.reverseCurve,
+                // What leaves takes no tap, and a press under way on it,
+                // begun before it went, comes to nothing: its Answer would
+                // answer with what you left. Each keeps its place in the tree
+                // as it goes, under its own key.
+                layoutBuilder: (current, previous) => Stack(
+                  alignment: Alignment.topCenter,
+                  children: [
+                    for (final child in previous)
+                      TapsWhileShown(
+                        key: child.key,
+                        shown: false,
+                        child: child,
+                      ),
+                    if (current != null)
+                      TapsWhileShown(
+                        key: current.key,
+                        shown: true,
+                        child: current,
+                      ),
+                  ],
+                ),
+                child: KeyedSubtree(
+                  key: ValueKey(answer?.key ?? 'q'),
+                  child: under,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// What answers under a decision's box on the phone, in place of its ↑
+/// ([PhoneDecisionFoot.answer]): Answer, as [label] says it, which answers
+/// with [options] and your words, or can't yet while they're null, as of
+/// several with none ticked; [beside] at its start, as an option's tick of
+/// several on the decision's own screen. [key] tells one from the next, as
+/// what's under the box cross-fades between them.
+@immutable
+class FootAnswer {
+  const FootAnswer({
+    required this.key,
+    required this.options,
+    this.label = 'Answer',
+    this.beside,
+  });
+
+  final Object key;
+  final List<String>? options;
+  final String label;
+  final Widget? beside;
+}
+
+/// What answers under [decision]'s box on the phone where its options stand
+/// as a list, picked there, as in a page's sheet (design page 108, A418):
+/// Answer with what you [picked], in the decision's order, as `Answer B` or
+/// `Answer A, C`, or with what your answer on its way, [going], gave. None
+/// with nothing picked, as your answer that waits for Send notes shows its
+/// picks until you pick again (L218), nor for a check: your words go as a
+/// note then.
+FootAnswer? pickedAnswerOf(
+  Decision decision,
+  DecisionView view, {
+  required List<String> picked,
+  DecisionGiving? going,
+}) {
+  final options = switch (going) {
+    DecisionGiving(note: false, :final options) when options.isNotEmpty =>
+      options,
+    _ when decision.kind == DecisionKind.check => const <String>[],
+    _ => [
+      for (final option in view.options)
+        if (picked.contains(option.id)) option.id,
+    ],
+  };
+  if (options.isEmpty) return null;
+  final label = 'Answer ${options.join(', ')}';
+  return FootAnswer(key: label, options: options, label: label);
+}
+
+/// Why what you last gave didn't go, as the desktop's field says it.
+class NotSent extends StatelessWidget {
+  const NotSent(this.reason, {super.key});
+
+  final String reason;
+
+  @override
+  Widget build(BuildContext context) => Text(
+    'Not sent: $reason',
+    style: TextStyle(
+      fontSize: FontSizes.xs,
+      height: 1.35,
+      color: Palette.of(context).ink3,
+    ),
+  );
 }
 
 /// Who waits for [decision], as its field's foot says it (the decisions

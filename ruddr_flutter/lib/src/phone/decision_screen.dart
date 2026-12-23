@@ -30,12 +30,10 @@ import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/follows_foot.dart';
-import '../widgets/glide_size.dart';
 import '../widgets/glyph.dart';
 import '../widgets/head_link.dart';
 import '../widgets/popover.dart';
 import '../widgets/over_keyboard.dart';
-import '../widgets/pointer_gate.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/wheel_glide.dart';
 import 'app_bar.dart';
@@ -1002,19 +1000,16 @@ class _Dots extends StatelessWidget {
   }
 }
 
-/// The foot under the pages (`.pd-foot`): the decision's one field, the
-/// same on every page, and under it what the page gives (decisions.md,
-/// *The phone answers on the option's screen*). On the question's page the
-/// field's Send sends your words as a note on the question, and a check
-/// has Done under it; on an option's, Answer, which answers with the
-/// option and your words at once, or of several, its tick beside Answer,
-/// which answers with what you ticked. The field stays as you swipe, your
-/// words and the keys with it; what's under it cross-fades as the page
-/// changes, and the foot's height glides to what comes (motion.md). Why
-/// the last you gave didn't go stands under the field, as on the desktop.
-/// Settled, built or withdrawn, it is the field alone, whose Send sends a
-/// note on the question, which reopens it (A383).
-class _Foot extends HookConsumerWidget {
+/// The foot under the pages (`.pd-foot`): the decision's one foot on the
+/// phone ([PhoneDecisionFoot]), the same on every page, and under its box
+/// what the page gives (decisions.md, *The phone answers on the option's
+/// screen*). On the question's page the box's ↑ sends your words as a note
+/// on the question, and a check has Done under it; on an option's, Answer,
+/// which answers with the option and your words at once, or of several,
+/// its tick beside Answer, which answers with what you ticked. The box stays
+/// as you swipe, your words and the keys with it. Once the server takes
+/// an answer, what you ticked is unticked, and the screen passes on.
+class _Foot extends ConsumerWidget {
   const _Foot({required this.decision, required this.view, this.option});
 
   final Decision decision;
@@ -1025,210 +1020,51 @@ class _Foot extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final palette = Palette.of(context);
-    final motion = Motion.of(context);
     final id = decision.id;
-    // Your answer locks the options until its agent replies: each page's
-    // foot is the field then, for a note (design page 2's round 2); and a
-    // closed one's is, a note reopening it (A383).
-    final closed = !decision.open;
-    final option = decision.locked || closed ? null : this.option;
-    final notifier = ref.read(decisionFieldProvider(id).notifier);
-    final refusal = ref.watch(
-      decisionFieldProvider(id).select((field) => field.refusal),
-    );
-    final focus = useFocusNode();
-    useKeysWhenAsked(context, ref, id, focus);
-    final agent = ref.watch(agentNameProvider(decision.chat));
-    // Your answer on its way reads as taken, and takes no other tap until
-    // the server takes it or refuses it (L197).
-    final going = ref.watch(
-      answersGoingProvider.select((going) => going.containsKey(id)),
-    );
-    final several = decision.kind == DecisionKind.several;
     final ticks = ref.watch(phoneTicksProvider(id));
-
-    // On the question's page, only your words go, as a note on the
-    // question: what an answer that didn't go left picked stays out of it,
-    // and Send with none sends nothing, where the desktop's field would
-    // answer none. The keyboard goes as it does, as the composer's Send
-    // puts it away (phone.md, *Send puts the keyboard away*; L129, L174).
-    void send() {
-      final field = ref.read(decisionFieldProvider(id));
-      if (field.words.trim().isEmpty) return;
-      if (field.picked.isNotEmpty) notifier.pickJust(const []);
-      if (field.pin != 'q') notifier.pinTo('q');
-      focus.unfocus();
-      unawaited(notifier.give(decision, view));
-    }
-
-    // Answer and a check's Done: once the server takes it, the field lets
-    // the keys go, closing the keyboard (L174), what you ticked is
-    // unticked, and the screen passes on; one it refuses stays, with why
-    // under the field, and one while another answer is on its way sends
-    // nothing.
-    Future<void> give({List<String>? options}) async {
-      if (ref.read(answersGoingProvider).containsKey(id)) return;
-      final container = ProviderScope.containerOf(context, listen: false);
-      final navigator = Navigator.of(context);
-      final screen = ModalRoute.of(context);
-      // The field picks just what it answers, whatever an answer that
-      // didn't go, or one that waits for Send notes, left picked.
-      if (options != null) notifier.pickJust(options);
-      final answer = options == null
-          ? await notifier.give(decision, view, done: true)
-          : await notifier.give(decision, view);
-      if (answer == null) return;
-      container.read(phoneTicksProvider(id).notifier).clear();
-      if (context.mounted) focus.unfocus();
-      _passOn(container, navigator, screen, decision, answer);
-    }
-
     // What the page's Answer answers with: its option, or of several, what
     // you ticked, in the decision's order; none until you tick, as your
     // answer that waits for Send notes shows as the ticks until you tick
     // again (L218).
-    final answers = switch (option) {
+    final answer = switch (option) {
       null => null,
-      _ when several =>
-        ticks == null || ticks.isEmpty
+      final option when decision.kind == DecisionKind.several => FootAnswer(
+        key: option.id,
+        options: ticks == null || ticks.isEmpty
             ? null
             : [
                 for (final each in view.options)
                   if (ticks.contains(each.id)) each.id,
               ],
-      final option => [option.id],
+        beside: _Tick(decision: decision, option: option),
+      ),
+      final option => FootAnswer(key: option.id, options: [option.id]),
     };
-    final answer = answers == null || going
-        ? null
-        : () => unawaited(give(options: answers));
-    final Widget under = switch (option) {
-      // Given, while it waits with its page's notes too (S136).
-      null
-          when decision.kind == DecisionKind.check &&
-              !decision.locked &&
-              !decision.answerWaits &&
-              !closed =>
-        Padding(
-          padding: const EdgeInsets.only(top: 8),
-          child: Button(
-            label: decision.checkAnswer.word,
-            look: ButtonLook.primary,
-            wide: true,
-            onPressed: going ? null : () => unawaited(give()),
-          ),
-        ),
-      null => const SizedBox(width: double.infinity),
-      final option when several => Padding(
-        padding: const EdgeInsets.only(top: 8),
-        child: _Ticks(decision: decision, option: option, answer: answer),
-      ),
-      _ => Padding(
-        padding: const EdgeInsets.only(top: 8),
-        child: Button(
-          label: 'Answer',
-          look: ButtonLook.primary,
-          wide: true,
-          onPressed: answer,
-        ),
-      ),
-    };
-    return Container(
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-      decoration: BoxDecoration(
-        color: palette.page,
-        border: Border(top: BorderSide(color: palette.line)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // The decision's message box (A70), its words kept in its field.
-          // An option's page gives them with Answer, which is its Send.
-          MessageBox(
-            draft: decisionDraft(id),
-            words: DecisionBoxWords(id),
-            look: BoxLook.phone,
-            focus: focus,
-            send: option == null ? BoxSend.always : BoxSend.none,
-            hint: switch (decision) {
-              _ when closed => 'Write to reopen it',
-              Decision(locked: true) => 'Add a note for $agent',
-              _ => 'Write a note',
-            },
-            onEnter: option == null ? send : answer,
-          ),
-          if (refusal != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: _NotSent(refusal),
-            ),
-          GlideSize(
-            alignment: Alignment.topCenter,
-            child: AnimatedSwitcher(
-              duration: motion.short,
-              switchInCurve: Motion.curve,
-              switchOutCurve: Motion.reverseCurve,
-              // What leaves takes no tap, and a press under way on it,
-              // begun before its page left, comes to nothing: its Answer
-              // would answer with the page you left. Each keeps its place
-              // in the tree as it goes, under its own key.
-              layoutBuilder: (current, previous) => Stack(
-                alignment: Alignment.topCenter,
-                children: [
-                  for (final child in previous)
-                    TapsWhileShown(key: child.key, shown: false, child: child),
-                  if (current != null)
-                    TapsWhileShown(
-                      key: current.key,
-                      shown: true,
-                      child: current,
-                    ),
-                ],
-              ),
-              child: KeyedSubtree(
-                key: ValueKey(option?.id ?? 'q'),
-                child: under,
-              ),
-            ),
-          ),
-        ],
-      ),
+    return PhoneDecisionFoot(
+      decision: decision,
+      view: view,
+      answer: answer,
+      whenGiven: () {
+        final container = ProviderScope.containerOf(context, listen: false);
+        final navigator = Navigator.of(context);
+        final screen = ModalRoute.of(context);
+        return (answer) {
+          container.read(phoneTicksProvider(id).notifier).clear();
+          _passOn(container, navigator, screen, decision, answer);
+        };
+      },
     );
   }
 }
 
-/// Why what you last gave didn't go, as the desktop's field says it.
-class _NotSent extends StatelessWidget {
-  const _NotSent(this.reason);
-
-  final String reason;
-
-  @override
-  Widget build(BuildContext context) => Text(
-    'Not sent: $reason',
-    style: TextStyle(
-      fontSize: FontSizes.xs,
-      height: 1.35,
-      color: Palette.of(context).ink3,
-    ),
-  );
-}
-
-/// An option's page's tick, of several choices, with Answer beside it,
-/// which answers with what you ticked on every page, quiet until you tick
-/// one (the decisions page's phone, Answer, How it behaves 2).
-class _Ticks extends ConsumerWidget {
-  const _Ticks({
-    required this.decision,
-    required this.option,
-    required this.answer,
-  });
+/// An option's page's tick, of several choices, beside Answer, which
+/// answers with what you ticked on every page, quiet until you tick one
+/// (the decisions page's phone, Answer, How it behaves 2).
+class _Tick extends ConsumerWidget {
+  const _Tick({required this.decision, required this.option});
 
   final Decision decision;
   final DecisionBlock option;
-
-  /// Answers with what you ticked; null while it can't.
-  final VoidCallback? answer;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1238,28 +1074,12 @@ class _Ticks extends ConsumerWidget {
     final ticks =
         ref.watch(phoneTicksProvider(id)) ?? decision.waitingPicks ?? const [];
     final ticked = ticks.contains(option.id);
-    return Row(
-      spacing: 8,
-      children: [
-        Expanded(
-          child: Button(
-            label: ticked ? 'Ticked' : 'Tick ${option.id}',
-            glyph: ticked ? Glyphs.check : null,
-            wide: true,
-            onPressed: () => ref
-                .read(phoneTicksProvider(id).notifier)
-                .tick(decision, option.id),
-          ),
-        ),
-        Expanded(
-          child: Button(
-            label: 'Answer',
-            look: ButtonLook.primary,
-            wide: true,
-            onPressed: answer,
-          ),
-        ),
-      ],
+    return Button(
+      label: ticked ? 'Ticked' : 'Tick ${option.id}',
+      glyph: ticked ? Glyphs.check : null,
+      wide: true,
+      onPressed: () =>
+          ref.read(phoneTicksProvider(id).notifier).tick(decision, option.id),
     );
   }
 }

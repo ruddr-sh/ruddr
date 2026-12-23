@@ -1,0 +1,269 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/model/decision.dart';
+
+import '../phone/decision_foot_test.dart'
+    show
+        p9B,
+        p9CheckOf,
+        p9CheckView,
+        pageWith,
+        pickInSheet,
+        sheetBox,
+        writeInSheet;
+import '../phone/page_answers_test.dart' show openP9InItsSheet, startOnPhone;
+import '../support/captures.dart';
+import '../support/decision_fixtures.dart';
+import '../support/motion.dart';
+import '../support/page_fixtures.dart';
+import '../support/phone.dart';
+import '../support/phone_decision.dart';
+import '../support/phone_decision_fixtures.dart';
+import '../support/semantics.dart';
+import '../support/system.dart';
+
+// A decision's one foot on the phone (A418), beside design page 108's
+// small-r3 foot: a check, an option picked and a long note, in a page's
+// sheet and on the decision's own screen, light and dark.
+
+/// The long note page 108's A long note draws.
+const longNote =
+    "Yes, but only once the sheet is up. While it's down, the page takes "
+    'the whole screen, and the line that leads to it goes too.';
+
+/// How tall the keyboard rises under a long note, as page 108 draws it.
+const keyboard = 298.0;
+
+/// P9 a check to approve, whole in its page's sheet, in [brightness].
+Future<void> drawCheckInSheet(
+  WidgetTester tester,
+  Brightness brightness,
+) async {
+  setSystemBrightness(tester, brightness);
+  await startOnPhone(
+    tester,
+    pageWith(p9CheckOf(CheckAnswer.approve), view: p9CheckView),
+  );
+  await openP9InItsSheet(tester);
+}
+
+/// P9 whole in its page's sheet, B picked, in [brightness].
+Future<void> drawPickInSheet(WidgetTester tester, Brightness brightness) async {
+  setSystemBrightness(tester, brightness);
+  await startOnPhone(tester, pageWith(PagesPage.p9));
+  await openP9InItsSheet(tester);
+  await pickInSheet(tester, p9B);
+}
+
+/// [drawCheckInSheet], [longNote] written in its box with the keyboard up.
+Future<void> drawNoteInSheet(WidgetTester tester, Brightness brightness) async {
+  await drawCheckInSheet(tester, brightness);
+  await tester.tap(sheetBox);
+  await raiseKeyboard(tester, keyboard);
+  await writeInSheet(tester, longNote);
+  await settle(tester);
+}
+
+/// Observações's release, a check to approve, on its own screen, in
+/// [brightness].
+Future<void> drawCheckOnItsScreen(
+  WidgetTester tester,
+  Brightness brightness,
+) async {
+  setSystemBrightness(tester, brightness);
+  await showPhoneDecision(
+    tester,
+    PhoneDecisionPage.backend(
+      decisions: [...PhoneDecisionPage.decisions, DecisionsPage.releaseCheck],
+      views: {DecisionsPage.releaseCheck.id: DecisionsPage.releaseCheckView},
+    ),
+    DecisionsPage.releaseCheck.id,
+  );
+}
+
+/// P13 on its own screen at its option B's page, in [brightness].
+Future<void> drawPickOnItsScreen(
+  WidgetTester tester,
+  Brightness brightness,
+) async {
+  setSystemBrightness(tester, brightness);
+  await showPhoneDecision(
+    tester,
+    PhoneDecisionPage.backend(),
+    PhoneDecisionPage.p13.id,
+  );
+  await swipeToOption(tester, pages: 2);
+}
+
+/// [drawCheckOnItsScreen], [longNote] written in its box with the keyboard
+/// up.
+Future<void> drawNoteOnItsScreen(
+  WidgetTester tester,
+  Brightness brightness,
+) async {
+  await drawCheckOnItsScreen(tester, brightness);
+  await tester.tap(decisionField);
+  await raiseKeyboard(tester, keyboard);
+  await tester.enterText(decisionField, longNote);
+  await settle(tester);
+}
+
+void main() {
+  readsSemantics();
+
+  testWidgets(
+    'Given P9 a check to approve whole in its page\'s sheet on the phone, in the light theme, '
+    'when the screen is captured, '
+    "then the capture is the size of the phone's drawing.",
+    (tester) async {
+      await drawCheckInSheet(tester, Brightness.light);
+
+      final size = await captureWindow(tester, 'a418/foot-check.sheet.light');
+
+      expect(size, phoneDrawing);
+    },
+  );
+
+  testWidgets(
+    'Given P9 a check to approve whole in its page\'s sheet on the phone, in the dark theme, '
+    'when the screen is captured, '
+    "then the capture is the size of the phone's drawing.",
+    (tester) async {
+      await drawCheckInSheet(tester, Brightness.dark);
+
+      final size = await captureWindow(tester, 'a418/foot-check.sheet.dark');
+
+      expect(size, phoneDrawing);
+    },
+  );
+
+  testWidgets(
+    'Given P9 whole in its page\'s sheet on the phone, B picked, in the light theme, '
+    'when the screen is captured, '
+    "then the capture is the size of the phone's drawing.",
+    (tester) async {
+      await drawPickInSheet(tester, Brightness.light);
+
+      final size = await captureWindow(tester, 'a418/foot-pick.sheet.light');
+
+      expect(size, phoneDrawing);
+    },
+  );
+
+  testWidgets(
+    'Given P9 whole in its page\'s sheet on the phone, B picked, in the dark theme, '
+    'when the screen is captured, '
+    "then the capture is the size of the phone's drawing.",
+    (tester) async {
+      await drawPickInSheet(tester, Brightness.dark);
+
+      final size = await captureWindow(tester, 'a418/foot-pick.sheet.dark');
+
+      expect(size, phoneDrawing);
+    },
+  );
+
+  testWidgets(
+    'Given P9 a check whole in its page\'s sheet on the phone, a long note in its box with the keyboard up, in the light theme, '
+    'when the screen is captured, '
+    "then the capture is the size of the phone's drawing.",
+    (tester) async {
+      await drawNoteInSheet(tester, Brightness.light);
+
+      final size = await captureWindow(tester, 'a418/foot-note.sheet.light');
+
+      expect(size, phoneDrawing);
+    },
+  );
+
+  testWidgets(
+    'Given P9 a check whole in its page\'s sheet on the phone, a long note in its box with the keyboard up, in the dark theme, '
+    'when the screen is captured, '
+    "then the capture is the size of the phone's drawing.",
+    (tester) async {
+      await drawNoteInSheet(tester, Brightness.dark);
+
+      final size = await captureWindow(tester, 'a418/foot-note.sheet.dark');
+
+      expect(size, phoneDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given Observações's release, a check to approve, on its own screen on the phone, in the light theme, "
+    'when the screen is captured, '
+    "then the capture is the size of the phone's drawing.",
+    (tester) async {
+      await drawCheckOnItsScreen(tester, Brightness.light);
+
+      final size = await captureWindow(tester, 'a418/foot-check.screen.light');
+
+      expect(size, phoneDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given Observações's release, a check to approve, on its own screen on the phone, in the dark theme, "
+    'when the screen is captured, '
+    "then the capture is the size of the phone's drawing.",
+    (tester) async {
+      await drawCheckOnItsScreen(tester, Brightness.dark);
+
+      final size = await captureWindow(tester, 'a418/foot-check.screen.dark');
+
+      expect(size, phoneDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given P13 on its own screen on the phone at its option B's page, in the light theme, "
+    'when the screen is captured, '
+    "then the capture is the size of the phone's drawing.",
+    (tester) async {
+      await drawPickOnItsScreen(tester, Brightness.light);
+
+      final size = await captureWindow(tester, 'a418/foot-pick.screen.light');
+
+      expect(size, phoneDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given P13 on its own screen on the phone at its option B's page, in the dark theme, "
+    'when the screen is captured, '
+    "then the capture is the size of the phone's drawing.",
+    (tester) async {
+      await drawPickOnItsScreen(tester, Brightness.dark);
+
+      final size = await captureWindow(tester, 'a418/foot-pick.screen.dark');
+
+      expect(size, phoneDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given Observações's release on its own screen on the phone, a long note in its box with the keyboard up, in the light theme, "
+    'when the screen is captured, '
+    "then the capture is the size of the phone's drawing.",
+    (tester) async {
+      await drawNoteOnItsScreen(tester, Brightness.light);
+
+      final size = await captureWindow(tester, 'a418/foot-note.screen.light');
+
+      expect(size, phoneDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given Observações's release on its own screen on the phone, a long note in its box with the keyboard up, in the dark theme, "
+    'when the screen is captured, '
+    "then the capture is the size of the phone's drawing.",
+    (tester) async {
+      await drawNoteOnItsScreen(tester, Brightness.dark);
+
+      final size = await captureWindow(tester, 'a418/foot-note.screen.dark');
+
+      expect(size, phoneDrawing);
+    },
+  );
+}

@@ -12,6 +12,7 @@ import 'package:flutter/gestures.dart'
         kLongPressTimeout,
         kTouchSlop;
 import 'package:flutter/material.dart' show Theme;
+import 'package:flutter/scheduler.dart' show SchedulerBinding;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
@@ -128,6 +129,7 @@ import 'composer.dart'
     show
         BoxLook,
         BoxPlace,
+        BoxRoomsShort,
         BoxSend,
         BoxTools,
         MessageBox,
@@ -369,6 +371,10 @@ class _PagePaneState extends ConsumerState<PagePane>
   /// the pointer rests on, null for none.
   final _cards = ValueNotifier<Map<String, Rect>>(const {});
   final _rested = ValueNotifier<String?>(null);
+
+  /// Whether its sheet takes all the room the keyboard leaves, on a phone
+  /// turned sideways, its bar out of sight meanwhile ([PageSheet.takesAll]).
+  final _sheetTakesAll = ValueNotifier(false);
 
   /// How far down the page is and how tall, in its own pixels, as it last
   /// told, for the scrollbar beside its margin (L95).
@@ -711,6 +717,7 @@ class _PagePaneState extends ConsumerState<PagePane>
     _element.dispose();
     _cards.dispose();
     _rested.dispose();
+    _sheetTakesAll.dispose();
     _scroll.dispose();
     _marginInCurved.dispose();
     _marginIn.dispose();
@@ -1554,16 +1561,23 @@ class _PagePaneState extends ConsumerState<PagePane>
           // On the desktop its bar is the panel's head ([PageHeadTitle],
           // [PageHeadButtons]; live.md, *Round 2: the head beside the
           // page*).
+          // Out of sight while its sheet takes all the room the keyboard
+          // leaves, kept as it was until it comes back.
           if (phone)
-            PagePhoneBar(
-              page: page,
-              title: title,
-              shown: shown,
-              threads: threads,
-              listOpen: _listOpen,
-              onList: _toggleList,
-              onTitle: toItsCard,
-              onSeen: canSee ? onSeen : null,
+            ValueListenableBuilder(
+              valueListenable: _sheetTakesAll,
+              builder: (context, all, bar) =>
+                  Fold(keeps: true, child: all ? null : bar),
+              child: PagePhoneBar(
+                page: page,
+                title: title,
+                shown: shown,
+                threads: threads,
+                listOpen: _listOpen,
+                onList: _toggleList,
+                onTitle: toItsCard,
+                onSeen: canSee ? onSeen : null,
+              ),
             ),
           // Over the page, once its agent dropped it (S83).
           Fold(
@@ -1833,6 +1847,7 @@ class _PagePaneState extends ConsumerState<PagePane>
                       Positioned.fill(
                         child: PageSheet(
                           onClose: _putSheetAway,
+                          takesAll: _sheetTakesAll,
                           line: (sheetAt, moving) => PageThreadLine(
                             card: sheetThread,
                             cards: _cards,
