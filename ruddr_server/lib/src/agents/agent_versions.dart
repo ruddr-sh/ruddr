@@ -149,6 +149,10 @@ final class AgentVersions {
     });
   }
 
+  /// Stops the reads and updates to come, and kills each check and update
+  /// running now, an update with the group it leads: it sends their kill,
+  /// and each process ends as the system takes it down, after the close
+  /// returns.
   Future<void> close() async {
     _closed = true;
     _again?.cancel();
