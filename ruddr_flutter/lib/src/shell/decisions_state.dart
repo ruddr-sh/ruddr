@@ -457,6 +457,7 @@ class SidePanel {
     this.decisionsOf,
     this.threadsOf,
     this.threadShows = const ThreadList(),
+    this.threadsOpen = const {},
     this.code = const CodeHeld(),
     this.terminalsOf,
   });
@@ -538,6 +539,12 @@ class SidePanel {
   /// of them; null for none.
   final ChatId? threadsOf;
   final ThreadShows threadShows;
+
+  /// The other threads that stand open whole in their cards among them, in
+  /// the side panel: each you were in as you opened another (threads.md;
+  /// small-r3/p2 A), until you fold it, write a new thread from a message, or
+  /// leave Threads. The phone, which opens one at a time, shows none.
+  final Set<ChatThreadId> threadsOpen;
 
   /// What Code holds (A156): a chat's code, a review, and the opening of
   /// one the server is answering (A132; loading.md), over what Code held,
@@ -674,8 +681,11 @@ class SidePanel {
 
   /// It as it is, its page to open where [spot] says, as the chat area or a
   /// window left it (A54, A60), or at what it shows of it when [spot] is
-  /// null.
-  SidePanel at(PageSpot? spot) => SidePanel(
+  /// null; but for its [threadsOpen], which fold. As the chat area leaves
+  /// it, [left], the card you were in folds with them, so that only the
+  /// threads that wait on you stand open as you come back (threads.md;
+  /// small-r3/p2 A); a thread given the whole panel stays so.
+  SidePanel at(PageSpot? spot, {bool left = false}) => SidePanel(
     decision: decision,
     expanded: expanded,
     thread: thread,
@@ -693,7 +703,10 @@ class SidePanel {
     webFrom: webFrom,
     decisionsOf: decisionsOf,
     threadsOf: threadsOf,
-    threadShows: threadShows,
+    threadShows: switch (threadShows) {
+      ThreadFocus(panel: false) when left => const ThreadList(),
+      final shows => shows,
+    },
     code: code,
     terminalsOf: terminalsOf,
   );
@@ -719,6 +732,7 @@ class SidePanel {
       other.decisionsOf == decisionsOf &&
       other.threadsOf == threadsOf &&
       other.threadShows == threadShows &&
+      setEquals(other.threadsOpen, threadsOpen) &&
       other.code == code &&
       other.terminalsOf == terminalsOf;
 
@@ -741,7 +755,12 @@ class SidePanel {
     webFrom,
     decisionsOf,
     threadsOf,
-    Object.hash(threadShows, code, terminalsOf),
+    Object.hash(
+      threadShows,
+      Object.hashAllUnordered(threadsOpen),
+      code,
+      terminalsOf,
+    ),
   );
 }
 
@@ -950,18 +969,22 @@ class SidePanels extends Notifier<Map<Object?, SidePanel>> {
 
   /// Keeps where the page in [owner]'s panel stands as the chat area leaves
   /// it, as its pane last heard it, for the page to open there as you come
-  /// back: its state, as far down, and its threads open or not.
+  /// back: its state, as far down, and its threads open or not. Its cards in
+  /// Threads fold, the one you were in too ([SidePanel.at]).
   void _leave(Object? owner) {
-    final page = state[owner]?.agentPage;
-    if (page == null) return;
-    final spot = ref.read(pageSpotsProvider).here(page);
-    if (spot == null) return;
+    final left = state[owner];
+    if (left == null) return;
+    final page = left.agentPage;
+    final spot = page == null ? null : ref.read(pageSpotsProvider).here(page);
+    SidePanel leaving(SidePanel panel) => panel.at(
+      panel.agentPage == page ? spot ?? panel.spot : panel.spot,
+      left: true,
+    );
+    if (leaving(left) == left) return;
     // Kept after what read the owner, which may be the window building.
     scheduleMicrotask(() {
       if (!ref.mounted) return;
-      final panel = state[owner];
-      if (panel == null || panel.agentPage != page) return;
-      _put(owner, panel.at(spot));
+      if (state[owner] case final panel?) _put(owner, leaving(panel));
     });
   }
 }
@@ -1490,6 +1513,20 @@ class SidePanelNotifier extends Notifier<SidePanel> {
     if (state.threadsOf case final chat?) {
       _panel = state._threading(chat, shows);
     }
+  }
+
+  /// Folds the cards of [threads] alone, in a chat's Threads in the side
+  /// panel: the one you're in, or others that stand open
+  /// ([SidePanel.threadsOpen]).
+  void foldThreads(Set<ChatThreadId> threads) {
+    final chat = state.threadsOf;
+    if (chat == null) return;
+    final shown = switch (state.threadShows) {
+      ThreadFocus(:final thread) when threads.contains(thread) =>
+        state._threading(chat, const ThreadList()),
+      _ => state,
+    };
+    _panel = shown._showing(threadsOpen: shown.threadsOpen.difference(threads));
   }
 
   /// Whether page [page] is still among the pages, not dropped (S83).
@@ -2025,7 +2062,8 @@ extension _Changes on SidePanel {
     terminalsOf: terminalsOf,
   );
 
-  /// It showing chat [chat]'s threads as [shows] says, the rest as it was.
+  /// It showing chat [chat]'s threads as [shows] says, the one you were in
+  /// left open as you open another ([threadsOpen]), the rest as it was.
   SidePanel _threading(ChatId chat, ThreadShows shows) => SidePanel(
     decision: decision,
     expanded: expanded,
@@ -2044,9 +2082,27 @@ extension _Changes on SidePanel {
     decisionsOf: decisionsOf,
     threadsOf: chat,
     threadShows: shows,
+    threadsOpen: _leftOpen(chat, shows),
     code: code,
     terminalsOf: terminalsOf,
   );
+
+  /// Which of chat [chat]'s threads stand open beside what [shows] names, as
+  /// it takes [threadShows]' place: those that did, and the one you were in
+  /// as you open another. A new thread's card from a message folds them all,
+  /// and so does coming to Threads.
+  Set<ChatThreadId> _leftOpen(ChatId chat, ThreadShows shows) {
+    if (threadsShown != chat || shows is ThreadReply) return const {};
+    final opens = switch (shows) {
+      ThreadFocus(:final thread) => thread,
+      _ => null,
+    };
+    return {
+      ...threadsOpen,
+      if (opens != null)
+        if (threadShows case ThreadFocus(:final thread)) thread,
+    }..remove(opens);
+  }
 
   /// It as it shows now, with what's given in its place: a page other than
   /// a version forgets the version, and its page forgets where it was
@@ -2060,6 +2116,7 @@ extension _Changes on SidePanel {
     PageShows? pageShows,
     bool? pageThreads,
     Uri? webPage,
+    Set<ChatThreadId>? threadsOpen,
     CodeHeld? code,
   }) {
     final shown = page ?? this.page;
@@ -2081,6 +2138,9 @@ extension _Changes on SidePanel {
       decisionsOf: decisionsOf,
       threadsOf: threadsOf,
       threadShows: threadShows,
+      threadsOpen:
+          threadsOpen ??
+          (kind == null || kind == this.kind ? this.threadsOpen : const {}),
       code: code ?? this.code,
       terminalsOf: terminalsOf,
     );

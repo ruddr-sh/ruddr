@@ -7,7 +7,8 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat_thread.dart';
-import 'package:ruddr_flutter/src/model/thread.dart' show YourMessage;
+import 'package:ruddr_flutter/src/model/thread.dart'
+    show AgentMessage, YourMessage;
 import 'package:ruddr_flutter/src/shell/chat_threads.dart';
 import 'package:ruddr_flutter/src/shell/copy_button.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
@@ -20,6 +21,8 @@ import 'package:ruddr_flutter/src/theme/motion.dart';
 import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 import 'package:ruddr_flutter/src/widgets/touch_target.dart';
+import 'package:ruddr_flutter/src/widgets/wheel_glide.dart'
+    show GlideScrollView;
 
 import 'app.dart';
 import 'calls.dart' show containerOf;
@@ -75,6 +78,95 @@ Future<void> startThreadedPhone(
   await showChat(tester, Threaded.chat.id);
   await settle(tester);
 }
+
+/// Starts on Design pages, on [backend], with its Threads open in the
+/// panel, in a window [size] big, framed by [frame] where a drag sets its
+/// sides, and waits out what that moves.
+Future<void> showThreads(
+  WidgetTester tester,
+  FakeBackend backend, {
+  Size size = desktopDrawing,
+  WindowFrame? frame,
+}) async {
+  await startThreaded(tester, backend, size: size, frame: frame);
+  await goThrough(tester, PanelKind.threads);
+  await settle(tester);
+}
+
+/// The [n]th of twelve threads the agent started before Done until Clear
+/// all, from 1, the latest, each answered and read, which make the list of
+/// Design pages' threads longer than its view ([manyThreads]).
+ChatThread part(int n) => ChatThread(
+  id: ChatThreadId(100 + n),
+  chat: Threaded.chat.id,
+  number: 100 + n,
+  topic: 'Part $n',
+  openedAt: Threaded.at(12, 60 - n),
+  byAgent: true,
+  replies: 3,
+  lastAt: Threaded.at(13, 60 - n),
+  lastByAgent: true,
+  yoursIn: true,
+  agentAt: Threaded.at(13, 60 - n),
+  readAt: Threaded.at(14, 0),
+);
+
+/// Design pages with its threads and twelve more ([part]), each of three
+/// messages.
+FakeBackend manyThreads() {
+  final backend = Threaded.backend();
+  for (var n = 1; n <= 12; n++) {
+    final thread = part(n);
+    backend
+      ..tellThread(thread)
+      ..writeToThread(thread.id, [
+        AgentMessage(
+          id: 'part:$n:1',
+          at: thread.openedAt,
+          text: 'Part $n stands as the page draws it. Is that right?',
+        ),
+        YourMessage(
+          id: 'part:$n:2',
+          at: thread.openedAt,
+          text: 'Yes, and on the phone too.',
+        ),
+        AgentMessage(
+          id: 'part:$n:3',
+          at: thread.lastAt!,
+          text: 'Then part $n is done.',
+        ),
+      ]);
+  }
+  return backend;
+}
+
+/// How the list of cards in the Threads panel is scrolled.
+ScrollPosition threadsScroll(WidgetTester tester) => tester
+    .state<ScrollableState>(
+      find.descendant(of: threadsList, matching: find.byType(Scrollable)).first,
+    )
+    .position;
+
+/// Shows [manyThreads] in the panel, scrolled [to] from their top.
+Future<FakeBackend> showManyThreads(
+  WidgetTester tester, {
+  required double to,
+}) async {
+  final backend = manyThreads();
+  await showThreads(tester, backend);
+  threadsScroll(tester).jumpTo(to);
+  await tester.pump();
+  return backend;
+}
+
+/// The view of the list of cards in the Threads panel, or on the phone's
+/// screen.
+Finder get threadsList => find
+    .descendant(
+      of: find.byType(ChatThreads),
+      matching: find.byType(GlideScrollView),
+    )
+    .first;
 
 /// [thread]'s line in the chat.
 Finder lineOf(ChatThread thread) => find.descendant(

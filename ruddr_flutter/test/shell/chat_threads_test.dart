@@ -1,4 +1,3 @@
-import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -9,11 +8,9 @@ import 'package:ruddr_flutter/src/shell/chat_doors.dart';
 import 'package:ruddr_flutter/src/shell/chat_list.dart';
 import 'package:ruddr_flutter/src/shell/chat_threads.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
-import 'package:ruddr_flutter/src/shell/margin.dart';
 import 'package:ruddr_flutter/src/shell/open_chat.dart' show openChatIdProvider;
 import 'package:ruddr_flutter/src/shell/message_images.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
-import 'package:ruddr_flutter/src/theme/motion.dart';
 import 'package:ruddr_flutter/src/widgets/pending_dim.dart';
 import 'package:ruddr_flutter/src/widgets/unread_dot.dart';
 
@@ -34,10 +31,10 @@ import 'reopen_view_test.dart' show clickReopen;
 // in the chat under what started it, its dot for a reply you haven't read;
 // the chat's third door once it has one, counting those waiting on you,
 // and New thread in the chat's menu opening on its box, with no thread
-// yet on the box alone (L162); the panel as a
-// page's margin in three groups, Waiting on you open, Answered at its line
-// until rested on, a thread whole in its card or given the whole panel,
-// Resolve; a new thread from the panel's box or from a message's Reply in
+// yet on the box alone (L162); the panel's list in its groups, Waiting on
+// you open, Answered at its line until clicked (small-r3/p1 A;
+// threads_list_test.dart), a thread whole in its card or given the whole
+// panel, Resolve; a new thread from the panel's box or from a message's Reply in
 // thread; the list's dot and line; and Reopen.
 
 /// The heading of [group] in the Threads panel.
@@ -137,7 +134,7 @@ void main() {
 
     testWidgets(
       "when New thread is chosen in its header's ⋯, a title and a message sent from the panel's box, its agent answers, and Escape folds the thread, "
-      'then the thread stands under Waiting on you.',
+      'then the thread stands under Answered, where it came (small-r3/p1 A).',
       (tester) async {
         await startThreaded(tester, backend);
         await chooseInChatMenu(tester, 'New thread');
@@ -152,10 +149,7 @@ void main() {
         await tester.sendKeyEvent(LogicalKeyboardKey.escape);
         await settle(tester);
 
-        expect(
-          tester.getTopLeft(cardOf(started)).dy,
-          greaterThan(tester.getBottomLeft(headingOf('Waiting on you')).dy),
-        );
+        expect(groupOf(tester, started), 'Answered');
       },
     );
 
@@ -431,20 +425,21 @@ void main() {
     );
 
     testWidgets(
-      'when its Threads is clicked and Pause beside the name rested on, '
+      'when its Threads is clicked and Pause beside the name clicked, '
       'then its card shows whole.',
       (tester) async {
         await startThreaded(tester, backend);
         await goThrough(tester, PanelKind.threads);
+        await settle(tester);
 
-        await restOn(tester, cardOf(Threaded.pause));
+        await tapThenSettle(tester, cardOf(Threaded.pause));
 
         expect(lookOf(tester, Threaded.pause), ThreadCardLook.whole);
       },
     );
 
     testWidgets(
-      'when its Threads is clicked and Pause beside the name rested on, '
+      'when its Threads is clicked and Pause beside the name clicked, '
       "then its card opens from its line, on its way midway and whole by motion.md's limit.",
       (tester) async {
         await startThreaded(tester, backend);
@@ -453,11 +448,8 @@ void main() {
         final card = cardOf(Threaded.pause);
         final from = tester.getSize(card).height;
 
-        final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
-        addTearDown(mouse.removePointer);
-        await mouse.addPointer(location: Offset.zero);
-        await mouse.moveTo(tester.getCenter(cardOf(Threaded.pause)));
-        await tester.pump(Motion.cardRest);
+        await tester.tap(card);
+        await tester.pump();
         await tester.pump(midMotion);
         final midway = tester.getSize(card).height;
         await tester.pump(motionLimit - midMotion);
@@ -735,16 +727,16 @@ void main() {
     });
 
     testWidgets(
-      'when its Threads is clicked and Pause beside the name rested on, '
-      'then it shows whole with no box, inside the margin.',
+      'when its Threads is clicked and Pause beside the name clicked, '
+      "then it shows whole with its box, inside the list's view.",
       (tester) async {
         await startThreaded(tester, backend);
         await goThrough(tester, PanelKind.threads);
-
-        await restOn(tester, cardOf(Threaded.pause));
         await settle(tester);
 
-        final margin = tester.getRect(find.byType(MarginCards));
+        await tapThenSettle(tester, cardOf(Threaded.pause));
+
+        final list = tester.getRect(threadsList);
         final card = tester.getRect(cardOf(Threaded.pause));
         expect(
           (
@@ -756,9 +748,9 @@ void main() {
                 )
                 .evaluate()
                 .length,
-            inside: card.top >= margin.top && card.bottom <= margin.bottom,
+            inside: card.top >= list.top && card.bottom <= list.bottom,
           ),
-          (look: ThreadCardLook.whole, boxes: 0, inside: true),
+          (look: ThreadCardLook.whole, boxes: 1, inside: true),
         );
       },
     );
@@ -1055,7 +1047,7 @@ void main() {
     'Given the system turns animations off, and Design pages with its threads,',
     () {
       testWidgets(
-        'when its Threads is clicked and Pause beside the name rested on, '
+        'when its Threads is clicked and Pause beside the name clicked, '
         'then one frame shows its card whole, as it stays.',
         (tester) async {
           setReducedMotion(tester);
@@ -1064,13 +1056,8 @@ void main() {
           await settle(tester);
           final card = cardOf(Threaded.pause);
 
-          final mouse = await tester.createGesture(
-            kind: PointerDeviceKind.mouse,
-          );
-          addTearDown(mouse.removePointer);
-          await mouse.addPointer(location: Offset.zero);
-          await mouse.moveTo(tester.getCenter(card));
-          await tester.pump(Motion.cardRest);
+          await tester.tap(card);
+          await tester.pump();
           final first = (
             look: lookOf(tester, Threaded.pause),
             rect: tester.getRect(card),

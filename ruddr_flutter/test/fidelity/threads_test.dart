@@ -10,12 +10,14 @@ import '../support/phone.dart';
 import '../support/system.dart';
 import '../support/thread_fixtures.dart';
 import '../support/threads.dart';
-import '../shell/chat_threads_test.dart' show headingOf, longReply;
+import '../shell/chat_threads_test.dart' show longReply;
 
 // A chat's threads (A84), beside design page 11's v14, lane B, at its
 // 1,280 by 800 and the phone's 412 by 915: the chat's lines; the panel's
-// margin of cards in three groups; a card rested on; a thread whole in its
-// card and given the whole panel; Reply in thread; a new thread; a
+// list of cards in its groups, one opened by a click, another left open
+// over it (small-r3/p2 A), and the list given the window (design page 108's
+// `threads`, a, open and wide); a thread
+// whole in its card and given the whole panel; Reply in thread; a new thread; a
 // resolved one; and on the phone the chat's lines, its threads' screen
 // and a thread whole there. Sync v2's row says which of its threads has
 // news for you, its dot beside it.
@@ -68,7 +70,7 @@ void main() {
 
     await settle(tester);
 
-    final size = await captureWindow(tester, 'threads-list.light');
+    final size = await captureWindow(tester, 'threads-a.light');
 
     expect(size, desktopDrawing);
   });
@@ -81,65 +83,93 @@ void main() {
 
     await settle(tester);
 
-    final size = await captureWindow(tester, 'threads-list.dark');
+    final size = await captureWindow(tester, 'threads-a.dark');
 
     expect(size, desktopDrawing);
   });
 
   testWidgets('Given Design pages with its threads in the light theme, '
-      'when its Threads is clicked, Pause beside the name rested on and the window captured, '
+      'when its Threads is clicked, Pause beside the name clicked and the window captured, '
       "then the capture is the size of page 11's drawing.", (tester) async {
     await showThreaded(tester, Brightness.light);
     await goThrough(tester, PanelKind.threads);
-    await restOn(tester, cardOf(Threaded.pause));
+    await tester.tap(cardOf(Threaded.pause));
 
     await settle(tester);
 
-    final size = await captureWindow(tester, 'threads-rested.light');
+    final size = await captureWindow(tester, 'threads-open.light');
 
     expect(size, desktopDrawing);
   });
 
   testWidgets('Given Design pages with its threads in the dark theme, '
-      'when its Threads is clicked, Pause beside the name rested on and the window captured, '
+      'when its Threads is clicked, Pause beside the name clicked and the window captured, '
       "then the capture is the size of page 11's drawing.", (tester) async {
     await showThreaded(tester, Brightness.dark);
     await goThrough(tester, PanelKind.threads);
-    await restOn(tester, cardOf(Threaded.pause));
+    await tester.tap(cardOf(Threaded.pause));
 
     await settle(tester);
 
-    final size = await captureWindow(tester, 'threads-rested.dark');
+    final size = await captureWindow(tester, 'threads-open.dark');
 
     expect(size, desktopDrawing);
   });
 
   testWidgets('Given Design pages with its threads in the light theme, '
-      "when its Threads is clicked, Done until Clear all rested on, the pointer moved on to the Answered head and the window captured, "
+      'when its Threads is clicked, Done until Clear all and then Pause beside the name clicked and the window captured, '
       "then the capture is the size of page 11's drawing.", (tester) async {
     await showThreaded(tester, Brightness.light);
     await goThrough(tester, PanelKind.threads);
-    final mouse = await restOn(tester, cardOf(Threaded.done));
-    await mouse.moveTo(tester.getCenter(headingOf('Answered')));
+    await tapThenSettle(tester, cardOf(Threaded.done));
+    await tester.tap(cardOf(Threaded.pause));
 
     await settle(tester);
 
-    final size = await captureWindow(tester, 'threads-gap.light');
+    final size = await captureWindow(tester, 'threads-two.light');
 
     expect(size, desktopDrawing);
   });
 
   testWidgets('Given Design pages with its threads in the dark theme, '
-      "when its Threads is clicked, Done until Clear all rested on, the pointer moved on to the Answered head and the window captured, "
+      'when its Threads is clicked, Done until Clear all and then Pause beside the name clicked and the window captured, '
       "then the capture is the size of page 11's drawing.", (tester) async {
     await showThreaded(tester, Brightness.dark);
     await goThrough(tester, PanelKind.threads);
-    final mouse = await restOn(tester, cardOf(Threaded.done));
-    await mouse.moveTo(tester.getCenter(headingOf('Answered')));
+    await tapThenSettle(tester, cardOf(Threaded.done));
+    await tester.tap(cardOf(Threaded.pause));
 
     await settle(tester);
 
-    final size = await captureWindow(tester, 'threads-gap.dark');
+    final size = await captureWindow(tester, 'threads-two.dark');
+
+    expect(size, desktopDrawing);
+  });
+
+  testWidgets('Given Design pages with its threads in the light theme, '
+      'when its Threads is clicked and given the window, and the window captured, '
+      "then the capture is the size of page 11's drawing.", (tester) async {
+    await showThreaded(tester, Brightness.light);
+    await goThrough(tester, PanelKind.threads);
+    await tapThenSettle(tester, iconNamed('Expand'));
+
+    await settle(tester);
+
+    final size = await captureWindow(tester, 'threads-wide.light');
+
+    expect(size, desktopDrawing);
+  });
+
+  testWidgets('Given Design pages with its threads in the dark theme, '
+      'when its Threads is clicked and given the window, and the window captured, '
+      "then the capture is the size of page 11's drawing.", (tester) async {
+    await showThreaded(tester, Brightness.dark);
+    await goThrough(tester, PanelKind.threads);
+    await tapThenSettle(tester, iconNamed('Expand'));
+
+    await settle(tester);
+
+    final size = await captureWindow(tester, 'threads-wide.dark');
 
     expect(size, desktopDrawing);
   });

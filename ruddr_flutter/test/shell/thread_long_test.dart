@@ -1,13 +1,11 @@
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/model/chat_thread.dart';
 import 'package:ruddr_flutter/src/shell/chat_threads.dart';
-import 'package:ruddr_flutter/src/shell/margin.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
-import 'package:ruddr_flutter/src/theme/motion.dart';
 import 'package:ruddr_flutter/src/widgets/unselected.dart';
 
-import '../support/app.dart';
 import '../support/motion.dart';
 import '../support/semantics.dart';
 import '../support/thread_fixtures.dart';
@@ -15,11 +13,10 @@ import '../support/threads.dart';
 import 'chat_threads_test.dart' show longReply, noteOf;
 import 'page_margin_test.dart' show n4Card;
 import 'thread_fold_test.dart' show showN4Whole;
-import 'thread_hover_test.dart' show outsideThePanel, showThreads;
 
 // A card whose thread is taller than its room (threads.md, *A card open
-// whole scrolls to its foot*; L171): open, it takes at most half the
-// margin's room, its head at its top and its box at its foot, its messages
+// whole scrolls to its foot*; L171): open, it takes at most half its
+// list's room, its head at its top and its box at its foot, its messages
 // scrolling between them; open or whole, it opens on its newest message,
 // whose end stands above the box.
 
@@ -31,9 +28,6 @@ Finder boxOf(ChatThread thread) =>
 Finder headRowOf(ChatThread thread) => find
     .ancestor(of: headOfCard(thread), matching: find.byType(Unselected))
     .first;
-
-/// The Threads panel's margin of cards.
-final margin = find.byType(MarginCards);
 
 /// Design pages' threads in the panel, A context with no window's last
 /// message a 40-line reply of yours.
@@ -56,10 +50,12 @@ void main() {
         expect(tester.takeException(), isNull);
       });
 
-      testWidgets('then its card stands inside the margin.', (tester) async {
+      testWidgets("then its card stands inside the list's view.", (
+        tester,
+      ) async {
         await showContextLong(tester);
         final card = tester.getRect(cardOf(Threaded.context));
-        final room = tester.getRect(margin);
+        final room = tester.getRect(threadsList);
 
         expect(
           (top: card.top >= room.top, bottom: card.bottom <= room.bottom),
@@ -67,14 +63,14 @@ void main() {
         );
       });
 
-      testWidgets('then its card is at most half the margin tall.', (
+      testWidgets("then its card is at most half the list's view tall.", (
         tester,
       ) async {
         await showContextLong(tester);
 
         expect(
           tester.getSize(cardOf(Threaded.context)).height,
-          lessThanOrEqualTo(tester.getSize(margin).height / 2),
+          lessThanOrEqualTo(tester.getSize(threadsList).height / 2),
         );
       });
 
@@ -145,16 +141,13 @@ void main() {
   group(
     'Given A context with no window open in the Threads panel, its last message a 40-line reply of yours,',
     () {
-      testWidgets('when the pointer rests on its card and it opens whole, '
+      testWidgets('when its card is clicked and it opens whole, '
           "then your reply's end stands one gap above the box.", (
         tester,
       ) async {
         await showContextLong(tester);
-        final mouse = await mouseIn(tester);
 
-        await mouse.moveTo(tester.getCenter(cardOf(Threaded.context)));
-        await tester.pump(Motion.cardRest);
-        await settle(tester);
+        await tapThenSettle(tester, headRowOf(Threaded.context));
 
         expect(
           (
@@ -168,16 +161,13 @@ void main() {
       });
 
       testWidgets(
-        'when the pointer rests on its card, then leaves the panel, '
+        'when its card is clicked and then folded with Escape, '
         "then it stands open again, your reply's end one gap above the box.",
         (tester) async {
           await showContextLong(tester);
-          final mouse = await mouseIn(tester);
-          await mouse.moveTo(tester.getCenter(cardOf(Threaded.context)));
-          await tester.pump(Motion.cardRest);
-          await settle(tester);
+          await tapThenSettle(tester, headRowOf(Threaded.context));
 
-          await mouse.moveTo(outsideThePanel(tester));
+          await tester.sendKeyEvent(LogicalKeyboardKey.escape);
           await settle(tester);
 
           expect(

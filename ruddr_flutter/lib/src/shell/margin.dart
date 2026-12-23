@@ -31,14 +31,14 @@ import 'decision_view.dart' show BackButtonGhost;
 import 'time.dart';
 import '../widgets/unselected.dart';
 
-// A margin of cards (design page 9's `.margin`, design page 11's lane B;
-// L57, L113, L116): a page's threads and questions beside it, and a chat's
-// threads in its panel, one margin with one rule (AGENTS.md, Code; the
-// owner, 2026-11-12: "They must share the same core and be reused, not
-// reimplemented"). One controller places every card by one rule
-// (threads.md, *Beside a page, one controller places the cards*;
-// patches/c6): each as near its element as it can be, always in its
-// elements' order, with the card under the pointer anchored where it is.
+// A margin of cards (design page 9's `.margin`; L57, L113, L116): a page's
+// threads and questions beside it, and a file's threads beside its lines,
+// and the one card they share with a chat's Threads, a plain list since
+// small-r3/p1 A, since chats, threads and messages share one core. One
+// controller places every card of a margin by one rule (threads.md, *Beside
+// a page, one controller places the cards*; patches/c6): each as near its
+// element as it can be, always in its elements' order, with the card under
+// the pointer anchored where it is.
 // A rest, a click, a key and the wheel only change which card peeks, which
 // is open and which is anchored, and every card glides to where the rule
 // puts it. Those that don't fit stand in a pile at the margin's top or
@@ -55,8 +55,8 @@ const _composerKey = 'composer';
 /// One card of a [MarginCards]: what it is known by, how it builds, given
 /// whether it peeks, the pointer resting on it, and whether a rest peeks
 /// it, as a thread's or a question's. One that doesn't, such as a card
-/// folding away or a group's head, is wrapped as the others are, so that
-/// one turning from one to the other keeps what it holds.
+/// folding away, is wrapped as the others are, so that one turning from one
+/// to the other keeps what it holds.
 @immutable
 class MarginCard {
   const MarginCard(this.key, this.build, {this.rests = true});
@@ -127,7 +127,7 @@ class ThreadsFilterTabs extends StatelessWidget {
 }
 
 /// A margin's cards (design page 9, *At rest*; design page 14, v9's step 3
-/// and v10's rule 3; A78; design page 11's lane B), placed by one rule
+/// and v10's rule 3; A78), placed by one rule
 /// (patches/c6, rule 1): [cards] in their elements' order, each as near its
 /// element, where [elementOf] says, as it can be, pushed past the one
 /// before it rather than over it, those [pinned] and those whose element
@@ -187,7 +187,6 @@ class MarginCards extends StatefulWidget {
     this.resting,
     this.onLevel,
     this.headFoot = 0,
-    this.spot,
   });
 
   final ValueChanged<double>? onLevel;
@@ -196,12 +195,6 @@ class MarginCards extends StatefulWidget {
   /// card nor pile's row is drawn above it, one a peek pushed past [top]
   /// cut there, so that the head never covers one (threads/p9 B).
   final double headFoot;
-
-  /// Where its piles stood stepped as it was last left, which it steps
-  /// them to as it comes, or as it's given another, and keeps as a click
-  /// steps them, as a chat's Threads keeps them for the chat ([PileSpot]);
-  /// none for null, as while Find looks.
-  final PileSpot? spot;
 
   final List<MarginCard> cards;
   final Rect? Function(String key) elementOf;
@@ -236,16 +229,6 @@ class MarginCards extends StatefulWidget {
   State<MarginCards> createState() => _MarginCardsState();
 }
 
-/// How far a margin's piles stood stepped as it was last left (A344): a
-/// [MarginCards] given it steps its piles there as it comes, and keeps
-/// their steps as a click on a pile's row steps them, so that a chat's
-/// Threads, a margin with no scroll of its own, stands where you left it.
-class PileSpot {
-  /// How many cards each pile stood stepped from those nearest the view.
-  int top = 0;
-  int foot = 0;
-}
-
 /// What a margin's card folds itself by ([MarginCards.foldCard]).
 class _CardFold extends InheritedWidget {
   const _CardFold({required this.fold, required super.child});
@@ -273,12 +256,17 @@ class CardClicks extends StatefulWidget {
     required this.open,
     required this.onOpen,
     this.onFold,
+    this.onUnder,
     required this.child,
   });
 
   final bool open;
   final VoidCallback onOpen;
   final VoidCallback? onFold;
+
+  /// Told as the pointer comes over it and as it leaves.
+  final ValueChanged<bool>? onUnder;
+
   final Widget child;
 
   @override
@@ -396,6 +384,14 @@ class _CardClicksState extends State<CardClicks> {
   @override
   Widget build(BuildContext context) => MouseRegion(
     cursor: widget.open ? MouseCursor.defer : SystemMouseCursors.click,
+    onEnter: switch (widget.onUnder) {
+      final onUnder? => (_) => onUnder(true),
+      null => null,
+    },
+    onExit: switch (widget.onUnder) {
+      final onUnder? => (_) => onUnder(false),
+      null => null,
+    },
     child: Listener(
       behavior: HitTestBehavior.opaque,
       onPointerDown: _pressed,
@@ -559,10 +555,6 @@ class _MarginCardsState extends State<MarginCards>
   @override
   void initState() {
     super.initState();
-    if (widget.spot case final spot?) {
-      _topPile.standAt(spot.top);
-      _footPile.standAt(spot.foot);
-    }
     _piles.addListener(_toldRows);
     _topPile.span.addListener(_toldRows);
     _footPile.span.addListener(_toldRows);
@@ -628,12 +620,6 @@ class _MarginCardsState extends State<MarginCards>
   @override
   void didUpdateWidget(MarginCards oldWidget) {
     super.didUpdateWidget(oldWidget);
-    // Another spot, as Find clears or another chat's Threads show, stands
-    // its piles where it has them (A344).
-    if (widget.spot case final spot? when !identical(spot, oldWidget.spot)) {
-      _topPile.standAt(spot.top);
-      _footPile.standAt(spot.foot);
-    }
     final now = {for (final card in widget.cards) card.key};
     final was = [
       for (final card in oldWidget.cards)
@@ -1020,9 +1006,6 @@ class _MarginCardsState extends State<MarginCards>
     final to = (at + (out ? 1 : -1)).clamp(0, most);
     if (to == at) return;
     pile.stepTo(to);
-    widget.spot
-      ?..top = _topPile.to
-      ..foot = _footPile.to;
   }
 
   /// A click folded [card] ([MarginCards.foldCard]): it no longer peeks,
@@ -1620,19 +1603,25 @@ enum ThreadCardLook { line, open, whole }
 /// shadow rises over the others ([CardGround]). Going from one look to
 /// another, it glides to its new height as what it shows cross-fades
 /// ([CardShift]).
-class MarginThreadCard extends StatelessWidget {
+class MarginThreadCard extends HookWidget {
   const MarginThreadCard({
     super.key,
     required this.label,
     required this.look,
     required this.focused,
+    this.open,
     this.raised = false,
     required this.onOpen,
     this.onFold,
     required this.line,
     required this.body,
     this.edge,
+    this.darkens = false,
   });
+
+  /// Whether its line darkens under the pointer, as in a list a click opens
+  /// its cards in ([CardGround.under]).
+  final bool darkens;
 
   /// The colour its left side stands in, its kind's, as a review's threads
   /// wear theirs ([CardGround.edge]); none for none.
@@ -1643,6 +1632,12 @@ class MarginThreadCard extends StatelessWidget {
 
   final ThreadCardLook look;
   final bool focused;
+
+  /// Whether a click on it folds it rather than opens it: while it's
+  /// [focused] for null, or, in a list where several stand open, while it's
+  /// one of them.
+  final bool? open;
+
   final bool raised;
   final VoidCallback onOpen;
   final VoidCallback? onFold;
@@ -1654,6 +1649,7 @@ class MarginThreadCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
+    final under = useState(false);
     final onFold = this.onFold;
     final folds = onFold != null && FormFactor.of(context) != FormFactor.phone;
     final shown = KeyedSubtree(
@@ -1664,8 +1660,9 @@ class MarginThreadCard extends StatelessWidget {
       container: true,
       label: label,
       child: CardClicks(
-        open: focused,
+        open: open ?? focused,
         onOpen: onOpen,
+        onUnder: darkens ? (over) => under.value = over : null,
         onFold: folds
             ? () {
                 onFold();
@@ -1677,6 +1674,7 @@ class MarginThreadCard extends StatelessWidget {
           child: CardGround(
             focused: focused,
             raised: raised,
+            under: darkens ? under.value : null,
             edge: edge,
             child: CardShift(child: shown),
           ),
@@ -2089,7 +2087,10 @@ Set<String> useUnreadMarks({
 /// line; focused, in the stronger line and raised (`.card.focus`), the one
 /// fading into the other; [raised] alone, as a card rested on opens over
 /// the others, its shadow rising, its line the page's (design page 14's
-/// `.mc.fold:hover`; L116). In a review, its left side stands in its
+/// `.mc.fold:hover`; L116). In a list a click opens its cards in, whether
+/// it's [under] the pointer: its line stands stronger at rest and darkens
+/// there, no more (design page 108's `.tc3:hover`; small-r3/p1 A). In a
+/// review, its left side stands in its
 /// kind's colour, [edge], a note's pink or a comment's blue, so that a
 /// thread of notes and GitHub's comments reads apart at a glance (review.md,
 /// *Round 6*'s *A note's card*; page 93's `.nr` border-left).
@@ -2098,14 +2099,22 @@ class CardGround extends StatelessWidget {
     super.key,
     required this.focused,
     this.raised = false,
+    this.under,
     this.edge,
     required this.child,
   });
 
   final bool focused;
   final bool raised;
+
+  /// Null where the pointer changes nothing of its line.
+  final bool? under;
+
   final Color? edge;
   final Widget child;
+
+  /// How strong its line stands under the pointer.
+  static const _underAlpha = .6;
 
   /// How wide its [edge] stands.
   static const edgeWidth = 2.0;
@@ -2113,22 +2122,29 @@ class CardGround extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
+    final under = this.under;
     return StateFade.two(
       on: focused,
-      also: raised,
-      builder: (context, t, up, child) => Container(
+      also: under ?? raised,
+      builder: (context, t, also, child) => Container(
         clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(
           color: palette.page,
           borderRadius: BorderRadius.circular(Radii.card),
           border: PixelBorder.allOf(
             context,
-            color: Color.lerp(palette.line, palette.line2, t)!,
+            color: under == null
+                ? Color.lerp(palette.line, palette.line2, t)!
+                : Color.lerp(
+                    palette.line2,
+                    palette.ink4.withValues(alpha: _underAlpha),
+                    also,
+                  )!,
           ),
           boxShadow: BoxShadow.lerpList(
             const [],
             palette.shadow2,
-            math.max(t, up),
+            under == null ? math.max(t, also) : t,
           ),
         ),
         foregroundDecoration: switch (edge) {
@@ -2500,14 +2516,6 @@ class _PileStep {
   /// glide's end, so that no card shows cut as it glides (decisions.md, *The
   /// margin's piles*: whole, never a sliver).
   final span = ValueNotifier<_Span>((lo: 0, hi: 0, to: 0));
-
-  /// Stands at [step] at once, as where it was left.
-  void standAt(int step) {
-    _from = step.toDouble();
-    to = step;
-    at.value = _from;
-    span.value = (lo: step, hi: step, to: step);
-  }
 
   /// Glides to [step], from where it stands; at once under reduced motion.
   void stepTo(int step) {
