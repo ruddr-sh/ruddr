@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.1-2
+<!-- at c5b766fa -->
+
+- fix: A Claude or Codex chat starts at once in a folder that agent hasn't seen, without stopping at its trust question. <!-- 20261223003225-S604.md -->
+- fix: Shows an agent that says nothing for 20 seconds as it resumes or starts fresh as stopped, with its screen, instead of starting for good. <!-- 20261223003225-S604.md -->
+- fix: A chat in your home folder no longer trusts every folder in it for Claude. <!-- 20261223071320-S612.md -->
+- perf: A chat you open as Ruddr starts comes ahead of the others, so it's there sooner on a slow network. <!-- 20261223142351-A455.md -->
+
 ## 1.0.1-1
 <!-- at ae50b9f0 -->
 
