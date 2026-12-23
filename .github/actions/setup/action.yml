@@ -1,8 +1,8 @@
 # The setup each job of ci.yml shares (S399; docs/probes/s366-clean-runner.md
 # §1): Flutter 3.44.4, with Dart 3.12.2, as the lands run, its SDK and the
-# pub cache kept between runs; what the job's tests take from a machine
-# that the runner lacks (tool/ci/runner.sh); and the packages they read
-# (tool/ci/fetch.sh).
+# pub cache and the server's hook downloads kept between runs; what the
+# job's tests take from a machine that the runner lacks
+# (tool/ci/runner.sh); and the packages they read (tool/ci/fetch.sh).
 name: Ruddr's setup
 description: Flutter, the runner's needs and the packages of one job of Ruddr's checks.
 inputs:
@@ -26,6 +26,15 @@ runs:
       with:
         path: ruddr_server/grok/node_modules
         key: grok-sdk-${{ runner.os }}-${{ hashFiles('ruddr_server/grok/package-lock.json') }}
+    # What the server's build hooks download, sqlite3's library, as
+    # tool/ci/fetch.sh runs them: a download each job makes is one that
+    # can come broken (L523).
+    - name: The server's hook downloads, kept by its lock
+      if: contains(inputs.packages, 'ruddr_server')
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ruddr_server/.dart_tool/hooks_runner/shared/sqlite3/build/download-*
+        key: server-hook-downloads-${{ runner.os }}-${{ hashFiles('ruddr_server/pubspec.lock') }}
     - name: What the runner lacks
       if: inputs.needs != ''
       shell: bash

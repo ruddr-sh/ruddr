@@ -728,8 +728,14 @@ void main() {
 
           await versions.close();
           await updating;
+          // The close sends the group its kill, and each process ends as
+          // the system takes it down after (L523).
+          await until(
+            () => !_pidsIn(pids).any(_alive),
+            what: 'the update and its child to end',
+          );
 
-          expect(_pidsIn(pids).map(_alive), [false, false]);
+          expect(_pidsIn(pids).map(_alive).toList(), [false, false]);
         },
       );
     },

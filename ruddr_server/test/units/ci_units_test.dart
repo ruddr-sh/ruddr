@@ -19,8 +19,9 @@ void main() {
   String inRepository(String path) => '${Directory.current.parent.path}/$path';
 
   /// A checkout of the part's script whose ruddr_server/test/units holds
-  /// [files], each its name and what it holds, and whose `dart` notes
-  /// each `dart test` call's words, a line each, in the file `$CALLS`,
+  /// [files], each its name and what it holds, and whose `dart` does
+  /// nothing for `pub` and `run`, the packages' fetch and its build hooks
+  /// (tool/ci/fetch.sh), and notes each `dart test` call's words, a line each, in the file `$CALLS`,
   /// and in `$CALLS.folders` the file, its folder and the kernel it found
   /// there, dart test's .dart_tool/test/incremental_kernel.test; prints
   /// `<file> starts`, then `<file> ends`; and does as its file says:
@@ -56,7 +57,7 @@ void main() {
     writeExecutable('$checkout/bin/dart', r'''#!/usr/bin/env bash
 set -euo pipefail
 case $1 in
-  pub) exit 0 ;;
+  pub | run) exit 0 ;;
   test) shift ;;
   *) exit 2 ;;
 esac

@@ -72,6 +72,88 @@ void main() {
     },
   );
 
+  /// A checkout holding tool/ci/fetch.sh and a server package, with a
+  /// Dart on its PATH whose pub does nothing and whose run notes each call
+  /// in `calls`, its first [brokenRuns] runs failing as sqlite3's build
+  /// hook does on a download that came with another hash. Returns the
+  /// checkout.
+  Future<String> checkoutWithHooksBroken({required int brokenRuns}) async {
+    final checkout = await scratchFolder('checkout');
+    copyExecutable(
+      inRepository('tool/ci/fetch.sh'),
+      '$checkout/tool/ci/fetch.sh',
+    );
+    await Directory('$checkout/ruddr_server').create();
+    writeExecutable('$checkout/bin/dart', '''#!/bin/sh
+case \$1 in
+  pub) exit 0 ;;
+  run)
+    echo "\$*" >> "$checkout/calls"
+    if [ "\$(wc -l < "$checkout/calls")" -le $brokenRuns ]; then
+      echo 'Bad state: Hash of downloaded file libsqlite3.x64.linux.so is 8e8052a0, expected 0a658527.' >&2
+      exit 255
+    fi
+    ;;
+esac
+''');
+    return checkout;
+  }
+
+  /// tool/ci/fetch.sh run in [checkout] on [packages], its bin first on
+  /// the PATH.
+  Future<ProcessResult> fetch(String checkout, List<String> packages) =>
+      Process.run(
+        '$checkout/tool/ci/fetch.sh',
+        packages,
+        workingDirectory: checkout,
+        environment: {'PATH': '$checkout/bin:${Platform.environment['PATH']}'},
+      );
+
+  test(
+    'Given a server checkout whose build hooks\' download comes with another hash on their first run, '
+    'when tool/ci/fetch.sh fetches its packages, '
+    'then it runs the hooks once more and passes (L523).',
+    () async {
+      final checkout = await checkoutWithHooksBroken(brokenRuns: 1);
+
+      final ran = await fetch(checkout, ['ruddr_server']);
+
+      expect(
+        [ran.exitCode, File('$checkout/calls').readAsLinesSync()],
+        [
+          0,
+          ['run .dart_tool/ci_hooks.dart', 'run .dart_tool/ci_hooks.dart'],
+        ],
+      );
+    },
+  );
+
+  test(
+    'Given a server checkout whose build hooks\' download comes with another hash on their first three runs, '
+    'when tool/ci/fetch.sh fetches its packages, '
+    'then it fails after the hooks\' second run, saying the hash (L523).',
+    () async {
+      final checkout = await checkoutWithHooksBroken(brokenRuns: 3);
+
+      final ran = await fetch(checkout, ['ruddr_server']);
+
+      expect(
+        [
+          ran.exitCode,
+          File('$checkout/calls').readAsLinesSync().length,
+          ran.stderr,
+        ],
+        [
+          isNot(0),
+          2,
+          endsWith(
+            'Bad state: Hash of downloaded file libsqlite3.x64.linux.so is 8e8052a0, expected 0a658527.\n',
+          ),
+        ],
+      );
+    },
+  );
+
   test(
     'Given the project job\'s parts step, and a tool/ci/parts.sh that prints a part, then fails, '
     'when the step runs as GitHub runs a bash step, '
