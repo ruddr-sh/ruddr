@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart' show TargetPlatform;
 import 'package:flutter_test/flutter_test.dart';
@@ -6,8 +7,13 @@ import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:ruddr_flutter/src/backend/reconnecting.dart';
 import 'package:ruddr_flutter/src/backend/server_address.dart';
 import 'package:ruddr_flutter/src/backend/server_api.dart';
+import 'package:ruddr_flutter/src/backend/token_keep.dart';
+import 'package:ruddr_flutter/src/model/phone_pairing.dart';
 
+import '../support/anywhere_ways.dart';
 import '../support/local_servers.dart';
+import '../support/on_phone.dart';
+import '../support/pc_tls.dart';
 
 /// How long a test waits for what a stalled connect's end brings: past the
 /// app's own wait, with room for a loaded machine, and short of the 20 s
@@ -18,7 +24,8 @@ final _waitOut = ClientApi.streamConnectTimeout * 2;
 /// phone waking on a network that isn't up yet meets, gives up after the
 /// app's own wait, [ClientApi.streamConnectTimeout], and the app's
 /// reconnect takes over (L487), through the app's clients and a server on
-/// the loopback.
+/// the loopback; through Anywhere, after the wait a relayed link's
+/// handshake takes, [ClientApi.anywhereStreamConnectTimeout] (S528).
 void main() {
   setUpAll(reachLoopback);
 
@@ -126,4 +133,141 @@ void main() {
       );
     },
   );
+
+  group(
+    "Given the phone keeping the PC Studio-PC with its server's EndpointId, its ways in at 127.0.0.2 and 127.0.0.1 answering at neither, "
+    "and Anywhere reaching the test PC behind it, which answers its calls and never a stream's upgrade,",
+    () {
+      late PairedPc kept;
+      late int behind;
+
+      setUp(() async {
+        final [port, anywhere] = await freePorts(2);
+        behind = anywhere;
+        await fakeRuddr(behind, secure: testPcSecurity(), stallsStreams: true);
+        kept = PairedPc(
+          addresses: const ['127.0.0.2', '127.0.0.1'],
+          port: port,
+          key: testPcKey,
+          name: 'Studio-PC',
+          endpointId: testServerId,
+        );
+      });
+
+      test(
+        'when the phone watches the machine, '
+        "then its connect gives up as timed out once Anywhere's wait has passed, longer than the Wi-Fi's.",
+        () async {
+          final through = behind;
+
+          final (timedOut, waited) = await withPhoneWays(
+            MemoryTokens('phone-token', kept),
+            (_, api) => _gaveUp(api),
+            anywhere: (_) => StandInAnywhere(behind: through),
+          );
+
+          expect(
+            (
+              timedOut,
+              waited >= ClientApi.anywhereStreamConnectTimeout,
+              ClientApi.anywhereStreamConnectTimeout >
+                  ClientApi.streamConnectTimeout,
+            ),
+            (true, true, true),
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    "Given the phone keeping the PC Studio-PC at its Wi-Fi's way in, 127.0.0.2, "
+    "and the PC answering its calls there and never a stream's upgrade,",
+    () {
+      late PairedPc kept;
+
+      setUp(() async {
+        final [port] = await freePorts(1);
+        await fakeRuddr(
+          port,
+          address: InternetAddress('127.0.0.2'),
+          secure: testPcSecurity(),
+          stallsStreams: true,
+        );
+        kept = PairedPc(
+          addresses: const ['127.0.0.2'],
+          port: port,
+          key: testPcKey,
+          name: 'Studio-PC',
+        );
+      });
+
+      test(
+        'when the phone watches the machine, '
+        "then its connect gives up as timed out before Anywhere's wait has passed.",
+        () async {
+          final (timedOut, waited) = await withPhoneWays(
+            MemoryTokens('phone-token', kept),
+            (_, api) => _gaveUp(api),
+          );
+
+          expect(
+            (timedOut, waited < ClientApi.anywhereStreamConnectTimeout),
+            (true, true),
+          );
+        },
+      );
+    },
+  );
+  group(
+    "Given the phone keeping the PC Studio-PC at its Wi-Fi's way in, 127.0.0.2, where it answers nothing, "
+    "and at its tailnet's, 127.0.0.1, where it answers its calls and never a stream's upgrade,",
+    () {
+      late PairedPc kept;
+
+      setUp(() async {
+        final [port] = await freePorts(1);
+        await fakeRuddr(
+          port,
+          address: InternetAddress.loopbackIPv4,
+          secure: testPcSecurity(),
+          stallsStreams: true,
+        );
+        kept = PairedPc(
+          addresses: const ['127.0.0.2', '127.0.0.1'],
+          port: port,
+          key: testPcKey,
+          name: 'Studio-PC',
+        );
+      });
+
+      test(
+        'when the phone watches the machine, '
+        "then its connect gives up as timed out before Anywhere's wait has passed.",
+        () async {
+          final (timedOut, waited) = await withPhoneWays(
+            MemoryTokens('phone-token', kept),
+            (_, api) => _gaveUp(api),
+          );
+
+          expect(
+            (timedOut, waited < ClientApi.anywhereStreamConnectTimeout),
+            (true, true),
+          );
+        },
+      );
+    },
+  );
+}
+
+/// Whether [api]'s machine stream gave up as its connect timed out, and
+/// how long it waited: what the phone's isolate sends back.
+Future<(bool, Duration)> _gaveUp(ClientApi api) async {
+  final watch = Stopwatch()..start();
+  final failure = await api
+      .watchMachine()
+      .drain<void>()
+      .then<Object?>((_) => null, onError: (Object error) => error)
+      .timeout(ClientApi.anywhereStreamConnectTimeout * 2);
+  return (failure is wire.ConnectionAttemptTimedOutException, watch.elapsed);
 }

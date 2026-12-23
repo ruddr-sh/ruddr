@@ -65,8 +65,10 @@ typedef MadeCall = ({String path, String? key});
 /// a paired app's token. Each call the app makes is told to [made], and
 /// each stream it opens to [opened], when given. It listens at [address], 127.0.0.1 unless given, over https
 /// with [secure]'s certificate when given, as a PC the phone paired with on
-/// the Wi-Fi (A309). Its stop, which closes its WebSockets and itself, as a
-/// server that goes away does.
+/// the Wi-Fi (A309). With [stallsStreams], it takes each WebSocket's
+/// upgrade and never answers it, as a slow link holds a stream's connect,
+/// while it answers its calls. Its stop, which closes its WebSockets and
+/// itself, as a server that goes away does.
 Future<Future<void> Function()> fakeRuddr(
   int port, {
   String build = '',
@@ -81,6 +83,7 @@ Future<Future<void> Function()> fakeRuddr(
       const {},
   InternetAddress? address,
   SecurityContext? secure,
+  bool stallsStreams = false,
 }) async {
   final at = address ?? InternetAddress.loopbackIPv4;
   final server = secure == null
@@ -97,6 +100,8 @@ Future<Future<void> Function()> fakeRuddr(
   addTearDown(stop);
   server.listen((request) async {
     if (WebSocketTransformer.isUpgradeRequest(request)) {
+      // Held unanswered until the server stops.
+      if (stallsStreams) return;
       final socket = await WebSocketTransformer.upgrade(request);
       sockets.add(socket);
       socket.listen(
