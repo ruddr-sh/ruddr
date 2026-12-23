@@ -752,7 +752,7 @@ void main() {
 
       testWidgets(
         'when @ is typed in a new note on line 4, '
-        "then its list offers Design pages first, as coordinator, under This chat's team (L372).",
+        "then its list offers Design pages first, by its chat's name, under This chat's team (L372; L539).",
         (tester) async {
           await showKestrelFiles(tester, backend);
           await openFileInFiles(tester, CodeFiles.socketPath);
@@ -766,7 +766,7 @@ void main() {
 
           expect(
             linesListed(tester).take(2).join(' / '),
-            ["THIS CHAT'S TEAM", 'coordinator'].join(' / '),
+            ["THIS CHAT'S TEAM", 'Design pages'].join(' / '),
           );
         },
       );

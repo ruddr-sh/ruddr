@@ -154,7 +154,8 @@ class _SwipeOrPinch extends ScaleGestureRecognizer {
 const _type = 10.5;
 const _small = 10.0;
 
-/// The coordinator's lane, by the name its steps carry.
+/// The coordinator's lane, by the name its steps carry: its key, its head
+/// naming its agent by its chat's name ([_LaneFace]; L539).
 const _coordinator = 'coordinator';
 
 /// Today and Next, for a coordinator's chat, whether its team has units or
@@ -2774,8 +2775,10 @@ class _LaneHead extends StatelessWidget {
 }
 
 /// Whose a lane is: its agent's avatar, and its name beside it where the
-/// lanes are [named], cut in its middle where it doesn't fit; upright on
-/// the phone, its face alone (design page 8's round 2, `.tgp .lh`).
+/// lanes are [named], a member's by its name in its team, [name], and the
+/// coordinator's by its chat's name, as the app names it everywhere
+/// ([Chat.agentName]; L539), cut in its middle where it doesn't fit; upright
+/// on the phone, its face alone (design page 8's round 2, `.tgp .lh`).
 class _LaneFace extends ConsumerWidget {
   const _LaneFace({
     required this.name,
@@ -2787,6 +2790,9 @@ class _LaneFace extends ConsumerWidget {
     this.weight = FontWeight.w500,
   });
 
+  /// Its lane's name, as its steps carry it: a member's name in its team,
+  /// or the coordinator's lane's key, whose chat's name it shows instead
+  /// while the window has it.
   final String name;
 
   /// Its agent's chat; it shows no avatar while the window doesn't have
@@ -2822,6 +2828,19 @@ class _LaneFace extends ConsumerWidget {
         (chats) => chats.value?.any((each) => each.id == chat) ?? false,
       ),
     );
+    // The coordinator's lane by its chat's name, a member's by the name its
+    // steps carry, its name in its team.
+    final shown = named && name == _coordinator
+        ? ref.watch(
+                chatsProvider.select(
+                  (chats) => chats.value
+                      ?.where((each) => each.id == chat)
+                      .firstOrNull
+                      ?.agentName,
+                ),
+              ) ??
+              name
+        : name;
     return Row(
       spacing: apart,
       children: [
@@ -2837,7 +2856,7 @@ class _LaneFace extends ConsumerWidget {
         if (named)
           Flexible(
             child: MiddleCut(
-              name,
+              shown,
               style: nameStyle.copyWith(color: palette.ink, fontWeight: weight),
             ),
           ),

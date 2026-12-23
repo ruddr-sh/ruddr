@@ -427,7 +427,7 @@ void main() {
   testWidgets(
     "Given the reviewer's thread ending in its message to Search's coordinator, "
     'when its chat opens, '
-    'then the line reads To coordinator.',
+    "then the line reads To Search, its coordinator by its chat's name (L539).",
     (tester) async {
       await openThread(tester, TeamState.reviewer.id, [
         asked,
@@ -441,7 +441,7 @@ void main() {
         ),
       ], chats: TeamState.atRest);
 
-      expect(queue.inThread('To coordinator'), findsOneWidget);
+      expect(queue.inThread('To Search'), findsOneWidget);
     },
   );
 
@@ -469,7 +469,7 @@ void main() {
   testWidgets(
     "Given the reviewer's thread ending in its message to its coordinator's session, which the server names kestrel-k3, "
     'when its chat opens, '
-    'then the line reads To coordinator.',
+    "then the line reads To Search, its coordinator by its chat's name (L539).",
     (tester) async {
       await openThread(tester, TeamState.reviewer.id, [
         asked,
@@ -483,7 +483,7 @@ void main() {
         ),
       ], chats: TeamState.atRest);
 
-      expect(queue.inThread('To coordinator'), findsOneWidget);
+      expect(queue.inThread('To Search'), findsOneWidget);
     },
   );
 
@@ -581,7 +581,7 @@ void main() {
   testWidgets(
     "Given the reviewer's thread ending in a message from Search's coordinator, "
     'when its chat opens, '
-    'then the line reads From coordinator.',
+    "then the line reads From Search, its coordinator by its chat's name (L539).",
     (tester) async {
       await openThread(tester, TeamState.reviewer.id, [
         asked,
@@ -594,7 +594,7 @@ void main() {
         ),
       ], chats: TeamState.atRest);
 
-      expect(queue.inThread('From coordinator'), findsOneWidget);
+      expect(queue.inThread('From Search'), findsOneWidget);
     },
   );
 

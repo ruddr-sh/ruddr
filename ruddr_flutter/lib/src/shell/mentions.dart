@@ -49,8 +49,9 @@ export 'package:ruddr_client/message_words.dart'
 
 /// [chat]'s team, as an @ in a box of its names it, each by its name there
 /// (SPEC §20, *Names*): a coordinator's members, and a member's coordinator,
-/// `coordinator`, then its siblings, as [chats] have them; those whose chats
-/// ended left out. A chat in no team has none.
+/// by its chat's name (threads.md, *An agent goes by its name*; L539), then
+/// its siblings, as [chats] have them; those whose chats ended left out. A
+/// chat in no team has none.
 List<Mention> teamOf(Chat chat, List<Chat> chats) {
   final byId = {for (final each in chats) each.id: each};
   bool live(ChatId id) => switch (byId[id]) {
@@ -65,7 +66,7 @@ List<Mention> teamOf(Chat chat, List<Chat> chats) {
     ];
   }
   return [
-    if (coordinator != null) Mention(coordinator.id, 'coordinator'),
+    if (coordinator != null) Mention(coordinator.id, coordinator.agentName),
     for (final member in coordinator?.members ?? const <Member>[])
       if (member.chat != chat.id && live(member.chat))
         Mention(member.chat, member.name),
@@ -136,6 +137,11 @@ MentionTargets mentionTargetsOf(Chat? open, List<Chat> chats) {
   if (open != null) {
     for (final mention in teamOf(open, chats)) {
       team.putIfAbsent(mention.name, () => mention.chat);
+    }
+    // A member's `@coordinator`, typed or in an older message, still its
+    // own coordinator, which its list names by its chat's name (L539).
+    if (open.coordinator case final coordinator?) {
+      team.putIfAbsent('coordinator', () => coordinator);
     }
   }
   // Its own name, which names no one else, as its team's names don't.

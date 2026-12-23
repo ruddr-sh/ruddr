@@ -109,11 +109,11 @@ void main() {
     },
   );
 
-  // One agent, one name, as on the desktop (L454; L520).
+  // One agent, one name, its chat's, as on the desktop (L454; L520; L539).
   testWidgets(
     'Given Design pages coordinating its member "reviewer", open on the phone, its agent\'s own note on the review\'s lines 42 to 43 and its reply under it, '
     "when Open review, its list's Threads and the note's row are tapped, "
-    'then the note and the reply are both headed coordinator.',
+    'then the note and the reply are both headed Design pages, by its chat\'s name (L539).',
     (tester) async {
       final backend = ReviewPage.backend(
         chats: coordinatingChats,
@@ -136,7 +136,7 @@ void main() {
       await letPageSettle(tester);
 
       expect(
-        countIn(sheetThread, find.textContaining(RegExp('^coordinator · '))),
+        countIn(sheetThread, find.textContaining(RegExp('^Design pages · '))),
         2,
       );
     },

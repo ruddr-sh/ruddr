@@ -9,10 +9,11 @@ import '../support/threads.dart';
 
 // A chat's agent is named the same way everywhere (L454; the owner,
 // 2026-12-19: "Where does this 'coordinator' come from, since @Account
-// linking has no role and is no coordinator?"): `coordinator` for a chat
-// that has members, a member by its name in its team, and any other chat
-// by its own name, as an @ names it, in its thread's heads, its "started a
-// thread", its resolved band and its row's "replied".
+// linking has no role and is no coordinator?"; L539, 2026-12-23: "Haven't
+// we fixed here showing the agent name instead of its role?"): a member by
+// its name in its team, and any other chat by its own name, one with
+// members too, in its thread's heads, its "started a thread", its resolved
+// band and its row's "replied".
 
 /// Design pages coordinating its member "reviewer".
 final designPagesCoordinating = Threaded.chat.copyWith(
@@ -136,36 +137,37 @@ void main() {
         backend = threadedAs(designPagesCoordinating);
       });
 
-      testWidgets('when A context with no window\'s card opens, '
-          'then its agent\'s reply at 15:14 is headed coordinator.', (
-        tester,
-      ) async {
-        await startThreaded(tester, backend);
-
-        await openContextCard(tester);
-
-        expect(
-          find.descendant(
-            of: cardOf(Threaded.context),
-            matching: find.text('coordinator · 15:14'),
-          ),
-          findsOneWidget,
-        );
-      });
-
       testWidgets(
-        'when the chat shows, '
-        'then the threads its agent started read coordinator started a thread.',
+        'when A context with no window\'s card opens, '
+        'then its agent\'s reply at 15:14 is headed Design pages, by its chat\'s name (L539).',
         (tester) async {
           await startThreaded(tester, backend);
 
-          expect(find.text('coordinator started a thread'), findsWidgets);
+          await openContextCard(tester);
+
+          expect(
+            find.descendant(
+              of: cardOf(Threaded.context),
+              matching: find.text('Design pages · 15:14'),
+            ),
+            findsOneWidget,
+          );
+        },
+      );
+
+      testWidgets(
+        'when the chat shows, '
+        'then the threads its agent started read Design pages started a thread (L539).',
+        (tester) async {
+          await startThreaded(tester, backend);
+
+          expect(find.text('Design pages started a thread'), findsWidgets);
         },
       );
 
       testWidgets(
         'when its agent resolves A context with no window, its card open, '
-        'then its band reads Resolved by coordinator at 15:40.',
+        'then its band reads Resolved by Design pages at 15:40 (L539).',
         (tester) async {
           await startThreaded(tester, backend);
 
@@ -173,7 +175,7 @@ void main() {
 
           expect(
             find.text(
-              'Resolved by coordinator at 15:40. Writing opens it again.',
+              'Resolved by Design pages at 15:40. Writing opens it again.',
             ),
             findsOneWidget,
           );
@@ -182,7 +184,7 @@ void main() {
 
       testWidgets(
         "when its row's news becomes a reply in A context with no window, "
-        'then its row reads Thread · A context with no window: coordinator replied.',
+        'then its row reads Thread · A context with no window: Design pages replied (L539).',
         (tester) async {
           await startThreaded(tester, backend);
 
@@ -193,7 +195,7 @@ void main() {
           await deliver(tester);
 
           expect(
-            rowLine('Thread · A context with no window: coordinator replied'),
+            rowLine('Thread · A context with no window: Design pages replied'),
             findsOneWidget,
           );
         },

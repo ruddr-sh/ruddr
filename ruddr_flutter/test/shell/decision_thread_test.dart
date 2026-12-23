@@ -130,11 +130,12 @@ void main() {
     },
   );
 
-  // One agent, one name, as a page's reply has it (L454; L520).
+  // One agent, one name, its chat's, as a page's reply has it (L454; L520;
+  // L539).
   testWidgets(
     'Given P8 in the side panel, Design pages coordinating its member "reviewer", its reply in the thread, '
     'when it shows, '
-    "then the reply is headed coordinator, not by the chat's name.",
+    "then the reply is headed Design pages, by its chat's name, never coordinator (L539).",
     (tester) async {
       final backend = FakeBackend(
         chats: coordinatingChats,
@@ -151,10 +152,10 @@ void main() {
       final words = threadWords(tester);
       expect(
         (
-          agent: words.where((each) => each == 'coordinator').length,
           chat: words.where((each) => each == 'Design pages').length,
+          role: words.where((each) => each == 'coordinator').length,
         ),
-        (agent: 1, chat: 0),
+        (chat: 1, role: 0),
       );
     },
   );

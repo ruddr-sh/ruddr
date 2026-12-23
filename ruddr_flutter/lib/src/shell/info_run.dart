@@ -413,14 +413,19 @@ GlyphData subscriptionGlyph(SubscriptionChange change, AgentDescriptor agent) =>
 /// What follows [change]'s words at [now], after a middle dot: which window
 /// of a limit ran out and when it resets, "· its 5 hours · resets 11:00",
 /// either alone when the other isn't known; who pinned or picked, and when,
-/// "· by you, 11:12"; when a wait goes on, as of when it was decided, "·
+/// "· by you, 11:12", a member's coordinator by [coordinator], its chat's
+/// name (L539); when a wait goes on, as of when it was decided, "·
 /// goes on at 11:00", or for room "· waits until Sun 01:00"; what a switch
 /// came back on, "· Opus, high"; null for none known.
-String? subscriptionDetail(SubscriptionChange change, DateTime now) {
+String? subscriptionDetail(
+  SubscriptionChange change,
+  DateTime now, {
+  String? coordinator,
+}) {
   if (change.pinned != null || change.picked) {
     final who = switch (change.by) {
       null => 'you',
-      'coordinator' => 'the coordinator',
+      'coordinator' => coordinator ?? 'its coordinator',
       final name => name,
     };
     final stamp = switch (stampLabel(change.at, now)) {
@@ -1085,16 +1090,15 @@ class _InfoLineState extends ConsumerState<InfoLine> {
   };
 
   /// [item]'s line: the sender as the app knows it, the chat whose agent sent
-  /// it, by its face and the name its team gives it (`coordinator` for this
-  /// chat's coordinator) or its own, or else the agent by its hc name, or its
-  /// terminal, with a face drawn from that in this chat's project's colours.
+  /// it, by its face and the name its team gives it or its own, this chat's
+  /// coordinator by its chat's name (L539), or else the agent by its hc
+  /// name, or its terminal, with a face drawn from that in this chat's
+  /// project's colours.
   /// A resting line keeps the face after its chevron.
   Widget _fromLine(FromAgent item) {
     final sender = _chatOf(item.chat);
     final name = switch (sender) {
-      Chat(:final id) when id == widget.chat.coordinator => 'coordinator',
-      Chat(memberName: final team?) => team,
-      final sender? => sender.name,
+      final sender? => sender.agentName,
       null => item.name ?? item.terminal,
     };
     final text = item.text.trim();
@@ -1134,8 +1138,9 @@ class _InfoLineState extends ConsumerState<InfoLine> {
   /// have done and why. A resting line keeps its face after its chevron.
   Widget _teamLine(TeamCall item) {
     final member = _chatOf(item.toChat);
-    // A member, and this one's coordinator, by their name in the team, as
-    // its row and the team strip say it, before the name the call gave it:
+    // A member by its name in the team, and this one's coordinator by its
+    // chat's (L539), as its row and the team strip say it, before the name
+    // the call gave it:
     // reviewer-2, started as reviewer because its role was taken, or a
     // member another session reached by socket (S49). Another chat of the
     // app's, which another Claude session's message reaches, as the rail
@@ -1143,9 +1148,7 @@ class _InfoLineState extends ConsumerState<InfoLine> {
     // chat the server can't tell yet, by the name the call gave it (shell.md,
     // *Messages from other agents*).
     final name = switch (member) {
-      Chat(:final id) when id == widget.chat.coordinator => 'coordinator',
-      Chat(memberName: final team?) => team,
-      final chat? => chat.name,
+      final chat? => chat.agentName,
       null => item.toName ?? '',
     };
     final first = item.text.trim().split('\n').first;

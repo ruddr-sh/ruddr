@@ -14,13 +14,17 @@ import 'package:ruddr_flutter/src/widgets/glyph.dart';
 /// When the page's lines were drawn, and read.
 final _now = DateTime(2026, 11, 27, 11, 12);
 
-/// [change]'s line as drawn, a chat of Claude's: its icon, its words, the
-/// part drawn as code, and what follows them, at the page's time.
-(GlyphData, String, String?, String?) lineOf(SubscriptionChange change) => (
+/// [change]'s line as drawn, a chat of Claude's, a member's whose
+/// coordinator's chat is named [coordinator]: its icon, its words, the part
+/// drawn as code, and what follows them, at the page's time.
+(GlyphData, String, String?, String?) lineOf(
+  SubscriptionChange change, {
+  String? coordinator,
+}) => (
   subscriptionGlyph(change, FakeAgents.claude),
   subscriptionLabel(change, FakeAgents.claude.name),
   subscriptionCode(change),
-  subscriptionDetail(change, _now),
+  subscriptionDetail(change, _now, coordinator: coordinator),
 );
 
 void main() {
@@ -73,9 +77,9 @@ void main() {
   );
 
   test(
-    'Given the line where its coordinator picked Main for the chat at 11:12, '
+    'Given the line where its coordinator, the chat Sync v2, picked Main for the chat at 11:12, '
     'when it is drawn, '
-    'then it reads Moves to Main subscription at its next rest, by the coordinator at 11:12, after the two arrows.',
+    'then it reads Moves to Main subscription at its next rest, by Sync v2 at 11:12, after the two arrows (L539).',
     () {
       final line = lineOf(
         SubscriptionChange(
@@ -86,13 +90,14 @@ void main() {
           picked: true,
           by: 'coordinator',
         ),
+        coordinator: 'Sync v2',
       );
 
       expect(line, (
         Glyphs.swap,
         'Moves to Main subscription at its next rest',
         'Main',
-        '· by the coordinator, 11:12',
+        '· by Sync v2, 11:12',
       ));
     },
   );

@@ -834,7 +834,7 @@ Widget latestOf(
   Chat(line: final SubscriptionChange change) => Text(
     [
       subscriptionLabel(change, agent.name),
-      ?subscriptionDetail(change, now ?? change.at),
+      ?subscriptionDetail(change, now ?? change.at, coordinator: coordinator),
     ].join(' '),
     maxLines: 1,
     overflow: TextOverflow.ellipsis,
@@ -1138,16 +1138,18 @@ class ChatRow extends HookConsumerWidget {
         )
         ? ref.watch(chatNamesProvider)
         : ChatNames.none;
-    final coordinatorName = chat.comingIn == ComingIn.afterCoordinator
-        ? ref.watch(
+    // Its coordinator by its chat's name, as what it waits for coming in, and
+    // who picked its subscription (L539).
+    final coordinatorName = chat.coordinator == null
+        ? null
+        : ref.watch(
             chatsProvider.select(
               (chats) => chats.value
                   ?.where((each) => each.id == chat.coordinator)
                   .firstOrNull
-                  ?.name,
+                  ?.agentName,
             ),
-          )
-        : null;
+          );
     // While it carries a dot that calls for you, a stop or what needs you,
     // its name is bold beside it, and both end together; the interrupted
     // dot calls for no one (agents.md, *Its mark*; L217).

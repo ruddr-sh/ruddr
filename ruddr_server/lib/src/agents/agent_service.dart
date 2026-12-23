@@ -11228,18 +11228,13 @@ final class AgentService {
     return newest ?? newestEnded;
   }
 
-  /// [chatId]'s agent's name, as an @ names it and the app names it
-  /// everywhere ([agentNameOf]; L454): `coordinator` for a chat that has
-  /// members, as the list's rows find them, a member's name for a member,
-  /// and any other chat's own name.
+  /// [chatId]'s agent's name, as the app names it everywhere
+  /// ([agentNameOf]; L454, L539): a member's name for a member, and any
+  /// other chat's own name, one with members too.
   String? _teamName(int chatId) {
     final chat = _chats[chatId];
     if (chat == null) return null;
     return agentNameOf(
-      hasMembers: _chats.values.any(
-        (member) =>
-            member.coordinatorChatId == chatId && member.memberName != null,
-      ),
       memberName: chat.memberName,
       chatName: chat.name ?? 'chat $chatId',
     );
