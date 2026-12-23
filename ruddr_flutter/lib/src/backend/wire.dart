@@ -2575,6 +2575,7 @@ wire.TeamTemplateAgent _wireTeamAgentOf(TeamAgent agent) =>
 ServerChanges serverChangesOf(wire.ServerChanges server) => ServerChanges(
   build: server.build,
   buildNumber: server.buildNumber,
+  version: server.version,
   changes: List.unmodifiable([
     for (final change in server.changes)
       Change(

@@ -15,7 +15,7 @@ Content:
 - fix: Fixes ...
 ```
 
-The files stay here until the install that brings them collects them into `CHANGELOG.md` (see [Collecting](#collecting)).
+The files stay here until the install that brings them collects them into `CHANGELOG.md` (see [Collecting](#collecting)). What people outside get is a release, with lines of its own (see [Cutting a release](#cutting-a-release)).
 
 ## Why use a separate directory for changelog entries?
 
@@ -90,7 +90,7 @@ Prints the pending entries, the oldest first.
 dart run tool/changelog.dart bake --for app --out build/changes.json
 ```
 
-Prints the entries of the app (`--for app`, those whose file landed in a commit that touched `ruddr_flutter`) or of the server (`--for server`, `ruddr_server` or `ruddr_client`) as JSON, the newest landing first: those `CHANGELOG.md`'s versions hold and the pending files'. Each has its `file`, `unit`, `type` and `text`, the `commit` that added its file and its time `at`, both null for a file not committed yet (a version's entry whose landing isn't in this repository's history is left out), `only`: `phone`, `windows`, `macOS` or `linux` when that commit changed what that platform alone ships, else null (`phone` is Android's), and its `version`, the one of `CHANGELOG.md` that holds it, null while pending. A collected entry names its file after it, so the bake finds its landing in the history as it does a pending file's. A server unit's entry bakes once, for the server, even when its commit changed the client the app uses too: the server's install is what brings it. A file added on its own, after its change landed, stands for that landing when its name's time is the second that landing's commit was made, and so does a version's entry whose file no commit here added. The builds bundle it for What's new and the Changes timeline.
+Prints the entries of the app (`--for app`, those whose file landed in a commit that touched `ruddr_flutter`) or of the server (`--for server`, `ruddr_server` or `ruddr_client`) as JSON, the newest landing first: those `CHANGELOG.md`'s versions hold and the pending files'. Each has its `file`, `unit`, `type` and `text`, the `commit` that added its file and its time `at`, both null for a file not committed yet (a version's entry whose landing isn't in this repository's history is left out), `only`: `phone`, `windows`, `macOS` or `linux` when that commit changed what that platform alone ships, else null (`phone` is Android's), and its `version`, the one of `CHANGELOG.md` that holds it, null while pending. A collected entry names its file after it, so the bake finds its landing in the history as it does a pending file's. A server unit's entry bakes once, for the server, even when its commit changed the client the app uses too: the server's install is what brings it. A file added on its own, after its change landed, stands for that landing when its name's time is the second that landing's commit was made, and so does a version's entry whose file no commit here added. The builds bundle it for What's new and the Changes timeline. A release's lines aren't in it, since an install has each change already; a release's own build bakes with `--release` (see [Baking a release](#baking-a-release)).
 
 ## Collecting
 
@@ -100,7 +100,7 @@ Every install is a version (changelog/p4 D). Before an install builds, the pendi
 dart run tool/changelog.dart collect
 ```
 
-It takes the next version by semantic versioning from the version on top of `CHANGELOG.md` and the pending entries: a `feat` bumps the minor, fixes alone the patch, and a `BREAKING.` entry the major, or the minor while under 1.0.0; with no version yet, it is 0.1.0. `--version <version>` names it instead. It adds a `## <version>` section with the pending entries to the top of `CHANGELOG.md`, its heading followed by the commit it is installed from as a comment of its first 8 characters, `<!-- at 1a2b3c4d -->`, HEAD's unless `--at <commit>` names another (L309: the last release is the newest version, which names the commit it was installed from), each entry on one line naming its file as a comment, `- fix: Fixes Y. <!-- 20261112190638-L81.md -->`, deletes the entry files, and prints the version and the build number as `0.2.0+1212`. The build number counts the commits in the history of the commit it is installed from, raised by `tool/build_offset`'s number when that commit's tree holds the file. The install passes them to the build, as `flutter build … --build-name 0.2.0 --build-number 1212`, and leaves `ruddr_flutter/pubspec.yaml` as it is: a fold that touches only `changelog.d/` and `CHANGELOG.md` checks no part of the app in the land queue. The pubspec keeps the version the rebuild stamped, the base of a build run from the tree. The script refuses to run if any entry file is invalid, if there is none, or if the version already has a section, so nothing is lost or left behind. An install that brings no entry takes no version, though its build number still moves.
+It takes the next version by semantic versioning from the version on top of `CHANGELOG.md` and the pending entries: a `feat` bumps the minor, fixes alone the patch, and a `BREAKING.` entry the major, or the minor while under 1.0.0; with no version yet, it is 0.1.0. Once a release is cut, it counts towards the next one instead: the number semver gives every change since the last release, and which install since then it is, so `1.1.0-14` is the fourteenth. The count goes on as the number rises, `1.0.1-3` then `1.1.0-4`. `--version <version>` names it instead. It adds a `## <version>` section with the pending entries to the top of `CHANGELOG.md`, its heading followed by the commit it is installed from as a comment of its first 8 characters, `<!-- at 1a2b3c4d -->`, HEAD's unless `--at <commit>` names another (L309: the last release is the newest version, which names the commit it was installed from), each entry on one line naming its file as a comment, `- fix: Fixes Y. <!-- 20261112190638-L81.md -->`, deletes the entry files, and prints the version and the build number as `0.2.0+1212`. The build number counts the commits in the history of the commit it is installed from, raised by `tool/build_offset`'s number when that commit's tree holds the file. The install passes them to the build, as `flutter build … --build-name 0.2.0 --build-number 1212`, and leaves `ruddr_flutter/pubspec.yaml` as it is: a fold that touches only `changelog.d/` and `CHANGELOG.md` checks no part of the app in the land queue. The pubspec keeps the version the rebuild stamped, the base of a build run from the tree. The script refuses to run if any entry file is invalid, if there is none, or if the version already has a section, so nothing is lost or left behind. An install that brings no entry takes no version, though its build number still moves.
 
 The install runs it through `release`, in the tree at the commit it builds (L334):
 
@@ -108,7 +108,49 @@ The install runs it through `release`, in the tree at the commit it builds (L334
 dart run tool/changelog.dart release --at <commit>
 ```
 
-With pending entries, it collects them as `collect --at <commit>` does, naming that commit, and says on stderr that it folded them, for the install to land `CHANGELOG.md` and `changelog.d/` as `chore: Ruddr <version>`. With none, it keeps the newest version and says so. Either way its one line on stdout is the version and the build number to build with, as `0.2.0+1212`.
+With pending entries, it collects them as `collect --at <commit>` does, naming that commit, and says on stderr that it folded them, for the install to land `CHANGELOG.md` and `changelog.d/` as `chore: Ruddr <version>`. With none, it keeps the newest version and says so. Either way its one line on stdout is the version and the build number to build with, as `0.2.0+1212`, or `1.1.0-14+2431` once a release is cut.
+
+A build takes the version whole, in `--build-name` and in `--dart-define=RUDDR_VERSION=`, but for a Mac's and an iPhone's: Flutter keeps only the digits and dots of a `--build-name` for Apple's systems, which would make `1.1.0-14` into `1.1.014`. Give those `--build-name 1.1.0`, the version up to its `-`, and the whole in `RUDDR_VERSION`.
+
+## Cutting a release
+
+A release is what people outside get, once the owner approves it (first-release/c1). It's cut from a commit an install already runs, with nothing pending.
+
+1. **Write its lines** in a file, one entry a line by the [entry rules](#entry-rules), in the order people read them: what matters to those who use Ruddr, as many as that takes. A line may end in either comment, or both:
+   - `<!-- on desktop -->`, where it shows alone: `desktop`, `phone`, `windows`, `macOS` or `linux`. A line about keys is the desktop's; the phone counts it under the rest.
+   - `<!-- tells 20270104100000-L80.md, 20270105100000-S89.md#2 -->`, the changes it tells, each by its entry's file, with its place in the file where that holds several, the first `#1`. The rest leaves them out.
+2. **Cut it:**
+
+   ```bash
+   dart run tool/changelog.dart cut --at <commit> --lines <file>
+   ```
+
+   It writes the release's section on top of `CHANGELOG.md`, over the installs so far, which stay: `## 1.1.0`, `<!-- at 1a2b3c4d -->`, the commit it's cut from, `<!-- released 2027-01-19T14:20:00Z -->`, which is what makes it a release, and its lines. The version follows from every change since the last release, a `feat` the minor, fixes alone the patch, and `BREAKING.` the major, or the minor while under 1.0.0. `--version <version>` names it by hand, as the first release needs, with nothing to count from. Its one line on stdout is the version and that commit's build number, as `1.1.0+2431`.
+
+   It refuses, changing nothing: while an entry is pending; at a commit that doesn't hold every install since the last release; with no line, or one that isn't an entry; for a change no install since the last release brought, or that two lines tell; and for a version that isn't after the newest.
+3. **Land `CHANGELOG.md`** as `chore: Ruddr 1.1.0`. The release is built from that commit, and takes its build number, `dart run tool/changelog.dart number --at <that commit>`, which the server's bundle bakes too.
+4. **Print what each place shows:**
+
+   ```bash
+   dart run tool/changelog.dart notes --version 1.1.0 --for github
+   ```
+
+   `github` has the lines, then the rest by kind, folded. `google-play` and `app-store` have the lines the phone shows, in order and in plain text, as many whole ones as fit 500 and 4,000 characters; what doesn't fit is named on stderr, and it refuses when not even the first does.
+
+### Baking a release
+
+```bash
+dart run tool/changelog.dart bake --for app --release --out build/changes.json
+```
+
+Prints the releases alone, the newest first, down to the first, as a release's build carries them, the same for the app and the server: each one's lines in their order, then the rest, what the installs since the release before it brought and no line tells, the app's and the server's, the newest landing first. The first release has no rest. Each entry has the fields of an install's, its `version` the release's, and:
+
+- `release`: `line` or `rest`. An install's bake has no such field.
+- `shows`: `desktop`, on a line for the desktop alone. One for the phone or for one system has that in `only`.
+
+A line has its release's version as its `file`, an empty `unit`, and the release's commit and date as its `commit` and `at`. A change of the rest that the server's install brought too has no `only`, since it shows wherever that server runs.
+
+## Rebuilding
 
 `CHANGELOG.md` was built once from the installs before it (L282):
 

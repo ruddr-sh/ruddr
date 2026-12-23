@@ -21,12 +21,14 @@ abstract class ServerChanges
   ServerChanges._({
     required this.build,
     this.buildNumber,
+    this.version,
     required this.changes,
   });
 
   factory ServerChanges({
     required String build,
     int? buildNumber,
+    String? version,
     required List<_i43113yz.ServerChange> changes,
   }) = _ServerChangesImpl;
 
@@ -34,6 +36,7 @@ abstract class ServerChanges
     return ServerChanges(
       build: jsonSerialization['build'] as String,
       buildNumber: jsonSerialization['buildNumber'] as int?,
+      version: jsonSerialization['version'] as String?,
       changes: _iiuo4gst.Protocol().deserialize<List<_i43113yz.ServerChange>>(
         jsonSerialization['changes'],
       ),
@@ -50,6 +53,11 @@ abstract class ServerChanges
   /// or built without git.
   int? buildNumber;
 
+  /// Its version, the newest of `CHANGELOG.md` its changes carry (S590):
+  /// a release's, or an install's, as `1.1.0-14`. Null with none, and from
+  /// a server from before it said.
+  String? version;
+
   /// Its changes, the newest landing first, one not committed yet before
   /// them all.
   List<_i43113yz.ServerChange> changes;
@@ -60,6 +68,7 @@ abstract class ServerChanges
   ServerChanges copyWith({
     String? build,
     int? buildNumber,
+    String? version,
     List<_i43113yz.ServerChange>? changes,
   });
   @override
@@ -68,6 +77,7 @@ abstract class ServerChanges
       '__className__': 'ServerChanges',
       'build': build,
       if (buildNumber != null) 'buildNumber': buildNumber,
+      if (version != null) 'version': version,
       'changes': changes.toJson(valueToJson: (v) => v.toJson()),
     };
   }
@@ -78,6 +88,7 @@ abstract class ServerChanges
       '__className__': 'ServerChanges',
       'build': build,
       if (buildNumber != null) 'buildNumber': buildNumber,
+      if (version != null) 'version': version,
       'changes': changes.toJson(valueToJson: (v) => v.toJsonForProtocol()),
     };
   }
@@ -94,10 +105,12 @@ class _ServerChangesImpl extends ServerChanges {
   _ServerChangesImpl({
     required String build,
     int? buildNumber,
+    String? version,
     required List<_i43113yz.ServerChange> changes,
   }) : super._(
          build: build,
          buildNumber: buildNumber,
+         version: version,
          changes: changes,
        );
 
@@ -108,11 +121,13 @@ class _ServerChangesImpl extends ServerChanges {
   ServerChanges copyWith({
     String? build,
     Object? buildNumber = _Undefined,
+    Object? version = _Undefined,
     List<_i43113yz.ServerChange>? changes,
   }) {
     return ServerChanges(
       build: build ?? this.build,
       buildNumber: buildNumber is int? ? buildNumber : this.buildNumber,
+      version: version is String? ? version : this.version,
       changes: changes ?? this.changes.map((e0) => e0.copyWith()).toList(),
     );
   }

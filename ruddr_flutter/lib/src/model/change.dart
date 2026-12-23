@@ -113,18 +113,21 @@ class Change {
 /// The server's build and its changes (S90, `changes.list`): the commit it
 /// was installed from, empty for a bundle built without git; its number,
 /// the commits in its history, which orders builds (S282), none for a
-/// server from before it was baked; and its changes, the newest landing
-/// first, each the server's.
+/// server from before it was baked; its version, the newest its bake holds,
+/// none for a server that doesn't say it; and its changes, the newest
+/// landing first, each the server's.
 @immutable
 class ServerChanges {
   const ServerChanges({
     required this.build,
     this.buildNumber,
+    this.version,
     required this.changes,
   });
 
   final String build;
   final int? buildNumber;
+  final String? version;
   final List<Change> changes;
 }
 
@@ -185,27 +188,6 @@ List<Change> changesIn(String json) {
               : null,
         ),
   ];
-}
-
-/// The newest of [versions], as semver orders them, such as `0.10.0` after
-/// `0.9.2`; null with none.
-String? newestVersion(Iterable<String> versions) {
-  List<int> parts(String version) => [
-    for (final part in version.split('.')) int.tryParse(part) ?? 0,
-  ];
-  int compare(String a, String b) {
-    final (x, y) = (parts(a), parts(b));
-    for (var i = 0; i < x.length && i < y.length; i++) {
-      if (x[i] != y[i]) return x[i].compareTo(y[i]);
-    }
-    return x.length.compareTo(y.length);
-  }
-
-  return versions.fold<String?>(
-    null,
-    (newest, version) =>
-        newest == null || compare(version, newest) > 0 ? version : newest,
-  );
 }
 
 /// [changes] in the order a build's list shows them: the new first, then

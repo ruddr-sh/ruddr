@@ -10,6 +10,10 @@ fields:
   ### has a larger one (S282). Null for a bundle from before it was baked,
   ### or built without git.
   buildNumber: int?
+  ### Its version, the newest of `CHANGELOG.md` its changes carry (S590):
+  ### a release's, or an install's, as `1.1.0-14`. Null with none, and from
+  ### a server from before it said.
+  version: String?
   ### Its changes, the newest landing first, one not committed yet before
   ### them all.
   changes: List<ServerChange>

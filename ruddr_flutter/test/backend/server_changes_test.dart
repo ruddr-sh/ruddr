@@ -56,4 +56,34 @@ void main() {
       ),
     ]);
   });
+
+  test('Given the server saying it runs 1.1.0-14 (S590), '
+      'when the app asks what it runs, '
+      'then its version is 1.1.0-14.', () async {
+    final api = FakeApi()
+      ..serverChanges = wire.ServerChanges(
+        build: '88be31a',
+        version: '1.1.0-14',
+        changes: [],
+      );
+
+    final runs = await ServerBackend(api).serverChanges();
+
+    expect(runs.version, '1.1.0-14');
+  });
+
+  test('Given a server from before it said its version, running 88be31a, '
+      'when the app asks what it runs, '
+      'then it is 88be31a, of no version.', () async {
+    final api = FakeApi()
+      ..serverChanges = wire.ServerChanges.fromJson({
+        '__className__': 'ServerChanges',
+        'build': '88be31a',
+        'changes': <Object?>[],
+      });
+
+    final runs = await ServerBackend(api).serverChanges();
+
+    expect((runs.build, runs.version), ('88be31a', null));
+  });
 }
