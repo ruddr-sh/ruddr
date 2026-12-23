@@ -282,20 +282,40 @@ ${[for (final (index, call) in elsewhere.indexed) '  void other$index() {\n    s
     write('ruddr_flutter/.dart_tool/package_config.json', jsonEncode(config));
   }
 
-  /// Commits everything as the release, and names it in `CHANGELOG.md` as
-  /// [version], at that commit; returns its commit.
+  /// Commits everything as the release [version], and names it on top of
+  /// `CHANGELOG.md`, at that commit; returns its commit.
   Future<String> release(String version) async {
     final commit = await this.commit();
-    write('CHANGELOG.md', '''
-# Changelog
-
+    _version('''
 ## $version
+<!-- at ${commit.substring(0, 8)} -->
+<!-- released 2026-12-23T12:00:00Z -->
 
-<!-- at $commit -->
-
-- feat: Adds what this version brought.
+- feat: Adds what this release brought.
 ''');
     return commit;
+  }
+
+  /// Commits everything as the install [version], and names it on top of
+  /// `CHANGELOG.md`, at that commit; returns its commit.
+  Future<String> install(String version) async {
+    final commit = await this.commit();
+    _version('''
+## $version
+<!-- at ${commit.substring(0, 8)} -->
+
+- feat: Adds what this install brought. <!-- 20261223120000-L80.md -->
+''');
+    return commit;
+  }
+
+  /// Writes [section] over the versions `CHANGELOG.md` names.
+  void _version(String section) {
+    final changelog = File('$path/CHANGELOG.md');
+    final before = changelog.existsSync()
+        ? changelog.readAsStringSync().substring('# Changelog\n'.length)
+        : '';
+    write('CHANGELOG.md', '# Changelog\n\n$section$before');
   }
 
   /// Commits everything, and returns the commit.

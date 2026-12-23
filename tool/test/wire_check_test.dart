@@ -13,6 +13,8 @@ late String changelogTool;
 
 const releaseWay = "The last release's client against the new server";
 const newWay = "The new client against the last release's server";
+const installWay = "The newest install's client against the new server";
+const newOverInstallWay = "The new client against the newest install's server";
 const flagsHeading = "Couldn't resolve, flags and not breaks";
 
 void main() {
@@ -787,15 +789,15 @@ List<String> listNotes(LocalClient client) => client.notes.list();
       expect(result.exitCode, 2);
       expect(
         result.stderr,
-        'No last release to check against: CHANGELOG.md names no commit for '
-        '0.186.0, its newest version, as `<!-- at <commit> -->` under its '
-        'heading. Name one with --release <commit>.\n',
+        'No commit to check against: CHANGELOG.md names none for 0.186.0, '
+        'the newest install, as `<!-- at <commit> -->` under its heading. '
+        'Name one with --release <commit>.\n',
       );
     });
   });
 
-  group('Given a CHANGELOG.md with 0.2.0 at a commit whose app lists chats, '
-      'and 0.1.0 before it at a commit whose app also lists notes, '
+  group('Given no release yet, but an install 0.2.0 whose app lists chats, '
+      'and 0.1.0 before it whose app also lists notes, '
       'and a new version as 0.2.0 is,', () {
     late WireRepo repo;
     late String second;
@@ -810,45 +812,346 @@ List<String> listNotes(LocalClient client) => client.notes.list();
         'notes': [const EndpointMethod.call('list', returns: 'String')],
       });
       repo.app(['chats.watchModels()', 'notes.list()']);
-      final first = await repo.commit();
+      await repo.install('0.1.0');
       repo.client({
         'chats': [
           const EndpointMethod.stream('watchModels', returns: 'ChatModel'),
         ],
       });
       repo.app(['chats.watchModels()']);
-      second = await repo.commit();
-      repo.write('CHANGELOG.md', '''
-# Changelog
-
-## 0.2.0
-
-<!-- at $second -->
-
-- fix: Fixes what it fixed.
-
-## 0.1.0
-
-<!-- at $first -->
-
-- feat: Adds what it brought.
-''');
+      second = await repo.install('0.2.0');
     });
 
     tearDownAll(() => repo.tearDown());
 
-    test('when the wire is checked, '
-        'then it checks against 0.2.0, and passes.', () async {
-      final result = await repo.check(tool);
+    test(
+      'when the wire is checked, '
+      'then it checks against 0.2.0 alone, as the newest install, and passes.',
+      () async {
+        final result = await repo.check(tool);
 
-      expect(result.exitCode, 0, reason: '${result.stdout}');
-      expect(
-        result.stdout,
-        startsWith(
-          'The wire against the last release, '
-          '0.2.0 at ${second.substring(0, 8)}: ',
-        ),
+        expect(result.exitCode, 0, reason: '${result.stdout}');
+        expect(
+          result.stdout,
+          'The wire against the newest install, '
+          '0.2.0 at ${second.substring(0, 8)}: '
+          '1 calls of its app, 1 of the new app.\n'
+          'No break: the wire holds both ways.\n',
+        );
+      },
+    );
+  });
+
+  // People outside keep the release's app through every install since, so
+  // what two installs drop in two steps breaks it alone (S607).
+  group("Given a release 1.0.0 whose app reads a chat's title, "
+      'and an install 1.1.0-1 whose app no longer reads the chat, '
+      'and a new version whose chat has no title,', () {
+    late WireRepo repo;
+    late String release;
+    late String install;
+
+    setUpAll(() async {
+      repo = await WireRepo.make();
+      repo.model('ChatModel', {'id': 'int', 'title': 'String'});
+      repo.client({
+        'chats': [
+          const EndpointMethod.call('read', returns: 'ChatModel'),
+          const EndpointMethod.call('count', returns: 'int'),
+        ],
+      });
+      repo.app(['chats.read()', 'chats.count()']);
+      release = await repo.release('1.0.0');
+      repo.app(['chats.count()']);
+      install = await repo.install('1.1.0-1');
+      repo.model('ChatModel', {'id': 'int'});
+    });
+
+    tearDownAll(() => repo.tearDown());
+
+    group('when the wire is checked,', () {
+      late ProcessResult result;
+
+      setUpAll(() async {
+        result = await repo.check(tool);
+      });
+
+      test('then it fails.', () {
+        expect(result.exitCode, 1, reason: '${result.stderr}');
+      });
+
+      test('then it checked the release, then the install.', () {
+        expect(
+          (result.stdout as String).split('\n'),
+          containsAllInOrder([
+            'The wire against the last release, '
+                '1.0.0 at ${release.substring(0, 8)}: '
+                '2 calls of its app, 1 of the new app.',
+            'The wire against the newest install, '
+                '1.1.0-1 at ${install.substring(0, 8)}: '
+                '1 calls of its app, 1 of the new app.',
+          ]),
+        );
+      });
+
+      test(
+        "then the one break it names is the title the release's app reads.",
+        () {
+          expect(waysOf(result.stdout as String), {
+            releaseWay: [
+              "✗ ChatModel.title: removed, and the last release's client "
+                  'requires it (chats.read).',
+            ],
+          });
+        },
       );
+
+      test('then it ends by naming the release as what breaks.', () {
+        expect(
+          result.stdout,
+          endsWith(
+            '\n1 break against the last release: the wire only grows '
+            '(startup.md).\n',
+          ),
+        );
+      });
+    });
+  });
+
+  group('Given a release 1.0.0 whose app lists notes, '
+      'and a release 1.1.0 and an install 1.2.0-1 whose apps no longer do, '
+      'and a new version with no notes,', () {
+    late WireRepo repo;
+    late String newestRelease;
+    late String install;
+
+    setUpAll(() async {
+      repo = await WireRepo.make();
+      const chats = [EndpointMethod.call('count', returns: 'int')];
+      repo.client({
+        'chats': chats,
+        'notes': [const EndpointMethod.call('list', returns: 'String')],
+      });
+      repo.app(['chats.count()', 'notes.list()']);
+      await repo.release('1.0.0');
+      repo.app(['chats.count()']);
+      newestRelease = await repo.release('1.1.0');
+      repo.write('ruddr_flutter/lib/src/about.dart', 'const about = 1;\n');
+      install = await repo.install('1.2.0-1');
+      repo.client({'chats': chats});
+    });
+
+    tearDownAll(() => repo.tearDown());
+
+    test(
+      'when the wire is checked, '
+      'then it checks against 1.1.0 and 1.2.0-1 alone, and passes.',
+      () async {
+        final result = await repo.check(tool);
+
+        expect(result.exitCode, 0, reason: '${result.stdout}');
+        expect(
+          result.stdout,
+          'The wire against the last release, '
+          '1.1.0 at ${newestRelease.substring(0, 8)}: '
+          '1 calls of its app, 1 of the new app.\n'
+          'The wire against the newest install, '
+          '1.2.0-1 at ${install.substring(0, 8)}: '
+          '1 calls of its app, 1 of the new app.\n'
+          'No break: the wire holds both ways.\n',
+        );
+      },
+    );
+  });
+
+  group('Given a release 1.0.0 whose app counts chats, '
+      'and an install 1.1.0-1 whose app also lists notes, '
+      'and a new version as 1.0.0 is,', () {
+    late WireRepo repo;
+
+    setUpAll(() async {
+      repo = await WireRepo.make();
+      const chats = [EndpointMethod.call('count', returns: 'int')];
+      repo.client({'chats': chats});
+      repo.app(['chats.count()']);
+      await repo.release('1.0.0');
+      repo.client({
+        'chats': chats,
+        'notes': [const EndpointMethod.call('list', returns: 'String')],
+      });
+      repo.app(['chats.count()', 'notes.list()']);
+      await repo.install('1.1.0-1');
+      repo.client({'chats': chats});
+      repo.app(['chats.count()']);
+    });
+
+    tearDownAll(() => repo.tearDown());
+
+    group('when the wire is checked,', () {
+      late ProcessResult result;
+
+      setUpAll(() async {
+        result = await repo.check(tool);
+      });
+
+      test('then it fails.', () {
+        expect(result.exitCode, 1, reason: '${result.stderr}');
+      });
+
+      test(
+        "then the one break it names is the notes list the install's app calls.",
+        () {
+          expect(waysOf(result.stdout as String), {
+            installWay: [
+              '✗ notes.list: gone from the new server with its endpoint notes, '
+                  "and the newest install's app calls it.",
+            ],
+          });
+        },
+      );
+
+      test('then it ends by naming the install as what breaks.', () {
+        expect(
+          result.stdout,
+          endsWith(
+            '\n1 break against the newest install: the wire only grows '
+            '(startup.md).\n',
+          ),
+        );
+      });
+    });
+  });
+
+  group(
+    'Given a release 1.0.0 and an install 1.1.0-1 whose apps both list notes, '
+    'and a new version with neither the list nor its call,',
+    () {
+      late WireRepo repo;
+
+      setUpAll(() async {
+        repo = await WireRepo.make();
+        const chats = [EndpointMethod.call('count', returns: 'int')];
+        repo.client({
+          'chats': chats,
+          'notes': [const EndpointMethod.call('list', returns: 'String')],
+        });
+        repo.app(['chats.count()', 'notes.list()']);
+        await repo.release('1.0.0');
+        repo.write('ruddr_flutter/lib/src/about.dart', 'const about = 1;\n');
+        await repo.install('1.1.0-1');
+        repo.client({'chats': chats});
+        repo.app(['chats.count()']);
+      });
+
+      tearDownAll(() => repo.tearDown());
+
+      test('when the wire is checked, '
+          'then it fails, naming the list under each.', () async {
+        final result = await repo.check(tool);
+
+        expect(result.exitCode, 1, reason: '${result.stderr}');
+        expect(waysOf(result.stdout as String), {
+          releaseWay: [
+            '✗ notes.list: gone from the new server with its endpoint notes, '
+                "and the last release's app calls it.",
+          ],
+          installWay: [
+            '✗ notes.list: gone from the new server with its endpoint notes, '
+                "and the newest install's app calls it.",
+          ],
+        });
+      });
+    },
+  );
+
+  group(
+    'Given an install 1.1.0-1 whose server counts chats, '
+    'and a new version whose app calls a list of notes its server added,',
+    () {
+      late WireRepo repo;
+
+      setUpAll(() async {
+        repo = await WireRepo.make();
+        const chats = [EndpointMethod.call('count', returns: 'int')];
+        repo.client({'chats': chats});
+        repo.app(['chats.count()']);
+        await repo.install('1.1.0-1');
+        repo.client({
+          'chats': chats,
+          'notes': [const EndpointMethod.call('list', returns: 'String')],
+        });
+        repo.app(['chats.count()', 'notes.list()']);
+      });
+
+      tearDownAll(() => repo.tearDown());
+
+      test(
+        'when the wire is checked, '
+        "then it passes, listing the call the install's server lacks.",
+        () async {
+          final result = await repo.check(tool);
+
+          expect(result.exitCode, 0, reason: '${result.stdout}');
+          expect(waysOf(result.stdout as String), {
+            newOverInstallWay: [
+              "+ notes.list: new, and the newest install's server lacks it.",
+            ],
+          });
+        },
+      );
+    },
+  );
+
+  // The release is cut by the changelog's own tool, whose section the check
+  // reads as it's written (S590).
+  group('Given an install 0.1.0 whose app counts chats, '
+      'and a new version as it is,', () {
+    late WireRepo repo;
+    late String installed;
+
+    setUpAll(() async {
+      repo = await WireRepo.make();
+      repo.client({
+        'chats': [const EndpointMethod.call('count', returns: 'int')],
+      });
+      repo.app(['chats.count()']);
+      repo.write('changelog.d/README.md', '# Changelog.d\n');
+      installed = await repo.install('0.1.0');
+      repo.write('lines.md', '- feat: Counts your chats.\n');
+    });
+
+    tearDownAll(() => repo.tearDown());
+
+    group('when 1.0.0 is cut from it, and the wire is checked,', () {
+      late ProcessResult cut;
+      late ProcessResult result;
+
+      setUpAll(() async {
+        cut = await repo.run(changelogTool, [
+          'cut',
+          '--at',
+          installed,
+          '--lines',
+          'lines.md',
+          '--version',
+          '1.0.0',
+        ]);
+        result = await repo.check(tool);
+      });
+
+      test('then the release is cut.', () {
+        expect(cut.stdout, '1.0.0+1\n', reason: '${cut.stderr}');
+      });
+
+      test('then it was checked once, against 1.0.0.', () {
+        expect(
+          result.stdout,
+          'The wire against the last release, '
+          '1.0.0 at ${installed.substring(0, 8)}: '
+          '1 calls of its app, 1 of the new app.\n'
+          'No break: the wire holds both ways.\n',
+        );
+      });
     });
   });
 
@@ -896,7 +1199,7 @@ List<String> listNotes(LocalClient client) => client.notes.list();
         expect(
           result.stdout,
           startsWith(
-            'The wire against the last release, '
+            'The wire against the newest install, '
             '0.1.0 at ${built.substring(0, 8)}: ',
           ),
         );

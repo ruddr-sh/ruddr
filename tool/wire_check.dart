@@ -10,19 +10,28 @@ import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:analyzer/dart/element/type.dart';
 import 'package:analyzer/error/error.dart';
 
+import 'changelog_versions.dart';
+
 /// Checks the wire both ways against the last release (S302; startup.md,
 /// *The wire only grows*; SPEC §12.1): the last release's client against
 /// the new server, and the new client against the last release's server.
-/// Run from the repository root, with the Dart SDK alone:
+/// Then the same against the newest install, whenever that's another build:
+/// people outside keep the release's app through every install since, so a
+/// call that one install's app stops making and the next one's server drops
+/// breaks theirs, though each install passed (S607). Run from the repository
+/// root, with the Dart SDK alone:
 ///
 ///     dart run tool/wire_check.dart [--release <commit>]
 ///     dart run tool/wire_check.dart --calls
 ///
-/// The last release is the newest version `CHANGELOG.md` names, at the
-/// commit its section's `<!-- at <commit> -->` line gives, or the commit
-/// `--release` names; with neither, it refuses. The new version is the
-/// working tree. It needs the app's packages fetched, `flutter pub get` in
-/// `ruddr_flutter`, and refuses without them.
+/// The last release and the newest install are the newest version of each
+/// that `CHANGELOG.md` names (`changelog_versions.dart`), at the commit its
+/// section's `<!-- at <commit> -->` line gives. One commit is checked once,
+/// as the release, and before the first release there is the install alone.
+/// `--release` names a commit to check against instead; with none named in
+/// either place, it refuses. The new version is the working tree. It needs
+/// the app's packages fetched, `flutter pub get` in `ruddr_flutter`, and
+/// refuses without them.
 ///
 /// It reads each version with the analyzer, and runs neither a server nor a
 /// client:
@@ -35,8 +44,8 @@ import 'package:analyzer/error/error.dart';
 ///   the app's packages: an endpoint's method called or torn off on
 ///   whatever the analyzer types as that endpoint's class, with the
 ///   arguments each call passes, or a tear-off's function type can pass.
-///   The release's app is resolved from its files at its commit, written to
-///   a scratch folder, with the tree's packages but its own client.
+///   An earlier version's app is resolved from its files at its commit,
+///   written to a scratch folder, with the tree's packages but its own client.
 ///   `--calls` lists the new app's calls. The CLI's calls are left out: it
 ///   installs with its server.
 ///
@@ -61,7 +70,8 @@ import 'package:analyzer/error/error.dart';
 ///   §12.1's `unknown`, and throws without one.
 /// - A stream's messages name their class, which their reader must know.
 ///
-/// So, each way, a break is:
+/// So, each way, a break is one of these, against the newest install as
+/// against the last release:
 ///
 /// - a call the last release's app makes that the new server lacks: its
 ///   endpoint or its method removed, or a call made a stream or back;
@@ -82,8 +92,9 @@ import 'package:analyzer/error/error.dart';
 /// field added as optional passes both ways, as a new enum value read as
 /// `unknown` does.
 ///
-/// Prints each break and each growth, by way, with the call that reaches
-/// it. Exits 1 on a break, 0 with none, and 2 when it can't check.
+/// Prints each break and each growth, by the version it's against and by
+/// way, with the call that reaches it. Exits 1 on a break, 0 with none, and
+/// 2 when it can't check.
 Future<void> main(List<String> arguments) async {
   String? release;
   var listing = false;
@@ -116,8 +127,7 @@ Future<void> main(List<String> arguments) async {
   }
 
   final now = await _Version.read(
-    client: 'the new client',
-    server: 'the new server',
+    whose: 'the new',
     files: _filesOnDisk(const [_clientFolder]),
     root: Directory.current.absolute.path,
   );
@@ -131,45 +141,57 @@ Future<void> main(List<String> arguments) async {
     return;
   }
 
-  final named = release == null ? _lastRelease() : (version: null, at: release);
-  final commit = await _commitOf(named.at);
-  if (commit == null) {
-    _refuse('${named.at} is no commit of this repository.');
+  final against = [
+    for (final (:name, :version, :at)
+        in release == null
+            ? _newestVersions()
+            : [(name: _lastRelease, version: null, at: release)])
+      (
+        name: name,
+        version: version,
+        commit:
+            await _commitOf(at) ??
+            _refuse('$at is no commit of this repository.'),
+      ),
+  ];
+  // A release cut from the newest install is that install.
+  if (against case [
+    final last,
+    final install,
+  ] when last.commit == install.commit) {
+    against.removeLast();
   }
 
-  final before = await _releaseAt(commit);
-  for (final (version, whose) in [
-    (before, "the last release's"),
-    (now, 'the new'),
-  ]) {
-    if (version.calls.isEmpty) {
-      _refuse(
-        'Found no call $whose app makes in $_appPackage/lib: none to check.',
-      );
+  final checks = <_Check>[];
+  for (final (:name, :version, :commit) in against) {
+    final before = await _versionAt(commit, whose: "$name's");
+    for (final read in [before, now]) {
+      if (read.calls.isEmpty) {
+        _refuse(
+          'Found no call ${read.app} makes in $_appPackage/lib: none to '
+          'check.',
+        );
+      }
     }
-  }
-
-  final check = _Check(release: before, next: now)..run();
-  final at = commit.substring(0, 8);
-  stdout.writeln(
-    'The wire against the last release, '
-    '${named.version == null ? at : '${named.version} at $at'}: '
-    '${before.calls.length} calls of its app, '
-    '${now.calls.length} of the new app.',
-  );
-  for (final way in check.ways) {
-    if (way.lines.isEmpty) continue;
-    stdout.writeln('${_capitalized(way.name)}:');
-    for (final line in way.lines) {
-      stdout.writeln('  $line');
+    final check = _Check(against: before, next: now)..run();
+    checks.add(check);
+    final at = commit.substring(0, 8);
+    stdout.writeln(
+      'The wire against $name, ${version == null ? at : '$version at $at'}: '
+      '${before.calls.length} calls of its app, '
+      '${now.calls.length} of the new app.',
+    );
+    for (final way in check.ways) {
+      if (way.lines.isEmpty) continue;
+      stdout.writeln('${_capitalized(way.name)}:');
+      for (final line in way.lines) {
+        stdout.writeln('  $line');
+      }
     }
   }
   final unresolved = [
-    for (final (version, whose) in [
-      (before, "the last release's app"),
-      (now, 'the new app'),
-    ])
-      for (final line in version.unresolved) '? $whose, $line.',
+    for (final read in [for (final check in checks) check.against, now])
+      for (final line in read.unresolved) '? ${read.app}, $line.',
   ];
   if (unresolved.isNotEmpty) {
     stdout.writeln("Couldn't resolve, flags and not breaks:");
@@ -177,8 +199,13 @@ Future<void> main(List<String> arguments) async {
       stdout.writeln('  $line');
     }
   }
-  final breaks = check.breaks;
-  if (breaks == 0) {
+  final broken = [
+    for (final (index, check) in checks.indexed)
+      if (check.breaks > 0)
+        '${check.breaks} ${check.breaks == 1 ? 'break' : 'breaks'}'
+            '${checks.length == 1 ? '' : ' against ${against[index].name}'}',
+  ];
+  if (broken.isEmpty) {
     final places = unresolved.length;
     stdout.writeln(
       places == 0
@@ -189,25 +216,28 @@ Future<void> main(List<String> arguments) async {
     );
     return;
   }
-  stdout.writeln(
-    '$breaks ${breaks == 1 ? 'break' : 'breaks'}: the wire only grows '
-    '(startup.md).',
-  );
+  stdout.writeln('${broken.join(' and ')}: the wire only grows (startup.md).');
   exit(1);
 }
 
 const _usage =
     '''
-Checks the wire both ways against the last release: its client against the
-new server, and the new client against its server.
+Checks the wire both ways against the last release, then against the newest
+install when that's another build: its client against the new server, and the
+new client against its server.
 
 Usage: dart run tool/wire_check.dart [--release <commit>]
        dart run tool/wire_check.dart --calls
 
-The last release is the newest version $_changelogFile names, at the commit
-its `<!-- at <commit> -->` line gives, unless --release names one. --calls
+Each is the newest $_changelogFile names, at the commit its
+`<!-- at <commit> -->` line gives; before the first release, there is the
+install alone. --release checks against the commit it names instead. --calls
 lists the calls the working tree's app makes, one a line, and checks
 nothing.''';
+
+/// How the versions it checks against are named.
+const _lastRelease = 'the last release';
+const _newestInstall = 'the newest install';
 
 const _clientFolder = 'ruddr_client/lib/src/protocol';
 const _clientPackage = 'ruddr_client';
@@ -215,35 +245,39 @@ const _appPackage = 'ruddr_flutter';
 const _packagesFile = '$_appPackage/.dart_tool/package_config.json';
 const _changelogFile = 'CHANGELOG.md';
 
-/// The newest version [_changelogFile] names, and the commit its section's
-/// `<!-- at <commit> -->` line gives.
-({String? version, String at}) _lastRelease() {
+/// The versions of [_changelogFile] to check against, each with the commit
+/// it names: the newest release, once there is one, then the newest install.
+List<({String name, String? version, String at})> _newestVersions() {
   final file = File(_changelogFile);
   const name = 'Name one with --release <commit>.';
   if (!file.existsSync()) {
     _refuse('No last release to check against: no $_changelogFile. $name');
   }
-  final lines = file.readAsLinesSync();
-  final heading = lines.indexWhere((line) => line.startsWith('## '));
-  if (heading == -1) {
+  final versions = versionsIn(file.readAsLinesSync());
+  if (versions.isEmpty) {
     _refuse(
       'No last release to check against: $_changelogFile names no version. '
       '$name',
     );
   }
-  final version = lines[heading].substring(3).trim();
-  final next = lines.indexWhere((line) => line.startsWith('## '), heading + 1);
-  final at = RegExp(r'^<!-- at ([0-9a-f]{7,40}) -->$');
-  for (final line in lines.sublist(heading + 1, next == -1 ? null : next)) {
-    if (at.firstMatch(line.trim()) case final match?) {
-      return (version: version, at: match[1]!);
-    }
-  }
-  _refuse(
-    'No last release to check against: $_changelogFile names no commit for '
-    '$version, its newest version, as `<!-- at <commit> -->` under its '
-    'heading. $name',
-  );
+  return [
+    for (final (newest, whose) in [
+      (versions.where((version) => version.isRelease), _lastRelease),
+      (versions.where((version) => !version.isRelease), _newestInstall),
+    ])
+      if (newest.firstOrNull case final version?)
+        (
+          name: whose,
+          version: version.version,
+          at:
+              version.at ??
+              _refuse(
+                'No commit to check against: $_changelogFile names none for '
+                '${version.version}, $whose, as `<!-- at <commit> -->` under '
+                'its heading. $name',
+              ),
+        ),
+  ];
 }
 
 /// The whole id of the commit [name] names, or null for none.
@@ -258,10 +292,10 @@ Future<String?> _commitOf(String name) async {
   return (result.stdout as String).trim();
 }
 
-/// The last release at [commit]: its client and its app, written from git
-/// to a scratch folder, its app resolved there with the tree's packages but
-/// its own client and app.
-Future<_Version> _releaseAt(String commit) async {
+/// The version at [commit], [whose] as "the last release's": its client and
+/// its app, written from git to a scratch folder, its app resolved there
+/// with the tree's packages but its own client and app.
+Future<_Version> _versionAt(String commit, {required String whose}) async {
   final files = await _filesAt(commit, const [
     '$_clientPackage/lib',
     '$_clientPackage/pubspec.yaml',
@@ -279,8 +313,7 @@ Future<_Version> _releaseAt(String commit) async {
       ..createSync(recursive: true)
       ..writeAsStringSync(_releasePackages());
     return await _Version.read(
-      client: "the last release's client",
-      server: "the last release's server",
+      whose: whose,
       files: {
         for (final MapEntry(key: path, value: source) in files.entries)
           if (path.startsWith(_clientFolder)) path: source,
@@ -292,9 +325,9 @@ Future<_Version> _releaseAt(String commit) async {
   }
 }
 
-/// The tree's app's package config, for the release's app beside its own
-/// client: each package where the tree has it, but the client and the app,
-/// which are the release's.
+/// The tree's app's package config, for an earlier version's app beside its
+/// own client: each package where the tree has it, but the client and the
+/// app, which are that version's.
 String _releasePackages() {
   final file = File(_packagesFile).absolute;
   final config = jsonDecode(file.readAsStringSync()) as Map<String, Object?>;
@@ -454,8 +487,7 @@ typedef _Enum = ({List<String> values, bool byName, bool lenient});
 /// with how its sides are named.
 final class _Version {
   _Version({
-    required this.client,
-    required this.server,
+    required this.whose,
     required this.endpoints,
     required this.models,
     required this.enums,
@@ -467,8 +499,7 @@ final class _Version {
   /// its app's calls from the app's package folder in [root], resolved with
   /// its packages.
   static Future<_Version> read({
-    required String client,
-    required String server,
+    required String whose,
     required Map<String, String> files,
     required String root,
   }) async {
@@ -521,8 +552,7 @@ final class _Version {
       for (final type in getters.values) type: ?classes[type],
     }, root: root);
     return _Version(
-      client: client,
-      server: server,
+      whose: whose,
       endpoints: endpoints,
       models: models,
       enums: enums,
@@ -531,9 +561,13 @@ final class _Version {
     );
   }
 
-  /// How its client and its server are named, as "the new client".
-  final String client;
-  final String server;
+  /// Whose its sides are, as "the last release's" or "the new", which names
+  /// them.
+  final String whose;
+
+  String get client => '$whose client';
+  String get server => '$whose server';
+  String get app => '$whose app';
 
   /// Its methods, by their ids on the wire, as `agents.sendToChat`.
   final Map<String, _Method> endpoints;
@@ -851,23 +885,19 @@ final class _Way {
   }
 }
 
-/// The compare of [release] and [next], both ways.
+/// The compare of [against], a version people run, and [next], both ways.
 final class _Check {
-  _Check({required this.release, required this.next});
+  _Check({required this.against, required this.next});
 
-  final _Version release;
+  final _Version against;
   final _Version next;
   late final ways = [
-    _Way(
-      "the last release's client against the new server",
-      client: release,
-      server: next,
-    ),
-    _Way(
-      "the new client against the last release's server",
-      client: next,
-      server: release,
-    ),
+    for (final (client, server) in [(against, next), (next, against)])
+      _Way(
+        '${client.client} against ${server.server}',
+        client: client,
+        server: server,
+      ),
   ];
 
   int get breaks => ways.fold(0, (sum, way) => sum + way.breaks);
@@ -901,8 +931,8 @@ final class _Check {
     final call = made.method;
     final served = way.server.endpoints[call.id];
     if (served == null) {
-      if (way.server == release) {
-        way.grows("${call.id}: new, and the last release's server lacks it");
+      if (way.server == against) {
+        way.grows('${call.id}: new, and ${against.server} lacks it');
         return;
       }
       final endpoint = next.endpoints.values.any(
@@ -911,7 +941,7 @@ final class _Check {
       way.breaking(
         '${call.id}: gone from the new server'
         '${endpoint ? '' : ' with its endpoint ${call.endpoint}'}, '
-        "and the last release's app calls it",
+        'and ${against.app} calls it',
       );
       return;
     }
@@ -931,16 +961,15 @@ final class _Check {
         way.breaking(_missing(way, at, reader: way.server));
       }
     }
-    // An argument the last release's app passes, which the new server would
-    // ignore; one the new app passes is growth, which the last release's
-    // server ignores.
+    // An argument the earlier app passes, which the new server would ignore;
+    // one the new app passes is growth, which the earlier server ignores.
     if (way.server == next) {
       for (final MapEntry(key: name, value: sent) in call.arguments.entries) {
         if (!served.arguments.containsKey(name) &&
             (!sent.nullable || made.sent.contains(name))) {
           way.breaking(
             '${call.id}($name): gone from the new server, '
-            "and the last release's app passes it",
+            'and ${against.app} passes it',
           );
         }
       }

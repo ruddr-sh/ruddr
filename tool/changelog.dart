@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'changelog_versions.dart';
+
 /// Manages the pending changelog entries in `changelog.d`.
 ///
 /// See `changelog.d/README.md` for the process. Run from the repository root,
@@ -717,8 +719,7 @@ Future<void> _installed({required String? installs}) async {
   final written = <String>[];
   for (final line in lines) {
     written.add(line);
-    final heading = _sectionPattern.firstMatch(line);
-    if (named[heading?.group(1)] case final commit?) {
+    if (named[versionHeadedBy(line)] case final commit?) {
       written.add(_installedLine(commit));
     }
   }
@@ -1189,18 +1190,6 @@ String _sectionOf(
   return '## $version\n${_installedLine(at)}\n\n${lines.join('\n')}\n';
 }
 
-/// A version heading of the changelog.
-final _sectionPattern = RegExp(r'^## (\d+\.\d+\.\d+(?:-\d+)?)\s*$');
-
-/// The line under a version's heading naming the commit it was installed
-/// from ([_installedLine]).
-final _installedPattern = RegExp(r'^<!-- at ([0-9a-f]{8}) -->$');
-
-/// The line that makes a version a release ([_releasedLine]).
-final _releasedPattern = RegExp(
-  r'^<!-- released (\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ) -->$',
-);
-
 /// An entry a version of the changelog holds, its file named after it.
 final _foldedPattern = RegExp(
   r'^- ((?:\w+): .+) <!-- (\d{14}-[A-Z][1-9]\d*[a-z]?\.md) -->$',
@@ -1215,50 +1204,35 @@ List<_Section> _readSections() {
   if (!changelog.existsSync()) return const [];
   final sections = <_Section>[];
   final errors = <String>[];
-  for (final (index, line) in changelog.readAsLinesSync().indexed) {
-    if (_sectionPattern.firstMatch(line) case final heading?) {
-      sections.add(_Section(heading.group(1)!));
-      continue;
-    }
-    // The commit it was installed from, the line under its heading.
-    final named = sections.isEmpty
-        ? null
-        : _installedPattern.firstMatch(line.trim());
-    if (named != null) {
-      sections.last.at ??= named.group(1);
-      continue;
-    }
-    final released = sections.isEmpty
-        ? null
-        : _releasedPattern.firstMatch(line.trim());
-    if (released != null) {
-      sections.last.released ??= DateTime.parse(released.group(1)!);
-      continue;
-    }
-    if (sections.isEmpty || !line.startsWith('- ')) continue;
-    if (sections.last.isRelease) {
-      final (read, error) = _ReleaseLine.read(line.substring(2).trimRight());
-      if (read != null) {
-        sections.last.lines.add(read);
-      } else {
-        errors.add('$_changelogFile:${index + 1}: $error');
+  for (final version in versionsIn(changelog.readAsLinesSync())) {
+    final section = _Section(version);
+    sections.add(section);
+    for (final (:number, text: line) in version.others) {
+      if (!line.startsWith('- ')) continue;
+      if (section.isRelease) {
+        final (read, error) = _ReleaseLine.read(line.substring(2).trimRight());
+        if (read != null) {
+          section.lines.add(read);
+        } else {
+          errors.add('$_changelogFile:$number: $error');
+        }
+        continue;
       }
-      continue;
+      final match = _foldedPattern.firstMatch(line.trimRight());
+      final entry = match?.group(1);
+      final error = entry == null
+          ? 'expected "- <type>: <Description> <!-- <entry file> -->".'
+          : _validateEntry(entry);
+      if (error != null) {
+        errors.add('$_changelogFile:$number: $error');
+        continue;
+      }
+      section.entries.add((
+        file: match!.group(2)!,
+        type: entry!.substring(0, entry.indexOf(':')),
+        text: entry.substring(entry.indexOf(':') + 1).trim(),
+      ));
     }
-    final match = _foldedPattern.firstMatch(line.trimRight());
-    final entry = match?.group(1);
-    final error = entry == null
-        ? 'expected "- <type>: <Description> <!-- <entry file> -->".'
-        : _validateEntry(entry);
-    if (error != null) {
-      errors.add('$_changelogFile:${index + 1}: $error');
-      continue;
-    }
-    sections.last.entries.add((
-      file: match!.group(2)!,
-      type: entry!.substring(0, entry.indexOf(':')),
-      text: entry.substring(entry.indexOf(':') + 1).trim(),
-    ));
   }
   if (errors.isNotEmpty) {
     _fail('Invalid entries in $_changelogFile:\n${errors.join('\n')}');
@@ -1640,22 +1614,20 @@ class _Version implements Comparable<_Version> {
 /// A version of the changelog: an install's, with the entries it holds in
 /// its order, or a release's, with its lines.
 class _Section {
-  _Section(this.version);
+  _Section(this._read);
 
-  final String version;
+  /// Its heading and what stands under it, as [versionsIn] reads them.
+  final ChangelogVersion _read;
 
-  /// The commit it was installed from, or a release was cut from, by its
-  /// first 8 characters; null for one that names none.
-  String? at;
+  String get version => _read.version;
+  String? get at => _read.at;
+  DateTime? get released => _read.released;
+  bool get isRelease => _read.isRelease;
 
-  /// When it was cut, for a release; null for an install's version.
-  DateTime? released;
   final entries = <({String file, String type, String text})>[];
 
   /// A release's own lines, in their order; none for an install's version.
   final lines = <_ReleaseLine>[];
-
-  bool get isRelease => released != null;
 
   _Version get number => _Version.parse(version)!;
 
