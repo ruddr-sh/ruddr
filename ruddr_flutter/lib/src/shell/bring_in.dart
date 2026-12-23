@@ -136,6 +136,24 @@ class BringIn extends Notifier<BringInState?> {
   /// place, coming or in, when a newer list leaves them.
   final _asked = <String>{};
 
+  /// The look at what runs under way, launch's or one asked since
+  /// ([look]), which ends with whether it opened it by itself.
+  Completer<bool>? _looking;
+
+  /// Looks at what runs as launch's look does (agents.md, *A first start
+  /// shows your running agents*), opening it by itself when an agent runs
+  /// and nothing else opened, and gives back whether it opened: launch's
+  /// own look while it's under way, else one afresh, as a first start's
+  /// minutes end, which go on to a new chat only when it didn't (A401).
+  Future<bool> look() {
+    if (_looking case final looking? when !looking.isCompleted) {
+      return looking.future;
+    }
+    if (state != null) return Future.value(true);
+    _follow(atLaunch: true);
+    return _looking!.future;
+  }
+
   @override
   BringInState? build() {
     ref.onDispose(_unfollow);
@@ -147,6 +165,13 @@ class BringIn extends Notifier<BringInState?> {
       if (listed.isEmpty) _follow(atLaunch: true);
     }, fireImmediately: true);
     return null;
+  }
+
+  /// The look under way ended, having [opened] it by itself or not.
+  void _lookEnded({required bool opened}) {
+    if (_looking case final looking? when !looking.isCompleted) {
+      looking.complete(opened);
+    }
   }
 
   /// Opens it as its button beside Chats' + does, in the chat area's
@@ -178,7 +203,8 @@ class BringIn extends Notifier<BringInState?> {
   /// server's last list may hold a session that stopped since (agents.md,
   /// *A first start shows your running agents*, not an empty list).
   void _follow({bool atLaunch = false}) {
-    _unfollow();
+    if (atLaunch && (_looking?.isCompleted ?? true)) _looking = Completer();
+    _unfollow(endsLook: !atLaunch);
     var waiting = atLaunch;
     _following = ref
         .read(backendProvider)
@@ -190,16 +216,19 @@ class BringIn extends Notifier<BringInState?> {
             if (waiting) {
               if (state != null || _elseOpen()) {
                 _unfollow();
+                _lookEnded(opened: false);
               } else if (told.read) {
                 waiting = false;
-                if (found.any(
+                final running = found.any(
                   (each) => each.agents.any((agent) => agent.running),
-                )) {
+                );
+                if (running) {
                   _asked.clear();
                   state = BringInState(found: found, read: true);
                 } else {
                   _unfollow();
                 }
+                _lookEnded(opened: running);
               }
               return;
             }
@@ -224,22 +253,28 @@ class BringIn extends Notifier<BringInState?> {
           onError: (Object error, StackTrace stack) {
             _report(error, stack, 'reading what Bring in finds');
             final shown = state;
+            if (waiting) _lookEnded(opened: false);
             if (!ref.mounted || waiting || shown == null) return;
             if (shown.found == null) state = shown.copyWith(failure: error);
           },
         );
   }
 
-  /// Whether a new chat, a chat or a page opened, which launch's Bring in
-  /// gives way to.
+  /// Whether a new chat, a chat, a page or Roles and teams opened, which a
+  /// look's Bring in gives way to.
   bool _elseOpen() =>
       ref.read(newChatProvider) != null ||
       ref.read(openChatIdProvider) != null ||
-      ref.read(openPageProvider) != null;
+      ref.read(openPageProvider) != null ||
+      ref.read(rolesViewProvider) != null;
 
-  void _unfollow() {
+  /// Follows what the server finds no more. The look under way, unless it
+  /// opened it, ends opening nothing, but where it doesn't [endsLook], as a
+  /// look's own follow starts.
+  void _unfollow({bool endsLook = true}) {
     unawaited(_following?.cancel());
     _following = null;
+    if (endsLook) _lookEnded(opened: false);
   }
 
   /// Follows what the server finds again, after it couldn't be asked.

@@ -1,0 +1,194 @@
+import 'dart:async';
+
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/chat.dart';
+import 'package:ruddr_flutter/src/model/machine.dart';
+import 'package:ruddr_flutter/src/shell/changes_state.dart';
+import 'package:ruddr_flutter/src/shell/first_minutes.dart';
+import 'package:ruddr_flutter/src/theme/palette.dart';
+import 'package:ruddr_flutter/src/widgets/glyph.dart';
+
+import 'app.dart' show deliver;
+import 'machine.dart' show showDesktop;
+import 'motion.dart' show motionLimit;
+
+// A first start's minutes as the tests start and read them (A401;
+// startup.md, *The first minutes*): the server's machine as it reads what
+// this machine lacks, what Ruddr adds and the agents' logins, and the
+// words the view and its line stand with.
+
+/// What the server couldn't find of [what], a tool's name, an agent's
+/// command when [agent] names its agent.
+MachineGap gapOf(String what, {AgentKind? agent}) => MachineGap(
+  what: what,
+  words: "There's no $what on your login shell's PATH.",
+  agent: agent,
+);
+
+/// The registry's agents as the tests name them.
+const antigravity = AgentKind('antigravity');
+const grok = AgentKind('grok');
+
+/// hc's gap, as the server reads it of a machine without it.
+final hcGap = gapOf(MachineGap.hc);
+
+/// The machine as a first start's server reads it: what it [missing],
+/// what it's [adding], the agents [signedOut], the kinds of account they
+/// sign in with, [signInWays], and the one [signingIn], and whether hc's
+/// core answers, as it does unless told.
+Machine readingWith({
+  List<MachineGap> missing = const [],
+  MachineAdding? adding,
+  List<AgentKind> signedOut = const [],
+  List<AgentSignInWay> signInWays = const [],
+  AgentKind? signingIn,
+  bool coreAnswers = true,
+}) => Machine(
+  coreAnswers: coreAnswers,
+  missing: missing,
+  adding: adding,
+  signedOut: signedOut,
+  signInWays: signInWays,
+  signingIn: signingIn,
+);
+
+/// The kinds of account Grok Build signs in with, as the server names
+/// them, in its order.
+const grokWays = [
+  AgentSignInWay(agent: grok, id: 'cursor', name: 'Cursor account'),
+  AgentSignInWay(agent: grok, id: 'grok', name: 'Grok account'),
+];
+
+/// A server the registry's four agents run on, holding no chat, that
+/// reads no machine until the test reads it ([answerWith]), as a first
+/// start's isn't up yet.
+FakeBackend notAnsweringYet() =>
+    FakeBackend(described: FakeAgents.registry)
+      ..firstReading = Completer<void>().future;
+
+/// Starts the window on [backend] at a desktop drawing's size, or
+/// [window]'s: where no build of Ruddr ran before, unless [later], with any
+/// other [overrides].
+Future<void> startFirst(
+  WidgetTester tester,
+  FakeBackend backend, {
+  bool later = false,
+  Size? window,
+  List<Override> overrides = const [],
+}) => showDesktop(
+  tester,
+  backend,
+  window: window,
+  overrides: [
+    changesAtStartProvider.overrideWithValue(KnownChanges(firstHere: !later)),
+    ...overrides,
+  ],
+);
+
+/// The server reads its machine as [machine], and the window takes it.
+Future<void> answerWith(
+  WidgetTester tester,
+  FakeBackend backend,
+  Machine machine,
+) async {
+  backend.machine = machine;
+  await deliver(tester);
+}
+
+/// Lets what the backend or a click changed reach the view, and what that
+/// starts run to its end: a stop's words cross-fading to the next, the line
+/// filling, or a new chat opening in the view's place, a frame later.
+Future<void> letItMove(WidgetTester tester) async {
+  await deliver(tester);
+  await tester.pump();
+  await tester.pump(motionLimit);
+  await tester.pump();
+}
+
+/// The first minutes' view.
+Finder get firstMinutes => find.byType(FirstMinutesView);
+
+/// The first minutes' line.
+Finder get firstLine => find.byType(FirstLine);
+
+/// What the view says over its line, in order: its heading, its sentence,
+/// then what it offers to press, a tile's name or a button's words.
+List<String> firstSays(WidgetTester tester) => [
+  for (final text
+      in find
+          .descendant(of: firstMinutes, matching: find.byType(Text))
+          .evaluate())
+    if (find
+        .descendant(of: firstLine, matching: find.byWidget(text.widget))
+        .evaluate()
+        .isEmpty)
+      (text.widget as Text).data ?? '',
+];
+
+/// How the line stands: each stop's words, a done one's with its check,
+/// " ✓", and the one it's at in ink, " ●".
+List<String> lineStands(WidgetTester tester) {
+  final ink = Palette.of(tester.element(firstLine)).ink;
+  return [
+    for (final text
+        in find
+            .descendant(of: firstLine, matching: find.byType(Text))
+            .evaluate())
+      [
+        (text.widget as Text).data,
+        if (find
+            .descendant(
+              of: find
+                  .ancestor(
+                    of: find.byWidget(text.widget),
+                    matching: find.byType(Column),
+                  )
+                  .first,
+              matching: find.byWidgetPredicate(
+                (widget) => widget is Glyph && widget.data == Glyphs.check,
+              ),
+            )
+            .evaluate()
+            .isNotEmpty)
+          ' ✓',
+        if (DefaultTextStyle.of(text).style.color == ink) ' ●',
+      ].join(),
+  ];
+}
+
+/// How far each stop's dot stands from the line's track, its middle below
+/// the track's, in the line's order.
+List<double> dotsOffTrack(WidgetTester tester) {
+  final track = tester
+      .getCenter(
+        find.descendant(of: firstLine, matching: find.byType(ClipRRect)),
+      )
+      .dy;
+  final dots = find.descendant(
+    of: firstLine,
+    matching: find.byType(AnimatedContainer),
+  );
+  return [
+    for (var index = 0; index < dots.evaluate().length; index++)
+      tester.getCenter(dots.at(index)).dy - track,
+  ];
+}
+
+/// The tile of [program], the agent the registry names so.
+Finder tileOf(String program) => find.byWidgetPredicate(
+  (widget) => widget is AgentTileView && widget.agent.program == program,
+);
+
+/// What [program]'s tile shows under its mark.
+String tileSays(WidgetTester tester, String program) => tester
+    .widget<Text>(
+      find.descendant(of: tileOf(program), matching: find.byType(Text)),
+    )
+    .data!;
+
+/// The view's button saying [words].
+Finder firstButton(String words) =>
+    find.descendant(of: firstMinutes, matching: find.text(words));

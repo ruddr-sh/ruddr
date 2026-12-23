@@ -220,6 +220,33 @@ class _StepsEachFrameTo extends Matcher {
   );
 }
 
+/// Matches what a view that goes reads at each of its frames, null once
+/// it's gone: each one a step toward 0 past the one before, at least two of
+/// them drawn, then gone for good, as a switcher lets a view go the frame
+/// its fade ends. One that goes at once, or stands still a frame, skips the
+/// way motion.md's tests ask it to show.
+const Matcher fadesEachFrameAway = _FadesEachFrameAway();
+
+class _FadesEachFrameAway extends Matcher {
+  const _FadesEachFrameAway();
+
+  @override
+  bool matches(Object? item, Map<Object?, Object?> matchState) {
+    if (item is! List<double?>) return false;
+    final gone = item.indexOf(null);
+    if (gone < 2 || item.skip(gone).any((each) => each != null)) return false;
+    for (var at = 1; at < gone; at++) {
+      if (item[at]! >= item[at - 1]!) return false;
+    }
+    return true;
+  }
+
+  @override
+  Description describe(Description description) => description.add(
+    'a step toward 0 at each frame, at least two drawn, then gone',
+  );
+}
+
 /// The ground of the line [lineReaching] gives.
 const groundKey = ValueKey('ground');
 

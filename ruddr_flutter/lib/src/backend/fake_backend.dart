@@ -9749,6 +9749,94 @@ class FakeBackend implements Backend {
     machine = _machine.copyWith(coreAnswers: true);
   }
 
+  /// What each add asked for, in order (A401): a tool's name, as its gap
+  /// names it.
+  final added = <String>[];
+
+  /// What fails each add as the server answers it; none while null.
+  Object? addRefusal;
+
+  /// Adds [what] as the server starts its installer (A401): the machine
+  /// reads it under way, until the test ends it ([addEnded]).
+  @override
+  Future<void> addToMachine(String what) async {
+    added.add(what);
+    if (addRefusal case final refusal?) throw refusal;
+    machine = _machine.copyWith(adding: MachineAdding(what));
+  }
+
+  /// Ends the add under way as its installer does: [failed], in its words,
+  /// else in, its gap leaving and an agent's signed out, as a login of its
+  /// own isn't there yet.
+  void addEnded({String? failed}) {
+    final adding = _machine.adding;
+    if (adding == null) return;
+    if (failed != null) {
+      machine = _machine.copyWith(
+        adding: MachineAdding(adding.what, failed: failed),
+      );
+      return;
+    }
+    final gap = _machine.missing
+        .where((each) => each.what == adding.what)
+        .firstOrNull;
+    machine = _machine.copyWith(
+      missing: [
+        for (final each in _machine.missing)
+          if (each.what != adding.what) each,
+      ],
+      adding: null,
+      signedOut: switch (gap?.agent) {
+        final agent? => [...?_machine.signedOut, agent],
+        null => _machine.signedOut,
+      },
+    );
+  }
+
+  /// The agents whose sign-in was asked, in order, each with the kind of
+  /// account chosen, none for an agent with one way, and how many times
+  /// one was cancelled (A401).
+  final agentSignIns = <(AgentKind, String?)>[];
+  var agentSignInCancels = 0;
+
+  /// What fails each agent's sign-in as the server answers it; none while
+  /// null.
+  Object? agentSignInRefusal;
+
+  /// Whether each agent opens its maker's page itself as its sign-in
+  /// starts, as Codex does on a Mac, the server answering with no address.
+  var agentSignInOpensItsPage = false;
+
+  /// The address of an agent's maker's sign-in page: a made-up one.
+  static String agentSignInLinkOf(AgentKind agent) =>
+      'https://sign-in.example/${agent.name}';
+
+  /// Starts [agent]'s sign-in, waiting in your browser from now on, until
+  /// the test signs it in ([agentSignedIn]) or it's cancelled: with its
+  /// maker's page's address, or none when [agentSignInOpensItsPage].
+  @override
+  Future<String?> signInAgent(AgentKind agent, {String? way}) async {
+    agentSignIns.add((agent, way));
+    if (agentSignInRefusal case final refusal?) throw refusal;
+    machine = _machine.copyWith(signingIn: agent);
+    return agentSignInOpensItsPage ? null : agentSignInLinkOf(agent);
+  }
+
+  @override
+  Future<void> cancelAgentSignIn() async {
+    agentSignInCancels++;
+    machine = _machine.copyWith(signingIn: null);
+  }
+
+  /// [agent]'s login reads in, as once you're in in your browser.
+  void agentSignedIn(AgentKind agent) => machine = _machine.copyWith(
+    signedOut: [
+      for (final each in _machine.signedOut ?? const <AgentKind>[])
+        if (each != agent) each,
+    ],
+    signingIn: null,
+  );
+
   /// How many times the server was asked to restart from the build the
   /// Mac app carries (S309).
   var serverRestarts = 0;
@@ -10500,6 +10588,10 @@ abstract final class FakeAgents {
 
   /// Claude, Codex and Grok, in the registry's order.
   static const withGrok = Agents([claude, codex, grok]);
+
+  /// The four agents the server's registry lists, in its order (A401):
+  /// Claude, Codex, Antigravity and Grok.
+  static const registry = Agents([claude, codex, antigravity, grok]);
 }
 
 /// Grok's own mark, LobeHub Icons' (MIT, © LobeHub), as the server's

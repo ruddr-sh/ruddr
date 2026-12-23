@@ -29,6 +29,11 @@ class Machine {
     this.coreAnswers,
     this.windowsStopped,
     this.proxyPort,
+    this.missing = const [],
+    this.adding,
+    this.signedOut,
+    this.signingIn,
+    this.signInWays = const [],
   });
 
   /// Windows' CPU in use, in percent: busy time, as Process Explorer shows
@@ -126,6 +131,47 @@ class Machine {
   /// setting, and from a server before S375.
   final int? proxyPort;
 
+  /// What the server couldn't find on this machine (S137; platform.md,
+  /// *What every machine needs*), hc or an agent's command among them,
+  /// each gap leaving once Ruddr added it (startup.md, *The first
+  /// minutes*); none when it found all.
+  final List<MachineGap> missing;
+
+  /// What Ruddr adds to this machine now, or couldn't add, with its
+  /// installer's words (A401; startup.md, *The first minutes*); null while
+  /// it adds nothing, and from a server before S580.
+  final MachineAdding? adding;
+
+  /// The agents found here with no login of their own (A401), each leaving
+  /// once its login reads in; null from a server before S580, which can't
+  /// tell, and whose first start goes on as before it.
+  final List<AgentKind>? signedOut;
+
+  /// The agent whose sign-in waits in your browser (A401); null while none
+  /// does.
+  final AgentKind? signingIn;
+
+  /// The kinds of account each agent in [signedOut] signs in with, for one
+  /// that takes more than one, in its own order (A401): today Grok Build's
+  /// Cursor account and Grok account. None for an agent with one way.
+  final List<AgentSignInWay> signInWays;
+
+  /// The kinds of account [kind] signs in with, in its order; none when it
+  /// takes one alone.
+  List<AgentSignInWay> waysOf(AgentKind kind) => [
+    for (final way in signInWays)
+      if (way.agent == kind) way,
+  ];
+
+  /// [kind]'s gap, its command not found here; none for an agent this
+  /// machine has.
+  MachineGap? gapOf(AgentKind kind) =>
+      missing.where((gap) => gap.agent == kind).firstOrNull;
+
+  /// The gap of hc, which runs the agents; none while this machine has it.
+  MachineGap? get hcGap =>
+      missing.where((gap) => gap.what == MachineGap.hc).firstOrNull;
+
   /// It as the app shows it after [last], the reading before it (S301;
   /// startup.md, *What the server doesn't know yet is unknown, never
   /// false*): each figure it hasn't read, null, keeps [last]'s, but those
@@ -136,7 +182,8 @@ class Machine {
   /// subscription's windows it hasn't read yet. What it says of
   /// its own state, its VM, whether hc's core answers and why Windows'
   /// figures stopped, which subscriptions there are and until when each is
-  /// out ([Subscription.readAs]), and its proxy's port, stand as given.
+  /// out ([Subscription.readAs]), its proxy's port, what it lacks and what
+  /// it adds, and its agents' logins, stand as given.
   Machine over(Machine? last) {
     if (last == null) return this;
     final windows = windowsStopped == null;
@@ -207,14 +254,23 @@ class Machine {
       coreAnswers: coreAnswers,
       windowsStopped: windowsStopped,
       proxyPort: proxyPort,
+      missing: missing,
+      adding: adding,
+      signedOut: signedOut,
+      signingIn: signingIn,
+      signInWays: signInWays,
     );
   }
 
   /// It with [remaining], [providers] and [subscriptions] as given, as a
   /// vendor's reading changes them alone, the distro the server runs in,
   /// [wslDistro], whether hc's core [coreAnswers], as its start changes
-  /// it, and its [name], as a rename changes it; the rest as it was, why
-  /// Windows' figures stopped and its proxy's port too.
+  /// it, its [name], as a rename changes it, and what it lacks, [missing],
+  /// what Ruddr [adding] adds and its agents' logins, [signedOut] and
+  /// [signingIn], and the kinds of account they sign in with,
+  /// [signInWays], as Ruddr's adds and the agents' sign-ins change them
+  /// (A401), [adding], [signedOut] and [signingIn] null when given so; the rest as it
+  /// was, why Windows' figures stopped and its proxy's port too.
   Machine copyWith({
     List<UsageWindow>? remaining,
     List<ProviderReading>? providers,
@@ -222,6 +278,11 @@ class Machine {
     String? wslDistro,
     bool? coreAnswers,
     String? name,
+    List<MachineGap>? missing,
+    Object? adding = _same,
+    Object? signedOut = _same,
+    Object? signingIn = _same,
+    List<AgentSignInWay>? signInWays,
   }) => Machine(
     cpu: cpu,
     ramTotal: ramTotal,
@@ -242,7 +303,88 @@ class Machine {
     coreAnswers: coreAnswers ?? this.coreAnswers,
     windowsStopped: windowsStopped,
     proxyPort: proxyPort,
+    missing: missing ?? this.missing,
+    adding: adding == _same ? this.adding : adding as MachineAdding?,
+    signedOut: signedOut == _same
+        ? this.signedOut
+        : signedOut as List<AgentKind>?,
+    signingIn: signingIn == _same ? this.signingIn : signingIn as AgentKind?,
+    signInWays: signInWays ?? this.signInWays,
   );
+
+  /// What [copyWith] keeps as it was, of what it can set to none.
+  static const _same = Object();
+}
+
+/// Something the server couldn't find on this machine (S137): a tool, by
+/// [what], its name, as hc or an agent's command, with what that turns off,
+/// in [words]; an agent's names its [agent], whose command it is, as `agy`
+/// is Antigravity's (A401). Null [agent] for the server's own tools, and
+/// from a server before S580.
+@immutable
+class MachineGap {
+  const MachineGap({required this.what, required this.words, this.agent});
+
+  /// What hc's gap names.
+  static const hc = 'hc';
+
+  final String what;
+  final String words;
+  final AgentKind? agent;
+
+  @override
+  bool operator ==(Object other) =>
+      other is MachineGap &&
+      other.what == what &&
+      other.words == words &&
+      other.agent == agent;
+
+  @override
+  int get hashCode => Object.hash(what, words, agent);
+}
+
+/// A kind of account [agent] signs in with (A401; startup.md, *The first
+/// minutes*), as Grok Build's Cursor account and Grok account: [id], what
+/// its sign-in takes, and [name], what its tile says.
+@immutable
+class AgentSignInWay {
+  const AgentSignInWay({
+    required this.agent,
+    required this.id,
+    required this.name,
+  });
+
+  final AgentKind agent;
+  final String id;
+  final String name;
+
+  @override
+  bool operator ==(Object other) =>
+      other is AgentSignInWay &&
+      other.agent == agent &&
+      other.id == id &&
+      other.name == name;
+
+  @override
+  int get hashCode => Object.hash(agent, id, name);
+}
+
+/// What Ruddr adds to this machine (A401; startup.md, *The first
+/// minutes*): [what], a tool's name as its gap names it, under way, or,
+/// with [failed], not added, in its installer's own last words.
+@immutable
+class MachineAdding {
+  const MachineAdding(this.what, {this.failed});
+
+  final String what;
+  final String? failed;
+
+  @override
+  bool operator ==(Object other) =>
+      other is MachineAdding && other.what == what && other.failed == failed;
+
+  @override
+  int get hashCode => Object.hash(what, failed);
 }
 
 /// What the server last heard of a vendor (S145; machine.md, *Providers*):

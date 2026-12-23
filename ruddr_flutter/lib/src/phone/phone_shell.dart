@@ -10,6 +10,7 @@ import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/decision.dart';
 import '../model/pairing.dart';
+import '../shell.dart' show Shell;
 import '../shell/agent_card.dart';
 import '../shell/bring_in.dart';
 import '../shell/chat_area.dart' show viewRise;
@@ -18,6 +19,8 @@ import '../shell/chat_name.dart';
 import '../shell/context_donut.dart';
 import '../shell/decisions_state.dart';
 import '../shell/files_state.dart';
+import '../shell/first_minutes.dart'
+    show FirstMinutesView, firstMinutesProvider;
 import '../shell/input_while_shown.dart';
 import '../shell/kept_views.dart';
 import '../shell/menu_toast.dart' show menuToastProvider;
@@ -31,6 +34,7 @@ import '../shell/project_work.dart' show CodeShows, codeShowsProvider;
 import '../shell/phone_decision.dart';
 import '../shell/quick_note.dart';
 import '../shell/rail_state.dart';
+import '../shell/status_bar.dart' show StartLineFoot;
 import '../shell/roles_view.dart' show RolesAndTeams, rolesViewProvider;
 import '../shell/theme_choice.dart' show themeSaidProvider;
 import '../shell/thread_state.dart';
@@ -1044,6 +1048,12 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
                 ),
               ),
             ),
+            // On a desktop, the window's start line, at its foot under
+            // whatever shows, as the status bar holds it in the wide frame:
+            // Start the WSL, a step on its way, a failure (A401). A phone
+            // has none.
+            if (frame != null)
+              const Zoom(factor: Shell.zoom, child: StartLineFoot()),
             // A desktop window as narrow as the phone's frame keeps the note
             // dialog, which Ctrl+Shift+N opens at the window's bottom right
             // with no button for it (navigation.md, *Doors, menus and keys*,
@@ -1305,21 +1315,25 @@ class _KeyboardBack extends HookWidget {
 }
 
 /// Home, or Pair with your PC in its place while the phone keeps nothing
-/// (A315): another view, which fades in from below as the phone pairs, and
-/// from above as a reset takes it back to Pair with your PC; the one that
-/// goes only fades (motion.md, *Another view fades in*). While its keychain
-/// is read, as it starts, it shows neither, and the first comes at once.
-class _HomeOrFirst extends StatefulWidget {
+/// (A315), or a desktop's first minutes while a stop isn't done, in a
+/// window narrowed to the phone's frame (A401; startup.md, *The first
+/// minutes*), what you open standing over them and its way back leading to
+/// them again: another view, which fades in from below as the phone pairs
+/// or the first minutes end, and from above as a reset takes it back to
+/// Pair with your PC; the one that goes only fades (motion.md, *Another
+/// view fades in*). While its keychain is read, as it starts, it shows
+/// none, and the first comes at once.
+class _HomeOrFirst extends ConsumerStatefulWidget {
   const _HomeOrFirst({required this.stand});
 
   /// Where the phone stands with its pairing.
   final AppPairing stand;
 
   @override
-  State<_HomeOrFirst> createState() => _HomeOrFirstState();
+  ConsumerState<_HomeOrFirst> createState() => _HomeOrFirstState();
 }
 
-class _HomeOrFirstState extends State<_HomeOrFirst> {
+class _HomeOrFirstState extends ConsumerState<_HomeOrFirst> {
   /// Whether the view that shows came at once: the first, once the
   /// keychain was read.
   var _atOnce = true;
@@ -1333,6 +1347,7 @@ class _HomeOrFirstState extends State<_HomeOrFirst> {
   @override
   Widget build(BuildContext context) {
     final unpaired = widget.stand == AppPairing.unpaired;
+    final first = ref.watch(firstMinutesProvider);
     final Widget view = switch (widget.stand) {
       AppPairing.reading => const SizedBox.expand(
         key: ValueKey(AppPairing.reading),
@@ -1342,6 +1357,10 @@ class _HomeOrFirstState extends State<_HomeOrFirst> {
         // Nothing reaches it while Scan or Type it is over it.
         shows: (ref) => ref.read(pairScreenProvider) == null,
         child: const PairWithPcScreen(),
+      ),
+      _ when first != null => FirstMinutesView(
+        key: const ValueKey(FirstMinutesView),
+        minutes: first,
       ),
       _ => const Home(key: ValueKey(Home)),
     };

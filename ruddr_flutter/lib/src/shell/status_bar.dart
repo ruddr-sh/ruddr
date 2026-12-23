@@ -74,7 +74,7 @@ import 'window_keys.dart' show Keys;
 /// (loading.md, *Out of reach*). On Windows, with WSL off, its start offers
 /// Start the WSL instead, and says each step on the way back; and with no
 /// core answering the server, it says so, and starts it on a click
-/// (startup.md; [useFootLine]). For a moment after Ctrl+Shift+L, its start
+/// (startup.md; [startLineProvider]). For a moment after Ctrl+Shift+L, its start
 /// says the theme it turned to (navigation.md, *Ctrl+Shift+L turns the
 /// theme*).
 ///
@@ -113,7 +113,7 @@ class StatusBar extends HookConsumerWidget {
     // step on the way back; with no core answering the server, it says so
     // (startup.md).
     final reach = ref.watch(serverReachProvider);
-    final said = useFootLine(ref);
+    final said = ref.watch(startLineProvider);
     final paint = said?.painted ?? false
         ? unreachedPaint(palette, palette.surface)
         : null;
@@ -494,6 +494,69 @@ class StatusBar extends HookConsumerWidget {
       ),
     );
   }
+}
+
+/// The window's start line, at the foot of the phone's frame on a desktop,
+/// under whatever it shows (A401): what the status bar's start is to the
+/// wide frame, [FootLineView] with its words and buttons, painted as the bar
+/// is, opening in place as the line says something and folding away as it
+/// says nothing more. The line is the window's one fact
+/// ([startLineProvider]), so a line in sight stays in sight as the window
+/// crosses from one frame to the other. Its words take as many lines as
+/// they need, and a button stands under them where it doesn't fit beside
+/// them; what folds away takes no click (A401's round 5 ruling). A phone
+/// itself has none.
+class StartLineFoot extends ConsumerWidget {
+  const StartLineFoot({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final said = ref.watch(startLineProvider);
+    final paint = said?.painted ?? false
+        ? unreachedPaint(palette, palette.surface)
+        : null;
+    return _Leaving(
+      leaving: said == null,
+      child: Fold(
+        child: switch (said) {
+          null => null,
+          final said => Container(
+            constraints: const BoxConstraints(minHeight: StatusBar.height),
+            color: paint?.ground ?? palette.surface,
+            foregroundDecoration: BoxDecoration(
+              border: PixelBorder.of(
+                context,
+                top: BorderSide(color: paint?.line ?? palette.line),
+              ),
+            ),
+            padding: const EdgeInsets.fromLTRB(10, 2, 10, 2),
+            alignment: Alignment.centerLeft,
+            child: Builder(
+              builder: (context) => IgnorePointer(
+                ignoring: _Leaving.of(context),
+                child: FootLineView(said, wraps: true),
+              ),
+            ),
+          ),
+        },
+      ),
+    );
+  }
+}
+
+/// Whether the start line's foot folds away, what it shows taking no click
+/// as it does.
+class _Leaving extends InheritedWidget {
+  const _Leaving({required this.leaving, required super.child});
+
+  final bool leaving;
+
+  static bool of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_Leaving>()?.leaving ?? false;
+
+  @override
+  bool updateShouldNotify(_Leaving oldWidget) => leaving != oldWidget.leaving;
 }
 
 /// What Providers shows from while its own button opened it: the door that

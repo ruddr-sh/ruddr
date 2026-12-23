@@ -21,6 +21,7 @@ import '../shell/pairing_state.dart';
 import '../shell/pause_all.dart';
 import '../shell/providers_panel.dart';
 import '../shell/time.dart';
+import '../shell/window_frame.dart' show windowFrameProvider;
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
@@ -63,16 +64,22 @@ class MachineFoot extends HookConsumerWidget {
     if (ref.watch(leaveDemoProvider) case final leave?) {
       return DemoBand(onLeave: leave);
     }
-    // While the server can't be reached, the foot is painted and says so in
-    // place of the figures, which are from before (loading.md); so it does
-    // while another holds this app's claim (S269; the pairing page, 12),
-    // and while the server answers and hc's core doesn't, with nothing to
-    // tap: the desktop's foot starts it (design page 41, What holds for
-    // all).
+    // While the server can't be reached, the phone's foot is painted and
+    // says so in place of the figures, which are from before (loading.md);
+    // so it does while another holds this app's claim (S269; the pairing
+    // page, 12), and while the server answers and hc's core doesn't, with
+    // nothing to tap: the desktop's foot starts it (design page 41, What
+    // holds for all). On a desktop, the window's start line says each, in
+    // the frame's foot under Home ([StartLineFoot]), and Home's says
+    // nothing of the server or of WSL, words or button (A401's round 5
+    // ruling): wherever the window has a frame, where that foot stands.
+    final desktop = ref.watch(windowFrameProvider) != null;
     final reach = ref.watch(serverReachProvider);
+    final lost = !desktop && reach.lost;
     final pairing = ref.watch(appPairingProvider);
-    final unpaired = !reach.lost && pairing == AppPairing.held;
+    final unpaired = !desktop && !reach.lost && pairing == AppPairing.held;
     final coreMissing =
+        !desktop &&
         !reach.lost &&
         !unpaired &&
         ref.watch(
@@ -95,7 +102,7 @@ class MachineFoot extends HookConsumerWidget {
       final pc? when !ref.watch(pcAnswersProvider) => pc,
       _ => null,
     };
-    final paint = reach.lost || unpaired || coreMissing
+    final paint = lost || unpaired || coreMissing
         ? unreachedPaint(palette, palette.page)
         : null;
     return Container(
@@ -110,7 +117,7 @@ class MachineFoot extends HookConsumerWidget {
       child: paint != null
           ? Padding(
               padding: const EdgeInsets.symmetric(horizontal: 4),
-              child: reach.lost
+              child: lost
                   ? switch (moved) {
                       final pc? => PcMovedFoot(
                         name: ref.watch(machineCalledProvider),

@@ -9,6 +9,7 @@ import '../model/pairing.dart';
 import '../widgets/buttons.dart';
 import 'carried_server.dart';
 import 'changes_state.dart';
+import 'first_minutes.dart' show FirstStop, firstMinutesProvider;
 import 'machine_state.dart';
 import 'on_its_way.dart';
 import 'out_of_reach.dart';
@@ -664,50 +665,126 @@ final class FootTheme extends FootLine {
   bool get dimmed => false;
 }
 
-/// What the status bar's start says now; none for the bar as always. A
-/// step, and the ask whether WSL runs, show nothing for their first
-/// [onItsWayAfter], so one that's quicker never flickers (loading.md);
-/// from then on each next step shows at once, as a wait that replaces one
-/// already showing keeps it, with no new 500 ms (loading/p4 A). The theme
-/// Ctrl+Shift+L turned to shows while it's said ([FootTheme]), only where
-/// none of these does: what's out of reach, and its button, stand whole
-/// (loading.md, *Out of reach*).
-FootLine? useFootLine(WidgetRef ref) {
-  final reach = ref.watch(serverReachProvider);
-  final startup = ref.watch(startupProvider);
-  final core = ref.watch(
-    machineProvider.select((machine) => machine.value?.coreAnswers),
-  );
-  final unpaired = ref.watch(appPairingProvider) == AppPairing.held;
-  final step = useOnItsWay(switch (startup) {
-    StartupOnItsWay(:final step) => step,
-    _ => null,
-  });
-  final asked = useOnItsWay(startup is StartupChecking ? startup : null);
-  final theme = ref.watch(themeSaidProvider);
-  final line = switch (startup) {
-    StartupWslOff() => const FootWslOff(),
-    StartupWslFailed(:final why) => FootWslFailed(why),
-    StartupSetupFailed(:final why, :final update) => FootSetupFailed(
-      why,
-      update: update,
-    ),
-    StartupOnItsWay() => step == null ? null : FootOnItsWay(step),
-    StartupChecking() =>
-      asked != null && reach.lost ? FootUnreached(reach) : null,
-    StartupReading() => null,
-    StartupCoreRefused(:final why) =>
-      reach.lost ? FootUnreached(reach) : FootCoreMissing(why),
-    StartupIdle() =>
-      reach.lost
-          ? FootUnreached(reach)
-          : unpaired
-          ? const FootUnpaired()
-          : core == false
-          ? const FootCoreMissing()
-          : null,
-  };
-  return line ?? (theme == null ? null : FootTheme(theme));
+/// The window's start line (startup.md; loading.md, *Out of reach*): one
+/// fact, held once over the window's frames, which each frame draws in one
+/// place, the wide one at its status bar's start, the narrow one in its
+/// foot ([StartLineFoot]) (A401's round 5 ruling). What it shows, and since
+/// when, is held here, so that a line in sight stays in sight, with its
+/// wait and its button as they were, as the window crosses from one frame
+/// to the other. None for the bar as always.
+final startLineProvider = NotifierProvider<StartLine, FootLine?>(StartLine.new);
+
+/// What the window's start line says now. A step, and the ask whether WSL
+/// runs, show nothing for their first [onItsWayAfter], so one that's
+/// quicker never flickers (loading.md); from then on each next step shows
+/// at once, as a wait that replaces one already showing keeps it, with no
+/// new 500 ms (loading/p4 A). The theme Ctrl+Shift+L turned to shows while
+/// it's said ([FootTheme]), only where none of these does: what's out of
+/// reach, and its button, stand whole (loading.md, *Out of reach*). What a
+/// first start's Ruddr stop says in the chat's place, the line doesn't
+/// (design page 104, *The first minutes*): WSL's stays its own.
+class StartLine extends Notifier<FootLine?> {
+  /// The waits on their way, a step's and the ask's, each shown once it
+  /// has held for [onItsWayAfter], until it ends.
+  final _step = _HeldWait();
+  final _asked = _HeldWait();
+
+  @override
+  FootLine? build() {
+    // Read once, then told each change: what it holds outlives what it
+    // reads (Riverpod builds a notifier anew as what it watches changes).
+    void again(Object? _, Object? _) => state = _said();
+    ref
+      ..listen(serverReachProvider, again)
+      ..listen(startupProvider, again)
+      ..listen<bool?>(
+        machineProvider.select((machine) => machine.value?.coreAnswers),
+        again,
+      )
+      ..listen(appPairingProvider, again)
+      ..listen<ThemeChoice?>(themeSaidProvider, again)
+      ..listen<bool>(
+        firstMinutesProvider.select((first) => first?.at == FirstStop.ruddr),
+        again,
+      )
+      ..onDispose(_step.end)
+      ..onDispose(_asked.end);
+    return _said();
+  }
+
+  FootLine? _said() {
+    final reach = ref.read(serverReachProvider);
+    final startup = ref.read(startupProvider);
+    final core = ref.read(machineProvider).value?.coreAnswers;
+    final unpaired = ref.read(appPairingProvider) == AppPairing.held;
+    void shown() => state = _said();
+    final step = _step.holds(startup is StartupOnItsWay, onShown: shown);
+    final asked = _asked.holds(startup is StartupChecking, onShown: shown);
+    final theme = ref.read(themeSaidProvider);
+    final firstAtRuddr = ref.read(firstMinutesProvider)?.at == FirstStop.ruddr;
+    final line = switch (startup) {
+      StartupWslOff() => const FootWslOff(),
+      StartupWslFailed(:final why) => FootWslFailed(why),
+      StartupSetupFailed(:final why, :final update) => FootSetupFailed(
+        why,
+        update: update,
+      ),
+      StartupOnItsWay(step: final on) => step ? FootOnItsWay(on) : null,
+      StartupChecking() => asked && reach.lost ? FootUnreached(reach) : null,
+      StartupReading() => null,
+      StartupCoreRefused(:final why) =>
+        reach.lost ? FootUnreached(reach) : FootCoreMissing(why),
+      StartupIdle() =>
+        reach.lost
+            ? FootUnreached(reach)
+            : unpaired
+            ? const FootUnpaired()
+            : core == false
+            ? const FootCoreMissing()
+            : null,
+    };
+    final saidThere =
+        firstAtRuddr &&
+        switch (line) {
+          FootOnItsWay(step: StartStep.setup || StartStep.server) => true,
+          FootOnItsWay(step: StartStep.core) => true,
+          FootSetupFailed(update: false) || FootCoreMissing() => true,
+          _ => false,
+        };
+    final said = saidThere ? null : line;
+    return said ?? (theme == null ? null : FootTheme(theme));
+  }
+}
+
+/// A wait of the start line's: shown once it has held for [onItsWayAfter],
+/// and for as long as it holds after; once it ends, the next starts
+/// afresh.
+class _HeldWait {
+  Timer? _timer;
+  var _shown = false;
+
+  /// Whether the wait is shown, as it [holds] now: [onShown] is told once
+  /// one that holds has held long enough.
+  bool holds(bool holds, {required VoidCallback onShown}) {
+    if (!holds) {
+      end();
+      return false;
+    }
+    if (_shown || _timer != null) return _shown;
+    _timer = Timer(onItsWayAfter, () {
+      _timer = null;
+      _shown = true;
+      onShown();
+    });
+    return false;
+  }
+
+  /// It ends.
+  void end() {
+    _timer?.cancel();
+    _timer = null;
+    _shown = false;
+  }
 }
 
 /// [line] at the status bar's start (design page 41's `.reach`): painted
@@ -716,10 +793,16 @@ FootLine? useFootLine(WidgetRef ref) {
 /// Ctrl+Shift+L turned to, by the kit's sun or moon, the one it draws now.
 /// Each swaps for the next at once: the face's loop is all that moves
 /// (motion.md).
+///
+/// One that [wraps], as the narrow frame's foot draws it ([StartLineFoot]),
+/// takes as many lines as its words need, and a button stands under them
+/// where it doesn't fit beside them (A401's round 5 ruling): a failure's
+/// reason is read whole however narrow the window.
 class FootLineView extends ConsumerWidget {
-  const FootLineView(this.line, {super.key});
+  const FootLineView(this.line, {super.key, this.wraps = false});
 
   final FootLine line;
+  final bool wraps;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -728,29 +811,41 @@ class FootLineView extends ConsumerWidget {
       FootUnreached(:final reach) => UnreachedButton(
         reach: reach,
         onTap: startup.tryNow,
+        wraps: wraps,
       ),
-      FootWslOff() => Row(
-        mainAxisSize: MainAxisSize.min,
-        spacing: 12,
-        children: [
-          const FootWords(words: "WSL isn't running"),
-          Button(
-            label: 'Start the WSL',
-            look: ButtonLook.primary,
-            small: true,
-            onPressed: startup.startWsl,
-          ),
-        ],
-      ),
+      FootWslOff() => switch ([
+        FootWords(words: "WSL isn't running", wraps: wraps),
+        Button(
+          label: 'Start the WSL',
+          look: ButtonLook.primary,
+          small: true,
+          onPressed: startup.startWsl,
+        ),
+      ]) {
+        // Beside its words while it fits there, else under them.
+        final parts when wraps => Wrap(
+          spacing: 12,
+          runSpacing: 4,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: parts,
+        ),
+        final parts => Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 12,
+          children: parts,
+        ),
+      },
       FootOnItsWay(:final step) => FootWords(
         words: underWay(step.words),
         going: true,
+        wraps: wraps,
       ),
       FootWslFailed(:final why) => FootButton(
         words: "Couldn't start WSL",
         detail: why,
         tip: 'Try again',
         onTap: startup.startWsl,
+        wraps: wraps,
       ),
       FootSetupFailed(:final why, :final update) => FootButton(
         words: update
@@ -759,20 +854,24 @@ class FootLineView extends ConsumerWidget {
         detail: why,
         tip: 'Try again',
         onTap: update ? startup.update : startup.setUp,
+        wraps: wraps,
       ),
       FootCoreMissing(:final why) => FootButton(
         words: "hc's core isn't running",
         detail: why ?? 'start it',
         tip: "Start hc's core",
         onTap: startup.startCore,
+        wraps: wraps,
       ),
-      FootUnpaired() => const FootWords(
+      FootUnpaired() => FootWords(
         words: unpairedWords,
         detail: unpairedDetail,
+        wraps: wraps,
       ),
       FootTheme(:final choice) => FootWords(
         words: choice.words,
         glyph: choice.glyph(MediaQuery.platformBrightnessOf(context)),
+        wraps: wraps,
       ),
     };
   }
