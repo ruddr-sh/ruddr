@@ -83,7 +83,7 @@ void main() {
               gate = Completer();
               final stream = world.watch();
               await reached.future;
-              await stream.modelOf(ada.chatId);
+              await stream.modelSentOf(ada.chatId);
               await world.chats.agents.setDraft(ada.chatId, 'Later.');
               await world.threads.open(
                 ben.token,

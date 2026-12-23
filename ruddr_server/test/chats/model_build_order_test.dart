@@ -4,6 +4,7 @@ library;
 import 'dart:async';
 import 'dart:io';
 
+import 'package:ruddr_server/src/agents/agent_machine.dart' as m;
 import 'package:ruddr_server/src/chats/row_reads.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/services.dart';
@@ -12,14 +13,17 @@ import 'package:test/test.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../support/sessions.dart';
+import '../transcripts/support/fixtures.dart' show appendLines;
 import '../transcripts/support/large_transcripts.dart';
+import 'support/compaction_world.dart' show claudeReply;
 import 'support/model_world.dart';
 
 /// Each device's stream builds its chats' models in the start's order
 /// (S520; StartReads.alike), at a launch or a reconnect as right after a
 /// start: the chat a device shows first, then the rest, the most recently
 /// active first, a few at a time; a chat shown as it builds goes before
-/// every build not begun. Every transcript is made up.
+/// every build not begun. Each chat's map, which only its scrollbar draws,
+/// goes once every chat's model did (S617). Every transcript is made up.
 void main() {
   withServerpod('A stream\'s builds', (sessionBuilder, endpoints) {
     /// The services of [world] behind the endpoints, until the test ends.
@@ -61,8 +65,8 @@ void main() {
     /// Brief and Triage, made-up chats, Triage the most recently active, on
     /// a server started again on them that builds [buildsAtOnce] models at a
     /// time, Brief's tail held opening till [briefTailOpens] completes, and
-    /// Triage's following; their ids, Brief's first.
-    Future<List<int>> restartedHoldingBrief({
+    /// Triage's following; with their ids, Brief's first.
+    Future<({ModelWorld world, List<int> ids})> restartedHoldingBrief({
       required int buildsAtOnce,
       required Completer<void> briefTailOpens,
     }) async {
@@ -94,7 +98,7 @@ void main() {
         () => world.chats.list.follows(triage),
         what: 'Triage\'s tail to follow',
       );
-      return ids;
+      return (world: world, ids: ids);
     }
 
     /// Whether [stream] listed its chats.
@@ -108,6 +112,21 @@ void main() {
         if (event.kind == ChatModelEventKind.model &&
             ids.contains(event.chatId))
           event.chatId!,
+    ];
+
+    /// The chats whose maps [stream] told on their own, in the order it
+    /// told them, from its [from]th event on.
+    List<int> mapsOf(ModelStream stream, {int from = 0}) => [
+      for (final event in stream.events.skip(from))
+        if (event.kind == ChatModelEventKind.map) event.chatId!,
+    ];
+
+    /// The chats whose models [stream] told, in the order it told them, each
+    /// with how many stretches of its map its model held.
+    List<(int, int)> modelsOf(ModelStream stream) => [
+      for (final event in stream.events)
+        if (event.model case final model?)
+          (model.chatId, model.map.stretches.length),
     ];
 
     group(
@@ -258,7 +277,7 @@ void main() {
         setUpAll(() async {
           desktop = asOwner(sessionBuilder, app: 1);
           briefTailOpens = Completer<void>();
-          ids = await restartedHoldingBrief(
+          (world: _, :ids) = await restartedHoldingBrief(
             buildsAtOnce: 1,
             briefTailOpens: briefTailOpens,
           );
@@ -306,7 +325,7 @@ void main() {
         setUpAll(() async {
           desktop = asOwner(sessionBuilder, app: 1);
           briefTailOpens = Completer<void>();
-          ids = await restartedHoldingBrief(
+          (world: _, :ids) = await restartedHoldingBrief(
             buildsAtOnce: 1,
             briefTailOpens: briefTailOpens,
           );
@@ -391,6 +410,291 @@ void main() {
             );
           },
         );
+      },
+    );
+
+    group('Given Atlas, Harbor and Tide, made-up chats,', () {
+      late ModelWorld world;
+      late List<int> ids;
+
+      setUpAll(() async {
+        world = await ModelWorld.start(sessionBuilder);
+        ids = await chatsOf(world, 3);
+      });
+
+      group(
+        'when a device opens its stream of the chats\' models, '
+        'and drops it once it told each chat whole, and opens it again,',
+        () {
+          late ModelStream first;
+          late ModelStream again;
+          late List<ChatModel> held;
+          late List<ChatModel> kept;
+
+          setUpAll(() async {
+            first = world.watch();
+            for (final id in ids) {
+              await first.modelOf(id);
+            }
+            await first.cancel();
+            again = world.watch();
+            held = [for (final id in ids) await again.modelOf(id)];
+            kept = [for (final id in ids) await world.models.model(id)];
+          });
+
+          test(
+            'then each stream told every model before any map, none holding a stretch of its own.',
+            () {
+              expect(
+                [
+                  for (final stream in [first, again])
+                    [
+                      stream.events.lastIndexWhere(
+                            (event) => event.model != null,
+                          ) <
+                          stream.events.indexWhere(
+                            (event) => event.kind == ChatModelEventKind.map,
+                          ),
+                      {
+                        for (final (_, stretches) in modelsOf(stream))
+                          stretches,
+                      },
+                    ],
+                ],
+                [
+                  [
+                    true,
+                    {0},
+                  ],
+                  [
+                    true,
+                    {0},
+                  ],
+                ],
+              );
+            },
+          );
+
+          test('then each stream told the maps in the models\' order.', () {
+            expect(
+              [mapsOf(first), mapsOf(again)],
+              [
+                [for (final (id, _) in modelsOf(first)) id],
+                [for (final (id, _) in modelsOf(again)) id],
+              ],
+            );
+          });
+
+          test('then the device holds each chat\'s map whole.', () {
+            expect(
+              [for (final model in held) model.map.toJson()],
+              [for (final model in kept) model.map.toJson()],
+            );
+          });
+        },
+      );
+    });
+
+    group(
+      'Given Brief and Triage, made-up chats, Triage the most recently active, '
+      'and Brief\'s recorded lines unreadable since both rows were read,',
+      () {
+        late ModelWorld world;
+        late int brief;
+        late int triage;
+
+        setUpAll(() async {
+          final unreadable = <int>{};
+          world = await ModelWorld.start(
+            sessionBuilder,
+            recordedLinesWait: (chatId) async {
+              if (unreadable.contains(chatId)) throw StateError('unreadable');
+            },
+          );
+          [brief, triage] = await chatsOf(world, 2);
+          unreadable.add(brief);
+        });
+
+        group('when a device opens its stream of the chats\' models,', () {
+          late ModelStream stream;
+          late ChatModel held;
+          late ChatModel kept;
+
+          setUpAll(() async {
+            stream = world.watch();
+            held = await stream.modelOf(triage);
+            kept = await world.models.model(triage);
+          });
+
+          test('then Brief goes from the stream, no model of it told.', () {
+            expect(
+              [
+                for (final event in stream.events)
+                  if (event.chatId == brief) event.kind,
+              ],
+              [ChatModelEventKind.gone],
+            );
+          });
+
+          test('then Triage\'s map goes, waiting for Brief no more.', () {
+            expect(
+              [
+                [
+                  for (final id in mapsOf(stream))
+                    if (id == brief || id == triage) id,
+                ],
+                held.map.toJson(),
+              ],
+              [
+                [triage],
+                kept.map.toJson(),
+              ],
+            );
+          });
+        });
+      },
+    );
+
+    group(
+      'Given Brief and Triage, made-up chats, Triage the most recently active, '
+      'and the server started again on them, both at rest, Brief\'s tail held opening while Triage\'s follows, '
+      'and a device\'s stream that told Triage\'s model and waits for Brief\'s,',
+      () {
+        late ModelWorld world;
+        late int brief;
+        late int triage;
+        late Completer<void> briefTailOpens;
+        late ModelStream stream;
+
+        setUp(() async {
+          briefTailOpens = Completer<void>();
+          final started = await restartedHoldingBrief(
+            buildsAtOnce: 2,
+            briefTailOpens: briefTailOpens,
+          );
+          world = started.world;
+          [brief, triage] = started.ids;
+          for (final id in started.ids) {
+            m.AgentRecord record() => world.chats.agents.recordOf(id)!;
+            world.chats.terminals.status(
+              record().liveTerminal!.address,
+              'idle',
+            );
+            await until(
+              () => record().liveTerminal?.status == AgentState.idle,
+              what: 'chat $id at rest',
+            );
+          }
+          stream = world.watch();
+          await stream.modelSentOf(triage);
+        });
+
+        group('when Triage\'s agent writes a reply, '
+            'and Brief\'s tail opens once the reply is told,', () {
+          late int replyAt;
+          late int briefAt;
+          late ChatMap held;
+          late ChatMap kept;
+
+          setUp(() async {
+            final path = (await world.chats.transcripts.transcriptsOf(
+              triage,
+            )).last.path;
+            await appendLines(path, [
+              claudeReply(
+                'reply-1',
+                'Triaged.',
+                DateTime.now().toUtc(),
+                tokens: 1000,
+              ),
+            ]);
+            int toldAt(bool Function(ChatModelEvent event) told) =>
+                stream.events.indexWhere(told);
+            bool isReply(ChatModelEvent event) =>
+                event.items?.any((item) => item.text == 'Triaged.') ?? false;
+            await stream.until(
+              (_) => toldAt(isReply) >= 0,
+              what: "Triage's reply on the stream",
+            );
+            // Its map with the reply is read, behind the one it moved.
+            kept = (await world.models.model(triage)).map;
+            await pumpEventQueue();
+            briefTailOpens.complete();
+            held = (await stream.modelOf(triage)).map;
+            await stream.modelOf(brief);
+            replyAt = toldAt(isReply);
+            briefAt = toldAt((event) => event.model?.chatId == brief);
+          });
+
+          test('then the reply went before Brief\'s model.', () {
+            expect(replyAt, lessThan(briefAt));
+          });
+
+          test(
+            'then Triage\'s map went after it, once, the reply counted.',
+            () {
+              expect(
+                [
+                  mapsOf(
+                    stream,
+                    from: briefAt,
+                  ).where((id) => id == triage).length,
+                  mapsOf(stream).where((id) => id == triage).length,
+                  held.toJson(),
+                ],
+                [1, 1, kept.toJson()],
+              );
+            },
+          );
+        });
+
+        group('when Triage is archived, '
+            'and Brief\'s tail opens once Triage went,', () {
+          late List<int> maps;
+
+          setUp(() async {
+            await world.chats.agents.ask(triage, const m.Archive());
+            await stream.until(
+              (events) => events.any(
+                (event) =>
+                    event.kind == ChatModelEventKind.gone &&
+                    event.chatId == triage,
+              ),
+              what: 'Triage gone from the stream',
+            );
+            briefTailOpens.complete();
+            await stream.modelOf(brief);
+            maps = mapsOf(stream);
+          });
+
+          test('then Brief\'s map goes, and none of Triage\'s.', () {
+            expect(
+              maps,
+              allOf(contains(brief), isNot(contains(triage))),
+            );
+          });
+        });
+
+        group('when Brief is archived before its model went,', () {
+          late ChatModel held;
+          late ChatModel kept;
+
+          setUp(() async {
+            await world.chats.agents.ask(brief, const m.Archive());
+            held = await stream.modelOf(triage);
+            kept = await world.models.model(triage);
+          });
+
+          test('then Triage\'s map goes, waiting for Brief no more.', () {
+            expect(
+              [
+                toldOf(stream, [brief]),
+                held.map.toJson(),
+              ],
+              [<int>[], kept.map.toJson()],
+            );
+          });
+        });
       },
     );
   }, rollbackDatabase: RollbackDatabase.disabled);

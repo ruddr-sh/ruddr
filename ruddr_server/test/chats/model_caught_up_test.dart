@@ -61,7 +61,7 @@ void main() {
 
             setUpAll(() async {
               stream = after.watch();
-              await stream.modelOf(ada.chatId);
+              await stream.modelSentOf(ada.chatId);
               modeled = [
                 for (final event in stream.events)
                   if (event.model case final model?) model.chatId,
