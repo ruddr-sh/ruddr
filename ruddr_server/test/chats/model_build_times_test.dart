@@ -653,10 +653,15 @@ void main() {
 
             setUpAll(() async {
               final stream = after.watch();
-              await stream.modelOf(ada.chatId);
+              await stream.modelSentOf(ada.chatId);
+              // Its build is timed once its parts are read, its map, which
+              // waits for bea's model to go, among them (S617).
+              await waits.until(() async {
+                adas = await buildLinesOf(times, folder, ada.chatId);
+                return adas.isNotEmpty;
+              }, what: "ada's build timed");
               opens.complete();
               await stream.modelOf(bea.chatId);
-              adas = await buildLinesOf(times, folder, ada.chatId);
               beas = await buildLinesOf(times, folder, bea.chatId);
             });
 

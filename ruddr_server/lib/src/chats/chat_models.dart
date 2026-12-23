@@ -307,6 +307,9 @@ final class ChatModels {
   /// another chat's (S347), each part of it still on its way after it, as
   /// it's read, and a `follows` each time those on their way shrink
   /// (chat-open/p1 A); then each change of a chat, in the order it happens.
+  /// The maps go last, once every chat listed as it began has its model, in
+  /// the order the models went: only an open chat's scrollbar draws one,
+  /// and a slow network brings the chats sooner without them (S617).
   /// No event of a chat comes before its model, and none of it after it
   /// went (`gone`). While the server starts, the stream waits for the
   /// chats' rows; if the server stops first, it ends with no error, for
@@ -1231,6 +1234,15 @@ final class _Client {
   /// Made as it begins, and closed as it ends: the last of its device's
   /// to end lets go of the chat that device shows (StartReads.close).
   late final StartReads _builds;
+
+  /// The chats it listed as it began whose models are still to go: while
+  /// one is, each map waits (S617; [_heldMaps]).
+  final _awaited = <int>{};
+
+  /// Each chat whose model went while others were awaited, in the order
+  /// they went, with its map as last read, null while it's read: they go
+  /// once every model did, as only an open chat's scrollbar draws them.
+  final _heldMaps = <int, _Part?>{};
   var _ended = false;
   var _began = false;
 
@@ -1267,6 +1279,7 @@ final class _Client {
     for (final chatId in listed) {
       told[chatId] = _Told()..clock = _BuildClock(ready: ready);
     }
+    _awaited.addAll(listed);
     _add(ChatModelEvent(kind: ChatModelEventKind.listed, chatIds: listed));
     for (final chatId in listed) {
       _buildOnce(chatId);
@@ -1354,7 +1367,7 @@ final class _Client {
     final reads = _ModelReads(models, chatId, chat, clock: clock);
     final ChatModel model;
     try {
-      model = await reads.sent();
+      model = await reads.sent(mapWaits: () => _awaited.isNotEmpty);
     } on Object catch (error) {
       _fail(chatId, chat, error);
       return;
@@ -1372,6 +1385,8 @@ final class _Client {
       ..modeled = true
       ..caughtUp = model.caughtUp
       ..clock = null;
+    if (_awaited.isNotEmpty) _heldMaps[chatId] = null;
+    _awaitsNoMore(chatId);
     final records = _Coming.model();
     final read = Future.wait([
       for (final part in chat.following)
@@ -1399,7 +1414,7 @@ final class _Client {
           ),
         );
         // A record that moved as it was read is still on its way.
-        chat.follows.isEmpty ? whole() : chat.onWhole = whole;
+        _isIn(chatId, chat) ? whole() : chat.onWhole = whole;
       }, onError: (Object error) => _fail(chatId, chat, error)),
     );
     for (final begin in chat.onModel) {
@@ -1768,8 +1783,29 @@ final class _Client {
       if (!identical(told[chatId], chat)) return;
       told.remove(chatId);
       _add(ChatModelEvent(kind: ChatModelEventKind.gone, chatId: chatId));
+      _awaitsNoMore(chatId, gone: true);
     });
   }
+
+  /// Chat [chatId]'s model went, or, [gone], never does: the last of those
+  /// awaited lets the maps held go, in the order their models went (S617).
+  void _awaitsNoMore(int chatId, {bool gone = false}) {
+    if (gone) _heldMaps.remove(chatId);
+    if (!_awaited.remove(chatId) || _awaited.isNotEmpty) return;
+    final held = {..._heldMaps};
+    _heldMaps.clear();
+    for (final MapEntry(key: chatId, value: map) in held.entries) {
+      if ((told[chatId], map) case (final chat?, final map?)) {
+        _tellPart(chatId, chat, map);
+      }
+    }
+  }
+
+  /// Whether every part of chat [chatId]'s model is in, its map read though
+  /// it's held ([_heldMaps]).
+  bool _isIn(int chatId, _Told chat) => chat.follows.every(
+    (part) => part == ChatModelPart.map && _heldMaps[chatId] != null,
+  );
 
   /// [part] of chat [chatId]'s model came, as [chat] holds it: one its
   /// model named on its way is on its way no longer, and the stream tells
@@ -1783,7 +1819,11 @@ final class _Client {
         follows: chat.following,
       ),
     );
-    if (chat.follows.isNotEmpty) return;
+    _wholeIfIn(chatId, chat);
+  }
+
+  void _wholeIfIn(int chatId, _Told chat) {
+    if (!_isIn(chatId, chat)) return;
     chat.onWhole?.call();
     chat.onWhole = null;
   }
@@ -1800,6 +1840,7 @@ final class _Client {
         } else if (told.remove(chatId) case final gone?) {
           // Its build, waiting for its tail, waits no more: it builds none.
           _tailOpened(gone);
+          _awaitsNoMore(chatId, gone: true);
           _step(chatId, () async {
             if (told.containsKey(chatId)) return;
             _add(ChatModelEvent(kind: ChatModelEventKind.gone, chatId: chatId));
@@ -2001,6 +2042,12 @@ final class _Client {
     switch (fact) {
       case _Part(:final kind, :final seq) when seq <= (chat.seqs[kind] ?? -1):
         return;
+      // Held till every model went, the latest read alone (S617).
+      case _Part(kind: _Kind.map, :final seq)
+          when _heldMaps.containsKey(chatId):
+        if (seq <= (_heldMaps[chatId]?.seq ?? -1)) return;
+        _heldMaps[chatId] = fact;
+        _wholeIfIn(chatId, chat);
       case _Part(kind: _Kind.map, :final seq, :final value):
         chat.seqs[_Kind.map] = seq;
         final now = value! as ChatMap;
@@ -2735,15 +2782,17 @@ final class _ModelReads {
 
   /// The model once its turn is in, with each part read by then, which
   /// [told] then holds; the others named on their way, in [told] too, its
-  /// records among them. A part that failed by then fails it.
-  Future<ChatModel> sent() async {
+  /// records among them, and its map, read or not, while [mapWaits] then
+  /// (S617). A part that failed by then fails it.
+  Future<ChatModel> sent({required bool Function() mapWaits}) async {
     var model = _turned(await turn);
     told.follows.add(ChatModelPart.records);
     for (final MapEntry(key: part, value: read) in parts.entries) {
       if (read.error case final error?) {
         Error.throwWithStackTrace(error, read.stack ?? StackTrace.current);
       }
-      if (read.fact case final fact?) {
+      final waits = part == ChatModelPart.map && mapWaits();
+      if (read.fact case final fact? when !waits) {
         model = _fold(model, fact);
       } else {
         told.follows.add(part);
