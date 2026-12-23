@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import '../generated/protocol.dart' show ChatItem;
 import 'page_lead.dart';
 
 /// Where the turns stand at a stretch's top, and the run open there
@@ -131,6 +132,269 @@ StretchLead? _leadOf(Object? json) {
   return null;
 }
 
+/// [stand] as a map's pieces keep it: 1 for yours or 0, 1 for a turn
+/// that ended or 0, then the item that started it.
+List<Object?> _standJson(TurnStand stand) => [
+  if (stand.yours) 1 else 0,
+  if (stand.turnEnded) 1 else 0,
+  stand.start,
+];
+
+List<Object?>? _standJsonOf(TurnStand? stand) =>
+    stand == null ? null : _standJson(stand);
+
+/// The stand [json] tells, as [_standJson] wrote it; null for none.
+TurnStand? _standOf(Object? json) => switch (json) {
+  [final int yours, final int turnEnded, final String? start] => (
+    yours: yours == 1,
+    turnEnded: turnEnded == 1,
+    start: start,
+  ),
+  _ => null,
+};
+
+/// What the thread draws a piece of a chat's history as ([ThreadFold]):
+/// a message, a run of lines, or a line alone.
+enum PieceKind { message, run, alone }
+
+/// Where a piece of a chat's history starts in its transcripts (S598):
+/// the session of the transcript, the offset of the line, and how many of
+/// the items that line draws come before it, which another piece holds.
+typedef LinePlace = ({String session, int offset, int skip});
+
+/// Where the turns stand at an item of a chat (S598): whose turn, whether
+/// it ended, and the item that started it, as a [StretchLead] tells them.
+typedef TurnStand = ({bool yours, bool turnEnded, String? start});
+
+/// A line of a run among its last four (S598): where it starts in the
+/// transcripts, or, for one of Ruddr's own, its id; its time; and where
+/// the turns stand before it.
+typedef RunLine = ({
+  LinePlace? place,
+  String? recorded,
+  DateTime at,
+  TurnStand stand,
+});
+
+/// A piece the thread draws of a chat's history, as its map keeps it
+/// (S598): a message, a run or a line alone; where its lines start in the
+/// transcripts, what a page reads it from on to where the next piece's
+/// start, and the id of Ruddr's own line it is, for one; its time, and
+/// where the turns and the run stand before it. It keeps the calls of yours, made before it, that its
+/// notices name, which tell whose turn they start; and Ruddr's own lines
+/// that join it and draw nothing of their own, by their ids.
+///
+/// A run keeps more: its run, by its first line's id, as its places'
+/// stamps name it (S238), and its first place there, how many places it
+/// holds, its last four lines, which show as it opens, and Ruddr's own
+/// lines among its lines, by how many places come before each. What a page
+/// holds of it is those four lines, read again, and a rest for the places
+/// before them. While each line after its first leaves the turns as that
+/// first left them, it keeps where they stand there, [inner]: what a page
+/// that reads on from inside it tells of the lines it reads there.
+final class KeptPiece {
+  KeptPiece({
+    required this.kind,
+    required this.place,
+    required this.recorded,
+    required this.at,
+    required this.lead,
+  });
+
+  final PieceKind kind;
+
+  /// Where its lines start in the transcripts: its first item's, or for
+  /// one of Ruddr's own lines, the first of the transcripts' items that
+  /// came after it, null until one does.
+  LinePlace? place;
+
+  /// The id of Ruddr's own line it is, where [place] is null.
+  final String? recorded;
+
+  /// Its first item's time.
+  final DateTime at;
+
+  /// Where the turns and the run stand before it.
+  final StretchLead lead;
+
+  /// The calls of yours, made before it, that its notices name.
+  final calls = <String>[];
+
+  /// Ruddr's own lines that join it and draw nothing of their own, by
+  /// their ids.
+  final joined = <String>[];
+
+  /// A run's run, by its first line's id; null until a line with a place
+  /// joins it.
+  String? runId;
+
+  /// A run's first place in [runId]'s run.
+  int from = 0;
+
+  /// The id of a run's first line with a place, which a rest from its
+  /// first place is named by, as a fill's are; null until one joins it.
+  String? firstId;
+
+  /// How many of [runId]'s places a run holds.
+  int places = 0;
+
+  /// A run's last four lines, oldest first.
+  final open = <RunLine>[];
+
+  /// Ruddr's own lines among a run's lines, each by its id and how many of
+  /// its [places] come before it.
+  final ruddrs = <({String id, int at})>[];
+
+  /// Where the turns stand before each line of a run after its first,
+  /// while every one leaves them as its first did; null before a second
+  /// line joins it.
+  TurnStand? inner;
+
+  /// Whether [inner] still holds: false once a line left the turns
+  /// otherwise.
+  bool steady = true;
+
+  /// It as a map's file keeps it, each session by its place in
+  /// [sessions], which it adds to.
+  Object? toJson(Map<String, int> sessions) {
+    List<Object?>? placeJson(LinePlace? place) => place == null
+        ? null
+        : [
+            sessions.putIfAbsent(place.session, () => sessions.length),
+            place.offset,
+            if (place.skip > 0) place.skip,
+          ];
+    return {
+      'k': kind.index,
+      'p': ?placeJson(place),
+      'r': ?recorded,
+      't': at.millisecondsSinceEpoch,
+      'l': _leadJson(lead),
+      if (calls.isNotEmpty) 'c': calls,
+      if (joined.isNotEmpty) 'j': joined,
+      if (kind == PieceKind.run) ...{
+        'u': [
+          from,
+          places,
+          if (runId != null) ...[runId, ?firstId],
+        ],
+        'o': [
+          for (final line in open)
+            [
+              placeJson(line.place) ?? line.recorded,
+              line.at.millisecondsSinceEpoch,
+              if (!steady || line.stand != inner) _standJson(line.stand),
+            ],
+        ],
+        if (ruddrs.isNotEmpty)
+          'd': [
+            for (final line in ruddrs) [line.id, line.at],
+          ],
+        // Steady with no line after its first yet: 0.
+        if (steady) 'i': _standJsonOf(inner) ?? 0,
+      },
+    };
+  }
+
+  /// [json]'s piece, as [toJson] wrote it with [sessions]; null for what
+  /// it didn't.
+  static KeptPiece? fromJson(Object? json, List<String> sessions) {
+    LinePlace? placeOf(Object? json) => switch (json) {
+      [final int session, final int offset] when session < sessions.length => (
+        session: sessions[session],
+        offset: offset,
+        skip: 0,
+      ),
+      [final int session, final int offset, final int skip]
+          when session < sessions.length =>
+        (session: sessions[session], offset: offset, skip: skip),
+      _ => null,
+    };
+    if (json case {
+      'k': final int kind,
+      't': final int at,
+      'l': final Object? lead,
+    } when kind >= 0 && kind < PieceKind.values.length) {
+      final stands = _leadOf(lead);
+      if (stands == null) return null;
+      final piece = KeptPiece(
+        kind: PieceKind.values[kind],
+        place: placeOf(json['p']),
+        recorded: switch (json['r']) {
+          final String id => id,
+          _ => null,
+        },
+        at: _time(at)!,
+        lead: stands,
+      );
+      if (json['c'] case final List<Object?> calls) {
+        piece.calls.addAll(calls.whereType<String>());
+      }
+      if (json['j'] case final List<Object?> joined) {
+        piece.joined.addAll(joined.whereType<String>());
+      }
+      if (piece.kind != PieceKind.run) return piece;
+      final inner = _standOf(json['i']);
+      piece
+        ..inner = inner
+        ..steady = json['i'] != null;
+      switch (json['u']) {
+        case [final int from, final int places]:
+          piece
+            ..from = from
+            ..places = places;
+        case [final int from, final int places, final String runId]:
+          piece
+            ..from = from
+            ..places = places
+            ..runId = runId;
+        case [
+          final int from,
+          final int places,
+          final String runId,
+          final String firstId,
+        ]:
+          piece
+            ..from = from
+            ..places = places
+            ..runId = runId
+            ..firstId = firstId;
+        default:
+          return null;
+      }
+      if (json['o'] case final List<Object?> open) {
+        for (final line in open) {
+          if (line case [final Object? where, final int at, ...final rest]) {
+            final stand = rest.isEmpty ? inner : _standOf(rest.first);
+            if (stand == null) return null;
+            piece.open.add((
+              place: placeOf(where),
+              recorded: where is String ? where : null,
+              at: _time(at)!,
+              stand: stand,
+            ));
+          } else {
+            return null;
+          }
+        }
+      } else {
+        return null;
+      }
+      if (json['d'] case final List<Object?> ruddrs) {
+        for (final line in ruddrs) {
+          if (line case [final String id, final int at]) {
+            piece.ruddrs.add((id: id, at: at));
+          } else {
+            return null;
+          }
+        }
+      }
+      return piece;
+    }
+    return null;
+  }
+}
+
 /// A day's start as a chat's map keeps it (S119): the day, the stretch it
 /// starts in, and its first item.
 typedef KeptDay = ({String day, int stretch, String itemId, DateTime at});
@@ -160,9 +424,45 @@ final class KeptMap {
   /// before them has none, and is cut anew.
   bool get hasLeads => stretches.every((stretch) => stretch.lead != null);
 
+  /// Whether it keeps what the thread draws of it piece by piece (S598): a
+  /// map kept before pieces were keeps none, and is cut anew.
+  bool get hasPieces => pieces != null;
+
+  /// Whether it holds where each of its chat's recorded [lines] stands
+  /// (S598): one recorded since it was cut stands by its time among its
+  /// pieces, as a page reads them, unless its time falls among the places
+  /// a run's rest stands for, older than the run's last four lines, where
+  /// only a cut tells it. Then the map no longer holds, and is cut anew.
+  bool holdsLines(List<ChatItem> lines) {
+    final top = stretches.lastOrNull?.to;
+    final kept = pieces;
+    if (top == null || kept == null) return true;
+    final late = [
+      for (final line in lines)
+        if (!recorded.contains(line.id) && line.at.isBefore(top)) line.at,
+    ];
+    if (late.isEmpty) return true;
+    return !kept.any(
+      (piece) =>
+          piece.kind == PieceKind.run &&
+          piece.open.isNotEmpty &&
+          late.any(
+            (at) => at.isAfter(piece.at) && at.isBefore(piece.open.first.at),
+          ),
+    );
+  }
+
   /// The ids of the server's recorded lines its stretches hold, each held
   /// once.
   final recorded = <String>{};
+
+  /// What the thread draws of its stretches, piece by piece, the oldest
+  /// first (S598), the last of them a run that may go on as the next cut
+  /// comes; null in a map kept before pieces were, which is cut anew.
+  List<KeptPiece>? pieces = [];
+
+  /// Which rules its pieces were cut by: another map's are cut anew.
+  static const pieceRules = 1;
 
   /// The threads' spans its stretches leave out of the chat, as they were
   /// as it was cut, up to where it is cut (S94): another map is cut anew.
@@ -174,8 +474,49 @@ final class KeptMap {
   /// is cut anew.
   String runs = '';
 
-  Map<String, Object?> toJson() => {
-    'stretches': [for (final stretch in stretches) stretch.toJson()],
+  /// Its text as its file keeps it, a JSON object, handed to [write]
+  /// [chunk] characters or so at a time, each encoded in a turn of the
+  /// loop of its own, and written before the next is (S598): a map of
+  /// thousands of pieces takes tens of milliseconds to encode whole, and a
+  /// copy of it to encode elsewhere as long, which the server's every
+  /// stream would wait for.
+  Future<void> writeTo(
+    Future<void> Function(String text) write, {
+    int chunk = 32 * 1024,
+  }) async {
+    final out = StringBuffer();
+    Future<void> add(String text) async {
+      out.write(text);
+      if (out.length < chunk) return;
+      final whole = out.toString();
+      out.clear();
+      await write(whole);
+    }
+
+    await add('{"stretches":[');
+    for (final (index, stretch) in stretches.indexed) {
+      await add('${index > 0 ? ',' : ''}${jsonEncode(stretch.toJson())}');
+    }
+    await add(']');
+    for (final MapEntry(:key, :value) in _headJson().entries) {
+      await add(',${jsonEncode(key)}:${jsonEncode(value)}');
+    }
+    if (pieces case final pieces?) {
+      final sessions = <String, int>{};
+      await add(',"pieceRules":$pieceRules,"pieces":[');
+      for (final (index, piece) in pieces.indexed) {
+        await add(
+          '${index > 0 ? ',' : ''}${jsonEncode(piece.toJson(sessions))}',
+        );
+      }
+      await add('],"pieceSessions":${jsonEncode([...sessions.keys])}');
+    }
+    out.write('}');
+    await write(out.toString());
+  }
+
+  /// What it keeps but its stretches and pieces.
+  Map<String, Object?> _headJson() => {
     'days': [
       for (final day in days)
         {
@@ -197,7 +538,7 @@ final class KeptMap {
     'runs': runs,
   };
 
-  /// [json]'s map, as [toJson] wrote it, for a chat made at [createdAt];
+  /// [json]'s map, as [writeTo] wrote it, for a chat made at [createdAt];
   /// null for what it didn't write, and for one folded by other rules of
   /// whose turn it is ([ThreadFold.rules]), whose stretches count otherwise,
   /// as one kept before they were named.
@@ -260,6 +601,23 @@ final class KeptMap {
         }
       }
       map.recorded.addAll(recorded.whereType<String>());
+      // One kept before its pieces (S598), or by other rules, keeps none,
+      // and is cut anew.
+      map.pieces = null;
+      if (json case {
+        'pieceRules': pieceRules,
+        'pieceSessions': final List<Object?> sessions,
+        'pieces': final List<Object?> pieces,
+      } when sessions.every((session) => session is String)) {
+        final named = sessions.cast<String>();
+        final read = <KeptPiece>[];
+        for (final json in pieces) {
+          final piece = KeptPiece.fromJson(json, named);
+          if (piece == null) break;
+          read.add(piece);
+        }
+        if (read.length == pieces.length) map.pieces = read;
+      }
       return map;
     }
     return null;
@@ -312,15 +670,23 @@ final class MapKeeper {
   }
 
   /// Keeps chat [chatId]'s [map], written whole and then put in its place,
-  /// so a stop midway leaves the last whole one. One that fails is logged:
-  /// memory keeps it.
+  /// so a stop midway leaves the last whole one, encoded a slice at a time
+  /// ([KeptMap.writeTo]): a chat's map reads, which alone change it, wait
+  /// for each other, so none changes it as it's written. One that fails
+  /// is logged: memory keeps it.
   Future<void> keep(int chatId, KeptMap map) async {
     final file = _fileOf(chatId);
     if (file == null) return;
     final written = File('${file.path}.new');
     try {
       await file.parent.create(recursive: true);
-      await written.writeAsString(jsonEncode(map.toJson()), flush: true);
+      final raf = await written.open(mode: FileMode.write);
+      try {
+        await map.writeTo(raf.writeString);
+        await raf.flush();
+      } finally {
+        await raf.close();
+      }
       await written.rename(file.path);
     } on Object catch (error) {
       _log('could not keep chat $chatId\'s map: $error');

@@ -99,6 +99,12 @@ typedef TranscriptPage = ({
   int ofFirst,
 });
 
+/// Told, as a page reads a line of the transcript [key] that starts at
+/// [offset], the items it draws there, in the order it draws them
+/// (S598): where each piece the thread draws starts, as a chat's map
+/// keeps it, and where a piece's lines are read again.
+typedef LineDrawn = void Function(String key, int offset, List<ChatItem> items);
+
 /// The record of the commands its agent left running in the transcript at
 /// a path, read to its end (S336; [CommandLedger]); null for none.
 typedef LedgerOf = Future<CommandLedger?> Function(String path);
@@ -167,12 +173,18 @@ final class TranscriptPager {
   /// then reads lines through the pass's ([PagesPass.over]). Through a
   /// pass, a compaction whose context lies before the page takes it from
   /// the pages after it, which read those lines, into this page's items:
-  /// the page reads none of them itself.
+  /// the page reads none of them itself. With [until], a line's start at
+  /// or before [before], it reads no line before it, and ends there as it
+  /// ends where it has enough (S598): a piece's lines, read again where a
+  /// chat's map says they start. Each line it draws, it tells
+  /// [drawnAt].
   Future<TranscriptPage> page(
     List<TranscriptFile> files, {
     PagePosition? before,
     LedgerOf? ledgerOf,
     PagesPass? pass,
+    PagePosition? until,
+    LineDrawn? drawnAt,
   }) async {
     var index = before?.index ?? files.length - 1;
     var end = before?.offset;
@@ -207,7 +219,21 @@ final class TranscriptPager {
     }
 
     while (index >= 0) {
-      final file = files[index];
+      final stops = until != null && until.index == index;
+      // Its end, where the next transcript begins: none of it is read.
+      if (stops && until.offset == null) return done(until);
+      final file = stops
+          ? TranscriptFile(
+              key: files[index].key,
+              path: files[index].path,
+              from: until.offset!,
+              to: files[index].to,
+              leftOut: files[index].leftOut,
+              thread: files[index].thread,
+              routed: files[index].routed,
+              movedPast: files[index].movedPast,
+            )
+          : files[index];
       final ledger = await ledgerOf?.call(file.path);
       final read = await _readBackwards(
         file,
@@ -229,9 +255,11 @@ final class TranscriptPager {
         newestAt: () => chunks.expand((c) => c).firstOrNull?.at,
         ledger: ledger,
         pass: pass,
+        drawnAt: drawnAt,
       );
       ofFirst ??= count;
       if (read > file.from) return done(PagePosition(index, read));
+      if (stops) return done(until);
       index--;
       end = null;
       if (count >= minItems || scanned >= maxScan) break;
@@ -391,6 +419,7 @@ final class TranscriptPager {
     int? firstWindow,
     CommandLedger? ledger,
     PagesPass? pass,
+    LineDrawn? drawnAt,
   }) async {
     final source = File(file.path);
     if (!await source.exists()) return 0;
@@ -448,17 +477,13 @@ final class TranscriptPager {
             }
             // Without a budget it always finds the start.
             final lineStart = (await _lineStart(raf, from))!;
-            onChunk(
-              [
-                chatItem(
-                  id: '${file.key}@$lineStart',
-                  kind: ChatItemKind.tooLarge,
-                  at: newestAt() ?? (await source.lastModified()).toUtc(),
-                ),
-              ],
-              stop - lineStart,
-              null,
+            final stub = chatItem(
+              id: '${file.key}@$lineStart',
+              kind: ChatItemKind.tooLarge,
+              at: newestAt() ?? (await source.lastModified()).toUtc(),
             );
+            drawnAt?.call(file.key, lineStart, [stub]);
+            onChunk([stub], stop - lineStart, null);
             pass?._window(stop - lineStart, null);
             stop = lineStart;
             // Too long for any look-ahead: none holds it.
@@ -476,7 +501,7 @@ final class TranscriptPager {
           pass._took(from, from + first, held);
           lines = held;
         }
-        // Each line's entry, and whether [file] draws it.
+        // Each line's entry, where it starts, and whether [file] draws it.
         final read = [
           for (final (:offset, end: _, :text) in lines)
             if (adapter.parse(text) case final entry)
@@ -486,6 +511,7 @@ final class TranscriptPager {
                   file.key,
                   from + offset,
                 ),
+                at: from + offset,
                 drawn: file.takes(from + offset, entry),
               ),
         ];
@@ -494,23 +520,25 @@ final class TranscriptPager {
         // read before it would find it.
         pass?._window(
           bytes.length - first,
-          _windowContext([for (final (:entry, drawn: _) in read) entry]),
+          _windowContext([for (final (:entry, at: _, drawn: _) in read) entry]),
         );
         // Newest first, each line's ends taken before what it draws: a
         // line that ends its turn ends the calls it draws too.
         final drawn = <List<ChatItem>>[];
-        for (final (:entry, drawn: draws) in read.reversed) {
+        for (final (:entry, :at, drawn: draws) in read.reversed) {
           calls.takeNewer(entry);
           if (draws && entry is ItemEntry) {
-            drawn.add([
+            final items = [
               ?_drawn(entry, calls, ledger),
               for (final item in entry.after)
                 calls.of(ledger?.mark(item) ?? item),
-            ]);
+            ];
+            drawnAt?.call(file.key, at, items);
+            drawn.add(items);
           }
         }
         final entries = [
-          for (final (:entry, :drawn) in read)
+          for (final (:entry, at: _, :drawn) in read)
             if (drawn) entry,
         ];
         onChunk(

@@ -1356,6 +1356,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<String>(),
               nullable: false,
             ),
+            'pieces': _is.ParameterDescription(
+              name: 'pieces',
+              type: _is.getType<bool?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -1365,6 +1370,7 @@ class Endpoints extends _is.EndpointDispatch {
                 session,
                 params['chatId'],
                 params['before'],
+                pieces: params['pieces'],
               ),
         ),
         'fill': _is.MethodConnector(

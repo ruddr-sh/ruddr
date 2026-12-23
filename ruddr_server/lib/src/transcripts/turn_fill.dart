@@ -151,6 +151,11 @@ const runOpenLines = 4;
 /// first line it stands for. Ruddr's own lines among a run's lines before
 /// those it shows open are no places: each is held on its own, between the
 /// rests of the lines around it.
+///
+/// With [wholeTop], [above] holds each piece whole from its start, as a
+/// chat's map reads them (S598): the piece at the top, a run, is held
+/// whole too, its lines before its last four a rest, and a scroll up reads
+/// on from above it.
 Filled fillAbove({
   required List<Held> above,
   required ChatPageLead? lead,
@@ -159,6 +164,7 @@ Filled fillAbove({
   required String? turnBefore,
   required FillView view,
   DateTime? createdAt,
+  bool wholeTop = false,
 }) {
   // Each with its stamp, and the run open as it comes (S238).
   final stamper = RunStamper(before == null ? noRun : runOfLead(lead));
@@ -274,7 +280,7 @@ Filled fillAbove({
     final shows = piece.kind == _PieceKind.run
         ? min(_openFrom(piece, items), end)
         : piece.start;
-    if (at == from && piece.kind == _PieceKind.run) {
+    if (at == from && piece.kind == _PieceKind.run && !wholeTop) {
       // The top piece, a run, from its open lines: a scroll up reads the
       // lines before them.
       start = shows;

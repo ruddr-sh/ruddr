@@ -2218,8 +2218,9 @@ class _ChatEndpoint {
   _ida.Future<_ihm8owap.ChatHistory> history(
     _ist.TestSessionBuilder sessionBuilder,
     int chatId,
-    String before,
-  ) async {
+    String before, {
+    bool? pieces,
+  }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
           (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
@@ -2234,6 +2235,7 @@ class _ChatEndpoint {
           parameters: _ist.testObjectToJson({
             'chatId': chatId,
             'before': before,
+            'pieces': pieces,
           }),
           serializationManager: _serializationManager,
         );
