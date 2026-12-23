@@ -34,7 +34,10 @@ namespace flutter_inappwebview_plugin
   {
     decodeResult = [](const flutter::EncodableValue* value)
       {
-        return value;
+        // Ruddr (A422): an answer of nothing, which Flutter hands on as a
+        // null pointer, is no value. 0.6.0 gave the pointer as one, and
+        // reading it took the app down.
+        return value == nullptr || value->IsNull() ? std::optional<const flutter::EncodableValue*>{} : value;
       };
   }
 
@@ -54,7 +57,9 @@ namespace flutter_inappwebview_plugin
   {
     decodeResult = [](const flutter::EncodableValue* value)
       {
-        return std::make_shared<PermissionResponse>(std::get<flutter::EncodableMap>(*value));
+        // Ruddr (A422): an answer of nothing, as the app's to each ask, is
+        // no value, and the ask is denied. 0.6.0 read through it.
+        return value == nullptr || value->IsNull() ? std::optional<std::shared_ptr<PermissionResponse>>{} : std::make_shared<PermissionResponse>(std::get<flutter::EncodableMap>(*value));
       };
   }
 
@@ -319,7 +324,7 @@ namespace flutter_inappwebview_plugin
     }
 
     auto arguments = std::make_unique<flutter::EncodableValue>(navigationAction->toEncodableMap());
-    channel->InvokeMethod("shouldOverrideUrlLoading", std::move(arguments), std::move(callback));
+    ask("shouldOverrideUrlLoading", std::move(arguments), std::move(callback));
   }
 
   void WebViewChannelDelegate::onReceivedError(std::shared_ptr<WebResourceRequest> request, std::shared_ptr<WebResourceError> error) const
@@ -388,7 +393,7 @@ namespace flutter_inappwebview_plugin
       {"handlerName", handlerName},
       {"args", args}
       });
-    channel->InvokeMethod("onCallJsHandler", std::move(arguments), std::move(callback));
+    ask("onCallJsHandler", std::move(arguments), std::move(callback));
   }
 
   void WebViewChannelDelegate::onConsoleMessage(const std::string& message, const int64_t& messageLevel) const
@@ -437,7 +442,7 @@ namespace flutter_inappwebview_plugin
     }
 
     auto arguments = std::make_unique<flutter::EncodableValue>(createWindowAction->toEncodableMap());
-    channel->InvokeMethod("onCreateWindow", std::move(arguments), std::move(callback));
+    ask("onCreateWindow", std::move(arguments), std::move(callback));
   }
 
   void WebViewChannelDelegate::onCloseWindow() const
@@ -461,7 +466,7 @@ namespace flutter_inappwebview_plugin
       {"origin", origin},
       {"resources", make_fl_value(resources)}
       });
-    channel->InvokeMethod("onPermissionRequest", std::move(arguments), std::move(callback));
+    ask("onPermissionRequest", std::move(arguments), std::move(callback));
   }
 
   void WebViewChannelDelegate::shouldInterceptRequest(std::shared_ptr<WebResourceRequest> request, std::unique_ptr<ShouldInterceptRequestCallback> callback) const
@@ -472,7 +477,7 @@ namespace flutter_inappwebview_plugin
     }
 
     auto arguments = std::make_unique<flutter::EncodableValue>(make_fl_value(request->toEncodableMap()));
-    channel->InvokeMethod("shouldInterceptRequest", std::move(arguments), std::move(callback));
+    ask("shouldInterceptRequest", std::move(arguments), std::move(callback));
   }
 
   void WebViewChannelDelegate::onLoadResourceWithCustomScheme(std::shared_ptr<WebResourceRequest> request, std::unique_ptr<LoadResourceWithCustomSchemeCallback> callback) const
@@ -485,7 +490,7 @@ namespace flutter_inappwebview_plugin
     auto arguments = std::make_unique<flutter::EncodableValue>(flutter::EncodableMap{
       {"request", request->toEncodableMap()},
       });
-    channel->InvokeMethod("onLoadResourceWithCustomScheme", std::move(arguments), std::move(callback));
+    ask("onLoadResourceWithCustomScheme", std::move(arguments), std::move(callback));
   }
 
   WebViewChannelDelegate::~WebViewChannelDelegate()

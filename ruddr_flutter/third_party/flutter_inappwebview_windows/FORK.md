@@ -4,10 +4,11 @@ The Windows part of flutter_inappwebview 0.6.0, as pub.dev has it, under its
 LICENSE (Apache 2.0), pinned in the app with `dependency_overrides`. Every
 change is marked `Ruddr (L45)`, `Ruddr (L65)`, `Ruddr (L74)`, `Ruddr (L76)`,
 `Ruddr (L177)`, `Ruddr (L246)`, `Ruddr (L352)`, `Ruddr (L355)`,
-`Ruddr (L371)`, `Ruddr (L384)`, `Ruddr (A209)` or `Ruddr (S444)` where it
-is. The example, the Dart tests, the README and the changelog are left out, and
-line endings are LF. Everything else is 0.6.0's, with the notices of the code
-it carries from others added where 0.6.0 left them out (S444):
+`Ruddr (L371)`, `Ruddr (L384)`, `Ruddr (A209)`, `Ruddr (S444)` or
+`Ruddr (A422)` where it is. The example, the Dart tests, the README and the
+changelog are left out, and line endings are LF. Everything else is 0.6.0's,
+with the notices of the code it carries from others added where 0.6.0 left
+them out (S444):
 
 - Skia's LICENSE, which swizzle.h's head names, beside it as
   `windows/custom_platform_view/util/LICENSE.skia`, as Skia's repository has
@@ -210,3 +211,23 @@ which 0.6.0 left on.
     status bar off (`IsStatusBarEnabled`), before its first navigation, so no
     link the pointer rests on, in a page or the review, shows its address
     over the view. A click opens the link as before.
+
+Then the app closed under the owner as they went from a chat to Projects and
+back (A422), an access violation in this plugin. Its dump named the callback a
+page's call is answered in, and its page was in a view kept alive.
+
+14. **A page that speaks as it goes takes nothing down.** Dart answers
+    nothing to a call no handler takes, and 0.6.0's Dart part answered so to
+    every call of a kept view once its widget had left the window. Flutter
+    hands the plugin that answer as a null pointer, which 0.6.0 took for a
+    value and read through. An answer of nothing is now no value
+    (`CallJsHandlerCallback`): the page's promise resolves with null. So is
+    one to a site's ask for a permission (`PermissionRequestCallback`), which
+    is denied: the app answers none, and each took it down the same way.
+    A kept view's page is also still heard with its widget gone: its calls go
+    to the app's handlers, until the app lets the view go (`_heard`).
+15. **An answer to a view that's gone does nothing.** What the view does with
+    each of Dart's answers holds the view by its pointer, so one that came
+    after the view went ran on memory let go. Each question to Dart now goes
+    out one way (`WebViewChannelDelegate::ask`), and its answer runs nothing
+    once the view that asked is gone.

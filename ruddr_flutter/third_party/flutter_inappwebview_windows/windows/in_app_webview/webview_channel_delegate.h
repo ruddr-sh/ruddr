@@ -3,6 +3,8 @@
 
 #include <flutter/method_channel.h>
 #include <flutter/standard_message_codec.h>
+#include <memory>
+#include <string>
 
 #include "../types/base_callback_result.h"
 #include "../types/channel_delegate.h"
@@ -85,6 +87,22 @@ namespace flutter_inappwebview_plugin
     void onPermissionRequest(const std::string& origin, const std::vector<int64_t>& resources, std::unique_ptr<PermissionRequestCallback> callback) const;
     void shouldInterceptRequest(std::shared_ptr<WebResourceRequest> request, std::unique_ptr<ShouldInterceptRequestCallback> callback) const;
     void onLoadResourceWithCustomScheme(std::shared_ptr<WebResourceRequest> request, std::unique_ptr<LoadResourceWithCustomSchemeCallback> callback) const;
+
+  private:
+    // Ruddr (A422): goes with this delegate, and so with the web view that
+    // holds it: what each callback reads whether the view is still there by.
+    const std::shared_ptr<const bool> here_ = std::make_shared<const bool>(true);
+
+    // Ruddr (A422): asks Dart [method], the one way a question whose answer
+    // the web view waits for goes out. The callback's functions hold the
+    // view by its pointer, so an answer that comes once the view is gone
+    // runs none of them.
+    template <typename Callback>
+    void ask(const std::string& method, std::unique_ptr<flutter::EncodableValue> arguments, std::unique_ptr<Callback> callback) const
+    {
+      callback->askerGone = [here = std::weak_ptr<const bool>(here_)]() { return here.expired(); };
+      channel->InvokeMethod(method, std::move(arguments), std::move(callback));
+    }
   };
 }
 
