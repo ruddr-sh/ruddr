@@ -9,6 +9,7 @@ import '../model/page.dart' show PageId;
 import '../theme/form_factor.dart';
 import '../widgets/escape_order.dart';
 import '../widgets/primary_key.dart';
+import '../widgets/tip.dart' show keyName;
 import '../backend/backend.dart' show chatsProvider;
 import 'chat_doors.dart';
 import 'chat_menu.dart' show chatActionsProvider, renameAskProvider;
@@ -18,6 +19,7 @@ import 'project_rename.dart' show projectRenameAskProvider;
 import 'rail_state.dart' show ProjectPage, openPageProvider;
 import 'decisions_state.dart';
 import 'find_field.dart';
+import 'keys_sheet.dart' show KeysDoor, keysAsksProvider;
 import 'live_pages.dart';
 import 'live_terminal.dart' show hasLiveTerminal;
 import 'new_chat.dart';
@@ -153,6 +155,94 @@ abstract final class Keys {
     control: true,
     shift: true,
   );
+
+  /// Keys, the sheet of every key here, wherever the focus is in the window
+  /// (navigation.md, *Ctrl+/ opens Keys*), on the desktop alone.
+  static SingleActivator get showKeys => primaryKey(LogicalKeyboardKey.slash);
+
+  /// Every key above, each once, on its line of Keys' sheet: what it does,
+  /// in its tip's words, and where it works, in the sheet's order. A key
+  /// added above takes its line here, which the sheet and the review's Go
+  /// to read (A394).
+  static List<KeyLine> get lines => [
+    KeyLine(KeysPlace.anywhere, 'New chat', [newChat]),
+    KeyLine(KeysPlace.anywhere, 'Find in the list', [find]),
+    KeyLine(KeysPlace.anywhere, 'The chat you had open before', [olderChat]),
+    KeyLine(KeysPlace.anywhere, 'Back the other way', [newerChat]),
+    KeyLine(KeysPlace.anywhere, 'A note', [newNote]),
+    KeyLine(KeysPlace.anywhere, 'Auto, light or dark', [theme]),
+    KeyLine(KeysPlace.anywhere, 'These keys', [showKeys]),
+    KeyLine(KeysPlace.chat, 'Pages, Decisions, Threads, Code', [
+      pages,
+      decisions,
+      threads,
+      code,
+    ]),
+    KeyLine(KeysPlace.chat, 'Rename it', [rename]),
+    KeyLine(KeysPlace.chat, 'Its terminal', [terminal]),
+    KeyLine(KeysPlace.chat, 'A new terminal', [newTerminal]),
+    KeyLine(KeysPlace.chat, 'Stage what you wrote', [stage]),
+    KeyLine(KeysPlace.chat, 'Edit what you queued', [editQueued]),
+    KeyLine(KeysPlace.chat, 'Interrupt and send', [sendNow]),
+    KeyLine(KeysPlace.page, 'A new page', [newPage]),
+    KeyLine(KeysPlace.page, 'Its address', [address]),
+    KeyLine(KeysPlace.page, 'Reload', [reload]),
+    KeyLine(KeysPlace.page, 'Close', [close]),
+    KeyLine(KeysPlace.page, 'Back', [back]),
+    KeyLine(KeysPlace.page, 'Forward', [forward]),
+    KeyLine(KeysPlace.page, 'Send the notes that wait', [sendNotes]),
+    KeyLine(KeysPlace.review, 'The change after', [nextChange]),
+    KeyLine(KeysPlace.review, 'The change before', [previousChange]),
+    KeyLine(KeysPlace.review, 'Mark and go to the next', [markAndGo]),
+    KeyLine(KeysPlace.review, "A note on the cursor's lines", [note]),
+    KeyLine(KeysPlace.review, 'Go to a symbol, a file or a thread', [goTo]),
+    KeyLine(KeysPlace.review, 'Every key', [everyKey]),
+    KeyLine(KeysPlace.review, 'Its definition', [definition]),
+    KeyLine(KeysPlace.review, 'Wrap long lines', [wrap]),
+  ];
+}
+
+/// Where a key works, as Keys' sheet groups them under its heads
+/// (navigation.md, *Ctrl+/ opens Keys*).
+enum KeysPlace {
+  anywhere('Anywhere'),
+  chat('In a chat'),
+  page('In a page'),
+  review('In a review');
+
+  const KeysPlace(this.head);
+
+  /// Its group's head.
+  final String head;
+}
+
+/// A line of Keys' sheet ([Keys.lines]): what its [keys] do, in their
+/// tips' words, and where they work. Several keys on one line are a run,
+/// as the chat's four doors are.
+@immutable
+class KeyLine {
+  const KeyLine(this.place, this.words, this.keys);
+
+  final KeysPlace place;
+  final String words;
+  final List<ShortcutActivator> keys;
+
+  /// Its keys as the app writes them ([keyName]): a key that types a
+  /// character as that character, as ?; a run as its first and its last,
+  /// Ctrl+1 to 4, or on a Mac each whole, ⌘1 to ⌘4 (design page 97).
+  String get named {
+    String one(ShortcutActivator key) => switch (key) {
+      final SingleActivator key => keyName(key),
+      final CharacterActivator key => key.character,
+      _ => '',
+    };
+    if (keys.length == 1) return one(keys.single);
+    final last = keys.last;
+    final end = primaryIsCommand || last is! SingleActivator
+        ? one(last)
+        : last.trigger.keyLabel;
+    return '${one(keys.first)} to $end';
+  }
 }
 
 /// The live page that shows in the panel, whose keys work wherever the
@@ -201,6 +291,8 @@ void windowKey(WidgetRef ref, SiteKey key) {
       ref.read(chatsOpenedProvider.notifier).letGo();
     case SiteKey.theme:
       turnTheme(ref);
+    case SiteKey.keys:
+      ref.read(keysAsksProvider).ask();
     case SiteKey.address || SiteKey.close:
       if (ref.read(livePageShownProvider) case final page?) {
         liveKey(ref, page, key);
@@ -334,14 +426,15 @@ bool windowKeysWork(BuildContext context, WidgetRef ref) =>
 /// The window's keys on the desktop, wherever the focus is under [child]:
 /// a new chat, Find, Rename, the three doors, a new page, the agent's live
 /// terminal, Send notes, Ctrl+Tab, whose chats opened it keeps from the
-/// window's first frame ([chatsOpenedProvider]), and the theme's next,
-/// those two on a desktop alone, and a live page's while one shows in the
-/// panel ([liveBindings]). What has the focus
-/// takes a key first, and a field takes none of these as a character. The
-/// focus a field gives up, as a click away from it does, stays under it, in
-/// a scope of its own, for a key to be heard wherever you clicked. The note
-/// dialog's key is its own, in every layout ([QuickNoteCorner]), and
-/// Escape's order hears Escape ([EscapeKeys]).
+/// window's first frame ([chatsOpenedProvider]), the theme's next and
+/// Keys' sheet ([Keys.showKeys]; A394), those three on a desktop alone, and
+/// a live page's while one shows in the panel ([liveBindings]). Keys' sheet
+/// opens from here ([KeysDoor]), in either frame. What has
+/// the focus takes a key first, and a field takes none of these as a
+/// character. The focus a field gives up, as a click away from it does,
+/// stays under it, in a scope of its own, for a key to be heard wherever
+/// you clicked. The note dialog's key is its own, in every layout
+/// ([QuickNoteCorner]), and Escape's order hears Escape ([EscapeKeys]).
 class WindowKeys extends ConsumerWidget {
   const WindowKeys({super.key, required this.child});
 
@@ -373,10 +466,19 @@ class WindowKeys extends ConsumerWidget {
           Keys.olderChat: () => windowKey(ref, SiteKey.olderChat),
           Keys.newerChat: () => windowKey(ref, SiteKey.newerChat),
           Keys.theme: () => windowKey(ref, SiteKey.theme),
+          Keys.showKeys: () => windowKey(ref, SiteKey.keys),
         },
         if (live != null) ...liveBindings(ref, live),
       },
-      child: FocusScope(autofocus: true, child: child),
+      child: FocusScope(
+        autofocus: true,
+        // Keys' sheet opens over the window in either frame, a window
+        // narrowed to the phone's too, whose status bar it doesn't hold.
+        child: Stack(
+          fit: StackFit.passthrough,
+          children: [child, const KeysDoor()],
+        ),
+      ),
     );
   }
 }

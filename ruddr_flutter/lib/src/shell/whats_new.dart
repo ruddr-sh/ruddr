@@ -535,46 +535,14 @@ class WhatsNewSheet extends HookConsumerWidget {
     }
 
     final head = all.value
-        ? Row(
+        ? WindowSheetHead(
             key: const ValueKey('Changes'),
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.baseline,
-                textBaseline: TextBaseline.alphabetic,
-                children: [
-                  Text(
-                    'Changes',
-                    style: TextStyle(
-                      fontSize: phone ? 17 : FontSizes.l,
-                      fontWeight: FontWeight.w600,
-                      height: Fonts.height,
-                      color: palette.ink,
-                    ),
-                  ),
-                  if (known.serverCommit case final commit
-                      when commit.isNotEmpty) ...[
-                    const SizedBox(width: 10),
-                    Text(
-                      'the server runs $commit',
-                      style: TextStyle(
-                        fontSize: phone ? 14 : FontSizes.s,
-                        height: Fonts.height,
-                        color: palette.ink3,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-              const Spacer(),
-              IconButtonGhost(
-                glyph: Glyphs.x,
-                label: 'Close',
-                small: !phone,
-                onPressed: onClose,
-              ),
-            ],
+            title: 'Changes',
+            line: switch (known.serverCommit) {
+              final commit when commit.isNotEmpty => 'the server runs $commit',
+              _ => null,
+            },
+            onClose: onClose,
           )
         : Row(
             key: const ValueKey('What\'s new'),
@@ -709,6 +677,73 @@ class WhatsNewSheet extends HookConsumerWidget {
 
   static Widget _topLeft(Widget? current, List<Widget> previous) =>
       Stack(alignment: Alignment.topLeft, children: [...previous, ?current]);
+}
+
+/// The head of a sheet over the window, as Changes' and Keys' (`.wn-h`):
+/// its [title], then its [line] fainter, and its × at the end, which closes
+/// it ([onClose]), at the phone's sizes in the phone's sheet. Delete's and
+/// New team's heads start with their glyph instead ([SheetHead]).
+class WindowSheetHead extends StatelessWidget {
+  const WindowSheetHead({
+    super.key,
+    required this.title,
+    this.line,
+    required this.onClose,
+  });
+
+  final String title;
+  final String? line;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final phone = Popover.inSheet(context);
+    final line = this.line;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        // Its line wraps under itself where the sheet is too narrow for it
+        // beside the title, as in a window narrowed to the phone's frame.
+        Expanded(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            children: [
+              Text(
+                title,
+                style: TextStyle(
+                  fontSize: phone ? 17 : FontSizes.l,
+                  fontWeight: FontWeight.w600,
+                  height: Fonts.height,
+                  color: palette.ink,
+                ),
+              ),
+              if (line != null) ...[
+                const SizedBox(width: 10),
+                Flexible(
+                  child: Text(
+                    line,
+                    style: TextStyle(
+                      fontSize: phone ? 14 : FontSizes.s,
+                      height: Fonts.height,
+                      color: palette.ink3,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+        IconButtonGhost(
+          glyph: Glyphs.x,
+          label: 'Close',
+          small: !phone,
+          onPressed: onClose,
+        ),
+      ],
+    );
+  }
 }
 
 /// When What's new opens where it is built, on the desktop or the phone:

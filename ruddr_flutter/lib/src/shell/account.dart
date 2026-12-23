@@ -17,6 +17,7 @@ import '../widgets/view_swap.dart';
 import 'message_text.dart' show launchLinkProvider;
 import 'plan.dart';
 import 'time.dart';
+import 'window_keys.dart' show Keys;
 
 /// Where this machine stands with its Ruddr account (S418; payments.md,
 /// *Signing in and the plan*), as the server's watch tells it: none until
@@ -148,6 +149,9 @@ String planName(String plan) => _plans[plan] ?? plan;
 ///   again;
 /// - signed in (#r-in), your plan and your account ([_Yours]).
 ///
+/// Keys, with its key, stands in a group of its own above each one's last
+/// item, and opens Keys' sheet ([onKeys]; small-r2/p4 B, A394).
+///
 /// It turns from one to the next in place, the next fading in over the
 /// last, which only fades, while its height glides from the last's to the
 /// next's ([ViewSwap]; motion.md), and turns into your account by itself
@@ -157,9 +161,17 @@ String planName(String plan) => _plans[plan] ?? plan;
 /// plan or none, where this PC reads its network (design page 84,
 /// #desk-menu, rule 1; [onPair]).
 class AccountMenu extends ConsumerWidget {
-  const AccountMenu({super.key, required this.close, this.onPair});
+  const AccountMenu({
+    super.key,
+    required this.close,
+    this.onPair,
+    required this.onKeys,
+  });
 
   final VoidCallback close;
+
+  /// What Keys does: opens Keys' sheet, as Ctrl+/ does.
+  final VoidCallback onKeys;
 
   /// What Pair a phone does: none where nothing reads this PC's network,
   /// which leaves it out.
@@ -178,23 +190,27 @@ class AccountMenu extends ConsumerWidget {
         account: account,
         close: close,
         onPair: onPair,
+        onKeys: onKeys,
       ),
       (final SigningIn signingIn, _) => _Waits(
         key: const ValueKey(SigningIn),
         signingIn: signingIn,
         onPair: onPair,
+        onKeys: onKeys,
       ),
       (_, final ended?) => _SignIn(
         key: const ValueKey(#ended),
         ended: ended,
         refused: null,
         onPair: onPair,
+        onKeys: onKeys,
       ),
       _ => _SignIn(
         key: const ValueKey(SignedOut),
         ended: null,
         refused: asked.refused,
         onPair: onPair,
+        onKeys: onKeys,
       ),
     };
     final turns = Motion.of(context).short;
@@ -270,11 +286,13 @@ class _SignIn extends ConsumerWidget {
     required this.ended,
     required this.refused,
     required this.onPair,
+    required this.onKeys,
   });
 
   final DateTime? ended;
   final String? refused;
   final VoidCallback? onPair;
+  final VoidCallback onKeys;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -293,6 +311,7 @@ class _SignIn extends ConsumerWidget {
                 line: "You weren't signed in, and nothing changed",
               ),
         ..._pairItem(context, onPair),
+        ..._keysItem(onKeys),
         const MenuDivider(),
         MenuItem(
           glyph: Glyphs.external,
@@ -308,10 +327,16 @@ class _SignIn extends ConsumerWidget {
 /// Signing in (#r-wait): the link your browser opened, to copy, when it
 /// ends, its mark turning, and Cancel.
 class _Waits extends ConsumerWidget {
-  const _Waits({super.key, required this.signingIn, required this.onPair});
+  const _Waits({
+    super.key,
+    required this.signingIn,
+    required this.onPair,
+    required this.onKeys,
+  });
 
   final SigningIn signingIn;
   final VoidCallback? onPair;
+  final VoidCallback onKeys;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -341,6 +366,7 @@ class _Waits extends ConsumerWidget {
           ),
         ),
         ..._pairItem(context, onPair),
+        ..._keysItem(onKeys),
         const MenuDivider(),
         MenuItem(
           glyph: Glyphs.x,
@@ -415,11 +441,13 @@ class _Yours extends ConsumerWidget {
     required this.account,
     required this.close,
     required this.onPair,
+    required this.onKeys,
   });
 
   final SignedIn account;
   final VoidCallback close;
   final VoidCallback? onPair;
+  final VoidCallback onKeys;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -463,6 +491,7 @@ class _Yours extends ConsumerWidget {
             openPlanPage(ref);
           },
         ),
+        ..._keysItem(onKeys),
         const MenuDivider(),
         MenuItem(
           glyph: Glyphs.exit,
@@ -495,6 +524,18 @@ List<Widget> _pairItem(BuildContext context, VoidCallback? onPair) => [
       onTap: onPair,
     ),
   ],
+];
+
+/// Keys, past a line, with its key at its end (design page 97 v4, *Keys*,
+/// state ra), which opens Keys' sheet ([onKeys]).
+List<Widget> _keysItem(VoidCallback onKeys) => [
+  const MenuDivider(),
+  MenuItem(
+    glyph: Glyphs.keys,
+    label: 'Keys',
+    keys: Keys.showKeys,
+    onTap: onKeys,
+  ),
 ];
 
 /// Where Sign in and Manage your plan open, beside their words, as a menu

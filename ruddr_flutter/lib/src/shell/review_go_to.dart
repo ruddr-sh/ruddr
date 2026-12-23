@@ -25,7 +25,7 @@ import 'message_text.dart' show messageLineSpans;
 import 'pages_state.dart' show pageViewProvider;
 import 'review_state.dart' show reviewScopedProvider;
 import 'review_threads.dart';
-import 'window_keys.dart' show Keys;
+import 'window_keys.dart' show Keys, KeysPlace;
 
 // Go to (A155; review.md, *Round 4*: Go to; round 4's `goto`, pin 11):
 // Ctrl K finds a symbol of the review's repository, a file of the review
@@ -640,7 +640,9 @@ class ReviewGoTo extends HookConsumerWidget {
     return [for (var each = 0; each < words.length; each++) at + each];
   }
 
-  /// Every key of the review's, and what it does (answer 7).
+  /// Every key of the review's, and what it does (answer 7): its lines of
+  /// Keys' sheet, read from the one list ([Keys.lines]; A394), then the
+  /// cursor's own.
   static List<GoToEntry> _keys(Palette palette) {
     // Each key of a chord in a cap of its own, as Ctrl and K.
     GoToEntry key(String keys, String words) => GoToEntry(
@@ -652,14 +654,8 @@ class ReviewGoTo extends HookConsumerWidget {
       where: '',
     );
     return [
-      key(keyName(Keys.nextChange), 'The change after'),
-      key(keyName(Keys.previousChange), 'The change before'),
-      key(keyName(Keys.markAndGo), 'Mark and go to the next'),
-      key(keyName(Keys.note), "A note on the cursor's lines"),
-      key(keyName(Keys.goTo), 'Go to a symbol, a file or a thread'),
-      key(Keys.everyKey.character, 'Every key'),
-      key(keyName(Keys.definition), 'Its definition'),
-      key(keyName(Keys.wrap), 'Wrap long lines'),
+      for (final line in Keys.lines)
+        if (line.place == KeysPlace.review) key(line.named, line.words),
       key('↑ ↓ ← →', 'Move the cursor, Shift selecting'),
       key(
         keyName(primaryKey(LogicalKeyboardKey.keyC)),

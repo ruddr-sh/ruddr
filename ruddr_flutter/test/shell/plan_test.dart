@@ -97,7 +97,7 @@ void main() {
 
       testWidgets(
         'when the R is clicked, '
-        'then its menu reads "Anywhere", "you@example.com", "In its 7 days, until Nov 26", "Then \$9.99 a month · card ending 4242", Manage your plan on ruddr.sh and Sign out, in that order.',
+        'then its menu reads "Anywhere", "you@example.com", "In its 7 days, until Nov 26", "Then \$9.99 a month · card ending 4242", Manage your plan on ruddr.sh, Keys and Sign out, in that order (small-r2/p4 B).',
         (tester) async {
           await pumpApp(
             tester,
@@ -116,6 +116,8 @@ void main() {
             'Then \$9.99 a month · card ending 4242',
             'Manage your plan',
             'ruddr.sh',
+            'Keys',
+            'Ctrl+/',
             'Sign out',
           ]);
         },
@@ -324,7 +326,7 @@ void main() {
 
     testWidgets(
       'when the R is clicked, '
-      'then its menu reads "Anywhere" and "you@example.com", then Manage your plan on ruddr.sh and Sign out, no line of the plan.',
+      'then its menu reads "Anywhere" and "you@example.com", then Manage your plan on ruddr.sh, Keys and Sign out, no line of the plan (small-r2/p4 B).',
       (tester) async {
         await pumpApp(
           tester,
@@ -341,6 +343,8 @@ void main() {
           'you@example.com',
           'Manage your plan',
           'ruddr.sh',
+          'Keys',
+          'Ctrl+/',
           'Sign out',
         ]);
       },
@@ -484,7 +488,7 @@ void main() {
   testWidgets(
     'Given Ruddr signed in on Anywhere, its account with no email, at 14:30 on Dec 10, its plan renewing on Jan 9 at \$9.99 a month on the card ending 4242, '
     'when the R is clicked, '
-    'then its menu reads "Anywhere" alone over "Renews Jan 9 · card ending 4242", Manage your plan on ruddr.sh and Sign out.',
+    'then its menu reads "Anywhere" alone over "Renews Jan 9 · card ending 4242", Manage your plan on ruddr.sh, Keys and Sign out (small-r2/p4 B).',
     (tester) async {
       final clock = drawingClock(DateTime(2026, 12, 10, 14, 30));
 
@@ -513,6 +517,8 @@ void main() {
         'Renews Jan 9 · card ending 4242',
         'Manage your plan',
         'ruddr.sh',
+        'Keys',
+        'Ctrl+/',
         'Sign out',
       ]);
     },
@@ -657,7 +663,7 @@ void main() {
 
       testWidgets(
         'when the R is clicked, '
-        "then its menu reads \"Your card ending 4242 was declined\", Update card on ruddr.sh in Manage your plan's place, and Sign out.",
+        "then its menu reads \"Your card ending 4242 was declined\", Update card on ruddr.sh in Manage your plan's place, Keys and Sign out (small-r2/p4 B).",
         (tester) async {
           await pumpApp(
             tester,
@@ -676,6 +682,8 @@ void main() {
             'Your card ending 4242 was declined',
             'Update card',
             'ruddr.sh',
+            'Keys',
+            'Ctrl+/',
             'Sign out',
           ]);
         },
@@ -968,6 +976,8 @@ void main() {
           'Cancelled, ends Jan 9',
           'Manage your plan',
           'ruddr.sh',
+          'Keys',
+          'Ctrl+/',
           'Sign out',
         ]);
       });
@@ -1030,6 +1040,8 @@ void main() {
             'Your plan ended',
             'Manage your plan',
             'ruddr.sh',
+            'Keys',
+            'Ctrl+/',
             'Sign out',
           ]);
         },
@@ -1547,6 +1559,8 @@ void main() {
         'Granted until Jan 9',
         'Manage your plan',
         'ruddr.sh',
+        'Keys',
+        'Ctrl+/',
         'Sign out',
       ]);
     },

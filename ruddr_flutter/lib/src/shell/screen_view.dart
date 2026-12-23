@@ -9,6 +9,7 @@ import 'package:xterm2/xterm.dart' as xterm;
 import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/live_terminal.dart' show AgentTerminal, TerminalOf;
+import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/sizes.dart';
@@ -17,6 +18,7 @@ import '../widgets/buttons.dart';
 import '../widgets/escape_order.dart';
 import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
+import '../widgets/popover.dart' show Popover;
 import '../widgets/primary_key.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/whole_pixels.dart';
@@ -663,7 +665,8 @@ final _standsFor = {
 /// [focus], which only [take] lets it have, as a click in it does, so that
 /// a drag, which only selects, never takes it; and [giveBack], which gives
 /// it up. The window going to the background keeps them: the focus comes
-/// back to the terminal with the window.
+/// back to the terminal with the window; and so does a popover they're lent
+/// to, as it closes ([Popover.givesBackTo]).
 ({FocusNode focus, VoidCallback take, VoidCallback giveBack})
 useTerminalKeys() {
   final context = useContext();
@@ -675,8 +678,11 @@ useTerminalKeys() {
     canRequestFocus: clicked.value,
   );
   useEffect(() {
+    // Lent to a popover that gives them back as it closes, as Keys' sheet
+    // over the window takes them, they stay the terminal's (A394).
     void moved() {
       if (focus.hasFocus || !context.mounted) return;
+      if (Popover.givesBackTo(focus)) return;
       final life = WidgetsBinding.instance.lifecycleState;
       if (life == null || life == AppLifecycleState.resumed) {
         clicked.value = false;
@@ -749,6 +755,7 @@ class KeyedTerminal extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final keys = useListenable(focus).hasFocus;
+    final onPhone = ref.watch(onPhoneProvider);
     final narrow = ref.watch(
       liveTerminalProvider(terminal).select((screen) => screen.narrow),
     );
@@ -801,6 +808,11 @@ class KeyedTerminal extends HookConsumerWidget {
           // Ctrl+Tab is the window's, back through the chats opened (A370),
           // as Ctrl+Shift+Tab is, by the rule for Ctrl and Shift below.
           if (Keys.olderChat.accepts(event, keyboard)) {
+            return KeyEventResult.ignored;
+          }
+          // Ctrl+/ is the window's too, Keys (A394), where a program would
+          // read it as Ctrl+_: on a desktop alone, as the window binds it.
+          if (!onPhone && Keys.showKeys.accepts(event, keyboard)) {
             return KeyEventResult.ignored;
           }
           // A paste goes as the terminal pastes, bracketed once the program

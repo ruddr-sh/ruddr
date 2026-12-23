@@ -204,6 +204,16 @@ class Popover extends StatefulWidget {
   static Widget holding(BuildContext context, Widget child) =>
       _Within.hold(_Within.of(context), child);
 
+  /// What the open popovers give the focus back to as they close, each
+  /// once for each that will.
+  static final _givingBack = <FocusNode>[];
+
+  /// Whether an open popover gives [node] the focus back as it closes, as
+  /// it had it when it opened: what lent the popover its keys keeps its
+  /// claim to them meanwhile, as a terminal does, which takes them back
+  /// from nothing else but a click.
+  static bool givesBackTo(FocusNode node) => _givingBack.contains(node);
+
   @override
   State<Popover> createState() => _PopoverState();
 }
@@ -260,8 +270,16 @@ class _PopoverState extends State<Popover> implements TickerProvider {
   _SheetRoute? _sheet;
 
   /// What had the focus when it opened, which has it back if the popover
-  /// took it, as a field in it does.
-  FocusNode? _returnTo;
+  /// took it, as a field in it does ([Popover.givesBackTo]).
+  FocusNode? _returnToNode;
+
+  FocusNode? get _returnTo => _returnToNode;
+
+  set _returnTo(FocusNode? node) {
+    if (_returnToNode case final was?) Popover._givingBack.remove(was);
+    if (node != null) Popover._givingBack.add(node);
+    _returnToNode = node;
+  }
 
   /// Leaves [EscapeOrder], which it joins while it is open; null while it
   /// isn't in it.
@@ -514,6 +532,7 @@ class _PopoverState extends State<Popover> implements TickerProvider {
   @override
   void dispose() {
     widget.asks?.removeListener(_asked);
+    _returnTo = null;
     _leaveEscapeOrder();
     _rests.dispose();
     _sheet?.leave();

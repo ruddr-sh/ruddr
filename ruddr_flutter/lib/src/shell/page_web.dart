@@ -907,9 +907,10 @@ final class SiteLink {
 /// reach the app from inside any page's view (navigation.md, *Doors, menus
 /// and keys*, rule 5): Ctrl+T for a new page (L119, A109), Escape once the
 /// page leaves it, Ctrl+Shift+N for a note, Ctrl+N for a new chat, F2 to
-/// rename, Ctrl+1 to 3 for the chat's doors, and Ctrl+Shift+L for the
-/// theme's next (navigation.md, *Ctrl+Shift+L turns the theme*). The
-/// site's own view takes Alt+←, Alt+→ and Ctrl+R itself, and a page keeps
+/// rename, Ctrl+1 to 3 for the chat's doors, Ctrl+Shift+L for the theme's
+/// next (navigation.md, *Ctrl+Shift+L turns the theme*), and Ctrl+/ for
+/// Keys (navigation.md, *Ctrl+/ opens Keys*). The site's own view takes
+/// Alt+←, Alt+→ and Ctrl+R itself, and a page keeps
 /// Ctrl+F, and Ctrl+Enter: none of these is Send notes, which no page's
 /// script may raise (A205), and which the view reads from the key itself
 /// ([PageSendKey]; L355).
@@ -930,6 +931,7 @@ enum SiteKey {
   theme('theme'),
   olderChat('ctrl tab'),
   newerChat('ctrl shift tab'),
+  keys('/'),
 
   /// Ctrl pressed anew in the page, handed before the first Tab it holds
   /// ([handedKeys]): a walk through the chats opened whose Ctrl the window
@@ -2757,7 +2759,8 @@ final plainHttpOnIPhone = [
 /// What a page's view runs to hand the window its keys (navigation.md,
 /// *Doors, menus and keys*, rule 5), each as its [SiteKey.code], to
 /// [siteKeysHandler]: Ctrl+T, Ctrl+N, Ctrl+1 to 4, Ctrl+Shift+N,
-/// Ctrl+Shift+L but on Android, whose theme is the system's, and F2,
+/// Ctrl+Shift+L and Ctrl+/ but on the phone's app, whose theme is the
+/// system's and which has no Keys, and F2,
 /// which WebView2 leaves to the page, and with the live page's [head] its
 /// Ctrl+L and Ctrl+W, go to the app instead, and the page never sees them;
 /// each with ⌘ for Ctrl where ⌘ is the primary key, on macOS (A123).
@@ -2808,6 +2811,7 @@ String handedKeys({required bool head, bool links = false}) {
     '2',
     '3',
     '4',
+    if (!phone) SiteKey.keys.code,
     if (head) ...['l', 'w'],
   ])};
   const keyOf = (e) => {

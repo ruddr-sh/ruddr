@@ -34,9 +34,10 @@ import 'window_keys.dart' show Keys;
 import '../widgets/primary_key.dart';
 
 // A note from anywhere in Ruddr (design page 20, v2; shell.md, *A note from
-// anywhere*): the note button on the status bar, or Ctrl+Shift+N, opens a
-// small dialog at the window's bottom right, over nothing else, which files
-// into the project you're in; kept, it folds into its notification.
+// anywhere*): Ctrl+Shift+N opens a small dialog at the window's bottom
+// right, over nothing else, which files into the project you're in; kept,
+// it folds into its notification. No button opens it (the owner's n15 on
+// design page 97; A394).
 
 /// The project you're in: the one of the new chat, the project's view or
 /// the chat the chat area shows, or the one open in Projects; none where no
@@ -297,25 +298,21 @@ Project? _filesInto(
   return projects.where((project) => project.id == id).firstOrNull;
 }
 
-/// The note button's place on the status bar, and the note dialog over the
-/// bar's end (design page 20, v2): the button, or Ctrl+Shift+N anywhere in
-/// Ruddr, opens it, nothing dimmed and what's under it still working, its
-/// box taking the keys; Ctrl+Shift+N again puts you back in its box. ×,
-/// Escape or the button again puts it away, folding back into the button,
-/// with its words for the next time; Ctrl+Enter or Keep keeps the note, and
-/// it folds into its notification where it stood, which goes after its 6 s.
-/// Either gives the keys back to what had them, if they're still its. It
-/// stands on the one placer ([Floating]), as a popover's menu does, and
-/// grows from the button as a popover does (motion.md, *Sheets, menus and
-/// popovers*), or [rises]; it isn't a popover, which a click outside closes
-/// and which only folds back into its control.
+/// The note dialog's place, at the status bar's end or the window's, and
+/// the dialog over it (design page 20, v2): Ctrl+Shift+N anywhere in Ruddr
+/// opens it, with no button for it (the owner's n15 on design page 97;
+/// A394), nothing dimmed and what's under it still working, its box taking
+/// the keys; Ctrl+Shift+N again puts you back in its box. × or Escape puts
+/// it away, folding back into its place, with its words for the next time;
+/// Ctrl+Enter or Keep keeps the note, and it folds into its notification
+/// where it stood, which goes after its 6 s. Either gives the keys back to
+/// what had them, if they're still its. It stands on the one placer
+/// ([Floating]), as a popover's menu does, and grows from its place as a
+/// popover does from its control (motion.md, *Sheets, menus and
+/// popovers*), or [rises]; it isn't a popover, which a click outside
+/// closes.
 class QuickNoteCorner extends ConsumerStatefulWidget {
-  const QuickNoteCorner({super.key, required this.anchor, this.rises = false});
-
-  /// The note button, told whether the dialog is open, given what opens and
-  /// closes it.
-  final Widget Function(BuildContext context, bool open, VoidCallback toggle)
-  anchor;
+  const QuickNoteCorner({super.key, this.rises = false});
 
   /// Its room from the window's end, and over the status bar.
   static const margin = 10.0;
@@ -324,10 +321,10 @@ class QuickNoteCorner extends ConsumerStatefulWidget {
   /// How wide the dialog is, inside its line.
   static const width = 404.0;
 
-  /// Whether the dialog rises from behind the bar the button stands on and
+  /// Whether the dialog rises from behind the bar its place stands on and
   /// sinks back into it, as Providers and This PC do from the status bar
   /// (design page 67, rule 1; [Floating.rises]), rather than growing from
-  /// the button.
+  /// its place.
   final bool rises;
 
   @override
@@ -341,7 +338,7 @@ class _QuickNoteCornerState extends ConsumerState<QuickNoteCorner>
     with TickerProviderStateMixin {
   final _portal = OverlayPortalController();
 
-  /// How far it has grown from the button.
+  /// How far it has grown from its place.
   late final _growth = AnimationController(vsync: this)
     ..addStatusListener((status) {
       if (status.isDismissed) _hide();
@@ -431,11 +428,6 @@ class _QuickNoteCornerState extends ConsumerState<QuickNoteCorner>
     }
   }
 
-  void _toggle() {
-    final notes = ref.read(quickNoteProvider.notifier);
-    ref.read(quickNoteProvider).open ? notes.close() : notes.open();
-  }
-
   /// Moves as the dialog opens, closes or keeps its note, and as the
   /// notification goes.
   void _heard(QuickNote? was, QuickNote now) {
@@ -514,7 +506,6 @@ class _QuickNoteCornerState extends ConsumerState<QuickNoteCorner>
   Widget build(BuildContext context) {
     ref.listen(quickNoteProvider, _heard);
     ref.listen(quickNoteAskProvider, (_, _) => _asked());
-    final open = ref.watch(quickNoteProvider.select((note) => note.open));
     return Floating(
       controller: _portal,
       place: (_) => const FloatOverEnd(gap: QuickNoteCorner.gap),
@@ -530,7 +521,8 @@ class _QuickNoteCornerState extends ConsumerState<QuickNoteCorner>
           typeIn: _typeIn,
         ),
       ),
-      child: widget.anchor(context, open, _toggle),
+      // Its place shows nothing: what it stands on spans it.
+      child: const SizedBox.shrink(),
     );
   }
 }

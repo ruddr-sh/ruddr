@@ -52,9 +52,8 @@ String keyName(SingleActivator key) {
 }
 
 /// A control's tip on the desktop: [tip], and after it the [keys] that do
-/// what it does, fainter, on the ink, as the note button's names
-/// Ctrl+Shift+N (design page 20's `.qtip`) and Send's names Ctrl+S (design
-/// page 22's `.tipb .kc`), written by [keyName]; with no keys, its words
+/// what it does, fainter, on the ink, as Send's names Ctrl+S (design page
+/// 22's `.tipb .kc`), written by [keyName]; with no keys, its words
 /// alone on the same ink, with a control's corner for its height (look.md,
 /// *Corners*; L358). Every tip in the app is one. The phone shows none: it
 /// names no key, and a long press there is a row's menu (navigation.md,

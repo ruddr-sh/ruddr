@@ -1354,6 +1354,17 @@ abstract final class Glyphs {
     ),
   ]);
 
+  /// `#i-keys` as design page 97 draws it: a keyboard, its keys a row of
+  /// dots over a space bar, as Keys in the R's menu leads.
+  static const keys = GlyphData([
+    RectMark(1.8, 4, 12.4, 8.4, radius: 1.6, stroke: 1.3),
+    PathMark(
+      'M4.4 6.6h.01M6.8 6.6h.01M9.2 6.6h.01M11.6 6.6h.01M5.4 9.8h5.2',
+      stroke: 1.3,
+      cap: StrokeCap.round,
+    ),
+  ]);
+
   /// `#i-user`: you, as your notes in a decision's thread are led.
   static const user = GlyphData([
     CircleMark(8, 5.6, 2.8),
