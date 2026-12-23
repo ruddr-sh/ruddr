@@ -1,5 +1,40 @@
 # Changelog
 
+## 0.324.0
+<!-- at 9cc4fd9d -->
+
+- fix: Every run rests folded as you open a chat <!-- 20261221225314-A396.md -->
+- feat: A first start goes one step at a time: Ruddr's server, your agent and its sign-in, then your first chat. <!-- 20261222061904-A401.md -->
+- feat: Runs on Windows from a package, as the Microsoft Store installs it, which starts WSL after you sign in, shows the calls and keeps the app's files. <!-- 20261222075803-A406.md -->
+- feat: Shows every key the app has with Ctrl+/ or Keys in the R's menu, and takes the note button off the status bar, since Ctrl+Shift+N writes a note anywhere. <!-- 20261222083935-A394.md -->
+- feat: Gives the Mac's window macOS's own red, yellow and green buttons, in place of Windows' three at the right. <!-- 20261222092033-A404.md -->
+- feat: Leaves Ruddr in the Dock when the red button closes its window on a Mac, with the window back as it was at a click there, and ⌘Q to quit. <!-- 20261222092033-A404.md -->
+- feat: Does what your Mac's own setting says at a double click on an empty part of a head: Fill, Zoom, Minimize or nothing. <!-- 20261222092033-A404.md -->
+- feat: Holding Ctrl shows each chat's agent, model and effort in the list, and a hover on an avatar names them. <!-- 20261222110519-A395.md -->
+- fix: Your phone asks to send notifications once it's paired, never over the address you're typing. <!-- 20261222140716-A415.md -->
+- feat: Privacy opens Ruddr's privacy page, from Machine and from Pair with your PC <!-- 20261222155024-L498.md -->
+- fix: Gives your words the whole width of a decision's box on the phone, and makes that box the same on a page as on the decision's own screen. <!-- 20261222171855-A418.md -->
+- fix: Keeps a decision's box whole above its answer while you write on a page's sheet on a phone turned sideways, the page's bar and the sheet's grab giving way meanwhile. <!-- 20261222171855-A418.md -->
+- fix: A right-click menu near the window's foot opens upward, whole <!-- 20261222173221-L512.md -->
+- fix: Projects no longer shows the chat list's filter <!-- 20261222173221-L512.md -->
+- fix: Send to an agent shows which chat your pointer is on <!-- 20261222173221-L512.md -->
+- fix: Brings a sheet's content down with it as you pull it down on the phone, instead of sliding the sheet over it. <!-- 20261222175219-A419.md -->
+- fix: Keeps the page where it is under your pointer as you close a test in a review, or fold away a reviewed change's removed lines. <!-- 20261222183620-A416.md -->
+- fix: Takes the highlight off a test in a review as you close it. <!-- 20261222183620-A416.md -->
+- fix: Shows a review's tests whole, on as many lines as they need. <!-- 20261222183620-A416.md -->
+- fix: A page scrolls smoothly on the phone with a note's sheet open over it. <!-- 20261222192146-A420.md -->
+- feat: Gives a decision's box the same form on the desktop as on the phone, with an arrow for your words and what answers under it. <!-- 20261222213335-A424.md -->
+- fix: Keeps a settled decision's context, its options and what you chose on the phone. <!-- 20261222225759-A434.md -->
+- fix: Shows on the phone all that a decision says on the desktop: what changed since you looked, when you answered and when it was settled, that its agent replied, its commits, and how many notes each option has. <!-- 20261222225759-A434.md -->
+- fix: Keeps what you're reading in a decision where it is as its agent answers, settles or reopens it. <!-- 20261222225759-A434.md -->
+- fix: Names what you answer with on the phone's button too, as Answer B. <!-- 20261222225759-A434.md -->
+- fix: Keeps the phone's streams connecting through Anywhere's relay on a slow link, waiting the time a relayed link takes before it tries again. <!-- 20261223004107-S528.md -->
+- fix: Stops a push's handler from leaving a dial of its own through Anywhere behind, which could contend with the app's for the relay. <!-- 20261223004107-S528.md -->
+- feat: Keeps what's left, Tests and a review's Files, Threads and Commits in sight as you scroll its list, and says which folder you're in. <!-- 20261223014338-L520.md -->
+- fix: Heads an agent's own note on a page or a review, and its reply on a decision, by the name it has everywhere else. <!-- 20261223014338-L520.md -->
+- perf: A chat takes a fifth less to reach your phone. <!-- 20261223042421-S615.md -->
+- fix: On a Mac, the window's lights stay in line with Ruddr's name after full screen, and a double click on the head zooms or minimizes it on macOS 26 too. <!-- 20261223083458-A442.md -->
+
 ## 0.323.1
 <!-- at eeeb94fe -->
 
