@@ -176,8 +176,9 @@ void main() {
           world = await ChatWorld.start(sessionBuilder);
           agent = await world.launch();
           world.terminals.screens[agent.id] = text;
+          final ended = terminalEnds(world.agents, agent.chatId, agent.id);
           await world.agents.gateway.kill(agent.id);
-          await terminalEnded(world.agents, agent.chatId, agent.id);
+          await ended();
         });
 
         test(

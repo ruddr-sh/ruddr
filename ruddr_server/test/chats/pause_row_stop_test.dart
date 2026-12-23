@@ -165,7 +165,7 @@ void main() {
               if (method == 'terminal.run') {
                 // Its exit is in before hc's answer names it.
                 final address = (result as Map)['address'] as String;
-                await terminalEnded(world.agents, old.chatId, address);
+                await terminalEnds(world.agents, old.chatId, address)();
               }
               return result;
             };

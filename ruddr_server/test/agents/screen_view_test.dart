@@ -173,6 +173,7 @@ void main() {
       setUpAll(() async {
         world = await ChatWorld.start(sessionBuilder);
         agent = await world.launch();
+        final ended = terminalEnds(world.agents, agent.chatId, agent.id);
         world.terminals.records[agent.id]!['state'] = 'finished';
         world.terminals.push(agent.id, 'finished', {
           'exit_code': 0,
@@ -180,7 +181,7 @@ void main() {
           'reason': 'exited',
           'signal': null,
         });
-        await terminalEnded(world.agents, agent.chatId, agent.id);
+        await ended();
       });
 
       test(

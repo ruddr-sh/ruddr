@@ -295,7 +295,7 @@ void main() {
             setUpAll(() async {
               await turnEnds(world, agent, replyModel: 'claude-opus-5-5');
               await held.ran;
-              await terminalEnded(world.agents, agent.chatId, resumed!);
+              await terminalEnds(world.agents, agent.chatId, resumed!)();
               held.release();
               await until(
                 () =>
