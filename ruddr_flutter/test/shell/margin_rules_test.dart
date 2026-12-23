@@ -26,7 +26,6 @@ import 'page_margin_test.dart'
 import 'page_one_margin_test.dart'
     show marginBackend, marginWeb, n1At, resolvedBackend, resolvedTab;
 import 'thread_fold_test.dart' show longN4Reply, n4Head;
-import 'thread_hover_test.dart' show showThreads;
 
 // Beside a page, one controller places the cards (threads.md; patches/c6,
 // area 8), and the chat's Threads panel shares its card rules: the card
@@ -716,35 +715,6 @@ void main() {
     );
 
     testWidgets(
-      "when the pointer rests on Done until Clear all's card and a long answer of its agent's comes in A context with no window, above it, "
-      "then it and Pause beside the name's card, under it, stay where they stood in every frame.",
-      (tester) async {
-        final backend = Threaded.backend();
-        await showThreads(tester, backend);
-        await restOn(tester, cardOf(Threaded.done));
-        final stood = (
-          done: tester.getTopLeft(cardOf(Threaded.done)).dy,
-          pause: tester.getTopLeft(cardOf(Threaded.pause)).dy,
-        );
-
-        backend
-          ..tellThread(Threaded.contextReplied)
-          ..writeToThread(Threaded.context.id, [longAnswer]);
-        await deliver(tester);
-        final drawn = await eachFrame(
-          tester,
-          motionLimit,
-          () => (
-            done: tester.getTopLeft(cardOf(Threaded.done)).dy,
-            pause: tester.getTopLeft(cardOf(Threaded.pause)).dy,
-          ),
-        );
-
-        expect(drawn.toSet(), {stood});
-      },
-    );
-
-    testWidgets(
       'when its Resolved is chosen, '
       'then its four resolved threads stand under no head, the latest first.',
       (tester) async {
@@ -885,34 +855,12 @@ void main() {
       },
     );
 
-    testWidgets("when the pointer rests on Done until Clear all's card, "
-        'then it peeks with no box.', (tester) async {
-      await showThreads(tester, Threaded.backend());
-
-      await restOn(tester, cardOf(Threaded.done));
-
-      expect(
-        (
-          look: lookOf(tester, Threaded.done),
-          boxes: find
-              .descendant(
-                of: cardOf(Threaded.done),
-                matching: find.byType(ThreadBox),
-              )
-              .evaluate()
-              .length,
-        ),
-        (look: ThreadCardLook.whole, boxes: 0),
-      );
-    });
-
     testWidgets(
-      "when the pointer rests on Done until Clear all's card, it's clicked there, and Escape is then pressed, "
+      "when Done until Clear all's card is clicked and Escape is then pressed, "
       'then it folds to its line.',
       (tester) async {
         await showThreads(tester, Threaded.backend());
-        final mouse = await restOn(tester, cardOf(Threaded.done));
-        await clickAt(tester, mouse, tester.getCenter(cardOf(Threaded.done)));
+        await tapThenSettle(tester, cardOf(Threaded.done));
 
         await tester.sendKeyEvent(LogicalKeyboardKey.escape);
         await settle(tester);

@@ -5,9 +5,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/model/chat_thread.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/shell/chat_name.dart' show NameField;
+import 'package:ruddr_flutter/src/shell/chat_threads.dart' show threadsApart;
 import 'package:ruddr_flutter/src/shell/decision_thread.dart' show CardOn;
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
-import 'package:ruddr_flutter/src/shell/list_groups.dart' show ListSection;
 import 'package:ruddr_flutter/src/shell/margin.dart';
 import 'package:ruddr_flutter/src/theme/motion.dart';
 
@@ -17,25 +17,20 @@ import '../support/pages.dart';
 import '../support/semantics.dart';
 import '../support/thread_fixtures.dart';
 import '../support/threads.dart';
-import 'chat_threads_test.dart' show headingOf, longReply;
+import 'chat_threads_test.dart' show longReply;
 import 'page_margin_test.dart' show n1Card, n4Card, p9Card;
 import 'page_one_margin_test.dart' show marginBackend, marginWeb;
-import 'thread_hover_test.dart' show showThreads;
 
 // Folding a card in a margin (threads.md, *A thread opens whole in its
 // card* and *Beside a page, one controller places the cards*; patches/c6):
 // a click anywhere on an open card, outside its title, its box and its
 // icons, folds it to the form it rests in, the cards below closing up to
-// it; and a card the pointer leaves folds toward its edge nearest the
+// it, in a chat's list too; and in a page's margin a card the pointer leaves folds toward its edge nearest the
 // pointer, the cards past its other edge that stood against it following
 // it in, so that none is left far away, and one that stood apart staying,
 // so that none jumps (L170), the card the pointer moved onto
 // anchored where it stands; once the pointer leaves the margin, every card
 // goes back to its place (L268).
-
-/// The group head [name]'s card in the Threads panel.
-Finder groupCard(String name) =>
-    find.ancestor(of: headingOf(name), matching: find.byType(ListSection));
 
 /// A point on [thread]'s card's head, past its title's words, where no
 /// title or icon takes the click.
@@ -132,7 +127,7 @@ void main() {
 
       testWidgets(
         'when its head is clicked past its title, '
-        "then Pause beside the name's card, the next, stands one gap under its line, inside the margin.",
+        "then Pause beside the name's card, the next, stands one gap under its line, inside the list's view.",
         (tester) async {
           await showDoneWhole(tester);
           final mouse = await mouseIn(tester);
@@ -148,9 +143,9 @@ void main() {
               ),
               inside:
                   tester.getBottomLeft(cardOf(Threaded.pause)).dy <=
-                  tester.getBottomLeft(find.byType(MarginCards)).dy,
+                  tester.getBottomLeft(threadsList).dy,
             ),
-            (gap: marginGap, inside: true),
+            (gap: threadsApart, inside: true),
           );
         },
       );
@@ -239,302 +234,36 @@ void main() {
     },
   );
 
-  group("Given Design pages' threads in the panel, on the desktop,", () {
-    testWidgets(
-      "when the pointer rests on Done until Clear all's card and its head is clicked past its title twice, a double click's time apart, "
-      "then it folds to its line, unfocused, and Pause beside the name's card stands one gap under it.",
-      (tester) async {
-        await showThreads(tester, Threaded.backend());
-        final mouse = await mouseIn(tester);
-        await mouse.moveTo(tester.getCenter(cardOf(Threaded.done)));
-        await tester.pump(Motion.cardRest);
-        await settle(tester);
+  testWidgets(
+    "Given Design pages' threads in the panel, on the desktop, "
+    "when Done until Clear all's head is clicked past its title twice, a double click's time apart, "
+    "then it folds to its line, unfocused, and Pause beside the name's card stands one gap under it.",
+    (tester) async {
+      await showThreads(tester, Threaded.backend());
+      final mouse = await mouseIn(tester);
 
-        await clickAt(tester, mouse, besideTitle(tester, Threaded.done));
-        await tester.pump(kDoubleTapTimeout);
-        await clickAt(tester, mouse, besideTitle(tester, Threaded.done));
+      await clickAt(tester, mouse, besideTitle(tester, Threaded.done));
+      await tester.pump(kDoubleTapTimeout);
+      await clickAt(tester, mouse, besideTitle(tester, Threaded.done));
 
-        expect(
-          (
-            look: lookOf(tester, Threaded.done),
-            shows: panelOf(tester).threadShows,
-            gap: gapBetween(
-              tester,
-              cardOf(Threaded.done),
-              cardOf(Threaded.pause),
-            ),
+      expect(
+        (
+          look: lookOf(tester, Threaded.done),
+          shows: panelOf(tester).threadShows,
+          gap: gapBetween(
+            tester,
+            cardOf(Threaded.done),
+            cardOf(Threaded.pause),
           ),
-          (
-            look: ThreadCardLook.line,
-            shows: const ThreadList(),
-            gap: marginGap,
-          ),
-        );
-      },
-    );
-
-    // The owner's case upward: Pause beside the name open, the pointer
-    // moves up onto Done until Clear all's card and rests there.
-
-    testWidgets(
-      "when the pointer rests on Pause beside the name's card, moves up to Done until Clear all's and rests there, "
-      "then Done until Clear all's card stays under the pointer in every frame.",
-      (tester) async {
-        await showThreads(tester, Threaded.backend());
-        final mouse = await mouseIn(tester);
-        await mouse.moveTo(tester.getCenter(cardOf(Threaded.pause)));
-        await tester.pump(Motion.cardRest);
-        await settle(tester);
-        final pointer = tester.getCenter(cardOf(Threaded.done));
-
-        await mouse.moveTo(pointer);
-        final under = await eachFrame(
-          tester,
-          Motion.cardRest + motionLimit,
-          () => tester.getRect(cardOf(Threaded.done)).contains(pointer),
-        );
-
-        expect(under.toSet(), {true});
-      },
-    );
-
-    testWidgets(
-      "when the pointer rests on Pause beside the name's card and moves up to the Answered head, "
-      "then the Answered head, under the pointer, holds its place in every frame as Pause beside the name's card folds.",
-      (tester) async {
-        await showThreads(tester, Threaded.backend());
-        final mouse = await mouseIn(tester);
-        await mouse.moveTo(tester.getCenter(cardOf(Threaded.pause)));
-        await tester.pump(Motion.cardRest);
-        await settle(tester);
-        final head = tester.getTopLeft(groupCard('Answered')).dy;
-
-        await mouse.moveTo(tester.getCenter(groupCard('Answered')));
-        final tops = await eachFrame(
-          tester,
-          motionLimit,
-          () => tester.getTopLeft(groupCard('Answered')).dy,
-        );
-
-        expect(tops.toSet(), {head});
-      },
-    );
-
-    testWidgets(
-      "when the pointer rests on Pause beside the name's card and moves up to the Answered head, "
-      "then Pause beside the name's card keeps its top in every frame as it folds.",
-      (tester) async {
-        await showThreads(tester, Threaded.backend());
-        final mouse = await mouseIn(tester);
-        await mouse.moveTo(tester.getCenter(cardOf(Threaded.pause)));
-        await tester.pump(Motion.cardRest);
-        await settle(tester);
-        final top = tester.getTopLeft(cardOf(Threaded.pause)).dy;
-
-        await mouse.moveTo(tester.getCenter(groupCard('Answered')));
-        final tops = await eachFrame(
-          tester,
-          motionLimit,
-          () => tester.getTopLeft(cardOf(Threaded.pause)).dy,
-        );
-
-        expect(tops.toSet(), {top});
-      },
-    );
-
-    testWidgets(
-      "when the pointer rests on Pause beside the name's card, moves up to Done until Clear all's and rests there, "
-      "then in every frame until Done until Clear all's card peeks no more than a margin's gap stands between it and Pause beside the name's, and once it has, Pause beside the name's stands where it stood before the first rest (L170; threads.md, *Beside a page*: the next rest's peek takes back what the fold left).",
-      (tester) async {
-        await showThreads(tester, Threaded.backend());
-        final place = tester.getTopLeft(cardOf(Threaded.pause)).dy;
-        final mouse = await mouseIn(tester);
-        await mouse.moveTo(tester.getCenter(cardOf(Threaded.pause)));
-        await tester.pump(Motion.cardRest);
-        await settle(tester);
-        final stood = tester.getSize(cardOf(Threaded.done)).height;
-        final came = tester.binding.clock.now();
-
-        await mouse.moveTo(tester.getCenter(cardOf(Threaded.done)));
-        final frames = await eachFrame(
-          tester,
-          Motion.cardRest + motionLimit,
-          () => (
-            at: tester.binding.clock.now().difference(came),
-            gap: gapBetween(
-              tester,
-              cardOf(Threaded.done),
-              cardOf(Threaded.pause),
-            ),
-            tall: tester.getSize(cardOf(Threaded.done)).height,
-          ),
-        );
-        await settle(tester);
-        final settled = tester.getTopLeft(cardOf(Threaded.pause)).dy;
-
-        final unpeeked = frames.where((frame) => frame.at < Motion.cardRest);
-        expect(
-          (
-            noneWider:
-                unpeeked.isNotEmpty &&
-                unpeeked.every((frame) => frame.gap <= marginGap + .01),
-            peeked: frames.last.tall > stood,
-            back: settled,
-          ),
-          (noneWider: true, peeked: true, back: place),
-        );
-      },
-    );
-
-    // The owner's case downward: A context with no window open, the
-    // pointer moves down onto Done until Clear all's card and rests there.
-
-    testWidgets(
-      "when the pointer rests on A context with no window's card, moves down to Done until Clear all's and rests there, "
-      "then Done until Clear all's card stays under the pointer in every frame.",
-      (tester) async {
-        await showThreads(tester, Threaded.backend());
-        final mouse = await mouseIn(tester);
-        await mouse.moveTo(tester.getCenter(cardOf(Threaded.context)));
-        await tester.pump(Motion.cardRest);
-        await settle(tester);
-        final pointer = tester.getCenter(cardOf(Threaded.done));
-
-        await mouse.moveTo(pointer);
-        final under = await eachFrame(
-          tester,
-          Motion.cardRest + motionLimit,
-          () => tester.getRect(cardOf(Threaded.done)).contains(pointer),
-        );
-
-        expect(under.toSet(), {true});
-      },
-    );
-
-    testWidgets(
-      "when the pointer rests on A context with no window's card and moves down to the Answered head, "
-      "then the Answered head, under the pointer, holds its place in every frame as the card above it folds.",
-      (tester) async {
-        await showThreads(tester, Threaded.backend());
-        final mouse = await mouseIn(tester);
-        await mouse.moveTo(tester.getCenter(cardOf(Threaded.context)));
-        await tester.pump(Motion.cardRest);
-        await settle(tester);
-        final head = tester.getTopLeft(groupCard('Answered')).dy;
-
-        await mouse.moveTo(tester.getCenter(groupCard('Answered')));
-        final tops = await eachFrame(
-          tester,
-          motionLimit,
-          () => tester.getTopLeft(groupCard('Answered')).dy,
-        );
-
-        expect(tops.toSet(), {head});
-      },
-    );
-
-    testWidgets(
-      "when the pointer rests on A context with no window's card and moves down to the Answered head, "
-      'then its card keeps its foot in every frame as it folds.',
-      (tester) async {
-        await showThreads(tester, Threaded.backend());
-        final mouse = await mouseIn(tester);
-        await mouse.moveTo(tester.getCenter(cardOf(Threaded.context)));
-        await tester.pump(Motion.cardRest);
-        await settle(tester);
-        final foot = tester.getBottomLeft(cardOf(Threaded.context)).dy;
-
-        await mouse.moveTo(tester.getCenter(groupCard('Answered')));
-        final feet = await eachFrame(
-          tester,
-          motionLimit,
-          () => tester.getBottomLeft(cardOf(Threaded.context)).dy,
-        );
-
-        expect(feet.toSet(), {foot});
-      },
-    );
-
-    testWidgets(
-      "when the pointer rests on A context with no window's card, moves down to Done until Clear all's and rests there, "
-      "then in every frame until Done until Clear all's card peeks no more than a margin's gap stands between the Waiting on you head, its card and the Answered head, and one gap once they settle (L170; threads.md, *Beside a page*: the next rest's peek takes back what the fold left).",
-      (tester) async {
-        await showThreads(tester, Threaded.backend());
-        final mouse = await mouseIn(tester);
-        await mouse.moveTo(tester.getCenter(cardOf(Threaded.context)));
-        await tester.pump(Motion.cardRest);
-        await settle(tester);
-        final stood = tester.getSize(cardOf(Threaded.done)).height;
-        final came = tester.binding.clock.now();
-
-        await mouse.moveTo(tester.getCenter(cardOf(Threaded.done)));
-        final frames = await eachFrame(
-          tester,
-          Motion.cardRest + motionLimit,
-          () => (
-            at: tester.binding.clock.now().difference(came),
-            gaps: [
-              gapBetween(
-                tester,
-                groupCard('Waiting on you'),
-                cardOf(Threaded.context),
-              ),
-              gapBetween(
-                tester,
-                cardOf(Threaded.context),
-                groupCard('Answered'),
-              ),
-            ],
-            tall: tester.getSize(cardOf(Threaded.done)).height,
-          ),
-        );
-
-        final unpeeked = frames.where((frame) => frame.at < Motion.cardRest);
-        expect(
-          (
-            noneWider:
-                unpeeked.isNotEmpty &&
-                unpeeked
-                    .expand((frame) => frame.gaps)
-                    .every((gap) => gap <= marginGap + .01),
-            peeked: frames.last.tall > stood,
-            above: frames.last.gaps.first,
-            below: frames.last.gaps.last,
-          ),
-          (noneWider: true, peeked: true, above: marginGap, below: marginGap),
-        );
-      },
-    );
-
-    testWidgets(
-      "when the pointer rests on A context with no window's card, moves down to Done until Clear all's, rests there and leaves the panel, "
-      "then the Waiting on you head, its card and the Answered head go back to their places once they settle.",
-      (tester) async {
-        await showThreads(tester, Threaded.backend());
-        final places = [
-          tester.getTopLeft(groupCard('Waiting on you')).dy,
-          tester.getTopLeft(cardOf(Threaded.context)).dy,
-          tester.getTopLeft(groupCard('Answered')).dy,
-        ];
-        final mouse = await mouseIn(tester);
-        await mouse.moveTo(tester.getCenter(cardOf(Threaded.context)));
-        await tester.pump(Motion.cardRest);
-        await settle(tester);
-        await mouse.moveTo(tester.getCenter(cardOf(Threaded.done)));
-        await tester.pump(Motion.cardRest);
-        await settle(tester);
-
-        await mouse.moveTo(Offset.zero);
-        await settle(tester);
-
-        expect([
-          tester.getTopLeft(groupCard('Waiting on you')).dy,
-          tester.getTopLeft(cardOf(Threaded.context)).dy,
-          tester.getTopLeft(groupCard('Answered')).dy,
-        ], places);
-      },
-    );
-  });
+        ),
+        (
+          look: ThreadCardLook.line,
+          shows: const ThreadList(),
+          gap: threadsApart,
+        ),
+      );
+    },
+  );
 
   group(
     "Given v1 given the window, its threads beside it, and the pointer resting on n4's card until it peeks, P9's the next card under it,",

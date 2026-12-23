@@ -4,7 +4,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../model/chat.dart';
 import '../widgets/wheel_glide.dart';
-import 'margin.dart' show MarginCards, PileSpot, ThreadsFilter;
+import 'margin.dart' show ThreadsFilter;
 
 /// Where each chat's lists stand as you left them (A344): its Pages, its
 /// Decisions, its Threads and its Code's Work and Files, each by the chat
@@ -17,17 +17,12 @@ final listSpotsProvider = Provider<ListSpots>((ref) => ListSpots());
 
 class ListSpots {
   final _scrolls = <(ChatId, Object), ScrollSpot>{};
-  final _piles = <ChatId, PileSpot>{};
   final _folds = <ChatId, ListFolds>{};
 
   /// Where [chat]'s [list], one of its panel's kinds or of its Code's
   /// views, scrolls to ([GlideScrollView.spot]).
   ScrollSpot scrollOf(ChatId chat, Object list) =>
       _scrolls.putIfAbsent((chat, list), ScrollSpot.new);
-
-  /// How far [chat]'s Threads' piles stand stepped on the desktop, a margin
-  /// with no scroll of its own ([MarginCards.spot]).
-  PileSpot pilesOf(ChatId chat) => _piles.putIfAbsent(chat, PileSpot.new);
 
   /// What [chat]'s lists keep open of their folds, and the threads it shows.
   ListFolds foldsOf(ChatId chat) => _folds.putIfAbsent(chat, ListFolds.new);

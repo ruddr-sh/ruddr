@@ -17,7 +17,7 @@ import '../support/phone.dart';
 import '../support/phone_decision.dart';
 import '../support/phone_decision_fixtures.dart';
 import '../support/thread_fixtures.dart';
-import 'thread_hover_test.dart' show showThreads;
+import '../support/threads.dart' show showThreads;
 import 'package:ruddr_flutter/src/widgets/tip.dart' show Tip, TipLayer;
 
 // Every icon has a tip (navigation.md, rule 1; L270): an icon button shows

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show BoxWidthStyle;
 
+import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter/material.dart'
     show InputBorder, InputDecoration, Material, MaterialType, TextField;
 import 'package:flutter/services.dart';
@@ -20,6 +21,7 @@ import '../model/thread.dart';
 import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
+import '../theme/sizes.dart';
 import '../theme/tokens.dart';
 import '../widgets/avatar.dart';
 import '../widgets/beam.dart';
@@ -33,13 +35,16 @@ import '../widgets/head_link.dart';
 import '../widgets/marked_words.dart';
 import '../widgets/own_menu.dart';
 import '../widgets/selection_lines.dart';
+import '../widgets/still_list.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/unread_dot.dart';
+import '../widgets/unselected.dart';
 import '../widgets/wheel_glide.dart';
 import 'box_lists.dart';
 import 'chat_composer.dart' show ComposerPart, ComposerUnder;
 import 'composer.dart';
 import 'composer_images.dart' show pullBackFrom;
+import 'decision_thread.dart' show YouDisc;
 import 'decisions_state.dart';
 import 'list_spots.dart';
 import 'find_field.dart';
@@ -50,7 +55,7 @@ import 'info_run.dart';
 import 'list_groups.dart';
 import 'margin.dart';
 import 'mentions.dart';
-import 'message_text.dart' show MessageText;
+import 'message_text.dart' show MessageLine, MessageText;
 import 'open_chat.dart' show typeInProvider;
 import 'thread_state.dart';
 import 'live_line.dart' show LiveLine;
@@ -65,10 +70,11 @@ export 'margin.dart' show ThreadCardLook;
 
 // A chat's own threads (design page 11, lane B; threads.md; S94): each one
 // line in the chat under what started it, and behind the chat's Threads
-// door a page's margin of their cards (L57, L113, L116), in every list's
-// three groups, its box at the foot starting one; a card's messages drawn
-// as a page's notes are, its box the chat's (A70), what comes in it the
-// chat's thread in another place (AGENTS.md, Code, one core).
+// door a list of their cards, the page margin's (L57), in every list's
+// three groups, that a click opens and nothing else moves (small-r3/p1 A),
+// its box at the foot starting one; a card's messages drawn as a page's
+// notes are, its box the chat's (A70), what comes in it the chat's thread in
+// another place (AGENTS.md, Code, one core).
 
 /// Chat [ChatId]'s threads, in the order they were started (S94), as its
 /// model holds them (A131), which the store keeps current; none for a chat
@@ -96,51 +102,68 @@ final chatThreadProvider = Provider.autoDispose
 /// Where [thread] stands in its list (A77; navigation.md, *Every list in
 /// three groups*): waiting while the agent wrote last in a thread you wrote
 /// in, a reply you haven't read, as the server says (L163), answered while
-/// it is open otherwise, and settled once resolved. One [held] still waits
-/// once read, its agent's still the last word: the panel keeps a card you
-/// read in its place while it shows it ([heldWaitingProvider]).
-Standing threadStanding(ChatThread thread, {bool held = false}) => !thread.open
+/// it is open otherwise, and settled once resolved.
+Standing threadStanding(ChatThread thread) => !thread.open
     ? Standing.settled
-    : thread.waitsOnYou || (held && thread.yoursIn && thread.lastByAgent)
+    : thread.waitsOnYou
     ? Standing.waiting
     : Standing.answered;
 
-/// The threads of chat [ChatId] that have waited on you while its Threads
-/// shows them, in the side panel or on the phone's screen, until it no
-/// longer does (threads.md, *The panel is a page's margin*; L163): a card
-/// read as it shows whole keeps its group, and doesn't fold into
-/// Answered's line under your eyes; leave the panel or the chat, and it
-/// stands under Answered when you come back. The door counts it no more
-/// at once.
-final heldWaitingProvider =
-    NotifierProvider.family<HeldWaiting, Set<ChatThreadId>, ChatId>(
-      HeldWaiting.new,
+/// A thread's place in its list: its group, and when it last moved, by
+/// which its group has it, the latest first.
+typedef ListPlace = ({Standing standing, DateTime movedAt});
+
+/// The place each thread of chat [ChatId] keeps while its Threads shows
+/// them, in the side panel or on the phone's screen: the one it had as you
+/// came, or as it came, until you leave the panel or the chat, so that no
+/// card moves by itself (small-r3/p1 A; L163). One you read, or that its
+/// agent replies in, or that you answer in its box, stays where it stands;
+/// only resolving a thread or opening it again moves it. None while they
+/// don't show: they stand by where they are as you come back, and the door
+/// counts by it all along.
+final heldPlacesProvider =
+    NotifierProvider.family<HeldPlaces, Map<ChatThreadId, ListPlace>, ChatId>(
+      HeldPlaces.new,
     );
 
-class HeldWaiting extends Notifier<Set<ChatThreadId>> {
-  HeldWaiting(this.chat);
+class HeldPlaces extends Notifier<Map<ChatThreadId, ListPlace>> {
+  HeldPlaces(this.chat);
 
   final ChatId chat;
 
   @override
-  Set<ChatThreadId> build() {
+  Map<ChatThreadId, ListPlace> build() {
     final showing = ref.watch(
       sidePanelProvider.select(
         (panel) => panel.open && panel.threadsShown == chat,
       ),
     );
     if (!showing) return const {};
-    Set<ChatThreadId> waitingIn(List<ChatThread> threads) => {
-      for (final thread in threads)
-        if (threadStanding(thread) == Standing.waiting) thread.id,
-    };
     ref.listen(chatThreadsProvider(chat), (_, threads) {
-      final waiting = waitingIn(threads);
-      if (!state.containsAll(waiting)) state = {...state, ...waiting};
+      final places = _placesOf(threads, state);
+      if (!mapEquals(places, state)) state = places;
     });
-    return waitingIn(ref.read(chatThreadsProvider(chat)));
+    return _placesOf(ref.read(chatThreadsProvider(chat)), const {});
   }
+
+  /// The place of each of [threads]: the one it [held], but for one resolved
+  /// since, or opened again, and one that comes.
+  static Map<ChatThreadId, ListPlace> _placesOf(
+    List<ChatThread> threads,
+    Map<ChatThreadId, ListPlace> held,
+  ) => {
+    for (final thread in threads)
+      thread.id: switch (held[thread.id]) {
+        final place? when (place.standing != Standing.settled) == thread.open =>
+          place,
+        _ => _placeOf(thread),
+      },
+  };
 }
+
+/// Where [thread] stands in its list by itself.
+ListPlace _placeOf(ChatThread thread) =>
+    (standing: threadStanding(thread), movedAt: thread.movedAt);
 
 /// How many replies [thread] has, as its line and its card say it.
 String repliesLabel(ChatThread thread) =>
@@ -245,28 +268,42 @@ class ThreadRenameAsk extends Notifier<ChatThreadId?> {
 /// goes back to its first message's first words. Its number, which its tag
 /// and its agent's calls name it by, stays. One on words you selected shows
 /// them quoted in its title's place ([onWordsLabel]; docs.md, *A note on
-/// words*), and its field renames its title all the same.
+/// words*), and its field renames its title all the same. One that doesn't
+/// [renames] shows it alone, as a card at rest in a chat's Threads, which a
+/// click anywhere on opens (small-r3/p1 A).
 class ThreadTitle extends ConsumerWidget {
   const ThreadTitle({
     super.key,
     required this.chat,
     required this.thread,
     required this.style,
+    this.renames = true,
   });
 
   final ChatId chat;
   final ChatThread thread;
   final TextStyle style;
+  final bool renames;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final title = titleOf(ref, chat, thread);
     final id = thread.id;
+    final shown = switch (thread.words) {
+      final words? => onWordsLabel(words),
+      null => title,
+    };
+    if (!renames) {
+      return Text(
+        shown,
+        maxLines: 1,
+        softWrap: false,
+        overflow: TextOverflow.ellipsis,
+        style: style,
+      );
+    }
     return NameInPlace(
-      name: switch (thread.words) {
-        final words? => onWordsLabel(words),
-        null => title,
-      },
+      name: shown,
       opening: title,
       style: style,
       onKeep: (typed) =>
@@ -691,10 +728,11 @@ class NewThreadAsk extends Notifier<ChatId?> {
 }
 
 /// Chat [chat]'s threads in the panel or on the phone's screen (design
-/// page 11, lane B; threads.md, *The panel is a page's margin*): on the
-/// margin's ground, the cards in their two groups under the filter at
+/// page 11, lane B, and page 108, `threads`; threads.md): on the margin's
+/// ground, the cards in their two groups down one list under the filter at
 /// their head, a thread given the whole panel in their place; and the box
-/// that starts one at the foot. A chat with no thread yet has the margin's
+/// that starts one at the foot. Given the whole window, all of them keep a
+/// reading width, in its middle. A chat with no thread yet has the margin's
 /// ground alone over its box, no group's head on it (L159). Find is its
 /// first row in the side panel, and on the phone in its screen's app bar
 /// ([ThreadsFind]; navigation.md, *Doors, menus and keys*, rule 4), and
@@ -746,32 +784,31 @@ class ChatThreads extends ConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (!phone)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(10, 8, 10, 0),
-                  child: ThreadsFind(chat: chat),
+                _InColumn(
+                  around: 10,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(10, 8, 10, 0),
+                    child: ThreadsFind(chat: chat),
+                  ),
                 ),
               Expanded(
                 child: WaitsFor(
                   wait: read ? null : const ViewReading('Reading the threads'),
                   chat: row,
-                  builder: (_) => phone
-                      ? _PhoneCards(
-                          chat: chat,
-                          threads: listed,
-                          shows: shows,
-                          finding: find.isNotEmpty,
-                        )
-                      : _MarginThreads(
-                          chat: chat,
-                          threads: listed,
-                          shows: shows,
-                          finding: find.isNotEmpty,
-                        ),
+                  builder: (_) => _ThreadCards(
+                    chat: chat,
+                    threads: listed,
+                    shows: shows,
+                    finding: find.isNotEmpty,
+                  ),
                 ),
               ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
-                child: NewThreadBox(chat: chat),
+              _InColumn(
+                around: 12,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+                  child: NewThreadBox(chat: chat),
+                ),
               ),
             ],
           ),
@@ -839,254 +876,58 @@ class ThreadsFind extends ConsumerWidget {
   }
 }
 
-/// Where the thread you read stood as it opened: its group and its time,
-/// by which it keeps its place ([_grouped]).
-typedef _ReadPlace = ({ChatThreadId id, Standing standing, DateTime movedAt});
-
-/// The place of [focused], the thread you read among [threads], as it
-/// stood when it opened, until it folds: a reply that comes in as you read
-/// changes its dot, never its place (patches/c6, rule 11).
-_ReadPlace? _useReadPlace(
-  List<ChatThread> threads,
-  ChatThreadId? focused,
-  Set<ChatThreadId> held,
-) {
-  final place = useRef<_ReadPlace?>(null);
-  if (place.value?.id != focused) {
-    final thread = focused == null
-        ? null
-        : threads.where((each) => each.id == focused).firstOrNull;
-    place.value = thread == null
-        ? null
-        : (
-            id: thread.id,
-            standing: threadStanding(thread, held: held.contains(thread.id)),
-            movedAt: thread.movedAt,
-          );
-  }
-  return place.value;
-}
-
-/// [threads] by where they stand, those [held] still waiting, the latest
-/// moved first in each; the one you read where it stood as it opened
-/// ([reading]), while it's open, or resolved, as it was: resolving it or
-/// opening it again moves it.
+/// [threads] by where they stand, each in the place it keeps ([places],
+/// [heldPlacesProvider]) or its own, the latest moved first in each group.
 Map<Standing, List<ChatThread>> _grouped(
   List<ChatThread> threads,
-  Set<ChatThreadId> held, {
-  _ReadPlace? reading,
-}) {
+  Map<ChatThreadId, ListPlace> places,
+) {
   final groups = <Standing, List<ChatThread>>{};
-  Standing standingOf(ChatThread thread) {
-    final standing = threadStanding(thread, held: held.contains(thread.id));
-    if (reading == null || reading.id != thread.id) return standing;
-    final settles =
-        (standing == Standing.settled) !=
-        (reading.standing == Standing.settled);
-    return settles ? standing : reading.standing;
-  }
-
   for (final thread in threads) {
-    (groups[standingOf(thread)] ??= []).add(thread);
+    final standing = (places[thread.id] ?? _placeOf(thread)).standing;
+    (groups[standing] ??= []).add(thread);
   }
   for (final group in groups.values) {
-    _latestFirst(group, reading);
+    _latestFirst(group, places);
   }
   return groups;
 }
 
-/// Sorts [threads] the latest moved first, the one you read at the time
-/// it stood at as it opened ([reading]).
-List<ChatThread> _latestFirst(List<ChatThread> threads, _ReadPlace? reading) {
+/// Sorts [threads] the latest moved first, each by the place it keeps.
+List<ChatThread> _latestFirst(
+  List<ChatThread> threads,
+  Map<ChatThreadId, ListPlace> places,
+) {
   DateTime movedAt(ChatThread thread) =>
-      reading != null && reading.id == thread.id
-      ? reading.movedAt
-      : thread.movedAt;
+      (places[thread.id] ?? _placeOf(thread)).movedAt;
   return threads..sort((a, b) => movedAt(b).compareTo(movedAt(a)));
-}
-
-/// The look of [thread]'s card in its group: Waiting on you stands open,
-/// one [held] there too, the others at their line, and the one focused,
-/// rested on or given the whole card shows whole (L116).
-ThreadCardLook _lookOf(
-  ChatThread thread, {
-  required bool whole,
-  required Set<ChatThreadId> held,
-}) => whole
-    ? ThreadCardLook.whole
-    : threadStanding(thread, held: held.contains(thread.id)) == Standing.waiting
-    ? ThreadCardLook.open
-    : ThreadCardLook.line;
-
-/// A margin of [threads]' cards (the page margin's, L57, L113, L116; the
-/// coordinator's p4), with the page margin's card rules (patches/c6): each
-/// group under its head, a card each stacked down from the top, piles at
-/// the top and foot when they don't fit, a card you rest on peeking where
-/// it stands, around the pointer, by the margin's one rule; under its
-/// filter (rule 10), Open, Resolved and All, Open each time it opens: Open
-/// shows Waiting on you and Answered, Resolved the resolved threads with
-/// no group's head, the latest first, and All the resolved ones among
-/// Answered by their time; every thread while Find looks ([finding]), as
-/// All does; a new thread's card from a message on top, Reply in
-/// thread's.
-class _MarginThreads extends HookConsumerWidget {
-  const _MarginThreads({
-    required this.chat,
-    required this.threads,
-    required this.shows,
-    this.finding = false,
-  });
-
-  final ChatId chat;
-  final List<ChatThread> threads;
-  final ThreadShows shows;
-  final bool finding;
-
-  static const _top = 2.0;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final rects = useMemoized(() => ValueNotifier<Map<String, Rect>>({}));
-    useEffect(() => rects.dispose, [rects]);
-    // The threads it shows stand as you left them in the chat (A344).
-    final filter = useKept(
-      ref.read(listSpotsProvider).foldsOf(chat).threadsFilter,
-      ThreadsFilter.open,
-    );
-    final panel = ref.read(sidePanelProvider.notifier);
-    final held = ref.watch(heldWaitingProvider(chat));
-    final shown = finding ? ThreadsFilter.all : filter.value;
-    final focused = switch (shows) {
-      ThreadFocus(:final thread) => thread,
-      _ => null,
-    };
-    final reading = _useReadPlace(threads, focused, held);
-    final groups = _grouped(threads, held, reading: reading);
-    final (reply, quoted) = switch (shows) {
-      ThreadReply(:final from, :final words) => (from, words),
-      _ => (null, null),
-    };
-    String keyOf(ChatThread thread) => 'thread:${thread.id.value}';
-    MarginCard cardOf(ChatThread thread) => MarginCard(
-      keyOf(thread),
-      (resting) => ThreadCard(
-        chat: chat,
-        thread: thread,
-        // The others fold while a new thread is written, as a page's cards
-        // do while a note is (design page 73, #chat-c).
-        look: reply != null
-            ? (resting ? ThreadCardLook.whole : ThreadCardLook.line)
-            : _lookOf(
-                thread,
-                whole: thread.id == focused || resting,
-                held: held,
-              ),
-        focused: thread.id == focused,
-        raised: resting && thread.id != focused,
-        // Waiting on you stands open with its box, to answer in place.
-        restsBoxed:
-            reply == null &&
-            _lookOf(thread, whole: false, held: held) == ThreadCardLook.open,
-      ),
-    );
-    final cards = [
-      // A new thread's card stands under New, over the others (#chat-c).
-      if (reply != null) ...[
-        MarginCard('group:new', (_) => const _NewHead(), rests: false),
-        MarginCard(
-          _replyKey(reply, quoted),
-          (_) => ReplyCard(chat: chat, from: reply, quoted: quoted),
-          rests: false,
-        ),
-      ],
-      for (final (head, group) in _filtered(
-        groups,
-        shown,
-        focused: focused,
-        reading: reading,
-      )) ...[
-        if (head case final standing?)
-          MarginCard(
-            'group:${standing.name}',
-            (_) => ListSection(
-              standing.label,
-              group.length,
-              padding: const EdgeInsets.fromLTRB(2, 10, 2, 0),
-            ),
-            rests: false,
-          ),
-        for (final thread in group) cardOf(thread),
-      ],
-    ];
-    final whole = switch ((reply, focused)) {
-      (final from?, _) => _replyKey(from, quoted),
-      (_, final thread?) => 'thread:${thread.value}',
-      _ => null,
-    };
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (!finding)
-          _FilterHead(filter: filter, threads: threads, focused: focused),
-        Expanded(
-          child: MarginCards(
-            top: _top,
-            elementOf: (_) => const Rect.fromLTWH(0, _top, 0, 1),
-            levels: _MarginThreads,
-            // Its piles stepped where you left them, the chat's, but while
-            // Find looks: its steps are Find's alone (A344).
-            spot: finding ? null : ref.read(listSpotsProvider).pilesOf(chat),
-            rects: rects,
-            cards: cards,
-            whole: whole,
-            onTapAround: shows is ThreadList
-                ? null
-                : () => panel.showThreads(const ThreadList()),
-            empty: shown == ThreadsFilter.resolved ? const _NoResolved() : null,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-/// The head of a new thread's card, over it, as a group's (design page
-/// 73's #chat-c `.grp`): New, with no count.
-class _NewHead extends StatelessWidget {
-  const _NewHead({super.key});
-
-  @override
-  Widget build(BuildContext context) =>
-      const ListSection('New', null, padding: EdgeInsets.fromLTRB(2, 10, 2, 0));
 }
 
 /// A chat's Threads' filter at its head (patches/c6, rule 10), in the
 /// side panel and on the phone's screen alike: Open, Resolved and All,
-/// [filter] the one chosen. The thread [focused] folds as you choose a
-/// filter that doesn't show it; one that leaves its filter as it's open,
+/// [filter] the one chosen. A thread that stands [open] folds as you choose
+/// a filter that doesn't show it; one that leaves its filter as it's open,
 /// resolved under Open, stays until it folds.
 class _FilterHead extends ConsumerWidget {
   const _FilterHead({
     required this.filter,
     required this.threads,
-    required this.focused,
+    required this.open,
   });
 
   final ValueNotifier<ThreadsFilter> filter;
   final List<ChatThread> threads;
-  final ChatThreadId? focused;
+  final Set<ChatThreadId> open;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => ThreadsFilterTabs(
     chosen: filter.value,
     onChosen: (chosen) {
-      final open = threads
-          .where((thread) => thread.id == focused)
-          .firstOrNull
-          ?.open;
-      if (open != null && !chosen.shows(open: open)) {
-        ref.read(sidePanelProvider.notifier).showThreads(const ThreadList());
-      }
+      ref.read(sidePanelProvider.notifier).foldThreads({
+        for (final thread in threads)
+          if (open.contains(thread.id) && !chosen.shows(open: thread.open))
+            thread.id,
+      });
       filter.value = chosen;
     },
   );
@@ -1094,11 +935,14 @@ class _FilterHead extends ConsumerWidget {
 
 /// What a chat's Threads shows under Resolved with no resolved thread.
 class _NoResolved extends StatelessWidget {
-  const _NoResolved({super.key});
+  const _NoResolved({super.key, required this.inset});
+
+  /// How far in from the cards' sides it says so.
+  final double inset;
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+    padding: EdgeInsets.fromLTRB(inset, 16, inset, 0),
     child: Text(
       'No resolved threads',
       style: TextStyle(
@@ -1111,23 +955,23 @@ class _NoResolved extends StatelessWidget {
 }
 
 /// The groups of a chat's threads [filter] shows, each with its head, by
-/// where it stands ([_grouped]): Waiting on you and Answered for the open
-/// ones; the resolved ones alone with no head; or the resolved ones among
-/// Answered by their time, the latest moved first. The thread [focused]
-/// shows wherever it stands, its filter's or not: one resolved as it's
-/// open under Open stays until it folds, and choosing a filter that
-/// doesn't show it folds it first.
+/// where it stands ([_grouped]), by the [places] they keep: Waiting on you
+/// and Answered for the open ones; the resolved ones alone with no head; or
+/// the resolved ones among Answered by their time, the latest moved first.
+/// One that stands [open] shows wherever it stands, its filter's or not: one
+/// resolved as it's open under Open stays until it folds, and choosing a
+/// filter that doesn't show it folds it first.
 List<(Standing?, List<ChatThread>)> _filtered(
   Map<Standing, List<ChatThread>> groups,
   ThreadsFilter filter, {
-  required ChatThreadId? focused,
-  _ReadPlace? reading,
+  required Set<ChatThreadId> open,
+  required Map<ChatThreadId, ListPlace> places,
 }) {
   final waiting = groups[Standing.waiting] ?? const <ChatThread>[];
   final answered = groups[Standing.answered] ?? const <ChatThread>[];
   final settled = groups[Standing.settled] ?? const <ChatThread>[];
   List<ChatThread> latestFirst(Iterable<ChatThread> threads) =>
-      _latestFirst(threads.toList(), reading);
+      _latestFirst(threads.toList(), places);
   final parts = switch (filter) {
     ThreadsFilter.open => [
       (Standing.waiting, waiting),
@@ -1135,7 +979,7 @@ List<(Standing?, List<ChatThread>)> _filtered(
         Standing.answered,
         latestFirst([
           ...answered,
-          ...settled.where((thread) => thread.id == focused),
+          ...settled.where((thread) => open.contains(thread.id)),
         ]),
       ),
     ],
@@ -1144,7 +988,10 @@ List<(Standing?, List<ChatThread>)> _filtered(
         null,
         latestFirst([
           ...settled,
-          ...[...waiting, ...answered].where((thread) => thread.id == focused),
+          ...[
+            ...waiting,
+            ...answered,
+          ].where((thread) => open.contains(thread.id)),
         ]),
       ),
     ],
@@ -1159,13 +1006,32 @@ List<(Standing?, List<ChatThread>)> _filtered(
   ];
 }
 
-/// [threads]' cards on the phone's screen (design page 11, *Phone*, lane
-/// B): the same cards in their groups, scrolling, Answered at its line
-/// until a tap opens it whole in its card; under the margin's filter at
-/// its head, Open, Resolved and All, Open each time it opens, every thread
-/// while Find looks ([finding]), as the margin's are ([_filtered]; L269).
-class _PhoneCards extends HookConsumerWidget {
-  const _PhoneCards({
+/// How far apart a chat's threads' cards stand in the side panel's list
+/// (design page 108's `.tc3 + .tc3`).
+const threadsApart = 10.0;
+
+/// [threads]' cards, down one list that scrolls as any does, in the side
+/// panel and on the phone's screen alike (design page 108, `threads`;
+/// small-r3/p1 A; design page 11, *Phone*, lane B): each group under its
+/// head, a card under the one before it, from the top; under its filter at
+/// its head (patches/c6, rule 10), Open, Resolved and All, Open each time
+/// it opens: Open shows Waiting on you and Answered, Resolved the resolved
+/// threads with no group's head, the latest first, and All the resolved
+/// ones among Answered by their time; every thread while Find looks
+/// ([finding]), as All does; a new thread's card from a message on top,
+/// Reply in thread's.
+///
+/// A card rests at its line, Waiting on you's open, and a click or a tap
+/// opens one whole; nothing opens as the pointer passes, and nothing moves
+/// by itself ([heldPlacesProvider]). In the side panel, one opens where you
+/// clicked it and comes into sight as it opens ([StillList]), no taller
+/// than the panel's room, its thread scrolling in it. You're in it from
+/// there, and the one you were in stays open, its ring gone, so that nothing
+/// over the one you clicked moves ([SidePanel.threadsOpen]; small-r3/p2 A). A
+/// click on any that stands open folds that one alone, and one on the ground
+/// around the cards the one you're in. The phone opens one at a time.
+class _ThreadCards extends HookConsumerWidget {
+  const _ThreadCards({
     required this.chat,
     required this.threads,
     required this.shows,
@@ -1177,90 +1043,232 @@ class _PhoneCards extends HookConsumerWidget {
   final ThreadShows shows;
   final bool finding;
 
+  /// The room around the cards.
+  static const _around = EdgeInsets.fromLTRB(marginSide, 2, marginSide, 10);
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final phone = FormFactor.of(context) == FormFactor.phone;
     // The threads it shows stand as you left them in the chat (A344).
     final filter = useKept(
       ref.read(listSpotsProvider).foldsOf(chat).threadsFilter,
       ThreadsFilter.open,
     );
-    final held = ref.watch(heldWaitingProvider(chat));
+    final places = ref.watch(heldPlacesProvider(chat));
     final shown = finding ? ThreadsFilter.all : filter.value;
     final focused = switch (shows) {
       ThreadFocus(:final thread) => thread,
       _ => null,
     };
-    final reading = _useReadPlace(threads, focused, held);
+    // The threads whose cards stand whole: the one you're in, and in the side
+    // panel those you left open.
+    final left = ref.watch(sidePanelProvider.select((p) => p.threadsOpen));
+    final whole = {if (!phone) ...left, ?focused};
     final parts = _filtered(
-      _grouped(threads, held, reading: reading),
+      _grouped(threads, places),
       shown,
-      focused: focused,
-      reading: reading,
+      open: whole,
+      places: places,
     );
     final (reply, quoted) = switch (shows) {
       ThreadReply(:final from, :final words) => (from, words),
       _ => (null, null),
     };
+    // Waiting on you stands open; the others fold while a new thread is
+    // written, as a page's cards do while a note is (design page 73,
+    // #chat-c).
+    ThreadCardLook lookOf(ChatThread thread, {required bool waits}) =>
+        reply != null
+        ? ThreadCardLook.line
+        : whole.contains(thread.id)
+        ? ThreadCardLook.whole
+        : waits
+        ? ThreadCardLook.open
+        : ThreadCardLook.line;
+    // The room around a group's head, which the gap under it adds to.
+    final head = EdgeInsets.fromLTRB(2, phone ? 10 : 8, 2, 0);
+    // Its cards, each as [carded] stands it in its list, by its id there.
+    List<Widget> cards(Widget Function(String id, Widget card) carded) => [
+      // A new thread's card stands under New, over the others, a head as a
+      // group's with no count (design page 73's #chat-c `.grp`).
+      if (reply != null) ...[
+        ListSection(
+          'New',
+          null,
+          key: const ValueKey('group:new'),
+          padding: head,
+        ),
+        carded(
+          _replyKey(reply, quoted),
+          ReplyCard(chat: chat, from: reply, quoted: quoted),
+        ),
+      ],
+      if (parts.isEmpty && reply == null && shown == ThreadsFilter.resolved)
+        _NoResolved(key: const ValueKey('no resolved'), inset: phone ? 20 : 6),
+      for (final (stands, group) in parts) ...[
+        if (stands case final standing?)
+          ListSection(
+            standing.label,
+            group.length,
+            key: ValueKey(standing),
+            padding: head,
+          ),
+        for (final thread in group)
+          carded(
+            _threadKey(thread.id),
+            ThreadCard(
+              chat: chat,
+              thread: thread,
+              look: lookOf(thread, waits: stands == Standing.waiting),
+              focused: thread.id == focused,
+            ),
+          ),
+      ],
+    ];
+    // Where you left the chat's cards, every thread Find shows from their
+    // top (A344).
+    final spot = finding
+        ? null
+        : ref.read(listSpotsProvider).scrollOf(chat, PanelKind.threads);
+    // Whether the one you opened still waits for its messages.
+    final reads =
+        focused != null &&
+        !ref.watch(
+          chatThreadItemsProvider((chat, focused)).select(
+            (items) => items.loaded && items.atStart || items.failed != null,
+          ),
+        );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (!finding)
-          _FilterHead(filter: filter, threads: threads, focused: focused),
-        Expanded(
-          child: GlideScrollView(
-            padding: const EdgeInsets.fromLTRB(marginSide, 2, marginSide, 10),
-            // Where you left the chat's cards, every thread Find shows from
-            // their top (A344).
-            spot: finding
-                ? null
-                : ref.read(listSpotsProvider).scrollOf(chat, PanelKind.threads),
-            child: GlideColumn(
-              gap: marginGap,
-              children: [
-                if (reply != null) ...[
-                  const _NewHead(key: ValueKey('group:new')),
-                  ReplyCard(
-                    key: ValueKey(_replyKey(reply, quoted)),
-                    chat: chat,
-                    from: reply,
-                    quoted: quoted,
-                  ),
-                ],
-                if (parts.isEmpty &&
-                    reply == null &&
-                    shown == ThreadsFilter.resolved)
-                  const _NoResolved(key: ValueKey('no resolved')),
-                for (final (head, group) in parts) ...[
-                  if (head case final standing?)
-                    ListSection(
-                      standing.label,
-                      group.length,
-                      key: ValueKey(standing),
-                      padding: const EdgeInsets.fromLTRB(2, 10, 2, 0),
-                    ),
-                  for (final thread in group)
-                    ThreadCard(
-                      key: ValueKey(thread.id),
-                      chat: chat,
-                      thread: thread,
-                      // The others fold while a new thread is written.
-                      look: reply != null
-                          ? ThreadCardLook.line
-                          : _lookOf(
-                              thread,
-                              whole: thread.id == focused,
-                              held: held,
-                            ),
-                      focused: thread.id == focused,
-                    ),
-                ],
-              ],
-            ),
+          _InColumn(
+            around: marginSide,
+            child: _FilterHead(filter: filter, threads: threads, open: whole),
           ),
+        Expanded(
+          child: phone
+              ? GlideScrollView(
+                  padding: _around,
+                  bars: BarsAt.both,
+                  spot: spot,
+                  child: GlideColumn(
+                    gap: marginGap,
+                    children: cards(
+                      (id, card) =>
+                          KeyedSubtree(key: ValueKey(id), child: card),
+                    ),
+                  ),
+                )
+              : LayoutBuilder(
+                  builder: (context, room) => GlideScrollView(
+                    padding: _around,
+                    bars: BarsAt.both,
+                    spot: spot,
+                    child: _Ground(
+                      least: math.max(0, room.maxHeight - _around.vertical),
+                      onTap: shows is ThreadList
+                          ? null
+                          : () => ref
+                                .read(sidePanelProvider.notifier)
+                                .showThreads(const ThreadList()),
+                      child: StillList(
+                        open: reply != null
+                            ? _replyKey(reply, quoted)
+                            : focused == null
+                            ? null
+                            : _threadKey(focused),
+                        whole: {
+                          if (reply != null)
+                            _replyKey(reply, quoted)
+                          else
+                            for (final thread in whole) _threadKey(thread),
+                        },
+                        reads: reads,
+                        cards: {
+                          if (reply != null) _replyKey(reply, quoted),
+                          for (final (_, group) in parts)
+                            for (final thread in group) _threadKey(thread.id),
+                        },
+                        of: (shown, finding),
+                        view: room.maxHeight,
+                        padding: _around,
+                        child: GlideColumn(
+                          gap: threadsApart,
+                          children: cards(
+                            (id, card) => StillItem(
+                              key: ValueKey(id),
+                              id: id,
+                              child: card,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
         ),
       ],
     );
   }
+}
+
+/// [child] in the middle of its room, no wider than a chat's thread reads
+/// ([Sizes.threadColumn]), with [around] more on each side for the room it
+/// keeps itself: Find, the filter, the cards and the box of a chat's Threads
+/// given the whole window (threads.md; small-r3/p1 A). As wide as its room
+/// on the phone.
+class _InColumn extends StatelessWidget {
+  const _InColumn({this.around = 0, required this.child});
+
+  final double around;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) =>
+      switch (Sizes.of(context).threadColumn) {
+        final column? => Align(
+          alignment: Alignment.topCenter,
+          heightFactor: 1,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: column + 2 * around),
+            child: SizedBox(width: double.infinity, child: child),
+          ),
+        ),
+        null => child,
+      };
+}
+
+/// The ground a chat's cards, [child], stand on in the side panel, as tall
+/// as its view at the [least]: a click on it, around them, does [onTap].
+class _Ground extends StatelessWidget {
+  const _Ground({
+    required this.least,
+    required this.onTap,
+    required this.child,
+  });
+
+  final double least;
+  final VoidCallback? onTap;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ConstrainedBox(
+    constraints: BoxConstraints(minHeight: least),
+    child: Stack(
+      alignment: Alignment.topCenter,
+      children: [
+        Positioned.fill(
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            excludeFromSemantics: true,
+            onTap: onTap,
+          ),
+        ),
+        _InColumn(child: child),
+      ],
+    ),
+  );
 }
 
 /// A thread's card (design page 11's `.tc`): the margin's one card
@@ -1269,16 +1277,18 @@ class _PhoneCards extends HookConsumerWidget {
 /// one you haven't read. Open, its first message and its last, those
 /// between folded under N more, and its box; whole, every message, who
 /// resolved it once resolved, and its box, its head's Resolve and Open in
-/// the panel shown; or its line alone. Its messages are the chat's in a
+/// the panel shown; or at its line, with its last words under it in the
+/// chat's Threads ([_LastWords]). Its messages are the chat's in a
 /// page note's look ([ThreadNote]), a dot before each reply you hadn't read
 /// as it showed whole ([useUnreadMarks]), what its turns ran folded as the
 /// chat folds a run. A click anywhere on it shows it whole, focused, ringed
-/// while you're in it, and on the desktop a click anywhere on it focused
-/// folds it, but on its box, a link or an icon ([CardClicks]; patches/c6,
-/// rule 5); [raised] alone, as the pointer rests on it, it rises over the
-/// others. Showing whole, its replies are read, and a reply that comes in
-/// grows it to hold it, the card you rest on or clicked staying where it
-/// stands (L310).
+/// while you're in it, and on the desktop a click anywhere on it focused, or
+/// whole in the chat's Threads, folds it, but on its box, a link or an icon
+/// ([CardClicks]; patches/c6, rule 5); [raised] alone, as the pointer rests
+/// on it, it rises over the others. Showing whole, its replies are read, in
+/// the chat's Threads while you're in it alone, and a reply that comes in
+/// grows it to hold it, the card you clicked staying where it stands, and in
+/// a margin the one you rest on (L310).
 ///
 /// In the chat's Threads, focusing it opens it in the side panel. Elsewhere,
 /// as in Files' margin (A118), [onFocus] focuses it and [onUnfocus] lets it
@@ -1328,12 +1338,11 @@ class ThreadCard extends HookConsumerWidget {
       panel.openThread(chat, thread.id);
     }
 
-    // A click on it focused folds it to the form it rests in, as Escape
-    // does, and it stays folded under the pointer (L170).
+    // A click on it open folds it alone to the form it rests in, as Escape
+    // does the one you're in, and it stays folded under the pointer (L170).
     void fold() {
-      if (!focused) return;
-      if (onUnfocus case final onUnfocus?) return onUnfocus();
-      panel.showThreads(const ThreadList());
+      if (inPanel) return panel.foldThreads({thread.id});
+      if (focused) onUnfocus?.call();
     }
 
     final under =
@@ -1365,27 +1374,190 @@ class ThreadCard extends HookConsumerWidget {
       label: 'Thread ${thread.topic}',
       look: look,
       focused: focused,
+      open: inPanel ? whole : null,
       raised: raised,
       onOpen: focus,
       onFold: fold,
+      darkens: inPanel && FormFactor.of(context) != FormFactor.phone,
       line: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-        child: headed,
+        padding: EdgeInsets.fromLTRB(12, 10, 12, inPanel ? 0 : 10),
+        child: inPanel
+            ? Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  headed,
+                  _LastWords(chat: chat, thread: thread),
+                ],
+              )
+            : headed,
       ),
       body: _CardBody(
         chat: chat,
         thread: thread,
         whole: whole,
-        // Whole as it peeks, it shows no box until a click opens it
-        // (patches/c6, rule 2), as a page note's field waits (L127), but
+        // One you left open waits for you to be in it again, as one that
+        // rests open does.
+        reads: whole && (focused || !inPanel),
+        // Whole as it peeks in a margin, it shows no box until a click opens
+        // it (patches/c6, rule 2), as a page note's field waits (L127), but
         // for one that stands open with it.
-        boxed: !whole || focused || restsBoxed,
+        boxed: !whole || focused || restsBoxed || inPanel,
         head: headed,
         foot: foot,
         onMore: focus,
       ),
     );
   }
+}
+
+/// The second line of [thread]'s card at rest in chat [chat]'s Threads
+/// (design page 108, `threads`; small-r3/p1 A): its last words, their
+/// writer's face before them, cut at one line, as a chat's row has its
+/// latest ([MessageLine]); who resolved it and when in their place, once
+/// resolved, as its band says it open ([resolvedLabel]). With no reply yet,
+/// they're the words it started with; where its title holds those whole,
+/// which it never says twice, it says [_unanswered], with no face (threads.md,
+/// *A title that holds its first message whole stands alone*). Words that
+/// wait for the agent aren't its last yet, as in a chat's row. Its room
+/// stands before they're read, so that no card moves as they come.
+class _LastWords extends ConsumerWidget {
+  const _LastWords({required this.chat, required this.thread});
+
+  final ChatId chat;
+  final ChatThread thread;
+
+  static const _unanswered = 'No answer yet';
+
+  /// How tall the line is, as its writer's face, and the room over it and
+  /// under it (page 108's `.lw`).
+  static const _face = 16.0;
+  static const _around = EdgeInsets.symmetric(vertical: 7);
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final style = TextStyle(
+      fontSize: FontSizes.s,
+      height: 1.2,
+      color: palette.ink3,
+    );
+    final (:words, :byAgent, :starts) = ref.watch(
+      chatThreadItemsProvider((chat, thread.id)).select(_lastOf),
+    );
+    // Its agent's face alone, so that nothing else of its chat's row, as
+    // what it does now, builds this again.
+    final face = ref.watch(
+      chatsProvider.select(
+        (chats) =>
+            switch (chats.value?.where((each) => each.id == chat).firstOrNull) {
+              final row? => (seed: row.avatarSeed, palette: row.palette),
+              null => null,
+            },
+      ),
+    );
+    final titled =
+        starts &&
+        thread.words == null &&
+        foldedName(words) == foldedName(titleOf(ref, chat, thread));
+    Text plain(String line) =>
+        Text(line, maxLines: 1, overflow: TextOverflow.ellipsis, style: style);
+    final (by, line) = switch (words) {
+      _ when !thread.open => (
+        thread.resolvedByAgent ?? false,
+        plain(resolvedLabel(ref, chat, thread)),
+      ),
+      '' => (null, const SizedBox.shrink()),
+      _ when titled => (null, plain(_unanswered)),
+      _ => (
+        byAgent,
+        MessageLine(
+          words,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: style,
+          // The chats it names by their numbers, while it names any.
+          chats: chatNumbers.hasMatch(words)
+              ? ref.watch(chatNamesProvider)
+              : ChatNames.none,
+        ),
+      ),
+    };
+    return Padding(
+      padding: _around,
+      child: SizedBox(
+        height: _face,
+        child: Unselected(
+          child: Row(
+            spacing: 8,
+            children: [
+              SizedBox.square(
+                dimension: _face,
+                child: switch ((by, face)) {
+                  (true, final face?) => Avatar(
+                    seed: face.seed,
+                    colors: AvatarPalettes.of(face.palette),
+                    size: _face,
+                    ring: palette.page,
+                  ),
+                  (false, _) => const YouDisc(),
+                  _ => null,
+                },
+              ),
+              Expanded(child: line),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// The last words of [items], a thread's, and whether they're its agent's:
+  /// none, blank, before they're read. And whether it [starts] with them,
+  /// after the message it started from: no one has replied to them yet.
+  ({String words, bool byAgent, bool starts}) _lastOf(Thread items) {
+    final said = items.items.where(
+      (item) => item.id != thread.fromItem && _isWords(item),
+    );
+    final last = said.lastOrNull ?? items.items.where(_isWords).lastOrNull;
+    return (
+      words: last == null ? '' : _wordsOf(last),
+      byAgent: last is AgentMessage,
+      starts: items.atStart && said.length == 1,
+    );
+  }
+
+  /// Whether [item] is words of yours or the agent's that a card names as
+  /// its thread's last: none that wait for the agent, or between its steps,
+  /// or with none in them, as an image alone.
+  static bool _isWords(ThreadItem item) => switch (item) {
+    YourMessage(:final queued, :final sending) =>
+      !queued && sending == null && _wordsOf(item).isNotEmpty,
+    AgentMessage(:final progress) => !progress && _wordsOf(item).isNotEmpty,
+    _ => false,
+  };
+
+  static String _wordsOf(ThreadItem item) => switch (item) {
+    YourMessage(:final text) || AgentMessage(:final text) => text.trim(),
+    _ => '',
+  };
+}
+
+/// Who resolved [thread], chat [chat]'s, and when, as its card's band says
+/// it open and its line at rest.
+String resolvedLabel(WidgetRef ref, ChatId chat, ChatThread thread) {
+  final now = ref.watch(clockProvider).now();
+  final agent = ref.watch(
+    chatsProvider.select(
+      (chats) =>
+          chats.value?.where((each) => each.id == chat).firstOrNull?.agentName,
+    ),
+  );
+  final who = thread.resolvedByAgent ?? false ? agent ?? 'coordinator' : 'you';
+  return switch (thread.resolvedAt) {
+    final at? => 'Resolved by $who at ${stampLabel(at, now)}',
+    null => 'Resolved by $who',
+  };
 }
 
 /// Where a thread on a file's lines is, under its card's head in the
@@ -1450,8 +1622,9 @@ String threadLinesLabel(FilesLines lines) => lines.first == lines.last
 /// A card's head (`.tc-h`, [CardHead]): its thread's icon, a check once
 /// resolved, its topic, and how many replies and when, a dot before them
 /// while one is unread; with [actions], Resolve while it is open and,
-/// [inPanel], Open in the panel. Its title renames on a click, and its
-/// icons take theirs, never its card's ([OwnClick]).
+/// [inPanel], Open in the panel. Its title renames on a click, in the
+/// chat's Threads once the card is open, and its icons take theirs, never
+/// its card's ([OwnClick]).
 class _CardHead extends ConsumerWidget {
   const _CardHead({
     required this.chat,
@@ -1476,6 +1649,17 @@ class _CardHead extends ConsumerWidget {
         ? stampLabel(at, now)
         : '${repliesLabel(thread)} · ${stampLabel(at, now)}';
     final panel = ref.read(sidePanelProvider.notifier);
+    final renames = !inPanel || look == ThreadCardLook.whole;
+    final title = ThreadTitle(
+      chat: chat,
+      thread: thread,
+      renames: renames,
+      style: TextStyle(
+        fontSize: FontSizes.s,
+        fontWeight: FontWeight.w500,
+        color: palette.ink,
+      ),
+    );
     return CardHead(
       apart: actions,
       lead: Glyph(
@@ -1485,18 +1669,7 @@ class _CardHead extends ConsumerWidget {
       ),
       // One on words you selected quotes them in its topic's place (docs.md,
       // *A note on words*), its line in the chat keeping the topic.
-      title: OwnClick(
-        opens: true,
-        child: ThreadTitle(
-          chat: chat,
-          thread: thread,
-          style: TextStyle(
-            fontSize: FontSizes.s,
-            fontWeight: FontWeight.w500,
-            color: palette.ink,
-          ),
-        ),
-      ),
+      title: renames ? OwnClick(opens: true, child: title) : title,
       stands: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -1550,7 +1723,8 @@ Future<void> resolveThread(
 /// before each reply you hadn't read as it showed whole, the first and the
 /// last with N more between unless [whole], under them the line of a turn
 /// its agent runs in it ([LiveLine]), a band saying who resolved it
-/// once resolved, the box while [boxed], and [foot] under it. While they're
+/// once resolved, the box while [boxed], and [foot] under it; its replies
+/// are read while it [reads] them. While they're
 /// on their way, its agent's face heads them, and they rise in under it as
 /// it leaves ([useThreadFace]).
 class _CardBody extends HookConsumerWidget {
@@ -1558,6 +1732,7 @@ class _CardBody extends HookConsumerWidget {
     required this.chat,
     required this.thread,
     required this.whole,
+    required this.reads,
     required this.boxed,
     required this.head,
     required this.onMore,
@@ -1567,6 +1742,7 @@ class _CardBody extends HookConsumerWidget {
   final ChatId chat;
   final ChatThread thread;
   final bool whole;
+  final bool reads;
   final bool boxed;
   final Widget head;
   final VoidCallback onMore;
@@ -1599,7 +1775,7 @@ class _CardBody extends HookConsumerWidget {
     // It is read once it shows whole with its agent's words up to its
     // latest drawn, never before you could see them, nor while they wait
     // below what you read.
-    final read = whole && seesLatest && thread.unread;
+    final read = reads && seesLatest && thread.unread;
     useEffect(() {
       if (read) {
         unawaited(
@@ -1661,19 +1837,6 @@ class ResolvedBand extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
-    final now = ref.watch(clockProvider).now();
-    final agent = ref.watch(
-      chatsProvider.select(
-        (chats) => chats.value
-            ?.where((each) => each.id == chat)
-            .firstOrNull
-            ?.agentName,
-      ),
-    );
-    final who = thread.resolvedByAgent ?? false
-        ? agent ?? 'coordinator'
-        : 'you';
-    final at = thread.resolvedAt;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       decoration: ControlDecoration(color: palette.well),
@@ -1687,10 +1850,7 @@ class ResolvedBand extends ConsumerWidget {
           ),
           Expanded(
             child: Text(
-              at == null
-                  ? 'Resolved by $who. Writing opens it again.'
-                  : 'Resolved by $who at ${stampLabel(at, now)}. '
-                        'Writing opens it again.',
+              '${resolvedLabel(ref, chat, thread)}. Writing opens it again.',
               style: TextStyle(
                 fontSize: FontSizes.xs,
                 height: 1.4,
@@ -2180,6 +2340,9 @@ class ReplyCard extends HookConsumerWidget {
     );
   }
 }
+
+/// What [thread]'s card is known by among its list's.
+String _threadKey(ChatThreadId thread) => 'thread:${thread.value}';
 
 /// What a new thread's card is known by: the message it's from, and the
 /// words in it it's on, so that a new thread on other words of the same

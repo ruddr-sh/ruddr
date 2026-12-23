@@ -4,9 +4,11 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat_thread.dart';
 import 'package:ruddr_flutter/src/phone/threads_screen.dart';
 import 'package:ruddr_flutter/src/shell/chat_threads.dart';
+import 'package:ruddr_flutter/src/shell/decision_thread.dart' show YouDisc;
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/shell/margin.dart'
     show ThreadsFilter, ThreadsFilterTabs;
+import 'package:ruddr_flutter/src/widgets/avatar.dart' show Avatar;
 
 import '../shell/chat_threads_test.dart' show headingOf, longReply;
 import '../support/chat_menu.dart' show chooseInChatMenu;
@@ -153,6 +155,40 @@ void main() {
         await settle(tester);
 
         expect(groupOf(tester, Threaded.context), 'Answered');
+      },
+    );
+
+    testWidgets(
+      'when its Threads is tapped in the app bar, '
+      "then each answered thread's card says its last words on a second line, its writer's face before them.",
+      (tester) async {
+        await startThreadedPhone(tester, backend);
+
+        await goThrough(tester, PanelKind.threads);
+        await settle(tester);
+
+        int inCard(ChatThread thread, Finder finder) => find
+            .descendant(of: cardOf(thread), matching: finder)
+            .evaluate()
+            .length;
+        expect(
+          (
+            done: inCard(
+              Threaded.done,
+              find.textContaining(
+                "Today's panel keeps Done",
+                findRichText: true,
+              ),
+            ),
+            agent: inCard(Threaded.done, find.byType(Avatar)),
+            pause: inCard(
+              Threaded.pause,
+              find.text('Good, take it as it is.', findRichText: true),
+            ),
+            you: inCard(Threaded.pause, find.byType(YouDisc)),
+          ),
+          (done: 1, agent: 1, pause: 1, you: 1),
+        );
       },
     );
 

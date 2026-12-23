@@ -272,24 +272,15 @@ void main() {
 
   testWidgets(
     'Given Design pages with its threads, '
-    'when its Threads is clicked, Pause beside the name rested on and its title clicked, '
+    'when its Threads is clicked, Pause beside the name clicked open and its title then clicked, '
     'then the title turns into a field holding it, in the card shown whole.',
     (tester) async {
       await startThreaded(tester, Threaded.backend());
       await goThrough(tester, PanelKind.threads);
-      final mouse = await restOn(tester, cardOf(Threaded.pause));
-      final title = tester.getCenter(
-        find.descendant(
-          of: cardOf(Threaded.pause),
-          matching: find.byType(ThreadTitle),
-        ),
-      );
-      await mouse.moveTo(title);
-      await tester.pump();
+      await settle(tester);
 
-      await mouse.down(title);
-      await mouse.up();
-      await tester.pump();
+      await tapThenSettle(tester, cardOf(Threaded.pause));
+      await clickTitle(tester, Threaded.pause);
 
       expect(
         (

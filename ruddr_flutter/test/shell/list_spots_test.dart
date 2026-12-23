@@ -44,32 +44,6 @@ Future<void> showThrough(
   await goThrough(tester, kind);
 }
 
-/// What the side panel's piles of cards say they hold, at its head and at
-/// its foot.
-List<String> pilesSay(WidgetTester tester) => [
-  for (final text in tester.widgetList<Text>(
-    find.descendant(
-      of: find.byType(SidePanelView),
-      matching: find.textContaining(RegExp(r'^\d+ more$')),
-    ),
-  ))
-    text.data ?? '',
-];
-
-/// Clicks the pile of cards at the side panel's foot, which steps it a
-/// card, and lets it come to rest.
-Future<void> stepFootPile(WidgetTester tester) async {
-  await tester.tap(
-    find
-        .descendant(
-          of: find.byType(SidePanelView),
-          matching: find.textContaining(RegExp(r'^\d+ more$')),
-        )
-        .last,
-  );
-  await settle(tester);
-}
-
 /// Types [words] in the side panel's Find of Pages, and lets what it finds
 /// come to rest; none for an empty [words], Find cleared.
 Future<void> findPages(WidgetTester tester, String words) async {
@@ -184,85 +158,68 @@ void main() {
       );
 
       testWidgets(
-        "when Design pages' Threads' foot pile is clicked twice, Brief's Threads opened and its foot pile clicked once, and Design pages shown again, "
-        "then Design pages' piles stand stepped where you left them.",
+        "when Design pages' Threads is scrolled down, Brief's Threads opened and scrolled further, and Design pages shown again, "
+        "then Design pages' Threads stand where you left them.",
         (tester) async {
           await start(tester);
           await showThrough(tester, CodeWork.designPages.id, PanelKind.threads);
-          final atRest = pilesSay(tester);
-          await stepFootPile(tester);
-          await stepFootPile(tester);
-          final left = pilesSay(tester);
+          await scrollPanel(tester, 300);
+          final left = standsAt(tester, panelList);
 
           await showThrough(tester, CodeWork.brief.id, PanelKind.threads);
-          await stepFootPile(tester);
+          await scrollPanel(tester, 600);
           await showChat(tester, CodeWork.designPages.id);
           await letPageSettle(tester);
 
           expect(
-            (
-              piles: pilesSay(tester).join(' · '),
-              stepped: left.join(' · ') != atRest.join(' · '),
-            ),
-            (piles: left.join(' · '), stepped: true),
+            (at: standsAt(tester, panelList), scrolled: left > 0),
+            (at: left, scrolled: true),
           );
         },
       );
 
-      // Find's piles keep no place: those you left stand while it finds, and
-      // come back as Find clears (A344's round 3).
+      // Find's list keeps no place: the place you left stands while it finds,
+      // and its list comes back there as Find clears (A344's round 3).
       testWidgets(
-        "when Design pages' Threads' foot pile is clicked twice, then Part typed in its Find and its foot pile clicked twice, Brief's Threads shown, and Design pages shown again, "
-        "then Design pages' piles stand stepped where you left them before Find.",
+        "when Design pages' Threads is scrolled down, then Part typed in its Find and what it finds scrolled further, Brief's Threads shown, and Design pages shown again, "
+        "then Design pages' Threads stand where you left them before Find.",
         (tester) async {
           await start(tester);
           await showThrough(tester, CodeWork.designPages.id, PanelKind.threads);
-          await stepFootPile(tester);
-          await stepFootPile(tester);
-          final left = pilesSay(tester);
-          await findThreads(tester, 'Part');
-          final found = pilesSay(tester);
-          await stepFootPile(tester);
-          await stepFootPile(tester);
-          final stepped = pilesSay(tester);
+          await scrollPanel(tester, 300);
+          final left = standsAt(tester, panelList);
 
+          await findThreads(tester, 'Part');
+          await scrollPanel(tester, 450);
+          final found = standsAt(tester, panelList);
           await showThrough(tester, CodeWork.brief.id, PanelKind.threads);
           await showChat(tester, CodeWork.designPages.id);
           await letPageSettle(tester);
 
           expect(
-            (
-              piles: pilesSay(tester).join(' · '),
-              findStepped: stepped.join(' · ') != found.join(' · '),
-            ),
-            (piles: left.join(' · '), findStepped: true),
+            (at: standsAt(tester, panelList), foundElsewhere: found != left),
+            (at: left, foundElsewhere: true),
           );
         },
       );
 
       testWidgets(
-        "when Design pages' Threads' foot pile is clicked twice, then Part typed in its Find, its foot pile clicked twice, and Find cleared, "
-        "then Design pages' piles stand stepped where you left them before Find.",
+        "when Design pages' Threads is scrolled down, then Part typed in its Find, what it finds scrolled further, and Find cleared, "
+        "then Design pages' Threads stand where you left them before Find.",
         (tester) async {
           await start(tester);
           await showThrough(tester, CodeWork.designPages.id, PanelKind.threads);
-          await stepFootPile(tester);
-          await stepFootPile(tester);
-          final left = pilesSay(tester);
-          await findThreads(tester, 'Part');
-          final found = pilesSay(tester);
-          await stepFootPile(tester);
-          await stepFootPile(tester);
-          final stepped = pilesSay(tester);
+          await scrollPanel(tester, 300);
+          final left = standsAt(tester, panelList);
 
+          await findThreads(tester, 'Part');
+          await scrollPanel(tester, 450);
+          final found = standsAt(tester, panelList);
           await findThreads(tester, '');
 
           expect(
-            (
-              piles: pilesSay(tester).join(' · '),
-              findStepped: stepped.join(' · ') != found.join(' · '),
-            ),
-            (piles: left.join(' · '), findStepped: true),
+            (at: standsAt(tester, panelList), foundElsewhere: found != left),
+            (at: left, foundElsewhere: true),
           );
         },
       );

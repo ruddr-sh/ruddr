@@ -11,13 +11,12 @@ import '../support/reviews.dart';
 import '../support/state_page_fixtures.dart';
 import '../support/system.dart';
 import '../support/thread_fixtures.dart';
-import '../support/threads.dart' show startThreadedPhone;
+import '../support/threads.dart' show showThreads, startThreadedPhone;
 import '../support/work_fixtures.dart';
 import 'code_door_test.dart' show openCodeDoor, showDoorsFiles;
 import 'page_one_margin_test.dart' show marginBackend, marginWeb;
 import 'project_code_test.dart' show openCode;
 import 'state_today_test.dart' show openToday;
-import 'thread_hover_test.dart' show showThreads;
 
 // Captures of the five places a panel's tabs stand, for the coordinator's
 // check against page 59's section 5 (A222): a page's margin's filter, a

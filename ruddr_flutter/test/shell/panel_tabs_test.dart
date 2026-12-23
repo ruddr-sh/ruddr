@@ -20,7 +20,7 @@ import '../support/state_page_fixtures.dart';
 import '../support/state_strip.dart' show zoomTab;
 import '../support/tabs.dart';
 import '../support/thread_fixtures.dart';
-import '../support/threads.dart' show cardOf;
+import '../support/threads.dart' show cardOf, showThreads;
 import '../support/work_fixtures.dart';
 import 'code_door_test.dart' show inPanel, openCodeDoor, showDoorsFiles;
 import 'files_test.dart' show codeSwitchTo;
@@ -30,7 +30,6 @@ import 'page_one_margin_test.dart'
 import 'project_code_test.dart' show openCode;
 import 'state_today_test.dart' show openToday;
 import 'team_review_test.dart' show openTeamReview;
-import 'thread_hover_test.dart' show showThreads;
 
 // A panel's tabs are the rail's, on a row of their own (look.md, *Tabs*;
 // buttons/p3 A; A222): Threads' filter, Code's switch, a review's keys,
