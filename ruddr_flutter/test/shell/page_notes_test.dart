@@ -7,6 +7,7 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/decision.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/shell/chat_name.dart' show NameField;
+import 'package:ruddr_flutter/src/shell/composer.dart' show SendButton;
 import 'package:ruddr_flutter/src/shell/chat_pages.dart';
 import 'package:ruddr_flutter/src/shell/decision_thread.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
@@ -43,11 +44,14 @@ Finder get togetherSwitch =>
 Finder get atOnceSwitch => inPageBar(findTip('Notes go at once'));
 
 /// Send notes, in the page's bar or its sheet: the button whose icon is its
-/// arrow up.
+/// arrow up, but for a box's own ↑.
 Finder get sendNotes => inPageBar(
   find.ancestor(
-    of: find.byWidgetPredicate(
-      (widget) => widget is Glyph && widget.data == Glyphs.send,
+    of: find.byElementPredicate(
+      (element) =>
+          (element.widget is Glyph &&
+              (element.widget as Glyph).data == Glyphs.send) &&
+          element.findAncestorWidgetOfExactType<SendButton>() == null,
     ),
     matching: find.byType(TouchTarget),
   ),

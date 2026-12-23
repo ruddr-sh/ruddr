@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/decision.dart';
+import 'package:ruddr_flutter/src/shell/composer.dart' show SendButton;
 import 'package:ruddr_flutter/src/shell/decision_field.dart';
 import 'package:ruddr_flutter/src/shell/decision_history.dart';
 import 'package:ruddr_flutter/src/shell/decision_thread.dart';
@@ -169,11 +170,31 @@ Finder inFoot(Finder finder) => descendant(of: decisionFoot, matching: finder);
 /// Where you write in the field at the panel decision's foot.
 Finder get decisionWords => inFoot(find.byType(EditableText));
 
-/// The field's button that reads [label], as `Send` or `Answer A`.
+/// The foot's button that reads [label], as `Approve` or `Answer A`.
 Finder footButton(String label) => inFoot(find.widgetWithText(Button, label));
 
-/// The field's chip, which says what a note pins to.
-Finder get pinChip => inFoot(find.bySemanticsLabel(RegExp('^Pinned to ')));
+/// The box's ↑, its Send, which sends your words as a note (A424).
+Finder get footSend => inFoot(find.byType(SendButton));
+
+/// How the box's ↑ is drawn at rest: the ground it stands on, and whether
+/// it's faded, as with nothing to send.
+({Color? ground, bool off}) sendFaceOf(WidgetTester tester) {
+  Finder drawn(Type type) =>
+      find.descendant(of: footSend, matching: find.byType(type)).first;
+  final ground = tester.widget<DecoratedBox>(drawn(DecoratedBox)).decoration;
+  return (
+    ground: (ground as BoxDecoration).color,
+    off: tester.widget<Opacity>(drawn(Opacity)).opacity < 1,
+  );
+}
+
+/// The box's pin, which says what a note goes on, or that your words go
+/// with your answer once you picked one.
+Finder get footPin => inFoot(
+  find.bySemanticsLabel(
+    RegExp(r'^(Pinned to |Your words go with your answer$)'),
+  ),
+);
 
 /// Writes [words] in the field at the panel decision's foot.
 Future<void> writeInDecision(WidgetTester tester, String words) async {
@@ -181,10 +202,11 @@ Future<void> writeInDecision(WidgetTester tester, String words) async {
   await tester.pump();
 }
 
-/// Clicks the field's button that reads [label], and lets what it gives
-/// reach the server and come back.
+/// Clicks what the foot names [label], a button that reads it, or for
+/// `Send` the box's ↑, which screen readers call so (A424), and lets what
+/// it gives reach the server and come back.
 Future<void> clickFoot(WidgetTester tester, String label) async {
-  await tester.tap(footButton(label));
+  await tester.tap(label == 'Send' ? footSend : footButton(label));
   await deliver(tester);
 }
 

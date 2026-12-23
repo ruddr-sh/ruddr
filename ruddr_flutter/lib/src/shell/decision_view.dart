@@ -280,38 +280,31 @@ class DecisionPane extends HookConsumerWidget {
         children: [passing, own],
       ),
     };
-    // Every decision keeps its field: a closed one's takes a note, which
-    // reopens it (A383; the owner, 2026-12-21: "I should be able to send a
-    // message to a decision that was closed to reopen it"). In the phone's
-    // frame, as in a page's sheet, it is the phone's foot, as on the
-    // decision's own screen: the box, wide, with what answers under it,
-    // with no chip, and no line of who waits, which its head says (design
-    // page 108, A418); a window made as narrow as the phone's has it too,
-    // as its frame is the phone's. The desktop's keeps its own.
+    // Every decision keeps its foot, the one it has everywhere (design page
+    // 108; A424): a closed one's takes a note, which reopens it (A383). The
+    // whole window's head says who waits for it.
     final foot = Fold(
       child: readOnly
           ? null
-          : FormFactor.of(context) == FormFactor.phone
-          ? PhoneDecisionFoot(
+          : DecisionFoot(
               decision: decision,
               view: view,
-              answer: pickedAnswerOf(
+              chat: expanded ? null : chat,
+              shown: shown,
+              expanded: expanded,
+              answer: listAnswerOf(
                 decision,
                 view,
                 picked: picked,
+                repicked: repicked,
                 going: going,
               ),
               whenGiven: () {
                 final panel = ref.read(sidePanelProvider.notifier);
-                return (answer) => panel.passOn(decision, answer);
+                return (answer) {
+                  if (context.mounted) panel.passOn(decision, answer);
+                };
               },
-            )
-          : DecisionFoot(
-              decision: decision,
-              view: view,
-              chat: chat,
-              shown: shown,
-              expanded: expanded,
             ),
     );
     final thread = DecisionThread(

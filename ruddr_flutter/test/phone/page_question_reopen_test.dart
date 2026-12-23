@@ -3,8 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/decision.dart';
 import 'package:ruddr_flutter/src/shell/composer.dart' show SendButton;
-import 'package:ruddr_flutter/src/shell/decision_field.dart'
-    show PhoneDecisionFoot;
+import 'package:ruddr_flutter/src/shell/decision_field.dart' show DecisionFoot;
 import 'package:ruddr_flutter/src/shell/decision_thread.dart';
 
 import '../shell/page_notes_test.dart' show sendNotes;
@@ -23,7 +22,7 @@ import 'page_settled_questions_test.dart' show openList, p9Row, resolvedOf;
 // sheet's Send notes reopens it, waiting on its agent with your note.
 
 /// The foot of the question the sheet shows: the phone's one foot (A418).
-Finder get sheetFoot => inSheet(find.byType(PhoneDecisionFoot));
+Finder get sheetFoot => inSheet(find.byType(DecisionFoot));
 
 /// Writes [words] in the sheet's question's box and taps its ↑.
 Future<void> sendInSheet(WidgetTester tester, String words) async {

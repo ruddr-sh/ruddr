@@ -28,6 +28,7 @@ final afterTheSettle = DateTime(2026, 11, 6, 14, 35);
 /// Writes [words] in the decision's field and taps its Send.
 Future<void> sendNote(WidgetTester tester, String words) async {
   await tester.enterText(decisionField, words);
+  await tester.pump();
   await tester.tap(onDecision(find.byType(SendButton)));
   await deliver(tester);
 }

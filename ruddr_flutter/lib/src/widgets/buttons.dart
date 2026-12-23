@@ -302,12 +302,18 @@ class Button extends StatelessWidget {
     this.detail,
     this.count,
     this.fill = 0,
+    this.cuts = false,
     this.onPress,
     this.onPressed,
   });
 
   final String label;
   final GlyphData? glyph;
+
+  /// Whether its words end in … where its place, which must have a width, is
+  /// narrower than they are, as many options' do under a decision's box. A
+  /// [wide] or a [large] one's always do.
+  final bool cuts;
 
   /// An icon after its words, as the › of what opens a step deeper, as a
   /// unit's item in its sheet (page 47's `.iall`; A225). Its words end in
@@ -488,9 +494,9 @@ class Button extends StatelessWidget {
         ? Button.smallHeight
         : Button.height;
     final after = this.after;
-    // A large one, as wide as its place, and one with an icon after its
-    // words, end them in … where they don't fit.
-    final cuts = large || after != null;
+    // One as wide as its place, and one with an icon after its words, end
+    // them in … where they don't fit.
+    final cuts = this.cuts || wide || large || after != null;
     final words = Text(
       label,
       maxLines: cuts ? 1 : null,

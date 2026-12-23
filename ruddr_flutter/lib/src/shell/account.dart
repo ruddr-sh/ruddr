@@ -5,7 +5,6 @@ import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 
 import '../backend/backend.dart';
 import '../model/account.dart';
-import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
@@ -154,7 +153,7 @@ String planName(String plan) => _plans[plan] ?? plan;
 ///
 /// It turns from one to the next in place, the next fading in over the
 /// last, which only fades, while its height glides from the last's to the
-/// next's ([ViewSwap]; motion.md), and turns into your account by itself
+/// next's ([SwapInPlace]; motion.md), and turns into your account by itself
 /// once you're in.
 ///
 /// Pair a phone stands under each one's head, signed in or out, on every
@@ -213,22 +212,9 @@ class AccountMenu extends ConsumerWidget {
         onKeys: onKeys,
       ),
     };
-    final turns = Motion.of(context).short;
     return MenuPanel(
       width: width,
-      children: [
-        ViewSwap(
-          // As reduced motion turns on or off, its faces are built anew, at
-          // rest, so that the next turn takes the time motion gives it now
-          // in both of them, as CrossFade's do: one built before would
-          // still fade out over its own time.
-          key: ValueKey(turns),
-          rise: 0,
-          expand: false,
-          duration: turns,
-          child: face,
-        ),
-      ],
+      children: [SwapInPlace(child: face)],
     );
   }
 }

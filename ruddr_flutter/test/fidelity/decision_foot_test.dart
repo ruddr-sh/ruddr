@@ -12,19 +12,28 @@ import '../phone/decision_foot_test.dart'
         sheetBox,
         writeInSheet;
 import '../phone/page_answers_test.dart' show openP9InItsSheet, startOnPhone;
+import '../shell/decision_foot_test.dart' show p8B, pick, pinTo;
+import '../shell/page_answers_test.dart' show openP9;
+import '../shell/page_margin_test.dart' show webWith;
+import '../support/app.dart';
 import '../support/captures.dart';
 import '../support/decision_fixtures.dart';
+import '../support/decision_panel.dart' show writeInDecision;
 import '../support/motion.dart';
 import '../support/page_fixtures.dart';
+import '../support/pages.dart' show startWithPage;
 import '../support/phone.dart';
 import '../support/phone_decision.dart';
 import '../support/phone_decision_fixtures.dart';
 import '../support/semantics.dart';
 import '../support/system.dart';
+import 'decisions_test.dart' show drawDecision;
 
-// A decision's one foot on the phone (A418), beside design page 108's
-// small-r3 foot: a check, an option picked and a long note, in a page's
-// sheet and on the decision's own screen, light and dark.
+// A decision's one foot (A418, A424), beside design page 108's small-r3
+// foot and desk: a check, an option picked and a long note, in a page's
+// sheet and on the decision's own screen on the phone, and in the desktop's
+// side panel, with a note pinned to an option, and beside a page; light and
+// dark.
 
 /// The long note page 108's A long note draws.
 const longNote =
@@ -106,6 +115,67 @@ Future<void> drawNoteOnItsScreen(
   await raiseKeyboard(tester, keyboard);
   await tester.enterText(decisionField, longNote);
   await settle(tester);
+}
+
+/// Observações's release, a check to approve, in the side panel, in
+/// [brightness].
+Future<void> drawCheckInPanel(WidgetTester tester, Brightness brightness) =>
+    drawDecision(
+      tester,
+      brightness,
+      backend: DecisionsPage.backend(
+        decisions: [...DecisionsPage.decisions, DecisionsPage.releaseCheck],
+        views: {DecisionsPage.releaseCheck.id: DecisionsPage.releaseCheckView},
+      ),
+      chat: DecisionsPage.releaseCheck.chat,
+      decision: DecisionsPage.releaseCheck.id,
+    );
+
+/// P8 in the side panel, in [brightness].
+Future<void> drawP8InPanel(WidgetTester tester, Brightness brightness) =>
+    drawDecision(
+      tester,
+      brightness,
+      backend: DecisionsPage.backend(),
+      chat: DecisionsPage.designPages.id,
+      decision: DecisionsPage.p8.id,
+    );
+
+/// [drawP8InPanel], B picked.
+Future<void> drawPickInPanel(WidgetTester tester, Brightness brightness) async {
+  await drawP8InPanel(tester, brightness);
+  await pick(tester, p8B);
+}
+
+/// [drawCheckInPanel], [longNote] written in its box.
+Future<void> drawNoteInPanel(WidgetTester tester, Brightness brightness) async {
+  await drawCheckInPanel(tester, brightness);
+  await writeInDecision(tester, longNote);
+  await settle(tester);
+}
+
+/// [drawP8InPanel], a note pinned to B written in its box.
+Future<void> drawPinInPanel(WidgetTester tester, Brightness brightness) async {
+  await drawP8InPanel(tester, brightness);
+  await pinTo(tester, 'B · $p8B');
+  await writeInDecision(tester, 'Keep it small, over the list only.');
+  await settle(tester);
+}
+
+/// P9 in the margin beside its page, B picked, in [brightness].
+Future<void> drawPickBesidePage(
+  WidgetTester tester,
+  Brightness brightness,
+) async {
+  setSystemBrightness(tester, brightness);
+  await startWithPage(
+    tester,
+    PagesPage.backend(questions: [PagesPage.p9]),
+    webWith(),
+    frame: FakeFrame(),
+  );
+  await openP9(tester);
+  await pick(tester, p9B);
 }
 
 void main() {
@@ -264,6 +334,136 @@ void main() {
       final size = await captureWindow(tester, 'a418/foot-note.screen.dark');
 
       expect(size, phoneDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given Observações's release, a check to approve, in the desktop's side panel, in the light theme, "
+    'when the window is captured, '
+    "then the capture is the size of the desktop's drawing.",
+    (tester) async {
+      await drawCheckInPanel(tester, Brightness.light);
+
+      final size = await captureWindow(tester, 'a424/foot-check.panel.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given Observações's release, a check to approve, in the desktop's side panel, in the dark theme, "
+    'when the window is captured, '
+    "then the capture is the size of the desktop's drawing.",
+    (tester) async {
+      await drawCheckInPanel(tester, Brightness.dark);
+
+      final size = await captureWindow(tester, 'a424/foot-check.panel.dark');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given P8 in the desktop's side panel, B picked, in the light theme, "
+    'when the window is captured, '
+    "then the capture is the size of the desktop's drawing.",
+    (tester) async {
+      await drawPickInPanel(tester, Brightness.light);
+
+      final size = await captureWindow(tester, 'a424/foot-pick.panel.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given P8 in the desktop's side panel, B picked, in the dark theme, "
+    'when the window is captured, '
+    "then the capture is the size of the desktop's drawing.",
+    (tester) async {
+      await drawPickInPanel(tester, Brightness.dark);
+
+      final size = await captureWindow(tester, 'a424/foot-pick.panel.dark');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given Observações's release in the desktop's side panel, a long note in its box, in the light theme, "
+    'when the window is captured, '
+    "then the capture is the size of the desktop's drawing.",
+    (tester) async {
+      await drawNoteInPanel(tester, Brightness.light);
+
+      final size = await captureWindow(tester, 'a424/foot-note.panel.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given Observações's release in the desktop's side panel, a long note in its box, in the dark theme, "
+    'when the window is captured, '
+    "then the capture is the size of the desktop's drawing.",
+    (tester) async {
+      await drawNoteInPanel(tester, Brightness.dark);
+
+      final size = await captureWindow(tester, 'a424/foot-note.panel.dark');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given P8 in the desktop's side panel, a note pinned to B in its box, in the light theme, "
+    'when the window is captured, '
+    "then the capture is the size of the desktop's drawing.",
+    (tester) async {
+      await drawPinInPanel(tester, Brightness.light);
+
+      final size = await captureWindow(tester, 'a424/foot-pin.panel.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given P8 in the desktop's side panel, a note pinned to B in its box, in the dark theme, "
+    'when the window is captured, '
+    "then the capture is the size of the desktop's drawing.",
+    (tester) async {
+      await drawPinInPanel(tester, Brightness.dark);
+
+      final size = await captureWindow(tester, 'a424/foot-pin.panel.dark');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given P9 in the margin beside its page, B picked, in the light theme, "
+    'when the window is captured, '
+    "then the capture is the size of the desktop's drawing.",
+    (tester) async {
+      await drawPickBesidePage(tester, Brightness.light);
+
+      final size = await captureWindow(tester, 'a424/foot-pick.page.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given P9 in the margin beside its page, B picked, in the dark theme, "
+    'when the window is captured, '
+    "then the capture is the size of the desktop's drawing.",
+    (tester) async {
+      await drawPickBesidePage(tester, Brightness.dark);
+
+      final size = await captureWindow(tester, 'a424/foot-pick.page.dark');
+
+      expect(size, desktopDrawing);
     },
   );
 }
