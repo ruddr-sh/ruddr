@@ -877,10 +877,13 @@ class EndpointHooks extends _isc.EndpointRef {
 
   /// `ruddr hook statusline`: the line Claude's status line drew in hc
   /// terminal [terminal], from its HC_TERMINAL_ID, its input [input] as
-  /// JSON, which the server labels the terminal from (StatusLines).
+  /// JSON, which the server labels the terminal from (StatusLines): a
+  /// chat's, by its agent's token, or that of a subscription's read with no
+  /// message under way, by the read's own (S664; TokenReads.takes).
   ///
-  /// Throws [AgentException] `unauthorized` for a token of no live chat,
-  /// or a terminal that isn't its chat's.
+  /// Throws [AgentException] `unauthorized` for any other token, one of a
+  /// read that ended among them, or for a terminal that isn't its chat's or
+  /// its read's.
   _ida.Future<void> statusLine(
     String token,
     String terminal,

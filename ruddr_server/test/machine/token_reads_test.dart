@@ -1,12 +1,15 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
+import 'package:hc_client/hc_client.dart' show HcTerminal;
 import 'package:ruddr_server/src/agents/credential_files.dart';
 import 'package:ruddr_server/src/agents/launch_recipe.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/machine/login_shell.dart';
 import 'package:ruddr_server/src/machine/token_reads.dart';
+import 'package:ruddr_server/src/team/tokens.dart';
 import 'package:test/test.dart';
 
 import '../chats/support/chat_world.dart';
@@ -175,6 +178,31 @@ void main() {
             },
           );
 
+          test(
+            'then the server takes a line from its terminal by the token that terminal was given, and by no other (S664).',
+            () {
+              final reads = world.machine.tokenReads!;
+              final terminal =
+                  world.gateway.terminals[world.readTerminals.single]!;
+              final random = Random.secure();
+
+              expect(
+                [
+                  reads.takes(
+                    (run['env']! as Map)['RUDDR_TOKEN'] as String,
+                    terminal,
+                  ),
+                  reads.takes('', terminal),
+                  reads.takes(
+                    newToken(random, newTokenSecret(random)),
+                    terminal,
+                  ),
+                ],
+                [true, false, false],
+              );
+            },
+          );
+
           test('then Providers counts no chat on Second while it reads.', () {
             final terminal =
                 world.gateway.terminals[world.readTerminals.single];
@@ -193,6 +221,8 @@ void main() {
             late MachineWorld world;
             late String read;
             late String file;
+            late String own;
+            late HcTerminal terminal;
 
             setUpAll(() async {
               final subscriptions = await keptSubscriptions(builder);
@@ -209,6 +239,8 @@ void main() {
               );
               final run = world.readsRun.single;
               read = world.readTerminals.single;
+              own = (run['env']! as Map)['RUDDR_TOKEN'] as String;
+              terminal = world.gateway.terminals[read]!;
               final argv = (run['argv']! as List).cast<String>();
               file =
                   argv[LoginShell.bash
@@ -277,6 +309,13 @@ void main() {
                 isEmpty,
               );
             });
+
+            test(
+              'then the server takes no line by the token its terminal was given, as the read ended (S664).',
+              () {
+                expect(world.machine.tokenReads!.takes(own, terminal), isFalse);
+              },
+            );
 
             test('then its token\'s file is gone.', () {
               expect(File(file).existsSync(), isFalse);

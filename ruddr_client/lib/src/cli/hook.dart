@@ -21,11 +21,12 @@ import 'command.dart';
 ///   why and ends with 1, as any call's.
 /// - `hook statusline`, Claude's status line (`hooks/statusline.sh`), sends
 ///   the line to the server, which labels its terminal with what changed,
-///   in an agent the server launched, as `RUDDR_AGENT`, its terminal and
-///   its token tell, while it runs your own status line, the one Claude
-///   would pick, with the same input, byte for byte, and prints what it
-///   printed and ends as it did: the line shows as before, with the server
-///   away too. Antigravity's status line calls it too
+///   in an agent the server launched, or its look at a subscription with
+///   no message (S664), as `RUDDR_AGENT`, its terminal and its token tell,
+///   while it runs your own status line, the one Claude would pick, with
+///   the same input, byte for byte, and prints what it printed and ends as
+///   it did: the line shows as before, with the server away too.
+///   Antigravity's status line calls it too
 ///   (`hooks/antigravity/statusline.sh`, S259), in an agent whose
 ///   `RUDDR_AGENT_KIND` names it: there it sends the server nothing, as
 ///   that script tells its session itself, and runs your own status line,

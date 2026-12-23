@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:hc_client/hc_client.dart';
 
@@ -8,6 +9,7 @@ import '../agents/credential_files.dart';
 import '../agents/launch_recipe.dart';
 import '../agents/server_hc.dart';
 import '../generated/protocol.dart';
+import '../team/tokens.dart';
 import 'machine_service.dart' show MachineService;
 import 'subscriptions.dart';
 
@@ -16,10 +18,11 @@ import 'subscriptions.dart';
 /// terminal on its token runs its agent with Ruddr's status line drawn
 /// again every few seconds (AccountPart.windowsFlags), and nothing typed
 /// into it. Claude's own request as it starts brings the account's
-/// windows to its next line, which labels them on its terminal
-/// (`hooks/statusline.sh`), where the machine takes them as any status
-/// line's (MachineService). The terminal is stopped and removed at its
-/// first label with windows, or once [wait] passed with none.
+/// windows to its next line, which its hook sends the server
+/// (`hooks/statusline.sh`), which labels its terminal with them, where the
+/// machine takes them as any status line's (MachineService). The terminal
+/// is stopped and removed at its first label with windows, or once [wait]
+/// passed with none.
 ///
 /// - **Hidden:** labelled the server's (`app=ruddr`), its agent's and its
 ///   subscription's, so the machine reads its label, with
@@ -27,10 +30,15 @@ import 'subscriptions.dart';
 ///   or Providers' row of chats holds it. That label's value is the
 ///   read's own key, which no other read, of this server or one before
 ///   it, shares.
-/// - **Its token** goes in a file of [credentials] that its launch's shell
-///   reads into its process and removes (LoginShell.credential), never in
-///   its command line or hc's records; the file goes as the read ends,
-///   should its shell not have run.
+/// - **Its own voice** (S664): a token made for the read alone, in its
+///   terminal's RUDDR_TOKEN as a chat's launch has its chat's, which its
+///   status line's hook sends with each line. The server takes a line by it
+///   from the read's own terminal while the read is under way, and by no
+///   other ([takes]); it's no chat's, so nothing else is.
+/// - **The subscription's token** goes in a file of [credentials] that its
+///   launch's shell reads into its process and removes
+///   (LoginShell.credential), never in its command line or hc's records;
+///   the file goes as the read ends, should its shell not have run.
 /// - **At most once each [every]** for a subscription, counted from each
 ///   read's start, whether it read windows or not; a read whose run hc
 ///   didn't answer counts as none.
@@ -40,7 +48,7 @@ import 'subscriptions.dart';
 ///   run went unanswered as hc's connection went.
 /// - **In [folder],** the server's own, through your login shell in its
 ///   form, given the full paths a chat's launch is given ([paths]; S267),
-///   so its status line labels its terminal by hc's full path: its owner's
+///   so its status line's hook finds the CLI and the server: its owner's
 ///   paths, `XDG_DATA_HOME` among them, as Claude installs itself there.
 ///   Claude saves no session of a run sent no message (S223's probe).
 final class TokenReads {
@@ -54,11 +62,13 @@ final class TokenReads {
     Duration? every,
     Duration? wait,
     Duration? stopWait,
+    Random? random,
     DateTime Function()? now,
     void Function(String message)? log,
   }) : every = every ?? const Duration(minutes: 30),
        wait = wait ?? const Duration(minutes: 1),
        stopWait = stopWait ?? const Duration(seconds: 5),
+       _random = random ?? Random.secure(),
        _now = now ?? DateTime.now,
        _log = log ?? ((_) {});
 
@@ -92,6 +102,7 @@ final class TokenReads {
   /// terminal is removed.
   final Duration stopWait;
 
+  final Random _random;
   final DateTime Function() _now;
   final void Function(String message) _log;
 
@@ -105,9 +116,10 @@ final class TokenReads {
   /// When each subscription's latest read started, by its id.
   final _started = <int, DateTime>{};
 
-  /// The key of each read under way, its terminal's
+  /// The secret of each read under way's token, as a chat's row keeps its
+  /// own ([newTokenSecret]), by the read's key, its terminal's
   /// [LaunchRecipe.readLabel].
-  final _live = <String>{};
+  final _live = <String, String>{};
 
   /// Each read under way, until its terminal is stopped and its file gone.
   final _reads = <Future<void>>{};
@@ -161,6 +173,14 @@ final class TokenReads {
     return read;
   }
 
+  /// Whether [token] is the one the read under way in [terminal] was
+  /// given, by which its status line's hook speaks (S664): false for
+  /// another terminal, a read's or not, and once the read ended.
+  bool takes(String token, HcTerminal terminal) {
+    final secret = _live[terminal.labels[LaunchRecipe.readLabel]];
+    return secret != null && isTokenOf(token, secret);
+  }
+
   /// Ends each read under way, its terminal stopped and removed, and
   /// starts none from now.
   Future<void> close() async {
@@ -189,7 +209,7 @@ final class TokenReads {
       _log('subscription ${row.name} couldn\'t be read: $error');
       return;
     }
-    _live.add(key);
+    final secret = _live[key] = newTokenSecret(_random);
     // Its terminal, by its key, its label coming before hc's answer to its
     // run, or in place of one hc's connection lost.
     String? address;
@@ -237,6 +257,7 @@ final class TokenReads {
             env: {
               'RUDDR_AGENT': '1',
               'RUDDR_HOOKS': hooksDirectory,
+              'RUDDR_TOKEN': newToken(_random, secret),
               ...paths.env,
             },
             labels: {
@@ -288,7 +309,7 @@ final class TokenReads {
   /// Stops [terminal] when it's a read's that's none under way here.
   void _leftOver(HcTerminal terminal) {
     final key = terminal.labels[LaunchRecipe.readLabel];
-    if (key == null || _live.contains(key)) return;
+    if (key == null || _live.containsKey(key)) return;
     unawaited(_stop(terminal.address));
   }
 
