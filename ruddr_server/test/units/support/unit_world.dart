@@ -215,6 +215,10 @@ final class UnitWorld {
       ...scratchGit,
       ...tools,
       'HOME': home.path,
+      // A land's guard starts a run at once only as the land says (S582),
+      // never as the run of these tests was told: empty reads as unset,
+      // waiting for room.
+      'GUARD_WAIT': '',
       'GIT_AUTHOR_NAME': 'Test',
       'GIT_AUTHOR_EMAIL': 'test@example.com',
       'GIT_COMMITTER_NAME': 'Test',

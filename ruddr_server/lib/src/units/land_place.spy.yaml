@@ -22,6 +22,11 @@ fields:
   after: String?
   ### Its project's check, or its team's, run before its parts' (S227).
   check: String?
+  ### Whether [check] is its team's own, as its `teams:` line names one
+  ### in place of its project's (S582): its whole check, which a checker
+  ### takes whatever its patches touch. Null, as false, for its project's,
+  ### and for a land from before it.
+  teamCheck: bool?
   ### Its project's parts, in the order their checks run (S227); a team on
   ### a branch of its own runs none's after-step.
   parts: List<LandPart>?

@@ -2,6 +2,7 @@ import 'dart:io';
 
 import '../../projects/support/folders.dart';
 import '../../support/executables.dart' show writeExecutable;
+import 'land_gates.dart';
 
 // Other machines a checker checks on (S281), stood in for on this one
 // (mechanics only): a stand-in `ssh` that reaches each host as a folder of
@@ -182,16 +183,46 @@ final class StandInHosts {
 /// output to its log, its first argument, and with `GUARD_ECHO` 1 to its
 /// own output too, as a land's step takes it (S537).
 Future<void> writeStandInGuard(String scripts) async {
-  writeExecutable('$scripts/guard.sh', r'''#!/bin/bash
+  writeExecutable(
+    '$scripts/guard.sh',
+    r'''#!/bin/bash
 log=$1
 shift
 echo "${GUARD_PROFILE:--} $(pwd -P)" >> "$(dirname "$0")/guarded"
+''' +
+        _runsItsCommand,
+  );
+}
+
+/// How a stand-in guard runs its command once it lets it, its log `log`
+/// and its command its arguments (mechanics only): its output to its log,
+/// and with `GUARD_ECHO` 1 to its own output too, as a land's step takes
+/// it (S537), ending as its command ends.
+const _runsItsCommand = r'''
 if [ "${GUARD_ECHO:-0}" = 1 ]; then
   "$@" 2>&1 | tee "$log"
   exit "${PIPESTATUS[0]}"
 fi
 "$@" > "$log" 2>&1
-''');
+''';
+
+/// A stand-in guard, `guard.sh` in [scripts], with no room for any run
+/// (S582; mechanics only): one given `GUARD_WAIT` 0 starts at once, as the
+/// guard starts it whatever room its other runs set aside, and runs its
+/// command as [writeStandInGuard]'s does; any other waits for room at a
+/// gate of its own named room ([ownGateCheck]), and runs its command once
+/// that gate says pass.
+Future<void> writeRoomlessGuard(String scripts) async {
+  writeExecutable(
+    '$scripts/guard.sh',
+    '#!/bin/bash\n'
+        'log=\$1\n'
+        'shift\n'
+        'if [ "\${GUARD_WAIT:-1}" != 0 ]; then\n'
+        '  ${ownGateCheck(scripts, 'room')}\n'
+        'fi\n'
+        '$_runsItsCommand',
+  );
 }
 
 /// A stand-in guard, `guard.sh` in [scripts], that stops its first runs
@@ -204,7 +235,9 @@ Future<void> writeRoomStoppingGuard(String scripts, List<String> stops) async {
   await File(
     '$scripts/room-stops',
   ).writeAsString(stops.map((stop) => '$stop\n').join());
-  writeExecutable('$scripts/guard.sh', r'''#!/bin/bash
+  writeExecutable(
+    '$scripts/guard.sh',
+    r'''#!/bin/bash
 log=$1
 shift
 stops="$(dirname "$0")/room-stops"
@@ -213,12 +246,9 @@ if [ -s "$stops" ]; then
   tail -n +2 "$stops" > "$stops.next" && mv "$stops.next" "$stops"
   exit 143
 fi
-if [ "${GUARD_ECHO:-0}" = 1 ]; then
-  "$@" 2>&1 | tee "$log"
-  exit "${PIPESTATUS[0]}"
-fi
-"$@" > "$log" 2>&1
-''');
+''' +
+        _runsItsCommand,
+  );
 }
 
 /// The lines the stand-in guard in [scripts] noted, one a run, in their

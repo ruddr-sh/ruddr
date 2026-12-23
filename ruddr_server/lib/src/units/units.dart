@@ -60,13 +60,14 @@ typedef _Line = ({int chatId, String line, bool wakes});
 /// at and a review made at, whose repository a land is made in and whose
 /// branch it moves, where its after-land script runs, and those words of
 /// it; and the team the settings name, null for none: its name, its
-/// worktree as they name it, and its branch.
+/// worktree as they name it, its branch, and whether it names a check of
+/// its own (S582).
 typedef _Place = ({
   String? project,
   ProjectLand? land,
   String folder,
   String head,
-  ({String name, String named, String branch})? team,
+  ({String name, String named, String branch, bool check})? team,
 });
 
 /// What a land's check again checks (S469; S456): its [project]'s check
@@ -3393,6 +3394,7 @@ final class Units implements OwedLines, TeamUnits {
                   team: place.team?.name,
                   named: place.team?.named,
                   check: land.check,
+                  teamCheck: place.team?.check,
                   parts: [
                     for (final part in land.parts)
                       LandPart(
@@ -4350,8 +4352,9 @@ final class Units implements OwedLines, TeamUnits {
   /// trees it was checked on and is checked on next tell apart, and its
   /// project's ([_chosenAfter]). One that shares with them no part that
   /// checks, with a check or tests of its own, in a pool whose parts
-  /// check, stays to commit, without them: its commit checks what changed
-  /// under it, its project's check there (S489; [_rebased]). One whose
+  /// check, stays to commit, without them, unless its team names its own
+  /// check (S582; [_choosesNoPart]): its commit checks what changed under
+  /// it, its project's check there (S489; [_rebased]). One whose
   /// commits run now is left to them: its move finds what changed. Within
   /// the units' lock.
   Future<void> _checksAgainWithout(
@@ -4995,7 +4998,12 @@ final class Units implements OwedLines, TeamUnits {
       ),
       folder: worktree,
       head: '$branch\'s HEAD in $named',
-      team: placed,
+      team: (
+        name: name,
+        named: named,
+        branch: branch,
+        check: team.check != null,
+      ),
     );
   }
 
@@ -6359,11 +6367,16 @@ final class Units implements OwedLines, TeamUnits {
   /// question; S469): its project's check alone, the pre-check before its
   /// parts', or none, which its commit runs ([_rebased]), off the
   /// checkers. In a project whose parts check none, its own check is the
-  /// whole check, and a checker takes it; in one that lists no checkers,
-  /// its one checker keeps the queue's order (S311), a land that touches
-  /// no part going next, after the check under way.
+  /// whole check, and a checker takes it, as it does a team's that names
+  /// its own check, its whole check whatever its patches touch (S582;
+  /// [LandPlace.teamCheck]), its first check, its check again once its
+  /// branch moved under it, and once a land it was checked over left; in
+  /// one that lists no checkers, its one checker keeps the queue's order
+  /// (S311), a land that touches no part going next, after the check
+  /// under way.
   bool _choosesNoPart(UnitLand land, Set<String> parts) {
     if (_poolOf(land).isEmpty) return false;
+    if (land.place.teamCheck ?? false) return false;
     final checking = {
       for (final part in land.place.parts ?? const <LandPart>[])
         if ((part.check?.trim().isNotEmpty ?? false) ||
@@ -6378,8 +6391,9 @@ final class Units implements OwedLines, TeamUnits {
   /// holds the parts it touches ([_partsOf]), or one back to check again
   /// with the parts it keeps ([_chosenOf]), those it touches for each
   /// (S469), holding none that checks, as a land of docs alone, or the
-  /// version's commit after an install. One called with checks of its
-  /// own, from before S227, keeps them, on a checker.
+  /// version's commit after an install, its check its project's, never
+  /// its team's own (S582; [_choosesNoPart]). One called with checks of
+  /// its own, from before S227, keeps them, on a checker.
   bool _checksInCommit(UnitLand land) => land.committingAt == null
       ? land.checks.isEmpty && _choosesNoPart(land, _partsOf(land).toSet())
       : _choosesNoPart(land, _chosenOf(land).parts ?? _partsOf(land).toSet());
@@ -6641,7 +6655,8 @@ final class Units implements OwedLines, TeamUnits {
   /// parts, and its project's check, on the new tip, and null; so does
   /// any change at all in a project whose parts check none, as its
   /// project's check is its whole check, or that lists no checkers, whose
-  /// one checker keeps the queue's order ([_choosesNoPart]). Else its
+  /// one checker keeps the queue's order, and in a team that names its own
+  /// check, its whole check (S582; [_choosesNoPart]). Else its
   /// own patches applied on the new tip,
   /// which its commits go on, written once they apply, so a start between
   /// applies them again; for any change, its project's check runs on them
@@ -6804,13 +6819,15 @@ final class Units implements OwedLines, TeamUnits {
   /// L420's map; [_rebased]): here, off the checkers, in the worktree its
   /// commits go on, its own patches applied on its branch's tip, under its
   /// project's guard, with its log and its runner's files a check's
-  /// ([_checkFiles]). One a stop left running is stopped first, and a
-  /// start runs it again. One its guard stopped for this machine's room
-  /// runs again there, in place, its guard waiting for room before it
-  /// starts it, each stop logged, never failing or splitting its units
-  /// (L483; [_roomWords]): its land holds its branch's turn, where it would
-  /// go back to. Returns [land] as it was written, with [checks] and the
-  /// check's start.
+  /// ([_checkFiles]). Its guard starts it at once, `GUARD_WAIT` 0, whatever
+  /// room the guard's other runs set aside, as it holds every commit's
+  /// turn (S582, the coordinator's second rule). One a stop left running
+  /// is stopped first, and a start runs it again. One its guard stopped
+  /// for this machine's room runs again there, in place, its guard waiting
+  /// for room before it starts it, each stop logged, never failing or
+  /// splitting its units (L483; [_roomWords]): its land holds its branch's
+  /// turn, where it would go back to. Returns [land] as it was written,
+  /// with [checks] and the check's start.
   ///
   /// Throws [_CheckFails] once it fails; [_LandEnds] for one whose end was
   /// lost; [_Stopped] once the units close.
@@ -6850,6 +6867,8 @@ final class Units implements OwedLines, TeamUnits {
           },
         ),
         landRoomVariable: _roomFile(at),
+        // At once, but once stopped for this machine's room (L483).
+        if (!again) 'GUARD_WAIT': '0',
       });
       final ran = await _unlessClosed(landing.outcome(run));
       if (ran == null) {

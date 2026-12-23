@@ -147,14 +147,17 @@ final class LandPool {
     return (implementer: implementer, reviewer: reviewer);
   }
 
-  /// Another coordinator's team, its chat started in folder [cwd], with
-  /// each of [passed] passed as [start]'s, its patch written as this
-  /// one's; returns its coordinator (mechanics only).
+  /// Another coordinator's team, its chat started in folder [cwd], and
+  /// named [named] first, when given, as the settings' `teams:` name it
+  /// (S134), with each of [passed] passed as [start]'s, its patch written
+  /// as this one's; returns its coordinator (mechanics only).
   Future<Teammate> team(
     String cwd,
-    Map<String, Map<String, String>> passed,
-  ) async {
+    Map<String, Map<String, String>> passed, {
+    String? named,
+  }) async {
     final other = await coordinatorIn(world.chats, cwd: cwd);
+    if (named != null) await world.chats.agents.rename(other.chatId, named);
     await _passed(world, other, passed, writer: coordinator);
     return other;
   }
@@ -265,13 +268,14 @@ final class LandPool {
       (land.units.map((unit) => unit.name).join(' '), land.checking),
   ];
 
-  /// The subjects of main's commits since [before], the first first.
-  Future<List<String>> landed() async {
+  /// The subjects of [branch]'s commits since [before], main's unless
+  /// given, the first first.
+  Future<List<String>> landed({String branch = 'main'}) async {
     final log = await world.git(repository, [
       'log',
       '--reverse',
       '--format=%s',
-      '$before..main',
+      '$before..$branch',
     ]);
     return log.isEmpty ? const [] : log.split('\n');
   }
@@ -295,10 +299,12 @@ final class LandPool {
   Future<void> untilBack(String name) =>
       until(() => wentBack(name), what: '$name back to its member');
 
-  /// Waits for unit [name]'s land to be [phase], as its row says.
-  Future<void> untilPhase(String name, LandPhase phase) => untilDone(() async {
-    while ((await landOf(name)).phase != phase) {}
-  }(), '$name\'s land $phase');
+  /// Waits for the land of unit [name], of [of]'s team, this one's unless
+  /// given, to be [phase], as its row says.
+  Future<void> untilPhase(String name, LandPhase phase, {Teammate? of}) =>
+      untilDone(() async {
+        while ((await landOf(name, of: of)).phase != phase) {}
+      }(), '$name\'s land $phase');
 
   /// Says pass to each check at its gate as it comes, the first [said]
   /// of them said already, until each of [names] landed (mechanics only).
@@ -330,14 +336,16 @@ final class LandPool {
     return [for (final id in land.units) names[id]].join(' ');
   }
 
-  /// The land of unit [name], as its row is now: the last called.
-  Future<UnitLand> landOf(String name) async {
+  /// The land of unit [name], of [of]'s team, this one's unless given, as
+  /// its row is now: the last called.
+  Future<UnitLand> landOf(String name, {Teammate? of}) async {
+    final team = of ?? coordinator;
     final id = world.units
-        .unitsOf(coordinator.chatId)
+        .unitsOf(team.chatId)
         .singleWhere((unit) => unit.name == name)
         .id;
     return (await world.landsOf(
-      coordinator,
+      team,
     )).lastWhere((land) => land.units.contains(id));
   }
 
