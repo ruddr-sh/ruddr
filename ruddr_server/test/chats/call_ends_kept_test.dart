@@ -90,6 +90,12 @@ void main() {
                 .watch(agent.chatId)
                 .listen(stream.add);
             addTearDown(watching.cancel);
+            // Its stream begun, so it tells what its transcript records next:
+            // a watch's tail starts where the chat's tail stands (S563).
+            await until(
+              () => stream.any((event) => event.kind == ChatEventKind.resync),
+              what: 'its resync',
+            );
           });
 
           group(
