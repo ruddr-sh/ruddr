@@ -55,7 +55,8 @@ final class AgentKeeps {
   /// Each agent's, in the registry's order.
   final List<FolderKeeps> agents;
 
-  /// Your home, never trusted for a folder inside it; none, and nothing is
+  /// Your home, never trusted for a folder inside it, nor by an agent whose
+  /// trust reaches inside ([FolderKeeps.trustsInside]); none, and nothing is
   /// held back for it.
   final String? home;
 
@@ -97,11 +98,15 @@ final class AgentKeeps {
   /// so none asks its own trust question there (S353, S604;
   /// other-agents.md): you asked for it, with whichever agent. It goes where
   /// their Yes saves it ([_savedAt]). Each agent's that fails is logged, and
-  /// that agent asks.
+  /// that agent asks. Your home itself isn't trusted for an agent whose
+  /// trust reaches inside ([FolderKeeps.trustsInside]): it asks there, and
+  /// is answered for that session ([asksIn]).
   Future<void> trust(String folder) async {
     final runsIn = await Repositories.realPath(folder);
     final savedAt = await _savedAt(runsIn);
+    final home = await _isHome(runsIn);
     for (final agent in agents) {
+      if (home && agent.trustsInside) continue;
       try {
         await agent.trust(runsIn, savedAt: savedAt);
       } on Object catch (error) {
@@ -109,6 +114,19 @@ final class AgentKeeps {
       }
     }
   }
+
+  /// Whether an agent of [kind] asks its own trust question in [folder],
+  /// one a chat of yours runs in, as [trust] saves none there (S612): your
+  /// home, for one whose trust reaches inside it.
+  Future<bool> asksIn(String folder, AgentKind kind) async =>
+      agents.any((agent) => agent.kind == kind && agent.trustsInside) &&
+      await _isHome(await Repositories.realPath(folder));
+
+  /// Whether [folder], by its own path, is your home.
+  Future<bool> _isHome(String folder) async => switch (home) {
+    final home? => folder == await Repositories.realPath(home),
+    null => false,
+  };
 
   /// Where Claude 2.1.356's and Codex 0.179's Yes in [folder] saves its
   /// trust (S604's probe): the top of its repository's main checkout, which
@@ -153,6 +171,10 @@ abstract base class FolderKeeps {
   /// Carries its entries of each folder inside [from] to its path under
   /// [to], each step kept in [undos].
   Future<void> carry(String from, String to, Undos undos);
+
+  /// Whether its trust of a folder reaches the folders inside it, in no
+  /// repository, which you didn't ask for (S612).
+  bool get trustsInside => false;
 
   /// Trusts [folder], where a chat runs, in its own files, at [savedAt], as
   /// its own trust question's Yes would (S353, S604), every other entry left

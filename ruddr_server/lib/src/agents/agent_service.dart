@@ -56,6 +56,7 @@ import 'credential_files.dart';
 import 'launch_recipe.dart';
 import 'left_out.dart';
 import 'limit_questions.dart';
+import 'trust_questions.dart';
 import 'live_terminal.dart';
 import 'message_chips.dart';
 import 'model_lists.dart';
@@ -132,6 +133,7 @@ final class AgentService {
     this.projectHeld,
     this.projectFolder,
     this.trust,
+    this.asksTrust,
     this.images,
     this.models,
     this.credentials,
@@ -252,6 +254,11 @@ final class AgentService {
   /// AgentKeeps.trust), for each agent in its own files, so none asks its
   /// own trust question there; none, and each asks it.
   final Future<void> Function(String folder)? trust;
+
+  /// Whether an agent asks its own trust question in a folder [trust] leaves
+  /// it to, as your home for Claude (S612; AgentKeeps.asksIn): Ruddr answers
+  /// it Yes there, as you asked for the chat. None, and each is yours.
+  final Future<bool> Function(String folder, AgentKind kind)? asksTrust;
 
   /// Your messages' images, each chat's in its folder (S72); a message
   /// with images is refused without them.
@@ -1356,6 +1363,55 @@ final class AgentService {
         _lookingAt.remove(live.address);
       }
     }());
+  }
+
+  /// The terminals whose trust question Ruddr looks for, or answered
+  /// (S612): each once.
+  final _trustLooked = <String>{};
+
+  /// Has [terminal]'s agent's trust question answered ([_answerTrust]) as
+  /// hc says it's blocked on a permission, whatever its chat's record knows
+  /// of it: an agent asks before its session starts, so one a session comes
+  /// in with asks while the record still waits for it to load, and one
+  /// asking as the server starts, or as hc comes back, is in hc's snapshot
+  /// alone.
+  void _lookAtTrust(HcTerminal terminal) {
+    if (!terminal.live) return;
+    if (terminal.status case HcStatus(state: 'blocked', kind: 'permission')) {
+      if (chatIdOf(terminal) case final chatId?) {
+        unawaited(_answerTrust(chatId, terminal.address));
+      }
+    }
+  }
+
+  /// Answers chat [chatId]'s agent's trust question Yes, for its session, in
+  /// its terminal [address], blocked on a permission, where its folder is
+  /// one it's left to ask in ([asksTrust]): you asked for the chat there, or
+  /// brought its session in. Once for each terminal, by a read of its screen
+  /// just before the keys, of [blockReads] of them while it draws the
+  /// question. One that takes no answer shows as its own dialog, on Allow?'s
+  /// card ([dialogFrom]).
+  Future<void> _answerTrust(int chatId, String address) async {
+    final chat = _chats[chatId];
+    final question = chat == null ? null : trustQuestionOf(chat.agentKind);
+    if (chat == null || question == null || !_trustLooked.add(address)) return;
+    try {
+      if (!(await asksTrust?.call(chat.cwd, chat.agentKind) ?? false)) return;
+      for (var read = 0; read < blockReads && !_closed; read++) {
+        if (read > 0) await Future<void>.delayed(blockReadEvery);
+        final screen = (await gateway.read(address)).text;
+        if (question.yesOn(screen) case final keys?) {
+          await gateway.keys(address, keys);
+          _log(
+            'answered chat $chatId\'s trust question Yes, for its session: it '
+            'was started in ${chat.cwd}',
+          );
+          return;
+        }
+      }
+    } on Object catch (error) {
+      _log('could not answer chat $chatId\'s trust question: $error');
+    }
   }
 
   /// What the rules of chat [chatId]'s record read besides it, at [now].
@@ -11289,6 +11345,7 @@ final class AgentService {
           );
         }
         _fleet.add(_snapshot());
+        terminals.values.forEach(_lookAtTrust);
         for (final chatId in _held.keys.toList()) {
           _settleGoing(chatId);
         }
@@ -11305,13 +11362,16 @@ final class AgentService {
       case HcAdded(:final terminal):
         _update(terminal);
         _keepWorked(terminal);
+        _lookAtTrust(terminal);
         _reportTerminal(terminal);
       case HcChanged(:final terminal, :final type):
         _update(terminal);
         _keepWorked(terminal);
+        _lookAtTrust(terminal);
         _reportTerminal(terminal, status: type == 'status');
       case HcRemoved(:final terminal):
         _drop(terminal.address);
+        _trustLooked.remove(terminal.address);
         _sessionSeen.remove(terminal.address);
         _sessionsNamed.remove(terminal.address);
         _stoppingSeconds.remove(terminal.address);
@@ -11649,6 +11709,7 @@ final class AgentService {
     _sessionSeen.removeWhere((address, _) => unlisted(address));
     _sessionsNamed.removeWhere((address, _) => unlisted(address));
     _strangers.removeWhere(unlisted);
+    _trustLooked.removeWhere(unlisted);
     _ownEnds.removeWhere((address, _) => unlisted(address));
     for (final address in _readiness.keys.where(unlisted).toList()) {
       _readiness.remove(address)?.cancel();

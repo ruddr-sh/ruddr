@@ -35,6 +35,7 @@ void main() {
 
   /// The folders Claude's config trusts.
   Set<String> claudeTrusts() {
+    if (!claude().existsSync()) return const {};
     final config = jsonDecode(claude().readAsStringSync()) as Map;
     return {
       for (final MapEntry(:key, :value) in (config['projects'] as Map).entries)
@@ -269,10 +270,62 @@ void main() {
     });
   });
 
+  group('Given your home, in no repository, with the folder tide in it,', () {
+    setUp(() async {
+      await Directory('$home/tide').create();
+    });
+
+    group('when the home itself is trusted,', () {
+      setUp(() => keeps.trust(home));
+
+      test('then Claude trusts no folder, so it still asks in tide.', () {
+        expect(claudeTrusts(), isEmpty);
+      });
+
+      test(
+        'then Codex trusts the home alone, which reaches no folder in it.',
+        () {
+          expect(codex().readAsStringSync(), codexTable(home));
+        },
+      );
+    });
+  });
+
+  group('Given your home, which Claude trusts already,', () {
+    late String config;
+
+    setUp(() async {
+      config = '{"projects": {"$home": {"hasTrustDialogAccepted": true}}}';
+      await File('$home/.claude.json').writeAsString(config);
+    });
+
+    test(
+      'when the home is trusted, '
+      "then Claude's config stays as it was.",
+      () async {
+        await keeps.trust(home);
+
+        expect(File('$home/.claude.json').readAsStringSync(), config);
+      },
+    );
+  });
+
   group('Given your home, itself a repository for your dotfiles,', () {
     setUp(() async {
       await git(home, ['init', '-q']);
       await Directory('$home/code/tide').create(recursive: true);
+    });
+
+    group('when the home itself is trusted,', () {
+      setUp(() => keeps.trust(home));
+
+      test('then Claude trusts no folder.', () {
+        expect(claudeTrusts(), isEmpty);
+      });
+
+      test('then Codex trusts the home alone.', () {
+        expect(codex().readAsStringSync(), codexTable(home));
+      });
     });
 
     group('when a folder in it is trusted,', () {

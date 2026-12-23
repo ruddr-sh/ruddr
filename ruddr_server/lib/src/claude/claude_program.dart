@@ -3,6 +3,7 @@ import 'dart:convert';
 import '../agents/agent_program.dart';
 import '../agents/left_out.dart';
 import '../agents/limit_questions.dart';
+import '../agents/trust_questions.dart';
 import '../agents/outside_sessions.dart';
 import '../agents/settings_file.dart';
 import '../agents/shortcut_part.dart';
@@ -18,6 +19,7 @@ import '../transcripts/launch_reads.dart';
 import 'claude_adapter.dart';
 import 'claude_dialog.dart';
 import 'claude_limit_question.dart';
+import 'claude_trust_question.dart';
 import 'claude_login_plan.dart';
 import 'claude_box.dart';
 import 'claude_history.dart';
@@ -274,6 +276,9 @@ final class ClaudeProgram extends AgentProgram {
 
   @override
   LimitQuestion get limitQuestion => const ClaudeLimitQuestion();
+
+  @override
+  TrustQuestion get trustQuestion => const ClaudeTrustQuestion();
 
   // 6. Its commands.
 

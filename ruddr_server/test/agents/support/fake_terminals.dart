@@ -286,6 +286,19 @@ final class FakeTerminals {
     };
   }
 
+  /// [terminal]'s agent loads the session it was started to resume, late,
+  /// where [nextLoads] had it wait: as an agent does that asks something of
+  /// its own before its session starts.
+  void loadLate(String terminal) {
+    final record = records[terminal]!;
+    _load(
+      terminal,
+      _resumeIn(record['argv'] as List)!,
+      record['cwd'] as String,
+      outside!,
+    );
+  }
+
   /// [terminal]'s agent loads [resumed], run in [cwd], from [outside]'s
   /// homes, as [outside] tells.
   void _load(

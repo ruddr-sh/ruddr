@@ -506,6 +506,8 @@ Future<Serverpod> run(
     // A chat's folder, trusted for each agent before one runs there (S353,
     // S604).
     trust: keeps.trust,
+    // In your home, Claude asks, and is answered Yes for its session (S612).
+    asksTrust: keeps.asksIn,
     images: images,
     models: models,
     // Where a launch on another of Claude's subscriptions leaves its
