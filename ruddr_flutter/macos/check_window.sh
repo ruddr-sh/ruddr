@@ -18,8 +18,7 @@
 # <folder>, new or empty, gets build.log, the app's words in app.log, and a picture
 # of the screen after each step. Each step prints what it saw, `ok` or `NO`
 # before it; it exits 1 when one was NO. The screen has its largest size
-# meanwhile. Then try_head.swift says how the lights stand after full screen
-# by each way a window can keep its toolbar through it, which fails nothing.
+# meanwhile.
 set -eu
 
 macos=$(cd "$(dirname "$0")" && pwd)
@@ -48,12 +47,6 @@ if ! FLUTTER_XCODE_ARCHS=$(uname -m) flutter build macos --debug \
   tail -40 "$folder/build.log" >&2
   exit 1
 fi
-for each in check_window try_head; do
-  swiftc -swift-version 5 -O "$macos/$each.swift" -o "build/$each"
-done
+swiftc -swift-version 5 -O "$macos/check_window.swift" -o build/check_window
 
-failed=0
-build/check_window build/macos/Build/Products/Debug/Ruddr.app "$folder" || failed=1
-echo "== the ways through full screen"
-build/try_head "$folder" || echo "try_head ended with $?"
-exit $failed
+exec build/check_window build/macos/Build/Products/Debug/Ruddr.app "$folder"

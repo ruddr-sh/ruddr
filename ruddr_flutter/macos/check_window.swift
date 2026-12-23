@@ -180,14 +180,33 @@ func drag(_ from: CGPoint, by: CGVector) {
   wait(1)
 }
 
+let modifiers: [(flag: CGEventFlags, key: CGKeyCode)] = [(.maskControl, 59), (.maskCommand, 55)]
+
+/// Presses [key] with the keys [flags] names, each held down first and let go
+/// after, as a hand does. A key that only carries them leaves them held for
+/// every click after it, and a ⌘+click on a page notes it.
 func press(_ key: CGKeyCode, _ flags: CGEventFlags) {
-  for down in [true, false] {
+  let held = modifiers.filter { flags.contains($0.flag) }
+  var now = CGEventFlags()
+  func strike(_ key: CGKeyCode, down: Bool) {
     let event = CGEvent(
       keyboardEventSource: CGEventSource(stateID: .hidSystemState), virtualKey: key, keyDown: down)!
-    event.flags = flags
+    event.flags = now
     event.post(tap: .cghidEventTap)
     wait(0.05)
   }
+  for each in held {
+    now.insert(each.flag)
+    strike(each.key, down: true)
+  }
+  strike(key, down: true)
+  strike(key, down: false)
+  for each in held.reversed() {
+    now.remove(each.flag)
+    strike(each.key, down: false)
+  }
+  let left = modifiers.filter { CGEventSource.flagsState(.hidSystemState).contains($0.flag) }
+  if !left.isEmpty { say(false, "letting go of the keys", "\(left.count) still held") }
   wait(1)
 }
 
@@ -360,7 +379,8 @@ for (name, ask, button, then) in [
   if let line = need(app.spots()["page-line"], "a drag along its first line") {
     NSPasteboard.general.clearContents()
     let before = app.at
-    let from = CGPoint(x: line.x + 4, y: line.y + 8)
+    // Past the window's edge, where macOS resizes it.
+    let from = CGPoint(x: line.x + 12, y: line.y + 8)
     drag(from, by: CGVector(dx: 260, dy: 2))
     picture("page-\(ask)-line")
     press(8, .maskCommand)  // ⌘C
