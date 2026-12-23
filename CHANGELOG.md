@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.322.2
+<!-- at 1a062ac9 -->
+
+- perf: Keeps the server answering while your team hands in and lands: a review's read and a unit's show no longer read the team's whole history of lands, and adding a unit after another no longer moves those that landed. <!-- 20261223001420-S597.md -->
+
 ## 0.322.1
 <!-- at 0a651e47 -->
 
