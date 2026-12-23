@@ -37,6 +37,7 @@ Future<void> showForwarding(
     firewall: AnsweringFirewall(now),
     relay: ListenLog(),
     kept: kept,
+    packaged: false,
   );
   await openPairPhone(tester);
 }

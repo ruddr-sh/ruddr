@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/shell/sign_in_start.dart';
 import 'package:ruddr_flutter/src/shell/system_notifications.dart';
+import 'package:ruddr_flutter/src/shell/wifi_relay.dart';
 import 'package:xml/xml.dart';
 
 import '../support/windows_packager.dart';
@@ -61,6 +62,28 @@ void main() {
       );
       expect(made.getAttribute('Id'), WindowsNotifications.activator);
       expect(made.parentElement!.getAttribute('Executable'), 'ruddr.exe');
+    },
+  );
+
+  test(
+    "Given the package's manifest, "
+    'when Windows reads the firewall rules it holds, '
+    "then the one there lets a phone in to the app's own port alone, on networks marked Private and a workplace's (phone.md, From the Microsoft Store).",
+    () {
+      final rule = the(manifest(), 'desktop2:Rule');
+      final rules = rule.parentElement!;
+
+      expect(rules.getAttribute('Executable'), 'ruddr.exe');
+      expect(
+        {for (final said in rule.attributes) said.localName: said.value},
+        {
+          'Direction': 'in',
+          'IPProtocol': 'TCP',
+          'LocalPortMin': '$wifiPort',
+          'LocalPortMax': '$wifiPort',
+          'Profile': 'domainAndPrivate',
+        },
+      );
     },
   );
 

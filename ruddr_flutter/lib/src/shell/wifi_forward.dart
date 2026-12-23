@@ -30,6 +30,8 @@ typedef WifiForwardState = ({
 /// - **The first time,** nothing listens until Allow ([allow]): it listens
 ///   then, which brings Windows' own ask, and reads Windows' rules every
 ///   [askEvery] until they answer.
+/// - **In a package,** [packaged], Windows has the app's rule from it, so
+///   nothing asks: Pair a phone opening is the Allow ([refresh]; A410).
 /// - **From then on,** it listens as the app starts ([start]) and reads
 ///   Windows' rules there, and again each time Pair a phone opens
 ///   ([refresh]).
@@ -43,6 +45,7 @@ final class WifiForward {
     required this.firewall,
     required this.relay,
     this.kept,
+    this.packaged = false,
     this.followEvery = const Duration(seconds: 30),
     this.askEvery = const Duration(seconds: 2),
   });
@@ -53,6 +56,11 @@ final class WifiForward {
 
   /// Where it keeps how it stands; nowhere without one.
   final WifiKept? kept;
+
+  /// Whether the app runs from a package of Windows' own, which holds the
+  /// firewall's rule for it (`windows/package/AppxManifest.xml`): neither
+  /// Ruddr nor Windows asks then.
+  final bool packaged;
 
   final Duration followEvery;
   final Duration askEvery;
@@ -88,10 +96,15 @@ final class WifiForward {
   }
 
   /// Pair a phone opened: once Allow was clicked, it listens where the
-  /// addresses are now, and reads Windows' rules afresh.
+  /// addresses are now, and reads Windows' rules afresh. In a package its
+  /// first opening is that click.
   Future<void> refresh() async {
-    if (!_state.value.allowed) return;
+    if (!_state.value.allowed) {
+      if (!packaged) return;
+      _set(allowed: true, last: _state.value.last, waiting: false);
+    }
     await _listen();
+    _follow();
     await _read();
   }
 
@@ -109,13 +122,14 @@ final class WifiForward {
   }
 
   /// Try again, once Windows said no: Windows' rules read afresh, then,
-  /// where they went, Windows asked again ([allow]). A read going on as
-  /// it's clicked may have read the rules before the owner changed them,
-  /// so it ends first, and one begins after the click.
+  /// where they went, Windows asked again ([allow]), but in a package,
+  /// where nothing asks. A read going on as it's clicked may have read the
+  /// rules before the owner changed them, so it ends first, and one begins
+  /// after the click.
   Future<void> tryAgain() async {
     await _reading;
     await _read();
-    if (_state.value.last?.let == WifiLet.unasked) await allow();
+    if (!packaged && _state.value.last?.let == WifiLet.unasked) await allow();
   }
 
   /// Stops listening and following.

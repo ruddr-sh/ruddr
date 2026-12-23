@@ -19,7 +19,8 @@ import '../support/wifi_forward.dart';
 // ask; told no, the panel says how to undo it, and Try again asks again;
 // from then on it listens as the app starts, opens Pair a phone on what
 // Windows last said, and follows the addresses as they move (the
-// coordinator on A310, 1 to 3).
+// coordinator on A310, 1 to 3). From its package, which holds the firewall's
+// rule, nothing asks: Pair a phone opens on its code (A410).
 
 /// The page's 14:30.
 Clock halfPastTwo() => drawingClock(DateTime(2026, 12, 13, 14, 30));
@@ -63,6 +64,7 @@ void main() {
       firewall: firewall,
       relay: relay,
       kept: kept,
+      packaged: false,
     );
 
     testWidgets(
@@ -302,6 +304,7 @@ void main() {
       firewall: AnsweringFirewall(allowedThere),
       relay: relay,
       kept: KeptHere((allowed: true, last: allowedThere)),
+      packaged: false,
     );
 
     testWidgets(
@@ -347,6 +350,7 @@ void main() {
       firewall: firewall,
       relay: relay,
       kept: KeptHere((allowed: true, last: blockedThere)),
+      packaged: false,
     );
 
     testWidgets('when the app starts, '
@@ -478,6 +482,7 @@ void main() {
         firewall: firewall,
         relay: relay,
         kept: KeptHere((allowed: true, last: allowedThere)),
+        packaged: false,
       );
       firewall
         ..now = blockedThere
@@ -517,6 +522,7 @@ void main() {
         firewall: firewall,
         relay: relay,
         kept: KeptHere((allowed: true, last: blockedThere)),
+        packaged: false,
       );
       firewall
         ..now = blockedOnPublic
@@ -556,6 +562,7 @@ void main() {
         firewall: AnsweringFirewall(allowedThere),
         relay: held,
         kept: KeptHere((allowed: true, last: allowedThere)),
+        packaged: false,
       );
 
       held.held.clear();
@@ -587,6 +594,7 @@ void main() {
         firewall: AnsweringFirewall(allowedThere),
         relay: relay,
         kept: KeptHere((allowed: true, last: allowedThere)),
+        packaged: false,
       );
 
       testWidgets(
@@ -614,6 +622,215 @@ void main() {
           await tester.pump(const Duration(seconds: 30));
 
           expect(relay.told.join(' / '), '192.168.1.23, 100.101.102.103');
+        },
+      );
+    },
+  );
+
+  group("Given Ruddr on Windows from its package, whose rule lets the app answer, this PC on its Wi-Fi at 192.168.1.23 and its tailnet at 100.101.102.103, "
+      'and Pair a phone never opened,', () {
+    late AnsweringFirewall firewall;
+    late KeptHere kept;
+
+    setUp(() {
+      network = TableNetwork([
+        (address: '192.168.1.23', interface: 12),
+        (address: '100.101.102.103', interface: 9),
+      ], routed: 12);
+      firewall = AnsweringFirewall(allowedThere);
+      kept = KeptHere();
+    });
+
+    Future<void> start(WidgetTester tester) => startForwarding(
+      tester,
+      backend,
+      clock: clock,
+      network: network,
+      firewall: firewall,
+      relay: relay,
+      kept: kept,
+      packaged: true,
+    );
+
+    testWidgets('when the app starts, '
+        'then nothing listens on the Wi-Fi.', (tester) async {
+      await start(tester);
+
+      expect(relay.told, isEmpty);
+    });
+
+    testWidgets(
+      "when Pair a phone is opened while Windows' rules are read, "
+      'then its panel shows its code, with no ask (phone.md, From the Microsoft Store).',
+      (tester) async {
+        await start(tester);
+        firewall.held = Completer();
+
+        await openPairPhone(tester);
+
+        expect(
+          (ask: tester.any(wifiAsk), code: tester.any(pairingQrCode)),
+          (ask: false, code: true),
+        );
+      },
+    );
+
+    testWidgets(
+      'when Pair a phone is opened, '
+      'then the app listens on 192.168.1.23 and 100.101.102.103, and keeps that it does for its next start.',
+      (tester) async {
+        await start(tester);
+
+        await openPairPhone(tester);
+
+        expect(
+          (told: relay.told.join(' / '), kept: kept.written.last),
+          (
+            told: '192.168.1.23, 100.101.102.103',
+            kept: (allowed: true, last: allowedThere, waiting: false),
+          ),
+        );
+      },
+    );
+
+    testWidgets(
+      "when Pair a phone is opened, the Wi-Fi's address then moves to 192.168.1.40 and 30 s pass, "
+      'then the app listens on 192.168.1.40 and 100.101.102.103.',
+      (tester) async {
+        await start(tester);
+        await openPairPhone(tester);
+
+        network.addresses[0] = (address: '192.168.1.40', interface: 12);
+        await tester.pump(const Duration(seconds: 30));
+
+        expect(relay.told.last, '192.168.1.40, 100.101.102.103');
+      },
+    );
+  });
+
+  testWidgets(
+    "Given Ruddr on Windows from its package, this PC on a Wi-Fi marked Public, which the package's rule leaves out, "
+    'when Pair a phone is opened for the first time, '
+    "then its panel shows the blocked steps, ending on the line that says it's marked Public, with no ask.",
+    (tester) async {
+      network = TableNetwork([
+        (address: '192.168.1.23', interface: 12),
+      ], routed: 12);
+      await startForwarding(
+        tester,
+        backend,
+        clock: clock,
+        network: network,
+        firewall: AnsweringFirewall(blockedOnPublic),
+        relay: relay,
+        kept: KeptHere(),
+        packaged: true,
+      );
+
+      await openPairPhone(tester);
+
+      expect(
+        (
+          ask: tester.any(wifiAsk),
+          blocked: tester.any(wifiBlocked),
+          public: tester.any(publicLine),
+        ),
+        (ask: false, blocked: true, public: true),
+      );
+    },
+  );
+
+  group(
+    "Given Ruddr on Windows from its package, this PC on a Wi-Fi marked Private, and the package's rule turned off,",
+    () {
+      late AnsweringFirewall firewall;
+
+      setUp(() {
+        network = TableNetwork([
+          (address: '192.168.1.23', interface: 12),
+        ], routed: 12);
+        firewall = AnsweringFirewall(blockedThere);
+      });
+
+      Future<void> start(WidgetTester tester) => startForwarding(
+        tester,
+        backend,
+        clock: clock,
+        network: network,
+        firewall: firewall,
+        relay: relay,
+        kept: KeptHere(),
+        packaged: true,
+      );
+
+      testWidgets(
+        'when Pair a phone is opened for the first time, '
+        'then its panel shows the blocked steps, with no line for a Public Wi-Fi and no ask.',
+        (tester) async {
+          await start(tester);
+
+          await openPairPhone(tester);
+
+          expect(
+            (
+              ask: tester.any(wifiAsk),
+              blocked: tester.any(wifiBlocked),
+              public: tester.any(publicLine),
+            ),
+            (ask: false, blocked: true, public: false),
+          );
+        },
+      );
+
+      testWidgets(
+        'when Pair a phone is opened, the rule turned on again, and Try again clicked, '
+        'then the panel turns to its code.',
+        (tester) async {
+          await start(tester);
+          await openPairPhone(tester);
+
+          firewall.now = allowedThere;
+          await clickInPairPanel(tester, find.text('Try again'));
+
+          expect(
+            (blocked: tester.any(wifiBlocked), code: tester.any(pairingQrCode)),
+            (blocked: false, code: true),
+          );
+        },
+      );
+
+      testWidgets(
+        'when Pair a phone is opened, the rule removed, and Try again clicked, '
+        'then the blocked steps stay, with no ask.',
+        (tester) async {
+          await start(tester);
+          await openPairPhone(tester);
+
+          firewall.now = unasked;
+          await clickInPairPanel(tester, find.text('Try again'));
+
+          expect(
+            (ask: tester.any(wifiAsk), blocked: tester.any(wifiBlocked)),
+            (ask: false, blocked: true),
+          );
+        },
+      );
+
+      testWidgets(
+        'when Pair a phone is opened, the rule removed, and Try again clicked, '
+        'then the app goes on listening as it did, never closed nor told to listen anew, '
+        "which would end the phones' connections and bring Windows' own ask.",
+        (tester) async {
+          await start(tester);
+          await openPairPhone(tester);
+
+          firewall.now = unasked;
+          await clickInPairPanel(tester, find.text('Try again'));
+
+          expect(
+            (closes: relay.closes, told: relay.told.join('; ')),
+            (closes: 0, told: '192.168.1.23'),
+          );
         },
       );
     },

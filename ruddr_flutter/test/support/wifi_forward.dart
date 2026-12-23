@@ -94,7 +94,8 @@ const blockedOnPublic = (let: WifiLet.blocked, public: true);
 
 /// Starts the app on [backend] in a desktop window, at [clock], reading
 /// this PC's [network] and forwarding its Wi-Fi as the Windows app does,
-/// through [firewall], [relay] and [kept], from the app's start.
+/// through [firewall], [relay] and [kept], from the app's start: the one
+/// from its package when [packaged].
 Future<void> startForwarding(
   WidgetTester tester,
   FakeBackend backend, {
@@ -103,6 +104,7 @@ Future<void> startForwarding(
   required WifiFirewall firewall,
   required WifiListen relay,
   required WifiKept kept,
+  required bool packaged,
 }) async {
   await pumpApp(
     tester,
@@ -117,6 +119,7 @@ Future<void> startForwarding(
           firewall: firewall,
           relay: relay,
           kept: kept,
+          packaged: packaged,
         );
         ref.onDispose(() => unawaited(forward.close()));
         unawaited(forward.start());
