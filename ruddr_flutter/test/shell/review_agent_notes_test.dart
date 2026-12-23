@@ -5,6 +5,7 @@ import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/backend/wire.dart'
     show pageEntryOf, reviewPageViewOf;
+import 'package:ruddr_flutter/src/model/chat.dart' show ChatId, Member;
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/review.dart' show ReviewGroup;
 import 'package:ruddr_flutter/src/shell/decision_thread.dart' show CardOn;
@@ -85,6 +86,17 @@ double topInCard(WidgetTester tester, String words) => tester
       find.descendant(of: card, matching: find.text(words, findRichText: true)),
     )
     .dy;
+
+/// Design pages coordinating its member "reviewer", among the page's chats:
+/// its agent is named coordinator everywhere (L454).
+final coordinatingChats = [
+  for (final chat in DecisionsPage.chats)
+    chat.id == ReviewPage.chat.id
+        ? chat.copyWith(
+            members: const [Member(chat: ChatId(901), name: 'reviewer')],
+          )
+        : chat,
+];
 
 void main() {
   readsSemantics();
@@ -281,6 +293,65 @@ void main() {
               send: inReview(find.text('Send notes')).evaluate().length,
             ),
             (words: 1, edit: 0, delete: 0, send: 0),
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    "Given Design pages coordinating its member \"reviewer\", its review given the window, with its agent's own note on lines 42 to 43 and its reply under your words,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = ReviewPage.backend(
+          chats: coordinatingChats,
+          view: reviewPageViewOf(ReviewPage.id, [
+            onLines42To43(),
+            wire.PageEntry(
+              id: 'n3',
+              kind: wire.PageEntryKind.write,
+              at: DateTime.utc(2026, 11, 6, 14, 3),
+              note: 'n2',
+              text: 'Keep it once, then.',
+            ),
+            wire.PageEntry(
+              id: 'n4',
+              kind: wire.PageEntryKind.reply,
+              at: DateTime.utc(2026, 11, 6, 14, 4),
+              note: 'n2',
+              text: 'Kept once, in v2.',
+            ),
+          ]),
+        ),
+      );
+
+      // One agent, one name, as everywhere (L454; L520).
+      testWidgets(
+        'when it opens and its card is opened whole, '
+        'then its note and its reply are both headed coordinator, and the card is its note.',
+        (tester) async {
+          await startWithReview(tester, backend);
+          await openReviewExpanded(tester);
+
+          await clickCard(tester);
+          await openWhole(tester, card);
+
+          expect(
+            find.descendant(
+              of: card,
+              matching: find.textContaining(RegExp('^coordinator · ')),
+            ),
+            findsNWidgets(2),
+          );
+          expect(
+            inReviewCode(
+              find.bySemanticsLabel(
+                RegExp("^coordinator's note on picker.dart 42–43"),
+              ),
+            ),
+            findsOneWidget,
           );
         },
       );

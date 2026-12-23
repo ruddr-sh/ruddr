@@ -11,12 +11,16 @@ import '../model/page.dart' show AgentPage, PageEntryKind, PageId;
 import '../model/review.dart';
 import '../model/state.dart' show Stand, StateKind;
 import '../theme/form_factor.dart';
+import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/chips.dart';
+import '../widgets/glide_column.dart';
 import '../widgets/glide_list.dart';
 import '../widgets/glyph.dart';
+import '../widgets/kept_heads.dart';
+import '../widgets/middle_cut.dart' show StartCut;
 import '../widgets/state_fade.dart';
 import '../widgets/tip.dart';
 import '../widgets/unread_dot.dart';
@@ -111,6 +115,11 @@ const _phoneFile = 13.5;
 /// its coordinator's branch first, then each unit's. The row [shows] is
 /// selected, and a click on one shows it, as [onFile], [onCommit] and
 /// [onUnit] say.
+///
+/// Its head, down to its keys, stays over it as it scrolls, and under it the
+/// heads its first row in sight stands under, its folder's by its path
+/// (review.md, *The list's head stays too*; L520; [PinnedHead], [KeptHeads]).
+/// Each key keeps where you left its list ([reviewListPlacesProvider]).
 ///
 /// It stands on the key where you stand in the review ([ReviewPlace]),
 /// which it hears itself, so that a pick of another builds it alone, the
@@ -471,6 +480,13 @@ class ReviewList extends HookConsumerWidget {
             ReviewFolderRow(
               key: ValueKey(('tree', folder, entry.path, true)),
               label: label,
+              // Joined with the folders it holds alone.
+              path:
+                  entry.path.substring(
+                    0,
+                    entry.path.length - entry.name.length,
+                  ) +
+                  label,
               lines: lines,
               height: phone ? 40 : _treeRow,
               open: open(entry.path),
@@ -708,6 +724,54 @@ class ReviewList extends HookConsumerWidget {
       ];
     }
 
+    final listed = <Widget>[
+      // History's head and its radios (round 4's `.hs-h`, `.rds`).
+      if (keyed == ReviewKey.commits) ...[
+        HistoryListHead(
+          key: const ValueKey(('history', 'head')),
+          onTap: onHistory,
+        ),
+        // Since your review's count, its lenses read as it shows.
+        AsksLenses(
+          key: const ValueKey(('history', 'radios')),
+          page: review.page,
+          commits: sinceCommitsOf(review),
+          child: HistoryRadios(
+            all: progress.all,
+            sinceCount: sinceCountOf(review),
+            since: shows is ReviewSinceShows,
+            onAll: onAll,
+            onSince: onSince,
+          ),
+        ),
+      ],
+      ...parts,
+    ];
+    final stood = ref
+        .watch(reviewListPlacesProvider(review.page))
+        .of(keyed, review.scope);
+    final rowOfKey = {for (final row in listed) row.key!: row};
+    final heads = useMemoized(HeadRoom.new);
+    // Another key's rows are another view: they come whole, where you left
+    // them, fading in (motion.md, *The rule*).
+    final comes = useAnimationController(
+      duration: Motion.of(context).short,
+      initialValue: 1,
+    );
+    comes.duration = Motion.of(context).short;
+    final came = useMemoized(() => Motion.curved(comes), [comes]);
+    useEffect(() => came.dispose, [came]);
+    final keyWas = useRef(keyed);
+    useEffect(() {
+      if (keyWas.value != keyed) comes.forward(from: 0);
+      keyWas.value = keyed;
+      return null;
+    }, [keyed]);
+    Widget inset(Widget head, {double top = 0}) => Padding(
+      padding: EdgeInsets.fromLTRB(_listSide, top, _listSide, 0),
+      child: head,
+    );
+
     // As the lists' rows do (motion.md, *Lists*): a row that comes to stand
     // in another group glides there, a group's heading opens in with its
     // first row and folds away with its last, and Reviewed's rows open
@@ -722,111 +786,122 @@ class ReviewList extends HookConsumerWidget {
         open: openNote,
         onThread: onThread,
         child: GlideScrollView.slivers(
-          padding: EdgeInsets.fromLTRB(_listSide, 6, _listSide, 12 + footRoom),
+          spot: stood.spot,
           slivers: [
-            GlideList(
-              children: [
-                // A PR's Conversation first (S258; round 4's `.lv`), how many
-                // comments and reviews it holds at its end; a closed one's a
-                // link to its PR on GitHub, where it stays (review/p7 A).
-                if (review.ofPull)
-                  if (onConversation case final onConversation?)
-                    _Row(
-                      key: const ValueKey('conversation'),
-                      label: 'Conversation',
-                      group: null,
-                      selected: shows is ReviewConversationShows,
-                      onTap: onConversation,
-                      leading: Glyph(
-                        Glyphs.thread,
-                        size: 14,
-                        color: palette.ink3,
-                      ),
-                      trailing: switch (review.github?.said) {
-                        _ when review.closed != null => Row(
-                          mainAxisSize: MainAxisSize.min,
-                          spacing: 3,
-                          children: [
-                            Glyph(
-                              Glyphs.pullRequest,
-                              size: 11,
-                              color: palette.ink3,
+            // What's left, Tests and the keys stay over the list as it
+            // scrolls, on every key, and on a view too short for them the
+            // keys alone (review.md, *The list's head stays too*).
+            PinnedHead(
+              room: heads,
+              ground: palette.page,
+              first: inset(
+                top: 6,
+                GlideColumn(
+                  children: [
+                    // A PR's Conversation first (S258; round 4's `.lv`), how many
+                    // comments and reviews it holds at its end; a closed one's a
+                    // link to its PR on GitHub, where it stays (review/p7 A).
+                    if (review.ofPull)
+                      if (onConversation case final onConversation?)
+                        _Row(
+                          key: const ValueKey('conversation'),
+                          label: 'Conversation',
+                          group: null,
+                          selected: shows is ReviewConversationShows,
+                          onTap: onConversation,
+                          leading: Glyph(
+                            Glyphs.thread,
+                            size: 14,
+                            color: palette.ink3,
+                          ),
+                          trailing: switch (review.github?.said) {
+                            _ when review.closed != null => Row(
+                              mainAxisSize: MainAxisSize.min,
+                              spacing: 3,
+                              children: [
+                                Glyph(
+                                  Glyphs.pullRequest,
+                                  size: 11,
+                                  color: palette.ink3,
+                                ),
+                                Text(
+                                  switch (pullNumberOf(review.url)) {
+                                    final number? => '#$number on GitHub',
+                                    null => 'on GitHub',
+                                  },
+                                  style: TextStyle(
+                                    fontSize: FontSizes.xs,
+                                    color: palette.ink3,
+                                  ),
+                                ),
+                              ],
                             ),
-                            Text(
-                              switch (pullNumberOf(review.url)) {
-                                final number? => '#$number on GitHub',
-                                null => 'on GitHub',
-                              },
+                            final said? when said > 0 => Text(
+                              '$said',
                               style: TextStyle(
+                                fontFamily: Fonts.mono,
                                 fontSize: FontSizes.xs,
-                                color: palette.ink3,
+                                fontWeight: FontWeight.w500,
+                                color: palette.ink4,
                               ),
                             ),
-                          ],
+                            _ => null,
+                          },
+                          child: const Text('Conversation'),
                         ),
-                        final said? when said > 0 => Text(
-                          '$said',
-                          style: TextStyle(
-                            fontFamily: Fonts.mono,
-                            fontSize: FontSizes.xs,
-                            fontWeight: FontWeight.w500,
-                            color: palette.ink4,
+                    // The unit it's narrowed to, over its progress and its keys
+                    // (A297; page 72's `.scope`).
+                    if (review.scope case final scope?)
+                      if (review.unitOf(scope) case final unit?)
+                        ReviewScopeChip(
+                          key: const ValueKey(ReviewScopeChip),
+                          review: review,
+                          unit: unit,
+                          onUnscope: onUnscope,
+                        ),
+                    if (progress.all > 0)
+                      ReviewProgress(
+                        key: const ValueKey(ReviewProgress),
+                        left: progress.left,
+                        all: progress.all,
+                        cause: progressCause,
+                      ),
+                    // Tests, above the keys (page 94's `.tsr`): what the
+                    // review's tests add and change.
+                    if (onTests case final onTests?)
+                      if (tests case final tests? when tests.all > 0)
+                        _Row(
+                          key: const ValueKey('tests'),
+                          label: 'Tests',
+                          group: null,
+                          selected: shows is ReviewTestsShows,
+                          onTap: onTests,
+                          leading: Glyph(
+                            Glyphs.tests,
+                            size: 14,
+                            color: palette.ink2,
+                          ),
+                          trailing: Text(
+                            '${tests.all}',
+                            style: TextStyle(
+                              fontFamily: Fonts.mono,
+                              fontSize: FontSizes.xs,
+                              color: palette.ink3,
+                            ),
+                          ),
+                          child: Text(
+                            'Tests',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w500,
+                              color: palette.ink,
+                            ),
                           ),
                         ),
-                        _ => null,
-                      },
-                      child: const Text('Conversation'),
-                    ),
-                // The unit it's narrowed to, over its progress and its keys
-                // (A297; page 72's `.scope`).
-                if (review.scope case final scope?)
-                  if (review.unitOf(scope) case final unit?)
-                    ReviewScopeChip(
-                      key: const ValueKey(ReviewScopeChip),
-                      review: review,
-                      unit: unit,
-                      onUnscope: onUnscope,
-                    ),
-                if (progress.all > 0)
-                  ReviewProgress(
-                    key: const ValueKey(ReviewProgress),
-                    left: progress.left,
-                    all: progress.all,
-                    cause: progressCause,
-                  ),
-                // Tests, above the keys (page 94's `.tsr`): what the
-                // review's tests add and change.
-                if (onTests case final onTests?)
-                  if (tests case final tests? when tests.all > 0)
-                    _Row(
-                      key: const ValueKey('tests'),
-                      label: 'Tests',
-                      group: null,
-                      selected: shows is ReviewTestsShows,
-                      onTap: onTests,
-                      leading: Glyph(
-                        Glyphs.tests,
-                        size: 14,
-                        color: palette.ink2,
-                      ),
-                      trailing: Text(
-                        '${tests.all}',
-                        style: TextStyle(
-                          fontFamily: Fonts.mono,
-                          fontSize: FontSizes.xs,
-                          color: palette.ink3,
-                        ),
-                      ),
-                      child: Text(
-                        'Tests',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w500,
-                          color: palette.ink,
-                        ),
-                      ),
-                    ),
+                  ],
+                ),
+              ),
+              last: inset(
                 Padding(
-                  key: const ValueKey('keys'),
                   padding: const EdgeInsets.fromLTRB(
                     _keysSide,
                     4,
@@ -849,31 +924,130 @@ class ReviewList extends HookConsumerWidget {
                     ),
                   ),
                 ),
-                // History's head and its radios (round 4's `.hs-h`, `.rds`).
-                if (keyed == ReviewKey.commits) ...[
-                  HistoryListHead(
-                    key: const ValueKey(('history', 'head')),
-                    onTap: onHistory,
+              ),
+            ),
+            KeptHeads(
+              room: heads,
+              ground: palette.page,
+              rows: stood.rows,
+              heads: _headsOver(listed),
+              builder: (context, head, toRow) => inset(switch (rowOfKey[head]) {
+                final ReviewFolderRow folder => ReviewKeptFolder(
+                  folder: folder,
+                  onTap: toRow,
+                ),
+                final row? => row,
+                null => const SizedBox.shrink(),
+              }),
+              list: SliverFadeTransition(
+                opacity: came,
+                sliver: SliverPadding(
+                  padding: EdgeInsets.fromLTRB(
+                    _listSide,
+                    0,
+                    _listSide,
+                    12 + footRoom,
                   ),
-                  // Since your review's count, its lenses read as it shows.
-                  AsksLenses(
-                    key: const ValueKey(('history', 'radios')),
-                    page: review.page,
-                    commits: sinceCommitsOf(review),
-                    child: HistoryRadios(
-                      all: progress.all,
-                      sinceCount: sinceCountOf(review),
-                      since: shows is ReviewSinceShows,
-                      onAll: onAll,
-                      onSince: onSince,
-                    ),
+                  sliver: GlideList(
+                    key: ValueKey((keyed, review.scope)),
+                    rows: stood.rows,
+                    // A tree's rows are all as tall, so that the list knows
+                    // where it stands among thousands it never laid out.
+                    extentOf: (key) => switch (rowOfKey[key]) {
+                      ReviewFolderRow(:final height) ||
+                      ReviewFileRow(:final height) => height,
+                      _ => null,
+                    },
+                    children: listed,
                   ),
-                ],
-                ...parts,
-              ],
+                ),
+              ),
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// The heads each of [rows] stands under, by its key, as the list keeps them
+/// over it ([KeptHeads]): its part's heading; its folder's or its unit's head
+/// in it; and the folder of the tree that holds it, open. A folded folder is
+/// a row of the folder that holds it.
+Map<Key, RowHeads> _headsOver(List<Widget> rows) {
+  Key? part;
+  Key? folder;
+  final tree = <Key>[];
+  final heads = <Key, RowHeads>{};
+  for (final row in rows) {
+    final key = row.key!;
+    switch (row) {
+      case ReviewInReview() ||
+          ListSection() ||
+          FoldingSection() ||
+          _GeneratedHead():
+        part = key;
+        folder = null;
+        tree.clear();
+      case ReviewFolderHead():
+        folder = key;
+        tree.clear();
+      case ReviewFolderRow(:final lines, :final open):
+        tree.length = lines.length;
+        if (open) tree.add(key);
+      case ReviewFileRow(:final lines):
+        tree.length = lines.length;
+    }
+    heads[key] = [part, folder, tree.lastOrNull];
+  }
+  return heads;
+}
+
+/// The line of the tree's [folder] that holds the first row in sight, kept
+/// over the list while the folder's own is out of sight (review.md, *The
+/// list's head stays too*): its path from the tree's top, cut at its start
+/// where it doesn't fit, and its end, as its row has it; a click on it,
+/// [onTap], takes the list to that row.
+class ReviewKeptFolder extends StatelessWidget {
+  const ReviewKeptFolder({
+    super.key,
+    required this.folder,
+    required this.onTap,
+  });
+
+  final ReviewFolderRow folder;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final phone = FormFactor.of(context) == FormFactor.phone;
+    return PathTreeRow(
+      height: folder.height,
+      label: folder.path,
+      onTap: onTap,
+      lead: Glyph(Glyphs.folder, size: 12, color: palette.ink4),
+      builder: (context, _) => Row(
+        spacing: 6,
+        children: [
+          Expanded(
+            child: StartCut(
+              folder.path,
+              style: TextStyle(
+                fontSize: phone ? _phoneRow : FontSizes.s,
+                color: folder.reviewed ? palette.ink4 : palette.ink2,
+              ),
+            ),
+          ),
+          ReviewFolderEnd(
+            name: folder.label,
+            left: folder.left,
+            added: folder.added,
+            removed: folder.removed,
+            reviewed: folder.reviewed,
+            hovered: false,
+          ),
+        ],
       ),
     );
   }
@@ -1320,6 +1494,7 @@ class ReviewFolderRow extends StatelessWidget {
   const ReviewFolderRow({
     super.key,
     required this.label,
+    required this.path,
     required this.lines,
     required this.height,
     required this.open,
@@ -1332,6 +1507,10 @@ class ReviewFolderRow extends StatelessWidget {
   });
 
   final String label;
+
+  /// Its path from its tree's top, which its line kept over the list says
+  /// ([ReviewKeptFolder]).
+  final String path;
   final List<TreeLine> lines;
   final double height;
   final bool open;

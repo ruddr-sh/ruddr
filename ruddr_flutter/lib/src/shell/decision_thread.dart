@@ -397,7 +397,7 @@ class _EntryOf extends StatelessWidget {
       DecisionEntryKind.reply => ThreadTalk(
         who: AgentDisc(chat: chat),
         name: switch (chat) {
-          final chat? => chat.name,
+          final chat? => chat.agentName,
           null => '',
         },
         at: stampLabel(entry.at, now),

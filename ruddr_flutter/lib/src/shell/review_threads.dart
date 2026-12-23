@@ -720,7 +720,7 @@ final reviewScopedThreadsProvider = Provider.autoDispose
 /// What stands over [thread]'s card while it stands alone in the code's
 /// place, its file no longer in [review] (round 5's `.tplace .gone`): who
 /// wrote it and when, [who]: a finding's unit and round, GitHub's author,
-/// its agent's own note's writer by its chat's name, [writer] (S333;
+/// its agent's own note's writer by its agent's name, [writer] (S333;
 /// [threadLabelOf]), else your note; then why its lines stand as written,
 /// [why]: its file left the review, when its unit landed for a finding of
 /// one that has, or is removed in it, or binary now. A unit that landed

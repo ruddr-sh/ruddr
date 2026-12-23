@@ -10,6 +10,8 @@ import '../model/highlight.dart';
 import '../model/page.dart';
 import '../model/review.dart';
 import '../model/state.dart' show UnitStatus;
+import '../widgets/glide_list.dart' show GlideRows;
+import '../widgets/wheel_glide.dart' show ScrollSpot;
 import 'pages_state.dart' show pageViewProvider;
 import 'review_code.dart' show CodeLines;
 
@@ -1420,6 +1422,23 @@ class ReviewListFoldsNotifier extends Notifier<ReviewListFolds> {
         ? ({...state.folders}..remove((folder, path)))
         : {...state.folders, (folder, path)},
   );
+}
+
+/// Where review [page]'s list stands under each of its keys, kept as its folds
+/// are ([reviewListFoldsProvider]): a key you come back to stands where you
+/// left it, and so does the list as it comes back (review.md, *The list's
+/// head stays too*).
+final reviewListPlacesProvider = Provider.family<ReviewListPlaces, PageId>(
+  (ref, page) => ReviewListPlaces(),
+);
+
+/// A review's list's places, one for each key and for each unit it's
+/// narrowed to ([Review.scope]): where it's scrolled to, and its rows.
+class ReviewListPlaces {
+  final _places = <(ReviewKey, String?), ({ScrollSpot spot, GlideRows rows})>{};
+
+  ({ScrollSpot spot, GlideRows rows}) of(ReviewKey key, String? scope) =>
+      _places[(key, scope)] ??= (spot: ScrollSpot(), rows: GlideRows());
 }
 
 /// What review [review]'s code shows from [place]: what you picked, else,

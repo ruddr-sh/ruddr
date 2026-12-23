@@ -28,8 +28,21 @@ class EndCut extends StatelessWidget {
       _Cut(style: style, cut: (fits) => endCut(text, kept, fits));
 }
 
+/// [text] on one line, cut at its start with … when it doesn't fit, so that
+/// its end always shows, as a folder's path does (`…/kit/transcripts`).
+class StartCut extends StatelessWidget {
+  const StartCut(this.text, {super.key, this.style});
+
+  final String text;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) =>
+      _Cut(style: style, cut: (fits) => startCut(text, fits));
+}
+
 /// One line of what [cut] makes of a text, given whether a text fits its
-/// place in [style], as [MiddleCut] and [EndCut] cut theirs.
+/// place in [style], as [MiddleCut], [EndCut] and [StartCut] cut theirs.
 class _Cut extends StatelessWidget {
   const _Cut({required this.style, required this.cut});
 
@@ -103,6 +116,26 @@ String endCut(String text, String kept, bool Function(String text) fits) {
   final characters = text.characters.toList();
   String keeping(int count) => '${characters.take(count).join()}…$kept';
   if (characters.isEmpty || !fits(keeping(0))) return kept;
+  // The most characters that fit, each one more never narrower.
+  var low = 0;
+  var high = characters.length - 1;
+  while (low < high) {
+    final next = (low + high + 1) ~/ 2;
+    if (fits(keeping(next))) {
+      low = next;
+    } else {
+      high = next - 1;
+    }
+  }
+  return keeping(low);
+}
+
+/// [text] as it [fits]: whole, or with as many of its last characters as fit
+/// after a ….
+String startCut(String text, bool Function(String text) fits) {
+  if (fits(text)) return text;
+  final characters = text.characters;
+  String keeping(int count) => '…${characters.takeLast(count)}';
   // The most characters that fit, each one more never narrower.
   var low = 0;
   var high = characters.length - 1;

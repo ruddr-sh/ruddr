@@ -11,10 +11,12 @@ import 'package:ruddr_flutter/src/widgets/buttons.dart';
 import '../support/app.dart';
 import '../support/decision_fixtures.dart';
 import '../support/decision_panel.dart';
+import '../support/fixtures.dart' show Projects;
 import '../support/motion.dart';
 import '../support/phone.dart';
 import '../support/semantics.dart';
 import '../support/system.dart';
+import 'review_agent_notes_test.dart' show coordinatingChats;
 
 /// The words the panel decision's thread draws, in reading order.
 List<String> threadWords(WidgetTester tester) =>
@@ -125,6 +127,35 @@ void main() {
           isNot(contains(matches('note'))),
         );
       });
+    },
+  );
+
+  // One agent, one name, as a page's reply has it (L454; L520).
+  testWidgets(
+    'Given P8 in the side panel, Design pages coordinating its member "reviewer", its reply in the thread, '
+    'when it shows, '
+    "then the reply is headed coordinator, not by the chat's name.",
+    (tester) async {
+      final backend = FakeBackend(
+        chats: coordinatingChats,
+        projects: Projects.all,
+        decisions: DecisionsPage.decisions,
+        decisionViews: {
+          ...DecisionsPage.views,
+          DecisionsPage.p8.id: DecisionsPage.p8Thread,
+        },
+      );
+
+      await showDecision(tester, backend, DecisionsPage.p8.id);
+
+      final words = threadWords(tester);
+      expect(
+        (
+          agent: words.where((each) => each == 'coordinator').length,
+          chat: words.where((each) => each == 'Design pages').length,
+        ),
+        (agent: 1, chat: 0),
+      );
     },
   );
 
