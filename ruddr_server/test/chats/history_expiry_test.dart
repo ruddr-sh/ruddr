@@ -310,6 +310,9 @@ void main() {
               ..writeAsStringSync('{}\n')
               ..setLastModifiedSync(october1);
             await world.labelSession(agent.id, sessionId: 's-live', path: path);
+            // Taken by its chat before it's watched (L531, as L508): a
+            // resync read first would find no history.
+            await world.holdsTranscript(agent.chatId, path);
           });
 
           group(
@@ -847,6 +850,8 @@ void main() {
             await File(path).writeAsString('{}\n');
             await File(path).setLastModified(october1);
             await world.labelSession(agent.id, sessionId: 'live', path: path);
+            // Taken by its chat before it's followed (L531, as L508).
+            await world.holdsTranscript(agent.chatId, path);
             world.terminals.status(agent.id, 'blocked', kind: 'question');
             await until(
               () =>
