@@ -423,11 +423,16 @@ enum NameFieldLook {
   /// A box as wide as its place and 30 high, on the page inside the second
   /// line: the machine's name in Pair a phone (design page 84's `.nw-in`).
   boxed,
+
+  /// A box as wide as its place and 30 high, on the well with no line: a
+  /// login to add in the Collaborators list (design page 98's `.inp-like`).
+  inWell,
 }
 
 /// The field a name turns into as you rename it, in its place, drawn as
 /// its [look] says: a chat's in its header, a session's in Bring in's list,
-/// or the machine's in Pair a phone, which stands as a field. Enter keeps
+/// or the machine's in Pair a phone, which stands as a field, as a login to
+/// add in the Collaborators list does, its [hint] while it's empty. Enter keeps
 /// what you typed, and so does a touch elsewhere, as a click does; Esc
 /// leaves the name as it was. Its owner keeps what you typed as the focus
 /// leaves it. It takes the focus as it comes when [autofocus], as a name
@@ -442,6 +447,7 @@ class NameField extends StatelessWidget {
     required this.onLeave,
     this.look = NameFieldLook.well,
     this.autofocus = true,
+    this.hint,
   });
 
   final TextEditingController field;
@@ -458,6 +464,9 @@ class NameField extends StatelessWidget {
 
   final NameFieldLook look;
   final bool autofocus;
+
+  /// What it says while it's empty, in the third ink, as Add a login… does.
+  final String? hint;
 
   /// A boxed one's height.
   static const boxHeight = 30.0;
@@ -479,12 +488,20 @@ class NameField extends StatelessWidget {
       cursorColor: palette.ink,
       // The name's own type, not the field's from the theme.
       style: style.copyWith(letterSpacing: 0, height: 1.2),
-      decoration: const InputDecoration(
+      decoration: InputDecoration(
         isCollapsed: true,
         contentPadding: EdgeInsets.zero,
         border: InputBorder.none,
+        hintText: hint,
+        hintStyle: style.copyWith(
+          letterSpacing: 0,
+          height: 1.2,
+          color: palette.ink3,
+        ),
+        hintFadeDuration: Duration.zero,
       ),
     );
+    final boxed = look == NameFieldLook.boxed || look == NameFieldLook.inWell;
     return CallbackShortcuts(
       bindings: {
         // A keyboard's Enter, as well as the soft keyboard's Done.
@@ -493,18 +510,22 @@ class NameField extends StatelessWidget {
         const SingleActivator(LogicalKeyboardKey.escape): onLeave,
       },
       child: Container(
-        height: look == NameFieldLook.boxed ? boxHeight : null,
-        alignment: look == NameFieldLook.boxed ? Alignment.centerLeft : null,
+        height: boxed ? boxHeight : null,
+        alignment: boxed ? Alignment.centerLeft : null,
         padding: switch (look) {
           NameFieldLook.well => const EdgeInsets.symmetric(horizontal: 6),
           NameFieldLook.ringed => const EdgeInsets.symmetric(
             horizontal: 6,
             vertical: 2,
           ),
-          NameFieldLook.boxed => const EdgeInsets.symmetric(horizontal: 10),
+          NameFieldLook.boxed ||
+          NameFieldLook.inWell => const EdgeInsets.symmetric(horizontal: 10),
         },
         decoration: ControlDecoration(
-          color: look == NameFieldLook.well ? palette.well : palette.page,
+          color: switch (look) {
+            NameFieldLook.well || NameFieldLook.inWell => palette.well,
+            NameFieldLook.ringed || NameFieldLook.boxed => palette.page,
+          },
         ),
         foregroundDecoration: ControlDecoration(
           border: switch (look) {
@@ -520,13 +541,12 @@ class NameField extends StatelessWidget {
               context,
               color: palette.line2,
             ),
+            NameFieldLook.inWell => null,
           },
         ),
         child: Material(
           type: MaterialType.transparency,
-          child: look == NameFieldLook.boxed
-              ? text
-              : IntrinsicWidth(child: text),
+          child: boxed ? text : IntrinsicWidth(child: text),
         ),
       ),
     );

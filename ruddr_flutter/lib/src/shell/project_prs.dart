@@ -19,8 +19,10 @@ import '../widgets/glide_list.dart';
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
 import '../widgets/shown_fade.dart';
+import '../widgets/switch_band.dart';
 import '../widgets/view_swap.dart';
 import '../widgets/wheel_glide.dart';
+import '../widgets/whole_pixels.dart' show PixelLine;
 import '../widgets/width_builder.dart';
 import 'chat_area.dart' show viewRise;
 import 'kept_follow.dart';
@@ -181,7 +183,8 @@ String upgradesInfo(List<PullRequest> upgrades) {
 /// How many days [row] has been open at [now], as its Age says it.
 int ageOf(PullRequest row, DateTime now) => now.difference(row.openedAt).inDays;
 
-/// Project [project]'s PRs view's switch, beside its heading: its lanes,
+/// Project [project]'s PRs view's switch, beside its heading, or in a band
+/// of its own over its lane where its head can't hold it (A385): its lanes,
 /// Collaborators then Community, each with how many it holds, its folds'
 /// included (design page 98), the rail's tabs (look.md, *Tabs*).
 class PullRequestLaneSwitch extends ConsumerWidget {
@@ -189,37 +192,76 @@ class PullRequestLaneSwitch extends ConsumerWidget {
 
   final ProjectId project;
 
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    // A record, equal while its counts are, so that a row's pin or CI
-    // changing leaves the switch be.
-    final (:collaborators, :community) = ref.watch(
-      projectPullRequestsProvider(project).select((read) {
-        var collaborators = 0;
-        var community = 0;
-        for (final row in read.value?.rows ?? const <PullRequest>[]) {
-          switch (row.lane) {
-            case PullRequestLane.collaborators:
-              collaborators++;
-            case PullRequestLane.community:
-              community++;
-          }
-        }
-        return (collaborators: collaborators, community: community);
-      }),
+  /// How wide project [project]'s switch stands in [context]'s type, each
+  /// tab saying how many its lane holds as [ref] reads them: with its tabs'
+  /// sides whole, and at its least, their sides narrowed as far as a picker
+  /// short of room narrows them (look.md, *Tabs*), as a head lays out what
+  /// stands beside it.
+  static ({double whole, double least}) widthsIn(
+    BuildContext context,
+    WidgetRef ref,
+    ProjectId project,
+  ) {
+    final tabs = _tabs(
+      context,
+      _sizesIn(ref, project),
+      PullRequestLane.collaborators,
+      onChosen: (_) {},
     );
-    return Tabs<PullRequestLane>(
-      values: PullRequestLane.values,
-      chosen: ref.watch(pullRequestLaneProvider(project)),
-      labelOf: (lane) => lane.label,
-      sizeOf: (lane) => switch (lane) {
-        PullRequestLane.collaborators => collaborators,
-        PullRequestLane.community => community,
-      },
-      onChosen: ref.read(pullRequestLaneProvider(project).notifier).show,
-      height: Tabs.heightOn(context),
+    return (
+      whole: tabs.wholeWidthIn(context),
+      least: tabs.leastWidthIn(context),
     );
   }
+
+  /// How many pull requests each of project [project]'s lanes holds, as
+  /// [ref] watches them: a record, equal while its counts are, so that a
+  /// row's pin or CI changing leaves the switch be.
+  static ({int collaborators, int community}) _sizesIn(
+    WidgetRef ref,
+    ProjectId project,
+  ) => ref.watch(
+    projectPullRequestsProvider(project).select((read) {
+      var collaborators = 0;
+      var community = 0;
+      for (final row in read.value?.rows ?? const <PullRequest>[]) {
+        switch (row.lane) {
+          case PullRequestLane.collaborators:
+            collaborators++;
+          case PullRequestLane.community:
+            community++;
+        }
+      }
+      return (collaborators: collaborators, community: community);
+    }),
+  );
+
+  /// Its tabs, each saying how many its lane holds, [sizes], [chosen]
+  /// raised, a click on one [onChosen].
+  static Tabs<PullRequestLane> _tabs(
+    BuildContext context,
+    ({int collaborators, int community}) sizes,
+    PullRequestLane chosen, {
+    required ValueChanged<PullRequestLane> onChosen,
+  }) => Tabs<PullRequestLane>(
+    values: PullRequestLane.values,
+    chosen: chosen,
+    labelOf: (lane) => lane.label,
+    sizeOf: (lane) => switch (lane) {
+      PullRequestLane.collaborators => sizes.collaborators,
+      PullRequestLane.community => sizes.community,
+    },
+    onChosen: onChosen,
+    height: Tabs.heightOn(context),
+  );
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => _tabs(
+    context,
+    _sizesIn(ref, project),
+    ref.watch(pullRequestLaneProvider(project)),
+    onChosen: ref.read(pullRequestLaneProvider(project).notifier).show,
+  );
 }
 
 /// [project]'s open pull requests in the lane its switch shows
@@ -227,16 +269,36 @@ class PullRequestLaneSwitch extends ConsumerWidget {
 /// does (motion.md, *Another view fades in*): Community, forward, from
 /// below, and Collaborators, back, from above.
 class ProjectPullRequests extends ConsumerWidget {
-  const ProjectPullRequests({super.key, required this.project});
+  const ProjectPullRequests({
+    super.key,
+    required this.project,
+    this.switchOver = false,
+  });
 
   final Project project;
+
+  /// Whether its lanes' switch stands over them, in a band of its own
+  /// ([SwitchBand]) on their rows' edge, as where its view's header can't
+  /// hold it beside its heading (A385).
+  final bool switchOver;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final lane = ref.watch(pullRequestLaneProvider(project.id));
-    return ViewSwap(
+    final lanes = ViewSwap(
       rise: lane == PullRequestLane.community ? viewRise : -viewRise,
       child: _Lane(key: ValueKey(lane), project: project, lane: lane),
+    );
+    if (!switchOver) return lanes;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SwitchBand(
+          side: _Lane.rowsSide,
+          child: PullRequestLaneSwitch(project: project.id),
+        ),
+        Expanded(child: lanes),
+      ],
     );
   }
 }
@@ -351,10 +413,28 @@ class LaneColumns {
   int get hashCode => Object.hash(move, load, ci);
 }
 
+/// The hairline under a lane's pinned rows (page 98's `.pr-sep`; n11): the
+/// kit's line, across the lane from its rows' faces to as far in on their
+/// other side.
+class _PinnedEnd extends StatelessWidget {
+  const _PinnedEnd({super.key});
+
+  @override
+  Widget build(BuildContext context) => PixelLine(
+    margin: const EdgeInsets.symmetric(
+      vertical: 4,
+      horizontal: LaneColumns.side,
+    ),
+    color: Palette.of(context).line,
+  );
+}
+
 /// One lane of [project]'s pull requests ([laneRows]): the columns' names,
 /// its rows, then its upgrades' fold and its drafts', each opening its rows
 /// downward from it and folding them back (motion.md, *Lists*). A row
-/// pinned or unpinned glides to its place.
+/// pinned or unpinned glides to its place, and a hairline parts the pinned
+/// rows from what follows them, none when every row or none is pinned
+/// (page 98's n11), opening in and folding away as pins come and go.
 class _Lane extends HookConsumerWidget {
   const _Lane({super.key, required this.project, required this.lane});
 
@@ -363,6 +443,10 @@ class _Lane extends HookConsumerWidget {
 
   /// The room at the lane's sides.
   static const _sides = 12.0;
+
+  /// How far in from the lane's sides its rows stand their faces, and its
+  /// head its columns' names.
+  static const rowsSide = _sides + LaneColumns.side;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -410,6 +494,9 @@ class _Lane extends HookConsumerWidget {
     void pin(PullRequest row) => ref
         .read(backendProvider)
         .pinPullRequest(project.id, row.number, pinned: row.pin == null);
+    // Its pinned rows stand first ([laneRows]).
+    final pinned = rows.where((row) => row.pin != null).length;
+    final held = rows.length + upgrades.length + drafts.length;
     Widget tile(PullRequest row, LaneColumns columns) => PullRequestTile(
       key: ValueKey(('pr', row.number)),
       row: row,
@@ -455,7 +542,11 @@ class _Lane extends HookConsumerWidget {
                 SliverToBoxAdapter(child: _ColumnsHead(columns: columns)),
                 GlideList(
                   children: [
-                    for (final row in rows) tile(row, columns),
+                    for (final (index, row) in rows.indexed) ...[
+                      tile(row, columns),
+                      if (index == pinned - 1 && pinned < held)
+                        const _PinnedEnd(key: ValueKey(#pinnedEnd)),
+                    ],
                     if (upgrades.isNotEmpty) ...[
                       fold(
                         'upgrades',
@@ -1303,8 +1394,9 @@ class MoveTag extends StatelessWidget {
 }
 
 /// A row's CI (the GitHub page's `.pr-ci`): ✓ Passed over how many checks
-/// ran, ✕ and the first that failed over how many of how many failed, or
-/// No checks over none ran.
+/// ran, ✕ and the first that failed over how many of how many failed,
+/// even while others still run, Running over how many of how many are done
+/// while they run and none has failed (A385), or No checks over none ran.
 class _Checks extends StatelessWidget {
   const _Checks({required this.row});
 
@@ -1328,6 +1420,16 @@ class _Checks extends StatelessWidget {
         palette.ink,
         '$failedChecks of $checks failed',
       ),
+      // While its checks still run and none has failed, how many are done
+      // (A385).
+      PullRequest(:final runningChecks, :final checks) when runningChecks > 0 =>
+        (
+          null,
+          null,
+          'Running',
+          palette.ink,
+          '${checks - runningChecks} of $checks done',
+        ),
       PullRequest(:final checks) => (
         '✓',
         palette.ink3,

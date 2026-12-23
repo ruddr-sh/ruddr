@@ -1,0 +1,14 @@
+### A login on a project's Collaborators list, whose pull requests go to
+### its Collaborators lane (github.md, *PR lanes and a project's PRs*; the
+### GitHub page's Collaborators; design page 98's sheet): where it stands
+### on the list, and what its row draws. Its open pull requests, which its
+### row counts, are the project's PRs view's.
+class: Collaborator
+fields:
+  login: String
+  ### The address of its avatar on GitHub, which opens its row
+  ### (github-prs/p1 A).
+  avatarUrl: String
+  ### Whether it's yours, which its row says after its login as "you".
+  you: bool
+  place: CollaboratorPlace

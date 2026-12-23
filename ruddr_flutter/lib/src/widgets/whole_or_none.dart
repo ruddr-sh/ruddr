@@ -98,6 +98,9 @@ class RenderWholeOrNone extends RenderProxyBox {
 /// to the other, it is that wide, and the two cross-fade there, [whole]
 /// showing as much as the width has come to it, cut at its edges; the one
 /// that shows more is touched, read and found, and its baseline is its.
+/// Not [between], given a width between the two it is [instead] alone, as
+/// wide as that one is, as the Collaborators list turns to its glyph at
+/// once in a PRs head short of room (A385).
 ///
 /// Given [shows], [whole] shows as much as that says instead, from none,
 /// 0, to all, 1, as a tab's words fade from one ink to the other as it's
@@ -110,6 +113,7 @@ class WholeOrElse extends MultiChildRenderObjectWidget {
     required Widget whole,
     required Widget instead,
     this.shows,
+    this.between = true,
   }) : assert(shows == null || (shows >= 0 && shows <= 1)),
        super(children: [whole, instead]);
 
@@ -117,18 +121,24 @@ class WholeOrElse extends MultiChildRenderObjectWidget {
   /// has come to it.
   final double? shows;
 
+  /// Whether, given a width between the two, it is that wide, the two
+  /// cross-fading there, rather than [instead] alone.
+  final bool between;
+
   @override
   MultiChildRenderObjectElement createElement() => _WholeOrElseElement(this);
 
   @override
   RenderWholeOrElse createRenderObject(BuildContext context) =>
-      RenderWholeOrElse(shows: shows);
+      RenderWholeOrElse(shows: shows, between: between);
 
   @override
   void updateRenderObject(
     BuildContext context,
     RenderWholeOrElse renderObject,
-  ) => renderObject.shows = shows;
+  ) => renderObject
+    ..shows = shows
+    ..between = between;
 }
 
 /// Finders find the one that shows more alone, as it alone is touched and
@@ -151,7 +161,9 @@ class RenderWholeOrElse extends RenderBox
     with
         ContainerRenderObjectMixin<RenderBox, _Either>,
         RenderBoxContainerDefaultsMixin<RenderBox, _Either> {
-  RenderWholeOrElse({double? shows}) : _shows = shows, _whole = shows ?? 1;
+  RenderWholeOrElse({double? shows, this._between = true})
+    : _shows = shows,
+      _whole = shows ?? 1;
 
   /// How much of the whole one shows as [WholeOrElse.shows] gives it; null
   /// while the width says.
@@ -168,13 +180,22 @@ class RenderWholeOrElse extends RenderBox
     }
   }
 
+  /// Whether, given a width between the two, it is that wide, the two
+  /// cross-fading there ([WholeOrElse.between]).
+  bool _between;
+  set between(bool value) {
+    if (value == _between) return;
+    _between = value;
+    markNeedsLayout();
+  }
+
   /// How much of the whole one shows: all of it where it has the room,
   /// none with only the other's, and as much as the width has come to it
   /// between; or as much as [_shows] says.
   double _whole;
 
   /// Whether the two cross-fade, on its way from one to the other.
-  bool get _between => _whole > 0 && _whole < 1;
+  bool get _crossing => _whole > 0 && _whole < 1;
 
   /// Whether the whole one shows more than the other.
   bool get _wholeShown => _whole >= .5;
@@ -199,14 +220,14 @@ class RenderWholeOrElse extends RenderBox
   void _take(double share) {
     if (share == _whole) return;
     if ((share >= .5) != _wholeShown) markNeedsSemanticsUpdate();
-    final between = _between;
+    final crossing = _crossing;
     _whole = share;
-    if (_between != between) markNeedsCompositingBitsUpdate();
+    if (_crossing != crossing) markNeedsCompositingBitsUpdate();
     markNeedsPaint();
   }
 
   @override
-  bool get alwaysNeedsCompositing => _between;
+  bool get alwaysNeedsCompositing => _crossing;
 
   @override
   void dispose() {
@@ -222,10 +243,10 @@ class RenderWholeOrElse extends RenderBox
   }
 
   /// How much of the whole one shows, [most] wide, the other [least],
-  /// given [room].
-  static double _wholeIn(double room, double most, double least) {
+  /// given [room]: none between the two unless it goes [_between].
+  double _wholeIn(double room, double most, double least) {
     if (room >= most - precisionErrorTolerance) return 1;
-    if (room <= least + precisionErrorTolerance) return 0;
+    if (room <= least + precisionErrorTolerance || !_between) return 0;
     return (room - least) / (most - least);
   }
 
@@ -311,7 +332,7 @@ class RenderWholeOrElse extends RenderBox
 
   @override
   void paint(PaintingContext context, Offset offset) {
-    if (!_between) {
+    if (!_crossing) {
       _cut.layer = null;
       _wholeFade.layer = null;
       _insteadFade.layer = null;

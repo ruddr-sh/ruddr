@@ -28,11 +28,11 @@ import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
-import '../widgets/width_builder.dart';
 import 'attention.dart';
 import 'chat_avatar.dart';
 import 'chat_menu.dart';
 import 'chat_pages.dart';
+import 'collaborators_list.dart' show CollaboratorsButton;
 import 'composer.dart';
 import 'context_donut.dart';
 import 'copy_button.dart';
@@ -81,11 +81,12 @@ String overviewSummary({
 
 /// One of [project]'s views, [page], with its header: its Overview, its
 /// Decisions, its Pages, with Find and the style button, its Notes, its
-/// PRs, its repository after its name and its lanes' switch after them
-/// (A381), its Code, its folder after its name and its switch after them
-/// (A115), or its Terminals, how many run and ended after its name (A258);
-/// Code's switch on a row of its own under the header where the header
-/// can't hold it (L482). It takes the keyboard, clicks and taps only while
+/// PRs, its repository after its name, its lanes' switch after them and
+/// the Collaborators list at its end (A381, A385), its Code, its folder
+/// after its name and its switch after them (A115), or its Terminals, how
+/// many run and ended after its name (A258); Code's switch, or the PRs'
+/// lanes', on a row of its own under the header where the header can't
+/// hold it (L482, A385). It takes the keyboard, clicks and taps only while
 /// the chat area shows it.
 class ProjectPageView extends HookConsumerWidget {
   const ProjectPageView({super.key, required this.project, required this.page});
@@ -99,8 +100,8 @@ class ProjectPageView extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
-    // Whether Code's switch stands beside its heading, as its header last
-    // said it fits there.
+    // Whether its switch, Code's or its PRs' lanes', stands beside its
+    // heading, as its header last said it fits there.
     final switchBeside = useState(true);
     return InputWhileShown(
       shows: (ref) => switch (ref.read(openPageProvider)) {
@@ -150,14 +151,26 @@ class ProjectPageView extends HookConsumerWidget {
                           action: NewNoteButton(project: project),
                         ),
                         // Its lanes' switch beside its heading, as Code's
-                        // (look.md, *Tabs*; A222).
-                        ProjectPage.pullRequests => _HeadingAndSwitch(
-                          heading: _Heading(
+                        // (look.md, *Tabs*; A222), and the Collaborators list
+                        // at its end (design page 98's head), the head giving
+                        // way as Code's does (A385). The switch's tabs say
+                        // how many each lane holds, so it's as wide as they
+                        // say.
+                        ProjectPage.pullRequests => Consumer(
+                          builder: (context, ref, _) => _HeadingBeside(
                             title: ProjectPage.pullRequests.label,
                             detail: [project.name, ?project.gitHub].join(' · '),
-                            fills: false,
+                            beside: switchBeside.value
+                                ? PullRequestLaneSwitch(project: project.id)
+                                : const SizedBox.shrink(),
+                            widths: PullRequestLaneSwitch.widthsIn(
+                              context,
+                              ref,
+                              project.id,
+                            ),
+                            onBesideFits: (fits) => switchBeside.value = fits,
+                            end: CollaboratorsButton(project: project.id),
                           ),
-                          switcher: PullRequestLaneSwitch(project: project.id),
                         ),
                         // Files' actions stand at the head's end, however
                         // long what comes before them (L208).
@@ -192,6 +205,7 @@ class ProjectPageView extends HookConsumerWidget {
                 ProjectPage.notes => ProjectNotes(project: project),
                 ProjectPage.pullRequests => ProjectPullRequests(
                   project: project,
+                  switchOver: !switchBeside.value,
                 ),
                 ProjectPage.code => ProjectCode(
                   project: project,
@@ -394,39 +408,6 @@ class _HeadingBeside extends StatelessWidget {
       ],
     );
   }
-}
-
-/// A view's [heading] with its picker, [switcher], 18 after it (look.md,
-/// *Tabs*; A222). Short of room, what the heading says after its name
-/// gives way first, then the picker narrows its tabs' sides, then the name
-/// ends in …: the picker takes no more than the room the name leaves it.
-class _HeadingAndSwitch extends StatelessWidget {
-  const _HeadingAndSwitch({required this.heading, required this.switcher});
-
-  final _Heading heading;
-  final Widget switcher;
-
-  /// The room between the heading and its picker.
-  static const _gap = 18.0;
-
-  @override
-  Widget build(BuildContext context) => WidthBuilder(
-    builder: (context, room) => Row(
-      children: [
-        Flexible(child: heading),
-        const SizedBox(width: _gap),
-        ConstrainedBox(
-          constraints: BoxConstraints(
-            maxWidth: math.max(
-              0,
-              room - _gap - _Heading.nameWidthIn(context, heading.title),
-            ),
-          ),
-          child: switcher,
-        ),
-      ],
-    ),
-  );
 }
 
 /// The Decisions view's header (the decisions page's view state): Decisions,

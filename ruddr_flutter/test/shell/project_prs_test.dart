@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show precisionErrorTolerance;
 import 'package:flutter/widgets.dart' show FadeTransition, Size;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
@@ -7,6 +8,7 @@ import 'package:ruddr_flutter/src/model/pull_request.dart';
 import 'package:ruddr_flutter/src/shell/projects_rail.dart' show ProjectViewRow;
 import 'package:ruddr_flutter/src/shell/rail_state.dart' show ProjectPage;
 import 'package:ruddr_flutter/src/theme/motion.dart';
+import 'package:ruddr_flutter/src/widgets/github_face.dart' show GitHubFace;
 
 import '../support/app.dart';
 import '../support/captures.dart' show setDesktopDrawingSize;
@@ -26,7 +28,9 @@ import '../support/pull_requests.dart';
 
 /// A pull request in [lane] opened [days] days before page 98's evening,
 /// numbered [number], by [author], closing [closes], whose tag reads
-/// [move], none of it yours unless said.
+/// [move], none of it yours unless said, its [checks] done unless
+/// [runningChecks] still run, and [failedChecks] of them failed, the first
+/// [failingCheck], Unit tests unless named.
 PullRequest pr(
   int number, {
   required int days,
@@ -39,7 +43,10 @@ PullRequest pr(
   int? pin,
   bool dependabot = false,
   bool draft = false,
+  int checks = 20,
+  int runningChecks = 0,
   int failedChecks = 0,
+  String? failingCheck,
 }) => PullRequest(
   number: number,
   title: 'Pull request $number',
@@ -54,9 +61,10 @@ PullRequest pr(
   draft: draft,
   lines: 10,
   files: 1,
-  checks: 20,
+  checks: checks,
+  runningChecks: runningChecks,
   failedChecks: failedChecks,
-  failingCheck: failedChecks > 0 ? 'Unit tests' : null,
+  failingCheck: failingCheck ?? (failedChecks > 0 ? 'Unit tests' : null),
   openedAt: HarborPulls.daysAgo(days),
 );
 
@@ -423,6 +431,31 @@ void main() {
         },
       );
 
+      testWidgets(
+        'when its PRs show, '
+        "then a hairline stands between #11, the last pinned, and #14, the first not, from the rows' faces to as far in on their other side (n11).",
+        (tester) async {
+          await startOnHarbor(tester, backend);
+
+          final line = tester.getRect(pinnedLineDrawn);
+          final row = tester.getRect(prRow(11));
+          final face = tester.getRect(
+            find.descendant(of: prRow(11), matching: find.byType(GitHubFace)),
+          );
+          expect(
+            (
+              under: line.top >= row.bottom,
+              over: line.bottom <= tester.getTopLeft(prRow(14)).dy,
+              fromFace: (line.left - face.left).abs() < precisionErrorTolerance,
+              even:
+                  ((line.left - row.left) - (row.right - line.right)).abs() <
+                  precisionErrorTolerance,
+            ),
+            (under: true, over: true, fromFace: true, even: true),
+          );
+        },
+      );
+
       testWidgets('when you pin #16, '
           'then it stands after #11, the last pinned.', (tester) async {
         await startOnHarbor(tester, backend);
@@ -616,6 +649,90 @@ void main() {
   );
 
   group(
+    'Given a Collaborators lane of #1 opened 9 days ago and #2 opened 8 days ago, neither pinned,',
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = HarborPulls.backend([pr(1, days: 9), pr(2, days: 8)]),
+      );
+
+      testWidgets('when its PRs show, '
+          'then the lane holds no hairline, none of its rows pinned (n11).', (
+        tester,
+      ) async {
+        await startOnHarbor(tester, backend);
+
+        expect(pinnedLine, findsNothing);
+      });
+
+      testWidgets(
+        'when you pin #1 and the frames that follow are watched, '
+        "then a hairline opens in under it, #2 moving down by the line's room through places between (n11).",
+        (tester) async {
+          await startOnHarbor(tester, backend);
+          final from = tester.getTopLeft(prRow(2)).dy;
+
+          await clickPin(tester, 1);
+          final places = await eachFrame(
+            tester,
+            motionLimit,
+            () => tester.getTopLeft(prRow(2)).dy,
+          );
+
+          expect(
+            places,
+            stepsEachFrameTo(from + tester.getRect(pinnedLine).height),
+          );
+        },
+      );
+    },
+  );
+
+  group('Given a Collaborators lane of #1 pinned and #2 not,', () {
+    late FakeBackend backend;
+
+    setUp(
+      () => backend = HarborPulls.backend([
+        pr(1, days: 9, pin: 0),
+        pr(2, days: 8),
+      ]),
+    );
+
+    testWidgets(
+      'when you unpin #1 and the frames that follow are watched, '
+      "then the hairline folds away, #2 moving up by the line's room through places between (n11).",
+      (tester) async {
+        await startOnHarbor(tester, backend);
+        final from = tester.getTopLeft(prRow(2)).dy;
+        final room = tester.getRect(pinnedLine).height;
+
+        await clickPin(tester, 1);
+        final places = await eachFrame(
+          tester,
+          motionLimit,
+          () => tester.getTopLeft(prRow(2)).dy,
+        );
+
+        expect(places, stepsEachFrameTo(from - room));
+      },
+    );
+  });
+
+  testWidgets('Given a Collaborators lane of #1 and #2, both pinned, '
+      'when its PRs show, '
+      'then the lane holds no hairline, every row pinned (n11).', (
+    tester,
+  ) async {
+    await startOnHarbor(
+      tester,
+      HarborPulls.backend([pr(1, days: 9, pin: 0), pr(2, days: 8, pin: 1)]),
+    );
+
+    expect(pinnedLine, findsNothing);
+  });
+
+  group(
     'Given a Community lane of #22 pinned, #21 Review requested of you, #23 and #24, not your move, opened 40 and 20 days ago, #24 closing #4007, and the draft #25,',
     () {
       late FakeBackend backend;
@@ -657,6 +774,26 @@ void main() {
             '#24',
             '1 draft, never your move until marked ready',
           ]);
+        },
+      );
+
+      testWidgets(
+        'when you click Community, '
+        'then a hairline stands between #22, pinned, and #21, as in Collaborators (n11).',
+        (tester) async {
+          await startOnHarbor(tester, backend);
+
+          await showLane(tester, PullRequestLane.community);
+          await waitOutMotion(tester);
+
+          final line = tester.getRect(pinnedLineDrawn);
+          expect(
+            (
+              under: line.top >= tester.getBottomLeft(prRow(22)).dy,
+              over: line.bottom <= tester.getTopLeft(prRow(21)).dy,
+            ),
+            (under: true, over: true),
+          );
         },
       );
 
@@ -1067,4 +1204,62 @@ void main() {
       expect(viewsRead(tester), isNot(contains('PRs')));
     });
   });
+
+  group(
+    'Given harbor on GitHub with #1, 8 of its 20 checks still running and none failed,',
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = HarborPulls.backend([
+          pr(1, days: 2, checks: 20, runningChecks: 8),
+        ]),
+      );
+
+      testWidgets('when its PRs show, '
+          'then its CI reads Running over 12 of 20 done (A385).', (
+        tester,
+      ) async {
+        await startOnHarbor(tester, backend);
+
+        expect(
+          rowRead(tester, 1).sublist(5, 7).join(' / '),
+          'Running / 12 of 20 done',
+        );
+      });
+    },
+  );
+
+  group(
+    'Given harbor on GitHub with #1, 8 of its 20 checks still running and Unit tests failed,',
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = HarborPulls.backend([
+          pr(
+            1,
+            days: 2,
+            checks: 20,
+            runningChecks: 8,
+            failedChecks: 1,
+            failingCheck: 'Unit tests',
+          ),
+        ]),
+      );
+
+      testWidgets(
+        'when its PRs show, '
+        'then its CI reads ✕ Unit tests over 1 of 20 failed, as a failure reads while none runs (A385).',
+        (tester) async {
+          await startOnHarbor(tester, backend);
+
+          expect(
+            rowRead(tester, 1).sublist(5, 7).join(' / '),
+            '✕ Unit tests / 1 of 20 failed',
+          );
+        },
+      );
+    },
+  );
 }

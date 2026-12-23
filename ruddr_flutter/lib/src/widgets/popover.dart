@@ -2351,11 +2351,13 @@ class SheetPanel extends StatelessWidget {
 /// in the large type, ending in … where the sheet holds no more; in the
 /// phone's sheet at the phone's sizes, its glyph at an icon's, in the
 /// second ink, and its title at a sheet's title's (design page 68's
-/// `.nt .h`). Delete's, New team's and Save as a template's.
+/// `.nt .h`). Delete's, New team's and Save as a template's. One with no
+/// glyph is its title alone, as the Collaborators list's (design page 98's
+/// `.sheet.cl h4`).
 class SheetHead extends StatelessWidget {
-  const SheetHead({super.key, required this.glyph, required this.title});
+  const SheetHead({super.key, this.glyph, required this.title});
 
-  final GlyphData glyph;
+  final GlyphData? glyph;
   final String title;
 
   @override
@@ -2365,11 +2367,12 @@ class SheetHead extends StatelessWidget {
     return Row(
       spacing: sheet ? 12 : 10,
       children: [
-        Glyph(
-          glyph,
-          size: sheet ? SheetSizes.glyph : 14,
-          color: sheet ? palette.ink2 : palette.ink,
-        ),
+        if (glyph case final glyph?)
+          Glyph(
+            glyph,
+            size: sheet ? SheetSizes.glyph : 14,
+            color: sheet ? palette.ink2 : palette.ink,
+          ),
         Expanded(
           child: Text(
             title,

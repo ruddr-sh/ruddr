@@ -14,7 +14,10 @@ import 'package:flutter/widgets.dart';
 /// sides; then what stands at its end, from its most down to its least,
 /// as its own intrinsic widths say; then the name, which ends in …, down
 /// to its least, and where what stands at its end still can't stand, the
-/// name goes, and what stands at its end takes the head.
+/// name goes, and what stands at its end takes the head. What stands at
+/// its end and takes less than the room it's given, as the Collaborators
+/// list turning to its glyph at once (A385), gives the rest back to the
+/// other two, which give way as before beside it as wide as it stands.
 ///
 /// Where even that doesn't hold them, what stands beside the heading
 /// doesn't fit: the head neither lays it out at its width, draws it nor
@@ -178,12 +181,16 @@ class RenderGivingHead extends RenderBox
     final most = end.getMaxIntrinsicWidth(height);
     final least = math.min(most, end.getMinIntrinsicWidth(height));
     final fits = _besideFits = _fitsIn(room, least);
-    final widths = _widthsIn(room, (most: most, least: least), fits: fits);
     BoxConstraints within(double width) =>
         BoxConstraints(maxWidth: math.max(0, width), maxHeight: height);
+    var widths = _widthsIn(room, (most: most, least: least), fits: fits);
+    end.layout(within(widths.end), parentUsesSize: true);
+    final stands = end.size.width;
+    if (stands < widths.end - precisionErrorTolerance) {
+      widths = _widthsIn(room, (most: stands, least: stands), fits: fits);
+    }
     heading.layout(within(widths.heading), parentUsesSize: true);
     beside.layout(within(widths.beside), parentUsesSize: true);
-    end.layout(within(widths.end), parentUsesSize: true);
     final shown = [heading, if (fits) beside, end];
     size = constraints.constrain(
       Size(

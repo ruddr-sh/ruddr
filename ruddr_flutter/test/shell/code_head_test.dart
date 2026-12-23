@@ -3,12 +3,12 @@ import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/shell/code_wrap.dart' show CodeWrapButton;
-import 'package:ruddr_flutter/src/shell/files_view.dart'
-    show CodeSwitchBand, WorktreePicker;
+import 'package:ruddr_flutter/src/shell/files_view.dart' show WorktreePicker;
 import 'package:ruddr_flutter/src/shell/project_work.dart' show CodeSwitch;
 import 'package:ruddr_flutter/src/shell/vs_code.dart' show VsCodeButton;
 import 'package:ruddr_flutter/src/widgets/giving_head.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
+import 'package:ruddr_flutter/src/widgets/switch_band.dart';
 
 import '../support/app.dart';
 import '../support/files_fixtures.dart';
@@ -70,7 +70,7 @@ bool showsFirst(WidgetTester tester, Finder text) => tester
     name: endsCut(tester, inCodeHead(find.text('Code'))),
     switchUnder: find
         .descendant(
-          of: find.byType(CodeSwitchBand),
+          of: find.byType(SwitchBand),
           matching: find.byType(CodeSwitch),
         )
         .evaluate()
