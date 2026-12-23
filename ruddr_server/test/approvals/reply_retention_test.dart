@@ -64,6 +64,7 @@ void main() {
                   }),
               });
               await seen;
+              world.dialogWaitEnds();
             }
             final written = Completer<void>();
             final normal = world.core.onCall;

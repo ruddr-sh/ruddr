@@ -128,6 +128,7 @@ void main() {
         () {
           setUpAll(() async {
             world.block(agent.id, turn: 4);
+            await world.dialogShows(agent.id);
             await until(
               () => ofKind(events, ChatEventKind.approval).isNotEmpty,
             );
@@ -177,8 +178,8 @@ void main() {
           await until(
             () => ofKind(events, ChatEventKind.needsAttention).isNotEmpty,
           );
-          // Past the dialog's wait, so a card would have come by now.
-          await Future<void>.delayed(ApprovalWorld.dialogAfter * 2);
+          // A card of its own would have come by now.
+          await world.dialogWaitPasses();
         });
 
         test('then a needsAttention event brings its screen\'s text.', () {
@@ -206,9 +207,7 @@ void main() {
         agent = await world.launch();
         world.terminals.screens[agent.id] = dialogScreen;
         world.block(agent.id, turn: 2);
-        await until(
-          () => world.pendingIds(agent.id).contains('dialog:${agent.id}:2'),
-        );
+        await world.dialogShows(agent.id);
       });
 
       test(

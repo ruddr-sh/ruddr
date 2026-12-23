@@ -42,13 +42,15 @@ void main() {
 
     /// A world whose home is [home], whose Claude goes to its prompt once
     /// its question is answered when [takes], and a dialog of its own shows
-    /// [dialogAfter] after it opened. A session of [outside]'s coming in
-    /// loads only once its question is answered. On the hc and the terminals
-    /// [after] left when given, as its server started again.
+    /// [dialogAfter] after it opened: longer than a test runs unless given,
+    /// so a slow machine shows none before it's answered. A session of
+    /// [outside]'s coming in loads only once its question is answered. On the
+    /// hc and the terminals [after] left when given, as its server started
+    /// again.
     Future<ChatWorld> worldIn(
       String home, {
       bool takes = true,
-      Duration dialogAfter = const Duration(seconds: 2),
+      Duration dialogAfter = const Duration(hours: 1),
       OutsideHomes? outside,
       ChatWorld? after,
     }) async {

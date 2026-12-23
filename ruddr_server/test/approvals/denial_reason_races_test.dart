@@ -195,7 +195,7 @@ void main() {
             'ruddr.ask.$id': '',
             'ruddr.ack.$id': 'expired',
           });
-          await until(() => world.pendingIds(agent.id).isEmpty);
+          await until(() => !world.pendingIds(agent.id).contains(id));
           before = world.core.calls.length;
         });
 

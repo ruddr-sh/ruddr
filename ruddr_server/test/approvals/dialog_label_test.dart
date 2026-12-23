@@ -18,9 +18,7 @@ void main() {
           world = await ApprovalWorld.start(sessionBuilder);
           agent = await world.launch();
           world.block(agent.id, turn: 5);
-          await until(
-            () => world.pendingIds(agent.id).contains('dialog:${agent.id}:5'),
-          );
+          await world.dialogShows(agent.id);
           final normal = world.core.onCall;
           world.core.onCall = (method, params) {
             if (method == 'terminal.keys') {

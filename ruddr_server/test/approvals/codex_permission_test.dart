@@ -92,8 +92,8 @@ void main() {
                 (event) => event.kind == ChatEventKind.needsAttention,
               ),
             );
-            // Past the dialog's wait, so a dialog card would have come.
-            await Future<void>.delayed(ApprovalWorld.dialogAfter * 3);
+            // A dialog card would have come by now.
+            await world.dialogWaitPasses();
             answer = await world.approvals.answer(
               'dialog:${agent.id}:3',
               allow: true,

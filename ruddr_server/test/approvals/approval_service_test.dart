@@ -316,9 +316,7 @@ void main() {
           world = await ApprovalWorld.start(sessionBuilder);
           agent = await world.launch();
           world.block(agent.id, turn: 5);
-          await until(
-            () => world.pendingIds(agent.id).contains('dialog:${agent.id}:5'),
-          );
+          await world.dialogShows(agent.id);
         });
 
         group('when you allow it,', () {
@@ -347,13 +345,7 @@ void main() {
               setUpAll(() async {
                 world.terminals.status(agent.id, 'working');
                 world.block(agent.id, turn: 6, what: 'rm -rf build');
-                await until(
-                  () => world
-                      .pendingIds(agent.id)
-                      .contains(
-                        'dialog:${agent.id}:6',
-                      ),
-                );
+                await world.dialogShows(agent.id);
                 late = await world.approvals.answer(
                   'dialog:${agent.id}:5',
                   allow: false,
@@ -389,9 +381,7 @@ void main() {
           world.block(agent.id, turn: 5);
           world.terminals.status(agent.id, 'working');
           world.block(agent.id, turn: 6, what: 'rm -rf build');
-          await until(
-            () => world.pendingIds(agent.id).contains('dialog:${agent.id}:6'),
-          );
+          await world.dialogShows(agent.id);
         });
 
         test(
@@ -418,9 +408,7 @@ void main() {
         world = await ApprovalWorld.start(sessionBuilder);
         agent = await world.launch();
         world.block(agent.id, turn: 3);
-        await until(
-          () => world.pendingIds(agent.id).contains('dialog:${agent.id}:3'),
-        );
+        await world.dialogShows(agent.id);
       });
 
       test(
@@ -446,9 +434,7 @@ void main() {
         world = await ApprovalWorld.start(sessionBuilder);
         agent = await world.launch();
         world.block(agent.id, turn: 2);
-        await until(
-          () => world.pendingIds(agent.id).contains('dialog:${agent.id}:2'),
-        );
+        await world.dialogShows(agent.id);
         world.terminals.status(agent.id, 'working');
         await until(() => world.pendingIds(agent.id).isEmpty);
       });
