@@ -979,7 +979,7 @@ void main() {
       );
 
       group(
-        'Given a Claude chat at rest, whose messages of yours hold its lane for 1.5 s at most, whose "Fix the parser.", sent with the id app-6, said Not sent, and whose box was emptied since, its agent now taking what is typed,',
+        'Given a Claude chat at rest, whose messages of yours hold its lane for 1.5 s at most, whose "Fix the parser.", sent with the id app-6, said Not sent, its screen read first as it was typed answering only once another read came, as on a machine too slow to read it within the hold, and whose box was emptied since, its agent now taking what is typed,',
         () {
           late AtRest world;
           late int before;
@@ -991,15 +991,31 @@ void main() {
               pasteHold: const Duration(milliseconds: 1500),
             );
             final terminals = world.chats.terminals;
+            // The first read once it's typed answers as the next one comes
+            // (L504).
+            Completer<void>? firstRead;
             terminals.answeringSend = (terminal, text) {
               terminals.screens[terminal] = claudeScreen(text);
+              terminals.answeringRead = (_) {
+                if (firstRead case final first?) {
+                  if (!first.isCompleted) first.complete();
+                  return null;
+                }
+                return (firstRead = Completer<void>()).future;
+              };
             };
+            addTearDown(() {
+              if (firstRead case final first? when !first.isCompleted) {
+                first.complete();
+              }
+            });
             await world.chats.agents.sendToChat(
               world.agent.chatId,
               'Fix the parser.',
               sendId: 'app-6',
             );
             await fateOnce(world.chats, 'app-6', SendFateKind.none);
+            terminals.answeringRead = null;
             terminals.screens[world.agent.id] = claudeScreen('');
             terminals.answeringSend = (terminal, text) async {
               await writeLines(world.path, [
