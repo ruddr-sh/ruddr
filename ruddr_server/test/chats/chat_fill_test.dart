@@ -870,9 +870,9 @@ void main() {
             );
 
             test(
-              "then it reads twelve pages: the four that hold each run's last four calls, the page that starts each run, and the pages of your first and second batches' replies.",
+              "then it reads eight times, each piece above its turn once, from where the map says it starts: your three messages, the first two batches' last four calls and replies, and the third batch's calls above its turn (S598).",
               () {
-                expect(pagesRead, 12);
+                expect(pagesRead, 8);
               },
             );
           },
@@ -929,6 +929,66 @@ void main() {
                     ),
                   ),
                   isEmpty,
+                );
+              },
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a coordinator whose record holds three batches, each your message "Run batch n.", forty calls with their outputs and its reply "Batch n done.", '
+      'and its decision parser/p1 opened at 09:30:40.5, between the third batch\'s twentieth call and its 21st, and then its map read,',
+      () {
+        late ModelWorld world;
+        late Teammate chat;
+
+        setUpAll(() async {
+          var clock = at(30, 40).add(const Duration(milliseconds: 500));
+          world = await worldOf(Reads(), now: () => clock);
+          chat = await world.chatWith('app', [
+            ...batchTurn(1),
+            ...batchTurn(2),
+            ...batchTurn(3),
+          ], last: 'Batch 3 done.');
+          await world.world.decisions.open(
+            chat.token,
+            topic: 'parser',
+            kind: DecisionKind.one,
+            waits: true,
+            markdown:
+                '# Which parser?\n## A. Pratt {rec}\n## B. Recursive descent',
+          );
+          clock = at(40, 0);
+          await world.chats.transcripts.map(chat.chatId);
+        });
+
+        group(
+          "when a desktop that tells its view 100 high opens the models' stream, and its turn comes kept whole,",
+          () {
+            late List<String> held;
+
+            setUpAll(() async {
+              held = [
+                for (final item in (await world.wholeModelOf(
+                  world.watch(view: desktop),
+                  chat.chatId,
+                )).turn.items)
+                  if (item.kind == ChatItemKind.decisionCard)
+                    'card'
+                  else if (item.kind == ChatItemKind.toolCall ||
+                      item.kind == ChatItemKind.runRest)
+                    item.id,
+              ];
+            });
+
+            test(
+              "then the chat's turn holds the decision's card where it came, between the run's twentieth call and the rest after it.",
+              () {
+                expect(
+                  held.skipWhile((id) => id != 't3b20-call').take(3),
+                  ['t3b20-call', 'card', 'rest:t3b21-call'],
                 );
               },
             );
@@ -1058,9 +1118,9 @@ void main() {
             );
 
             test(
-              "then it reads 42 pages: the 39 of the third batch's run after the card one by one, the page that starts the run twice, once for the skip it stopped, and the page of your second batch's reply.",
+              "then it reads 41 pages, as its map no longer holds the card's line: the 39 of the third batch's run after the card one by one, the page that starts the run, and the page of your second batch's reply (S598).",
               () {
-                expect(pagesRead, 42);
+                expect(pagesRead, 41);
               },
             );
           },
@@ -1186,9 +1246,9 @@ void main() {
                 });
 
                 test(
-                  "then its fill reads twelve pages, skipping each run's middle.",
+                  "then its fill reads eight times, each piece above its turn once, from where the map says it starts (S598).",
                   () {
-                    expect(pagesReadAgain, 12);
+                    expect(pagesReadAgain, 8);
                   },
                 );
               },
@@ -1295,9 +1355,12 @@ void main() {
                 });
 
                 test(
-                  'then the stream tells its turn again with its fill above it: batch 1\'s last call and reply, your "Run batch 2.", its last four calls and reply, your "Run batch 3." and its last four calls.',
+                  'then the stream tells its turn again with its fill above it: batch 1\'s last four calls and reply, its run whole at the fill\'s top, your "Run batch 2.", its last four calls and reply, your "Run batch 3." and its last four calls (S598).',
                   () {
                     expect(drawnOf(whole.turn.items), [
+                      't1b37-call',
+                      't1b38-call',
+                      't1b39-call',
                       't1b40-call',
                       'r1',
                       'p2',
@@ -1385,9 +1448,12 @@ void main() {
               });
 
               test(
-                'then the stream tells its turn again with its fill above it: batch 1\'s last call and reply, your "Run batch 2.", its last four calls and reply, your "Run batch 3." and its last four calls.',
+                'then the stream tells its turn again with its fill above it: batch 1\'s last four calls and reply, its run whole at the fill\'s top, your "Run batch 2.", its last four calls and reply, your "Run batch 3." and its last four calls (S598).',
                 () {
                   expect(drawnOf(whole.turn.items), [
+                    't1b37-call',
+                    't1b38-call',
+                    't1b39-call',
                     't1b40-call',
                     'r1',
                     'p2',

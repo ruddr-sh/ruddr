@@ -35,6 +35,8 @@ import 'thread_routing.dart';
 import 'turn_fill.dart';
 import 'whole_at.dart';
 
+part 'piece_pages.dart';
+
 /// One session as its `ruddr.s.<session id>` label tells it (SPEC §9.1).
 typedef LabelledSession = ({
   String sessionId,
@@ -632,10 +634,22 @@ final class TranscriptService {
   /// [_stampedMerge]).
   ///
   /// Throws [FormatException] for a cursor this server did not make.
-  Future<ChatPage> page(int chatId, {String? before}) async =>
-      _outPage(await _page(chatId, before: before));
+  ///
+  /// With [pieces], a page above the cursor [before] is as long as what
+  /// the thread draws fills the devices' view, a piece more, where the
+  /// chat's map is cut (S598; [_piecesPage]); else, and without it, one
+  /// of the transcripts' items read as far as a page reads.
+  Future<ChatPage> page(
+    int chatId, {
+    String? before,
+    bool pieces = false,
+  }) async => _outPage(await _page(chatId, before: before, pieces: pieces));
 
-  Future<ChatPage> _page(int chatId, {String? before}) async {
+  Future<ChatPage> _page(
+    int chatId, {
+    String? before,
+    bool pieces = false,
+  }) async {
     final chat = chatOf(chatId);
     if (chat == null) return ChatPage(items: [], before: null);
     _letGoInactive();
@@ -645,6 +659,10 @@ final class TranscriptService {
       }
     } else if (await _keptOlder(chatId, before) case final kept?) {
       return kept;
+    } else if (pieces) {
+      if (await _piecesPage(chat, chatId, before) case final page?) {
+        return page;
+      }
     }
     return (await _read(chat, chatId, before: before)).page;
   }
@@ -860,12 +878,13 @@ final class TranscriptService {
 
   /// What fills [view] above [turn], chat [chatId]'s turn, whose items
   /// begin where [lead] says the turns stand, [before] the cursor of the
-  /// page above it (A170; [fillAbove]): read from the turn up, a page at a
-  /// time, as far as the view and a piece more need, or to the chat's
-  /// start; null for a turn that starts the chat. A run that spans pages
-  /// has its middle skipped where the chat's map allows it (A171;
-  /// [_skipped]): the page that starts it is read in place of those
-  /// between, and a rest stands for what they hold. With
+  /// page above it (A170; [fillAbove]): read from the turn up, as far as
+  /// the view and a piece more need, or to the chat's start; null for a
+  /// turn that starts the chat. Where the chat's map is cut, it reads by
+  /// the map's pieces (S598; [_piecesBefore]), each whole, a run as its
+  /// last four lines and a rest; else a page at a time, and a run at its
+  /// top whose start the map holds is held whole, a rest for its places
+  /// above (S598; [_wholeTop]). With
   /// [previous], the fill the turn before it kept, and [previousTurn], that
   /// turn's items: the turn that ended joins it, by its items' ids, and
   /// what it held reads no page again.
@@ -898,18 +917,32 @@ final class TranscriptService {
       }
     }
     var reads = 0;
-    // Every page the fill reads counts, the skip's too, whether it skips
-    // with it or not.
+    // Every read of the transcripts counts, a page's or a piece's.
     Future<_ReadPage> readAt(String cursor) {
       reads++;
       return _read(chat, chatId, before: cursor, rows: rows);
     }
 
-    // The chat's kept map, looked for once, as the first skip needs it;
-    // and the stretches whose page, read, started no run to skip with.
+    // The chat's kept map with its pieces, looked for once, as the first
+    // read above the turn needs it.
     KeptMap? map;
     var mapped = false;
-    final refused = <int>{};
+    Future<KeptMap?> mapOf() async {
+      if (mapped) return map;
+      mapped = true;
+      rows ??= await transcriptsOf(chatId);
+      final kept = await _keptMapFor(
+        chat,
+        chatId,
+        rows!,
+        await _recordedLinesOf(chatId),
+      );
+      return map = kept?.pieces == null ? null : kept;
+    }
+
+    // Whether what it holds at its top was read by the map's pieces, each
+    // whole from its start.
+    var whole = false;
     while (true) {
       final filled = fillAbove(
         above: above,
@@ -919,49 +952,76 @@ final class TranscriptService {
         turnBefore: turnBefore,
         view: view,
         createdAt: chat.createdAt,
+        wholeTop: whole,
       );
       if (filled.filled || next == null) {
+        final topped = whole || !filled.filled
+            ? filled
+            : await _wholeTop(chat, chatId, filled, await mapOf(), rows!);
         if (reads > 0) fillReads[chatId] = (fillReads[chatId] ?? 0) + reads;
-        return filled;
+        return topped;
       }
       final cursor = next;
-      if (!mapped) {
-        mapped = true;
-        rows ??= await transcriptsOf(chatId);
-        map = await _keptMapFor(
-          chat,
-          chatId,
-          rows,
-          await _recordedLinesOf(chatId),
-        );
-      }
-      final skip = map == null
+      final pieced = await mapOf();
+      final read = pieced == null
           ? null
-          : await _skipped(
+          : await _piecesBefore(
               chat,
               chatId,
-              map,
+              pieced,
               rows: rows!,
-              edge: [for (final held in above) held.item, ...turn],
-              edgeLead: leads,
-              edgeCursor: cursor,
-              read: readAt,
-              refused: refused,
+              cursor: cursor,
+              count: piecesPerPage,
+              leadAt: leads,
+              heldBelow: _runHeld(
+                [
+                  for (final held in above) held.item,
+                  ...turn,
+                ],
+                leads,
+                createdAt: chat.createdAt,
+              ),
             );
-      if (skip != null) {
-        above = [...skip.held, ...above];
-        leads = skip.lead;
-        next = skip.before;
+      if (read != null) {
+        reads += read.reads;
+        above = [...read.held, ...above];
+        leads = read.lead;
+        next = read.before;
+        whole = true;
         continue;
       }
-      final read = await readAt(cursor);
+      final page = await readAt(cursor);
       above = [
-        for (final item in read.page.items) (item: item, from: cursor),
+        for (final item in page.page.items) (item: item, from: cursor),
         ...above,
       ];
-      leads = read.page.lead;
-      next = read.page.before;
+      leads = page.page.lead;
+      next = page.page.before;
+      whole = false;
     }
+  }
+
+  /// How many places of the run open where [items] begin, as [lead] says
+  /// it is, [items] hold as its lines, as the thread draws them, up to its
+  /// last four: those before the first item that draws anything else.
+  /// Null with no run open there.
+  static int? _runHeld(
+    List<ChatItem> items,
+    ChatPageLead? lead, {
+    DateTime? createdAt,
+  }) {
+    if (lead?.runId == null) return null;
+    final fold = ThreadFold.at(lead, createdAt: createdAt);
+    var held = 0;
+    for (final item in items) {
+      final step = fold.take(item);
+      if (step == FoldStep.none || step == FoldStep.joinsBubble) continue;
+      if (step == FoldStep.run && held > 0) break;
+      if (step != FoldStep.run && step != FoldStep.joinsRun) break;
+      held += placesOf(item);
+      if (held >= runOpenLines) break;
+    }
+    return held;
   }
 
   /// Chat [chatId]'s kept map (S119) whose stretches keep their leads
@@ -984,7 +1044,8 @@ final class TranscriptService {
         kept.stretches.isNotEmpty &&
         kept.hasLeads &&
         kept.leftOut == _leftOutUpTo(chatId, kept.cutTo) &&
-        kept.runs == _runsInto(kept, lines);
+        kept.runs == _runsInto(kept, lines) &&
+        kept.holdsLines(lines);
     if (_maps[chatId] case final kept?) return current(kept) ? kept : null;
     if (_leadless.contains(chatId)) return null;
     final kept = await _keeper.load(chatId, createdAt: chat.createdAt);
@@ -1202,137 +1263,6 @@ final class TranscriptService {
       ),
       turn: (yours: fold.yours, start: fold.turnStart),
       run: run,
-    );
-  }
-
-  /// The page that starts the run a fill's oldest page begins in the middle
-  /// of, read in place of the pages between (A171), its items held as it
-  /// holds them, and after them a rest that stands for the places between,
-  /// read back from [edgeCursor]; with its lead and its own cursor. Null
-  /// where the skip can't stand for what it leaves unread, which a fill
-  /// reads page by page as before (A170).
-  ///
-  /// The oldest page's edge, where [edgeCursor] reads on from, is placed
-  /// among [map]'s stretches. The stretches below it, back to the newest
-  /// that starts a piece the thread draws, start none: what they hold
-  /// joins the run that piece is, and the page at that stretch's top
-  /// starts it. The run open at the edge, as [edgeLead] names it (S238),
-  /// is the one open at that stretch's top, as its lead keeps it, and how
-  /// many places it reached at the edge, less those at that top, is how
-  /// many the rest stands for. The edge's items, [edge], from the oldest
-  /// page's first on, hold the run's lines it shows open: else the next
-  /// page holds some, and is read. A line of Ruddr's own, [isRuddrs],
-  /// whose time falls between, where no unread line can tell it stands,
-  /// reads page by page. It reads with [read], which counts each page the
-  /// fill reads, the one it skips with or not; and a stretch whose page,
-  /// read, ends in no run, as one a line of Ruddr's own came at the end of
-  /// since the map was cut, goes into [refused], and is never read for a
-  /// skip again in the fill.
-  Future<({List<Held> held, ChatPageLead? lead, String? before})?> _skipped(
-    Chat chat,
-    int chatId,
-    KeptMap map, {
-    required List<ChatTranscript> rows,
-    required List<ChatItem> edge,
-    required ChatPageLead? edgeLead,
-    required String edgeCursor,
-    required Future<_ReadPage> Function(String cursor) read,
-    required Set<int> refused,
-  }) async {
-    final edgeRun = runOfLead(edgeLead);
-    if (edge.isEmpty || edgeRun == null || edgeRun.id == null) return null;
-    if (edgeRun.at == 0) return null;
-    // The run's lines from the edge on, as long as one run draws them, a
-    // rest's as many as it stands for: those it shows open among them.
-    final fold = ThreadFold.at(edgeLead, createdAt: chat.createdAt);
-    var shown = 0;
-    for (final item in edge) {
-      final step = fold.take(item);
-      if (step == FoldStep.none || step == FoldStep.joinsBubble) continue;
-      if (step == FoldStep.run && shown > 0) break;
-      if (step != FoldStep.run && step != FoldStep.joinsRun) break;
-      shown += placesOf(item);
-      if (shown >= runOpenLines) break;
-    }
-    if (shown < runOpenLines) return null;
-    final at = _decode(edgeCursor, rows);
-    final files = chatFiles(chatId, at.path.reversed.toList());
-    final below = _stretchBelow(
-      map,
-      files,
-      PagePosition(files.length - 1, at.offset),
-    );
-    if (below == null || below < 0) return null;
-    final stretches = map.stretches;
-    bool startsNone(KeptStretch stretch) =>
-        stretch.messages + stretch.runs + stretch.lines == 0;
-    // The stretch the edge falls in, read in part, is one of those it
-    // skips, unless the edge is its bottom.
-    final aligned =
-        stretches[below].session == files.last.key &&
-        stretches[below].offset == at.offset;
-    var start = aligned || below == stretches.length - 1 ? below : below + 1;
-    if (!aligned && below == stretches.length - 1) return null;
-    final top = start;
-    while (start >= 0 && startsNone(stretches[start])) {
-      start--;
-    }
-    // None skipped: the next page is read as any is.
-    if (start < 0 || start == top) return null;
-    final ends = stretches[start].lead!.run;
-    if (ends.id != edgeRun.id || ends.at > edgeRun.at) return null;
-    final after = stretches[start + 1];
-    final from = after.first ?? after.from;
-    final edgeAt = edge.first.at;
-    final lines = await _recordedLinesOf(chatId);
-    if (lines.any(
-      (line) =>
-          !line.at.isBefore(from) && line.at.isBefore(edgeAt) && isRuddrs(line),
-    )) {
-      return null;
-    }
-    final cursor = _stretchCursor(map, start, {
-      for (final row in rows) row.sessionId: row,
-    });
-    if (refused.contains(start)) return null;
-    final started = await read(cursor);
-    final page = started.page;
-    // The piece it ends with: the run the places between join.
-    final drawn = ThreadFold.at(
-      page.lead,
-      fromStart: page.before == null,
-      createdAt: chat.createdAt,
-    )..takeAll(page.items);
-    if (!drawn.inRun) {
-      refused.add(start);
-      return null;
-    }
-    final places = edgeRun.at - ends.at;
-    return (
-      held: <Held>[
-        for (final item in page.items) (item: item, from: cursor),
-        if (places > 0)
-          (
-            item: ChatItem(
-              id: '$restPrefix${edgeRun.id}@${ends.at}',
-              kind: ChatItemKind.runRest,
-              truncated: false,
-              running: false,
-              queued: false,
-              wholeLength: places,
-              wholeAt: edgeCursor,
-              lead: edgeLead,
-              at: from,
-              runId: edgeRun.id,
-              runAt: ends.at,
-              // It stands for its transcript's places (S242).
-              fromTranscript: true,
-            ),
-            from: edgeCursor,
-          ),
-      ],
-      lead: page.lead,
-      before: page.before,
     );
   }
 
@@ -2438,15 +2368,16 @@ final class TranscriptService {
         held != null &&
         _stillHolds(held, bySession, ends) &&
         held.leftOut == _leftOutUpTo(chatId, held.cutTo) &&
-        held.runs == _runsInto(held, lines);
+        held.runs == _runsInto(held, lines) &&
+        held.holdsLines(lines);
     final kept = holds
         ? held
         : KeptMap(fold: ThreadFold(createdAt: chat.createdAt));
     _maps[chatId] = kept;
-    // One kept before its stretches kept their leads (A171) goes on as it
-    // is, its pages reading their leads as before, and is cut anew in the
-    // background, never awaited.
-    if (!kept.hasLeads) _recutLater(chatId, kept);
+    // One kept before its stretches kept their leads (A171), or its pieces
+    // (S598), goes on as it is, its pages read as before, and is cut anew
+    // in the background, never awaited.
+    if (!kept.hasLeads || !kept.hasPieces) _recutLater(chatId, kept);
     final (:map, :cut) = await _extended(
       chat,
       chatId,
@@ -2589,11 +2520,18 @@ final class TranscriptService {
       final pager = _pager(_adapterOf(chat, pass: pass));
       minItems = pager.minItems;
       final ledgerOf = _ledgerOf(chat);
+      // Where each item it draws starts, as the map's pieces keep it.
+      final places = <String, LinePlace>{};
       final page = await pager.page(
         files,
         before: top,
         ledgerOf: ledgerOf,
         pass: pass,
+        drawnAt: (key, offset, items) {
+          for (final (skip, item) in items.indexed) {
+            places[item.id] = (session: key, offset: offset, skip: skip);
+          }
+        },
       );
       final row = parts[top.index];
       // A page that went on into older transcripts holds the current
@@ -2605,6 +2543,7 @@ final class TranscriptService {
         offset: top.offset ?? ends[row.sessionId]!,
         items: page.items,
         current: ofCurrent,
+        places: places,
       ));
       at = page.before;
     }
@@ -2831,10 +2770,45 @@ final class TranscriptService {
         runs,
       );
       // Its places as a page read stamps them, without the tries a lost
-      // connection's line stands for (S244).
-      stamps.stampAll(withoutTries(page.items, runs));
+      // connection's line stands for (S244): each one's stamp, and the run
+      // open after it.
+      final stamped = <String, ({ChatItem item, OpenRun after})>{};
+      var running = stamps.run!;
+      for (final item in withoutTries(page.items, runs)) {
+        stamped[item.id] = (item: stamps.stamp(item), after: stamps.run!);
+      }
       if (items.isEmpty) continue;
-      final counts = (kept.fold..takeAll(items)).cut();
+      // Each piece the thread draws, as it begins (S598).
+      for (final item in items) {
+        final fold = kept.fold;
+        final stand = (
+          yours: fold.yours,
+          turnEnded: fold.turnEnded,
+          start: fold.turnStart,
+        );
+        final call = item.kind == ChatItemKind.notice ? item.toolCallId : null;
+        final named = call != null && fold.madeInYours(call) ? call : null;
+        final step = fold.take(item);
+        final transcripts = stamped[item.id];
+        if (kept.pieces case final pieces?) {
+          _takePiece(
+            pieces,
+            step,
+            transcripts?.item ?? item,
+            stand: stand,
+            run: running,
+            place: transcripts == null ? null : page.places[item.id],
+            named: named,
+            after: (
+              yours: fold.yours,
+              turnEnded: fold.turnEnded,
+              start: fold.turnStart,
+            ),
+          );
+        }
+        if (transcripts != null) running = transcripts.after;
+      }
+      final counts = kept.fold.cut();
       final stretch = kept.stretches.length;
       kept.stretches.add(
         KeptStretch(
@@ -2862,6 +2836,99 @@ final class TranscriptService {
     }
     kept.run = stamps.run!;
     return left;
+  }
+
+  /// Takes [item], newer than every one [pieces] holds, which the thread
+  /// draws as [step], into them (S598): a message or a line alone starts a
+  /// piece of its own, a run's first line a run, which each line after it
+  /// joins; one of Ruddr's own lines that joins a piece otherwise joins it
+  /// by its id. [stand] is where the turns stand before it and [after]
+  /// after it, [run] the run open before it; [place] where it starts in
+  /// the transcripts, null for one of Ruddr's own lines, which the
+  /// transcripts' next item gives the pieces it starts; [named], the call
+  /// of yours made before it that it names, for a notice.
+  static void _takePiece(
+    List<KeptPiece> pieces,
+    FoldStep step,
+    ChatItem item, {
+    required TurnStand stand,
+    required OpenRun run,
+    required LinePlace? place,
+    required String? named,
+    required TurnStand after,
+  }) {
+    if (place != null) {
+      // Ruddr's own pieces before it start where it does.
+      for (var at = pieces.length - 1; at >= 0; at--) {
+        if (pieces[at].place != null) break;
+        pieces[at].place = place;
+      }
+    }
+    KeptPiece pieceOf(PieceKind kind) => KeptPiece(
+      kind: kind,
+      place: place,
+      recorded: isRuddrs(item) ? item.id : null,
+      at: item.at,
+      lead: (
+        yours: stand.yours,
+        turnEnded: stand.turnEnded,
+        start: stand.start,
+        run: run,
+      ),
+    );
+    switch (step) {
+      case FoldStep.bubble:
+        pieces.add(pieceOf(PieceKind.message));
+      case FoldStep.alone:
+        pieces.add(pieceOf(PieceKind.alone));
+      case FoldStep.run:
+        final piece = pieceOf(PieceKind.run);
+        pieces.add(piece);
+        _joinRun(piece, item, place: place, stand: stand, after: after);
+      case FoldStep.joinsRun:
+        if (pieces.lastOrNull case final piece?
+            when piece.kind == PieceKind.run) {
+          _joinRun(piece, item, place: place, stand: stand, after: after);
+        }
+      case FoldStep.joinsBubble || FoldStep.none:
+        if (isRuddrs(item)) pieces.lastOrNull?.joined.add(item.id);
+    }
+    if (named != null) pieces.lastOrNull?.calls.add(named);
+  }
+
+  /// [item], stamped with its place in its run (S238) unless it is one of
+  /// Ruddr's own lines, as [run]'s newest line, which starts at [place],
+  /// the turns standing as [stand] before it and [after] after it.
+  static void _joinRun(
+    KeptPiece run,
+    ChatItem item, {
+    required LinePlace? place,
+    required TurnStand stand,
+    required TurnStand after,
+  }) {
+    if (run.open.isEmpty) {
+      run.inner = after;
+    } else if (after != run.inner) {
+      run.steady = false;
+    }
+    if (isRuddrs(item) && item.runAt == null) {
+      run.ruddrs.add((id: item.id, at: run.places));
+    } else {
+      if (run.runId == null) {
+        run
+          ..runId = item.runId
+          ..from = item.runAt ?? 0
+          ..firstId = item.id;
+      }
+      run.places += placesOf(item);
+    }
+    run.open.add((
+      place: place,
+      recorded: isRuddrs(item) ? item.id : null,
+      at: item.at,
+      stand: stand,
+    ));
+    if (run.open.length > runOpenLines) run.open.removeAt(0);
   }
 
   /// The threads' spans chat [chatId]'s transcripts leave out of it up to
@@ -4085,6 +4152,7 @@ typedef _MapPage = ({
   int offset,
   List<ChatItem> items,
   int current,
+  Map<String, LinePlace> places,
 });
 
 /// The turn a page's lead is in ([ChatPageLead.yours]), as the next older

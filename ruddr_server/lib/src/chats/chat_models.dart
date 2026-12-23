@@ -422,7 +422,9 @@ final class ChatModels {
   /// cut as a model's are, sent as soon as they're read, and the decisions
   /// and pages its cards and lines hold, each as it stands, a page's
   /// questions among the decisions, as [_historyOf] brings them for [app],
-  /// the paired app that read it.
+  /// the paired app that read it. With [pieces], as long as what the
+  /// thread draws of it fills the devices' view (S598;
+  /// TranscriptService.page).
   ///
   /// Throws [AgentException]: `notFound` for a chat this server doesn't
   /// have, `invalid` for a cursor it didn't make.
@@ -430,6 +432,7 @@ final class ChatModels {
     int chatId,
     String before, {
     int? app,
+    bool pieces = false,
   }) async {
     if (!agents.isLoaded) await agents.loaded;
     if (agents.chat(chatId) == null) {
@@ -440,7 +443,7 @@ final class ChatModels {
     }
     final ChatPage page;
     try {
-      page = await transcripts.page(chatId, before: before);
+      page = await transcripts.page(chatId, before: before, pieces: pieces);
     } on FormatException catch (error) {
       throw AgentException(
         kind: AgentErrorKind.invalid,

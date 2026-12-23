@@ -1717,29 +1717,6 @@ final desktop = ChatView(
 /// 09:00 on 28 November, [seconds] seconds on.
 DateTime at(int seconds) => DateTime.utc(2026, 11, 28, 9, 0, seconds);
 
-/// The items of chat [chatId]'s history read back from [rest]'s cursor,
-/// a page at a time, to the page that holds the line at the place the
-/// rest begins at, by its run, oldest first.
-Future<List<ChatItem>> readBack(
-  ModelWorld world,
-  int chatId,
-  ChatItem rest,
-) async {
-  final pages = <List<ChatItem>>[];
-  String? before = rest.wholeAt;
-  while (before != null) {
-    final history = await world.models.historyBefore(chatId, before);
-    pages.insert(0, history.items);
-    if (history.items.any(
-      (item) => item.runId == rest.runId && item.runAt == rest.runAt,
-    )) {
-      break;
-    }
-    before = history.before;
-  }
-  return [for (final page in pages) ...page];
-}
-
 /// Each item chat [chatId]'s stream holds now: its latest model's turn,
 /// then what it told after, in order, an item told again after its first.
 Future<List<ChatItem>> heldLive(ModelStream stream, int chatId) async => [

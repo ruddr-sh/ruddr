@@ -32,13 +32,23 @@ class ChatEndpoint extends Endpoint {
   /// as soon as its items are read while a `chats.watchModels` stream of
   /// the app that calls holds the chat (chat-open/p1 A): its records come
   /// on that stream, then a `follows` keyed by [before]
-  /// (ChatHistory.follows).
-  Future<ChatHistory> history(Session session, int chatId, String before) =>
-      RuddrServices.chatModels.historyBefore(
-        chatId,
-        before,
-        app: Pairing.appOf(session),
-      );
+  /// (ChatHistory.follows). With [pieces], a page is as long as what the
+  /// thread draws of it fills the devices' view, a piece more, each
+  /// message, line alone and run whole, a run as its last four lines and
+  /// a rest, where the chat's map is cut (S598); without it, and past
+  /// there, a page holds the transcripts' items as far as a page reads,
+  /// as an older app reads them.
+  Future<ChatHistory> history(
+    Session session,
+    int chatId,
+    String before, {
+    bool? pieces,
+  }) => RuddrServices.chatModels.historyBefore(
+    chatId,
+    before,
+    app: Pairing.appOf(session),
+    pieces: pieces ?? false,
+  );
 
   /// The history above chat [chatId]'s turn that fills the first view of
   /// the devices' chat panel (A170), as its model would hold it, for the
