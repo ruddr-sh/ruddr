@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:ruddr_server/src/grok/grok_sdk.dart';
 import 'package:ruddr_server/src/machine/data_fill.dart';
 import 'package:test/test.dart';
 
@@ -121,6 +122,101 @@ void main() {
 
         expect(Directory('$root/data/cursor').existsSync(), isFalse);
       });
+    },
+  );
+
+  group(
+    'Given a data folder the app\'s build b1 filled with Cursor\'s SDK beside Grok\'s reader, as builds from before S575 held it, and the app\'s build b2, whose lock names the same SDK and which holds none,',
+    () {
+      late String root;
+
+      setUp(() async {
+        root = await newScratch('data-fill');
+        await writeFiles('$root/data', {
+          'filled': 'b1\n',
+          'grok/reader.mjs': '// reads\n',
+          'grok/package-lock.json': sdkLock,
+          'grok/node_modules/@cursor/sdk/package.json': '{}',
+          'grok/node_modules/@cursor/sdk/index.js': '// the SDK\n',
+          'grok/node_modules/zod/package.json': '{}',
+        });
+        await writeFiles('$root/b2', {
+          'config/changes.json': changesOf('b2'),
+          'grok/reader.mjs': '// reads by --sdk\n',
+          'grok/package-lock.json': sdkLock,
+        });
+      });
+
+      test(
+        'when the server starts from b2, '
+        'then it finds the SDK its lock names, with nothing to fetch.',
+        () async {
+          await fill(root, 'b2');
+
+          final sdk = GrokSdk(
+            lock: '$root/data/grok/package-lock.json',
+            folder: '$root/data/grok-sdk',
+          ).ready;
+          expect(
+            {
+              'SDK': textAt('$sdk/node_modules/@cursor/sdk/index.js'),
+              'its module': textAt('$sdk/${GrokSdk.entryName}'),
+              'reader': textAt('$root/data/grok/reader.mjs'),
+              'beside the reader': Directory(
+                '$root/data/grok/node_modules',
+              ).existsSync(),
+            },
+            {
+              'SDK': '// the SDK\n',
+              'its module': 'export * from \'@cursor/sdk\';\n',
+              'reader': '// reads by --sdk\n',
+              'beside the reader': false,
+            },
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a data folder the app\'s build b1 filled with Cursor\'s SDK beside Grok\'s reader, zod, which it needs, gone from it since, and the app\'s build b2, whose lock names the same SDK,',
+    () {
+      late String root;
+
+      setUp(() async {
+        root = await newScratch('data-fill');
+        await writeFiles('$root/data', {
+          'filled': 'b1\n',
+          'grok/package-lock.json': sdkLock,
+          'grok/node_modules/@cursor/sdk/package.json': '{}',
+        });
+        await writeFiles('$root/b2', {
+          'config/changes.json': changesOf('b2'),
+          'grok/package-lock.json': sdkLock,
+        });
+      });
+
+      test(
+        'when the server starts from b2, '
+        'then its data folder is filled, with none of that SDK in it, which it fetches whole.',
+        () async {
+          final filled = await fill(root, 'b2');
+
+          expect(
+            {
+              'filled': filled,
+              'SDK': GrokSdk(
+                lock: '$root/data/grok/package-lock.json',
+                folder: '$root/data/grok-sdk',
+              ).ready,
+              'beside the reader': Directory(
+                '$root/data/grok/node_modules',
+              ).existsSync(),
+            },
+            {'filled': true, 'SDK': null, 'beside the reader': false},
+          );
+        },
+      );
     },
   );
 

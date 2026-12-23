@@ -14,6 +14,7 @@ import 'package:ruddr_server/src/grok/grok_reader.dart';
 import '../../test/contract/support/kit.dart';
 import '../sanitize_recording.dart' as recording;
 import '../sanitize_transcript.dart' as transcript;
+import 'bring_sdk.dart';
 import 'hooks.dart';
 
 /// The phases of a session whose transcripts a kit keeps, in the order
@@ -333,9 +334,11 @@ String _terminal(String folder, Map<String, String> hides) {
 
 /// The store a run kept in [from] made a kit's in [into], by the reader's
 /// own `kit_store.mjs` beside it, on its agent's own Node, as the reader
-/// runs: Grok's, of your Grok's home ([GrokReader.nodeOf]).
+/// runs: Grok's, of your Grok's home ([GrokReader.nodeOf]), on Cursor's SDK
+/// from your caches, fetched first when it isn't there ([bringGrokSdk]).
 ///
-/// Throws [StateError] when there's no Node to run it on, or it fails.
+/// Throws [StateError] when there's no Node to run it on, or it fails, and
+/// what [bringGrokSdk] throws when the SDK doesn't come.
 Future<void> _kitStore(
   AgentKind kind,
   String from,
@@ -356,6 +359,7 @@ Future<void> _kitStore(
     from,
     into,
     jsonEncode(recording.sameLength(hides)),
+    ...['--sdk', await bringGrokSdk(stderr.writeln)],
   ]);
   if (ran.exitCode != 0) {
     throw StateError('kit_store.mjs $from: ${ran.stderr}'.trim());

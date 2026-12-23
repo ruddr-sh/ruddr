@@ -8,7 +8,10 @@
 #
 #   tool/ci/server.sh 2 4
 #
-# Its jobs are RUDDR_TEST_JOBS, 2 unless set, a runner's cores.
+# Its jobs are RUDDR_TEST_JOBS, 2 unless set, a runner's cores. Cursor's
+# SDK, which Grok's reader runs on, comes from npm before them all, so no
+# test waits for it: each run fetches its own, as one kept between runs
+# would be ours to hand out (S575).
 set -euo pipefail
 # The part's tests, in its package's folder: their one list, which
 # ruddr_server/tool/ci_parts.dart reads too, for what they read by path
@@ -20,7 +23,7 @@ total=$2
 cd "$(dirname "$0")/../.."
 tool/ci/fetch.sh ruddr_client ruddr_server
 cd "$package"
-tool/grok_sdk.sh
+dart run tool/grok_sdk.dart
 # A path a line, none with a space; a tool that refuses ends the job.
 # shellcheck disable=SC2086 # each folder a word
 paths=$(dart run tool/test_batches.dart --batches 40 $tests)

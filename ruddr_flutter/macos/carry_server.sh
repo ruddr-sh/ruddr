@@ -16,11 +16,8 @@
 # only reaches a server elsewhere registers nothing). A build that carries
 # none takes out what an earlier build into the same app carried.
 #
-# The SDK Grok's reader runs on is never installed here: the Mac has no
-# npm. Copy ruddr_server/grok/node_modules from a Linux checkout first,
-# where tool/grok_sdk.sh installed it, with its stamp: it holds no native
-# code. A build without it, or with one another lock made, stops and says
-# so.
+# The SDK Grok's reader runs on isn't carried: the server fetches it from
+# npm on a Mac that has Grok (S575), so a build takes neither it nor npm.
 set -eu
 
 contents=$TARGET_BUILD_DIR/$CONTENTS_FOLDER_PATH
@@ -54,7 +51,7 @@ repo=$(cd "$PROJECT_DIR/../.." && pwd)
 built=$TARGET_TEMP_DIR/server
 
 rm -rf "$built" "$built.part"
-GROK_SDK=carried DART="$FLUTTER_ROOT/bin/dart" \
+DART="$FLUTTER_ROOT/bin/dart" \
   "$repo/ruddr_server/tool/build_bundle.sh" "$built"
 rm -rf "$server"
 mkdir -p "$(dirname "$server")" "$agents"

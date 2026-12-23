@@ -7,68 +7,19 @@ import '../support/scratch_files.dart';
 
 /// The Mac app's build phase "Carry the server" (S308;
 /// ruddr_flutter/macos/carry_server.sh), run as Xcode runs it, on a scratch
-/// checkout whose Dart and npm are stand-ins that say when they ran: a
-/// Release build carries the server and its LaunchAgent, never installing
-/// the SDK Grok's reader runs on, which comes from Linux; a build that
-/// names its server carries neither.
+/// checkout whose Dart and npm are stand-ins, npm's saying when it ran: a
+/// Release build carries the server and its LaunchAgent, never the SDK
+/// Grok's reader runs on, which the server fetches itself (S575); a build
+/// that names its server carries neither.
 void main() {
   group(
-    'Given a checkout whose SDK of Grok\'s reader was never copied from Linux,',
-    () {
-      late String root;
-      late ProcessResult carried;
-
-      setUpAll(() async {
-        root = await _checkout('carry-no-sdk');
-      });
-
-      group('when a Release build that names no server carries it,', () {
-        setUpAll(() async {
-          carried = await _carry(
-            root,
-            into: 'release',
-            configuration: 'Release',
-            defines: [],
-          );
-        });
-
-        test('then npm never runs.', () {
-          expect(File('$root/npm-ran').existsSync(), isFalse);
-        });
-
-        test(
-          'then the build stops, saying where the SDK comes from.',
-          () {
-            expect(
-              (carried.exitCode, carried.stderr),
-              (
-                1,
-                "grok_sdk.sh: Cursor's SDK isn't in grok/node_modules as grok/package-lock.json locks it: run tool/grok_sdk.sh where npm is, as on Linux, and copy grok/node_modules here, its .ruddr-lock with it\n"
-                    "build_bundle.sh: Grok's reader's SDK isn't there as its lock says; no bundle was made.\n",
-              ),
-            );
-          },
-        );
-
-        test('then the app carries no server.', () {
-          expect(
-            Directory('$root/release/Ruddr.app').existsSync(),
-            isFalse,
-          );
-        });
-      });
-    },
-  );
-
-  group(
-    'Given a checkout with the SDK of Grok\'s reader copied from Linux, its stamp its lock\'s SHA-256,',
+    'Given a checkout with the SDK of Grok\'s reader left in it by an earlier build,',
     () {
       late String root;
 
       setUpAll(() async {
         root = await _checkout('carry-sdk');
         await writeFiles('$root/ruddr_server/grok/node_modules', {
-          '.ruddr-lock': '${hashOf(_lock)}\n',
           '@cursor/sdk/index.js': '// the SDK\n',
         });
       });
@@ -94,18 +45,23 @@ void main() {
         });
 
         test(
-          'then the app carries the server, with the SDK of Grok\'s reader.',
+          'then the app carries the server, with Grok\'s reader and its lock, and no file of the SDK.',
           () {
+            const server = 'release/Ruddr.app/Contents/Resources/server';
             expect(
               [
-                File(
-                  '$root/release/Ruddr.app/Contents/Resources/server/bundle/bin/main',
-                ).existsSync(),
-                textAt(
-                  '$root/release/Ruddr.app/Contents/Resources/server/grok/node_modules/@cursor/sdk/index.js',
-                ),
+                File('$root/$server/bundle/bin/main').existsSync(),
+                [
+                  for (final file in Directory(
+                    '$root/$server/grok',
+                  ).listSync(recursive: true))
+                    file.path.substring('$root/$server/grok/'.length),
+                ]..sort(),
               ],
-              [true, '// the SDK\n'],
+              [
+                true,
+                ['package-lock.json', 'package.json', 'reader.mjs'],
+              ],
             );
           },
         );
@@ -198,7 +154,7 @@ void main() {
   );
 
   group(
-    'Given a checkout with the SDK of Grok\'s reader copied from Linux, whose server\'s programs and library read as Mach-O, and whose codesign keeps what it\'s asked,',
+    'Given a checkout whose server\'s programs and library read as Mach-O, and whose codesign keeps what it\'s asked,',
     () {
       late String root;
 
@@ -217,10 +173,6 @@ void main() {
                 'printf \'%s\\n\' "\$*" >> "\$(dirname "\$0")/../codesign-asked"\n',
           },
         );
-        await writeFiles('$root/ruddr_server/grok/node_modules', {
-          '.ruddr-lock': '${hashOf(_lock)}\n',
-          '@cursor/sdk/index.js': '// the SDK\n',
-        });
       });
 
       group(
@@ -300,16 +252,13 @@ final _irohFile = Platform.isMacOS
     ? 'libirohdart_ffi.dylib'
     : 'libirohdart_ffi.so';
 
-/// The checkout's lock of the SDK Grok's reader runs on.
-const _lock = '{"lockfileVersion": 3}\n';
-
 /// A scratch checkout, named for [prefix], as carry_server.sh reaches it:
 /// the server's build scripts and the Mac project's phase and LaunchAgent,
 /// as they are here, with the server's sources each a line; a Dart that
 /// builds each program as a script, and a library beside the server's;
 /// iroh's library, a stand-in, which [_carry] names as this machine's; an
 /// npm that says it ran, in `npm-ran`; and [tools], each a script's body by
-/// its name, first on PATH. The SDK of Grok's reader isn't there.
+/// its name, first on PATH.
 Future<String> _checkout(
   String prefix, {
   Map<String, String> tools = const {},
@@ -319,17 +268,18 @@ Future<String> _checkout(
     '$root/ruddr_server',
     {
       'tool/build_bundle.sh': await File('tool/build_bundle.sh').readAsString(),
-      'tool/grok_sdk.sh': await File('tool/grok_sdk.sh').readAsString(),
       'tool/install.sh': '',
       'tool/uninstall.sh': '',
       'tool/restore.sh': '',
       'config/production.yaml': '',
       'config/models.yaml': '',
-      'grok/package-lock.json': _lock,
+      'grok/reader.mjs': '// reads\n',
+      'grok/package.json': '{}\n',
+      'grok/package-lock.json': '{"lockfileVersion": 3}\n',
       'hooks/on-stop.sh': '',
       'migrations/m1/migration.sql': '',
     },
-    runnable: {'tool/build_bundle.sh', 'tool/grok_sdk.sh'},
+    runnable: {'tool/build_bundle.sh'},
   );
   await Directory('$root/ruddr_client').create();
   await writeFiles(

@@ -91,7 +91,13 @@ final class GrokMirror implements TranscriptMirror {
     ).follow(session, restLines: restLines);
     return MirrorFollow(
       lines: following.lines.handleError(
-        (Object error) => throw MirrorException('$error'),
+        (Object error) => throw switch (error) {
+          GrokReaderWaits(:final failure) => MirrorWaits(
+            '$error',
+            failed: failure != null,
+          ),
+          _ => MirrorException('$error'),
+        },
         test: (error) => error is GrokReaderException,
       ),
       caughtUp: following.caughtUp,

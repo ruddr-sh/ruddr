@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -8,6 +9,7 @@ import 'package:ruddr_server/src/grok/grok_adapter.dart';
 import 'package:ruddr_server/src/grok/grok_mirror.dart';
 import 'package:ruddr_server/src/grok/grok_reader.dart';
 import 'package:ruddr_server/src/grok/grok_reads.dart' show GrokCommands;
+import 'package:ruddr_server/src/grok/grok_sdk.dart';
 import 'package:ruddr_server/src/grok/grok_sessions.dart';
 import 'package:ruddr_server/src/transcripts/pager.dart';
 import 'package:ruddr_server/src/transcripts/summary.dart';
@@ -18,8 +20,10 @@ import 'package:test/test.dart';
 import '../agents/support/fake_terminals.dart';
 import '../grok/support/grok_kit.dart';
 import '../grok/support/grok_mirrors.dart';
+import '../grok/support/sdk_registry.dart';
 import '../hc/support/fake_core.dart';
 import '../hc/support/waits.dart';
+import '../support/scratch_files.dart' show newScratch, writeFiles;
 import 'support/fixtures.dart' show fixtureLines, writeLines;
 
 /// The transcripts the server writes itself (S317; grok/p2 B), for an agent
@@ -180,6 +184,387 @@ void main() {
       },
     );
   });
+
+  group(
+    'Given a Grok whose transcript was caught up at your first message, and the server, started again with no SDK of Cursor\'s, following it, the registry holding its answer (S575),',
+    () {
+      const waits = '5e55e540-c11c-4a1a-8a1a-000000000575';
+      final asked = DateTime.utc(2026, 12, 21, 9);
+      late SdkRegistry registry;
+      late void Function({int? refused}) letGo;
+      late GrokSdk sdk;
+      late GrokMirrors grok;
+      late String address;
+      late DateTime now;
+
+      /// Has Grok hold [turns], the last of which it just ended, each with
+      /// its end, as it keeps them.
+      Future<void> holds(
+        List<({StoredTurn turn, DateTime ended})> turns,
+      ) async {
+        await storesTurns(grokSessionsFolder(grok.home), waits, [
+          for (final (:turn, ended: _) in turns) turn,
+        ]);
+        await grok.keeps(
+          waits,
+          'usage.json',
+          grokUsage([
+            for (final (index, (turn: _, :ended)) in turns.indexed)
+              (
+                number: index + 1,
+                ended: ended,
+                model: 'grok-4.7',
+                calls: 2,
+                tokens: 9000,
+              ),
+          ]),
+        );
+        now = turns.last.ended;
+      }
+
+      /// Has Grok hold its reply to your first message, "There are two.",
+      /// and the end of that turn, as it keeps them.
+      Future<void> replies() => holds([
+        (
+          turn: (
+            asked: 'Count the files.',
+            at: asked,
+            reply: 'There are two.',
+          ),
+          ended: asked.add(const Duration(minutes: 1)),
+        ),
+      ]);
+
+      /// Has Grok work, then rest, as hc reports each.
+      Future<void> rests() async {
+        for (final state in ['working', 'done']) {
+          terminals.status(address, state);
+          await hcHolds(
+            gateway,
+            address: address,
+            shows: (terminal) => terminal.status?.state == state,
+            what: 'it $state',
+          );
+        }
+      }
+
+      /// Has Grok end each of [turns], one after another, resting after each.
+      Future<void> ends(List<({StoredTurn turn, DateTime ended})> turns) async {
+        for (var ended = 1; ended <= turns.length; ended++) {
+          await holds(turns.take(ended).toList());
+          await rests();
+        }
+      }
+
+      /// Two turns: your first message's, which ended at 09:01, and the one
+      /// you asked for at 09:02, which ended at 09:03.
+      final twoTurns = [
+        (
+          turn: (
+            asked: 'Count the files.',
+            at: asked,
+            reply: 'There are two.',
+          ),
+          ended: DateTime.utc(2026, 12, 21, 9, 1),
+        ),
+        (
+          turn: (
+            asked: 'Count the folders.',
+            at: DateTime.utc(2026, 12, 21, 9, 2),
+            reply: 'There are three.',
+          ),
+          ended: DateTime.utc(2026, 12, 21, 9, 3),
+        ),
+      ];
+
+      /// When Grok last answered you, as its row reads it.
+      Future<DateTime?> answeredAt() async => (await summarize([
+        TranscriptFile(key: waits, path: grok.mirrors.fileOf(waits)),
+      ], const GrokAdapter())).answeredAt;
+
+      /// What its transcript says: your messages and its replies by their
+      /// words, any other line by its kind.
+      List<String> says() => [
+        for (final line in grok.linesOf(waits))
+          switch (jsonDecode(line) as Map<String, Object?>) {
+            {'text': final String text} => text,
+            {'grok': final String kind} => 'grok:$kind',
+            final json => '${json['type']}',
+          },
+      ];
+
+      setUp(() async {
+        final package = packedSdk();
+        registry = await SdkRegistry.start()
+          ..gives('@cursor/sdk', package);
+        letGo = registry.holdsOnce('@cursor/sdk');
+        addTearDown(letGo);
+        final root = await newScratch('mirrors-no-sdk');
+        await writeFiles(root, {
+          'grok/package-lock.json': registry.locks({'@cursor/sdk': package}),
+        });
+        sdk = GrokSdk(
+          lock: '$root/grok/package-lock.json',
+          folder: '$root/sdk',
+          // None of its own tries again while a test waits.
+          pause: (_) => const Duration(days: 1),
+          log: printOnFailure,
+        );
+        addTearDown(sdk.close);
+        final before = GrokSdk.here;
+        GrokSdk.here = sdk;
+        addTearDown(() => GrokSdk.here = before);
+        now = asked;
+        grok = await GrokMirrors.follow(
+          gateway,
+          node: grokNodeAlone(),
+          now: () => now,
+        );
+        await storesTurns(grokSessionsFolder(grok.home), waits, [
+          (asked: 'Count the files.', at: asked, reply: null),
+        ]);
+        await writeFiles(grok.mirrors.folder, {
+          '$waits.jsonl':
+              '${jsonEncode({'type': 'userText', 'id': 'turn-1', 'at': asked.toIso8601String(), 'text': 'Count the files.'})}\n',
+          '$waits.version': '${const GrokMirror().linesVersion}',
+        });
+        address = await runs('grok', ['grok', '-s', waits, '--trust']);
+        await toldOn(address, waits);
+        await until(() => registry.asked.isNotEmpty, what: 'the SDK asked for');
+      });
+
+      group(
+        'when it replies and rests, and the SDK comes after,',
+        () {
+          setUp(() async {
+            await replies();
+            terminals.status(address, 'working');
+            terminals.status(address, 'done');
+            await hcHolds(
+              gateway,
+              address: address,
+              shows: (terminal) => terminal.status?.state == 'done',
+              what: 'its rest',
+            );
+            letGo();
+            await until(() => says().length == 3, what: 'its turn whole');
+          });
+
+          test(
+            'then its transcript holds its reply, and its turn\'s end after it.',
+            () {
+              expect(says(), [
+                'Count the files.',
+                'There are two.',
+                'grok:turn',
+              ]);
+            },
+          );
+
+          test('then the SDK came at the first ask.', () {
+            expect(registry.asked, ['@cursor/sdk']);
+          });
+        },
+      );
+
+      group(
+        'when it replies, rests and exits, and the SDK comes after,',
+        () {
+          setUp(() async {
+            await replies();
+            terminals.status(address, 'working');
+            terminals.status(address, 'done');
+            terminals.exit(address, exitCode: 0);
+            await hcHolds(
+              gateway,
+              address: address,
+              shows: (terminal) => !terminal.live,
+              what: 'its end',
+            );
+            letGo();
+            await sdk.get();
+          });
+
+          test(
+            'and its transcript is caught up, '
+            'then it holds its reply, and its turn\'s end after it.',
+            () async {
+              await grok.mirrors.catchUp(AgentKind.grok, waits);
+
+              expect(says(), [
+                'Count the files.',
+                'There are two.',
+                'grok:turn',
+              ]);
+            },
+          );
+
+          test(
+            'and a Grok resumes it, '
+            'then its transcript holds its reply, and its turn\'s end after it.',
+            () async {
+              await runs('grok', ['grok', '--resume', waits, '--trust']);
+              await until(() => says().length == 3, what: 'its turn whole');
+
+              expect(says(), [
+                'Count the files.',
+                'There are two.',
+                'grok:turn',
+              ]);
+            },
+          );
+        },
+      );
+
+      group(
+        'when it ends two turns, at 09:01 and at 09:03, and the SDK comes after,',
+        () {
+          late DateTime? answered;
+
+          setUp(() async {
+            await ends(twoTurns);
+            final caughtUp = grok.mirrors.caughtUp(address);
+            letGo();
+            await caughtUp;
+            answered = await answeredAt();
+          });
+
+          test(
+            'then each turn\'s end comes after its reply, before your next message.',
+            () {
+              expect(says(), [
+                'Count the files.',
+                'There are two.',
+                'grok:turn',
+                'Count the folders.',
+                'There are three.',
+                'grok:turn',
+              ]);
+            },
+          );
+
+          test('then it last answered you at 09:03.', () {
+            expect(answered, DateTime.utc(2026, 12, 21, 9, 3));
+          });
+        },
+      );
+
+      group(
+        'when it ends two turns, at 09:01 and at 09:03, and exits, and the SDK comes after,',
+        () {
+          setUp(() async {
+            await ends(twoTurns);
+            terminals.exit(address, exitCode: 0);
+            await hcHolds(
+              gateway,
+              address: address,
+              shows: (terminal) => !terminal.live,
+              what: 'its end',
+            );
+            letGo();
+            await sdk.get();
+          });
+
+          test(
+            'and its transcript is caught up, '
+            'then each turn\'s end comes after its reply, before your next message.',
+            () async {
+              await grok.mirrors.catchUp(AgentKind.grok, waits);
+
+              expect(says(), [
+                'Count the files.',
+                'There are two.',
+                'grok:turn',
+                'Count the folders.',
+                'There are three.',
+                'grok:turn',
+              ]);
+            },
+          );
+
+          test(
+            'and its transcript is caught up, '
+            'then it last answered you at 09:03.',
+            () async {
+              await grok.mirrors.catchUp(AgentKind.grok, waits);
+
+              expect(await answeredAt(), DateTime.utc(2026, 12, 21, 9, 3));
+            },
+          );
+
+          test(
+            'and a Grok resumes it, '
+            'then each turn\'s end comes after its reply, before your next message.',
+            () async {
+              await runs('grok', ['grok', '--resume', waits, '--trust']);
+              await until(() => says().length == 6, what: 'its turns whole');
+
+              expect(says(), [
+                'Count the files.',
+                'There are two.',
+                'grok:turn',
+                'Count the folders.',
+                'There are three.',
+                'grok:turn',
+              ]);
+            },
+          );
+        },
+      );
+
+      test(
+        'when the server stops, it replies and exits, the SDK comes, and the next server catches its transcript up, '
+        'then it holds its reply.',
+        () async {
+          await grok.mirrors.close();
+          await replies();
+          terminals.exit(address, exitCode: 0);
+          letGo();
+          await sdk.get();
+          final next = await grok.restarted(gateway);
+
+          await next.mirrors.catchUp(AgentKind.grok, waits);
+
+          expect(says(), ['Count the files.', 'There are two.']);
+        },
+      );
+
+      test(
+        'when a resume catches up on it, and the registry answers 503, '
+        'then the resume goes on without its reply.',
+        () async {
+          await replies();
+          final caughtUp = grok.mirrors.caughtUp(address);
+
+          letGo(refused: 503);
+          await caughtUp;
+
+          expect(says(), ['Count the files.']);
+        },
+      );
+
+      test(
+        'when it replies, the registry answers 503, and its row is read again, as you open the chat, '
+        'then the SDK is asked for again at once, and its transcript gains its reply.',
+        () async {
+          await replies();
+          letGo(refused: 503);
+          await until(() => sdk.failure != null, what: 'the try to fail');
+
+          await grok.mirrors.catchUp(AgentKind.grok, waits);
+          await until(() => says().length == 2, what: 'its reply');
+
+          expect(
+            {'says': says(), 'asked': registry.asked},
+            {
+              'says': ['Count the files.', 'There are two.'],
+              'asked': ['@cursor/sdk', '@cursor/sdk'],
+            },
+          );
+        },
+      );
+    },
+  );
 
   group(
     'Given the server following hc for the transcripts it writes, and a Grok on session 8cd064c0-d6b0-4345-8351-548bfd753347, labelled with it, whose store holds what Grok kept at the end of its recorded first turn, and its files as that turn\'s rest found them,',

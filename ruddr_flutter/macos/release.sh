@@ -15,9 +15,7 @@
 # It needs, once (platform/c8): a Developer ID Application identity of the
 # team in your login keychain, codesign allowed to use it; the notary
 # profile ruddr-notary, which `xcrun notarytool store-credentials` keeps
-# there; flutter and pod on PATH; and Grok's reader's SDK in
-# ruddr_server/grok/node_modules, copied from Linux as
-# ruddr_server/tool/grok_sdk.sh says, which the server's bundle carries.
+# there; and flutter and pod on PATH.
 #
 # <folder>, new, gets as it goes:
 #   step        the step running, then the last that ran;

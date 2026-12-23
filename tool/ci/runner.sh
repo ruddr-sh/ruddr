@@ -9,8 +9,8 @@
 #             their own;
 #   grok      Grok's own Node, which Grok's reader runs on, as the runner's
 #             Node (24, at least the 22.13 the SDK needs), where Grok keeps
-#             its runtimes, and Cursor's SDK beside the reader
-#             (ruddr_server/tool/grok_sdk.sh);
+#             its runtimes; the SDK it reads through comes with the
+#             server's tests (tool/ci/server.sh);
 #   shells    zsh and fish, so no login shell's test skips;
 #   user      systemd's user manager, with its bus, which a land's runner
 #             and the guard start their scopes in;
@@ -30,7 +30,6 @@ if [ "${GITHUB_ACTIONS:-}" != true ]; then
   echo "runner.sh: it sets up a GitHub runner, and this isn't one" >&2
   exit 64
 fi
-root=$(cd "$(dirname "$0")/../.." && pwd)
 
 give_hc() {
   version=0.1.18
@@ -53,7 +52,6 @@ give_grok() {
   mkdir -p "$HOME/.grok/runtime/runner/node/bin"
   ln -sf "$node" "$HOME/.grok/runtime/runner/node/bin/node"
   "$HOME/.grok/runtime/runner/node/bin/node" --version
-  "$root/ruddr_server/tool/grok_sdk.sh"
 }
 
 give_shells() {

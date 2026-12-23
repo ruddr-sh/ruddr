@@ -8,6 +8,7 @@ import 'package:test/test.dart';
 import '../backups/support/backup_world.dart' show makeDatabase, rowsOf;
 import '../support/executables.dart' show copyExecutable, writeExecutable;
 import '../support/iroh_library.dart' show irohLibraryPath;
+import '../support/scratch_files.dart' show hashOf, sdkLock, writeFiles;
 import '../support/server_process.dart' show compiledServer;
 
 /// tool/build_bundle.sh, tool/install.sh and tool/uninstall.sh (S138), and
@@ -138,9 +139,8 @@ WantedBy=default.target
               'bundle/lib/libsqlite3.so',
               'config/models.yaml',
               'config/production.yaml',
-              'grok/node_modules/.ruddr-lock',
-              'grok/node_modules/@cursor/sdk/package.json',
               'grok/package-lock.json',
+              'grok/package.json',
               'grok/reader.mjs',
               'hooks/claude-settings.json',
               'hooks/on-permission.sh',
@@ -214,9 +214,8 @@ WantedBy=default.target
               'config/changes.json',
               'config/models.yaml',
               'config/production.yaml',
-              'grok/node_modules/.ruddr-lock',
-              'grok/node_modules/@cursor/sdk/package.json',
               'grok/package-lock.json',
+              'grok/package.json',
               'grok/reader.mjs',
               'hooks/claude-settings.json',
               'hooks/on-permission.sh',
@@ -293,74 +292,95 @@ WantedBy=default.target
     },
   );
 
-  group('Given an installed service whose server made its database,', () {
-    late _Scripts scripts;
+  group(
+    'Given an installed service whose server made its database and fetched the SDK of Grok\'s reader (S575),',
+    () {
+      late _Scripts scripts;
 
-    setUpAll(() async {
-      scripts = await _Scripts.create(root, 'two');
-      await scripts.run('install_service.sh');
-      File('${scripts.serviceDir}/ruddr.db').writeAsStringSync('chats');
-    });
-
-    group('when the service is installed again,', () {
       setUpAll(() async {
+        scripts = await _Scripts.create(root, 'two');
         await scripts.run('install_service.sh');
+        File('${scripts.serviceDir}/ruddr.db').writeAsStringSync('chats');
+        await writeFiles(scripts.serviceDir, {
+          'grok-sdk/a1b2/sdk.mjs': '// the SDK',
+        });
       });
 
-      test('then the database stays as it was.', () {
-        expect(
-          File('${scripts.serviceDir}/ruddr.db').readAsStringSync(),
-          'chats',
-        );
+      group('when the service is installed again,', () {
+        setUpAll(() async {
+          await scripts.run('install_service.sh');
+        });
+
+        test('then the database stays as it was.', () {
+          expect(
+            File('${scripts.serviceDir}/ruddr.db').readAsStringSync(),
+            'chats',
+          );
+        });
+
+        test('then the SDK stays, for the new server to read by.', () {
+          expect(
+            File(
+              '${scripts.serviceDir}/grok-sdk/a1b2/sdk.mjs',
+            ).readAsStringSync(),
+            '// the SDK',
+          );
+        });
       });
-    });
-  });
+    },
+  );
 
-  group('Given an installed service whose server made its database,', () {
-    late _Scripts scripts;
-
-    setUpAll(() async {
-      scripts = await _Scripts.create(root, 'three');
-      await scripts.run('install_service.sh');
-      File('${scripts.serviceDir}/ruddr.db').writeAsStringSync('chats');
-      scripts.clearCalls();
-    });
-
-    group('when the service is removed,', () {
-      late ProcessResult removed;
+  group(
+    'Given an installed service whose server made its database and fetched the SDK of Grok\'s reader (S575),',
+    () {
+      late _Scripts scripts;
 
       setUpAll(() async {
-        removed = await scripts.run('remove_service.sh');
+        scripts = await _Scripts.create(root, 'three');
+        await scripts.run('install_service.sh');
+        File('${scripts.serviceDir}/ruddr.db').writeAsStringSync('chats');
+        await writeFiles(scripts.serviceDir, {
+          'grok-sdk/a1b2/sdk.mjs': '// the SDK',
+        });
+        scripts.clearCalls();
       });
 
-      test('then it stopped and disabled the unit and reloaded systemd.', () {
-        expect(scripts.systemctlCalls(), [
-          '--user disable --now ruddr-server.service',
-          '--user daemon-reload',
-        ]);
-      });
+      group('when the service is removed,', () {
+        late ProcessResult removed;
 
-      test('then the unit is gone.', () {
-        expect(scripts.unit.existsSync(), isFalse);
-      });
+        setUpAll(() async {
+          removed = await scripts.run('remove_service.sh');
+        });
 
-      test('then only the database is left in the service\'s folder.', () {
-        expect(scripts.serviceFiles(), ['ruddr.db']);
-      });
+        test('then it stopped and disabled the unit and reloaded systemd.', () {
+          expect(scripts.systemctlCalls(), [
+            '--user disable --now ruddr-server.service',
+            '--user daemon-reload',
+          ]);
+        });
 
-      test('then it says where the database stays.', () {
-        expect(
-          removed.stdout,
-          'ruddr-server is removed; its database stays at '
-          '${scripts.serviceDir}/ruddr.db\n',
-        );
-      });
+        test('then the unit is gone.', () {
+          expect(scripts.unit.existsSync(), isFalse);
+        });
 
-      test('then the agents\' CLI is gone from ~/.local/bin.', () {
-        expect(scripts.binFiles(), isEmpty);
+        test('then only the database is left in the service\'s folder.', () {
+          expect(scripts.serviceFiles(), ['ruddr.db']);
+        });
+
+        test('then it says where the database stays.', () {
+          expect(
+            removed.stdout,
+            'ruddr-server is removed; its database stays at '
+            '${scripts.serviceDir}/ruddr.db\n',
+          );
+        });
+
+        test('then the agents\' CLI is gone from ~/.local/bin.', () {
+          expect(scripts.binFiles(), isEmpty);
+        });
       });
-    });
-  });
+    },
+  );
 
   group(
     'Given an installed service and the build.new/ and build.old/ an interrupted install left,',
@@ -1101,6 +1121,53 @@ WantedBy=default.target
         test('then it started nothing.', () {
           expect(scripts.systemctlCalls(), isEmpty);
         });
+      });
+    },
+  );
+
+  group(
+    'Given an installed service that holds Cursor\'s SDK beside Grok\'s reader, as releases from before S575 did, and a checkout whose lock names the same SDK,',
+    () {
+      late _Scripts scripts;
+
+      setUpAll(() async {
+        scripts = await _Scripts.create(root, 'sdk-kept');
+        await scripts.run('install_service.sh');
+        await writeFiles(scripts.serviceDir, {
+          'grok/package-lock.json': sdkLock,
+          'grok/node_modules/@cursor/sdk/package.json': '{}',
+          'grok/node_modules/@cursor/sdk/index.js': '// the SDK',
+          'grok/node_modules/zod/package.json': '{}',
+        });
+        await writeFiles(scripts.source, {'grok/package-lock.json': sdkLock});
+      });
+
+      group('when the service is installed again,', () {
+        late ProcessResult installed;
+
+        setUpAll(() async {
+          installed = await scripts.run('install_service.sh');
+        });
+
+        test(
+          'then the new server finds that SDK where it looks for the one its lock names, and none beside the reader.',
+          () {
+            expect(installed.exitCode, 0, reason: '${installed.stderr}');
+            expect(
+              scripts.serviceFiles().where(
+                (file) => file.contains('node_modules/'),
+              ),
+              [
+                for (final file in [
+                  '@cursor/sdk/index.js',
+                  '@cursor/sdk/package.json',
+                  'zod/package.json',
+                ])
+                  'grok-sdk/${hashOf(sdkLock)}/node_modules/$file',
+              ],
+            );
+          },
+        );
       });
     },
   );
@@ -1986,9 +2053,8 @@ exec /usr/bin/mv "$@"
               'bundle/lib/libsqlite3.so',
               'config/models.yaml',
               'config/production.yaml',
-              'grok/node_modules/.ruddr-lock',
-              'grok/node_modules/@cursor/sdk/package.json',
               'grok/package-lock.json',
+              'grok/package.json',
               'grok/reader.mjs',
               'hooks/claude-settings.json',
               'hooks/on-permission.sh',
@@ -2097,9 +2163,8 @@ exec /usr/bin/mv "$@"
               'bundle/lib/libsqlite3.so',
               'config/models.yaml',
               'config/production.yaml',
-              'grok/node_modules/.ruddr-lock',
-              'grok/node_modules/@cursor/sdk/package.json',
               'grok/package-lock.json',
+              'grok/package.json',
               'grok/reader.mjs',
               'hooks/claude-settings.json',
               'hooks/on-permission.sh',
@@ -4107,7 +4172,6 @@ final class _Scripts {
       'restore.sh',
       'install_service.sh',
       'remove_service.sh',
-      'grok_sdk.sh',
     ]) {
       copyExecutable('tool/$script', '$source/tool/$script');
     }
@@ -4140,16 +4204,14 @@ final class _Scripts {
     writeExecutable('$source/hooks/on-permission.sh', '#!/bin/sh\nexit 0\n');
     // The start of hc's core the install runs (S232), as it ships.
     copyExecutable('hooks/start-core.sh', '$source/hooks/start-core.sh');
-    // Grok's reader and the lock of the SDK it runs on, which the fake npm
-    // installs as `npm ci` does.
+    // Grok's reader and the lock of the SDK it runs on, beside what an
+    // earlier build installed of that SDK, which no build carries (S575).
     await File('$source/grok/reader.mjs').writeAsString('// reads\n');
     await File('$source/grok/package-lock.json').writeAsString('{}\n');
-    await _script('$root/bin/npm', r'''
-#!/bin/sh
-printf '%s | %s\n' "$PWD" "$*" >> "$LOGS/npm.log"
-mkdir -p node_modules/@cursor/sdk
-printf '{}\n' > node_modules/@cursor/sdk/package.json
-''');
+    await File('$source/grok/package.json').writeAsString('{}\n');
+    await File(
+      '$source/grok/node_modules/@cursor/sdk/package.json',
+    ).create(recursive: true).then((left) => left.writeAsString('{}\n'));
     await _script('$root/bin/dart', r'''
 #!/bin/sh
 printf '%s | %s\n' "$PWD" "$*" >> "$LOGS/dart.log"
@@ -4186,11 +4248,14 @@ while [ $# -gt 0 ]; do
 done
 mkdir -p "$out/bundle/bin" "$out/bundle/lib"
 # The bundle's server: the install's fill of the roles and team.yaml is
-# the real server's, from this checkout (S282); anything else is the
-# stand-in's, build-version's when there's one.
+# the real server's, from this checkout (S282), as is its keeping of
+# Cursor's SDK (S575); anything else is the stand-in's, build-version's when
+# there's one.
 {
   printf '#!/bin/sh\n'
-  printf 'if [ "$1" = --fill-roles ]; then exec "$REAL_SERVER" "$@"; fi\n'
+  printf 'case "$1" in\n'
+  printf -- '--fill-roles | --keep-grok-sdk) exec "$REAL_SERVER" "$@" ;;\n'
+  printf 'esac\n'
   if [ -e "$LOGS/build-version" ]; then
     tail -n +2 "$LOGS/build-version"
   else

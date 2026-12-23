@@ -70,6 +70,8 @@ import 'src/former_migrations.dart';
 import 'src/generated/endpoints.dart';
 import 'src/generated/protocol.dart';
 import 'src/github/github_client.dart';
+import 'src/grok/grok_sdk.dart';
+import 'src/grok/grok_sdk_here.dart';
 import 'src/projects/agent_keeps.dart';
 import 'src/projects/project_renames.dart';
 import 'src/projects/project_service.dart';
@@ -442,6 +444,15 @@ Future<Serverpod> run(
     log: (message) => stderr.writeln('versions: $message'),
   );
   pod.experimental.shutdownTasks.addTask('Versions', versions.close);
+  // Cursor's SDK, which reads Grok's chats, fetched from npm where Grok is
+  // (S575), into the data folder, which an update of Ruddr leaves.
+  final grokSdk = GrokSdk.here = GrokSdk(
+    lock: GrokSdk.lockHere(),
+    folder: '${thisMachine.dataFolder}/grok-sdk',
+    clearsOld: true,
+    log: (message) => stderr.writeln('grok: $message'),
+  )..follow(versions, home: thisMachine.homes[AgentKind.grok]);
+  pod.experimental.shutdownTasks.addTask('Cursor\'s SDK', grokSdk.close);
   // Each agent's models, read as its version is first found and each time
   // it moves (L274), in the background: the versions' reads go on.
   modelReads.follow(versions);
@@ -833,6 +844,7 @@ Future<Serverpod> run(
         programOf(tokenAgent)?.loginPlanIn(environment, home),
     // What the machine's start couldn't find, as the app reads it (S137).
     missing: thisMachine.missing,
+    grokGap: () => grokSdk.gap,
     host: thisMachine.host,
     // What a phone calls this PC, kept in the settings file (S448).
     named: thisMachine.name,
@@ -1446,6 +1458,8 @@ Future<Serverpod> run(
   agents.readMirror = mirrors.readNow;
   agents.mirrorCaughtUp = mirrors.caughtUp;
   chatList.catchUp = mirrors.catchUp;
+  // What Grok's chats missed while Cursor's SDK was away (S575).
+  grokSdk.came.listen((_) => unawaited(chatList.readMirrored()));
   pod.experimental.shutdownTasks.addTask('Status lines', linesGone.cancel);
   transcripts.start();
   approvals.start();

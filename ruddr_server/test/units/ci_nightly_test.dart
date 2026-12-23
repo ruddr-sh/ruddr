@@ -232,23 +232,20 @@ test/units/c_test.dart
   );
 
   group(
-    'Given a checkout whose server test test/grok/reader_test.dart and units setup install Cursor\'s SDK with the real grok_sdk.sh, npm failing on its first two calls, as a registry outage, then working, under the real units.sh,',
+    'Given a checkout whose server test test/grok/reader_test.dart fails in its batch as Cursor\'s SDK doesn\'t come from npm, then passes alone, '
+    'and whose units\' packages don\'t come from pub.dev, under the real units.sh,',
     () {
       late ({String checkout, String bin}) checkout;
-      late String calls;
 
       setUpAll(() async {
         checkout = await _checkout(
           files: ['test/grok/reader_test.dart', 'test/units/c_test.dart'],
           dart: _dart('''
       *.dart_tool/test_batches/*)
-        if ! tool/grok_sdk.sh; then
-          echo '+0 -1: .dart_tool/test_batches/batch_000_test.dart: test/grok/reader_test.dart the SDK reader [E]'
-          exit 1
-        fi
-        exit 0 ;;
+        echo 'registry.npmjs.org answered 503 for @cursor/sdk' >&2
+        echo '+0 -1: .dart_tool/test_batches/batch_000_test.dart: test/grok/reader_test.dart the SDK reader [E]'
+        exit 1 ;;
       *test/grok/reader_test.dart*)
-        tool/grok_sdk.sh || exit 1
         passed "\$@"
         exit 0 ;;
       *test/units/c_test.dart*)
@@ -256,64 +253,55 @@ test/units/c_test.dart
         passed "\$@"
         exit 0 ;;
 '''),
-          grok: true,
+          fetch: '''#!/bin/sh
+echo 'pub.dev answered 503' >&2
+exit 69
+''',
         );
-        calls = '${checkout.bin}/npm-calls';
-        writeExecutable('${checkout.bin}/npm', r'''#!/bin/bash
-printf '%s\n' 'npm ci' >> "$ATLAS_NPM_CALLS"
-if [ "$(wc -l < "$ATLAS_NPM_CALLS")" -le 2 ]; then
-  echo 'npm error code EAI_AGAIN' >&2
-  exit 1
-fi
-mkdir -p node_modules
-''');
       });
 
-      group(
-        'when its nightly\'s check runs, the registry back before the rerun,',
-        () {
-          late LandStepsRan steps;
-          late String log;
+      group('when its nightly\'s check runs,', () {
+        late LandStepsRan steps;
+        late String log;
 
-          setUpAll(() async {
-            final ran = await _nightWith(checkout, {'ATLAS_NPM_CALLS': calls});
-            steps = ran.steps;
-            log = ran.log;
-          });
+        setUpAll(() async {
+          final ran = await _nightWith(checkout, const {});
+          steps = ran.steps;
+          log = ran.log;
+        });
 
-          test(
-            'then the units\' setup stopped before any units test ran, and test/grok/reader_test.dart passed alone (S473).',
-            () {
-              expect(
-                [
-                  'npm error code EAI_AGAIN'.allMatches(log).length,
-                  log.contains('the units test started'),
-                  [for (final rerun in steps.reruns) rerun.passed],
-                ],
-                [
-                  2,
-                  false,
-                  [true],
-                ],
-                reason: log,
-              );
-            },
-          );
+        test(
+          'then the units\' setup stopped before any units test ran, and test/grok/reader_test.dart passed alone (S473).',
+          () {
+            expect(
+              [
+                log.contains('pub.dev answered 503'),
+                log.contains('the units test started'),
+                [for (final rerun in steps.reruns) rerun.passed],
+              ],
+              [
+                true,
+                false,
+                [true],
+              ],
+              reason: log,
+            );
+          },
+        );
 
-          test(
-            'then test/units/c_test.dart is said not run, so the night didn\'t pass whole (S473; the ruling on its round 3).',
-            () {
-              expect(
-                [steps.notWhole, steps.passedWhole],
-                [
-                  [(file: 'test/units/c_test.dart', failing: false)],
-                  false,
-                ],
-              );
-            },
-          );
-        },
-      );
+        test(
+          'then test/units/c_test.dart is said not run, so the night didn\'t pass whole (S473; the ruling on its round 3).',
+          () {
+            expect(
+              [steps.notWhole, steps.passedWhole],
+              [
+                [(file: 'test/units/c_test.dart', failing: false)],
+                false,
+              ],
+            );
+          },
+        );
+      });
     },
   );
 
@@ -430,18 +418,16 @@ const _writesOverItsReport =
 
 /// A checkout holding this repository's nightly.sh, units.sh and fetch.sh,
 /// with an empty ruddr_client and a ruddr_server whose test folder holds
-/// [files], empty, as paths from it, and [texts], each holding its text,
-/// and whose grok_sdk.sh does nothing;
-/// with [grok], the real one, over a lock of no package. [units], when
-/// given, stands in for units.sh; [dart] for dart, in a bin folder beside
-/// it, first on its PATH, where nothing the check puts back reaches
-/// (mechanics only).
+/// [files], empty, as paths from it, and [texts], each holding its text.
+/// [units], when given, stands in for units.sh, and [fetch] for fetch.sh;
+/// [dart] for dart, in a bin folder beside it, first on its PATH, where
+/// nothing the check puts back reaches (mechanics only).
 Future<({String checkout, String bin})> _checkout({
   required List<String> files,
   Map<String, String> texts = const {},
   required String dart,
   String? units,
-  bool grok = false,
+  String? fetch,
 }) async {
   final checkout = await gitRepository(name: 'atlas');
   // Each by its path, which the units part's paths hold (S466).
@@ -449,6 +435,7 @@ Future<({String checkout, String bin})> _checkout({
   copyExecutable('../tool/ci/units.sh', '$checkout/tool/ci/units.sh');
   copyExecutable('../tool/ci/fetch.sh', '$checkout/tool/ci/fetch.sh');
   if (units != null) writeExecutable('$checkout/tool/ci/units.sh', units);
+  if (fetch != null) writeExecutable('$checkout/tool/ci/fetch.sh', fetch);
   await Directory('$checkout/ruddr_client').create();
   for (final file in files) {
     await File('$checkout/ruddr_server/$file').create(recursive: true);
@@ -457,20 +444,6 @@ Future<({String checkout, String bin})> _checkout({
     final at = File('$checkout/ruddr_server/$file');
     await at.create(recursive: true);
     await at.writeAsString(text);
-  }
-  if (grok) {
-    copyExecutable(
-      'tool/grok_sdk.sh',
-      '$checkout/ruddr_server/tool/grok_sdk.sh',
-    );
-    final lock = File('$checkout/ruddr_server/grok/package-lock.json');
-    await lock.create(recursive: true);
-    await lock.writeAsString('{}\n');
-  } else {
-    writeExecutable(
-      '$checkout/ruddr_server/tool/grok_sdk.sh',
-      '#!/bin/sh\nexit 0\n',
-    );
   }
   final bin = await Directory.systemTemp.createTemp('atlas-bin.');
   addTearDown(() => bin.delete(recursive: true));

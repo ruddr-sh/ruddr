@@ -1,10 +1,10 @@
 #!/bin/sh
 # Removes what Ruddr's install.sh made (S138): the systemd user service
 # ruddr-server and its unit; in the data folder, the server, its config,
-# migrations, hooks and Grok's reader, what an install that stopped short
-# staged, a backup or a restore cut short left, and this script and
-# restore.sh; and the agents' CLI on PATH, ~/.local/bin/ruddr, with nothing
-# else there touched.
+# migrations, hooks and Grok's reader, with the SDK the server fetched for
+# it (S575), what an install that stopped short staged, a backup or a
+# restore cut short left, and this script and restore.sh; and the agents'
+# CLI on PATH, ~/.local/bin/ruddr, with nothing else there touched.
 # The data folder keeps what is yours: the database, ruddr.db, with the
 # chats, the roles in roles/ and the record of what they were shipped as,
 # the team's workflow, team.yaml, the units' briefs in units/ (S79),
@@ -38,7 +38,7 @@ rm -f "$unit_dir/$unit.new"
 # the bundle it unpacked; and backup.new/ and restore.new/, what a backup or
 # a restore cut short left (S176).
 if [ -d "$service_dir" ] && [ ! -L "$service_dir" ]; then
-  for part in bundle config migrations hooks grok; do
+  for part in bundle config migrations hooks grok grok-sdk; do
     rm -rf "${service_dir:?}/$part"
   done
   rm -rf "$service_dir"/*.new "$service_dir"/*.old

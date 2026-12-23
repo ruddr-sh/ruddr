@@ -140,6 +140,7 @@ final class MachineService implements SubscriptionRooms {
     this.limits,
     this.loginPlan,
     this.missing = const [],
+    this.grokGap,
     this.host,
     this._named,
     this.settingsFile,
@@ -175,7 +176,7 @@ final class MachineService implements SubscriptionRooms {
        _stopped = loop?.unavailable,
        _machine = Machine(
          remaining: [],
-         missing: missing,
+         missing: [...missing, ?grokGap?.call()],
          wslDistro: wslDistro,
        );
 
@@ -321,6 +322,10 @@ final class MachineService implements SubscriptionRooms {
   /// What the server couldn't find on this machine at its start, as
   /// ThisMachine named it (S137): in every [Machine] sent.
   final List<MachineGap> missing;
+
+  /// What Grok's chats lack now, while what reads them isn't here
+  /// (GrokSdkHere.gap; S575): after [missing] in every [Machine] sent.
+  final MachineGap? Function()? grokGap;
 
   /// How long after the loop ends it starts again.
   final Duration restartAfter;
@@ -1567,7 +1572,7 @@ $out.Flush()
             subscribed[program.kind],
           ),
       ],
-      missing: missing,
+      missing: [...missing, ?grokGap?.call()],
       host: host,
       name: name,
       os: inVm ? windows?.os : os,

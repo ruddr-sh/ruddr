@@ -35,6 +35,7 @@ import 'package:ruddr_server/src/transcripts/transcript_mirrors.dart';
 
 import '../../test/contract/support/kit.dart';
 import 'agents.dart';
+import 'bring_sdk.dart';
 import 'hooks.dart';
 import 'owner_settings.dart';
 import 'probe_core.dart';
@@ -64,10 +65,11 @@ Future<void> recordSession(
   OwnerSettings? settings,
 }) async {
   await Directory(out).create(recursive: true);
+  final program = programOf(agent.kind)!;
+  if (program.mirror != null) await bringGrokSdk(note);
   final probe = await ProbeCore.start(cli: cli, exports: exports);
   var phase = 'launch';
   final events = <Map<String, Object?>>[];
-  final program = programOf(agent.kind)!;
   // The transcript the server writes itself, for an agent that writes
   // none of its own as lines (AgentProgram.mirror), written as the server
   // writes it, following the run's core and the session's store in the

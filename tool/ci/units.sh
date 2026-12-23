@@ -41,7 +41,7 @@
 #
 # Its runners are RUDDR_TEST_JOBS, a checker's jobs, else the job's cores:
 # 2 on a private repository's runner, 4 on a public one's. It fetches the
-# packages and sets up Cursor's SDK once, for all of them. Each file's
+# packages once, for all of them. Each file's
 # output comes whole once it ends, then whether it passed and how long it
 # took; at the end, each runner's files and time, then the files that
 # failed, which fail the job: with the exit of the first a signal ended,
@@ -74,7 +74,6 @@ cd "$(dirname "$0")/../.."
 root=$PWD
 tool/ci/fetch.sh ruddr_client ruddr_server
 cd "$package"
-tool/grok_sdk.sh
 
 # Each file's seconds in the units part's run of S458, four files at once
 # in one runner, and ci_units_test.dart's in S460's: their order is what

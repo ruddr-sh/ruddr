@@ -47,7 +47,6 @@ void main() {
       '$checkout/tool/ci/fetch.sh',
     );
     await Directory('$checkout/ruddr_client').create();
-    writeExecutable('$checkout/ruddr_server/tool/grok_sdk.sh', '#!/bin/sh\n');
     for (final MapEntry(key: name, value: text) in files.entries) {
       await File(
         '$checkout/ruddr_server/test/units/$name',

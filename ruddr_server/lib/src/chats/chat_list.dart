@@ -499,21 +499,20 @@ final class ChatList {
   /// ([startReads]), and the warming waits for its tail to open and its
   /// turn, as its model reads it, to be read
   /// (TranscriptService.openTurn); one that stopped showing takes its
-  /// place among the others' again. Each [device], the paired app that
-  /// sees it (null for none), shows one chat at a time, its stream's
+  /// place among the others' again. One whose transcript the server writes
+  /// itself is caught up first ([_openTurn]). Each [device], the paired app
+  /// that sees it (null for none), shows one chat at a time, its stream's
   /// models built by it alone (ChatModels).
   ///
   /// Throws [AgentException] `notFound` for a chat that isn't this
   /// server's.
   Future<void> seen(int chatId, {bool? shows, int? device}) async {
     if (!agents.isLoaded) await agents.loaded;
-    if (agents.chat(chatId) != null) {
+    if (agents.chat(chatId) case final chat?) {
       switch (shows) {
         case true:
           startReads.show(chatId, device: device);
-          unawaited(
-            startReads.opening(chatId, () => transcripts.openTurn(chatId)),
-          );
+          unawaited(startReads.opening(chatId, () => _openTurn(chat)));
         case false:
           startReads.hide(chatId, device: device);
         case null:
@@ -521,6 +520,30 @@ final class ChatList {
     }
     await agents.seen(chatId);
   }
+
+  /// Reads [chat]'s turn as its model reads it, for a device that shows it;
+  /// for one whose transcript the server writes itself, once that is caught
+  /// up and its row read of it ([catchUp]): what its mirror waits for is
+  /// tried for at once, and what it missed is in the turn (S575).
+  Future<void> _openTurn(Chat chat) async {
+    if (_mirrored(chat)) await _summarize(chat, unlessUnchanged: true);
+    await transcripts.openTurn(chat.id!);
+  }
+
+  bool _mirrored(Chat chat) =>
+      catchUp != null && programOf(chat.agentKind)?.mirror != null;
+
+  /// Reads each chat whose transcript the server writes itself again, as
+  /// what their mirror's reader runs on came (S575): what each missed
+  /// meanwhile goes into its row and its turn, whether its agent runs or
+  /// ended, in the start's order ([startReads]).
+  Future<void> readMirrored() => Future.wait([
+    for (final chat in agents.chats.values.toList())
+      if (_mirrored(chat))
+        startReads.run(chat.id!, () async {
+          if (!_closed) await _openTurn(chat);
+        }),
+  ]);
 
   /// Builds the rows and starts following the fleet and the headlines.
   /// Call it after the agent service started.

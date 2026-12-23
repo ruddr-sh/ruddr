@@ -506,6 +506,15 @@ RestartSec=2
 WantedBy=default.target
 UNIT
 
+# Cursor's SDK, which reads Grok's chats, kept from the grok/ the swap
+# replaces, for a server from before S575, which held it there: the new one
+# looks for it in the data folder's grok-sdk/, and fetches it from npm where
+# it isn't. One that can't be kept is said, and the install goes on.
+if [ -d "$service_dir/grok/node_modules" ]; then
+  (cd "$bundle" && ./bundle/bin/main --keep-grok-sdk "$service_dir") ||
+    printf '%s\n' "install.sh: keeping Cursor's SDK failed; the new server fetches it from npm." >&2
+fi
+
 # Everything is staged: stop the service, when it's installed, and swap.
 stopped=""
 if [ -e "$unit_dir/$unit" ]; then

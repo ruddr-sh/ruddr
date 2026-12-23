@@ -37,6 +37,21 @@ Future<void> writeFiles(
 String changesOf(String build) =>
     jsonEncode({'build': build, 'changes': <Object>[]});
 
+/// npm's lock of Cursor's SDK, `@cursor/sdk`, and of zod, which it needs, as
+/// Grok's reader's names them (S575).
+String get sdkLock => jsonEncode({
+  'lockfileVersion': 3,
+  'packages': {
+    '': {'name': 'grok-reader'},
+    for (final name in ['@cursor/sdk', 'zod'])
+      'node_modules/$name': {
+        'version': '1.0.0',
+        'resolved': 'https://registry.npmjs.org/$name',
+        'integrity': 'sha512-none',
+      },
+  },
+});
+
 /// [text]'s SHA-256, as roles.shipped records a role's.
 String hashOf(String text) => sha256.convert(utf8.encode(text)).toString();
 

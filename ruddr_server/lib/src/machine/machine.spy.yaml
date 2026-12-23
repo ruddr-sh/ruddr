@@ -43,8 +43,9 @@ fields:
   remaining: List<UsageWindow>?
   ### Each vendor's last reading, one for each vendor with windows (S145).
   providers: List<ProviderReading>?
-  ### What the server couldn't find on this machine at its start (S137),
-  ### each with what that turns off, in words; empty when it found all.
+  ### What this machine lacks (S137), each with what that turns off, in
+  ### words: what the server couldn't find at its start, and Cursor's SDK
+  ### while it isn't here (S575); empty when it has all.
   missing: List<MachineGap>?
   ### The machine's name, as the network knows it (S143; machine.md, Its
   ### head).

@@ -3,6 +3,9 @@
 # pub cache and the server's hook downloads kept between runs; what the
 # job's tests take from a machine that the runner lacks
 # (tool/ci/runner.sh); and the packages they read (tool/ci/fetch.sh).
+# Cursor's SDK is in none of what's kept: a pull request from a fork
+# restores what the default branch's runs keep, and its licence lets nobody
+# hand out copies (S575).
 name: Ruddr's setup
 description: Flutter, the runner's needs and the packages of one job of Ruddr's checks.
 inputs:
@@ -20,12 +23,6 @@ runs:
         flutter-version: 3.44.4
         channel: stable
         cache: true
-    - name: Cursor's SDK, kept by its lock
-      if: contains(inputs.needs, 'grok')
-      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      with:
-        path: ruddr_server/grok/node_modules
-        key: grok-sdk-${{ runner.os }}-${{ hashFiles('ruddr_server/grok/package-lock.json') }}
     # What the server's build hooks download, sqlite3's library, as
     # tool/ci/fetch.sh runs them: a download each job makes is one that
     # can come broken (L523).

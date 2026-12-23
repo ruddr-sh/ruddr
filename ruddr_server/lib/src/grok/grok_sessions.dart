@@ -153,7 +153,8 @@ final class GrokSessions extends SessionStore {
   /// them (GrokReader, on Grok's own Node; GrokMirror.readOnce): its
   /// record, [transcript], names no message (S388). None before its first
   /// turn, which makes its store, nor where Grok's Node or the reader's SDK
-  /// isn't there, nor for a store the reader can't read.
+  /// isn't there, which this has fetched (GrokSdk), nor for a store the
+  /// reader can't read.
   @override
   Stream<String> linesOf(String id, File transcript) async* {
     if (!File('${grokSessionFolder(home, id)}/session.sqlite').existsSync()) {

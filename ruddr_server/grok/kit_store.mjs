@@ -10,10 +10,12 @@
 // file.
 //
 //   kit_store.mjs <session folder> <kit's session folder> <hides as JSON>
+//                 --sdk <folder>
 //
-// The hides are `{text: stand-in}`, each stand-in as long as its text in
-// UTF-8 (tool/sanitize_recording.dart's sameLength). It prints how many
-// blobs it kept and left out.
+// `--sdk` is where Cursor's SDK is (sdk.mjs). The hides are
+// `{text: stand-in}`, each stand-in as long as its text in UTF-8
+// (tool/sanitize_recording.dart's sameLength). It prints how many blobs it
+// kept and left out.
 import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -26,7 +28,7 @@ const items = ['agentHost:sessionManifest', 'agentHost:turnModel'];
 
 const [folder, into, hidesJson] = process.argv.slice(2);
 if (!folder || !into || !hidesJson) {
-  process.stderr.write('kit_store.mjs <session folder> <kit\'s session folder> <hides as JSON>\n');
+  process.stderr.write('kit_store.mjs <session folder> <kit\'s session folder> <hides as JSON> --sdk <folder>\n');
   process.exit(64);
 }
 mkdirSync(into, { recursive: true });
