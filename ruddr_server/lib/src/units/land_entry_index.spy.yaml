@@ -1,0 +1,30 @@
+### One entry of a land, as the reads of what landed find it (S597): by
+### the commit it made, as a review's read asks which units landed its
+### commits, or by its unit and patch, as `ruddr unit show` asks the patch
+### its land made again. Neither reads a land's whole row, whose place and
+### checks cost what the team's history holds. Kept with each write of its
+### land's row, and made again from the rows as the units start.
+class: LandEntryIndex
+serverOnly: true
+table: land_entry_index
+fields:
+  ### The land's row.
+  landId: int
+  ### Its place among its land's entries, from 0; null for a unit of a
+  ### land from before S227, whose units landed as one commit, the land's.
+  entry: int?
+  ### The unit it lands; null for its coordinator's own commit.
+  unit: int?
+  ### The patch it lands, as its pass named it.
+  patch: String
+  ### The commit it made, once committed.
+  commit: String?
+  ### Its patch with its migration made again over its land's tip (S496).
+  remade: LandRemade?
+indexes:
+  land_entry_index_land_idx:
+    fields: landId
+  land_entry_index_commit_idx:
+    fields: commit
+  land_entry_index_unit_idx:
+    fields: unit, patch

@@ -1661,6 +1661,22 @@ final class StateService {
     }
   });
 
+  /// Tells the state of [units], all of one team, as [unitChanged] tells
+  /// one, all read at once (S597): as a unit's add or move places those of
+  /// its member after it again. None is landed, so none's land frees
+  /// another.
+  Future<void> unitsChanged(List<TeamUnit> units) => _write(() async {
+    if (units.isEmpty) return;
+    final chatId = units.first.coordinatorChatId;
+    final views = await withSession(
+      (session) =>
+          _unitViewsOf(session, chatId, units, lands: _landsOf(chatId)),
+    );
+    for (final view in views) {
+      _tell(chatId, StateEvent(kind: StateEventKind.unit, unit: view));
+    }
+  });
+
   /// Tells chat [chatId]'s state again of each unit of its team still
   /// queued or held to start after one of [names], whose land left its
   /// queue (S407): ended, as its index, its push and its after-land script

@@ -6047,7 +6047,10 @@ final class ReviewService {
           if (commit.folder == source.key) commit,
       ];
     }
-    return (await _computeIn(pageId, _rows[pageId]!, source)).commits;
+    final read = await _computeIn(pageId, _rows[pageId]!, source);
+    return (await _withLanded([
+      (source: source, commits: read.commits, emails: read.emails),
+    ], Pool(1))).single;
   }
 
   /// Review [pageId]'s force pushes, oldest first, read from their rows
@@ -7237,10 +7240,16 @@ final class ReviewService {
       for (final source in sources)
         batch.withResource(() => _computeIn(pageId, row, source)),
     ]);
+    // What landed of every part's commits, asked once for the whole read
+    // (S597).
+    final landed = await _withLanded([
+      for (final (index, read) in reads.indexed)
+        (source: sources[index], commits: read.commits, emails: read.emails),
+    ], batch);
     for (final (index, read) in reads.indexed) {
       final source = sources[index];
       listed.addAll(read.files);
-      commits.addAll(read.commits);
+      commits.addAll(landed[index]);
       pathOf.addAll(read.pathOf);
       childOf[source.key] = read.childOf;
       generated[source.key] = read.generated;
@@ -7384,6 +7393,7 @@ final class ReviewService {
       Map<String, DiffFile> diffs,
       Map<String, List<String>> touching,
       List<String> order,
+      Map<String, String> emails,
     })
   >
   _computeIn(int pageId, Review row, _Source source) async {
@@ -7479,15 +7489,6 @@ final class ReviewService {
       diffsOf[listed.path] = file;
       touching[listed.path] = changedBy;
     }
-    // The units of Ruddr's team that landed its commits (S199), and your
-    // email, which tells a land you made (S374).
-    final landed =
-        await _decisions.teamUnits?.landedIn({
-          for (final commit in commits)
-            if (commit.sha != source.uncommitted) commit.sha,
-        }) ??
-        const {};
-    final you = landed.isEmpty ? null : await _git.userEmail(source.yours);
     return (
       files: reviewFiles,
       // Where another chat's files are left out, so are the commits that
@@ -7513,13 +7514,6 @@ final class ReviewService {
               changes: changed.isEmpty ? const [] : null,
               parents: commit.parents,
               message: commit.sha == source.uncommitted ? null : commit.message,
-              landed: switch (landed[commit.sha]) {
-                final units? when units.isNotEmpty => [
-                  for (final (:unit, patch: _) in units)
-                    reviewLandedOf(unit, email: commit.email, you: you),
-                ],
-                _ => null,
-              },
             ),
       ],
       pathOf: pathOf,
@@ -7528,7 +7522,64 @@ final class ReviewService {
       diffs: diffsOf,
       touching: touching,
       order: order,
+      emails: {for (final commit in commits) commit.sha: commit.email},
     );
+  }
+
+  /// The commits of [reads], each a part of a review read from its
+  /// source ([_computeIn]), with the units of Ruddr's team that landed
+  /// them (S199), asked once for all of the parts (S597), and your email,
+  /// which tells a land you made (S374): read once in each repository one
+  /// of whose commits landed, all at once, [batch] at a time, as the parts
+  /// are read.
+  Future<List<List<ReviewCommit>>> _withLanded(
+    List<
+      ({_Source source, List<ReviewCommit> commits, Map<String, String> emails})
+    >
+    reads,
+    Pool batch,
+  ) async {
+    final landed =
+        await _decisions.teamUnits?.landedIn({
+          for (final read in reads)
+            for (final commit in read.commits)
+              if (!commit.uncommitted) commit.sha,
+        }) ??
+        const <String, List<({TeamUnit unit, String patch})>>{};
+    if (landed.isEmpty) return [for (final read in reads) read.commits];
+    final folders = {
+      for (final read in reads)
+        if (read.commits.any((commit) => landed.containsKey(commit.sha)))
+          read.source.yours,
+    }.toList();
+    // All at once, each failure the read's, as one that fails first is
+    // never left with nothing listening.
+    final emails = await Future.wait([
+      for (final folder in folders)
+        batch.withResource(() => _git.userEmail(folder)),
+    ]);
+    final yours = {
+      for (final (index, folder) in folders.indexed) folder: emails[index],
+    };
+    return [
+      for (final read in reads)
+        [
+          for (final commit in read.commits)
+            switch (landed[commit.sha]) {
+              final units? when units.isNotEmpty => commit.copyWith(
+                landed: [
+                  for (final (:unit, patch: _) in units)
+                    reviewLandedOf(
+                      unit,
+                      email: read.emails[commit.sha],
+                      you: yours[read.source.yours],
+                    ),
+                ],
+              ),
+              _ => commit,
+            },
+        ],
+    ];
   }
 
   /// The commits of [changed], one `git log`'s of a range

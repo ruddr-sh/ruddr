@@ -11,14 +11,20 @@ final class LandedUnits implements TeamUnits {
   /// The units that landed each commit, by its sha.
   final Map<String, List<TeamUnit>> landed;
 
+  /// The commits each ask of what landed named, in order (S597).
+  final asked = <Set<String>>[];
+
   @override
   Future<Map<String, List<({TeamUnit unit, String patch})>>> landedIn(
     Set<String> commits,
-  ) async => {
-    for (final sha in commits)
-      if (landed[sha] case final units?)
-        sha: [for (final unit in units) (unit: unit, patch: '')],
-  };
+  ) async {
+    asked.add({...commits});
+    return {
+      for (final sha in commits)
+        if (landed[sha] case final units?)
+          sha: [for (final unit in units) (unit: unit, patch: '')],
+    };
+  }
 
   @override
   List<TeamUnit> unitsOf(int chatId) => const [];
