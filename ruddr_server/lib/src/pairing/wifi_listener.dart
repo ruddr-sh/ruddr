@@ -5,6 +5,7 @@ import 'package:serverpod/serverpod.dart';
 
 import '../loopback.dart';
 import '../serial.dart';
+import '../answer_compression.dart';
 import '../stream_compression.dart';
 import 'pairing.dart';
 
@@ -80,6 +81,8 @@ final class WifiListener {
     server.messageCentral = api.messageCentral;
     // Its streams go compressed, as the API's (S550; SPEC §5.3).
     compressStreams(server);
+    // And its calls' answers, Anywhere's among them (S616).
+    compressAnswers(server);
     final started = await onLoopbackOnly(
       () => server.start(authenticationHandler: api.authenticationHandler),
       secure: (context: secure, at: at),
