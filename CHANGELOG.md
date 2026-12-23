@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.0-8
+<!-- at 2c705dda -->
+
+- fix: Home and pairing fit a narrow phone with its largest text <!-- 20261222192153-L513.md -->
+- feat: Runs Codex on more than one ChatGPT login, each added from Providers, so a chat whose week runs out goes on with a login that has room. <!-- 20261223111236-S572.md -->
+- fix: Ruddr sees again when a subscription that ran out has room, such as one you reset yourself. <!-- 20261223195947-S664.md -->
+
 ## 1.1.0-7
 <!-- at e371a1d1 -->
 
