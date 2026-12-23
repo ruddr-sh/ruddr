@@ -1,7 +1,11 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:shiki_flutter/engine.dart' as shiki;
 import 'package:shiki_flutter/langs.dart' as shiki;
+// Shiki's list names every grammar but this one, C++'s for its macros.
+// ignore: implementation_imports
+import 'package:shiki_flutter/src/langs/cpp_macro.dart' as shiki show cppMacro;
 
 import 'grammars/serverpod.dart';
 import 'highlight.dart';
@@ -24,7 +28,7 @@ import 'seti.dart' show languageOf;
 final _grammars = <String, shiki.CodeLanguage>{
   for (final language in [
     shiki.CodeLanguages.c,
-    shiki.CodeLanguages.cpp,
+    _cpp,
     shiki.CodeLanguages.css,
     shiki.CodeLanguages.dart,
     shiki.CodeLanguages.diff,
@@ -73,6 +77,49 @@ List<shiki.CodeLanguage> _fenced() => [
   for (final language in _grammars.values)
     if (language.id != 'markdown') language,
 ];
+
+/// C++'s grammar, reading the macros, regular expressions and SQL in its
+/// strings, not the GLSL Shiki also has it read: that grammar's repository
+/// gives no licence, so no build of the app may hold it (S584). As Markdown's
+/// does, it names Shiki's parts one by one: a build keeps every grammar that
+/// Shiki's own [shiki.CodeLanguage] would read.
+final _cpp = shiki.CodeLanguage(
+  id: 'cpp',
+  scopeName: shiki.CodeLanguages.cpp.scopeName,
+  displayName: 'C++',
+  json: shiki.CodeLanguages.cpp.json,
+  embeddedLanguages: () => [
+    _cppMacros,
+    shiki.CodeLanguages.regexp,
+    shiki.CodeLanguages.sql,
+  ],
+  aliases: shiki.CodeLanguages.cpp.aliases,
+);
+
+/// The macros' part of [_cpp].
+final _cppMacros = shiki.CodeLanguage(
+  id: 'cpp-macro',
+  scopeName: shiki.cppMacro.scopeName,
+  displayName: 'C++',
+  json: shiki.cppMacro.json,
+  embeddedLanguages: () => const [
+    shiki.CodeLanguages.regexp,
+    shiki.CodeLanguages.sql,
+  ],
+);
+
+/// Every grammar a build of the app holds: those it reads files with, and
+/// those they read inside theirs.
+@visibleForTesting
+Set<shiki.CodeLanguage> get grammarsHeld {
+  final held = <shiki.CodeLanguage>{};
+  void hold(shiki.CodeLanguage language) {
+    if (held.add(language)) language.embeddedLanguages().forEach(hold);
+  }
+
+  _grammars.values.forEach(hold);
+  return held;
+}
 
 /// Serverpod's protocol files' grammar (grammars/serverpod.dart).
 const _serverpod = shiki.CodeLanguage(

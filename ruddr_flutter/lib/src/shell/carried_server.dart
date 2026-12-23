@@ -59,29 +59,45 @@ Future<CarriedServer?> carriedServerOf(
   String executable,
   TargetPlatform platform,
 ) async {
-  final separator = Platform.pathSeparator;
-  switch (platform) {
-    case TargetPlatform.macOS:
-      final contents = File(executable).parent.parent.path;
-      final baked = await _bakedIn(
-        '$contents/Resources/server/config/changes.json',
-      );
-      if (baked == null) return null;
-      return CarriedServer(build: baked.build, buildNumber: baked.buildNumber);
-    case TargetPlatform.linux || TargetPlatform.windows:
-      final folder = '${File(executable).parent.path}${separator}server';
-      for (final name in const ['install.sh', 'ruddr.tar.gz']) {
-        if (!await File('$folder$separator$name').exists()) return null;
-      }
-      final baked = await _bakedIn('$folder${separator}changes.json');
-      return CarriedServer(
-        build: baked?.build ?? '',
-        buildNumber: baked?.buildNumber,
-        folder: folder,
-      );
-    case _:
-      return null;
+  final folder = carriedFolderOf(executable, platform);
+  if (folder == null) return null;
+  if (platform == TargetPlatform.macOS) {
+    final baked = await _bakedIn('$folder/config/changes.json');
+    if (baked == null) return null;
+    return CarriedServer(build: baked.build, buildNumber: baked.buildNumber);
   }
+  final separator = Platform.pathSeparator;
+  for (final name in const ['install.sh', 'ruddr.tar.gz']) {
+    if (!await File('$folder$separator$name').exists()) return null;
+  }
+  final baked = await _bakedIn('$folder${separator}changes.json');
+  return CarriedServer(
+    build: baked?.build ?? '',
+    buildNumber: baked?.buildNumber,
+    folder: folder,
+  );
+}
+
+/// The folder of the server that the app run as [executable] on [platform]
+/// carries, there or not: `Contents/Resources/server` on a Mac, and `server/`
+/// beside it on Linux and Windows; null on a phone, which carries none.
+String? carriedFolderOf(String executable, TargetPlatform platform) {
+  final beside = File(executable).parent;
+  return switch (platform) {
+    TargetPlatform.macOS => '${beside.parent.path}/Resources/server',
+    TargetPlatform.linux ||
+    TargetPlatform.windows => '${beside.path}${Platform.pathSeparator}server',
+    _ => null,
+  };
+}
+
+/// The notices of all that the server in [carriedFolderOf] holds, as its
+/// build wrote them (S584); null where the app carries none.
+String? carriedNotices(String executable, TargetPlatform platform) {
+  final folder = carriedFolderOf(executable, platform);
+  if (folder == null) return null;
+  final notices = '$folder${Platform.pathSeparator}NOTICES';
+  return File(notices).existsSync() ? notices : null;
 }
 
 /// The build and its number that the `changes.json` at [path] names; null

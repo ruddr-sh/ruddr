@@ -1,0 +1,162 @@
+# The libraries of the Android release, as Gradle resolved them, and what from.
+# Written by tool/gather_notices.dart, which says how, never by hand (S584).
+from android_file_picker 2.1.5
+from androidx.appcompat:appcompat 1.6.1
+from androidx.browser:browser 1.8.0
+from androidx.swiperefreshlayout:swiperefreshlayout 1.1.0
+from androidx.webkit:webkit 1.12.0
+from com.android.application 9.0.1
+from com.android.tools.build:gradle 8.0.1
+from com.android.tools:desugar_jdk_libs 2.1.4
+from dev.flutter.flutter-plugin-loader 1.0.0
+from firebase_app_installations 0.5.1
+from firebase_core 5.1.0
+from firebase_messaging 17.0.1
+from Flutter 3.44.4
+from flutter_inappwebview_android 1.1.3
+from flutter_local_notifications 22.3.3
+from flutter_secure_storage 11.2.0
+from iroh_flutter 1.6.0
+from jni 1.2.1
+from jni_flutter 1.1.0
+from mobile_scanner 7.5.1
+from org.jetbrains.kotlin.android 2.3.20
+from pasteboard 0.6.0
+from url_launcher_android 6.3.33
+androidx.activity:activity 1.9.0
+androidx.annotation:annotation 1.11.0
+androidx.annotation:annotation-experimental 1.4.1
+androidx.annotation:annotation-jvm 1.11.0
+androidx.appcompat:appcompat 1.6.1
+androidx.appcompat:appcompat-resources 1.6.1
+androidx.arch.core:core-common 2.2.0
+androidx.arch.core:core-runtime 2.2.0
+androidx.browser:browser 1.9.0
+androidx.camera.featurecombinationquery:featurecombinationquery 1.6.1
+androidx.camera:camera-camera2 1.6.1
+androidx.camera:camera-camera2-pipe 1.6.1
+androidx.camera:camera-core 1.6.1
+androidx.camera:camera-lifecycle 1.6.1
+androidx.collection:collection 1.4.2
+androidx.collection:collection-jvm 1.4.2
+androidx.concurrent:concurrent-futures 1.1.0
+androidx.concurrent:concurrent-futures-ktx 1.1.0
+androidx.core:core 1.18.0
+androidx.core:core-backported-fixes 1.0.0
+androidx.core:core-ktx 1.18.0
+androidx.core:core-viewtree 1.0.0
+androidx.cursoradapter:cursoradapter 1.0.0
+androidx.customview:customview 1.0.0
+androidx.datastore:datastore 1.1.7
+androidx.datastore:datastore-android 1.1.7
+androidx.datastore:datastore-core 1.1.7
+androidx.datastore:datastore-core-android 1.1.7
+androidx.datastore:datastore-core-okio 1.1.7
+androidx.datastore:datastore-core-okio-jvm 1.1.7
+androidx.datastore:datastore-preferences 1.1.7
+androidx.datastore:datastore-preferences-android 1.1.7
+androidx.datastore:datastore-preferences-core 1.1.7
+androidx.datastore:datastore-preferences-core-android 1.1.7
+androidx.datastore:datastore-preferences-external-protobuf 1.1.7
+androidx.datastore:datastore-preferences-proto 1.1.7
+androidx.documentfile:documentfile 1.0.0
+androidx.drawerlayout:drawerlayout 1.0.0
+androidx.emoji2:emoji2 1.2.0
+androidx.emoji2:emoji2-views-helper 1.2.0
+androidx.exifinterface:exifinterface 1.4.2
+androidx.fragment:fragment 1.7.1
+androidx.interpolator:interpolator 1.0.0
+androidx.legacy:legacy-support-core-utils 1.0.0
+androidx.lifecycle:lifecycle-common 2.10.0
+androidx.lifecycle:lifecycle-common-java8 2.10.0
+androidx.lifecycle:lifecycle-common-jvm 2.10.0
+androidx.lifecycle:lifecycle-livedata 2.10.0
+androidx.lifecycle:lifecycle-livedata-core 2.10.0
+androidx.lifecycle:lifecycle-livedata-core-ktx 2.10.0
+androidx.lifecycle:lifecycle-process 2.10.0
+androidx.lifecycle:lifecycle-runtime 2.10.0
+androidx.lifecycle:lifecycle-runtime-android 2.10.0
+androidx.lifecycle:lifecycle-viewmodel 2.10.0
+androidx.lifecycle:lifecycle-viewmodel-android 2.10.0
+androidx.lifecycle:lifecycle-viewmodel-savedstate 2.10.0
+androidx.lifecycle:lifecycle-viewmodel-savedstate-android 2.10.0
+androidx.loader:loader 1.0.0
+androidx.localbroadcastmanager:localbroadcastmanager 1.1.0
+androidx.media:media 1.1.0
+androidx.print:print 1.0.0
+androidx.profileinstaller:profileinstaller 1.4.0
+androidx.resourceinspection:resourceinspection-annotation 1.0.1
+androidx.savedstate:savedstate 1.4.0
+androidx.savedstate:savedstate-android 1.4.0
+androidx.startup:startup-runtime 1.1.1
+androidx.swiperefreshlayout:swiperefreshlayout 1.1.0
+androidx.tracing:tracing 1.3.0
+androidx.tracing:tracing-android 1.3.0
+androidx.tracing:tracing-ktx 1.3.0
+androidx.vectordrawable:vectordrawable 1.1.0
+androidx.vectordrawable:vectordrawable-animated 1.1.0
+androidx.versionedparcelable:versionedparcelable 1.1.1
+androidx.viewpager:viewpager 1.0.0
+androidx.webkit:webkit 1.12.0
+androidx.window.extensions.core:core 1.0.0
+androidx.window:window 1.2.0
+androidx.window:window-java 1.2.0
+com.android.tools:desugar_jdk_libs 2.1.4
+com.getkeepsafe.relinker:relinker 1.4.5
+com.google.android.datatransport:transport-api 5.0.0
+com.google.android.datatransport:transport-backend-cct 5.0.0
+com.google.android.datatransport:transport-runtime 5.0.0
+com.google.android.gms:play-services-base 18.9.0
+com.google.android.gms:play-services-basement 18.9.0
+com.google.android.gms:play-services-cloud-messaging 17.4.0
+com.google.android.gms:play-services-mlkit-barcode-scanning 18.3.1
+com.google.android.gms:play-services-stats 17.0.2
+com.google.android.gms:play-services-tasks 18.4.0
+com.google.android.odml:image 1.0.0-beta1
+com.google.auto.value:auto-value-annotations 1.6.3
+com.google.code.findbugs:jsr305 3.0.2
+com.google.code.gson:gson 2.13.2
+com.google.crypto.tink:tink-android 1.23.0
+com.google.dagger:dagger 2.59
+com.google.errorprone:error_prone_annotations 2.41.0
+com.google.firebase:firebase-annotations 18.0.0
+com.google.firebase:firebase-bom 35.1.0
+com.google.firebase:firebase-common 23.0.0
+com.google.firebase:firebase-components 20.0.0
+com.google.firebase:firebase-datatransport 21.0.0
+com.google.firebase:firebase-encoders 18.0.0
+com.google.firebase:firebase-encoders-json 19.0.0
+com.google.firebase:firebase-encoders-proto 17.0.0
+com.google.firebase:firebase-iid-interop 17.1.0
+com.google.firebase:firebase-installations 20.0.0
+com.google.firebase:firebase-installations-interop 18.0.0
+com.google.firebase:firebase-measurement-connector 19.0.0
+com.google.firebase:firebase-messaging 26.0.1
+com.google.guava:listenablefuture 1.0
+com.google.mlkit:barcode-scanning 17.3.0
+com.google.mlkit:barcode-scanning-common 17.0.0
+com.google.mlkit:common 18.11.0
+com.google.mlkit:vision-common 17.3.0
+com.google.mlkit:vision-interfaces 16.3.0
+com.squareup.okio:okio 3.4.0
+com.squareup.okio:okio-jvm 3.4.0
+jakarta.inject:jakarta.inject-api 2.0.1
+javax.inject:javax.inject 1
+org.jetbrains.kotlin:kotlin-android-extensions-runtime 1.9.22
+org.jetbrains.kotlin:kotlin-parcelize-runtime 1.9.22
+org.jetbrains.kotlin:kotlin-stdlib 2.3.20
+org.jetbrains.kotlin:kotlin-stdlib-jdk7 2.1.21
+org.jetbrains.kotlin:kotlin-stdlib-jdk8 2.1.21
+org.jetbrains.kotlinx:atomicfu 0.28.0
+org.jetbrains.kotlinx:atomicfu-jvm 0.28.0
+org.jetbrains.kotlinx:kotlinx-coroutines-android 1.11.0
+org.jetbrains.kotlinx:kotlinx-coroutines-bom 1.11.0
+org.jetbrains.kotlinx:kotlinx-coroutines-core 1.11.0
+org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm 1.11.0
+org.jetbrains.kotlinx:kotlinx-coroutines-play-services 1.11.0
+org.jetbrains.kotlinx:kotlinx-serialization-bom 1.7.3
+org.jetbrains.kotlinx:kotlinx-serialization-core 1.7.3
+org.jetbrains.kotlinx:kotlinx-serialization-core-jvm 1.7.3
+org.jetbrains:annotations 23.0.0
+org.jspecify:jspecify 1.0.0
+org.rustls:rustls-platform-verifier 0.2.0

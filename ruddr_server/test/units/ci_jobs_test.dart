@@ -46,7 +46,9 @@ void main() {
           '$checkout/ruddr_flutter/test/$folder/a_test.dart',
         ).create(recursive: true);
       }
-      await File('$checkout/ruddr_flutter/test/app_test.dart').create();
+      for (final file in ['app_test.dart', 'licences_test.dart']) {
+        await File('$checkout/ruddr_flutter/test/$file').create();
+      }
       final calls = '$checkout/calls';
       for (final tool in ['flutter', 'dart']) {
         writeExecutable(
@@ -192,14 +194,15 @@ esac
   );
 
   test(
-    'Given the app\'s test files test/shell/a_test.dart, which runs till it\'s ended its first run, noting the INT it takes, and test/app_test.dart and nine of test/model\'s, which pass, and a Flutter that runs each as it says, '
+    'Given the app\'s test files test/shell/a_test.dart, which runs till it\'s ended its first run, noting the INT it takes, and test/app_test.dart, test/licences_test.dart and eight of test/model\'s, which pass, and a Flutter that runs each as it says, '
     'when the app\'s job runs them in one process, as two batches, and its process group is sent an INT as test/shell/a_test.dart runs, '
     'then a_test.dart took it, and the job fails with 130, saying batch_000 stopped, and starts no other batch (S538).',
     () async {
       final suite = await appSuite({
         'test/app_test.dart': passes,
+        'test/licences_test.dart': passes,
         'test/shell/a_test.dart': runsTillEndedItsFirstRun,
-        for (var n = 0; n < 9; n++) 'test/model/m${n}_test.dart': passes,
+        for (var n = 0; n < 8; n++) 'test/model/m${n}_test.dart': passes,
       });
       final job = await Process.start(
         'setsid',
@@ -230,12 +233,13 @@ esac
   );
 
   test(
-    'Given the app\'s test files test/app_test.dart and test/shell/a_test.dart, which pass, and a Flutter that runs each as it says, '
+    'Given the app\'s test files test/app_test.dart, test/licences_test.dart and test/shell/a_test.dart, which pass, and a Flutter that runs each as it says, '
     'when the app\'s job, given 5 processes, is given test/shell/a_test.dart alone, as a land\'s run again of one file, '
     'then it runs it in one process, as it has one file, and passes (S538).',
     () async {
       final suite = await appSuite({
         'test/app_test.dart': passes,
+        'test/licences_test.dart': passes,
         'test/shell/a_test.dart': passes,
       });
 

@@ -170,6 +170,21 @@ flutter:
     - assets/marks/serverpod/
     - assets/demo/
     - assets/licenses/elk/
+    # What tool/gather_notices.dart gathers, each platform's own on it alone
+    # (S584).
+    - assets/licenses/shiki.txt
+    - assets/licenses/iroh.txt
+    - assets/licenses/packages.txt
+    - path: assets/licenses/android.txt
+      platforms: [android]
+    - path: assets/licenses/ios.txt
+      platforms: [ios]
+    - path: assets/licenses/macos.txt
+      platforms: [macos]
+    - path: assets/licenses/windows.txt
+      platforms: [windows]
+    - path: assets/licenses/linux.txt
+      platforms: [linux]
 
   # app.css's three families, at the weights it sets, the chat's code, the
   # glyphs the agents' terminals draw that they lack, and a file's marks

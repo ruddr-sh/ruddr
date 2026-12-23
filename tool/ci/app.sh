@@ -56,7 +56,8 @@ set -euo pipefail
 # (S466).
 package=ruddr_flutter
 tests="test/shell test/phone test/widgets test/model test/backend test/runner
-  test/fidelity test/theme test/support test/app_test.dart"
+  test/fidelity test/theme test/support test/app_test.dart
+  test/licences_test.dart"
 shard=$1
 total=$2
 shift 2
