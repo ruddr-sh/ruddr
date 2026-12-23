@@ -56,8 +56,9 @@ abstract interface class Backend {
 
   /// [chat]'s model whole as it stands (S154, `chat.model`), in the
   /// stream's shapes: read only as an archived chat opens, which the
-  /// models' stream doesn't list. A read, not a follow: nothing of the chat
-  /// comes after it. One the server doesn't have is refused.
+  /// models' stream doesn't list, or one behind others on it (A455). A
+  /// read, not a follow: nothing of the chat comes after it. One the server
+  /// doesn't have is refused.
   Future<ChatModel> model(ChatId chat);
 
   /// The page of [chat]'s history that ends where [before] says, above its

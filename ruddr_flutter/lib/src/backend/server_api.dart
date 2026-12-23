@@ -28,8 +28,10 @@ abstract interface class ServerApi {
     bool cards = false,
   });
 
-  /// `chat.model(chatId)`: one chat's model whole, an archived one's too
-  /// (S154).
+  /// `chat.model(chatId, cards:)`: one chat's model whole, an archived
+  /// one's too (S154), each decision and page as its card reads it, as
+  /// [watchModels] takes them with cards; a server from before A455 sends
+  /// them whole.
   Future<wire.ChatModel> model(int chatId);
 
   /// `chat.history(chatId, before)`: the page of a chat's history above
@@ -1657,7 +1659,8 @@ class ClientApi implements ServerApi {
   }) => _watched(() => streams.chats.watchModels(view, cards: cards));
 
   @override
-  Future<wire.ChatModel> model(int chatId) => client.chat.model(chatId);
+  Future<wire.ChatModel> model(int chatId) =>
+      client.chat.model(chatId, cards: true);
 
   @override
   Future<wire.ChatHistory> history(int chatId, String before) =>

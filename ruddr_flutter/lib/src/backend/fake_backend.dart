@@ -1537,7 +1537,8 @@ class FakeBackend implements Backend {
     };
   });
 
-  /// One this backend doesn't have is refused, as the server refuses it.
+  /// Its records as their cards read them, as the server sends them; one
+  /// this backend doesn't have is refused, as the server refuses it.
   @override
   Future<ChatModel> model(ChatId chat) async {
     modelsRead.add(chat);
@@ -1545,7 +1546,7 @@ class FakeBackend implements Backend {
     if (!_chats.any((each) => each.id == chat)) {
       throw Refused('No such chat.');
     }
-    return modelOf(chat);
+    return _carded(modelOf(chat));
   }
 
   /// Its fill as [fills] holds it as it's asked for (A170), with the

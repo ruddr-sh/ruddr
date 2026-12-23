@@ -1039,14 +1039,21 @@ class EndpointChat extends _isc.EndpointRef {
 
   /// Chat [chatId]'s model whole, as `chats.watchModels` sends a chat's
   /// (S154), read once: for a chat it doesn't list, as an archived one,
-  /// as it opens. Nothing of it follows. `notFound` for a chat the server
-  /// doesn't have.
-  _ida.Future<_iiityp90.ChatModel> model(int chatId) =>
-      caller.callServerEndpoint<_iiityp90.ChatModel>(
-        'chat',
-        'model',
-        {'chatId': chatId},
-      );
+  /// or hasn't brought yet (A455), as it opens. Nothing of it follows. With
+  /// [cards], the app takes each decision and page as its card reads it,
+  /// as `chats.watchModels` has it (S527); an app from before names none,
+  /// and takes each whole. `notFound` for a chat the server doesn't have.
+  _ida.Future<_iiityp90.ChatModel> model(
+    int chatId, {
+    bool? cards,
+  }) => caller.callServerEndpoint<_iiityp90.ChatModel>(
+    'chat',
+    'model',
+    {
+      'chatId': chatId,
+      'cards': cards,
+    },
+  );
 
   /// The page of chat [chatId]'s history ending at the cursor [before],
   /// above its current turn (S154): its items cut as its model's are, with

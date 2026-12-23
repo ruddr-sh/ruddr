@@ -409,13 +409,15 @@ final class ChatModels {
 
   /// Chat [chatId]'s model whole, as `chat.model` gives it (S154): read
   /// as a device's stream reads one, once, for a chat the stream doesn't
-  /// list, as an archived one, and sent once every part is in, none on its
-  /// way, as no stream brings them (chat-open/p1 A). Nothing of it
-  /// follows, and nothing is kept for it.
+  /// list, as an archived one, or hasn't brought yet (A455), and sent once
+  /// every part is in, none on its way, as no stream brings them
+  /// (chat-open/p1 A). Nothing of it follows, and nothing is kept for it.
+  /// With [cards], each decision and page comes as its card reads it, as
+  /// on a stream that names cards ([watch]), else whole.
   ///
   /// Throws [AgentException] `notFound` for a chat this server doesn't
   /// have.
-  Future<ChatModel> model(int chatId) async {
+  Future<ChatModel> model(int chatId, {bool cards = false}) async {
     if (!agents.isLoaded) await agents.loaded;
     if (agents.chat(chatId) == null) {
       throw AgentException(
@@ -423,7 +425,12 @@ final class ChatModels {
         message: 'no chat $chatId',
       );
     }
-    return _ModelReads(this, chatId, _Told(), forStream: false).whole();
+    return _ModelReads(
+      this,
+      chatId,
+      _Told(),
+      forStream: false,
+    ).whole(cards: cards);
   }
 
   /// The page of chat [chatId]'s history ending at the cursor [before],
@@ -538,12 +545,14 @@ final class ChatModels {
   /// Pages [pageIds] and decisions [decisionIds] as they stand, each with
   /// its read's place, and the questions of each page [asks] takes, all of
   /// them when none is given: whole, for what no stream brings them to,
-  /// each decision with its commits ([_wholeReads]). [asks] is told each
-  /// page as it's read, before its questions are.
+  /// each decision with its commits ([_wholeReads]), or with [cards], each
+  /// as its card reads it ([RecordCards]). [asks] is told each page as it's
+  /// read, before its questions are.
   Future<_Records> _recordsRead(
     Iterable<int> pageIds,
     Iterable<int> decisionIds, {
     bool Function(int pageId, ChatPageState page)? asks,
+    bool cards = false,
   }) async {
     final pageList = [...pageIds];
     final read = await Future.wait([
@@ -556,7 +565,7 @@ final class ChatModels {
         decisionList.addAll(page.questions);
       }
     }
-    final standing = _decisionsOf(decisionList, whole: true);
+    final standing = _decisionsOf(decisionList, whole: !cards);
     return _Records(
       pages: [for (final (at, pageId) in pageList.indexed) (pageId, read[at])],
       decisions: await Future.wait([
@@ -629,8 +638,9 @@ final class ChatModels {
   Future<_Records> _recordsOf(
     int chatId,
     _Told told,
-    List<ChatItem> items,
-  ) async {
+    List<ChatItem> items, {
+    required bool cards,
+  }) async {
     final refs = _refsIn(items);
     told
       ..decisions.addAll(refs.decisions)
@@ -645,6 +655,7 @@ final class ChatModels {
         told.decisions.addAll(page.questions);
         return true;
       },
+      cards: cards,
     );
   }
 
@@ -2802,24 +2813,32 @@ final class _ModelReads {
   }
 
   /// The model with every part in, none on its way, its records read once
-  /// its turn is. Each part is awaited in turn: one that fails before
-  /// another is awaited fails it there, none left unheard.
-  Future<ChatModel> whole() async {
+  /// its turn is, whole or, with [cards], as their cards read them. Each
+  /// part is awaited in turn: one that fails before another is awaited
+  /// fails it there, none left unheard.
+  Future<ChatModel> whole({required bool cards}) async {
     final turn = await this.turn;
     var model = _turned(turn);
-    final reading = models._recordsOf(chatId, told, turn.value.turn.items)
-      ..ignore();
+    final reading = models._recordsOf(
+      chatId,
+      told,
+      turn.value.turn.items,
+      cards: cards,
+    )..ignore();
     for (final read in parts.values) {
       model = _fold(model, await read.read);
     }
     final records = await reading;
     return model.copyWith(
       decisions: [
-        for (final (_, decision) in records.decisions) ?decision.value,
+        for (final (_, decision) in records.decisions)
+          if (decision.value case final held?)
+            cards ? RecordCards.decision(held) : held,
       ],
       pages: [
         for (final (pageId, page) in records.pages)
-          if (told.holdsPage(pageId)) ?page.value,
+          if (page.value case final held? when told.holdsPage(pageId))
+            cards ? RecordCards.page(held) : held,
       ],
       follows: const [],
     );
