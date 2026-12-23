@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 
 import 'reach.dart';
-import 'server_api.dart' show isTokenRefusal;
+import 'server_api.dart' show ServerMoved, isTokenRefusal;
 
 /// How long the app waits before it opens a dropped stream again, after
 /// [attempt] tries in a row that brought nothing: half a second, doubling to
@@ -36,6 +36,11 @@ Duration backoff(int attempt) {
 /// isn't paired with it, or no more. It opens again once [repaired], asked
 /// as it opened, says the app was paired since, as after its claim; it
 /// tells nothing meanwhile, and waits no time.
+///
+/// One that ends as the phone's PC was found nearer ([ServerMoved]; A435)
+/// opens again at once, where the PC is now, with its [dropped] event, as
+/// what it told starts over: [reach] hears nothing of it, as the server
+/// never went.
 Stream<T> reconnecting<T>(
   Stream<T> Function() open, {
   Duration Function(int attempt) wait = backoff,
@@ -89,6 +94,7 @@ Stream<T> reconnecting<T>(
     // again, however soon after it came.
     final pairedSince = repaired?.call();
     var refused = false;
+    var moved = false;
     final Stream<T> stream;
     try {
       stream = open();
@@ -103,7 +109,9 @@ Stream<T> reconnecting<T>(
         if (last?.call(event) ?? false) end();
       },
       onError: (Object error, StackTrace stack) {
-        if (pairedSince != null && isTokenRefusal(error)) {
+        if (error is ServerMoved) {
+          moved = true;
+        } else if (pairedSince != null && isTokenRefusal(error)) {
           refused = true;
         } else if (ends(error)) {
           end(error, stack);
@@ -111,7 +119,10 @@ Stream<T> reconnecting<T>(
       },
       onDone: () {
         if (over) return;
-        if (refused) {
+        if (moved) {
+          if (dropped != null) listener.add(dropped());
+          connect();
+        } else if (refused) {
           pairedSince!.then((_) => connect()).ignore();
         } else {
           again();

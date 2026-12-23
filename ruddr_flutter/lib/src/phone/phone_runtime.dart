@@ -22,6 +22,7 @@ import '../shell/menu_toast.dart';
 import '../shell/message_text.dart' show launchLinkProvider;
 import '../shell/page_web.dart' show localhostHostOf, localhostHostProvider;
 import 'pair_with_pc.dart';
+import 'phone_moves.dart';
 import 'push.dart';
 
 // The phone's paired runtime (A382's map, §4; A387): what the phone starts
@@ -33,20 +34,22 @@ import 'push.dart';
 /// What a paired runtime is made with: the phone's push, keeping in the
 /// phone's keychain whether it owes Google its forgetting, its steps at
 /// Firebase in the queue of the app's run's push identity, its way through
-/// Anywhere, and its server's API at where its ways in find it. A test
-/// stands in for each.
+/// Anywhere, its server's API at where its ways in find it, and what tells
+/// that the phone may be nearer its PC. A test stands in for each.
 typedef PairedStarts = ({
   PushStarts Function(TokenKeep keep, PushIdentity identity) push,
   AnywhereWay Function(TokenKeep keep) anywhere,
   ServerApi Function(LocalServer server) api,
+  Stream<void> Function() moves,
 });
 
 /// The phone's own: FCM's through FlutterFire, iroh's through ruddr.sh,
-/// and Serverpod's client.
+/// Serverpod's client, and its network's changes through its runner.
 final PairedStarts phoneStarts = (
   push: FirebasePushStarts.new,
   anywhere: (keep) => IrohAnywhere(keep: keep, cloud: RuddrSh(RuddrSh.defined)),
   api: ClientApi.local,
+  moves: phoneMoves,
 );
 
 /// The phone's paired runtime: made fresh at a paired launch or as Scan or
@@ -59,6 +62,7 @@ final class PairedRuntime {
     this._platform,
     this._push,
     this._anywhere,
+    this._moves,
     this.ways,
     this.backend,
   );
@@ -88,6 +92,7 @@ final class PairedRuntime {
       platform,
       starts.push(keep, identity),
       anywhere,
+      starts.moves,
       ways,
       ServerBackend(api),
     );
@@ -97,6 +102,7 @@ final class PairedRuntime {
   final TargetPlatform _platform;
   final PushStarts _push;
   final AnywhereWay _anywhere;
+  final Stream<void> Function() _moves;
 
   /// The phone's ways to its PC.
   final PhoneWays ways;
@@ -118,7 +124,8 @@ final class PairedRuntime {
   /// Starts what it reaches outside the phone, once: FCM's auto-init on and
   /// its push; Anywhere lent to the push handler; the first look at the
   /// PC's ways in, done once none answered and Anywhere's try goes on, as
-  /// the window opens (A332's review); then its backend's pairing, with its
+  /// the window opens (A332's review), and again as the phone moves nearer
+  /// (A435); then its backend's pairing, with its
   /// watch, as the app's token it holds, or none, says (S269). A paired
   /// launch starts it before the window opens; a pairing, at its first
   /// outside work. One ended starts nothing.
@@ -139,6 +146,7 @@ final class PairedRuntime {
     if (ended) return;
     _pushed.value = push;
     if (_anywhere case final IrohAnywhere iroh) iroh.lendBehind();
+    ways.hear(_moves());
     await ways.begin(beforeAnywhere: true);
     if (ended) return;
     unawaited(

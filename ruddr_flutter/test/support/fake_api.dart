@@ -3301,20 +3301,7 @@ class FakeApi implements ServerApi {
   /// Drops every stream open now, as a closed WebSocket does, for a test
   /// that awaits the backend opening them again, as [listOpened].
   Future<void> close() async {
-    for (final stream in <StreamController<Object>>[
-      ...lists,
-      for (final each in chats.values) ...each,
-      ...modelStreams,
-      ...decisionLists,
-      for (final each in decisionViews.values) ...each,
-      ...pageLists,
-      for (final each in pageViews.values) ...each,
-      for (final each in states.values) ...each,
-      for (final each in reviewStreams.values) ...each,
-      ...machines,
-      ...projectWatches,
-      for (final watch in callWatches) watch.stream,
-    ]) {
+    for (final stream in [..._opened]) {
       if (stream.isClosed) continue;
       stream.addError(const wire.WebSocketClosedException());
       await stream.close();
@@ -3325,6 +3312,35 @@ class FakeApi implements ServerApi {
       if (states.isClosed || !states.hasListener) continue;
       states.addError(const wire.WebSocketClosedException());
       await states.close();
+    }
+  }
+
+  /// Each stream opened until now, but the pairing's watches.
+  Iterable<StreamController<Object>> get _opened => [
+    ...lists,
+    for (final each in chats.values) ...each,
+    ...modelStreams,
+    ...decisionLists,
+    for (final each in decisionViews.values) ...each,
+    ...pageLists,
+    for (final each in pageViews.values) ...each,
+    for (final each in states.values) ...each,
+    for (final each in reviewStreams.values) ...each,
+    ...machines,
+    ...projectWatches,
+    for (final watch in callWatches) watch.stream,
+  ];
+
+  /// Ends every stream open now, at once, as the phone's PC is found nearer
+  /// (A435): the backend opens each again there.
+  void move() {
+    for (final stream in [
+      ..._opened,
+      for (final watch in pairingWatches) watch.states,
+    ]) {
+      if (stream.isClosed || !stream.hasListener) continue;
+      stream.addError(const ServerMoved());
+      unawaited(stream.close());
     }
   }
 }

@@ -191,6 +191,9 @@ const wifiAhead = Duration(milliseconds: 300);
 /// the Wi-Fi reaches its PC on the tailnet with no restart, and one whose
 /// look found none says so ([LocalServer.found]). While a look finds none,
 /// they go to the PC's first way in, the Wi-Fi's.
+/// loses no stream, as its tailnet and Anywhere go on there: as its network
+/// changes, it asks the ways nearer than the one it goes by ([hear];
+/// A435).
 final class PhoneWays {
   PhoneWays._(
     this._keep,
@@ -264,6 +267,8 @@ final class PhoneWays {
     ways.server = LocalServer(
       find: ways._find,
       fallback: pc?.ways.first ?? built ?? nowhere,
+      nearer: ways._nearer,
+      onFound: ways._goesBy,
     );
     return ways;
   }
@@ -291,8 +296,21 @@ final class PhoneWays {
   /// keeps nothing.
   Future<void> end() async {
     _ended = true;
+    await _changes?.cancel();
     await _anywhere?.close();
   }
+
+  /// Hears each of [changes], as the phone's network changing or the app
+  /// coming to the front, until it [end]s (A435): the ways in nearer than
+  /// the one the phone goes by are asked again, and its calls and streams
+  /// move to the first that answers ([LocalServer.lookNearer]). It asks at
+  /// no other time.
+  void hear(Stream<void> changes) {
+    if (_ended) return;
+    _changes = changes.listen((_) => unawaited(server.lookNearer()));
+  }
+
+  StreamSubscription<void>? _changes;
 
   /// What a look gives once its ways ended: nothing, ever, so that each
   /// stream that waits for it waits on, reaching nowhere.
@@ -360,13 +378,57 @@ final class PhoneWays {
     if (_ended) return _never();
     final pc = _pc;
     if (pc == null) return built;
-    final wayIn = await _outside(
-      () => firstAnswering(pc.ways, within: _within, ahead: wifiAhead),
-    );
+    final wayIn = await _firstOf(pc.ways);
     if (_ended) return _never();
     if (wayIn != null || _anywhere == null) return wayIn;
     if (!_anywhereDials.isCompleted) _anywhereDials.complete();
     return _overAnywhere(pc);
+  }
+
+  /// The first to answer of the PC's ways in nearer than [at], the one the
+  /// phone goes by, as a look asks them ([_find]): from Anywhere, all of
+  /// them; from the tailnet's, the Wi-Fi's; from the Wi-Fi's, and before
+  /// [begin], none. It asks once all that the look before asked has
+  /// answered or run out: one that took the tailnet's still waits for the
+  /// Wi-Fi's then, and a way is never asked twice at once by the phone's
+  /// changes of network.
+  Future<Uri?> _nearer(Uri at) async {
+    final pc = _pc;
+    if (pc == null || !_begun.isCompleted) return null;
+    final nearer = at == anywhere
+        ? pc.ways
+        : pc.ways.takeWhile((way) => way != at).toList();
+    if (nearer.isEmpty) return null;
+    await _asked;
+    return _firstOf(nearer);
+  }
+
+  /// The first of [ways] that answers, the Wi-Fi's [wifiAhead] of the
+  /// tailnet's.
+  Future<Uri?> _firstOf(List<Uri> ways) => _outside(() {
+    final asks = <Future<bool>>[];
+    final first = firstAnswering(
+      ways,
+      within: _within,
+      ahead: wifiAhead,
+      answers: (way, {within = findWithin}) {
+        final answers = answersAsRuddr(way, within: within);
+        asks.add(answers);
+        return answers;
+      },
+    );
+    _asked = Future.wait(asks);
+    return first;
+  });
+
+  /// Done once every way the last look asked has answered or run out, those
+  /// it took another before included.
+  Future<void> _asked = Future.value();
+
+  /// The phone goes by [way] now: by one of its PC's ways in, it leaves
+  /// Anywhere ([AnywhereWay.leave]).
+  void _goesBy(Uri way) {
+    if (way != anywhere) _anywhere?.leave();
   }
 
   /// [anywhere], where the phone reaches [pc]'s server through Anywhere and

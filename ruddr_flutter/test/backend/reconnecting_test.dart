@@ -4,6 +4,7 @@ import 'package:clock/clock.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:ruddr_flutter/src/backend/reach.dart';
 import 'package:ruddr_flutter/src/backend/reconnecting.dart';
+import 'package:ruddr_flutter/src/backend/server_api.dart' show ServerMoved;
 import 'package:flutter_test/flutter_test.dart';
 
 /// A server stream the test drives, opened anew each time it is asked for.
@@ -292,6 +293,58 @@ void main() {
   });
 
   // testWidgets fails a test that leaves a timer pending once it ends.
+  group(
+    "Given a stream that reconnects, heard once, an hour its wait after a drop, 0 what it says at one,",
+    () {
+      late int opened;
+      late StreamController<int> open;
+      late Reach reach;
+      late List<int> heard;
+
+      setUp(() async {
+        opened = 0;
+        reach = Reach();
+        heard = [];
+        final events = reconnecting(
+          () {
+            opened++;
+            open = StreamController<int>();
+            return open.stream;
+          },
+          wait: (_) => const Duration(hours: 1),
+          dropped: () => 0,
+          reach: reach,
+        ).listen(heard.add);
+        addTearDown(events.cancel);
+        open.add(1);
+        await pumpEventQueue();
+      });
+
+      group("when it ends as the phone's PC is found nearer,", () {
+        setUp(() async {
+          open.addError(const ServerMoved());
+          await open.close();
+          await pumpEventQueue();
+        });
+
+        test('then it is open again at once.', () {
+          expect(opened, 2);
+        });
+
+        test('then it says what it told starts over.', () {
+          expect(heard, [1, 0]);
+        });
+
+        test('then the server was never out of reach, nor back.', () {
+          expect(
+            (lost: reach.value.lost, back: reach.heardAgain.value),
+            (lost: false, back: 0),
+          );
+        });
+      });
+    },
+  );
+
   testWidgets('Given a stream that waits an hour to open again, '
       'when its listener cancels, '
       'then no wait is left pending.', (tester) async {

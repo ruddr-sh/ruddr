@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
+import 'package:ruddr_flutter/src/backend/phone_ways.dart' show PhoneWays;
 import 'package:ruddr_flutter/src/backend/token_keep.dart';
 import 'package:ruddr_flutter/src/model/call.dart';
 import 'package:ruddr_flutter/src/model/change.dart' show RanBuild;
@@ -707,6 +708,54 @@ void main() {
     },
   );
 
+  group(
+    'Given an Android phone paired with Studio-PC, launched, reaching it through Anywhere, its ways in not answering,',
+    () {
+      late Outside outside;
+      late PairedRuntime runtime;
+      late int looks;
+
+      setUp(() async {
+        standPhone(TargetPlatform.android, messenger);
+        final [behind] = await freePorts(1);
+        await fakeRuddr(behind, secure: testPcSecurity());
+        outside = await Outside.stand(messenger, anywhereReaches: behind);
+        final runtimes = await launch(
+          TargetPlatform.android,
+          MemoryTokens('token-1', outside.studio),
+          outside,
+        );
+        runtime = runtimes.root.runtime!;
+        await until(
+          () => runtime.ways.server.address == PhoneWays.anywhere,
+          what: 'Anywhere to answer',
+        );
+        looks = outside.looks;
+      });
+
+      test("when the phone's network changes, "
+          'then it asks its ways in again (A435).', () async {
+        outside.moves.add(null);
+        await until(() => outside.looks > looks, what: 'a look');
+
+        expect(outside.looks - looks, 1);
+      });
+
+      test("when its runtime ended and the phone's network changes, "
+          'then nothing asks its ways in (A435).', () async {
+        await runtime.end();
+
+        outside.moves.add(null);
+        await pumpEventQueue();
+
+        expect(
+          (looks: outside.looks - looks, heard: outside.moves.hasListener),
+          (looks: 0, heard: false),
+        );
+      });
+    },
+  );
+
   group('Given an iPhone paired with Studio-PC, launched,', () {
     late Outside outside;
     late MemoryTokens keep;
@@ -983,6 +1032,7 @@ void main() {
             push: (_, _) => HeldPushStarts(push),
             anywhere: (_) => outside.anywhere,
             api: (_) => outside.api,
+            moves: () => const Stream.empty(),
           ),
         );
         addTearDown(() async => runtimes.root.runtime?.end());
@@ -1475,6 +1525,7 @@ void main() {
             push: (_, _) => SlowPushStarts(starting, pushStarts.future),
             anywhere: (_) => outside.anywhere,
             api: (_) => outside.api,
+            moves: () => const Stream.empty(),
           ),
         );
         addTearDown(() async => runtimes.root.runtime?.end());
@@ -1651,6 +1702,7 @@ void main() {
             push: (_, _) => SlowPushStarts(starting, pushStarts.future),
             anywhere: (_) => outside.anywhere,
             api: (_) => outside.api,
+            moves: () => const Stream.empty(),
           ),
         );
         addTearDown(() async => runtimes.root.runtime?.end());

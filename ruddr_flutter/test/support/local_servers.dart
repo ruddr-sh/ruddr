@@ -67,8 +67,12 @@ typedef MadeCall = ({String path, String? key});
 /// with [secure]'s certificate when given, as a PC the phone paired with on
 /// the Wi-Fi (A309). With [stallsStreams], it takes each WebSocket's
 /// upgrade and never answers it, as a slow link holds a stream's connect,
-/// while it answers its calls. Its stop, which closes its WebSockets and
-/// itself, as a server that goes away does.
+/// while it answers its calls. Each upgrade waits for what [upgrades]
+/// gives as it comes, and each stream's opening for what [opens] gives, when
+/// given; each WebSocket's end is told to [ended]; and it answers a stream
+/// [tells] holds, by its endpoint and method, as
+/// `machine.signInSubscription`, with the event it holds. Its stop, which
+/// closes its WebSockets and itself, as a server that goes away does.
 Future<Future<void> Function()> fakeRuddr(
   int port, {
   String build = '',
@@ -84,6 +88,10 @@ Future<Future<void> Function()> fakeRuddr(
   InternetAddress? address,
   SecurityContext? secure,
   bool stallsStreams = false,
+  Future<void> Function()? upgrades,
+  Future<void> Function(OpenedStream stream)? opens,
+  Sink<void>? ended,
+  Map<String, wire.SerializableModel> tells = const {},
 }) async {
   final at = address ?? InternetAddress.loopbackIPv4;
   final server = secure == null
@@ -102,6 +110,7 @@ Future<Future<void> Function()> fakeRuddr(
     if (WebSocketTransformer.isUpgradeRequest(request)) {
       // Held unanswered until the server stops.
       if (stallsStreams) return;
+      await upgrades?.call();
       final socket = await WebSocketTransformer.upgrade(request);
       sockets.add(socket);
       socket.listen(
@@ -112,7 +121,10 @@ Future<Future<void> Function()> fakeRuddr(
           refusing: refusing,
           revoking: revoking,
           opened: opened,
+          opens: opens,
+          tells: tells,
         ),
+        onDone: () => ended?.add(null),
       );
       return;
     }
@@ -147,25 +159,31 @@ Future<Future<void> Function()> fakeRuddr(
 /// each stream it's asked to open, `machine.watch`'s one reading,
 /// `pairing.watch`'s [pairing] when given, its refusal of those of
 /// [refusing], or that it has none such, each opening told to [opened];
-/// those of [revoking] closed with an error after their first event.
-void _answerStreams(
+/// those of [revoking] closed with an error after their first event; and
+/// what [tells] holds for the others, each once what [opens] gives comes.
+Future<void> _answerStreams(
   WebSocket socket,
   String data, {
   wire.PairingStand? pairing,
   Set<String> refusing = const {},
   Set<String> revoking = const {},
   Sink<OpenedStream>? opened,
-}) {
+  Future<void> Function(OpenedStream stream)? opens,
+  Map<String, wire.SerializableModel> tells = const {},
+}) async {
   final message = wire.WebSocketMessage.fromJsonString(data, wire.Protocol());
   switch (message) {
     case wire.PingCommand():
       socket.add(wire.PongCommand.buildMessage());
     case wire.OpenMethodStreamCommand(:final endpoint, :final method):
-      opened?.add((
+      final stream = (
         endpoint: endpoint,
         method: method,
         key: message.authentication,
-      ));
+      );
+      opened?.add(stream);
+      await opens?.call(stream);
+      if (socket.readyState != WebSocket.open) return;
       if (refusing.contains('$endpoint.$method')) {
         socket.add(
           wire.OpenMethodStreamResponse.buildMessage(
@@ -185,7 +203,7 @@ void _answerStreams(
         ('pairing', 'watch') when pairing != null => wire.PairingState(
           stand: pairing,
         ),
-        _ => null,
+        _ => tells['$endpoint.$method'],
       };
       socket.add(
         wire.OpenMethodStreamResponse.buildMessage(

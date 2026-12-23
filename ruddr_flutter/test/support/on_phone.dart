@@ -1,7 +1,13 @@
+import 'dart:async';
+import 'dart:io' show Socket;
 import 'dart:isolate';
 
+import 'package:flutter_test/flutter_test.dart' show addTearDown;
+import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:ruddr_flutter/src/backend/anywhere_way.dart';
 import 'package:ruddr_flutter/src/backend/phone_ways.dart';
+import 'package:ruddr_flutter/src/backend/reach.dart';
+import 'package:ruddr_flutter/src/backend/reconnecting.dart';
 import 'package:ruddr_flutter/src/backend/server_api.dart';
 import 'package:ruddr_flutter/src/backend/token_keep.dart';
 import 'package:ruddr_flutter/src/model/phone_pairing.dart';
@@ -53,3 +59,237 @@ Future<T> onPhone<T>(
   (_, api) => read(api),
   anywhere: anywhere,
 );
+
+/// A phone that stands in an isolate of its own while a test goes on around
+/// it, as its PC comes nearer or goes: its ways in started as the app's
+/// ([withPhoneWays]), its machine watched as the backend watches it
+/// ([reconnecting]), and its network changing when the test says
+/// ([networkChanges]; [PhoneWays.hear]).
+final class StandingPhone {
+  StandingPhone._(this._asks);
+
+  final SendPort _asks;
+
+  /// One that keeps [keep] and dials the way through Anywhere [anywhere]
+  /// makes there, once its watch heard the machine. It ends as the test
+  /// ends.
+  static Future<StandingPhone> start(
+    MemoryTokens keep, {
+    AnywhereWay Function(TokenKeep keep)? anywhere,
+  }) async {
+    final stands = ReceivePort();
+    final gone = ReceivePort();
+    await Isolate.spawn(
+      _standing,
+      (keep: keep, anywhere: anywhere, stands: stands.sendPort),
+      onExit: gone.sendPort,
+      onError: stands.sendPort,
+    );
+    final said = await stands.first;
+    if (said is! SendPort) throw StateError('The phone never stood: $said');
+    final phone = StandingPhone._(said);
+    addTearDown(() async {
+      said.send(null);
+      await gone.first;
+    });
+    return phone;
+  }
+
+  Future<T> _ask<T>(Future<T> Function(_Standing phone) what) async {
+    final answers = ReceivePort();
+    _asks.send((what: what, answers: answers.sendPort));
+    switch (await answers.first) {
+      case (answer: final T answer):
+        return answer;
+      case final failed:
+        throw StateError('The phone failed: $failed');
+    }
+  }
+
+  /// Its network changes, [times] at once, as its runner tells it: done as
+  /// it heard, with what it does of it still to come.
+  Future<void> networkChanges({int times = 1}) => _ask(_changesNetwork(times));
+
+  /// Where its calls and streams go now, by the host they go to; how many
+  /// times its watch was opened, what each opening heard first once it did;
+  /// whether it ever read its PC as out of reach, or a look as finding
+  /// none; and how many times it left Anywhere.
+  Future<PhoneStands> stands() => _ask(_stands);
+
+  /// The build of the server that answers its next call.
+  Future<String> answeredBy() => _ask(_answeredBy);
+
+  /// Whether the server took a message it sends chat 1 now.
+  Future<bool> sends() => _ask(_sends);
+
+  /// Until its watch heard its [count]th opening.
+  Future<void> untilHeard(int count) => _ask(_untilHeard(count));
+
+  /// Watches its chats too, as the backend does: once it heard them.
+  Future<void> watchesChats() => _ask(_watchesChats);
+
+  /// Signs in to Claude's subscription in its Providers panel, as the
+  /// backend opens the sign-in: once it told its first.
+  Future<void> signsIn() => _ask(_signsIn);
+
+  /// Whether the sign-in it opened ([signsIn]) goes on.
+  Future<bool> signInGoesOn() => _ask(_signInGoesOn);
+}
+
+/// How a [StandingPhone] stands ([StandingPhone.stands]).
+typedef PhoneStands = ({
+  String host,
+  int openings,
+  bool everLost,
+  int leftAnywhere,
+});
+
+/// The phone in its isolate.
+final class _Standing {
+  _Standing(this.ways, this.api, this.moves);
+
+  final PhoneWays ways;
+  final ClientApi api;
+  final StreamController<void> moves;
+  final heard = StreamController<int>.broadcast();
+  final view = StreamController<wire.TerminalView>();
+  final others = <StreamSubscription<void>>[];
+  var openings = 0;
+  var hears = 0;
+  var everLost = false;
+  var signInEnded = false;
+}
+
+Future<void> Function(_Standing phone) _changesNetwork(int times) =>
+    (phone) async {
+      for (var time = 0; time < times; time++) {
+        phone.moves.add(null);
+      }
+    };
+
+Future<PhoneStands> _stands(_Standing phone) async => (
+  host: phone.ways.server.address.host,
+  openings: phone.openings,
+  everLost: phone.everLost,
+  leftAnywhere: _Left.times,
+);
+
+Future<String> _answeredBy(_Standing phone) async =>
+    (await phone.api.changes()).build;
+
+Future<bool> _sends(_Standing phone) => phone.api.sendToChat(1, 'On my way.');
+
+Future<void> Function(_Standing phone) _untilHeard(int count) => (phone) async {
+  if (phone.hears >= count) return;
+  await phone.heard.stream.firstWhere((hears) => hears >= count);
+};
+
+Future<void> _watchesChats(_Standing phone) {
+  final heard = Completer<void>();
+  final chats = reconnecting(phone.api.watchList).listen((_) {
+    if (!heard.isCompleted) heard.complete();
+  });
+  phone.others.add(chats);
+  return heard.future;
+}
+
+Future<void> _signsIn(_Standing phone) {
+  final told = Completer<void>();
+  final signIn = phone.api
+      .signInSubscription(wire.AgentKind.claude, phone.view.stream)
+      .listen(
+        (_) => told.complete(),
+        onError: (Object _) {},
+        onDone: () => phone.signInEnded = true,
+      );
+  phone.others.add(signIn);
+  return told.future;
+}
+
+Future<bool> _signInGoesOn(_Standing phone) async => !phone.signInEnded;
+
+typedef _Stand = ({
+  MemoryTokens keep,
+  AnywhereWay Function(TokenKeep keep)? anywhere,
+  SendPort stands,
+});
+
+Future<void> _standing(_Stand stand) async {
+  final asks = ReceivePort();
+  final way = stand.anywhere?.call(stand.keep);
+  final ways = await PhoneWays.start(
+    keep: stand.keep,
+    built: null,
+    anywhere: way == null ? null : _Left(way),
+  );
+  final moves = StreamController<void>.broadcast(sync: true);
+  ways.hear(moves.stream);
+  final phone = _Standing(
+    ways,
+    ClientApi.local(ways.server)..pairedTokenLoading = stand.keep.read(),
+    moves,
+  );
+  final reach = Reach();
+  reach.addListener(() => phone.everLost |= reach.value.lost);
+  ways.server.finds.addListener(
+    () => phone.everLost |= !ways.server.finds.value,
+  );
+  final watch = reconnecting(() {
+    phone.openings++;
+    return phone.api.watchMachine();
+  }, reach: reach).listen((_) => phone.heard.add(++phone.hears));
+  await _untilHeard(1)(phone);
+  stand.stands.send(asks.sendPort);
+  await for (final ask in asks) {
+    if (ask case (
+      what: final Future<Object?> Function(_Standing) what,
+      answers: final SendPort answers,
+    )) {
+      // Asked beside what it does already, as a call under way.
+      unawaited(
+        what(phone).then<void>(
+          (answer) => answers.send((answer: answer)),
+          onError: (Object error) => answers.send('$error'),
+        ),
+      );
+    } else {
+      asks.close();
+    }
+  }
+  await watch.cancel();
+  for (final other in phone.others) {
+    await other.cancel();
+  }
+  await ways.end();
+  phone.api.close();
+  // iroh keeps ports of its own open here, which would hold the isolate.
+  Isolate.exit();
+}
+
+/// A way through Anywhere that counts how many times the phone left it, in
+/// its isolate.
+final class _Left implements AnywhereWay {
+  _Left(this._way);
+
+  final AnywhereWay _way;
+
+  static var times = 0;
+
+  @override
+  void leave() {
+    times++;
+    _way.leave();
+  }
+
+  @override
+  Future<bool> reach(PairedPc pc) => _way.reach(pc);
+
+  @override
+  Future<Socket> open(PairedPc pc) => _way.open(pc);
+
+  @override
+  Future<bool> admit(PairedPc pc, String ticket) => _way.admit(pc, ticket);
+
+  @override
+  Future<void> close() => _way.close();
+}

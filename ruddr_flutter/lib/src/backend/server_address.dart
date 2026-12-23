@@ -96,10 +96,16 @@ Future<LocalServer?> localServerFor({
 /// (A121): where [find] last found it, else [fallback], the app's at 8740,
 /// where the app waits for it as it did before it looked. Each stream to it
 /// that is lost looks for it again ([lookAgain]), so a server that comes up
-/// later on another of its ports is reached with no restart.
+/// later on another of its ports is reached with no restart. A phone's PC
+/// can answer nearer than where the phone reaches it, too, with no stream
+/// lost ([lookNearer]).
 final class LocalServer {
-  LocalServer({required this.find, required this.fallback})
-    : _address = fallback;
+  LocalServer({
+    required this.find,
+    required this.fallback,
+    this.nearer,
+    this.onFound,
+  }) : _address = fallback;
 
   /// Finds it once, as the app starts, before its window opens: once its
   /// first look has ended; or, given [opens], once [opens] has, the look
@@ -133,6 +139,23 @@ final class LocalServer {
   /// Where the app waits for it until it's found.
   final Uri fallback;
 
+  /// Where it answers nearer than at the address given, where it is now, as
+  /// a phone's PC on its Wi-Fi once the phone is back on it (A435); null
+  /// where nothing nearer answers. None for a desktop, whose server is
+  /// nowhere nearer.
+  final Future<Uri?> Function(Uri at)? nearer;
+
+  /// Told where it is each time it's found, once its calls and streams go
+  /// there.
+  final void Function(Uri address)? onFound;
+
+  /// Opens its streams' connection at the address given, where it was just
+  /// found nearer ([lookNearer]): whether one stands there. Asked before
+  /// anything moves, as a way that answers a call can still hold a
+  /// stream's connect, and what goes on where it was goes on until then.
+  /// [ClientApi] sets it; none moves it on the call's answer alone.
+  Future<bool> Function(Uri address)? opensAt;
+
   Uri _address;
   Future<Uri>? _looking;
   final _found = ValueNotifier(false);
@@ -164,10 +187,17 @@ final class LocalServer {
 
   /// Looks for it again, one look at a time, a call while one runs sharing
   /// it: where it is then, or where it was last found while nothing
-  /// answers.
+  /// answers. While it's looked for nearer, it looks after that, and only
+  /// where nothing nearer answered.
   Future<Uri> lookAgain() {
     if (_looking case final looking?) return looking;
-    final looking = _look(++_looks);
+    final told = _told;
+    final looking = switch (_lookingNearer) {
+      null => _look(),
+      final nearer => nearer.then<Uri>(
+        (moved) async => moved || told != _told ? _address : _look(),
+      ),
+    };
     _looking = looking;
     looking.whenComplete(() {
       if (identical(_looking, looking)) _looking = null;
@@ -175,29 +205,92 @@ final class LocalServer {
     return looking;
   }
 
-  /// How many looks started, and moves: a look ends having moved it only
-  /// while it's the last of them.
-  var _looks = 0;
+  /// How many times it was told where it is ([foundAt]): a look ends having
+  /// moved it only while it was told nothing since the look started.
+  var _told = 0;
 
-  Future<Uri> _look(int look) async {
+  Future<Uri> _look() async {
+    final told = _told;
     Uri? found;
     try {
       found = await find();
     } catch (_) {}
-    if (look != _looks) return _address;
+    if (told != _told) return _address;
     _found.value = found != null;
-    return _address = found ?? _address;
+    if (found == null) return _address;
+    _address = found;
+    onFound?.call(found);
+    return found;
   }
+
+  /// The look for it nearer under way, whether it moved it; and the one
+  /// that follows the look under way, of either kind.
+  Future<bool>? _lookingNearer;
+  Future<void>? _nearerNext;
+
+  /// Looks whether it answers nearer than where it is ([nearer]), as once
+  /// the phone's network changed (A435): there, once its streams'
+  /// connection stands ([opensAt]), its calls and streams move ([moved]),
+  /// those under way where it was as [ClientApi] says; where nothing
+  /// nearer answers, or no stream opens there, nothing changes, whatever
+  /// it found before.
+  /// One look at a time: called while one runs, of either kind, one more
+  /// follows it, however often it's called meanwhile.
+  Future<void> lookNearer() {
+    if (nearer == null) return Future.value();
+    if (_nearerNext case final next?) return next;
+    final running = _looking ?? _lookingNearer;
+    if (running != null) {
+      return _nearerNext = running.then((_) {
+        _nearerNext = null;
+        return lookNearer();
+      });
+    }
+    final looking = _lookingNearer = _lookNearer();
+    looking.whenComplete(() {
+      if (identical(_lookingNearer, looking)) _lookingNearer = null;
+    }).ignore();
+    return looking;
+  }
+
+  Future<bool> _lookNearer() async {
+    final told = _told;
+    Uri? found;
+    var opened = true;
+    try {
+      found = await nearer!(_address);
+      if (found != null && told == _told) {
+        opened = await opensAt?.call(found) ?? true;
+      }
+    } catch (_) {
+      return false;
+    }
+    if (found == null || !opened || told != _told) return false;
+    _address = found;
+    _found.value = true;
+    // It answered there just now.
+    _trusted = true;
+    _moved.value++;
+    onFound?.call(found);
+    return true;
+  }
+
+  /// Told each time it was found nearer ([lookNearer]), at once: where its
+  /// calls and streams go from then on. It still answers where it was.
+  Listenable get moved => _moved;
+  final _moved = ValueNotifier(0);
 
   /// It was found at [address], where a phone just paired with its PC
   /// (A314): its calls and streams go there at once. A look under way, for
   /// where it was before, ends without moving it, and the next one starts
   /// anew.
   void foundAt(Uri address) {
-    _looks++;
+    _told++;
     _looking = null;
+    _lookingNearer = null;
     _address = address;
     _found.value = true;
     _trusted = true;
+    onFound?.call(address);
   }
 }

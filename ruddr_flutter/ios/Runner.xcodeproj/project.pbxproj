@@ -14,6 +14,7 @@
 		4F0853B14A209A0984A47F24 /* Pods_Runner.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 51813D1326C8BF1AF8EBE469 /* Pods_Runner.framework */; };
 		554D6340EB9C7AF6294BC5E4 /* NotificationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C8927F98102E972B583F210 /* NotificationService.swift */; };
 		58D45B5A844512CB8B8C313B /* LocalNetworkAsk.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9817E08ACCD13BDE1517E6A /* LocalNetworkAsk.swift */; };
+		A4350B1E5C2D4F6A8B9C0D1E /* NetworkChanges.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4350F2E6D3C5B7A9C8D0E1F /* NetworkChanges.swift */; };
 		74858FAF1ED2DC5600515810 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74858FAE1ED2DC5600515810 /* AppDelegate.swift */; };
 		7884E8682EC3CC0700C636F2 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7884E8672EC3CC0400C636F2 /* SceneDelegate.swift */; };
 		78A318202AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage in Frameworks */ = {isa = PBXBuildFile; productRef = 78A3181F2AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage */; };
@@ -85,6 +86,7 @@
 		BFC8B25F513909417EDFDDB6 /* RuddrPush.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = RuddrPush.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		E0F8C31514D52F199096E654 /* Pods-Runner.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Runner.release.xcconfig"; path = "Target Support Files/Pods-Runner/Pods-Runner.release.xcconfig"; sourceTree = "<group>"; };
 		E9817E08ACCD13BDE1517E6A /* LocalNetworkAsk.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LocalNetworkAsk.swift; sourceTree = "<group>"; };
+		A4350F2E6D3C5B7A9C8D0E1F /* NetworkChanges.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = NetworkChanges.swift; sourceTree = "<group>"; };
 		F7CB75BDF8D406D86F0D074C /* Runner.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = Runner.entitlements; sourceTree = "<group>"; };
 		FA60E88B71D0FFA87035F116 /* Pods-Runner.profile.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Runner.profile.xcconfig"; path = "Target Support Files/Pods-Runner/Pods-Runner.profile.xcconfig"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -187,6 +189,7 @@
 				74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */,
 				F7CB75BDF8D406D86F0D074C /* Runner.entitlements */,
 				E9817E08ACCD13BDE1517E6A /* LocalNetworkAsk.swift */,
+				A4350F2E6D3C5B7A9C8D0E1F /* NetworkChanges.swift */,
 				722ACC435C4CC338BC0A9B75 /* ShownNotifications.swift */,
 			);
 			path = Runner;
@@ -419,6 +422,7 @@
 				1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */,
 				7884E8682EC3CC0700C636F2 /* SceneDelegate.swift in Sources */,
 				58D45B5A844512CB8B8C313B /* LocalNetworkAsk.swift in Sources */,
+				A4350B1E5C2D4F6A8B9C0D1E /* NetworkChanges.swift in Sources */,
 				8BDFBC7D3DE90D25D2443DD7 /* ShownNotifications.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

@@ -3,6 +3,7 @@
 library;
 
 import 'dart:async';
+import 'dart:io' show InternetAddress;
 import 'dart:isolate';
 
 import 'package:flutter/foundation.dart' show TargetPlatform;
@@ -105,6 +106,115 @@ void main() {
           );
 
           expect([found, endpoint.taken], [true, 1]);
+        },
+      );
+    },
+  );
+
+  group(
+    "Given an endpoint in the server's place, passing each stream to the test PC behind it, "
+    'and a phone away from home watching Studio-PC there through Anywhere, a message of yours on its way,',
+    () {
+      late int port;
+      late EndpointBehind endpoint;
+      late StandingPhone phone;
+      late Completer<void> answersSend;
+      late Future<bool> sending;
+
+      setUp(() async {
+        final [ways, behind] = await freePorts(2);
+        port = ways;
+        final sent = Completer<void>();
+        answersSend = Completer();
+        await fakeRuddr(
+          behind,
+          build: 'anywhere',
+          secure: testPcSecurity(),
+          calls: {
+            '/agents/sendToChat': (_) async {
+              sent.complete();
+              await answersSend.future.timeout(const Duration(seconds: 20));
+              return true;
+            },
+          },
+        );
+        endpoint = await EndpointBehind.bind(behind: behind);
+        final ruddrSh = await StandInRuddrSh.start();
+        phone = await StandingPhone.start(
+          MemoryTokens(
+            'phone-token',
+            PairedPc(
+              addresses: const ['127.0.0.2', '127.0.0.1'],
+              port: port,
+              key: testPcKey,
+              name: 'Studio-PC',
+              endpointId: endpoint.id,
+            ),
+          )..anywhere = (server: endpoint.id, at: endpoint.direct),
+          anywhere: throughIroh(ruddrSh: ruddrSh.address),
+        );
+        sending = phone.sends();
+        await sent.future.timeout(const Duration(seconds: 20));
+      });
+
+      group(
+        "when it joins its Wi-Fi, where the PC answers, and the PC then takes the message,",
+        () {
+          late int standingAsItWent;
+          late bool took;
+
+          setUp(() async {
+            await fakeRuddr(
+              port,
+              build: 'wifi',
+              address: InternetAddress('127.0.0.2'),
+              secure: testPcSecurity(),
+            );
+            await phone.networkChanges();
+            await phone.untilHeard(2);
+            standingAsItWent = endpoint.standing;
+            answersSend.complete();
+            took = await sending;
+            await endpoint.untilStanding(0).timeout(_watchWithin);
+          });
+
+          test(
+            "then Anywhere's connection carried the message to its answer, and closed after.",
+            () {
+              expect((standingAsItWent, took, endpoint.standing), (1, true, 0));
+            },
+          );
+        },
+      );
+
+      group(
+        "when it joins its Wi-Fi, the PC takes the message, and the Wi-Fi's way in then goes,",
+        () {
+          late String answered;
+
+          setUp(() async {
+            final wifiGoes = await fakeRuddr(
+              port,
+              build: 'wifi',
+              address: InternetAddress('127.0.0.2'),
+              secure: testPcSecurity(),
+            );
+            await phone.networkChanges();
+            await phone.untilHeard(2);
+            answersSend.complete();
+            await sending;
+            await endpoint.untilStanding(0).timeout(_watchWithin);
+            await wifiGoes();
+            await phone.untilHeard(3).timeout(_watchWithin);
+            answered = await phone.answeredBy();
+          });
+
+          test(
+            'then it reaches the PC through Anywhere again, on a connection dialled anew.',
+            () {
+              expect((answered, endpoint.taken), ('anywhere', 2));
+            },
+          );
         },
       );
     },
