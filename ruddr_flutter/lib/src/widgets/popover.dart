@@ -50,6 +50,7 @@ class Popover extends StatefulWidget {
     this.gap = 6,
     this.outdent = 0,
     this.openOn,
+    this.closeOn,
     this.asks,
     this.over = false,
     this.overLeft = false,
@@ -82,7 +83,11 @@ class Popover extends StatefulWidget {
 
   /// Whether, needing more room than there is under the control, it floats
   /// over it instead, where there is more, as a unit's card over its bar
-  /// near the window's foot (L166): it grows from its foot then.
+  /// near the window's foot (L166): it grows from its foot then. A menu at
+  /// the pointer ([RightClickMenu]) always does, standing at it
+  /// ([FloatBelow.atPointer]; L512). One that types in its control drops
+  /// under it alone, as a model's search does on the desktop (picker.md,
+  /// *Model*), rather than turning over as what it lists narrows.
   final bool orAbove;
 
   /// Whether, on the desktop, it floats as a sheet instead, [sheetWidth]
@@ -170,6 +175,10 @@ class Popover extends StatefulWidget {
   /// What opens it when it changes, as something asks you what the control
   /// sets.
   final Object? openOn;
+
+  /// What closes it when it changes, as the rail's view going to Projects
+  /// closes the list's filter, which leaves with its button (L512).
+  final Object? closeOn;
 
   /// What opens it as it asks ([PopoverAsks.ask]): from outside a build, as
   /// a menu's item asks from its tap, at once, so that it stands whole the
@@ -512,6 +521,13 @@ class _PopoverState extends State<Popover> implements TickerProvider {
         if (mounted && !_open) _show();
       });
     }
+    if (widget.closeOn != oldWidget.closeOn) {
+      // It closes after that frame too, as a sheet's route can't be popped
+      // while the tree is built.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _close();
+      });
+    }
   }
 
   @override
@@ -696,40 +712,52 @@ class _PopoverState extends State<Popover> implements TickerProvider {
     // On the one placer (Floating): it follows the control in every frame,
     // keeps inside the window and above the keyboard, and grows from the
     // control's corner, its right one under a control near the window's
-    // end, or over it, rises from behind it ([Popover.rises]).
+    // end, or over it, rises from behind it ([Popover.rises]). At the
+    // pointer, it stands at it, under it or over it where it fits (L512).
+    final atPointer = _AtPointer.of(context);
     return Floating(
       controller: _portal,
       // Over its control, it keeps inside the window to its very edges.
       margin: widget.over ? 0 : 8,
       rises: widget.rises,
-      place: (floated) => widget.over
-          ? FloatOver(
-              gap: widget.gap,
-              left: widget.overLeft,
-              outdent: widget.outdent,
-              top: MediaQuery.paddingOf(floated).top,
-            )
-          : FloatBelow(
-              gap: widget.gap,
-              outdent: widget.outdent,
-              toEnd: widget.toEnd,
-              orAbove: widget.orAbove,
-              foot:
-                  MediaQuery.sizeOf(floated).height -
-                  MediaQuery.viewInsetsOf(floated).bottom -
-                  MediaQuery.paddingOf(floated).bottom,
-            ),
+      place: (floated) {
+        final foot =
+            MediaQuery.sizeOf(floated).height -
+            MediaQuery.viewInsetsOf(floated).bottom -
+            MediaQuery.paddingOf(floated).bottom;
+        if (widget.over) {
+          return FloatOver(
+            gap: widget.gap,
+            left: widget.overLeft,
+            outdent: widget.outdent,
+            top: MediaQuery.paddingOf(floated).top,
+          );
+        }
+        return atPointer
+            ? FloatBelow.atPointer(foot: foot)
+            : FloatBelow(
+                gap: widget.gap,
+                outdent: widget.outdent,
+                toEnd: widget.toEnd,
+                orAbove: widget.orAbove,
+                foot: foot,
+              );
+      },
       growth: _growing,
-      floating: (context) => TapRegion(
-        groupId: this,
-        onTapOutside: (_) => _close(),
-        // The menu takes clicks only while the view of its control does: a
-        // leaving chat's menu takes none. Its gate is the panel's, as large
-        // as it is drawn, since what lays it out spans the window.
-        child: PointerGate.around(
-          this.context,
-          _keptOpen(
-            _taking(_owned(_outOfSheet(widget.panel(context, _close)))),
+      // What floats in it is at no pointer, as a menu its item opens.
+      floating: (context) => _AtPointer(
+        at: false,
+        child: TapRegion(
+          groupId: this,
+          onTapOutside: (_) => _close(),
+          // The menu takes clicks only while the view of its control does:
+          // a leaving chat's menu takes none. Its gate is the panel's, as
+          // large as it is drawn, since what lays it out spans the window.
+          child: PointerGate.around(
+            this.context,
+            _keptOpen(
+              _taking(_owned(_outOfSheet(widget.panel(context, _close)))),
+            ),
           ),
         ),
       ),
@@ -2246,6 +2274,7 @@ class SheetPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final phone = _Sheet.of(context) != null;
+    final onPage = this.onPage && !phone;
     return Semantics(
       container: true,
       child: Container(
@@ -2259,7 +2288,7 @@ class SheetPanel extends StatelessWidget {
               )
             : padding,
         decoration: BoxDecoration(
-          color: onPage && !phone ? palette.page : palette.surface,
+          color: onPage ? palette.page : palette.surface,
           borderRadius: phone
               ? const BorderRadius.vertical(top: Radius.circular(Radii.sheet))
               : BorderRadius.circular(Radii.float),
@@ -2268,16 +2297,20 @@ class SheetPanel extends StatelessWidget {
               : PixelBorder.allOf(context, color: palette.line, width: _line),
           boxShadow: palette.shadow2,
         ),
-        child: phone
-            ? Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  SheetGrab.onTop,
-                  Flexible(child: child),
-                ],
-              )
-            : child,
+        // Its rows' hovers go by its ground (L512).
+        child: StandingOn(
+          raised: !onPage,
+          child: phone
+              ? Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    SheetGrab.onTop,
+                    Flexible(child: child),
+                  ],
+                )
+              : child,
+        ),
       ),
     );
   }
@@ -2734,7 +2767,10 @@ List<Widget> menuGroups(List<List<Widget>> groups) => [
 /// pointer, and on the phone a long press, its sheet (navigation.md, *Doors,
 /// menus and keys*, rule 2), the menu its ⋯ opens: [menu], given how many
 /// times it was asked for, which it opens on as that changes
-/// ([Popover.openOn]), stands where the pointer was. It is built on its
+/// ([Popover.openOn]), stands where the pointer was, under it, or over it,
+/// its foot there, where it doesn't fit under it whole
+/// ([FloatBelow.atPointer]; L512): a [Popover] it builds floats so,
+/// whatever it was given to float under a control. It is built on its
 /// first ask, opening in that frame, and stays built for the next
 /// ([AskedFor]; A318). With [enabled] false, neither does anything.
 class RightClickMenu extends HookWidget {
@@ -2775,11 +2811,30 @@ class RightClickMenu extends HookWidget {
           Positioned(
             left: at.value?.dx ?? 0,
             top: at.value?.dy ?? 0,
-            child: AskedFor(asked: asked.value, builder: menu),
+            child: _AtPointer(
+              at: true,
+              child: AskedFor(asked: asked.value, builder: menu),
+            ),
           ),
       ],
     );
   }
+}
+
+/// Whether what [RightClickMenu] builds under it stands at the pointer, as
+/// its menu does, which a [Popover] under it floats from
+/// ([FloatBelow.atPointer]); what floats in that menu is at none.
+class _AtPointer extends InheritedWidget {
+  const _AtPointer({required this.at, required super.child});
+
+  final bool at;
+
+  /// Whether a popover at [context] floats at the pointer.
+  static bool of(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<_AtPointer>()?.at ?? false;
+
+  @override
+  bool updateShouldNotify(_AtPointer oldWidget) => oldWidget.at != at;
 }
 
 /// What [builder] builds, given [asked], once [asked] has changed from what

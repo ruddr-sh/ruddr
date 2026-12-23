@@ -526,9 +526,10 @@ class _Quotables extends InheritedWidget {
 
 /// The desktop's menu of what you selected (design page 73's `.sm`): the
 /// app's menu panel, [acts] its items, standing at [at] where the pointer
-/// was as it opened, inside the window, and growing from its corner there by
-/// [growth], as a menu grows from its control's, and folding back into it as
-/// it goes, taking no clicks while it [going]s.
+/// was as it opened, under it or over it, where it fits
+/// ([FloatBelow.atPointer]), inside the window, and growing from its corner
+/// there by [growth], as a menu grows from its control's, and folding back
+/// into it as it goes, taking no clicks while it [going]s.
 class SelectionMenu extends StatelessWidget {
   const SelectionMenu({
     super.key,
@@ -723,8 +724,9 @@ class SelectionBar extends HookWidget {
 }
 
 /// [child], what a selection offers, standing by [at] where the pointer
-/// was, in the window's pixels: its corner there, or [clear] of it, on the
-/// far side of what the pointer takes, over it where the window has no room
+/// was, in the window's pixels: its corner there, under the pointer or over
+/// it where it fits ([FloatBelow.atPointer]), or [clear] of it, on the far
+/// side of what the pointer takes, over it where the window has no room
 /// below; inside the window, and growing from its corner there by [growth].
 /// It takes no clicks while it [going]s.
 ///
@@ -765,7 +767,9 @@ class _ByPointer extends StatelessWidget {
             local.dx + clear.right,
             local.dy + clear.bottom,
           ),
-          place: FloatBelow(gap: 0, orAbove: clear != EdgeInsets.zero),
+          place: clear == EdgeInsets.zero
+              ? const FloatBelow.atPointer()
+              : const FloatBelow(gap: 0, orAbove: true),
           growth: growth,
           child: IgnorePointer(ignoring: going, child: child),
         ),

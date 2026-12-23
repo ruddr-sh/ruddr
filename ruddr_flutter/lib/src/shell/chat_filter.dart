@@ -7,6 +7,7 @@ import '../theme/form_factor.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
+import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
 import '../widgets/toggle_switch.dart';
@@ -15,6 +16,7 @@ import '../widgets/whole_pixels.dart';
 import 'decision_view.dart' show ChoiceMark;
 import 'projects_rail.dart' show ProjectDot;
 import 'rail_choices.dart';
+import 'rail_state.dart';
 
 /// The list's filter (design page 1, *Filter and group*, notes 1 and 2): a
 /// button in the rail's header, and in the phone's app bar over Home,
@@ -25,11 +27,20 @@ import 'rail_choices.dart';
 /// shows everything, and Projects stays the focused view of one project.
 /// Adding a project stays in +, and its colour in its Overview (the owner,
 /// on the page).
-class ChatFilter extends StatelessWidget {
-  const ChatFilter({super.key, this.small = true});
+///
+/// It shows in Chats alone, whose list it narrows: going to Projects, it
+/// folds away where it stands, fading, as Bring in does beside +, and opens
+/// in there again coming back (motion.md, *Rail views*); its popover, open
+/// as the view goes, closes (L512).
+class ChatFilter extends ConsumerWidget {
+  const ChatFilter({super.key, this.small = true, this.gap = 0});
 
   /// Whether it is the small icon button, as in the rail's header.
   final bool small;
+
+  /// The room it keeps to what follows it, which folds away with it, as
+  /// the phone's app bar sets its actions apart.
+  final double gap;
 
   /// Its title, and its button's words.
   static const label = 'Filter and group';
@@ -38,15 +49,30 @@ class ChatFilter extends StatelessWidget {
   static const width = 236.0;
 
   @override
-  Widget build(BuildContext context) => Popover(
-    anchor: (context, toggle) => IconButtonGhost(
-      glyph: Glyphs.tune,
-      label: label,
-      small: small,
-      onPressed: toggle,
-    ),
-    panel: (context, close) => const _FilterPanel(),
-  );
+  Widget build(BuildContext context, WidgetRef ref) {
+    final projects =
+        ref.watch(railProvider.select((rail) => rail.view)) ==
+        RailView.projects;
+    return Popover(
+      closeOn: projects,
+      anchor: (context, toggle) => Fold(
+        axis: Axis.horizontal,
+        fades: true,
+        child: projects
+            ? null
+            : Padding(
+                padding: EdgeInsets.only(right: gap),
+                child: IconButtonGhost(
+                  glyph: Glyphs.tune,
+                  label: label,
+                  small: small,
+                  onPressed: toggle,
+                ),
+              ),
+      ),
+      panel: (context, close) => const _FilterPanel(),
+    );
+  }
 }
 
 class _FilterPanel extends ConsumerWidget {

@@ -394,6 +394,31 @@ class Palette extends ThemeExtension<Palette> {
   }
 }
 
+/// What the rows under it stand on, as a sheet over the window tells its
+/// own: a surface, or the page, which rows stand on where nothing says
+/// (L512). A row's hover goes by it ([hoverOf]), as one row stands in the @
+/// list over the page and in Send to an agent's sheet on the surface.
+class StandingOn extends InheritedWidget {
+  const StandingOn({super.key, required this.raised, required super.child});
+
+  /// Whether they stand on a surface, rather than on the page.
+  final bool raised;
+
+  /// The hover of a row at [context], by what it stands on: the raised one
+  /// on a surface, the page's on the page ([Palette.hover]), whose colour
+  /// a surface has in both themes.
+  static Color hoverOf(BuildContext context) {
+    final palette = Palette.of(context);
+    final raised =
+        context.dependOnInheritedWidgetOfExactType<StandingOn>()?.raised ??
+        false;
+    return raised ? palette.hoverRaised : palette.hover;
+  }
+
+  @override
+  bool updateShouldNotify(StandingOn oldWidget) => oldWidget.raised != raised;
+}
+
 /// A CSS `box-shadow: <x> <y> <blur> <color>` as Flutter paints it.
 ///
 /// CSS blurs with a sigma of half its blur radius, and [BoxShadow] turns its

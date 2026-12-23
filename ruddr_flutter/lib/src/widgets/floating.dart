@@ -233,6 +233,18 @@ class FloatBelow extends FloatPlace {
     this.orAbove = false,
   });
 
+  /// What floats at the pointer, as a row's menu on its right-click
+  /// (RightClickMenu) or the menu of the words you selected
+  /// (`SelectionMenu`): its corner at the pointer, under it, or over it,
+  /// its foot there, growing from that corner, where it doesn't fit under
+  /// it whole; where neither side holds it whole, on the taller, where it
+  /// scrolls (L512).
+  const FloatBelow.atPointer({this.foot = double.infinity})
+    : gap = 0,
+      outdent = 0,
+      toEnd = false,
+      orAbove = true;
+
   final double gap;
   final double outdent;
   final double foot;

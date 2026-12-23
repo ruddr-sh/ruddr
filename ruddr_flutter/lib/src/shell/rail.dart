@@ -36,10 +36,10 @@ import 'window_frame.dart';
 import 'window_keys.dart' show Keys;
 
 /// The rail: its header, with its two views, Chats and Projects, the list's
-/// filter ([ChatFilter]) and + for the view's new thing, Bring in before it
-/// in Chats ([RailPlus]; the bell comes with what backs it), those two
-/// moving into a row of a desktop's window's bar over them, after its mark
-/// and name; then the view it shows, around its one list of chats
+/// filter in Chats ([ChatFilter]) and + for the view's new thing, Bring in
+/// before it in Chats ([RailPlus]; the bell comes with what backs it), those
+/// two moving into a row of a desktop's window's bar over them, after its
+/// mark and name; then the view it shows, around its one list of chats
 /// ([_Views]).
 class Rail extends ConsumerWidget {
   const Rail({super.key});

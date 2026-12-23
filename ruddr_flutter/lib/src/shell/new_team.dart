@@ -1234,6 +1234,8 @@ class TeamRowView extends HookConsumerWidget {
               ),
             ),
           );
+    // On the sheet's surface, the raised hover (L512).
+    final hover = StandingOn.hoverOf(context);
     return MouseRegion(
       onEnter: (_) => hovered.value = true,
       onExit: (_) => hovered.value = false,
@@ -1241,7 +1243,7 @@ class TeamRowView extends HookConsumerWidget {
         on: hovered.value,
         builder: (context, t, child) => DecoratedBox(
           decoration: ControlDecoration(
-            color: palette.hover.withValues(alpha: palette.hover.a * t),
+            color: hover.withValues(alpha: hover.a * t),
           ),
           child: child,
         ),

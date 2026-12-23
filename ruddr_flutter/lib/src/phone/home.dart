@@ -89,12 +89,18 @@ class Home extends HookConsumerWidget {
         keepsWidth: true,
       ),
       actions: const [
-        // The filter, its sheet holding the projects' ticks and Group by
-        // project (the shell page's phone, note 3).
-        ChatFilter(small: false),
-        // Bring in, in Chats, and + for the view's new thing
-        // (navigation.md, *One + per page*).
-        RailPlus(gap: PhoneAppBar.gap),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            // The filter, in Chats, its sheet holding the projects' ticks
+            // and Group by project (the shell page's phone, note 3), which
+            // folds away with the room after it in Projects (L512).
+            ChatFilter(small: false, gap: PhoneAppBar.gap),
+            // Bring in, in Chats, and + for the view's new thing
+            // (navigation.md, *One + per page*).
+            RailPlus(gap: PhoneAppBar.gap),
+          ],
+        ),
       ],
     );
     // What's new, after an update, once, and from Machine's sheet: a sheet
