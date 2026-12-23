@@ -6,6 +6,7 @@ import 'package:ruddr_server/src/chats/chat_models.dart';
 import 'package:ruddr_server/src/chats/row_reads.dart';
 import 'package:ruddr_server/src/chats/chat_views.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/pairing/pairing.dart';
 import 'package:ruddr_server/src/roles/roles.dart';
 import 'package:ruddr_server/src/state/state_service.dart';
 import 'package:ruddr_server/src/threads/thread_service.dart';
@@ -32,6 +33,7 @@ final class ModelWorld {
     this.threads,
     this.state,
     this.models,
+    this.pairing,
     this._threadsFolder,
     this.logLines,
     this._home,
@@ -149,6 +151,8 @@ final class ModelWorld {
     );
     world.chats.transcripts.fillView = () => views.view;
     views.moved.listen((_) => world.chats.transcripts.fillsMoved());
+    final pairing = Pairing(withSession: world.chats.withSession);
+    pairing.unpaired.listen((_) => views.unpaired());
     final logLines = <String>[];
     // Each chat's goal and loop, as `run` reads them (S531).
     final goals = readsGoals
@@ -178,6 +182,7 @@ final class ModelWorld {
       threads,
       state,
       models,
+      pairing,
       threadsFolder,
       logLines,
       serverHome,
@@ -192,6 +197,9 @@ final class ModelWorld {
   final ThreadService threads;
   final StateService state;
   final ChatModels models;
+
+  /// The apps that answer as you, unpaired together (Pairing.reset).
+  final Pairing pairing;
   final String _threadsFolder;
 
   /// What the chats' models logged.

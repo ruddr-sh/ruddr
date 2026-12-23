@@ -24,6 +24,8 @@ import 'support/model_world.dart';
 /// a member's chat carries none, and reads its own as it opens.
 void main() {
   withServerpod('A chat\'s fill', (sessionBuilder, _) {
+    var drafts = 0;
+
     /// Your message "Question n." and its reply "Answer n.", for n from
     /// [from] to [to], each turn a minute apart from 09:00.
     List<String> turnsOfYours(int from, int to) => [
@@ -60,13 +62,9 @@ void main() {
     /// pieces as high.
     final phone = desktop.copyWith(form: 'phone', height: 720);
 
-    /// A phone's view 720 high whose lines are 25 characters long, shorter
-    /// than the desktop's: what fills it needn't fill the desktop's.
-    final narrowPhone = desktop.copyWith(
-      form: 'phone',
-      height: 720,
-      textWidth: 250,
-    );
+    /// Another desktop's view, 720 high, whose lines are 25 characters
+    /// long, shorter than the first's: what fills it needn't fill that one.
+    final narrowDesktop = desktop.copyWith(height: 720, textWidth: 250);
 
     /// A world whose pages stop at two items, read in windows of 512 bytes,
     /// each page counted in [reads], as a long chat's are read in pages;
@@ -159,6 +157,32 @@ void main() {
       await fills();
       return (world.chats.transcripts.fillReads[chatId] ?? 0) - before;
     }
+
+    /// Waits until [stream] heard all [world] told of chat [chatId] till
+    /// now: the reads of its turn under way, then your draft, told behind
+    /// what they told.
+    Future<void> heardOut(
+      ModelWorld world,
+      ModelStream stream,
+      int chatId,
+    ) async {
+      await world.models.model(chatId);
+      final draft = 'Draft ${++drafts}';
+      await world.chats.agents.setDraft(chatId, draft);
+      await stream.until(
+        (events) => events.any(
+          (event) => event.chatId == chatId && event.draft?.text == draft,
+        ),
+        what: "chat $chatId's draft $draft on the stream",
+      );
+    }
+
+    /// How many times [stream] was told chat [chatId]'s turn again since its
+    /// model.
+    int turnsAgain(ModelStream stream, int chatId) => stream
+        .after(chatId)
+        .where((event) => event.kind == ChatModelEventKind.turn)
+        .length;
 
     /// The path of chat [chatId]'s record, its transcript, in [world].
     Future<String> recordOf(ModelWorld world, int chatId) async =>
@@ -2022,7 +2046,7 @@ void main() {
 
     group(
       'Given a coordinator whose record holds twenty turns of yours, '
-      "and a phone's stream that held its model for a view 720 high, its turn come kept whole, closed, "
+      "and a desktop's stream that held its model for a view 720 high, its turn come kept whole, closed, "
       'and the server warming its chats,',
       () {
         String? record;
@@ -2038,9 +2062,11 @@ void main() {
             last: 'Answer 20.',
           );
           record = await recordOf(world, chat.chatId);
-          final phoneStream = world.watch(view: phone);
-          await world.wholeModelOf(phoneStream, chat.chatId);
-          await phoneStream.cancel();
+          final tallStream = world.watch(
+            view: desktop.copyWith(height: 720),
+          );
+          await world.wholeModelOf(tallStream, chat.chatId);
+          await tallStream.cancel();
           recordReads.run(world.chats.warming.start);
           await world.chats.warming.warmed;
         });
@@ -2100,15 +2126,19 @@ void main() {
         late Teammate chat;
         var holdsWarming = false;
         var holdsLines = false;
-        final phoneRefills = Completer<void>();
+        final narrowRefills = Completer<void>();
         final desktopRefillWaits = Completer<void>();
         final desktopRefills = Completer<void>();
-        final phoneReadsLines = Completer<void>();
-        final phoneReadEnds = Completer<void>();
+        final narrowReadsLines = Completer<void>();
+        final narrowReadEnds = Completer<void>();
 
         setUpAll(() async {
           addTearDown(() {
-            for (final hold in [phoneRefills, desktopRefills, phoneReadEnds]) {
+            for (final hold in [
+              narrowRefills,
+              desktopRefills,
+              narrowReadEnds,
+            ]) {
               if (!hold.isCompleted) hold.complete();
             }
           });
@@ -2116,11 +2146,11 @@ void main() {
             reads,
             warmingPace: () async {
               if (!holdsWarming) return;
-              // Held as the view a fill fills is the phone's, till its
-              // fill may be read; then as it's the desktop's.
+              // Held as the view a fill fills is the narrow desktop's, till
+              // its fill may be read; then as it's the first's.
               if (world.chats.transcripts.fillView?.call()?.height ==
-                  narrowPhone.height) {
-                return phoneRefills.future;
+                  narrowDesktop.height) {
+                return narrowRefills.future;
               }
               if (!desktopRefillWaits.isCompleted) {
                 desktopRefillWaits.complete();
@@ -2132,8 +2162,8 @@ void main() {
             recordedLinesWait: (_) async {
               if (!holdsLines) return;
               holdsLines = false;
-              phoneReadsLines.complete();
-              await phoneReadEnds.future.timeout(
+              narrowReadsLines.complete();
+              await narrowReadEnds.future.timeout(
                 const Duration(seconds: 30),
               );
             },
@@ -2152,26 +2182,28 @@ void main() {
         });
 
         group(
-          "when a phone that tells its view 720 high, its lines 25 characters long, opens the models' stream, "
+          "when another desktop, its view 720 high and its lines 25 characters long, opens the models' stream, "
           "and closes it as the warming reads the chat's fill for its view, "
-          'and the desktop opens it again alone before that read ends,',
+          'and the first desktop opens it again alone before that read ends,',
           () {
             late ChatModel desktopModel;
             late ChatTurn keptOnceRead;
             late int fillPages;
 
             setUpAll(() async {
-              final phoneStream = world.watch(view: narrowPhone);
-              await phoneStream.modelOf(chat.chatId);
+              final narrowStream = world.watch(view: narrowDesktop);
+              await narrowStream.modelOf(chat.chatId);
               holdsLines = true;
-              phoneRefills.complete();
-              await phoneReadsLines.future.timeout(const Duration(seconds: 30));
-              await phoneStream.cancel();
+              narrowRefills.complete();
+              await narrowReadsLines.future.timeout(
+                const Duration(seconds: 30),
+              );
+              await narrowStream.cancel();
               desktopModel = await world
                   .watch(view: desktop)
                   .modelOf(chat.chatId);
-              phoneReadEnds.complete();
-              // The phone's fill read and done: the warming waits before
+              narrowReadEnds.complete();
+              // The narrow desktop's fill read and done: the warming waits before
               // filling the chat again for the desktop's view.
               await desktopRefillWaits.future.timeout(
                 const Duration(seconds: 30),
@@ -2186,7 +2218,7 @@ void main() {
             });
 
             test(
-              "then the desktop's model holds the chat's turn as kept for its view, from your eighteenth message on.",
+              "then the first desktop's model holds the chat's turn as kept for its view, from your eighteenth message on.",
               () {
                 expect(drawnOf(desktopModel.turn.items), [
                   'p18',
@@ -2200,7 +2232,7 @@ void main() {
             );
 
             test(
-              "then the chat's turn stays kept for the desktop's view once the phone's fill is read, a fill read for a view that moved as it was read never kept (S521; SPEC 12.5).",
+              "then the chat's turn stays kept for the first desktop's view once the other's fill is read, a fill read for a view that moved as it was read never kept (S521; SPEC 12.5).",
               () {
                 expect(drawnOf(keptOnceRead.items), [
                   'p18',
@@ -2214,7 +2246,7 @@ void main() {
             );
 
             test(
-              "then the warming reads nothing again for the desktop's view, which the fill kept fills.",
+              "then the warming reads nothing again for the first desktop's view, which the fill kept fills.",
               () {
                 expect(fillPages, 0);
               },
@@ -2288,15 +2320,14 @@ void main() {
             );
 
             test(
-              "then the desktop's model holds the pieces that pass its view and one more alone, from your eighteenth message on.",
+              "then the desktop's model holds what fills the phone's view too, the last a phone told, from your second turn's reply on (S614).",
               () {
                 expect(drawnOf(desktopModel.turn.items), [
-                  'p18',
-                  'r18',
-                  'p19',
-                  'r19',
-                  'p20',
-                  'r20',
+                  'r2',
+                  for (var turn = 3; turn <= 20; turn++) ...[
+                    'p$turn',
+                    'r$turn',
+                  ],
                 ]);
               },
             );
@@ -2313,6 +2344,305 @@ void main() {
                 ]);
               },
             );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a coordinator whose record holds twenty turns of yours, '
+      "and a phone's stream for a view 720 high and a desktop's for a view 100 high that each held its model, both closed, "
+      'and the server warming its chats, the warming held before each chat it fills again,',
+      () {
+        late ModelWorld world;
+        late Teammate chat;
+        late Completer<void> held;
+
+        setUpAll(() async {
+          held = Completer<void>()..complete();
+          addTearDown(() {
+            if (!held.isCompleted) held.complete();
+          });
+          world = await worldOf(Reads(), warmingPace: () => held.future);
+          chat = await world.chatWith(
+            'app',
+            turnsOfYours(1, 20),
+            last: 'Answer 20.',
+          );
+          for (final view in [phone, desktop]) {
+            final stream = world.watch(view: view);
+            await world.wholeModelOf(stream, chat.chatId);
+            await stream.cancel();
+          }
+          world.chats.warming.start();
+          await world.chats.warming.warmed;
+          await world.chats.warming.caughtUp;
+        });
+
+        group(
+          "when the desktop opens the models' stream alone, "
+          'and the phone opens it too, '
+          'and both close it and the desktop opens it again alone, '
+          "and the warming goes on once each holds the chat's model,",
+          () {
+            late List<int> toldAgain;
+            late List<ChatTurn> turns;
+
+            setUpAll(() async {
+              final open = <ModelStream>[];
+              final all = <ModelStream>[];
+              Future<void> opens(ChatView view) async {
+                held = Completer<void>();
+                final stream = world.watch(view: view);
+                open.add(stream);
+                all.add(stream);
+                await stream.modelOf(chat.chatId);
+                held.complete();
+                await world.chats.warming.caughtUp;
+                for (final each in open) {
+                  await heardOut(world, each, chat.chatId);
+                }
+              }
+
+              await opens(desktop);
+              await opens(phone);
+              for (final stream in open) {
+                await stream.cancel();
+              }
+              open.clear();
+              await opens(desktop);
+              toldAgain = [
+                for (final stream in all) turnsAgain(stream, chat.chatId),
+              ];
+              turns = [
+                for (final stream in all) stream.heldTurnOf(chat.chatId)!,
+              ];
+            });
+
+            test(
+              "then none of their streams is told the chat's turn again (S614).",
+              () {
+                expect(toldAgain, [0, 0, 0]);
+              },
+            );
+
+            test(
+              "then each of them holds what fills the phone's view, from your second turn's reply on.",
+              () {
+                expect(
+                  [for (final turn in turns) drawnOf(turn.items).first],
+                  ['r2', 'r2', 'r2'],
+                );
+              },
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a coordinator in app whose record holds twenty turns of yours, '
+      'and one in harbor whose record holds two, '
+      "and a desktop's stream open on their models for a view 100 high, their turns come kept whole, "
+      'and the server warming its chats, the warming held before each chat it fills again,',
+      () {
+        late ModelWorld world;
+        late Teammate app;
+        late Teammate harbor;
+        late ModelStream before;
+        late Completer<void> held;
+
+        setUpAll(() async {
+          held = Completer<void>()..complete();
+          addTearDown(() {
+            if (!held.isCompleted) held.complete();
+          });
+          world = await worldOf(Reads(), warmingPace: () => held.future);
+          app = await world.chatWith(
+            'app',
+            turnsOfYours(1, 20),
+            last: 'Answer 20.',
+          );
+          harbor = await world.chatWith(
+            'harbor',
+            turnsOfYours(1, 2),
+            last: 'Answer 2.',
+          );
+          before = world.watch(view: desktop);
+          await world.wholeModelOf(before, app.chatId);
+          await world.wholeModelOf(before, harbor.chatId);
+          world.chats.warming.start();
+          await world.chats.warming.warmed;
+          await world.chats.warming.caughtUp;
+          held = Completer<void>();
+        });
+
+        group(
+          "when the desktop, its window made 720 high, opens the models' stream again, "
+          'and the warming goes on once it holds their models,',
+          () {
+            late ModelStream after;
+
+            setUpAll(() async {
+              await before.cancel();
+              after = world.watch(view: desktop.copyWith(height: 720));
+              await after.modelOf(app.chatId);
+              await after.modelOf(harbor.chatId);
+              held.complete();
+              await world.chats.warming.caughtUp;
+              await heardOut(world, after, app.chatId);
+              await heardOut(world, after, harbor.chatId);
+            });
+
+            test(
+              "then the turn of the chat in app is told once more, with what fills the taller view, from your second turn's reply on.",
+              () {
+                expect(
+                  [
+                    turnsAgain(after, app.chatId),
+                    drawnOf(after.heldTurnOf(app.chatId)!.items).first,
+                  ],
+                  [1, 'r2'],
+                );
+              },
+            );
+
+            test(
+              'then the turn of the chat in harbor, whole already, is not told again (S614).',
+              () {
+                expect(
+                  [
+                    turnsAgain(after, harbor.chatId),
+                    drawnOf(after.heldTurnOf(harbor.chatId)!.items),
+                  ],
+                  [
+                    0,
+                    ['p1', 'r1', 'p2', 'r2'],
+                  ],
+                );
+              },
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a coordinator whose record holds twenty turns of yours, '
+      "and a phone's stream for a view 720 high and a desktop's for a view 100 high that each held its model, both closed, "
+      'and every app unpaired since,',
+      () {
+        late ModelWorld world;
+        late Teammate chat;
+
+        setUpAll(() async {
+          world = await worldOf(Reads());
+          chat = await world.chatWith(
+            'app',
+            turnsOfYours(1, 20),
+            last: 'Answer 20.',
+          );
+          for (final view in [phone, desktop]) {
+            final stream = world.watch(view: view);
+            await world.wholeModelOf(stream, chat.chatId);
+            await stream.cancel();
+          }
+          await world.pairing.reset();
+        });
+
+        group("when the desktop opens the models' stream,", () {
+          late ChatModel model;
+
+          setUpAll(() async {
+            model = await world.watch(view: desktop).modelOf(chat.chatId);
+          });
+
+          test(
+            "then its model holds the pieces that pass its view and one more alone, the phone's view gone, from your eighteenth message on (S614).",
+            () {
+              expect(drawnOf(model.turn.items), [
+                'p18',
+                'r18',
+                'p19',
+                'r19',
+                'p20',
+                'r20',
+              ]);
+            },
+          );
+        });
+      },
+    );
+
+    group(
+      'Given a coordinator whose record holds twenty turns of yours, '
+      "and a desktop's stream that held its model for a view 720 high, closed, "
+      'and every app unpaired, '
+      'and the same desktop connected again since, '
+      'and the server stopped and started again, its warming done, held before each chat it fills again,',
+      () {
+        late ModelWorld world;
+        late Teammate chat;
+        late Completer<void> held;
+
+        setUpAll(() async {
+          held = Completer<void>()..complete();
+          addTearDown(() {
+            if (!held.isCompleted) held.complete();
+          });
+          final before = await worldOf(Reads(), keepsViews: true);
+          chat = await before.chatWith(
+            'app',
+            turnsOfYours(1, 20),
+            last: 'Answer 20.',
+          );
+          final paired = before.watch(view: desktop.copyWith(height: 720));
+          await before.wholeModelOf(paired, chat.chatId);
+          await paired.cancel();
+          await before.pairing.reset();
+          await before.wholeModelOf(
+            before.watch(view: desktop.copyWith(height: 720)),
+            chat.chatId,
+          );
+          await before.close();
+          world = await worldOf(
+            Reads(),
+            after: before,
+            keepsViews: true,
+            warmingPace: () => held.future,
+          );
+          world.chats.warming.start();
+          await world.chats.warming.warmed;
+          await world.chats.warming.caughtUp;
+          held = Completer<void>();
+        });
+
+        group(
+          "when the desktop opens the models' stream, "
+          "and the warming goes on once it holds the chat's model,",
+          () {
+            late ChatModel model;
+            late int toldAgain;
+
+            setUpAll(() async {
+              final stream = world.watch(view: desktop.copyWith(height: 720));
+              model = await stream.modelOf(chat.chatId);
+              held.complete();
+              await world.chats.warming.caughtUp;
+              await heardOut(world, stream, chat.chatId);
+              toldAgain = turnsAgain(stream, chat.chatId);
+            });
+
+            test(
+              "then its model holds what fills its view already, from your second turn's reply on (S614).",
+              () {
+                expect(drawnOf(model.turn.items).first, 'r2');
+              },
+            );
+
+            test("then the chat's turn isn't told again.", () {
+              expect(toldAgain, 0);
+            });
           },
         );
       },
