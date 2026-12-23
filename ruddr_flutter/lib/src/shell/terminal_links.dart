@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:xterm2/xterm.dart' as xterm;
 
-import '../model/thread.dart' show webAddressOf;
+import '../model/web_address.dart';
 
 // The links in an agent's live terminal and what you select in it
 // (terminal.md, *Ctrl+click opens a link* and *Ctrl+C copies what you
@@ -81,75 +81,20 @@ bool _runsOn(xterm.Terminal terminal, int row) {
 }
 
 /// The address written at [cell] of [terminal]'s screen, and the last cell
-/// it takes, as [_Run] reads it on through a line's end: one with a web
-/// scheme, its end's punctuation left out, as a sentence's or a bracket's
-/// around it; null where none is.
+/// it takes, as [_Run] reads it on through a line's end and as every text's
+/// is read ([webAddressesIn]); null where none is.
 ({Uri address, xterm.CellOffset last})? _addressAt(
   xterm.Terminal terminal,
   xterm.CellOffset cell,
 ) {
   final run = _Run.around(terminal, cell);
   if (run == null) return null;
-  final text = run.text;
-  // Each scheme starts an address, but one that is a value in the address
-  // before it, after its `=`, as a sign-in's address to come back to is,
-  // or a part of its path, after a `/`, as an archived page's is.
-  final starts = [
-    for (final match in _scheme.allMatches(text))
-      if (match.start == 0 ||
-          !_within.contains(text[match.start - 1]) ||
-          !text.substring(0, match.start).contains(_scheme))
-        match.start,
-    text.length,
-  ];
-  for (var each = 0; each < starts.length - 1; each++) {
-    final from = starts[each];
-    final to = _endOf(text, from, starts[each + 1]);
-    if (run.at < from || run.at >= to) continue;
-    final address = webAddressOf(text.substring(from, to));
-    if (address == null) return null;
-    return (address: address, last: run.cells[to - 1]);
+  for (final (:start, :end, :address) in webAddressesIn(run.text)) {
+    if (run.at < start || run.at >= end) continue;
+    return (address: address, last: run.cells[end - 1]);
   }
   return null;
 }
-
-/// What comes just before a scheme that holds it in the address before it.
-const _within = '=/';
-
-final _scheme = RegExp('https?://', caseSensitive: false);
-
-/// Where the address that starts at [from] in [text] ends, at [to] at the
-/// furthest: before the punctuation that ends a sentence, a quote, a
-/// closing bracket with no opening one in it, and an opening one that
-/// opens what follows it, as `(` before a second address.
-int _endOf(String text, int from, int to) {
-  var end = to;
-  while (end > from) {
-    final last = text[end - 1];
-    final address = text.substring(from, end);
-    final closes = switch (last) {
-      ')' => '('.allMatches(address).length < ')'.allMatches(address).length,
-      ']' => '['.allMatches(address).length < ']'.allMatches(address).length,
-      _ => '.,:;!?\'"(['.contains(last),
-    };
-    if (!closes) break;
-    end--;
-  }
-  return end;
-}
-
-/// The characters an address may hold, one to a cell: printable ASCII but
-/// a space and those that end one in a message, `<`, `>`, `"`, a backtick,
-/// braces, `|`, `\` and `^`; and any other letter, digit or mark, as a
-/// page named café's é, but no space, symbol or line, as a box drawn
-/// around it.
-bool _inAddress(int codePoint) => codePoint < 0x80
-    ? codePoint > 0x20 &&
-          codePoint < 0x7f &&
-          !'<>"`{}|\\^'.contains(String.fromCharCode(codePoint))
-    : _letter.hasMatch(String.fromCharCode(codePoint));
-
-final _letter = RegExp(r'[\p{L}\p{N}\p{M}]', unicode: true);
 
 /// The run of an address's characters around a cell of a terminal's
 /// screen, [text], in [cells], the cell's own at [at]: on through a line's
@@ -169,7 +114,7 @@ final class _Run {
         y >= 0 && y < lines.length && x < lines[y].length
         ? lines[y].getCodePoint(x)
         : 0;
-    bool holds(int x, int y) => _inAddress(codeAt(x, y));
+    bool holds(int x, int y) => inAddress(codeAt(x, y));
     if (!holds(cell.x, cell.y)) return null;
     // Back to its first cell.
     var (x, y) = (cell.x, cell.y);

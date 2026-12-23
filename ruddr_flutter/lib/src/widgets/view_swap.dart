@@ -127,7 +127,7 @@ class _ViewSwapState extends State<ViewSwap> {
       switchOutCurve: Motion.reverseCurve,
       layoutBuilder: (current, previous) => expand
           ? Stack(fit: StackFit.expand, children: [...previous, ?current])
-          : _Swapping(axis: axis, children: [...previous, ?current]),
+          : Swapping(axis: axis, children: [...previous, ?current]),
       // The view that comes moves too; the one that goes only fades. Each
       // knows whether it goes, and the one that goes stands where it stood,
       // however it moves.
@@ -140,9 +140,9 @@ class _ViewSwapState extends State<ViewSwap> {
             : coming
             ? kAlwaysCompleteAnimation
             : kAlwaysDismissedAnimation;
-        return _Moves(
+        return SwapMoves(
           animation: animation,
-          child: _View(
+          child: SwapView(
             going: !coming,
             child: Transform.translate(
               offset: Offset(0, coming ? 0 : -_went),
@@ -210,21 +210,21 @@ class SwapInPlace extends StatelessWidget {
   }
 }
 
-/// A view of a [ViewSwap] that tells the [_Swapping] it stands in whether
-/// it moves: whether its [animation], as it comes or goes, runs.
-class _Moves extends SingleChildRenderObjectWidget {
-  const _Moves({required this.animation, required super.child});
+/// A view of a [ViewSwap], or of a `KeptSwitcher` that isn't expanded, that
+/// tells the [Swapping] it stands in whether it moves: whether its
+/// [animation], as it comes or goes, runs.
+class SwapMoves extends SingleChildRenderObjectWidget {
+  const SwapMoves({super.key, required this.animation, required super.child});
 
   final Animation<double> animation;
 
   @override
-  _RenderMoves createRenderObject(BuildContext context) =>
+  RenderObject createRenderObject(BuildContext context) =>
       _RenderMoves(animation);
 
   @override
-  void updateRenderObject(BuildContext context, _RenderMoves renderObject) {
-    renderObject.animation = animation;
-  }
+  void updateRenderObject(BuildContext context, RenderObject renderObject) =>
+      (renderObject as _RenderMoves).animation = animation;
 }
 
 class _RenderMoves extends RenderProxyBox {
@@ -261,10 +261,11 @@ class _RenderMoves extends RenderProxyBox {
   }
 }
 
-/// A view of a [ViewSwap], which tells what's in it whether it [going]s,
-/// or the view it's in does, and takes no click nor tap as it does.
-class _View extends StatelessWidget {
-  const _View({required this.going, required this.child});
+/// A view of a [ViewSwap], or of a `KeptSwitcher` that isn't expanded, which
+/// tells what's in it whether it [going]s, or the view it's in does
+/// ([ViewSwap.goingOf]), and takes no click nor tap as it does.
+class SwapView extends StatelessWidget {
+  const SwapView({super.key, required this.going, required this.child});
 
   final bool going;
   final Widget child;
@@ -285,24 +286,34 @@ class _Going extends InheritedWidget {
   bool updateShouldNotify(_Going oldWidget) => going != oldWidget.going;
 }
 
-/// The views of a [ViewSwap] that isn't expanded, the one that comes last:
-/// it takes the size of that one, each laid out in the room it's given, the
-/// ones that go as wide as it, or with [axis] across, as wide as themselves,
-/// at its end; and while one of them moves it cuts what goes past the room
-/// its [GlideSize] shows of it.
-class _Swapping extends MultiChildRenderObjectWidget {
-  const _Swapping({required this.axis, required super.children});
+/// The views of a [ViewSwap], or of a `KeptSwitcher`, that isn't expanded,
+/// the one that comes last, each in its [SwapMoves]: it takes the size of
+/// that one, each laid out in the room it's given, the ones that go as wide
+/// as it, or with [axis] across, as wide as themselves, at its end; and
+/// while one of them moves it cuts what goes past the room its [GlideSize]
+/// shows of it. One that [fills] is at least as tall as the room asks, as a
+/// sheet's whose foot stays at the sheet's own does; else it takes the
+/// height it needs.
+class Swapping extends MultiChildRenderObjectWidget {
+  const Swapping({
+    super.key,
+    this.axis = Axis.vertical,
+    this.fills = false,
+    required super.children,
+  });
 
   final Axis axis;
+  final bool fills;
 
   @override
-  _RenderSwapping createRenderObject(BuildContext context) =>
-      _RenderSwapping(axis);
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderSwapping(axis, fills);
 
   @override
-  void updateRenderObject(BuildContext context, _RenderSwapping renderObject) {
-    renderObject.axis = axis;
-  }
+  void updateRenderObject(BuildContext context, RenderObject renderObject) =>
+      (renderObject as _RenderSwapping)
+        ..axis = axis
+        ..fills = fills;
 }
 
 class _SwappingData extends ContainerBoxParentData<RenderBox> {}
@@ -311,7 +322,7 @@ class _RenderSwapping extends RenderBox
     with
         ContainerRenderObjectMixin<RenderBox, _SwappingData>,
         RenderBoxContainerDefaultsMixin<RenderBox, _SwappingData> {
-  _RenderSwapping(this._axis);
+  _RenderSwapping(this._axis, this._fills);
 
   Axis _axis;
   set axis(Axis value) {
@@ -319,6 +330,18 @@ class _RenderSwapping extends RenderBox
     _axis = value;
     markNeedsLayout();
   }
+
+  bool _fills;
+  set fills(bool value) {
+    if (value == _fills) return;
+    _fills = value;
+    markNeedsLayout();
+  }
+
+  /// The room each view is laid out in, of [room].
+  BoxConstraints _roomIn(BoxConstraints room) => _fills
+      ? room.loosen().copyWith(minHeight: room.minHeight)
+      : room.loosen();
 
   final _clip = LayerHandle<ClipRectLayer>();
 
@@ -330,7 +353,7 @@ class _RenderSwapping extends RenderBox
   @override
   Size computeDryLayout(BoxConstraints constraints) => switch (lastChild) {
     final coming? => constraints.constrain(
-      coming.getDryLayout(constraints.loosen()),
+      coming.getDryLayout(_roomIn(constraints)),
     ),
     null => constraints.smallest,
   };
@@ -342,7 +365,7 @@ class _RenderSwapping extends RenderBox
       size = constraints.smallest;
       return;
     }
-    coming.layout(constraints.loosen(), parentUsesSize: true);
+    coming.layout(_roomIn(constraints), parentUsesSize: true);
     size = constraints.constrain(coming.size);
     final across = _axis == Axis.horizontal;
     final going = across

@@ -15,6 +15,9 @@ import '../widgets/state_fade.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
 import 'changes_state.dart';
+import 'chat_area.dart' show viewRise;
+import 'kept_views.dart';
+import 'licences_view.dart';
 import 'list_groups.dart';
 import 'message_text.dart';
 import 'time.dart';
@@ -606,6 +609,9 @@ String changesCount(int count) => count == 1 ? '1 change' : '$count changes';
 /// release new to this device, Changes one for each there is, and each has
 /// its rest folded under its lines as the sheet opens. Opening one on the
 /// phone grows the sheet too.
+///
+/// Licences, in Changes' head, takes Changes' place in the sheet
+/// ([LicencesView]), and its ‹ goes back to it, scrolled as it was.
 class WhatsNewSheet extends HookConsumerWidget {
   const WhatsNewSheet({super.key, required this.all, required this.onClose});
 
@@ -672,6 +678,16 @@ class WhatsNewSheet extends HookConsumerWidget {
       Popover.growSheet(context);
     }
 
+    // Whether Licences stands in Changes' place, which stays built out of
+    // sight meanwhile, as it stood.
+    final licences = useState(false);
+    final licencesScroll = useSheetScroll(context);
+    void showLicences(bool shows) {
+      licences.value = shows;
+      // Its Find and its rows take the keys, in an install's sheet too.
+      if (shows && !keys.hasFocus) keys.requestFocus();
+    }
+
     final release = known.release;
     final head = all.value
         ? WindowSheetHead(
@@ -681,6 +697,12 @@ class WhatsNewSheet extends HookConsumerWidget {
               if (release != null) 'Ruddr $release',
               if (known.serverRuns case final runs?) 'the server runs $runs',
             ],
+            door: Button(
+              label: 'Licences',
+              look: ButtonLook.ghost,
+              small: true,
+              onPressed: () => showLicences(true),
+            ),
             onClose: onClose,
           )
         : _HeadWords(
@@ -808,18 +830,35 @@ class WhatsNewSheet extends HookConsumerWidget {
       // A release's rest grows the phone's sheet to the screen's top however
       // little it holds, and the foot stays at the sheet's own.
       fills: release != null,
-      child: release == null
-          ? ReadSelection(child: body)
-          // Page Down, Page Up and the arrows scroll its timeline from
-          // wherever the keyboard is in it, which brings what it doesn't
-          // build yet, as a rest far down, where Tab reaches it.
-          : PrimaryScrollController(
-              controller: timelineScroll,
-              child: FocusScope(
-                node: keys,
-                child: ReadSelection(tabStop: false, child: body),
-              ),
-            ),
+      // Page Down, Page Up and the arrows scroll what shows from wherever
+      // the keyboard is in it, which brings what it doesn't build yet, as a
+      // rest far down, where Tab reaches it.
+      child: PrimaryScrollController(
+        controller: licences.value ? licencesScroll : timelineScroll,
+        child: FocusScope(
+          node: keys,
+          child: KeptSwitcher(
+            expand: false,
+            keeps: !licences.value,
+            rise: licences.value ? viewRise : -viewRise,
+            child: licences.value
+                ? ReadSelection(
+                    key: const ValueKey(LicencesView),
+                    tabStop: false,
+                    child: LicencesView(
+                      scroll: licencesScroll,
+                      onBack: () => showLicences(false),
+                      onClose: onClose,
+                    ),
+                  )
+                : ReadSelection(
+                    key: const ValueKey('changes'),
+                    tabStop: release == null,
+                    child: body,
+                  ),
+          ),
+        ),
+      ),
     );
   }
 
@@ -828,19 +867,22 @@ class WhatsNewSheet extends HookConsumerWidget {
 }
 
 /// The head of a sheet over the window, as Changes' and Keys' (`.wn-h`):
-/// its [title], then what it's [about] fainter, and its × at the end, which
-/// closes it ([onClose]), at the phone's sizes in the phone's sheet. Delete's
-/// and New team's heads start with their glyph instead ([SheetHead]).
+/// its [title], then what it's [about] fainter, and at the end the [door] to
+/// what stands behind it, as Changes' Licences, and its ×, which closes it
+/// ([onClose]), at the phone's sizes in the phone's sheet. Delete's and New
+/// team's heads start with their glyph instead ([SheetHead]).
 class WindowSheetHead extends StatelessWidget {
   const WindowSheetHead({
     super.key,
     required this.title,
     this.about = const [],
+    this.door,
     required this.onClose,
   });
 
   final String title;
   final List<String> about;
+  final Widget? door;
   final VoidCallback onClose;
 
   @override
@@ -850,6 +892,11 @@ class WindowSheetHead extends StatelessWidget {
       Expanded(
         child: _HeadWords(title: title, about: about),
       ),
+      // The phone's × has more room of its own around it.
+      if (door case final door?) ...[
+        door,
+        SizedBox(width: Popover.inSheet(context) ? 4 : 14),
+      ],
       IconButtonGhost(
         glyph: Glyphs.x,
         label: 'Close',

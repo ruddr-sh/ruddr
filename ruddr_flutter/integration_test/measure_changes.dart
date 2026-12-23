@@ -2,8 +2,11 @@
 // land's check, as A181's is.
 //
 // How long the app takes to make each frame as the rest of a release, 500
-// changes, opens and folds in What's new (changelog.md, *Releases*). It is
-// the app itself on the fake backend, updated to a made-up 1.1.0, in the
+// changes, opens and folds in What's new (changelog.md, *Releases*), then as
+// Licences opens (A412) on what this build is made with, and as the longest
+// texts in it open there and fold, beside one made up of a single paragraph
+// as long as the longest known, Eigen's, of 28,061 characters. It is the app
+// itself on the fake backend, updated to a made-up 1.1.0, in the
 // window it's given: one as small as a phone's has the phone's sheet.
 //
 // It opens no window and needs none shown: it makes the frames itself, one
@@ -26,9 +29,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ruddr_flutter/src/app.dart';
 import 'package:ruddr_flutter/src/backend/backend.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/licences.dart';
+import 'package:ruddr_flutter/src/model/licence.dart';
 import 'package:ruddr_flutter/src/shell/changes_state.dart';
+import 'package:ruddr_flutter/src/shell/find_field.dart';
+import 'package:ruddr_flutter/src/shell/licences_view.dart';
+import 'package:ruddr_flutter/src/shell/list_groups.dart';
 import 'package:ruddr_flutter/src/shell/whats_new.dart';
 import 'package:ruddr_flutter/src/theme/form_factor.dart';
+import 'package:ruddr_flutter/src/widgets/buttons.dart';
 
 import '../test/support/fixtures.dart' show ChatState;
 
@@ -106,18 +115,27 @@ String _slowest(List<double> took) {
       '$over of ${took.length} over budget; the sheet moved over $moved';
 }
 
-/// The first widget of type [T] in the window; none when it shows none.
-T? _first<T extends Widget>() => _elementOf<T>()?.widget as T?;
+/// The first widget of type [T] in the window that [is_] so, under [from]
+/// when given; none when it shows none.
+T? _first<T extends Widget>([bool Function(T widget)? is_, Element? from]) =>
+    _elementOf<T>(is_, from)?.widget as T?;
 
 /// Its element.
-Element? _elementOf<T extends Widget>() {
+Element? _elementOf<T extends Widget>([
+  bool Function(T widget)? is_,
+  Element? from,
+]) {
   Element? found;
   void visit(Element element) {
     if (found != null) return;
-    element.widget is T ? found = element : element.visitChildren(visit);
+    if (element.widget case final T widget when is_?.call(widget) ?? true) {
+      found = element;
+    } else {
+      element.visitChildren(visit);
+    }
   }
 
-  WidgetsBinding.instance.rootElement!.visitChildren(visit);
+  (from ?? WidgetsBinding.instance.rootElement!).visitChildren(visit);
   return found;
 }
 
@@ -179,5 +197,62 @@ Future<void> main() async {
     _first<RestLine>()!.onTap();
     _say('$round folds: ${_slowest(await _frames(30))}');
   }
+  await _measureLicences();
   exit(0);
+}
+
+/// A part of one paragraph, as long as the longest known.
+const _oneParagraph = 'one long paragraph';
+
+Future<void> _measureLicences() async {
+  registerLicences();
+  LicenseRegistry.addLicense(
+    () => Stream.value(
+      LicenseEntryWithLineBreaks(
+        const [_oneParagraph],
+        ('the tide and the harbor keep their place ' * 700).substring(0, 28061),
+      ),
+    ),
+  );
+  final app = ProviderScope.containerOf(_elementOf<RuddrApp>()!);
+  _first<TimelineGoesOn>()!.onTap!();
+  await _frames(30);
+  _first<Button>((button) => button.label == 'Licences')!.onPressed!();
+  final opening = <double>[];
+  while (app.read(licencesProvider).value == null) {
+    if (opening.length == 2000) throw StateError('Licences never came.');
+    opening.addAll(await _frames(1));
+  }
+  opening.addAll(await _frames(30));
+  final parts = app.read(licencesProvider).requireValue;
+  _say('Licences opens on ${parts.length} parts: ${_slowest(opening)}');
+
+  int length(LicencePart part) => part.texts.fold(
+    0,
+    (sum, text) => text.fold(sum, (sum, each) => sum + each.text.length),
+  );
+  // Not Home's Find, which the phone's sheet stands over.
+  final view = _elementOf<LicencesView>()!;
+  final longest = [...parts]..sort((a, b) => length(b) - length(a));
+  for (final part in [
+    ...longest.take(5),
+    parts.firstWhere((part) => part.name == _oneParagraph),
+  ]) {
+    ListButton row() => _first<ListButton>(
+      (row) => row.label.startsWith(part.name) && row.expanded != null,
+      view,
+    )!;
+    _first<FindField>(null, view)!.onChanged(part.name);
+    await _frames(30);
+    for (var round = 1; round <= 2; round++) {
+      row().onTap();
+      _say(
+        '${part.name}, ${length(part)} characters, $round opens: '
+        '${_slowest(await _frames(30))}',
+      );
+      if (row().expanded != true) throw StateError('It never opened.');
+      row().onTap();
+      _say('$round folds: ${_slowest(await _frames(30))}');
+    }
+  }
 }
