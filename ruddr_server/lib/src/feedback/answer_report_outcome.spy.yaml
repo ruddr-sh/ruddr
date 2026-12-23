@@ -1,0 +1,14 @@
+### What came of an agent's answer you reported (S581; feedback.md, An
+### agent's answer): it went to ruddr.sh; ruddr.sh took 10 from your
+### address today already; or ruddr.sh couldn't be reached, which nothing
+### tries again. `unknown` is a word this app doesn't know, which it reads
+### as out of reach, as it does ruddr.sh refusing it for a reason this
+### server doesn't know.
+enum: AnswerReportOutcome
+serialized: byName
+default: unknown
+values:
+  - sent
+  - tooMany
+  - unreachable
+  - unknown

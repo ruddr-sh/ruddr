@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:ruddr_client/baked_changes.dart';
 
+import '../agents/versioned_commands.dart';
 import '../generated/protocol.dart';
 
 /// The server's build and its changes, as its install baked them (S90; the
@@ -42,6 +43,23 @@ final class BakedChanges {
       _log('could not read $path: $error');
       return _none;
     }
+  }
+
+  /// Ruddr's version as this build names it (S581; changelog.md, *Every
+  /// install is a version*): the newest its changes are in, part by part
+  /// ([VersionedCommands.compareVersions]), as What's new names a build;
+  /// empty for a build whose changes name none, as one from a checkout.
+  Future<String> version() async {
+    String? newest;
+    for (final change in (await read()).changes) {
+      final version = change.version;
+      if (version == null) continue;
+      if (newest == null ||
+          VersionedCommands.compareVersions(version, newest) > 0) {
+        newest = version;
+      }
+    }
+    return newest ?? '';
   }
 
   /// No build and no changes.

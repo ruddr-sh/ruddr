@@ -103,6 +103,8 @@ decisions:
   - delete:
   - edit:
   - seen:
+feedback:
+  - answer:
 files:
   - worktrees:
   - watchFilesTree:

@@ -63,6 +63,7 @@ import 'src/chats/picks.dart';
 import 'src/chats/relaunches.dart';
 import 'src/chats/skill_lines.dart';
 import 'src/decisions/decision_service.dart';
+import 'src/feedback/answer_reports.dart';
 import 'src/files/files_service.dart';
 import 'src/files_at_once.dart';
 import 'src/former_migrations.dart';
@@ -1147,6 +1148,14 @@ Future<Serverpod> run(
   );
   await account.start();
   pod.experimental.shutdownTasks.addTask('Account', account.close);
+  // An agent's answer you report to Ruddr's makers (S581; feedback.md, How
+  // it travels): on the account's client, with no credential, signed in or
+  // not, and Ruddr's version as this build names it.
+  RuddrServices.feedback = AnswerReports(
+    client: account.client,
+    version: RuddrServices.changes.version,
+    log: (message) => stderr.writeln('feedback: $message'),
+  );
   // What needs you, told once per item where you are (§24): pushed through
   // Anywhere's relay alone while this machine is signed in, sealed to the
   // phone's key (S449), and told gone to the phones it reached once it no
