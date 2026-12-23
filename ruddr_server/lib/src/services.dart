@@ -18,6 +18,7 @@ import 'chats/compactions.dart';
 import 'chats/pauses.dart';
 import 'chats/picks.dart';
 import 'decisions/decision_service.dart';
+import 'feedback/answer_reports.dart';
 import 'machine/app_restart.dart';
 import 'machine/core_start.dart';
 import 'machine/disk_service.dart';
@@ -69,6 +70,15 @@ abstract final class RuddrServices {
       _changes ?? (throw StateError('the changes are not set up'));
 
   static set changes(BakedChanges? changes) => _changes = changes;
+
+  static AnswerReports? _feedback;
+
+  /// The agents' answers you report to Ruddr's makers (S581). Throws
+  /// [StateError] before `run` set it up.
+  static AnswerReports get feedback =>
+      _feedback ?? (throw StateError('feedback is not set up'));
+
+  static set feedback(AnswerReports? feedback) => _feedback = feedback;
 
   static AgentService? _agents;
 

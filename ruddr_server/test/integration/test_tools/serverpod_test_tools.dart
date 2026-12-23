@@ -85,6 +85,10 @@ import 'package:ruddr_server/src/generated/decisions/decision_match.dart'
     as _i5ci4m4n;
 import 'package:ruddr_server/src/generated/decisions/decision_view_event.dart'
     as _iab9k7nl;
+import 'package:ruddr_server/src/generated/feedback/answer_report_outcome.dart'
+    as _isc1gcrz;
+import 'package:ruddr_server/src/generated/feedback/answered_wrong.dart'
+    as _ig2bro0f;
 import 'package:ruddr_server/src/generated/files/files_code.dart' as _ilb0mq6m;
 import 'package:ruddr_server/src/generated/files/files_entry.dart' as _i56rni1b;
 import 'package:ruddr_server/src/generated/files/files_file.dart' as _ilz0yt1h;
@@ -362,6 +366,8 @@ class TestEndpoints {
 
   late final _DecisionsEndpoint decisions;
 
+  late final _FeedbackEndpoint feedback;
+
   late final _FilesEndpoint files;
 
   late final _MachineEndpoint machine;
@@ -439,6 +445,10 @@ class _InternalTestEndpoints extends TestEndpoints
       serializationManager,
     );
     decisions = _DecisionsEndpoint(
+      endpoints,
+      serializationManager,
+    );
+    feedback = _FeedbackEndpoint(
       endpoints,
       serializationManager,
     );
@@ -3887,6 +3897,48 @@ class _DecisionsEndpoint {
                   _localCallContext.arguments,
                 )
                 as _ida.Future<void>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+}
+
+class _FeedbackEndpoint {
+  _FeedbackEndpoint(
+    this._endpointDispatch,
+    this._serializationManager,
+  );
+
+  final _is.EndpointDispatch _endpointDispatch;
+
+  final _is.SerializationManager _serializationManager;
+
+  _ida.Future<_isc1gcrz.AnswerReportOutcome> answer(
+    _ist.TestSessionBuilder sessionBuilder,
+    _ig2bro0f.AnsweredWrong answer,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'feedback',
+            method: 'answer',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'feedback',
+          methodName: 'answer',
+          parameters: _ist.testObjectToJson({'answer': answer}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_isc1gcrz.AnswerReportOutcome>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();

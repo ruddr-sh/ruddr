@@ -32,6 +32,8 @@ import 'package:ruddr_server/src/generated/chats/model/chat_view.dart'
     as _i1qw39bd;
 import 'package:ruddr_server/src/generated/decisions/decision_kind.dart'
     as _ig9qb99z;
+import 'package:ruddr_server/src/generated/feedback/answered_wrong.dart'
+    as _ig2bro0f;
 import 'package:ruddr_server/src/generated/machine/subscription_plan.dart'
     as _ifbwupbm;
 import 'package:ruddr_server/src/generated/pages/markdown_change.dart'
@@ -67,6 +69,7 @@ import '../changes/changes_endpoint.dart' as _izd73mre;
 import '../chats/chat_endpoint.dart' as _islzekqx;
 import '../chats/chats_endpoint.dart' as _itdgmvvj;
 import '../decisions/decisions_endpoint.dart' as _inug42qn;
+import '../feedback/feedback_endpoint.dart' as _i3n4p88h;
 import '../files/files_endpoint.dart' as _idx8vriz;
 import '../machine/machine_endpoint.dart' as _ir192hjv;
 import '../machine/ruddr_endpoint.dart' as _io2crpkn;
@@ -151,6 +154,12 @@ class Endpoints extends _is.EndpointDispatch {
         ..initialize(
           server,
           'decisions',
+          null,
+        ),
+      'feedback': _i3n4p88h.FeedbackEndpoint()
+        ..initialize(
+          server,
+          'feedback',
           null,
         ),
       'files': _idx8vriz.FilesEndpoint()
@@ -2662,6 +2671,31 @@ class Endpoints extends _is.EndpointDispatch {
                 params['decisionId'],
                 params['version'],
               ),
+        ),
+      },
+    );
+    connectors['feedback'] = _is.EndpointConnector(
+      name: 'feedback',
+      endpoint: endpoints['feedback']!,
+      methodConnectors: {
+        'answer': _is.MethodConnector(
+          name: 'answer',
+          params: {
+            'answer': _is.ParameterDescription(
+              name: 'answer',
+              type: _is.getType<_ig2bro0f.AnsweredWrong>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['feedback'] as _i3n4p88h.FeedbackEndpoint).answer(
+                    session,
+                    params['answer'],
+                  ),
         ),
       },
     );

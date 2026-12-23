@@ -74,6 +74,10 @@ import 'package:ruddr_client/src/protocol/decisions/decision_match.dart'
     as _i3skqhub;
 import 'package:ruddr_client/src/protocol/decisions/decision_view_event.dart'
     as _i7bwk0gq;
+import 'package:ruddr_client/src/protocol/feedback/answer_report_outcome.dart'
+    as _ibe0sfyr;
+import 'package:ruddr_client/src/protocol/feedback/answered_wrong.dart'
+    as _i149j90y;
 import 'package:ruddr_client/src/protocol/files/files_code.dart' as _it675tw9;
 import 'package:ruddr_client/src/protocol/files/files_entry.dart' as _imsva0j7;
 import 'package:ruddr_client/src/protocol/files/files_file.dart' as _iakffwdm;
@@ -1892,6 +1896,31 @@ class EndpointDecisions extends _isc.EndpointRef {
       'decisionId': decisionId,
       'version': version,
     },
+  );
+}
+
+/// What you send Ruddr's makers from the app (S581; feedback.md): an
+/// agent's answer you report, from your desktop or a paired phone.
+/// {@category Endpoint}
+class EndpointFeedback extends _isc.EndpointRef {
+  EndpointFeedback(_isc.EndpointCaller caller) : super(caller);
+
+  @override
+  String get name => 'feedback';
+
+  /// Reports [answer], an agent's answer you quote, to Ruddr's makers, with
+  /// no account, signed in or not (feedback.md, How it travels): sent, past
+  /// the day's 10, or ruddr.sh out of reach, which nothing tries again
+  /// (AnswerReports). Nothing of it is kept.
+  ///
+  /// Throws [AgentException] `invalid` for a quote past 16,000 characters
+  /// or words past 4,000, before anything leaves.
+  _ida.Future<_ibe0sfyr.AnswerReportOutcome> answer(
+    _i149j90y.AnsweredWrong answer,
+  ) => caller.callServerEndpoint<_ibe0sfyr.AnswerReportOutcome>(
+    'feedback',
+    'answer',
+    {'answer': answer},
   );
 }
 
@@ -5893,6 +5922,8 @@ class Client extends _isc.ServerpodClientShared {
 
   late final EndpointDecisions decisions = EndpointDecisions(this);
 
+  late final EndpointFeedback feedback = EndpointFeedback(this);
+
   late final EndpointFiles files = EndpointFiles(this);
 
   late final EndpointMachine machine = EndpointMachine(this);
@@ -5937,6 +5968,7 @@ class Client extends _isc.ServerpodClientShared {
     'chat': chat,
     'chats': chats,
     'decisions': decisions,
+    'feedback': feedback,
     'files': files,
     'machine': machine,
     'ruddr': ruddr,

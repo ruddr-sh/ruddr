@@ -187,6 +187,8 @@ import 'decisions/decision_view_event_kind.dart' as _iouhbuty;
 import 'decisions/decision_waits_on.dart' as _irdy6fkq;
 import 'decisions/matched_in.dart' as _iraho4mw;
 import 'decisions/titled_option.dart' as _iwvx0u37;
+import 'feedback/answer_report_outcome.dart' as _iigzgt1p;
+import 'feedback/answered_wrong.dart' as _i8k3z77e;
 import 'files/files_code.dart' as _ieftgd7d;
 import 'files/files_entry.dart' as _i281yib3;
 import 'files/files_file.dart' as _i6xq80ku;
@@ -551,6 +553,8 @@ export 'decisions/decision_view_event_kind.dart';
 export 'decisions/decision_waits_on.dart';
 export 'decisions/matched_in.dart';
 export 'decisions/titled_option.dart';
+export 'feedback/answer_report_outcome.dart';
+export 'feedback/answered_wrong.dart';
 export 'files/files_code.dart';
 export 'files/files_entry.dart';
 export 'files/files_file.dart';
@@ -929,6 +933,8 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_irdy6fkq.DecisionWaitsOn>,
           _is.getType<_iraho4mw.MatchedIn>,
           _is.getType<_iwvx0u37.TitledOption>,
+          _is.getType<_iigzgt1p.AnswerReportOutcome>,
+          _is.getType<_i8k3z77e.AnsweredWrong>,
           _is.getType<_ieftgd7d.FilesCode>,
           _is.getType<_i281yib3.FilesEntry>,
           _is.getType<_i6xq80ku.FilesFile>,
@@ -1293,6 +1299,8 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_irdy6fkq.DecisionWaitsOn?>,
           _is.getType<_iraho4mw.MatchedIn?>,
           _is.getType<_iwvx0u37.TitledOption?>,
+          _is.getType<_iigzgt1p.AnswerReportOutcome?>,
+          _is.getType<_i8k3z77e.AnsweredWrong?>,
           _is.getType<_ieftgd7d.FilesCode?>,
           _is.getType<_i281yib3.FilesEntry?>,
           _is.getType<_i6xq80ku.FilesFile?>,
@@ -1863,6 +1871,8 @@ class Protocol extends _is.DatabaseSerializationManager
           'DecisionWaitsOn',
           'MatchedIn',
           'TitledOption',
+          'AnswerReportOutcome',
+          'AnsweredWrong',
           'FilesCode',
           'FilesEntry',
           'FilesFile',
@@ -8130,6 +8140,12 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _iwvx0u37.TitledOption) {
       return _iwvx0u37.TitledOption.fromJson(data) as T;
     }
+    if (t == _iigzgt1p.AnswerReportOutcome) {
+      return _iigzgt1p.AnswerReportOutcome.fromJson(data) as T;
+    }
+    if (t == _i8k3z77e.AnsweredWrong) {
+      return _i8k3z77e.AnsweredWrong.fromJson(data) as T;
+    }
     if (t == _ieftgd7d.FilesCode) {
       return _ieftgd7d.FilesCode.fromJson(data) as T;
     }
@@ -9280,6 +9296,16 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _is.getType<_iwvx0u37.TitledOption?>()) {
       return (data != null ? _iwvx0u37.TitledOption.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_iigzgt1p.AnswerReportOutcome?>()) {
+      return (data != null
+              ? _iigzgt1p.AnswerReportOutcome.fromJson(data)
+              : null)
+          as T;
+    }
+    if (t == _is.getType<_i8k3z77e.AnsweredWrong?>()) {
+      return (data != null ? _i8k3z77e.AnsweredWrong.fromJson(data) : null)
+          as T;
     }
     if (t == _is.getType<_ieftgd7d.FilesCode?>()) {
       return (data != null ? _ieftgd7d.FilesCode.fromJson(data) : null) as T;
@@ -11545,6 +11571,8 @@ class Protocol extends _is.DatabaseSerializationManager
       _irdy6fkq.DecisionWaitsOn => 'DecisionWaitsOn',
       _iraho4mw.MatchedIn => 'MatchedIn',
       _iwvx0u37.TitledOption => 'TitledOption',
+      _iigzgt1p.AnswerReportOutcome => 'AnswerReportOutcome',
+      _i8k3z77e.AnsweredWrong => 'AnsweredWrong',
       _ieftgd7d.FilesCode => 'FilesCode',
       _i281yib3.FilesEntry => 'FilesEntry',
       _i6xq80ku.FilesFile => 'FilesFile',
@@ -12063,6 +12091,10 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'MatchedIn';
       case _iwvx0u37.TitledOption():
         return 'TitledOption';
+      case _iigzgt1p.AnswerReportOutcome():
+        return 'AnswerReportOutcome';
+      case _i8k3z77e.AnsweredWrong():
+        return 'AnsweredWrong';
       case _ieftgd7d.FilesCode():
         return 'FilesCode';
       case _i281yib3.FilesEntry():
@@ -12948,6 +12980,12 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'TitledOption') {
       return deserialize<_iwvx0u37.TitledOption>(data['data']);
+    }
+    if (dataClassName == 'AnswerReportOutcome') {
+      return deserialize<_iigzgt1p.AnswerReportOutcome>(data['data']);
+    }
+    if (dataClassName == 'AnsweredWrong') {
+      return deserialize<_i8k3z77e.AnsweredWrong>(data['data']);
     }
     if (dataClassName == 'FilesCode') {
       return deserialize<_ieftgd7d.FilesCode>(data['data']);

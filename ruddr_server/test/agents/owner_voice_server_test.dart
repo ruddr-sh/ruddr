@@ -20,8 +20,9 @@ import '../support/kernel_programs.dart';
 /// shows whatever its agent saw (S142), and a note posted as an issue
 /// (S150), a phone's push target and a code that pairs another device
 /// (S269), a restart from the Mac app's build (S309), this machine's
-/// account's watch, sign-in, its cancel and sign-out (S418), and its plan's
-/// read and a link to the site (S419). Then a launch with no task and a
+/// account's watch, sign-in, its cancel and sign-out (S418), its plan's
+/// read and a link to the site (S419), and an agent's answer you report to
+/// Ruddr's makers (S581). Then a launch with no task and a
 /// read of the server's changes (S90), which speak for no one. One line
 /// each:
 /// `<call> ok`, or `<call> <kind>: <message>` for a refusal.
@@ -157,6 +158,12 @@ Future<void> main(List<String> args) async {
       () => client.account.siteLink(SiteLinkPage.account),
     );
     await call(
+      'feedback.answer',
+      () => client.feedback.answer(
+        AnsweredWrong(quote: 'An answer.', words: '', agent: AgentKind.claude),
+      ),
+    );
+    await call(
       'agents.launch with no task',
       () => client.agents.launch(
         LaunchRequest(kind: AgentKind.claude, cwd: '/s71-none'),
@@ -210,6 +217,7 @@ const spoken = [
   'account.signOut',
   'account.readPlan',
   'account.siteLink',
+  'feedback.answer',
 ];
 
 /// The calls [ownerCalls] makes whose classes take a token at Serverpod's
@@ -248,6 +256,7 @@ const gated = {
   'agents.updateAll',
   'notes.postIssue',
   'machine.restart',
+  'feedback.answer',
 };
 
 /// What the script prints of Serverpod's bare 401.

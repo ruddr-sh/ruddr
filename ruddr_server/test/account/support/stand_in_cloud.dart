@@ -16,7 +16,10 @@ import 'package:test/test.dart';
 /// cloud's do; its plan is [machinePlan]. Each push it relays (S449) is sent
 /// unless [answerPushes] says otherwise. What it was asked is in [calls],
 /// [starts], [startedFor], [siteLinks], [pushes] and [credentials]; what
-/// Anywhere told it (S480) in [keys], [homeRelays] and [tickets].
+/// Anywhere told it (S480) in [keys], [homeRelays] and [tickets]. It takes an
+/// agent's answer someone reports (S581; `feedback.answer`) with no
+/// credential, 10 a day from one address by [now], as the cloud does: what
+/// it was asked is in [answersAsked], what it took in [answers].
 final class StandInCloud {
   StandInCloud._(this._server, {required this.now});
 
@@ -77,6 +80,19 @@ final class StandInCloud {
   final pushes = <({String credential, String token, String note})>[];
 
   final _pushAnswers = <String, List<Map<String, dynamic>>>{};
+
+  /// Each report of an agent's answer it was asked to take (S581;
+  /// `feedback.answer`), in order, those it refused and those it cut off
+  /// while [reachable] was false among them: the request's headers, each
+  /// by its name, and its arguments as the client sent them.
+  final answersAsked =
+      <({Map<String, List<String>> headers, Map<String, dynamic> arguments})>[];
+
+  /// Each report of an agent's answer it took, in order.
+  final answers = <cloud.AnswerReport>[];
+
+  /// How many reports it took from each address, by day.
+  final _answersOn = <String, int>{};
 
   /// Answers the next pushes to [token] with [answers], in order; the ones
   /// after them are sent.
@@ -189,6 +205,11 @@ final class StandInCloud {
     final arguments =
         jsonDecode(await utf8.decodeStream(request)) as Map<String, dynamic>;
     calls.add(call);
+    if (call == 'feedback.answer') {
+      final headers = <String, List<String>>{};
+      request.headers.forEach((name, values) => headers[name] = values);
+      answersAsked.add((headers: headers, arguments: arguments));
+    }
     if (call == 'machine.setKeys') {
       keysAsked.add(_keysIn(arguments));
       await keysHeld?.future;
@@ -257,6 +278,10 @@ final class StandInCloud {
           (_) => _setPairingTicket(arguments),
         ),
         'machine.push' => _holding(arguments, (_) => _push(arguments)),
+        'feedback.answer' => _answerReported(
+          arguments,
+          from: request.connectionInfo?.remoteAddress.address ?? '',
+        ),
         _ => throw StateError('the stand-in has no $call'),
       };
     } on cloud.SerializableException catch (refused) {
@@ -310,6 +335,39 @@ final class StandInCloud {
       credential: finished.credential,
       account: finished.account,
     );
+  }
+
+  /// Takes the report of an agent's answer the arguments hold, [from] an
+  /// address, as the cloud's `feedback.answer` does: refused past 10 from
+  /// that address on [now]'s day, and for a quote and words past 20,000
+  /// characters together, or an agent, a model or a version past 100.
+  Object? _answerReported(
+    Map<String, dynamic> arguments, {
+    required String from,
+  }) {
+    final report = cloud.AnswerReport.fromJson(
+      arguments['report'] as Map<String, dynamic>,
+    );
+    final day = now().toUtc();
+    final on = '$from ${day.year}-${day.month}-${day.day}';
+    if ((_answersOn[on] ?? 0) >= 10) {
+      throw cloud.AnswerReportRefused(
+        reason: cloud.AnswerReportRefusal.tooMany,
+      );
+    }
+    if (report.quote.length + report.words.length > 20000 ||
+        [
+          report.agent,
+          report.model ?? '',
+          report.version,
+        ].any((each) => each.length > 100)) {
+      throw cloud.AnswerReportRefused(
+        reason: cloud.AnswerReportRefusal.tooLong,
+      );
+    }
+    _answersOn[on] = (_answersOn[on] ?? 0) + 1;
+    answers.add(report);
+    return null;
   }
 
   /// [holding], its plan sent as [planWord] when set.

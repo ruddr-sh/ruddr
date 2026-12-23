@@ -1,0 +1,19 @@
+### An agent's answer you report to Ruddr's makers (S581; feedback.md, An
+### agent's answer), as the app hands it to your own server: the answer as
+### its form quotes it, what you say of it, its agent and its model. Nothing
+### in it names the chat, its project or a path, so nothing else can go.
+class: AnsweredWrong
+fields:
+  ### The answer as the form quotes it, which you may have cut: 16,000
+  ### characters at most, as Dart's String.length counts them.
+  quote: String
+
+  ### What you say is wrong with it, which may be empty: 4,000 characters
+  ### at most.
+  words: String
+
+  ### The agent that wrote it, whose own name the server sends.
+  agent: AgentKind
+
+  ### Its model by its id, or none where the app doesn't know it.
+  model: String?
