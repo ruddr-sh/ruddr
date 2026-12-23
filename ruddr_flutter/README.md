@@ -127,6 +127,10 @@ The app is one, packaged or not, and asks Windows once, as it starts
 starts, updates and removes the package there, and draws what it saw. It
 never runs on a PC of yours.
 
+`windows/wsl_look.sh` goes there through WSL's own install, from a PC with
+none, and draws what Windows shows, says and returns at each step. It never
+runs on a PC of yours either.
+
 ### Where the pairing is kept
 
 The pairing's token is kept by `flutter_secure_storage`, in

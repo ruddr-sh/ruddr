@@ -16,6 +16,7 @@ on:
         options:
           - macos-latest
           - windows-latest
+          - windows-11-arm
           - ubuntu-latest
         required: true
       script:
@@ -46,8 +47,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # The setup, with no needs, runs on a Mac's and Windows' runners as
       # on Linux's: Flutter's action and its cache run on each, and
-      # fetch.sh runs in the job's bash, Git Bash on Windows.
+      # fetch.sh runs in the job's bash, Git Bash on Windows. Windows on Arm
+      # has none: it's there for wsl_look.sh, which needs no Flutter, as the
+      # one Windows here with no virtualization for WSL (S588).
       - uses: ./.github/actions/setup
+        if: inputs.os != 'windows-11-arm'
         with:
           packages: ruddr_client ruddr_flutter
       # The path comes through the environment, never written into the
