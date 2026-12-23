@@ -15,8 +15,10 @@
 #                baked from the checkout's git (S90, S282)
 #   migrations/  the database's
 #   hooks/       the agents' hooks
-#   grok/        Grok's reader, with the SDK it runs on, which
-#                tool/grok_sdk.sh installs from its lock first (S317)
+#   grok/        Grok's reader (S317), and the lock of the SDK it runs on,
+#                never the SDK: its licence lets nobody else hand out
+#                copies, so the server fetches it from npm on the machine
+#                that has Grok (S575)
 #   roles/       the roles Ruddr ships (SPEC §19)
 #   team.yaml    the team's workflow (S79), when the checkout has one
 #   install.sh, uninstall.sh and restore.sh
@@ -24,10 +26,7 @@
 # it goes, as <folder>.part, and moved into place whole, so a failed build
 # leaves nothing.
 #
-# DART names another command to run, for tests. GROK_SDK=carried takes
-# the SDK Grok's reader runs on as it is in grok/node_modules, installing
-# nothing: the Mac app's build, where npm isn't, which carries it from
-# Linux (S308).
+# DART names another command to run, for tests.
 #
 # iroh's library is the one tool/build_iroh.sh built from the source the
 # lock pins (anywhere.md, The binding), once for each version, in a folder
@@ -123,18 +122,11 @@ fi
 cp -Rp "$source_dir/migrations/." "$work/migrations/" ||
   fail "copying migrations/ failed"
 cp -Rp "$source_dir/hooks/." "$work/hooks/" || fail "copying hooks/ failed"
-# The SDK Grok's reader runs on, as its lock has it: the machine it's
-# installed on may have no npm, and Grok's own runtime holds a Node but
-# none.
-if [ "${GROK_SDK:-}" = carried ]; then
-  "$source_dir/tool/grok_sdk.sh" --check ||
-    fail "Grok's reader's SDK isn't there as its lock says"
-else
-  "$source_dir/tool/grok_sdk.sh" || fail "installing Grok's reader's SDK failed"
-fi
-cp -Rp "$source_dir/grok/." "$work/grok/" || fail "copying grok/ failed"
-rm -rf "$work/grok/.install.lock" "$work/grok/.install.lock.holder" \
-  "$work/grok/.gitignore"
+# The reader's own files by name, so nothing else in the checkout's grok/
+# goes with them, such as the node_modules an earlier build installed there.
+cp -p "$source_dir"/grok/*.mjs "$source_dir/grok/package.json" \
+  "$source_dir/grok/package-lock.json" "$work/grok/" ||
+  fail "copying grok/ failed"
 if [ -d "$source_dir/roles" ]; then
   cp -Rp "$source_dir/roles/." "$work/roles/" || fail "copying roles/ failed"
 fi

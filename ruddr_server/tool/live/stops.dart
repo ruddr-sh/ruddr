@@ -23,6 +23,7 @@ import 'package:ruddr_server/src/transcripts/transcript_mirrors.dart';
 
 import 'accounts.dart' show clean;
 import 'agents.dart';
+import 'bring_sdk.dart';
 import 'probe_core.dart';
 import 'session.dart' show sessionRecipe;
 
@@ -122,6 +123,7 @@ Future<void> _recordMirroredLogin(
   final adapter = program.adapter();
   bool stops(String line) =>
       turnEndIn(adapter.parse(line))?.failure?.cause == InterruptionCause.login;
+  if (program.mirror != null) await bringGrokSdk(note);
   final scratch = await Directory.systemTemp.createTemp('ruddr-live-login.');
   try {
     final home = await Directory('${scratch.path}/home').create();

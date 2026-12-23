@@ -56,38 +56,6 @@ void main() {
   ];
 
   test(
-    'Given a reader whose SDK isn\'t installed beside it, '
-    'when it reads the session, '
-    'then it fails, naming the script that installs the SDK.',
-    () async {
-      final folder = await Directory.systemTemp.createTemp('grok-reader.');
-      addTearDown(() => folder.delete(recursive: true));
-      final script = '${folder.path}/reader.mjs';
-      await File(GrokReader.scriptHere()).copy(script);
-      final reader = GrokReader(
-        // Never run: the reader fails before it starts.
-        node: 'node',
-        script: script,
-        sessions: await sessionsAt('turn', id),
-      );
-
-      final reading = reader.read(id);
-
-      await expectLater(
-        reading,
-        throwsA(
-          isA<GrokReaderException>().having(
-            (error) => error.message,
-            'message',
-            'Cursor\'s SDK isn\'t installed beside Grok\'s reader: '
-                'run ruddr_server/tool/grok_sdk.sh',
-          ),
-        ),
-      );
-    },
-  );
-
-  test(
     'Given the session as its first turn left it, '
     'when the reader reads it, '
     'then it reads as that turn, on the model its turns take: your words, the agent\'s call of ls, its result and the agent\'s words.',

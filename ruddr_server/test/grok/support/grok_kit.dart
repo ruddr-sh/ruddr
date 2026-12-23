@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:ruddr_server/src/grok/grok_reader.dart';
+import 'package:ruddr_server/src/grok/grok_sdk.dart';
 import 'package:sqlite3/sqlite3.dart';
 import 'package:test/test.dart';
 
@@ -11,13 +12,21 @@ import '../../contract/support/kit.dart';
 import '../../hc/support/waits.dart' as waits;
 
 /// Grok's own Node, which the reader runs on: the newest runtime's in your
-/// Grok's home, `~/.grok` ([GrokReader.nodeOf]), once Cursor's SDK is
-/// installed beside the reader ([installGrokSdk]).
+/// Grok's home, `~/.grok` ([GrokReader.nodeOf]), once Cursor's SDK is here
+/// for the reader ([installGrokSdk]).
 ///
 /// Throws [StateError] where there's none, so the tests of Grok's reader
 /// fail, never skip, without it.
 String grokNode() {
   installGrokSdk();
+  return grokNodeAlone();
+}
+
+/// Grok's own Node, for a test whose reader runs on an SDK of the test's
+/// own: this machine's isn't looked for, nor fetched.
+///
+/// Throws [StateError] where there's none.
+String grokNodeAlone() {
   final node = GrokReader.nodeOf('${Platform.environment['HOME']}/.grok');
   if (node == null) {
     throw StateError(
@@ -28,33 +37,27 @@ String grokNode() {
   return node;
 }
 
-/// Installs Cursor's SDK beside Grok's reader from its lock, as
-/// `tool/grok_sdk.sh` does, once per test file (S397), for every reader a
-/// test starts: [grokNode] calls it, and a test whose reader starts no Node
-/// of Grok's calls it itself, as the reader looks for its SDK before it
-/// starts any. A worktree checked out afresh, as a land's, holds none until
-/// a test installs it, which the server's build for the tests did alone
-/// (`tool/test_server.sh`): a reader started before then fails at once,
-/// which a mirror's follow takes as its end, followed again only at its
-/// terminal's next change. The script installs once, under a lock, however
-/// many test files ask together, and returns at once when the SDK is there.
+/// Gives every reader a test starts Cursor's SDK ([GrokSdk.here]), fetched
+/// from npm into your caches as `tool/grok_sdk.dart` does, once per test
+/// file (S397): [grokNode] calls it, and a test whose reader starts no Node
+/// of Grok's calls it itself. It's fetched before a reader needs it, as a
+/// reader that starts without it waits, which a test's own times don't
+/// count. The tool fetches it once, under a lock, however many test files
+/// ask together, and it's looked for first, so it runs only until it's here.
 ///
-/// Throws [StateError] when it can't, with what the script said.
+/// Throws [StateError] when it can't come, with what the tool said.
 void installGrokSdk() {
-  if (_grokSdkInstalled) return;
-  final installed = Process.runSync('sh', [
-    '${Directory.current.path}/tool/grok_sdk.sh',
-  ]);
-  if (installed.exitCode != 0) {
+  final sdk = GrokSdk.inCaches();
+  GrokSdk.here ??= sdk;
+  if (sdk.ready != null) return;
+  final fetched = Process.runSync('dart', ['run', 'tool/grok_sdk.dart']);
+  if (fetched.exitCode != 0) {
     throw StateError(
-      'Installing Cursor\'s SDK beside Grok\'s reader failed '
-      '(exit ${installed.exitCode}):\n${installed.stderr}',
+      'Fetching Cursor\'s SDK, which Grok\'s reader runs on, failed '
+      '(exit ${fetched.exitCode}):\n${fetched.stderr}',
     );
   }
-  _grokSdkInstalled = true;
 }
-
-var _grokSdkInstalled = false;
 
 /// The lines Grok's reader gives of [turns], a conversation's turns as
 /// its store holds them (`agentConversationTurn`), read by its own lines'

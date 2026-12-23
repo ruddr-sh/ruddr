@@ -5,9 +5,10 @@
 // (transcript_lines.mjs), one JSON object a line on its output, read from
 // the store Grok writes, never written.
 //
-//   reader.mjs <session id> [--follow] [--sessions <folder>]
-//              [--rest-lines <file>] [--while <pid>]
+//   reader.mjs <session id> --sdk <folder> [--follow]
+//              [--sessions <folder>] [--rest-lines <file>] [--while <pid>]
 //
+// `--sdk` is where Cursor's SDK is (sdk.mjs).
 // `--sessions` is where Grok keeps its sessions, its home's
 // `agent-host/sessions`: `$GROK_HOME`'s, else `~/.grok`'s, unless given.
 // Read once, it gives every line and ends. With `--follow` it gives them,
@@ -54,7 +55,7 @@ const valueOf = (name) => {
   const place = args.indexOf(name);
   return place >= 0 ? args[place + 1] : undefined;
 };
-const withValue = ['--sessions', '--rest-lines', '--while'];
+const withValue = ['--sdk', '--sessions', '--rest-lines', '--while'];
 const sessions =
   valueOf('--sessions') ??
   join(process.env.GROK_HOME || join(homedir(), '.grok'), 'agent-host', 'sessions');
@@ -65,7 +66,7 @@ const id = args.find(
 );
 if (!id || !sessions) {
   process.stderr.write(
-    'reader.mjs <session id> [--follow] [--sessions <folder>] [--rest-lines <file>] [--while <pid>]\n',
+    'reader.mjs <session id> --sdk <folder> [--follow] [--sessions <folder>] [--rest-lines <file>] [--while <pid>]\n',
   );
   process.exit(64);
 }

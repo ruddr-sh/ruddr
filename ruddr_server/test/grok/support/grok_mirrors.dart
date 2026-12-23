@@ -23,22 +23,29 @@ final class GrokMirrors {
   GrokMirrors._(this.mirrors, this.home);
 
   /// Follows [gateway], whose first snapshot is in, as the server does once
-  /// it starts; each rest read told [onRead]. What the server would log of
-  /// them, as a follow that failed, is printed should the test fail (S397).
+  /// it starts; each rest read told [onRead]. Its reader runs on your Grok's
+  /// Node with your SDK unless [node] is given, as for a test's own SDK
+  /// ([grokNodeAlone]), and its rests come at the time it is, or at [now]'s.
+  /// What the server would log of them, as a follow that
+  /// failed, is printed should the test fail (S397).
   static Future<GrokMirrors> follow(
     HcGateway gateway, {
     void Function(String session, MirrorRest rest)? onRead,
+    String? node,
+    DateTime Function()? now,
   }) async {
     final scratch = await Directory.systemTemp.createTemp('grok-mirrors.');
     addTearDown(() => scratch.delete(recursive: true));
     final home = '${scratch.path}/grok-home';
-    final node = Link('$home/runtime/test/node/bin/node');
-    await node.create(grokNode(), recursive: true);
+    await Link(
+      '$home/runtime/test/node/bin/node',
+    ).create(node ?? grokNode(), recursive: true);
     final mirrors = TranscriptMirrors(
       gateway: gateway,
       folder: '${scratch.path}/transcripts',
       homes: {AgentKind.grok: home},
       onRead: onRead,
+      now: now,
       log: printOnFailure,
     )..start();
     addTearDown(mirrors.close);

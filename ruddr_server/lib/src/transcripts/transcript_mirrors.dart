@@ -76,6 +76,18 @@ final class TranscriptMirrors {
         })
       >{};
 
+  /// Each followed session's next failed try for what its reader runs on,
+  /// while its follow waits for that (S575; [MirrorWaits]), for a
+  /// [caughtUp] to go on without it.
+  final _failedTries = <String, Completer<void>>{};
+
+  /// The sessions whose transcript is behind what their agent keeps, their
+  /// follow waiting for what its reader runs on, or ended while it waited
+  /// (S575; [MirrorWaits]): until a follow, or a [catchUp], brings it there.
+  /// Nothing is written to it meanwhile, as the turns that ended meanwhile
+  /// go in with their ends, each where its time falls ([_Behind]).
+  final _behind = <String, _Behind>{};
+
   /// Each followed session's transcript lines as written, by their ids;
   /// and those its follow gave that wait to be written.
   final _given = <String, Map<String, String>>{};
@@ -122,10 +134,12 @@ final class TranscriptMirrors {
   /// agent keeps, each line new or changed since written as a follow
   /// writes it, so a change of what its mirror gives reaches a chat that
   /// stopped before it, as the window a stopped Grok chat's session ran
-  /// with. Nothing for a session followed now, which its follow brings
-  /// there, one at that version already, one with no transcript here, or
-  /// an agent with no mirror. A read that fails is logged, and tried again
-  /// at the next.
+  /// with. So is one whose follow ended before what its reader runs on came
+  /// (S575), the rests that came meanwhile with it. Nothing for a session
+  /// followed now, which its follow brings there, but that one that waits
+  /// has what it waits for tried for at once; nor for one at that version
+  /// already, one with no transcript here, or an agent with no mirror. A
+  /// read that fails is logged, and tried again at the next.
   Future<void> catchUp(AgentKind kind, String session) async {
     final program = programOf(kind);
     final mirror = program?.mirror;
@@ -134,6 +148,13 @@ final class TranscriptMirrors {
     final version = mirror.linesVersion;
     bool done() =>
         _follows.containsKey(session) || _caughtUp[session] == version;
+    if (_follows[session] case (
+      :final follow,
+      address: _,
+      lines: _,
+    ) when _behind.containsKey(session)) {
+      unawaited(follow.caughtUp());
+    }
     if (done()) return;
     await _writes.run(session, () async {
       if (done()) return;
@@ -148,20 +169,30 @@ final class TranscriptMirrors {
           _caughtUp[session] = version;
           return;
         }
-        final lines = await mirror.readOnce(
-          home,
-          session,
-          restLines: restLinesOf(session),
-        );
+        Future<List<Map<String, Object?>>> read() async =>
+            await mirror.readOnce(
+              home,
+              session,
+              restLines: restLinesOf(session),
+            ) ??
+            const [];
+        var lines = await read();
         // A follow that started meanwhile gives them as they are now.
         if (_follows.containsKey(session)) return;
+        // Read again once the rests that waited are read, their lines among
+        // the messages now, before any of it is written.
+        final behind = _behind[session];
+        while (behind != null && behind.rests.isNotEmpty) {
+          await _readBehind(session, behind, lines);
+          lines = await read();
+          if (_follows.containsKey(session)) return;
+        }
+        _behind.remove(session)?.caughtUp.complete();
         // Read while no process of the session's runs: what changed
         // changed with none running (S541).
-        if (lines != null) {
-          await _write(session, [
-            for (final line in lines) (line: line, by: null, between: true),
-          ], mirror);
-        }
+        await _write(session, [
+          for (final line in lines) (line: line, by: null, between: true),
+        ], mirror);
         await marker.writeAsString('$version', flush: true);
         _caughtUp[session] = version;
       } on MirrorException catch (error) {
@@ -187,6 +218,10 @@ final class TranscriptMirrors {
     final follows = [..._follows.values];
     _follows.clear();
     await Future.wait([for (final follow in follows) follow.lines.cancel()]);
+    for (final tried in _failedTries.values) {
+      tried.complete();
+    }
+    _failedTries.clear();
     await settled;
   }
 
@@ -200,7 +235,9 @@ final class TranscriptMirrors {
   /// runs holds what its agent keeps of it now (S541): once a read of its
   /// store that started after this asked has given what it read, and its
   /// lines are written, the steps they tell too; at once for a terminal
-  /// whose session this follows none of, or once its reader ended.
+  /// whose session this follows none of, or once its reader ended, or a try
+  /// for what that reader runs on failed ([MirrorWaits]), as a resume never
+  /// waits on npm.
   Future<void> caughtUp(String address) async {
     final terminal = gateway.terminals[address];
     if (terminal == null) return;
@@ -209,7 +246,10 @@ final class TranscriptMirrors {
     final session = program.sessionIn(terminal.argv);
     final follow = session == null ? null : _follows[session.id]?.follow;
     if (session == null || follow == null) return;
-    await follow.caughtUp();
+    await Future.any([
+      follow.caughtUp().then((_) => _behind[session.id]?.caughtUp.future),
+      (_failedTries[session.id] ??= Completer()).future,
+    ]);
     await _writes.run(session.id, () async {});
   }
 
@@ -352,7 +392,8 @@ final class TranscriptMirrors {
   /// Follows [session] for hc terminal [address], unless it's followed:
   /// each line its follow gives that its transcript doesn't hold as it is
   /// now goes after what it holds. A follow that fails, or ends, is
-  /// followed again at its terminal's next change.
+  /// followed again at its terminal's next change; one that waits for what
+  /// its reader runs on goes on ([MirrorWaits]), each said in the log.
   ///
   /// The first line it gives of each id is its first read's (S541, S554):
   /// a follow gives each line of the conversation as it found it, then only
@@ -397,6 +438,14 @@ final class TranscriptMirrors {
       ),
       onError: (Object error) {
         _log('${program.name}\'s session $session: $error');
+        if (error case MirrorWaits(:final failed)) {
+          if (_fallsBehind(session) &&
+              identical(_follows[session]?.follow, follow)) {
+            _catchesUp(program, session, follow, ran: ran);
+          }
+          if (failed) _failedTries.remove(session)?.complete();
+          return;
+        }
         if (identical(_follows[session]?.lines, lines)) {
           _unfollow(session);
         }
@@ -409,6 +458,106 @@ final class TranscriptMirrors {
       },
     );
     _follows[session] = (address: address, follow: follow, lines: lines);
+    if (_behind.containsKey(session)) {
+      _catchesUp(program, session, follow, ran: ran);
+    }
+  }
+
+  /// Marks [session]'s transcript behind (S575): on the disk too, where the
+  /// version a [catchUp] brought it to goes, so a server that stops before
+  /// it's caught up has the next one read it. Returns whether it wasn't
+  /// marked yet.
+  bool _fallsBehind(String session) {
+    if (_behind.containsKey(session)) return false;
+    _behind[session] = _Behind();
+    unawaited(
+      _writes.run(session, () async {
+        // After a catch-up under way, which may have marked it whole.
+        _caughtUp.remove(session);
+        try {
+          final marker = File(versionOf(session));
+          if (await marker.exists()) await marker.delete();
+        } on FileSystemException catch (error) {
+          _log('session $session: ${error.message}, ${error.path}');
+        }
+      }),
+    );
+    return true;
+  }
+
+  /// Brings [session]'s transcript, one behind, to what its agent keeps once
+  /// [follow], its follow, gave that ([_settle]), among its rest reads. A
+  /// follow that ended first leaves it behind.
+  void _catchesUp(
+    AgentProgram program,
+    String session,
+    MirrorFollow follow, {
+    required bool ran,
+  }) {
+    final read = _behind[session]!.read;
+    unawaited(
+      follow.caughtUp().then(
+        (_) => _restReads.run(
+          session,
+          () => _writes.run(
+            session,
+            () => _settle(program, session, follow, read: read, ran: ran),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Writes what [follow] gave of [session], whose transcript is behind, once
+  /// the rests that came meanwhile are read, within its writes. A follow
+  /// gives each line once: one that started with fewer of those rests [read]
+  /// gave their lines after all the messages, or not yet, so the session is
+  /// followed anew, which gives each turn's end where its time falls.
+  Future<void> _settle(
+    AgentProgram program,
+    String session,
+    MirrorFollow follow, {
+    required int read,
+    required bool ran,
+  }) async {
+    bool follows() => identical(_follows[session]?.follow, follow);
+    final behind = _behind[session];
+    if (behind == null || !follows()) return;
+    await _readBehind(session, behind, [
+      for (final (:line, by: _, between: _) in behind.lines) line,
+    ]);
+    if (!follows()) return;
+    if (behind.read != read) {
+      final (:address, follow: _, :lines) = _follows.remove(session)!;
+      unawaited(lines.cancel());
+      behind.lines.clear();
+      _follow(program, session, address, ran: ran);
+      return;
+    }
+    _behind.remove(session);
+    try {
+      await _write(session, behind.lines, program.mirror!);
+    } on FileSystemException catch (error) {
+      _log('session $session: ${error.message}, ${error.path}');
+    }
+    // Its process reached the rests read before these lines were written.
+    if (behind.read > 0) await _writeRested(session);
+    behind.caughtUp.complete();
+  }
+
+  /// Reads the rests that came while [session]'s transcript was [behind], in
+  /// order, within its writes: of what the transcript holds and [lines],
+  /// what its agent keeps, not written yet.
+  Future<void> _readBehind(
+    String session,
+    _Behind behind,
+    List<Map<String, Object?>> lines,
+  ) async {
+    while (behind.rests.isNotEmpty) {
+      final (:program, :home, :rest) = behind.rests.removeAt(0);
+      await _readRest(program, home, session, rest, unwritten: lines);
+      behind.read++;
+    }
   }
 
   void _unfollow(String session) {
@@ -431,6 +580,9 @@ final class TranscriptMirrors {
   /// before ended, unless it's followed again by then: a follow reads it
   /// again from its file.
   void _forget(String session) {
+    _failedTries.remove(session)?.complete();
+    // Given again by what brings it there.
+    _behind[session]?.lines.clear();
     unawaited(
       _writes.run(session, () async {
         if (!_follows.containsKey(session)) _given.remove(session);
@@ -440,7 +592,8 @@ final class TranscriptMirrors {
 
   /// Takes [line] of [session]'s follow [by], written with those that
   /// came with it, once the writes before them ended: marked its first
-  /// read's [between] (S541, S554; [_follow]).
+  /// read's [between] (S541, S554; [_follow]). One of a transcript behind
+  /// waits until it's caught up ([_settle]).
   void _give(
     String session,
     Map<String, Object?> line,
@@ -449,6 +602,10 @@ final class TranscriptMirrors {
     required bool between,
   }) {
     final given = (line: line, by: by, between: between);
+    if (_behind[session] case final behind?) {
+      behind.lines.add(given);
+      return;
+    }
     final pending = _pending[session];
     if (pending != null) {
       pending.add(given);
@@ -493,10 +650,9 @@ final class TranscriptMirrors {
     for (final (:line, :by, :between) in lines) {
       final id = line['id'];
       if (id is! String) continue;
-      final text = jsonEncode(line);
       final held = given[id];
-      if (held == text) continue;
-      if (held != null && _typeOf(held) != line['type']) continue;
+      final text = _textOver(held, line);
+      if (text == null) continue;
       if (held != null) {
         for (final step in mirror.stepsOver(held, line, _now().toUtc())) {
           final ended = mirror.endedBefore(step);
@@ -515,6 +671,16 @@ final class TranscriptMirrors {
       out.writeln(text);
     }
     await _append(session, out);
+  }
+
+  /// [line] as it's written after [held], the line of its id its transcript
+  /// holds; null for one that adds nothing, or that changes its type, which
+  /// stays as it was written (S429).
+  static String? _textOver(String? held, Map<String, Object?> line) {
+    final text = jsonEncode(line);
+    if (held == text) return null;
+    if (held != null && _typeOf(held) != line['type']) return null;
+    return text;
   }
 
   /// [session]'s transcript lines as written, by their ids, read from its
@@ -568,7 +734,9 @@ final class TranscriptMirrors {
   }
 
   /// Reads [session] for [rest], once its follow caught up with what its
-  /// agent wrote by now, and the writes and reads before it ended.
+  /// agent wrote by now, and the writes and reads before it ended; once its
+  /// transcript is behind no more, for one whose follow ended before what
+  /// its reader runs on came.
   void _read(AgentProgram program, String session, MirrorRest rest) {
     final home = homes[program.kind];
     if (home == null) {
@@ -581,6 +749,10 @@ final class TranscriptMirrors {
     unawaited(
       _restReads.run(session, () async {
         await caughtUp;
+        if (_behind[session] case final behind?) {
+          behind.rests.add((program: program, home: home, rest: rest));
+          return;
+        }
         await _writes.run(
           session,
           () => _readRest(program, home, session, rest),
@@ -589,25 +761,42 @@ final class TranscriptMirrors {
     );
   }
 
-  /// Reads what [program]'s agent keeps of [session] under [home] for
-  /// [rest], and appends the rest lines it adds.
-  Future<void> _readRest(
-    AgentProgram program,
-    String home,
-    String session,
-    MirrorRest rest,
-  ) async {
-    final mirror = program.mirror!;
-    // The steps that waited for this rest go as they came (S541): their
-    // process reached it, as an end takes those of its own ([_unfollow]).
+  /// Writes the steps of [session]'s that waited for a rest as they came
+  /// (S541): their process reached it, as an end takes those of its own
+  /// ([_unfollow]).
+  Future<void> _writeRested(String session) async {
     if (_toRest.remove(session) case final waiting?) {
       await _writeSteps(session, [
         for (final (:step, ended: _) in waiting) step,
       ]);
     }
+  }
+
+  /// Reads what [program]'s agent keeps of [session] under [home] for
+  /// [rest], and appends the rest lines it adds, by its transcript and the
+  /// lines still [unwritten] of it, for one behind.
+  Future<void> _readRest(
+    AgentProgram program,
+    String home,
+    String session,
+    MirrorRest rest, {
+    List<Map<String, Object?>> unwritten = const [],
+  }) async {
+    final mirror = program.mirror!;
+    await _writeRested(session);
     try {
       final files = await mirror.read(home, session);
       final transcript = await _linesOf(File(fileOf(session)));
+      if (unwritten.isNotEmpty) {
+        final given = {...await _givenOf(session)};
+        for (final line in unwritten) {
+          if (line['id'] case final String id) {
+            if (_textOver(given[id], line) case final text?) {
+              transcript.add(given[id] = text);
+            }
+          }
+        }
+      }
       final read = MirrorRest(
         state: rest.state,
         kind: rest.kind,
@@ -640,7 +829,7 @@ final class TranscriptMirrors {
   }
 
   static Future<List<String>> _linesOf(File file) async =>
-      file.existsSync() ? await file.readAsLines() : const <String>[];
+      file.existsSync() ? await file.readAsLines() : <String>[];
 
   /// The id [line], one of a transcript's, names; null for none.
   static String? _idOf(String line) {
@@ -665,6 +854,24 @@ final class TranscriptMirrors {
       return null;
     }
   }
+}
+
+/// What waits for a session's transcript that is behind what its agent keeps
+/// (S575).
+final class _Behind {
+  /// What its follow gave, in order, not written yet.
+  final lines = <_Given>[];
+
+  /// The rests that came, in order, each to be read by what its agent keeps
+  /// once that can be read, as its lines come of the messages that went in by
+  /// then (TranscriptMirror.linesFor).
+  final rests = <({AgentProgram program, String home, MirrorRest rest})>[];
+
+  /// How many of [rests] were read so far, their lines in its rest lines.
+  var read = 0;
+
+  /// Done once the transcript holds what its agent keeps.
+  final caughtUp = Completer<void>();
 }
 
 /// A line a session's follow gave, or its catch-up read (S541): the

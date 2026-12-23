@@ -17,7 +17,9 @@ abstract interface class TranscriptMirror {
   /// started after it was written has gone through.
   ///
   /// Its lines' error is a [MirrorException] when the agent's session
-  /// can't be followed here, as with none of what its reader runs on.
+  /// can't be followed here, as with none of its agent's own programs its
+  /// reader runs on; a [MirrorWaits], which ends nothing, while it waits
+  /// for what Ruddr fetches for that reader.
   MirrorFollow follow(
     String home,
     String session, {
@@ -193,18 +195,28 @@ final class MirrorFollow {
   /// Asks for a read of the session's conversation at once: resolves once
   /// a read that started after the ask has given what it read into
   /// [lines], so what [lines] gave by then holds the conversation as it
-  /// was when asked; or once the follow ended, or at once where it never
+  /// was when asked, however long the follow waits to begin
+  /// ([MirrorWaits]); or once the follow ended, or at once where it never
   /// started.
   final Future<void> Function() caughtUp;
 }
 
 /// Why a mirror's follow or read failed: what the agent keeps couldn't be
 /// read here.
-final class MirrorException implements Exception {
+class MirrorException implements Exception {
   MirrorException(this.message);
 
   final String message;
 
   @override
   String toString() => message;
+}
+
+/// Why a mirror's follow can't begin yet (S575): it waits for what its
+/// reader runs on, which Ruddr fetches, as Cursor's SDK for Grok's, and
+/// begins by itself once that's here; [failed] when a try for it just did.
+final class MirrorWaits extends MirrorException {
+  MirrorWaits(super.message, {required this.failed});
+
+  final bool failed;
 }

@@ -11,6 +11,9 @@ dependencies:
   # as dart test does, for tool/test_batches.dart (S457): test_core's own
   # parser, its range.
   analyzer: '>=13.0.0 <15.0.0'
+  # npm's packages unpacked (S575; GrokSdk): its tar reader, each entry's
+  # kind and checksum read before anything is written.
+  archive: ^4.6.0
   # SHA-256, for the team's tokens, which the database keeps as a hash only.
   crypto: ^3.0.8
   # Anywhere's endpoint key (S477; anywhere.md, How the two meet): Ed25519,

@@ -12,9 +12,10 @@
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
 
-/// Something the server couldn't find on this machine at its start (S137;
-/// platform.md, What every machine needs): a tool, your login shell or what
-/// its settings file names, with what that turns off.
+/// Something this machine lacks (S137; platform.md, What every machine
+/// needs), with what that turns off: what the server couldn't find at its
+/// start, a tool, your login shell or what its settings file names; or
+/// Cursor's SDK while it isn't here, on a machine with Grok (S575).
 abstract class MachineGap
     implements _isc.SerializableModel, _isc.ProtocolSerialization {
   MachineGap._({
@@ -35,7 +36,8 @@ abstract class MachineGap
   }
 
   /// What it couldn't find: a tool's name, such as `gh` or `chromium`,
-  /// `shell` for your login shell, or `settings` for its settings file.
+  /// `shell` for your login shell, `settings` for its settings file, or
+  /// `cursor-sdk` for the SDK that reads Grok's chats.
   String what;
 
   /// What that turns off and why, in words, such as "Reviews of pull

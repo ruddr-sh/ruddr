@@ -2,7 +2,7 @@
 // read it (S317, from S186's Cursor reader): its session's store opened,
 // its turns read by Cursor's SDK (Agent.messages.list), and made Ruddr's
 // transcript lines.
-import { Agent } from '@cursor/sdk';
+import { Agent } from './sdk.mjs';
 import { openSession } from './session_store.mjs';
 import { linesOf } from './transcript_lines.mjs';
 

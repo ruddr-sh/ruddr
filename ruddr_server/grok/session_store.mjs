@@ -13,7 +13,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { composeLocalAgentStore } from '@cursor/sdk';
+import { composeLocalAgentStore } from './sdk.mjs';
 
 // How long, in milliseconds, a read waits on a store another connection
 // holds, as Grok's own connection waits on one (rusqlite's default): a

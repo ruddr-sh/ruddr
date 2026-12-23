@@ -5,6 +5,7 @@ import 'dart:isolate';
 
 import '../machine/programs.dart';
 import '../process_end.dart';
+import 'grok_sdk.dart';
 
 /// Grok's conversation, read through Cursor's own SDK by a small Node
 /// reader beside the server (S317, S186's Cursor reader made Grok's;
@@ -15,16 +16,18 @@ import '../process_end.dart';
 /// runs on Grok's own Node ([nodeOf]), which moves with Grok's updates and
 /// meets the SDK's 22.13.
 ///
-/// Cursor's SDK is beside the reader, in its `node_modules`, as
-/// `tool/grok_sdk.sh` installs it from its lock: never in the repository,
-/// whose terms it isn't under.
+/// Cursor's SDK is never beside the reader, nor in the repository or a build
+/// of Ruddr, whose terms it isn't under: it's in the folder [GrokSdk]
+/// fetched it into from npm (S575), which each run of the reader is given.
 final class GrokReader {
   GrokReader({
     required this.node,
     String? script,
     this.sessions,
+    GrokSdk? sdk,
     Future<Process> Function(String executable, List<String> arguments)? start,
   }) : script = script ?? scriptHere(),
+       _sdk = sdk ?? GrokSdk.here,
        _start = start ?? Process.start;
 
   /// The Node it runs on: Grok's own ([nodeOf]).
@@ -32,6 +35,10 @@ final class GrokReader {
 
   /// The reader, `grok/reader.mjs`.
   final String script;
+
+  /// Cursor's SDK, this process's ([GrokSdk.here]) unless given; null where
+  /// it's none's to fetch, as in a test that reads nothing.
+  final GrokSdk? _sdk;
 
   /// How a follower's Node starts: [Process.start], unless a test holds its
   /// start.
@@ -83,49 +90,50 @@ final class GrokReader {
     return '${Directory(lib).parent.path}/grok/reader.mjs';
   }
 
-  /// The arguments the reader runs with for session [id].
-  ///
-  /// Throws [GrokReaderException] when Cursor's SDK isn't beside it,
-  /// naming the script that installs it.
+  /// The arguments the reader runs with for session [id], on the SDK in
+  /// [sdk].
   List<String> _arguments(
     String id, {
+    required String sdk,
     bool follow = false,
     String? restLines,
-  }) {
-    final sdk = File(
-      '${File(script).parent.path}/node_modules/@cursor/sdk/package.json',
-    );
-    if (!sdk.existsSync()) {
-      throw const GrokReaderException(
-        'Cursor\'s SDK isn\'t installed beside Grok\'s reader: '
-        'run ruddr_server/tool/grok_sdk.sh',
-      );
-    }
-    return [
-      '--no-warnings',
-      script,
-      id,
-      if (follow) ...['--follow', '--while', '$pid'],
-      if (sessions case final sessions?) ...['--sessions', sessions],
-      if (restLines case final restLines?) ...['--rest-lines', restLines],
-    ];
-  }
+  }) => [
+    '--no-warnings',
+    script,
+    id,
+    ...['--sdk', sdk],
+    if (follow) ...['--follow', '--while', '$pid'],
+    if (sessions case final sessions?) ...['--sessions', sessions],
+    if (restLines case final restLines?) ...['--rest-lines', restLines],
+  ];
 
   /// Session [id]'s lines as its store holds them now; with [restLines],
   /// the server's own file of them, those too, each where its time falls
   /// among the store's, as [follow] gives them.
   ///
   /// Throws [GrokReaderException] for no such conversation, or one it
-  /// couldn't read, with what the reader said, and when Cursor's SDK isn't
-  /// installed.
+  /// couldn't read, with what the reader said; and at once while Cursor's
+  /// SDK isn't here, which it asks for, so a later read finds it.
   Future<List<Map<String, Object?>>> read(
     String id, {
     String? restLines,
   }) async {
-    final ran = await Process.run(
-      node,
-      _arguments(id, restLines: restLines),
-    );
+    final sdk = _needed();
+    final at = sdk.ready;
+    if (at == null) {
+      sdk.get().ignore();
+      throw GrokReaderWaits(sdk.failure);
+    }
+    final ended = sdk.reading(at);
+    final ProcessResult ran;
+    try {
+      ran = await Process.run(
+        node,
+        _arguments(id, sdk: at, restLines: restLines),
+      );
+    } finally {
+      ended();
+    }
     if (ran.exitCode != 0) {
       throw GrokReaderException(
         '${(ran.stderr as String).trim()} (exit ${ran.exitCode})',
@@ -137,6 +145,15 @@ final class GrokReader {
     ];
   }
 
+  /// Cursor's SDK, for a read.
+  ///
+  /// Throws [GrokReaderException] in a process that fetches none.
+  GrokSdk _needed() =>
+      _sdk ??
+      (throw const GrokReaderException(
+        'Cursor\'s SDK, which reads it, isn\'t this process\'s to fetch',
+      ));
+
   /// Session [id]'s lines as its store holds them, then each that's new or
   /// changed since, by its id, as its store changes, until the
   /// subscription to its [GrokFollow.lines] is cancelled, which ends the
@@ -144,10 +161,17 @@ final class GrokReader {
   /// starting; with those of [restLines], the server's own file of them,
   /// each where its time falls among the store's (`grok/reader.mjs`). The
   /// reader ends with this process too, the server, which it follows for.
-  /// A [GrokReaderException] is its lines' error when Cursor's SDK isn't
-  /// installed.
+  ///
+  /// While Cursor's SDK isn't here, it waits for it (S575), however long
+  /// that takes, and what was asked meanwhile with it: its lines' errors
+  /// say so as it starts to wait, and why at each try that fails, each a
+  /// [GrokReaderWaits], which ends nothing.
   GrokFollow follow(String id, {String? restLines}) {
+    // Its Node, once it starts; never completed when it's cancelled first.
+    final started = Completer<Process>();
     Future<Process>? starting;
+    var listening = false;
+    var cancelled = false;
     var asked = 0;
     final waiting = <({int ask, Completer<void> done})>[];
     void answer(int upTo) {
@@ -161,14 +185,37 @@ final class GrokReader {
     // Each line given to its listener as it's read, so what a read gave
     // is in before the answer that comes after it.
     late final StreamController<Map<String, Object?>> lines;
+
+    // The SDK's folder, once it's here; null once cancelled.
+    Future<String?> comes(GrokSdk sdk) async {
+      lines.addError(const GrokReaderWaits(null));
+      while (!cancelled) {
+        try {
+          return await sdk.get();
+        } on GrokSdkException catch (error) {
+          if (cancelled) break;
+          lines.addError(GrokReaderWaits(error));
+          await sdk.nextTry;
+        }
+      }
+      return null;
+    }
+
     lines = StreamController(
       sync: true,
       onListen: () async {
+        listening = true;
+        void Function()? ended;
         try {
+          final sdk = _needed();
+          final at = sdk.ready ?? await comes(sdk);
+          if (at == null || cancelled) return;
+          ended = sdk.reading(at);
           final process = await (starting = _start(
             node,
-            _arguments(id, follow: true, restLines: restLines),
+            _arguments(id, sdk: at, follow: true, restLines: restLines),
           ));
+          started.complete(process);
           process.stdin.done.ignore();
           unawaited(process.stderr.drain<void>());
           await process.stdout
@@ -187,11 +234,14 @@ final class GrokReader {
               });
         } on Object catch (error, stack) {
           lines.addError(error, stack);
+        } finally {
+          ended?.call();
         }
         answer(asked);
         if (!lines.isClosed) await lines.close();
       },
       onCancel: () async {
+        cancelled = true;
         answer(asked);
         final pending = starting;
         if (pending == null) return;
@@ -206,18 +256,22 @@ final class GrokReader {
       },
     );
     return GrokFollow._(lines.stream, () async {
-      final pending = starting;
-      if (pending == null || lines.isClosed) return;
+      if (!listening || cancelled || lines.isClosed) return;
       final ask = ++asked;
       final done = Completer<void>();
       waiting.add((ask: ask, done: done));
-      try {
-        (await pending).stdin.add(utf8.encode('read\n'));
-      } on Object {
-        // Its reader never started, or ended: nothing more comes to wait
-        // for.
-        answer(ask);
-      }
+      // A chat read while its SDK isn't here has it tried for at once.
+      if (starting == null) _sdk?.get().ignore();
+      unawaited(
+        started.future.then((process) {
+          try {
+            process.stdin.add(utf8.encode('read\n'));
+          } on Object {
+            // Its reader ended: nothing more comes to wait for.
+            answer(ask);
+          }
+        }),
+      );
       return done.future;
     });
   }
@@ -235,16 +289,34 @@ final class GrokFollow {
   /// Asks the reader for a read of the store at once: resolves once a read
   /// that started after the ask has given what it read into [lines], so
   /// what [lines] gave by then holds the store as it was when asked; or
-  /// once the reader ended, or at once before [lines] is listened to.
+  /// once the reader ended, or at once before [lines] is listened to. While
+  /// it waits for Cursor's SDK, that read comes once the SDK did.
   Future<void> caughtUp() => _caughtUp();
 }
 
 /// What the reader said of a conversation it couldn't read.
-final class GrokReaderException implements Exception {
+class GrokReaderException implements Exception {
   const GrokReaderException(this.message);
 
   final String message;
 
   @override
   String toString() => message;
+}
+
+/// A conversation that can't be read yet, as Cursor's SDK isn't here
+/// (GrokSdk; S575): on its way, or why the last try for it failed,
+/// [failure].
+final class GrokReaderWaits extends GrokReaderException {
+  const GrokReaderWaits(this.failure) : super('');
+
+  final GrokSdkException? failure;
+
+  @override
+  String get message => switch (failure) {
+    null => 'it waits for Cursor\'s SDK, which reads it, on its way from npm',
+    final failure =>
+      'it waits for Cursor\'s SDK, which reads it and didn\'t come from npm: '
+          '$failure. Ruddr tries again by itself',
+  };
 }

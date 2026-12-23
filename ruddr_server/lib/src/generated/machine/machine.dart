@@ -179,8 +179,9 @@ abstract class Machine
   /// Each vendor's last reading, one for each vendor with windows (S145).
   List<_i2o193py.ProviderReading>? providers;
 
-  /// What the server couldn't find on this machine at its start (S137),
-  /// each with what that turns off, in words; empty when it found all.
+  /// What this machine lacks (S137), each with what that turns off, in
+  /// words: what the server couldn't find at its start, and Cursor's SDK
+  /// while it isn't here (S575); empty when it has all.
   List<_itqw3mvr.MachineGap>? missing;
 
   /// The machine's name, as the network knows it (S143; machine.md, Its

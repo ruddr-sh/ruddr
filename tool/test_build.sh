@@ -12,10 +12,6 @@
 #
 #   tool/test_build.sh <package> [target]
 #
-# It installs Cursor's SDK first, with the package's tool/grok_sdk.sh,
-# where the package reads Grok's conversations through it and the SDK
-# isn't there yet.
-#
 # package is the package's folder. target is the entry point, relative to
 # it: bin/main.dart unless given. DART_BIN names the dart to build with;
 # the default is the one on PATH. The builds live in the package's
@@ -31,12 +27,6 @@ mkdir -p "$cache"
 
 cd "$package"
 [ -f "$target" ] || { echo "test_build.sh: no $target" >&2; exit 64; }
-# Cursor's SDK beside Grok's reader, as the tests read Grok's conversations
-# through it (S317): once, until its lock changes; in a package that has
-# that reader.
-if [ -f "$package/grok/package-lock.json" ]; then
-  "$package/tool/grok_sdk.sh"
-fi
 name=$(printf '%s' "$target" | tr '/.' '__')
 
 # The folders of the packages the lock takes from a path, as ruddr_client

@@ -281,7 +281,9 @@ esac
         await File(
           '${Directory.current.path}/tool/test_batches.dart',
         ).copy('$server/tool/test_batches.dart');
-        writeExecutable('$server/tool/grok_sdk.sh', '#!/bin/sh\n');
+        await File(
+          '$server/tool/grok_sdk.dart',
+        ).writeAsString('void main() {}\n');
         await File('$server/dart_test.yaml').writeAsString('''
 tags:
   hc:

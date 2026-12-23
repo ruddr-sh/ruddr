@@ -4,6 +4,8 @@ import 'dart:io';
 import 'package:crypto/crypto.dart' show sha256;
 
 import '../changes/baked_changes.dart';
+import '../grok/grok_sdk.dart';
+import 'copy_tree.dart';
 
 /// Fills the server's data folder from a build of it (S308; platform.md,
 /// *The app sets up its own server at its first start*): the server the Mac
@@ -15,7 +17,8 @@ import '../changes/baked_changes.dart';
 ///   replaced whole by the build's, staged beside the data folder's in
 ///   `fill.new/` first and swapped in by a rename, so the server never
 ///   reads half of one. A part the build lacks stays as it is, but for a
-///   [retired] one, which goes.
+///   [retired] one, which goes. Cursor's SDK, which a build from before S575
+///   held in its grok/, is kept beside it first ([GrokSdk.keepInstalled]).
 /// - **The agents' CLI**, the build's `ruddr`, at [cli], replaced whole.
 /// - **The roles**, roles/*.md, which are yours to change (SPEC §19): one
 ///   the build ships that the data folder hasn't is copied in, and one you
@@ -40,7 +43,8 @@ import '../changes/baked_changes.dart';
 /// install.sh, on Linux and in WSL, swaps the build's parts and the agents'
 /// CLI in itself, around its stop and start of the service, and takes the
 /// roles and team.yaml from here ([fillRolesArgument]; [fillRoles]), so
-/// their rules live once (S282).
+/// their rules live once (S282); and Cursor's SDK is kept for it by the same
+/// code ([keepGrokSdkArgument]).
 final class DataFill {
   DataFill({
     required this.from,
@@ -91,6 +95,7 @@ final class DataFill {
       await Directory(to).create(recursive: true);
       // Until this fill is whole, the data folder holds no build whole.
       await _deleteIfThere(record);
+      await GrokSdk.keepInstalled(to, log: _log);
       for (final part in parts) {
         await _replace(part);
       }
@@ -132,7 +137,7 @@ final class DataFill {
     final old = '$to/fill.old/$part';
     await _deleteIfThere(staged);
     await _deleteIfThere(old);
-    await _copyTree(source, Directory(staged));
+    await copyTree(source, Directory(staged));
     final current = '$to/$part';
     if (await _there(current)) {
       await Directory('$to/fill.old').create(recursive: true);
@@ -322,29 +327,17 @@ final class DataFill {
     await part.writeAsString(text, flush: true);
     await part.rename(path);
   }
-
-  /// Copies [source] into [target], which it makes: each file with its
-  /// mode, each link as a link.
-  static Future<void> _copyTree(Directory source, Directory target) async {
-    await target.create(recursive: true);
-    await for (final entity in source.list(followLinks: false)) {
-      final into = '${target.path}/${_nameOf(entity.path)}';
-      switch (entity) {
-        case Link():
-          await Link(into).create(await entity.target());
-        case Directory():
-          await _copyTree(entity, Directory(into));
-        case File():
-          await entity.copy(into);
-      }
-    }
-  }
 }
 
 /// The argument that runs the server's binary as install.sh's fill of the
 /// roles and team.yaml (S282): `bundle/bin/main --fill-roles <data folder>`,
 /// run in the build's folder, as the check is.
 const fillRolesArgument = '--fill-roles';
+
+/// The argument that runs the server's binary as install.sh's keeping of
+/// Cursor's SDK (S575): `bundle/bin/main --keep-grok-sdk <data folder>`,
+/// before grok/ is replaced ([GrokSdk.keepInstalled]).
+const keepGrokSdkArgument = '--keep-grok-sdk';
 
 /// Fills the data folder [to]'s roles and team.yaml from the build in
 /// [from], by [DataFill]'s rules, as install.sh asks once its new server

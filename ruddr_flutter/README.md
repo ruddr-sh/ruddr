@@ -60,8 +60,8 @@ names a server unless `RUDDR_SERVER` does, its debug build included.
 `windows/` builds `ruddr.exe`, which can carry a server for it to set up
 in WSL at its first start. Flutter builds for Windows only on Windows ("build
 windows" only supported on Windows hosts), so it takes two machines in one:
-- **In WSL,** this checkout, with Dart, cargo for iroh's library and npm
-  for Grok's reader, as the server's bundle builds.
+- **In WSL,** this checkout, with Dart and cargo for iroh's library, as the
+  server's bundle builds.
 - **On Windows,** Flutter for Windows, with Visual Studio's "Desktop
   development with C++".
 
@@ -210,12 +210,10 @@ flutter build macos --debug
 ```
 
 A Debug build carries no server. A Release or Profile one does, so make what
-the server's bundle takes first, with cargo and npm, from the root of the
-checkout:
+the server's bundle takes first, with cargo, from the root of the checkout:
 
 ```sh
 ruddr_server/tool/build_iroh.sh    # once for each iroh version
-ruddr_server/tool/grok_sdk.sh
 ```
 
 Then, in `ruddr_flutter`:

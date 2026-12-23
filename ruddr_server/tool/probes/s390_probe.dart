@@ -54,6 +54,7 @@ import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/transcripts/transcript_mirrors.dart';
 
 import '../live/agents.dart';
+import '../live/bring_sdk.dart';
 import '../live/hooks.dart';
 import '../live/owner_settings.dart';
 import '../live/probe_core.dart';
@@ -160,6 +161,7 @@ final class Probe {
       HcGateway? gateway;
       TranscriptMirrors? mirrors;
       if (program.mirror != null) {
+        await bringGrokSdk((line) => _note(out, line));
         gateway = HcGateway(
           socketPath: core.core.socketPath,
           filter: const {'app': 'ruddr'},
