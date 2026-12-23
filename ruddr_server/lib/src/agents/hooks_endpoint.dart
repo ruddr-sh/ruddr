@@ -1,3 +1,4 @@
+import 'package:hc_client/hc_client.dart' show HcTerminal;
 import 'package:serverpod/serverpod.dart';
 
 import '../generated/protocol.dart';
@@ -11,10 +12,13 @@ import 'agent_views.dart';
 class HooksEndpoint extends Endpoint {
   /// `ruddr hook statusline`: the line Claude's status line drew in hc
   /// terminal [terminal], from its HC_TERMINAL_ID, its input [input] as
-  /// JSON, which the server labels the terminal from (StatusLines).
+  /// JSON, which the server labels the terminal from (StatusLines): a
+  /// chat's, by its agent's token, or that of a subscription's read with no
+  /// message under way, by the read's own (S664; TokenReads.takes).
   ///
-  /// Throws [AgentException] `unauthorized` for a token of no live chat,
-  /// or a terminal that isn't its chat's.
+  /// Throws [AgentException] `unauthorized` for any other token, one of a
+  /// read that ended among them, or for a terminal that isn't its chat's or
+  /// its read's.
   Future<void> statusLine(
     Session session,
     String token,
@@ -23,9 +27,8 @@ class HooksEndpoint extends Endpoint {
   ) async {
     final agents = RuddrServices.agents;
     await agents.untilRead();
-    final chat = token.isEmpty ? null : agents.chatOfToken(token);
     final hc = agents.gateway.terminals[terminal];
-    if (chat == null || hc == null || chatIdOf(hc) != chat.id) {
+    if (hc == null || !_owns(token, hc)) {
       throw AgentException(
         kind: AgentErrorKind.unauthorized,
         message:
@@ -39,4 +42,13 @@ class HooksEndpoint extends Endpoint {
       started: hc.createdMs,
     );
   }
+
+  /// Whether [token] is that of the chat, or of the read of a subscription,
+  /// that [terminal] runs.
+  static bool _owns(String token, HcTerminal terminal) => switch (RuddrServices
+      .agents
+      .chatOfToken(token)) {
+    final chat? => chatIdOf(terminal) == chat.id,
+    null => RuddrServices.machine.tokenReads?.takes(token, terminal) ?? false,
+  };
 }

@@ -88,9 +88,11 @@ launched, which carry `RUDDR_AGENT=1`; every other session ignores them.
   lets the call through.
 - `statusline.sh`, Claude's status line, which the settings set (SPEC §23),
   runs `ruddr hook statusline` (S268; the CLI as `cli.sh` finds it,
-  below): in an agent the server launched,
-  the CLI sends each line, as it came, to the server, which labels its
-  terminal only as what the line shows changes (StatusLines):
+  below): in an agent the server launched, by its chat's token, and in the
+  hidden terminal of the server's look at a subscription with no message,
+  by a token of that look's own (S664; TokenReads), the CLI sends each
+  line, as it came, to the server, which labels its terminal only as what
+  the line shows changes (StatusLines):
   `ruddr.limits` with the input's usage windows, `{at, five_hour,
   seven_day, model_scoped}`, at most once a minute, and only as they
   change, `at` the second it first drew them (S222), so an idle chat's
