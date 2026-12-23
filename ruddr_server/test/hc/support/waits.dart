@@ -104,33 +104,42 @@ Future<T> untilDone<T>(
   },
 );
 
-/// Waits until chat [chatId]'s record, in [agents], holds its terminal
-/// [address] ended: the server heard hc tell it ended, or lost. Its record
-/// keeps it, where hc's mirror and the fleet drop the terminal once the
-/// server removes it, which it may do at once (L234, L235).
-Future<void> terminalEnded(
+/// The wait for chat [chatId]'s record, in [agents], to hold its terminal
+/// [address] ended, the server having heard hc tell it ended, or lost,
+/// followed from now: call it before the action that ends the terminal,
+/// and await what it returns after, which gives the record as that end
+/// left it. Its record keeps the terminal, where hc's mirror and the fleet
+/// drop it once the server removes it, which it may do at once (L234,
+/// L235); but only until a newer one comes, as its resume's does, since a
+/// record keeps its live terminals and its newest alone (A1's retention).
+/// So it reads the record as each of its moves stored it, from the record
+/// as it stands now on, as the decisions' `restsFrom` does: a look after a
+/// resume took the terminal's place would never see it end (S623). Fails
+/// naming the terminal when no move ended it within [hangAfter].
+Future<m.AgentRecord> Function() terminalEnds(
   AgentService agents,
   int chatId,
   String address,
-) => until(
-  () =>
-      agents
-          .recordOf(chatId)
-          ?.terminals
-          .any(
-            (terminal) =>
-                terminal.address == address &&
-                terminal.phase != m.TerminalPhase.live,
-          ) ??
-      false,
-  what: 'chat $chatId\'s record to hold $address ended',
-);
+) {
+  bool holdsEnded(m.AgentRecord record) => record.terminals.any(
+    (terminal) =>
+        terminal.address == address && terminal.phase != m.TerminalPhase.live,
+  );
+  final ended = agents.until(chatId, holdsEnded, timeout: hangAfter);
+  return () async => switch (await ended) {
+    final record? when holdsEnded(record) => record,
+    _ => throw TimeoutException(
+      'waited for chat $chatId\'s record to hold $address ended',
+      hangAfter,
+    ),
+  };
+}
 
 /// Waits until hc's mirror on [gateway] holds a terminal as [shows] wants,
 /// terminal [address] when given, and returns it: what only hc tells, as a
 /// terminal's labels and its turn, or a terminal before any record took
 /// it. The mirror drops a terminal once the server removes it, so a
-/// terminal's end is waited on its chat's record instead ([terminalEnded])
+/// terminal's end is waited on its chat's record instead ([terminalEnds])
 /// (L235).
 Future<HcTerminal> hcHolds(
   HcGateway gateway, {

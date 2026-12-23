@@ -110,8 +110,9 @@ void main() {
         'when its agent\'s program ends, its terminal kept, '
         'then the server keeps no reply of it.',
         () async {
+          final ended = terminalEnds(world.agents, agent.chatId, agent.id);
           await world.agents.gateway.kill(agent.id);
-          await terminalEnded(world.agents, agent.chatId, agent.id);
+          await ended();
 
           expect(world.approvals.unconfirmedReplies, 0);
         },

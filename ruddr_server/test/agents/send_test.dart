@@ -251,12 +251,13 @@ void main() {
 
       setUp(() async {
         agent = await launch();
+        final ended = terminalEnds(agents, agent.chatId, agent.id);
         terminals.records[agent.id]!['state'] = 'finished';
         terminals.push(agent.id, 'finished', {
           'exit_code': 0,
           'finished_ms': DateTime.now().millisecondsSinceEpoch,
         });
-        await terminalEnded(agents, agent.chatId, agent.id);
+        await ended();
         terminals.refuseSend = 'finished';
       });
 
@@ -343,12 +344,13 @@ void main() {
         'when its terminal finishes before it is ready, '
         'then the task is never typed.',
         () async {
+          final ended = terminalEnds(agents, agent.chatId, agent.id);
           terminals.records[agent.id]!['state'] = 'finished';
           terminals.push(agent.id, 'finished', {
             'exit_code': 1,
             'finished_ms': DateTime.now().millisecondsSinceEpoch,
           });
-          await terminalEnded(agents, agent.chatId, agent.id);
+          await ended();
           terminals.status(agent.id, 'idle');
           await Future<void>.delayed(const Duration(milliseconds: 200));
 

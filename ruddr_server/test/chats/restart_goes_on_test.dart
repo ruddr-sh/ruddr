@@ -290,13 +290,22 @@ void main() {
       /// [world]'s hc comes back at [at] while the server runs, its
       /// snapshot keeping the terminals of [lost] finished for [reason],
       /// as a restarted core keeps one nothing runs any more; done once
-      /// the records squared with it, each of [lost] lost.
-      Future<void> hcComesBack(
+      /// the records squared with it, each of [lost] lost, followed from
+      /// before hc came back, as a resume may take its place in its record
+      /// at once (S623). [beforeLook] runs once hc is back, before that
+      /// wait first looks. Gives each of [lost]'s records as its end left
+      /// it.
+      Future<List<m.AgentRecord>> hcComesBack(
         ResumeWorld world,
         List<_Agent> lost, {
         required String reason,
         required DateTime at,
+        Future<void> Function()? beforeLook,
       }) async {
+        final ends = [
+          for (final agent in lost)
+            terminalEnds(world.chats.agents, agent.chatId, agent.agentId),
+        ];
         for (final agent in lost) {
           world.chats.terminals.finishedAway(agent.agentId, reason: reason);
         }
@@ -305,15 +314,15 @@ void main() {
           seq: 0,
           terminals: world.chats.terminals.records.values.toList(),
         );
-        for (final agent in lost) {
-          await terminalEnded(world.chats.agents, agent.chatId, agent.agentId);
-        }
+        await beforeLook?.call();
+        final ended = [for (final end in ends) await end()];
         await until(
           () =>
               world.chats.agents.gateway.connected &&
               !world.chats.agents.resyncing,
           what: 'hc\'s restart squared',
         );
+        return ended;
       }
 
       /// The chats [world]'s hc was asked to run a terminal for after its
@@ -3149,6 +3158,85 @@ void main() {
                       resume.indexOf('--resume') + 2,
                     ),
                     ['--resume', 's452-undecided'],
+                  );
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a Claude chat of session "s623-held" in its turn on your prompt "Read the log." at 14:33,',
+        () {
+          late ResumeWorld world;
+          late _Agent agent;
+
+          setUpAll(() async {
+            world = await ResumeWorld.start(
+              builder,
+              clock: FakeClock(stoppedAt),
+            );
+            agent = await inTurn(
+              world,
+              's623-held',
+              prompt: 'Read the log.',
+              at: stoppedAt,
+            );
+          });
+
+          group(
+            'when hc goes down, and comes back at 14:35 while the server runs, its snapshot keeping the terminal finished for the reason stopped_by_restart, '
+            'and the wait for that terminal\'s end first looks once its record took its resume\'s terminal,',
+            () {
+              late List<String> looked;
+              late m.AgentRecord ended;
+
+              setUpAll(() async {
+                await hcGoesDown(world);
+                [ended] = await hcComesBack(
+                  world,
+                  [agent],
+                  reason: 'stopped_by_restart',
+                  at: backAt,
+                  beforeLook: () async {
+                    await world.chats.agents.until(
+                      agent.chatId,
+                      (record) => record.terminals.any(
+                        (terminal) => terminal.address != agent.agentId,
+                      ),
+                      timeout: hangAfter,
+                    );
+                    looked = [
+                      for (final terminal
+                          in world.chats.agents
+                              .recordOf(agent.chatId)!
+                              .terminals)
+                        terminal.address,
+                    ];
+                  },
+                );
+              });
+
+              test(
+                'then its record holds its resume\'s terminal alone as the wait looks, its lost one gone from it.',
+                () {
+                  expect(
+                    [looked.length, looked.contains(agent.agentId)],
+                    [1, isFalse],
+                  );
+                },
+              );
+
+              test(
+                'then the wait sees its lost terminal, in its record as the loss left it.',
+                () {
+                  expect(
+                    [
+                      for (final terminal in ended.terminals)
+                        if (terminal.address == agent.agentId) terminal.phase,
+                    ],
+                    [m.TerminalPhase.lost],
                   );
                 },
               );

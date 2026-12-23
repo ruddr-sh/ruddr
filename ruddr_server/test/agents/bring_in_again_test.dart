@@ -854,8 +854,9 @@ void main() {
             shows: (terminal) =>
                 terminal.labels.containsKey('ruddr.s.$session'),
           );
+          final ended = terminalEnds(world.agents, other.chatId, other.id);
           await world.agents.gateway.kill(other.id);
-          await terminalEnded(world.agents, other.chatId, other.id);
+          await ended();
         });
 
         test(

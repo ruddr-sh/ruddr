@@ -33,8 +33,9 @@ void main() {
                 .listen(events.add, onDone: ended.complete);
             addTearDown(watching.cancel);
             await until(() => events.isNotEmpty);
+            final killed = terminalEnds(world.agents, own.chatId, own.id);
             await world.agents.gateway.kill(own.id);
-            await terminalEnded(world.agents, own.chatId, own.id);
+            await killed();
           });
 
           group(
