@@ -16,7 +16,7 @@ if ($env:GITHUB_ACTIONS -ne 'true') {
   exit 64
 }
 $env:WSL_UTF8 = '1'
-Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+. (Join-Path $PSScriptRoot 'look.ps1')
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null
 Add-Type -TypeDefinition @'
@@ -55,16 +55,6 @@ function Note([string] $mark, [string] $line) {
   Write-Host "${mark}: $line"
 }
 
-# Whether $holds comes true within $seconds, asked each second.
-function Wait-Until([int] $seconds, [scriptblock] $holds) {
-  $end = (Get-Date).AddSeconds($seconds)
-  do {
-    if (& $holds) { return $true }
-    Start-Sleep -Seconds 1
-  } while ((Get-Date) -lt $end)
-  return $false
-}
-
 function Test-Held([string] $line, [scriptblock] $holds) {
   $why = ''
   try { $held = [bool](& $holds) } catch { $held = $false; $why = " ($_)" }
@@ -74,16 +64,6 @@ function Test-Held([string] $line, [scriptblock] $holds) {
     $script:failed++
     Note 'failed' "$line$why"
   }
-}
-
-function Save-Screen([string] $as) {
-  $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-  $picture = New-Object System.Drawing.Bitmap $bounds.Width, $bounds.Height
-  $graphics = [System.Drawing.Graphics]::FromImage($picture)
-  $graphics.CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)
-  $picture.Save((Join-Path $Out "$as.png"), [System.Drawing.Imaging.ImageFormat]::Png)
-  $graphics.Dispose()
-  $picture.Dispose()
 }
 
 function Get-Ruddr { Get-Process -Name ruddr -ErrorAction SilentlyContinue }
