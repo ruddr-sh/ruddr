@@ -405,9 +405,13 @@ final class ChatStreams {
         ];
         // A held message goes once it went in, or was dropped (§21); a
         // line of the records once it's taken away, as Undo takes a Start
-        // fresh's (S101).
+        // fresh's (S101), and a thread's as it's taken back (S600).
         subscriptions.addAll([
-          for (final gone in [agents.heldGone, agents.linesGone])
+          for (final gone in [
+            agents.heldGone,
+            agents.linesGone,
+            ?threads?.linesGone,
+          ])
             gone.where((gone) => gone.chatId == chatId).listen((gone) {
               send(
                 () => ChatEvent(

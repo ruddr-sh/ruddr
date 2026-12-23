@@ -272,6 +272,10 @@ final class SendOnce {
   /// Each chat that starts or ends [retyping].
   Stream<int> get retypes => _retypes.stream;
 
+  /// Whether the send [sendId] is under way now, its answer yet to come: a
+  /// send of its id waits for it ([send]). None with no id.
+  bool isGoing(String? sendId) => _going.containsKey(sendId);
+
   /// Whether the send [sendId] stops its chat's loop (S531;
   /// [SentMessage.stopsLoop]), which draws nothing ([withSendId]).
   bool stopsLoop(String sendId) => _loopStops.contains(sendId);
@@ -536,7 +540,7 @@ final class SendOnce {
       sendId: row.sendId,
       leftInBox: row.leftInBox,
       stopping: () => _stopping,
-      save: (given) async {
+      save: (given, {db, tx}) async {
         saved = await _keep(
           saved.copyWith(
             given: jsonEncode(given.toJson()),
@@ -554,6 +558,8 @@ final class SendOnce {
             t.leftInBox,
             t.canceled,
           ],
+          db: db,
+          tx: tx,
         );
         kept = true;
       },
@@ -587,20 +593,23 @@ final class SendOnce {
 
   /// Stores [row] as its id's record: inserted, or, in the one it had, its
   /// [columns] alone, so what its record's store wrote meanwhile stays
-  /// ([writesOf]).
+  /// ([writesOf]): in [db]'s transaction [tx] when given.
   Future<SentMessage> _keep(
     SentMessage row,
-    List<Column> Function(SentMessageTable t) columns,
-  ) async {
-    final kept = await withSession(
-      (session) => SentMessage.db.upsertRow(
-        session,
-        row.copyWith(id: null),
-        conflictColumns: (t) => [t.sendId],
-        updateColumns: columns,
-      ),
-    );
-    return kept ?? row;
+    List<Column> Function(SentMessageTable t) columns, {
+    Session? db,
+    Transaction? tx,
+  }) async {
+    Future<SentMessage> keep(Session session) async =>
+        await SentMessage.db.upsertRow(
+          session,
+          row.copyWith(id: null),
+          conflictColumns: (t) => [t.sendId],
+          updateColumns: columns,
+          transaction: tx,
+        ) ??
+        row;
+    return db == null ? withSession(keep) : keep(db);
   }
 
   /// Why [error] refused a send, in its own words.
@@ -798,6 +807,9 @@ final class SendGiven {
   }
 }
 
+/// A write in a transaction under way, [tx] of [db].
+typedef WriteWithin = Future<void> Function(Session db, Transaction tx);
+
 /// One send of a message of yours, as far as the server can tell whether
 /// it reached its agent (S301; [SendOnce]).
 final class SendAttempt {
@@ -816,21 +828,37 @@ final class SendAttempt {
   /// while the box still holds it.
   final bool leftInBox;
 
-  /// What saves it ([save]), and whether the server stops.
-  final Future<void> Function(SendGiven given)? _save;
+  /// What saves it ([save]), in a transaction of [db]'s when given; and
+  /// whether the server stops.
+  final Future<void> Function(SendGiven given, {Session? db, Transaction? tx})?
+  _save;
   final bool Function()? _stopping;
+
+  /// What the server writes as it takes this send, before it goes (S600):
+  /// a thread's rows, as your words in it are its last from here. It runs
+  /// once nothing but its agent's move or hc can refuse the send, and
+  /// writes the send's own record, passed to it, in its transaction, so a
+  /// start finds both or neither: none for a send with no id, which keeps
+  /// no record.
+  Future<void> Function(WriteWithin? record)? taking;
 
   /// Whether [save] saved it.
   var _saved = false;
 
   /// Saves [given], what it gives its agent, once the server took it
   /// (S307): before it goes, so a start types it again when its server
-  /// stopped first. Nothing for a send with no id.
+  /// stopped first; with what the server writes as it takes it ([taking]).
+  /// Nothing for a send with no id and none of that.
   Future<void> save(SendGiven given) async {
     final save = _save;
-    if (save == null) return;
-    await save(given);
-    _saved = true;
+    if (taking case final taking?) {
+      await taking(
+        save == null ? null : (db, tx) => save(given, db: db, tx: tx),
+      );
+    } else {
+      await save?.call(given);
+    }
+    _saved = save != null;
   }
 
   /// Whether the server's stop broke it off once it was saved, before hc

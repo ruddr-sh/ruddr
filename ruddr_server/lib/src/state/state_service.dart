@@ -775,11 +775,12 @@ final class StateService {
   };
 
   /// Whether [row] is a feature or a fix done, read up to its done
-  /// version (S367; state.md, One list, for a chat with no team).
-  Future<bool> _doneAndRead(StateBlock row) async =>
+  /// version (S367; state.md, One list, for a chat with no team): [upTo],
+  /// when it was read already.
+  Future<bool> _doneAndRead(StateBlock row, {int? upTo}) async =>
       _isWork(row.kind) &&
       row.droppedAt != null &&
-      await _readOf(_shownOf(row)) >= row.latestVersion;
+      (upTo ?? await _readOf(_shownOf(row))) >= row.latestVersion;
 
   /// The one way a done item goes (S367; state-r3/p1 A; state.md, One
   /// list, for a chat with no team: a row leaves once it's done and you've
@@ -796,9 +797,12 @@ final class StateService {
   /// another device, which marks nothing more, an agent's write naming it,
   /// refused as no such item ([_liveRowOf]), or an item made anew under
   /// its id, which continues its row ([_writeVersion]). Returns whether it
-  /// is gone now.
-  Future<bool> _readDone(StateBlock row) async {
-    if (_gone(row) || _inTeam(row.chatId) || !await _doneAndRead(row)) {
+  /// is gone now. [upTo] is the version it's read up to, when it was read
+  /// already ([read]).
+  Future<bool> _readDone(StateBlock row, {int? upTo}) async {
+    if (_gone(row) ||
+        _inTeam(row.chatId) ||
+        !await _doneAndRead(row, upTo: upTo)) {
       return false;
     }
     final saved = await withSession(
@@ -2149,40 +2153,68 @@ final class StateService {
   ///
   /// Throws [AgentException] `notFound` for no such item in the chat's
   /// state, or a [version] it doesn't have.
-  Future<void> read(int chatId, String block, int version) => _write(() async {
+  ///
+  /// What it shows is read before the write (S600), so no write waits for
+  /// its versions' files, and read again when the item moved meanwhile.
+  Future<void> read(int chatId, String block, int version) async {
     await _read.future;
-    final row =
-        _rowOf(chatId, block) ??
-        (throw _notFound("no item $block in chat $chatId's state"));
-    if (version < 1 || version > row.latestVersion) {
-      throw _notFound('$block has no v$version');
+    while (true) {
+      final row =
+          _rowOf(chatId, block) ??
+          (throw _notFound("no item $block in chat $chatId's state"));
+      if (version < 1 || version > row.latestVersion) {
+        throw _notFound('$block has no v$version');
+      }
+      if (version <= row.readVersion) return;
+      final from = _shownOf(row);
+      final next = _shownOf(row.copyWith(readVersion: version));
+      final (:upTo, :view, :failed) = await _reading([row], () async {
+        final before = await _readOf(from);
+        // One whose view can't be read is marked read all the same, and its
+        // failure told then.
+        try {
+          final upTo = await _readOf(next);
+          final view = upTo == before ? null : await _viewOf(next);
+          return (upTo: upTo, view: view, failed: null);
+        } on Object catch (error, stack) {
+          return (upTo: null, view: null, failed: (error, stack));
+        }
+      });
+      final marked = await _write(() async {
+        if (!_stands(from)) return false;
+        final saved = await withSession(
+          (session) => StateBlock.db.updateRow(
+            session,
+            next.row,
+            columns: (t) => [t.readVersion],
+          ),
+        );
+        _rows[saved.id!] = saved;
+        if (failed case (final error, final stack)?) {
+          Error.throwWithStackTrace(error, stack);
+        }
+        // Done and read, it leaves the list (S367), in a chat with no team.
+        if (await _readDone(saved, upTo: upTo)) {
+          await _countRead(chatId, 1);
+        } else if (view != null) {
+          // Kept and told in one step (S349).
+          _tellChanged(_shownOf(saved), view);
+          await _countRead(chatId, 1);
+        }
+        return true;
+      });
+      if (marked) return;
     }
-    if (version <= row.readVersion) return;
-    final before = await _readOf(_shownOf(row));
-    final saved = await withSession(
-      (session) => StateBlock.db.updateRow(
-        session,
-        row.copyWith(readVersion: version),
-        columns: (t) => [t.readVersion],
-      ),
-    );
-    // Read as it's kept before it is, so it's kept and told in one step
-    // (S349); kept whatever the read did, as the row is.
-    final shown = _shownOf(saved);
-    StateBlockView? view;
-    try {
-      if (await _readOf(shown) != before) view = await _viewOf(shown);
-    } finally {
-      _rows[saved.id!] = saved;
-    }
-    // Done and read, it leaves the list (S367), in a chat with no team.
-    if (await _readDone(saved)) {
-      await _countRead(chatId, 1);
-    } else if (view != null) {
-      _tellChanged(shown, view);
-      await _countRead(chatId, 1);
-    }
-  });
+  }
+
+  /// Whether what [shown] holds still stands: its row, its chat's mark and
+  /// its wait, as a write finds them (S600).
+  bool _stands(_Shown shown) {
+    final row = shown.row;
+    return identical(_rows[row.id], row) &&
+        _seen[row.chatId]?.seenAt == shown.mark &&
+        _sameWait(_waitOf(row), shown.wait);
+  }
 
   /// Forgets the states of [chatIds], deleted (S101; agents.md, Delete):
   /// their blocks' rows, then their folders, each once the reads of it

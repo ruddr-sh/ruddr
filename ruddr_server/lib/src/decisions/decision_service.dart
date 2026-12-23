@@ -374,8 +374,19 @@ final class DecisionService {
   /// tell them.
   final _linesOwed = <StreamSubscription<int>>[];
 
-  /// The writes, one at a time, in the order the server took them.
+  /// The writes of the decisions', the pages' and the reviews' records, one
+  /// at a time, in the order the server took them. None of them waits for
+  /// git, for an agent's typing, or for a file but its own record's (S600):
+  /// what a write needs of those is read, or made, before it, so your
+  /// answer waits for no publish and no agent's `decision show`.
   final _writes = Serial();
+
+  /// The files made for a page or a decision before the write that names
+  /// them (S600), one piece of work at a time for each, by its folder: a
+  /// page's next version, and a decision's captures. It's held across that
+  /// write, so versions are named in the order they were made; no write
+  /// ever waits for it.
+  final _making = KeyedSerial<String>();
 
   /// The reads of the projects' mains as they move, one at a time
   /// ([_mainMoved]), beside the writes.
@@ -621,7 +632,7 @@ final class DecisionService {
       checkAnswer: checkAnswer,
       addresses: addresses,
     );
-    final row = await _write(() => _openAsked(caller, asked));
+    final row = await _openAsked(caller, asked);
     final line = '${_idOf(row)} · ${_openedState(row)}';
     return kind == DecisionKind.check ? line : '$line · v${row.latestVersion}';
   }
@@ -712,10 +723,10 @@ final class DecisionService {
   /// [asked], once its pins are checked in the write that opens it: a
   /// page's question's page is one the caller's chat holds; the note it's
   /// from, `--from`, one of the page's, copied in as its thread's first;
-  /// and each state its address and its options' name, one the page has
-  /// (S254; [PageService._drawsIn]), in [version], the one a publish has
-  /// just written for it, else the page's latest. Returns its row to
-  /// write, opened now, and that note.
+  /// and each state its address and its options' name, one of [states],
+  /// those the page has (S254; [PageService._statesFor]), in the version a
+  /// publish has just written for it, else the page's latest. Returns its
+  /// row to write, opened now, and that note.
   ///
   /// Throws [AgentException]: `invalid` for a page another chat holds, one
   /// its agent dropped, or one without a state it names; `notFound` for no
@@ -723,7 +734,7 @@ final class DecisionService {
   Future<({Decision draft, Map<String, Object?>? copied})> _pinned(
     _Caller caller,
     _Asked asked, {
-    int? version,
+    required List<String>? states,
   }) async {
     final topic = asked.draft.topic;
     Map<String, Object?>? copied;
@@ -737,7 +748,7 @@ final class DecisionService {
             .firstOrNull;
         if (copied == null) throw _notFound('$topic has no note $from');
       }
-      await pages._drawsIn(page, asked, version ?? page.latestVersion);
+      PageService._drawsIn(page, asked, states);
     }
     return (
       draft: asked.draft.copyWith(
@@ -748,16 +759,30 @@ final class DecisionService {
     );
   }
 
-  /// Opens [asked] for [caller], in a write, once [_pinned] checked it.
+  /// Opens [asked] for [caller], in a write, once [_pinned] checked it: its
+  /// page's states read before that write (S600), and again when the page
+  /// got a version meanwhile.
   Future<Decision> _openAsked(_Caller caller, _Asked asked) async {
-    final pinned = await _pinned(caller, asked);
-    return _open(
-      pinned.draft,
-      asked.markdown,
-      asked.code,
-      copied: pinned.copied,
-      addresses: asked.addresses,
-    );
+    await _read.future;
+    Page? page() => pages._pageOf(caller.place, asked.draft.topic);
+    while (true) {
+      final on = page();
+      final states = on == null
+          ? null
+          : await pages._statesFor(on, asked, on.latestVersion);
+      final opened = await _write(() async {
+        if (page()?.latestVersion != on?.latestVersion) return null;
+        final pinned = await _pinned(caller, asked, states: states);
+        return _open(
+          pinned.draft,
+          asked.markdown,
+          asked.code,
+          copied: pinned.copied,
+          addresses: asked.addresses,
+        );
+      });
+      if (opened != null) return opened;
+    }
   }
 
   /// Opens the server's own check in chat [chatId] (S146; AutoResume), in
@@ -1202,7 +1227,10 @@ final class DecisionService {
   /// caller's project, or no such version of it.
   Future<String> show(String token, String id, {int? version}) async {
     final caller = await _callerOf(token);
-    final row = await _write(() => _followMain(_rowOf(caller, id)));
+    // As the writes before it leave it; git asked beside them (S600).
+    final row = await _followMain(
+      await _write(() async => _rowOf(caller, id)),
+    );
     final number = version ?? row.latestVersion;
     final markdown = await _versionOf(row, number);
     final whom = switch (row.waitsOn) {
@@ -1339,48 +1367,75 @@ final class DecisionService {
     String markdown,
   ) async {
     final caller = await _callerOf(token);
-    return _write(() async {
-      final row = _openRowOf(caller, id);
-      final addresses = await _hasAddresses(row);
-      final patched = patchedDecision(
-        await _versionOf(row, row.latestVersion),
-        row.kind,
+    while (true) {
+      // Its lines of code read before the write (S600), and again when the
+      // decision got a version meanwhile.
+      final from = _openRowOf(caller, id);
+      final (:patched, :code) = await _patchedOf(
+        from,
         block,
         markdown,
-        addresses: addresses,
+        folder: caller.folder,
       );
-      final kept = await _codeOf(row, row.latestVersion) ?? const [];
-      final code = [
+      final line = await _write(() async {
+        final row = _openRowOf(caller, id);
+        if (row.latestVersion != from.latestVersion) return null;
+        final version = await _nextVersion(row);
+        await _writeCode('$directory/${row.folder}', version, code);
+        await _writeVersion('$directory/${row.folder}', version, patched);
+        final added = await _addToThread(row, {
+          'kind': 'patch',
+          'block': block,
+          'version': version,
+        });
+        await _update(
+          row.copyWith(latestVersion: version),
+          (t) => [t.latestVersion],
+        );
+        // Patched while it waits on you, it's an event for you (S89, S211).
+        if (row.waitsOn == DecisionWaitsOn.you) {
+          unawaited(
+            agents?.forYou(row.chatId, ForYouKind.decision, added.at),
+          );
+        }
+        return '${_idOf(row)} · v$version · block $block';
+      });
+      if (line != null) return line;
+    }
+  }
+
+  /// [row]'s latest version with [block] as [markdown] has it
+  /// ([patchedDecision]), and its code references' lines: the block's read
+  /// from [folder] now, the others' as that version keeps them.
+  Future<({String patched, List<DecisionCode> code})> _patchedOf(
+    Decision row,
+    String block,
+    String markdown, {
+    required String folder,
+  }) async {
+    final addresses = await _hasAddresses(row);
+    final patched = patchedDecision(
+      await _versionOf(row, row.latestVersion),
+      row.kind,
+      block,
+      markdown,
+      addresses: addresses,
+    );
+    final kept = await _codeOf(row, row.latestVersion) ?? const [];
+    return (
+      patched: patched,
+      code: [
         for (final written in decisionBlocks(
           patched,
           row.kind,
           addresses: addresses,
         ).skip(1))
           if (written.id == block)
-            ...await codeLinesOf(written, caller.folder)
+            ...await codeLinesOf(written, folder)
           else
             ...kept.where((code) => code.block == written.id),
-      ];
-      final version = await _nextVersion(row);
-      await _writeCode('$directory/${row.folder}', version, code);
-      await _writeVersion('$directory/${row.folder}', version, patched);
-      final added = await _addToThread(row, {
-        'kind': 'patch',
-        'block': block,
-        'version': version,
-      });
-      await _update(
-        row.copyWith(latestVersion: version),
-        (t) => [t.latestVersion],
-      );
-      // Patched while it waits on you, it's an event for you (S89, S211).
-      if (row.waitsOn == DecisionWaitsOn.you) {
-        unawaited(
-          agents?.forYou(row.chatId, ForYouKind.decision, added.at),
-        );
-      }
-      return '${_idOf(row)} · v$version · block $block';
-    });
+      ],
+    );
   }
 
   /// Copies the PNGs at [paths], absolute, into the caller's decision
@@ -1403,48 +1458,78 @@ final class DecisionService {
   ) async {
     final caller = await _callerOf(token);
     if (paths.isEmpty) throw _invalid('capture needs the PNGs to add');
-    return _write(() async {
-      final row = _openRowOf(caller, id);
-      if (row.kind == DecisionKind.check) {
-        throw _invalid('a check has no options to capture');
-      }
-      final options = [
-        for (final block in (await _blocksOf(row, row.latestVersion)).skip(2))
-          block.id.toLowerCase(),
-      ];
-      final named = <String, String>{};
-      for (final path in paths) {
-        if (!path.startsWith('/')) throw _invalid('$path is no absolute path');
-        final name = path.substring(path.lastIndexOf('/') + 1);
-        final match = _captureName.firstMatch(name);
-        if (match == null) {
-          throw _invalid(
-            '"$name" is no capture\'s name: one is '
-            '<option>.<state>.<width>.<theme>.png',
-          );
+    final folder = '$directory/${_openRowOf(caller, id).folder}/captures';
+    return _making.run(folder, () async {
+      final from = _openRowOf(caller, id);
+      final named = await _capturesNamed(from, paths);
+      // Copied beside the captures there before the write (S600), which
+      // puts each in its place.
+      final parts = <String, File>{};
+      try {
+        await Directory(folder).create();
+        for (final MapEntry(key: name, value: path) in named.entries) {
+          parts[name] = await File(path).copy('$folder/$name.part');
         }
-        final option = match.group(1)!.toLowerCase();
-        if (!options.contains(option)) {
-          throw _invalid('"$name" is of no option of ${_idOf(row)}');
+        return await _write(() async {
+          final row = _openRowOf(caller, id);
+          final added = <String>[];
+          final replaced = <String>[];
+          for (final name in named.keys) {
+            final target = '$folder/$name';
+            (await File(target).exists() ? replaced : added).add(name);
+            await parts.remove(name)!.rename(target);
+          }
+          await _tellCaptures(row);
+          final gaps = _gapsOf(await _optionsOf(row), await _capturesOf(row));
+          final line = _capturedLine(added, replaced);
+          return gaps.isEmpty ? line : '$line · $gaps';
+        });
+      } finally {
+        for (final part in parts.values) {
+          await part.delete();
         }
-        if (!await _isPng(path)) throw _invalid('$path is no PNG');
-        named['$option${name.substring(option.length)}'] = path;
       }
-      final folder = Directory('$directory/${row.folder}/captures');
-      await folder.create();
-      final added = <String>[];
-      final replaced = <String>[];
-      for (final MapEntry(key: name, value: path) in named.entries) {
-        final target = '${folder.path}/$name';
-        (await File(target).exists() ? replaced : added).add(name);
-        final part = await File(path).copy('$target.part');
-        await part.rename(target);
-      }
-      await _tellCaptures(row);
-      final gaps = _gapsOf(options, await _capturesOf(row));
-      final line = _capturedLine(added, replaced);
-      return gaps.isEmpty ? line : '$line · $gaps';
     });
+  }
+
+  /// The options of [row]'s latest version, in lower case, as its captures
+  /// name them.
+  Future<List<String>> _optionsOf(Decision row) async => [
+    for (final block in (await _blocksOf(row, row.latestVersion)).skip(2))
+      block.id.toLowerCase(),
+  ];
+
+  /// The PNGs at [paths] by the name each takes among [row]'s captures
+  /// ([addCaptures]).
+  ///
+  /// Throws [AgentException] `invalid`, as [addCaptures] does.
+  Future<Map<String, String>> _capturesNamed(
+    Decision row,
+    List<String> paths,
+  ) async {
+    if (row.kind == DecisionKind.check) {
+      throw _invalid('a check has no options to capture');
+    }
+    final options = await _optionsOf(row);
+    final named = <String, String>{};
+    for (final path in paths) {
+      if (!path.startsWith('/')) throw _invalid('$path is no absolute path');
+      final name = path.substring(path.lastIndexOf('/') + 1);
+      final match = _captureName.firstMatch(name);
+      if (match == null) {
+        throw _invalid(
+          '"$name" is no capture\'s name: one is '
+          '<option>.<state>.<width>.<theme>.png',
+        );
+      }
+      final option = match.group(1)!.toLowerCase();
+      if (!options.contains(option)) {
+        throw _invalid('"$name" is of no option of ${_idOf(row)}');
+      }
+      if (!await _isPng(path)) throw _invalid('$path is no PNG');
+      named['$option${name.substring(option.length)}'] = path;
+    }
+    return named;
   }
 
   /// Puts the caller's decision [id], not blocking, in Needs you, as
@@ -1480,47 +1565,66 @@ final class DecisionService {
   /// count of options its kind doesn't take.
   Future<String> settle(String token, String id, List<String> options) async {
     final caller = await _callerOf(token);
-    return _write(() async {
-      final row = _openRowOf(caller, id);
-      final chosen = await _chosenOf(
-        row,
-        row.latestVersion,
-        options,
-        forCheck:
-            'a check settles on no option: its one answer is '
-            '${_answerWordOf(row)}',
-      );
-      if (row.kind == DecisionKind.one && chosen.length != 1) {
-        throw _invalid('${_idOf(row)} settles on one option');
+    while (true) {
+      // Whether it's built as it settles, git asked before the write
+      // (S600), and again when commits were linked to it meanwhile.
+      final from = _openRowOf(caller, id);
+      final commits = await _commitsOf(from);
+      final onMain = await _anyOnMain(from.projectId, commits);
+      final line = await _write(() async {
+        final row = _openRowOf(caller, id);
+        if ((await _commitsOf(row)).length != commits.length) return null;
+        return _settle(row, options, onMain: onMain);
+      });
+      if (line != null) return line;
+    }
+  }
+
+  /// [settle]'s write of [row], built too when one of its commits is
+  /// [onMain]. Returns the CLI's line.
+  Future<String> _settle(
+    Decision row,
+    List<String> options, {
+    required bool onMain,
+  }) async {
+    final chosen = await _chosenOf(
+      row,
+      row.latestVersion,
+      options,
+      forCheck:
+          'a check settles on no option: its one answer is '
+          '${_answerWordOf(row)}',
+    );
+    if (row.kind == DecisionKind.one && chosen.length != 1) {
+      throw _invalid('${_idOf(row)} settles on one option');
+    }
+    await _addToThread(row, {'kind': 'settle', 'options': chosen});
+    var kept = 0;
+    var deleted = 0;
+    for (final name in await _capturesOf(row)) {
+      final option = name.substring(0, name.indexOf('.'));
+      if (chosen.any((id) => id.toLowerCase() == option)) {
+        kept++;
+      } else {
+        await File('$directory/${row.folder}/captures/$name').delete();
+        deleted++;
       }
-      await _addToThread(row, {'kind': 'settle', 'options': chosen});
-      var kept = 0;
-      var deleted = 0;
-      for (final name in await _capturesOf(row)) {
-        final option = name.substring(0, name.indexOf('.'));
-        if (chosen.any((id) => id.toLowerCase() == option)) {
-          kept++;
-        } else {
-          await File('$directory/${row.folder}/captures/$name').delete();
-          deleted++;
-        }
-      }
-      if (deleted > 0) await _tellCaptures(row);
-      final settled = await _update(
-        row.copyWith(state: DecisionState.settled, goesOnWith: null),
-        (t) => [t.state, t.goesOnWith],
-      );
-      // One whose linked commit is on main already is built in this same
-      // write, as a link builds it, so that no read sees it settled between
-      // (S545): the main's follow reads git beside the writes.
-      await _followMain(settled);
-      if (row.kind == DecisionKind.check) {
-        return '${_idOf(row)} · ${_settledWordOf(row)}';
-      }
-      return '${_idOf(row)} · settled on '
-          '${chosen.isEmpty ? 'none' : chosen.join(', ')} · '
-          '${_count(kept, 'capture')} kept, $deleted deleted';
-    });
+    }
+    if (deleted > 0) await _tellCaptures(row);
+    final settled = await _update(
+      row.copyWith(state: DecisionState.settled, goesOnWith: null),
+      (t) => [t.state, t.goesOnWith],
+    );
+    // One whose linked commit is on main already is built in this same
+    // write, as a link builds it, so that no read sees it settled between
+    // (S545).
+    if (onMain) await _built(settled);
+    if (row.kind == DecisionKind.check) {
+      return '${_idOf(row)} · ${_settledWordOf(row)}';
+    }
+    return '${_idOf(row)} · settled on '
+        '${chosen.isEmpty ? 'none' : chosen.join(', ')} · '
+        '${_count(kept, 'capture')} kept, $deleted deleted';
   }
 
   /// Takes back the caller's chat's decision [id], opened by mistake, with
@@ -1609,14 +1713,23 @@ final class DecisionService {
         throw _invalid('"$commit" is no commit: one is 7 to 40 hex digits');
       }
     }
-    return _write(() async {
-      var row = _rowOf(caller, id);
-      final gitDir = await _gitDirOf(row.projectId);
-      for (final commit in commits) {
-        if (!await _gitHolds(gitDir, ['cat-file', '-e', '$commit^{commit}'])) {
-          throw _invalid('no commit $commit in the project\'s repository');
-        }
+    // What git says of them, before the write (S600): whether the
+    // repository has them, whether one linked is on main, and their
+    // subjects, which the write tells.
+    final from = _rowOf(caller, id);
+    final gitDir = await _gitDirOf(from.projectId);
+    for (final commit in commits) {
+      if (!await _gitHolds(gitDir, ['cat-file', '-e', '$commit^{commit}'])) {
+        throw _invalid('no commit $commit in the project\'s repository');
       }
+    }
+    final all = {...await _commitsOf(from), ...commits}.toList();
+    final onMain =
+        from.state == DecisionState.settled &&
+        await _anyOnMain(from.projectId, all);
+    await _linked.of(from.projectId, all);
+    final linked = await _write(() async {
+      final row = _rowOf(caller, id);
       await _addToThread(row, {'kind': 'link', 'commits': commits});
       _tell(
         row,
@@ -1625,18 +1738,22 @@ final class DecisionService {
           commits: await _linkedCommitsOf(row),
         ),
       );
-      final linked = await _commitsOf(row);
-      final followed = await _followMain(row);
       // Its commits: on its row as it is built, else told on their own.
-      row = followed.state == row.state ? await _told(row) : followed;
-      final count = _count(linked.length, 'commit');
-      return switch (row.state) {
-        DecisionState.built => '${_idOf(row)} · built · $count',
-        DecisionState.settled =>
-          '${_idOf(row)} · ${await _stateOf(row)} · $count, none on main yet',
-        _ => '${_idOf(row)} · ${await _stateOf(row)} · $count',
-      };
+      return onMain && row.state == DecisionState.settled
+          ? _built(row)
+          : _told(row);
     });
+    // One settled while git was asked is built as any settled one is.
+    final row = from.state == DecisionState.settled
+        ? linked
+        : await _followMain(linked);
+    final count = _count((await _commitsOf(row)).length, 'commit');
+    return switch (row.state) {
+      DecisionState.built => '${_idOf(row)} · built · $count',
+      DecisionState.settled =>
+        '${_idOf(row)} · ${await _stateOf(row)} · $count, none on main yet',
+      _ => '${_idOf(row)} · ${await _stateOf(row)} · $count',
+    };
   }
 
   /// Replies to your note or answer [note] in the thread of the caller's
@@ -2195,38 +2312,49 @@ final class DecisionService {
     StreamSubscription<DecisionViewEvent>? changes;
     var cancelled = false;
     late final StreamController<DecisionViewEvent> controller;
+    // Its snapshot, in its turn among the writes; or false, with none told
+    // yet, for one with commits linked, unless git was [asked] of them.
+    Future<bool> told({required bool asked}) => _write(() async {
+      final row = await _decisionOf(decisionId);
+      if (!asked && (await _commitsOf(row)).isNotEmpty) return false;
+      final number = version ?? row.latestVersion;
+      final snapshot = DecisionViewEvent(
+        kind: DecisionViewEventKind.snapshot,
+        version: DecisionVersion(
+          decisionId: decisionId,
+          version: number,
+          blocks: await _blocksOf(row, number),
+          captures: await _capturesOf(row),
+          code: await _codeOf(row, number),
+          commits: await _linkedCommitsOf(row),
+        ),
+        thread: [
+          for (final entry in await _threadOf(row)) _entryOf(entry),
+        ],
+        seenVersion: row.seenVersion,
+      );
+      // In the order its watchers are told (S155): what a write
+      // before its snapshot tells is in the snapshot, never told it.
+      _inOrder.tell(() {
+        if (cancelled) return;
+        controller.add(snapshot);
+        changes = _views.stream
+            .where((told) => told.decisionId == decisionId)
+            .map((told) => told.event)
+            .listen(controller.add, onDone: controller.close);
+      });
+      return true;
+    });
     controller = StreamController<DecisionViewEvent>(
       onListen: () async {
         try {
-          await _write(() async {
-            final row = await _followMain(await _decisionOf(decisionId));
-            final number = version ?? row.latestVersion;
-            final snapshot = DecisionViewEvent(
-              kind: DecisionViewEventKind.snapshot,
-              version: DecisionVersion(
-                decisionId: decisionId,
-                version: number,
-                blocks: await _blocksOf(row, number),
-                captures: await _capturesOf(row),
-                code: await _codeOf(row, number),
-                commits: await _linkedCommitsOf(row),
-              ),
-              thread: [
-                for (final entry in await _threadOf(row)) _entryOf(entry),
-              ],
-              seenVersion: row.seenVersion,
-            );
-            // In the order its watchers are told (S155): what a write
-            // before its snapshot tells is in the snapshot, never told it.
-            _inOrder.tell(() {
-              if (cancelled) return;
-              controller.add(snapshot);
-              changes = _views.stream
-                  .where((told) => told.decisionId == decisionId)
-                  .map((told) => told.event)
-                  .listen(controller.add, onDone: controller.close);
-            });
-          });
+          if (await told(asked: false)) return;
+          // Whether it's built by now, and its commits' subjects, which are
+          // held from then on: git is asked with no write waiting (S600).
+          await _linkedCommitsOf(
+            await _followMain(await _decisionOf(decisionId)),
+          );
+          await told(asked: true);
         } on Object catch (error, stack) {
           controller.addError(error, stack);
           await controller.close();
@@ -4036,19 +4164,31 @@ final class DecisionService {
   }
 
   /// [row], built when it is settled and one of the commits linked to it
-  /// is on its project's `main` now; else as it was.
-  Future<Decision> _followMain(Decision row) async =>
-      await _onMain(row) ? _built(row) : row;
+  /// is on its project's `main` now; else as it is: git is asked with no
+  /// write waiting on it (S545, S600), then it's built in a write of its
+  /// own, as it stands then: one that a write left unsettled meanwhile
+  /// stays as it is.
+  Future<Decision> _followMain(Decision row) async {
+    if (!await _onMain(row)) return _rows[row.id!] ?? row;
+    return _write(() async {
+      final now = _rows[row.id!] ?? row;
+      return now.state == DecisionState.settled && !_closed ? _built(now) : now;
+    });
+  }
 
   /// Whether [row] is settled and one of the commits linked to it is on its
   /// project's `main` now, as git tells.
-  Future<bool> _onMain(Decision row) async {
-    if (row.state != DecisionState.settled) return false;
-    final linked = await _commitsOf(row);
-    if (linked.isEmpty) return false;
-    final gitDir = await _gitDirOrNull(row.projectId);
+  Future<bool> _onMain(Decision row) async =>
+      row.state == DecisionState.settled &&
+      await _anyOnMain(row.projectId, await _commitsOf(row));
+
+  /// Whether one of [commits] is on project [projectId]'s `main` now, as
+  /// git tells: never asked in a write, which would hold every other.
+  Future<bool> _anyOnMain(int projectId, List<String> commits) async {
+    if (commits.isEmpty) return false;
+    final gitDir = await _gitDirOrNull(projectId);
     if (gitDir == null) return false;
-    for (final commit in linked) {
+    for (final commit in commits) {
       if (await _gitHolds(gitDir, [
         'merge-base',
         '--is-ancestor',
@@ -4073,14 +4213,7 @@ final class DecisionService {
   Future<void> _buildOnMain(Iterable<Decision> rows) async {
     for (final row in rows) {
       if (_closed) return;
-      if (!await _onMain(row)) continue;
-      await _write(() async {
-        if (_closed) return;
-        if (_rows[row.id!] case final now?
-            when now.state == DecisionState.settled) {
-          await _built(now);
-        }
-      });
+      await _followMain(row);
     }
   }
 
