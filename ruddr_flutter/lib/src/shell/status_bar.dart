@@ -26,6 +26,7 @@ import '../widgets/whole_pixels.dart';
 import 'account.dart';
 import 'bar_windows.dart';
 import 'machine_panel.dart';
+import 'feedback.dart' show FeedbackDoor, feedbackAsksProvider;
 import 'interrupted.dart';
 import 'keys_sheet.dart' show keysAsksProvider;
 import 'machine_state.dart';
@@ -437,8 +438,9 @@ class StatusBar extends HookConsumerWidget {
     );
     // Over the bar's end, the note dialog, which Ctrl+Shift+N opens with no
     // button for it on the desktop window (design page 20, v2; the owner's
-    // n15 on design page 97: the button went), which shows nothing on the
-    // bar.
+    // n15 on design page 97: the button went); and over the window Send
+    // feedback's form, which the R's menu opens (A403). Neither shows
+    // anything on the bar.
     final machineEnds = Row(
       mainAxisSize: MainAxisSize.min,
       // What the dialog stands on spans the bar's height, so that it stands
@@ -447,6 +449,7 @@ class StatusBar extends HookConsumerWidget {
       children: [
         if (ref.watch(windowFrameProvider) != null)
           const QuickNoteCorner(rises: true),
+        const FeedbackDoor(),
         dim(machineEnd),
       ],
     );
@@ -1134,6 +1137,10 @@ class _AccountEnd extends HookConsumerWidget {
           onKeys: () {
             close();
             ref.read(keysAsksProvider).ask();
+          },
+          onFeedback: () {
+            close();
+            ref.read(feedbackAsksProvider).ask();
           },
         ),
       ),

@@ -12,6 +12,7 @@ import '../model/project.dart';
 import '../shell/chat_filter.dart';
 import '../shell/chat_list.dart';
 import '../shell/empty_states.dart';
+import '../shell/feedback.dart' show FeedbackDoor;
 import '../shell/find_field.dart';
 import '../shell/on_its_way.dart';
 import '../shell/out_of_reach.dart';
@@ -155,6 +156,9 @@ class Home extends HookConsumerWidget {
         children: [
           bar,
           whatsNew,
+          // Send feedback's form, from Machine's sheet or the demo's band,
+          // a sheet over Home that takes no room of its own (A403).
+          const FeedbackDoor(),
           list,
           machine,
           Fold(

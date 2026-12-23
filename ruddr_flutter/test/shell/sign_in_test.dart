@@ -43,6 +43,7 @@ const signedOutMenu = [
   'Anywhere and its pushes come with signing in',
   'Keys',
   'Ctrl+/',
+  'Send feedback',
   'Sign in',
   'ruddr.sh',
 ];
@@ -83,7 +84,7 @@ void main() {
 
       testWidgets(
         'when the R is clicked, '
-        'then its menu reads "Not signed in", "Anywhere and its pushes come with signing in", then Keys and Sign in on ruddr.sh (small-r2/p4 B).',
+        'then its menu reads "Not signed in", "Anywhere and its pushes come with signing in", then Keys, Send feedback and Sign in on ruddr.sh (small-r2/p4 B, stores/p1 A).',
         (tester) async {
           await pumpApp(tester, backend: backend, frame: FakeFrame());
           await settle(tester);
@@ -146,6 +147,7 @@ void main() {
             "Ruddr's cloud can't be reached: try again",
             'Keys',
             'Ctrl+/',
+            'Send feedback',
             'Sign in',
             'ruddr.sh',
           ]);
@@ -338,7 +340,7 @@ void main() {
 
       testWidgets(
         'when nothing more happens, '
-        'then the menu waits: "Finish in your browser", "Ruddr goes on by itself once you\'re in", the link with Copy link, "The link works until 14:45", Keys and Cancel (small-r2/p4 B).',
+        'then the menu waits: "Finish in your browser", "Ruddr goes on by itself once you\'re in", the link with Copy link, "The link works until 14:45", Keys, Send feedback and Cancel (small-r2/p4 B, stores/p1 A).',
         (tester) async {
           await signInClicked(tester);
 
@@ -350,6 +352,7 @@ void main() {
             'The link works until 14:45',
             'Keys',
             'Ctrl+/',
+            'Send feedback',
             'Cancel',
           ]);
         },
@@ -433,6 +436,7 @@ void main() {
             "You weren't signed in, and nothing changed",
             'Keys',
             'Ctrl+/',
+            'Send feedback',
             'Sign in again',
             'ruddr.sh',
           ]);
@@ -510,7 +514,7 @@ void main() {
 
       testWidgets(
         'when your browser finishes it, the server reading it signed in on Anywhere, '
-        'then the menu turns into your account: "Anywhere", then Manage your plan on ruddr.sh, Keys and Sign out (small-r2/p4 B).',
+        'then the menu turns into your account: "Anywhere", then Manage your plan on ruddr.sh, Keys, Send feedback and Sign out (small-r2/p4 B, stores/p1 A).',
         (tester) async {
           await signInClicked(tester);
 
@@ -523,6 +527,7 @@ void main() {
             'ruddr.sh',
             'Keys',
             'Ctrl+/',
+            'Send feedback',
             'Sign out',
           ]);
         },

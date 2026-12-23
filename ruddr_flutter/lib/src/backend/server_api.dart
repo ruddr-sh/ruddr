@@ -1077,6 +1077,10 @@ abstract interface class ServerApi {
 
   /// `changes.list()`: the server's build and its changes (S90).
   Future<wire.ServerChanges> changes();
+
+  /// `feedback.answer(answer)` (S581): an agent's answer you report, sent
+  /// on to ruddr.sh with no account.
+  Future<wire.AnswerReportOutcome> reportAnswer(wire.AnsweredWrong answer);
 }
 
 /// Whether [error] is the server's refusal of a call or stream for the
@@ -2915,6 +2919,10 @@ class ClientApi implements ServerApi {
 
   @override
   Future<wire.ServerChanges> changes() => client.changes.list();
+
+  @override
+  Future<wire.AnswerReportOutcome> reportAnswer(wire.AnsweredWrong answer) =>
+      client.feedback.answer(answer);
 }
 
 /// Review [pageId]'s file at [path]'s code, as [commit] changed it with

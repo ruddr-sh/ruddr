@@ -700,6 +700,15 @@ class WindowSheetHead extends StatelessWidget {
     final palette = Palette.of(context);
     final phone = Popover.inSheet(context);
     final line = this.line;
+    final words = Text(
+      title,
+      style: TextStyle(
+        fontSize: phone ? 17 : FontSizes.l,
+        fontWeight: FontWeight.w600,
+        height: Fonts.height,
+        color: palette.ink,
+      ),
+    );
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
@@ -710,15 +719,10 @@ class WindowSheetHead extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.baseline,
             textBaseline: TextBaseline.alphabetic,
             children: [
-              Text(
-                title,
-                style: TextStyle(
-                  fontSize: phone ? 17 : FontSizes.l,
-                  fontWeight: FontWeight.w600,
-                  height: Fonts.height,
-                  color: palette.ink,
-                ),
-              ),
+              // The title takes the room it needs beside its line, which
+              // takes the rest; alone, as Send feedback's, it wraps where
+              // the sheet is too narrow for it.
+              if (line == null) Flexible(child: words) else words,
               if (line != null) ...[
                 const SizedBox(width: 10),
                 Flexible(

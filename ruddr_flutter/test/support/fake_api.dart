@@ -3260,6 +3260,18 @@ class FakeApi implements ServerApi {
     return serverChanges;
   }
 
+  /// What `feedback.answer` says came of the next report: sent unless set.
+  var answerOutcome = wire.AnswerReportOutcome.sent;
+
+  /// `feedback.answer(answer)`, with what it carried.
+  @override
+  Future<wire.AnswerReportOutcome> reportAnswer(
+    wire.AnsweredWrong answer,
+  ) async {
+    calls.add(['reportAnswer', answer]);
+    return answerOutcome;
+  }
+
   /// Sends [event] on the rail's rows opened last, and lets it arrive.
   Future<void> list(wire.ChatListEvent event) async {
     send(event);

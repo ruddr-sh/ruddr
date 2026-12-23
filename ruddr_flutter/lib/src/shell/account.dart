@@ -13,6 +13,7 @@ import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
 import '../widgets/turning.dart';
 import '../widgets/view_swap.dart';
+import 'feedback.dart' show AnswerSheet;
 import 'message_text.dart' show launchLinkProvider;
 import 'plan.dart';
 import 'time.dart';
@@ -165,12 +166,17 @@ class AccountMenu extends ConsumerWidget {
     required this.close,
     this.onPair,
     required this.onKeys,
+    required this.onFeedback,
   });
 
   final VoidCallback close;
 
   /// What Keys does: opens Keys' sheet, as Ctrl+/ does.
   final VoidCallback onKeys;
+
+  /// What Send feedback does: opens its form (feedback.md, *Where it
+  /// starts*; A403).
+  final VoidCallback onFeedback;
 
   /// What Pair a phone does: none where nothing reads this PC's network,
   /// which leaves it out.
@@ -190,12 +196,14 @@ class AccountMenu extends ConsumerWidget {
         close: close,
         onPair: onPair,
         onKeys: onKeys,
+        onFeedback: onFeedback,
       ),
       (final SigningIn signingIn, _) => _Waits(
         key: const ValueKey(SigningIn),
         signingIn: signingIn,
         onPair: onPair,
         onKeys: onKeys,
+        onFeedback: onFeedback,
       ),
       (_, final ended?) => _SignIn(
         key: const ValueKey(#ended),
@@ -203,6 +211,7 @@ class AccountMenu extends ConsumerWidget {
         refused: null,
         onPair: onPair,
         onKeys: onKeys,
+        onFeedback: onFeedback,
       ),
       _ => _SignIn(
         key: const ValueKey(SignedOut),
@@ -210,6 +219,7 @@ class AccountMenu extends ConsumerWidget {
         refused: asked.refused,
         onPair: onPair,
         onKeys: onKeys,
+        onFeedback: onFeedback,
       ),
     };
     return MenuPanel(
@@ -273,12 +283,14 @@ class _SignIn extends ConsumerWidget {
     required this.refused,
     required this.onPair,
     required this.onKeys,
+    required this.onFeedback,
   });
 
   final DateTime? ended;
   final String? refused;
   final VoidCallback? onPair;
   final VoidCallback onKeys;
+  final VoidCallback onFeedback;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -297,7 +309,7 @@ class _SignIn extends ConsumerWidget {
                 line: "You weren't signed in, and nothing changed",
               ),
         ..._pairItem(context, onPair),
-        ..._keysItem(onKeys),
+        ..._keysItem(onKeys, onFeedback),
         const MenuDivider(),
         MenuItem(
           glyph: Glyphs.external,
@@ -318,11 +330,13 @@ class _Waits extends ConsumerWidget {
     required this.signingIn,
     required this.onPair,
     required this.onKeys,
+    required this.onFeedback,
   });
 
   final SigningIn signingIn;
   final VoidCallback? onPair;
   final VoidCallback onKeys;
+  final VoidCallback onFeedback;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -352,7 +366,7 @@ class _Waits extends ConsumerWidget {
           ),
         ),
         ..._pairItem(context, onPair),
-        ..._keysItem(onKeys),
+        ..._keysItem(onKeys, onFeedback),
         const MenuDivider(),
         MenuItem(
           glyph: Glyphs.x,
@@ -428,12 +442,14 @@ class _Yours extends ConsumerWidget {
     required this.close,
     required this.onPair,
     required this.onKeys,
+    required this.onFeedback,
   });
 
   final SignedIn account;
   final VoidCallback close;
   final VoidCallback? onPair;
   final VoidCallback onKeys;
+  final VoidCallback onFeedback;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -477,7 +493,7 @@ class _Yours extends ConsumerWidget {
             openPlanPage(ref);
           },
         ),
-        ..._keysItem(onKeys),
+        ..._keysItem(onKeys, onFeedback),
         const MenuDivider(),
         MenuItem(
           glyph: Glyphs.exit,
@@ -513,8 +529,10 @@ List<Widget> _pairItem(BuildContext context, VoidCallback? onPair) => [
 ];
 
 /// Keys, past a line, with its key at its end (design page 97 v4, *Keys*,
-/// state ra), which opens Keys' sheet ([onKeys]).
-List<Widget> _keysItem(VoidCallback onKeys) => [
+/// state ra), which opens Keys' sheet ([onKeys]); and Send feedback under
+/// it, in its group (design page 77, *send-menu* and *send-out*), which
+/// opens its form ([onFeedback]).
+List<Widget> _keysItem(VoidCallback onKeys, VoidCallback onFeedback) => [
   const MenuDivider(),
   MenuItem(
     glyph: Glyphs.keys,
@@ -522,6 +540,7 @@ List<Widget> _keysItem(VoidCallback onKeys) => [
     keys: Keys.showKeys,
     onTap: onKeys,
   ),
+  MenuItem(glyph: Glyphs.feedback, label: AnswerSheet.title, onTap: onFeedback),
 ];
 
 /// Where Sign in and Manage your plan open, beside their words, as a menu
