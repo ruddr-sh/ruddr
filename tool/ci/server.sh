@@ -36,7 +36,13 @@ unset RUDDR_TESTS_REPORT
 cd "$(dirname "$0")/../.."
 tool/ci/fetch.sh ruddr_client ruddr_server
 cd "$package"
-dart run tool/grok_sdk.dart
+# A download that fails is made once more, as fetch.sh's are: a 502 of npm's
+# says nothing of these tests (L533). One that fails twice ends the job,
+# its own words saying why.
+dart run tool/grok_sdk.dart || {
+  echo "server.sh: Cursor's SDK didn't come, so it's fetched once more" >&2
+  dart run tool/grok_sdk.dart
+}
 # A path a line, none with a space; a tool that refuses ends the job.
 given=()
 if [ "$#" != 0 ]; then

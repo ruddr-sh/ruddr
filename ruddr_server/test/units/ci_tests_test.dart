@@ -314,6 +314,95 @@ void main() {
 
   group(
     'Given a pull request that changes notes.txt, '
+    'and a server whose tests pass, and to which npm answers 502 for Cursor\'s SDK the first time it\'s fetched, then gives it,',
+    () {
+      late JobCheckout checkout;
+
+      setUpAll(() async {
+        final aside = await scratchFolder('marks');
+        checkout = await JobCheckout.make(
+          tests: {
+            'ruddr_server/test/agents/b_test.dart': testPasses,
+            'ruddr_server/test/chats/a_test.dart': testPasses,
+            'ruddr_server/test/machine/c_test.dart': testPasses,
+            'ruddr_server/test/transcripts/d_test.dart': testPasses,
+            'ruddr_server/tool/grok_sdk.dart':
+                """
+import 'dart:io';
+
+void main() {
+  final mark = File('$aside/fetched');
+  if (mark.existsSync()) return;
+  mark.createSync();
+  stderr.writeln('npm answered 502');
+  exitCode = 1;
+}
+""",
+          },
+          changes: {'notes.txt': 'S80\n'},
+        );
+      });
+
+      group('when the server\'s job 1 of 1 runs its tests on GitHub,', () {
+        late JobRan ran;
+
+        setUpAll(() async {
+          ran = await checkout.run('server', shard: 1, total: 1);
+        });
+
+        test('then it passes, its log saying why it fetched twice (L533).', () {
+          expect(
+            [ran.exit, ran.log],
+            [
+              0,
+              stringContainsInOrder([
+                'npm answered 502\n',
+                'server.sh: Cursor\'s SDK didn\'t come, so it\'s fetched once more\n',
+              ]),
+            ],
+          );
+        });
+
+        test('then its tests ran once, with no flake kept (L533).', () {
+          expect([checkout.testCalls.length, ran.flakes], [1, null]);
+        });
+      });
+    },
+  );
+
+  test(
+    'Given a pull request that changes notes.txt, '
+    'and a server whose tests pass, and to which npm answers 502 for Cursor\'s SDK each time it\'s fetched, '
+    'when the server\'s job 1 of 1 runs its tests on GitHub, '
+    'then it fails, its log saying npm\'s answer to both fetches (L533).',
+    () async {
+      final checkout = await JobCheckout.make(
+        tests: {
+          'ruddr_server/test/agents/b_test.dart': testPasses,
+          'ruddr_server/test/chats/a_test.dart': testPasses,
+          'ruddr_server/test/machine/c_test.dart': testPasses,
+          'ruddr_server/test/transcripts/d_test.dart': testPasses,
+          'ruddr_server/tool/grok_sdk.dart': """
+import 'dart:io';
+
+void main() {
+  stderr.writeln('npm answered 502');
+  exitCode = 1;
+}
+""",
+        },
+        changes: {'notes.txt': 'S80\n'},
+      );
+
+      final ran = await checkout.run('server', shard: 1, total: 1);
+
+      expect(ran.exit, isNot(0));
+      expect('npm answered 502\n'.allMatches(ran.log), hasLength(2));
+    },
+  );
+
+  group(
+    'Given a pull request that changes notes.txt, '
     'and the units\' tests a_test.dart, which fails its first run, saying "no count yet", and b_test.dart, which passes,',
     () {
       late JobCheckout checkout;
