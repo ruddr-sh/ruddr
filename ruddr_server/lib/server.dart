@@ -1036,9 +1036,10 @@ Future<Serverpod> run(
   transcripts.keepsNewest = warming.isKept;
   // A listed chat's turn keeps the history above it that fills the
   // devices' largest view, but a member's (A170), each form's last view
-  // kept across a restart. A view that moved lets go of no turn: each is
-  // told again for it, at the warming's pace, and only a fill read for a
-  // view that needs less is read again, behind it (S521).
+  // kept while none of it is connected (S614) and across a restart. A view
+  // that moved lets go of no turn: each is told again for it, at the
+  // warming's pace, to the devices that hold less or more of it, and only
+  // a fill read for a view that needs less is read again, behind it (S521).
   final views = ChatViews(
     path: '${pod.serverDirectory.path}/views.json',
     log: (message) => stderr.writeln('chats: $message'),
@@ -1182,6 +1183,7 @@ Future<Serverpod> run(
     withSession: withSession,
     log: (message) => stderr.writeln('pairing: $message'),
   )..machineName = (() => machine.name ?? 'Ruddr');
+  pairing.unpaired.listen((_) => views.unpaired());
   // The key of the server's Anywhere endpoint (S477; anywhere.md, How the
   // two meet), made once in the data folder: its EndpointId goes in each
   // pairing's QR and each claim's answer.

@@ -129,6 +129,9 @@ final class Pairing {
   /// what changes the keys ruddr.sh admits (S480; [phoneEndpointIds]).
   Stream<void> get pairingsMoved => _changes.stream;
 
+  /// Each [reset], once every app was unpaired.
+  Stream<void> get unpaired => _resets.stream;
+
   /// The wrong claims through the Wi-Fi listener each code a paired app
   /// made took, by its id.
   final _wrongTries = <int, int>{};

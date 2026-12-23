@@ -1926,10 +1926,15 @@ final class _Client {
         :final told,
       ):
         chat.seqs[_Kind.turn] = seq;
-        if (told != null && told > chat.tailUpTo) chat.tailUpTo = told;
-        if (serial != null && serial == chat.serial) return;
-        chat.serial = serial;
         final turn = value! as ChatTurn;
+        final top = _Told.topOf(turn);
+        // The kept turn it holds, from the same place on: a view that moved
+        // left what fills it as it was (S614).
+        if (serial != null && serial == chat.serial && top == chat.top) return;
+        if (told != null && told > chat.tailUpTo) chat.tailUpTo = told;
+        chat
+          ..serial = serial
+          ..top = top;
         final refs = ChatModels._refsIn(turn.items);
         // The turn's decisions and pages are exactly its own: those it no
         // longer holds go with the old one.
@@ -2192,6 +2197,9 @@ final class _Coming {
   bool get isIn => listed && decisions.isEmpty && pages.isEmpty;
 }
 
+/// Where a turn begins, as a stream told it ([_Told.topOf]).
+typedef _TurnTop = ({String? first, String? before, String? fillKey});
+
 /// What a device's stream told of one chat.
 final class _Told {
   /// Whether its model went; till then, what comes for it waits here.
@@ -2210,8 +2218,20 @@ final class _Told {
   /// Whether the server was caught up with it, as told (S301).
   bool? caughtUp;
 
-  /// The number of the kept turn it told, null for one read with none.
+  /// The number of the kept turn it told, null for one read with none, and
+  /// where what it told of it begins.
   int? serial;
+  _TurnTop? top;
+
+  /// Where [turn] begins: its first item, the cursor of the page above it,
+  /// and the key of the fill it leaves to read, none for one that holds its
+  /// own. A kept turn's fill for another view begins elsewhere, or is read
+  /// by another key.
+  static _TurnTop topOf(ChatTurn turn) => (
+    first: turn.items.firstOrNull?.id,
+    before: turn.before,
+    fillKey: turn.fillKey,
+  );
 
   /// How many of its tail's items its model or turn holds, and of the
   /// state's changes its model's state does: none of those goes again.
@@ -2763,6 +2783,7 @@ final class _ModelReads {
   ) {
     told
       ..serial = turn.value.serial
+      ..top = _Told.topOf(turn.value.turn)
       ..tailUpTo = turn.value.told
       ..seqs[_Kind.turn] = turn.seq
       ..modelIds = {for (final item in turn.value.turn.items) item.id};

@@ -1507,7 +1507,9 @@ final class TranscriptService {
   /// Each chat's turn as it's kept anew (S154), by the [ChatTurn]'s
   /// [turn] reads it with: a chat's first after a start, and each that
   /// took another's place, grown a page past it, its transcript switched
-  /// or written anew. A chat's model's turn moves on with it.
+  /// or written anew. A chat's model's turn moves on with it. Each kept
+  /// turn is told once more, under the number it has, as the view its fill
+  /// fills moved ([refill]; S614).
   Stream<({int chatId, int serial})> get turnKept => _kept.stream;
 
   final _kept = StreamController<({int chatId, int serial})>.broadcast(
@@ -1569,9 +1571,10 @@ final class TranscriptService {
   }
 
   /// Fills chat [chatId]'s kept turn again for the view a fill fills now
-  /// ([fillView]), once it's kept whole (S521), and tells it as kept anew
-  /// ([turnKept]), so that each device's model takes its turn for that
-  /// view. One whose fill fills that view already, read for one that
+  /// ([fillView]), once it's kept whole (S521), and tells it as the kept
+  /// turn it is still ([turnKept]), so that each device whose model holds
+  /// less or more above that turn than it holds for the view now takes it
+  /// (S614). One whose fill fills that view already, read for one that
   /// needs no less, reads nothing: [turn] cuts what it holds to the view.
   /// One whose fill was read for a view that needs less has it read anew,
   /// as its whole keep reads it, above its newest page as it stands, while
@@ -1600,7 +1603,6 @@ final class TranscriptService {
       return;
     }
     void tell() {
-      kept.serial = ++_serials;
       if (!_kept.isClosed) _kept.add((chatId: chatId, serial: kept.serial));
     }
 
