@@ -16,7 +16,7 @@ import 'mentions.dart' show chatNamesProvider;
 import 'message_text.dart';
 import 'open_item.dart';
 import 'plan.dart' show PlanToastStay, planToastProvider;
-import 'window_bar.dart';
+import 'title_bar.dart';
 import 'window_frame.dart';
 
 /// The quiet toast (shell.md, *A quiet toast*; the shell page's Decision
@@ -92,9 +92,10 @@ class CallToastLayer extends ConsumerWidget {
 /// Where a toast stands on the phone: under the app bar, which a narrow
 /// window's title bar is over, [CallToastLayer.phoneMargin] under it.
 double phoneToastTop(BuildContext context, WidgetRef ref) {
-  final bars = ref.watch(windowFrameProvider) != null
-      ? WindowButtons.size.height
-      : MediaQuery.paddingOf(context).top;
+  final bars = switch (ref.watch(windowFrameProvider)) {
+    final frame? => TitleBar.heightIn(frame),
+    null => MediaQuery.paddingOf(context).top,
+  };
   return bars +
       (PhoneAppBar.height + CallToastLayer.phoneMargin) * PhoneShell.zoom;
 }

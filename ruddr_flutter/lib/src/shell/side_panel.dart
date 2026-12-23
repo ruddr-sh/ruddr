@@ -20,6 +20,7 @@ import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/escape_order.dart';
 import '../widgets/glide_size.dart';
+import '../widgets/glide_width.dart';
 import '../widgets/glyph.dart';
 import '../widgets/least_height.dart';
 import '../widgets/out_of_sight.dart';
@@ -125,7 +126,10 @@ class SideWidthsNotifier extends Notifier<SideWidths> {
 /// row, and the chat's header row, or the panel's once it is open, which
 /// end in the window's buttons, with Reopen before them once another build
 /// is installed. The buttons keep their place at the top right as views
-/// come and go and the panel slides in under them ([WindowCorner]).
+/// come and go and the panel slides in under them ([WindowCorner]). On a
+/// Mac they are macOS's own, at the top left: the rail's top row starts
+/// after them, and so does the panel's once Expand gives it the window
+/// ([LightsRoom], [PanelRow]).
 ///
 /// The panel moves in layout alone, so nothing builds again as it moves
 /// but the room the buttons keep at the end of the chat's header row as
@@ -493,9 +497,13 @@ class WindowBody extends HookConsumerWidget {
             room: room / Zoom.factorOf(context),
           )
         : panelKept;
-    final railWidth = _useWidth(railKept, motion);
+    final railWidth = useGlideWidth(railKept, duration: motion.long);
     // Closed, it takes its width at once for the next one it shows.
-    final panelWidth = _useWidth(panelLeft, motion, jump: !panelShows);
+    final panelWidth = useGlideWidth(
+      panelLeft,
+      duration: motion.long,
+      jump: !panelShows,
+    );
     // Beside the chat while the rail, the panel and the chat's least fit,
     // as a drag moves them too.
     final beside = useListenableSelector(
@@ -692,6 +700,7 @@ class WindowBody extends HookConsumerWidget {
     );
     if (frame == null) return body;
     return WindowCorner(
+      drawn: frame.lights == null,
       open: open,
       beside: beside,
       panelWidth: onWholePixels(panelLeft, ratio),
@@ -720,29 +729,6 @@ AnimationStatus _useStatus(Animation<double> animation) {
     return () => animation.removeStatusListener(hear);
   }, [animation]);
   return animation.status;
-}
-
-/// A width as it is drawn, at [left], the width it was left at: set at once
-/// as a drag on its line moves it, and brought to [left] as that changes,
-/// as the side panel moves (motion.md, *Side panel*), as when a double
-/// click brings back the width drawn; at once while it [jump]s, as the
-/// panel's does while it's closed.
-AnimationController _useWidth(double left, Motion motion, {bool jump = false}) {
-  final width = useAnimationController(
-    initialValue: left,
-    upperBound: double.infinity,
-  );
-  useEffect(() {
-    if (jump) {
-      width.value = left;
-    } else if (width.value != left) {
-      unawaited(
-        width.animateTo(left, duration: motion.long, curve: Motion.curve),
-      );
-    }
-    return null;
-  }, [left]);
-  return width;
 }
 
 /// The body's parts, as [_BodyLayout] places them.
@@ -1058,8 +1044,9 @@ class _WarmPlace extends HookConsumerWidget {
         ? kAlwaysCompleteAnimation
         : shown;
     Widget view = warmChatView(warm, chat, known: known);
-    if (frame != null) {
+    if (frame case final frame?) {
       view = WindowCorner(
+        drawn: frame.lights == null,
         open: slid,
         beside: beside,
         panelWidth: onWholePixels(this.panel.value, ratio),
@@ -2473,7 +2460,7 @@ class _PanelHead extends ConsumerWidget {
       child: Container(
         height: WindowBody.panelHead,
         decoration: decoration,
-        child: PanelRowEnd(
+        child: PanelRow(
           // The page's or a site's head and the row naming what the panel
           // holds cross-fade as one gives way to the other, as what they
           // head does (`_PagesShows`).

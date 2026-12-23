@@ -5,18 +5,21 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
+import '../widgets/glide_width.dart';
 import '../widgets/glyph.dart';
 import '../widgets/out_of_sight.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/zoom.dart';
 import 'needs_you.dart';
 import 'reopen.dart';
+import 'side_panel.dart' show PanelWidths;
 import 'window_frame.dart';
 import '../widgets/tip.dart';
 
@@ -62,13 +65,14 @@ class WaitingMark extends StatelessWidget {
   }
 }
 
-/// The window's buttons, Minimize, Maximize and Close, at Windows' own
-/// size: each 46 by 32 of the window's pixels, as Windows draws its caption
-/// buttons, never grown by the desktop's zoom, at the top of the row they
-/// end. They answer the pointer as Windows' own do: Minimize and Maximize
-/// on the page's hover ground for what they stand on, Close on Windows' red
-/// with its glyph in white, and each darker while pressed, with Windows'
-/// tips. While the window is maximized, Maximize is Restore down, with
+/// The window's buttons where the app draws them, on Windows and Linux; a Mac
+/// has macOS's own ([WindowFrame.lights]). Minimize, Maximize and Close, at
+/// Windows' own size: each 46 by 32 of the window's pixels, as Windows draws
+/// its caption buttons, never grown by the desktop's zoom, at the top of the
+/// row they end. They answer the pointer as Windows' own do: Minimize and
+/// Maximize on the page's hover ground for what they stand on, Close on
+/// Windows' red with its glyph in white, and each darker while pressed, with
+/// Windows' tips. While the window is maximized, Maximize is Restore down, with
 /// Windows' glyph for it.
 class WindowButtons extends StatelessWidget {
   const WindowButtons({super.key, required this.frame});
@@ -239,7 +243,8 @@ class _WindowButtonState extends State<_WindowButton> {
 
 /// A row of the window's bar, [child]: wherever nothing in it takes the
 /// pointer itself, as a button, a link or a field does, dragging moves the
-/// window, and a double click maximizes or restores it. A window with no
+/// window, and a double click maximizes or restores it, or does what the
+/// Mac's setting says ([WindowFrame.doubleClickHead]). A window with no
 /// frame of its own, as on a phone, has no bar, and [child] is a row like
 /// any other.
 class WindowDrag extends ConsumerWidget {
@@ -296,7 +301,7 @@ class _RenderWindowDrag extends RenderProxyBox {
   late final _drag = PanGestureRecognizer(debugOwner: this)
     ..onStart = (_) => frame.startDragging();
   late final _doubleClick = DoubleTapGestureRecognizer(debugOwner: this)
-    ..onDoubleTap = () => unawaited(frame.toggleMaximized());
+    ..onDoubleTap = () => unawaited(frame.doubleClickHead());
 
   set settings(DeviceGestureSettings? settings) {
     _drag.gestureSettings = settings;
@@ -334,7 +339,7 @@ class _RenderWindowDrag extends RenderProxyBox {
 /// ([WindowBody]), over the end of the row under it: Reopen, once another
 /// build is installed, opening in as [reopen] runs, [reopenWidth] wide,
 /// centred on the row as the row's own controls are, then the window's
-/// buttons, at the row's top.
+/// buttons, at the row's top, but on a Mac, whose own stand at its start.
 class CornerButtons extends StatelessWidget {
   const CornerButtons({
     super.key,
@@ -376,7 +381,7 @@ class CornerButtons extends StatelessWidget {
           child: const Center(child: ReopenButton()),
         ),
       ),
-      WindowButtons(frame: frame),
+      if (frame.lights == null) WindowButtons(frame: frame),
     ],
   );
 }
@@ -388,6 +393,7 @@ class CornerButtons extends StatelessWidget {
 class WindowCorner extends InheritedWidget {
   const WindowCorner({
     super.key,
+    required this.drawn,
     required this.open,
     required this.beside,
     required this.panelWidth,
@@ -396,6 +402,10 @@ class WindowCorner extends InheritedWidget {
     required this.reopenWidth,
     required super.child,
   });
+
+  /// Whether the window's buttons stand in it, drawn by the app; a Mac's own
+  /// stand at the window's start.
+  final bool drawn;
 
   /// How far the side panel has opened.
   final Animation<double> open;
@@ -420,13 +430,14 @@ class WindowCorner extends InheritedWidget {
   /// How wide the corner is now in [context]'s points: the window's buttons,
   /// and as much of Reopen as has opened.
   double widthOf(BuildContext context) =>
-      WindowButtons.widthOf(context) + reopenWidth * reopen.value;
+      (drawn ? WindowButtons.widthOf(context) : 0) + reopenWidth * reopen.value;
 
   static WindowCorner? _maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<WindowCorner>();
 
   @override
   bool updateShouldNotify(WindowCorner oldWidget) =>
+      oldWidget.drawn != drawn ||
       oldWidget.open != open ||
       oldWidget.beside != beside ||
       oldWidget.panelWidth != panelWidth ||
@@ -493,25 +504,70 @@ class _ButtonsRoomState extends State<_ButtonsRoom> {
   }
 }
 
+/// How far into a head at the window's top left a Mac's own lights reach
+/// now, in [context]'s points ([WindowFrame.lights]): 0 without them,
+/// gliding as macOS takes them away for full screen and brings them back
+/// (motion.md).
+Animation<double> _useLights(BuildContext context, WidgetRef ref) =>
+    useGlideWidth(
+      useValueListenable(ref.watch(windowFrameProvider)?.lights ?? _noLights) /
+          Zoom.factorOf(context),
+      duration: Motion.of(context).medium,
+    );
+
+final _noLights = ValueNotifier(0.0);
+
+/// The room a Mac's own lights take at the start of a head that stands at
+/// the window's top left, as what follows them glides ([_useLights]). None
+/// on Windows, on Linux and in full screen.
+class LightsRoom extends HookConsumerWidget {
+  const LightsRoom({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final lights = _useLights(context, ref);
+    return AnimatedBuilder(
+      animation: lights,
+      builder: (context, _) => SizedBox(width: lights.value),
+    );
+  }
+}
+
 /// The side panel's header row, [child], ending in the room the window's
-/// corner takes. As the panel slides in or out, its end past the window's,
-/// [child] shows only where the window's buttons don't stand, so that what
-/// it holds comes out from under them, never through them. Without the
-/// window's buttons, [child] alone.
-class PanelRowEnd extends StatelessWidget {
-  const PanelRowEnd({super.key, required this.child});
+/// corner takes, and starting, once the panel has the whole window, after
+/// the room a Mac's own lights take. As Expand grows it from its place, it
+/// starts at the panel's edge until that comes to them, and stays there. As
+/// the panel slides in or out, its end past the window's, [child] shows
+/// only where the window's buttons don't stand, so that what it holds comes
+/// out from under them, never through them. In no window of a desktop's,
+/// [child] alone.
+class PanelRow extends HookConsumerWidget {
+  const PanelRow({super.key, required this.child});
 
   final Widget child;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final lights = _useLights(context, ref);
     final corner = WindowCorner._maybeOf(context);
     if (corner == null) return child;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Expanded(
-          child: ClipRect(clipper: _ClearOf(corner.overhang), child: child),
+          child: ClipRect(
+            clipper: _ClearOf(corner.overhang),
+            child: CustomSingleChildLayout(
+              delegate: _PastLights(
+                lights: lights,
+                whole: context
+                    .dependOnInheritedWidgetOfExactType<PanelWidths>()
+                    ?.whole,
+                corner: () => corner.widthOf(context),
+              ),
+              child: child,
+            ),
+          ),
         ),
         AnimatedBuilder(
           animation: corner.reopen,
@@ -520,6 +576,45 @@ class PanelRowEnd extends StatelessWidget {
       ],
     );
   }
+}
+
+/// A panel's header row before the window's corner, which takes [corner] of
+/// it, past as much of [lights] as reaches into it: a panel ends at the
+/// window's end, so it starts as far from the window's start as it's
+/// narrower than [whole], the window's body as it last laid out. The panel
+/// lays out at each frame Expand moves it, which reads that anew.
+class _PastLights extends SingleChildLayoutDelegate {
+  _PastLights({required this.lights, required this.whole, required this.corner})
+    : super(relayout: lights);
+
+  final Animation<double> lights;
+  final ValueListenable<double>? whole;
+  final double Function() corner;
+
+  double _startIn(double width) {
+    final whole = this.whole;
+    if (whole == null) return 0;
+    final before = whole.value - (width + corner());
+    return math.max(0, lights.value - math.max(0, before));
+  }
+
+  @override
+  BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
+      BoxConstraints.tightFor(
+        width: math.max(
+          0,
+          constraints.maxWidth - _startIn(constraints.maxWidth),
+        ),
+        height: constraints.maxHeight,
+      );
+
+  @override
+  Offset getPositionForChild(Size size, Size childSize) =>
+      Offset(_startIn(size.width), 0);
+
+  @override
+  bool shouldRelayout(_PastLights oldDelegate) =>
+      oldDelegate.lights != lights || oldDelegate.whole != whole;
 }
 
 /// The part of a box the window's buttons don't stand over, while its end

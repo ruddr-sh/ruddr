@@ -128,14 +128,13 @@ class Calls extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final shows = DecisionShows.of(context, ref);
     final place = usePlace(ref, shows);
-    final latest = useRef(place);
-    latest.value = place;
+    final now = _usePlaceNow(ref, place);
     final latestShows = useRef(shows);
     latestShows.value = shows;
     final notifications = _useNotifications(ref, place, latestShows);
-    _useCalls(ref, place, latest, (call) {
-      final now = latest.value;
-      if (now.front && now.chat == call.chat) return;
+    _useCalls(ref, place, now, (call) {
+      final place = now();
+      if (place.front && place.chat == call.chat) return;
       switch (call.showAs) {
         case CallShow.toast:
           ref.read(callToastProvider.notifier).show(call);
@@ -159,16 +158,31 @@ class Calls extends HookConsumerWidget {
   }
 }
 
+/// Where the app is at this moment, for what comes between two frames:
+/// [place] as last built, but behind once its window lost the focus since.
+/// A window that closes or is minimized draws no frame that would say so.
+AppPlace Function() _usePlaceNow(WidgetRef ref, AppPlace place) {
+  final frame = ref.watch(windowFrameProvider);
+  final built = useRef(place);
+  built.value = place;
+  return useCallback(
+    () =>
+        frame == null || frame.focused.value ? built.value : built.value.behind,
+    [frame],
+  );
+}
+
 /// Watches the calls with the app's places, [place] at once, then at each
-/// change and every [placeAgain] as [latest] has it, and gives each call to
-/// [route].
+/// change, the window's loss of the focus before its next frame, and every
+/// [placeAgain] as [now] has it, and gives each call to [route].
 void _useCalls(
   WidgetRef ref,
   AppPlace place,
-  ObjectRef<AppPlace> latest,
+  AppPlace Function() now,
   void Function(Call) route,
 ) {
   final backend = ref.watch(backendProvider);
+  final focused = ref.watch(windowFrameProvider)?.focused;
   final sending = useRef<StreamController<AppPlace>?>(null);
   final sent = useRef<AppPlace?>(null);
   final routing = useRef(route);
@@ -176,10 +190,10 @@ void _useCalls(
   useEffect(() {
     final places = StreamController<AppPlace>();
     sending.value = places;
-    places.add(sent.value = latest.value);
+    places.add(sent.value = now());
     final again = Timer.periodic(
       placeAgain,
-      (_) => places.add(sent.value = latest.value),
+      (_) => places.add(sent.value = now()),
     );
     final calls = backend
         .watchCalls(places.stream)
@@ -190,9 +204,18 @@ void _useCalls(
       unawaited(places.close());
       sending.value = null;
     };
-  }, [backend]);
-  useEffect(() {
+  }, [backend, now]);
+  void tell() {
+    final place = now();
     if (place != sent.value) sending.value?.add(sent.value = place);
+  }
+
+  useEffect(() {
+    focused?.addListener(tell);
+    return () => focused?.removeListener(tell);
+  }, [focused, now]);
+  useEffect(() {
+    tell();
     return null;
   }, [place]);
 }
