@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/decision.dart';
+import 'package:ruddr_flutter/src/widgets/flash.dart' show FlashFade;
 
 import '../support/app.dart';
 import '../support/captures.dart';
@@ -24,6 +25,21 @@ double flashOver(WidgetTester tester, String words) {
       .firstWhere((box) => box.position == DecorationPosition.foreground);
   return (flash.decoration as BoxDecoration).color!.a;
 }
+
+/// What the panel marks as changed, down it: the first words of the block
+/// each mark stands in, but the mark's own.
+List<String> markedIn(WidgetTester tester) => [
+  for (final mark in inPanel(find.text('changed')).evaluate())
+    wordsIn(
+      tester,
+      find
+          .ancestor(
+            of: find.byElementPredicate((element) => element == mark),
+            matching: find.byType(FlashFade),
+          )
+          .first,
+    ).firstWhere((words) => words != 'changed'),
+];
 
 /// P8's row at v2, the newest version you had seen [seen].
 Decision p8AtV2Seen(int seen) =>
@@ -104,6 +120,59 @@ void main() {
       expect(inOption('A. Docked, with Expand', 'changed'), findsNothing);
     });
   });
+
+  group(
+    'Given P8 at v3, its question and its context patched since the v1 you had seen,',
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = DecisionsPage.backend(
+          decisions: DecisionsPage.decisionsWith(
+            DecisionsPage.p8.copyWith(latestVersion: 3, seenVersion: 1),
+          ),
+          views: {DecisionsPage.p8.id: DecisionsPage.p8Reasked},
+        ),
+      );
+
+      testWidgets('when it shows in the side panel, '
+          'then both are marked changed, and neither option is.', (
+        tester,
+      ) async {
+        await showDecision(tester, backend, DecisionsPage.p8.id);
+
+        expect(markedIn(tester), [
+          DecisionsPage.p8Reworded,
+          DecisionsPage.p8NewContext,
+        ]);
+      });
+
+      testWidgets('when it shows in the side panel and expands, '
+          'then both are still marked changed.', (tester) async {
+        await showDecision(tester, backend, DecisionsPage.p8.id);
+
+        openDecision(tester, DecisionsPage.p8.id, expanded: true);
+        await settle(tester);
+
+        expect(markedIn(tester), [
+          DecisionsPage.p8Reworded,
+          DecisionsPage.p8NewContext,
+        ]);
+      });
+
+      testWidgets('when it shows in the side panel, P3 after it and P8 again, '
+          'then neither is marked changed, as you saw v3.', (tester) async {
+        await showDecision(tester, backend, DecisionsPage.p8.id);
+
+        openDecision(tester, DecisionsPage.p3.id);
+        await settle(tester);
+        openDecision(tester, DecisionsPage.p8.id);
+        await settle(tester);
+
+        expect(markedIn(tester), isEmpty);
+      });
+    },
+  );
 
   testWidgets('Given P8 at v2, its v2 seen, '
       'when it shows in the side panel, '

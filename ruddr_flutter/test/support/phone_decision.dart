@@ -9,6 +9,7 @@ import 'package:ruddr_flutter/src/model/decision.dart';
 import 'package:ruddr_flutter/src/phone/decision_screen.dart';
 import 'package:ruddr_flutter/src/shell/open_item.dart';
 import 'package:ruddr_flutter/src/shell/phone_decision.dart';
+import 'package:ruddr_flutter/src/widgets/buttons.dart';
 
 import 'app.dart';
 import 'decision_fixtures.dart';
@@ -29,12 +30,27 @@ Finder screenOf(DecisionId id) => find.byWidgetPredicate(
 final decisionField = onDecision(find.byType(EditableText));
 
 /// The golden Answer under the field on an option's page.
-final answerButton = onDecision(find.text('Answer'));
+final answerButton = onDecision(
+  find.descendant(
+    of: find.byType(Button),
+    matching: find.textContaining(RegExp(r'^Answer\b')),
+  ),
+);
 
 /// Finds the words of a decision's block, drawn as rich text, on the
 /// decision's screen.
 Finder wordsOnDecision(String words) =>
     onDecision(find.text(words, findRichText: true));
+
+/// Which of the options titled [titles] read ticked on the question's page,
+/// to a file that reads semantics.
+List<bool> ticked(WidgetTester tester, List<String> titles) => [
+  for (final title in titles)
+    isSemantics(isChecked: true).matches(
+      tester.getSemantics(onDecision(find.text(title))),
+      <Object?, Object?>{},
+    ),
+];
 
 /// Starts the app on [backend] at the phone drawing's size, at [at], the
 /// card state's time unless given, with what [overrides] give, as the
@@ -101,10 +117,12 @@ Future<void> showOverChat(
 }
 
 /// Swipes the decision's pages a page to the left, to the next one, and
-/// lets them settle.
+/// lets them settle: from the page's own side, clear of what in it takes a
+/// swipe across it, as a context's wide table does.
 Future<void> swipeLeft(WidgetTester tester) async {
-  await tester.fling(
-    onDecision(find.byType(PageView)),
+  final pages = tester.getRect(onDecision(find.byType(PageView)));
+  await tester.flingFrom(
+    pages.centerRight.translate(-6, 0),
     const Offset(-300, 0),
     1000,
   );
@@ -112,10 +130,11 @@ Future<void> swipeLeft(WidgetTester tester) async {
 }
 
 /// Swipes the decision's pages a page to the right, back to the one
-/// before, and lets them settle.
+/// before, and lets them settle, as [swipeLeft].
 Future<void> swipeRight(WidgetTester tester) async {
-  await tester.fling(
-    onDecision(find.byType(PageView)),
+  final pages = tester.getRect(onDecision(find.byType(PageView)));
+  await tester.flingFrom(
+    pages.centerLeft.translate(6, 0),
     const Offset(300, 0),
     1000,
   );

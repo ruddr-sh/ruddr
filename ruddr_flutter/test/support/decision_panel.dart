@@ -104,21 +104,25 @@ bool _drawn(Element element) {
 
 /// Tells, as the server does when P8's agent settles it on A at 14:44, its
 /// thread's settle with B's captures deleted, then its row, settled.
-void agentSettlesP8OnA(FakeBackend backend) {
+void agentSettlesP8OnA(FakeBackend backend) => agentSettlesP8(backend, 'A');
+
+/// P8's agent settles it on [option] at 14:44, which keeps that option's
+/// captures alone.
+void agentSettlesP8(FakeBackend backend, String option) {
   backend
     ..tellView(
       DecisionsPage.p8.id,
       DecisionsPage.p8View.copyWith(
         captures: [
           for (final name in DecisionsPage.p8Captures)
-            if (name.startsWith('a.')) name,
+            if (name.startsWith('${option.toLowerCase()}.')) name,
         ],
         thread: [
           ...DecisionsPage.p8View.thread,
           DecisionEntry(
             kind: DecisionEntryKind.settle,
             at: DateTime(2026, 11, 6, 14, 44),
-            options: const ['A'],
+            options: [option],
           ),
         ],
       ),

@@ -15,6 +15,12 @@ import 'out_of_sight.dart';
 /// first children show at once. It lays every child out: a long list is a
 /// [GlideList], which builds only what shows.
 ///
+/// One that is [still] in a scroll leaves what you read where it is as
+/// something opens or folds above it (A434): once you scrolled, the first
+/// child in sight keeps its place, the scroll going by as much as what's
+/// above it grew or shrank. At the scroll's top, what opens there shows, and
+/// the rest glides down.
+///
 /// Each child needs a key of its own. [selection] is drawn under the child
 /// [selected] names and glides from child to child as that changes. One
 /// that [fades] fades each child in as it opens and out as it folds, as a
@@ -28,6 +34,7 @@ class GlideColumn extends StatefulWidget {
     this.selection,
     this.keeps,
     this.fades = false,
+    this.still = false,
   });
 
   final List<Widget> children;
@@ -54,6 +61,10 @@ class GlideColumn extends StatefulWidget {
   /// a popup that opened at once reads comes in over its still bars
   /// (loading.md, *Motion*). The first children show at once either way.
   final bool fades;
+
+  /// Whether what you read of it stays where it is in the scroll around it,
+  /// down it, as something above that opens or folds.
+  final bool still;
 
   @override
   State<GlideColumn> createState() => _GlideColumnState();
@@ -245,6 +256,7 @@ class _GlideColumnState extends State<GlideColumn>
       select: _motion.selecting,
       selected: selected,
       selectedFrom: _motion.selectedFrom,
+      still: widget.still ? Scrollable.maybeOf(context)?.position : null,
       children: [
         if (selection != null)
           _Slot(
@@ -348,6 +360,7 @@ class _Glide extends MultiChildRenderObjectWidget {
     required this.select,
     required this.selected,
     required this.selectedFrom,
+    required this.still,
     super.children,
   });
 
@@ -358,6 +371,7 @@ class _Glide extends MultiChildRenderObjectWidget {
   final Animation<double> select;
   final Key? selected;
   final Rect? selectedFrom;
+  final ScrollPosition? still;
 
   @override
   _RenderGlideColumn createRenderObject(BuildContext context) =>
@@ -369,6 +383,7 @@ class _Glide extends MultiChildRenderObjectWidget {
         select: select,
         selected: selected,
         selectedFrom: selectedFrom,
+        still: still,
       );
 
   @override
@@ -381,7 +396,8 @@ class _Glide extends MultiChildRenderObjectWidget {
       ..changes = changes
       ..onMoved = onMoved
       ..selected = selected
-      ..selectedFrom = selectedFrom;
+      ..selectedFrom = selectedFrom
+      ..still = still;
   }
 }
 
@@ -397,6 +413,7 @@ class _RenderGlideColumn extends RenderBox
     required this._select,
     required this._selected,
     required this._selectedFrom,
+    required this.still,
   });
 
   final Animation<double> _glide;
@@ -413,6 +430,47 @@ class _RenderGlideColumn extends RenderBox
 
   /// Starts the glide from where the children were drawn.
   VoidCallback onMoved;
+
+  /// The scroll it keeps still under what you read; null for none.
+  ScrollPosition? still;
+
+  /// What you read of it as it was laid out last: the first child in sight,
+  /// or none where the column is wholly above the view, and where it stood,
+  /// the column's foot then. Null before its first layout, and at the
+  /// scroll's top, where what opens shows.
+  ({RenderBox? row, double at})? _read() {
+    final position = still;
+    if (position == null ||
+        position.axisDirection != AxisDirection.down ||
+        !position.hasContentDimensions ||
+        position.pixels <= position.minScrollExtent ||
+        !hasSize) {
+      return null;
+    }
+    final viewport = RenderAbstractViewport.maybeOf(this);
+    if (viewport == null) return null;
+    final top = -MatrixUtils.transformPoint(
+      getTransformTo(viewport),
+      Offset.zero,
+    ).dy;
+    for (final row in _rows) {
+      final at = _dataOf(row).laidOutAt?.dy;
+      if (at != null && row.hasSize && at + row.size.height > top) {
+        return (row: row, at: at);
+      }
+    }
+    return (row: null, at: size.height);
+  }
+
+  /// Moves the scroll by as much as what stood at [read] moved, before the
+  /// view lays out its scroll and draws it in this frame.
+  void _keep(({RenderBox? row, double at}) read) {
+    final row = read.row;
+    if (row != null && row.parent != this) return;
+    final by =
+        (row == null ? size.height : _dataOf(row).laidOutAt!.dy) - read.at;
+    if (by != 0) still?.correctBy(by);
+  }
 
   int _changes;
   set changes(int value) {
@@ -507,6 +565,7 @@ class _RenderGlideColumn extends RenderBox
 
   @override
   void performLayout() {
+    final read = _read();
     final width = constraints.maxWidth;
     final measure = _measured != _changes;
     final progress = _glide.value;
@@ -533,6 +592,7 @@ class _RenderGlideColumn extends RenderBox
       },
     );
     size = constraints.constrain(Size(width, math.max(0, height)));
+    if (read != null) _keep(read);
     if (measure) {
       _measured = _changes;
       if (moved) onMoved();

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
@@ -11,6 +13,7 @@ import '../support/decision_panel.dart';
 import '../support/diagrams.dart' show drawnDiagrams;
 import '../support/motion.dart';
 import '../support/pngs.dart';
+import '../support/phone.dart' show setWindowSize;
 import '../support/semantics.dart';
 import '../support/system.dart';
 
@@ -311,6 +314,34 @@ void main() {
         ),
         (0, true, true),
       );
+    },
+  );
+
+  testWidgets(
+    'Given P8 waiting in the side panel of a window 520 high, in the light theme, scrolled down to B, '
+    'when its agent settles it on B, '
+    'then B stays where it is, midway and once it rests (A434).',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      final backend = DecisionsPage.backend();
+      await showDecision(tester, backend, DecisionsPage.p8.id);
+      setWindowSize(tester, const Size(1280, 520));
+      await settle(tester);
+      final b = optionOf('B. Always its own window');
+      unawaited(Scrollable.ensureVisible(tester.element(b)));
+      await settle(tester);
+      final stood = tester.getTopLeft(b).dy;
+
+      agentSettlesP8(backend, 'B');
+      await deliver(tester);
+      await tester.pump(midMotion);
+      final midway = tester.getTopLeft(b).dy;
+      await settle(tester);
+
+      expect([
+        midway,
+        tester.getTopLeft(b).dy,
+      ], everyElement(moreOrLessEquals(stood)));
     },
   );
 

@@ -320,10 +320,24 @@ class FootAnswer {
   const FootAnswer({
     required this.key,
     required this.options,
-    this.label = 'Answer',
+    required this.label,
     this.picked = true,
     this.beside,
   });
+
+  /// Answer with [options], which its label names wherever it stands, as
+  /// `Answer B` or `Answer A, C` (decisions.md, *A decision has one foot,
+  /// the same everywhere*): `Answer` alone while there's none to name. [key]
+  /// is its label unless given.
+  factory FootAnswer.of(List<String>? options, {Object? key, Widget? beside}) {
+    final label = ['Answer', ?options?.join(', ')].join(' ');
+    return FootAnswer(
+      key: key ?? label,
+      options: options,
+      label: label,
+      beside: beside,
+    );
+  }
 
   final Object key;
   final List<String>? options;
@@ -371,10 +385,7 @@ FootAnswer? listAnswerOf(
         for (final option in view.options)
           if (picked.contains(option.id)) option.id,
       ];
-  if (options.isNotEmpty) {
-    final label = 'Answer ${options.join(', ')}';
-    return FootAnswer(key: label, options: options, label: label);
-  }
+  if (options.isNotEmpty) return FootAnswer.of(options);
   return decision.kind == DecisionKind.several &&
           (given != null || repicked || !decision.answerWaits)
       ? const FootAnswer(

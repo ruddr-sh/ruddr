@@ -101,14 +101,14 @@ Finder p9Button(String label) =>
     phone.onDecision(find.widgetWithText(Button, label));
 
 /// Opens P9's screen, ticks its options A and B on their pages, then taps
-/// Answer, and lets the server take it.
+/// Answer A, B, and lets the server take it.
 Future<void> answerP9WithAB(WidgetTester tester) async {
   await phone.openPhoneDecision(tester, PagesPage.p9.id);
   await phone.swipeLeft(tester);
   await phone.tapAndSettle(tester, p9Button('Tick A'));
   await phone.swipeLeft(tester);
   await phone.tapAndSettle(tester, p9Button('Tick B'));
-  await phone.tapAndSettle(tester, p9Button('Answer'));
+  await phone.tapAndSettle(tester, p9Button('Answer A, B'));
 }
 
 /// What [finder] finds in P9's screen's thread.
@@ -420,7 +420,7 @@ void main() {
           await phone.swipeLeft(tester);
 
           await phone.tapAndSettle(tester, p9Button('Ticked'));
-          await phone.tapAndSettle(tester, p9Button('Answer'));
+          await phone.tapAndSettle(tester, p9Button('Answer B'));
 
           expect(p9Answered(backend), ['B']);
         },

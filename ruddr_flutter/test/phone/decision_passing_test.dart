@@ -152,8 +152,10 @@ void main() {
 
           await answerP13(tester);
 
-          expect(wordsIn(tester, onDecision(find.byType(PageView))).take(2), [
-            'P13 answered with A, and it waits on Design pages.',
+          expect(wordsIn(tester, onDecision(find.byType(PageView))).take(3), [
+            'P13 answered with A, and it waits on Design pages. Next, the '
+                'newest of the 2 left here.',
+            'Open P13',
             DecisionsPage.p8Question,
           ]);
         },
@@ -401,15 +403,15 @@ void main() {
 
       testWidgets(
         'when it shows, '
-        'then a band says your answer locks its options until Design pages replies.',
+        'then a band says your answer locks its options until Design pages settles it or replies.',
         (tester) async {
           await showPhoneDecision(tester, backend, PhoneDecisionPage.p13.id);
 
           expect(
             onDecision(
               find.text(
-                'You answered A · Home is the only root. Its options are locked '
-                'until Design pages replies.',
+                'You answered A at 14:33, so its options are locked until '
+                'Design pages settles it or replies. Notes still go.',
               ),
             ),
             findsOneWidget,
