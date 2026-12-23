@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 
@@ -1026,6 +1027,10 @@ abstract interface class SheetMoves {
   /// Whether a pull up on what scrolls in it takes the sheet up first,
   /// however far that is scrolled ([SheetRests]).
   bool get rises;
+
+  /// How far it's pulled up, from where it rests, at 0, to as tall as it
+  /// goes, at 1 ([SheetRests.pulled]).
+  double get pulled;
 }
 
 /// The phone's sheet that a thread or a question whole in it hands a pull
@@ -1260,6 +1265,9 @@ class _SheetRoute extends PopupRoute<void> implements SheetMoves {
   @override
   bool get rises =>
       open && controller!.value >= 1 && _rests.rises(_height ?? 0);
+
+  @override
+  double get pulled => _rests.pulled.value;
 
   /// How tall the sheet is, once laid out.
   double? get _height => _sheet.currentContext?.size?.height;
@@ -1703,7 +1711,11 @@ class _Sheet extends InheritedWidget {
 /// The scroll of what scrolls in a phone's sheet, as a menu's items, which
 /// hands [sheet] a pull down past its top, and a pull up while the sheet
 /// rises (A96): the popover's sheet's, and a page's list's, thread's and
-/// question's.
+/// question's. The sheet never slides over what it holds: that comes to its
+/// top before the sheet goes down, and goes down with it, its top line
+/// where it was (the owner, 2026-12-22: "scrolling a bottom sheet down
+/// should always pull the top of the content down instead of pulling the
+/// sheet down over the top of the content"; A419).
 ///
 /// It takes a drag whether or not what it holds is longer than it (L183):
 /// a pull up by its list grows the list as the sheet rises, and once all
@@ -1731,13 +1743,13 @@ class SheetScroll extends ScrollController {
   );
 }
 
-/// Where what scrolls in a sheet is scrolled. What of a pull down goes past
-/// its top takes the sheet down with the finger instead, in the same move,
-/// and a pull up takes the sheet up first while it rises; until the
-/// sheet is back in its place, or at one of its rests, however many pulls
-/// that takes, a pull is the sheet's: it settles or closes on letting go as
-/// a swipe of the sheet does, and what of it goes up past where the sheet
-/// can go scrolls what it holds.
+/// Where what scrolls in a sheet is scrolled. Each move of a pull goes by
+/// its own way, whatever the pull did before: down, it brings what it holds
+/// to its top, then takes the sheet down with the finger, in the same move;
+/// up, it takes the sheet back to its place and up while it rises, then
+/// scrolls what it holds. Let go with the sheet on its way, the sheet
+/// settles or closes as a swipe of it does, at the pull's speed when the
+/// sheet had its last move, else from rest, what it holds taking the speed.
 class _SheetScrollPosition extends ScrollPositionWithSingleContext
     with WheelGlidePosition {
   _SheetScrollPosition({
@@ -1752,47 +1764,92 @@ class _SheetScrollPosition extends ScrollPositionWithSingleContext
 
   final SheetMoves sheet;
 
-  /// Whether the pull going on moves the sheet rather than what it holds.
-  var _moving = false;
+  /// Whether the pull going on has moved the sheet, and whether its last
+  /// move did.
+  var _movedSheet = false;
+  var _sheetLast = false;
+
+  /// How far the sheet was pulled up as this was laid out last.
+  late double _pulledAt = sheet.pulled;
 
   @override
   Drag drag(DragStartDetails details, VoidCallback dragCancelCallback) {
-    // One that starts with the sheet below its place, as it settles back,
-    // or between its rests, is the sheet's from the first move.
-    _moving = sheet.moving;
+    _movedSheet = _sheetLast = false;
     return super.drag(details, dragCancelCallback);
   }
 
   @override
   void applyUserOffset(double delta) {
-    var rest = delta;
-    if (!_moving) {
-      final toTop = math.max(0.0, pixels - minScrollExtent);
-      if (rest > 0 && rest > toTop) {
-        if (toTop > 0) super.applyUserOffset(toTop);
-        rest -= toTop;
-        _moving = true;
-      } else if (rest < 0 && sheet.rises) {
-        // A pull up takes the sheet up first, however far what it holds is
-        // scrolled (A96).
-        _moving = true;
-      }
+    if (delta < 0) {
+      final left = sheet.moving || sheet.rises ? _moveSheet(delta) : delta;
+      if (left < 0) _scroll(left);
+      return;
     }
-    if (_moving) {
-      rest = sheet.follow(rest);
-      _moving = sheet.moving;
+    final toTop = pixels - minScrollExtent;
+    if (toTop <= 0) {
+      _moveSheet(delta);
+      return;
     }
-    if (rest != 0) super.applyUserOffset(rest);
+    // How far the pull takes what it holds, less than the finger moves while
+    // it comes back from past its foot, as an iPhone's bounce does; once
+    // it's back, a pixel for a pixel.
+    final past = physics.applyPhysicsToUserOffset(this, delta) - toTop;
+    if (past <= 0) return _scroll(delta);
+    _sheetLast = false;
+    updateUserScrollDirection(ScrollDirection.forward);
+    setPixels(minScrollExtent);
+    _moveSheet(past);
+  }
+
+  /// Moves the sheet by [delta] of the pull, and returns what of it the
+  /// sheet doesn't take.
+  double _moveSheet(double delta) {
+    _movedSheet = _sheetLast = true;
+    return sheet.follow(delta);
+  }
+
+  /// Scrolls what it holds by [delta] of the pull.
+  void _scroll(double delta) {
+    _sheetLast = false;
+    super.applyUserOffset(delta);
   }
 
   @override
   void goBallistic(double velocity) {
-    if (!_moving) return super.goBallistic(velocity);
-    _moving = false;
+    final settles = _movedSheet && sheet.moving;
+    final sheetLast = _sheetLast;
+    _movedSheet = _sheetLast = false;
+    if (!settles) return super.goBallistic(velocity);
     // The scroll's velocity runs up the menu; the sheet's, down the screen.
-    sheet.let(-velocity);
-    goIdle();
+    sheet.let(sheetLast ? -velocity : 0);
+    if (sheetLast) {
+      goIdle();
+    } else {
+      super.goBallistic(velocity);
+    }
   }
+
+  @override
+  bool applyContentDimensions(double minScrollExtent, double maxScrollExtent) {
+    final applied = super.applyContentDimensions(
+      minScrollExtent,
+      maxScrollExtent,
+    );
+    _pulledAt = sheet.pulled;
+    return applied;
+  }
+
+  /// The sheet going down from where it's pulled up takes its room from the
+  /// foot of what it holds: the line at its top stays there, in a thread on
+  /// its foot too, which follows its foot as something comes in and as the
+  /// keyboard moves.
+  @override
+  bool correctForNewDimensions(
+    ScrollMetrics oldPosition,
+    ScrollMetrics newPosition,
+  ) =>
+      (sheet.pulled < _pulledAt && !newPosition.outOfRange) ||
+      super.correctForNewDimensions(oldPosition, newPosition);
 }
 
 /// A menu's panel (app.css's `.menu`): the surface, outlined and floating.
