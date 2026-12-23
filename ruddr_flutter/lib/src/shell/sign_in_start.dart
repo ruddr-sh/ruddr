@@ -3,12 +3,19 @@ import 'dart:ffi';
 import 'package:ffi/ffi.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'windows_package.dart';
+
 // The app's entry in Windows' Startup apps (platform.md, *The app sets up
 // its own server*; run-anywhere/p1 A): a value of the Run key, which runs
 // the app with [SignInStart.flag] when you sign in. That run opens no window
 // and starts no engine: the runner waits 3 minutes, then starts WSL as Start
 // the WSL does, which starts nothing in a distro that runs already, and
 // ends (`windows/runner/sign_in_start.cpp`).
+//
+// An app that runs from a package writes no entry ([SignInStart.forStart]):
+// its package's startup task runs it with the same flag
+// (`windows/package/AppxManifest.xml`), and the runner reads the distro
+// from the file the app keeps it in (`wsl.dart`'s WslFile).
 
 /// The registry under HKEY_CURRENT_USER, as the entry writes it: a key's
 /// string values. Windows' is [WindowsRegistry]; a test keeps one of its
@@ -38,6 +45,19 @@ final class SignInStart {
     required this.executable,
     this.root = currentVersion,
   });
+
+  /// The entry this start of the app writes in [registry], for
+  /// [executable]: an installed build's, which [build] names. A build of
+  /// your own, as a probe's, writes none, nor does one that runs from a
+  /// [package], whose startup task is its start at sign-in.
+  static SignInStart? forStart({
+    required String build,
+    required WindowsPackage? package,
+    required Registry registry,
+    required String executable,
+  }) => build.isEmpty || package != null
+      ? null
+      : SignInStart(registry: registry, executable: executable);
 
   /// Where Windows keeps the Run key, under HKEY_CURRENT_USER.
   static const currentVersion = r'Software\Microsoft\Windows\CurrentVersion';
@@ -76,7 +96,7 @@ final class SignInStart {
 }
 
 /// The app's entry in Startup apps, which `main` sets on an installed
-/// Windows build whose server runs in WSL; none elsewhere.
+/// Windows build whose server runs in WSL; none elsewhere, or in a package.
 final signInStartProvider = Provider<SignInStart?>((ref) => null);
 
 /// Windows' registry, written through dart:ffi, as the PC's presence is

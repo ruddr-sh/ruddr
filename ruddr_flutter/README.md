@@ -101,8 +101,37 @@ nothing staged. Either takes out what an earlier build into that folder
 carried. An app that carries no server sets none up, and talks to the one
 already running in WSL ([Server](#server)).
 
+### Its package
+
+`windows/package.sh` makes the package the Microsoft Store installs, from a
+Release build that carries its server, on Windows, in Git's bash:
+
+```sh
+ruddr_flutter/windows/package.sh <folder> 1.0.0
+```
+
+It leaves `Ruddr.msix` in `<folder>`, unsigned: the Store signs it. Partner
+Center's identity comes in `RUDDR_STORE_NAME`, `RUDDR_STORE_PUBLISHER` and
+`RUDDR_STORE_PUBLISHER_NAME`; without them it's a test's. The manifest and the
+images are in `windows/package/`.
+
+The app is one, packaged or not, and asks Windows once, as it starts
+(`lib/src/shell/windows_package.dart`). In a package:
+- **Its files** are in the package's own folder,
+  `%LOCALAPPDATA%\Packages\<family>`, and go with it.
+- **Its start at sign-in** is the package's startup task, in place of the Run
+  key.
+- **Its notifications** are the package's.
+
+`windows/package_look.sh` tries all of it on a GitHub runner: it installs,
+starts, updates and removes the package there, and draws what it saw. It
+never runs on a PC of yours.
+
+### Where the pairing is kept
+
 The pairing's token is kept by `flutter_secure_storage`, in
-`%APPDATA%\io.github.marcelomendoncasoares\Ruddr`. `path_provider` names that
+`%APPDATA%\io.github.marcelomendoncasoares\Ruddr`, which Windows keeps in the
+package's own folder for an app that runs from one. `path_provider` names that
 folder after the `CompanyName` and `ProductName` of
 `windows/runner/Runner.rc`, so `CompanyName` stays as it is: another name
 would leave the pairing behind.

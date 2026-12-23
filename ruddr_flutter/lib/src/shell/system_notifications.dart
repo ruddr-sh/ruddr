@@ -10,6 +10,7 @@ import 'package:ruddr_client/call_words.dart' show notifiedTitleOf;
 import '../app.dart' show appName;
 import '../model/call.dart';
 import 'mentions.dart' show ChatNames;
+import 'windows_package.dart';
 
 /// The desktop's notifications, for the calls made while its window is
 /// behind (shell page, Calls; calls.md, *A42's answers*).
@@ -97,11 +98,16 @@ OpenedCall? openedOf(String? payload) {
 /// and hears each click. The runner shows and takes them down
 /// (`windows/runner/call_notifications.cpp`): an app with no package takes
 /// one down only by its tag and group, which the plugin doesn't set.
+///
+/// An app that runs from a package has the ID its package gives it, and its
+/// manifest names [activator] (`windows/package/AppxManifest.xml`), so a
+/// click once the app has gone, as in the notification centre, starts it.
 final class WindowsNotifications implements SystemNotifications {
-  WindowsNotifications._();
+  WindowsNotifications._(this._app);
 
-  /// The app's own ID with Windows, the same in every build, since Reopen
-  /// swaps builds in place (calls.md, A42's precision 1).
+  /// The app's own ID with Windows with no package, the same in every
+  /// build, since Reopen swaps builds in place (calls.md, A42's precision
+  /// 1).
   static const appUserModelId = 'io.github.marcelomendoncasoares.ruddr';
 
   /// The COM class that hears the notifications' clicks, the same in every
@@ -110,25 +116,45 @@ final class WindowsNotifications implements SystemNotifications {
 
   static const _channel = MethodChannel('ruddr/notifications');
 
-  final _opened = StreamController<OpenedCall>.broadcast();
+  /// The ID its notifications are shown and taken down under: its
+  /// package's, else [appUserModelId].
+  final String _app;
 
-  /// Registers the app with Windows, with [icon] beside its name, and hears
-  /// its notifications' clicks; null when Windows refuses.
-  static Future<WindowsNotifications?> start({required String icon}) async {
-    final notifications = WindowsNotifications._();
+  late final StreamController<OpenedCall> _opened = StreamController.broadcast(
+    onListen: () {
+      final early = [..._early];
+      _early.clear();
+      early.forEach(_opened.add);
+    },
+  );
+
+  /// The ones you opened before the app's window listened, as the one whose
+  /// click started the app: told once it does.
+  final _early = <OpenedCall>[];
+
+  /// Registers the app with Windows, under its [package]'s ID when it runs
+  /// from one, with [icon] beside its name, and hears its notifications'
+  /// clicks; null when Windows refuses.
+  static Future<WindowsNotifications?> start({
+    required String icon,
+    WindowsPackage? package,
+  }) async {
+    final notifications = WindowsNotifications._(
+      package?.appUserModelId ?? appUserModelId,
+    );
     try {
       final ready = await FlutterLocalNotificationsPlugin().initialize(
         settings: InitializationSettings(
           windows: WindowsInitializationSettings(
             appName: appName,
-            appUserModelId: appUserModelId,
+            appUserModelId: notifications._app,
             guid: activator,
             iconPath: icon,
           ),
         ),
         onDidReceiveNotificationResponse: (response) {
           if (openedOf(response.payload) case final opened?) {
-            notifications._opened.add(opened);
+            notifications._open(opened);
           }
         },
       );
@@ -142,6 +168,9 @@ final class WindowsNotifications implements SystemNotifications {
   @override
   Stream<OpenedCall> get opened => _opened.stream;
 
+  void _open(OpenedCall call) =>
+      _opened.hasListener ? _opened.add(call) : _early.add(call);
+
   @override
   Future<void> show(Call call, {ChatNames chats = ChatNames.none}) =>
       _call('show', {'tag': '${call.id}', 'xml': toastXml(call, chats: chats)});
@@ -151,10 +180,7 @@ final class WindowsNotifications implements SystemNotifications {
 
   Future<void> _call(String method, Map<String, String> arguments) async {
     try {
-      await _channel.invokeMethod<void>(method, {
-        'app': appUserModelId,
-        ...arguments,
-      });
+      await _channel.invokeMethod<void>(method, {'app': _app, ...arguments});
     } on PlatformException catch (error, stack) {
       _report(error, stack, 'as Windows was to $method a notification');
     }

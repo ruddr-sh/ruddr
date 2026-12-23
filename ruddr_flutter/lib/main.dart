@@ -49,6 +49,7 @@ import 'src/shell/wifi_firewall.dart';
 import 'src/shell/wifi_forward.dart';
 import 'src/shell/wifi_relay.dart';
 import 'src/shell/window_place.dart';
+import 'src/shell/windows_package.dart';
 import 'src/shell/wsl.dart';
 
 /// The server the build names with `--dart-define=RUDDR_SERVER=<url>`, or
@@ -96,12 +97,16 @@ Future<void> main(List<String> args) async {
   // executable; the phone takes its push, when its build had Firebase's
   // settings.
   final windows = defaultTargetPlatform == TargetPlatform.windows;
+  // The package of Windows' own it runs from, as the Microsoft Store
+  // installs it (platform.md, *How people get it*); none for any other.
+  final package = WindowsPackage.here;
   final notifications = windows
       ? await WindowsNotifications.start(
           icon: [
             File(Platform.resolvedExecutable).parent.path,
             'app_icon.ico',
           ].join(Platform.pathSeparator),
+          package: package,
         )
       : null;
   // The distro its server last named, which Start the WSL starts, on
@@ -112,10 +117,12 @@ Future<void> main(List<String> args) async {
   final wslDistro = await wslFile?.read();
   // The app's entry in Startup apps, which starts WSL 3 minutes after you
   // sign in (platform.md, *The app sets up its own server*), which the
-  // window rewrites as each installed build starts; a build of your own, as
-  // a probe's, never writes it.
-  final signInStart = wsl && installedBuild.isNotEmpty
-      ? SignInStart(
+  // window rewrites as each installed build starts; none for a build of
+  // your own, as a probe's, or in a package, which has its startup task.
+  final signInStart = wsl
+      ? SignInStart.forStart(
+          build: installedBuild,
+          package: package,
           registry: WindowsRegistry(),
           executable: Platform.resolvedExecutable,
         )
@@ -124,8 +131,9 @@ Future<void> main(List<String> args) async {
   // server running another build is asked, once a start, to restart from
   // the app's (S309); on Linux and Windows, a first start whose systemd has
   // none sets it up with the install.sh it carries, on Linux in place and
-  // from Windows inside WSL, and a server older than it is updated (S282).
-  // None for a build that names its server, or that carries none.
+  // from Windows inside WSL, through its input, and a server older than it
+  // is updated (S282). None for a build that names its server, or that
+  // carries none.
   final carried = desktop && local != null
       ? await carriedServerOf(
           Platform.resolvedExecutable,

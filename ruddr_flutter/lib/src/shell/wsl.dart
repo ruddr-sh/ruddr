@@ -34,11 +34,13 @@ abstract interface class Wsl {
   /// Runs [command] in [distro], else WSL's default, from your home folder,
   /// which starts it if it doesn't run, and returns what it wrote and how
   /// it ended (S282); null for one still running [within], which is
-  /// stopped. A `wsl.exe` that can't run throws [WslFailed].
+  /// stopped. It reads [input], when given, as its own input, to its end. A
+  /// `wsl.exe` that can't run throws [WslFailed].
   Future<CommandRun?> exec(
     String? distro,
     List<String> command, {
     required Duration within,
+    Stream<List<int>>? input,
   });
 }
 
@@ -104,12 +106,13 @@ final class WslExe implements Wsl {
   }
 
   /// `wsl.exe --cd ~ --exec`, which runs [command] itself, never through a
-  /// shell of WSL's.
+  /// shell of WSL's, and gives it [input] byte for byte.
   @override
   Future<CommandRun?> exec(
     String? distro,
     List<String> command, {
     required Duration within,
+    Stream<List<int>>? input,
   }) async {
     try {
       return await runWithin(
@@ -123,6 +126,7 @@ final class WslExe implements Wsl {
         ],
         within: within,
         environment: _utf8,
+        input: input,
       );
     } on ProcessException catch (failed) {
       throw WslFailed(firstLineOf(failed.message) ?? 'wsl.exe failed');
@@ -145,14 +149,16 @@ final class WslExe implements Wsl {
 }
 
 /// Runs [executable] with [arguments], and [environment] beside the app's:
-/// what it wrote, read by [text], and how it ended. One still running
-/// [within], when given, is stopped, by its own process, and gives null
-/// once it ended. Throws [ProcessException] when it can't run.
+/// what it wrote, read by [text], and how it ended. It reads [input], when
+/// given, to its end. One still running [within], when given, is stopped,
+/// by its own process, and gives null once it ended. Throws
+/// [ProcessException] when it can't run.
 Future<CommandRun?> runWithin(
   String executable,
   List<String> arguments, {
   Duration? within,
   Map<String, String>? environment,
+  Stream<List<int>>? input,
   String Function(List<int> bytes) text = wslText,
 }) async {
   final process = await Process.start(
@@ -162,6 +168,7 @@ Future<CommandRun?> runWithin(
   );
   final out = process.stdout.fold(<int>[], (all, bytes) => all..addAll(bytes));
   final err = process.stderr.fold(<int>[], (all, bytes) => all..addAll(bytes));
+  if (input != null) unawaited(_give(input, process.stdin));
   final int code;
   try {
     code = await (within == null
@@ -175,6 +182,19 @@ Future<CommandRun?> runWithin(
     return null;
   }
   return (code: code, out: text(await out), err: text(await err));
+}
+
+/// Gives [input] to a command, [stdin] its own, and ends it there. A command
+/// that ends before it read it all leaves the rest: how it ended says why.
+Future<void> _give(Stream<List<int>> input, IOSink stdin) async {
+  stdin.done.ignore();
+  try {
+    await stdin.addStream(input);
+  } on Object {
+    // It ended, or was stopped, or [input] did: it reads no more.
+  } finally {
+    await stdin.close().then<void>((_) {}, onError: (Object _) {});
+  }
 }
 
 /// What `wsl.exe` wrote, [bytes]: UTF-8, as `WSL_UTF8` asks, or UTF-16, as

@@ -7,9 +7,9 @@
 #
 #   ruddr.tar.gz  the server's bundle, as ruddr_server/tool/build_bundle.sh
 #                 archives it from this checkout
-#   install.sh    the install.sh the archive holds, which the app's first
-#                 start runs with the archive, on Linux in place and from
-#                 Windows inside WSL
+#   install.sh    the install.sh the archive holds, which the Linux app's
+#                 first start runs in place, with the archive; the Windows
+#                 app gives WSL the archive alone, whose own runs there
 #   changes.json  the archive's config/changes.json: its build and its
 #                 number, which the app compares with its server's; none for
 #                 a checkout that isn't a repository of its own

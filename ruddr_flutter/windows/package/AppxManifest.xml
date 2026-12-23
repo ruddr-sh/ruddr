@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Ruddr's package of Windows' own, as the Microsoft Store installs it
+  (platform.md, *How people get it*). ../package.sh fills in what stands
+  between @s: the identity, Partner Center's for the Store, and the version.
+
+  It asks for full trust and nothing else. unvirtualizedResources is never
+  asked for: Microsoft keeps it for others, so the app's own files stay in
+  the package's folder (lib/src/shell/windows_package.dart).
+-->
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:uap10="http://schemas.microsoft.com/appx/manifest/uap/windows10/10"
+  xmlns:com="http://schemas.microsoft.com/appx/manifest/com/windows10"
+  xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities">
+
+  <Identity
+    Name="@NAME@"
+    Publisher="@PUBLISHER@"
+    Version="@VERSION@.0"
+    ProcessorArchitecture="x64" />
+
+  <Properties>
+    <DisplayName>Ruddr</DisplayName>
+    <PublisherDisplayName>@PUBLISHER_NAME@</PublisherDisplayName>
+    <Logo>images\StoreLogo.png</Logo>
+  </Properties>
+
+  <Dependencies>
+    <!-- Windows 10 2004, the first to pass an extension its Parameters. -->
+    <TargetDeviceFamily
+      Name="Windows.Desktop"
+      MinVersion="10.0.19041.0"
+      MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+
+  <Resources>
+    <Resource Language="en-us" />
+  </Resources>
+
+  <Applications>
+    <Application
+      Id="Ruddr"
+      Executable="ruddr.exe"
+      EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements
+        DisplayName="Ruddr"
+        Description="Ruddr"
+        BackgroundColor="transparent"
+        Square44x44Logo="images\Square44x44Logo.png"
+        Square150x150Logo="images\Square150x150Logo.png" />
+      <Extensions>
+        <!-- Its start at sign-in: the runner waits 3 minutes, then starts WSL
+             with no window (runner/sign_in_start.h). Its switch in Startup
+             apps is yours. -->
+        <desktop:Extension
+          Category="windows.startupTask"
+          Executable="ruddr.exe"
+          EntryPoint="Windows.FullTrustApplication"
+          uap10:Parameters="--sign-in-start">
+          <desktop:StartupTask
+            TaskId="RuddrSignIn"
+            Enabled="true"
+            DisplayName="Ruddr" />
+        </desktop:Extension>
+        <!-- A click on a call's notification, from the notification centre
+             too: Windows makes this class, starting the app when it has gone
+             (lib/src/shell/system_notifications.dart's activator). -->
+        <desktop:Extension Category="windows.toastNotificationActivation">
+          <desktop:ToastNotificationActivation
+            ToastActivatorCLSID="fd395e00-15e8-4594-9056-e2142725eae1" />
+        </desktop:Extension>
+        <com:Extension Category="windows.comServer">
+          <com:ComServer>
+            <com:ExeServer
+              Executable="ruddr.exe"
+              Arguments="-ToastActivated"
+              DisplayName="Ruddr">
+              <com:Class
+                Id="fd395e00-15e8-4594-9056-e2142725eae1"
+                DisplayName="Ruddr" />
+            </com:ExeServer>
+          </com:ComServer>
+        </com:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+
+  <Capabilities>
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+</Package>

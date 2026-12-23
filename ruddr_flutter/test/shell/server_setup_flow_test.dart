@@ -440,11 +440,11 @@ void main() {
           expect(
             [
               for (final (:distro, :command) in wsl.execs)
-                [distro, command.first, command.last],
+                [distro, command.first],
             ],
             [
-              [null, 'systemctl', 'ruddr-server.service'],
-              [null, 'sh', r'C:\Ruddr\server\ruddr.tar.gz'],
+              [null, 'systemctl'],
+              [null, 'sh'],
             ],
           );
         },
