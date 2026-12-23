@@ -39,23 +39,6 @@ final class UnitFiles {
   String passedPatchOf(int chatId, String unit, int round) =>
       '${folderOf(chatId)}/$unit.r$round-passed.patch';
 
-  /// Keeps [tests], the bytes of the tests patch unit [unit]'s [round]
-  /// passed with, and [passed], the patch it lands as with them (S513),
-  /// each whole, beside the round's patch, and returns the passed one's
-  /// sha256.
-  Future<String> keepPassed(
-    int chatId,
-    String unit,
-    int round, {
-    required List<int> tests,
-    required List<int> passed,
-  }) async {
-    await Directory(folderOf(chatId)).create(recursive: true);
-    await _writeBytes(testsPatchOf(chatId, unit, round), tests);
-    await _writeBytes(passedPatchOf(chatId, unit, round), passed);
-    return sha256.convert(passed).toString();
-  }
-
   /// The tree coordinator [chatId]'s unit [unit]'s [round] was laid out as
   /// in its reviewer's worktree, and the commit it was made at, as
   /// [keepReviewTree] wrote them (S513).
@@ -103,15 +86,6 @@ final class UnitFiles {
     }
   }
 
-  /// Writes unit [unit]'s brief [text], whole.
-  Future<void> writeBrief(int chatId, String unit, String text) async {
-    await Directory(folderOf(chatId)).create(recursive: true);
-    await _writeWhole(
-      briefOf(chatId, unit),
-      text.endsWith('\n') ? text : '$text\n',
-    );
-  }
-
   /// Unit [unit]'s brief as its file holds it now; null when it's not
   /// there.
   Future<String?> readBrief(int chatId, String unit) async {
@@ -122,24 +96,53 @@ final class UnitFiles {
     }
   }
 
-  /// Copies the patch at [source] as unit [unit]'s of [round], and returns
-  /// its path and its sha256.
+  /// Writes [bytes] whole in coordinator [chatId]'s units' folder, under a
+  /// name no other copy takes, and returns where (S599): a brief, a patch
+  /// or a pass's, written before the units' lock, then kept where it goes
+  /// within it, a rename ([keep]), or deleted once the lock refused what
+  /// it was for ([drop]).
+  Future<String> stage(int chatId, List<int> bytes) async {
+    await Directory(folderOf(chatId)).create(recursive: true);
+    final staged = File(
+      '${folderOf(chatId)}/staged.'
+      '${DateTime.now().microsecondsSinceEpoch}.${_staged++}.part',
+    );
+    await staged.writeAsBytes(bytes, flush: true);
+    return staged.path;
+  }
+
+  /// [stage]s the patch at [source], and returns where, with its sha256.
   ///
   /// Throws [FileSystemException] for a [source] it can't read.
-  Future<({String path, String sha})> keepPatch(
+  Future<({String staged, String sha})> stagePatch(
     int chatId,
-    String unit,
-    int round,
     String source,
   ) async {
     final bytes = await File(source).readAsBytes();
-    await Directory(folderOf(chatId)).create(recursive: true);
-    final path = patchOf(chatId, unit, round);
-    final part = File('$path.part');
-    await part.writeAsBytes(bytes, flush: true);
-    await part.rename(path);
-    return (path: path, sha: sha256.convert(bytes).toString());
+    return (
+      staged: await stage(chatId, bytes),
+      sha: sha256.convert(bytes).toString(),
+    );
   }
+
+  /// Keeps the copy at [staged] ([stage]) at [path] at once, in place of
+  /// what [path] held.
+  Future<void> keep(String staged, String path) async {
+    await File(staged).rename(path);
+  }
+
+  /// Deletes the copy at [staged] ([stage]); one gone already is no error.
+  Future<void> drop(String staged) async {
+    try {
+      await File(staged).delete();
+    } on FileSystemException {
+      // Gone already.
+    }
+  }
+
+  /// How many copies [stage] made in this process, so two in the same
+  /// microsecond take names of their own.
+  static var _staged = 0;
 
   /// The patch of coordinator [chatId]'s own commit [key], as `ruddr unit
   /// commit` kept what it staged (S227).
@@ -169,12 +172,6 @@ final class UnitFiles {
     } on FileSystemException {
       return null;
     }
-  }
-
-  static Future<void> _writeBytes(String path, List<int> bytes) async {
-    final part = File('$path.part');
-    await part.writeAsBytes(bytes, flush: true);
-    await part.rename(path);
   }
 
   static Future<void> _writeWhole(String path, String text) async {
