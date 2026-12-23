@@ -17,8 +17,8 @@ import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:ruddr_flutter/src/widgets/chips.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:ruddr_flutter/src/widgets/popover.dart';
-import 'package:ruddr_flutter/src/widgets/toast.dart';
 import 'package:ruddr_flutter/src/widgets/tip.dart' show Tip;
+import 'package:ruddr_flutter/src/widgets/toast.dart';
 
 import '../support/app.dart';
 import '../support/calls.dart' show containerOf;
@@ -51,14 +51,6 @@ Future<void> startWith(
   if (chat != null) await showChat(tester, chat);
 }
 
-/// The note button on the status bar.
-Finder get noteButton => find.byWidgetPredicate(
-  (widget) =>
-      widget is Tip &&
-      widget.keys != null &&
-      (widget.tip?.startsWith('New note') ?? false),
-);
-
 /// What the note dialog's corner holds.
 Finder inCorner(Finder finder) =>
     find.descendant(of: find.byType(QuickNoteCorner), matching: finder);
@@ -90,7 +82,7 @@ double zoomOf(WidgetTester tester) =>
     tester.getRect(find.byType(StatusBar)).height /
     tester.getSize(find.byType(StatusBar)).height;
 
-/// How far the dialog's ground has grown from the note button, of its whole.
+/// How far the dialog's ground has grown from its place, of its whole.
 double growthOf(WidgetTester tester) =>
     tester.getRect(cornerGround).height /
     tester.getSize(cornerGround).height /
@@ -105,9 +97,9 @@ Future<void> pressNewNote(WidgetTester tester) async {
   await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
 }
 
-/// Clicks the note button, and waits out the dialog's growth.
+/// Opens the note dialog with Ctrl+Shift+N, and waits out its growth.
 Future<void> openNoteDialog(WidgetTester tester) async {
-  await tester.tap(noteButton);
+  await pressNewNote(tester);
   await settle(tester);
 }
 
@@ -209,7 +201,7 @@ void main() {
 
     setUp(() => backend = notesBackend());
 
-    testWidgets('when the note button is clicked, '
+    testWidgets('when Ctrl+Shift+N is pressed, '
         'then its Keep stands on the ink with round ends, as Send.', (
       tester,
     ) async {
@@ -221,7 +213,7 @@ void main() {
       expect(faceOf(tester, keep), inkFace(paletteOf(tester, keep)));
     });
 
-    testWidgets('when the note button is clicked, '
+    testWidgets('when Ctrl+Shift+N is pressed, '
         'then the note dialog shows, its box taking the keys.', (tester) async {
       await startWith(tester, backend, chat: ChatState.retryFix.id);
 
@@ -802,12 +794,12 @@ void main() {
     setUp(() => backend = notesBackend());
 
     testWidgets(
-      'when the note button is clicked, '
+      'when Ctrl+Shift+N is pressed, '
       "then by motion.md's limit the dialog stands whole, still, over the status bar's end (panels/p1 A; design page 67, rule 1).",
       (tester) async {
         await startWith(tester, backend, chat: ChatState.retryFix.id);
 
-        await tester.tap(noteButton);
+        await pressNewNote(tester);
         await tester.pump();
         await tester.pump(motionLimit);
 
@@ -818,7 +810,7 @@ void main() {
             still: !moving(tester),
             whole: (growthOf(tester) - 1).abs() < 1e-9,
             overTheBar: ground.bottom < bar.top,
-            atItsEnd: ground.right > tester.getRect(noteButton).right,
+            atItsEnd: ground.center.dx > bar.center.dx,
           ),
           (still: true, whole: true, overTheBar: true, atItsEnd: true),
         );
@@ -826,12 +818,12 @@ void main() {
     );
 
     testWidgets(
-      'when the note button is clicked, '
+      'when Ctrl+Shift+N is pressed, '
       "then from the first frame the dialog stands at its full size under the bar's top edge, below where it comes to rest over the bar (panels/p1 A; design page 67, rule 1).",
       (tester) async {
         await startWith(tester, backend, chat: ChatState.retryFix.id);
 
-        await tester.tap(noteButton);
+        await pressNewNote(tester);
         await tester.pump();
         final first = tester.getRect(cornerGround);
         await tester.pump(motionLimit);
@@ -848,12 +840,12 @@ void main() {
     );
 
     testWidgets(
-      'when the note button is clicked, '
+      'when Ctrl+Shift+N is pressed, '
       'then the dialog rises frame by frame until it rests over the bar within the motion limit (panels/p1 A; design page 67, rule 1).',
       (tester) async {
         await startWith(tester, backend, chat: ChatState.retryFix.id);
 
-        await tester.tap(noteButton);
+        await pressNewNote(tester);
         await tester.pump();
         final tops = [
           tester.getRect(cornerGround).top,
@@ -871,12 +863,12 @@ void main() {
     );
 
     testWidgets(
-      'when the note button is clicked, '
+      'when Ctrl+Shift+N is pressed, '
       'then the dialog is drawn at the opacity it rests at in each frame of its rise (panels/p1 A; design page 67, rule 1).',
       (tester) async {
         await startWith(tester, backend, chat: ChatState.retryFix.id);
 
-        await tester.tap(noteButton);
+        await pressNewNote(tester);
         await tester.pump();
         final opacities = [
           drawnOpacityOf(tester, cornerGround),
@@ -894,12 +886,12 @@ void main() {
     );
 
     testWidgets(
-      'when the note button is clicked, '
+      'when Ctrl+Shift+N is pressed, '
       "then nothing of the dialog is drawn under the bar's top edge on its way up (panels/p1 A; design page 67, rule 1).",
       (tester) async {
         await startWith(tester, backend, chat: ChatState.retryFix.id);
 
-        await tester.tap(noteButton);
+        await pressNewNote(tester);
         await tester.pump();
         final cuts = [
           uncutOf(tester, cornerGround).bottom,
@@ -1042,6 +1034,26 @@ void main() {
     });
   });
 
+  testWidgets(
+    'Given Retry fix open on the desktop, '
+    'when the window shows, '
+    "then its status bar holds no New note button (the owner's n15 on design page 97).",
+    (tester) async {
+      await startWith(tester, notesBackend(), chat: ChatState.retryFix.id);
+
+      expect(
+        find.descendant(
+          of: find.byType(StatusBar),
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is Tip && (widget.tip?.startsWith('New note') ?? false),
+          ),
+        ),
+        findsNothing,
+      );
+    },
+  );
+
   group(
     'Given the system turns animations off, and Retry fix open on the desktop,',
     () {
@@ -1050,13 +1062,13 @@ void main() {
       setUp(() => backend = notesBackend());
 
       testWidgets(
-        'when the note button is clicked, '
+        'when Ctrl+Shift+N is pressed, '
         'then in one frame the dialog stands whole where it rests (panels/p1 A; design page 67, rule 1).',
         (tester) async {
           setReducedMotion(tester);
           await startWith(tester, backend, chat: ChatState.retryFix.id);
 
-          await tester.tap(noteButton);
+          await pressNewNote(tester);
           await tester.pump();
           final first = tester.getRect(cornerGround);
           await tester.pump(motionLimit);

@@ -9,7 +9,7 @@ import '../support/machine_fixtures.dart';
 import '../support/motion.dart';
 import '../support/phone.dart' show setWindowSize;
 
-// The status bar's right end, from New note to Pause all, always stands
+// The status bar's right end, from CPU to Pause all, always stands
 // whole at its right, and its left end takes the room before it: the
 // agents that fit stand whole, in their order, and the rest fold away
 // whole, the last first, Providers' button counting them after those that
@@ -24,7 +24,7 @@ void main() {
     "Given design page 28's four agents with every window on the status bar, in a window 1280 by 800,",
     () {
       testWidgets('when it shows, '
-          'then New note and Pause all stand whole inside the bar (L365).', (
+          'then CPU and Pause all stand whole inside the bar (L365).', (
         tester,
       ) async {
         await showDesktop(
@@ -34,17 +34,17 @@ void main() {
         );
         await settle(tester);
 
-        final note = tester.getRect(barFigure(Glyphs.note));
+        final cpu = tester.getRect(barFigure(Glyphs.cpu));
         final pause = tester.getRect(onBar(find.text('Pause all')));
         expect(
-          (note: note.left >= 0, pause: pause.right <= 1280),
-          (note: true, pause: true),
+          (cpu: cpu.left >= 0, pause: pause.right <= 1280),
+          (cpu: true, pause: true),
         );
       });
 
       testWidgets(
         'when it shows, '
-        "then Antigravity's figure is folded, and Providers' button counts 2 agents before New note (L365).",
+        "then Antigravity's figure is folded, and Providers' button counts 2 agents before CPU (L365).",
         (tester) async {
           await showDesktop(
             tester,
@@ -57,11 +57,11 @@ void main() {
             (
               antigravity: barFigure(antigravityMark).evaluate().length,
               door: barText('2').evaluate().length,
-              beforeNote:
+              beforeCpu:
                   tester.getRect(barText('2')).right <
-                  tester.getRect(barFigure(Glyphs.note)).left,
+                  tester.getRect(barFigure(Glyphs.cpu)).left,
             ),
-            (antigravity: 0, door: 1, beforeNote: true),
+            (antigravity: 0, door: 1, beforeCpu: true),
           );
         },
       );

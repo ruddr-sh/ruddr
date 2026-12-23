@@ -86,6 +86,10 @@ Future<void> pressCtrlEnter(ChromiumPage page) =>
 Future<void> pressCtrlShiftL(ChromiumPage page) =>
     page.pressKey('L', code: 'KeyL', keyCode: 76, ctrl: true, shift: true);
 
+/// Presses Ctrl+/ in [page].
+Future<void> pressCtrlSlash(ChromiumPage page) =>
+    page.pressKey('/', code: 'Slash', keyCode: 191, ctrl: true);
+
 /// Presses Escape in [page], and waits for the page to have had it.
 Future<void> pressEscape(ChromiumPage page) async {
   await page.pressKey('Escape', code: 'Escape', keyCode: 27);
@@ -286,6 +290,16 @@ void main() {
           });
         },
       );
+
+      test('when Ctrl+/ is pressed in it, '
+          "then the app hears Keys' key, and the page none (A394).", () async {
+        await pressCtrlSlash(page);
+
+        expect(await heard(page), {
+          'app': ['/'],
+          'page': 0,
+        });
+      });
     },
   );
 
@@ -310,6 +324,16 @@ void main() {
         "then the page hears it, and the app no key, Android's theme being the system's.",
         () async {
           await pressCtrlShiftL(page);
+
+          expect(await heard(page), {'app': <Object?>[], 'page': 1});
+        },
+      );
+
+      test(
+        'when Ctrl+/ is pressed in it, '
+        "then the page hears it, and the app no key, the phone's app having no Keys (A394).",
+        () async {
+          await pressCtrlSlash(page);
 
           expect(await heard(page), {'app': <Object?>[], 'page': 1});
         },

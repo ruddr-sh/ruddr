@@ -340,9 +340,9 @@ class FloatOver extends FloatPlace {
 
 /// Stands what floats [gap] over its anchor, against the window's end, which
 /// leaves it its margin, no taller than the room up to the window's margin,
-/// as the note dialog stands over the status bar's end from the note button
-/// (design page 20, v2): it grows from the anchor's top middle, where that
-/// is under it, and folds back there.
+/// as the note dialog stands over the status bar's end (design page 20, v2):
+/// it grows from the anchor's top middle, where that is under it, and folds
+/// back there.
 class FloatOverEnd extends FloatPlace {
   const FloatOverEnd({required this.gap});
 

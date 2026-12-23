@@ -14,7 +14,7 @@ import '../support/app.dart';
 import '../support/fixtures.dart';
 import '../support/kept_chats.dart' show payments;
 import '../support/links.dart';
-import '../support/machine.dart' show barFigure, onBar;
+import '../support/machine.dart' show barFigure;
 import '../support/motion.dart';
 import '../support/phone.dart' show setPhoneDrawingSize;
 import '../support/sign_in.dart';
@@ -41,6 +41,8 @@ Clock halfPastTwo() => drawingClock(DateTime(2026, 12, 10, 14, 30));
 const signedOutMenu = [
   'Not signed in',
   'Anywhere and its pushes come with signing in',
+  'Keys',
+  'Ctrl+/',
   'Sign in',
   'ruddr.sh',
 ];
@@ -62,7 +64,7 @@ void main() {
 
       testWidgets(
         'when nothing more happens, '
-        "then the window holds both chats' rows, and the bar the note button, Pause all and the R (go-to-market/p1 A).",
+        "then the window holds both chats' rows, and the bar Pause all and the R (go-to-market/p1 A).",
         (tester) async {
           await pumpApp(tester, backend: backend, frame: FakeFrame());
           await settle(tester);
@@ -71,18 +73,17 @@ void main() {
             [
               rowOf(ChatState.search.id),
               rowOf(payments.id),
-              onBar(findGlyph(Glyphs.note)),
               find.text('Pause all'),
               theR,
             ].map((finder) => finder.evaluate().length),
-            [1, 1, 1, 1, 1],
+            [1, 1, 1, 1],
           );
         },
       );
 
       testWidgets(
         'when the R is clicked, '
-        'then its menu reads "Not signed in", "Anywhere and its pushes come with signing in", then Sign in on ruddr.sh.',
+        'then its menu reads "Not signed in", "Anywhere and its pushes come with signing in", then Keys and Sign in on ruddr.sh (small-r2/p4 B).',
         (tester) async {
           await pumpApp(tester, backend: backend, frame: FakeFrame());
           await settle(tester);
@@ -143,6 +144,8 @@ void main() {
           expect(accountMenuWords(tester), [
             'Not signed in',
             "Ruddr's cloud can't be reached: try again",
+            'Keys',
+            'Ctrl+/',
             'Sign in',
             'ruddr.sh',
           ]);
@@ -335,7 +338,7 @@ void main() {
 
       testWidgets(
         'when nothing more happens, '
-        'then the menu waits: "Finish in your browser", "Ruddr goes on by itself once you\'re in", the link with Copy link, "The link works until 14:45", and Cancel.',
+        'then the menu waits: "Finish in your browser", "Ruddr goes on by itself once you\'re in", the link with Copy link, "The link works until 14:45", Keys and Cancel (small-r2/p4 B).',
         (tester) async {
           await signInClicked(tester);
 
@@ -345,6 +348,8 @@ void main() {
             link,
             'Copy link',
             'The link works until 14:45',
+            'Keys',
+            'Ctrl+/',
             'Cancel',
           ]);
         },
@@ -426,6 +431,8 @@ void main() {
           expect(accountMenuWords(tester), [
             'The link ended at 14:45',
             "You weren't signed in, and nothing changed",
+            'Keys',
+            'Ctrl+/',
             'Sign in again',
             'ruddr.sh',
           ]);
@@ -503,7 +510,7 @@ void main() {
 
       testWidgets(
         'when your browser finishes it, the server reading it signed in on Anywhere, '
-        'then the menu turns into your account: "Anywhere", then Manage your plan on ruddr.sh and Sign out.',
+        'then the menu turns into your account: "Anywhere", then Manage your plan on ruddr.sh, Keys and Sign out (small-r2/p4 B).',
         (tester) async {
           await signInClicked(tester);
 
@@ -514,6 +521,8 @@ void main() {
             'Anywhere',
             'Manage your plan',
             'ruddr.sh',
+            'Keys',
+            'Ctrl+/',
             'Sign out',
           ]);
         },

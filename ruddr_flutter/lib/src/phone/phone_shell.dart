@@ -1050,9 +1050,7 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
             if (!ref.watch(onPhoneProvider))
               Align(
                 alignment: AlignmentDirectional.centerEnd,
-                child: QuickNoteCorner(
-                  anchor: (context, open, toggle) => const SizedBox.shrink(),
-                ),
+                child: const QuickNoteCorner(),
               ),
           ],
         ),

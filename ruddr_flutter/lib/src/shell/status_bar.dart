@@ -27,6 +27,7 @@ import 'account.dart';
 import 'bar_windows.dart';
 import 'machine_panel.dart';
 import 'interrupted.dart';
+import 'keys_sheet.dart' show keysAsksProvider;
 import 'machine_state.dart';
 import 'out_of_reach.dart';
 import 'pair_phone.dart';
@@ -38,7 +39,6 @@ import 'startup.dart';
 import 'time.dart';
 import 'window_bar.dart' show WaitingMark;
 import 'window_frame.dart';
-import 'window_keys.dart' show Keys;
 
 /// The status bar (shell.md, *The status bar*; the shell page's
 /// `.statusbar`): the window's last row, under the rail, the chat and the
@@ -47,8 +47,11 @@ import 'window_keys.dart' show Keys;
 /// the windows you keep on the bar (other-agents.md, *Usage, read alike*):
 /// its week left and the time to its reset, then each other window after a
 /// dot; at its right end CPU, RAM and Disk as icons with how much
-/// of each is in use, then past a line Pause all ([_PauseAllEnd]), and on
-/// the desktop the note button before them, past a line ([QuickNoteCorner]).
+/// of each is in use, then past a line Pause all ([_PauseAllEnd]). No
+/// button stands before them: Ctrl+Shift+N opens the note dialog over the
+/// bar's end ([QuickNoteCorner]), and Ctrl+/ Keys over the window
+/// (`KeysDoor`, under `WindowKeys`; the owner's n15 on design page 97,
+/// A394).
 /// A figure the
 /// server doesn't have reads –; once Windows' figures stopped, each says
 /// why in its tip, and ↻ after Disk starts them again (S270). A new reading changes the figures where
@@ -62,7 +65,7 @@ import 'window_keys.dart' show Keys;
 /// gone, Providers' own button stands in their place, its icon alone with
 /// its tip, so that its eyes can put one back.
 ///
-/// Its right end, from the note button to Pause all, always stands whole at
+/// Its right end, from CPU to Pause all, always stands whole at
 /// its right, and its left end takes the room before it: the agents that
 /// fit stand whole, in their order, and the rest fold away whole, the last
 /// first, Providers' button standing after those that stay with how many
@@ -432,32 +435,21 @@ class StatusBar extends HookConsumerWidget {
       anchor: machineFigures,
       panel: (context, close) => MachinePanel(onClose: close),
     );
-    // The note button, beside the machine's figures, past a line, on the
-    // desktop alone (design page 20, v2): its dialog stands over the bar's
-    // end.
-    final noteButton = QuickNoteCorner(
-      rises: true,
-      anchor: (context, open, toggle) => Center(
-        child: _Item(
-          tip: 'New note',
-          keys: Keys.newNote,
-          on: open,
-          padding: 5,
-          onTap: toggle,
-          children: [Glyph(Glyphs.note, size: 14, color: palette.ink2)],
-        ),
-      ),
+    // Over the bar's end, the note dialog, which Ctrl+Shift+N opens with no
+    // button for it on the desktop window (design page 20, v2; the owner's
+    // n15 on design page 97: the button went), which shows nothing on the
+    // bar.
+    final machineEnds = Row(
+      mainAxisSize: MainAxisSize.min,
+      // What the dialog stands on spans the bar's height, so that it stands
+      // over the bar where the page draws it.
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (ref.watch(windowFrameProvider) != null)
+          const QuickNoteCorner(rises: true),
+        dim(machineEnd),
+      ],
     );
-    final machineEnds = ref.watch(windowFrameProvider) == null
-        ? dim(machineEnd)
-        : Row(
-            mainAxisSize: MainAxisSize.min,
-            // Each control spans the bar's height, as the end's does, so
-            // that what it opens stands where the page draws it.
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: 12,
-            children: [noteButton, line, dim(machineEnd)],
-          );
     final start = switch (said) {
       null => dim(vendorsEnd),
       final said => Row(
@@ -849,32 +841,25 @@ class _Dotted extends StatelessWidget {
 }
 
 /// What a figure of the bar is drawn on (app.css's `.sb-it`): on no ground
-/// until hovered, or while what it opened shows ([on]), as its panel or
-/// the note button's dialog (design page 20's `.sb-it.nb`); its tip saying
-/// what it reads, or naming its [keys].
+/// until hovered, or while what it opened shows ([on]), as its panel; its
+/// tip saying what it reads.
 class _Item extends StatelessWidget {
   const _Item({
     required this.tip,
     required this.onTap,
     required this.children,
-    this.keys,
     this.on = false,
-    this.padding = 4,
   });
 
   final String tip;
   final VoidCallback onTap;
   final List<Widget> children;
 
-  /// The keys that do what it does, which its tip names after [tip], as the
-  /// page draws the note button's (`.qtip`).
-  final SingleActivator? keys;
-
   /// Whether it shows its ground as when hovered, as what it opened stands.
   final bool on;
 
   /// The room on each side of what it holds.
-  final double padding;
+  static const padding = 4.0;
 
   /// How large its icon or mark is, and the room between what it holds.
   static const glyph = 13.0;
@@ -892,11 +877,10 @@ class _Item extends StatelessWidget {
       says: ControlSays.label,
       label: tip,
       tip: tip,
-      keys: keys,
       opaque: true,
       builder: (context, look, content) => Container(
         height: height,
-        padding: EdgeInsets.symmetric(horizontal: padding),
+        padding: const EdgeInsets.symmetric(horizontal: padding),
         decoration: BoxDecoration(
           color: palette.hoverRaised.withValues(
             alpha: palette.hoverRaised.a * look.lit,
@@ -1147,6 +1131,10 @@ class _AccountEnd extends HookConsumerWidget {
                   pairAsks.ask();
                 }
               : null,
+          onKeys: () {
+            close();
+            ref.read(keysAsksProvider).ask();
+          },
         ),
       ),
       panel: (context, close) => PairPhonePanel(onClose: close),
