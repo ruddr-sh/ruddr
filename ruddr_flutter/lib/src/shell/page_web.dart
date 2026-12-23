@@ -3,6 +3,7 @@ import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_inappwebview_android/flutter_inappwebview_android.dart'
@@ -1621,6 +1622,51 @@ class PlacesOnFrames {
   }
 }
 
+/// A load's wait for its page's script to say it's ready, which fails once
+/// it took too long. Its time runs only while the page has a build in the
+/// window: a page away is suspended, so the wait stands still there, and
+/// goes on from where it was (A436).
+class _ReadyWait {
+  static const _longest = Duration(seconds: 30);
+
+  final _done = Completer<void>();
+  final _passed = clock.stopwatch();
+  Timer? _rest;
+
+  /// Completes once its script is ready, or fails as its load did.
+  Future<void> get done => _done.future;
+
+  /// Runs its time while the page is [inWindow], else has it stand still.
+  void run({required bool inWindow}) {
+    if (_done.isCompleted || inWindow == _passed.isRunning) return;
+    if (inWindow) {
+      _passed.start();
+      _rest = Timer(
+        _longest - _passed.elapsed,
+        () => fail(TimeoutException('no word from its script', _longest)),
+      );
+    } else {
+      _passed.stop();
+      _rest?.cancel();
+    }
+  }
+
+  /// Its script is ready.
+  void ready() {
+    _rest?.cancel();
+    if (!_done.isCompleted) _done.complete();
+  }
+
+  /// Its load failed, as [error] says, whether or not it waits here yet.
+  void fail(Object error) {
+    _rest?.cancel();
+    if (_done.isCompleted) return;
+    _done
+      ..future.ignore()
+      ..completeError(error);
+  }
+}
+
 /// A page on WebView2, its script in the page's world. Its view is kept
 /// alive from one build to the next, as a site's is, through the plugin's
 /// InAppWebViewKeepAlive, so that a pane that takes it after another shows
@@ -1650,7 +1696,9 @@ class _WebSurface implements PageSurface {
   var _built = 0;
   var _paused = false;
   var _disposed = false;
-  Completer<void>? _ready;
+
+  /// The last load's wait for its page's script.
+  _ReadyWait? _ready;
 
   /// The controller of its build in the window, now or once it's built next.
   Future<PlatformInAppWebViewController> get _controller async {
@@ -1767,6 +1815,7 @@ class _WebSurface implements PageSurface {
 
   void _builtNow(bool built) {
     _built += built ? 1 : -1;
+    _ready?.run(inWindow: _built > 0);
     if (_disposed && _built == 0) _letGo();
   }
 
@@ -1795,12 +1844,7 @@ class _WebSurface implements PageSurface {
   /// tells, as it does after one, whose script was ready on what the view
   /// showed for its error (L256).
   void _failedNow(LoadFailed failed) {
-    final ready = _ready;
-    if (ready != null && !ready.isCompleted) {
-      ready
-        ..future.ignore()
-        ..completeError(failed);
-    }
+    _ready?.fail(failed);
     // What its view shows instead is no page of its own.
     _titled('');
     _failedIn = _loads;
@@ -1809,13 +1853,7 @@ class _WebSurface implements PageSurface {
 
   /// Its renderer went: a page loading waits no more, and it tells.
   void _lost() {
-    final ready = _ready;
-    if (ready != null && !ready.isCompleted) {
-      // Its load may not wait on it yet.
-      ready
-        ..future.ignore()
-        ..completeError(StateError('its renderer went'));
-    }
+    _ready?.fail(StateError('its renderer went'));
     if (!_gone.isClosed) _gone.add(null);
   }
 
@@ -1845,8 +1883,7 @@ class _WebSurface implements PageSurface {
           },
         );
     on('ruddrReady', (json) {
-      final ready = _ready;
-      if (ready != null && !ready.isCompleted) ready.complete();
+      _ready?.ready();
       return PageReady(
         address: json['address'] as String? ?? '',
         name: json['name'] as String?,
@@ -1974,11 +2011,12 @@ class _WebSurface implements PageSurface {
     await _schemed;
     // Its build may have gone meanwhile.
     final controller = await _controller;
-    final ready = _ready = Completer<void>();
+    final ready = _ready = _ReadyWait();
     // A failure of the load before holds no title back.
     _loads++;
     await controller.loadUrl(urlRequest: URLRequest(url: WebUri.uri(url)));
-    await ready.future.timeout(const Duration(seconds: 30));
+    ready.run(inWindow: _built > 0);
+    await ready.done;
   }
 
   @override
@@ -2151,11 +2189,13 @@ class _WebSurface implements PageSurface {
     return _putSendKey();
   }
 
-  /// Its view goes once no build of it is in the window.
+  /// Its view goes once no build of it is in the window, and a page loading
+  /// waits no more: away, no time would end its wait.
   @override
   void dispose() {
     if (_disposed) return;
     _disposed = true;
+    _ready?.fail(StateError('its view was let go'));
     unawaited(_frames?.cancel());
     unawaited(_sendKeys?.cancel());
     // Its view's host forgets it took the key, in the window or not.
