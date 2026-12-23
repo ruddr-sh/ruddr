@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import 'beam.dart';
+import 'kept_paint.dart';
 import 'loop_steps.dart';
 import 'shown_fade.dart';
 import 'whole_pixels.dart';
@@ -335,7 +336,10 @@ class _AvatarState extends State<Avatar> {
                   ),
                 ),
               ),
-              null => CustomPaint(
+              // Its face kept as an image while it draws the same, so that
+              // a frame draws it with no layer of its own (A428): its
+              // circle is cut once, as its painter draws it.
+              null => KeptPaint(
                 painter: _AvatarPainter(
                   beam: beam,
                   look: _look,
@@ -344,6 +348,7 @@ class _AvatarState extends State<Avatar> {
                   quiet: widget.quiet,
                   ink: palette.ink3,
                 ),
+                reach: _AvatarPainter.reach,
               ),
             },
           ),
@@ -458,6 +463,10 @@ class _AvatarPainter extends CustomPainter {
       _dashedCircle(canvas, centre, radius + 1.5, ink);
     }
   }
+
+  /// How far it draws past its box: a quiet one's dashed ring, 1.5 px past
+  /// its circle and 1 px thick.
+  static const reach = 2.0;
 
   /// How far the face looks aside at the glance's height, in the beam's 36
   /// units, so it scales with the avatar (avatars.md, P1).
