@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:ruddr_server/src/generated/protocol.dart';
@@ -895,6 +896,107 @@ void main() {
           },
         );
       });
+
+      group(
+        'Given a chat in the git repository "app" whose decision shell/p1 "Which way?" is linked to the commit "Speed the parser", and whose page design holds twenty notes of yours, 5,000 characters each,',
+        () {
+          final long = ('Wider. ' * 715).trim();
+          late ModelWorld world;
+          late ({Teammate chat, String repository, int decisionId, int pageId})
+          scene;
+
+          setUpAll(() async {
+            world = await ModelWorld.start(sessionBuilder);
+            scene = await sceneIn(
+              world,
+              markdown: whichWay,
+              subject: 'Speed the parser',
+              note: long,
+            );
+            for (var note = 2; note <= 20; note++) {
+              await world.world.pages.note(
+                scene.pageId,
+                version: 1,
+                path: '#rules',
+                element: 'Rules',
+                text: long,
+              );
+            }
+          });
+
+          group(
+            'when an app reads the chat by itself naming cards, an old app reads it naming none, and a device\'s stream that names cards brings it,',
+            () {
+              late ChatModel cards;
+              late ChatModel old;
+              late ModelStream stream;
+
+              /// The records [model] holds: shell/p1 and design.
+              ({ChatDecision decision, ChatPageState page}) recordsIn(
+                ChatModel model,
+              ) => (decision: model.decisions.single, page: model.pages.single);
+
+              setUpAll(() async {
+                final chatId = scene.chat.chatId;
+                cards = await world.models.model(chatId, cards: true);
+                old = await world.models.model(chatId);
+                stream = world.watch(
+                  view: viewOf('phone'),
+                  app: 1,
+                  cards: true,
+                );
+                await world.wholeModelOf(stream, chatId);
+              });
+
+              test(
+                'then the read naming cards holds shell/p1 and design as the stream does.',
+                () {
+                  final read = recordsIn(cards);
+                  expect(
+                    (jsonEncode(read.decision), jsonEncode(read.page)),
+                    (
+                      jsonEncode(decisionIn(stream, scene.decisionId)),
+                      jsonEncode(pageIn(stream, scene.pageId)),
+                    ),
+                  );
+                },
+              );
+
+              test(
+                'then the read naming cards takes less than a tenth of the old app\'s.',
+                () {
+                  expect(
+                    jsonEncode(cards).length,
+                    lessThan(jsonEncode(old).length / 10),
+                  );
+                },
+              );
+
+              test(
+                'then the old app\'s read holds each note\'s words, and the commit shell/p1 is linked to.',
+                () {
+                  final read = recordsIn(old);
+                  expect(
+                    {
+                      'notes': [
+                        for (final entry in read.page.thread) entry.text,
+                      ],
+                      'commits': [
+                        for (final commit in read.decision.version.commits!)
+                          commit.subject,
+                      ],
+                    },
+                    {
+                      'notes': List.filled(20, long),
+                      'commits': ['Speed the parser'],
+                    },
+                  );
+                },
+              );
+            },
+          );
+        },
+      );
 
       group('Given a chat in the git repository "app" whose decision shell/p1 "Which way?" is linked to the commit "Speed the parser", and whose page design holds your note "Wider", '
           'and eight turns of yours since, its pages two items each,', () {

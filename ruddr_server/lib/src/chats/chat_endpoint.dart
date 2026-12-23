@@ -20,10 +20,12 @@ class ChatEndpoint extends Endpoint {
 
   /// Chat [chatId]'s model whole, as `chats.watchModels` sends a chat's
   /// (S154), read once: for a chat it doesn't list, as an archived one,
-  /// as it opens. Nothing of it follows. `notFound` for a chat the server
-  /// doesn't have.
-  Future<ChatModel> model(Session session, int chatId) =>
-      RuddrServices.chatModels.model(chatId);
+  /// or hasn't brought yet (A455), as it opens. Nothing of it follows. With
+  /// [cards], the app takes each decision and page as its card reads it,
+  /// as `chats.watchModels` has it (S527); an app from before names none,
+  /// and takes each whole. `notFound` for a chat the server doesn't have.
+  Future<ChatModel> model(Session session, int chatId, {bool? cards}) =>
+      RuddrServices.chatModels.model(chatId, cards: cards ?? false);
 
   /// The page of chat [chatId]'s history ending at the cursor [before],
   /// above its current turn (S154): its items cut as its model's are, with

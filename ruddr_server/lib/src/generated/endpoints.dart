@@ -1342,6 +1342,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<int>(),
               nullable: false,
             ),
+            'cards': _is.ParameterDescription(
+              name: 'cards',
+              type: _is.getType<bool?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -1350,6 +1355,7 @@ class Endpoints extends _is.EndpointDispatch {
               ) async => (endpoints['chat'] as _islzekqx.ChatEndpoint).model(
                 session,
                 params['chatId'],
+                cards: params['cards'],
               ),
         ),
         'history': _is.MethodConnector(

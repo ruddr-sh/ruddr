@@ -24,7 +24,8 @@ import 'staged.dart';
 /// kept current from the one stream of the list alone, from the window's
 /// start. A chat's thread, its cards, its draft, its map, its state and its
 /// threads draw from it, so that opening a chat draws it as it stands, and
-/// reads nothing.
+/// reads nothing. One you open before its model has come, as others' come
+/// ahead of it on a slow network, is read by itself (A455).
 ///
 /// It also keeps where you left each chat, and the decisions and pages the
 /// pages of a chat's history you read hold ([ChatModels.leftOf],
@@ -33,23 +34,29 @@ final chatModelsProvider = NotifierProvider<ChatModels, Map<ChatId, ChatModel>>(
   ChatModels.new,
 );
 
-/// The chat open now when it's archived, which the store reads the model
-/// of as it opens.
-final _openArchivedProvider = Provider<ChatId?>((ref) {
-  final open = ref.watch(openChatProvider);
-  return open != null && open.archived ? open.id : null;
+/// A chat as it opens, and whether it's archived, which its row says once
+/// the list has come.
+typedef _Opened = ({ChatId chat, bool archived});
+
+/// The chat open now, however it was opened, whose model the store reads
+/// by itself when no stream brings it, or others' come ahead of it.
+final _openedProvider = Provider<_Opened?>((ref) {
+  final chat = ref.watch(openChatIdProvider);
+  if (chat == null) return null;
+  return (chat: chat, archived: ref.watch(openChatProvider)?.archived ?? false);
 });
 
 /// [chat]'s model, as the store holds it now; null while the store holds
-/// none, before the list's first models come, for a chat not listed and
-/// for an archived one until its model is read as it opens.
+/// none, before its own comes, on the stream or read by itself as it
+/// opens, and for a chat not listed.
 final chatModelProvider = Provider.autoDispose.family<ChatModel?, ChatId>(
   (ref, chat) => ref.watch(chatModelsProvider.select((models) => models[chat])),
 );
 
 /// The models the stream keeps current, by their chats: the store's, but
-/// an archived chat's, read once as it opens, whose pages and decisions
-/// stand as they did then (A138).
+/// one read by itself as its chat opened, an archived chat's or one the
+/// stream hasn't brought yet, whose pages and decisions stand as they did
+/// then (A138).
 final liveChatModelsProvider = Provider<Map<ChatId, ChatModel>>((ref) {
   final models = ref.watch(chatModelsProvider);
   final store = ref.read(chatModelsProvider.notifier);
@@ -229,11 +236,17 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
   /// The chats the stream lists now.
   final _listed = <ChatId>{};
 
-  /// The archived chat open now, whose model the store read as it opened
-  /// ([Backend.model]), since the stream lists no archived chat; and how
-  /// many such reads went out, a later one dropping an earlier's answer.
-  ChatId? _archived;
-  var _reads = 0;
+  /// The chat open now, whose model the store reads by itself
+  /// ([Backend.model]) when it's archived, since the stream lists no
+  /// archived chat, or when others' models come ahead of its own (A455).
+  _Opened? _opened;
+
+  /// The reads of such models on their way, one per chat.
+  final _modelReads = KeyedReads<ChatId>();
+
+  /// The chats whose model held was read by itself, since the stream last
+  /// dropped, and hasn't come on it.
+  final _byThemselves = <ChatId>{};
 
   @override
   Map<ChatId, ChatModel> build() {
@@ -261,7 +274,8 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
         );
     ref.onDispose(heard.cancel);
     _listed.clear();
-    _archived = null;
+    _modelReads.dropAll();
+    _byThemselves.clear();
     _fills.clear();
     _fillReads.dropAll();
     listenSelf((was, models) {
@@ -279,39 +293,77 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
       _fills.removeWhere((chat, _) => !models.containsKey(chat));
       ref.read(historyHeldProvider.notifier).keepOnly(models);
     });
-    ref.listen(_openArchivedProvider, (_, chat) {
-      unawaited(_openArchived(chat));
-    }, fireImmediately: true);
+    ref.listen(_openedProvider, (_, opened) => _open(opened));
+    // None is listed yet: what's open now is read as the list comes, an
+    // archived one's as its row says so.
+    _opened = ref.read(_openedProvider);
+    if (_opened case (:final chat, archived: true)?) {
+      unawaited(_readModel(chat));
+    }
     return const {};
   }
 
-  /// [chat], an archived chat that opens, or none as it closes (S154's
-  /// `chat.model`; A131): its model read once, kept while it's open, its
-  /// thread drawing once it comes, nothing else read. The one open before
-  /// goes, unless the stream lists it now, as once it's reopened, whose
-  /// model the stream's replaces.
-  Future<void> _openArchived(ChatId? chat) async {
-    final was = _archived;
-    if (was == chat) return;
-    _archived = chat;
-    final read = ++_reads;
-    if (was != null && !_listed.contains(was)) {
+  /// [opened], the chat that opens, or none as it closes: its model is read
+  /// by itself where it must be ([_readOpened]). An archived one that was
+  /// open goes, unless the stream lists it now, as once it's reopened,
+  /// whose model the stream's replaces; one the stream still brings stays,
+  /// for its own to take its place.
+  void _open(_Opened? opened) {
+    if (_opened case (chat: final was, archived: true)?
+        when was != opened?.chat && !_listed.contains(was)) {
+      _modelReads.drop(was);
+      _byThemselves.remove(was);
       _left.remove(was);
       state = {...state}..remove(was);
     }
-    if (chat == null || _listed.contains(chat)) return;
-    await _readArchived(chat, read);
+    _opened = opened;
+    _readOpened();
   }
 
-  /// Reads [chat]'s model, the archived chat open now, as the store's
-  /// [read]th read: its thread draws it once it comes, or says why it
-  /// failed (A182), unless another read or the list took its place since.
-  Future<void> _readArchived(ChatId chat, int read) async {
+  /// Reads the open chat's model by itself (`chat.model`) while the store
+  /// holds none and no read of it is on its way: an archived chat's, which
+  /// no stream brings (S154; A131), and one others' models come ahead of,
+  /// as when Ruddr starts on a slow network (A455).
+  void _readOpened() {
+    if (_opened case (:final chat, :final archived)?
+        when (archived || _behindOthers(chat)) &&
+            !state.containsKey(chat) &&
+            !_modelReads.reading(chat)) {
+      unawaited(_readModel(chat));
+    }
+  }
+
+  /// Whether others' models come ahead of [chat]'s on the stream: while a
+  /// listing's are on their way, in its order, unless [chat]'s is the next.
+  /// The next comes no sooner read by itself, since the two share the
+  /// network, nor does one listed once they're all in.
+  bool _behindOthers(ChatId chat) => switch (_listing) {
+    final listing? =>
+      listing.where((each) => !_come.contains(each)).firstOrNull != chat,
+    null => false,
+  };
+
+  /// Reads [chat]'s model by itself: its thread draws it once it comes,
+  /// unless the stream's came first. One that fails is the stream's to
+  /// bring; an archived chat's thread says why it failed (A182).
+  ///
+  /// It isn't caught up with its chat until the stream's comes: what you
+  /// send meanwhile waits for its copy there with no clock running (S301).
+  Future<void> _readModel(ChatId chat) async {
+    final read = _modelReads.begin(chat);
     _changes.add(ChatModelReading(chat));
     final ChatModel model;
     try {
       model = await ref.read(backendProvider).model(chat);
     } catch (error, stack) {
+      if (!ref.mounted || !read.lands) return;
+      read.end();
+      if (_opened != (chat: chat, archived: true) || state.containsKey(chat)) {
+        debugPrint(
+          'chat.model of ${chat.value}, which the stream brings: $error',
+        );
+        return;
+      }
       FlutterError.reportError(
         FlutterErrorDetails(
           exception: error,
@@ -320,22 +372,24 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
           context: ErrorDescription("while reading an archived chat's model"),
         ),
       );
-      if (ref.mounted && read == _reads && !_listed.contains(chat)) {
-        _changes.add(ChatModelFailed(chat, error));
-      }
+      _changes.add(ChatModelFailed(chat, error));
       return;
     }
-    if (!ref.mounted || read != _reads || _listed.contains(chat)) return;
+    if (!ref.mounted || !read.lands) return;
+    read.end();
+    if (state.containsKey(chat)) return;
+    _byThemselves.add(chat);
     _heardDraft(chat, model.draft);
-    state = {...state, chat: model};
-    _changes.add(ChatModelWhole(model));
+    final held = model.copyWith(caughtUp: false);
+    state = {...state, chat: held};
+    _changes.add(ChatModelWhole(held));
   }
 
   /// Reads [chat]'s model again, the archived chat open now, whose read
   /// failed (A182), unless the store holds it since.
   void readAgain(ChatId chat) {
-    if (chat != _archived || state.containsKey(chat)) return;
-    unawaited(_readArchived(chat, ++_reads));
+    if (chat != _opened?.chat || state.containsKey(chat)) return;
+    unawaited(_readModel(chat));
   }
 
   /// What changes in [chat] from now on, as the store takes it: its model
@@ -468,22 +522,31 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
   }
 
   void _take(ChatModelChange change) {
+    // What the threads hear of it: a model as the store takes it.
+    var told = change;
     switch (change) {
       case ChatsListed(:final chats):
         _listing = chats;
         _come.clear();
         _listedIfAll();
+        // One open since before they were listed, as the chat Ruddr comes
+        // back to or a notification's.
+        _readOpened();
       case ChatModelWhole(model: final whole):
-        _heardDraft(whole.chat, whole.draft);
         _listed.add(whole.chat);
         var model = whole;
         if (state[whole.chat] case final was?) {
-          _letGo(whole.chat, was, whole);
-          model = _keeping(was, whole);
-          _readComingAgain(whole.chat);
+          final byItself = _byThemselves.remove(whole.chat);
+          if (byItself) model = _newest(was, whole);
+          _letGo(whole.chat, was, model);
+          model = _keeping(was, model);
+          // What it read above its turn since comes on this stream.
+          if (!byItself) _readComingAgain(whole.chat);
         }
+        _heardDraft(model.chat, model.draft);
         _comingIn(model);
         state = {...state, model.chat: model};
+        told = ChatModelWhole(model);
         if (_listing case final listing?) {
           // A chat listed as the listing goes on joins it, as the server
           // builds its model after those it listed.
@@ -610,6 +673,7 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
       case ChatModelsDropped():
         // A read on its way may not fit the models that come whole again.
         _fillReads.dropAll();
+        _byThemselves.clear();
         // Nothing is caught up while the stream is away, each model kept
         // until its own comes whole again (S301).
         if (state.values.any((model) => model.caughtUp)) {
@@ -624,7 +688,7 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
       case ChatModelReading():
       case ChatModelFailed():
     }
-    _changes.add(change);
+    _changes.add(told);
   }
 
   /// [chat]'s model with [change], once the store holds it, which the
@@ -688,8 +752,8 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
   }
 
   /// The listing under way has all its models, each held as it came: the
-  /// chats it doesn't list leave, but an archived chat's open now, and
-  /// where you left a chat that left the list goes.
+  /// chats it doesn't list leave, but the chat open now whose model was
+  /// read by itself, and where you left a chat that left the list goes.
   void _listedAll() {
     final listing = _listing ?? const <ChatId>[];
     _listing = null;
@@ -697,8 +761,11 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
     _listed
       ..clear()
       ..addAll(listing);
-    final archived = _archived;
-    bool stays(ChatId chat) => _listed.contains(chat) || chat == archived;
+    final opened = _opened;
+    bool stays(ChatId chat) =>
+        _listed.contains(chat) ||
+        chat == opened?.chat &&
+            (opened!.archived || _byThemselves.contains(chat));
     if (state.keys.every(stays)) return;
     state = {
       for (final MapEntry(key: chat, value: model) in state.entries)
@@ -826,6 +893,27 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
           if (part == ModelPart.records || was.follows.contains(part)) part,
       },
     );
+  }
+
+  /// [whole], a chat's model as the stream brings it, with the newer of its
+  /// turn and draft and those of [read], the model read by itself
+  /// meanwhile (A455): the stream's may have been built before that read,
+  /// and waited behind other chats'. Its turn is then the older when
+  /// [read]'s holds its last line and lines after it, as a turn's lines
+  /// only come after one another; what the stream tells next brings them
+  /// again, each by its id. A draft's version says its own.
+  static ChatModel _newest(ChatModel read, ChatModel whole) {
+    bool queued(ThreadItem item) => item is YourMessage && item.queued;
+    final last = whole.turn.items.where((item) => !queued(item)).lastOrNull;
+    final at = read.turn.items.indexWhere((item) => item.id == last?.id);
+    final older =
+        at >= 0 && !read.turn.items.skip(at + 1).every((item) => queued(item));
+    return (older ? whole.withTurn(read.turn, fillKey: read.fillKey) : whole)
+        .copyWith(
+          draft: (read.draft?.version ?? -1) > (whole.draft?.version ?? -1)
+              ? read.draft
+              : null,
+        );
   }
 
   /// Whether [held] is a page [chat] holds, which its agent hasn't

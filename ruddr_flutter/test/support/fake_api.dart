@@ -207,8 +207,19 @@ class FakeApi implements ServerApi {
       ),
     );
     for (final chat in listed) {
-      _tellModel(stream, chat);
+      if (!modelsInLine.contains(chat)) _tellModel(stream, chat);
     }
+  }
+
+  /// The chats listed whose models wait behind others' on the models'
+  /// stream, until [letModelCome] lets each come.
+  final modelsInLine = <int>{};
+
+  /// Lets [chat]'s model, in line behind others', come on the models'
+  /// stream, its turn its newest page as it stands now.
+  void letModelCome(int chat) {
+    modelsInLine.remove(chat);
+    _tellModel(modelStreams.last, chat);
   }
 
   /// Tells [chat]'s model whole on [stream], its turn its newest page with
@@ -395,9 +406,14 @@ class FakeApi implements ServerApi {
   /// Each chat's model whole, by the chat, which [model] gives.
   final wholeModels = <int, wire.ChatModel>{};
 
+  /// While a chat is here, each read of its model answers only once its
+  /// own completes.
+  final modelReadsHeld = <int, Completer<void>>{};
+
   @override
   Future<wire.ChatModel> model(int chatId) async {
     calls.add(['model', chatId]);
+    if (modelReadsHeld[chatId] case final held?) await held.future;
     return wholeModels[chatId] ??
         (throw StateError('no model of chat $chatId'));
   }
