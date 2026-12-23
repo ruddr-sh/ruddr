@@ -30,11 +30,13 @@ import 'push.dart';
 // on Android and iOS alike. Each runtime has a root of its own, so that
 // nothing of one that ended reaches the next.
 
-/// What a paired runtime is made with: the phone's push, its way through
+/// What a paired runtime is made with: the phone's push, keeping in the
+/// phone's keychain whether it owes Google its forgetting, its steps at
+/// Firebase in the queue of the app's run's push identity, its way through
 /// Anywhere, and its server's API at where its ways in find it. A test
 /// stands in for each.
 typedef PairedStarts = ({
-  PushStarts Function() push,
+  PushStarts Function(TokenKeep keep, PushIdentity identity) push,
   AnywhereWay Function(TokenKeep keep) anywhere,
   ServerApi Function(LocalServer server) api,
 });
@@ -62,13 +64,15 @@ final class PairedRuntime {
   );
 
   /// A runtime for the phone on [platform] that keeps [keep], with its
-  /// build's address [built], made with [starts]: its ways hold the PC
+  /// build's address [built], made with [starts], its push's steps at
+  /// Firebase in [identity]'s queue: its ways hold the PC
   /// [keep] keeps, read on the phone alone, and nothing is looked at,
   /// dialled, watched or registered until [start].
   static Future<PairedRuntime> make({
     required TokenKeep keep,
     required Uri? built,
     required TargetPlatform platform,
+    required PushIdentity identity,
     PairedStarts? starts,
   }) async {
     starts ??= phoneStarts;
@@ -82,7 +86,7 @@ final class PairedRuntime {
     return PairedRuntime._(
       keep,
       platform,
-      starts.push(),
+      starts.push(keep, identity),
       anywhere,
       ways,
       ServerBackend(api),
@@ -322,7 +326,9 @@ final class PhoneRuntimes extends ChangeNotifier {
   /// [kept] reads of what the device keeps as it's made: a launch that
   /// finds a token in the keychain builds a paired runtime and starts it;
   /// one that finds none reads the PC kept, to name it, and starts nothing
-  /// outside the phone. The demo's root runs on what [demo] makes, a
+  /// outside the phone but the forgetting it still owes Google, where a
+  /// pairing ended with no network (L497; [PushStarts.forgetOwed]). The
+  /// demo's root runs on what [demo] makes, a
   /// [DemoBackend] on the clock's time unless given.
   static Future<PhoneRuntimes> launch({
     required TokenKeep keep,
@@ -341,6 +347,14 @@ final class PhoneRuntimes extends ChangeNotifier {
       demo ?? DemoBackend.new,
     );
     if (await _holdsToken(keep)) {
+      // A phone paired owes Google no forgetting: one a reset wrote before
+      // the app stopped, its token still kept, goes, and the reset, heard
+      // again, owes it again (L497).
+      try {
+        await keep.oweForgetting(false);
+      } catch (_) {
+        // Owed still, till a pairing kept or a forgetting done clears it.
+      }
       final runtime = await runtimes._make();
       await runtime.start();
       runtimes._root = PhoneRoot._(
@@ -351,6 +365,10 @@ final class PhoneRuntimes extends ChangeNotifier {
       );
     } else {
       runtimes._root = await runtimes._unpaired();
+      // A pairing that ended with no network left Google its push token
+      // and its installation to forget: deleted now (L497), behind the
+      // window, which waits for none of it.
+      unawaited(runtimes._starts.push(keep, runtimes._identity).forgetOwed());
     }
     return runtimes;
   }
@@ -359,6 +377,10 @@ final class PhoneRuntimes extends ChangeNotifier {
   final Uri? _built;
   final TargetPlatform _platform;
   final PairedStarts _starts;
+
+  /// The phone's push identity at Firebase, the app's run's, which each of
+  /// its runtimes' pushes shares (L497).
+  final _identity = PushIdentity();
 
   /// What each root starts from of what the device keeps, read again as
   /// each is made: one made after the launch, as a pairing's or a reset's,
@@ -396,6 +418,7 @@ final class PhoneRuntimes extends ChangeNotifier {
       keep: _keep,
       built: _built,
       platform: _platform,
+      identity: _identity,
       starts: _starts,
     );
     // A reset heard ends it at once: what it reaches outside the phone

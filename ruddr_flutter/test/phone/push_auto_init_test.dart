@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/token_keep.dart';
 import 'package:ruddr_flutter/src/phone/push.dart';
 import 'package:xml/xml.dart';
 
@@ -31,17 +32,15 @@ String? _androidAutoInit() =>
         .map((data) => data.getAttribute('android:value'))
         .singleOrNull;
 
-/// FCM's auto-init as the iPhone's Info.plist sets it, by its value's
-/// element: none for none.
-String? _iPhoneAutoInit() {
+/// What the iPhone's Info.plist sets [key] to, by its value's element:
+/// none for none.
+String? _iPhoneSets(String key) {
   final dict = XmlDocument.parse(
     File('ios/Runner/Info.plist').readAsStringSync(),
   ).rootElement.childElements.single.childElements.toList();
   // A plist's dict holds each key's element before its value's.
   for (var at = 0; at + 1 < dict.length; at += 2) {
-    if (dict[at].innerText == 'FirebaseMessagingAutoInitEnabled') {
-      return dict[at + 1].name.local;
-    }
+    if (dict[at].innerText == key) return dict[at + 1].name.local;
   }
   return null;
 }
@@ -74,7 +73,13 @@ void main() {
   test("Given the iPhone app's Info.plist, "
       'when Firebase reads it as the app starts, '
       "then FCM's auto-init is off.", () {
-    expect(_iPhoneAutoInit(), 'false');
+    expect(_iPhoneSets('FirebaseMessagingAutoInitEnabled'), 'false');
+  });
+
+  test("Given the iPhone app's Info.plist, "
+      'when Firebase reads it as the app starts, '
+      'then its data collection is off, so it logs no heartbeat (L497).', () {
+    expect(_iPhoneSets('FirebaseDataCollectionDefaultEnabled'), 'false');
   });
 
   group(
@@ -93,7 +98,10 @@ void main() {
         'when its push starts and is asked for its target, '
         "then FCM's auto-init is turned on before the target is asked for.",
         () async {
-          final push = await FirebasePushStarts().start();
+          final push = await FirebasePushStarts(
+            KeychainTokens(),
+            PushIdentity(),
+          ).start();
           await push!.token();
 
           expect(_autoInitAndTarget(firebase), [
@@ -107,7 +115,7 @@ void main() {
         'when its push starts, then ends, '
         "then FCM's auto-init is turned on, then off again, which FCM keeps for the next launch.",
         () async {
-          final starts = FirebasePushStarts();
+          final starts = FirebasePushStarts(KeychainTokens(), PushIdentity());
           await starts.start();
           await starts.end();
 
@@ -136,7 +144,10 @@ void main() {
         'when its push starts and is asked for its target, '
         "then FCM's auto-init is turned on before the target is asked for.",
         () async {
-          final push = await FirebasePushStarts().start();
+          final push = await FirebasePushStarts(
+            KeychainTokens(),
+            PushIdentity(),
+          ).start();
           await push!.token();
 
           expect(_autoInitAndTarget(firebase), [
@@ -150,7 +161,7 @@ void main() {
         'when its push starts, then ends, '
         "then FCM's auto-init is turned on, then off again, which FCM keeps for the next launch.",
         () async {
-          final starts = FirebasePushStarts();
+          final starts = FirebasePushStarts(KeychainTokens(), PushIdentity());
           await starts.start();
           await starts.end();
 

@@ -17,9 +17,15 @@ class FakeAndroidNotifications {
   /// What shows, each by its tag and its id.
   final shown = <(String?, int), Map<Object?, Object?>>{};
 
+  /// Whether they fail to start, as a phone's that refuses their setup.
+  var failToStart = false;
+
   Future<Object?> _handle(MethodCall call) async {
     switch (call.method) {
       case 'initialize':
+        if (failToStart) {
+          throw PlatformException(code: 'error', message: 'Not set up');
+        }
         return true;
       case 'show':
         final shown = call.arguments as Map<Object?, Object?>;

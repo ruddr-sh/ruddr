@@ -21,11 +21,14 @@ abstract interface class TokenKeep {
 
   /// Keeps [token], a new pairing's, which you weren't told of yet: with
   /// the PC kept, when there's one, as its push's code pairs a phone again
-  /// at the PC it reaches.
+  /// at the PC it reaches. A phone paired again owes Google no forgetting
+  /// ([owesForgetting]): its push token and its installation are this
+  /// pairing's.
   Future<void> write(String token);
 
   /// Keeps [token] with [pc], as the phone pairs with [pc] on the Wi-Fi: as
   /// one entry, in place of what was kept, which you weren't told of yet.
+  /// A phone paired again owes Google no forgetting, as with [write].
   Future<void> writePaired(String token, PairedPc pc);
 
   /// Forgets the token: the server no longer takes it. The PC stays.
@@ -67,6 +70,15 @@ abstract interface class TokenKeep {
   /// Keeps [at] as where Anywhere last reached [server], in place of what
   /// was kept.
   Future<void> keepAnywhereAt(String server, AnywhereAt at);
+
+  /// Whether the phone still owes Google its forgetting (L497): a pairing
+  /// ended, owing it from before its token went, and its push token and
+  /// its installation at Firebase weren't both deleted yet, as with no
+  /// network then, nor was a pairing kept since.
+  Future<bool> owesForgetting();
+
+  /// Keeps whether the phone owes Google its forgetting ([owesForgetting]).
+  Future<void> oweForgetting(bool owed);
 }
 
 /// Where Anywhere reached a server (A332): the [relays] and the direct
@@ -115,6 +127,9 @@ final class KeychainTokens implements TokenKeep {
   /// Where Anywhere last reached its server, and which server that was.
   static const _anywhereAt = 'ruddr.anywhere.at';
 
+  /// Whether the phone owes Google its forgetting.
+  static const _forgettingOwed = 'ruddr.push.forgetting-owed';
+
   /// The phone's key as this keychain read or made it: two claims that ask
   /// at once, as Scan reopened while its first claims, are given the same.
   Future<PhoneKey>? _key;
@@ -136,6 +151,7 @@ final class KeychainTokens implements TokenKeep {
     } else {
       await _storage.write(key: _token, value: token);
     }
+    await _storage.delete(key: _forgettingOwed);
   }
 
   @override
@@ -146,6 +162,7 @@ final class KeychainTokens implements TokenKeep {
     try {
       await _storage.delete(key: _told);
       await _storage.delete(key: _token);
+      await _storage.delete(key: _forgettingOwed);
     } catch (_) {
       // The pairing's entry is read before either.
     }
@@ -240,6 +257,15 @@ final class KeychainTokens implements TokenKeep {
   }
 
   @override
+  Future<bool> owesForgetting() async =>
+      await _storage.read(key: _forgettingOwed) != null;
+
+  @override
+  Future<void> oweForgetting(bool owed) => owed
+      ? _storage.write(key: _forgettingOwed, value: '1')
+      : _storage.delete(key: _forgettingOwed);
+
+  @override
   Future<void> keepAnywhereAt(String server, AnywhereAt at) => _storage.write(
     key: _anywhereAt,
     value: jsonEncode({
@@ -298,6 +324,7 @@ final class MemoryTokens implements TokenKeep {
   Future<void> write(String token) async {
     _token = token;
     _told = false;
+    forgettingOwed = false;
   }
 
   @override
@@ -305,6 +332,7 @@ final class MemoryTokens implements TokenKeep {
     _token = token;
     this.pc = pc;
     _told = false;
+    forgettingOwed = false;
   }
 
   @override
@@ -356,6 +384,15 @@ final class MemoryTokens implements TokenKeep {
     anywhere = (server: server, at: at);
     _anywhereKept.add(at);
   }
+
+  /// Whether the phone owes Google its forgetting.
+  var forgettingOwed = false;
+
+  @override
+  Future<bool> owesForgetting() async => forgettingOwed;
+
+  @override
+  Future<void> oweForgetting(bool owed) async => forgettingOwed = owed;
 
   /// Each place Anywhere keeps, as it keeps it.
   Stream<AnywhereAt> get anywhereKept => _anywhereKept.stream;

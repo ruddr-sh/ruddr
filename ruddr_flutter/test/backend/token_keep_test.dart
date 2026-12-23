@@ -107,6 +107,40 @@ void main() {
   });
 
   test(
+    'Given the keychain keeping Studio-PC, its token forgotten by a reset, owing Google its forgetting, '
+    'when its push\'s code pairs the phone again with "new-token", '
+    'then on its next start it owes Google no forgetting (L497).',
+    () async {
+      final entries = <String, String>{};
+      await KeychainTokens(_Entries(entries)).writePaired('old-token', studio);
+      await KeychainTokens(_Entries(entries)).oweForgetting(true);
+      await KeychainTokens(_Entries(entries)).clear();
+
+      await KeychainTokens(_Entries(entries)).write('new-token');
+      final owed = await KeychainTokens(_Entries(entries)).owesForgetting();
+
+      expect(owed, isFalse);
+    },
+  );
+
+  test(
+    'Given the keychain keeping Studio-PC, its token forgotten by a reset, owing Google its forgetting, '
+    'when the phone pairs with Office-PC on the Wi-Fi with "new-token", '
+    'then on its next start it owes Google no forgetting (L497).',
+    () async {
+      final entries = <String, String>{};
+      await KeychainTokens(_Entries(entries)).writePaired('old-token', studio);
+      await KeychainTokens(_Entries(entries)).oweForgetting(true);
+      await KeychainTokens(_Entries(entries)).clear();
+
+      await KeychainTokens(_Entries(entries)).writePaired('new-token', office);
+      final owed = await KeychainTokens(_Entries(entries)).owesForgetting();
+
+      expect(owed, isFalse);
+    },
+  );
+
+  test(
     'Given the keychain keeping "old-token" with Studio-PC as A314 wrote it, with no EndpointId, '
     'when the phone starts, '
     'then it reads "old-token" with Studio-PC, and no EndpointId.',
