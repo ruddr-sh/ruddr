@@ -39,7 +39,7 @@ void main() {
 
       testWidgets(
         'when Back takes you Home, you open Retry fix and come back to Search, '
-        'then its run still shows all its lines.',
+        'then its run rests on its last line again, folded as the chat opens (A396).',
         (tester) async {
           await startOnHome(tester, backend);
           await openSearchRun(tester);
@@ -49,7 +49,10 @@ void main() {
           await backHome(tester);
           await openFromHome(tester, ChatState.search.id);
 
-          expect(inThread('call 1'), findsOneWidget);
+          expect(
+            [inThread('call 1'), inThread('call 4')],
+            [findsNothing, findsOneWidget],
+          );
         },
       );
 

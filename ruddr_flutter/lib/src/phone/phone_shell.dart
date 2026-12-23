@@ -258,6 +258,14 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
   /// carries, so that one drawn anew is a page of its own.
   final _drawn = <Object?, int>{};
 
+  /// How many times each chat's screen came back from where it was kept,
+  /// or from sliding out ([ChatVisit]).
+  final _visits = <Object?, int>{};
+
+  /// [screen], the screen of the chat known by [known], in its visit.
+  Widget _visiting(Object? known, Widget screen) =>
+      ChatVisit(visit: _visits[known] ?? 0, child: screen);
+
   /// The key of the page of the chat known by [known].
   _ChatPageKey _pageKey(Object? known) =>
       _ChatPageKey((known, _drawn[known] ?? 0));
@@ -265,12 +273,25 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
   /// Each chat of [showing] whose screen is kept from a model that moved
   /// since, as a working agent's does, is drawn anew from it, as any chat
   /// opens, so that nothing in it changes after its first frame (A131).
+  /// Each that comes back into sight, from where it was kept, sliding out,
+  /// or from under its member's chat as Back takes that off, begins a
+  /// visit ([ChatVisit]; A396).
   void _comeBack(Map<Object?, ChatId> showing) {
+    final top = showing.keys.lastOrNull;
     for (final known in showing.keys) {
-      if (_shown.containsKey(known)) continue;
+      if (_shown.containsKey(known)) {
+        // From under its member's chat, it comes back as it stood, what
+        // was opened in it folding, as a kept one does (A396).
+        if (known == top && _shown.keys.last != known) {
+          _visits[known] = (_visits[known] ?? 0) + 1;
+        }
+        continue;
+      }
       if (!_keptPages.containsKey(known) && !_going.containsKey(known)) {
         continue;
       }
+      // It comes back as it stood, what was opened in it folding (A396).
+      _visits[known] = (_visits[known] ?? 0) + 1;
       if (!_moved(known)) continue;
       _keptPages.remove(known);
       _going.remove(known);
@@ -325,6 +346,7 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
         _keptPages.containsKey(known);
     _screens.removeWhere((known, _) => !held(known));
     _models.removeWhere((known, _) => !held(known));
+    _visits.removeWhere((known, _) => !held(known));
     _shown = shown;
     _chats = chats;
   }
@@ -554,7 +576,10 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
                 child: _KeyboardBack(
                   child: ThreadCover(
                     covered: true,
-                    child: _screenOf(keys[under.id] ?? under.id, under),
+                    child: _visiting(
+                      keys[under.id] ?? under.id,
+                      _screenOf(keys[under.id] ?? under.id, under),
+                    ),
                   ),
                 ),
               ),
@@ -576,7 +601,10 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
                 shows: (ref) =>
                     uncovered(ref) && chatAreaShows(ref, open.known),
                 child: _KeyboardBack(
-                  child: ThreadCover(covered: chatCovered, child: open.screen),
+                  child: ThreadCover(
+                    covered: chatCovered,
+                    child: _visiting(open.known, open.screen),
+                  ),
                 ),
               ),
             ),

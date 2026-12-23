@@ -41,6 +41,25 @@ class KeptChats {
   }
 }
 
+/// How many times the chat's view under it came back into sight from where
+/// it was kept or was on its way out (A131), in the chat area or the
+/// phone's stack: each comes back as it stood, but what you opened in it
+/// stands open for the visit you opened it in alone, as each of its runs
+/// rests folded each time the chat opens (A396).
+class ChatVisit extends InheritedWidget {
+  const ChatVisit({super.key, required this.visit, required super.child});
+
+  final int visit;
+
+  /// The visit of the chat's view over [context], [context] building again
+  /// as another begins; 0 outside any.
+  static int of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<ChatVisit>()?.visit ?? 0;
+
+  @override
+  bool updateShouldNotify(ChatVisit oldWidget) => visit != oldWidget.visit;
+}
+
 /// A view of the desktop's chat area in place of the one before it: it
 /// fades in, rising by [rise] of its height when that is not zero, over the
 /// one before, which only fades (motion.md); [atOnce], it takes the other's
@@ -104,6 +123,9 @@ class _Entry {
 
   /// The model of its chat as it went.
   Object? left;
+
+  /// How many times it came back into sight ([ChatVisit]).
+  var visits = 0;
 }
 
 class _KeptSwitcherState extends State<KeptSwitcher>
@@ -180,6 +202,8 @@ class _KeptSwitcherState extends State<KeptSwitcher>
       again = null;
     }
     final shown = again ?? _entryFor(widget);
+    // It comes back as it stood, what was opened in it folding (A396).
+    if (again != null) shown.visits++;
     shown
       ..child = widget.child
       ..keeps = widget.keeps
@@ -253,6 +277,7 @@ class _KeptSwitcherState extends State<KeptSwitcher>
           kept: entry != _current && entry.going.isDismissed,
           shown: entry.shown,
           rise: entry.rise,
+          visit: entry.visits,
           child: entry.child,
         ),
     ],
@@ -270,6 +295,7 @@ class _EntryView extends StatelessWidget {
     required this.kept,
     required this.shown,
     required this.rise,
+    required this.visit,
     required this.child,
   });
 
@@ -277,20 +303,26 @@ class _EntryView extends StatelessWidget {
   final bool kept;
   final Animation<double> shown;
   final double rise;
+
+  /// Its [ChatVisit].
+  final int visit;
   final Widget child;
 
   @override
   Widget build(BuildContext context) => OutOfSight(
     hidden: kept,
     leaving: leaving,
-    child: FadeTransition(
-      opacity: shown,
-      child: SlideTransition(
-        position: Tween(
-          begin: Offset(0, rise),
-          end: Offset.zero,
-        ).animate(shown),
-        child: child,
+    child: ChatVisit(
+      visit: visit,
+      child: FadeTransition(
+        opacity: shown,
+        child: SlideTransition(
+          position: Tween(
+            begin: Offset(0, rise),
+            end: Offset.zero,
+          ).animate(shown),
+          child: child,
+        ),
       ),
     ),
   );

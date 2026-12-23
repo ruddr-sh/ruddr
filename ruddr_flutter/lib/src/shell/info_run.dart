@@ -34,6 +34,7 @@ import 'page_card.dart';
 import 'project_menu.dart' show ProjectSwatch;
 import 'file_place.dart';
 import 'interrupted.dart' show limitWaitSays, limitWindowWords;
+import 'kept_views.dart' show ChatVisit;
 import 'margin.dart' show CardClicks, OwnClick;
 import 'message_text.dart';
 import 'on_its_way.dart';
@@ -52,7 +53,8 @@ import '../widgets/tip.dart';
 const openLines = 4;
 
 /// A run of information lines (shell.md, *Information lines pass by*). It
-/// rests collapsed into its last line, which opens it. Open, it shows its
+/// rests collapsed into its last line, which opens it, each time its chat
+/// opens ([ChatVisit]; A396). Open, it shows its
 /// last four, with ⋯ above for the rest, and how many they are, which shows
 /// them all; and it closes again from its lines, what they opened folding
 /// away. While its lines arrive, it lies folded into the live line under
@@ -145,10 +147,30 @@ class _InfoRunState extends State<InfoRun> with SingleTickerProviderStateMixin {
     widget.toggle?.addListener(_toggled);
   }
 
+  /// The visit of its chat's view it was last built in ([ChatVisit]).
+  int? _visit;
+
+  /// How many times a visit folded it, which its fold is keyed by: folded
+  /// so, it stands at once as a fold first built does, nothing of what was
+  /// open in it laid out or moving as the view comes, its live run's lines
+  /// none of it either while they arrive (A396).
+  var _visitsFolded = 0;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     _frame.duration = Motion.of(context).medium;
+    // Its chat opens again, its view kept as it stood (A131): it rests
+    // folded, whatever was opened of it before, nothing moving as the
+    // view comes (A396).
+    final visit = ChatVisit.of(context);
+    if (_visit != null && visit != _visit && (_open || _all)) {
+      _open = false;
+      _all = false;
+      _frame.value = 0;
+      _visitsFolded++;
+    }
+    _visit = visit;
   }
 
   @override
@@ -200,7 +222,11 @@ class _InfoRunState extends State<InfoRun> with SingleTickerProviderStateMixin {
   Widget build(BuildContext context) {
     // Folded into the live line, the room over it with it, it opens from
     // that line and folds back into it, keeping its foot on it (motion.md).
-    return Fold(cutsOpen: false, child: _folded ? null : _framed(context));
+    return Fold(
+      key: ValueKey(_visitsFolded),
+      cutsOpen: false,
+      child: _folded ? null : _framed(context),
+    );
   }
 
   /// Its lines, in their frame once it is open, under the room over it.
@@ -210,16 +236,30 @@ class _InfoRunState extends State<InfoRun> with SingleTickerProviderStateMixin {
     final lines = widget.run.lines;
     final count = widget.run.count;
     final expanded = _expanded;
-    // Open, its last four, as far back as its rest.
-    final open = <ThreadItem>[];
+    // Open, its last four lines, each rest among them counting as the
+    // lines it stands for, from its last (A396): a rest shows as many of
+    // its own last lines as the four still take, wherever it stands, as
+    // where a thread line dated among a run's lines, or a line Ruddr adds
+    // there, leaves a rest at the end of the lines it holds, or between.
+    // Each line comes with how many of its last lines a rest shows: all of
+    // them where null.
+    final open = <(ThreadItem, int?)>[];
+    var room = openLines;
     for (final line in lines.reversed) {
-      if (open.length == openLines || line is RunRest) break;
-      open.insert(0, line);
+      if (room == 0) break;
+      final takes = line is RunRest ? math.min(room, line.count) : 1;
+      open.insert(0, (line, takes));
+      room -= takes;
     }
     final shown = switch ((expanded, _all)) {
-      (false, _) => [lines.last],
-      (true, true) => lines,
+      (false, _) => [(lines.last, 1)],
+      (true, true) => [for (final line in lines) (line, null)],
       (true, false) => open,
+    };
+    final shownCount = switch ((expanded, _all)) {
+      (false, _) => 1,
+      (true, true) => count,
+      (true, false) => openLines - room,
     };
     final resting = !expanded && count > 1;
     // The run opens and closes from its lines. The column stays put either
@@ -255,23 +295,28 @@ class _InfoRunState extends State<InfoRun> with SingleTickerProviderStateMixin {
             child: GlideColumn(
               gap: 5,
               children: [
-                if (expanded && !_all && shown.length < count)
+                if (expanded && !_all && shownCount < count)
                   _Rest(
                     key: const ValueKey(_Rest),
-                    count: count - shown.length,
+                    count: count - shownCount,
                     onTap: () => setState(() {
                       _open = true;
                       _all = true;
                       _frameIt();
                     }),
                   ),
-                for (final (index, line) in shown.indexed)
+                for (final (line, last) in shown)
                   if (line is RunRest)
+                    // Folded, the run rests in its last line, the rest's
+                    // last (A396); open, the rest's last lines the four
+                    // take; all of it, the whole.
                     _RestLines(
                       key: ValueKey(line.id),
                       rest: line,
-                      end: shown.elementAtOrNull(index + 1)?.id,
+                      end: _lineAfter(lines, line)?.id,
                       chat: widget.chat,
+                      last: last,
+                      resting: resting,
                     )
                   else
                     InfoLine(
@@ -463,12 +508,18 @@ class _Side extends CustomPainter {
 /// read from where it says, as a cut item's whole is ([runRestProvider]),
 /// the history's line standing where they'll come meanwhile (loading.md),
 /// and its failure said there, the line reading them again.
+/// The line of [lines], a run's, after [line]; none for its last.
+ThreadItem? _lineAfter(List<ThreadItem> lines, ThreadItem line) =>
+    lines.elementAtOrNull(lines.indexOf(line) + 1);
+
 class _RestLines extends ConsumerWidget {
   const _RestLines({
     super.key,
     required this.rest,
     required this.end,
     required this.chat,
+    this.last,
+    this.resting = false,
   });
 
   final RunRest rest;
@@ -477,6 +528,15 @@ class _RestLines extends ConsumerWidget {
   final String? end;
 
   final Chat chat;
+
+  /// How many of its lines it shows, its last: all of them while null.
+  /// Its read stands in their place while it's on its way, and says why
+  /// it failed, in one line (A396).
+  final int? last;
+
+  /// Whether the one line it shows is the run's, folded into it, as
+  /// [InfoLine.resting] says.
+  final bool resting;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -492,16 +552,20 @@ class _RestLines extends ConsumerWidget {
       end: end,
     );
     final read = ref.watch(runRestProvider(of));
+    final last = this.last;
     return switch (read) {
       AsyncValue(:final value?) => GlideColumn(
         gap: 5,
         children: [
-          for (final line in value)
+          for (final line
+              in last == null
+                  ? value
+                  : value.skip(math.max(0, value.length - last)))
             InfoLine(
               key: ValueKey(line.id),
               item: line,
               chat: chat,
-              resting: false,
+              resting: resting,
             ),
         ],
       ),
