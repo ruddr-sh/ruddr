@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.326.0
+<!-- at d879dcd3 -->
+
+- fix: Ruddr's download no longer carries the piece that reads Grok's conversations: your machine fetches it once, if you have Grok <!-- 20261222065817-S575.md -->
+- feat: Lists what Ruddr is made with, each with its licence, from Changes' head. <!-- 20261222151722-A412.md -->
+- fix: Scrolls what a golden Reopen brings when it's more than the window has room for, where its last changes were cut off. <!-- 20261222155227-A411.md -->
+- perf: A page scrolls as smoothly under a thread's sheet as under any other. <!-- 20261223035823-A428.md -->
+- perf: Your phone's first opening takes 1 MB less, since no chat is sent twice. <!-- 20261223042418-S614.md -->
+- perf: On a slow network your chats are all there sooner. <!-- 20261223042926-S617.md -->
+- fix: A phone you've just paired reaches your PC from another network at its first try. <!-- 20261223082718-S610.md -->
+
 ## 0.325.0
 <!-- at 1fa0114a -->
 
