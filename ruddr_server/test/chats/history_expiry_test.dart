@@ -12,6 +12,7 @@ import '../hc/support/fake_core.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../support/agent_state.dart';
+import '../support/file_watchers.dart';
 import 'support/chat_world.dart';
 import 'support/settings_io.dart';
 import '../support/sessions.dart';
@@ -777,6 +778,47 @@ void main() {
               await next.writeAsString('{"cleanupPeriodDays": 120}');
               await next.rename('$home/.claude/settings.json');
               await until(() => expiries(events).isNotEmpty);
+
+              expect(
+                [for (final event in expiries(events)) event.historyExpiresAt],
+                [DateTime.utc(2027, 1, 29, 8)],
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given no file watcher left on the machine, and a watched ended Claude chat last written on Oct 1, settings that keep transcripts 90 days, and its files looked at every 50 ms,',
+        () {
+          late String home;
+          late List<ChatEvent> events;
+
+          setUpAll(() async {
+            FileWatchers.allTaken();
+            home = await scratchHome(settings: '{"cleanupPeriodDays": 90}');
+            final (chat, _) = await endedChat(
+              AgentKind.claude,
+              writes: [october1],
+            );
+            final streams = await historyOn(
+              await ChatWorld.start(sessionBuilder),
+              home,
+              recheckEvery: const Duration(milliseconds: 50),
+            );
+            events = collect(streams.watch(chat.id!));
+            await until(() => events.isNotEmpty, what: 'its resync');
+          });
+
+          test(
+            'when the settings change to 120 days, '
+            'then a historyExpiry event moves the date to Jan 29.',
+            () async {
+              await writeSettings(home, '{"cleanupPeriodDays": 120}');
+              await until(
+                () => expiries(events).isNotEmpty,
+                what: 'the date moved',
+              );
 
               expect(
                 [for (final event in expiries(events)) event.historyExpiresAt],

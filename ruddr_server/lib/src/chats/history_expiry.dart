@@ -2,7 +2,9 @@ import 'dart:async';
 import 'dart:io';
 
 import '../agents/agent_programs.dart';
+import '../file_watch.dart';
 import '../generated/protocol.dart';
+import '../said_duration.dart';
 import '../serial.dart';
 import '../transcripts/transcript_service.dart';
 
@@ -87,21 +89,19 @@ final class HistoryExpiry {
     if (path == null) return;
     final folder = Directory(File(path).parent.path);
     if (!folder.existsSync()) return;
-    try {
-      kept.watch = folder.watch().listen(
-        (event) {
-          if (_named(event, path)) {
-            _changes++;
-            unawaited(_look(() => _settingsChanged(kept)));
-          }
-        },
-        onError: (Object error) {
-          _log('stopped watching $path: $error');
-        },
-      );
-    } on FileSystemException catch (error) {
-      _log('could not watch $path, looking again every $recheckEvery: $error');
-    }
+    kept.watch = watched(folder.watch).listen(
+      (event) {
+        if (_named(event, path)) {
+          _changes++;
+          unawaited(_look(() => _settingsChanged(kept)));
+        }
+      },
+      // Each follow reads it as it begins, and at each look after.
+      onError: (Object error) => _log(
+        'could not watch $path, looking again every '
+        '${saidDuration(recheckEvery)}: $error',
+      ),
+    );
   }
 
   /// Stops watching, and ends every follow.
@@ -201,7 +201,7 @@ final class HistoryExpiry {
     var moved = false;
     for (final kept in _kept.values) {
       final path = kept.path;
-      if (path == null || await _markOf(path) == kept.mark) continue;
+      if (path == null || await fileMark(path) == kept.mark) continue;
       final before = kept.period;
       await _readSettings(kept);
       if (kept.period != before) moved = true;
@@ -237,7 +237,7 @@ final class HistoryExpiry {
       kept.period = kept.rule.kept;
       return;
     }
-    final mark = await _markOf(path);
+    final mark = await fileMark(path);
     final period = await _periodIn(kept.rule, path);
     kept.mark = mark;
     kept.period = period;
@@ -257,15 +257,6 @@ final class HistoryExpiry {
     }
     return rule.periodIn(text, path, _log);
   }
-
-  /// What tells a change to the file at [path]: its size and modification
-  /// time, or that it isn't there.
-  static Future<String> _markOf(String path) async =>
-      switch (await FileStat.stat(path)) {
-        FileStat(type: FileSystemEntityType.notFound) => '-',
-        final FileStat stat =>
-          '${stat.size} ${stat.modified.microsecondsSinceEpoch}',
-      };
 
   /// Whether [event] in the settings' folder touches the file at [path],
   /// written in place, replaced by a rename, or removed.

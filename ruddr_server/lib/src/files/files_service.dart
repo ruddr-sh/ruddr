@@ -11,6 +11,7 @@ import '../agents/agent_service.dart';
 import '../keyed_reads.dart';
 import '../decisions/code_lines.dart' show linesIn;
 import '../decisions/ref_follow.dart';
+import '../file_watch.dart';
 import '../generated/protocol.dart';
 import '../languages/language_server.dart';
 import '../languages/languages.dart';
@@ -25,6 +26,7 @@ import '../reviews/review_git.dart';
 import '../languages/language_servers.dart';
 import '../reviews/review_symbols.dart';
 import '../reviews/review_tokens.dart';
+import '../said_duration.dart';
 import '../threads/thread_service.dart';
 import '../transcripts/chat_work.dart';
 import '../units/team_units.dart';
@@ -76,6 +78,7 @@ final class FilesService {
     this.saves,
     ReviewGit? git,
     this.quiet = const Duration(minutes: 10),
+    this.unwatchedEvery = const Duration(seconds: 10),
     Timer Function(Duration after, void Function() then)? timer,
     LanguageServers? servers,
     LanguageServer Function(Language language, List<String> folders)? serve,
@@ -116,6 +119,10 @@ final class FilesService {
 
   /// How long a worktree's servers run with nothing asked of them.
   final Duration quiet;
+
+  /// How often a kept tree reads what it can't watch, its index or a folder
+  /// of its files (S601).
+  final Duration unwatchedEvery;
 
   /// Where review `pageId`'s folder by its key holds its code at its head
   /// (S209; [ReviewService.codeFolderOf]), which Find reads as it reads a
@@ -201,10 +208,6 @@ final class FilesService {
   /// How long a worktree's folders' changes settle before its files are
   /// listed again.
   static const settling = Duration(milliseconds: 100);
-
-  /// How often a kept tree whose index can't be watched lists its files
-  /// again.
-  static const indexEvery = Duration(seconds: 10);
 
   /// Project [projectId]'s repository's worktrees, its main one first,
   /// each with its branch and who works there; for a project in no
@@ -1683,7 +1686,8 @@ final class FilesService {
   /// a changed `.gitignore`, has them listed again once its folder settled
   /// for [settling], and sent to who watches its tree when they changed;
   /// its index followed too, so do a file git starts or stops tracking. A
-  /// change to a file open in its servers gives them its text.
+  /// change to a file open in its servers gives them its text. What can't
+  /// be watched is read every [unwatchedEvery] (S601).
   ///
   /// A project's folder in no repository ([_plain]; S212) is kept as it
   /// stands, every file in it but those under a dot-folder, with no index
@@ -1711,6 +1715,7 @@ final class FilesService {
             },
             untracked: () async => empty,
             index: null,
+            unwatchedEvery: unwatchedEvery,
             changed: (path) => _fileChanged(top, path),
             log: _log,
           )
@@ -1727,6 +1732,7 @@ final class FilesService {
             },
             untracked: () => _git.untrackedFoldersOf(top),
             index: () => _git.indexOf(top),
+            unwatchedEvery: unwatchedEvery,
             changed: (path) => _fileChanged(top, path),
             log: _log,
           );
@@ -1875,6 +1881,11 @@ final class FilesService {
 /// later in a watched one, unless [ignored] says git ignores it.
 /// [changed] hears each file whose text changed. Who watches its tree
 /// hears [changes].
+///
+/// A folder whose watch fails, one that can't start too ([watched]), is
+/// said so once, and is looked at every [unwatchedEvery] (S601; [_look]):
+/// its files' changes and what came or went there are heard then, late, and
+/// it's watched again once a watch of it starts.
 final class _KeptTree {
   _KeptTree(
     this.top, {
@@ -1883,6 +1894,7 @@ final class _KeptTree {
     required this.ignored,
     required this.untracked,
     required this.index,
+    required this.unwatchedEvery,
     required this.changed,
     required this.log,
   }) {
@@ -1919,6 +1931,9 @@ final class _KeptTree {
 
   /// Its index's full path; none for a folder in no repository.
   final Future<String> Function()? index;
+
+  /// How often it looks at what it can't watch.
+  final Duration unwatchedEvery;
   final void Function(String path) changed;
   final void Function(String message) log;
 
@@ -1945,6 +1960,20 @@ final class _KeptTree {
   /// The watch of each folder, by its path from [top], '' for its top.
   final _watches = <String, StreamSubscription<FileSystemEvent>>{};
 
+  /// The folders whose watch failed since the last look began (S601;
+  /// [_look]).
+  final _unwatched = <String>{};
+
+  /// The mark ([fileMark]) of each file a look read, by its path, till
+  /// every folder is watched.
+  final _marks = <String, String>{};
+
+  /// The next look, whether one is under way, and whether a watch failed
+  /// and not all started since: said once.
+  Timer? _nextLook;
+  var _looking = false;
+  var _failing = false;
+
   /// The folders that hold none of its files and that git doesn't ignore,
   /// there at its listing or made since, watched all the same.
   final _made = <String>{};
@@ -1967,9 +1996,9 @@ final class _KeptTree {
   /// Lists its files again, once the listing under way ended when one is,
   /// and watches the folders they're in.
   Future<void> _list() async {
-    if (_listing != null) {
+    if (_listing case final listing?) {
       _again = true;
-      return;
+      return listing;
     }
     final listing = _listing = () async {
       do {
@@ -2026,19 +2055,73 @@ final class _KeptTree {
 
   /// Watches [folder].
   void _watch(String folder) {
-    final full = folder.isEmpty ? top : '$top/$folder';
-    final Stream<FileSystemEvent> events;
-    try {
-      events = Directory(full).watch();
-    } on FileSystemException catch (error) {
-      log('$top: $folder not watched: ${error.message}');
-      return;
-    }
-    _watches[folder] = events.listen(
+    final full = Directory(folder.isEmpty ? top : '$top/$folder');
+    _watches[folder] = watched(full.watch).listen(
       (event) => _heard(folder, event),
-      onError: (Object error) => log('$top: $folder not watched: $error'),
+      onError: (Object error) => _failed(folder, error),
       onDone: () => _watches.remove(folder),
     );
+  }
+
+  /// [folder]'s watch failed with [error], as one does that can't start:
+  /// it's looked at from then on ([_look]). Said for the first alone: with
+  /// no file watcher left, every folder's fails the same.
+  void _failed(String folder, Object error) {
+    unawaited(_watches.remove(folder)?.cancel());
+    _unwatched.add(folder);
+    if (!_failing) {
+      log(
+        '$top: could not watch ${folder.isEmpty ? 'its top' : folder}, '
+        'reading what it can\'t watch every '
+        '${saidDuration(unwatchedEvery)}: $error',
+      );
+    }
+    _failing = true;
+    _lookLater();
+  }
+
+  /// Looks after [unwatchedEvery], unless a look is to come or under way.
+  void _lookLater() {
+    if (_closed || _looking) return;
+    _nextLook ??= Timer(unwatchedEvery, () => unawaited(_look()));
+  }
+
+  /// A look at the folders whose watch failed since the last one: lists its
+  /// files again, which watches each folder that isn't, then tells each of
+  /// those folders' files that changed since a look read it, as every one
+  /// at the first. They're watched before they're read, so a change
+  /// between the two is told. Looks go on until one finds that none
+  /// failed.
+  Future<void> _look() async {
+    _nextLook = null;
+    if (_unwatched.isEmpty) {
+      _failing = false;
+      _marks.clear();
+      // What no watch told meanwhile: a changed `.gitignore`, and a folder
+      // made that holds none of its files, to watch too.
+      _ignored.clear();
+      return _watchUntracked();
+    }
+    _looking = true;
+    final unwatched = {..._unwatched};
+    _unwatched.clear();
+    final files = {..._held};
+    try {
+      await _list();
+    } on Object catch (error) {
+      log('$top: not listed again: $error');
+      _unwatched.addAll(unwatched);
+    }
+    for (final path in files..addAll(_held)) {
+      if (_closed) return;
+      if (!unwatched.contains(_folderOf(path))) continue;
+      final mark = await fileMark('$top/$path');
+      if (_marks[path] == mark) continue;
+      _marks[path] = mark;
+      changed(path);
+    }
+    _looking = false;
+    _lookLater();
   }
 
   /// What a watched [folder] tells: a file whose text changed, a file or a
@@ -2148,7 +2231,7 @@ final class _KeptTree {
     if (_closed) return;
     final follow = await RefFollow.file(
       path: at,
-      every: FilesService.indexEvery,
+      every: unwatchedEvery,
       moved: _settle,
       failed: (error) => log('$top: its index not followed: $error'),
     );
@@ -2180,6 +2263,7 @@ final class _KeptTree {
   Future<void> close() async {
     _closed = true;
     _settling?.cancel();
+    _nextLook?.cancel();
     await _index?.stop();
     final watches = [..._watches.values];
     _watches.clear();
@@ -2188,6 +2272,10 @@ final class _KeptTree {
     }
     await changes.close();
   }
+
+  /// The folder [path] is in, by its path from [top]: '' for its top.
+  static String _folderOf(String path) =>
+      path.contains('/') ? path.substring(0, path.lastIndexOf('/')) : '';
 
   static String _nameOf(String path) =>
       path.substring(path.lastIndexOf('/') + 1);

@@ -5,6 +5,7 @@ import 'package:ruddr_server/src/transcripts/file_tail.dart';
 import 'package:test/test.dart';
 
 import '../hc/support/waits.dart';
+import '../support/file_watchers.dart';
 import 'support/fixtures.dart';
 
 void main() {
@@ -63,6 +64,46 @@ void main() {
       },
     );
   });
+
+  group(
+    'Given no file watcher left on the machine, and a transcript of one line, a tail that reads it every 20 ms following it from its start,',
+    () {
+      late String path;
+      late List<String> log;
+      late List<TailLine> lines;
+
+      setUpAll(() async {
+        FileWatchers.allTaken();
+        path = '${(await scratchFolder()).path}/s-1.jsonl';
+        await writeLines(path, ['{"a":1}']);
+        log = [];
+        lines = collect(
+          FileTail(
+            path,
+            from: 0,
+            safetyPoll: const Duration(milliseconds: 20),
+            log: log.add,
+          ),
+        );
+        await until(() => lines.length == 1, what: 'its first line');
+      });
+
+      group('when a second line is written,', () {
+        setUpAll(() async {
+          await appendLines(path, ['{"b":2}']);
+          await until(() => lines.length == 2, what: 'its second line');
+        });
+
+        test('then the tail hands it on.', () {
+          expect(asPairs(lines), [(0, '{"a":1}'), (8, '{"b":2}')]);
+        });
+
+        test('then the tail said once that it can\'t watch it.', () {
+          expect(log, [contains(FileWatchers.noneLeft)]);
+        });
+      });
+    },
+  );
 
   group('Given a transcript with two whole lines and a partial third,', () {
     late String path;

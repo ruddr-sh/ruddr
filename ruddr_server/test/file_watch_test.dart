@@ -1,0 +1,93 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:ruddr_server/src/file_watch.dart';
+import 'package:test/test.dart';
+
+import 'support/file_watchers.dart';
+
+/// A watch the server starts tells its listener every failure (S601): one
+/// that can't start too, which Dart hands to the zone alone, where it ends
+/// the server.
+void main() {
+  /// What a listener of [watch] hears, each event by its type, each error
+  /// as it reads, then `done`, and what its zone is left with; both filled
+  /// as they come.
+  ({List<String> heard, List<String> uncaught}) listened(
+    Stream<FileSystemEvent> watch,
+  ) {
+    final heard = <String>[];
+    final uncaught = <String>[];
+    runZonedGuarded(
+      () => watch.listen(
+        (event) => heard.add('${event.runtimeType}'),
+        onError: (Object error) => heard.add('$error'),
+        onDone: () => heard.add('done'),
+      ),
+      (error, _) => uncaught.add('$error'),
+    );
+    return (heard: heard, uncaught: uncaught);
+  }
+
+  group('Given a folder, and no file watcher left on the machine,', () {
+    late Directory folder;
+
+    setUpAll(() async {
+      folder = await Directory.systemTemp.createTemp('watched.');
+      addTearDown(() => folder.delete(recursive: true));
+      FileWatchers.allTaken();
+    });
+
+    group('when its watch is listened to,', () {
+      late ({List<String> heard, List<String> uncaught}) told;
+
+      setUpAll(() async {
+        told = listened(watched(folder.watch));
+        await pumpEventQueue();
+      });
+
+      test('then the listener hears why it can\'t start, then its end.', () {
+        expect(told.heard, [FileWatchers.noneLeft, 'done']);
+      });
+
+      test('then nothing is left to its zone, where it ends the server.', () {
+        expect(told.uncaught, isEmpty);
+      });
+    });
+  });
+
+  group('Given a watch that started, listened to,', () {
+    late Completer<void> source;
+    late ({List<String> heard, List<String> uncaught}) told;
+
+    setUp(() {
+      source = Completer<void>();
+      told = listened(
+        watched(
+          () => Stream.multi((_) {
+            unawaited(
+              source.future.then((_) => throw StateError('the source broke')),
+            );
+          }),
+        ),
+      );
+    });
+
+    test(
+      'when an error of its source goes uncaught later, '
+      'then its zone has it, as with any other, and the listener hears none.',
+      () async {
+        source.complete();
+        await pumpEventQueue();
+
+        expect(
+          [told.heard, told.uncaught],
+          [
+            isEmpty,
+            ['Bad state: the source broke'],
+          ],
+        );
+      },
+    );
+  });
+}
