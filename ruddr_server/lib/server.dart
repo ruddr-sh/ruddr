@@ -101,6 +101,7 @@ import 'src/machine/system_reader.dart';
 import 'src/machine/this_machine.dart';
 import 'src/machine/token_reads.dart';
 import 'src/machine/wsl_distro.dart';
+import 'src/machine/wsl_hold.dart';
 import 'src/pages/page_pictures.dart';
 import 'src/reviews/review_git.dart';
 import 'src/roles/roles.dart';
@@ -209,6 +210,21 @@ Future<Serverpod> run(
     installed: installed,
     log: (line) => stderr.writeln('memory: $line'),
   )?..start();
+  // The WSL distro the server runs in, found once (S141): the machine's
+  // loop finds WSL's disk image by it, Files and the reviews name it for
+  // Open in VS Code (S184), Machine names it for the Windows app's Start the
+  // WSL (S250), and a restart's pause line names WSL (S233).
+  final wslDistro = WslDistro.find(environment);
+  // And held up for as long as the server runs (S644), before anything
+  // that takes time: WSL stops it 15 s after the last `wsl.exe` that runs
+  // something in it, as the app's Start the WSL, whatever runs inside.
+  final wslHold = switch (wslDistro) {
+    final distro? => WslHold(
+      distro: distro,
+      log: (message) => stderr.writeln('wsl: $message'),
+    )..start(),
+    null => null,
+  };
   final ThisMachine thisMachine;
   try {
     thisMachine = await ThisMachine.find(
@@ -252,6 +268,9 @@ Future<Serverpod> run(
       (final served, null) => served,
     },
   );
+  if (wslHold != null) {
+    pod.experimental.shutdownTasks.addTask('WSL', wslHold.close);
+  }
   // A device's streams go compressed, as they did before Serverpod 4.2.0
   // and relic_io 2.1 stopped asking (S550; SPEC §5.3).
   compressStreams(pod.server);
@@ -456,11 +475,6 @@ Future<Serverpod> run(
   // Each agent's models, read as its version is first found and each time
   // it moves (L274), in the background: the versions' reads go on.
   modelReads.follow(versions);
-  // The WSL distro the server runs in, found once (S141): the machine's
-  // loop finds WSL's disk image by it, Files and the reviews name it for
-  // Open in VS Code (S184), Machine names it for the Windows app's Start the
-  // WSL (S250), and a restart's pause line names WSL (S233).
-  final wslDistro = WslDistro.find(environment);
   // The late start after a boot (S278): on its first start since a boot,
   // an installed server outside WSL answers at once, but reaches for hc,
   // and resumes the agents, once the machine has been up 3 minutes, or once

@@ -8,6 +8,7 @@ import 'package:hc_client/hc_client.dart';
 import '../agents/agent_programs.dart';
 import '../agents/launch_recipe.dart';
 import '../generated/protocol.dart';
+import '../process_end.dart';
 import '../serial.dart';
 import '../transcripts/adapter.dart' show jsonObject;
 import 'disk_service.dart';
@@ -1369,16 +1370,8 @@ $out.Flush()
       return;
     }
     _process = process;
-    // Its beats, a line each [loopBeat], till it ends: a write's failure,
-    // as to a loop that ended, goes to its stdin's end, read below.
-    unawaited(process.stdin.done.catchError((Object _) {}));
-    final beats = Timer.periodic(loopBeat, (_) {
-      try {
-        process.stdin.writeln();
-      } on StateError {
-        // Its stdin is closed: its end is read below.
-      }
-    });
+    // Its beats till it ends, which is read below.
+    final beats = beatOn(process, every: loopBeat);
     var read = false;
     final errors = _Errors();
     final errorsRead = process.stderr

@@ -35,3 +35,20 @@ Future<bool> endProcess(
   process.kill(ProcessSignal.sigkill);
   return ended();
 }
+
+/// Beats on [process]'s stdin, a line each [every], until the timer it
+/// returns is cancelled (L485). What the server runs on Windows ends once
+/// its beats stop, as well as at its stdin's end, so it ends with its
+/// server however that ends, even with something else holding its stdin
+/// open. Lifted from the machine's PowerShell loop (S644). A write that
+/// fails, as to a process that ended, is left to who awaits its end.
+Timer beatOn(Process process, {required Duration every}) {
+  unawaited(process.stdin.done.catchError((Object _) {}));
+  return Timer.periodic(every, (_) {
+    try {
+      process.stdin.writeln();
+    } on StateError {
+      // Its stdin is closed: its end tells it.
+    }
+  });
+}
